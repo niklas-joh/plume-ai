@@ -214,20 +214,44 @@ export const CLAUDE_HAIKU_5_5 = 'claude-haiku-5-5';
 export const CLAUDE_HAIKU_4_5 = 'claude-haiku-4-5-20251001';
 
 /**
- * Claude Sonnet 5.5: the current Sonnet, answering chat and the Generator.
+ * Claude Sonnet 5.6: the current Sonnet, answering chat and the Generator.
  *
- * It expects its thinking blocks back between tool calls. The Worker returns
- * them to the plugin (`assistant_content`) and chat gives them back. A feature
- * model never serves a request that carries tools, because only chat gives the
- * blocks back.
+ * It always thinks and expects its thinking blocks back between tool calls. The
+ * Worker returns them to the plugin (`assistant_content`) and chat gives them
+ * back. A feature model never serves a request that carries tools, because only
+ * chat gives the blocks back.
+ *
+ * @since NEXT_VERSION
+ */
+export const CLAUDE_SONNET_5_6 = 'claude-sonnet-5-6';
+
+/**
+ * Claude Opus 5.6: the current Opus, on the Pro chat list. It thinks and takes
+ * its thinking blocks back as Claude Sonnet 5.6 does.
+ *
+ * @since NEXT_VERSION
+ */
+export const CLAUDE_OPUS_5_6 = 'claude-opus-5-6';
+
+/**
+ * Claude Opus 4.6: retained on the Pro chat list so a saved model choice keeps
+ * working, and the refusal fallback for Claude Opus 5.6.
+ *
+ * @since NEXT_VERSION
+ */
+export const CLAUDE_OPUS_4_6 = 'claude-opus-4-6';
+
+/**
+ * Claude Sonnet 5.5: on no list, but a KV `config:models` entry can put chat
+ * back on it, and a background job sent before the move to 5.6 settles on it.
  *
  * @since NEXT_VERSION
  */
 export const CLAUDE_SONNET_5_5 = 'claude-sonnet-5-5';
 
 /**
- * Claude Sonnet 4.6: the chat model, and the refusal fallback for Claude
- * Sonnet 5.5.
+ * Claude Sonnet 4.6: a Pro chat model, and the refusal fallback for Claude
+ * Sonnet 5.6 and 5.5.
  *
  * @since NEXT_VERSION
  */
@@ -245,6 +269,8 @@ export const CLAUDE_SONNET_4_6 = 'claude-sonnet-4-6';
 const REFUSAL_FALLBACK_MODELS: Readonly< Record< string, string > > = {
 	[ CLAUDE_HAIKU_5_5 ]: CLAUDE_HAIKU_4_5,
 	[ CLAUDE_SONNET_5_5 ]: CLAUDE_SONNET_4_6,
+	[ CLAUDE_SONNET_5_6 ]: CLAUDE_SONNET_4_6,
+	[ CLAUDE_OPUS_5_6 ]: CLAUDE_OPUS_4_6,
 };
 
 /**
@@ -266,7 +292,8 @@ export function refusalFallbackModel( model: string ): string | undefined {
  * `between_tools` is its lowest setting, and chat adds an effort for it
  * (`CHAT_EFFORT`). Claude Haiku 5.5 takes `disabled`, so its chat turns carry no
  * thinking blocks to give back. Any model not named here is left to its own
- * default.
+ * default. Claude 5.6 is one: its thinking cannot be turned off, so only its
+ * effort is set (ALWAYS_THINKING_EFFORT).
  *
  * @since NEXT_VERSION
  */
@@ -288,6 +315,78 @@ const CHAT_EFFORT: Readonly< Record< string, string > > = {
 };
 
 /**
+ * Models whose thinking cannot be turned off, with the effort every request to
+ * them carries, whatever the feature. Effort is the only control, and `low`
+ * keeps the thinking, which is billed as output, small. It is constant per model
+ * for the same reason as CHAT_EFFORT.
+ *
+ * @since NEXT_VERSION
+ */
+const ALWAYS_THINKING_EFFORT: Readonly< Record< string, string > > = {
+	[ CLAUDE_SONNET_5_6 ]: 'low',
+	[ CLAUDE_OPUS_5_6 ]: 'low',
+};
+
+/**
+ * Output tokens added to the limit sent upstream for a model that always thinks,
+ * because thinking counts towards `max_tokens` and would otherwise eat into a
+ * short answer.
+ *
+ * @since NEXT_VERSION
+ */
+export const THINKING_HEADROOM_TOKENS = 1024;
+
+// Lets a request ask the API to drop a replayed thinking block it can no longer
+// verify, instead of refusing the whole request.
+const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
+
+/**
+ * Whether any message gives a thinking block back to the model.
+ *
+ * @param {unknown} messages Request messages.
+ * @return {boolean} True if one does.
+ */
+function replaysThinking( messages: unknown ): boolean {
+	return (
+		Array.isArray( messages ) &&
+		messages.some( ( message ) => {
+			const content = ( message as { content?: unknown } | null )?.content;
+			return (
+				Array.isArray( content ) &&
+				content.some( ( block ) => {
+					const type = ( block as { type?: unknown } | null )?.type;
+					return type === 'thinking' || type === 'redacted_thinking';
+				} )
+			);
+		} )
+	);
+}
+
+/**
+ * The headers of a request to the Messages or Message Batches API. A batch needs
+ * the same beta header as a direct call when its parameters use the beta.
+ *
+ * @since NEXT_VERSION
+ * @param {Record<string, unknown>} params Messages API parameters.
+ * @param {Env}                     env    Worker environment.
+ * @return {Record<string, string>} Request headers.
+ */
+export function claudeHeaders(
+	params: Record< string, unknown >,
+	env: Env
+): Record< string, string > {
+	const thinking = params.thinking as { block_binding?: unknown } | undefined;
+	return {
+		'x-api-key': env.ANTHROPIC_API_KEY,
+		'anthropic-version': '2023-06-01',
+		'content-type': 'application/json',
+		...( thinking?.block_binding
+			? { 'anthropic-beta': THINKING_BINDING_BETA }
+			: {} ),
+	};
+}
+
+/**
  * The Messages API parameters for one Claude call: the body of a direct request
  * and the `params` of a batch request, so the two can never drift. Never sets
  * `stream` unless asked, which a batch must not.
@@ -305,21 +404,33 @@ export function buildClaudeParams(
 	maxTokens: number,
 	stream = false
 ): Record< string, unknown > {
+	const alwaysThinking = ALWAYS_THINKING_EFFORT[ resolvedModel ];
 	const claudeBody: Record< string, unknown > = {
 		model: resolvedModel,
-		max_tokens: maxTokens,
+		max_tokens: alwaysThinking
+			? maxTokens + THINKING_HEADROOM_TOKENS
+			: maxTokens,
 		messages: body.messages,
 	};
 	if ( body.system ) {
 		claudeBody.system = body.system;
 	}
-	const isChat = body.feature === 'chat';
-	const chatEffort = isChat ? CHAT_EFFORT[ resolvedModel ] : undefined;
+	const effort =
+		alwaysThinking ??
+		( body.feature === 'chat' ? CHAT_EFFORT[ resolvedModel ] : undefined );
 	if ( MODEL_THINKING[ resolvedModel ] ) {
 		claudeBody.thinking = { ...MODEL_THINKING[ resolvedModel ] };
 	}
-	if ( chatEffort ) {
-		claudeBody.output_config = { effort: chatEffort };
+	// A turn can change the tools after the model has thought (plugins drop the
+	// plan tools after refused plans), which the API would answer with a 400.
+	if ( alwaysThinking && replaysThinking( body.messages ) ) {
+		claudeBody.thinking = {
+			type: 'adaptive',
+			block_binding: { prefix_mismatch_behavior: 'drop_block' },
+		};
+	}
+	if ( effort ) {
+		claudeBody.output_config = { effort };
 	}
 	if ( body.tools && body.tools.length > 0 ) {
 		claudeBody.tools = toClaudeTools( body.tools, stream );
@@ -358,11 +469,7 @@ export function buildClaudeRequest(
 		url: 'https://api.anthropic.com/v1/messages',
 		init: {
 			method: 'POST',
-			headers: {
-				'x-api-key': env.ANTHROPIC_API_KEY,
-				'anthropic-version': '2023-06-01',
-				'content-type': 'application/json',
-			},
+			headers: claudeHeaders( claudeBody, env ),
 			body: JSON.stringify( claudeBody ),
 		},
 	};
@@ -489,10 +596,24 @@ export function refusalCategory( stopDetails: unknown ): string | null {
 }
 
 /**
+ * Whether a reply's tool calls could not be held to their schema. None of such a
+ * reply may be used.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} stopReason The reply's `stop_reason`.
+ * @return {boolean} True if it must be thrown away.
+ */
+export function schemaEnforcementFailed( stopReason: unknown ): boolean {
+	return stopReason === 'schema_enforcement_failed';
+}
+
+/**
  * Call Claude without streaming.
  *
  * A model listed in REFUSAL_FALLBACK_MODELS that refuses the request is retried
- * once on its fallback, so the caller gets an answer rather than empty text.
+ * once on its fallback, so the caller gets an answer rather than empty text. A
+ * reply that stopped because a strict tool could not be enforced is thrown away
+ * and asked for once more.
  *
  * @since NEXT_VERSION
  * @param {ProxyRequest} body             Proxy request.
@@ -523,7 +644,8 @@ export async function callClaude(
 		};
 	};
 
-	let { response, result } = await send( resolvedModel );
+	let served = resolvedModel;
+	let { response, result } = await send( served );
 	const fallback = refusalFallbackModel( resolvedModel );
 	if ( response.ok && result.stop_reason === 'refusal' && fallback ) {
 		// Category only: never the prompt or the reply.
@@ -532,7 +654,19 @@ export async function callClaude(
 			to: fallback,
 			category: refusalCategory( result.stop_details ),
 		} );
-		( { response, result } = await send( fallback ) );
+		served = fallback;
+		( { response, result } = await send( served ) );
+	}
+	if ( response.ok && schemaEnforcementFailed( result.stop_reason ) ) {
+		// eslint-disable-next-line no-console
+		console.log( 'claude_schema_enforcement_failed', { model: served } );
+		( { response, result } = await send( served ) );
+		if ( response.ok && schemaEnforcementFailed( result.stop_reason ) ) {
+			// Nothing in the reply may be used, so it reads as the provider failing.
+			throw upstreamHttpError( 'Claude schema enforcement failed', 503, {
+				error: { type: 'schema_enforcement_failed' },
+			} );
+		}
 	}
 	if ( ! response.ok ) {
 		throw upstreamHttpError( 'Claude API error', response.status, result );

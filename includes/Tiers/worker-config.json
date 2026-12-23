@@ -3,14 +3,14 @@
 		"credit_limit": 100,
 		"tier": "free",
 		"default_models": {
-			"claude": "claude-sonnet-5-5"
+			"claude": "claude-sonnet-5-6"
 		},
 		"enabled_providers": [
 			"claude"
 		],
 		"models": {
 			"claude": [
-				"claude-sonnet-5-5",
+				"claude-sonnet-5-6",
 				"claude-haiku-5-5"
 			]
 		},
@@ -50,7 +50,7 @@
 		"credit_limit": 500,
 		"tier": "pro_managed",
 		"default_models": {
-			"claude": "claude-sonnet-5-5"
+			"claude": "claude-sonnet-5-6"
 		},
 		"enabled_providers": [
 			"claude"
@@ -58,8 +58,9 @@
 		"models": {
 			"claude": [
 				"claude-haiku-5-5",
-				"claude-sonnet-5-5",
+				"claude-sonnet-5-6",
 				"claude-sonnet-4-6",
+				"claude-opus-5-6",
 				"claude-opus-4-6",
 				"claude-haiku-4-5-20251001"
 			]

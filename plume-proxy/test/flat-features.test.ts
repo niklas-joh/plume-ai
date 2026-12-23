@@ -16,6 +16,7 @@ import {
 	SEO_CREDITS,
 } from '../src/credits';
 import { counterFor } from '../src/usageStore';
+import { THINKING_HEADROOM_TOKENS } from '../src/providers';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { readUsage } from './helpers/usage';
@@ -32,7 +33,7 @@ afterEach( () => {
 const TOKEN = 'cafe'.padEnd( 64, '7' );
 const MONTH = currentMonthKey();
 const HAIKU_5_5 = 'claude-haiku-5-5';
-const SONNET_5_5 = 'claude-sonnet-5-5';
+const SONNET_5_6 = 'claude-sonnet-5-6';
 const IMAGE_DATA = 'A'.repeat( 409_600 );
 
 const bytes = ( text: string ) => new TextEncoder().encode( text ).length;
@@ -380,8 +381,8 @@ const OVERSIZED = {
 describe( 'limits through the Worker', () => {
 	const rules = [
 		[ 'seo', HAIKU_5_5, SEO_CREDITS ],
-		[ 'images', SONNET_5_5, IMAGE_CREDITS ],
-		[ 'generator', SONNET_5_5, GENERATOR_CREDITS ],
+		[ 'images', SONNET_5_6, IMAGE_CREDITS ],
+		[ 'generator', SONNET_5_6, GENERATOR_CREDITS ],
 	] as const;
 	const cases = ( [ 'free', 'pro_managed' ] as const ).flatMap( ( tier ) =>
 		rules.map( ( rule ) => [ tier, ...rule ] as const )
@@ -402,7 +403,11 @@ describe( 'limits through the Worker', () => {
 			expect( json.credits_charged ).toBe( fee );
 			const body = sent( mock );
 			expect( body.model ).toBe( model );
-			expect( body.max_tokens ).toBe( FLAT_LIMITS[ feature ].maxTokens );
+			// A model that always thinks is given room to, on top of the answer.
+			expect( body.max_tokens ).toBe(
+				FLAT_LIMITS[ feature ].maxTokens +
+					( model === SONNET_5_6 ? THINKING_HEADROOM_TOKENS : 0 )
+			);
 			expect( body ).not.toHaveProperty( 'tools' );
 			expect( body.messages ).toEqual( [
 				{
@@ -422,7 +427,9 @@ describe( 'limits through the Worker', () => {
 			const env = await makeSite();
 			const mock = stubClaude();
 			await send( env, post( { max_tokens: maxTokens } ) );
-			expect( sent( mock ).max_tokens ).toBe( maxTokens );
+			expect( sent( mock ).max_tokens ).toBe(
+				maxTokens + THINKING_HEADROOM_TOKENS
+			);
 		}
 	);
 
@@ -445,7 +452,9 @@ describe( 'limits through the Worker', () => {
 		await flushWaitUntil();
 
 		const body = sent( mock );
-		expect( body.max_tokens ).toBe( FLAT_LIMITS.generator.maxTokens );
+		expect( body.max_tokens ).toBe(
+			FLAT_LIMITS.generator.maxTokens + THINKING_HEADROOM_TOKENS
+		);
 		expect( body ).not.toHaveProperty( 'tools' );
 		expect( body.messages ).toHaveLength( 1 );
 	} );
@@ -469,7 +478,7 @@ describe( 'limits through the Worker', () => {
 		expect( status ).toBe( 200 );
 		expect( sent( mock ) ).not.toHaveProperty( 'tools' );
 		expect( sent( mock ).max_tokens ).toBeLessThanOrEqual(
-			FLAT_LIMITS.generator.maxTokens
+			FLAT_LIMITS.generator.maxTokens + THINKING_HEADROOM_TOKENS
 		);
 	} );
 } );

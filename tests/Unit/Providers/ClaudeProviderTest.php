@@ -557,15 +557,75 @@ class ClaudeProviderTest extends TestCase {
 		return $method->invoke( $provider, $request, $streaming );
 	}
 
-	public function test_own_key_model_list_offers_the_5_5_models(): void {
+	public function test_own_key_model_list_offers_the_current_models_and_keeps_older_ones(): void {
 		$provider = new ClaudeProvider( 'sk-ant-test' );
 
-		$this->assertSame( 'Claude Sonnet 5.5', $provider->get_models()['claude-sonnet-5-5'] );
+		$this->assertSame( 'Claude Sonnet 5.6', $provider->get_models()['claude-sonnet-5-6'] );
+		$this->assertSame( 'Claude Opus 5.6', $provider->get_models()['claude-opus-5-6'] );
 		$this->assertSame( 'Claude Haiku 5.5', $provider->get_models()['claude-haiku-5-5'] );
 		$this->assertArrayHasKey( 'claude-sonnet-4-6', $provider->get_models(), 'Models already offered stay offered' );
 		$this->assertArrayHasKey( 'claude-haiku-4-5-20251001', $provider->get_models() );
 		$this->assertArrayHasKey( 'claude-opus-4-6', $provider->get_models() );
-		$this->assertSame( 'claude-sonnet-4-6', $provider->get_default_model(), 'The default does not move' );
+		$this->assertSame( 'claude-sonnet-5-6', $provider->get_default_model() );
+	}
+
+	public function test_claude_5_6_body_asks_for_low_effort_with_room_to_think_for_every_feature(): void {
+		foreach ( [ 'claude-sonnet-5-6', 'claude-opus-5-6' ] as $model ) {
+			foreach ( [ 'chat', 'seo', 'generator', null ] as $feature ) {
+				$plain = $this->body_for( 'claude-sonnet-4-6', $feature );
+				$body  = $this->body_for( $model, $feature );
+
+				$this->assertSame( [ 'effort' => 'low' ], $body['output_config'] );
+				$this->assertSame( $plain['max_tokens'] + 1024, $body['max_tokens'] );
+				$this->assertArrayNotHasKey( 'thinking', $body );
+			}
+		}
+	}
+
+	public function test_a_thinking_block_given_back_lets_the_api_drop_one_it_cannot_verify(): void {
+		$sent = [];
+		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+		$provider = new ClaudeProvider( 'sk-ant-test' );
+		$history  = [
+			[ 'role' => 'user', 'content' => 'hi' ],
+			[ 'role' => 'assistant', 'content' => [ [ 'type' => 'thinking', 'thinking' => '', 'signature' => 'sig' ] ] ],
+		];
+		$build    = new \ReflectionMethod( $provider, 'build_body' );
+		$args     = new \ReflectionMethod( $provider, 'http_args' );
+
+		foreach ( [ 'claude-sonnet-5-6', 'claude-sonnet-4-6' ] as $model ) {
+			$body           = $build->invoke( $provider, new CompletionRequest( $history, model: $model ) );
+			$sent[ $model ] = [ $body, $args->invoke( $provider, $body, 30 )['headers'] ];
+		}
+
+		[ $body, $headers ] = $sent['claude-sonnet-5-6'];
+		$this->assertSame( 'drop_block', $body['thinking']['block_binding']['prefix_mismatch_behavior'] );
+		$this->assertSame( 'thinking-binding-controls-2026-08-01', $headers['anthropic-beta'] );
+		[ $body, $headers ] = $sent['claude-sonnet-4-6'];
+		$this->assertArrayNotHasKey( 'thinking', $body );
+		$this->assertArrayNotHasKey( 'anthropic-beta', $headers );
+	}
+
+	public function test_a_reply_whose_tool_call_broke_its_schema_runs_no_tool(): void {
+		Functions\when( '__' )->returnArg( 1 );
+		$provider = new ClaudeProvider( 'sk-ant-test' );
+		$parse    = new \ReflectionMethod( $provider, 'parse_response' );
+
+		try {
+			$parse->invoke(
+				$provider,
+				[
+					'stop_reason' => 'schema_enforcement_failed',
+					'content'     => [ [ 'type' => 'tool_use', 'id' => 'toolu_1', 'name' => 'plan_post', 'input' => [] ] ],
+				],
+				new CompletionRequest( [] )
+			);
+			$this->fail( 'A reply that broke its schema was accepted.' );
+		} catch ( ProviderException $e ) {
+			$this->assertSame( 'schema_enforcement_failed', $e->get_error_code() );
+			$may_resend = new \ReflectionMethod( $provider, 'may_resend' );
+			$this->assertFalse( $may_resend->invoke( $provider, $e ), 'Not paid for twice.' );
+		}
 	}
 
 	public function test_sonnet_5_5_chat_body_thinks_between_tools_at_a_constant_effort(): void {

@@ -137,7 +137,7 @@ describe( 'a request that names Claude or no provider', () => {
 
 			expect( res.status ).toBe( 200 );
 			expect( ( ( await res.json() ) as { model: string } ).model ).toBe(
-				'claude-sonnet-5-5'
+				'claude-sonnet-5-6'
 			);
 			expect( fetchMock ).toHaveBeenCalledTimes( 1 );
 		}

@@ -167,7 +167,7 @@ describe( '/v1/config default_models', () => {
 
 			const data = await getConfig( env );
 			expect( data.default_models ).toEqual( {
-				claude: 'claude-sonnet-5-5',
+				claude: 'claude-sonnet-5-6',
 			} );
 		}
 	);
@@ -200,7 +200,7 @@ describe( '/v1/config default_models', () => {
 							'claude-opus-4-6',
 							'claude-sonnet-4-6',
 							'claude-haiku-4-5-20251001',
-							'claude-sonnet-5-5',
+							'claude-sonnet-5-6',
 						],
 					},
 				},
@@ -208,7 +208,7 @@ describe( '/v1/config default_models', () => {
 		);
 
 		const data = await getConfig( env );
-		expect( data.default_models?.claude ).toBe( 'claude-sonnet-5-5' );
+		expect( data.default_models?.claude ).toBe( 'claude-sonnet-5-6' );
 	} );
 
 	// The documented way to put chat back on Sonnet 4.6 without a deploy: list
@@ -254,7 +254,7 @@ describe( '/v1/config default_models', () => {
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
 		expect( Object.keys( data.models ?? {} ) ).toEqual( [ 'claude' ] );
 		expect( data.default_models ).toEqual( {
-			claude: 'claude-sonnet-5-5',
+			claude: 'claude-sonnet-5-6',
 		} );
 	} );
 
@@ -328,7 +328,7 @@ describe( '/v1/config enabled_providers and models', () => {
 		const data = await getConfig( env );
 		expect( data.enabled_providers ).toEqual( [ 'claude' ] );
 		expect( data.models ).toEqual( {
-			claude: [ 'claude-sonnet-5-5', 'claude-haiku-5-5' ],
+			claude: [ 'claude-sonnet-5-6', 'claude-haiku-5-5' ],
 		} );
 	} );
 
@@ -341,8 +341,9 @@ describe( '/v1/config enabled_providers and models', () => {
 		expect( data.models ).toEqual( {
 			claude: [
 				'claude-haiku-5-5',
-				'claude-sonnet-5-5',
+				'claude-sonnet-5-6',
 				'claude-sonnet-4-6',
+				'claude-opus-5-6',
 				'claude-opus-4-6',
 				'claude-haiku-4-5-20251001',
 			],
@@ -352,13 +353,14 @@ describe( '/v1/config enabled_providers and models', () => {
 	// The SEO feature default (Haiku 5.5) lives in the Worker only. /v1/config is
 	// resolved without a feature, so it keeps describing chat.
 	it.each( [
-		[ 'free', [ 'claude-sonnet-5-5', 'claude-haiku-5-5' ] ],
+		[ 'free', [ 'claude-sonnet-5-6', 'claude-haiku-5-5' ] ],
 		[
 			'pro_managed',
 			[
 				'claude-haiku-5-5',
-				'claude-sonnet-5-5',
+				'claude-sonnet-5-6',
 				'claude-sonnet-4-6',
+				'claude-opus-5-6',
 				'claude-opus-4-6',
 				'claude-haiku-4-5-20251001',
 			],
@@ -370,7 +372,7 @@ describe( '/v1/config enabled_providers and models', () => {
 			await seedSite( env, { tier } );
 
 			const data = await getConfig( env );
-			expect( data.default_models?.claude ).toBe( 'claude-sonnet-5-5' );
+			expect( data.default_models?.claude ).toBe( 'claude-sonnet-5-6' );
 			expect( data.models?.claude ).toEqual( claudeModels );
 		}
 	);

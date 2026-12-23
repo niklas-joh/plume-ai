@@ -1,9 +1,9 @@
 /// <reference types="@cloudflare/workers-types" />
 
-// The Generator is answered by Claude Sonnet 5.5, chosen by the Worker so every
-// plugin release gets it. Sonnet 5.5 can decline a request with HTTP 200 and
+// The Generator is answered by Claude Sonnet 5.6, chosen by the Worker so every
+// plugin release gets it. Sonnet 5.6 can decline a request with HTTP 200 and
 // `stop_reason: "refusal"`, so a stream that refuses before writing anything is
-// retried once on Sonnet 4.6. Chat answers on Sonnet 5.5 by default, with its own
+// retried once on Sonnet 4.6. Chat answers on Sonnet 5.6 by default, with its own
 // thinking setting, and is never given the Generator's treatment.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -21,7 +21,7 @@ afterEach( () => {
 
 const TOKEN = 'feed'.padEnd( 64, '2' );
 const SONNET_4_6 = 'claude-sonnet-4-6';
-const SONNET_5_5 = 'claude-sonnet-5-5';
+const SONNET_5_6 = 'claude-sonnet-5-6';
 
 async function makeSite(): Promise< Env > {
 	const env = makeEnv();
@@ -120,26 +120,27 @@ const joined = ( events: Array< { event: string; data: any } > ) =>
 const stored = async ( env: Env ) =>
 	( await readUsage( env, TOKEN ) ).total;
 
-describe( 'Generator on Claude Sonnet 5.5: the request', () => {
-	it( 'streams from Sonnet 5.5 with thinking at its lowest setting and no sampling or tool fields', async () => {
+describe( 'Generator on Claude Sonnet 5.6: the request', () => {
+	it( 'streams from Sonnet 5.6 at low effort with no sampling or tool fields', async () => {
 		const calls = stubUpstream( [ ANSWER ] );
 		const env = await makeSite();
 		const events = await stream( env );
 		expect( calls ).toHaveLength( 1 );
-		expect( calls[ 0 ].body.model ).toBe( SONNET_5_5 );
-		// `disabled` returns a 400 on this model.
-		expect( calls[ 0 ].body.thinking ).toEqual( { type: 'between_tools' } );
+		expect( calls[ 0 ].body.model ).toBe( SONNET_5_6 );
+		// Every way of turning thinking off returns a 400 on this model.
+		expect( calls[ 0 ].body ).not.toHaveProperty( 'thinking' );
+		expect( calls[ 0 ].body.output_config ).toEqual( { effort: 'low' } );
 		for ( const key of [ 'temperature', 'top_p', 'top_k', 'tool_choice', 'tools' ] ) {
 			expect( calls[ 0 ].body ).not.toHaveProperty( key );
 		}
 		expect( joined( events ) ).toBe( 'Tea is lovely.' );
 		expect( names( events )[ 0 ] ).toBe( 'start' );
-		expect( ( events[ 0 ].data as { model: string } ).model ).toBe( SONNET_5_5 );
+		expect( ( events[ 0 ].data as { model: string } ).model ).toBe( SONNET_5_6 );
 		expect( names( events ).at( -1 ) ).toBe( 'done' );
 		expect( await stored( env ) ).toBe( GENERATOR_CREDITS );
 	} );
 
-	it( 'answers a JSON request from Sonnet 5.5 too, at the flat generator credits', async () => {
+	it( 'answers a JSON request from Sonnet 5.6 too, at the flat generator credits', async () => {
 		const calls: Call[] = [];
 		vi.stubGlobal(
 			'fetch',
@@ -160,21 +161,21 @@ describe( 'Generator on Claude Sonnet 5.5: the request', () => {
 		const res = await worker.fetch( request( GENERATOR ), env, ctx );
 		await flushWaitUntil();
 		const json = ( await res.json() ) as { content: string; model: string };
-		expect( calls[ 0 ].body.model ).toBe( SONNET_5_5 );
-		expect( calls[ 0 ].body.thinking ).toEqual( { type: 'between_tools' } );
+		expect( calls[ 0 ].body.model ).toBe( SONNET_5_6 );
+		expect( calls[ 0 ].body ).not.toHaveProperty( 'thinking' );
 		expect( json.content ).toBe( 'Tea is lovely.' );
-		expect( json.model ).toBe( SONNET_5_5 );
+		expect( json.model ).toBe( SONNET_5_6 );
 		expect( await stored( env ) ).toBe( GENERATOR_CREDITS );
 	} );
 
 	it( 'weights a stopped draft at 2.1, below what Sonnet 4.6 cost for the same text (5.x counts about 30% more tokens, so 3 / 1.3 would be about 2.3)', () => {
-		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] ).toBe( 2.1 );
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_6 ] ).toBe( 2.1 );
 		// The owner passes the cheaper model's saving on to the customer: the same
 		// text costs fewer credits than the 4.6 weight, with the 30% extra counted.
-		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] ).toBeLessThan(
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_6 ] ).toBeLessThan(
 			DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_4_6 ]
 		);
-		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_5 ] * 1.3 ).toBeLessThan(
+		expect( DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_5_6 ] * 1.3 ).toBeLessThan(
 			DEFAULT_MODEL_TOKEN_WEIGHT[ SONNET_4_6 ]
 		);
 	} );
@@ -184,22 +185,22 @@ describe( 'Generator on Claude Sonnet 5.5: the request', () => {
 		const env = await makeSite();
 		const events = await stream( env, { ...GENERATOR, feature: 'chat' } );
 		expect( calls ).toHaveLength( 1 );
-		// Free chat is answered by Sonnet 5.5 whatever the plugin names (it names 4.6 here).
-		expect( calls[ 0 ].body.model ).toBe( SONNET_5_5 );
-		expect( calls[ 0 ].body.thinking ).toEqual( { type: 'between_tools' } );
-		expect( calls[ 0 ].body.output_config ).toEqual( { effort: 'medium' } );
+		// Free chat is answered by Sonnet 5.6 whatever the plugin names (it names 4.6 here).
+		expect( calls[ 0 ].body.model ).toBe( SONNET_5_6 );
+		expect( calls[ 0 ].body ).not.toHaveProperty( 'thinking' );
+		expect( calls[ 0 ].body.output_config ).toEqual( { effort: 'low' } );
 		expect( joined( events ) ).toBe( 'Tea is lovely.' );
 	} );
 } );
 
-describe( 'Generator on Claude Sonnet 5.5: a refusal on the stream', () => {
+describe( 'Generator on Claude Sonnet 5.6: a refusal on the stream', () => {
 	it( 'retries once on Sonnet 4.6 when the model declines before writing, and charges once', async () => {
 		const log = vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
 		const calls = stubUpstream( [ REFUSED_EARLY, ANSWER ] );
 		const env = await makeSite();
 		const events = await stream( env );
-		expect( calls.map( ( c ) => c.body.model ) ).toEqual( [ SONNET_5_5, SONNET_4_6 ] );
-		// The fallback must not carry the setting only Sonnet 5.5 accepts.
+		expect( calls.map( ( c ) => c.body.model ) ).toEqual( [ SONNET_5_6, SONNET_4_6 ] );
+		// The fallback must not carry the setting only Sonnet 5.6 accepts.
 		expect( calls[ 1 ].body ).not.toHaveProperty( 'thinking' );
 		expect( joined( events ) ).toBe( 'Tea is lovely.' );
 		expect( only( events, 'start' ) ).toHaveLength( 1 );
@@ -208,7 +209,7 @@ describe( 'Generator on Claude Sonnet 5.5: a refusal on the stream', () => {
 		expect( await stored( env ) ).toBe( GENERATOR_CREDITS );
 		const logged = log.mock.calls.find( ( c ) => c[ 0 ] === 'claude_refusal_fallback' );
 		expect( logged?.[ 1 ] ).toEqual( {
-			from: SONNET_5_5,
+			from: SONNET_5_6,
 			to: SONNET_4_6,
 			category: 'frontier_llm',
 			stream: true,

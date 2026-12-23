@@ -2,20 +2,19 @@
 /**
  * Real integration tests for returning a thinking model's reasoning with the tool results.
  *
- * Claude Sonnet 5.5 thinks by default and expects its thinking blocks back, unchanged and in
+ * Claude Sonnet 5.6 always thinks and expects its thinking blocks back, unchanged and in
  * order, when a tool call is answered. These tests run a real two call tool loop on that model
  * and send the first reply back through the plugin's own code (`append_tool_exchange()`), then
- * prove what the documentation leaves open: that the replay is accepted, that it is still
- * accepted when the tool list changes between the calls (what `offered_tools()` does),
- * and what the API does when the blocks are left out.
+ * prove what only the API can: that the replay is accepted, that it is still accepted when the
+ * tool list changes between the calls (what `offered_tools()` does, which this model refuses
+ * unless asked to drop the thinking instead), and what the API does when the blocks are left out.
  *
  * This proves the API contract on the own key shape (the API's own content blocks). The managed
- * Worker's `assistant_content` is covered by the Worker's tests, and its first live end to end
- * proof comes with the move of chat to this model.
+ * Worker's `assistant_content` is covered by the Worker's tests.
  *
  * A skipped run (no CLAUDE_API_KEY) proves nothing.
  *
- * Cost: about five cents per run (a handful of short requests).
+ * Cost: a handful of short requests.
  *
  * @package Plume\Tests\RealIntegration\Chat
  */
@@ -33,7 +32,7 @@ use Plume\Tests\RealIntegration\RealIntegrationTestCase;
  */
 class RealThinkingReplayTest extends RealIntegrationTestCase {
 
-	private const MODEL = 'claude-sonnet-5-5';
+	private const MODEL = 'claude-sonnet-5-6';
 
 	/**
 	 * Skip the whole class without a key.
@@ -46,27 +45,20 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * The thinking settings to run each case with.
-	 *
-	 * @since NEXT_VERSION
-	 * @return array<string, array{0: array<string, mixed>}>
+	 * What the Worker and the plugin send with every chat call on this model.
 	 */
-	public static function settings(): array {
-		$settings = [
-			// What the Worker sends for chat on this model.
-			'between_tools, medium effort' => [
-				[
-					'thinking'      => [ 'type' => 'between_tools' ],
-					'output_config' => [ 'effort' => 'medium' ],
-				],
-			],
-			// The model's own default: adaptive thinking, text omitted.
-			'adaptive default'             => [ [] ],
-		];
+	private const CHAT_SETTINGS = [ 'output_config' => [ 'effort' => 'low' ] ];
 
-		// The core set runs only what the Worker really sends.
-		return 'core' === self::live_set() ? array_slice( $settings, 0, 1, true ) : $settings;
-	}
+	/**
+	 * What they add when a call replays thinking: drop a block the API can no longer accept,
+	 * rather than refuse the request.
+	 */
+	private const REPLAY_SETTINGS = [
+		'thinking' => [
+			'type'          => 'adaptive',
+			'block_binding' => [ 'prefix_mismatch_behavior' => 'drop_block' ],
+		],
+	];
 
 	/**
 	 * A tool the model can call.
@@ -103,6 +95,7 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 				'headers' => [
 					'x-api-key'         => getenv( 'CLAUDE_API_KEY' ),
 					'anthropic-version' => '2023-06-01',
+					'anthropic-beta'    => 'thinking-binding-controls-2026-08-01',
 					'content-type'      => 'application/json',
 				],
 				'body'    => wp_json_encode( $body ),
@@ -121,10 +114,9 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	 * The first call of the loop, which must end in a tool call.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $settings Thinking settings.
 	 * @return array{messages: array<int, array<string, mixed>>, reply: array<string, mixed>, tool_id: string}
 	 */
-	private function first_call( array $settings ): array {
+	private function first_call(): array {
 		$messages = [
 			[
 				'role'    => 'user',
@@ -139,7 +131,7 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 					'messages'   => $messages,
 					'tools'      => [ $this->tool( 'site_fact' ) ],
 				],
-				$settings
+				self::CHAT_SETTINGS
 			)
 		);
 		$this->assertSame( 200, $reply['status'], $reply['body'] );
@@ -205,12 +197,10 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	/**
 	 * The plugin's replay of the first reply is accepted, and the model answers.
 	 *
-	 * @dataProvider settings
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $settings Thinking settings.
 	 */
-	public function test_the_replayed_turn_is_accepted( array $settings ): void {
-		$first    = $this->first_call( $settings );
+	public function test_the_replayed_turn_is_accepted(): void {
+		$first    = $this->first_call();
 		$messages = $this->replayed( $first['messages'], $first['reply'], $first['tool_id'] );
 
 		$second = $this->messages(
@@ -221,7 +211,8 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 					'messages'   => $messages,
 					'tools'      => [ $this->tool( 'site_fact' ) ],
 				],
-				$settings
+				self::CHAT_SETTINGS,
+				self::REPLAY_SETTINGS
 			)
 		);
 
@@ -248,12 +239,10 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	 * `offered_tools()` changes the list the loop sends, so
 	 * this has to hold before chat can move to a model that expects its thinking blocks back.
 	 *
-	 * @dataProvider settings
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $settings Thinking settings.
 	 */
-	public function test_the_replay_is_accepted_when_the_tool_list_changes( array $settings ): void {
-		$first    = $this->first_call( $settings );
+	public function test_the_replay_is_accepted_when_the_tool_list_changes(): void {
+		$first    = $this->first_call();
 		$messages = $this->replayed( $first['messages'], $first['reply'], $first['tool_id'] );
 
 		$second = $this->messages(
@@ -264,7 +253,8 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 					'messages'   => $messages,
 					'tools'      => [ $this->tool( 'other_tool' ) ],
 				],
-				$settings
+				self::CHAT_SETTINGS,
+				self::REPLAY_SETTINGS
 			)
 		);
 
@@ -275,14 +265,12 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 	 * What the API does when the thinking blocks are left out. The documentation does not say,
 	 * so this records it in the test output rather than assuming; either answer passes.
 	 *
-	 * @dataProvider settings
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $settings Thinking settings.
 	 */
-	public function test_record_what_happens_when_the_thinking_blocks_are_left_out( array $settings ): void {
+	public function test_record_what_happens_when_the_thinking_blocks_are_left_out(): void {
 		self::skip_unless_measuring();
 
-		$first = $this->first_call( $settings );
+		$first = $this->first_call();
 		if ( 0 === $this->thinking_blocks( $first['reply'] ) ) {
 			$this->markTestSkipped( 'The model sent no thinking block on this run, so there is nothing to leave out.' );
 		}
@@ -303,7 +291,8 @@ class RealThinkingReplayTest extends RealIntegrationTestCase {
 					'messages'   => $messages,
 					'tools'      => [ $this->tool( 'site_fact' ) ],
 				],
-				$settings
+				self::CHAT_SETTINGS,
+				self::REPLAY_SETTINGS
 			)
 		);
 

@@ -47,6 +47,7 @@ import {
 	buildClaudeParams,
 	parseClaudeResult,
 	refusalCategory,
+	schemaEnforcementFailed,
 	upstreamHttpError,
 } from './providers';
 import type {
@@ -308,6 +309,13 @@ export async function collectJob(
 			category: refusalCategory( message.stop_details ),
 		} );
 		return release( 'refused', 'job_refused' );
+	}
+	if (
+		schemaEnforcementFailed( message.stop_reason ) &&
+		row.state !== 'settled'
+	) {
+		// Billed to us and not to the site, so it counts towards the uncharged limit.
+		return release( 'empty', 'job_failed' );
 	}
 	const normalized: NormalizedResponse = parseClaudeResult( message );
 	const reply = ( credits: number ): Record< string, unknown > => ( {

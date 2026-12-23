@@ -459,7 +459,7 @@ class SeoAltTextFromImageTest extends TestCase {
 			'managed, auth failed'    => [ $managed, [ self::http_error( 401, [ 'error' => 'Unauthorised' ] ) ], 'provider_error' ],
 			'managed, other 503'      => [ $managed, [ self::http_error( 503, [ 'error' => 'Down' ] ) ], 'provider_error' ],
 			'direct, auth failed'     => [ [], [ self::http_error( 401, [ 'error' => [ 'message' => 'Bad key' ] ] ) ], 'provider_error' ],
-			'direct, timeout'         => [ [], [ new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ], 'provider_error' ],
+			'direct, timeout'         => [ [], [ new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ], 'request_timeout' ],
 		];
 	}
 
@@ -667,6 +667,34 @@ class SeoAltTextFromImageTest extends TestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 'post', $result['alt_text_source'] );
+	}
+
+	// ── What the generate route answers ──────────────────────────────────────
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>, 1: int, 2: string}>
+	 */
+	public static function failures_on_the_route(): array {
+		return [
+			'timeout'    => [ [ 'replies' => [ new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ] ], 502, 'request_timeout' ],
+			'no own key' => [ [ 'default' => 'openai', 'tier' => 'free', 'enabled' => [ 'claude' ] ], 422, 'provider_key_missing' ],
+			'refused'    => [ [ 'replies' => [ self::http_error( 401, [ 'error' => [ 'message' => 'Bad key' ] ] ) ] ], 502, 'provider_error' ],
+		];
+	}
+
+	/**
+	 * @dataProvider failures_on_the_route
+	 */
+	public function test_a_failed_generate_answers_with_its_own_status_and_code( array $site, int $status, string $code ): void {
+		$this->stub_site( $site, $requests );
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/seo/generate' );
+		$request->set_param( 'post_id', 1 );
+
+		$response = SeoModule::handle_generate( $request );
+
+		$this->assertSame( $status, $response->get_status() );
+		$this->assertSame( $code, $response->data['code'] );
+		$this->assertNotSame( '', $response->data['message'] );
 	}
 
 	// ── Clean-up of the alt text ─────────────────────────────────────────────

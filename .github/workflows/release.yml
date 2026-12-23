@@ -55,17 +55,19 @@ jobs:
           fi
           echo "releasable=${releasable}" >> "$GITHUB_OUTPUT"
 
-  # Upgrade, uninstall and fresh install of the two zips. Report only: no job waits for it.
-  # The zips are built before semantic-release stamps the version.
+  # Upgrade, uninstall and fresh install of the two zips. A failure stops the release, and with it
+  # the Worker deploy below, even in a week with nothing to release. To let a
+  # release through while the check itself is at fault, set report-only to true and drop it from
+  # the release job's needs. The zips are built before semantic-release stamps the version.
   install-check:
-    name: Install and upgrade check (report only)
+    name: Install and upgrade check
     needs: hold
     if: needs.hold.outputs.held != 'true'
     permissions:
       contents: read
     uses: ./.github/workflows/release-checks.yml
     with:
-      report-only: true
+      report-only: false
 
   # The full live test set runs once before every release, because pull requests
   # only run a small part of it. A failure stops the release: fix the cause and
@@ -97,7 +99,7 @@ jobs:
   release:
     name: Semantic release
     runs-on: ubuntu-latest
-    needs: [hold, live-tests]
+    needs: [hold, live-tests, install-check]
     outputs:
       published: ${{ steps.outcome.outputs.published }}
       tag: ${{ steps.outcome.outputs.tag }}

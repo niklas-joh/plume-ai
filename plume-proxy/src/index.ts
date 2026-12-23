@@ -1124,9 +1124,9 @@ async function prepareChat(
 		if ( limits.monthlyCredits <= 0 ) {
 			return backgroundRefusal( metric, unavailable() );
 		}
-		const refusal = await backgroundChecks( body, env, job );
-		if ( refusal ) {
-			return backgroundRefusal( metric, refusal );
+		const denied = await backgroundChecks( body, env, job );
+		if ( denied ) {
+			return backgroundRefusal( metric, denied );
 		}
 		rateLimitCheck = {
 			allowed: true,

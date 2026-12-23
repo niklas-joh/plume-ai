@@ -44,6 +44,11 @@ class_name = "RegistrationQuota"
 name = "LICENCE_RECONCILE"
 class_name = "LicenceReconcileQueue"
 
+# One global object that renews the chat tool list in Anthropic's prompt cache between messages.
+[[durable_objects.bindings]]
+name = "TOOL_LIST_KEEPER"
+class_name = "ToolListKeeper"
+
 # Migrations are not inherited by environments, so [env.dev] repeats this.
 # Append new tags only: never edit, reorder or remove an applied tag.
 [[migrations]]
@@ -57,6 +62,10 @@ new_sqlite_classes = ["RegistrationQuota"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["LicenceReconcileQueue"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["ToolListKeeper"]
 
 [[analytics_engine_datasets]]
 binding = "PLUME_METRICS"
@@ -211,6 +220,10 @@ class_name = "RegistrationQuota"
 name = "LICENCE_RECONCILE"
 class_name = "LicenceReconcileQueue"
 
+[[env.dev.durable_objects.bindings]]
+name = "TOOL_LIST_KEEPER"
+class_name = "ToolListKeeper"
+
 [[env.dev.migrations]]
 tag = "v1"
 new_sqlite_classes = ["UsageCounter"]
@@ -222,6 +235,10 @@ new_sqlite_classes = ["RegistrationQuota"]
 [[env.dev.migrations]]
 tag = "v3"
 new_sqlite_classes = ["LicenceReconcileQueue"]
+
+[[env.dev.migrations]]
+tag = "v4"
+new_sqlite_classes = ["ToolListKeeper"]
 
 [[env.dev.analytics_engine_datasets]]
 binding = "PLUME_METRICS"

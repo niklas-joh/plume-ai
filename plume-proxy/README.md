@@ -221,7 +221,7 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 ```
 
 > **`put` replaces the whole JSON value.** `config:models` is a single JSON
-> document holding `tier_models`, `model_token_weight` and `strict_tools`.
+> document holding `tier_models`, `model_token_weight`, `strict_tools` and `keep_tools_ready`.
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
 > "config:models" --preview false --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
@@ -253,6 +253,31 @@ npx wrangler kv key put --binding=USAGE_KV "config:models" '{"strict_tools":fals
 ```
 
 The dev Worker has its own KV namespace, so repeat either command with `--env dev` to try it there first.
+
+## Keeping the chat tool list ready
+
+Anthropic's prompt cache is shared by every site, because they all send through one account and the
+tool list comes first in each request. A streamed chat call on a plan's default model, whose tools
+are all Plume's own (`src/chat-tool-names.json`), stores that list for an hour. The `ToolListKeeper`
+Durable Object then renews it about every 50 minutes with a request that asks for no reply
+(`max_tokens: 0`), so the next chat reads it instead of storing it again. It keeps tool definitions
+and model settings only, never a site key, a message or system text. No site is charged for a renewal.
+
+It limits itself: 2 lists, none unused for 3 days, 3 renewals a day that have to store a list again,
+and 200,000 input token equivalents of renewals a month (read x 0.05, stored x 2). Past a limit it
+stops renewing until the next day or month. Look for `tool_list_keeper:` in the logs: `touched` should
+show tokens read and none written.
+
+**It is on by default, so there is nothing to set.** The kill switch is `keep_tools_ready: false` in
+`config:models`: within about a minute lists are stored for five minutes again and nothing is renewed.
+Any value that is not exactly `true` also turns it off.
+
+```bash
+npx wrangler kv key put --binding=USAGE_KV "config:models" '{"keep_tools_ready":false}' --preview false --remote
+```
+
+Undoing the change in code must keep the `ToolListKeeper` class export and its binding, because a
+Durable Object migration is not undone by a revert.
 
 ## Blocking a site (`config:blocklist`)
 

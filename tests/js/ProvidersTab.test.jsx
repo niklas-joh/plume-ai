@@ -1037,6 +1037,28 @@ describe( 'ProvidersTab', () => {
 			);
 		} );
 
+		it.each( [
+			[ 'managed', 'Plan my week uses your connected provider' ],
+			[ 'connected', 'Plan my week uses Claude through WordPress' ],
+		] )(
+			'says who pays for Plan my week only with Plume Pro, on the %s route',
+			async ( name, words ) => {
+				Object.assign( window.plumeData.connection, {
+					route: name,
+					providerReady: true,
+					anyProviderReady: true,
+					isPro: true,
+				} );
+				await renderTab( SETTINGS );
+				expect( container.textContent ).toContain( words );
+
+				await act( async () => root.render( null ) );
+				window.plumeData.connection.isPro = '';
+				await renderTab( SETTINGS );
+				expect( container.textContent ).not.toContain( 'Plan my week' );
+			}
+		);
+
 		it( 'stays while chat runs on the provider, whatever other keys there are', async () => {
 			Object.assign( window.plumeData.connection, {
 				route: 'connected',
@@ -1057,6 +1079,7 @@ describe( 'ProvidersTab', () => {
 			async ( name, overrides ) => {
 				Object.assign( window.plumeData.connection, {
 					route: 'connected',
+					isPro: true,
 					...overrides,
 				} );
 
@@ -1067,7 +1090,7 @@ describe( 'ProvidersTab', () => {
 					'Plume writes with your own API key or Ollama for now'
 				);
 				expect( container.textContent ).not.toContain(
-					'which bills you for them'
+					'Plan my week uses'
 				);
 			}
 		);

@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Core\Connection;
 use Plume\DB\ConversationStore;
 use Plume\Modules\Chat\ChatRestController;
+use Plume\Modules\Chat\NullTurnObserver;
 use Plume\Modules\Chat\StarterRunner;
 use Plume\Modules\Chat\TurnContext;
 use Plume\Providers\ProviderException;
@@ -396,6 +397,25 @@ class ConnectedRouteTest extends TestCase {
 		$response = $this->prepare( $this->controller( $store, $this->factory( true, [ 'openai' ] ) ), $starter );
 		$this->assertInstanceOf( \WP_REST_Response::class, $response );
 		$this->assertSame( 'ai_client_unavailable', $response->get_data()['code'] );
+	}
+
+	/**
+	 * On this route trying again never goes to the managed service, so no price is named.
+	 */
+	public function test_a_failed_turn_never_mentions_plume_credits(): void {
+		Functions\when( '_n' )->returnArg( 2 );
+		$store = $this->createMock( ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+		$store->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'Hi' ] ] );
+		$controller = $this->controller( $store, $this->factory() );
+		$context    = $this->prepare( $controller );
+		$method     = new \ReflectionMethod( ChatRestController::class, 'fail_turn' );
+		$method->setAccessible( true );
+
+		foreach ( [ [ 401, 'prompt_client_error' ], [ 0, 'http_request_failed' ] ] as [ $status, $code ] ) {
+			$response = $method->invoke( $controller, $context, new ProviderException( 'It failed.', 'wp_ai', $status, [], null, $code ), new NullTurnObserver() );
+			$this->assertSame( 'It failed.', $response->get_data()['message'], $code );
+		}
 	}
 
 	public function test_a_turn_without_a_provider_is_refused_before_the_message_is_stored(): void {

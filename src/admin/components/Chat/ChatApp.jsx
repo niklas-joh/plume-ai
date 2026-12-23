@@ -357,7 +357,11 @@ function Chat() {
 				updateTitle( convId, content );
 			}
 		} catch ( err ) {
-			if ( 'ai_client_unavailable' === err?.code && isOpen() ) {
+			if (
+				connection.usesConnected &&
+				'ai_client_unavailable' === err?.code &&
+				isOpen()
+			) {
 				// Nothing was stored: the question goes back in the box, and
 				// the notice above it says what to do.
 				setProviderGone( true );

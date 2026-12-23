@@ -461,8 +461,9 @@ class ChatRestController {
 		$is_connected = ProviderFactory::AI_CLIENT_SLUG === $context->provider_slug;
 
 		// A connection that has gone clears the kept "it works" answer (see WordPressAiProvider), so
-		// trying again can go to the managed service. The person is told what that costs first.
-		if ( $is_connected && ( in_array( $code, [ 'ai_client_unavailable', 'http_request_failed' ], true ) || in_array( $provider_status, [ 401, 403 ], true ) ) ) {
+		// trying again can go to the managed service. The person is told what that costs first. On the
+		// `connected` route nothing goes there.
+		if ( $is_connected && ! $this->make_provider_factory()->uses_connected_provider() && ( in_array( $code, [ 'ai_client_unavailable', 'http_request_failed' ], true ) || in_array( $provider_status, [ 401, 403 ], true ) ) ) {
 			$price    = WorkerConfig::known( TierManager::get_user_tier() )['prices']['generator'];
 			$message .= ' ' . sprintf(
 				/* translators: %d: number of credits a drafted post costs. */

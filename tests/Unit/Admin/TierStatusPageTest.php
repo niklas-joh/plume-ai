@@ -120,6 +120,27 @@ class TierStatusPageTest extends TestCase {
 		);
 	}
 
+	/**
+	 * The site chose Claude through WordPress, then made Ollama its default provider.
+	 */
+	public function test_a_site_that_bypasses_its_claude_connection_is_not_called_unconnected(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+		$options = [
+			'plume_connection'       => 'connected',
+			'plume_default_provider' => 'ollama',
+			'plume_modules'          => [ 'usage' => true ],
+		];
+		Functions\when( 'get_option' )->alias( static fn( string $key, $default = null ) => $options[ $key ] ?? $default );
+
+		ob_start();
+		TierStatusPage::render_sections();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'Using your own API key or Ollama', $html );
+		$this->assertStringNotContainsString( 'Not connected yet', $html );
+	}
+
 	// ── Capability guard ─────────────────────────────────────────────────────
 
 	public function test_render_produces_no_output_when_user_lacks_manage_options(): void {

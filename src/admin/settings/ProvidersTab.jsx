@@ -133,19 +133,22 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const usesProvider =
 		'connected' === route && ! bypassesConnection( connection );
 
-	// Who runs, and bills, the background tasks.
+	// Who runs, and bills, Plan my week. Only Plume Pro has it.
 	function backgroundHelp() {
+		if ( ! connection.isPro ) {
+			return undefined;
+		}
 		if ( usesProvider ) {
 			return connection.providerReady
 				? __(
-						'Tasks Plume runs in the background, such as Plan my week and the weekly briefing, use Claude through WordPress, and Anthropic bills you for them.',
+						'Plan my week uses Claude through WordPress too, and Anthropic bills you for it.',
 						'plume'
 					)
 				: undefined;
 		}
 		return connection.anyProviderReady && ! bypassesConnection( connection )
 			? __(
-					'Tasks Plume runs in the background, such as Plan my week and the weekly briefing, use your connected provider, which bills you for them.',
+					'Plan my week uses your connected provider, which bills you for it.',
 					'plume'
 				)
 			: undefined;

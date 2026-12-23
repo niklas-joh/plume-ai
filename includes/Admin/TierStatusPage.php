@@ -151,6 +151,8 @@ class TierStatusPage {
 											<?php esc_html_e( 'Change how Plume connects', 'plume' ); ?>
 										</a>
 									</p>
+								<?php elseif ( Connection::CONNECTED === Connection::get() ) : ?>
+									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Using your own API key or Ollama, as set up in Settings. No Plume credits are used.', 'plume' ); ?></span>
 								<?php elseif ( SiteRegistration::is_registered() ) : ?>
 									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Connected', 'plume' ); ?></span>
 								<?php else : ?>

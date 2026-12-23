@@ -151,6 +151,26 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( posted[ 1 ].starter ).toBe( 'write_post' );
 	} );
 
+	it( 'says what trying again costs when a connected provider goes while chat is on Plume credits', async () => {
+		replies.push( () =>
+			Promise.reject( {
+				code: 'ai_client_unavailable',
+				message: 'Gone. Trying again uses 10 Plume credits.',
+			} )
+		);
+		await mount();
+		await choose( 'Write a post about a topic' );
+		await send();
+
+		expect( container.textContent ).toContain(
+			'Trying again uses 10 Plume credits.'
+		);
+		expect( container.textContent ).not.toContain(
+			'Claude is not available through WordPress'
+		);
+		expect( button( 'Try again' ) ).toBeDefined();
+	} );
+
 	it( 'names no price when chat does not use Plume credits', async () => {
 		window.plumeData.connection = { usesPlume: false };
 		await mount();

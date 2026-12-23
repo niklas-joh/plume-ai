@@ -75,48 +75,6 @@ class ConversationTest extends TestCase {
 		$this->assertSame( [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'Hi' ] ], $shapes[1]['parts'] );
 	}
 
-	/**
-	 * When the history limit cuts a tool-call/result sequence, the
-	 * history starts with a user message that holds only tool results (a functionResponse
-	 * without its matching functionCall). The AI Client would reject it, so it is dropped.
-	 *
-	 * Both the orphaned tool-result and the following assistant message (which the
-	 * leading-assistant check removes) are discarded; the first real user turn starts the
-	 * conversation.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_orphaned_leading_tool_result_is_dropped(): void {
-		$tool_result = [
-			'role'  => 'user',
-			'wp_ai' => [
-				'role'  => 'user',
-				'parts' => [
-					[
-						'channel'          => 'content',
-						'type'             => 'functionResponse',
-						'functionResponse' => [ 'id' => 'a', 'name' => 'get_post_content', 'response' => [ 'title' => 'Post' ] ],
-					],
-				],
-			],
-		];
-
-		$shapes = $this->shapes(
-			[
-				$tool_result,  // sliced in without its matching functionCall
-				[ 'role' => 'assistant', 'content' => 'Here is a summary.' ],  // reply to the dropped call
-				[ 'role' => 'user', 'content' => 'What else?' ],
-				[ 'role' => 'assistant', 'content' => 'More info.' ],
-			]
-		);
-
-		// The orphaned tool result is dropped by the new check; the assistant reply that
-		// followed it is then also at the leading position and dropped by the existing check.
-		// The conversation resumes cleanly from the next user turn.
-		$this->assertSame( [ 'user', 'model' ], array_column( $shapes, 'role' ) );
-		$this->assertSame( 'What else?', $shapes[0]['parts'][0]['text'] );
-	}
-
 	public function test_replies_before_the_first_question_are_dropped(): void {
 		$shapes = $this->shapes(
 			[

@@ -39,6 +39,7 @@ Rules for your edit of each note:
 - British English. No en or em dashes, no exclamation marks, no emoji, no HTML, no links, no code,
   no pull request numbers.
 - Do not use "fixed", "finally", "no longer" or "properly". The draft is rejected if it does.
+  The one exception is pricing: "a fixed price", "a fixed cost", "a fixed credit cost" and "a fixed fee".
 - Do not invent features, numbers or promises. If a note is too vague to rewrite, reword it as little as
   possible, and always remove the bracketed title tag.
 

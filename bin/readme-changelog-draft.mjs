@@ -217,9 +217,10 @@ const MAX_BULLET_LENGTH = 260;
  * Wording the owner's brief rules out: exclamation marks, emoji, and phrases
  * that imply the plugin was poor before. The prompt asks for the same; this
  * makes the rule a check, so a draft that breaks it fails instead of shipping.
+ * "A fixed price", "a fixed cost" and "a fixed fee" describe pricing, so they pass.
  */
 const BANNED =
-	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s\p{Pd}]+longer|properly|amazing|incredible|stunning|revolutionary|game[\s\p{Pd}]+chang\w*|powerful|supercharge\w*|unleash\w*|ultimate|seamless\w*|effortless\w*)\b/iu;
+	/!|\p{Extended_Pictographic}|\bfixed\b(?!(?<=\ba fixed)(?: credit)? (?:price|cost|fee)\b)|\b(?:finally|no[\s\p{Pd}]+longer|properly|amazing|incredible|stunning|revolutionary|game[\s\p{Pd}]+chang\w*|powerful|supercharge\w*|unleash\w*|ultimate|seamless\w*|effortless\w*)\b/iu;
 
 /**
  * Checks the model's draft and returns the cleaned readme entry body (dashes

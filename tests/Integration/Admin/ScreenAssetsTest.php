@@ -78,7 +78,7 @@ class ScreenAssetsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The plan sections are styled without the chat stylesheet, even when the Usage module is off.
+	 * The plan sections ask for the usage stylesheet themselves, so they stay styled with the Usage module off.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -88,7 +88,7 @@ class ScreenAssetsTest extends IntegrationTestCase {
 
 		$this->assertTrue( wp_style_is( 'plume-usage' ) );
 		$this->assertFalse( wp_style_is( 'plume-admin' ) );
-		$this->assertFalse( wp_script_is( 'plume-admin' ) );
+		$this->assertFalse( wp_script_is( 'plume-usage' ) );
 	}
 
 	/**

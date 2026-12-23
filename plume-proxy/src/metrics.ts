@@ -16,6 +16,8 @@
 //   blob7   error_code   upstream_<status> | validation | internal | verification reason |
 //                        usage_write_failed | cancelled (stream stopped by the client, status 200) |
 //                        upstream_stream (upstream failed after a stream was committed, status 503) |
+//                        schema_enforcement_failed (the same, for a reply the provider could not
+//                        hold to its schema) |
 //                        empty_answer (a generator or seo call answered with no text and no
 //                        tool call, status 502, not billed: credits_charged stays 0)
 //   blob8   site_ref     register only: first 12 hex chars of sha256(site_url)
@@ -361,7 +363,8 @@ export function classifyChatOutcome(
 		case 400:
 			return 'bad_request';
 	}
-	return errorCode.startsWith( 'upstream_' )
+	return errorCode.startsWith( 'upstream_' ) ||
+		errorCode === 'schema_enforcement_failed'
 		? 'upstream_error'
 		: 'internal_error';
 }

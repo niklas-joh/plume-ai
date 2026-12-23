@@ -14,6 +14,7 @@ import {
 	parseClaudeResult,
 	refusalCategory,
 	refusalFallbackModel,
+	schemaEnforcementFailed,
 	upstreamHttpError,
 	type UpstreamRequest,
 } from './providers';
@@ -98,7 +99,11 @@ export interface StreamFinal extends NormalizedResponse {
 export type StreamOutcome =
 	| { kind: 'complete'; final: StreamFinal }
 	| { kind: 'cancelled'; final: StreamFinal }
-	| { kind: 'error'; error: unknown; code: 'upstream_stream' | 'internal' };
+	| {
+			kind: 'error';
+			error: unknown;
+			code: 'upstream_stream' | 'schema_enforcement_failed' | 'internal';
+	  };
 
 /**
  * An open upstream stream.
@@ -129,6 +134,13 @@ export class UpstreamStreamError extends Error {
 		this.name = 'UpstreamStreamError';
 	}
 }
+
+/**
+ * A reply that ended because a strict tool could not be held to its schema.
+ *
+ * @since NEXT_VERSION
+ */
+export class SchemaEnforcementError extends UpstreamStreamError {}
 
 // ── SSE parsing ──────────────────────────────────────────────────────────────
 
@@ -402,6 +414,9 @@ export class ClaudeAccumulator implements Accumulator {
 				return [];
 			}
 			case 'message_stop':
+				if ( schemaEnforcementFailed( this.stopReason ) ) {
+					throw new SchemaEnforcementError( 'schema enforcement failed' );
+				}
 				this.ended = true;
 				return [];
 			case 'error':
@@ -746,10 +761,15 @@ export function createUpstreamStream( opts: StreamerOptions ): UpstreamStream {
 						return;
 					}
 					const upstream = error instanceof UpstreamStreamError;
+					let code: 'upstream_stream' | 'schema_enforcement_failed' =
+						'upstream_stream';
+					if ( error instanceof SchemaEnforcementError ) {
+						code = 'schema_enforcement_failed';
+					}
 					settle( {
 						kind: 'error',
 						error,
-						code: upstream ? 'upstream_stream' : 'internal',
+						code: upstream ? code : 'internal',
 					} );
 					release();
 					if ( ! errorSent ) {

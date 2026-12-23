@@ -756,7 +756,7 @@ export class UsageCounter extends DurableObject< Env > {
 				.exec< { n: number } >(
 					`SELECT COUNT(*) AS n FROM background_jobs
 					WHERE month = ? AND state = 'released'
-						AND outcome IN ('refused', 'empty')`,
+						AND outcome IN ('refused', 'empty', 'unusable')`,
 					month
 				)
 				.toArray()[ 0 ]?.n ?? 0;
@@ -975,7 +975,7 @@ export class UsageCounter extends DurableObject< Env > {
 	 *
 	 * @since NEXT_VERSION
 	 * @param {string} jobId   Job id.
-	 * @param {string} outcome Why: `failed`, `refused`, `empty` or `expired`.
+	 * @param {string} outcome Why: `failed`, `refused`, `empty`, `unusable` or `expired`.
 	 * @return {Promise<boolean>} True when this call released it, false when it was not live.
 	 */
 	async jobRelease( jobId: string, outcome: string ): Promise< boolean > {

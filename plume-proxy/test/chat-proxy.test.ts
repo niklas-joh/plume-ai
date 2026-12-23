@@ -1014,7 +1014,7 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		} );
 	} );
 
-	it( 'Claude: cache reads are billed at 0.1×', async () => {
+	it( 'Claude: a cache read on Sonnet 5.6 is billed at 0.05×', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
 		stubUpstream( {
 			content: [ { type: 'text', text: 'ok' } ],
@@ -1028,8 +1028,8 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		const response = await worker.fetch( makeChatRequest( chatBody() ), env );
 		const json = ( await response.json() ) as CacheJson;
 
-		// 0.1 × 4000 × weight / 2000
-		const expectedRaw = ( 0.1 * 4000 * FREE_CLAUDE_WEIGHT ) / 2000;
+		// 0.05 × 4000 × weight / 2000
+		const expectedRaw = ( 0.05 * 4000 * FREE_CLAUDE_WEIGHT ) / 2000;
 		expect( await getStoredUsage( env ) ).toBeCloseTo( expectedRaw, 10 );
 		expect( json.credits_charged ).toBe( Math.ceil( expectedRaw ) );
 		expect( json.usage.cache_read_input_tokens ).toBe( 4000 );
@@ -1554,16 +1554,16 @@ describe( 'the request sent to Claude', () => {
 	} );
 } );
 
-// Free plan chat is answered by Sonnet 5.5 or, when asked for, Haiku 5.5; Haiku
+// Free plan chat is answered by Sonnet 5.6 or, when asked for, Haiku 5.5; Haiku
 // 5.5 is also the SEO default on both managed plans. Literal model ids here are deliberate: they pin the routing
 // outcome, while the weight helper keeps the pure billing tests model-agnostic.
 describe( 'free plan model routing end to end', () => {
 	const HAIKU = 'claude-haiku-4-5-20251001';
 	const HAIKU_5_5 = 'claude-haiku-5-5';
 	const SONNET_4_6 = 'claude-sonnet-4-6';
-	const SONNET_5_5 = 'claude-sonnet-5-5';
-	// Chat answers on Sonnet 5.5 by default.
-	const SONNET = SONNET_5_5;
+	const SONNET_5_6 = 'claude-sonnet-5-6';
+	// Chat answers on Sonnet 5.6 by default.
+	const SONNET = SONNET_5_6;
 
 	/**
 	 * Run one request through the Worker with a stubbed upstream.
@@ -1625,9 +1625,9 @@ describe( 'free plan model routing end to end', () => {
 		}
 	);
 
-	it( 'free: generator naming Sonnet 4.6 is answered by Sonnet 5.5 and charged the flat generator credits', async () => {
+	it( 'free: generator naming Sonnet 4.6 is answered by Sonnet 5.6 and charged the flat generator credits', async () => {
 		const result = await run( 'free', 'generator', SONNET_4_6 );
-		expect( result.upstreamModel ).toBe( SONNET_5_5 );
+		expect( result.upstreamModel ).toBe( SONNET_5_6 );
 		expect( result.charged ).toBe( GENERATOR_CREDITS );
 		expect( result.charged ).toBe( 10 );
 	} );
@@ -1637,9 +1637,9 @@ describe( 'free plan model routing end to end', () => {
 		expect( result.upstreamModel ).toBe( SONNET );
 	} );
 
-	it( 'free: chat naming Haiku 4.5 is served Sonnet 5.5 at its weight (2,000 tokens is 2.1 credits, billed as 3)', async () => {
+	it( 'free: chat naming Haiku 4.5 is served Sonnet 5.6 at its weight (2,000 tokens is 2.1 credits, billed as 3)', async () => {
 		const result = await run( 'free', 'chat', HAIKU );
-		expect( result.upstreamModel ).toBe( SONNET_5_5 );
+		expect( result.upstreamModel ).toBe( SONNET_5_6 );
 		expect( FREE_CLAUDE_WEIGHT ).toBe( 2.1 );
 		expect( result.charged ).toBe( 3 );
 		expect( result.stored ).toBe( rawChatCreditUnits( 2000, 0, 2.1 ) );
@@ -1692,21 +1692,21 @@ describe( 'free plan model routing end to end', () => {
 		expect( sent[ 0 ] ).not.toHaveProperty( 'output_config' );
 	} );
 
-	it( 'free: chat naming Sonnet 4.6 is answered by Sonnet 5.5, not 4.6', async () => {
+	it( 'free: chat naming Sonnet 4.6 is answered by Sonnet 5.6, not 4.6', async () => {
 		const result = await run( 'free', 'chat', SONNET_4_6 );
-		expect( result.upstreamModel ).toBe( SONNET_5_5 );
+		expect( result.upstreamModel ).toBe( SONNET_5_6 );
 		expect( result.stored ).toBe( 2.1 );
 	} );
 
-	it( 'free: chat naming Opus is answered by Sonnet 5.5', async () => {
+	it( 'free: chat naming Opus is answered by Sonnet 5.6', async () => {
 		const result = await run( 'free', 'chat', 'claude-opus-4-6' );
-		expect( result.upstreamModel ).toBe( SONNET_5_5 );
+		expect( result.upstreamModel ).toBe( SONNET_5_6 );
 		expect( result.stored ).toBe( 2.1 );
 	} );
 
-	it( 'pro_managed: chat with no model is answered by Sonnet 5.5 at weight 2.1', async () => {
+	it( 'pro_managed: chat with no model is answered by Sonnet 5.6 at weight 2.1', async () => {
 		const result = await run( 'pro_managed', 'chat', undefined );
-		expect( result.upstreamModel ).toBe( SONNET_5_5 );
+		expect( result.upstreamModel ).toBe( SONNET_5_6 );
 		expect( result.stored ).toBe( 2.1 );
 		expect( result.charged ).toBe( 3 );
 	} );
@@ -1740,7 +1740,7 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 	const HAIKU = 'claude-haiku-4-5-20251001';
 	const HAIKU_5_5 = 'claude-haiku-5-5';
 	const SONNET_4_6 = 'claude-sonnet-4-6';
-	const SONNET_5_5 = 'claude-sonnet-5-5';
+	const SONNET_5_6 = 'claude-sonnet-5-6';
 	const OPUS = 'claude-opus-4-6';
 
 	const ok = ( text: string ) =>
@@ -1818,7 +1818,7 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 
 	it( 'sends no thinking or effort setting to the other models chat offers', async () => {
 		// Pro Managed may still choose Sonnet 4.6, Haiku 4.5 or Opus 4.6 in chat,
-		// and each is served as asked, with neither field only Sonnet 5.5 takes.
+		// and each is served as asked, with neither field only Sonnet 5.6 takes.
 		for ( const model of [ SONNET_4_6, HAIKU, OPUS ] ) {
 			const result = await run( 'chat', [ () => ok( 'hi' ) ], model, 'pro_managed' );
 			expect( result.sent[ 0 ].model ).toBe( model );
@@ -1827,20 +1827,19 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 		}
 	} );
 
-	it( 'asks for brief thinking at medium effort from the default chat model, Sonnet 5.5', async () => {
+	it( 'asks the default chat model, Sonnet 5.6, for low effort and no thinking setting', async () => {
 		for ( const tier of [ 'free', 'pro_managed' ] as const ) {
 			const result = await run( 'chat', [ () => ok( 'hi' ) ], undefined, tier );
-			expect( result.sent[ 0 ].model ).toBe( SONNET_5_5 );
-			expect( result.sent[ 0 ].thinking ).toEqual( { type: 'between_tools' } );
-			expect( result.sent[ 0 ].output_config ).toEqual( { effort: 'medium' } );
+			expect( result.sent[ 0 ].model ).toBe( SONNET_5_6 );
+			expect( result.sent[ 0 ] ).not.toHaveProperty( 'thinking' );
+			expect( result.sent[ 0 ].output_config ).toEqual( { effort: 'low' } );
 		}
 	} );
 
-	it( 'serves a free request for Sonnet 4.6 on Sonnet 5.5, so it carries the thinking setting too', async () => {
+	it( 'serves a free request for Sonnet 4.6 on Sonnet 5.6, at the same low effort', async () => {
 		const result = await run( 'chat', [ () => ok( 'hi' ) ], SONNET_4_6 );
-		expect( result.sent[ 0 ].model ).toBe( SONNET_5_5 );
-		expect( result.sent[ 0 ].thinking ).toEqual( { type: 'between_tools' } );
-		expect( result.sent[ 0 ].output_config ).toEqual( { effort: 'medium' } );
+		expect( result.sent[ 0 ].model ).toBe( SONNET_5_6 );
+		expect( result.sent[ 0 ].output_config ).toEqual( { effort: 'low' } );
 	} );
 
 	it( 'sends no temperature, prefill or tool choice field, which Haiku 5.5 rejects or ignores', async () => {
@@ -1882,10 +1881,10 @@ describe( 'Claude Haiku 5.5 on the SEO route', () => {
 		}
 	} );
 
-	it( 'retries a refusal from chat on Sonnet 5.5 once on Sonnet 4.6, without the fields only 5.5 takes', async () => {
+	it( 'retries a refusal from chat on Sonnet 5.6 once on Sonnet 4.6, without the fields only 5.5 takes', async () => {
 		const { sent, status } = await run( 'chat', [ refused, () => ok( 'hi' ) ] );
 		expect( status ).toBe( 200 );
-		expect( sent.map( ( b ) => b.model ) ).toEqual( [ SONNET_5_5, SONNET_4_6 ] );
+		expect( sent.map( ( b ) => b.model ) ).toEqual( [ SONNET_5_6, SONNET_4_6 ] );
 		expect( sent[ 1 ] ).not.toHaveProperty( 'thinking' );
 		expect( sent[ 1 ] ).not.toHaveProperty( 'output_config' );
 	} );

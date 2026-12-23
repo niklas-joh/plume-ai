@@ -63,8 +63,8 @@ curl -s http://localhost:8787/v1/chat | jq .
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
-| free | 100 | Claude Sonnet 5.5 / Haiku 5.5 |
-| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5 |
+| free | 100 | Claude Sonnet 5.6 / Haiku 5.5 |
+| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.6 / Sonnet 4.6 / Opus 5.6 / Opus 4.6 / Haiku 4.5 |
 | pro_byok | — | bypasses proxy entirely |
 
 Source of truth is `DEFAULT_TIER_MODELS` / `MONTHLY_CREDIT_LIMITS` in
@@ -77,9 +77,9 @@ Managed credits run on Claude only. See [Managed provider](#managed-provider).
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
 default model. Two entries: SEO uses Claude Haiku 5.5 and the Generator uses
-Claude Sonnet 5.5, both on every managed plan. Images has no entry and follows
+Claude Sonnet 5.6, both on every managed plan. Images has no entry and follows
 the tier default. All three are billed a flat credit whatever model answers, so
-no credit amount changes. Chat answers on Sonnet 5.5 by default too, and bills by
+no credit amount changes. Chat answers on Sonnet 5.6 by default too, and bills by
 token (below).
 
 SEO, Images and the Generator have no model picker, so `WORKER_CHOOSES_MODEL`
@@ -87,35 +87,56 @@ makes the Worker's choice win over a model named in the request. Every plugin
 release asks for Sonnet 4.6 for the Generator, so this also gives sites the new
 model without updating the plugin.
 
-Both models think unless a request says otherwise, which the models they
-replace never did, so the Worker turns thinking down on every request, chat
-included: `disabled` for Haiku 5.5, and `between_tools` for Sonnet 5.5, which
-answers `disabled` with a 400 (`MODEL_THINKING` in `providers.ts`). Without
-that, a token cap could be spent on thinking that is billed as output. Their
-safeguards can also decline a request (HTTP 200, `stop_reason: "refusal"`),
-which the older models never did. A refusal is retried once on the older model
-(`REFUSAL_FALLBACK_MODELS` in `providers.ts`: Haiku 5.5 to Haiku 4.5, Sonnet 5.5
-to Sonnet 4.6) and only the category is logged. On a stream the retry happens
-only when the refusal arrives before the first text or tool call
-(`peekForRefusal` in `streaming.ts`), because after that the client has already
-seen part of the reply. Add a model to that map only together with its fallback.
+### Thinking
 
-Sonnet 5.5 expects its thinking blocks back, complete and unchanged, between tool
+Thinking is billed as output, so the Worker keeps it small on every request, chat
+included.
+
+* **Haiku 5.5** gets `thinking: {"type": "disabled"}` (`MODEL_THINKING` in
+  `providers.ts`).
+* **Sonnet 5.6 and Opus 5.6** cannot have thinking turned off. They get no
+  `thinking` setting and `output_config: {"effort": "low"}`
+  (`ALWAYS_THINKING_EFFORT`), and `max_tokens` is raised by 1,024
+  (`THINKING_HEADROOM_TOKENS`) so thinking does not eat into a short answer.
+* **Sonnet 5.5** is on no list. If `config:models` puts it back, it gets
+  `between_tools` and, for chat, `medium` effort.
+
+The effort is the same on every request to a model, because Anthropic answers an
+effort that differs mid conversation with a 400.
+
+Claude 5.6 expects its thinking blocks back, complete and unchanged, between tool
 calls. The Worker keeps them: a reply that has tool calls and thinking blocks
 carries `assistant_content` (the assistant turn in order: `thinking`,
 `redacted_thinking`, non-empty `text`, `tool_use`), and the plugin sends it back as
 the assistant message of its next request, which passes through to Claude as it
-is. A reply without thinking has no such field. For chat on this model the Worker
-sends `thinking: {"type": "between_tools"}` and `output_config: {"effort": "medium"}`
-(`CHAT_EFFORT` in `providers.ts`); the effort is the same on every request,
-because Anthropic answers a differing effort mid conversation with a 400. Chat is
-served by it by default: it is on both chat allow-lists and is the default model
-on both managed plans, and Pro keeps Sonnet 4.6 on its list so a saved choice
-works. Haiku 5.5 is the other free chat choice: chat sends it `thinking: {"type": "disabled"}`
-(`MODEL_THINKING`), so it has no thinking blocks to give back. Weights are per model:
-Sonnet 5.5 is 2.1 and Haiku 5.5 is 0.1, so a chat turn uses fewer credits than on Sonnet 4.6 (Sonnet 4.6 stays 3, Haiku 4.5
-stays 1; a flat fee feature never reads the weight). A test pins the
-allow-lists.
+is. A reply without thinking has no such field. The model also refuses a turn
+whose tools changed after it thought, so a request that gives a thinking block back
+carries `thinking.block_binding.prefix_mismatch_behavior: "drop_block"` and the
+`thinking-binding-controls-2026-08-01` beta header.
+
+A reply that stops with `schema_enforcement_failed` could not hold its tool call to
+the schema. None of it is used: a direct call is asked for once more and then
+answers 503, a stream ends with an error event, and a background job is released.
+Nothing is charged.
+
+### Refusals
+
+The newer models can decline a request (HTTP 200, `stop_reason: "refusal"`). A
+refusal is retried once on an older model (`REFUSAL_FALLBACK_MODELS` in
+`providers.ts`: Haiku 5.5 to Haiku 4.5, Sonnet 5.6 and 5.5 to Sonnet 4.6, Opus
+5.6 to Opus 4.6) and only the category is logged. On a stream the retry happens
+only when the refusal arrives before the first text or tool call
+(`peekForRefusal` in `streaming.ts`), because after that the client has already
+seen part of the reply. Add a model to that map only together with its fallback.
+
+### Weights
+
+Weights are per model: Sonnet 5.6 is 2.1, Haiku 5.5 0.1, Opus 5.6 4.2, Sonnet 4.6
+3, Opus 4.6 5 and Haiku 4.5 1. A flat fee feature never reads the weight. A token
+read from the prompt cache counts as 0.05 of an input token on Sonnet 5.6,
+Sonnet 5.5 and Opus 5.6, and 0.1 on other models
+(`CACHE_READ_MULTIPLIERS` in `src/credits.ts`). A cache write is 1.25. A test pins
+the allow-lists.
 
 A request picks its model like this. For a feature whose model the Worker
 chooses: the feature default for the provider that serves the request, else the
@@ -228,7 +249,7 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 
 ## Tool calls are never forced
 
-The Worker never asks a model to call a tool. Newer Claude models (Sonnet 5.5, Opus 5.5 and the
+The Worker never asks a model to call a tool. Newer Claude models (Sonnet 5.6, Opus 5.6 and the
 Fable and Mythos 5.x models) answer a forced tool choice with a 400, and nothing in Plume depends on
 one: the plugin checks for itself that a turn ended properly, and a plain text reply simply ends the
 chat. An older plugin that still sends `tool_choice: "any"` is ignored, because the request builder
@@ -555,13 +576,13 @@ Anthropic promises 24 hours; a batch past that expires and costs nothing.
   same-credits choice of 18 Dec). If the batch discount ever changes, that one number changes. A
   refused, errored, cancelled, expired or empty answer charges nothing.
 * **Reservations.** A pending job holds credits against the pool and its run: the flat fee for a generator
-  job times the factor (5), and for a chat job half the worst call at the job model's own weight (14
-  credits on Sonnet 4.6, 23 at weight 5). Both gates count them, so a
+  job times the factor (5), and for a chat job half the worst call at the job model's own weight (15
+  credits on Sonnet 4.6, 24 at weight 5). Both gates count them, so a
   synchronous call and a job cannot spend the same credits, and the pool can end past its limit
   by one call, as before. A synchronous call in flight holds no reservation, so the worst
   overshoot is a little more than one call. At most three jobs are pending per site.
-* **Jobs that cost Plume and not the site.** Anthropic bills the tokens of a refused or empty
-  answer and the site is charged nothing, so a site may have at most `BATCH_UNCHARGED_LIMIT` (10)
+* **Jobs that cost Plume and not the site.** Anthropic bills the tokens of an answer that is
+  refused, empty or does not fit its schema, and the site is charged nothing, so a site may have at most `BATCH_UNCHARGED_LIMIT` (10)
   of them a month; the next submit answers `429 background_unbilled_limit`. Expired, errored and
   cancelled batches are not billed by Anthropic and do not count.
 * **Polling.** At most one status call to Anthropic per job every 180 seconds, enforced in the
@@ -672,7 +693,8 @@ Billing:
   credits (owner decision Q1). A completed one costs the flat 10.
 - An upstream failure after the stream started is not billed, like a failed JSON
   call. The metric records `upstream_stream` (status 503). This includes a body that
-  ends before Claude's `message_stop`: it gets an `error` event and never `done`.
+  ends before Claude's `message_stop`: it gets an `error` event and never `done`. A reply
+  Claude could not hold to its schema records `schema_enforcement_failed` instead.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
 - The rate-limit read happens before the stream and the charge after it. The charge is one

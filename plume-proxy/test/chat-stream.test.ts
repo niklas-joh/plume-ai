@@ -478,13 +478,14 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 
 		expect( events.map( ( e ) => e.event ) ).toEqual( [ 'start', 'text', 'text', 'text' ] );
 		expect( calls[ 0 ].signal.aborted ).toBe( true );
-		// (1000 + max(20, 400/4) + 0.1 × 4000) × weight / 2000
+		// (1000 + max(20, 400/4) + 0.05 × 4000) × weight / 2000
 		const expected = rawChatCreditUnits( 1000, 100, FREE_CLAUDE_WEIGHT, {
 			provider: 'claude',
+			model: 'claude-sonnet-5-6',
 			cacheReadTokens: 4000,
 		} );
 		expect( expected ).toBeCloseTo(
-			( 1500 * FREE_CLAUDE_WEIGHT ) / 2000,
+			( 1300 * FREE_CLAUDE_WEIGHT ) / 2000,
 			10
 		);
 		expect( await stored( env ) ).toBeCloseTo( expected, 10 );

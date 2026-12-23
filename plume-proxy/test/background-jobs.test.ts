@@ -4,6 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { FLAT_LIMITS } from '../src/flatFeatures';
+import { THINKING_HEADROOM_TOKENS } from '../src/providers';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
 import {
@@ -303,8 +304,10 @@ describe( 'submitting a job', () => {
 		expect( sent.requests ).toHaveLength( 1 );
 		expect( sent.requests[ 0 ].custom_id ).toBe( res.json.job_id );
 		expect( sent.requests[ 0 ].params.stream ).toBeUndefined();
-		expect( sent.requests[ 0 ].params.model ).toBe( 'claude-sonnet-5-5' );
-		expect( sent.requests[ 0 ].params.max_tokens ).toBeLessThanOrEqual( 4096 );
+		expect( sent.requests[ 0 ].params.model ).toBe( 'claude-sonnet-5-6' );
+		expect( sent.requests[ 0 ].params.max_tokens ).toBeLessThanOrEqual(
+			4096 + THINKING_HEADROOM_TOKENS
+		);
 	} );
 
 	it( 'applies the fixed price limits to a generator job', async () => {
@@ -326,7 +329,9 @@ describe( 'submitting a job', () => {
 			}
 		 ).requests[ 0 ];
 		expect( params ).not.toHaveProperty( 'tools' );
-		expect( params.max_tokens ).toBe( FLAT_LIMITS.generator.maxTokens );
+		expect( params.max_tokens ).toBe(
+			FLAT_LIMITS.generator.maxTokens + THINKING_HEADROOM_TOKENS
+		);
 	} );
 
 	it( 'keeps no prompt or reply text in the counter row or in the logs', async () => {
@@ -635,6 +640,24 @@ describe( 'collecting a job', () => {
 		).toBe( 0 );
 	} );
 
+	it( 'passes on nothing from a reply whose tool call could not be held to its schema, and charges nothing', async () => {
+		const { env, anthropic } = await setup();
+		const jobId = await open( env );
+		anthropic.succeed( batchIdOf(), { stop: 'schema_enforcement_failed' } );
+		advance( GAP_MS );
+		const res = await poll( env, jobId );
+		expect( res.json.state ).toBe( 'failed' );
+		expect( res.json ).not.toHaveProperty( 'content' );
+		expect(
+			( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).pool
+		).toBe( 0 );
+		// A later poll reads the same outcome.
+		advance( GAP_MS );
+		const again = await poll( env, jobId );
+		expect( again.json.state ).toBe( 'failed' );
+		expect( again.json.code ).toBe( 'job_failed' );
+	} );
+
 	it( 'stays pending through a trouble reaching Anthropic and never releases the job', async () => {
 		const { env, anthropic } = await setup();
 		const jobId = await open( env );
@@ -794,11 +817,11 @@ describe( 'the batch switch', () => {
 
 describe( 'review findings', () => {
 	it( 'reserves the worst call at the job model weight', () => {
-		// Half of the worst synchronous call (17.7, 18.6, 26.5 and 44.2 credits), rounded up.
-		expect( jobReservation( 'chat', 2 ) ).toBe( 9 );
+		// Half of the worst synchronous call (18.7, 19.7, 28.1 and 46.8 credits), rounded up.
+		expect( jobReservation( 'chat', 2 ) ).toBe( 10 );
 		expect( jobReservation( 'chat', 2.1 ) ).toBe( 10 );
-		expect( jobReservation( 'chat', 3 ) ).toBe( 14 );
-		expect( jobReservation( 'chat', 5 ) ).toBe( 23 );
+		expect( jobReservation( 'chat', 3 ) ).toBe( 15 );
+		expect( jobReservation( 'chat', 5 ) ).toBe( 24 );
 		expect( jobReservation( 'generator', 5 ) ).toBe( 5 );
 	} );
 
@@ -816,20 +839,26 @@ describe( 'review findings', () => {
 		}
 	);
 
-	it( 'stops a site that keeps sending prompts that are refused or answered empty', async () => {
-		const { env, anthropic } = await setup();
-		for ( let i = 1; i <= BATCH_UNCHARGED_LIMIT; i++ ) {
-			const jobId = await open( env );
-			anthropic.succeed( batchIdOf( i ), { stop: 'refusal' } );
-			advance( GAP_MS );
-			expect( ( await poll( env, jobId ) ).json.state ).toBe( 'refused' );
+	it.each( [
+		[ 'refusal', 'refused' ],
+		[ 'schema_enforcement_failed', 'failed' ],
+	] )(
+		'stops a site that keeps sending prompts that end in %s and are not charged',
+		async ( stop, state ) => {
+			const { env, anthropic } = await setup();
+			for ( let i = 1; i <= BATCH_UNCHARGED_LIMIT; i++ ) {
+				const jobId = await open( env );
+				anthropic.succeed( batchIdOf( i ), { stop } );
+				advance( GAP_MS );
+				expect( ( await poll( env, jobId ) ).json.state ).toBe( state );
+			}
+			const res = await submit( env );
+			expect( res.status ).toBe( 429 );
+			expect( res.json.code ).toBe( 'background_unbilled_limit' );
+			// Another site is not affected.
+			await open( env, jobBody(), OTHER_TOKEN );
 		}
-		const res = await submit( env );
-		expect( res.status ).toBe( 429 );
-		expect( res.json.code ).toBe( 'background_unbilled_limit' );
-		// Another site is not affected.
-		await open( env, jobBody(), OTHER_TOKEN );
-	} );
+	);
 
 	it( 'does not count expired or errored jobs towards that cap', async () => {
 		const { env, anthropic } = await setup();

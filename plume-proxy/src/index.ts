@@ -15,8 +15,11 @@ import {
 import {
 	CLAUDE_HAIKU_4_5,
 	CLAUDE_HAIKU_5_5,
+	CLAUDE_OPUS_4_6,
+	CLAUDE_OPUS_5_6,
 	CLAUDE_SONNET_4_6,
 	CLAUDE_SONNET_5_5,
+	CLAUDE_SONNET_5_6,
 	callClaude,
 	isRegionRefusal,
 	upstreamErrorType,
@@ -133,23 +136,23 @@ const PLUGIN_UPDATE_CODE = 'plugin_update_required';
 const PLUGIN_UPDATE_TEXT =
 	'Plume credits run on Claude. Please update the Plume AI plugin to the latest version, or choose Claude as your AI provider in its settings, then try again.';
 
-// Haiku 4.5 and Sonnet 4.6 stay on the Pro chat list so a saved choice keeps
-// working. The one-shot SEO feature runs on Claude Haiku 5.5 and the Generator on
-// Claude Sonnet 5.5 (providers.ts) through FEATURE_DEFAULT_MODELS; chat has its
-// own list. Chat answers on Claude Sonnet 5.5 by default. That model expects its
-// thinking blocks back between tool calls, which this Worker returns to the
-// plugin (`assistant_content`), and chat asks it for brief thinking at a fixed
-// effort (CHAT_EFFORT in providers.ts). To put chat back on Sonnet 4.6 without a
-// deploy, list it first and leave 5.5 off the claude lists in the KV
-// `config:models` entry (`tier_models`): the default then falls back to the first
-// entry of each list.
-const CLAUDE_SONNET = CLAUDE_SONNET_5_5;
-const CLAUDE_OPUS = 'claude-opus-4-6';
+// Haiku 4.5, Sonnet 4.6 and Opus 4.6 stay on the Pro chat list so a saved choice
+// keeps working. The one-shot SEO feature runs on Claude Haiku 5.5 and the
+// Generator on Claude Sonnet 5.6 (providers.ts) through FEATURE_DEFAULT_MODELS;
+// chat has its own list. Chat answers on Claude Sonnet 5.6 by default. That model
+// always thinks and expects its thinking blocks back between tool calls, which
+// this Worker returns to the plugin (`assistant_content`), and every request asks
+// it for low effort (ALWAYS_THINKING_EFFORT in providers.ts). To put chat back on
+// Sonnet 5.5 or 4.6 without a deploy, list it first and leave 5.6 off the claude
+// lists in the KV `config:models` entry (`tier_models`): the default then falls
+// back to the first entry of each list.
+const CLAUDE_SONNET = CLAUDE_SONNET_5_6;
 
 // Fallback model lists used when no config:models entry exists in USAGE_KV.
-// Free chat offers Sonnet 5.5 (the default) and Haiku 5.5, the newest and cheapest
-// Haiku; a saved Sonnet 4.6 choice falls back to Sonnet 5.5. Pro adds Sonnet 4.6
-// and Opus, and keeps Haiku 4.5 last only so a saved choice keeps working. When
+// Free chat offers Sonnet 5.6 (the default) and Haiku 5.5, the newest and cheapest
+// Haiku; a saved Sonnet 5.5 or 4.6 choice falls back to Sonnet 5.6. Pro adds
+// Sonnet 4.6 and both Opus models, and keeps Haiku 4.5 last only so a saved choice
+// keeps working. When
 // Anthropic retires Haiku 4.5, remove that entry: a saved choice then falls back to
 // the tier default. Haiku
 // 5.5 is also the SEO default for both managed plans through
@@ -164,7 +167,8 @@ export const DEFAULT_TIER_MODELS: Record<
 			CLAUDE_HAIKU_5_5,
 			CLAUDE_SONNET,
 			CLAUDE_SONNET_4_6,
-			CLAUDE_OPUS,
+			CLAUDE_OPUS_5_6,
+			CLAUDE_OPUS_4_6,
 			CLAUDE_HAIKU_4_5,
 		],
 	},
@@ -199,7 +203,7 @@ export const FEATURE_DEFAULT_MODELS: Partial<
 	Record< ProxyRequest[ 'feature' ], Partial< Record< Provider, string > > >
 > = {
 	seo: { claude: CLAUDE_HAIKU_5_5 },
-	generator: { claude: CLAUDE_SONNET_5_5 },
+	generator: { claude: CLAUDE_SONNET_5_6 },
 };
 
 // Features whose model the Worker chooses, whatever the client asked for. They
@@ -220,8 +224,8 @@ const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [
 // They are what a site owner is charged in credits, not what the call costs us,
 // so a price drop does not move them by itself: lowering a weight gives
 // customers more for their credits and is never a side effect of a model move.
-// The two Claude 5.5 chat models are lowered on purpose, so a chat turn uses
-// fewer credits (see their entries below). The Claude 5.x models also count the same text as
+// The Claude 5 chat models are lowered on purpose, so a chat turn uses fewer
+// credits (see their entries below). The Claude 5.x models also count the same text as
 // about 30% more tokens, and chat credits are charged per token, so a weight
 // left at the 4.x value would charge about 30% more credits for the same turn.
 // Flat-fee features (SEO, a finished Generator post) never read the weight.
@@ -235,9 +239,12 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	// Answers chat and the flat-fee Generator (only a stopped draft is billed by
 	// tokens there, capped at the flat fee). 3 / 1.3 would keep what a turn cost on
 	// Sonnet 4.6 for the same text; 2.1 is lower, so a chat turn uses fewer credits
-	// than it did on Sonnet 4.6.
+	// than it did on Sonnet 4.6. Sonnet 5.6 has the same weight as 5.5.
+	[ CLAUDE_SONNET_5_6 ]: 2.1,
 	[ CLAUDE_SONNET_5_5 ]: 2.1,
-	[ CLAUDE_OPUS ]: 5,
+	// Twice the Sonnet weight.
+	[ CLAUDE_OPUS_5_6 ]: 4.2,
+	[ CLAUDE_OPUS_4_6 ]: 5,
 };
 
 /**
@@ -1836,16 +1843,14 @@ function buildSseResponse(
 			if ( o.kind === 'error' ) {
 				// Not billed, like a thrown upstream error on the JSON path.
 				metric.errorCode ||=
-					o.code === 'upstream_stream'
-						? 'upstream_stream'
-						: errorCodeFromThrown( o.error );
+					o.code === 'internal' ? errorCodeFromThrown( o.error ) : o.code;
 				// eslint-disable-next-line no-console
 				console.error( 'stream: upstream error', {
 					code: metric.errorCode,
 					name: ( o.error as { name?: unknown } )?.name,
 				} );
 				await releaseHold( env, prep.siteToken, prep.hold );
-				recordOnce( o.code === 'upstream_stream' ? 503 : 500 );
+				recordOnce( o.code === 'internal' ? 500 : 503 );
 				return { kind: 'error' };
 			}
 			// A cancelled stream is not checked: a Stop before any text is billed by

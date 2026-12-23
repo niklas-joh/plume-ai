@@ -15,7 +15,7 @@
  * @since NEXT_VERSION
  */
 
-import { upstreamHttpError } from './providers';
+import { claudeHeaders, upstreamHttpError } from './providers';
 import type { Env } from './types';
 
 const BATCHES_URL = 'https://api.anthropic.com/v1/messages/batches';
@@ -46,14 +46,6 @@ export type BatchResult =
 	| { type: 'succeeded'; message: Record< string, unknown > }
 	| { type: 'errored' | 'canceled' | 'expired' };
 
-function headers( env: Env ): Record< string, string > {
-	return {
-		'x-api-key': env.ANTHROPIC_API_KEY,
-		'anthropic-version': '2023-06-01',
-		'content-type': 'application/json',
-	};
-}
-
 /**
  * Whether a value is a batch id Anthropic could have issued. Checked before a
  * stored id is put into a URL.
@@ -82,7 +74,7 @@ export async function createBatch(
 ): Promise< string > {
 	const response = await fetch( BATCHES_URL, {
 		method: 'POST',
-		headers: headers( env ),
+		headers: claudeHeaders( params, env ),
 		body: JSON.stringify( {
 			requests: [ { custom_id: jobId, params } ],
 		} ),
@@ -121,7 +113,7 @@ export async function retrieveBatch(
 	}
 	const response = await fetch( `${ BATCHES_URL }/${ batchId }`, {
 		method: 'GET',
-		headers: headers( env ),
+		headers: claudeHeaders( {}, env ),
 		signal: AbortSignal.timeout( READ_TIMEOUT_MS ),
 	} );
 	const body = ( await response.json().catch( () => ( {} ) ) ) as {
@@ -158,7 +150,7 @@ export async function fetchJobResult(
 	}
 	const response = await fetch( `${ BATCHES_URL }/${ batchId }/results`, {
 		method: 'GET',
-		headers: headers( env ),
+		headers: claudeHeaders( {}, env ),
 		signal: AbortSignal.timeout( READ_TIMEOUT_MS ),
 	} );
 	if ( ! response.ok ) {

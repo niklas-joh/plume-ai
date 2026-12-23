@@ -35,11 +35,19 @@ class ClaudeProvider extends AbstractProvider {
 
 	private const API_BASE         = 'https://api.anthropic.com/v1';
 	private const API_VERSION      = '2023-06-01';
-	private const DEFAULT_MODEL    = 'claude-sonnet-4-6';
+	private const DEFAULT_MODEL    = self::MODEL_SONNET_5_6;
+	private const MODEL_OPUS_5_6   = 'claude-opus-5-6';
+	private const MODEL_SONNET_5_6 = 'claude-sonnet-5-6';
 	private const MODEL_SONNET_5_5 = 'claude-sonnet-5-5';
 	private const MODEL_HAIKU_5_5  = 'claude-haiku-5-5';
+	// Lets a request ask the API to drop a replayed thinking block it can no longer verify.
+	private const THINKING_BINDING_BETA = 'thinking-binding-controls-2026-08-01';
+	// Thinking counts towards max_tokens, so a model that always thinks is given this much on top.
+	private const THINKING_HEADROOM_TOKENS = 1024;
 	// English text averages ~4 chars/token; Anthropic's minimum cacheable prompt is 2,048 tokens.
 	private const CACHE_MIN_CHARS = 8_192;
+	// Stop reason the API returns when it cannot hold a tool call to its schema.
+	private const STOP_SCHEMA_FAILED = 'schema_enforcement_failed';
 
 	/**
 	 * Tools whose input is streamed as Claude writes it (fine-grained tool streaming).
@@ -62,11 +70,13 @@ class ClaudeProvider extends AbstractProvider {
 	 *
 	 * @since 2.2.0 Visibility widened from private to public.
 	 * @since 2.6.0 Added Claude Sonnet 5.5 and Claude Haiku 5.5.
+	 * @since NEXT_VERSION Claude Sonnet 5.6 replaces 5.5; added Claude Opus 5.6.
 	 * @var array<string, string>
 	 */
 	public const MODELS = [
+		self::MODEL_OPUS_5_6        => 'Claude Opus 5.6',
 		'claude-opus-4-6'           => 'Claude Opus 4.6',
-		self::MODEL_SONNET_5_5      => 'Claude Sonnet 5.5',
+		self::MODEL_SONNET_5_6      => 'Claude Sonnet 5.6',
 		'claude-sonnet-4-6'         => 'Claude Sonnet 4.6',
 		self::MODEL_HAIKU_5_5       => 'Claude Haiku 5.5',
 		'claude-haiku-4-5-20251001' => 'Claude Haiku 4.5',
@@ -82,7 +92,8 @@ class ClaudeProvider extends AbstractProvider {
 	 * thinking blocks come back in the reply and are given back with the tool
 	 * results (ToolExchange::append_tool_exchange()). Claude Haiku 5.5 takes
 	 * `disabled`, so it has none to give back. Any model not named here is left to
-	 * its own default, so its request body is unchanged.
+	 * its own default. Claude 5.6 cannot turn thinking off: see
+	 * ALWAYS_THINKING_EFFORT.
 	 *
 	 * @since 2.6.0
 	 * @var array<string, array{type: string}>
@@ -104,6 +115,22 @@ class ClaudeProvider extends AbstractProvider {
 	 */
 	private const CHAT_EFFORT = [
 		self::MODEL_SONNET_5_5 => 'medium',
+	];
+
+	/**
+	 * Models whose thinking cannot be turned off, with the effort every request to
+	 * them carries, whatever the feature.
+	 *
+	 * Mirrors ALWAYS_THINKING_EFFORT in plume-proxy/src/providers.ts. Their
+	 * thinking blocks come back in the reply and are given back with the tool
+	 * results, like Claude Sonnet 5.5's.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, string>
+	 */
+	private const ALWAYS_THINKING_EFFORT = [
+		self::MODEL_SONNET_5_6 => 'low',
+		self::MODEL_OPUS_5_6   => 'low',
 	];
 
 	/**
@@ -474,6 +501,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * @since 1.0.0
 	 * @since 2.4.0 Added $streaming.
 	 * @since 2.6.0 Adds the thinking (and, for chat, effort) setting of Claude Sonnet 5.5 and Claude Haiku 5.5.
+	 * @since NEXT_VERSION Adds the effort, headroom and thinking block settings of Claude 5.6.
 	 * @param CompletionRequest $request   The completion request.
 	 * @param bool              $streaming Whether the body is for a streaming request (adds eager_input_streaming).
 	 * @return array
@@ -495,6 +523,18 @@ class ClaudeProvider extends AbstractProvider {
 		if ( 'chat' === $feature && isset( self::CHAT_EFFORT[ $body['model'] ] ) ) {
 			$body['output_config'] = [ 'effort' => self::CHAT_EFFORT[ $body['model'] ] ];
 		}
+		if ( isset( self::ALWAYS_THINKING_EFFORT[ $body['model'] ] ) ) {
+			$body['output_config'] = [ 'effort' => self::ALWAYS_THINKING_EFFORT[ $body['model'] ] ];
+			$body['max_tokens']   += self::THINKING_HEADROOM_TOKENS;
+			// A turn can change the tools after the model has thought (the plan tools are
+			// dropped after refused plans), which the API would answer with a 400.
+			if ( self::replays_thinking( $request->messages ) ) {
+				$body['thinking'] = [
+					'type'          => 'adaptive',
+					'block_binding' => [ 'prefix_mismatch_behavior' => 'drop_block' ],
+				];
+			}
+		}
 		if ( ! empty( $request->tools ) ) {
 			// The request carries the canonical list; turn it into Claude's wire format here.
 			$tools = ToolWireFormat::claude( $request->tools );
@@ -508,6 +548,56 @@ class ClaudeProvider extends AbstractProvider {
 			$body['tools'] = $this->apply_tools_cache_control( $tools );
 		}
 		return $body;
+	}
+
+	/**
+	 * Whether any message gives a thinking block back to the model.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $messages Request messages.
+	 * @return bool
+	 */
+	private static function replays_thinking( array $messages ): bool {
+		foreach ( $messages as $message ) {
+			$content = $message['content'] ?? null;
+			if ( ! is_array( $content ) ) {
+				continue;
+			}
+			foreach ( $content as $block ) {
+				if ( is_array( $block ) && in_array( $block['type'] ?? '', [ 'thinking', 'redacted_thinking' ], true ) ) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * A reply that broke a tool's schema is not sent again here: every try is a new
+	 * paid reply on the site owner's key, and the person can simply ask again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderException $e The failure.
+	 * @return bool
+	 */
+	protected function may_resend( ProviderException $e ): bool {
+		return self::STOP_SCHEMA_FAILED !== $e->get_error_code();
+	}
+
+	/**
+	 * Adds the beta header a request body needs to the usual ones.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $body    Request payload.
+	 * @param int   $timeout Request timeout in seconds.
+	 * @return array Arguments for wp_remote_post() or the streaming transport.
+	 */
+	protected function http_args( array $body, int $timeout ): array {
+		$args = parent::http_args( $body, $timeout );
+		if ( isset( $body['thinking']['block_binding'] ) ) {
+			$args['headers']['anthropic-beta'] = self::THINKING_BINDING_BETA;
+		}
+		return $args;
 	}
 
 	/**
@@ -547,8 +637,15 @@ class ClaudeProvider extends AbstractProvider {
 	 * @param array             $data    Decoded API response body.
 	 * @param CompletionRequest $request The originating request (used for model fallback).
 	 * @return CompletionResponse
+	 * @throws ProviderException When the model could not hold a tool call to its schema.
 	 */
 	protected function parse_response( array $data, CompletionRequest $request ): CompletionResponse {
+		// Nothing in such a reply may be used, least of all its tool calls.
+		if ( self::STOP_SCHEMA_FAILED === ( $data['stop_reason'] ?? '' ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+			throw new ProviderException( __( 'Claude could not complete that reply. Please try again.', 'plume' ), 'claude', 503, $data, null, self::STOP_SCHEMA_FAILED );
+		}
+
 		$model       = $data['model'] ?? ( ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL );
 		$in_tokens   = (int) ( $data['usage']['input_tokens'] ?? 0 );
 		$out_tokens  = (int) ( $data['usage']['output_tokens'] ?? 0 );

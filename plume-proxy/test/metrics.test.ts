@@ -82,6 +82,7 @@ describe( 'classifyChatOutcome', () => {
 		[ 403, '', 'byok_blocked' ],
 		[ 400, 'validation', 'bad_request' ],
 		[ 500, 'upstream_502', 'upstream_error' ],
+		[ 503, 'schema_enforcement_failed', 'upstream_error' ],
 		[ 500, 'internal', 'internal_error' ],
 		[ 502, 'empty_answer', 'empty_answer' ],
 	] )( '%i / %s -> %s', ( status, code, expected ) => {

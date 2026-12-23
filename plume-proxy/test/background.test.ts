@@ -5,6 +5,7 @@ import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
+import { THINKING_HEADROOM_TOKENS } from '../src/providers';
 import {
 	BACKGROUND_MAX_BODY_BYTES,
 	BACKGROUND_MAX_TOKENS,
@@ -20,7 +21,7 @@ import type { Env, SiteRecord } from '../src/types';
 const TOKEN =
 	'bbbb1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222';
 const MONTH = currentMonthKey();
-const SONNET_5_5 = 'claude-sonnet-5-5';
+const SONNET_5_6 = 'claude-sonnet-5-6';
 
 afterEach( () => {
 	vi.useRealTimers();
@@ -199,7 +200,7 @@ describe( 'the background address and its marking', () => {
 describe( 'a served background call', () => {
 	it( 'charges only the pool and leaves the interactive allowance alone', async () => {
 		const { env, points } = await setup();
-		stubClaude( 2000 ); // 2,000 input tokens on Sonnet 5.5 (weight 2.1): 2.1 credits, billed as 3
+		stubClaude( 2000 ); // 2,000 input tokens on Sonnet 5.6 (weight 2.1): 2.1 credits, billed as 3
 		const res = await send( env, lane() );
 
 		expect( res.status ).toBe( 200 );
@@ -366,7 +367,7 @@ describe( 'a served background call', () => {
 
 describe( 'model, size, feature and stream rules', () => {
 	it.each( [ 'pro_managed' ] as const )(
-		'serves Sonnet 5.5 for chat and for the generator on %s, even when Opus is asked for',
+		'serves Sonnet 5.6 for chat and for the generator on %s, even when Opus is asked for',
 		async ( tier ) => {
 			const { env } = await setup( { tier } );
 			const mock = stubClaude();
@@ -376,13 +377,13 @@ describe( 'model, size, feature and stream rules', () => {
 				lane( laneBody( { feature: 'generator', run_id: 'run-2' } ) )
 			);
 			expect( upstreamBodies( mock ).map( ( b ) => b.model ) ).toEqual( [
-				SONNET_5_5,
-				SONNET_5_5,
+				SONNET_5_6,
+				SONNET_5_6,
 			] );
 		}
 	);
 
-	it( 'serves a generator call that carries tools on the chat default, Sonnet 5.5 (no chat effort, as the feature is not chat)', async () => {
+	it( 'serves a generator call that carries tools on the chat default, Sonnet 5.6 (at the same effort as chat)', async () => {
 		const { env } = await setup( { tier: 'pro_managed' } );
 		const mock = stubClaude();
 		await send(
@@ -402,10 +403,10 @@ describe( 'model, size, feature and stream rules', () => {
 		);
 		const [ upstream ] = upstreamBodies( mock );
 		// A request with tools never takes the feature's own model; it takes the
-		// chat default, Sonnet 5.5. Only a chat feature sends the chat effort.
-		expect( upstream.model ).toBe( SONNET_5_5 );
-		expect( upstream ).toMatchObject( { thinking: { type: 'between_tools' } } );
-		expect( upstream ).not.toHaveProperty( 'output_config' );
+		// chat default, Sonnet 5.6, at the effort every request to it carries.
+		expect( upstream.model ).toBe( SONNET_5_6 );
+		expect( upstream ).not.toHaveProperty( 'thinking' );
+		expect( upstream ).toMatchObject( { output_config: { effort: 'low' } } );
 	} );
 
 	it( 'clamps max_tokens to the lane cap', async () => {
@@ -413,7 +414,7 @@ describe( 'model, size, feature and stream rules', () => {
 		const mock = stubClaude();
 		await send( env, lane( laneBody( { max_tokens: 8000 } ) ) );
 		expect( upstreamBodies( mock )[ 0 ].max_tokens ).toBe(
-			BACKGROUND_MAX_TOKENS
+			BACKGROUND_MAX_TOKENS + THINKING_HEADROOM_TOKENS
 		);
 	} );
 

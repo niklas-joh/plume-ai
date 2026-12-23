@@ -54,7 +54,9 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 		return [
 			'haiku 4.5'  => [ 'claude-haiku-4-5-20251001' ],
 			'sonnet 4.6' => [ 'claude-sonnet-4-6' ],
+			'sonnet 5.6' => [ 'claude-sonnet-5-6' ],
 			'opus 4.6'   => [ 'claude-opus-4-6' ],
+			'opus 5.6'   => [ 'claude-opus-5-6' ],
 			'haiku 5.5'  => [ 'claude-haiku-5-5' ],
 		];
 	}

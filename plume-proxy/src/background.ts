@@ -41,14 +41,15 @@ export const BATCH_STALE_HOURS = 24;
 
 /**
  * Token equivalents (input plus output, before the model's weight) of the worst
- * chat call on the lane: 13,600 for the largest body plus the 4,096 output cap.
+ * chat call on the lane: 13,600 for the largest body, the 4,096 output cap and
+ * the 1,024 added for a model that always thinks.
  * A chat job reserves this many tokens at its own model's weight, so the pool
  * ends past its limit by about one call. Prompt cache writes cost 1.25 times,
  * so a worst call can bill a little above the hold; the overshoot stays small.
  *
  * @since NEXT_VERSION
  */
-export const BATCH_WORST_CHAT_TOKENS = 17_696;
+export const BATCH_WORST_CHAT_TOKENS = 18_720;
 
 /**
  * Jobs a site may have refused or answered empty in a month. Anthropic bills

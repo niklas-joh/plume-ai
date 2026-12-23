@@ -209,7 +209,7 @@ user, because WP-CLI refuses to run as root. Its site, downloads and logs go to 
 the entry until the change is released. After that the check reports it as unused, so remove it then.
 
 CI runs the check from `.github/workflows/release-checks.yml` on pull requests that touch what goes into the
-zips. `release.yml` also runs it, and a failure stops the release. That run builds its zips before the version
+zips. `release.yml` also runs it, and a failure stops the release, including the Worker deploy. That run builds its zips before the version
 number is stamped, so they are not byte for byte the published ones. If the check itself is at fault, set
 `report-only: true` on the `install-check` job and take it out of the `release` job's `needs`.
 

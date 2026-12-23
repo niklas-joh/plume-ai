@@ -55,7 +55,8 @@ jobs:
           fi
           echo "releasable=${releasable}" >> "$GITHUB_OUTPUT"
 
-  # Upgrade, uninstall and fresh install of the two zips. A failure stops the release. To let a
+  # Upgrade, uninstall and fresh install of the two zips. A failure stops the release, and with it
+  # the Worker deploy below, even in a week with nothing to release. To let a
   # release through while the check itself is at fault, set report-only to true and drop it from
   # the release job's needs. The zips are built before semantic-release stamps the version.
   install-check:

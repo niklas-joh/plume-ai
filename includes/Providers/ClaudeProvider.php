@@ -46,6 +46,8 @@ class ClaudeProvider extends AbstractProvider {
 	private const THINKING_HEADROOM_TOKENS = 1024;
 	// English text averages ~4 chars/token; Anthropic's minimum cacheable prompt is 2,048 tokens.
 	private const CACHE_MIN_CHARS = 8_192;
+	// Stop reason the API returns when it cannot hold a tool call to its schema.
+	private const STOP_SCHEMA_FAILED = 'schema_enforcement_failed';
 
 	/**
 	 * Tools whose input is streamed as Claude writes it (fine-grained tool streaming).
@@ -579,7 +581,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * @return bool
 	 */
 	protected function may_resend( ProviderException $e ): bool {
-		return 'schema_enforcement_failed' !== $e->get_error_code();
+		return self::STOP_SCHEMA_FAILED !== $e->get_error_code();
 	}
 
 	/**
@@ -639,9 +641,9 @@ class ClaudeProvider extends AbstractProvider {
 	 */
 	protected function parse_response( array $data, CompletionRequest $request ): CompletionResponse {
 		// Nothing in such a reply may be used, least of all its tool calls.
-		if ( 'schema_enforcement_failed' === ( $data['stop_reason'] ?? '' ) ) {
+		if ( self::STOP_SCHEMA_FAILED === ( $data['stop_reason'] ?? '' ) ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-			throw new ProviderException( __( 'Claude could not complete that reply. Please try again.', 'plume' ), 'claude', 503, $data, null, 'schema_enforcement_failed' );
+			throw new ProviderException( __( 'Claude could not complete that reply. Please try again.', 'plume' ), 'claude', 503, $data, null, self::STOP_SCHEMA_FAILED );
 		}
 
 		$model       = $data['model'] ?? ( ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL );

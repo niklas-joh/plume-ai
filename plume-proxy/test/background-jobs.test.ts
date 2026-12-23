@@ -653,7 +653,9 @@ describe( 'collecting a job', () => {
 		).toBe( 0 );
 		// A later poll reads the same outcome.
 		advance( GAP_MS );
-		expect( ( await poll( env, jobId ) ).json.state ).toBe( 'failed' );
+		const again = await poll( env, jobId );
+		expect( again.json.state ).toBe( 'failed' );
+		expect( again.json.code ).toBe( 'job_failed' );
 	} );
 
 	it( 'stays pending through a trouble reaching Anthropic and never releases the job', async () => {

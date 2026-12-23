@@ -693,7 +693,8 @@ Billing:
   credits (owner decision Q1). A completed one costs the flat 10.
 - An upstream failure after the stream started is not billed, like a failed JSON
   call. The metric records `upstream_stream` (status 503). This includes a body that
-  ends before Claude's `message_stop`: it gets an `error` event and never `done`.
+  ends before Claude's `message_stop`: it gets an `error` event and never `done`. A reply
+  Claude could not hold to its schema records `schema_enforcement_failed` instead.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
 - The rate-limit read happens before the stream and the charge after it. The charge is one

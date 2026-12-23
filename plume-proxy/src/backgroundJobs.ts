@@ -237,11 +237,12 @@ export async function collectJob(
 
 	/** Release a live job without charge; record one analytics row if this call did it. */
 	const release = async (
-		outcome: 'failed' | 'refused' | 'empty' | 'expired',
+		outcome: 'failed' | 'refused' | 'empty' | 'unusable' | 'expired',
 		code: string
 	): Promise< JobOutcome > => {
 		const changed = await stub.jobRelease( row.job_id, outcome );
-		const state = outcome === 'empty' ? 'failed' : outcome;
+		const state =
+			outcome === 'empty' || outcome === 'unusable' ? 'failed' : outcome;
 		if ( changed ) {
 			recordJobRow( env, ctx, row, { status: 200, errorCode: code } );
 		}
@@ -315,7 +316,7 @@ export async function collectJob(
 		row.state !== 'settled'
 	) {
 		// Billed to us and not to the site, so it counts towards the uncharged limit.
-		return release( 'empty', 'job_failed' );
+		return release( 'unusable', 'job_failed' );
 	}
 	const normalized: NormalizedResponse = parseClaudeResult( message );
 	const reply = ( credits: number ): Record< string, unknown > => ( {

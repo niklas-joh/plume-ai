@@ -18,6 +18,7 @@ use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ModelLabels;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderException;
+use Plume\Providers\WordPressAi\Conversation;
 use Plume\Rest\SseEmitter;
 use Plume\Rest\StreamingCapability;
 use Plume\Settings\ProviderSettings;
@@ -46,12 +47,6 @@ use Plume\Tiers\UsageTracker;
  * allows manage_options to delete any conversation.
  */
 class ChatRestController {
-
-	/**
-	 * Most stored messages sent to a provider connected in WordPress, which bills the owner
-	 * for the whole history on every turn.
-	 */
-	private const CONNECTED_HISTORY_LIMIT = 20;
 
 	/**
 	 * Inject the tool registry and executor used during AI tool-call loops.
@@ -575,7 +570,7 @@ class ChatRestController {
 		$user_message_id = $store->add_message( $conv_id, 'user', $content );
 		$history         = $store->get_messages( $conv_id );
 		if ( $connected ) {
-			$history = array_slice( $history, -self::CONNECTED_HISTORY_LIMIT );
+			$history = Conversation::recent( $history );
 		}
 
 		$messages = array_map(

@@ -13,6 +13,7 @@ use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Tools\ToolWireFormat;
 use WordPress\AiClient\Messages\DTO\Message;
+use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
 use WordPress\AiClient\Tools\DTO\FunctionDeclaration;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -55,6 +56,55 @@ final class Conversation {
 	 * @var string
 	 */
 	private const CALL_ID_PREFIX = 'wp_ai_call_';
+
+	/**
+	 * Most stored messages sent to a provider connected in WordPress, which bills the owner
+	 * for the whole history on every turn.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const HISTORY_LIMIT = 20;
+
+	/**
+	 * How many old messages are dropped at a time.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const HISTORY_STEP = 6;
+
+	/**
+	 * The latest stored messages, at most HISTORY_LIMIT of them. Old ones are dropped in
+	 * steps, so the start stays the same for a few turns and the provider can reuse it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, mixed> $history Plume history items, oldest first.
+	 * @return array<int, mixed>
+	 */
+	public static function recent( array $history ): array {
+		$excess = count( $history ) - self::HISTORY_LIMIT;
+
+		return $excess > 0 ? array_slice( $history, (int) ceil( $excess / self::HISTORY_STEP ) * self::HISTORY_STEP ) : $history;
+	}
+
+	/**
+	 * A model config that asks Claude to store the request for reuse, or null when the SDK
+	 * cannot carry the option.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ModelConfig|null
+	 */
+	public static function reuse_config(): ?ModelConfig {
+		if ( ! class_exists( ModelConfig::class ) || ! method_exists( ModelConfig::class, 'setCustomOption' ) ) {
+			return null;
+		}
+
+		$config = new ModelConfig();
+		$config->setCustomOption( 'cache_control', [ 'type' => 'ephemeral' ] );
+
+		return $config;
+	}
 
 	/**
 	 * The SDK messages for a history. Blank text items are dropped, and so are replies before

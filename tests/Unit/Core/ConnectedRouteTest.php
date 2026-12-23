@@ -378,8 +378,9 @@ class ConnectedRouteTest extends TestCase {
 		$this->assertSame( 'wp_ai', $context->provider_slug );
 		$this->assertSame( '', $context->model );
 		$this->assertInstanceOf( WordPressAiProvider::class, $context->provider );
-		$this->assertCount( 20, $context->messages );
-		$this->assertSame( 'm29', $context->messages[19]['content'] );
+		// Thirty stored: the twelve oldest go, two steps of six.
+		$this->assertCount( 18, $context->messages );
+		$this->assertSame( 'm29', $context->messages[17]['content'] );
 	}
 
 	public function test_a_turn_without_a_provider_is_refused_before_the_message_is_stored(): void {

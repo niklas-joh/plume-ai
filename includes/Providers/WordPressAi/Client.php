@@ -297,6 +297,9 @@ final class Client {
 	 * with the company that signed its earlier messages: the preference alone falls back to
 	 * any provider, so the provider is fixed too and only the model can change.
 	 *
+	 * With tools, Claude is asked to store the request, so the next call of the turn can reuse
+	 * its start. If that option is refused, the prompt is sent once more without it.
+	 *
 	 * @since NEXT_VERSION
 	 * @param array<int, mixed>                  $messages   Plume history items (see Conversation).
 	 * @param array<int, array<string, mixed>>   $tools      Canonical tools.
@@ -323,29 +326,60 @@ final class Client {
 			throw $e instanceof ProviderException ? $e : Conversation::unsupported();
 		}
 
+		$pinned = is_array( $model ) ? $model[0] : $provider;
+
 		return self::run_text(
-			static function () use ( $history, $declarations, $system, $max_tokens, $model, $provider ) {
-				$builder = self::pinned( wp_ai_client_prompt( $history ), is_array( $model ) ? $model[0] : $provider );
+			static function () use ( $history, $declarations, $system, $max_tokens, $model, $provider, $pinned ) {
+				$send = static function ( ?object $config ) use ( $history, $declarations, $system, $max_tokens, $model, $provider, $pinned ) {
+					$builder = self::pinned( wp_ai_client_prompt( $history ), $pinned );
 
-				if ( '' !== $system ) {
-					$builder = $builder->using_system_instruction( $system );
-				}
+					if ( '' !== $system ) {
+						$builder = $builder->using_system_instruction( $system );
+					}
 
-				$builder = is_array( $model )
-					? $builder->using_model_preference( $model )
-					: $builder->using_model_preference( ...self::model_preference( $model, $provider ) );
+					$builder = is_array( $model )
+						? $builder->using_model_preference( $model )
+						: $builder->using_model_preference( ...self::model_preference( $model, $provider ) );
 
-				if ( [] !== $declarations ) {
-					$builder = $builder->using_function_declarations( ...$declarations );
-				}
+					if ( [] !== $declarations ) {
+						$builder = $builder->using_function_declarations( ...$declarations );
+					}
 
-				return $builder
-					->using_max_tokens( $max_tokens )
-					->generate_text_result();
+					if ( null !== $config ) {
+						$builder = $builder->using_model_config( $config );
+					}
+
+					return $builder
+						->using_max_tokens( $max_tokens )
+						->generate_text_result();
+				};
+
+				// Only Claude takes the option, and tools are what make a turn send the same start again.
+				$config = Connectors::ROUTE_PROVIDER === $pinned && [] !== $declarations ? Conversation::reuse_config() : null;
+				$result = $send( $config );
+
+				// A second send is safe here: the request was refused before it was processed, so nothing was charged.
+				return null !== $config && self::refused_reuse( $result ) ? $send( null ) : $result;
 			},
 			$timeout,
-			is_array( $model ) ? $model[0] : $provider
+			$pinned
 		);
+	}
+
+	/**
+	 * Whether an answer is a refusal of the reuse option, by Claude or by a provider plugin
+	 * that already sets it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $result What core's builder returned.
+	 * @return bool
+	 */
+	private static function refused_reuse( $result ): bool {
+		return is_wp_error( $result )
+			// Not a token limit error: that one is charged.
+			&& in_array( $result->get_error_code(), [ 'prompt_client_error', 'prompt_invalid_argument' ], true )
+			&& 400 === self::status_from( $result->get_error_data() )
+			&& str_contains( $result->get_error_message(), 'cache_control' );
 	}
 
 	/**

@@ -86,6 +86,13 @@ class WP_AI_Client_Prompt_Builder {
 	public function using_function_declarations( \WordPress\AiClient\Tools\DTO\FunctionDeclaration ...$function_declarations ): self {}
 
 	/**
+	 * Merge settings into the prompt; what the builder was told itself wins. SDK: `PromptBuilder::usingModelConfig( ModelConfig ): self`.
+	 *
+	 * @param \WordPress\AiClient\Providers\Models\DTO\ModelConfig $config Settings.
+	 */
+	public function using_model_config( \WordPress\AiClient\Providers\Models\DTO\ModelConfig $config ): self {}
+
+	/**
 	 * Run the prompt as an image generation request.
 	 *
 	 * Typed `mixed`, as the real class is: this is reached through the wrapper's

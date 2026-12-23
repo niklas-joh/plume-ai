@@ -47,6 +47,20 @@ class ConversationTest extends TestCase {
 		return [ 'role' => 'model', 'parts' => $parts ];
 	}
 
+	/** @dataProvider provide_history_lengths */
+	public function test_old_messages_are_dropped_in_steps( int $stored, int $first_kept ): void {
+		$this->assertSame( range( $first_kept, $stored ), Conversation::recent( range( 1, $stored ) ) );
+	}
+
+	public static function provide_history_lengths(): array {
+		return [
+			'at the limit'      => [ 20, 1 ],
+			'one over'          => [ 21, 7 ],
+			'same start at six' => [ 26, 7 ],
+			'the next step'     => [ 27, 13 ],
+		];
+	}
+
 	public function test_history_keeps_its_order_and_roles_and_drops_blank_text(): void {
 		$shapes = $this->shapes(
 			[
@@ -62,7 +76,7 @@ class ConversationTest extends TestCase {
 	}
 
 	/**
-	 * When the CONNECTED_HISTORY_LIMIT boundary cuts a tool-call/result sequence, the
+	 * When the history limit cuts a tool-call/result sequence, the
 	 * history starts with a user message that holds only tool results (a functionResponse
 	 * without its matching functionCall). The AI Client would reject it, so it is dropped.
 	 *

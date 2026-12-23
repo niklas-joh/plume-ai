@@ -181,6 +181,7 @@ could not be run says "not run" and why, and is never written up as verified.
     that is the gate working as designed. Do not post a PR comment about it, even where a PR watching rule asks
     for a comment on a check you will not fix. The status line already says why. Any other `gate/merge` reason
     (a missing label, a sensitive path, a blocking issue, red CI) is still handled as usual.
+    A blocked task still needs the one line saying what is missing, as the autonomy policy asks.
 
 ### Close issues with their PR
 

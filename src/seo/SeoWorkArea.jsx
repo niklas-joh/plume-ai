@@ -214,7 +214,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ confirmReplace, setConfirmReplace ] = useState( false );
 	const [ generating, setGenerating ] = useState( false );
 	const [ applying, setApplying ] = useState( false );
-	const { error, outOfCredits, setError, show, clear } = useActionError();
+	const { error, outOfCredits, setError, handle, clear } = useActionError();
 	const [ notSaved, setNotSaved ] = useState( [] );
 	// What Generate said about the alt text: where it came from, and the suggestion itself.
 	const [ altOrigin, setAltOrigin ] = useState( null );
@@ -299,7 +299,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 			// After the request succeeded, so a failed one leaves the preview off.
 			setGenerationReturned( true );
 		} catch ( e ) {
-			show( e, __( 'Generation failed.', 'plume' ) );
+			handle( e, __( 'Generation failed.', 'plume' ) );
 		} finally {
 			setGenerating( false );
 		}

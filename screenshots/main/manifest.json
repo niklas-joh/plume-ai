@@ -1,11 +1,11 @@
 {
-  "sha": "c075b0396a09b537b09c6311b88331a465727c82",
-  "capturedAt": "2026-12-23T09:29:42.841Z",
+  "sha": "52ca2032035145732be804dbdcccc7a556cbb0d5",
+  "capturedAt": "2026-12-23T10:23:20.349Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
-    "fonts": "4128817269f28a77",
+    "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "a5bece87c28e84bf"
+    "cpu": "5cc632cfbd586b37"
   },
   "files": {
     "desktop/connect.png": "05288001ccb1699e50e36b8150e3af783069a938c962cb09d48c12df97aadcd5",
@@ -43,7 +43,7 @@
     "phone/activity-review.png": "db0ab3828d9fe1cd9202e76d2ac6f8a544b2adc8ea76c0dd121c22985c5e2181",
     "desktop/activity-upcoming.png": "c64c62ede7489ff2bb1759ca11882d14e41bf7192af1e2d4ad41f76c825e8934",
     "desktop/activity-running.png": "94dae3fa84ce19fc4563534e920a47ccdc33a51769a822f2e8eeff4c9fa896db",
-    "desktop/activity-history.png": "6bf6fd1b0be7d9a30657c059f75c185842ae66ca14d5c63f13fa5adefd401404",
+    "desktop/activity-history.png": "a357ce49ca67d19c5003adb77f510896b396514b2ec2bde47db4ad378a0a226b",
     "desktop/usage.png": "d7a4dcccbaad3a981c997d1fa03a3ca978d2ac74719c2348ab4ac83bcf1834b0",
     "phone/usage.png": "82c601ac1fe6c253feb647804fb3ed9e9a40c8ea6c5da219541ee16af63ef789",
     "desktop/usage-breakdown.png": "b865a840d36f85f3b0575130dad1f89c0d87e1ce9b9f441cfa552762fccdf242",

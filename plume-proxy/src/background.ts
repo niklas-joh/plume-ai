@@ -22,7 +22,10 @@ import {
 	TOKENS_PER_CREDIT,
 	type BackgroundLimits,
 } from './credits';
+import type { BackgroundCode } from './errors';
 import type { Env, SiteTier, ProxyRequest } from './types';
+
+export type { BackgroundCode };
 
 /** KV key holding the lane's kill switch. @since NEXT_VERSION */
 export const BACKGROUND_CONFIG_KEY = 'config:background';
@@ -60,25 +63,6 @@ export const BATCH_WORST_CHAT_TOKENS = 17_696;
 export const BATCH_UNCHARGED_LIMIT = 10;
 
 const RUN_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
-
-/**
- * Refusal codes the lane answers with. The plugin maps on these, never on text.
- *
- * @since NEXT_VERSION
- */
-export type BackgroundCode =
-	| 'background_run_required'
-	| 'background_feature_unsupported'
-	| 'background_bad_request'
-	| 'background_unavailable'
-	| 'background_budget_exhausted'
-	| 'background_run_limit'
-	| 'background_runs_limit'
-	| 'background_busy'
-	| 'background_jobs_limit'
-	| 'background_unbilled_limit'
-	| 'background_batch_unavailable'
-	| 'background_job_not_found';
 
 /**
  * Whether a value is a usable run id: a string of 1 to 40 characters from

@@ -80,6 +80,7 @@ describe( 'handleChatProxy', () => {
 		const json = await response.json();
 		expect( json ).toEqual( {
 			error: 'BYOK tier must call Anthropic directly',
+			code: 'direct_key_only',
 		} );
 	} );
 
@@ -453,8 +454,10 @@ describe( 'handleChatProxy', () => {
 
 		const response = await worker.fetch( makeChatRequest( body ), env );
 		expect( response.status ).toBe( 400 );
-		const json = ( await response.json() ) as { error: string };
-		expect( json.error ).toBe( 'Unknown provider' );
+		expect( await response.json() ).toEqual( {
+			error: 'Unknown provider',
+			code: 'unknown_provider',
+		} );
 	} );
 
 	it( 'uses KV model config override when config:models is set in USAGE_KV', async () => {
@@ -749,6 +752,7 @@ describe( 'handleChatProxy', () => {
 		};
 		expect( json ).toEqual( {
 			error: 'Rate limit exceeded',
+			code: 'rate_limit_exceeded',
 			used: 100,
 			limit: 100,
 			// #1107: the month the figure belongs to, so the plugin can store it site-wide.
@@ -769,6 +773,7 @@ describe( 'handleChatProxy', () => {
 		};
 		expect( json ).toEqual( {
 			error: 'Rate limit exceeded',
+			code: 'rate_limit_exceeded',
 			used: 500,
 			limit: 500,
 			credits_month: currentMonthKey(),
@@ -2060,5 +2065,65 @@ describe( 'an answer with no text is not billed', () => {
 		);
 		expect( status ).toBe( 200 );
 		expect( await getStoredUsage( env ) ).toBeGreaterThan( 0 );
+	} );
+} );
+
+// Released plugins match on these codes, so each refusal keeps its own.
+describe( 'chat route refusals', () => {
+	const background = ( headers: Record< string, string > ) =>
+		new Request( 'https://worker.example.com/v1/chat/background', {
+			method: 'POST',
+			headers: { Authorization: `Bearer ${ TEST_TOKEN }`, ...headers },
+			body: VALID_BODY,
+		} );
+
+	it.each( [
+		{
+			request: () => new Request( 'https://worker.example.com/v1/chat', { method: 'POST' } ),
+			status: 401,
+			error: 'Unauthorised',
+			code: 'unauthorised',
+		},
+		{
+			request: () => background( { 'Content-Length': 'abc' } ),
+			status: 400,
+			error: 'Invalid Content-Length',
+			code: 'invalid_content_length',
+		},
+		{
+			request: () => background( { 'Content-Length': '99999999' } ),
+			status: 413,
+			error: 'Request too large',
+			code: 'request_too_large',
+		},
+		{
+			request: () => makeChatRequest( JSON.stringify( { messages: [] } ) ),
+			status: 400,
+			error: 'Missing or invalid feature — must be one of: chat, generator, seo, images',
+			code: 'invalid_feature',
+		},
+	] )( 'answers $status $code', async ( { request, status, error, code } ) => {
+		const env = await makeEnvWithSiteToken( 'pro_managed' );
+
+		const response = await worker.fetch( request(), env );
+
+		expect( response.status ).toBe( status );
+		expect( await response.json() ).toEqual( { error, code } );
+	} );
+
+	it( 'answers 400 model_unavailable when the plan has no model', async () => {
+		const env = await makeEnvWithSiteToken( 'pro_managed' );
+		await env.USAGE_KV.put(
+			'config:models',
+			JSON.stringify( { tier_models: { claude: { free: [], pro_managed: [] } } } )
+		);
+
+		const response = await worker.fetch( makeChatRequest(), env );
+
+		expect( response.status ).toBe( 400 );
+		expect( await response.json() ).toEqual( {
+			error: 'No claude models available for tier pro_managed',
+			code: 'model_unavailable',
+		} );
 	} );
 } );

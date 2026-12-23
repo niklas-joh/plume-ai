@@ -457,7 +457,7 @@ passes through the Worker.
 |---|---|
 | `claude`, or none | Claude. |
 | `openai`, `gemini` | 400 `{ "error": "...", "code": "plugin_update_required" }`, with nothing sent, held or charged. Only plugins before 2.1.0 still send these for managed credits. They show the `error` text as it stands, so it says to update the plugin. |
-| anything else | 400 `{ "error": "Unknown provider" }` |
+| anything else | 400 `{ "error": "Unknown provider", "code": "unknown_provider" }` |
 
 A `pro_byok` site is refused with 403 first, whatever it names. An `enabled_providers` entry left
 in `config:models` is ignored.

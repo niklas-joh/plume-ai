@@ -583,11 +583,19 @@ test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves
 } );
 
 test( 'checkAndCleanDraft accepts "fixed" only when it describes a price', () => {
-	for ( const phrase of [ 'a fixed price', 'a fixed credit cost', 'A fixed fee' ] ) {
+	for ( const phrase of [
+		'a fixed price',
+		'a fixed credit cost',
+		'A fixed fee',
+	] ) {
 		const draft = `**New features**\n\n* Draft a post for ${ phrase }.`;
 		assert.equal( checkAndCleanDraft( draft ), draft );
 	}
-	for ( const phrase of [ 'We fixed the price', 'a fixed bug', 'Fixed costs' ] ) {
+	for ( const phrase of [
+		'We fixed the price',
+		'a fixed bug',
+		'Fixed costs',
+	] ) {
 		assert.throws(
 			() => checkAndCleanDraft( `**Bug fixes**\n\n* ${ phrase }` ),
 			/writing rules/,

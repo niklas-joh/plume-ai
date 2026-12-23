@@ -133,7 +133,7 @@ seen part of the reply. Add a model to that map only together with its fallback.
 
 Weights are per model: Sonnet 5.6 is 2.1, Haiku 5.5 0.1, Opus 5.6 4.2, Sonnet 4.6
 3, Opus 4.6 5 and Haiku 4.5 1. A flat fee feature never reads the weight. A token
-read from the prompt cache is charged at 0.05 of the input price on Sonnet 5.6,
+read from the prompt cache counts as 0.05 of an input token on Sonnet 5.6,
 Sonnet 5.5 and Opus 5.6, and 0.1 on other models
 (`CACHE_READ_MULTIPLIERS` in `src/credits.ts`). A cache write is 1.25. A test pins
 the allow-lists.

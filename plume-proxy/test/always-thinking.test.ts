@@ -206,8 +206,8 @@ describe( 'what a reused prompt costs', () => {
 		[ CLAUDE_SONNET_4_6, 0.1 ],
 		[ CLAUDE_OPUS_4_6, 0.1 ],
 		[ 'claude-haiku-5-5', 0.1 ],
-	] )( 'on %s is %f of the input price', ( model, share ) => {
-		// At weight 1, 4,000 tokens at the full price would be 2 credits.
+	] )( 'on %s counts as %f of an input token', ( model, share ) => {
+		// At weight 1, 4,000 uncached tokens would be 2 credits.
 		expect( read( model ) ).toBeCloseTo( 2 * share, 10 );
 	} );
 } );

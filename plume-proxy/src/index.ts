@@ -1708,6 +1708,7 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		typeof upstream.status === 'number' &&
 		error instanceof Error
 	) {
+		metric.errorCode = 'model_unavailable';
 		return refusal( upstream.status, 'model_unavailable', error.message );
 	}
 	// The provider refused because of where the call came from. Nothing was

@@ -1,5 +1,3 @@
-// src/errors.ts
-
 /**
  * The one shape of a refusal from the chat routes (`/v1/chat`,
  * `/v1/chat/background` and the background job poll):
@@ -70,7 +68,7 @@ export function refusal(
 	status: number,
 	code: ErrorCode,
 	message: string,
-	details: Record< string, unknown > = {}
+	details: Omit< Record< string, unknown >, 'error' | 'code' > = {}
 ): Response {
 	return jsonResponse( { error: message, code, ...details }, status );
 }

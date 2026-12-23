@@ -30,13 +30,16 @@ export const TOUCH_EVERY_MS = 50 * MINUTE_MS;
 /** Wait before retrying a touch that failed for a passing reason. @since NEXT_VERSION */
 export const RETRY_MS = 5 * MINUTE_MS;
 
+/** How long Anthropic keeps a list after its last use. */
+const STORED_MS = 60 * MINUTE_MS;
+
 /** A list no chat has used for this long is not renewed until a chat uses it again. @since NEXT_VERSION */
 export const RENEW_FOR_MS = 3 * 60 * MINUTE_MS;
 
-/** A list no chat has used for this long is forgotten. @since NEXT_VERSION */
+/** A list no chat has used for this long is forgotten when the keeper next runs. @since NEXT_VERSION */
 export const UNUSED_MS = 3 * DAY_MS;
 
-/** Most lists touched: those heard in the last day, then the most often heard. @since NEXT_VERSION */
+/** Most lists touched: of those still stored and recently used, the most often heard. @since NEXT_VERSION */
 export const MAX_LISTS = 2;
 
 /** Most lists remembered, so that a new one can be heard often enough to be touched. @since NEXT_VERSION */
@@ -264,7 +267,10 @@ export class ToolListKeeper extends DurableObject< Env > {
 			sql.exec( 'DELETE FROM lists' );
 			return null;
 		}
-		const recent = this.ranked( now ).filter( ( row ) => row.seen_at > now - RENEW_FOR_MS );
+		// A list whose hour has already passed is left for the next chat to store, not renewed.
+		const recent = this.ranked( now ).filter(
+			( row ) => row.seen_at > now - RENEW_FOR_MS && row.due_at - TOUCH_EVERY_MS + STORED_MS > now
+		);
 		let next: number | null = null;
 		let dropped = 0;
 		for ( const row of recent.slice( 0, MAX_LISTS ) ) {

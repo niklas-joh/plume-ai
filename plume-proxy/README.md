@@ -266,10 +266,10 @@ stored, while an idle Worker, or one person testing now and then, causes only a 
 keeps tool definitions and model settings only, never a site key, a message or system text. No site
 is charged for a renewal.
 
-It limits itself: it renews 2 lists at most (those heard in the last day, then the most often heard,
-from up to 8 it remembers, which it forgets after 3 unused days), 3 renewals a day that have to store a list again,
-and 190,000 input token equivalents of renewals a month (read x 0.05, stored x 2). Past a limit it
-stops renewing until the next day or month. Look for `tool_list_keeper:` in the logs: `touched` should
+It limits itself: it renews 2 lists at most, the most often heard of those still stored and used in
+the last three hours. It remembers up to 8, and drops those unused for 3 days the next time it runs.
+A day allows 3 renewals that have to store a list again, and a month 190,000 input token equivalents
+of renewals (read x 0.05, stored x 2). Past a limit it stops renewing until the next day or month. Look for `tool_list_keeper:` in the logs: `touched` should
 show tokens read and none written.
 
 **It is on by default, so there is nothing to set.** The kill switch is `keep_tools_ready: false` in

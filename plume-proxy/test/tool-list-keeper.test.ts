@@ -13,6 +13,7 @@ import {
 	RETRY_MS,
 	TOUCH_EVERY_MS,
 	ToolListKeeper,
+	UNUSED_MS,
 } from '../src/toolListKeeper';
 import { makeEnv } from './helpers/kv-mock';
 import { makeSqlStorage } from './helpers/sql-storage';
@@ -174,6 +175,7 @@ function makeKeeper( env: Env = makeEnv() ) {
 	return {
 		keeper,
 		env,
+		saved: () => storage.sql.exec( 'SELECT touch FROM lists' ).toArray().map( ( row ) => row.touch ),
 		alarmAt: () => alarmAt,
 		/** Move the clock on to the alarm (never back) and fire it, as the runtime would. */
 		async ring() {
@@ -223,6 +225,26 @@ describe( 'the keeper', () => {
 		}
 		expect( bodies ).toHaveLength( 3 );
 		expect( Date.now() ).toBeLessThan( NOW + RENEW_FOR_MS + TOUCH_EVERY_MS );
+	} );
+
+	it( 'does not store again a list whose hour has already passed', async () => {
+		const bodies = stubAnthropic();
+		const k = makeKeeper();
+		await k.keeper.seen( list( 'one' ) );
+		vi.advanceTimersByTime( 61 * 60_000 );
+		await k.ring();
+		expect( bodies ).toHaveLength( 0 );
+		expect( k.alarmAt() ).toBeNull();
+	} );
+
+	it( 'forgets a list no chat has used for three days', async () => {
+		stubAnthropic();
+		const k = makeKeeper();
+		await k.keeper.seen( list( 'one' ) );
+		vi.advanceTimersByTime( UNUSED_MS );
+		await k.keeper.seen( list( 'two' ) );
+		await k.ring();
+		expect( k.saved() ).toEqual( [ list( 'two' ) ] );
 	} );
 
 	it( 'renews the list in use, not a quiet one that was heard more often', async () => {

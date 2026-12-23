@@ -211,8 +211,8 @@ final class ToolAbilities {
 	 * The permission rule of every Plume ability.
 	 *
 	 * The user the call runs as holds the tool's capability, and the site has not switched the
-	 * tool off (write tools off, module off). Flags are passed in from the definition so this
-	 * check never rebuilds the registry.
+	 * tool off (write tools off, module off). Flags are passed in so this check never
+	 * rebuilds the registry.
 	 *
 	 * @since 2.5.0
 	 * @param string      $capability Capability the tool needs.

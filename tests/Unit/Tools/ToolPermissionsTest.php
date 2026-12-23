@@ -172,6 +172,24 @@ class ToolPermissionsTest extends TestCase {
 		$this->assertFalse( ToolPermissions::may_publish( 'nope', 3 ) );
 	}
 
+	public function test_a_post_type_with_a_capability_switched_off_is_refused_without_an_error(): void {
+		Functions\when( 'get_post_type_object' )->justReturn(
+			(object) [
+				'cap' => (object) [
+					'create_posts'  => false,
+					'publish_posts' => false,
+				],
+			]
+		);
+		Functions\when( 'current_user_can' )->justReturn( false );
+		Functions\when( 'user_can' )->justReturn( false );
+
+		$this->assertFalse( ToolPermissions::may_create( 'locked' ) );
+		$this->assertFalse( ToolPermissions::may_create( 'locked', 3 ) );
+		$this->assertFalse( ToolPermissions::may_publish( 'locked' ) );
+		$this->assertFalse( ToolPermissions::may_publish( 'locked', 3 ) );
+	}
+
 	public function test_a_refused_tool_gives_writing_off_before_never_before_module_off(): void {
 		$this->options['plume_enable_write_tools'] = false;
 		$this->options['plume_modules']            = [ 'seo' => false ];

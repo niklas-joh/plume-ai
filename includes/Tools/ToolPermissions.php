@@ -292,7 +292,8 @@ final class ToolPermissions {
 	 */
 	public static function may_create( string $post_type, ?int $user_id = null ): bool {
 		$type = \get_post_type_object( $post_type );
-		return null !== $type && self::has_cap( $type->cap->create_posts, $user_id );
+		// A post type can set a capability to false to switch it off; the cast keeps that a refusal.
+		return null !== $type && self::has_cap( (string) $type->cap->create_posts, $user_id );
 	}
 
 	/**
@@ -305,7 +306,7 @@ final class ToolPermissions {
 	 */
 	public static function may_publish( string $post_type, ?int $user_id = null ): bool {
 		$type = \get_post_type_object( $post_type );
-		return null !== $type && self::has_cap( $type->cap->publish_posts, $user_id );
+		return null !== $type && self::has_cap( (string) $type->cap->publish_posts, $user_id );
 	}
 
 	/**

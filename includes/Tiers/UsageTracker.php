@@ -153,6 +153,8 @@ class UsageTracker {
 	 *                      the deleted TierManager::get_monthly_limit().
 	 * @since 2.3.0 used includes the site-wide figure last reported by the
 	 *                      Worker (#1107), since the Worker enforces the limit per site.
+	 * @since 2.6.0 used is that site-wide figure whenever there is one for this
+	 *                      month, even when the user's own counter is higher.
 	 * @since NEXT_VERSION used is that figure alone. The `$user_id` argument and the
 	 *                      `can_use` key, always true, are gone.
 	 * @return array{tier: string, used: int, limit: int|null, remaining: int|null}
@@ -183,7 +185,7 @@ class UsageTracker {
 	 * managed call reports the Worker's total again and corrects it.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION A lower figure replaces the stored one.
+	 * @since 2.6.0 A lower figure replaces the stored one.
 	 * @param mixed $used          Whole credits used site-wide (Worker `credits_used` or `used`).
 	 * @param mixed $credits_month Month the figure belongs to, in the Worker's `YYYY-MM` form.
 	 * @return void
@@ -289,7 +291,7 @@ class UsageTracker {
 	 * @since 1.11.0
 	 * @since 1.13.1 Fetches the live limit from the Worker on a cache miss
 	 *                      instead of always falling through to a hardcoded value.
-	 * @since NEXT_VERSION Reads WorkerConfig, which has no hardcoded value.
+	 * @since 2.6.0 Reads WorkerConfig, which has no hardcoded value.
 	 * @param string $tier Tier slug.
 	 * @return int|null Monthly credit limit, or null for the unlimited pro_byok tier.
 	 */

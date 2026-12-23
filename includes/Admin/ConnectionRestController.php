@@ -27,14 +27,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Its own route because `/wp/v2/settings` cannot also register the site and report the result.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 class ConnectionRestController {
 
 	/**
 	 * Register the route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
@@ -64,7 +64,7 @@ class ConnectionRestController {
 	/**
 	 * Only an administrator may connect the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool|\WP_Error
 	 */
 	public static function check_permission(): bool|\WP_Error {
@@ -84,7 +84,7 @@ class ConnectionRestController {
 	 * The choice is kept even when the site cannot be registered, so pressing again
 	 * only tries the connection.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return WP_REST_Response `route`, `status` (`ready`, `unreachable` or `retry`) and `message`.
 	 */

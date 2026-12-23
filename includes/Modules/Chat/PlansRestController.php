@@ -60,7 +60,7 @@ class PlansRestController {
 	 * Register the /plans REST route.
 	 *
 	 * @since 1.8.0
-	 * @since NEXT_VERSION Adds the read-only preview route.
+	 * @since 2.6.0 Adds the read-only preview route.
 	 * @return void
 	 */
 	public function register_routes(): void {
@@ -180,7 +180,7 @@ class PlansRestController {
 	 * @since 1.8.0
 	 * @since 2.3.0 Records the change on the chat message that carried the plan.
 	 * @since 2.4.0 The request may choose status 'future' with a `post_date` to schedule the post.
-	 * @since NEXT_VERSION The reply carries `not_saved` when fields were left out.
+	 * @since 2.6.0 The reply carries `not_saved` when fields were left out.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -279,7 +279,7 @@ class PlansRestController {
 	/**
 	 * Say what executing a pending plan would change. Nothing is written and the plan is kept.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -498,7 +498,7 @@ class PlansRestController {
 	/**
 	 * The user's pending plan, or the 404 to answer with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int    $user_id WordPress user ID who owns the plan.
 	 * @param string $plan_id Plan ID.
 	 * @return array|\WP_Error
@@ -518,7 +518,7 @@ class PlansRestController {
 	/**
 	 * Turn a PlanApplier refusal into a REST error.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array $result ['error' => string, 'code' => string] from PlanApplier.
 	 * @return \WP_Error
 	 */

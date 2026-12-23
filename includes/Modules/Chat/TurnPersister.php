@@ -20,7 +20,7 @@ use Plume\Tiers\CreditStatus;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class TurnPersister {
 
@@ -31,7 +31,7 @@ final class TurnPersister {
 	 * `done` payload of the streaming mode (spec §4), `post_actions` included.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Stores the turn's steps and returns them, with the stored reply's id.
+	 * @since 2.6.0 Stores the turn's steps and returns them, with the stored reply's id.
 	 * @param TurnContext $context What prepare_turn() resolved.
 	 * @param TurnResult  $result  What run_turn() produced.
 	 * @return array<string, mixed>

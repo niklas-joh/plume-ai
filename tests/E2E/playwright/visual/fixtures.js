@@ -209,7 +209,7 @@ const CONVERSATIONS = [
 const USER_PROMPT = 'Plan a launch post for the new recipe collection';
 
 // ChatApp renames an inline-created conversation after the first reply,
-// cutting the prompt at the last whole word (ChatApp.jsx sendMessage()).
+// cutting the prompt at the last whole word (useConversations.js updateTitle()).
 const RENAMED_TITLE = 'Plan a launch post for the new recipe';
 
 const NEW_CONVERSATION = {

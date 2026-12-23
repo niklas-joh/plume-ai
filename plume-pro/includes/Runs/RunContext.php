@@ -35,7 +35,7 @@ final class RunContext {
 	 * cannot forge it through a step. An add-on runs in process and is trusted code, as everywhere
 	 * else in WordPress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string
 	 */
 	private const ENGINE_KEY = '__plume_engine';
@@ -91,7 +91,7 @@ final class RunContext {
 	 * to the Worker by it. A job a skill names is then unknown (`background_job_not_found`). A wait without a
 	 * usable start time is dropped too, so it cannot make a run wait without end.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $state A run's stored state.
 	 * @return array{job?: string, wait?: array{since: int, tries: int}, uncertain?: bool}
 	 */
@@ -117,7 +117,7 @@ final class RunContext {
 	/**
 	 * A skill's state with the engine's notes written into it, whatever the skill put under the same key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $state A skill's state.
 	 * @param array<string,mixed> $notes The engine's notes. Left out when empty.
 	 * @return array<string,mixed>
@@ -136,7 +136,7 @@ final class RunContext {
 	 *
 	 * Belongs to the engine and is not promised to add-ons.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return array{job?: string, wait?: array{since: int, tries: int}, uncertain?: bool}
 	 */
 	public function engine_state(): array {
@@ -303,7 +303,7 @@ final class RunContext {
 	 * A submit is also refused, with `background_run_limit`, when the run could not take another step, so no job
 	 * is left without a step to collect it. Call it only from a step of the run it belongs to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string[] $days Civil dates (`Y-m-d`), at most seven.
 	 * @return array{job?: string, retry_after?: int, error?: string, message?: string, use_sync?: bool} The job id and the seconds to wait before
 	 *         asking for it, or an error code with a sentence for the person. `use_sync` is true when nothing was submitted and nothing was spent.
@@ -322,7 +322,7 @@ final class RunContext {
 	 * job, so drop it from your state. The credits it cost are reported to the run as `ideas()` reports its own.
 	 * The ideas are model output, exactly like those of `ideas()`, and follow the same rules.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string   $job  The id `submit_ideas()` returned.
 	 * @param string[] $days The civil dates (`Y-m-d`) it was asked to fill.
 	 * @return array{pending?: bool, retry_after?: int, ideas?: array<int,array{day: string, title: string, reason: string}>, error?: string, message?: string}
@@ -338,7 +338,7 @@ final class RunContext {
 	 * one job at a time, and never fall back after a timeout. A batch post costs half of what `draft()` does, so
 	 * the call is refused, with nothing sent, when fewer than that are left in the run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $title Post title.
 	 * @param string $angle What the post should cover. Optional.
 	 * @return array{job?: string, retry_after?: int, error?: string, message?: string, use_sync?: bool} The job id and the seconds to wait, or an error code with a sentence for the person.
@@ -353,7 +353,7 @@ final class RunContext {
 	 * The rules of `collect_ideas()` apply. The post is model output, exactly like
 	 * that of `draft()`, and follows the same rules.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $job The id `submit_draft()` returned.
 	 * @return array{pending?: bool, retry_after?: int, content?: string, error?: string, message?: string}
 	 */
@@ -364,7 +364,7 @@ final class RunContext {
 	/**
 	 * Run a submit, after the rules every submit follows, and note the job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param \Closure $send Sends the request. Returns what Drafting returned.
 	 * @return array<string,mixed>
 	 */
@@ -392,7 +392,7 @@ final class RunContext {
 	/**
 	 * Run a collect for a job this run submitted, and let go of the job when the Worker has given its final answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string   $job   The job id the skill gave.
 	 * @param \Closure $fetch Asks for the result. Returns what Drafting returned.
 	 * @return array<string,mixed>
@@ -414,7 +414,7 @@ final class RunContext {
 	/**
 	 * A refusal made here, before anything is sent, worded for the person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $code Stored error code.
 	 * @return array{error: string, message: string}
 	 */
@@ -461,7 +461,7 @@ final class RunContext {
 	 * Nothing is scheduled until someone approves it. Plume AI checks, as the run's user, that they may
 	 * schedule that kind of post, that publishing is on and that the date can be used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $post          `title`, `content`, and optionally `post_type`, `meta_fields`, `analysis` and `outline`.
 	 * @param string              $summary       One plain sentence saying what would change.
 	 * @param string              $scheduled_for Local date and time in the site's zone, such as `2026-12-24T09:30`.

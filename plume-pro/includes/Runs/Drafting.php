@@ -24,42 +24,42 @@ if ( ! defined( 'ABSPATH' ) ) {
  * to write, reads the replies and words the failures. It reports the credits of every answer, and RunContext
  * counts them against the run.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 class Drafting {
 
 	/**
 	 * Days from today to the first day a plan may fill, so a person has time to review.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const DAYS_AHEAD = 2;
 
 	/**
 	 * Days looked at for free ones.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const WINDOW_DAYS = 7;
 
 	/**
 	 * Most days one ideas request fills.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const MAX_DAYS = 7;
 
 	/**
 	 * What the ideas request is for, so the site's voice is applied to it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const IDEAS_PURPOSE = 'Post ideas for a publishing calendar';
 
 	/**
 	 * Build the helpers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param RunStore $store Reads the proposals waiting for a decision.
 	 */
 	public function __construct( private RunStore $store = new RunStore() ) {}
@@ -69,7 +69,7 @@ class Drafting {
 	 *
 	 * A day is taken when a post is on the calendar for it or a dated proposal is waiting for a decision.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $user_id The person the run acts as.
 	 * @param int $max     Most days to return. Clamped to 1 to 7.
 	 * @return string[] `Y-m-d`, earliest first.
@@ -85,7 +85,7 @@ class Drafting {
 	/**
 	 * One request for post ideas, one per day given.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int      $user_id   The person the run acts as.
 	 * @param int      $run_id    The run.
 	 * @param string[] $days      Civil dates (`Y-m-d`) to fill.
@@ -113,7 +113,7 @@ class Drafting {
 	/**
 	 * Write one post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int    $user_id   The person the run acts as.
 	 * @param int    $run_id    The run.
 	 * @param string $title     Post title.
@@ -138,7 +138,7 @@ class Drafting {
 	/**
 	 * Send the request for post ideas as a batch job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int      $user_id   The person the run acts as.
 	 * @param int      $run_id    The run.
 	 * @param string[] $days      Civil dates (`Y-m-d`) to fill.
@@ -159,7 +159,7 @@ class Drafting {
 	 *
 	 * The reply is checked as ideas() checks it, against the days given and the categories as they are now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int      $user_id The person the run acts as.
 	 * @param int      $run_id  The run.
 	 * @param string   $job     The job id.
@@ -184,7 +184,7 @@ class Drafting {
 	/**
 	 * Send one post to be written as a batch job.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int    $user_id   The person the run acts as.
 	 * @param int    $run_id    The run.
 	 * @param string $title     Post title.
@@ -199,7 +199,7 @@ class Drafting {
 	/**
 	 * Collect the post of a job from submit_draft().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int    $user_id The person the run acts as.
 	 * @param int    $run_id  The run.
 	 * @param string $job     The job id.
@@ -223,7 +223,7 @@ class Drafting {
 	/**
 	 * The task that asks for ideas.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string[] $days Civil dates, already cleaned.
 	 * @return array{kind: string, prompt: string, voice_for: string}
 	 */
@@ -238,7 +238,7 @@ class Drafting {
 	/**
 	 * The task that asks for one post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $title Post title.
 	 * @param string $angle What the post should cover, or ''.
 	 * @return array{kind: string, title: string, angle: string}
@@ -254,7 +254,7 @@ class Drafting {
 	/**
 	 * Read a reply into ideas. A reply that holds none is a failure that still costs what it cost.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $answer Plume AI's answer, with `text`.
 	 * @param string[]            $days   The days asked for.
 	 * @return array<string,mixed>
@@ -282,7 +282,7 @@ class Drafting {
 	/**
 	 * The answer of a submit, with a sentence on any failure.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $answer Plume AI's answer.
 	 * @return array<string,mixed>
 	 */
@@ -294,7 +294,7 @@ class Drafting {
 	/**
 	 * A failure from Plume AI in the codes and sentences a run stores. Its other flags stay.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $answer Plume AI's answer, with `error`.
 	 * @param string              $empty  The code for a reply with nothing in it.
 	 * @return array<string,mixed>
@@ -316,7 +316,7 @@ class Drafting {
 	/**
 	 * A failure, worded for the person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $code     Stored error code.
 	 * @param int    $credits  Credits charged before it failed.
 	 * @param bool   $managed  Whether those credits came from Plume's allowance.
@@ -337,7 +337,7 @@ class Drafting {
 	/**
 	 * Valid civil dates only, in the order given, at most MAX_DAYS.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string[] $days Candidate dates.
 	 * @return string[]
 	 */
@@ -348,7 +348,7 @@ class Drafting {
 	/**
 	 * Days a waiting proposal already proposes a post for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $user_id The person.
 	 * @return string[]
 	 */

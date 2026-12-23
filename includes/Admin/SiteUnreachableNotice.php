@@ -101,7 +101,7 @@ class SiteUnreachableNotice {
 	 * Returns true when the current user may view this notice.
 	 *
 	 * @since 1.13.3
-	 * @since NEXT_VERSION False until Plume credits are chosen, and on the home.
+	 * @since 2.6.0 False until Plume credits are chosen, and on the home.
 	 * @return bool True when the notice may show on this screen for this user.
 	 */
 	private static function current_user_can_see_notice(): bool {
@@ -223,7 +223,7 @@ class SiteUnreachableNotice {
 	 * rather than a silent redirect.
 	 *
 	 * @since 1.13.3
-	 * @since NEXT_VERSION Sends an unconnected site to the first card, and no request is made.
+	 * @since 2.6.0 Sends an unconnected site to the first card, and no request is made.
 	 * @return void
 	 */
 	public static function handle_retry(): void {

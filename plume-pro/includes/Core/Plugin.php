@@ -70,7 +70,7 @@ final class Plugin {
 	/**
 	 * Remove Plume Pro's scheduled actions, and let the engine start again on reactivation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function deactivate(): void {
@@ -82,7 +82,7 @@ final class Plugin {
 	/**
 	 * Delete a user's runs and proposals with them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int|string $user_id The user being deleted.
 	 * @return void
 	 */
@@ -151,7 +151,7 @@ final class Plugin {
 	 * whole install.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Cleans every site on a multisite network.
+	 * @since 2.6.0 Cleans every site on a multisite network.
 	 * @return void
 	 */
 	public static function uninstall(): void {
@@ -175,7 +175,7 @@ final class Plugin {
 	/**
 	 * Remove Plume Pro's data from the current site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	private static function uninstall_site(): void {

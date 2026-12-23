@@ -180,7 +180,7 @@ final class RunPresenter {
 	 * (one Action Scheduler lookup per row, on a paged and short list). Upcoming runs have not started and
 	 * History runs have ended.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $row  A row of RunStore::runs_for_activity().
 	 * @param string              $view upcoming, running or history.
 	 * @return bool

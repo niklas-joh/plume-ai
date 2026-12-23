@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, seo, content
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.5.0
+Stable tag: 2.6.0
 Requires PHP: 8.1
 Requires Plugins: plume
 License: GPLv2 or later
@@ -68,6 +68,18 @@ The two plugins are released together, so they carry the same version number. Pl
 * [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, runs the background work behind Plan my week. It is a library for plugins, the same one WooCommerce uses.
 
 == Changelog ==
+
+= 2.6.0 - 2026-12-23 =
+
+**New features**
+
+* Bring your whole publishing month into view on a calendar, move any post to a new day, and review every draft Plume writes for you in one place.
+* Let Plume plan your week overnight to make the most of your included allowance, with a Plan now button when you want it straight away, and a notice when posts are ready.
+* Choose the day and time for Plume to plan your week ahead, so the schedule fits the rhythm of your site.
+
+**Bug fixes**
+
+* Delete Plume Pro from a multisite network and its settings are removed from every site.
 
 = 2.5.0 =
 

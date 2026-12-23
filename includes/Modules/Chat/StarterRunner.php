@@ -26,14 +26,14 @@ use Plume\Tools\ToolExecutor;
  *
  * No tools, no terminal guard and no second call, so the price is one flat fee. Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class StarterRunner {
 
 	/**
 	 * The `starter` value of a message that asks for a drafted post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const WRITE_POST = 'write_post';
 
@@ -45,7 +45,7 @@ final class StarterRunner {
 	/**
 	 * The executor stages the draft the same way as any post that arrived as text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ToolExecutor $tool_executor Executor that stages the plan.
 	 */
 	public function __construct( private readonly ToolExecutor $tool_executor ) {}
@@ -53,7 +53,7 @@ final class StarterRunner {
 	/**
 	 * Write the post and stage it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param TurnContext  $context  What prepare_turn() resolved.
 	 * @param TurnObserver $observer Receives the step of the turn.
 	 * @return TurnResult

@@ -163,7 +163,7 @@ final class ProposalApplier {
 	 * A proposal whose run is gone cannot be. One of a cancelled or failed run can, when it was saved before the
 	 * run ended: the person stopped further work, not the work already shown to them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
 	 * @return bool
 	 */
@@ -386,7 +386,7 @@ final class ProposalApplier {
 	/**
 	 * Words why Plume AI refused to schedule the post, in the codes the screens know.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $proposal The proposal.
 	 * @param string              $code     Code from ScheduledPosts.
 	 * @param string              $message  Its sentence.

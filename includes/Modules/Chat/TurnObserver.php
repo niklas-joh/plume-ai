@@ -97,7 +97,7 @@ interface TurnObserver {
 	 * That tool has run (step.end).
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the step's label, which can now name what the call was about.
+	 * @since 2.6.0 Takes the step's label, which can now name what the call was about.
 	 * @param int    $step  Loop iteration, starting at 1.
 	 * @param string $tool  Tool name.
 	 * @param bool   $ok    False when the tool result carries an 'error', or the call was refused.

@@ -268,7 +268,7 @@ is charged for a renewal.
 
 It limits itself: it renews 2 lists at most (those heard in the last day, then the most often heard,
 from up to 8 it remembers, which it forgets after 3 unused days), 3 renewals a day that have to store a list again,
-and 200,000 input token equivalents of renewals a month (read x 0.05, stored x 2). Past a limit it
+and 190,000 input token equivalents of renewals a month (read x 0.05, stored x 2). Past a limit it
 stops renewing until the next day or month. Look for `tool_list_keeper:` in the logs: `touched` should
 show tokens read and none written.
 

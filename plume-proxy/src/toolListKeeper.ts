@@ -51,7 +51,7 @@ export const MAX_WRITES_PER_DAY = 3;
  *
  * @since NEXT_VERSION
  */
-export const MONTHLY_BUDGET = 200_000;
+export const MONTHLY_BUDGET = 190_000;
 
 /** Largest tool list kept, in characters of JSON. The real list is under half of this. @since NEXT_VERSION */
 export const MAX_LIST_CHARS = 16_384;

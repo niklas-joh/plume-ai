@@ -305,7 +305,7 @@ describe( 'the keeper', () => {
 	} );
 
 	it( 'stops touching for the month once the budget is used', async () => {
-		// 2,000,000 tokens read is 100,000 units, half the budget.
+		// 2,000,000 tokens read is 100,000 units, over half the budget.
 		const bodies = stubAnthropic( () => ( { read: 2_000_000 } ) );
 		const k = makeKeeper();
 		await k.keeper.seen( list( 'one' ) );

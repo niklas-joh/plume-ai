@@ -57,23 +57,7 @@ final class CommandPalette {
 			return;
 		}
 
-		$asset_file = PLUME_DIR . 'assets/commands/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		wp_enqueue_script(
-			self::HANDLE,
-			PLUME_URL . 'assets/commands/index.js',
-			array_values( array_unique( array_merge( $asset['dependencies'], [ 'wp-commands', 'wp-data', 'wp-element', 'wp-i18n' ] ) ) ),
-			$asset['version'],
-			true
-		);
-
-		wp_set_script_translations( self::HANDLE, 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'commands', [ 'wp-commands', 'wp-data' ] );
 
 		$screen      = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		$post_editor = $screen && 'post' === $screen->base && $screen->is_block_editor();

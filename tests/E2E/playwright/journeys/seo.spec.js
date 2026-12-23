@@ -38,11 +38,9 @@ test.describe( 'SEO journey', () => {
 	} );
 
 	test( 'generates SEO suggestions and renders specific fixture response text', async ( { page } ) => {
-		// Mock the seo/generate endpoint — uses the full restUrl path built in SeoWorkArea.jsx.
-		// The URL is constructed as `${restUrl}/seo/generate` where restUrl comes from
-		// window.plumeindData, so we match on the path segment.
-		// URL predicate matches both pretty (/wp-json/.../seo/generate) and plain
-		// (?rest_route=.../seo/generate) REST permalink formats.
+		// Mock the seo/generate endpoint. SeoWorkArea.jsx asks for it by path, so
+		// WordPress picks the address. The predicate matches both pretty
+		// (/wp-json/.../seo/generate) and plain (?rest_route=.../seo/generate) formats.
 		await page.route( ( url ) => url.href.includes( 'seo/generate' ), async ( route ) => {
 			await route.fulfill( {
 				status: 200,

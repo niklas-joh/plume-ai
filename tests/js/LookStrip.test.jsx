@@ -119,7 +119,7 @@ describe( 'LookStrip', () => {
 			preset: 'risograph',
 			use_palette: true,
 		} );
-		expect( apiFetch.mock.calls[ 0 ][ 0 ].url ).toMatch( /\/images\/look$/ );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toMatch( /\/images\/look$/ );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
 			preset: 'risograph',
 			use_palette: true,

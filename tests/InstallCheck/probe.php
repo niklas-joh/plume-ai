@@ -198,6 +198,8 @@ function plume_ic_seed(): void {
 		),
 		'plume_tier'                       => 'pro_managed',
 		'plume_calendar_pro_box_dismissed' => '1',
+		// Plume Pro's prefix, which uninstalling Plume AI must leave alone.
+		'plume_pro_install_check'          => '1',
 		'plume_credits_' . gmdate( 'Y_m' ) => 42,
 	);
 	foreach ( $user_meta as $key => $value ) {
@@ -455,6 +457,20 @@ function plume_ic_schema( string $action, string $file ): void {
 }
 
 /**
+ * Plume Pro's options and user meta names among what is stored.
+ *
+ * @param array<string,array<string,string[]>> $stored From plume_ic_stored().
+ * @return array{option: string[], usermeta: string[]}
+ */
+function plume_ic_pro_data( array $stored ): array {
+	$names = static fn( array $values ): array => array_values( preg_grep( '/^plume_pro_/', array_keys( $values ) ) );
+	return array(
+		'option'   => $names( $stored['option'] ),
+		'usermeta' => $names( $stored['usermeta'] ),
+	);
+}
+
+/**
  * Make sure there is something for uninstall to remove, including its scheduled jobs.
  *
  * @return void
@@ -466,6 +482,7 @@ function plume_ic_arm_uninstall(): void {
 		'options'              => (bool) $stored['option'],
 		'user meta'            => (bool) $stored['usermeta'],
 		'a Plume Pro option'   => (bool) preg_grep( '/^plume_pro_/', array_keys( $stored['option'] ) ),
+		'Plume Pro user meta'  => (bool) preg_grep( '/^plume_pro_/', array_keys( $stored['usermeta'] ) ),
 		'alt text brief meta'  => (bool) preg_grep( '/^_plume_image_alt_brief#/', array_keys( $stored['postmeta'] ) ),
 		'image prompt meta'    => (bool) preg_grep( '/^_plume_prompt#/', array_keys( $stored['postmeta'] ) ),
 		'the image drafts'     => is_dir( trailingslashit( wp_upload_dir()['basedir'] ) . 'plume-drafts' ),
@@ -473,6 +490,8 @@ function plume_ic_arm_uninstall(): void {
 	foreach ( array_keys( array_filter( $there, static fn( bool $found ): bool => ! $found ) ) as $missing ) {
 		plume_ic_line( 'FAIL', 'uninstall-setup', "nothing to uninstall for: {$missing}" );
 	}
+	// What uninstalling Plume AI has to leave behind, for the uninstalled mode.
+	file_put_contents( __DIR__ . '/pro-data.json', wp_json_encode( plume_ic_pro_data( $stored ) ) );
 	// Deactivation has already cleared these, so without this their removal would not be tested.
 	foreach ( PLUME_IC_CRONS as $hook ) {
 		wp_schedule_event( time() + DAY_IN_SECONDS, 'daily', $hook );
@@ -513,8 +532,18 @@ function plume_ic_uninstalled(): void {
 	if ( is_dir( trailingslashit( wp_upload_dir()['basedir'] ) . 'plume-drafts' ) ) {
 		plume_ic_finding( 'left:uploads:plume-drafts', 'the plume-drafts upload folder is still there after uninstall' );
 	}
-	if ( ! preg_grep( '/^plume_pro_/', array_keys( $stored['option'] ) ) ) {
-		plume_ic_finding( 'known:uninstall-removes-pro-options', 'uninstalling Plume AI also removed the Plume Pro options' );
+	// Every one of Plume Pro's own options and user meta must still be there.
+	$before = json_decode( (string) file_get_contents( __DIR__ . '/pro-data.json' ), true );
+	if ( ! isset( $before['option'], $before['usermeta'] ) ) {
+		plume_ic_line( 'FAIL', 'uninstall-setup', 'could not read what Plume Pro had before the uninstall' );
+		return;
+	}
+	$after = plume_ic_pro_data( $stored );
+	foreach ( $before as $kind => $names ) {
+		foreach ( array_diff( $names, $after[ $kind ] ) as $name ) {
+			$key = explode( '#', $name )[0];
+			plume_ic_finding( "lost:{$kind}:{$key}", "uninstalling Plume AI also removed the {$kind} {$name}, which belongs to Plume Pro" );
+		}
 	}
 	if ( preg_grep( '/^_plume_prompt#/', array_keys( $stored['postmeta'] ) ) ) {
 		plume_ic_finding( 'known:uninstall-keeps-prompt-meta', 'post meta _plume_prompt is still there after uninstall' );

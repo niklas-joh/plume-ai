@@ -68,6 +68,8 @@ jobs:
 
       - name: Build both zips
         id: build
+        # Its own limit, so a hang is a failed step, not a cancelled job that raises no alert.
+        timeout-minutes: 7
         run: |
           npm ci
           composer install --no-dev --prefer-dist --no-interaction

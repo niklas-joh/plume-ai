@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
+use Plume\Admin\ScreenAssets;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -33,23 +34,7 @@ class EditorModule {
 	 * Enqueue the editor script and stylesheet.
 	 */
 	public static function enqueue_assets(): void {
-		$asset_file = PLUME_DIR . 'assets/editor/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		wp_enqueue_script(
-			'plume-editor',
-			PLUME_URL . 'assets/editor/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-plugins', 'wp-editor', 'wp-i18n', 'wp-api-fetch', 'wp-data', 'wp-block-editor' ] ),
-			$asset['version'],
-			true
-		);
-
-		wp_set_script_translations( 'plume-editor', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'editor', [ 'wp-plugins', 'wp-editor', 'wp-data', 'wp-block-editor' ] );
 
 		/**
 		 * Filters whether Ask Plume appears in the block toolbar.
@@ -79,11 +64,6 @@ class EditorModule {
 			]
 		);
 
-		wp_enqueue_style(
-			'plume-editor',
-			PLUME_URL . 'assets/editor/index.css',
-			[ 'wp-components' ],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'editor', [ 'wp-components' ] );
 	}
 }

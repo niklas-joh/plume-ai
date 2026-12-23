@@ -1014,7 +1014,7 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		} );
 	} );
 
-	it( 'Claude: cache reads are billed at 0.1×', async () => {
+	it( 'Claude: cache reads on the default chat model are billed at 0.05×', async () => {
 		const env = await makeEnvWithSiteToken( 'free' );
 		stubUpstream( {
 			content: [ { type: 'text', text: 'ok' } ],
@@ -1028,8 +1028,8 @@ describe( 'chat proxy — prompt-cache billing (#946, #859)', () => {
 		const response = await worker.fetch( makeChatRequest( chatBody() ), env );
 		const json = ( await response.json() ) as CacheJson;
 
-		// 0.1 × 4000 × weight / 2000
-		const expectedRaw = ( 0.1 * 4000 * FREE_CLAUDE_WEIGHT ) / 2000;
+		// 0.05 × 4000 × weight / 2000
+		const expectedRaw = ( 0.05 * 4000 * FREE_CLAUDE_WEIGHT ) / 2000;
 		expect( await getStoredUsage( env ) ).toBeCloseTo( expectedRaw, 10 );
 		expect( json.credits_charged ).toBe( Math.ceil( expectedRaw ) );
 		expect( json.usage.cache_read_input_tokens ).toBe( 4000 );

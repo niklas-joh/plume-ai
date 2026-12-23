@@ -68,7 +68,7 @@ export function refusal(
 	status: number,
 	code: ErrorCode,
 	message: string,
-	details: Omit< Record< string, unknown >, 'error' | 'code' > = {}
+	details: Record< string, unknown > & { error?: never; code?: never } = {}
 ): Response {
 	return jsonResponse( { error: message, code, ...details }, status );
 }

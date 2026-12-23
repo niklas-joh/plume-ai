@@ -210,6 +210,9 @@ export function formatItems( groups, { flat = false } = {} ) {
 /** Most bullets a release page entry should carry; more is pointed out. */
 const MAX_BULLETS = 40;
 
+/** Most flagged lines listed per readme, so the review PR description stays small. */
+const MAX_FLAGGED = 20;
+
 /** Longest bullet line, in characters, before it is pointed out. The summary prompt asks for 240; this gives the model a small buffer. */
 const MAX_BULLET_LENGTH = 260;
 
@@ -445,8 +448,11 @@ function pointOut( readmePath, readme, sections ) {
 		);
 	}
 	const lines = readme.split( '\n' );
-	for ( const note of flaggedNotes( sections ) ) {
-		const at = lines.findIndex( ( l ) => l.endsWith( note ) ) + 1;
+	// Search from the new entry down, so an older line with the same ending is not picked.
+	const start = lines.indexOf( '= NEXT_VERSION =' );
+	for ( const note of flaggedNotes( sections ).slice( 0, MAX_FLAGGED ) ) {
+		const at =
+			lines.findIndex( ( l, i ) => i > start && l.endsWith( note ) ) + 1;
 		if ( ! at ) {
 			continue;
 		}

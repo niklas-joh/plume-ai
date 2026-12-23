@@ -181,7 +181,7 @@ bats tests/shell/build-pro.bats
 Plume AI and Plume Pro, puts data in the site, upgrades to your zips, uninstalls, and installs them again on an
 empty site. Every Plume screen linked from the dashboard or the Plume home page must load with its files and
 without PHP errors, the previous release's screens must still answer, Plume Pro must still start, stored data
-and the table structure must survive the upgrade, and uninstall must remove Plume AI's data.
+and the table structure must survive the upgrade, and uninstall must remove Plume AI's data and leave Plume Pro's.
 
 It has two cells: `minimum` (the lowest PHP and WordPress named in `plume.php`, Plume AI upgraded first) and
 `current` (the ones in `.wp-env.json`, Plume Pro upgraded first). Build the zips, then run either:
@@ -209,8 +209,9 @@ user, because WP-CLI refuses to run as root. Its site, downloads and logs go to 
 the entry until the change is released. After that the check reports it as unused, so remove it then.
 
 CI runs the check from `.github/workflows/release-checks.yml` on pull requests that touch what goes into the
-zips. `release.yml` also runs it in report-only mode: failures show as warnings and do not stop the release. That
-run builds its zips before the version number is stamped, so they are not byte for byte the published ones.
+zips. `release.yml` also runs it, and a failure stops the release. That run builds its zips before the version
+number is stamped, so they are not byte for byte the published ones. If the check itself is at fault, set
+`report-only: true` on the `install-check` job and take it out of the `release` job's `needs`.
 
 ### E2E tests (Playwright)
 ```bash

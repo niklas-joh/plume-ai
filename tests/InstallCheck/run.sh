@@ -339,6 +339,9 @@ echo "--- Previous release ${PREVIOUS}"
 wp plugin install "${MOUNT}/previous-plume.zip" "${MOUNT}/previous-plume-pro.zip" || die "installing the previous release failed"
 wp plugin activate plume || die "activating the previous plume failed"
 wp plugin activate plume-pro || die "activating the previous plume-pro failed"
+# One admin page first, so the previous release creates the tables it only makes on a web request.
+login
+fetch "${URL}/wp-admin/" > /dev/null
 probe seed || die "could not seed the site"
 visit_screens
 probe snapshot snapshot.json || die "could not take the snapshot"
@@ -394,10 +397,12 @@ wp core install --url="$URL" --title=InstallCheck --admin_user=admin --admin_pas
 install_candidate plume
 activate_candidate plume
 check_screens "fresh Plume AI"
-probe schema compare upgraded-structure.json || true
 install_candidate plume-pro
 activate_candidate plume-pro
 check_screens "fresh Plume AI and Plume Pro"
+# Compared with both installed, because some tables belong to Plume Pro.
+probe schema compare upgraded-structure.json || true
+check_log "comparing with the fresh install"
 probe unused || true
 check_log "last step"
 

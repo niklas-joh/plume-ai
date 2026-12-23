@@ -170,7 +170,7 @@ final class ToolAbilities {
 		$capability = (string) $definition['capability'];
 		$parameters = $definition['parameters'];
 		$writes     = (bool) $definition['writes'];
-		$module     = isset( $definition['module'] ) ? (string) $definition['module'] : null;
+		$module     = ToolRegistry::TOOL_MODULES[ $tool ] ?? null;
 		$action     = isset( $definition['action'] ) ? (string) $definition['action'] : null;
 
 		return [
@@ -222,19 +222,8 @@ final class ToolAbilities {
 	 * @return bool
 	 */
 	private static function permitted( string $capability, bool $writes, ?string $module, ?string $action = null ): bool {
-		if ( ! \user_can( ToolCall::user_id(), $capability ) ) {
-			return false;
-		}
-		if ( $writes && ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
-			return false;
-		}
-		if ( null !== $action && ToolPermissions::MODE_NEVER === ToolPermissions::mode( $action ) ) {
-			return false;
-		}
-		if ( null !== $module && ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( $module ) ) {
-			return false;
-		}
-		return true;
+		return \user_can( ToolCall::user_id(), $capability )
+			&& null === ToolPermissions::tool_refusal( $writes, $action, $module );
 	}
 
 	/**
@@ -587,7 +576,6 @@ final class ToolAbilities {
 				'reversible'      => false,
 				'personal_data'   => true,
 				'untrusted_input' => true,
-				'module'          => 'seo',
 				'output'          => [
 					'post_id'   => [ 'type' => 'integer' ],
 					'id'        => [ 'type' => 'string' ],

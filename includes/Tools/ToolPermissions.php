@@ -14,7 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The site's permission list for the assistant's changes.
+ * The one policy for the assistant's changes: the site's permission list, the write setting,
+ * and the capabilities a person needs. Chat tools, abilities, the plan card and scheduling ask
+ * these rules; each caller keeps its own order of checks and its own wording.
  *
  * Each action that changes the site has one of three modes:
  *
@@ -69,6 +71,16 @@ final class ToolPermissions {
 	 * @var string[]
 	 */
 	public const PUBLIC_STATUSES = [ 'publish', 'future' ];
+
+	/**
+	 * Whether the site allows Plume's tools to write at all.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function writes_are_on(): bool {
+		return (bool) \get_option( 'plume_enable_write_tools', true );
+	}
 
 	/**
 	 * Mode of an action that has not been set. Today's behaviour: posts are proposed and approved on
@@ -163,24 +175,52 @@ final class ToolPermissions {
 	}
 
 	/**
-	 * How a change to a post is to be handled, taking every action it involves into account.
+	 * Whether the site has switched an action off.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $action Action id.
+	 * @return bool True when the mode is never.
+	 */
+	public static function is_off( string $action ): bool {
+		return self::MODE_NEVER === self::mode( $action );
+	}
+
+	/**
+	 * Why the site does not allow a tool right now, or null when it does.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool        $writes Whether the tool needs the site's write tools to be on.
+	 * @param string|null $action Action in the permission list, or null when the tool has none.
+	 * @param string|null $module Module the tool belongs to, or null when it belongs to none.
+	 * @return string|null ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_PERMISSION_NEVER, UNAVAILABLE_MODULE_OFF, or null.
+	 */
+	public static function tool_refusal( bool $writes, ?string $action, ?string $module ): ?string {
+		if ( $writes && ! self::writes_are_on() ) {
+			return ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF;
+		}
+		if ( null !== $action && self::is_off( $action ) ) {
+			return ToolRegistry::UNAVAILABLE_PERMISSION_NEVER;
+		}
+		if ( null !== $module && ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( $module ) ) {
+			return ToolRegistry::UNAVAILABLE_MODULE_OFF;
+		}
+		return null;
+	}
+
+	/**
+	 * How a stored plan is to be handled, taking every action it involves into account.
 	 *
 	 * The strictest mode wins (never over ask over allow), so allowing "create posts" never
 	 * lets a post go public while "publish or schedule" still asks. Changing a post that is
 	 * already live counts as publishing too, because the change is seen by visitors at once
 	 * and a rewrite can also take the post offline.
 	 *
-	 * @since 2.5.0
-	 * @param string $action         Action the change belongs to, CREATE_POST or UPDATE_POST.
-	 * @param string $status         Status the change would leave the post in, or '' when it is not changed.
-	 * @param bool   $post_is_public Whether the post being changed is already live.
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
 	 * @return string One of MODES.
 	 */
-	public static function mode_for_change( string $action, string $status, bool $post_is_public = false ): string {
-		$modes = [ self::mode( $action ) ];
-		if ( $post_is_public || \in_array( $status, self::PUBLIC_STATUSES, true ) ) {
-			$modes[] = self::mode( self::PUBLISH_POST );
-		}
+	public static function decide( array $plan ): string {
+		$modes = \array_map( [ self::class, 'mode' ], self::actions_for_plan( $plan ) );
 
 		foreach ( [ self::MODE_NEVER, self::MODE_ASK ] as $strict ) {
 			if ( \in_array( $strict, $modes, true ) ) {
@@ -198,7 +238,7 @@ final class ToolPermissions {
 	 * @return bool True when the status is public and "publish or schedule" is never.
 	 */
 	public static function publishing_is_off( string $status ): bool {
-		return \in_array( $status, self::PUBLIC_STATUSES, true ) && self::MODE_NEVER === self::mode( self::PUBLISH_POST );
+		return \in_array( $status, self::PUBLIC_STATUSES, true ) && self::is_off( self::PUBLISH_POST );
 	}
 
 	/**
@@ -217,25 +257,77 @@ final class ToolPermissions {
 	}
 
 	/**
-	 * The actions an "Always allow" on a plan's card would switch to approve all.
+	 * The actions a plan involves, which "Always allow" on its card would switch to approve all.
 	 *
 	 * The kind of change the plan makes, and publishing too when the change makes the post
 	 * public or is made to a post that is already live. SEO details never involve publishing.
 	 *
 	 * @since 2.5.0
-	 * @param array $plan           Stored plan.
-	 * @param bool  $post_is_public Whether the post an update plan changes is already live.
+	 * @since NEXT_VERSION Looks up whether the post an update plan changes is live.
+	 * @param array $plan Stored plan.
 	 * @return string[] Action ids.
 	 */
-	public static function actions_for_plan( array $plan, bool $post_is_public = false ): array {
+	public static function actions_for_plan( array $plan ): array {
 		if ( 'seo' === ( $plan['plan_type'] ?? '' ) ) {
 			return [ self::SEO_META ];
 		}
 
+		$target = 'update' === ( $plan['plan_type'] ?? 'create' ) ? \get_post( \absint( $plan['post_id'] ?? 0 ) ) : null;
+		$live   = null !== $target && \in_array( $target->post_status, self::PUBLIC_STATUSES, true );
+
 		$actions = [ self::action_for_plan( $plan ) ];
-		if ( $post_is_public || \in_array( (string) ( $plan['post_status'] ?? '' ), self::PUBLIC_STATUSES, true ) ) {
+		if ( $live || \in_array( (string) ( $plan['post_status'] ?? '' ), self::PUBLIC_STATUSES, true ) ) {
 			$actions[] = self::PUBLISH_POST;
 		}
 		return $actions;
+	}
+
+	/**
+	 * Whether a person may create a post of a type.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $post_type Post type slug.
+	 * @param int|null $user_id   The person, or null for the person making the request.
+	 * @return bool False for an unregistered post type.
+	 */
+	public static function may_create( string $post_type, ?int $user_id = null ): bool {
+		$type = \get_post_type_object( $post_type );
+		return null !== $type && self::has_cap( $type->cap->create_posts, $user_id );
+	}
+
+	/**
+	 * Whether a person may make a post of a type public, now or later.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $post_type Post type slug.
+	 * @param int|null $user_id   The person, or null for the person making the request.
+	 * @return bool False for an unregistered post type.
+	 */
+	public static function may_publish( string $post_type, ?int $user_id = null ): bool {
+		$type = \get_post_type_object( $post_type );
+		return null !== $type && self::has_cap( $type->cap->publish_posts, $user_id );
+	}
+
+	/**
+	 * Whether a person may change the permission list, and so use "Always allow" on a card.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int|null $user_id The person, or null for the person making the request.
+	 * @return bool
+	 */
+	public static function may_change_list( ?int $user_id = null ): bool {
+		return self::has_cap( 'manage_options', $user_id );
+	}
+
+	/**
+	 * A capability check for a named person or for the person making the request.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $cap     Capability.
+	 * @param int|null $user_id The person, or null for the person making the request.
+	 * @return bool
+	 */
+	private static function has_cap( string $cap, ?int $user_id ): bool {
+		return null === $user_id ? \current_user_can( $cap ) : \user_can( $user_id, $cap );
 	}
 }

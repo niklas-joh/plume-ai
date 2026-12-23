@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Tools;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Tools\ToolPermissions;
+use Plume\Tools\ToolRegistry;
 use PHPUnit\Framework\TestCase;
 
 class ToolPermissionsTest extends TestCase {
@@ -34,6 +35,16 @@ class ToolPermissionsTest extends TestCase {
 	protected function tearDown(): void {
 		Monkey\tearDown();
 		parent::tearDown();
+	}
+
+	/**
+	 * Give every update plan a post to change, in the given status.
+	 */
+	private function post_being_changed_is( string $status ): void {
+		$post              = new \WP_Post();
+		$post->post_status = $status;
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( 'get_post' )->justReturn( $post );
 	}
 
 	public function test_posts_ask_and_seo_details_are_allowed_by_default(): void {
@@ -65,10 +76,10 @@ class ToolPermissionsTest extends TestCase {
 	}
 
 	public function test_always_allow_on_an_seo_plan_covers_seo_details_only(): void {
-		$plan = [ 'plan_type' => 'seo', 'post_status' => 'publish' ];
+		$plan = [ 'plan_type' => 'seo', 'post_status' => 'publish', 'post_id' => 7 ];
+		$this->post_being_changed_is( 'publish' );
 
-		$this->assertSame( [ 'seo_meta' ], ToolPermissions::actions_for_plan( $plan ) );
-		$this->assertSame( [ 'seo_meta' ], ToolPermissions::actions_for_plan( $plan, true ), 'A live post is not publishing when only its SEO details change.' );
+		$this->assertSame( [ 'seo_meta' ], ToolPermissions::actions_for_plan( $plan ), 'A live post is not publishing when only its SEO details change.' );
 	}
 
 	public function test_a_saved_mode_is_returned(): void {
@@ -102,33 +113,42 @@ class ToolPermissionsTest extends TestCase {
 	public function test_publishing_needs_its_own_permission_on_top_of_the_action(): void {
 		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_ALLOW );
 
-		$this->assertSame( 'allow', ToolPermissions::mode_for_change( ToolPermissions::CREATE_POST, 'draft' ) );
-		$this->assertSame( 'ask', ToolPermissions::mode_for_change( ToolPermissions::CREATE_POST, 'publish' ) );
-		$this->assertSame( 'ask', ToolPermissions::mode_for_change( ToolPermissions::CREATE_POST, 'future' ) );
+		$this->assertSame( 'allow', ToolPermissions::decide( [ 'plan_type' => 'create', 'post_status' => 'draft' ] ) );
+		$this->assertSame( 'ask', ToolPermissions::decide( [ 'plan_type' => 'create', 'post_status' => 'publish' ] ) );
+		$this->assertSame( 'ask', ToolPermissions::decide( [ 'plan_type' => 'create', 'post_status' => 'future' ] ) );
 
 		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_ALLOW );
-		$this->assertSame( 'allow', ToolPermissions::mode_for_change( ToolPermissions::CREATE_POST, 'publish' ) );
+		$this->assertSame( 'allow', ToolPermissions::decide( [ 'plan_type' => 'create', 'post_status' => 'publish' ] ) );
 	}
 
 	public function test_the_strictest_mode_wins(): void {
 		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_ALLOW );
 		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
 
-		$this->assertSame( 'allow', ToolPermissions::mode_for_change( ToolPermissions::UPDATE_POST, '' ) );
-		$this->assertSame( 'never', ToolPermissions::mode_for_change( ToolPermissions::UPDATE_POST, 'publish' ) );
+		$this->post_being_changed_is( 'draft' );
+
+		$this->assertSame( 'allow', ToolPermissions::decide( [ 'plan_type' => 'update', 'post_id' => 7, 'post_status' => '' ] ) );
+		$this->assertSame( 'never', ToolPermissions::decide( [ 'plan_type' => 'update', 'post_id' => 7, 'post_status' => 'publish' ] ) );
 	}
 
 	public function test_always_allow_on_a_publish_plan_covers_publishing_too(): void {
+		$this->post_being_changed_is( 'draft' );
+
 		$this->assertSame( [ 'create_post' ], ToolPermissions::actions_for_plan( [ 'plan_type' => 'create', 'post_status' => 'draft' ] ) );
-		$this->assertSame( [ 'update_post', 'publish_post' ], ToolPermissions::actions_for_plan( [ 'plan_type' => 'update', 'post_status' => 'publish' ] ) );
+		$this->assertSame( [ 'update_post', 'publish_post' ], ToolPermissions::actions_for_plan( [ 'plan_type' => 'update', 'post_id' => 7, 'post_status' => 'publish' ] ) );
 	}
 
 	public function test_changing_a_post_that_is_already_live_counts_as_publishing(): void {
 		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_ALLOW );
 
-		$this->assertSame( 'allow', ToolPermissions::mode_for_change( ToolPermissions::UPDATE_POST, '', false ) );
-		$this->assertSame( 'ask', ToolPermissions::mode_for_change( ToolPermissions::UPDATE_POST, '', true ) );
-		$this->assertSame( [ 'update_post', 'publish_post' ], ToolPermissions::actions_for_plan( [ 'plan_type' => 'update', 'post_status' => '' ], true ) );
+		$plan = [ 'plan_type' => 'update', 'post_id' => 7, 'post_status' => '' ];
+
+		$this->post_being_changed_is( 'draft' );
+		$this->assertSame( 'allow', ToolPermissions::decide( $plan ) );
+
+		$this->post_being_changed_is( 'publish' );
+		$this->assertSame( 'ask', ToolPermissions::decide( $plan ) );
+		$this->assertSame( [ 'update_post', 'publish_post' ], ToolPermissions::actions_for_plan( $plan ) );
 	}
 
 	public function test_publishing_is_off_only_for_a_public_status_when_publish_is_never(): void {
@@ -139,5 +159,34 @@ class ToolPermissionsTest extends TestCase {
 		$this->assertTrue( ToolPermissions::publishing_is_off( 'publish' ) );
 		$this->assertTrue( ToolPermissions::publishing_is_off( 'future' ) );
 		$this->assertFalse( ToolPermissions::publishing_is_off( 'draft' ) );
+	}
+
+	public function test_nobody_may_create_or_publish_an_unregistered_post_type(): void {
+		Functions\when( 'get_post_type_object' )->justReturn( null );
+		Functions\expect( 'current_user_can' )->never();
+		Functions\expect( 'user_can' )->never();
+
+		$this->assertFalse( ToolPermissions::may_create( 'nope' ) );
+		$this->assertFalse( ToolPermissions::may_create( 'nope', 3 ) );
+		$this->assertFalse( ToolPermissions::may_publish( 'nope' ) );
+		$this->assertFalse( ToolPermissions::may_publish( 'nope', 3 ) );
+	}
+
+	public function test_a_refused_tool_gives_writing_off_before_never_before_module_off(): void {
+		$this->options['plume_enable_write_tools'] = false;
+		$this->options['plume_modules']            = [ 'seo' => false ];
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_NEVER );
+		$refusal = static fn(): ?string => ToolPermissions::tool_refusal( true, ToolPermissions::SEO_META, 'seo' );
+
+		$this->assertSame( ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF, $refusal() );
+
+		$this->options['plume_enable_write_tools'] = true;
+		$this->assertSame( ToolRegistry::UNAVAILABLE_PERMISSION_NEVER, $refusal() );
+
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ALLOW );
+		$this->assertSame( ToolRegistry::UNAVAILABLE_MODULE_OFF, $refusal() );
+
+		$this->options['plume_modules'] = [ 'seo' => true ];
+		$this->assertNull( $refusal() );
 	}
 }

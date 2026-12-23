@@ -11,7 +11,6 @@ namespace Plume\Extension;
 
 use Plume\Admin\ChatPage;
 use Plume\Tools\PlanApplier;
-use Plume\Tools\PostTypeCaps;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ScheduleDate;
 use Plume\Tools\ToolArguments;
@@ -99,14 +98,13 @@ final class ScheduledPosts {
 			return self::refusal( 'invalid_post', \__( 'A post needs a title and some content.', 'plume' ) );
 		}
 
-		$caps = \in_array( $post_type, $registry->allowed_post_types(), true ) ? PostTypeCaps::resolve( $post_type ) : null;
-		if ( null === $caps ) {
+		if ( ! \in_array( $post_type, $registry->allowed_post_types(), true ) || null === \get_post_type_object( $post_type ) ) {
 			return self::refusal( 'post_type_not_allowed', \__( 'Plume is not allowed to write this kind of post.', 'plume' ) );
 		}
 		if ( ToolPermissions::publishing_is_off( self::STATUS_FUTURE ) ) {
 			return self::refusal( 'publishing_off', \__( 'Publishing is switched off in the Plume settings.', 'plume' ) );
 		}
-		if ( ! \user_can( $user_id, $caps['create'] ) || ! \user_can( $user_id, $caps['publish'] ) ) {
+		if ( ! ToolPermissions::may_create( $post_type, $user_id ) || ! ToolPermissions::may_publish( $post_type, $user_id ) ) {
 			return self::refusal( 'forbidden_publish', \__( 'You are not allowed to schedule this kind of post.', 'plume' ) );
 		}
 
@@ -207,8 +205,7 @@ final class ScheduledPosts {
 	 * @return bool
 	 */
 	public static function allowed( int $user_id ): bool {
-		$caps = PostTypeCaps::resolve( 'post' );
-		return null !== $caps && \user_can( $user_id, $caps['publish'] );
+		return ToolPermissions::may_publish( 'post', $user_id );
 	}
 
 	/**

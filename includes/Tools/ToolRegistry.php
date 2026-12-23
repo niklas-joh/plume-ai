@@ -71,9 +71,10 @@ class ToolRegistry {
 	 * while its module is enabled.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Public, so an ability's permission check reads the same map.
 	 * @var array<string, string>
 	 */
-	private const TOOL_MODULES = [ 'generate_seo_meta' => 'seo' ];
+	public const TOOL_MODULES = [ 'generate_seo_meta' => 'seo' ];
 
 	/**
 	 * Arguments that are asked of the model but never required of it.
@@ -133,14 +134,11 @@ class ToolRegistry {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public function get_available(): array {
-		// Read per call, not on construction, so a settings change applies to the next turn.
-		$write_enabled = $this->write_tools_enabled();
-		$modules       = new \Plume\Core\ModuleRegistry();
-
+		// The settings are read per call, not on construction, so a change applies to the next turn.
 		$tools = array_filter(
 			$this->tools,
 			fn( ToolDefinition $tool ): bool => ! in_array( $tool->name, self::NOT_OFFERED_IN_CHAT, true )
-				&& null === $this->unavailable_reason( $tool, $write_enabled, $modules )
+				&& null === $this->unavailable_reason( $tool )
 		);
 
 		return array_map(
@@ -203,16 +201,6 @@ class ToolRegistry {
 	}
 
 	/**
-	 * Whether the site allows Plume's tools to write.
-	 *
-	 * @since 2.4.0
-	 * @return bool
-	 */
-	public function write_tools_enabled(): bool {
-		return (bool) \get_option( 'plume_enable_write_tools', true );
-	}
-
-	/**
 	 * Why a tool cannot be used on this site right now, or null when it can.
 	 *
 	 * The single rule behind both halves of the same question: which tools the
@@ -223,29 +211,12 @@ class ToolRegistry {
 	 * another plugin may call them) but chat never offers them.
 	 *
 	 * @since 2.4.0
-	 * @param ToolDefinition                  $tool          Tool to check.
-	 * @param bool|null                       $write_enabled Write setting, read when null. Callers that check many tools pass it so it is read once.
-	 * @param \Plume\Core\ModuleRegistry|null $modules       Module registry, created when null. Passed for the same reason.
+	 * @since NEXT_VERSION Takes the tool alone; the rule is ToolPermissions::tool_refusal().
+	 * @param ToolDefinition $tool Tool to check.
 	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_PERMISSION_NEVER, UNAVAILABLE_MODULE_OFF, or null when available.
 	 */
-	public function unavailable_reason( ToolDefinition $tool, ?bool $write_enabled = null, ?\Plume\Core\ModuleRegistry $modules = null ): ?string {
-		$write_enabled ??= $this->write_tools_enabled();
-		if ( $tool->requires_write_tools && ! $write_enabled ) {
-			return self::UNAVAILABLE_WRITE_TOOLS_OFF;
-		}
-
-		if ( null !== $tool->action && ToolPermissions::MODE_NEVER === ToolPermissions::mode( $tool->action ) ) {
-			return self::UNAVAILABLE_PERMISSION_NEVER;
-		}
-
-		if ( isset( self::TOOL_MODULES[ $tool->name ] ) ) {
-			$modules ??= new \Plume\Core\ModuleRegistry();
-			if ( ! $modules->is_enabled( self::TOOL_MODULES[ $tool->name ] ) ) {
-				return self::UNAVAILABLE_MODULE_OFF;
-			}
-		}
-
-		return null;
+	public function unavailable_reason( ToolDefinition $tool ): ?string {
+		return ToolPermissions::tool_refusal( $tool->requires_write_tools, $tool->action, self::TOOL_MODULES[ $tool->name ] ?? null );
 	}
 
 	/**

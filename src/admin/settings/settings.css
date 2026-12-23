@@ -228,7 +228,6 @@
 	border-color: rgba(var(--wp-admin-theme-color--rgb), 0.3);
 }
 
-
 .plume-feature-card-header {
 	display: flex;
 	align-items: center;
@@ -252,7 +251,6 @@
 	line-height: 1.5;
 	margin: 0;
 }
-
 
 /* ════════════════════════════════════════════════
    @wordpress/components overrides

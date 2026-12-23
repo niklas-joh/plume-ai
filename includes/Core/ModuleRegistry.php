@@ -74,7 +74,7 @@ class ModuleRegistry {
 	 * time. Saved values are merged over the defaults, so an empty array changes nothing.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Stores the empty module option when there is none.
+	 * @since 2.6.0 Stores the empty module option when there is none.
 	 * @return void
 	 */
 	public static function maybe_migrate_defaults(): void {

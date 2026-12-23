@@ -649,7 +649,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.5.0 Applies the plan itself when the permission list allows it.
-	 * @since NEXT_VERSION An applied change carries `not_saved`, a sentence naming the
+	 * @since 2.6.0 An applied change carries `not_saved`, a sentence naming the
 	 *                     fields that were left out.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.

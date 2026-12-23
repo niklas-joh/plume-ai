@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Hooks the run engine, the review routes, and the Calendar and Activity screens.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class Setup {
 
@@ -31,7 +31,7 @@ final class Setup {
 	 * Checked here and not in `Compat::REQUIRED_CAPABILITIES`, so a site on an older Plume AI keeps
 	 * its licence features.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string[]
 	 */
 	public const REQUIRED_CAPABILITIES = [ 'background.text', 'posts.schedule' ];
@@ -39,14 +39,14 @@ final class Setup {
 	/**
 	 * Option that says the one-off start has run. Removed when Plume Pro is deactivated.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const STARTED_OPTION = 'plume_pro_engine_started';
 
 	/**
 	 * Whether the installed Plume AI offers what the engine uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	public static function available(): bool {
@@ -62,7 +62,7 @@ final class Setup {
 	/**
 	 * Hook everything. Call once Plume AI has loaded and available() is true.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -82,7 +82,7 @@ final class Setup {
 	 *
 	 * Priority 20 on `init` is after Action Scheduler is ready.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function first_start(): void {

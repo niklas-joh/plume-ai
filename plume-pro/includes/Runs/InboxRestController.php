@@ -33,7 +33,7 @@ final class InboxRestController {
 	/**
 	 * REST namespace of Plume Pro's routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const API_NAMESPACE = 'plume-pro/v1';
 

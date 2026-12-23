@@ -38,7 +38,8 @@ Rules for your edit of each note:
 - Describe what works, never what was broken. Do not imply the plugin was poor before.
 - British English. No en or em dashes, no exclamation marks, no emoji, no HTML, no links, no code,
   no pull request numbers.
-- Do not use "fixed", "finally", "no longer" or "properly". The draft is rejected if it does.
+- Do not write "fixed", "finally", "no longer" or "properly" about something that used to fail.
+  The owner is asked to check any line that has these words.
 - Do not invent features, numbers or promises. If a note is too vague to rewrite, reword it as little as
   possible, and always remove the bracketed title tag.
 
@@ -51,8 +52,8 @@ New features should sound like Plume speaking to a proud site owner, not like a 
   look that is unmistakably yours: pick the style Plume uses for every new image on your site."
 - Stay true to the note. The benefit must follow from what the note says. Never add a capability, number
   or promise the note does not contain (do not write "ten themes" unless the note says ten).
-- No superlatives or hype words (amazing, seamless, effortless, powerful, ultimate, game-changing). The draft
-  is rejected if it uses the most common ones. Enthusiasm comes from the benefit, not from adjectives.
+- No superlatives or hype words (amazing, seamless, effortless, powerful, ultimate, game-changing). The owner
+  is asked to check any line with the most common ones. Enthusiasm comes from the benefit, not from adjectives.
 - Bug fixes and Performance stay calm and plain, one clear sentence each.
 - Keep every bullet under 240 characters.
 

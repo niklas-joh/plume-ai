@@ -142,7 +142,7 @@ class UsageTracker {
 	 *                      hardcoded true rather than computed locally.
 	 * @since 2.3.0 used includes the site-wide figure last reported by the
 	 *                      Worker (#1107), since the Worker enforces the limit per site.
-	 * @since NEXT_VERSION used is that site-wide figure whenever there is one for this
+	 * @since 2.6.0 used is that site-wide figure whenever there is one for this
 	 *                      month, even when the user's own counter is higher. The
 	 *                      counter only fills in until the Worker has reported.
 	 * @param int|null $user_id User ID; defaults to the current user.
@@ -189,7 +189,7 @@ class UsageTracker {
 	 * managed call reports the Worker's total again and corrects it.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION A lower figure replaces the stored one.
+	 * @since 2.6.0 A lower figure replaces the stored one.
 	 * @param mixed $used          Whole credits used site-wide (Worker `credits_used` or `used`).
 	 * @param mixed $credits_month Month the figure belongs to, in the Worker's `YYYY-MM` form.
 	 * @return void
@@ -294,7 +294,7 @@ class UsageTracker {
 	 * @since 1.11.0
 	 * @since 1.13.1 Fetches the live limit from the Worker on a cache miss
 	 *                      instead of always falling through to a hardcoded value.
-	 * @since NEXT_VERSION Reads WorkerConfig, which has no hardcoded value.
+	 * @since 2.6.0 Reads WorkerConfig, which has no hardcoded value.
 	 * @param string $tier Tier slug.
 	 * @return int|null Monthly credit limit, or null for the unlimited pro_byok tier.
 	 */

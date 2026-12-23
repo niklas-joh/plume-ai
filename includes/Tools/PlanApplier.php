@@ -80,7 +80,7 @@ final class PlanApplier {
 	 * compares the result with the post. A plan for a new post reports only its extra
 	 * fields, because its title, body and status are on screen and editable already.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array $plan    Stored plan.
 	 * @param int   $user_id WordPress user ID who is reviewing it.
 	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], or ['error' => string, 'code' => string].
@@ -239,7 +239,7 @@ final class PlanApplier {
 	/**
 	 * The refusal for a plan whose post no longer exists.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return array{error: string, code: string}
 	 */
 	private function post_gone_error(): array {

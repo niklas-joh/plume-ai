@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reads only. PlanApplier::preview() passes it values already resolved by PostWriter,
  * so the list shows what would really be saved.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class PlanChanges {
 
@@ -29,7 +29,7 @@ final class PlanChanges {
 	 * A value equal to the stored one is left out. Every meta key passed in is one the
 	 * person may edit (see PostWriter::resolve_meta()), so its value is theirs to read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param object|null           $post   Post as it is now, or null for a plan that creates one.
 	 * @param array                 $fields From PostWriter::resolve_post_fields().
 	 * @param array<string, string> $meta   Meta pairs that would be written.
@@ -71,7 +71,7 @@ final class PlanChanges {
 	/**
 	 * Name the keys a write would drop.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string, string> $fields Meta key => reason, from PostWriter::resolve_meta().
 	 * @return array<int, array{key: string, label: string, reason: string}> Label is empty for a key with no known name.
 	 */
@@ -92,7 +92,7 @@ final class PlanChanges {
 	/**
 	 * Say which fields of a change that has been made were left out, and why.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string, string> $skipped_fields Meta key => reason, from a write.
 	 * @return string Empty when nothing was left out.
 	 */
@@ -124,7 +124,7 @@ final class PlanChanges {
 	/**
 	 * One row of the list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string      $field      status, title or meta.
 	 * @param string      $key        Post field or meta key.
 	 * @param string|null $current    Stored value, or null when it is not text or not shown.
@@ -146,7 +146,7 @@ final class PlanChanges {
 	/**
 	 * What a status change does to who can see the post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $from Status now.
 	 * @param string $to   Proposed status.
 	 * @return string offline, unscheduled, live or an empty string.
@@ -164,7 +164,7 @@ final class PlanChanges {
 	/**
 	 * The stored value of a meta key as text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int    $post_id Post ID.
 	 * @param string $key     Meta key.
 	 * @return string|null Empty when nothing is stored; null when it is not one plain value, which applying would overwrite.
@@ -181,7 +181,7 @@ final class PlanChanges {
 	/**
 	 * A title as a person reads it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $title Title that may hold HTML entities.
 	 * @return string
 	 */
@@ -192,7 +192,7 @@ final class PlanChanges {
 	/**
 	 * A readable name for a well-known meta key.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $key Meta key.
 	 * @return string Empty when the key has no known name, so the key itself is shown.
 	 */

@@ -34,7 +34,7 @@ final class RunRetention {
 	/**
 	 * Daily Action Scheduler job that settles, prunes and repairs the queue.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string
 	 */
 	public const HOOK = 'plume_pro_runs_housekeeping';
@@ -78,7 +78,7 @@ final class RunRetention {
 	 * RunEngine::start() schedules it too, so a visitor's request never pays for the check.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Uses Action Scheduler instead of WP-Cron.
+	 * @since 2.6.0 Uses Action Scheduler instead of WP-Cron.
 	 * @return void
 	 */
 	public static function register(): void {

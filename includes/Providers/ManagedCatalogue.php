@@ -31,7 +31,7 @@ final class ManagedCatalogue {
 	 * @since 2.1.0
 	 * @since 2.4.0 Carries `streaming`.
 	 * @since 2.5.0 Carries `background`.
-	 * @since NEXT_VERSION Carries `batch` and no longer carries `default_models`.
+	 * @since 2.6.0 Carries `batch` and no longer carries `default_models`.
 	 * @param string $tier Tier slug.
 	 * @return array{enabled_providers: string[], models: array<string, string[]>, streaming: bool, background: bool, batch: bool}
 	 */
@@ -79,7 +79,7 @@ final class ManagedCatalogue {
 	 * Fails closed like background(), and is off while the lane is. Nothing is submitted as a job
 	 * unless it is true.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $tier Tier slug.
 	 * @return bool
 	 */

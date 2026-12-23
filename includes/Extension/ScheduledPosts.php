@@ -32,28 +32,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * It only creates: it cannot change or delete a post. The status is always `future`, whatever was passed.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class ScheduledPosts {
 
 	/**
 	 * Seconds ahead a scheduled time must be.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const LEAD_SECONDS = ScheduleDate::MIN_LEAD_SECONDS;
 
 	/**
 	 * Post status for posts to be published at a future date.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const STATUS_FUTURE = 'future';
 
 	/**
 	 * Check a new post and its date without saving anything.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $post    `title`, `content`, and optionally `post_type`, `meta_fields`, `analysis` and
 	 *                                     `outline`. Anything else is ignored.
 	 * @param string              $date    Local date and time in the site's zone, such as `2026-12-24T09:30`.
@@ -140,7 +140,7 @@ final class ScheduledPosts {
 	/**
 	 * Create the post, scheduled. Runs check() again first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $post    As for check().
 	 * @param string              $date    As for check().
 	 * @param int                 $user_id The person the post is created by.
@@ -180,7 +180,7 @@ final class ScheduledPosts {
 	/**
 	 * Read a date a post could be scheduled for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $raw Local date and time in the site's zone, such as `2026-12-24T09:30`.
 	 * @return array<string,mixed> `post_date`, `post_date_gmt` and `timestamp` for a date that can be used. Otherwise
 	 *         `error` (a sentence) and `code`: `invalid` for a value that is not a date on the site's clock, or `passed`
@@ -202,7 +202,7 @@ final class ScheduledPosts {
 	/**
 	 * Whether a person may schedule posts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $user_id The person.
 	 * @return bool
 	 */
@@ -216,7 +216,7 @@ final class ScheduledPosts {
 	 *
 	 * Add `schedule_at` with a local `YYYY-MM-DDTHH:mm` to it, and the draft is offered for that date.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string An admin address, or '' when the person cannot have a post drafted or chat is off.
 	 */
 	public static function write_url(): string {
@@ -226,7 +226,7 @@ final class ScheduledPosts {
 	/**
 	 * A refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $code    Stable code.
 	 * @param string $message Plain sentence.
 	 * @return array{code: string, message: string}

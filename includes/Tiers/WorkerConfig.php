@@ -40,7 +40,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `true`, so it is never taken from the built-in file.
  *
  * @since 2.0.0
- * @since NEXT_VERSION Remembers the answer and validates it. Replaces fetch() with get() and known().
+ * @since 2.6.0 Remembers the answer and validates it. Replaces fetch() with get() and known().
  */
 final class WorkerConfig {
 
@@ -72,7 +72,7 @@ final class WorkerConfig {
 	 *
 	 * An option and not a transient, because the last good answer has to outlive its own expiry.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const OPTION = 'plume_worker_config';
 
@@ -130,7 +130,7 @@ final class WorkerConfig {
 	 * A site with no token is never asked and nothing is written for it, so it gets the live answer
 	 * as soon as it registers.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $tier Tier slug. Anything but `pro_managed` and `pro_byok` is read as `free`.
 	 * @return array<string, mixed> See the class description.
 	 */
@@ -151,7 +151,7 @@ final class WorkerConfig {
 	/**
 	 * What is already known about a plan, without ever making a request. Every switch is off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $tier Tier slug.
 	 * @return array<string, mixed> See the class description.
 	 */
@@ -176,7 +176,7 @@ final class WorkerConfig {
 	 *
 	 * Never 0, or a real charge would be recorded as nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return int
 	 */
 	public static function job_credit_ceiling(): int {
@@ -192,7 +192,7 @@ final class WorkerConfig {
 	 * which can change within one request.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION No longer memoised.
+	 * @since 2.6.0 No longer memoised.
 	 * @return array<string, mixed>|null Decoded response body, or null when the site is
 	 *                                   unregistered, the request fails or the body is not
 	 *                                   a JSON array.
@@ -223,7 +223,7 @@ final class WorkerConfig {
 	/**
 	 * Drop everything remembered, for example when the site's plan changes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function forget(): void {

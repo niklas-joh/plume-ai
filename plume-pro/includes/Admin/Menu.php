@@ -21,14 +21,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Activity is reached from the Calendar and the Plume home, so it has a page but no menu entry.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class Menu {
 
 	/**
 	 * Hook the pages and the home links.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -41,7 +41,7 @@ final class Menu {
 	/**
 	 * Add the two pages.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function add_pages(): void {
@@ -59,7 +59,7 @@ final class Menu {
 	/**
 	 * Take Activity out of the visible menu, and highlight the Calendar while it is open.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string|null $submenu_file The submenu file WordPress will highlight.
 	 * @return string|null
 	 */
@@ -74,7 +74,7 @@ final class Menu {
 	/**
 	 * Add the Calendar and Activity links, and say how many changes wait.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $home `[ 'links' => [], 'notice' => null ]`, as Plume AI passes it.
 	 * @return array<string,mixed>
 	 */

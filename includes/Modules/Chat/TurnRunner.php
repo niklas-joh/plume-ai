@@ -28,7 +28,7 @@ use Plume\Tools\ToolRegistry;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class TurnRunner {
 
@@ -42,7 +42,7 @@ final class TurnRunner {
 	/**
 	 * Inject the tool registry and executor the loop uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ToolRegistry $tool_registry Registry of available tools.
 	 * @param ToolExecutor $tool_executor Executor that dispatches tool calls.
 	 */
@@ -453,7 +453,7 @@ final class TurnRunner {
 	 * get_site_info) are never removed: PR #792 did that and #803 reverted it because it
 	 * broke multi-step chains such as get_recent_posts -> get_post_content -> plan_update.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array<string, mixed>> $tools               Canonical tool list.
 	 * @param int                              $refused_plan_rounds Responses so far with a refused plan call.
 	 * @return array<int, array<string, mixed>> Filtered tool list.

@@ -185,7 +185,7 @@ class ConversationsRestController {
 	 * @since 1.0.0
 	 * @since 2.3.0 Assistant rows carry post_actions, rebuilt from the stored meta for
 	 *                     the current user; the raw meta column is never returned.
-	 * @since NEXT_VERSION Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
+	 * @since 2.6.0 Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
 	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
 	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
 	 *                           is not owned by the caller.

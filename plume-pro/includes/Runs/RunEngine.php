@@ -55,7 +55,7 @@ final class RunEngine {
 	 * Shortest wait between two checks for a batch job, in seconds. The Worker asks Anthropic no more often
 	 * than this (`BATCH_POLL_SECONDS`), so a shorter wait would only be answered with the stored state.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	private const WAIT_MIN_SECONDS = 180;
@@ -63,7 +63,7 @@ final class RunEngine {
 	/**
 	 * Longest wait a skill may ask for, in seconds. The delay can still grow past it, see wait_delay().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	private const WAIT_MAX_SECONDS = 3600;
@@ -72,7 +72,7 @@ final class RunEngine {
 	 * Longest a run may wait for results in a row, in seconds. Anthropic promises a batch within 24 hours and
 	 * the Worker allows one hour of grace on top. There is no filter: a filter would let a site wait for ever.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	private const WAIT_LIMIT_SECONDS = 26 * 3600;
@@ -80,7 +80,7 @@ final class RunEngine {
 	/**
 	 * Shortest wait in the first hour, in seconds. Most batch jobs finish within it, and each check is a request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	private const WAIT_FIRST_FLOOR_SECONDS = 600;
@@ -88,7 +88,7 @@ final class RunEngine {
 	/**
 	 * Most random seconds added to a wait at the first hour's floor, so sites do not check in step.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	private const WAIT_FIRST_JITTER_SECONDS = 300;
@@ -96,7 +96,7 @@ final class RunEngine {
 	/**
 	 * Most runs reconcile() looks at in one go.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	private const RECONCILE_LIMIT = 100;
@@ -142,7 +142,7 @@ final class RunEngine {
 	/**
 	 * Let a skill run in the background.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string      $slug    The skill's slug, as runs are stored.
 	 * @param StepHandler $handler Its code.
 	 * @return void
@@ -155,7 +155,7 @@ final class RunEngine {
 	 * Forget every handler. For tests only.
 	 *
 	 * @internal
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function reset_handlers(): void {
@@ -280,7 +280,7 @@ final class RunEngine {
 	/**
 	 * Check that a claimed run may take its step, run it and save what it did.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $run     The claimed run.
 	 * @param RunContext|null     $context Set to the step's context once there is one, for the caller's clean-up.
 	 * @return void
@@ -463,7 +463,7 @@ final class RunEngine {
 	 * unless it is older than a run may wait: then the plugin was switched off for a while, and carrying on
 	 * would spend credits on a week that has passed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public function reconcile(): void {
@@ -497,7 +497,7 @@ final class RunEngine {
 	 *
 	 * Public so it can be tested. It is not part of the Extension API.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $requested Seconds the skill asked for.
 	 * @param int $since     Unix time the series of waits began.
 	 * @param int $now       Unix time now.
@@ -556,7 +556,7 @@ final class RunEngine {
 	 * part of the Extension API.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Public and static.
+	 * @since 2.6.0 Public and static.
 	 * @return int
 	 */
 	public static function step_cap(): int {

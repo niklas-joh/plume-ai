@@ -42,14 +42,14 @@ class BackgroundRoute {
 	/**
 	 * Skip code: the site has no provider background work can use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const NO_PROVIDER = 'background_no_provider';
 
 	/**
 	 * Skip code: the site would use Plume's included service, which cannot be used for background work now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const SERVICE_UNAVAILABLE = 'background_service_unavailable';
 
@@ -114,7 +114,7 @@ class BackgroundRoute {
 	 * it says, so this is the one place the two meet. Own key, Ollama and a provider connected in WordPress
 	 * are never batched.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array{provider: ?ProviderInterface, managed: bool, skip: string}|null $route A route resolve() has just returned, to avoid building the provider twice. Resolved here when omitted.
 	 * @return bool
 	 */
@@ -135,7 +135,7 @@ class BackgroundRoute {
 	 * longer has a managed Claude route at all (the tier moved to its own keys, or the site now holds a key
 	 * of its own), and then nothing is sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return ClaudeProvider|null
 	 */
 	public function managed_claude(): ?ClaudeProvider {

@@ -49,7 +49,7 @@ use Plume\Voice\VoiceInjector;
  * `settled` marks the service's final answer for a job, `uncertain` a submit that may have been accepted
  * without an answer, and `use_sync` a submit where nothing was sent and write() may be used.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class BackgroundText {
 
@@ -58,7 +58,7 @@ final class BackgroundText {
 	 *
 	 * Never a timeout: the Worker may have taken that job, and a second call could pay twice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string[]
 	 */
 	private const USE_SYNC_CODES = [ 'background_batch_unavailable', 'background_unbilled_limit' ];
@@ -80,42 +80,42 @@ final class BackgroundText {
 	/**
 	 * Longest voice context kept, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const MAX_VOICE_CHARS = 800;
 
 	/**
 	 * Longest description of what the voice is for, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const MAX_VOICE_FOR_CHARS = 200;
 
 	/**
 	 * Longest prompt sent, in bytes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const MAX_PROMPT_BYTES = 16384;
 
 	/**
 	 * Sampling temperature of a text task.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const TEXT_TEMPERATURE = 0.7;
 
 	/**
 	 * Output-token ceiling of a text task.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const TEXT_MAX_TOKENS = 700;
 
 	/**
 	 * Seconds to wait for the provider on a text task.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const TEXT_TIMEOUT = 45;
 
@@ -131,7 +131,7 @@ final class BackgroundText {
 	 *
 	 * On the managed service the call is refused, and nothing is sent, when `$remaining` is under the price.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $task      A draft or text task, see the class.
 	 * @param int                 $user_id   The person the text is for. Must be able to edit posts.
 	 * @param int                 $run_id    The add-on's run, above 0.
@@ -185,7 +185,7 @@ final class BackgroundText {
 	 * `use_sync` is true, so the caller calls write() instead. Never retried: after a timeout the job may
 	 * exist, and the answer says `uncertain`, so the caller must not send the same work by any route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $task      A draft or text task, see the class.
 	 * @param int                 $user_id   The person the text is for. Must be able to edit posts.
 	 * @param int                 $run_id    The add-on's run, above 0.
@@ -222,7 +222,7 @@ final class BackgroundText {
 	 * whatever the site's route is now. Credits the service charged are reported with every answer that
 	 * settles the job. The caller must check the job belongs to its run.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $job     The job id submit() returned.
 	 * @param int    $user_id The person the text is for. Must be able to edit posts.
 	 * @param int    $run_id  The add-on's run, above 0.
@@ -267,7 +267,7 @@ final class BackgroundText {
 	/**
 	 * Whether a value has the form of a job id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $id Value to check.
 	 * @return bool
 	 */
@@ -281,7 +281,7 @@ final class BackgroundText {
 	 * Every managed request made inside the scope goes to the service's background lane, so unattended work
 	 * can never spend the credits a person spends by hand.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int      $user_id The person the text is for.
 	 * @param int      $run_id  The run.
 	 * @param \Closure $call    Does the work and returns the answer.
@@ -302,7 +302,7 @@ final class BackgroundText {
 	/**
 	 * The kind of a task, or '' when it is not one this class writes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $task Task.
 	 * @return string draft, text or ''.
 	 */
@@ -320,7 +320,7 @@ final class BackgroundText {
 	 *
 	 * Only the fields named for each kind are read: no system text, model, tool or token setting is accepted.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $task     A task kind() has accepted.
 	 * @param int                 $user_id  The person.
 	 * @param ProviderInterface   $provider The provider the request is for.
@@ -356,7 +356,7 @@ final class BackgroundText {
 	/**
 	 * What the managed service charges this site's plan for a fixed price call.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $name Price name, as `/v1/config` sends it.
 	 * @return int Credits.
 	 */
@@ -367,7 +367,7 @@ final class BackgroundText {
 	/**
 	 * Cut a string to a length in characters, without splitting a multibyte character.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $text        Text to cut.
 	 * @param int    $limit       Most characters to keep.
 	 * @param bool   $single_line Whether to put the text on one line first. Off for the voice text.
@@ -382,7 +382,7 @@ final class BackgroundText {
 	/**
 	 * The request that asks for a post. The synchronous and the batch route send the same one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int               $user_id  The person the run acts as.
 	 * @param string            $title    Post title.
 	 * @param string            $angle    What the post should cover, or ''.
@@ -401,7 +401,7 @@ final class BackgroundText {
 	/**
 	 * Send a request as a job and word the outcome.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ClaudeProvider    $provider The managed Claude provider.
 	 * @param CompletionRequest $request  What to send.
 	 * @return array{job?: string, retry_after?: int, use_sync?: bool, uncertain?: bool, error?: string, credits: int, managed: bool}
@@ -433,7 +433,7 @@ final class BackgroundText {
 	/**
 	 * Ask the Worker about a job, always through the managed Claude route and never through the default provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $job The job id.
 	 * @return array{answer?: array{state: string, retry_after?: int, response?: \Plume\Providers\CompletionResponse, code?: string, credits: int}, result?: array<string,mixed>} The Worker's answer, or the finished result when the job cannot be asked about.
 	 */
@@ -457,7 +457,7 @@ final class BackgroundText {
 	/**
 	 * A job that is still being worked on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $answer What collect_job() returned.
 	 * @return array{pending: bool, retry_after: int, credits: int, managed: bool}
 	 */
@@ -473,7 +473,7 @@ final class BackgroundText {
 	/**
 	 * A job the Worker ended without a reply: refused, failed or expired. Any credits it charged still count.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $answer What collect_job() returned.
 	 * @return array<string,mixed>
 	 */
@@ -492,7 +492,7 @@ final class BackgroundText {
 	/**
 	 * Mark a result as the Worker's final answer for a job, so the run stops holding the job id.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string,mixed> $result A result.
 	 * @return array<string,mixed>
 	 */
@@ -505,7 +505,7 @@ final class BackgroundText {
 	/**
 	 * Nothing was submitted and nothing was spent: the caller may use write().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return array{error: string, use_sync: bool, credits: int, managed: bool}
 	 */
 	private static function use_sync(): array {
@@ -515,7 +515,7 @@ final class BackgroundText {
 	/**
 	 * A failure, as a code. The caller words it for the person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $code    Error code.
 	 * @param int    $credits Credits charged before it failed.
 	 * @param bool   $managed Whether those credits came from Plume's allowance.
@@ -532,7 +532,7 @@ final class BackgroundText {
 	/**
 	 * The route, built when first used.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return BackgroundRoute
 	 */
 	private static function route(): BackgroundRoute {

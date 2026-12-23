@@ -34,7 +34,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
 	AREA_LABELS,
@@ -207,19 +207,39 @@ export function formatItems( groups, { flat = false } = {} ) {
 		.join( '\n\n' );
 }
 
-/** Most bullets a release page entry may carry; a runaway draft is rejected. */
+/** Most bullets a release page entry should carry; more is pointed out. */
 const MAX_BULLETS = 40;
 
-/** Longest bullet line, in characters, a draft may carry. The summary prompt asks for 240; this limit gives the model a small buffer. */
+/** Most flagged lines listed per readme, so the review PR description stays small. */
+const MAX_FLAGGED = 20;
+
+/** Longest bullet line, in characters, before it is pointed out. The summary prompt asks for 240; this gives the model a small buffer. */
 const MAX_BULLET_LENGTH = 260;
 
 /**
- * Wording the owner's brief rules out: exclamation marks, emoji, and phrases
- * that imply the plugin was poor before. The prompt asks for the same; this
- * makes the rule a check, so a draft that breaks it fails instead of shipping.
+ * Wording the writing rules advise against: exclamation marks, emoji, hype and
+ * phrases that imply the plugin was poor before. A word list cannot judge tone
+ * ("a fixed price" is fine), so a match is only shown to the owner, who reviews
+ * the draft anyway. It never fails the run.
  */
-const BANNED =
+const WORDING =
 	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s\p{Pd}]+longer|properly|amazing|incredible|stunning|revolutionary|game[\s\p{Pd}]+chang\w*|powerful|supercharge\w*|unleash\w*|ultimate|seamless\w*|effortless\w*)\b/iu;
+
+/**
+ * Notes the owner should read twice: questionable wording or an overlong line.
+ *
+ * @param {Object<string,{note: string}[]>} sections Output of draftSections().
+ * @return {string[]} Those notes, in draft order.
+ */
+export function flaggedNotes( sections ) {
+	return Object.values( sections )
+		.flat()
+		.map( ( n ) => n.note )
+		.filter(
+			( note ) =>
+				note.length + 2 > MAX_BULLET_LENGTH || WORDING.test( note )
+		);
+}
 
 /**
  * Checks the model's draft and returns the cleaned readme entry body (dashes
@@ -319,20 +339,15 @@ export function checkAndCleanDraft(
 			bulletsInArea = 0;
 			out.push( line );
 		} else if ( heading && /^\* \S/.test( line ) ) {
-			if ( line.length > MAX_BULLET_LENGTH ) {
-				throw new Error(
-					`Bullet is longer than ${ MAX_BULLET_LENGTH } characters, shorten it: ${ line.slice( 0, 80 ) }`
-				);
-			}
 			// The script adds these labels, so a draft that carries its own is wrong.
 			if ( /^\* (?:New|Fix):/i.test( line ) ) {
 				throw new Error(
 					`Bullet carries its own New: or Fix: label: ${ line.slice( 0, 80 ) }`
 				);
 			}
-			if ( LINKISH.test( line ) || BANNED.test( line ) ) {
+			if ( LINKISH.test( line ) ) {
 				throw new Error(
-					`Bullet breaks the writing rules: ${ line.slice( 0, 80 ) }`
+					`Bullet has a link, image or code: ${ line.slice( 0, 80 ) }`
 				);
 			}
 			bullets++;
@@ -349,10 +364,8 @@ export function checkAndCleanDraft(
 		}
 	}
 	closeHeading();
-	if ( ! bullets || bullets > MAX_BULLETS ) {
-		throw new Error(
-			`The draft has ${ bullets } bullets; expected 1 to ${ MAX_BULLETS }`
-		);
+	if ( ! bullets ) {
+		throw new Error( 'The draft has 0 bullets; expected at least 1' );
 	}
 	return out
 		.join( '\n' )
@@ -415,6 +428,45 @@ export function listCommits( tag ) {
 			const [ sha, subject = '' ] = c.split( '\x1f' );
 			return { sha, subject };
 		} );
+}
+
+/**
+ * Names the lines of a written readme that the owner should read twice, in the
+ * log and, as `path:line`, in WORDING_FILE for the review PR. Only paths and
+ * line numbers go there, so nothing written in a PR can reach its description.
+ *
+ * @param {string}                          readmePath Readme that was written.
+ * @param {string}                          readme     Its new contents.
+ * @param {Object<string,{note: string}[]>} sections   Output of draftSections().
+ */
+function pointOut( readmePath, readme, sections ) {
+	const total = Object.values( sections ).flat().length;
+	if ( total > MAX_BULLETS ) {
+		report(
+			'warning',
+			`${ readmePath } has ${ total } new bullets, more than ${ MAX_BULLETS }.`
+		);
+	}
+	const lines = readme.split( '\n' );
+	// Search from the new entry down, so an older line with the same ending is not picked.
+	const start = lines.indexOf( '= NEXT_VERSION =' );
+	for ( const note of flaggedNotes( sections ).slice( 0, MAX_FLAGGED ) ) {
+		const at =
+			lines.findIndex( ( l, i ) => i > start && l.endsWith( note ) ) + 1;
+		if ( ! at ) {
+			continue;
+		}
+		report(
+			'warning',
+			`Check the wording or length of ${ readmePath } line ${ at }.`
+		);
+		if ( process.env.WORDING_FILE ) {
+			appendFileSync(
+				process.env.WORDING_FILE,
+				`${ readmePath }:${ at }\n`
+			);
+		}
+	}
 }
 
 /**
@@ -523,6 +575,7 @@ function main( argv ) {
 			return 1;
 		}
 		writeFileSync( readmePath, updated );
+		pointOut( readmePath, updated, sections );
 		return 0;
 	}
 	console.error(

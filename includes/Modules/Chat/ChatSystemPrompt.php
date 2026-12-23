@@ -20,7 +20,7 @@ use Plume\Voice\VoiceInjector;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class ChatSystemPrompt {
 
@@ -30,7 +30,7 @@ final class ChatSystemPrompt {
 	 * The brief is a closure so that it is built only when the prompt needs it, after
 	 * the voice prompt, and a subclass of the controller can still replace it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param VoiceInjector $injector   Builds the voice part of the prompt.
 	 * @param \Closure      $site_brief Returns the site brief; called only when the prompt needs it.
 	 * @phpstan-param \Closure(): string $site_brief
@@ -43,7 +43,7 @@ final class ChatSystemPrompt {
 	 * Ask Plume (editor_block) gets a text-editor instruction and no site brief. The
 	 * caller has already checked that the user may read the context post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int           $user_id         User whose voice settings apply.
 	 * @param string        $surface         Plugin screen the request came from.
 	 * @param int           $context_post_id Post in context, 0 for none.

@@ -435,10 +435,7 @@ test( 'checkAndCleanDraft with areas off rejects an area line and keeps every ot
 	// The wording rules are identical for both drafts.
 	for ( const bad of [
 		'**New features**\n\n* See [x](https://evil.example)',
-		'**New features**\n\n* Amazing news!',
-		'**New features**\n\n* We fixed it',
 		'**New features**\n\n* New: Do a thing',
-		`**New features**\n\n* ${ 'a '.repeat( 140 ) }`,
 	] ) {
 		assert.throws( () => checkAndCleanDraft( bad ), undefined, bad );
 		assert.throws(

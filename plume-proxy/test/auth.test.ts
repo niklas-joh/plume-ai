@@ -111,11 +111,43 @@ describe( 'authenticateRequest and the blocklist', () => {
 		expect( result.authenticated ).toBe( true );
 	} );
 
-	it( 'reads KV once for a garbage token and never reads the list', async () => {
+	it( 'costs a run of garbage tokens one read each, plus one for the list', async () => {
 		const env = makeEnv();
 		const get = vi.spyOn( env.USAGE_KV, 'get' );
-		await authenticateRequest( makeRequest( bearer ), env );
-		expect( get ).toHaveBeenCalledTimes( 1 );
+		for ( let i = 0; i < 20; i++ ) {
+			await authenticateRequest( makeRequest( bearer ), env );
+		}
+		expect( get ).toHaveBeenCalledTimes( 21 );
+	} );
+
+	it( 'sees a changed plan on the next request, while the list is still kept', async () => {
+		const env = await makeEnvWithSiteToken();
+		const key = `site:${ TEST_TOKEN }`;
+		const before = await authenticateRequest( makeRequest( bearer ), env );
+		await env.USAGE_KV.put(
+			key,
+			JSON.stringify( { ...before.record, tier: 'pro_managed' } )
+		);
+		expect( ( await authenticateRequest( makeRequest( bearer ), env ) ).tier ).toBe(
+			'pro_managed'
+		);
+		await env.USAGE_KV.put( key, JSON.stringify( { ...before.record, tier: 'free' } ) );
+		expect( ( await authenticateRequest( makeRequest( bearer ), env ) ).tier ).toBe(
+			'free'
+		);
+	} );
+
+	it( 'fails the request when the site record cannot be read', async () => {
+		const env = await makeEnvWithSiteToken();
+		vi.spyOn( env.USAGE_KV, 'get' ).mockImplementation( ( async ( key: string ) => {
+			if ( key.startsWith( 'site:' ) ) {
+				throw new Error( 'KV down' );
+			}
+			return null;
+		} ) as never );
+		await expect(
+			authenticateRequest( makeRequest( bearer ), env )
+		).rejects.toThrow( 'KV down' );
 	} );
 
 	it( 'still authenticates when reading the list fails', async () => {

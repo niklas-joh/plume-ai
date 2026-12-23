@@ -12,6 +12,7 @@ import { FIXTURES, claudeJson } from './fixtures/provider-usage';
 import type { SiteRecord, ToolParam } from '../src/types';
 
 afterEach( () => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 } );
@@ -31,9 +32,8 @@ const TOOL: ToolParam = {
 	},
 };
 
-async function sentTool( rawConfig?: string, clientStrict?: boolean ) {
+async function sentTool( rawConfig?: string, clientStrict?: boolean, env = makeEnv() ) {
 	vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
-	const env = makeEnv();
 	const record: SiteRecord = {
 		site_url: 'https://example.com',
 		tier: 'free',
@@ -111,6 +111,22 @@ describe( 'strict_tools switch through the Worker', () => {
 			expect( await sentTool( raw ) ).not.toHaveProperty( 'strict' );
 		}
 	);
+
+	it( 'applies the kill switch 30 seconds after it is set', async () => {
+		vi.useFakeTimers( { toFake: [ 'Date' ] } );
+		const env = makeEnv();
+		expect( ( await sentTool( '{}', undefined, env ) ).strict ).toBe( true );
+		const off = '{"strict_tools":false}';
+		expect( ( await sentTool( off, undefined, env ) ).strict ).toBe( true );
+		vi.advanceTimersByTime( 30_000 );
+		expect( await sentTool( off, undefined, env ) ).not.toHaveProperty( 'strict' );
+	} );
+
+	it( 'does not keep a broken entry: a repaired one counts at once', async () => {
+		const env = makeEnv();
+		expect( await sentTool( '{not json', undefined, env ) ).not.toHaveProperty( 'strict' );
+		expect( ( await sentTool( '{}', undefined, env ) ).strict ).toBe( true );
+	} );
 
 	it( 'a client cannot switch it off for itself by accident or on by force', async () => {
 		expect( ( await sentTool( undefined, false ) ).strict ).toBe( true );

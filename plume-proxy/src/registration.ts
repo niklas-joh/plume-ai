@@ -1,7 +1,8 @@
 // src/registration.ts
 
 import { Env, SiteRecord, VerificationFailureReason } from './types';
-import { generateToken } from './auth';
+import { generateToken, getSiteRecord, putSiteRecord } from './auth';
+import { sha256Hex } from './signature';
 import {
 	buildRegisterDataPoint,
 	recordMetric,
@@ -16,7 +17,6 @@ import { IPV4, isSiteBlocked, SITE_BLOCKED_REASON } from './blocklist';
 import {
 	hasUsableSecret,
 	issueChallenge,
-	toHex,
 	verifyChallenge,
 } from './challenge';
 import { comparableSite } from './freemius/link';
@@ -337,7 +337,7 @@ export async function handleRegistration(
 
 	// Hoisted so a failed attempt can be correlated by hash without recording
 	// the attacker-controllable URL.
-	const urlHash = await sha256( siteUrl );
+	const urlHash = await sha256Hex( siteUrl );
 
 	// A local, IP-literal or custom-port install can never answer a callback from
 	// the edge. Answer what that callback would have produced (`network_error`,
@@ -465,9 +465,9 @@ export async function handleRegistration(
 	};
 
 	// The only KV writes on this path: exactly two, for a verified new site.
-	await env.USAGE_KV.put( `site:${ token }`, JSON.stringify( record ) );
+	await putSiteRecord( env, token, record );
 	await env.USAGE_KV.put(
-		`site_url:${ await sha256( canonicalSiteUrl( siteUrl ) ) }`,
+		`site_url:${ await sha256Hex( canonicalSiteUrl( siteUrl ) ) }`,
 		token
 	);
 
@@ -503,7 +503,7 @@ async function findRegistration(
 		const candidateHash =
 			isFirst && knownUrlHash !== undefined
 				? knownUrlHash
-				: await sha256( candidate );
+				: await sha256Hex( candidate );
 		isFirst = false;
 		const token = await env.USAGE_KV.get(
 			`site_url:${ candidateHash }`
@@ -511,10 +511,7 @@ async function findRegistration(
 		if ( ! token ) {
 			continue;
 		}
-		const record = await env.USAGE_KV.get< SiteRecord >(
-			`site:${ token }`,
-			'json'
-		);
+		const record = await getSiteRecord( env, token );
 		if ( record ) {
 			return { token, record };
 		}
@@ -771,12 +768,6 @@ function classifyFetchError( err: unknown ): VerificationFailure {
 		return { reason: 'tls_error' };
 	}
 	return { reason: 'network_error' };
-}
-
-async function sha256( input: string ): Promise< string > {
-	return toHex(
-		await crypto.subtle.digest( 'SHA-256', new TextEncoder().encode( input ) )
-	);
 }
 
 /**

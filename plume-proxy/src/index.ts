@@ -32,7 +32,7 @@ import {
 	type UpstreamStream,
 	type WireEvent,
 } from './streaming';
-import { authenticateRequest, generateToken } from './auth';
+import { authenticateRequest, generateToken, putSiteRecord } from './auth';
 import { handleActivationChallenge, handleRegistration } from './registration';
 import { handleFreemiusWebhook } from './freemius/webhook';
 import { handleLicenceLink } from './freemius/link';
@@ -51,6 +51,7 @@ import {
 	type ChatMetric,
 } from './metrics';
 import { verifyHmac } from './signature';
+import { readSharedConfig } from './blocklist';
 import { jsonResponse } from './http';
 import { allowed } from './rateLimit';
 import { readTierSyncSecret, tierSecretKey } from './tierSync';
@@ -256,7 +257,45 @@ export function sanitiseStrictTools( value: unknown ): boolean {
 }
 
 /**
- * Load model config from USAGE_KV (`config:models`).
+ * Turn the stored `config:models` text into the resolved config. Throws on a
+ * value that is not a JSON object.
+ *
+ * @param {string|null} raw Stored text, or null when the key is absent.
+ * @return {ResolvedModelConfig} Resolved model config.
+ */
+function parseModelConfig( raw: string | null ): ResolvedModelConfig {
+	if ( ! raw ) {
+		return {
+			tierModels: DEFAULT_TIER_MODELS,
+			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
+			strictTools: true,
+		};
+	}
+	const parsed = JSON.parse( raw ) as ModelConfig;
+	if (
+		typeof parsed !== 'object' ||
+		parsed === null ||
+		Array.isArray( parsed )
+	) {
+		throw new TypeError( 'config:models is not an object' );
+	}
+	return {
+		// Deep-merge so a partial KV config (e.g. only claude block) does not
+		// discard the defaults for unmentioned providers or model weights.
+		tierModels: { ...DEFAULT_TIER_MODELS, ...parsed.tier_models },
+		tokenWeights: {
+			...DEFAULT_MODEL_TOKEN_WEIGHT,
+			...parsed.model_token_weight,
+		},
+		strictTools: sanitiseStrictTools( parsed.strict_tools ),
+	};
+}
+
+/**
+ * Load model config from USAGE_KV (`config:models`), about 60 seconds behind
+ * an edit (see readSharedConfig()). Do not change the returned object: it is
+ * shared between requests.
+ *
  * Falls back to compiled defaults if the key is absent or unparseable, except
  * that strict tool definitions are then switched off: an entry that cannot be
  * read may be a kill switch someone mistyped, so it fails closed. An absent key
@@ -268,39 +307,21 @@ export function sanitiseStrictTools( value: unknown ): boolean {
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
  */
 async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
-	let strictTools = true;
 	try {
-		const raw = await env.USAGE_KV.get( 'config:models' );
-		if ( raw ) {
-			const parsed = JSON.parse( raw ) as ModelConfig;
-			if (
-				typeof parsed !== 'object' ||
-				parsed === null ||
-				Array.isArray( parsed )
-			) {
-				throw new TypeError( 'config:models is not an object' );
-			}
-			return {
-				// Deep-merge so a partial KV config (e.g. only claude block) does not
-				// discard the defaults for unmentioned providers or model weights.
-				tierModels: { ...DEFAULT_TIER_MODELS, ...parsed.tier_models },
-				tokenWeights: {
-					...DEFAULT_MODEL_TOKEN_WEIGHT,
-					...parsed.model_token_weight,
-				},
-				strictTools: sanitiseStrictTools( parsed.strict_tools ),
-			};
-		}
+		return await readSharedConfig(
+			env.USAGE_KV,
+			'config:models',
+			parseModelConfig
+		);
 	} catch {
-		// Corrupt or unreadable KV entry: fall through to defaults, but never leave
+		// Corrupt or unreadable KV entry: fall back to defaults, but never leave
 		// strict tool definitions on, since the entry may be a kill switch with a typo.
-		strictTools = false;
+		return {
+			tierModels: DEFAULT_TIER_MODELS,
+			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
+			strictTools: false,
+		};
 	}
-	return {
-		tierModels: DEFAULT_TIER_MODELS,
-		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
-		strictTools,
-	};
 }
 
 /**
@@ -332,116 +353,94 @@ export function withStrictTools(
 	};
 }
 
+/** One address the Worker answers. */
+interface Route {
+	/** The only method served. Left out where the handler checks it itself. */
+	method?: 'GET' | 'POST';
+	/** Answers 404 unless DEV_ENDPOINTS_ENABLED is set (it is not in production). */
+	devOnly?: true;
+	handle: (
+		request: Request,
+		env: Env,
+		ctx: ExecutionContext
+	) => Promise< Response >;
+}
+
+const ROUTES: ReadonlyMap< string, Route > = new Map< string, Route >( [
+	[ '/activation-challenge', { handle: handleActivationChallenge } ],
+	[ '/register', { method: 'POST', handle: handleRegistration } ],
+	[ '/webhooks/freemius', { handle: handleFreemiusWebhook } ],
+	[ '/v1/licence/link', { method: 'POST', handle: handleLicenceLink } ],
+	[ '/rotate-secret', { method: 'POST', handle: handleRotateSecret } ],
+	// Dev endpoints for the devtools plugin. They require a Bearer token and an
+	// HMAC-signed timestamp using the per-site tier_sync_secret.
+	[ '/dev/set-tier', { method: 'POST', devOnly: true, handle: handleDevSetTier } ],
+	[ '/dev/reset-usage', { method: 'POST', devOnly: true, handle: handleDevResetUsage } ],
+	[ '/dev/set-usage', { method: 'POST', devOnly: true, handle: handleDevSetUsage } ],
+	[ '/v1/chat', { method: 'POST', handle: handleChatProxy } ],
+	// The background lane: the address is the flag (see background.ts). An
+	// older Worker has no such route and answers 404, which spends nothing.
+	[
+		'/v1/chat/background',
+		{
+			method: 'POST',
+			handle: ( request, env, ctx ) =>
+				handleChatProxy( request, env, ctx, 'background' ),
+		},
+	],
+	// Background batch jobs (see backgroundJobs.ts): submit with POST, collect
+	// with GET on the job's own address. An older Worker answers 404 here, which
+	// spends nothing.
+	[
+		'/v1/chat/background/jobs',
+		{
+			method: 'POST',
+			handle: ( request, env, ctx ) =>
+				handleChatProxy( request, env, ctx, 'background_job' ),
+		},
+	],
+	[ '/v1/events', { method: 'POST', handle: handleEvents } ],
+	[ '/v1/config', { method: 'GET', handle: handleConfig } ],
+	[ '/v1/usage-breakdown', { method: 'GET', handle: handleUsageBreakdown } ],
+] );
+
+/** The one address with a variable part: a background batch job's id. */
+const JOB_PATH = /^\/v1\/chat\/background\/jobs\/([^/]{1,64})$/;
+
+/**
+ * Find the route that serves a path.
+ *
+ * @param {string} pathname Request path.
+ * @return {Route|undefined} The route, or undefined when there is none.
+ */
+function routeFor( pathname: string ): Route | undefined {
+	const route = ROUTES.get( pathname );
+	if ( route ) {
+		return route;
+	}
+	const job = JOB_PATH.exec( pathname );
+	return job
+		? {
+				method: 'GET',
+				handle: ( request, env ) => handleJobPoll( request, env, job[ 1 ] ),
+		  }
+		: undefined;
+}
+
 export default {
 	async fetch(
 		request: Request,
 		env: Env,
 		ctx: ExecutionContext
 	): Promise< Response > {
-		const { pathname } = new URL( request.url );
-
-		if ( pathname === '/activation-challenge' ) {
-			return handleActivationChallenge( request, env );
+		const route = routeFor( new URL( request.url ).pathname );
+		if ( ! route || ( route.devOnly && ! env.DEV_ENDPOINTS_ENABLED ) ) {
+			return jsonResponse( { error: 'Not found' }, 404 );
 		}
-		if ( pathname === '/register' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleRegistration( request, env );
+		if ( route.method && request.method !== route.method ) {
+			return jsonResponse( { error: 'Method not allowed' }, 405 );
 		}
-		if ( pathname === '/webhooks/freemius' ) {
-			return handleFreemiusWebhook( request, env, ctx );
-		}
-		if ( pathname === '/v1/licence/link' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleLicenceLink( request, env );
-		}
-		if ( pathname === '/rotate-secret' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleRotateSecret( request, env );
-		}
-
-		// Dev endpoints for the devtools plugin.
-		// Require Bearer token + HMAC-signed timestamp using the per-site tier_sync_secret.
-		if (
-			pathname === '/dev/set-tier' ||
-			pathname === '/dev/reset-usage' ||
-			pathname === '/dev/set-usage'
-		) {
-			// Return 404 in any environment where DEV_ENDPOINTS_ENABLED is absent (e.g. production).
-			if ( ! env.DEV_ENDPOINTS_ENABLED ) {
-				return jsonResponse( { error: 'Not found' }, 404 );
-			}
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			if ( pathname === '/dev/set-tier' ) {
-				return handleDevSetTier( request, env );
-			}
-			if ( pathname === '/dev/reset-usage' ) {
-				return handleDevResetUsage( request, env );
-			}
-			return handleDevSetUsage( request, env );
-		}
-
-		if ( pathname === '/v1/chat' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleChatProxy( request, env, ctx );
-		}
-
-		// The background lane: the address is the flag (see background.ts). An
-		// older Worker has no such route and answers 404, which spends nothing.
-		if ( pathname === '/v1/chat/background' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleChatProxy( request, env, ctx, 'background' );
-		}
-
-		// Background batch jobs (see backgroundJobs.ts): submit with POST, collect
-		// with GET. An older Worker answers 404 here, which spends nothing.
-		if ( pathname === '/v1/chat/background/jobs' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleChatProxy( request, env, ctx, 'background_job' );
-		}
-		const jobPath = /^\/v1\/chat\/background\/jobs\/([^/]{1,64})$/.exec( pathname );
-		if ( jobPath ) {
-			if ( request.method !== 'GET' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleJobPoll( request, env, jobPath[ 1 ] );
-		}
-
-		if ( pathname === '/v1/events' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleEvents( request, env );
-		}
-
-		if ( pathname === '/v1/config' ) {
-			if ( request.method !== 'GET' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleConfig( request, env );
-		}
-
-		if ( pathname === '/v1/usage-breakdown' ) {
-			if ( request.method !== 'GET' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleUsageBreakdown( request, env );
-		}
-
-		return jsonResponse( { error: 'Not found' }, 404 );
+		return route.handle( request, env, ctx );
 	},
 };
 
@@ -740,10 +739,7 @@ async function handleDevSetTier(
 	}
 
 	const updated: SiteRecord = { ...auth.record, tier: body.tier as SiteTier };
-	await env.USAGE_KV.put(
-		`site:${ auth.site_token }`,
-		JSON.stringify( updated )
-	);
+	await putSiteRecord( env, auth.site_token, updated );
 
 	return jsonResponse( { ok: true, tier: body.tier } );
 }

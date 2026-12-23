@@ -8,7 +8,6 @@ import {
 	collectSandboxMarkers,
 	looksLikeSandbox,
 } from '../src/freemius/webhook';
-import { verifyFreemiusSignature } from '../src/freemius/signature';
 import { normaliseFreemiusId } from '../src/freemius/api';
 import { makeEnv } from './helpers/kv-mock';
 import { signBody } from './helpers/sign';
@@ -130,44 +129,6 @@ afterEach( () => {
 	vi.unstubAllGlobals();
 } );
 
-describe( 'verifyFreemiusSignature', () => {
-	const bytes = new TextEncoder().encode( '{"type":"license.created"}' );
-	const good = createHmac( 'sha256', SECRET ).update( bytes ).digest( 'hex' );
-
-	it( 'accepts the hex HMAC-SHA256 of the raw bytes', async () => {
-		expect( await verifyFreemiusSignature( bytes, good, SECRET ) ).toBe( true );
-	} );
-
-	it( 'accepts an upper-case hex signature', async () => {
-		expect( await verifyFreemiusSignature( bytes, good.toUpperCase(), SECRET ) ).toBe( true );
-	} );
-
-	it( 'rejects a signature made with another secret', async () => {
-		const other = createHmac( 'sha256', 'other' ).update( bytes ).digest( 'hex' );
-		expect( await verifyFreemiusSignature( bytes, other, SECRET ) ).toBe( false );
-	} );
-
-	it( 'rejects an empty signature or an empty secret', async () => {
-		expect( await verifyFreemiusSignature( bytes, '', SECRET ) ).toBe( false );
-		expect( await verifyFreemiusSignature( bytes, good, '' ) ).toBe( false );
-	} );
-
-	it( 'rejects when one byte changed', async () => {
-		const altered = new Uint8Array( bytes );
-		altered[ 3 ] ^= 0x01;
-		expect( await verifyFreemiusSignature( altered, good, SECRET ) ).toBe( false );
-	} );
-
-	it( 'verifies bytes that are not valid UTF-8 without decoding them', async () => {
-		const raw = new Uint8Array( [ 0x7b, 0xff, 0xfe, 0x7d ] );
-		const sig = createHmac( 'sha256', SECRET ).update( raw ).digest( 'hex' );
-		expect( await verifyFreemiusSignature( raw, sig, SECRET ) ).toBe( true );
-		// Decoding would turn both bytes into U+FFFD, which signs differently.
-		const decoded = new TextEncoder().encode( new TextDecoder().decode( raw ) );
-		expect( await verifyFreemiusSignature( decoded, sig, SECRET ) ).toBe( false );
-	} );
-} );
-
 describe( 'normaliseFreemiusId', () => {
 	it( 'accepts positive integers as numbers or digit strings', () => {
 		expect( normaliseFreemiusId( 21234 ) ).toBe( '21234' );
@@ -246,6 +207,24 @@ describe( 'POST /webhooks/freemius: request checks', () => {
 			freemiusEnv()
 		);
 		expect( res.status ).toBe( 401 );
+	} );
+
+	it( 'checks the signature over the bytes that arrived, not over decoded text', async () => {
+		captureConsole();
+		// Not valid UTF-8: decoding it first would change what gets signed.
+		const raw = new Uint8Array( [ 0x7b, 0xff, 0xfe, 0x7d ] );
+		const res = await handleFreemiusWebhook(
+			new Request( URL_PATH, {
+				method: 'POST',
+				headers: {
+					'X-Signature': createHmac( 'sha256', SECRET ).update( raw ).digest( 'hex' ),
+				},
+				body: raw,
+			} ),
+			freemiusEnv()
+		);
+		expect( res.status ).toBe( 400 );
+		expect( await res.json() ).toEqual( { error: 'invalid_payload' } );
 	} );
 
 	it( 'answers 400 for a validly signed body that is not JSON', async () => {

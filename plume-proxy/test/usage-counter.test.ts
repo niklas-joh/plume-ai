@@ -197,6 +197,39 @@ describe( 'UsageCounter', () => {
 			// Gone: read again from (empty) KV rather than found at 5.
 			expect( await stub.read( TOKEN, '2020-01' ) ).toBe( 0 );
 		} );
+
+		it( 'drops them on a new month even though the month already has an empty row', async () => {
+			const { stub } = setup();
+			await stub.setTotal( '2020-01', 5 );
+			// The limit check reads the month first, which creates its row at 0.
+			await stub.read( TOKEN, MONTH );
+
+			await stub.charge( TOKEN, MONTH, 1, CHAT );
+
+			expect( await stub.read( TOKEN, '2020-01' ) ).toBe( 0 );
+		} );
+
+		it( 'does not sweep again on later charges of the month', async () => {
+			const { stub } = setup();
+			await stub.charge( TOKEN, MONTH, 1, CHAT );
+			await stub.setTotal( '2020-01', 5 );
+
+			await stub.charge( TOKEN, MONTH, 1, CHAT );
+
+			expect( await stub.read( TOKEN, '2020-01' ) ).toBe( 5 );
+		} );
+
+		it( 'keeps the three months of the history when a new month starts', async () => {
+			const { stub } = setup();
+			const [ current, previous, oldest ] = recentMonthKeys( new Date() );
+			await stub.setTotal( oldest ?? MONTH, 7 );
+			await stub.setTotal( previous ?? MONTH, 6 );
+
+			await stub.charge( TOKEN, current ?? MONTH, 1, CHAT );
+
+			expect( await stub.read( TOKEN, oldest ?? MONTH ) ).toBe( 7 );
+			expect( await stub.read( TOKEN, previous ?? MONTH ) ).toBe( 6 );
+		} );
 	} );
 } );
 

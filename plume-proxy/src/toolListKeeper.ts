@@ -127,7 +127,8 @@ export async function noteToolList(
 		return;
 	}
 	if ( noticed.size >= 16 ) {
-		noticed.clear();
+		// Drop only the oldest, so many different lists cannot reset the gap for the rest.
+		noticed.delete( noticed.keys().next().value as string );
 	}
 	noticed.set( key, now );
 	try {

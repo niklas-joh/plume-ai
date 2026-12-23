@@ -22,7 +22,7 @@ import {
 	isRegionRefusal,
 	upstreamErrorType,
 } from './providers';
-import { isKeepableToolList, noteToolList } from './toolListKeeper';
+import { isKeepableToolList, keepSwitchOn, noteToolList } from './toolListKeeper';
 import {
 	EMPTY_ANSWER_TEXT,
 	INTERNAL_ERROR_TEXT,
@@ -293,9 +293,7 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 		},
 		strictTools: sanitiseStrictTools( parsed.strict_tools ),
 		// On by default, and off for any value but `true`, like strict_tools.
-		keepToolsReady:
-			parsed.keep_tools_ready === undefined ||
-			parsed.keep_tools_ready === true,
+		keepToolsReady: keepSwitchOn( parsed.keep_tools_ready ),
 	};
 }
 

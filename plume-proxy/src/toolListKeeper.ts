@@ -5,8 +5,8 @@
  *
  * Every managed site sends through one Anthropic account, and the tool list comes first in each
  * request, so one stored copy serves every site with the same list. A chat call stores it for an
- * hour. This Durable Object then asks for it again, with `max_tokens: 0`, before the hour is up,
- * which renews it. Only tool definitions, the model and its settings are stored: no site key,
+ * hour, and each further use starts the hour again. When no chat has used a list for a while, this
+ * Durable Object asks for it, with `max_tokens: 0`, before the hour is up. Only tool definitions, the model and its settings are stored: no site key,
  * message or system text. A signed site chooses what it sends, so the limits below are hard.
  *
  * KV `config:models` `keep_tools_ready: false` turns it off.
@@ -31,8 +31,11 @@ export const RETRY_MS = 5 * MINUTE_MS;
 /** A list no chat has used for this long is dropped. @since NEXT_VERSION */
 export const UNUSED_MS = 3 * DAY_MS;
 
-/** Most lists kept at once. A further one replaces the least recently used. @since NEXT_VERSION */
+/** Most lists touched: those heard in the last day, then the most often heard. @since NEXT_VERSION */
 export const MAX_LISTS = 2;
+
+/** Most lists remembered, so that a new one can be heard often enough to be touched. @since NEXT_VERSION */
+export const MAX_TRACKED = 8;
 
 /** Most touches a UTC day that may store a list again instead of reading it. @since NEXT_VERSION */
 export const MAX_WRITES_PER_DAY = 3;
@@ -59,7 +62,7 @@ const KEPT_NAMES: ReadonlySet< string > = new Set( names.tools );
 interface ListRow extends Record< string, SqlStorageValue > {
 	fingerprint: string;
 	touch: string;
-	touched_at: number;
+	due_at: number;
 }
 
 interface SpendRow extends Record< string, SqlStorageValue > {
@@ -89,6 +92,17 @@ export function isKeepableToolList( tools: ToolParam[] | undefined ): boolean {
 		tools.every( ( t ) => KEPT_NAMES.has( t?.name ) ) &&
 		JSON.stringify( tools ).length <= MAX_LIST_CHARS
 	);
+}
+
+/**
+ * Whether a `keep_tools_ready` value leaves keeping on: absent or `true`.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} value The KV `config:models` value.
+ * @return {boolean} True if on.
+ */
+export function keepSwitchOn( value: unknown ): boolean {
+	return value === undefined || value === true;
 }
 
 const noticed = new Map< string, number >();
@@ -143,7 +157,8 @@ export class ToolListKeeper extends DurableObject< Env > {
 				fingerprint TEXT PRIMARY KEY,
 				touch TEXT NOT NULL,
 				seen_at INTEGER NOT NULL,
-				touched_at INTEGER NOT NULL
+				due_at INTEGER NOT NULL,
+				hits INTEGER NOT NULL
 			)`
 		);
 		ctx.storage.sql.exec(
@@ -168,17 +183,38 @@ export class ToolListKeeper extends DurableObject< Env > {
 		const now = Date.now();
 		const fingerprint = await fingerprintOf( touch );
 		const sql = this.ctx.storage.sql;
-		const known = sql.exec( 'SELECT fingerprint FROM lists WHERE fingerprint = ?', fingerprint ).toArray().length > 0;
-		if ( known ) {
-			sql.exec( 'UPDATE lists SET seen_at = ? WHERE fingerprint = ?', now, fingerprint );
-		} else {
-			// The chat call has just stored the list, so it counts as touched now.
-			sql.exec( 'INSERT INTO lists (fingerprint, touch, seen_at, touched_at) VALUES (?, ?, ?, ?)', fingerprint, touch, now, now );
-			sql.exec( 'DELETE FROM lists WHERE fingerprint NOT IN (SELECT fingerprint FROM lists ORDER BY seen_at DESC LIMIT ?)', MAX_LISTS );
+		// The chat call has just stored or read the list, so its hour starts again now.
+		sql.exec(
+			`INSERT INTO lists (fingerprint, touch, seen_at, due_at, hits) VALUES (?, ?, ?, ?, 1)
+			ON CONFLICT (fingerprint) DO UPDATE SET seen_at = excluded.seen_at, due_at = excluded.due_at, hits = hits + 1`,
+			fingerprint,
+			touch,
+			now,
+			now + TOUCH_EVERY_MS
+		);
+		const others = this.ranked( now ).filter( ( row ) => row.fingerprint !== fingerprint );
+		for ( const row of others.slice( MAX_TRACKED - 1 ) ) {
+			sql.exec( 'DELETE FROM lists WHERE fingerprint = ?', row.fingerprint );
 		}
 		if ( ( await this.ctx.storage.getAlarm() ) === null ) {
 			await this.ctx.storage.setAlarm( now + TOUCH_EVERY_MS );
 		}
+	}
+
+	/**
+	 * Remembered lists, the ones to touch first. A list heard many times ranks above a newer one
+	 * heard once, so that a single unusual request cannot take the place of the list sites use.
+	 *
+	 * @param {number} now Current time in milliseconds.
+	 * @return {ListRow[]} All rows, best first.
+	 */
+	private ranked( now: number ): ListRow[] {
+		return this.ctx.storage.sql
+			.exec< ListRow >(
+				'SELECT fingerprint, touch, due_at FROM lists ORDER BY (seen_at > ?) DESC, hits DESC, seen_at DESC',
+				now - DAY_MS
+			)
+			.toArray();
 	}
 
 	/**
@@ -212,43 +248,41 @@ export class ToolListKeeper extends DurableObject< Env > {
 			sql.exec( 'DELETE FROM lists' );
 			return null;
 		}
-		const rows = sql.exec< ListRow >( 'SELECT fingerprint, touch, touched_at FROM lists ORDER BY seen_at DESC' ).toArray();
+		const rows = this.ranked( now );
 		let next: number | null = null;
-		for ( const row of rows ) {
-			let due = row.touched_at + TOUCH_EVERY_MS;
+		let dropped = 0;
+		for ( const row of rows.slice( 0, MAX_LISTS ) ) {
+			let due = row.due_at;
 			// A minute's grace, so a list added just before the alarm is not left past its hour.
 			if ( due <= now + MINUTE_MS ) {
-				const result = await this.touch( row, now );
+				const spend = this.spend( now );
+				if ( spend.writes >= MAX_WRITES_PER_DAY || spend.units >= MONTHLY_BUDGET ) {
+					// eslint-disable-next-line no-console
+					console.warn( 'tool_list_keeper: over limit, not touching today', { writes: spend.writes, units: Math.round( spend.units ) } );
+					return ( Math.floor( now / DAY_MS ) + 1 ) * DAY_MS;
+				}
+				const result = await this.touch( row );
 				if ( result === 'drop' ) {
 					sql.exec( 'DELETE FROM lists WHERE fingerprint = ?', row.fingerprint );
+					dropped++;
 					continue;
 				}
 				due = now + ( result === 'retry' ? RETRY_MS : TOUCH_EVERY_MS );
-				if ( result === 'done' ) {
-					sql.exec( 'UPDATE lists SET touched_at = ? WHERE fingerprint = ?', now, row.fingerprint );
-				} else if ( result === 'retry' ) {
-					sql.exec( 'UPDATE lists SET touched_at = ? WHERE fingerprint = ?', due - TOUCH_EVERY_MS, row.fingerprint );
-				}
+				sql.exec( 'UPDATE lists SET due_at = ? WHERE fingerprint = ?', due, row.fingerprint );
 			}
 			next = next === null ? due : Math.min( next, due );
 		}
-		return next;
+		// A list that moves up after a drop still needs the alarm.
+		return next ?? ( rows.length > dropped ? now + TOUCH_EVERY_MS : null );
 	}
 
 	/**
-	 * One touch, inside the day's and month's limits.
+	 * One touch, counted against the day's and month's limits.
 	 *
 	 * @param {ListRow} row List to renew.
-	 * @param {number}  now Current time in milliseconds.
-	 * @return {Promise<'done'|'retry'|'drop'|'over_limit'>} What to do with the row.
+	 * @return {Promise<'done'|'retry'|'drop'>} What to do with the row.
 	 */
-	private async touch( row: ListRow, now: number ): Promise< 'done' | 'retry' | 'drop' | 'over_limit' > {
-		const spend = this.spend( now );
-		if ( spend.writes >= MAX_WRITES_PER_DAY || spend.units >= MONTHLY_BUDGET ) {
-			// eslint-disable-next-line no-console
-			console.warn( 'tool_list_keeper: over limit, not touching', { writes: spend.writes, units: Math.round( spend.units ) } );
-			return 'over_limit';
-		}
+	private async touch( row: ListRow ): Promise< 'done' | 'retry' | 'drop' > {
 		let response: Response;
 		let usage: TouchUsage;
 		try {
@@ -326,7 +360,7 @@ async function switchedOff( env: Env ): Promise< boolean > {
 			return false;
 		}
 		const value = ( JSON.parse( raw ) as { keep_tools_ready?: unknown } ).keep_tools_ready;
-		return value !== undefined && value !== true;
+		return ! keepSwitchOn( value );
 	} catch {
 		return true;
 	}

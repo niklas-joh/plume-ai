@@ -155,8 +155,8 @@ export const TOKENS_PER_CREDIT = 2000;
 /**
  * Prompt-cache price multipliers, relative to each model's base input price.
  *
- * - claude: cache write 1.25× (5-minute `ephemeral` TTL — Plume never sets a
- *   1-hour `ttl`, which would be 2×), cache read 0.1×. Source: Anthropic
+ * - claude: cache write 1.25× (the rate for the 5-minute
+ *   `ephemeral` TTL; see the note on the value below), cache read 0.1×. Source: Anthropic
  *   prompt-caching pricing docs; matches ClaudeProvider::PRICING on the BYOK path.
  *
  * @since NEXT_VERSION
@@ -165,6 +165,8 @@ export const CACHE_PRICE_MULTIPLIERS: Record<
 	Provider,
 	{ write: number; read: number }
 > = {
+	// A chat call that keeps the tool list ready stores it for an hour (toolListKeeper.ts),
+	// which Anthropic bills at 2×. It is charged at `write` here all the same.
 	claude: { write: 1.25, read: 0.1 },
 };
 

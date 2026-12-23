@@ -3,9 +3,11 @@
 // Keeping the chat tool list ready at Anthropic: which calls store it for an hour, what the
 // keeper sends to renew it, and the limits on what that may use.
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import worker from '../src/index';
 import {
+	MAX_TRACKED,
 	MAX_WRITES_PER_DAY,
 	RETRY_MS,
 	TOUCH_EVERY_MS,
@@ -140,6 +142,14 @@ describe( 'which chat calls keep their tool list ready', () => {
 		expect( touches ).toHaveLength( 0 );
 	} );
 
+	it( 'keeps nothing for a feature other than chat, even on the chat model', async () => {
+		const { status, sent, marker, touches } = await chat( { feature: 'generator', tools: [ tool( 'plan_post', 'generator' ) ] } );
+		expect( status ).toBe( 200 );
+		expect( sent.model ).toBe( ( await chat( { tools: [ tool( 'plan_post', 'fourth' ) ] } ) ).sent.model );
+		expect( marker?.ttl ).toBeUndefined();
+		expect( touches ).toHaveLength( 0 );
+	} );
+
 	it( 'does not change the reply when the keeper fails', async () => {
 		const seen = async () => {
 			throw new Error( 'unavailable' );
@@ -216,7 +226,44 @@ describe( 'the keeper', () => {
 		expect( bodies.length ).toBeGreaterThan( 80 );
 	} );
 
-	it( 'keeps two lists, the most recently used', async () => {
+	it( 'sends no touch while chats keep using the list', async () => {
+		const bodies = stubAnthropic();
+		const k = makeKeeper();
+		await k.keeper.seen( list( 'one' ) );
+		vi.advanceTimersByTime( 30 * 60_000 );
+		await k.keeper.seen( list( 'one' ) );
+		await k.ring();
+		expect( bodies ).toHaveLength( 0 );
+		expect( k.alarmAt() ).toBe( NOW + 30 * 60_000 + TOUCH_EVERY_MS );
+	} );
+
+	it( 'keeps touching a list heard often when newer ones are heard once', async () => {
+		const bodies = stubAnthropic();
+		const k = makeKeeper();
+		for ( const word of [ 'one', 'one', 'one', 'two', 'three' ] ) {
+			await k.keeper.seen( list( word ) );
+			vi.advanceTimersByTime( 1_000 );
+		}
+		await k.ring();
+		await k.ring();
+		expect( new Set( bodies ) ).toEqual( new Set( [ list( 'one' ), list( 'three' ) ] ) );
+	} );
+
+	it( 'lets a newly released list earn its place when many others are remembered', async () => {
+		const bodies = stubAnthropic();
+		const k = makeKeeper();
+		const older = Array.from( { length: MAX_TRACKED }, ( _, i ) => `old-${ i }` );
+		for ( const word of [ ...older, ...older, 'new', 'new' ] ) {
+			await k.keeper.seen( list( word ) );
+			vi.advanceTimersByTime( 1_000 );
+		}
+		await k.ring();
+		await k.ring();
+		expect( bodies ).toContain( list( 'new' ) );
+		expect( new Set( bodies ).size ).toBe( 2 );
+	} );
+
+	it( 'touches two lists at most, the most recent when heard equally often', async () => {
 		const bodies = stubAnthropic();
 		const k = makeKeeper();
 		for ( const word of [ 'one', 'two', 'three' ] ) {
@@ -232,12 +279,11 @@ describe( 'the keeper', () => {
 		const bodies = stubAnthropic( () => ( { written: 2800 } ) );
 		const k = makeKeeper();
 		await k.keeper.seen( list( 'one' ) );
-		for ( let i = 0; i < MAX_WRITES_PER_DAY + 3; i++ ) {
+		for ( let i = 0; i <= MAX_WRITES_PER_DAY; i++ ) {
 			await k.ring();
 		}
 		expect( bodies ).toHaveLength( MAX_WRITES_PER_DAY );
-		vi.setSystemTime( NOW + 24 * 60 * 60_000 );
-		await k.keeper.seen( list( 'one' ) );
+		expect( k.alarmAt() ).toBe( Date.UTC( 2026, 11, 11 ) );
 		await k.ring();
 		expect( bodies ).toHaveLength( MAX_WRITES_PER_DAY + 1 );
 	} );
@@ -283,5 +329,19 @@ describe( 'the keeper', () => {
 		await k.ring();
 		expect( bodies ).toHaveLength( 0 );
 		expect( k.alarmAt() ).toBeNull();
+	} );
+} );
+
+describe( 'the keeper is declared for deployment', () => {
+	it( 'has its binding and migration in both environments', () => {
+		const toml = readFileSync( new URL( '../wrangler.toml', import.meta.url ), 'utf8' );
+		for ( const scope of [ '', 'env\\.dev\\.' ] ) {
+			expect( toml ).toMatch(
+				new RegExp( `\\[\\[${ scope }durable_objects\\.bindings\\]\\]\\s+name = "TOOL_LIST_KEEPER"\\s+class_name = "ToolListKeeper"` )
+			);
+			expect( toml ).toMatch(
+				new RegExp( `\\[\\[${ scope }migrations\\]\\]\\s+tag = "v4"\\s+new_sqlite_classes = \\["ToolListKeeper"\\]` )
+			);
+		}
 	} );
 } );

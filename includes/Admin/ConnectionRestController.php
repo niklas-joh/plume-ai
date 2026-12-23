@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Admin;
 
 use Plume\Core\Connection;
+use Plume\Core\RestApi;
 use Plume\Extension\Hooks;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Consent;
@@ -38,14 +39,13 @@ class ConnectionRestController {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/connection',
+			RestApi::require_cap( 'manage_options', __( 'You do not have permission to manage plugin settings.', 'plume' ) ),
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'save' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'save' ],
+				'args'     => [
 					// No sanitize_callback: one without rest_validate_request_arg switches off the enum check.
 					'route'       => [
 						'type'     => 'string',
@@ -59,23 +59,6 @@ class ConnectionRestController {
 				],
 			]
 		);
-	}
-
-	/**
-	 * Only an administrator may connect the site.
-	 *
-	 * @since 2.6.0
-	 * @return bool|\WP_Error
-	 */
-	public static function check_permission(): bool|\WP_Error {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				__( 'You do not have permission to manage plugin settings.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-		return true;
 	}
 
 	/**

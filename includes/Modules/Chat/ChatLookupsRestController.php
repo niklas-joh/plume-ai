@@ -38,25 +38,24 @@ class ChatLookupsRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
+		$can_write = RestApi::require_cap( 'edit_posts' );
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/providers',
+			$can_write,
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'list_providers' ],
-				'permission_callback' => [ $this, 'check_permission' ],
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ $this, 'list_providers' ],
 			]
 		);
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/search-posts',
+			$can_write,
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'search_posts' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ $this, 'search_posts' ],
+				'args'     => [
 					'q' => [
 						'type'              => 'string',
 						'default'           => '',

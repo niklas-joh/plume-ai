@@ -1,6 +1,6 @@
 <?php
 /**
- * Permission check and overridable services shared by the chat REST controllers.
+ * Overridable services shared by the chat REST controllers.
  *
  * @package Plume
  */
@@ -25,31 +25,6 @@ use Plume\Tiers\TierManager;
  * @since NEXT_VERSION
  */
 trait ChatRestAccess {
-
-	/**
-	 * Checks that the current user may access chat REST endpoints.
-	 *
-	 * Tier and quota are no longer checked here — the Worker's credit ledger is
-	 * the sole enforcement point now. This collapses to a single capability
-	 * check, identical across every tier.
-	 *
-	 * @since 1.0.0
-	 * @since 1.11.0 Removed the tier and quota checks (and the user_can_chat()/
-	 *                      user_within_quota() helper methods entirely) as part of the
-	 *                      credits-based redesign.
-	 * @return bool|\WP_Error True on success; WP_Error with 403 status on failure.
-	 */
-	public function check_permission(): bool|\WP_Error {
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				__( 'Insufficient permissions.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-
-		return true;
-	}
 
 	/**
 	 * Factory method for ConversationStore — overridable in tests.

@@ -14,6 +14,15 @@
     <exclude name="WordPress.Files.FileName.InvalidClassFileName"/>
     <exclude name="WordPress.Files.FileName.NotHyphenatedLowercase"/>
   </rule>
+  <!-- Routes are registered through RestApi, which cannot be called without saying who may use the route. -->
+  <rule ref="Generic.PHP.ForbiddenFunctions">
+    <properties>
+      <property name="forbiddenFunctions" type="array" extend="true">
+        <element key="register_rest_route" value="Plume\Core\RestApi::register"/>
+      </property>
+    </properties>
+    <exclude-pattern>includes/Core/RestApi.php</exclude-pattern>
+  </rule>
   <rule ref="WordPress.WP.I18n">
     <properties>
       <property name="text_domain" type="array" value="plume"/>

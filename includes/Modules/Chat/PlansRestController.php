@@ -64,14 +64,13 @@ class PlansRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
-		\register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/plans/(?P<id>[a-f0-9]+)/execute',
+			[ $this, 'check_execute_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'execute_plan' ],
-				'permission_callback' => [ $this, 'check_execute_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'execute_plan' ],
+				'args'     => [
 					'id'             => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
@@ -135,15 +134,14 @@ class PlansRestController {
 			]
 		);
 
-		\register_rest_route(
-			RestApi::API_NAMESPACE,
+		// Whoever may see the preview is exactly who may apply the plan.
+		RestApi::register(
 			'/plans/(?P<id>[a-f0-9]+)/preview',
+			[ $this, 'check_execute_permission' ],
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'preview_plan' ],
-				// Whoever may see the preview is exactly who may apply the plan.
-				'permission_callback' => [ $this, 'check_execute_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ $this, 'preview_plan' ],
+				'args'     => [
 					'id'     => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
@@ -157,14 +155,13 @@ class PlansRestController {
 			]
 		);
 
-		\register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/plans/(?P<id>[a-f0-9]+)',
+			RestApi::require_cap( 'edit_posts' ),
 			[
-				'methods'             => \WP_REST_Server::DELETABLE,
-				'callback'            => [ $this, 'dismiss_plan' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::DELETABLE,
+				'callback' => [ $this, 'dismiss_plan' ],
+				'args'     => [
 					'id' => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
@@ -321,26 +318,6 @@ class PlansRestController {
 	}
 
 	/**
-	 * Require the edit_posts capability to reach the plan routes at all.
-	 *
-	 * This is the coarse gate only. Executing a plan additionally requires the
-	 * capabilities of the post type the plan targets — see check_execute_permission().
-	 *
-	 * @since 1.8.0
-	 * @return bool|\WP_Error
-	 */
-	public function check_permission(): bool|\WP_Error {
-		if ( ! \current_user_can( 'edit_posts' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				\__( 'Insufficient permissions.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-		return true;
-	}
-
-	/**
 	 * Authorise execution against the post type and status the plan actually targets.
 	 *
 	 * `edit_posts` is the 'post' post type's edit capability, so on its own it would
@@ -356,7 +333,8 @@ class PlansRestController {
 	 * @return bool|\WP_Error True when permitted; WP_Error with 403 status otherwise.
 	 */
 	public function check_execute_permission( \WP_REST_Request $request ): bool|\WP_Error {
-		$coarse = $this->check_permission();
+		// The coarse gate every plan route shares; the rest asks what this plan would do.
+		$coarse = ( RestApi::require_cap( 'edit_posts' ) )();
 		if ( true !== $coarse ) {
 			return $coarse;
 		}

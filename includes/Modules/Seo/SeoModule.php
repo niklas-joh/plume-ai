@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
@@ -138,14 +139,13 @@ class SeoModule {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/seo/generate',
+			[ self::class, 'check_post_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle_generate' ],
-				'permission_callback' => [ self::class, 'check_post_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle_generate' ],
+				'args'     => [
 					'post_id' => [
 						'required'          => true,
 						'type'              => 'integer',
@@ -156,14 +156,13 @@ class SeoModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/seo/apply',
+			[ self::class, 'check_post_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle_apply' ],
-				'permission_callback' => [ self::class, 'check_post_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle_apply' ],
+				'args'     => [
 					'post_id'        => [
 						'required'          => true,
 						'type'              => 'integer',

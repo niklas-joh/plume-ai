@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import ImagePreviews from '../../src/images/ImagePreviews';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -49,18 +49,7 @@ describe( 'ImagePreviews', () => {
 		} );
 	};
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'renders nothing without a selected image', async () => {
 		await mount( { imageUrl: '' } );

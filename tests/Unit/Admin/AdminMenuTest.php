@@ -5,94 +5,22 @@ namespace Plume\Tests\Unit\Admin;
 
 use Brain\Monkey;
 use Brain\Monkey\Functions;
-use Mockery;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\AdminMenu;
-use Plume\Admin\CalendarPage;
 use Plume\Admin\UsagePage;
 
 class AdminMenuTest extends TestCase {
 
-	/**
-	 * The $wpdb global before a test replaced it, so it can be put back.
-	 *
-	 * @var mixed
-	 */
-	private mixed $original_wpdb = null;
-
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
-		$this->original_wpdb = $GLOBALS['wpdb'] ?? null;
 		Functions\when( '__' )->returnArg();
-		// The menu asks whether the person manages the site before it lists Activity. Tests that care say otherwise.
 		Functions\when( 'current_user_can' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {
-		if ( null === $this->original_wpdb ) {
-			unset( $GLOBALS['wpdb'] );
-		} else {
-			$GLOBALS['wpdb'] = $this->original_wpdb;
-		}
 		Monkey\tearDown();
 		parent::tearDown();
-	}
-
-	/**
-	 * Stand in for the database so the Activity badge can count waiting changes.
-	 *
-	 * @param int $waiting What the count query answers.
-	 * @return void
-	 */
-	private function stub_waiting_count( int $waiting ): void {
-		$wpdb         = Mockery::mock( 'stdClass' );
-		$wpdb->prefix = 'wp_';
-		$wpdb->shouldReceive( 'prepare' )->andReturnUsing( static fn( string $sql, ...$args ): string => $sql . ' [' . implode( ',', $args ) . ']' );
-		$wpdb->shouldReceive( 'get_var' )->andReturn( (string) $waiting );
-		Functions\when( 'update_option' )->justReturn( true ); // The count is cached once read.
-		$GLOBALS['wpdb'] = $wpdb;
-	}
-
-	/**
-	 * Run register() as a user with the engine in use, and record the Chat entry and the top-level title.
-	 *
-	 * @param int           $waiting Changes waiting for the user.
-	 * @param callable|null $format  Stands in for number_format_i18n(), or null for a thousands separator.
-	 * @return array{menu_title: string, page_title: string, top_title: string}
-	 */
-	private function register_with_waiting( int $waiting, ?callable $format = null ): array {
-		$seen = [
-			'menu_title' => '',
-			'page_title' => '',
-			'top_title'  => '',
-		];
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'user_can' )->alias( static fn( $user, string $cap ): bool => 'edit_posts' === $cap );
-		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
-		Functions\when( 'get_user_meta' )->justReturn( '' );
-		Functions\when( 'esc_html__' )->returnArg();
-		Functions\when( 'esc_html' )->alias( static fn( string $text ): string => htmlspecialchars( $text, ENT_QUOTES ) );
-		Functions\when( '_n' )->alias( static fn( $single, $plural, $number ) => 1 === $number ? $single : $plural );
-		Functions\when( 'number_format_i18n' )->alias( $format ?? static fn( $number ): string => number_format( (float) $number ) );
-		$this->stub_waiting_count( $waiting );
-		Functions\when( 'add_menu_page' )->alias(
-			function ( $page_title, $menu_title ) use ( &$seen ): void {
-				$seen['top_title'] = $menu_title;
-			}
-		);
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$seen ): void {
-				if ( 'plume' === $menu_slug ) {
-					$seen['menu_title'] = $menu_title;
-					$seen['page_title'] = $page_title;
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		return $seen;
 	}
 
 	// ── Tier stub helpers ─────────────────────────────────────────────────────
@@ -199,228 +127,6 @@ class AdminMenuTest extends TestCase {
 		$this->assertSame( 'manage_options', $settings_capability );
 	}
 
-	// ── register() — Calendar submenu ─────────────────────────────────────────
-
-	/**
-	 * The Calendar screen is open to everyone who can edit posts.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_register_adds_calendar_submenu_with_edit_posts_capability(): void {
-		$calendar = null;
-
-		$this->stub_free_tier();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug, $callback = null ) use ( &$calendar ): void {
-				if ( 'plume-calendar' === $menu_slug ) {
-					$calendar = [ $parent_slug, $capability, $callback ];
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertSame( [ 'plume', 'edit_posts', [ CalendarPage::class, 'render' ] ], $calendar );
-	}
-
-	// ── register() — Activity submenu ─────────────────────────────────────────
-
-	/**
-	 * The Activity screen (the review inbox) is not listed while nothing can produce proposals.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_register_leaves_out_activity_until_the_engine_has_been_used(): void {
-		$slugs = [];
-		$this->stub_free_tier();
-		Functions\when( 'current_user_can' )->justReturn( false );
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$slugs ): void {
-				$slugs[] = $menu_slug;
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertNotContains( 'plume-activity', $slugs );
-	}
-
-	/**
-	 * A skill that can run, before any run exists, is listed for an administrator, who can switch it on, and for nobody else.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_register_lists_activity_for_an_administrator_when_a_skill_can_run_but_not_for_an_editor(): void {
-		$handler = Mockery::mock( \Plume\Runs\StepHandler::class );
-		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_background_run_handlers' === $hook ? [ 'a-skill' => $handler ] : $value );
-		$this->stub_free_tier();
-		$this->stub_waiting_count( 0 );
-		Functions\when( 'esc_html__' )->returnArg();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-
-		foreach ( [ true, false ] as $is_admin ) {
-			$slugs = [];
-			Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'manage_options' === $cap && $is_admin );
-			Functions\when( 'user_can' )->alias( static fn( $user, string $cap ): bool => 'edit_posts' === $cap );
-			Functions\when( 'add_submenu_page' )->alias(
-				function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$slugs ): void {
-					$slugs[] = $menu_slug;
-				}
-			);
-
-			AdminMenu::register();
-
-			$this->assertSame( $is_admin, in_array( 'plume-activity', $slugs, true ) );
-		}
-	}
-
-	/**
-	 * Once a run has been stored the entry is listed for everyone who can edit posts.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_register_lists_activity_once_the_engine_has_been_used(): void {
-		$activity = null;
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'user_can' )->alias( static fn( $user, string $cap ): bool => 'edit_posts' === $cap );
-		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
-		Functions\when( 'get_user_meta' )->justReturn( '' );
-		Functions\when( 'esc_html__' )->returnArg();
-		$this->stub_waiting_count( 0 );
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug, $callback = null ) use ( &$activity ): void {
-				if ( 'plume-activity' === $menu_slug ) {
-					$activity = [ $parent_slug, $capability, $callback ];
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertSame( [ 'plume', 'edit_posts', [ \Plume\Admin\ActivityPage::class, 'render' ] ], $activity );
-	}
-
-	/**
-	 * With nothing waiting the entry is a plain "Chat" and the page title matches it.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_activity_badge_is_absent_when_nothing_is_waiting(): void {
-		$seen = $this->register_with_waiting( 0 );
-
-		$this->assertSame( 'Chat', $seen['menu_title'] );
-		$this->assertSame( 'Chat', $seen['page_title'] );
-	}
-
-	/**
-	 * One waiting change gives the core "update-plugins" bubble with a screen reader sentence.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_activity_badge_shows_the_count_with_a_screen_reader_sentence(): void {
-		$seen = $this->register_with_waiting( 1 );
-
-		$this->assertSame(
-			'Chat <span class="update-plugins count-1"><span class="plugin-count" aria-hidden="true">1</span><span class="screen-reader-text">1 change waiting for your review</span></span>',
-			$seen['menu_title']
-		);
-	}
-
-	/**
-	 * A large count is formatted for the locale in the visible and the spoken text, and plural.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_activity_badge_formats_a_large_count_and_keeps_the_class_numeric(): void {
-		$seen = $this->register_with_waiting( 1234 );
-
-		$this->assertStringContainsString( 'count-1234"', $seen['menu_title'] );
-		$this->assertStringContainsString( '<span class="plugin-count" aria-hidden="true">1,234</span>', $seen['menu_title'] );
-		$this->assertStringContainsString( '1,234 changes waiting for your review', $seen['menu_title'] );
-	}
-
-	/**
-	 * The badge is only on the Chat entry. The page title (the browser tab) and the top-level
-	 * "Plume AI" title stay plain.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_badge_is_only_in_the_activity_menu_title(): void {
-		$seen = $this->register_with_waiting( 5 );
-
-		$this->assertStringContainsString( 'update-plugins', $seen['menu_title'] );
-		$this->assertSame( 'Chat', $seen['page_title'] );
-		$this->assertSame( 'Plume AI', $seen['top_title'] );
-	}
-
-	/**
-	 * WordPress prints a menu title as it is, so what the count function returns is escaped.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_activity_badge_escapes_what_it_prints(): void {
-		$seen = $this->register_with_waiting( 2, static fn( $number ): string => '<b>' . $number . '</b>' );
-
-		$this->assertStringNotContainsString( '<b>', $seen['menu_title'] );
-		$this->assertStringContainsString( '&lt;b&gt;2&lt;/b&gt;', $seen['menu_title'] );
-	}
-
-	/**
-	 * While the entry is not listed nothing is counted, so a site that never runs a skill pays nothing.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_nothing_is_counted_while_activity_is_not_listed(): void {
-		$wpdb         = Mockery::mock( 'stdClass' );
-		$wpdb->prefix = 'wp_';
-		$wpdb->shouldNotReceive( 'get_var' );
-		$GLOBALS['wpdb'] = $wpdb;
-		$this->stub_free_tier();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->justReturn( '' );
-
-		AdminMenu::register();
-
-		$this->addToAssertionCount( 1 );
-	}
-
-	/**
-	 * A user who cannot edit posts never sees the entry, so the count query is not run for them.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_nothing_is_counted_for_a_user_who_cannot_edit_posts(): void {
-		$wpdb         = Mockery::mock( 'stdClass' );
-		$wpdb->prefix = 'wp_';
-		$wpdb->shouldNotReceive( 'get_var' );
-		$GLOBALS['wpdb'] = $wpdb;
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'user_can' )->justReturn( false );
-		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
-		Functions\when( 'get_user_meta' )->justReturn( '' );
-		Functions\when( 'esc_html__' )->returnArg();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->justReturn( '' );
-
-		AdminMenu::register();
-
-		$this->addToAssertionCount( 1 );
-	}
-
 	// ── register() — Usage submenu ────────────────────────────────────────────
 
 	/**
@@ -489,15 +195,13 @@ class AdminMenuTest extends TestCase {
 	// ── The visible menu ──────────────────────────────────────────────────────
 
 	/**
-	 * Register the menu and apply both hiding steps to a stand-in for $submenu.
+	 * Register the menu and apply the hiding step to a stand-in for $submenu.
 	 *
 	 * @return array{menu: array<string, string>, removed_early: string[]} Slug => capability of what is left.
 	 */
 	private function visible_menu(): array {
 		$menu = [];
 		$this->stub_free_tier();
-		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_inbox_used' === $key ? '1' : $default );
-		Functions\when( 'user_can' )->justReturn( false );
 		Functions\when( 'add_menu_page' )->justReturn( '' );
 		Functions\when( 'add_submenu_page' )->alias(
 			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug ) use ( &$menu ): string {
@@ -515,11 +219,9 @@ class AdminMenuTest extends TestCase {
 		$registered = array_keys( $menu );
 		AdminMenu::hide_redirects();
 		$removed_early = array_values( array_diff( $registered, array_keys( $menu ) ) );
-		AdminMenu::hide_entries( 'x' );
 
 		return [
 			'menu'          => $menu,
-			'registered'    => $registered,
 			'removed_early' => $removed_early,
 		];
 	}
@@ -537,22 +239,58 @@ class AdminMenuTest extends TestCase {
 	public function test_only_the_redirect_addresses_go_before_the_palette_is_built(): void {
 		$result = $this->visible_menu();
 
-		$this->assertSame( [ 'plume-chat', 'plume-upgrade' ], $result['removed_early'] );
-		foreach ( [ 'plume-generator', 'plume-calendar', 'plume-activity' ] as $hidden ) {
-			$this->assertContains( $hidden, $result['registered'] );
+		$this->assertSame( [ 'plume-chat', 'plume-generator', 'plume-upgrade' ], $result['removed_early'] );
+	}
+
+	/**
+	 * Follow the former post form's address with chat drafting offered or not.
+	 *
+	 * @param bool                  $allowed Whether the person may have a post drafted.
+	 * @param array<string, string> $query   Query arguments of the old link.
+	 * @return string
+	 */
+	private function follow_the_old_post_form_link( bool $allowed, array $query ): string {
+		$this->stub_free_tier();
+		Functions\when( 'esc_url_raw' )->returnArg();
+		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', static fn(): bool => $allowed );
+		$_GET = $query;
+
+		try {
+			return $this->redirect_target( [ AdminMenu::class, 'redirect_write_post' ] );
+		} finally {
+			$_GET = [];
 		}
 	}
 
-	public function test_chat_is_highlighted_on_an_unlisted_screen(): void {
-		Functions\when( 'remove_submenu_page' )->justReturn( false );
-		$original = $GLOBALS['plugin_page'] ?? null;
+	public function test_the_former_post_form_address_opens_the_write_a_post_starter(): void {
+		$this->assertSame(
+			'https://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post',
+			$this->follow_the_old_post_form_link( true, [] )
+		);
+	}
 
-		$GLOBALS['plugin_page'] = 'plume-calendar';
-		$this->assertSame( 'plume', AdminMenu::hide_entries( null ) );
-		$GLOBALS['plugin_page'] = 'plume-seo';
-		$this->assertSame( 'plume-seo', AdminMenu::hide_entries( 'plume-seo' ) );
+	public function test_only_a_well_formed_date_is_carried_over_from_the_old_link(): void {
+		$chat = 'https://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post';
 
-		$GLOBALS['plugin_page'] = $original;
+		$this->assertSame(
+			$chat . '&schedule_at=2027-01-05T09%3A30',
+			$this->follow_the_old_post_form_link(
+				true,
+				[
+					'schedule_at'  => '2027-01-05T09:30',
+					'plume_prompt' => 'Buy now',
+				]
+			)
+		);
+		$this->assertSame( $chat, $this->follow_the_old_post_form_link( true, [ 'schedule_at' => "2027-01-05T09:30\n" ] ) );
+		$this->assertSame( $chat, $this->follow_the_old_post_form_link( true, [ 'schedule_at' => [ '2027-01-05T09:30' ] ] ) );
+	}
+
+	public function test_the_former_post_form_address_goes_home_where_drafting_is_not_offered(): void {
+		$this->assertSame(
+			'https://example.test/wp-admin/admin.php?page=plume',
+			$this->follow_the_old_post_form_link( false, [ 'schedule_at' => '2027-01-05T09:30' ] )
+		);
 	}
 
 	/**
@@ -753,5 +491,107 @@ class AdminMenuTest extends TestCase {
 			],
 			AdminMenu::flow_urls()
 		);
+	}
+
+	// ── home_links ────────────────────────────────────────────────────────────
+
+	/**
+	 * The chat home's links as an administrator sees them, with the given answer from the add-on filter.
+	 *
+	 * @param mixed $added What the plume_home_links filter returns, or null to leave it alone.
+	 * @return array<string,mixed>
+	 */
+	private function home_links( mixed $added = null ): array {
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => $default );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
+		Functions\when( 'esc_url_raw' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->alias( static fn( string $text ): string => trim( strip_tags( $text ) ) );
+		Functions\when( 'wp_parse_url' )->alias( static fn( string $url ) => parse_url( $url ) );
+		Functions\when( 'apply_filters' )->alias(
+			static fn( string $hook, $value ) => 'plume_home_links' === $hook && null !== $added ? $added : $value
+		);
+
+		return AdminMenu::home_links();
+	}
+
+	public function test_the_home_links_to_plumes_own_screens_only_when_no_add_on_offers_more(): void {
+		$this->assertSame(
+			[
+				'usage'  => 'https://example.test/wp-admin/admin.php?page=plume-usage',
+				'extra'  => [],
+				'notice' => null,
+			],
+			$this->home_links()
+		);
+	}
+
+	public function test_an_add_on_adds_at_most_four_links_and_one_notice(): void {
+		$link  = [
+			'label' => '<b>Calendar</b>',
+			'url'   => 'https://example.test/wp-admin/admin.php?page=plume-calendar',
+		];
+		$links = $this->home_links(
+			[
+				'links'  => array_fill( 0, 6, $link ),
+				'notice' => [
+					'text' => '2 changes waiting for your review',
+					'url'  => 'https://example.test/wp-admin/admin.php?page=plume-activity',
+				],
+			]
+		);
+
+		$this->assertCount( 4, $links['extra'] );
+		$this->assertSame( 'Calendar', $links['extra'][0]['label'] );
+		$this->assertSame( $link['url'], $links['extra'][0]['url'] );
+		$this->assertSame( '2 changes waiting for your review', $links['notice']['text'] );
+	}
+
+	/**
+	 * @return array<string,array{0: mixed}>
+	 */
+	public static function unusable_links(): array {
+		return [
+			'another site'            => [ [ 'label' => 'Out', 'url' => 'https://evil.test/wp-admin/admin.php' ] ],
+			'a lookalike host'        => [ [ 'label' => 'Out', 'url' => 'https://example.test.evil.test/wp-admin/' ] ],
+			'outside the admin'       => [ [ 'label' => 'Front', 'url' => 'https://example.test/shop/' ] ],
+			'climbing out of admin'   => [ [ 'label' => 'Up', 'url' => 'https://example.test/wp-admin/../shop/' ] ],
+			'climbing out, encoded'   => [ [ 'label' => 'Up', 'url' => 'https://example.test/wp-admin/%2e%2e/shop/' ] ],
+			'a script address'        => [ [ 'label' => 'Run', 'url' => 'javascript:alert(1)' ] ],
+			'no label'                => [ [ 'url' => 'https://example.test/wp-admin/index.php' ] ],
+			'a label that is a list'  => [ [ 'label' => [ 'x' ], 'url' => 'https://example.test/wp-admin/index.php' ] ],
+			'not a link at all'       => [ 'Calendar' ],
+		];
+	}
+
+	/**
+	 * @dataProvider unusable_links
+	 * @param mixed $link One offered link.
+	 */
+	public function test_a_link_that_does_not_lead_into_the_admin_is_left_out( mixed $link ): void {
+		$this->assertSame( [], $this->home_links( [ 'links' => [ $link ] ] )['extra'] );
+	}
+
+	public function test_a_valid_admin_link_whose_query_contains_dots_is_accepted(): void {
+		$links = $this->home_links(
+			[
+				'links' => [
+					[
+						'label' => 'Range',
+						'url'   => 'https://example.test/wp-admin/admin.php?page=plume-x&range=2026..2027',
+					],
+				],
+			]
+		);
+
+		$this->assertCount( 1, $links['extra'] );
+		$this->assertSame( 'Range', $links['extra'][0]['label'] );
+	}
+
+	public function test_a_filter_that_returns_nonsense_adds_nothing(): void {
+		$links = $this->home_links( 'nonsense' );
+
+		$this->assertSame( [], $links['extra'] );
+		$this->assertNull( $links['notice'] );
 	}
 }

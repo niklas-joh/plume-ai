@@ -9,7 +9,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { buildClaudeParams, parseClaudeResult, CLAUDE_SONNET_4_6 as SONNET_4_6, CLAUDE_SONNET_5_5 as SONNET_5_5 } from '../src/providers';
-import { toClaudeMessages } from '../src/substitution';
 import { makeEnv } from './helpers/kv-mock';
 import { makeCtx, readSse, sseResponse, sseText } from './helpers/stream';
 import {
@@ -241,11 +240,6 @@ describe( 'chat on a model that thinks: the next request', () => {
 		expect( sent[ 0 ].body.messages ).toEqual( history );
 	} );
 
-	it( 'is not rewritten by the history converter either', () => {
-		expect(
-			toClaudeMessages( history as unknown as ProxyRequest[ 'messages' ] )[ 1 ]
-		).toEqual( { role: 'assistant', content: assistantTurn } );
-	} );
 } );
 
 describe( 'chat on a model that thinks: the assistant turn is built from the reply only', () => {

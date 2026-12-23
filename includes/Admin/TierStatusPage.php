@@ -29,7 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The plan, connection and licence sections of the "Plan and usage" screen.
  *
  * @since 1.2.0
- * @since NEXT_VERSION Part of "Plan and usage" instead of a page of its own.
+ * @since 2.6.0 Part of "Plan and usage" instead of a page of its own.
  */
 class TierStatusPage {
 
@@ -50,13 +50,14 @@ class TierStatusPage {
 	}
 
 	/**
-	 * Enqueue the shared admin stylesheet on "Plan and usage" only.
+	 * Enqueue the usage stylesheet on "Plan and usage" only.
 	 *
-	 * Only the stylesheet: these sections are rendered in PHP, so the admin script
-	 * bundle is not needed.
+	 * Only the stylesheet: these sections are rendered in PHP. It is asked for
+	 * here as well as by the Usage module, which may be off.
 	 *
 	 * @since 1.2.0
 	 * @since 2.3.0 Matches the hook by page slug; enqueues the shared admin stylesheet.
+	 * @since NEXT_VERSION Enqueues the usage stylesheet instead.
 	 * @param string $hook Current admin page hook suffix.
 	 * @return void
 	 */
@@ -64,17 +65,7 @@ class TierStatusPage {
 		if ( ! str_ends_with( $hook, self::HOOK_SUFFIX ) ) {
 			return;
 		}
-		$asset_file = PLUME_DIR . 'assets/admin/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [ 'version' => PLUME_VERSION ];
-
-		wp_enqueue_style(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.css',
-			[],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'usage' );
 	}
 
 	/**
@@ -90,8 +81,8 @@ class TierStatusPage {
 	 * @since 2.4.0 Shows what this month produced on this site under the credits meter.
 	 * @since 2.4.0 Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
 	 * @since 2.5.0 Adds the "Already bought Plume Pro?" card.
-	 * @since NEXT_VERSION Renamed from render(); the upgrade card follows the plan and the connection is
-	 *                     offered. On the WordPress AI provider route it says so and shows no credit rows.
+	 * @since 2.6.0 Renamed from render(); the upgrade card follows the plan and the connection is offered.
+	 * @since NEXT_VERSION On the WordPress AI provider route it says so and shows no credit rows.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -132,7 +123,7 @@ class TierStatusPage {
 					<?php if ( 'free' === $tier && ! $pro_active ) : ?>
 					<div class="card plume-upgrade-card">
 						<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-						<p><?php esc_html_e( 'Plume Pro gives your site a larger monthly allowance and Plan my week, which drafts posts for your free days and waits for your approval. Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ); ?></p>
+						<p><?php esc_html_e( 'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance. Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ); ?></p>
 						<?php if ( '' !== $allowance_note ) : ?>
 						<p><?php echo esc_html( $allowance_note ); ?></p>
 						<?php endif; ?>
@@ -213,7 +204,7 @@ class TierStatusPage {
 	/**
 	 * Print the credit rows of the plan table.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	private static function render_credit_rows(): void {

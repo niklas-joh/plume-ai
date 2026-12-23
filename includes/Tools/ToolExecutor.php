@@ -379,12 +379,11 @@ class ToolExecutor {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post_type ) ) {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		if ( ! \user_can( $user_id, $caps['create'] ) ) {
+		if ( ! ToolPermissions::may_create( $post_type, $user_id ) ) {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
@@ -582,12 +581,7 @@ class ToolExecutor {
 			return $status;
 		}
 
-		$caps = PostTypeCaps::resolve( $post_type );
-		if ( null !== $caps && \user_can( $user_id, $caps['publish'] ) ) {
-			return 'publish';
-		}
-
-		return 'pending';
+		return ToolPermissions::may_publish( $post_type, $user_id ) ? 'publish' : 'pending';
 	}
 
 	/**
@@ -649,7 +643,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.5.0 Applies the plan itself when the permission list allows it.
-	 * @since NEXT_VERSION An applied change carries `not_saved`, a sentence naming the
+	 * @since 2.6.0 An applied change carries `not_saved`, a sentence naming the
 	 *                     fields that were left out.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
@@ -659,11 +653,7 @@ class ToolExecutor {
 		$data = $this->persist_plan( $data, $user_id );
 		$id   = $data['id'];
 
-		$is_update = 'update' === ( $data['plan_type'] ?? 'create' );
-		$action    = ToolPermissions::action_for_plan( $data );
-		$target    = $is_update ? \get_post( \absint( $data['post_id'] ?? 0 ) ) : null;
-		$is_live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
-		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::mode_for_change( $action, (string) ( $data['post_status'] ?? '' ), $is_live ) ) {
+		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::decide( $data ) ) {
 			return $data;
 		}
 
@@ -710,7 +700,7 @@ class ToolExecutor {
 		$data['id']     = $id;
 		$data['status'] = 'pending_approval';
 		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-		$data['can_always_allow'] = \user_can( $user_id, 'manage_options' );
+		$data['can_always_allow'] = ToolPermissions::may_change_list( $user_id );
 		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
 
 		return $data;
@@ -771,7 +761,7 @@ class ToolExecutor {
 			'post_title'       => $post->post_title,
 			...$seo_fields,
 			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-			'can_always_allow' => \user_can( $user_id, 'manage_options' ),
+			'can_always_allow' => ToolPermissions::may_change_list( $user_id ),
 		];
 		\set_transient( self::plan_transient_key( $user_id, $id ), $plan, HOUR_IN_SECONDS );
 
@@ -836,8 +826,6 @@ class ToolExecutor {
 			return $this->stage_seo_plan( $post, $seo_data, $user_id );
 		}
 
-		// No log_usage() here: it takes credits, and ProxyClient already counts the managed
-		// SEO calls from the Worker's credits_charged (see generate_for_post()).
 		$applied = \Plume\Modules\Seo\SeoModule::apply_for_post( $post_id, $seo_data, $user_id );
 
 		return [

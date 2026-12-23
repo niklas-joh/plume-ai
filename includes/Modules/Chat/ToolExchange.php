@@ -20,7 +20,7 @@ use Plume\Providers\WordPressAi\Conversation;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class ToolExchange {
 

@@ -5,7 +5,7 @@ namespace Plume\Tests\Unit\Tiers;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
-use Plume\Tests\Helpers\WpdbStubFactory;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Tiers\UsageTracker;
 
 class UsageTrackerTest extends TestCase {
@@ -20,122 +20,35 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		// Restore a valid $wpdb baseline so log_usage() does not crash in later test classes.
-		global $wpdb;
-		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		Monkey\tearDown();
 		parent::tearDown();
 	}
 
 	public function test_get_usage_returns_correct_structure_for_free_user(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\expect( 'get_current_user_id' )->once()->andReturn( 1 );
-		Functions\expect( 'get_user_meta' )
-			->once()->with( 1, $month_key, true )->andReturn( '25000' );
-		// get_user_tier() resolves to 'free' (site option default); get_cached_credit_limit()
-		// hits its transient cache miss and falls back to FALLBACK_LIMIT.
-		Functions\when( 'get_transient' )->justReturn( false );
-		Functions\when( 'set_transient' )->justReturn( true );
+		// get_user_tier() resolves to 'free' (site option default) and the site has no token,
+		// so the limit is the built-in one.
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y-m' ),
+				'used'  => 25000,
+			]
+		);
 
 		$usage = UsageTracker::get_usage();
 
 		$this->assertSame( 'free', $usage['tier'] );
 		$this->assertSame( 25000, $usage['used'] );
-		$this->assertSame( UsageTracker::FALLBACK_LIMIT, $usage['limit'] );
-		$this->assertTrue( $usage['can_use'] );
-	}
-
-	public function test_get_usage_can_use_is_always_true(): void {
-		// can_use is hardcoded true — the Worker's KV ledger is the sole enforcement
-		// point now; the local mirror is for dashboard display only.
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\expect( 'get_user_meta' )
-			->once()->with( 2, $month_key, true )->andReturn( '999999999' );
-		Functions\when( 'get_transient' )->justReturn( false );
-		Functions\when( 'set_transient' )->justReturn( true );
-
-		$usage = UsageTracker::get_usage( 2 );
-		$this->assertTrue( $usage['can_use'] );
+		$this->assertSame( 100, $usage['limit'] );
+		$this->assertSame( 0, $usage['remaining'] );
 	}
 
 	public function test_get_usage_pro_byok_is_always_unlimited(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
+		$this->stub_site_used( null, 'pro_byok' );
 
-		// pro_byok lives on the site option.
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) =>
-				'plume_site_tier' === $key ? 'pro_byok' : $default
-		);
-		Functions\expect( 'get_user_meta' )
-			->once()->with( 3, $month_key, true )->andReturn( '999999' );
+		$usage = UsageTracker::get_usage();
 
-		$usage = UsageTracker::get_usage( 3 );
-		$this->assertTrue( $usage['can_use'] );
 		$this->assertNull( $usage['limit'] );
 		$this->assertNull( $usage['remaining'] );
-	}
-
-	public function test_log_usage_performs_atomic_sql_increment(): void {
-		global $wpdb;
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		$wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb->usermeta      = 'wp_usermeta';
-		$wpdb->rows_affected = 1;
-		$wpdb->shouldReceive( 'prepare' )
-			->once()
-			->andReturnUsing( fn( $sql ) => $sql );
-		$wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
-		Functions\expect( 'get_current_user_id' )->once()->andReturn( 1 );
-
-		UsageTracker::log_usage( 500 );
-		$this->addToAssertionCount( 1 );
-	}
-
-	/**
-	 * The direct UPDATE bypasses the meta API, so the user-meta cache must be cleared
-	 * or credit_status in the same request would read the pre-increment value.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_log_usage_clears_the_user_meta_cache_after_the_update(): void {
-		global $wpdb;
-
-		$wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb->usermeta      = 'wp_usermeta';
-		$wpdb->rows_affected = 1;
-		$wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing( fn( $sql ) => $sql );
-		$wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
-		Functions\expect( 'wp_cache_delete' )->once()->with( 7, 'user_meta' )->andReturn( true );
-		Functions\expect( 'add_user_meta' )->never();
-
-		UsageTracker::log_usage( 3, 7 );
-		$this->addToAssertionCount( 1 );
-	}
-
-	/**
-	 * add_user_meta() invalidates the cache itself, so no extra delete is needed.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_log_usage_insert_path_does_not_clear_the_cache_twice(): void {
-		global $wpdb;
-
-		$wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb->usermeta      = 'wp_usermeta';
-		$wpdb->rows_affected = 0;
-		$wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing( fn( $sql ) => $sql );
-		$wpdb->shouldReceive( 'query' )->once()->andReturn( 0 );
-
-		Functions\expect( 'add_user_meta' )->once()->andReturn( true );
-		Functions\expect( 'wp_cache_delete' )->never();
-
-		UsageTracker::log_usage( 3, 7 );
-		$this->addToAssertionCount( 1 );
 	}
 
 	// ── get_reset_at() / get_reset_at_iso() / format_reset_sentence() ─────────
@@ -241,40 +154,6 @@ class UsageTrackerTest extends TestCase {
 		);
 	}
 
-	public function test_log_usage_falls_back_to_insert_when_no_row_exists(): void {
-		global $wpdb;
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		$wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb->usermeta      = 'wp_usermeta';
-		$wpdb->rows_affected = 0; // No existing row.
-		$wpdb->shouldReceive( 'prepare' )
-			->once()
-			->andReturnUsing( fn( $sql ) => $sql );
-		$wpdb->shouldReceive( 'query' )->once()->andReturn( 0 );
-
-		Functions\expect( 'get_current_user_id' )->once()->andReturn( 1 );
-		Functions\expect( 'add_user_meta' )
-			->once()
-			->with( 1, $month_key, 500, true )
-			->andReturn( true );
-
-		UsageTracker::log_usage( 500 );
-		$this->addToAssertionCount( 1 );
-	}
-
-	public function test_log_usage_skips_db_write_when_credits_are_zero(): void {
-		// BYOK users bypass the Worker — credits_charged is always 0 for them.
-		// Ensure no DB write occurs to avoid a no-op UPDATE on every chat message.
-		global $wpdb;
-		$wpdb           = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb->usermeta = 'wp_usermeta';
-		$wpdb->shouldReceive( 'query' )->never();
-
-		UsageTracker::log_usage( 0 );
-		$this->addToAssertionCount( 1 );
-	}
-
 	public function test_get_current_month_key_returns_expected_format(): void {
 		$key = UsageTracker::get_current_month_key();
 
@@ -282,147 +161,14 @@ class UsageTrackerTest extends TestCase {
 		$this->assertSame( 'plume_credits_' . gmdate( 'Y_m' ), $key );
 	}
 
-	// ── check_limit() removed entirely — no replacement method, no stub ───────
-
-	public function test_check_limit_method_does_not_exist(): void {
-		$this->assertFalse(
-			method_exists( UsageTracker::class, 'check_limit' ),
-			'check_limit() must be removed — the Worker KV ledger is the sole enforcement point now.'
-		);
-	}
-
 	// ── get_cached_credit_limit() ──────────────────────────────────────────────
 
-	public function test_get_cached_credit_limit_returns_cached_transient_value_on_hit(): void {
-		Functions\expect( 'get_transient' )
-			->once()
-			->with( 'plume_credit_limit_free' )
-			->andReturn( 100 );
-		Functions\expect( 'set_transient' )->never();
-		// No fetch attempted on a cache hit.
-		Functions\expect( 'wp_remote_get' )->never();
-
-		$this->assertSame( 100, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_returns_null_for_pro_byok(): void {
-		Functions\expect( 'get_transient' )->never();
-		Functions\expect( 'set_transient' )->never();
-		Functions\expect( 'wp_remote_get' )->never();
-
-		$this->assertNull( UsageTracker::get_cached_credit_limit( 'pro_byok' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_to_hardcoded_value_when_site_is_unregistered(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_pro_managed' )->andReturn( false );
-		// SiteRegistration::get_site_token() reads this option; empty means unregistered.
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? '' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->never();
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_pro_managed', UsageTracker::PRO_MANAGED_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::PRO_MANAGED_CREDITS, UsageTracker::get_cached_credit_limit( 'pro_managed' ) );
-	}
-
-	public function test_get_cached_credit_limit_uses_live_worker_value_on_success(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_pro_managed' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )
-			->once()
-			->andReturn( [ 'response' => [ 'code' => 200 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( [ 'credit_limit' => 1_000_000, 'tier' => 'pro_managed' ] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_pro_managed', 1_000_000, \DAY_IN_SECONDS )
-			->andReturn( true );
+	public function test_the_credit_limit_is_the_one_the_worker_gave(): void {
+		$stored = WorkerAnswers::remembered( 'pro_managed', [], [ 'credit_limit' => 1_000_000 ] );
+		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => 'plume_worker_config' === $key ? $stored : $default );
 
 		$this->assertSame( 1_000_000, UsageTracker::get_cached_credit_limit( 'pro_managed' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_call_fails(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( new \WP_Error( 'http_request_failed', 'timeout' ) );
-		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_response_is_malformed(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		// Body has no credit_limit field at all.
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( [ 'tier' => 'free' ] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_tier_disagrees_with_requested_tier(): void {
-		// TierManager::get_user_tier() can downgrade an unverified pro site to 'free'
-		// locally while the Worker's SiteRecord still says 'pro_managed' (issue #932).
-		// The mismatch must be rejected so the wrong-tier value is never cached under
-		// the 'free' key.
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( json_encode( [ 'credit_limit' => 500, 'tier' => 'pro_managed' ] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
-	}
-
-	public function test_get_cached_credit_limit_falls_back_when_worker_returns_non_200(): void {
-		Functions\expect( 'get_transient' )
-			->once()->with( 'plume_credit_limit_free' )->andReturn( false );
-		Functions\when( 'get_option' )->alias(
-			fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
-		);
-		// Worker responds 500 with a body — the non-200 branch must fall back to the constant.
-		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 500 ] ] );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 500 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( 'Internal Server Error' );
-		Functions\expect( 'set_transient' )
-			->once()
-			->with( 'plume_credit_limit_free', UsageTracker::FREE_CREDITS, \DAY_IN_SECONDS )
-			->andReturn( true );
-
-		$this->assertSame( UsageTracker::FREE_CREDITS, UsageTracker::get_cached_credit_limit( 'free' ) );
+		$this->assertNull( UsageTracker::get_cached_credit_limit( 'pro_byok' ) );
 	}
 
 	// ── Site-wide used figure (#1107) ────────────────────────────────────────
@@ -446,7 +192,7 @@ class UsageTrackerTest extends TestCase {
 				return $default;
 			}
 		);
-		Functions\when( 'get_transient' )->justReturn( 100 );
+		Functions\when( 'get_transient' )->justReturn( false );
 	}
 
 	/**
@@ -457,43 +203,19 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	/**
-	 * Another author's spend makes the site figure higher than this user's meta.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_get_usage_uses_the_site_figure_when_it_is_higher(): void {
-		$this->stub_site_used(
-			[
-				'month' => gmdate( 'Y_m' ),
-				'used'  => 85,
-			]
-		);
-		Functions\when( 'get_user_meta' )->justReturn( '10' );
-
-		$usage = UsageTracker::get_usage( 1 );
-
-		$this->assertSame( 85, $usage['used'] );
-		$this->assertSame( 15, $usage['remaining'] );
-	}
-
-	/**
-	 * The service's count can go down (a reset, a new site token), and the local
-	 * counter must not hold the screen at the old total.
-	 *
-	 * @dataProvider lower_site_figures
+	 * @dataProvider site_figures
 	 * @since NEXT_VERSION
 	 * @param int $site_used Figure the Worker reported.
 	 */
-	public function test_get_usage_uses_the_site_figure_when_user_meta_is_higher( int $site_used ): void {
+	public function test_get_usage_shows_the_figure_the_worker_reported( int $site_used ): void {
 		$this->stub_site_used(
 			[
-				'month' => gmdate( 'Y_m' ),
+				'month' => gmdate( 'Y-m' ),
 				'used'  => $site_used,
 			]
 		);
-		Functions\when( 'get_user_meta' )->justReturn( '100' );
 
-		$usage = UsageTracker::get_usage( 1 );
+		$usage = UsageTracker::get_usage();
 
 		$this->assertSame( $site_used, $usage['used'] );
 		$this->assertSame( 100 - $site_used, $usage['remaining'] );
@@ -502,11 +224,28 @@ class UsageTrackerTest extends TestCase {
 	/**
 	 * @return array<string, array{0: int}>
 	 */
-	public static function lower_site_figures(): array {
+	public static function site_figures(): array {
 		return [
-			'lower' => [ 82 ],
-			'zero'  => [ 0 ],
+			'part used' => [ 85 ],
+			'none'      => [ 0 ],
 		];
+	}
+
+	/**
+	 * A figure stored before an update in the same month must still show, or the
+	 * site would look as if it had its whole allowance left.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_get_usage_reads_a_figure_stored_by_an_older_version(): void {
+		$this->stub_site_used(
+			[
+				'month' => gmdate( 'Y_m' ),
+				'used'  => 85,
+			]
+		);
+
+		$this->assertSame( 85, UsageTracker::get_usage()['used'] );
 	}
 
 	/**
@@ -517,23 +256,25 @@ class UsageTrackerTest extends TestCase {
 	public function test_get_usage_ignores_a_site_figure_from_another_month(): void {
 		$this->stub_site_used(
 			[
-				'month' => '1999_12',
+				'month' => '1999-12',
 				'used'  => 99,
 			]
 		);
-		Functions\when( 'get_user_meta' )->justReturn( '10' );
 
-		$this->assertSame( 10, UsageTracker::get_usage( 1 )['used'] );
+		$this->assertSame( 0, UsageTracker::get_usage()['used'] );
 	}
 
 	/**
+	 * The plugin keeps no count of its own: without a report, nothing is used,
+	 * whatever an older version left in user meta.
+	 *
 	 * @since NEXT_VERSION
 	 */
-	public function test_get_usage_falls_back_to_user_meta_when_the_option_is_missing(): void {
+	public function test_get_usage_is_zero_until_the_worker_has_reported(): void {
 		$this->stub_site_used( null );
-		Functions\when( 'get_user_meta' )->justReturn( '12' );
+		Functions\expect( 'get_user_meta' )->never();
 
-		$this->assertSame( 12, UsageTracker::get_usage( 1 )['used'] );
+		$this->assertSame( 0, UsageTracker::get_usage()['used'] );
 	}
 
 	/**
@@ -543,9 +284,8 @@ class UsageTrackerTest extends TestCase {
 	 */
 	public function test_get_usage_ignores_a_malformed_site_figure( mixed $stored ): void {
 		$this->stub_site_used( $stored );
-		Functions\when( 'get_user_meta' )->justReturn( '12' );
 
-		$this->assertSame( 12, UsageTracker::get_usage( 1 )['used'] );
+		$this->assertSame( 0, UsageTracker::get_usage()['used'] );
 	}
 
 	/**
@@ -554,11 +294,11 @@ class UsageTrackerTest extends TestCase {
 	public static function malformed_site_used(): array {
 		return [
 			'string'        => [ 'garbage' ],
-			'missing used'  => [ [ 'month' => gmdate( 'Y_m' ) ] ],
+			'missing used'  => [ [ 'month' => gmdate( 'Y-m' ) ] ],
 			'missing month' => [ [ 'used' => 90 ] ],
 			'non-int used'  => [
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => 'ninety',
 				],
 			],
@@ -573,35 +313,17 @@ class UsageTrackerTest extends TestCase {
 	public function test_get_usage_makes_no_http_request(): void {
 		$this->stub_site_used(
 			[
-				'month' => gmdate( 'Y_m' ),
+				'month' => gmdate( 'Y-m' ),
 				'used'  => 50,
 			]
 		);
-		Functions\when( 'get_user_meta' )->justReturn( '10' );
 		Functions\expect( 'wp_remote_get' )->never();
 		Functions\expect( 'wp_remote_post' )->never();
 		Functions\expect( 'wp_remote_request' )->never();
 		Functions\expect( 'update_option' )->never();
 
-		UsageTracker::get_usage( 1 );
+		UsageTracker::get_usage();
 		$this->addToAssertionCount( 1 );
-	}
-
-	/**
-	 * Consumers (and the editor payload built on it) rely on this exact shape.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_get_usage_key_set_is_unchanged_with_a_site_figure(): void {
-		$this->stub_site_used(
-			[
-				'month' => gmdate( 'Y_m' ),
-				'used'  => 50,
-			]
-		);
-		Functions\when( 'get_user_meta' )->justReturn( '10' );
-
-		$this->assertSame( [ 'tier', 'used', 'limit', 'remaining', 'can_use' ], array_keys( UsageTracker::get_usage( 1 ) ) );
 	}
 
 	/**
@@ -614,7 +336,7 @@ class UsageTrackerTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => 42,
 				],
 				false
@@ -640,7 +362,7 @@ class UsageTrackerTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => 3,
 				],
 				false
@@ -657,7 +379,7 @@ class UsageTrackerTest extends TestCase {
 	public function test_record_site_used_raises_the_figure_within_the_month(): void {
 		$this->stub_site_used(
 			[
-				'month' => gmdate( 'Y_m' ),
+				'month' => gmdate( 'Y-m' ),
 				'used'  => 40,
 			]
 		);
@@ -666,7 +388,7 @@ class UsageTrackerTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => 41,
 				],
 				false
@@ -678,14 +400,14 @@ class UsageTrackerTest extends TestCase {
 	}
 
 	/**
-	 * @dataProvider lower_site_figures
+	 * @dataProvider site_figures
 	 * @since NEXT_VERSION
 	 * @param int $used Reported figure.
 	 */
 	public function test_record_site_used_lowers_the_figure_within_the_month( int $used ): void {
 		$this->stub_site_used(
 			[
-				'month' => gmdate( 'Y_m' ),
+				'month' => gmdate( 'Y-m' ),
 				'used'  => 100,
 			]
 		);
@@ -694,7 +416,7 @@ class UsageTrackerTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => $used,
 				],
 				false
@@ -711,7 +433,7 @@ class UsageTrackerTest extends TestCase {
 	public function test_record_site_used_skips_the_write_when_the_figure_is_unchanged(): void {
 		$this->stub_site_used(
 			[
-				'month' => gmdate( 'Y_m' ),
+				'month' => gmdate( 'Y-m' ),
 				'used'  => 40,
 			]
 		);
@@ -751,7 +473,7 @@ class UsageTrackerTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => $expected,
 				],
 				false

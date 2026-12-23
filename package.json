@@ -1,11 +1,12 @@
 {
   "name": "plume",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "private": true,
   "scripts": {
     "prepare": "GIT_DIR=$(git rev-parse --git-dir 2>/dev/null) && mkdir -p \"$GIT_DIR/hooks\" && cp scripts/pre-commit \"$GIT_DIR/hooks/pre-commit\" && chmod +x \"$GIT_DIR/hooks/pre-commit\" && cp scripts/pre-push \"$GIT_DIR/hooks/pre-push\" && chmod +x \"$GIT_DIR/hooks/pre-push\" && for h in post-merge post-rewrite; do cp scripts/post-merge \"$GIT_DIR/hooks/$h\" && chmod +x \"$GIT_DIR/hooks/$h\"; done",
     "check:case-collisions": "node scripts/check-case-collisions.mjs",
-    "build": "npm run check:case-collisions && wp-scripts build",
+    "build": "npm run check:case-collisions && wp-scripts build && npm run build:pro",
+    "build:pro": "wp-scripts build --config plume-pro/webpack.config.js",
     "start": "npm run check:case-collisions && wp-scripts start",
     "lint:js": "npm run check:case-collisions && wp-scripts lint-js",
     "lint:css": "wp-scripts lint-style",
@@ -56,6 +57,9 @@
     "semantic-release": "^25.0.5"
   },
   "overrides": {
+    "@semantic-release/npm": {
+      "npm": "^12.2.3"
+    },
     "css-what": "^8.1.0",
     "katex": "^0.19.1",
     "smol-toml": "^1.9.1",

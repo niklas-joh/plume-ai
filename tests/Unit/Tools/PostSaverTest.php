@@ -10,7 +10,7 @@ use Plume\Tools\PostSaver;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The one mapping onto wp_insert_post() that chat and the Generator share.
+ * The one mapping onto wp_insert_post() that chat writes through.
  *
  * @see PostSaver
  */

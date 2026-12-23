@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
+import mountRoot from './helpers/mountRoot';
 
 // @wordpress/element re-exports React hooks. Mock it to forward to React so
 // useState/useEffect/useRef are available in the jsdom environment without
@@ -15,13 +15,6 @@ import { resetContentGapsCache } from '../../src/shared/contentGaps';
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-
-// lucide-react icons — stub every named export as a no-op span so the component
-// can render without importing the full SVG bundle.
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
 
 /**
  * Open the chat screen at an address, as a page load would.
@@ -56,6 +49,8 @@ describe( 'ChatApp', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		// The content-gaps request is memoised per page load; reset it so each
 		// test fetches afresh. The open chat lives in the address.
@@ -65,19 +60,6 @@ describe( 'ChatApp', () => {
 		// not enter an error state during mount.
 		const apiFetch = require( '@wordpress/api-fetch' );
 		apiFetch.mockResolvedValue( [] );
-
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		// React 18 createRoot — avoids the deprecated ReactDOM.render warning
-		// that @wordpress/jest-console treats as a test failure.
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	it( 'opens on the home, with one heading and the box', async () => {
@@ -795,18 +777,13 @@ describe( 'ChatApp — low-credits hint', () => {
 		).toBe( true );
 	}
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		visit();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.plumeData.creditStatus;
 		window.sessionStorage.clear();
 	} );

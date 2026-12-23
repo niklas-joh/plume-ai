@@ -3,7 +3,7 @@
 // Mirrors the verification logic in includes/Payments/TierUpdateWebhookController.php.
 
 import type { Env, SiteRecord, SiteTier } from './types';
-import { toHex } from './challenge';
+import { hmacSha256, toHex } from './signature';
 
 const TIER_UPDATE_PATH = '/wp-json/plume/v1/tier-update';
 const BACKOFF_MS = [ 1000, 3000, 9000 ];
@@ -40,38 +40,6 @@ export async function readTierSyncSecret(
 }
 
 /**
- * Compute a hex HMAC-SHA256 digest over `${timestamp}.${body}` using the shared secret.
- *
- * Co-located here (rather than reused from signature.ts) because that helper is shaped
- * for raw-bytes verification of webhook signatures, not for our timestamp-prefixed
- * push format.
- *
- * @param {number} timestamp Unix timestamp in seconds.
- * @param {string} body      JSON-serialised payload string.
- * @param {string} secret    Shared HMAC secret.
- * @return {Promise<string>} Hex-encoded HMAC-SHA256 digest.
- */
-async function signTierPayload(
-	timestamp: number,
-	body: string,
-	secret: string
-): Promise< string > {
-	const key = await crypto.subtle.importKey(
-		'raw',
-		new TextEncoder().encode( secret ),
-		{ name: 'HMAC', hash: 'SHA-256' },
-		false,
-		[ 'sign' ]
-	);
-	const sigBytes = await crypto.subtle.sign(
-		'HMAC',
-		key,
-		new TextEncoder().encode( `${ timestamp }.${ body }` )
-	);
-	return toHex( new Uint8Array( sigBytes ) );
-}
-
-/**
  * Push a tier-update notification to a WordPress site. Caller is responsible for
  * running this inside `ctx.waitUntil()` so the Worker's response to the LS webhook
  * is not delayed by the WP round-trip.
@@ -100,7 +68,7 @@ export async function pushTierUpdate(
 		const timestamp = Math.floor( Date.now() / 1000 );
 		let signature: string;
 		try {
-			signature = await signTierPayload( timestamp, body, secret );
+			signature = toHex( await hmacSha256( secret, `${ timestamp }.${ body }` ) );
 		} catch {
 			// crypto.subtle failure is non-recoverable; abort the whole push.
 			return;

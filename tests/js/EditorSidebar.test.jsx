@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -75,10 +75,9 @@ describe( 'EditorSidebar', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 		const Sidebar = mockPlugin.render;
 		act( () => {
 			root.render( <Sidebar /> );
@@ -86,8 +85,6 @@ describe( 'EditorSidebar', () => {
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		container.remove();
 		mockEditor.postId = 1;
 		mockEditor.miniChatMounts = [];
 	} );

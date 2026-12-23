@@ -26,7 +26,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A model message is replayed as it arrived, because its thinking signatures belong to it.
  * A history item is `role` plus either text in `content` or an SDK message array in `wp_ai`.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class Conversation {
 
@@ -36,7 +36,7 @@ final class Conversation {
 	/**
 	 * Key for the SDK messages array in a CompletionResponse raw payload.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string
 	 */
 	public const WP_AI_MESSAGES_KEY = 'wp_ai_messages';
@@ -44,7 +44,7 @@ final class Conversation {
 	/**
 	 * Key for the [provider id, model id] pair in a CompletionResponse raw payload and history items.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string
 	 */
 	public const WP_AI_MODEL_KEY = 'wp_ai_model';
@@ -52,7 +52,7 @@ final class Conversation {
 	/**
 	 * Prefix for a generated call id when the provider sends none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string
 	 */
 	private const CALL_ID_PREFIX = 'wp_ai_call_';
@@ -110,7 +110,7 @@ final class Conversation {
 	 * The SDK messages for a history. Blank text items are dropped, and so are replies before
 	 * the first question: the AI Client refuses a conversation that starts with one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, mixed> $messages Plume history items.
 	 * @return array<int, Message>
 	 * @throws ProviderException When an item has a shape that cannot be sent.
@@ -174,7 +174,7 @@ final class Conversation {
 	/**
 	 * The SDK declarations for Plume's canonical tools.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array<string, mixed>> $tools Canonical tools.
 	 * @return array<int, FunctionDeclaration>
 	 */
@@ -196,7 +196,7 @@ final class Conversation {
 	 * That satisfies providers that return each call as its own message and those that
 	 * return them together.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array<string, mixed>> $model_messages SDK message arrays from the answer.
 	 * @param array<int|string, mixed>         $results        Tool results keyed by call id (see call_id()).
 	 * @return array<int, array<string, mixed>> SDK message arrays.
@@ -247,7 +247,7 @@ final class Conversation {
 	/**
 	 * The id Plume knows a call by. Some providers send none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string, mixed> $call     A `functionCall` array.
 	 * @param int                  $position Position of the call among all calls of the answer, from 0.
 	 * @return string
@@ -261,7 +261,7 @@ final class Conversation {
 	/**
 	 * The refusal for something that cannot be sent to a connected provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return ProviderException
 	 */
 	public static function unsupported(): ProviderException {

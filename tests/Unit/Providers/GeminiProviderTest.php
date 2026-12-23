@@ -44,16 +44,13 @@ class GeminiProviderTest extends TestCase {
 
 	// ── Model list (#906: must match the Worker's allow-list) ─────────────────
 
-	public function test_get_models_matches_worker_allow_lists(): void {
-		// Mirrors the union of plume-proxy/src/index.ts DEFAULT_TIER_MODELS.gemini.free
-		// and .pro_managed — keep these in sync (see the class constant's docblock).
-		// Each tier currently carries exactly one model, so this asserts parity of
-		// the combined set, not order or per-tier membership.
-		$worker_allow_list = [ 'gemini-3.1-flash-lite', 'gemini-3.6-flash' ];
+	public function test_get_models_lists_the_own_key_models(): void {
+		// The models offered with the site's own key. Order is not asserted.
+		$offered = [ 'gemini-3.1-flash-lite', 'gemini-3.6-flash' ];
 
 		$models = ( new GeminiProvider( 'AIza-test' ) )->get_models();
 
-		$this->assertEqualsCanonicalizing( $worker_allow_list, array_keys( $models ) );
+		$this->assertEqualsCanonicalizing( $offered, array_keys( $models ) );
 	}
 
 	public function test_get_models_does_not_offer_stale_model_ids(): void {
@@ -420,47 +417,6 @@ class GeminiProviderTest extends TestCase {
 		$provider = new GeminiProvider( '' );
 		$this->expectException( ProviderException::class );
 		$provider->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ] ) );
-	}
-
-	public function test_proxy_logged_suppresses_parent_log(): void {
-		$query_count = 0;
-		global $wpdb;
-		$wpdb = new class( $query_count ) extends \stdClass {
-			public string $usermeta      = 'wp_usermeta';
-			public int    $rows_affected = 1;
-			public string $prefix        = 'plume_';
-			public int    $query_calls   = 0;
-			public function __construct( int $dummy ) {}
-			public function insert(): int { return 1; }
-			public function prepare( string $sql, ...$args ): string { return $sql; }
-			public function query( string $sql ): int { $this->query_calls++; return 1; }
-		};
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( 'free' );
-		Functions\when( 'get_option' )->justReturn( 'test-site-token' );
-		Functions\when( 'sanitize_key' )->alias( fn( $v ) => $v );
-		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
-		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_post' )->justReturn( [
-			'response' => [ 'code' => 200 ],
-			'body'     => json_encode( [
-				'content'         => 'ok',
-				'usage'           => [ 'input_tokens' => 2, 'output_tokens' => 1 ],
-				'credits_charged' => 1,
-			] ),
-		] );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
-
-		$provider = new GeminiProvider( '' );
-		// Use a non-chat feature so ProxyClient logs the credit; the proxy_logged flag must
-		// then prevent maybe_log() from issuing a second query (chat credits skip ProxyClient
-		// logging and are recorded once by ChatRestController instead).
-		$provider->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ], metadata: [ 'feature' => 'seo' ] ) );
-
-		// ProxyClient::chat() logs once; proxy_logged suppresses the parent maybe_log() call.
-		$this->assertSame( 1, $wpdb->query_calls );
 	}
 
 	public function test_normal_response_not_tool_call(): void {

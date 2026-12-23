@@ -23,7 +23,7 @@ use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
 
 /**
- * Provides retry logic, usage logging, and media-library image saving for concrete providers.
+ * Provides retry logic, usage events, and media-library image saving for concrete providers.
  *
  * Concrete providers implement do_complete(), do_stream() and do_generate_image(); the
  * public complete(), stream() and generate_image() methods wrap those. complete() and
@@ -313,7 +313,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	}
 
 	/**
-	 * Run a completion callback with retry, logging and the usage event.
+	 * Run a completion callback with retry and the usage event.
 	 *
 	 * @param CompletionRequest $request   The completion request.
 	 * @param callable          $callback  Provider call returning a CompletionResponse.
@@ -331,7 +331,6 @@ abstract class AbstractProvider implements ProviderInterface {
 			$this->record_ai_request( $request, null, $e, $started, $attempts, $first_error );
 			throw $e;
 		}
-		$this->maybe_log( $request, $response );
 		$this->record_ai_request( $request, $response, null, $started, $attempts, $first_error );
 		return $response;
 	}
@@ -530,7 +529,7 @@ abstract class AbstractProvider implements ProviderInterface {
 	/**
 	 * Whether a request that failed with a retryable error may be sent again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ProviderException $e The failure.
 	 * @return bool
 	 */
@@ -571,23 +570,6 @@ abstract class AbstractProvider implements ProviderInterface {
 			}
 		}
 		throw $last_exception;
-	}
-
-	/**
-	 * No-op for the BYOK tier, which bypasses the proxy and has no credit limit.
-	 *
-	 * Child providers (ClaudeProvider, OpenAIProvider, GeminiProvider) override this
-	 * method and call parent only when proxy_logged is false (the BYOK path). BYOK
-	 * users see "Unlimited" in the dashboard, so storing a raw token count against
-	 * a null limit has no value.
-	 *
-	 * @since 1.0.0
-	 * @param CompletionRequest  $request  Originating request.
-	 * @param CompletionResponse $response Completed response.
-	 * @return void
-	 */
-	protected function maybe_log( CompletionRequest $request, CompletionResponse $response ): void {
-		// Intentional no-op: BYOK users have no credit limit and "Unlimited" is shown in the UI.
 	}
 
 	/**

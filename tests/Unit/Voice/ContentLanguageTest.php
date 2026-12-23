@@ -90,7 +90,7 @@ class ContentLanguageTest extends TestCase {
 	}
 
 	/**
-	 * Features that are not AI SEO: the generator, chat and the Images screen all pass ''.
+	 * Features that are not AI SEO: post drafting, chat and the Images screen all pass ''.
 	 *
 	 * @return array<string, array{0: string}>
 	 */

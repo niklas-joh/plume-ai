@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\ScreenAssets;
+use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
@@ -43,21 +45,21 @@ class SeoModule {
 	/**
 	 * Longest SEO title, in characters, that search results show in full.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const META_TITLE_MAX = 60;
 
 	/**
 	 * Longest description, in characters, that search results show in full.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const DESCRIPTION_MAX = 160;
 
 	/**
 	 * The meta keys each SEO field is saved to, one for Yoast SEO and one for Rank Math.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const SEO_META_KEYS = [
 		'meta_title'     => [ '_yoast_wpseo_title', 'rank_math_title' ],
@@ -90,23 +92,7 @@ class SeoModule {
 			return;
 		}
 
-		$asset_file = PLUME_DIR . 'assets/seo/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		\wp_enqueue_script(
-			'plume-seo',
-			PLUME_URL . 'assets/seo/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n' ] ),
-			$asset['version'],
-			true
-		);
-
-		\wp_set_script_translations( 'plume-seo', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'seo' );
 
 		\wp_localize_script(
 			'plume-seo',
@@ -123,12 +109,7 @@ class SeoModule {
 			]
 		);
 
-		\wp_enqueue_style(
-			'plume-seo',
-			PLUME_URL . 'assets/seo/index.css',
-			[],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'seo' );
 	}
 
 	/**
@@ -138,14 +119,13 @@ class SeoModule {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/seo/generate',
+			[ self::class, 'check_post_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle_generate' ],
-				'permission_callback' => [ self::class, 'check_post_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle_generate' ],
+				'args'     => [
 					'post_id' => [
 						'required'          => true,
 						'type'              => 'integer',
@@ -156,14 +136,13 @@ class SeoModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/seo/apply',
+			[ self::class, 'check_post_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle_apply' ],
-				'permission_callback' => [ self::class, 'check_post_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle_apply' ],
+				'args'     => [
 					'post_id'        => [
 						'required'          => true,
 						'type'              => 'integer',
@@ -246,12 +225,8 @@ class SeoModule {
 	 * supply its own guard at minimum.
 	 *
 	 * **Side effects:** On success this method fires a live AI provider request.
-	 * Credit usage is logged by the proxy layer for the pro_managed tier; BYOK
-	 * (pro_byok) tiers are unlimited and credit usage is not tracked locally.
-	 * Callers MUST NOT call UsageTracker::log_usage() after this method; doing
-	 * so double-counts credits. Callers are responsible for checking usage limits
-	 * before invoking this method; the credit spend is not reversible if the
-	 * result is discarded.
+	 * On Plume credits the service counts and limits the spend, and it is not
+	 * reversible if the result is discarded.
 	 *
 	 * @since 1.0.0
 	 * @since 2.2.0 Returns the 'rate_limit_exceeded' error code (instead of
@@ -262,7 +237,7 @@ class SeoModule {
 	 *                     and tokens_used covers both calls when the image provider was asked.
 	 * @since 2.5.0 All four values are written in the resolved content language
 	 *                     (see ContentLanguage), on every path rather than the alt text alone.
-	 * @since NEXT_VERSION meta_title and og_description are cut to the search result limits.
+	 * @since 2.6.0 meta_title and og_description are cut to the search result limits.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
 	 * @param string $surface        Plugin screen the request came from (Surface::VALUES), for usage
@@ -548,8 +523,8 @@ class SeoModule {
 	 * always native; make_image_provider() resolves the route for *generating* one.
 	 *
 	 * The make_vision_provider() result does not go through resolve_text_slug(), so a provider
-	 * the managed service no longer serves is checked here: the Worker would hand the request
-	 * to another provider whose format does not match the image part.
+	 * the managed service does not serve is checked here: the Worker would refuse the
+	 * request.
 	 *
 	 * The tier is the current user's, as in ProviderFactory::make_default(), so this
 	 * assumes generate_for_post() runs for the current user (true for REST and Chat).
@@ -584,7 +559,7 @@ class SeoModule {
 	 * In order of preference: the last sentence end, the last word boundary, a hard
 	 * cut. The first two are used only when they keep at least half of the limit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $text Sanitised text.
 	 * @param int    $max  Longest length allowed, in characters.
 	 * @return string The text, unchanged when it already fits.
@@ -690,7 +665,6 @@ class SeoModule {
 			return self::error_response( $result->get_error_message(), $code, $code_map[ $code ] ?? 500 );
 		}
 
-		// Usage logged by the provider layer — do not call log_usage() here (see generate_for_post() docblock).
 		return new \WP_REST_Response( array_merge( [ 'post_id' => $post_id ], $result ), 200 );
 	}
 
@@ -714,8 +688,8 @@ class SeoModule {
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
 	 * @since 2.4.0 Without a featured image, alt text is kept as the post's image alt brief.
 	 * @since 2.4.0 Returns a 'skipped' map of field => reason code; alt text is read back after saving.
-	 * @since NEXT_VERSION Each meta key is checked against the user before it is written.
-	 * @since NEXT_VERSION Takes unslashed values and keeps their backslashes.
+	 * @since 2.6.0 Each meta key is checked against the user before it is written.
+	 * @since 2.6.0 Takes unslashed values and keeps their backslashes.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -914,7 +888,7 @@ class SeoModule {
 	 * edit fields on row expand without triggering an additional REST request.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Reads the excerpt from the post, so it is right whatever fields were requested.
+	 * @since 2.6.0 Reads the excerpt from the post, so it is right whatever fields were requested.
 	 * @param array<string, mixed> $post_data Associative REST post data array.
 	 * @return array<string, array{status: string, value: string}> Map of field names to status/value pairs.
 	 */

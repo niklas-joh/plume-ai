@@ -5,16 +5,12 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import MessageList from '../../src/admin/components/Chat/MessageList';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
 
 describe( 'MessageList — waiting for a reply', () => {
 	let container;
@@ -24,18 +20,13 @@ describe( 'MessageList — waiting for a reply', () => {
 		window.HTMLElement.prototype.scrollIntoView = jest.fn();
 	} );
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		jest.useFakeTimers();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		jest.useRealTimers();
 	} );
 
@@ -93,18 +84,7 @@ describe( 'MessageList — scrolling to the newest message', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'scrolls only the list, never its ancestors', () => {
 		const scrollIntoView = jest.fn();

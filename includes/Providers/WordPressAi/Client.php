@@ -300,7 +300,8 @@ final class Client {
 	 * With tools, Claude is asked to store the request, so the next call of the turn can reuse
 	 * its start. If that option is refused, the prompt is sent once more without it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
+	 * @since NEXT_VERSION Asks Claude to store a request that has tools.
 	 * @param array<int, mixed>                  $messages   Plume history items (see Conversation).
 	 * @param array<int, array<string, mixed>>   $tools      Canonical tools.
 	 * @param string                             $system     System instruction, or ''.
@@ -416,7 +417,7 @@ final class Client {
 	/**
 	 * Run a text prompt: availability, request timeout and error mapping.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param \Closure $prompt  Builds the prompt and runs it.
 	 * @param int      $timeout  HTTP timeout in seconds, or 0 for core's default.
 	 * @param string   $provider Pinned connector id, or ''.

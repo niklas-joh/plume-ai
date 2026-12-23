@@ -5,17 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import SeoWorkArea from '../../src/seo/SeoWorkArea';
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
-
-jest.mock( 'dompurify', () => ( {
-	sanitize: ( html ) => html,
-} ) );
+import mountRoot from './helpers/mountRoot';
 
 const POST = {
 	id: 7,
@@ -39,18 +31,10 @@ describe( 'SeoWorkArea — out-of-credits handling', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	it( 'renders OutOfCreditsNotice when generation fails with a rate_limit_exceeded error', async () => {
@@ -157,19 +141,11 @@ describe( 'SeoWorkArea — after "Apply all"', () => {
 		},
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		apiFetch.mockResolvedValue( { updated: [ 'meta_title' ], skipped: {} } );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	const applyAll = async ( props ) => {
@@ -219,18 +195,10 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 		},
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	const findButton = ( text ) =>
@@ -471,18 +439,10 @@ describe( 'SeoWorkArea: note when the alt text is not from the image', () => {
 	const NOTE =
 		'Suggested from the post, not the image. Check it matches the picture.';
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	const generate = async ( reply ) => {
@@ -591,10 +551,9 @@ describe( 'SeoWorkArea — fields readable on a phone', () => {
 		},
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 		act( () => {
 			root.render(
 				<SeoWorkArea
@@ -604,13 +563,6 @@ describe( 'SeoWorkArea — fields readable on a phone', () => {
 				/>
 			);
 		} );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	// React tracks a field's value, so a plain assignment would be ignored.
@@ -691,18 +643,10 @@ describe( 'SeoWorkArea: Before / After preview', () => {
 		has_featured_image: true,
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	const findButton = ( text ) =>

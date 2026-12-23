@@ -100,8 +100,8 @@ npx wp-env run cli wp plugin activate plume plume-pro
 Rules for Pro code:
 
 - Pro uses only the free plugin's Extension API (`Plume\Extension\Api`, `Plume\Extension\Hooks` and `includes/Extension/manifest.json`), never other free classes. `plume-pro/tests/Contract/UsesOnlyManifestTest.php` enforces this.
-- Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; removing or changing anything needs a new `Api::VERSION_MAJOR`. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
-- Contract classes: where an add-on implements or receives a free class (the background skill types `StepHandler`, `StepResult` and `RunContext`), the class and its public methods are listed under `php.contract_classes` in the manifest, and Pro may reference them. A change to a listed signature, or removing one, needs a new `Api::VERSION_MAJOR` after a two-release deprecation window (the same rule as `Api` methods). Adding a listed method needs a new capability. Skills register through `Hooks::BACKGROUND_SKILLS` and start with `Api::start_background_run()` (capability `background.skills`); the rules are written on the hook constant in `includes/Extension/Hooks.php`. Capability `background.drafting` adds three `RunContext` methods, `free_days()`, `ideas()` and `draft()`, which choose the route themselves (the managed service, an own key, Ollama or a connected provider) and return plain arrays. They are frozen: a later method gets a capability of its own, so a Pro build that tests for this one never finds a method missing.
+- Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; changing a signature or removing a method needs a new `Api::VERSION_MAJOR`. A capability can be withdrawn without one: an add-on asks `Api::supports()` before it uses anything behind a capability, while released add-ons compare the major exactly and would switch off everything if it changed. A method that goes with a withdrawn capability stays as a stub for two releases. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
+- What Pro builds on, each behind its own capability: `Plume\Extension\BackgroundText` (`background.text`) writes text outside a page view on the route the site uses, and owns the prices and limits. `Plume\Extension\ScheduledPosts` (`posts.schedule`) checks and creates a scheduled post. `Hooks::HOME_LINKS` (`home.links`) puts links on the chat home. The rules for callers are in each class's docblock. The run engine, the Calendar and the Activity screen are Pro's own code in `plume-pro/includes/Runs` and `plume-pro/src`.
 - Pro has its own text domain (`plume-pro`), prefixes (`plume_pro`, `Plume\Pro`, `PLUME_PRO`) and PHPCS ruleset: run `cd plume-pro && ../vendor/bin/phpcs`.
 - Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code. The free plugin may only link to `checkout.freemius.com` (checkout), `customers.freemius.com` (customer portal) and `dashboard.freemius.com` (licence recovery), and the guard allows those links. Each is disclosed in `readme.txt` under External services. The free plugin finds out whether Pro is active only through the `plume_licence_account_url` filter.
 
@@ -159,7 +159,7 @@ Never give two files in one directory names that differ only in case, even with 
 PLUME_FREE_DIR=/path/to/released/plume ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist
 ```
 
-The second form runs Pro's tests against another copy of the free plugin, as the CI job "Plume Pro against the released Plume AI" does with the latest release tag.
+The second form runs Pro's tests against another copy of the free plugin, as the second run in the CI job "PHPUnit (Plume Pro)" does with the latest release tag.
 
 ```bash
 bash bin/build-wporg.sh && bash bin/check-wporg-zip.sh dist/plume-*.zip
@@ -181,7 +181,7 @@ bats tests/shell/build-pro.bats
 Plume AI and Plume Pro, puts data in the site, upgrades to your zips, uninstalls, and installs them again on an
 empty site. Every Plume screen linked from the dashboard or the Plume home page must load with its files and
 without PHP errors, the previous release's screens must still answer, Plume Pro must still start, stored data
-and the table structure must survive the upgrade, and uninstall must remove Plume AI's data.
+and the table structure must survive the upgrade, and uninstall must remove Plume AI's data and leave Plume Pro's.
 
 It has two cells: `minimum` (the lowest PHP and WordPress named in `plume.php`, Plume AI upgraded first) and
 `current` (the ones in `.wp-env.json`, Plume Pro upgraded first). Build the zips, then run either:
@@ -209,8 +209,9 @@ user, because WP-CLI refuses to run as root. Its site, downloads and logs go to 
 the entry until the change is released. After that the check reports it as unused, so remove it then.
 
 CI runs the check from `.github/workflows/release-checks.yml` on pull requests that touch what goes into the
-zips. `release.yml` also runs it in report-only mode: failures show as warnings and do not stop the release. That
-run builds its zips before the version number is stamped, so they are not byte for byte the published ones.
+zips. `release.yml` also runs it, and a failure stops the release, including the Worker deploy. That run builds its zips before the version
+number is stamped, so they are not byte for byte the published ones. If the check itself is at fault, set
+`report-only: true` on the `install-check` job and take it out of the `release` job's `needs`.
 
 ### E2E tests (Playwright)
 ```bash
@@ -271,7 +272,7 @@ When you open a PR against `main`, three workflows run:
 
 **`pr-title.yml`**: conventional commit lint of the PR title. It re-runs when the title or description is edited, and nothing else does.
 
-**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits):
+**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits). WP Plugin Check and Lighthouse report on every PR, but only do their work when a file that ships in the free plugin, or their own set-up, has changed (the `payload` filter):
 - PHPStan static analysis
 - PHP compatibility matrix (8.1, 8.2, 8.3)
 - Security audit (Composer + npm)
@@ -280,7 +281,7 @@ When you open a PR against `main`, three workflows run:
 - Lighthouse — front-end performance budget against a wp-env site
 - E2E Playwright tests (runs on `ubuntu-latest` via wp-env)
 - PR screenshots: desktop and phone screenshots of changed screens, posted as a PR comment (review aid, never fails the PR; see "PR screenshots (review aid)" above)
-- PHP integration tests in two cells: `free` and `free+pro` (wp-env with the mappings above). The `free+pro` cell also checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
+- PHP integration tests in two cells (wp-env with the mappings above): `free` runs the free plugin's tests; `free+pro` runs Plume Pro's, and checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
 - WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro or Freemius code, runs the shell tests for both zip scripts, and builds the stamped Plume Pro zip
 
 `ci.yml` also runs Plume Pro's PHPCS, its unit and contract tests, and the same tests against the latest released Plume AI.

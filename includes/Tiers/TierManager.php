@@ -89,7 +89,7 @@ class TierManager {
 	 * (cache invalidation, audit logs, etc.).
 	 *
 	 * @since 1.9.0
-	 * @since NEXT_VERSION An unchanged tier succeeds and is signed again.
+	 * @since 2.6.0 An unchanged tier succeeds and is signed again.
 	 * @param string $tier Tier slug; must be one of TierConfig::get_valid_tiers().
 	 * @return bool True when the tier is stored and signed, false when the tier is invalid
 	 *              or a write failed.
@@ -118,7 +118,7 @@ class TierManager {
 	 * A site with no sync secret is not signed: is_site_tier_verified() accepts its
 	 * stored tier as it is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $tier Tier slug now stored.
 	 * @return bool False when a paid tier could not be signed.
 	 */

@@ -23,7 +23,7 @@ const MODULES = [
 		slug: 'chat',
 		label: __( 'Chat', 'plume' ),
 		description: __(
-			'AI chat assistant panel in the WordPress admin.',
+			'Chat with Plume and write new posts. Turning this off also removes "Write a post".',
 			'plume'
 		),
 	},
@@ -56,14 +56,6 @@ const MODULES = [
 		label: __( 'Images', 'plume' ),
 		description: __(
 			'Generate and insert AI images directly into posts.',
-			'plume'
-		),
-	},
-	{
-		slug: 'generator',
-		label: __( 'Generator', 'plume' ),
-		description: __(
-			'Full AI-driven post and page generation workflow.',
 			'plume'
 		),
 	},

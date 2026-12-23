@@ -129,7 +129,7 @@ final class ResultMapper {
 	 * providers differ in how they split an answer and want it back as they sent it.
 	 * `raw['wp_ai_model']` is the `[provider id, model id]` that wrote it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return CompletionResponse
 	 * @throws ProviderException When the result carries no text and no call, or too much.
@@ -147,7 +147,7 @@ final class ResultMapper {
 	/**
 	 * Read the candidates of a conversation result.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param object $result A GenerativeAiResult from the AI Client.
 	 * @return CompletionResponse
 	 * @throws ProviderException When the result is not recognised or carries nothing usable.
@@ -230,7 +230,7 @@ final class ResultMapper {
 	/**
 	 * A model id, kept only when it has the shape of one: it is shown to the owner and sent in usage events.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $model Model id from the result.
 	 * @return string The id, or ''.
 	 */

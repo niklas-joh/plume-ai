@@ -66,13 +66,7 @@ class ProviderFactoryForceLocalTest extends TestCase {
 				default                => ( is_array( $d ) ? $d : '' ),
 			}
 		);
-		Functions\when( 'get_transient' )->justReturn(
-			[
-				'enabled_providers' => [ 'claude' ],
-				'models'            => [],
-				'default_models'    => [],
-			]
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 		$settings = new class() extends ProviderSettings {
 			public function __construct() {}
 			public function has_key( string $provider ): bool {

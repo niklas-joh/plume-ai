@@ -16,9 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The balanced models Plume prefers on a connected provider.
  *
- * Without a preference a provider plugin may pick its dearest model. Each id here needs a
- * label in `ManagedDefaults`, which a unit test checks, so the list is looked at with every
- * model change.
+ * Without a preference a provider plugin may pick its dearest model.
  *
  * @since NEXT_VERSION
  */

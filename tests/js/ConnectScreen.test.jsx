@@ -102,6 +102,24 @@ describe( 'ConnectScreen', () => {
 		expect( url.search ).toBe( '?page=plume&plume_prompt=Hello' );
 	} );
 
+	it( 'keeps the starter and date of a link for the chat it opens', async () => {
+		window.history.replaceState(
+			null,
+			'',
+			'/wp-admin/admin.php?page=plume&plume_starter=write_post&schedule_at=2026-12-24T09%3A00'
+		);
+		apiFetch.mockResolvedValue( { status: 'ready' } );
+		render();
+
+		await press( 'Skip and continue' );
+
+		const url = new URL( navigate.mock.calls[ 0 ][ 0 ] );
+		expect( url.searchParams.get( 'plume_starter' ) ).toBe( 'write_post' );
+		expect( url.searchParams.get( 'schedule_at' ) ).toBe(
+			'2026-12-24T09:00'
+		);
+	} );
+
 	it( 'asks nothing about statistics when the answer exists', async () => {
 		apiFetch.mockResolvedValue( { status: 'ready' } );
 		render( { askUsage: false } );

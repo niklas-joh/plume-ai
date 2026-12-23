@@ -18,11 +18,6 @@ import { frame, sseResponse, jsonResponse } from './helpers/sseResponse';
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
-
 const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 const SEND = '/plume/v1/conversations/1/messages';
 const STREAMING_ON = { enabled: true, mode: 'auto', probe: false };
@@ -479,6 +474,29 @@ describe( 'ChatApp streaming', () => {
 		expect(
 			container.querySelector( '.plume-waiting__text' ).textContent
 		).toContain( 'not ready yet' );
+	} );
+
+	it( 'keeps looking for a lost reply after New chat is pressed', async () => {
+		messageHandler = streamOf( [
+			frame( 'run.open', { run_id: RUN_ID, user_message_id: 41 } ),
+		] );
+		let polls = 0;
+		pollHandler = () => {
+			polls++;
+			return Promise.resolve( [] );
+		};
+		await send();
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'button' ) )
+				.find( ( button ) => button.textContent.includes( 'New chat' ) )
+				.click();
+			await flush();
+		} );
+		await act( async () => {
+			jest.advanceTimersByTime( 5000 );
+			await flush();
+		} );
+		expect( polls ).toBe( 1 );
 	} );
 
 	it( 'retries a streamed not_registered once, as the JSON path does', async () => {

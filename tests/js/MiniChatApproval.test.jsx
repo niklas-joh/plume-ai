@@ -13,6 +13,7 @@ import apiFetch from '@wordpress/api-fetch';
 import MiniChat from '../../src/editor/components/MiniChat';
 import CommentThread from '../../src/admin/components/Chat/CommentThread';
 import { leaveFor } from '../../src/editor/navigation';
+import mountRoot from './helpers/mountRoot';
 
 const editor = require( '@wordpress/data' );
 
@@ -25,11 +26,6 @@ jest.mock( '@wordpress/data', () => require( './helpers/editorData' ), {
 jest.mock( '../../src/editor/navigation', () => ( {
 	leaveFor: jest.fn(),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
-
 const createPlan = {
 	id: 'aaa111',
 	plan_type: 'create',
@@ -116,20 +112,15 @@ describe( 'approving a change from the editor chat', () => {
 		window.HTMLElement.prototype.scrollIntoView = jest.fn();
 	} );
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		leaveFor.mockReset();
 		editor.reset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		container.remove();
 		delete window.plumeData;
 		jest.restoreAllMocks();
 	} );

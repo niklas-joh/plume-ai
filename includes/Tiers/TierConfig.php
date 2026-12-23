@@ -39,7 +39,7 @@ class TierConfig {
 	 *
 	 * Single source of truth used by TierManager when checking paid status.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string[]
 	 */
 	const PAID_TIERS = [ 'pro_managed', 'pro_byok' ];

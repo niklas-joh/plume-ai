@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Admin;
 
 use Plume\Core\Connection;
+use Plume\Core\RestApi;
 use Plume\Extension\Hooks;
 use Plume\Providers\ProviderFactory;
 use Plume\Proxy\SiteRegistration;
@@ -29,25 +30,24 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Its own route because `/wp/v2/settings` cannot also register the site and report the result.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 class ConnectionRestController {
 
 	/**
 	 * Register the route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/connection',
+			RestApi::require_cap( 'manage_options', __( 'You do not have permission to manage plugin settings.', 'plume' ) ),
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'save' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'save' ],
+				'args'     => [
 					// No sanitize_callback: one without rest_validate_request_arg switches off the enum check.
 					'route'       => [
 						'type'     => 'string',
@@ -64,30 +64,13 @@ class ConnectionRestController {
 	}
 
 	/**
-	 * Only an administrator may connect the site.
-	 *
-	 * @since NEXT_VERSION
-	 * @return bool|\WP_Error
-	 */
-	public static function check_permission(): bool|\WP_Error {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				__( 'You do not have permission to manage plugin settings.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-		return true;
-	}
-
-	/**
 	 * Store the choice, record the usage answer and register the site.
 	 *
 	 * Plume credits are kept even when the site cannot be registered, so pressing again
 	 * only tries the connection. A provider connected in WordPress is checked first and not
 	 * stored unless it can write text; choosing it never contacts Plume's service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return WP_REST_Response `route`, `status` (`ready`, `unreachable`, `retry` or `refused`) and `message`.
 	 */

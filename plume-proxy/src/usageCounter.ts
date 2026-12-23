@@ -12,8 +12,8 @@
  * `blockConcurrencyWhile()`.
  *
  * One object per site, named by the site token, with one row per month. Rows
- * for months older than the breakdown window are deleted on write, so storage
- * stays at a few rows per site and needs no alarm.
+ * for months older than the breakdown window are deleted on a month's first
+ * charge, so storage stays at a few rows per site and needs no alarm.
  *
  * This is the only store credits are counted in. A month's total that an older
  * Worker left in KV is copied in the first time the month is touched (see
@@ -294,10 +294,15 @@ export class UsageCounter extends DurableObject< Env > {
 			total,
 			JSON.stringify( breakdown )
 		);
-		this.ctx.storage.sql.exec(
-			'DELETE FROM usage WHERE month < ?',
-			recentMonthKeys( new Date() ).at( -1 ) ?? month
-		);
+		// Older months can only need dropping when a new one starts, so this runs on
+		// a month's first charge, not on every one. The total is tested, not the
+		// row: ensureMonth() may already have written an empty row.
+		if ( previousTotal === 0 ) {
+			this.ctx.storage.sql.exec(
+				'DELETE FROM usage WHERE month < ?',
+				recentMonthKeys( new Date() ).at( -1 ) ?? month
+			);
+		}
 		return { previousTotal, total, creditsCharged };
 	}
 

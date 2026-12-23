@@ -47,26 +47,6 @@ class RealTierGatingTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * Free tier: generator endpoint is accessible (permission check passes).
-	 *
-	 * No AI call happens — the endpoint will return 422 (missing API key) or
-	 * similar once past the gate. Any non-403 status confirms the gate opened.
-	 *
-	 * @since 1.8.0
-	 */
-	public function test_free_tier_generator_is_accessible(): void {
-		$this->activate_free_tier( self::$editor_user_id );
-		wp_set_current_user( self::$editor_user_id );
-
-		$response = $this->rest_do( 'POST', '/plume/v1/generate', [ 'title' => 'test' ] );
-		$this->assertNotSame(
-			403,
-			$response->get_status(),
-			'Free tier must not receive 403 from the generator endpoint — the permission_callback no longer tier-gates.'
-		);
-	}
-
-	/**
 	 * Free tier: SEO generate endpoint is accessible.
 	 *
 	 * @since 1.8.0

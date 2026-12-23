@@ -1,6 +1,6 @@
 <?php
 /**
- * REST controller handling conversation and message endpoints for the chat feature.
+ * REST controller for sending a chat message.
  *
  * @package Plume
  */
@@ -12,16 +12,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostDrafting;
 use Plume\Core\RestApi;
-use Plume\DB\ConversationStore;
-use Plume\Providers\ManagedCatalogue;
-use Plume\Providers\ModelLabels;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderException;
+use Plume\Providers\ProviderInterface;
 use Plume\Providers\WordPressAi\Conversation;
 use Plume\Rest\SseEmitter;
 use Plume\Rest\StreamingCapability;
-use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
@@ -29,24 +27,20 @@ use Plume\Voice\VoiceInjector;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
+use Plume\Tiers\WorkerConfig;
 
 /**
- * REST controller for chat conversations, providers, and post search.
+ * REST controller that runs one chat turn.
  *
- * Routes:
- *   GET    /plume/v1/conversations               — list conversations
- *   POST   /plume/v1/conversations               — create conversation
- *   GET    /plume/v1/conversations/{id}/messages — get messages
- *   POST   /plume/v1/conversations/{id}/messages — send message (AI turn)
- *   PATCH  /plume/v1/conversations/{id}          — update conversation title
- *   DELETE /plume/v1/conversations/{id}          — delete conversation
- *   GET    /plume/v1/providers                   — list available providers
- *   GET    /plume/v1/search-posts                — search posts
+ * Route:
+ *   POST /plume/v1/conversations/{id}/messages — send message (AI turn)
  *
- * All routes require the edit_posts capability except delete, which also
- * allows manage_options to delete any conversation.
+ * The route requires the edit_posts capability. Conversations themselves are
+ * ConversationsRestController's, the provider list and post search ChatLookupsRestController's.
  */
 class ChatRestController {
+
+	use ChatRestAccess;
 
 	/**
 	 * Inject the tool registry and executor used during AI tool-call loops.
@@ -61,62 +55,21 @@ class ChatRestController {
 	) {}
 
 	/**
-	 * Register all chat REST routes.
+	 * Register the route that sends a message.
 	 *
 	 * @since 1.0.0
 	 * @return void
 	 */
 	public function register_routes(): void {
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
-			'/conversations',
-			[
-				[
-					'methods'             => \WP_REST_Server::READABLE,
-					'callback'            => [ $this, 'list_conversations' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					// No sanitize_callback: core then validates type and minimum and returns 400 on bad input.
-					'args'                => [
-						'post_id' => [
-							'type'    => 'integer',
-							'default' => 0,
-							'minimum' => 0,
-						],
-					],
-				],
-				[
-					'methods'             => \WP_REST_Server::CREATABLE,
-					'callback'            => [ $this, 'create_conversation' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
-						'title'   => [
-							'type'    => 'string',
-							'default' => '',
-						],
-						'post_id' => [
-							'type'    => 'integer',
-							'default' => 0,
-						],
-					],
-				],
-			]
-		);
-
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/conversations/(?P<id>\d+)/messages',
+			RestApi::require_cap( 'edit_posts' ),
 			[
 				[
-					'methods'             => \WP_REST_Server::READABLE,
-					'callback'            => [ $this, 'get_messages' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-				],
-				[
-					'methods'             => \WP_REST_Server::CREATABLE,
-					'callback'            => [ $this, 'send_message' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
+					'methods'  => \WP_REST_Server::CREATABLE,
+					'callback' => [ $this, 'send_message' ],
+					'args'     => [
 						'content'         => [
 							'type'              => 'string',
 							'required'          => true,
@@ -148,207 +101,16 @@ class ChatRestController {
 							'default' => 0,
 						],
 						'surface'         => Surface::rest_arg(),
-					],
-				],
-			]
-		);
-
-		register_rest_route(
-			RestApi::API_NAMESPACE,
-			'/conversations/(?P<id>\d+)/pending-plan',
-			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'get_pending_plan' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-			]
-		);
-
-		register_rest_route(
-			RestApi::API_NAMESPACE,
-			'/conversations/(?P<id>\d+)',
-			[
-				[
-					'methods'             => 'PATCH',
-					'callback'            => [ $this, 'update_conversation' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
-						'title' => [
-							'type'              => 'string',
-							'required'          => true,
-							'sanitize_callback' => 'sanitize_text_field',
-							'maxLength'         => 100,
+						// No callbacks, as for `provider`: core then enforces the enum.
+						'starter'         => [
+							'type'    => 'string',
+							'default' => '',
+							'enum'    => [ '', StarterRunner::WRITE_POST ],
 						],
 					],
 				],
-				[
-					'methods'             => \WP_REST_Server::DELETABLE,
-					'callback'            => [ $this, 'delete_conversation' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-				],
 			]
 		);
-
-		register_rest_route(
-			RestApi::API_NAMESPACE,
-			'/providers',
-			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'list_providers' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-			]
-		);
-
-		register_rest_route(
-			RestApi::API_NAMESPACE,
-			'/search-posts',
-			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'search_posts' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-				'args'                => [
-					'q' => [
-						'type'              => 'string',
-						'default'           => '',
-						'sanitize_callback' => 'sanitize_text_field',
-					],
-				],
-			]
-		);
-	}
-
-	/**
-	 * Return the current user's conversations, optionally only those for one post.
-	 *
-	 * @since 1.0.0
-	 * @since 2.4.0 Filters by post_id when given.
-	 * @param \WP_REST_Request $request Incoming REST request; optional `post_id`.
-	 * @return \WP_REST_Response
-	 */
-	public function list_conversations( \WP_REST_Request $request ): \WP_REST_Response {
-		$store         = $this->make_store();
-		$conversations = $store->list_for_user( get_current_user_id(), 50, absint( $request->get_param( 'post_id' ) ) );
-		$response      = array_map(
-			fn( $c ) => [
-				'id'         => (int) $c['id'],
-				'title'      => $c['title'],
-				'updated_at' => $c['updated_at'],
-			],
-			$conversations
-		);
-		return rest_ensure_response( $response );
-	}
-
-	/**
-	 * Create a new conversation for the current user.
-	 *
-	 * @since 1.0.0
-	 * @param \WP_REST_Request $request Incoming REST request.
-	 * @return \WP_REST_Response 201 on success; 500 if the row could not be inserted.
-	 */
-	public function create_conversation( \WP_REST_Request $request ): \WP_REST_Response {
-		$store         = $this->make_store();
-		$post_id_param = $request->get_param( 'post_id' );
-		$id            = $store->create(
-			$request->get_param( 'title' ),
-			! empty( $post_id_param ) ? (int) $post_id_param : null
-		);
-		if ( 0 === $id ) {
-			return new \WP_REST_Response( [ 'message' => __( 'Failed to create conversation.', 'plume' ) ], 500 );
-		}
-		$conversation = $store->get_conversation( $id );
-		if ( null === $conversation ) {
-			return new \WP_REST_Response( [ 'message' => __( 'Failed to retrieve conversation.', 'plume' ) ], 500 );
-		}
-		return new \WP_REST_Response(
-			[
-				'id'         => (int) $conversation['id'],
-				'title'      => $conversation['title'],
-				'updated_at' => $conversation['updated_at'],
-			],
-			201
-		);
-	}
-
-	/**
-	 * Return all messages for the given conversation.
-	 *
-	 * @since 1.0.0
-	 * @since 2.3.0 Assistant rows carry post_actions, rebuilt from the stored meta for
-	 *                     the current user; the raw meta column is never returned.
-	 * @since NEXT_VERSION Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
-	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
-	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
-	 *                           is not owned by the caller.
-	 */
-	public function get_messages( \WP_REST_Request $request ): \WP_REST_Response {
-		$conv_id = (int) $request->get_param( 'id' );
-		$user_id = \get_current_user_id();
-		$store   = $this->make_store();
-
-		$conv = $store->get_conversation( $conv_id );
-		if ( ! $conv || $user_id !== (int) $conv['user_id'] ) {
-			return new \WP_REST_Response( [ 'message' => __( 'Forbidden.', 'plume' ) ], 403 );
-		}
-
-		$messages = array_map(
-			static function ( $message ) use ( $user_id ) {
-				// Reply rows carry the provider's own model id (possibly a dated snapshot);
-				// add a readable name beside it. Kept after the ownership check above.
-				if ( is_array( $message ) && isset( $message['model'] ) ) {
-					$message['model_label'] = ModelLabels::for_id( (string) $message['model'] );
-				}
-				if ( is_array( $message ) && array_key_exists( 'meta', $message ) ) {
-					// Stored as {action, post_id} only: links and titles are rebuilt for this reader.
-					if ( 'assistant' === ( $message['role'] ?? '' ) ) {
-						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id );
-						// Labels are built now, in the reader's language; only tool, outcome and subject are stored.
-						$message['steps'] = ChatSteps::hydrate( ChatSteps::from_meta( $message['meta'] ) );
-					}
-					unset( $message['meta'] );
-				}
-				return $message;
-			},
-			$store->get_messages( $conv_id )
-		);
-
-		return rest_ensure_response( $messages );
-	}
-
-	/**
-	 * Return the plan this conversation is currently awaiting approval on, if any.
-	 *
-	 * Lets a reloaded page (or another device) re-open the review drawer. Reads
-	 * the conversation→plan pointer set in send_message, then the plan transient
-	 * itself; returns null and clears a stale pointer when the plan has been
-	 * executed, dismissed, or has expired.
-	 *
-	 * @since 1.12.0
-	 * @param \WP_REST_Request $request Incoming REST request with conversation 'id'.
-	 * @return \WP_REST_Response Body is `{ pending_plan: object|null }`.
-	 */
-	public function get_pending_plan( \WP_REST_Request $request ): \WP_REST_Response {
-		$conv_id = (int) $request->get_param( 'id' );
-		$user_id = \get_current_user_id();
-
-		$conv = $this->make_store()->get_conversation( $conv_id );
-		if ( ! $conv || $user_id !== (int) $conv['user_id'] ) {
-			return new \WP_REST_Response( [ 'pending_plan' => null ], 403 );
-		}
-
-		$pointer_key = TurnPersister::conv_pending_plan_key( $user_id, $conv_id );
-		$plan_id     = \get_transient( $pointer_key );
-		if ( false === $plan_id ) {
-			return rest_ensure_response( [ 'pending_plan' => null ] );
-		}
-
-		$plan = \get_transient( \Plume\Tools\ToolExecutor::plan_transient_key( $user_id, (string) $plan_id ) );
-		if ( false === $plan ) {
-			// Plan executed, dismissed, or expired — drop the stale pointer.
-			\delete_transient( $pointer_key );
-			return rest_ensure_response( [ 'pending_plan' => null ] );
-		}
-
-		return rest_ensure_response( [ 'pending_plan' => $plan ] );
 	}
 
 	/**
@@ -384,9 +146,13 @@ class ChatRestController {
 	 *                           422 with code 'provider_key_missing' when the requested provider has no
 	 *                           key and is not served by the managed service; 422 with code 'site_unreachable' when a permanent site-verification
 	 *                           failure is on record; 429 with a `Retry-After` header (seconds until
-	 *                           next month UTC) on provider rate-limit; 502 when the provider returns
+	 *                           next month UTC) on a rate limit, except from a provider connected in WordPress; 502 when the provider returns
 	 *                           401/403; 503 with code 'not_registered' while registration is still
 	 *                           completing; 500 on other provider errors or iteration-limit breach.
+	 * @since 2.6.0 With `starter` set to `write_post` the message is drafted into a post that
+	 *                     waits for review (see StarterRunner), by the provider connected in WordPress
+	 *                     when the site's one-shot text goes there; 422 `post_type_not_allowed` when the person
+	 *                     or the site does not allow it, before anything is stored or spent.
 	 * @throws ProviderException Caught here and mapped to a response (see fail_turn()); it never escapes.
 	 */
 	public function send_message( \WP_REST_Request $request ): \WP_REST_Response {
@@ -399,7 +165,9 @@ class ChatRestController {
 		$observer->on_run_open( $context );
 
 		try {
-			$result  = ( new TurnRunner( $this->tool_registry, $this->tool_executor ) )->run_turn( $context, $observer );
+			$result  = StarterRunner::WRITE_POST === $request->get_param( 'starter' )
+				? ( new StarterRunner( $this->tool_executor ) )->run( $context, $observer )
+				: ( new TurnRunner( $this->tool_registry, $this->tool_executor ) )->run_turn( $context, $observer );
 			$payload = TurnPersister::finish_turn( $context, $result );
 			$observer->on_done( $payload, $result->turn_status );
 			return rest_ensure_response( $payload );
@@ -461,10 +229,96 @@ class ChatRestController {
 			return new \WP_REST_Response( [ 'message' => __( 'Forbidden.', 'plume' ) ], 403 );
 		}
 
+		// Before anything is stored or spent.
+		if ( StarterRunner::WRITE_POST === $request->get_param( 'starter' ) && ! PostDrafting::is_allowed( $this->tool_registry ) ) {
+			return new \WP_REST_Response(
+				[
+					'message' => __( 'Plume cannot draft a post for you on this site. Check your permissions and that Posts are allowed in Plume settings.', 'plume' ),
+					'code'    => 'post_type_not_allowed',
+				],
+				422
+			);
+		}
+
+		// The starter is one call for one piece of text, so a provider connected in WordPress writes
+		// it, as it does the site's other one-shot text. Chat's own provider plays no part then.
+		$connected = StarterRunner::WRITE_POST === $request->get_param( 'starter' )
+			? $this->make_provider_factory()->connected_text_provider()
+			: null;
+
+		$answering = null === $connected
+			? $this->chat_provider( (string) $provider_param, (string) $model )
+			: [ $connected, $connected->get_slug(), '' ];
+		if ( $answering instanceof \WP_REST_Response ) {
+			return $answering;
+		}
+		[ $provider, $provider_slug, $model ] = $answering;
+
+		$user_message_id = $store->add_message( $conv_id, 'user', $content );
+		$history         = $store->get_messages( $conv_id );
+		if ( ProviderFactory::AI_CLIENT_SLUG === $provider_slug ) {
+			$history = Conversation::recent( $history );
+		}
+
+		$messages = array_map(
+			fn( $m ) => [
+				'role'    => $m['role'],
+				'content' => $m['content'],
+			],
+			$history
+		);
+
+		$injector = $this->make_voice_injector();
+		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
+		// text-editor instruction and no post context. Chat adds no instruction of
+		// its own: each tool's description says how to use it.
+		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
+		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
+
+		// Checked before the prompt is built, not after: the post ID reaches the
+		// plume_content_locale filter, so a post the caller may not read must not be
+		// named to a third-party callback either.
+		$context_post = $context_post_id > 0 ? get_post( $context_post_id ) : null;
+		if ( ! ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) ) {
+			$context_post    = null;
+			$context_post_id = 0;
+		}
+
+		$system = ( new ChatSystemPrompt(
+			$injector,
+			fn(): string => $this->site_brief( $provider->supports_tools() )
+		) )->build( $user_id, $surface, $context_post_id, $context_post );
+
+		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
+
+		return new TurnContext(
+			conv_id:         $conv_id,
+			user_id:         $user_id,
+			user_message_id: $user_message_id,
+			store:           $store,
+			provider:        $provider,
+			provider_slug:   $provider_slug,
+			model:           $model,
+			surface:         $surface,
+			system:          $system,
+			messages:        $messages,
+			plan_intent:     $plan_intent,
+		);
+	}
+
+	/**
+	 * The provider an ordinary chat message goes to, or why none can take it.
+	 *
+	 * @param string $provider_param Requested provider slug, or '' for the site's default.
+	 * @param string $model          Requested model id, or ''.
+	 * @return array{0: ProviderInterface, 1: string, 2: string}|\WP_REST_Response The provider, its slug
+	 *         and the model to ask for, or the rejection to return as is.
+	 */
+	private function chat_provider( string $provider_param, string $model ): array|\WP_REST_Response {
 		$factory = $this->make_provider_factory();
 		$tier    = $this->current_tier();
 
-		$requested_slug = ! empty( $provider_param ) ? (string) $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
+		$requested_slug = '' !== $provider_param ? $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
 
 		// On the connected route the chosen provider and model mean nothing: the AI Client picks
 		// among the ones connected in WordPress. Nothing below that concerns the service runs.
@@ -499,11 +353,9 @@ class ChatRestController {
 
 			$provider_slug = $factory->resolve_text_slug( $requested_slug, $tier );
 			if ( $provider_slug !== $requested_slug ) {
-				// TEMPORARY(#1020): a model id of the requested provider means nothing to the
-				// substituted one (for example gpt-6-sol sent to Claude), so use its default
+				// A model id of the requested provider means nothing to the one that answers
+				// (for example gpt-6-sol sent to Claude), so use its default
 				// (CompletionRequest treats an empty model as "provider default").
-				// On removal: delete this reset together with the substitution in
-				// ProviderFactory::resolve_text_slug().
 				$model = '';
 			}
 
@@ -567,56 +419,7 @@ class ChatRestController {
 			);
 		}
 
-		$user_message_id = $store->add_message( $conv_id, 'user', $content );
-		$history         = $store->get_messages( $conv_id );
-		if ( $connected ) {
-			$history = Conversation::recent( $history );
-		}
-
-		$messages = array_map(
-			fn( $m ) => [
-				'role'    => $m['role'],
-				'content' => $m['content'],
-			],
-			$history
-		);
-
-		$injector = $this->make_voice_injector();
-		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
-		// text-editor instruction and no post context. Chat adds no instruction of
-		// its own: each tool's description says how to use it.
-		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
-		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
-
-		// Checked before the prompt is built, not after: the post ID reaches the
-		// plume_content_locale filter, so a post the caller may not read must not be
-		// named to a third-party callback either.
-		$context_post = $context_post_id > 0 ? get_post( $context_post_id ) : null;
-		if ( ! ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) ) {
-			$context_post    = null;
-			$context_post_id = 0;
-		}
-
-		$system = ( new ChatSystemPrompt(
-			$injector,
-			fn(): string => $this->site_brief( $provider->supports_tools() )
-		) )->build( $user_id, $surface, $context_post_id, $context_post );
-
-		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
-
-		return new TurnContext(
-			conv_id:         $conv_id,
-			user_id:         $user_id,
-			user_message_id: $user_message_id,
-			store:           $store,
-			provider:        $provider,
-			provider_slug:   $provider_slug,
-			model:           $model,
-			surface:         $surface,
-			system:          $system,
-			messages:        $messages,
-			plan_intent:     $plan_intent,
-		);
+		return [ $provider, $provider_slug, $model ];
 	}
 
 	/**
@@ -653,243 +456,44 @@ class ChatRestController {
 		} else {
 			$status = $provider_status;
 		}
-		$code        = '' !== $e->get_error_code() ? $e->get_error_code() : 'provider_error';
+		$code         = '' !== $e->get_error_code() ? $e->get_error_code() : 'provider_error';
+		$message      = $e->getMessage();
+		$is_connected = ProviderFactory::AI_CLIENT_SLUG === $context->provider_slug;
+
+		// A connection that has gone clears the kept "it works" answer (see WordPressAiProvider), so
+		// trying again can go to the managed service. The person is told what that costs first.
+		if ( $is_connected && ( in_array( $code, [ 'ai_client_unavailable', 'http_request_failed' ], true ) || in_array( $provider_status, [ 401, 403 ], true ) ) ) {
+			$price    = WorkerConfig::known( TierManager::get_user_tier() )['prices']['generator'];
+			$message .= ' ' . sprintf(
+				/* translators: %d: number of credits a drafted post costs. */
+				_n(
+					'If WordPress still has no working provider, trying again uses %d Plume credit.',
+					'If WordPress still has no working provider, trying again uses %d Plume credits.',
+					$price,
+					'plume'
+				),
+				$price
+			);
+		}
+
 		$response    = new \WP_REST_Response(
 			[
-				'message' => $e->getMessage(),
+				'message' => $message,
 				'code'    => $code,
 			],
 			$status
 		);
 		$retry_after = null;
-		if ( 429 === $status ) {
+		// The header counts down to the next month's Plume credits, which a connected provider's limit is not.
+		if ( 429 === $status && ! $is_connected ) {
 			$retry_after = max( 0, UsageTracker::get_reset_at()->getTimestamp() - time() );
 			$response->header( 'Retry-After', (string) $retry_after );
 		}
-		$observer->on_error( $code, $e->getMessage(), $status, $retry_after );
+		$observer->on_error( $code, $message, $status, $retry_after );
 		return $response;
 	}
 
-	/**
-	 * Update the title of a conversation owned by the current user.
-	 *
-	 * @since 1.0.0
-	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' and 'title' parameters.
-	 * @return \WP_REST_Response|\WP_Error 200 on success; 404 if not found; 403 if forbidden; 500 on DB failure.
-	 */
-	public function update_conversation( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
-		$store   = $this->make_store();
-		$conv_id = (int) $request->get_param( 'id' );
-		$conv    = $store->get_conversation( $conv_id );
-
-		if ( ! $conv ) {
-			return new \WP_Error( 'not_found', __( 'Not found.', 'plume' ), [ 'status' => 404 ] );
-		}
-		if ( get_current_user_id() !== (int) $conv['user_id'] ) {
-			return new \WP_Error( 'forbidden', __( 'You cannot update this conversation.', 'plume' ), [ 'status' => 403 ] );
-		}
-
-		// Sanitise explicitly: the route schema runs sanitize_callback in production,
-		// but unit tests bypass the schema, so a second call here ensures correctness.
-		$updated = $store->update_title( $conv_id, sanitize_text_field( $request->get_param( 'title' ) ) );
-		if ( ! $updated ) {
-			return new \WP_Error( 'db_error', __( 'Failed to update conversation.', 'plume' ), [ 'status' => 500 ] );
-		}
-		return rest_ensure_response( [ 'updated' => true ] );
-	}
-
-	/**
-	 * Delete a conversation owned by the current user (or any conversation for admins).
-	 *
-	 * @since 1.0.0
-	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
-	 * @return \WP_REST_Response|\WP_Error 200 on success; 404 if not found; 403 if forbidden.
-	 */
-	public function delete_conversation( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
-		$store   = $this->make_store();
-		$conv_id = (int) $request->get_param( 'id' );
-		$conv    = $store->get_conversation( $conv_id );
-
-		if ( ! $conv ) {
-			return new \WP_Error( 'not_found', __( 'Not found.', 'plume' ), [ 'status' => 404 ] );
-		}
-		if ( get_current_user_id() !== (int) $conv['user_id'] && ! current_user_can( 'manage_options' ) ) {
-			return new \WP_Error( 'forbidden', __( 'You cannot delete this conversation.', 'plume' ), [ 'status' => 403 ] );
-		}
-
-		$store->delete( $conv_id );
-		return rest_ensure_response( [ 'deleted' => true ] );
-	}
-
-	/**
-	 * Return the providers the user can chat with, with their models and availability.
-	 *
-	 * Managed providers the Worker does not serve are left out, and the models of a
-	 * managed provider come from the Worker's allow-list. Providers with the site's own
-	 * key and Ollama are always listed with their own models.
-	 *
-	 * @since 1.0.0
-	 * @since 2.1.0 Filtered by the Worker's managed catalogue.
-	 * @param \WP_REST_Request $request Incoming REST request (unused).
-	 * @return \WP_REST_Response
-	 */
-	public function list_providers( \WP_REST_Request $request ): \WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by WP_REST_Server callback signature.
-		$factory = $this->make_provider_factory();
-		$tier    = $this->current_tier();
-		$data    = [];
-		foreach ( $factory->get_all() as $provider ) {
-			$slug       = $provider->get_slug();
-			$is_managed = $factory->is_managed_route( $slug, $tier );
-
-			// A provider the managed service does not serve is hidden unless the site
-			// has its own key for it (or it is Ollama); the Worker would not answer it.
-			if ( $is_managed && ! ManagedCatalogue::is_enabled( $slug, $tier ) ) {
-				continue;
-			}
-
-			$data[] = [
-				'slug'         => $slug,
-				// Managed requests may only use the models the Worker allows; own-key
-				// requests go straight to the provider and keep its full list.
-				'models'       => $is_managed
-					? ManagedCatalogue::labelled_models( $slug, $tier, $provider->get_models() )
-					: $this->humanise_model_labels( $provider->get_models() ),
-				'is_available' => $provider->is_available(),
-			];
-		}
-		return rest_ensure_response( $data );
-	}
-
-	/**
-	 * Replace labels that are just the raw model id with a readable name.
-	 *
-	 * Ollama lists each installed model under its own tag, so the dropdown would
-	 * otherwise show a value such as "llama3.2:latest".
-	 *
-	 * @since 2.2.0
-	 * @param array<string, string> $models Model id => label.
-	 * @return array<string, string>
-	 */
-	private function humanise_model_labels( array $models ): array {
-		foreach ( $models as $id => $label ) {
-			if ( (string) $id === $label ) {
-				$models[ $id ] = ModelLabels::for_id( (string) $id );
-			}
-		}
-		return $models;
-	}
-
-	/**
-	 * Search published posts and pages by keyword.
-	 *
-	 * @since 1.0.0
-	 * @param \WP_REST_Request $request Incoming REST request; accepts 'q' parameter.
-	 * @return \WP_REST_Response
-	 */
-	public function search_posts( \WP_REST_Request $request ): \WP_REST_Response {
-		$q            = trim( (string) $request->get_param( 'q' ) );
-		$post_types   = array_values(
-			array_filter(
-				get_post_types( [ 'public' => true ], 'names' ),
-				fn( $pt ) => 'attachment' !== $pt
-			)
-		);
-		$post_types[] = 'attachment';
-
-		$posts = $this->run_post_query(
-			[
-				'post_type'      => $post_types,
-				'post_status'    => 'publish',
-				's'              => $q,
-				'posts_per_page' => 10,
-				'orderby'        => 'relevance',
-			]
-		);
-		$data  = [];
-		foreach ( $posts as $post ) {
-			$type_obj   = get_post_type_object( $post->post_type );
-			$type_label = $type_obj ? $type_obj->labels->singular_name : $post->post_type;
-			$data[]     = [
-				'id'         => $post->ID,
-				'title'      => get_the_title( $post ),
-				'type'       => $post->post_type,
-				'type_label' => $type_label,
-				'edit_link'  => get_edit_post_link( $post->ID, 'raw' ) ?? '',
-			];
-		}
-		return rest_ensure_response( $data );
-	}
-
-	/**
-	 * Executes a WP_Query and returns the matching posts array.
-	 *
-	 * Extracted to allow unit tests to stub query results without instantiating
-	 * WP_Query, which requires a full WordPress bootstrap.
-	 *
-	 * @since 1.10.0
-	 * @param array $args WP_Query argument array.
-	 * @return object[] Array of WP_Post objects (or compatible stubs in tests).
-	 */
-	protected function run_post_query( array $args ): array {
-		return ( new \WP_Query( $args ) )->posts;
-	}
-
-	/**
-	 * Checks that the current user may access chat REST endpoints.
-	 *
-	 * Tier and quota are no longer checked here — the Worker's credit ledger is
-	 * the sole enforcement point now. This collapses to a single capability
-	 * check, identical across every tier.
-	 *
-	 * @since 1.0.0
-	 * @since 1.11.0 Removed the tier and quota checks (and the user_can_chat()/
-	 *                      user_within_quota() helper methods entirely) as part of the
-	 *                      credits-based redesign.
-	 * @return bool|\WP_Error True on success; WP_Error with 403 status on failure.
-	 */
-	public function check_permission(): bool|\WP_Error {
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				__( 'Insufficient permissions.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-
-		return true;
-	}
-
 	// ── Overridable factory methods (for testing) ─────────────────────────────
-
-	/**
-	 * Factory method for ConversationStore — overridable in tests.
-	 *
-	 * @since 1.0.0
-	 * @return ConversationStore
-	 */
-	protected function make_store(): ConversationStore {
-		return new ConversationStore();
-	}
-
-	/**
-	 * Factory method for ProviderFactory — overridable in tests.
-	 *
-	 * @since 1.0.0
-	 * @return ProviderFactory
-	 */
-	protected function make_provider_factory(): ProviderFactory {
-		return new ProviderFactory( new ProviderSettings() );
-	}
-
-	/**
-	 * Current site tier slug — overridable in tests.
-	 *
-	 * @since 2.1.0
-	 * @return string
-	 */
-	protected function current_tier(): string {
-		return TierManager::get_user_tier();
-	}
 
 	/**
 	 * Factory method for VoiceInjector — overridable in tests.
@@ -907,7 +511,7 @@ class ChatRestController {
 	 * Built once per user message. SiteBrief catches its own failures, so a site that
 	 * cannot be read gives an empty brief and the turn runs as before.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param bool $tools_offered Whether the provider takes tools this turn.
 	 * @return string Empty when there is nothing to add.
 	 */
@@ -947,13 +551,7 @@ class ChatRestController {
 	 * @return bool
 	 */
 	public static function wants_event_stream( \WP_REST_Request $request ): bool {
-		$accept = (string) $request->get_header( 'accept' );
-		if ( false === stripos( $accept, 'text/event-stream' ) ) {
-			return false;
-		}
-		if ( Surface::EDITOR_BLOCK === $request->get_param( 'surface' ) ) {
-			return false;
-		}
-		return StreamingCapability::enabled();
+		return Surface::EDITOR_BLOCK !== $request->get_param( 'surface' )
+			&& StreamingCapability::requested( $request );
 	}
 }

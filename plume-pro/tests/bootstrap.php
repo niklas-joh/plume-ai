@@ -37,15 +37,5 @@ $plume_loader->setPsr4( 'Plume\\', [ $plume_free_dir . '/includes/' ] );
 $plume_loader->addPsr4( 'Plume\\Pro\\', [ $plume_pro_dir . '/includes/' ] );
 $plume_loader->addPsr4( 'Plume\\Pro\\Tests\\', [ $plume_pro_dir . '/tests/' ] );
 
-if ( ! class_exists( 'WP_Error' ) ) {
-	// phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound
-	class WP_Error {
-		public function __construct( public string $code = '', public string $message = '', public mixed $data = null ) {}
-		public function get_error_code(): string {
-			return $this->code;
-		}
-		public function get_error_message(): string {
-			return $this->message;
-		}
-	}
-}
+// The free plugin's WordPress stubs and constants, which the engine tests need too.
+require_once $plume_repo_dir . '/tests/bootstrap.php';

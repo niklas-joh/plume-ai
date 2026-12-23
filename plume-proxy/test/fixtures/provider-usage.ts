@@ -1,24 +1,20 @@
 /**
- * Shared provider fixtures: each describes one upstream reply and can be
- * rendered as the provider's JSON body or as its SSE stream with the same
- * tokens, so the JSON and stream paths are driven by identical numbers.
+ * Shared Claude fixtures: each describes one upstream reply and can be rendered
+ * as the JSON body or as the SSE stream with the same tokens, so the JSON and
+ * stream paths are driven by identical numbers.
  */
 
 import { sseText, type SseOut } from '../helpers/stream';
-
-export type FixtureProvider = 'claude' | 'openai' | 'gemini';
 
 export interface FixtureTool {
 	id: string;
 	name: string;
 	args: Record< string, unknown >;
-	/** Gemini only. */
-	thoughtSignature?: string;
 }
 
-/** A provider-neutral reply description. */
+/** A reply description, independent of how it is rendered. */
 export interface ReplyFixture {
-	/** Text blocks in order (Claude may have several; others use the first). */
+	/** Text blocks in order. */
 	texts: string[];
 	tools: FixtureTool[];
 	input: number;
@@ -26,8 +22,8 @@ export interface ReplyFixture {
 	cacheWrite?: number;
 	cacheRead?: number;
 	/**
-	 * Claude only: the model's thinking blocks, which come before its text and tool
-	 * calls. Other providers ignore it. `text` may be empty (the default display
+	 * The model's thinking blocks, which come before its text and tool
+	 * calls. `text` may be empty (the default display
 	 * of Claude Sonnet 5.5 sends the signature alone).
 	 */
 	thinking?: Array<
@@ -210,187 +206,6 @@ export function claudeSseMessages( f: ReplyFixture ): SseOut[] {
 	return out;
 }
 
-// ── OpenAI ───────────────────────────────────────────────────────────────────
-
-function openaiUsage( f: ReplyFixture ): Record< string, unknown > {
-	return {
-		prompt_tokens: f.input + ( f.cacheRead ?? 0 ),
-		completion_tokens: f.output,
-		...( f.cacheRead
-			? { prompt_tokens_details: { cached_tokens: f.cacheRead } }
-			: {} ),
-	};
-}
-
-export function openaiJson( f: ReplyFixture ): Record< string, unknown > {
-	const hasTools = f.tools.length > 0;
-	return {
-		choices: [
-			{
-				message: {
-					content: f.texts[ 0 ] ?? ( hasTools ? null : '' ),
-					...( hasTools
-						? {
-								tool_calls: f.tools.map( ( t ) => ( {
-									id: t.id,
-									type: 'function',
-									function: {
-										name: t.name,
-										arguments: JSON.stringify( t.args ),
-									},
-								} ) ),
-						  }
-						: {} ),
-				},
-				finish_reason: hasTools ? 'tool_calls' : 'stop',
-			},
-		],
-		usage: openaiUsage( f ),
-	};
-}
-
-export function openaiSseMessages( f: ReplyFixture ): SseOut[] {
-	const hasTools = f.tools.length > 0;
-	const out: SseOut[] = [
-		{ data: { choices: [ { index: 0, delta: { role: 'assistant', content: '' } } ] } },
-	];
-	// OpenAI may stream text before its tool calls; the Worker's final reply then drops it.
-	for ( const piece of pieces( f.texts[ 0 ] ?? '', 5 ) ) {
-		out.push( { data: { choices: [ { index: 0, delta: { content: piece } } ] } } );
-	}
-	f.tools.forEach( ( t, i ) => {
-		out.push( {
-			data: {
-				choices: [
-					{
-						index: 0,
-						delta: {
-							tool_calls: [
-								{
-									index: i,
-									id: t.id,
-									type: 'function',
-									function: { name: t.name, arguments: '' },
-								},
-							],
-						},
-					},
-				],
-			},
-		} );
-		for ( const piece of pieces( JSON.stringify( t.args ), 4 ) ) {
-			out.push( {
-				data: {
-					choices: [
-						{
-							index: 0,
-							delta: {
-								tool_calls: [ { index: i, function: { arguments: piece } } ],
-							},
-						},
-					],
-				},
-			} );
-		}
-	} );
-	out.push(
-		{
-			data: {
-				choices: [
-					{ index: 0, delta: {}, finish_reason: hasTools ? 'tool_calls' : 'stop' },
-				],
-			},
-		},
-		{ data: { choices: [], usage: openaiUsage( f ) } },
-		{ data: '[DONE]' }
-	);
-	return out;
-}
-
-// ── Gemini ───────────────────────────────────────────────────────────────────
-
-function geminiUsage( f: ReplyFixture, output = f.output ): Record< string, unknown > {
-	return {
-		promptTokenCount: f.input + ( f.cacheRead ?? 0 ),
-		candidatesTokenCount: output,
-		...( f.cacheRead ? { cachedContentTokenCount: f.cacheRead } : {} ),
-	};
-}
-
-function geminiToolPart( t: FixtureTool ): Record< string, unknown > {
-	return {
-		functionCall: { name: t.name, args: t.args },
-		...( t.thoughtSignature ? { thoughtSignature: t.thoughtSignature } : {} ),
-	};
-}
-
-export function geminiJson( f: ReplyFixture ): Record< string, unknown > {
-	return {
-		candidates: [
-			{
-				content: {
-					parts: [
-						...f.texts.map( ( text ) => ( { text } ) ),
-						...f.tools.map( geminiToolPart ),
-					],
-				},
-			},
-		],
-		usageMetadata: geminiUsage( f ),
-	};
-}
-
-export function geminiSseMessages( f: ReplyFixture ): SseOut[] {
-	const out: SseOut[] = [];
-	const textPieces = f.texts.flatMap( ( t ) => pieces( t, 5 ) );
-	textPieces.forEach( ( piece, i ) => {
-		out.push( {
-			data: {
-				candidates: [ { content: { role: 'model', parts: [ { text: piece } ] } } ],
-				usageMetadata: geminiUsage( f, i + 1 ),
-			},
-		} );
-	} );
-	for ( const t of f.tools ) {
-		out.push( {
-			data: {
-				candidates: [ { content: { role: 'model', parts: [ geminiToolPart( t ) ] } } ],
-				usageMetadata: geminiUsage( f, 1 ),
-			},
-		} );
-	}
-	out.push( {
-		data: {
-			candidates: [
-				{ content: { role: 'model', parts: [] }, finishReason: 'STOP' },
-			],
-			usageMetadata: geminiUsage( f ),
-		},
-	} );
-	return out;
-}
-
-// ── Generic ──────────────────────────────────────────────────────────────────
-
-export function nativeJson(
-	provider: FixtureProvider,
-	f: ReplyFixture
-): Record< string, unknown > {
-	if ( provider === 'claude' ) {
-		return claudeJson( f );
-	}
-	return provider === 'openai' ? openaiJson( f ) : geminiJson( f );
-}
-
-export function nativeSse( provider: FixtureProvider, f: ReplyFixture ): string {
-	if ( provider === 'claude' ) {
-		return sseText( claudeSseMessages( f ) );
-	}
-	return sseText(
-		provider === 'openai' ? openaiSseMessages( f ) : geminiSseMessages( f )
-	);
-}
-
 /** Named fixtures used by the contract test. */
 export const FIXTURES: Record< string, ReplyFixture > = {
 	plain: {
@@ -406,7 +221,6 @@ export const FIXTURES: Record< string, ReplyFixture > = {
 				id: 'toolu_01',
 				name: 'get_post_content',
 				args: { post_id: 42, fields: [ 'title', 'body' ] },
-				thoughtSignature: 'sig_abc',
 			},
 		],
 		input: 900,
@@ -478,11 +292,7 @@ export const THINKING_FIXTURES: Record< string, ReplyFixture > = {
 	},
 };
 
-/**
- * Text next to a tool call. Kept out of FIXTURES on purpose: the streamed text deltas
- * are a preview that the final reply does not repeat for OpenAI and Gemini, so the
- * contract test's "deltas add up to the reply" check does not apply to it.
- */
+/** Text next to a tool call. Kept out of FIXTURES so it is checked on its own. */
 export const TEXT_AND_TOOL: ReplyFixture = {
 	texts: [ 'Let me look that post up.' ],
 	tools: [

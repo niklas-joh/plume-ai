@@ -53,6 +53,7 @@ jobs:
       live_api: ${{ steps.filter.outputs.live_api }}
       autofix: ${{ steps.filter.outputs.autofix }}
       readme_changelog: ${{ steps.filter.outputs.readme_changelog }}
+      payload: ${{ steps.filter.outputs.payload }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
@@ -76,8 +77,13 @@ jobs:
               - 'package.json'
               - 'package-lock.json'
               - 'webpack.config.js'
+              - 'plume-pro/src/**'
+              - 'plume-pro/tests/js/**'
+              - 'plume-pro/webpack.config.js'
             e2e:
               - 'src/**'
+              - 'plume-pro/src/**'
+              - 'plume-pro/includes/**'
               - 'tests/E2E/**'
               - 'includes/**'
               - 'package.json'
@@ -90,6 +96,7 @@ jobs:
               - '.github/workflows/pr-checks.yml'
             proxy:
               - 'plume-proxy/**'
+              - 'includes/Tiers/worker-config.json'
               - '.github/workflows/analytics-export.yml'
             # Live tests spend API credit, so they run automatically only where a
             # change can alter what is sent to the model or what is done with the
@@ -106,13 +113,42 @@ jobs:
               - 'phpunit-real-integration.xml.dist'
               - '.github/actions/live-tests/**'
             autofix:
-              - '.github/scripts/autofix-status*'
+              - '.github/scripts/autofix-*'
+              - '.github/scripts/review-publish*'
+              # workflow-limits.test.mjs reads these.
+              - '.github/scripts/workflow-limits*'
+              - '.github/workflows/claude-code-review.yml'
+              - '.github/workflows/batch-auto-fix.yml'
+              - '.github/workflows/auto-fix-*.yml'
+              - '.github/workflows/release-summary.yml'
               - '.github/scripts/wp-env-images*'
               - '.wp-env.json'
               - 'package-lock.json'
               - '.github/scripts/merge-gate*'
               - '.github/scripts/freemius-upload*'
               - '.github/workflows/freemius-upload.yml'
+            # What the free plugin zip holds, what it is built from, and how
+            # WP Plugin Check and Lighthouse are set up.
+            payload:
+              - 'includes/**'
+              - 'languages/**'
+              - 'assets/**'
+              - 'src/**'
+              - 'plume.php'
+              - 'uninstall.php'
+              - 'readme.txt'
+              - 'CHANGELOG.md'
+              - 'composer.json'
+              - 'composer.lock'
+              - 'package.json'
+              - 'package-lock.json'
+              - 'webpack.config.js'
+              - 'scripts/check-case-collisions.mjs'
+              - 'bin/build-wporg.sh'
+              - '.wp-env.json'
+              - 'lighthouserc.json'
+              - '.github/scripts/wp-env-images.sh'
+              - '.github/workflows/pr-checks.yml'
             readme_changelog:
               - 'bin/*changelog*'
               - '.releaserc.json'
@@ -136,6 +172,15 @@ jobs:
 
       - name: Run autofix-status tests
         run: node --test .github/scripts/autofix-status.test.mjs
+
+      - name: Run fix publishing tests
+        run: node --test .github/scripts/autofix-publish.test.mjs
+
+      - name: Run review publishing tests
+        run: node --test .github/scripts/review-publish.test.mjs
+
+      - name: Run bot workflow limit tests
+        run: node --test .github/scripts/workflow-limits.test.mjs
 
       - name: Run merge-gate tests
         run: node --test .github/scripts/merge-gate.test.mjs
@@ -263,6 +308,9 @@ jobs:
       - name: Composer security audit
         run: composer audit --locked
 
+      - name: Composer security audit (Plume Pro)
+        run: composer audit --locked --working-dir=plume-pro
+
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -331,10 +379,21 @@ jobs:
     permissions:
       contents: read
       pull-requests: write  # for the action to post/update its PR comment
+    # The job always runs and reports, so the merge gate sees the same check on every
+    # PR. Its steps run only when something that ships changed, or on a manual run.
+    # "!= 'false'" means a missing answer runs them rather than passing without looking.
+    env:
+      SHIPPED: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.payload != 'false' }}
     steps:
+      - name: Nothing that ships changed
+        if: env.SHIPPED != 'true'
+        run: echo "::notice::No file that ships in the free plugin changed, so there is nothing for Plugin Check to audit."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.SHIPPED == 'true'
 
       - name: Setup PHP
+        if: env.SHIPPED == 'true'
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
         with:
           php-version: '8.2'
@@ -342,18 +401,22 @@ jobs:
           coverage: none
 
       - name: Setup Node
+        if: env.SHIPPED == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
 
       - name: Install npm dependencies
+        if: env.SHIPPED == 'true'
         run: npm ci --no-audit --no-fund
 
       - name: Build production plugin payload (dist/plume/)
+        if: env.SHIPPED == 'true'
         run: bash bin/build-wporg.sh
 
       - name: Configure wp-env to load built plugin
+        if: env.SHIPPED == 'true'
         run: |
           cat > .wp-env.override.json << 'EOF'
           {
@@ -363,16 +426,20 @@ jobs:
           EOF
 
       - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
+        if: env.SHIPPED == 'true'
         run: bash .github/scripts/wp-env-images.sh pull
 
       - name: Start wp-env
+        if: env.SHIPPED == 'true'
         run: npx wp-env start
 
       - name: Install plugin-check into wp-env
+        if: env.SHIPPED == 'true'
         id: install-plugin-check
         run: npx wp-env run cli wp plugin install plugin-check --activate --allow-root --force
 
       - name: Run WP Plugin Check
+        if: env.SHIPPED == 'true'
         uses: WordPress/plugin-check-action@18573eb38f13543484a1f095672dae3849a4fbb0 # v1
         with:
           build-dir: 'dist/plume'
@@ -385,14 +452,14 @@ jobs:
           ignore-warnings: true
 
       - name: Stop wp-env
-        if: always()
+        if: env.SHIPPED == 'true' && always()
         run: npx wp-env stop || true
 
       # Build the base ref (target branch) into a sibling dir so we can show
       # PR-vs-main deltas in the sticky comment. Failure here is non-fatal —
       # the comment falls back to totals-only when no baseline is available.
       - name: Checkout base ref for diff
-        if: always() && github.event_name == 'pull_request'
+        if: env.SHIPPED == 'true' && always() && github.event_name == 'pull_request'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.base_ref }}
@@ -400,7 +467,7 @@ jobs:
           fetch-depth: 1
 
       - name: Build base payload (for diff)
-        if: always() && github.event_name == 'pull_request'
+        if: env.SHIPPED == 'true' && always() && github.event_name == 'pull_request'
         id: base-build
         continue-on-error: true
         working-directory: base-checkout
@@ -409,7 +476,7 @@ jobs:
           bash bin/build-wporg.sh
 
       - name: Compute diagnostic metrics
-        if: always()
+        if: env.SHIPPED == 'true' && always()
         id: metrics
         # github.base_ref is user-controlled (PR target branch), so it must
         # be passed through env to avoid run-shell-injection (Semgrep
@@ -489,7 +556,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Post diagnostic summary (sticky — updates in place)
-        if: always() && steps.metrics.outputs.build_present == 'true'
+        if: env.SHIPPED == 'true' && always() && steps.metrics.outputs.build_present == 'true'
         uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: plugin-check-diagnostics
@@ -531,17 +598,30 @@ jobs:
     name: Lighthouse — Performance Budget
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    needs: changes
     if: ${{ !github.event.pull_request.draft }}
+    # The job always runs and reports, so the merge gate sees the same check on every
+    # PR. Its steps run only when something that ships changed, or on a manual run.
+    # "!= 'false'" means a missing answer runs them rather than passing without looking.
+    env:
+      SHIPPED: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.payload != 'false' }}
     steps:
+      - name: Nothing that ships changed
+        if: env.SHIPPED != 'true'
+        run: echo "::notice::No file that ships in the free plugin changed, so there is nothing for Lighthouse to measure."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.SHIPPED == 'true'
 
       - name: Setup Node
+        if: env.SHIPPED == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           cache: 'npm'
 
       - name: Setup PHP
+        if: env.SHIPPED == 'true'
         uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
         with:
           php-version: '8.2'
@@ -549,12 +629,15 @@ jobs:
           coverage: none
 
       - name: Install npm dependencies
+        if: env.SHIPPED == 'true'
         run: npm ci --no-audit --no-fund
 
       - name: Build production plugin payload (dist/plume/)
+        if: env.SHIPPED == 'true'
         run: bash bin/build-wporg.sh
 
       - name: Override wp-env to load the built plugin in production mode
+        if: env.SHIPPED == 'true'
         run: |
           cat > .wp-env.override.json << 'EOF'
           {
@@ -567,12 +650,15 @@ jobs:
           EOF
 
       - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
+        if: env.SHIPPED == 'true'
         run: bash .github/scripts/wp-env-images.sh pull
 
       - name: Start wp-env
+        if: env.SHIPPED == 'true'
         run: npx wp-env start
 
       - name: Wait for WordPress
+        if: env.SHIPPED == 'true'
         run: |
           for i in {1..30}; do
             if curl -fs http://localhost:8888 > /dev/null; then
@@ -585,6 +671,7 @@ jobs:
           exit 1
 
       - name: Run Lighthouse CI
+        if: env.SHIPPED == 'true'
         uses: treosh/lighthouse-ci-action@3e7e23fb74242897f95c0ba9cabad3d0227b9b18 # v12
         with:
           configPath: ./lighthouserc.json
@@ -592,7 +679,7 @@ jobs:
           temporaryPublicStorage: true
 
       - name: Stop wp-env
-        if: always()
+        if: env.SHIPPED == 'true' && always()
         run: npx wp-env stop || true
 
   # ── Cloud: E2E (Playwright via wp-env) ─────────────────────────────────────
@@ -993,7 +1080,9 @@ jobs:
           npx wp-env run tests-wordpress -- php \
             /var/www/html/wp-content/plugins/plume/tests/phpunit10-compat.php
 
+      # The free suite never loads Plume Pro, so the free+pro cell would only repeat it.
       - name: Run free integration tests
+        if: matrix.cell == 'free'
         run: |
           npx wp-env run tests-wordpress -- bash -c "
             cd /var/www/html/wp-content/plugins/plume

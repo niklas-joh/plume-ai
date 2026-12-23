@@ -9,6 +9,7 @@ import {
 	normaliseHost,
 } from '../src/blocklist';
 import { makeEnv } from './helpers/kv-mock';
+import type { Env } from '../src/types';
 
 afterEach( () => {
 	vi.restoreAllMocks();
@@ -192,12 +193,85 @@ describe( 'isSiteBlocked', () => {
 		expect( await isSiteBlocked( env, 'not a url' ) ).toBe( false );
 	} );
 
-	it( 'reads the key once per call, as JSON', async () => {
+} );
+
+describe( 'how long a blocklist is kept', () => {
+	afterEach( () => {
+		vi.useRealTimers();
+	} );
+
+	const put = ( env: Env, domains: string[] ) =>
+		env.USAGE_KV.put( BLOCKLIST_KEY, JSON.stringify( { domains } ) );
+	const blocked = ( env: Env ) => isSiteBlocked( env, 'https://bad.ru' );
+
+	it( 'asks KV for its shortest edge cache', async () => {
 		const env = await envWithList( { domains: [ 'bad.ru' ] } );
 		const get = vi.spyOn( env.USAGE_KV, 'get' );
-		await isSiteBlocked( env, 'https://bad.ru' );
+		await blocked( env );
+		expect( get ).toHaveBeenCalledWith( BLOCKLIST_KEY, { cacheTtl: 30 } );
+	} );
+
+	it( 'applies an edit after 30 seconds, without a read before then', async () => {
+		vi.useFakeTimers( { toFake: [ 'Date' ] } );
+		const env = await envWithList( { domains: [] } );
+		expect( await blocked( env ) ).toBe( false );
+		await put( env, [ 'bad.ru' ] );
+		const get = vi.spyOn( env.USAGE_KV, 'get' );
+
+		vi.advanceTimersByTime( 29_999 );
+		expect( await blocked( env ) ).toBe( false );
+		expect( get ).not.toHaveBeenCalled();
+
+		vi.advanceTimersByTime( 1 );
+		expect( await blocked( env ) ).toBe( true );
 		expect( get ).toHaveBeenCalledTimes( 1 );
-		expect( get ).toHaveBeenCalledWith( 'config:blocklist', 'json' );
+	} );
+
+	it( 'counts the 30 seconds from before a slow read', async () => {
+		vi.useFakeTimers( { toFake: [ 'Date' ] } );
+		const env = await envWithList( { domains: [] } );
+		const get = vi.spyOn( env.USAGE_KV, 'get' );
+		get.mockImplementationOnce( ( async () => {
+			vi.advanceTimersByTime( 10_000 );
+			return null;
+		} ) as never );
+		await blocked( env );
+		await put( env, [ 'bad.ru' ] );
+
+		vi.advanceTimersByTime( 20_000 );
+		expect( await blocked( env ) ).toBe( true );
+	} );
+
+	it( 'remembers that there is no list', async () => {
+		const env = makeEnv();
+		const get = vi.spyOn( env.USAGE_KV, 'get' );
+		await blocked( env );
+		await blocked( env );
+		expect( get ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it.each( [
+		[ 'a failed read', null ],
+		[ 'bad JSON', '{' ],
+		[ 'the wrong shape', '[]' ],
+	] )( 'does not keep %s: the next call reads again', async ( _label, stored ) => {
+		vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
+		const env = makeEnv();
+		if ( stored === null ) {
+			vi.spyOn( env.USAGE_KV, 'get' ).mockRejectedValueOnce(
+				new Error( 'KV down' ) as never
+			);
+		} else {
+			await env.USAGE_KV.put( BLOCKLIST_KEY, stored );
+		}
+		expect( await blocked( env ) ).toBe( false );
+		await put( env, [ 'bad.ru' ] );
+		expect( await blocked( env ) ).toBe( true );
+	} );
+
+	it( 'never shares a list between two environments', async () => {
+		expect( await blocked( await envWithList( { domains: [ 'bad.ru' ] } ) ) ).toBe( true );
+		expect( await blocked( await envWithList( { domains: [] } ) ) ).toBe( false );
 	} );
 } );
 

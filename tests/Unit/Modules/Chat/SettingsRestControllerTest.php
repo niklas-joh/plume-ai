@@ -117,7 +117,7 @@ class SettingsRestControllerTest extends TestCase {
                 'plume_default_provider' => 'claude',
                 'plume_image_provider'   => 'gemini',
                 'plume_site_voice'        => 'friendly',
-                'plume_modules'          => [ 'chat' => true, 'text_rewrite' => false, 'summaries' => false, 'seo' => false, 'images' => false, 'generator' => false, 'usage' => false ],
+                'plume_modules'          => [ 'chat' => true, 'text_rewrite' => false, 'summaries' => false, 'seo' => false, 'images' => false, 'usage' => false ],
                 'plume_ollama_url'        => 'http://localhost:11434',
             ];
             return $map[ $key ] ?? $default;
@@ -230,7 +230,7 @@ class SettingsRestControllerTest extends TestCase {
         $enabled = $this->enabled_modules_for( null );
 
         $this->assertEqualsCanonicalizing(
-            [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'generator', 'usage' ],
+            [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'usage' ],
             $enabled
         );
     }
@@ -246,7 +246,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertNotContains( 'seo', $enabled );
         $this->assertNotContains( 'chat', $enabled );
         $this->assertContains( 'images', $enabled );
-        $this->assertContains( 'generator', $enabled );
     }
 
     // ── GET /settings — image_route field ─────────────────────────────────────
@@ -295,7 +294,11 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertArrayHasKey( '/settings/connectors', $routes );
         $route = $routes['/settings/connectors'];
         $this->assertSame( \WP_REST_Server::READABLE, $route['methods'] );
-        $this->assertSame( [ $controller, 'check_permission' ], $route['permission_callback'] );
+        Functions\when( '__' )->returnArg();
+        Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'manage_options' === $cap );
+        $this->assertTrue( $route['permission_callback']() );
+        Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'manage_options' !== $cap );
+        $this->assertSame( 403, $route['permission_callback']()->get_error_data()['status'] );
         $this->assertArrayNotHasKey( 'args', $route );
     }
 
@@ -498,7 +501,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertFalse( $modules_map['text_rewrite'] );
         $this->assertFalse( $modules_map['seo'] );
         $this->assertFalse( $modules_map['images'] );
-        $this->assertFalse( $modules_map['generator'] );
         $this->assertArrayNotHasKey( 'frontend_widget', $modules_map );
         $this->assertFalse( $modules_map['usage'] );
         $this->assertSame( 'http://localhost:11434',      $stored['plume_ollama_url'] );
@@ -891,13 +893,7 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_post_types' )->justReturn( [] );
         Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_site_tier' === $key ? $tier : $default );
-        Functions\when( 'get_transient' )->justReturn(
-            [
-                'enabled_providers' => [ 'claude' ],
-                'models'            => [],
-                'default_models'    => [],
-            ]
-        );
+        Functions\when( 'get_transient' )->justReturn( false );
         $controller = new class extends SettingsRestController {
             protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
                 return new class extends \Plume\Settings\ProviderSettings {
@@ -1207,22 +1203,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->post_voice( $this->make_voice_controller(), [ 'default_provider' => 'claude' ] );
 
         $this->assertSame( 0, $stored['plume_share_usage_stats'] );
-    }
-
-    public function test_check_permission_rejects_non_admin_with_403(): void {
-        Functions\when( 'current_user_can' )->justReturn( false );
-        Functions\when( '__' )->returnArg();
-
-        $result = ( new SettingsRestController() )->check_permission();
-
-        $this->assertInstanceOf( \WP_Error::class, $result );
-        $this->assertSame( 403, $result->get_error_data()['status'] );
-    }
-
-    public function test_check_permission_allows_admin(): void {
-        Functions\when( 'current_user_can' )->justReturn( true );
-
-        $this->assertTrue( ( new SettingsRestController() )->check_permission() );
     }
 
     /**

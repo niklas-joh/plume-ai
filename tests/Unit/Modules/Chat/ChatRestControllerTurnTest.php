@@ -22,6 +22,7 @@ use Plume\Tests\Helpers\WpdbStubFactory;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -39,15 +40,15 @@ class ChatRestControllerTurnTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
 		Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_option' )->justReturn( 'claude' );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : false
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		$this->tool_registry = $this->createMock( ToolRegistry::class );
 		$this->tool_registry->method( 'get_available' )->willReturn( [] );
@@ -1002,9 +1003,6 @@ class ChatRestControllerTurnTest extends TestCase {
 			[ 'error' => 'A title is required.' ],
 			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'create' ]
 		);
-		global $wpdb;
-		$logged = [];
-		$wpdb   = WpdbStubFactory::recording_credits( $logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 
 		$out = $this->send_recorded(
 			'admin_chat',
@@ -1016,7 +1014,6 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( $this->chat_tools(), $out['requests'][1]->tools, 'The plan tools are still offered for the correction.' );
 		$this->assertSame( 'p1', $out['response']->data['pending_plan']['id'] );
 		$this->assertSame( 7, $out['response']->data['credits'] );
-		$this->assertSame( [ 7 ], $logged );
 	}
 
 	/** @since NEXT_VERSION */
@@ -1078,9 +1075,6 @@ class ChatRestControllerTurnTest extends TestCase {
 	public function test_a_failure_after_a_saved_change_finishes_with_what_was_done( ProviderException $failure ): void {
 		$this->stub_saved_post( 'Launch' );
 		$this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn( [ 'post_id' => 7, 'applied' => [ 'meta_title' ] ] );
-		global $wpdb;
-		$logged = [];
-		$wpdb   = WpdbStubFactory::recording_credits( $logged ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		$saved  = [];
 		$store = $this->recording_store( $saved );
 		$store->expects( $this->never() )->method( 'delete_message' );
@@ -1097,7 +1091,6 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( [ 'generate_seo_meta' ], array_column( $saved[1][5]['steps'], 'tool' ) );
 		$this->assertSame( 'seo_applied', $response->data['post_actions'][0]['action'] );
 		$this->assertSame( 3, $saved[1][6]['credits_charged'] );
-		$this->assertSame( [ 3 ], $logged );
 	}
 
 	/** Nothing on the site to protect, so the error and Retry stay as they are. */

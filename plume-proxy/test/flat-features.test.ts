@@ -16,7 +16,7 @@ import {
 	SEO_CREDITS,
 } from '../src/credits';
 import { counterFor } from '../src/usageStore';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { readUsage } from './helpers/usage';
 import { makeCtx, readSse, sseResponse, sseText } from './helpers/stream';
@@ -37,7 +37,7 @@ const IMAGE_DATA = 'A'.repeat( 409_600 );
 
 const bytes = ( text: string ) => new TextEncoder().encode( text ).length;
 
-/** The featured image message, as each plugin provider builds it. */
+/** The featured image message, as the plugin's Claude provider builds it. */
 const IMAGE_MESSAGES = {
 	claude: {
 		role: 'user',
@@ -51,26 +51,6 @@ const IMAGE_MESSAGES = {
 				},
 			},
 			{ type: 'text', text: 'Describe this.' },
-		],
-	},
-	openai: {
-		role: 'user',
-		content: [
-			{ type: 'text', text: 'Describe this.' },
-			{
-				type: 'image_url',
-				image_url: {
-					url: `data:image/jpeg;base64,${ IMAGE_DATA }`,
-					detail: 'low',
-				},
-			},
-		],
-	},
-	gemini: {
-		role: 'user',
-		parts: [
-			{ inline_data: { mime_type: 'image/jpeg', data: IMAGE_DATA } },
-			{ text: 'Describe this.' },
 		],
 	},
 };
@@ -190,25 +170,6 @@ describe( 'limitFlatRequest: anything else is left out', () => {
 		expect( out.messages ).toEqual( [
 			{ role: 'user', content: [ { type: 'text', text: 'hi' } ] },
 		] );
-	} );
-
-	it( 'drops a Gemini part that is not text or an image', () => {
-		const out = limitFlatRequest(
-			request( {
-				feature: 'seo',
-				messages: [
-					{
-						role: 'user',
-						parts: [
-							{ inline_data: { mime_type: 'audio/mpeg', data: 'x' } },
-							{ functionResponse: { name: 'a', response: {} } },
-							{ text: 'hi' },
-						],
-					},
-				],
-			} )
-		);
-		expect( out.messages ).toEqual( [ { role: 'user', parts: [ { text: 'hi' } ] } ] );
 	} );
 
 	it( 'keeps one image for seo and none for images or generator', () => {
@@ -464,30 +425,6 @@ describe( 'limits through the Worker', () => {
 			expect( sent( mock ).max_tokens ).toBe( maxTokens );
 		}
 	);
-
-	it( 'ignores a named model for seo on a provider enabled in KV', async () => {
-		const env = await makeSite( 'pro_managed' );
-		await enableAllProviders( env );
-		const mock = vi.fn().mockImplementation(
-			async () =>
-				new Response(
-					JSON.stringify( {
-						choices: [ { message: { content: 'x' } } ],
-						usage: { prompt_tokens: 1, completion_tokens: 1 },
-					} ),
-					{ status: 200 }
-				)
-		);
-		vi.stubGlobal( 'fetch', mock );
-		await send(
-			env,
-			post( { feature: 'seo', provider: 'openai', model: 'not-the-default' } )
-		);
-		expect( sent( mock ).model ).toBe( 'gpt-6-sol' );
-		expect( sent( mock ).max_completion_tokens ).toBeLessThanOrEqual(
-			FLAT_LIMITS.seo.maxTokens
-		);
-	} );
 
 	it( 'applies the same limits to a streamed generator call', async () => {
 		vi.spyOn( console, 'log' ).mockImplementation( () => {} );

@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Unit\Proxy;
 
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 
 /**
  * The Worker cuts `max_tokens` down to its limit per feature. A plugin prompt that asked for more would
@@ -30,23 +31,6 @@ class FlatFeatureCapsDriftTest extends TestCase {
 	}
 
 	/**
-	 * The Worker's `maxTokens` for a feature.
-	 *
-	 * @param string $feature Feature name.
-	 * @return int
-	 */
-	private static function worker_limit( string $feature ): int {
-		// Matches e.g. `seo: { maxTokens: 1_000 }` and relies on the feature object being on one line.
-		preg_match(
-			"/{$feature}:\s*\{[^}]*maxTokens:\s*([0-9_]+)/",
-			self::source( 'plume-proxy/src/flatFeatures.ts' ),
-			$found
-		);
-
-		return (int) str_replace( '_', '', $found[1] ?? '' );
-	}
-
-	/**
 	 * Every `max_tokens` a module asks for, as numbers or constants.
 	 *
 	 * @return array<string, array{string, string}>
@@ -55,7 +39,7 @@ class FlatFeatureCapsDriftTest extends TestCase {
 		return [
 			'seo'       => [ 'seo', 'includes/Modules/Seo/SeoModule.php' ],
 			'images'    => [ 'images', 'includes/Modules/Images/ImagesModule.php' ],
-			'generator' => [ 'generator', 'includes/Modules/Generator/GeneratorModule.php' ],
+			'generator' => [ 'generator', 'includes/Content/PostDrafting.php' ],
 		];
 	}
 
@@ -76,7 +60,7 @@ class FlatFeatureCapsDriftTest extends TestCase {
 				$this->assertNotEmpty( $constant, "The constant {$value} was not found in {$module}." );
 				$value = $constant[1];
 			}
-			$this->assertLessThanOrEqual( self::worker_limit( $feature ), (int) $value );
+			$this->assertLessThanOrEqual( WorkerAnswers::contract( 'pro_managed' )['limits'][ $feature ]['max_tokens'], (int) $value );
 		}
 	}
 }

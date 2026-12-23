@@ -1,12 +1,13 @@
 {
 	"api_major": 1,
 	"capabilities": [
-		"background.batch",
-		"background.drafting",
-		"background.skills",
+		"background.text",
+		"connection.choice",
 		"connection.chosen",
+		"home.links",
 		"licence.account",
 		"licence.link",
+		"posts.schedule",
 		"registration.ensure",
 		"tier.sync"
 	],
@@ -25,18 +26,23 @@
 			"sync_tier": "sync_tier(): WP_Error|string"
 		},
 		"hooks": {
-			"BACKGROUND_SKILLS": {
-				"name": "plume_background_run_handlers",
-				"type": "filter",
-				"args": [
-					"array $handlers"
-				]
+			"CONNECTION_CHOICE": {
+				"name": "plume_connection_choice",
+				"type": "action",
+				"args": []
 			},
 			"CONNECTION_CHOSEN": {
 				"name": "plume_connection_chosen",
 				"type": "action",
 				"args": [
 					"string $route"
+				]
+			},
+			"HOME_LINKS": {
+				"name": "plume_home_links",
+				"type": "filter",
+				"args": [
+					"array $home"
 				]
 			},
 			"LICENCE_ACCOUNT_URL": {
@@ -55,45 +61,27 @@
 			}
 		},
 		"contract_classes": {
-			"Plume\\Runs\\StepHandler": {
-				"kind": "interface",
+			"Plume\\Extension\\BackgroundText": {
+				"kind": "class",
 				"constants": [],
 				"methods": {
-					"capability": "capability(): string",
-					"step": "step(Plume\\Runs\\RunContext $context): Plume\\Runs\\StepResult"
+					"collect": "collect(string $job, int $user_id, int $run_id): array",
+					"is_job": "is_job(mixed $id): bool",
+					"submit": "submit(array $task, int $user_id, int $run_id, int $remaining): array",
+					"write": "write(array $task, int $user_id, int $run_id, int $remaining): array"
 				}
 			},
-			"Plume\\Runs\\StepResult": {
+			"Plume\\Extension\\ScheduledPosts": {
 				"kind": "class",
 				"constants": [
-					"DONE",
-					"FAIL",
-					"NEXT",
-					"WAIT"
+					"LEAD_SECONDS"
 				],
 				"methods": {
-					"done": "done(string $summary, array $state = []): self",
-					"fail": "fail(string $code): self",
-					"next": "next(array $state): self",
-					"wait": "wait(array $state, int $seconds = 180): self"
-				}
-			},
-			"Plume\\Runs\\RunContext": {
-				"kind": "class",
-				"constants": [],
-				"methods": {
-					"call": "call(string $tool, array $args, string $summary = '', array $facts = []): array",
-					"charge": "charge(int $credits): int",
-					"collect_draft": "collect_draft(string $job): array",
-					"collect_ideas": "collect_ideas(string $job, array $days): array",
-					"draft": "draft(string $title, string $angle = ''): array",
-					"free_days": "free_days(int $max): array",
-					"ideas": "ideas(array $days): array",
-					"remaining": "remaining(): int",
-					"state": "state(): array",
-					"submit_draft": "submit_draft(string $title, string $angle = ''): array",
-					"submit_ideas": "submit_ideas(array $days): array",
-					"taint": "taint(): void"
+					"allowed": "allowed(int $user_id): bool",
+					"check": "check(array $post, string $date, int $user_id): array",
+					"create": "create(array $post, string $date, int $user_id): array",
+					"date": "date(mixed $raw): array",
+					"write_url": "write_url(): string"
 				}
 			}
 		}

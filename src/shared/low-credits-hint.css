@@ -1,5 +1,5 @@
-/* Low-credits hint. Imported by the component itself so Chat, the Generator and
-   the editor sidebar all get it. Quieter than the out-of-credits notice: a
+/* Low-credits hint. Imported by the component itself so Chat and
+   the editor sidebar both get it. Quieter than the out-of-credits notice: a
    thin warning edge, secondary text and plain links. Mobile first: the text
    takes its own line, then shares one line with the links from 600px. */
 .plume-low-credits {

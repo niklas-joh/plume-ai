@@ -3,9 +3,9 @@ import {
 	CHALLENGE_TTL,
 	hasUsableSecret,
 	issueChallenge,
-	toHex,
 	verifyChallenge,
 } from '../src/challenge';
+import { toHex } from '../src/signature';
 
 const SECRET = '0123456789abcdef'.repeat( 4 );
 const NOW = 1_800_000_000;
@@ -125,18 +125,5 @@ describe( 'hasUsableSecret', () => {
 		expect( hasUsableSecret( '' ) ).toBe( false );
 		expect( hasUsableSecret( 'x'.repeat( 31 ) ) ).toBe( false );
 		expect( hasUsableSecret( 'x'.repeat( 32 ) ) ).toBe( true );
-	} );
-} );
-
-describe( 'toHex', () => {
-	it( 'matches the previous sha256() hex encoding', async () => {
-		const digest = await crypto.subtle.digest(
-			'SHA-256',
-			new TextEncoder().encode( 'https://example.com' )
-		);
-		expect( toHex( digest ) ).toBe(
-			'100680ad546ce6a577f42f52df33b4cfdca756859e664b8d7de329b150d09ce9'
-		);
-		expect( toHex( new Uint8Array( [ 0, 15, 255 ] ) ) ).toBe( '000fff' );
 	} );
 } );

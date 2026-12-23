@@ -601,7 +601,8 @@ describe( 'handleRegistration KV contract', () => {
 		expect( data.tier ).toBe( 'free' );
 		expect( data.tier_sync_secret ).toMatch( /^[0-9a-f]{64}$/ );
 
-		expect( spies.get ).toHaveBeenCalledTimes( 2 );
+		// The blocklist and four forms of the address.
+		expect( spies.get ).toHaveBeenCalledTimes( 5 );
 		expect( spies.put ).toHaveBeenCalledTimes( 2 );
 		expect(
 			spies.put.mock.calls.map( ( c ) => String( c[ 0 ] ).split( ':' )[ 0 ] )
@@ -615,7 +616,7 @@ describe( 'handleRegistration KV contract', () => {
 		expect( stored?.tier_sync_secret ).toBe( data.tier_sync_secret );
 	} );
 
-	it( 'returns the existing token with 3 reads, no write and no secret', async () => {
+	it( 'returns the existing token with 2 reads, no write and no secret', async () => {
 		stubVerifyFetch();
 		const env = makeEnv();
 		const first = ( await (
@@ -628,12 +629,12 @@ describe( 'handleRegistration KV contract', () => {
 		const data = ( await res.json() ) as Record< string, unknown >;
 		expect( data.token ).toBe( first.token );
 		expect( data ).not.toHaveProperty( 'tier_sync_secret' );
-		expect( spies.get ).toHaveBeenCalledTimes( 3 );
+		expect( spies.get ).toHaveBeenCalledTimes( 2 );
 		expect( spies.put ).not.toHaveBeenCalled();
 		expect( spies.delete ).not.toHaveBeenCalled();
 	} );
 
-	it( 'repairs a dangling site_url record with 3 reads and 2 puts', async () => {
+	it( 'repairs a dangling site_url record with 5 reads and 2 puts', async () => {
 		stubVerifyFetch();
 		const env = makeEnv();
 		const first = ( await (
@@ -644,7 +645,7 @@ describe( 'handleRegistration KV contract', () => {
 		const spies = kvSpies( env );
 		const res = await register( env, 'https://dangling.example.com' );
 		expect( res.status ).toBe( 201 );
-		expect( spies.get ).toHaveBeenCalledTimes( 3 );
+		expect( spies.get ).toHaveBeenCalledTimes( 5 );
 		expect( spies.put ).toHaveBeenCalledTimes( 2 );
 		expect( spies.delete ).not.toHaveBeenCalled();
 	} );
@@ -679,7 +680,7 @@ describe( 'handleRegistration KV contract', () => {
 			error: 'Too many registration attempts. Try again later.',
 		} );
 		expect( spies.put ).not.toHaveBeenCalled();
-		expect( spies.get ).toHaveBeenCalledTimes( 2 );
+		expect( spies.get ).toHaveBeenCalledTimes( 4 );
 		expect( points.at( -1 )?.blobs?.[ 5 ] ).toBe( 'reg_rate_limited' );
 		expect( points.at( -1 )?.blobs?.[ 6 ] ).toBe( 'ip_hourly' );
 		expect( log ).toHaveBeenCalledWith( 'registration_new_site_refused', {
@@ -700,24 +701,24 @@ describe( 'handleRegistration KV contract', () => {
 		).toBe( 200 );
 	} );
 
-	it( 'counts IPv6 callers by their /64', async () => {
+	it( 'counts IPv6 callers by their /48', async () => {
 		stubVerifyFetch();
 		const env = makeEnv();
 		for ( let i = 1; i <= 5; i++ ) {
 			const res = await register( env, `https://v6-${ i }.example.com`, {
-				'CF-Connecting-IP': `2001:db8:aa:bb::${ i }`,
+				'CF-Connecting-IP': `2001:db8:aa:${ i }::1`,
 			} );
 			expect( res.status ).toBe( 201 );
 		}
 		vi.spyOn( console, 'log' ).mockImplementation( () => {} );
-		const same64 = await register( env, 'https://v6-6.example.com', {
-			'CF-Connecting-IP': '2001:db8:aa:bb:ffff::1',
+		const same48 = await register( env, 'https://v6-6.example.com', {
+			'CF-Connecting-IP': '2001:db8:aa:ffff::1',
 		} );
-		expect( same64.status ).toBe( 429 );
-		const other64 = await register( env, 'https://v6-7.example.com', {
-			'CF-Connecting-IP': '2001:db8:aa:bc::1',
+		expect( same48.status ).toBe( 429 );
+		const other48 = await register( env, 'https://v6-7.example.com', {
+			'CF-Connecting-IP': '2001:db8:ab:1::1',
 		} );
-		expect( other64.status ).toBe( 201 );
+		expect( other48.status ).toBe( 201 );
 	} );
 
 	it( 'refuses new sites over the daily cap with 429, a daily_cap metric and log, and no write', async () => {
@@ -744,7 +745,7 @@ describe( 'handleRegistration KV contract', () => {
 		expect( JSON.stringify( log.mock.calls ) ).not.toContain( 'third' );
 	} );
 
-	it( 'refuses a new site when the new-site burst limiter says no, keyed by the IPv6 /64', async () => {
+	it( 'refuses a new site when the new-site burst limiter says no, keyed by the IPv6 /48', async () => {
 		stubVerifyFetch();
 		const keys: string[] = [];
 		const env = makeEnv( {
@@ -762,7 +763,7 @@ describe( 'handleRegistration KV contract', () => {
 			'CF-Connecting-IP': '2001:db8:1:2::99',
 		} );
 		expect( res.status ).toBe( 429 );
-		expect( keys ).toEqual( [ 'new_site:2001:db8:1:2::/64' ] );
+		expect( keys ).toEqual( [ 'new_site:2001:db8:1::/48' ] );
 		expect( spies.put ).not.toHaveBeenCalled();
 		expect( points.at( -1 )?.blobs?.[ 6 ] ).toBe( 'new_site_burst' );
 	} );

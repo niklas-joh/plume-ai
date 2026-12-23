@@ -32,6 +32,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *    write-tools setting switches these tools off.
  *  - `action`: optional. The action in the site's permission list (ToolPermissions) that governs
  *    the tool. When the site has set it to never, the tool is neither offered nor run.
+ *  - `module`: optional. The Plume module the tool belongs to. While that module is off, or
+ *    when no module has that name, the tool is neither offered nor run.
  *  - `reversible`: the change can be undone from WordPress, or is not applied until the user approves.
  *  - `personal_data`: the result, or what the tool sends to an AI provider, can hold personal
  *    data (private posts, drafts, authors).
@@ -41,6 +43,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A Pro add-on offers its own tool to the chat by registering an ability with core's
  * `wp_register_ability()` and the same `meta.plume` keys. The add-on supplies its own
  * permission callback and does not need ToolExecutor's tool bodies.
+ *
+ * A key another plugin leaves out: without `tool` the ability is not a chat tool; without
+ * `writes` it counts as read only, so the write-tools setting does not stop it (a tool that
+ * writes must say so); without `action` or `module` no permission entry or module applies.
  *
  * Nothing here is exposed over REST (`show_in_rest` is false).
  *
@@ -199,6 +205,7 @@ final class ToolAbilities {
 					'capability'      => $capability,
 					'writes'          => $definition['writes'],
 					'action'          => $action,
+					'module'          => $module,
 					'reversible'      => $definition['reversible'],
 					'personal_data'   => $definition['personal_data'],
 					'untrusted_input' => $definition['untrusted_input'],
@@ -211,8 +218,8 @@ final class ToolAbilities {
 	 * The permission rule of every Plume ability.
 	 *
 	 * The user the call runs as holds the tool's capability, and the site has not switched the
-	 * tool off (write tools off, module off). Flags are passed in from the definition so this
-	 * check never rebuilds the registry.
+	 * tool off (write tools off, module off). Flags are passed in so this check never
+	 * rebuilds the registry.
 	 *
 	 * @since 2.5.0
 	 * @param string      $capability Capability the tool needs.
@@ -222,19 +229,8 @@ final class ToolAbilities {
 	 * @return bool
 	 */
 	private static function permitted( string $capability, bool $writes, ?string $module, ?string $action = null ): bool {
-		if ( ! \user_can( ToolCall::user_id(), $capability ) ) {
-			return false;
-		}
-		if ( $writes && ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
-			return false;
-		}
-		if ( null !== $action && ToolPermissions::MODE_NEVER === ToolPermissions::mode( $action ) ) {
-			return false;
-		}
-		if ( null !== $module && ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( $module ) ) {
-			return false;
-		}
-		return true;
+		return \user_can( ToolCall::user_id(), $capability )
+			&& null === ToolPermissions::tool_refusal( $writes, $action, $module );
 	}
 
 	/**
@@ -272,7 +268,7 @@ final class ToolAbilities {
 	 * The nine tools.
 	 *
 	 * Each entry: `name` (tool name), `label`, `category`, `description` and `parameters`
-	 * (what the model is sent), `capability`, the four Plume flags (see the class docblock)
+	 * (what the model is sent), `capability`, the optional `action` and `module`, the four Plume flags (see the class docblock)
 	 * and `output` (the properties of the output schema, which lists only top-level keys and
 	 * requires none, so the `error` result every tool can return still fits).
 	 *
@@ -582,12 +578,12 @@ final class ToolAbilities {
 				'capability'      => 'edit_posts',
 				'label'           => \__( 'Generate SEO metadata', 'plume' ),
 				'category'        => 'plume-seo',
+				'module'          => 'seo',
 				'writes'          => true,
 				'action'          => ToolPermissions::SEO_META,
 				'reversible'      => false,
 				'personal_data'   => true,
 				'untrusted_input' => true,
-				'module'          => 'seo',
 				'output'          => [
 					'post_id'   => [ 'type' => 'integer' ],
 					'id'        => [ 'type' => 'string' ],

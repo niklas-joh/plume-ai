@@ -3,22 +3,24 @@ Contributors: niklasjohansson
 Tags: ai, writing, seo, content
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.5.0
+Stable tag: 2.6.0
 Requires PHP: 8.1
 Requires Plugins: plume
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A larger monthly allowance for Plume AI, on the Plume managed service. Needs Plume AI to be installed and active.
+A content calendar, Plan my week and a larger monthly allowance for Plume AI. Needs Plume AI to be installed and active.
 
 == Description ==
 
-Write more, with nothing to set up. Plume Pro gives your site a larger monthly allowance on the Plume managed service for Chat, the Post generator and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later.
+Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
 = Why choose Plume Pro =
 
+* **Your month at a glance**: see your posts on a calendar, spot any that missed their publish time, drag a post to a new day, and start a post for any free day.
+* **One place to review**: the posts Plume drafts for you wait on the Activity screen until you approve or reject them.
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
 * **Plan my week**: switch it on and, every week, on the day and at the time you choose (Sunday at 6 pm unless you change it), or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, from one to four a week. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
@@ -39,7 +41,7 @@ No. Plume Pro adds to Plume AI and needs it to be installed and active.
 
 = What does Plume Pro change? =
 
-It gives you more room to work: a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+It adds a calendar for your posts and Plan my week, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 
 = Can I use my own API key with Plume Pro? =
 
@@ -61,7 +63,23 @@ On the Account page under the Plume AI menu, or in your Freemius customer dashbo
 
 The two plugins are released together, so they carry the same version number. Plume AI updates come from WordPress.org and Plume Pro updates come through your Freemius licence.
 
+== Bundled software ==
+
+* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, runs the background work behind Plan my week. It is a library for plugins, the same one WooCommerce uses.
+
 == Changelog ==
+
+= 2.6.0 - 2026-12-23 =
+
+**New features**
+
+* Bring your whole publishing month into view on a calendar, move any post to a new day, and review every draft Plume writes for you in one place.
+* Let Plume plan your week overnight to make the most of your included allowance, with a Plan now button when you want it straight away, and a notice when posts are ready.
+* Choose the day and time for Plume to plan your week ahead, so the schedule fits the rhythm of your site.
+
+**Bug fixes**
+
+* Delete Plume Pro from a multisite network and its settings are removed from every site.
 
 = 2.5.0 =
 
@@ -105,5 +123,5 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 The Plume managed service above, an API key you added, or a provider connected in WordPress.
 
 * **Used for:** Plan my week, if you switch it on.
-* **Sent, and when:** Once a week, and when you press Plan now, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps only its own settings on your site, and every post waits as a proposal until you approve it.
-* **Links:** The terms and privacy policy of the provider your site uses. For the managed service, Anthropic, OpenAI and Gemini, see the links in the Plume AI readme.
+* **Sent, and when:** Once a week, and when you press Plan now, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps its settings on your site, together with a record of each background run and the posts it proposes, including who approved or rejected each one and when. Every post waits as a proposal until you approve it. While Plume Pro is active, a proposal nobody decides expires after 30 days, and finished runs and decided proposals are deleted after 90 days.
+* **Links:** The terms and privacy policy of the provider your site uses. For the managed service and for Anthropic, OpenAI and Gemini accounts, see the links in the Plume AI readme.

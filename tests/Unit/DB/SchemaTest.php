@@ -35,14 +35,6 @@ class SchemaTest extends TestCase {
         Schema::table( 'nonexistent_table' );
     }
 
-    public function test_usage_log_table_no_longer_exists(): void {
-        global $wpdb;
-        $wpdb         = new \stdClass();
-        $wpdb->prefix = 'wp_';
-        $this->expectException( \InvalidArgumentException::class );
-        Schema::table( 'usage_log' );
-    }
-
     /**
      * A $wpdb stub whose SHOW COLUMNS answers as if the messages columns do (or do not) exist.
      *
@@ -251,8 +243,7 @@ class SchemaTest extends TestCase {
         Schema::maybe_upgrade();
 
         $this->assertSame(
-            // Then one column of each run table, which shows dbDelta created it, then the proposal columns version 5 adds.
-            [ 'meta', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged', 'status', 'status', 'context', 'result', 'error_code', 'decided_by', 'decided_at' ],
+            [ 'meta', 'prompt_tokens', 'completion_tokens', 'cache_read_tokens', 'cache_write_tokens', 'credits_charged' ],
             $wpdb->looked_up
         );
     }
@@ -275,27 +266,6 @@ class SchemaTest extends TestCase {
 
         Schema::maybe_upgrade();
         $this->assertContains( $missing, $wpdb->looked_up );
-    }
-
-    /**
-     * The run tables are named once, so uninstall and drop_tables() cannot miss them, and a
-     * missing run table stops the version being recorded.
-     *
-     * @since NEXT_VERSION
-     */
-    public function test_the_run_tables_are_known_and_their_absence_blocks_the_version(): void {
-        global $wpdb;
-        $wpdb = $this->wpdb_with_meta_column( true, [ 'status' ] );
-        $this->in_context();
-        Functions\when( 'get_option' )->justReturn( 3 );
-        Functions\when( 'get_transient' )->justReturn( false );
-        Functions\expect( 'update_option' )->never();
-        Functions\expect( 'set_transient' )->once()->with( Schema::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
-
-        $this->assertSame( 'wp_plume_runs', Schema::table( 'runs' ) );
-        $this->assertSame( 'wp_plume_proposals', Schema::table( 'proposals' ) );
-
-        Schema::maybe_upgrade();
     }
 
     public static function usage_columns(): array {

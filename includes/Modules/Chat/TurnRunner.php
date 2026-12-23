@@ -28,7 +28,7 @@ use Plume\Tools\ToolRegistry;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class TurnRunner {
 
@@ -42,7 +42,7 @@ final class TurnRunner {
 	/**
 	 * Inject the tool registry and executor the loop uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ToolRegistry $tool_registry Registry of available tools.
 	 * @param ToolExecutor $tool_executor Executor that dispatches tool calls.
 	 */
@@ -387,23 +387,21 @@ final class TurnRunner {
 	 * @throws ProviderException As stream() does.
 	 */
 	private function stream_call( ProviderInterface $provider, CompletionRequest $req, TurnObserver $observer, int $step, string &$streamed_reply ): CompletionResponse {
-		$tools      = [];
 		$extractors = [];
-		$on_event   = static function ( StreamEvent $event ) use ( $observer, $step, &$streamed_reply, &$tools, &$extractors ): void {
+		$on_event   = static function ( StreamEvent $event ) use ( $observer, $step, &$streamed_reply, &$extractors ): void {
 			switch ( $event->kind ) {
 				case StreamEvent::TEXT_DELTA:
 					$streamed_reply .= $event->text;
 					$observer->on_text_delta( $event->text );
 					break;
 				case StreamEvent::TOOL_START:
-					// A plan's analysis becomes the reply, so words shown before it are cleared.
-					if ( ToolArgumentTextExtractor::is_display_tool( $event->name ) && '' !== $streamed_reply ) {
-						$observer->on_text_reset();
-						$streamed_reply = '';
-					}
-					$tools[ $event->index ] = $event->name;
-					$field                  = ToolArgumentTextExtractor::field_for( $event->name );
+					$field = ToolArgumentTextExtractor::field_for( $event->name );
 					if ( null !== $field ) {
+						// A plan's analysis becomes the reply, so words shown before it are cleared.
+						if ( '' !== $streamed_reply ) {
+							$observer->on_text_reset();
+							$streamed_reply = '';
+						}
 						$extractors[ $event->index ] = new ToolArgumentTextExtractor( $field );
 					}
 					// A call whose name has not arrived yet is announced by on_step_start() once it runs.
@@ -417,14 +415,9 @@ final class TurnRunner {
 						break;
 					}
 					$text = $extractor->feed( $event->text );
-					$tool = $tools[ $event->index ] ?? '';
-					if ( ToolArgumentTextExtractor::is_display_tool( $tool ) ) {
-						if ( '' !== $text ) {
-							$streamed_reply .= $text;
-							$observer->on_text_delta( $text );
-						}
-					} else {
-						$observer->on_step_progress( $step, $tool, $extractor->words() );
+					if ( '' !== $text ) {
+						$streamed_reply .= $text;
+						$observer->on_text_delta( $text );
 					}
 					break;
 				default:
@@ -453,7 +446,7 @@ final class TurnRunner {
 	 * get_site_info) are never removed: PR #792 did that and #803 reverted it because it
 	 * broke multi-step chains such as get_recent_posts -> get_post_content -> plan_update.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array<string, mixed>> $tools               Canonical tool list.
 	 * @param int                              $refused_plan_rounds Responses so far with a refused plan call.
 	 * @return array<int, array<string, mixed>> Filtered tool list.

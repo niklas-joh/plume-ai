@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import UsageBreakdown from '../../src/usage/components/UsageBreakdown';
+import mountRoot from './helpers/mountRoot';
 
 /**
  * Build a month entry as `/plume/v1/usage` sends it.
@@ -42,18 +42,7 @@ describe( 'UsageBreakdown', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	function render( props ) {
 		act( () => {
@@ -97,7 +86,7 @@ describe( 'UsageBreakdown', () => {
 			[ ...tr.children ].map( ( cell ) => cell.textContent )
 		);
 		expect( rows ).toEqual( [
-			[ 'Generator', '12', '120' ],
+			[ 'Post drafts', '12', '120' ],
 			[ 'SEO', '30', '60' ],
 			[ 'Chat', '5', '10' ],
 		] );

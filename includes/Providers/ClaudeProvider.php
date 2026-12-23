@@ -18,13 +18,15 @@ use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
+use Plume\Tiers\WorkerConfig;
+use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolWireFormat;
 
 /**
  * Handles completions, streaming, and key-aware routing for Anthropic Claude.
  *
  * Sites without a configured key route through the managed proxy so that
- * usage is logged centrally; a configured API key calls the Anthropic API
+ * the service counts the credits; a configured API key calls the Anthropic API
  * directly, on any tier.
  *
  * @since 1.0.0
@@ -48,7 +50,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * @since 2.4.0
 	 * @var string[]
 	 */
-	private const EAGER_INPUT_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
+	private const EAGER_INPUT_TOOLS = ToolRegistry::SINGLE_USE_TOOLS;
 
 	/**
 	 * Selectable model ids mapped to display labels.
@@ -59,7 +61,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * human name from one source.
 	 *
 	 * @since 2.2.0 Visibility widened from private to public.
-	 * @since NEXT_VERSION Added Claude Sonnet 5.5 and Claude Haiku 5.5.
+	 * @since 2.6.0 Added Claude Sonnet 5.5 and Claude Haiku 5.5.
 	 * @var array<string, string>
 	 */
 	public const MODELS = [
@@ -82,7 +84,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * `disabled`, so it has none to give back. Any model not named here is left to
 	 * its own default, so its request body is unchanged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var array<string, array{type: string}>
 	 */
 	private const MODEL_THINKING = [
@@ -97,19 +99,12 @@ class ClaudeProvider extends AbstractProvider {
 	 * request to that model, because Anthropic answers an effort that differs from
 	 * one message to the next of a conversation with a 400.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var array<string, string>
 	 */
 	private const CHAT_EFFORT = [
 		self::MODEL_SONNET_5_5 => 'medium',
 	];
-
-	/**
-	 * Tracks whether the proxy handled logging so maybe_log() can skip double-logging.
-	 *
-	 * @var bool
-	 */
-	private bool $proxy_logged = false;
 
 	/**
 	 * Constructor.
@@ -196,8 +191,8 @@ class ClaudeProvider extends AbstractProvider {
 
 	/**
 	 * Route completion by key presence:
-	 *   - no API key  → managed proxy (ProxyClient handles usage logging)
-	 *   - own API key → direct Anthropic API call (AbstractProvider logs usage)
+	 *   - no API key  → managed proxy (ProxyClient records the credit count)
+	 *   - own API key → direct Anthropic API call
 	 *
 	 * @since 1.0.0
 	 * @since 1.12.0 Routes on the configured API key instead of the tier,
@@ -211,10 +206,8 @@ class ClaudeProvider extends AbstractProvider {
 			return $this->complete_via_proxy( $request );
 		}
 
-		// Own key configured — direct Anthropic API call; AbstractProvider::complete() will log usage.
-		$this->proxy_logged = false;
-		$body               = $this->build_body( $request );
-		$raw                = $this->post( '/messages', $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
+		$body = $this->build_body( $request );
+		$raw  = $this->post( '/messages', $body, HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT ) );
 		return $this->parse_response( $raw, $request );
 	}
 
@@ -227,7 +220,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * model included). The exception has status 0, so nothing retries it, and carries the Worker's code.
 	 * Its raw response has `uncertain` set when the job may exist all the same.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array{job_id: string, retry_after: int}
 	 * @throws ProviderException When the job was not accepted, or may not have been.
@@ -254,7 +247,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * Credits come only from the one answer that carries the reply: ProxyClient::poll_job() reads a job it
 	 * has already settled, polled too soon, as pending.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $job_id Job id, as submit_job() returned it.
 	 * @return array{state: string, retry_after?: int, response?: CompletionResponse, code?: string, credits: int} `state` is pending, succeeded, refused, failed or expired.
 	 *         `credits` is what the Worker charged: normally 0 unless the job succeeded.
@@ -271,7 +264,7 @@ class ClaudeProvider extends AbstractProvider {
 		if ( 'pending' === $state ) {
 			return [
 				'state'       => 'pending',
-				'retry_after' => (int) ( $result['retry_after'] ?? ProxyClient::RETRY_MIN_SECONDS ),
+				'retry_after' => (int) ( $result['retry_after'] ?? WorkerConfig::known( 'pro_managed' )['background']['poll_seconds'] ),
 				'credits'     => 0,
 			];
 		}
@@ -292,22 +285,6 @@ class ClaudeProvider extends AbstractProvider {
 			'code'    => (string) ( $result['code'] ?? 'job_failed' ),
 			'credits' => (int) ( $result['credits_charged'] ?? 0 ),
 		];
-	}
-
-	/**
-	 * Suppress AbstractProvider usage logging when the proxy already logged it.
-	 *
-	 * @since 1.0.0
-	 * @param CompletionRequest  $request  The original completion request.
-	 * @param CompletionResponse $response The completed response.
-	 * @return void
-	 */
-	protected function maybe_log( CompletionRequest $request, CompletionResponse $response ): void {
-		if ( $this->proxy_logged ) {
-			$this->proxy_logged = false; // Reset for re-use.
-			return;
-		}
-		parent::maybe_log( $request, $response );
 	}
 
 	/**
@@ -351,11 +328,6 @@ class ClaudeProvider extends AbstractProvider {
 			throw new ProviderException( $result->get_error_message(), 'claude', 0, [], null, $result->get_error_code() );
 		}
 
-		// ProxyClient skips UsageTracker::log_usage() for 'chat' — TurnPersister logs once
-		// after the full agentic loop completes. Set the flag so AbstractProvider::maybe_log()
-		// does not double-log via the parent path.
-		$this->proxy_logged = true;
-
 		// Build CompletionResponse directly from the proxy's normalised shape { content, usage, model, tool_calls? }.
 		// parse_response() expects the upstream Claude wire format and cannot handle the normalised response.
 		// Prefer the model slug the Worker resolved (it may differ from what the request asked for), then
@@ -390,14 +362,11 @@ class ClaudeProvider extends AbstractProvider {
 			if ( ! $this->managed_streams() ) {
 				return $this->stream_via_complete( $request, $on_event );
 			}
-			$response           = $this->stream_via_proxy( $request, $this->proxy_options( $request ), ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL, $on_event, $control );
-			$this->proxy_logged = true; // ProxyClient records the credits; AbstractProvider must not log again.
-			return $response;
+			return $this->stream_via_proxy( $request, $this->proxy_options( $request ), ! empty( $request->model ) ? $request->model : self::DEFAULT_MODEL, $on_event, $control );
 		}
-		$this->proxy_logged = false;
-		$body               = $this->build_body( $request, true );
-		$body['stream']     = true;
-		[ $raw, $stopped ]  = $this->stream_request(
+		$body              = $this->build_body( $request, true );
+		$body['stream']    = true;
+		[ $raw, $stopped ] = $this->stream_request(
 			self::API_BASE . '/messages',
 			$this->http_args( $body, PLUME_HTTP_TIMEOUT ),
 			new SseParser(),
@@ -406,7 +375,7 @@ class ClaudeProvider extends AbstractProvider {
 			$control,
 			HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT )
 		);
-		$response           = $this->parse_response( $raw, $request );
+		$response          = $this->parse_response( $raw, $request );
 		return $stopped ? $response->with_partial() : $response;
 	}
 
@@ -504,7 +473,7 @@ class ClaudeProvider extends AbstractProvider {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Added $streaming.
-	 * @since NEXT_VERSION Adds the thinking (and, for chat, effort) setting of Claude Sonnet 5.5 and Claude Haiku 5.5.
+	 * @since 2.6.0 Adds the thinking (and, for chat, effort) setting of Claude Sonnet 5.5 and Claude Haiku 5.5.
 	 * @param CompletionRequest $request   The completion request.
 	 * @param bool              $streaming Whether the body is for a streaming request (adds eager_input_streaming).
 	 * @return array

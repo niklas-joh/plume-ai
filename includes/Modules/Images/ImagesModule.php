@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\ScreenAssets;
+use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
@@ -146,23 +148,7 @@ class ImagesModule {
 			return;
 		}
 
-		$asset_file = PLUME_DIR . 'assets/images/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		\wp_enqueue_script(
-			'plume-images',
-			PLUME_URL . 'assets/images/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n' ] ),
-			$asset['version'],
-			true
-		);
-
-		\wp_set_script_translations( 'plume-images', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'images' );
 
 		\wp_localize_script(
 			'plume-images',
@@ -188,12 +174,7 @@ class ImagesModule {
 
 		// wp-components: the screen renders a core Notice, whose styles are not
 		// loaded on every admin page in every supported WordPress version.
-		\wp_enqueue_style(
-			'plume-images',
-			PLUME_URL . 'assets/images/index.css',
-			[ 'wp-components' ],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'images', [ 'wp-components' ] );
 	}
 
 	/**
@@ -206,14 +187,13 @@ class ImagesModule {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/generate',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_generate' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_generate' ],
+				'args'     => [
 					'prompt'       => [
 						'required'          => true,
 						'type'              => 'string',
@@ -247,14 +227,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/look',
+			[ self::class, 'check_manage_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_look' ],
-				'permission_callback' => [ self::class, 'check_manage_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_look' ],
+				'args'     => [
 					'preset'      => [
 						'required' => true,
 						'type'     => 'string',
@@ -268,14 +247,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/prompt',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_prompt' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_prompt' ],
+				'args'     => [
 					'post_id' => self::post_id_arg( true ),
 					'source'  => [
 						'required' => true,
@@ -287,14 +265,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/apply',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_apply' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_apply' ],
+				'args'     => [
 					'post_id'  => self::post_id_arg( true ),
 					'draft_id' => [
 						'required' => true,
@@ -313,14 +290,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/discard',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_discard' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_discard' ],
+				'args'     => [
 					'draft_ids' => self::draft_ids_arg(),
 				],
 			]

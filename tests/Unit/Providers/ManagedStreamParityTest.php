@@ -4,6 +4,7 @@ namespace Plume\Tests\Unit\Providers;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Providers\AbstractProvider;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionRequest;
@@ -15,7 +16,6 @@ use Plume\Providers\StreamControl;
 use Plume\Providers\StreamEvent;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tests\Helpers\StreamingHttpFake;
-use Plume\Tests\Helpers\WpdbStubFactory;
 
 /**
  * Managed route: stream() through the Worker gives the same CompletionResponse as complete().
@@ -31,18 +31,15 @@ class ManagedStreamParityTest extends TestCase {
 
 	private const DIR = __DIR__ . '/../../fixtures/streaming/managed/';
 
-	/** @var int $wpdb->query() calls (UsageTracker::log_usage()). */
-	public int $queries = 0;
-
 	/** @var array<int, string> update_option() keys. */
 	private array $updated = [];
 
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
 		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
 		Functions\when( 'get_transient' )->justReturn( false );
-		$this->queries = 0;
 		$this->updated = [];
 		$test          = $this;
 		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
@@ -56,36 +53,27 @@ class ManagedStreamParityTest extends TestCase {
 			}
 		);
 		$this->worker_reports_streaming( true );
-		global $wpdb;
-		$wpdb = new class( $this ) extends \stdClass { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-			public string $usermeta   = 'wp_usermeta';
-			public int $rows_affected = 1;
-			public function __construct( private ManagedStreamParityTest $test ) {}
-			public function prepare( string $sql, ...$args ): string { return $sql; }
-			public function query( string $sql ): int { ++$this->test->queries; return 1; }
-		};
 	}
 
 	protected function tearDown(): void {
-		global $wpdb;
-		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		Monkey\tearDown();
 		parent::tearDown();
 	}
 
 	/**
-	 * Stub the cached managed catalogue so the Worker does, or does not, report streaming.
+	 * Remember what the Worker said about streaming, for the free plan.
 	 *
 	 * @param bool $streaming Whether /v1/config said `streaming: true`.
 	 */
 	private function worker_reports_streaming( bool $streaming ): void {
-		Functions\when( 'get_transient' )->justReturn(
-			[
-				'enabled_providers' => [ 'claude', 'openai', 'gemini' ],
-				'models'            => [],
-				'default_models'    => [],
-				'streaming'         => $streaming,
-			]
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		$stored = WorkerAnswers::remembered( 'free', [ 'streaming' => $streaming ], [ 'enabled_providers' => [ 'claude', 'openai', 'gemini' ] ] );
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $fallback = false ) => match ( $key ) {
+				SiteRegistration::OPTION_TOKEN => 'test-token',
+				'plume_worker_config'          => $stored,
+				default                        => $fallback,
+			}
 		);
 	}
 
@@ -148,7 +136,6 @@ class ManagedStreamParityTest extends TestCase {
 		$this->assertFalse( $actual->partial );
 		$this->assertEquals( $expected, $actual, 'The whole CompletionResponse, raw included.' );
 		$this->assertSame( $expected->credits_charged, $actual->credits_charged );
-		$this->assertSame( 0, $this->queries, 'Chat credits are logged once, by the controller.' );
 		if ( 'old-worker-json' === $fixture ) {
 			$this->assertSame( [], $events, 'A JSON reply has no events.' );
 		}
@@ -249,7 +236,6 @@ class ManagedStreamParityTest extends TestCase {
 
 		$this->assertSame( 1, $fake->calls, 'A started stream is not replayed (it would bill twice).' );
 		$this->assertNotEmpty( $events );
-		$this->assertSame( 0, $this->queries );
 	}
 
 	/**
@@ -290,7 +276,6 @@ class ManagedStreamParityTest extends TestCase {
 		$this->assertSame( 2, $actual->credits_charged, 'The last credits estimate; tokens and credits are estimates.' );
 		$this->assertSame( 1200, $actual->prompt_tokens );
 		$this->assertSame( 'claude-haiku-4-5-20251001', $actual->model );
-		$this->assertSame( 0, $this->queries );
 		$this->assertSame( [], $this->updated, 'Nothing is recorded locally for a partial reply.' );
 	}
 
@@ -348,8 +333,8 @@ class ManagedStreamParityTest extends TestCase {
 	}
 
 	public function test_a_cold_cache_asks_the_worker_once_and_a_failed_fetch_keeps_it_off(): void {
-		Functions\when( 'get_transient' )->justReturn( false );
-		Functions\when( 'set_transient' )->justReturn( true );
+		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => SiteRegistration::OPTION_TOKEN === $key ? 'test-token' : $fallback );
+		Functions\when( 'update_option' )->justReturn( true );
 		Functions\expect( 'wp_remote_get' )->once()->andReturn( new \WP_Error( 'http_request_failed', 'timeout' ) );
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
 		\Plume\Tiers\WorkerConfig::reset_memo();

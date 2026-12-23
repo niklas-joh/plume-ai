@@ -12,8 +12,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
+use Plume\Modules\Chat\StarterRunner;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\Connectors;
@@ -27,14 +29,15 @@ use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
-use Plume\Tools\PostTypeCaps;
+use Plume\Tiers\WorkerConfig;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\SiteVoice;
 
 /**
  * Renders the Plume chat admin page.
  *
- * Outputs a React mount point and enqueues the shared admin bundle with the
+ * Outputs a React mount point and enqueues the chat (`admin`) bundle with the
  * localised data the chat screen starts from.
  */
 class ChatPage {
@@ -51,6 +54,20 @@ class ChatPage {
 	}
 
 	/**
+	 * Address of the chat home with the "Write a post" starter chosen.
+	 *
+	 * Every link that offers to write a post uses this, so they all appear and disappear together.
+	 *
+	 * @since 2.6.0
+	 * @return string '' unless chat is on and the current user may have a post drafted.
+	 */
+	public static function write_url(): string {
+		$allowed = ( new ModuleRegistry() )->is_enabled( 'chat' ) && PostDrafting::is_allowed( new ToolRegistry() );
+
+		return $allowed ? esc_url_raw( admin_url( 'admin.php?page=plume&plume_starter=' . StarterRunner::WRITE_POST ) ) : '';
+	}
+
+	/**
 	 * Enqueue the admin script and stylesheet, and localise runtime data.
 	 *
 	 * While the first card is due, nothing that could ask the model catalogue is
@@ -58,27 +75,11 @@ class ChatPage {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
-	 * @since NEXT_VERSION Localises `connection`, `chatEnabled`, `voice`, `links` and `credits`.
+	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
-		$asset_file = PLUME_DIR . 'assets/admin/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		wp_enqueue_script(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-i18n', 'wp-api-fetch' ] ),
-			$asset['version'],
-			true
-		);
-
-		wp_set_script_translations( 'plume-admin', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'admin' );
 
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
@@ -91,10 +92,9 @@ class ChatPage {
 		$chat_model   = '';
 		// On the connected route neither means anything, and the catalogue is the service's.
 		if ( ! $connection['showCard'] && ! $connection['usesConnected'] ) {
-			// TEMPORARY(#1020): a stored default the managed service no longer serves
-			// resolves to Claude here, as in send_message(), so the preselected
-			// provider is the one a chat really uses.
-			// On removal: use the stored slug directly; resolve_text_slug() then returns it unchanged.
+			// A stored default the managed service does not serve resolves to Claude
+			// here, as in send_message(), so the preselected provider is the one a
+			// chat really uses.
 			$default_slug = $factory->resolve_text_slug( $stored_slug, $tier );
 
 			$offered    = self::offered_models( $default_slug, $factory, $tier );
@@ -126,15 +126,13 @@ class ChatPage {
 				'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
+				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
+				// No price is stated for a draft that a provider connected in WordPress writes.
+				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
 			]
 		);
 
-		wp_enqueue_style(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.css',
-			[ 'wp-components' ],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
 	}
 
 	/**
@@ -143,7 +141,7 @@ class ChatPage {
 	 * Null when chat does not spend Plume credits, when there is no limit, and
 	 * while the first card is due.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string, mixed> $connection Result of connection_data().
 	 * @return array{left: int, limit: int}|null
 	 */
@@ -168,7 +166,7 @@ class ChatPage {
 	 *
 	 * A saved model that is no longer on the list stays saved and is not sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string          $slug    Provider slug.
 	 * @param ProviderFactory $factory Provider factory.
 	 * @param string          $tier    Current site tier slug.
@@ -198,7 +196,8 @@ class ChatPage {
 	 *
 	 * Reads options and core's connector list only, so nothing leaves the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
+	 * @since NEXT_VERSION Adds the provider keys.
 	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
 	 */
 	public static function connection_data(): array {
@@ -226,7 +225,8 @@ class ChatPage {
 			'hasOwnKey'        => $settings->has_any_key(),
 			'hasAiClient'      => $factory->ai_client_present(),
 			'askUsage'         => Telemetry::is_available() && Consent::UNSET === Consent::get(),
-			'freeCredits'      => UsageTracker::FREE_CREDITS,
+			// known(), never get(): this card is shown before consent, when nothing may be contacted.
+			'freeCredits'      => WorkerConfig::known( 'free' )['credit_limit'],
 			'problem'          => null === $failure ? '' : (string) $failure['message'],
 			'regionBlocked'    => $region_blocked,
 			'regionMessage'    => $region_blocked ? RegionRefusal::message() : '',
@@ -246,7 +246,7 @@ class ChatPage {
 	/**
 	 * What the line about voice and language needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $user_id Current user ID.
 	 * @return array{saved: bool, language: string, locale: string} `language` is what the owner typed, or empty.
 	 */
@@ -273,18 +273,17 @@ class ChatPage {
 	 * "Published" would only produce a 403 when they confirmed the plan.
 	 *
 	 * @since 1.13.2
-	 * @since NEXT_VERSION Public, so the block editor sidebar gets the same list.
+	 * @since 2.6.0 Public, so the block editor sidebar gets the same list.
 	 * @return array<string, bool> Post type slug => whether publishing is permitted.
 	 */
 	public static function publish_caps(): array {
 		$caps = [];
 
 		foreach ( ( new ToolRegistry() )->allowed_post_types() as $post_type ) {
-			$type_caps = PostTypeCaps::resolve( (string) $post_type );
-			if ( null === $type_caps ) {
+			if ( null === get_post_type_object( (string) $post_type ) ) {
 				continue;
 			}
-			$caps[ (string) $post_type ] = current_user_can( $type_caps['publish'] );
+			$caps[ (string) $post_type ] = ToolPermissions::may_publish( (string) $post_type );
 		}
 
 		return $caps;

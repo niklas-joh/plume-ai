@@ -95,15 +95,16 @@ async function captureUpgrade(
 }
 
 /**
- * Turns on background runs: sets the cookie that makes the visual-state
- * mu-plugin register a background skill, which is what puts Activity in the menu and
- * switches on the Calendar's proposals. Call after prepare(), before the first navigation.
+ * Loads Plume Pro's Calendar and Activity screens: sets the cookie that makes the
+ * visual-state mu-plugin load them from the checkout with a background skill, which is
+ * what switches on Activity and the Calendar's proposals. Call after prepare(), before
+ * the first navigation.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string}                          baseURL Site origin.
  * @return {Promise<void>}
  */
-async function enableBackgroundRuns( page, baseURL ) {
+async function enableProScreens( page, baseURL ) {
 	await page.context().addCookies( [
 		{
 			name: 'plume_visual_runs',
@@ -114,7 +115,7 @@ async function enableBackgroundRuns( page, baseURL ) {
 }
 
 /**
- * GET /plume/v1/inbox/proposals mock, read by Activity and by the Calendar's proposals.
+ * GET /plume-pro/v1/inbox/proposals mock, read by Activity and by the Calendar's proposals.
  *
  * @param {Object} body Response body.
  * @return {Object} Router handler for prepare().
@@ -156,7 +157,7 @@ async function captureActivity(
 		} );
 	}
 	const log = await prepare( page, { baseURL, handlers } );
-	await enableBackgroundRuns( page, baseURL );
+	await enableProScreens( page, baseURL );
 	await page.goto( `${ ADMIN }plume-activity&tab=${ tab }` );
 	await ready( page );
 	await shoot( page, testInfo, log, { id } );
@@ -171,17 +172,19 @@ async function captureActivity(
  * @param {import('@playwright/test').TestInfo}       args.testInfo
  * @param {string}                                    id        Screen id.
  * @param {boolean}                                   proposals Whether background runs propose posts.
+ *                                                              The route is mocked either way.
  * @return {Promise<void>}
  */
 async function captureCalendar( { page, baseURL, testInfo }, id, proposals ) {
 	const log = await prepare( page, {
 		baseURL,
-		handlers: proposals ? [ inboxHandler( fx.INBOX_PROPOSALS ) ] : [],
+		// Pro's Calendar always asks for proposals once its engine is on.
+		handlers: [
+			inboxHandler( proposals ? fx.INBOX_PROPOSALS : fx.INBOX_EMPTY ),
+		],
 		postLists: { posts: fx.CALENDAR_POSTS, pages: [] },
 	} );
-	if ( proposals ) {
-		await enableBackgroundRuns( page, baseURL );
-	}
+	await enableProScreens( page, baseURL );
 	await page.goto( `${ ADMIN }plume-calendar` );
 	// The phone opens the list view, the desktop the month grid.
 	await expect(
@@ -984,15 +987,6 @@ const CAPTURE = {
 		}
 	),
 
-	async generator( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
-		await page.goto( `${ ADMIN }plume-generator` );
-		await expect( page.locator( '.plume-generator__card' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await shoot( page, testInfo, log, { id: 'generator' } );
-	},
-
 	async seo( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
@@ -1023,30 +1017,6 @@ const CAPTURE = {
 		} );
 		await expect( page.locator( '.plume-list-loading' ) ).toHaveCount( 0 );
 		await shoot( page, testInfo, log, { id: 'images' } );
-	},
-
-	async 'generator-done'( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, {
-			baseURL,
-			handlers: [
-				{
-					method: 'POST',
-					route: /^\/generate$/,
-					reply: json( 200, fx.GENERATED ),
-				},
-			],
-		} );
-		await page.goto( `${ ADMIN }plume-generator` );
-		const title = page.locator( '.plume-generator__card input' ).first();
-		await expect( title ).toBeVisible( { timeout: READY_TIMEOUT } );
-		await title.fill( 'How we test every recipe' );
-		await page.getByRole( 'button', { name: 'Generate Post' } ).click();
-		await expect(
-			page.getByRole( 'group', { name: 'Next steps' } )
-		).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await shoot( page, testInfo, log, { id: 'generator-done' } );
 	},
 
 	async 'seo-deep-link'( { page, baseURL, testInfo } ) {
@@ -1160,7 +1130,6 @@ const CAPTURE = {
 				used: 100,
 				limit: 100,
 				remaining: 0,
-				can_use: false,
 				is_low: true,
 			},
 			async ( page ) => {

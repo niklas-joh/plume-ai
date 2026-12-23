@@ -38,7 +38,6 @@ const USAGE = {
 	used: 1240,
 	limit: 5000,
 	remaining: 3760,
-	can_use: true,
 	// For the /usage REST fixture; the first of the month after FIXED_NOW.
 	reset_at: '2026-02-01T00:00:00Z',
 	is_low: false,
@@ -136,11 +135,15 @@ const PLUME_DATA = {
 	},
 	credits: { left: 3760, limit: 5000 },
 	links: {
-		generator: '/wp-admin/admin.php?page=plume-generator',
-		calendar: '/wp-admin/admin.php?page=plume-calendar',
-		activity: '',
 		usage: '/wp-admin/admin.php?page=plume-usage',
-		waiting: 0,
+		// What Plume Pro adds: its links, and the line for work that waits.
+		extra: [
+			{
+				label: 'Calendar',
+				url: '/wp-admin/admin.php?page=plume-calendar',
+			},
+		],
+		notice: null,
 	},
 	voice: { saved: false, language: '', locale: 'en_GB' },
 };
@@ -206,7 +209,7 @@ const CONVERSATIONS = [
 const USER_PROMPT = 'Plan a launch post for the new recipe collection';
 
 // ChatApp renames an inline-created conversation after the first reply,
-// cutting the prompt at the last whole word (ChatApp.jsx sendMessage()).
+// cutting the prompt at the last whole word (useConversations.js updateTitle()).
 const RENAMED_TITLE = 'Plan a launch post for the new recipe';
 
 const NEW_CONVERSATION = {
@@ -307,7 +310,6 @@ const SETTINGS = {
 		'chat',
 		'text_rewrite',
 		'summaries',
-		'generator',
 		'seo',
 		'images',
 		'usage',
@@ -458,15 +460,6 @@ const SEO_GENERATED = {
 	credits_used: 2,
 };
 
-// POST /plume/v1/generate success: the Generator's done step (next steps).
-const GENERATED = {
-	post_id: 12,
-	edit_url: '/wp-admin/post.php?post=12&action=edit',
-	content:
-		'<h2>Why we test</h2><p>Every recipe is cooked three times before it is published.</p>',
-	credits_used: 3,
-};
-
 /**
  * One post as the calendar reads it (`GET /wp/v2/posts?context=edit`). A draft whose
  * date equals its modified time counts as undated, so it sits in the drafts tray.
@@ -500,7 +493,7 @@ const CALENDAR_POSTS = [
 ];
 
 /**
- * One proposal as `GET /plume/v1/inbox/proposals` presents it.
+ * One proposal as `GET /plume-pro/v1/inbox/proposals` presents it.
  *
  * @param {Object} over Fields to change.
  * @return {Object} Proposal.
@@ -525,7 +518,6 @@ const inboxProposal = ( over ) => ( {
 		spent: 0,
 		tainted: false,
 	},
-	unverifiedBase: false,
 	needsSingleReview: false,
 	canApply: true,
 	blockedReason: '',
@@ -555,7 +547,7 @@ const INBOX_PROPOSALS = {
 const INBOX_EMPTY = { items: [], total: 0 };
 
 /**
- * One run as `GET /plume/v1/activity/runs` presents it.
+ * One run as `GET /plume-pro/v1/activity/runs` presents it.
  *
  * @param {Object} over Fields to change.
  * @return {Object} Run.
@@ -646,7 +638,6 @@ module.exports = {
 	RUNS_UPCOMING,
 	RUNS_RUNNING,
 	RUNS_HISTORY,
-	GENERATED,
 	SEO_GENERATED,
 	UPDATED,
 	USAGE,

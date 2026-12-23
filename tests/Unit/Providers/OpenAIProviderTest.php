@@ -141,8 +141,8 @@ class OpenAIProviderTest extends TestCase {
 
 	// ── Model list (#983: must match the Worker's allow-list) ────────────────
 
-	public function test_get_models_matches_worker_allow_lists(): void {
-		// Union of plume-proxy/src/index.ts DEFAULT_TIER_MODELS.openai free + pro_managed.
+	public function test_get_models_lists_the_own_key_models(): void {
+		// The models offered with the site's own key.
 		$models = ( new OpenAIProvider( 'sk-test' ) )->get_models();
 		$this->assertEqualsCanonicalizing( [ 'gpt-6-luna', 'gpt-6-sol' ], array_keys( $models ) );
 	}
@@ -458,46 +458,6 @@ class OpenAIProviderTest extends TestCase {
 		$provider = new OpenAIProvider( '' );
 		$this->expectException( ProviderException::class );
 		$provider->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ] ) );
-	}
-
-	public function test_proxy_logged_suppresses_parent_log(): void {
-		global $wpdb;
-		$wpdb = new class extends \stdClass {
-			public string $usermeta      = 'wp_usermeta';
-			public int    $rows_affected = 1;
-			public string $prefix        = 'plume_';
-			public int    $query_calls   = 0;
-			public function __construct() {}
-			public function insert(): int { return 1; }
-			public function prepare( string $sql, ...$args ): string { return $sql; }
-			public function query( string $sql ): int { $this->query_calls++; return 1; }
-		};
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( 'free' );
-		Functions\when( 'get_option' )->justReturn( 'test-site-token' );
-		Functions\when( 'sanitize_key' )->alias( fn( $v ) => $v );
-		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
-		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		Functions\when( 'is_wp_error' )->justReturn( false );
-		Functions\when( 'wp_remote_post' )->justReturn( [
-			'response' => [ 'code' => 200 ],
-			'body'     => json_encode( [
-				'content'         => 'ok',
-				'usage'           => [ 'input_tokens' => 2, 'output_tokens' => 1 ],
-				'credits_charged' => 1,
-			] ),
-		] );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->alias( fn( $r ) => $r['body'] );
-
-		$provider = new OpenAIProvider( '' );
-		// Use a non-chat feature so ProxyClient logs the credit; the proxy_logged flag must
-		// then prevent maybe_log() from issuing a second query (chat credits skip ProxyClient
-		// logging and are recorded once by ChatRestController instead).
-		$provider->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'hi' ] ], metadata: [ 'feature' => 'seo' ] ) );
-
-		// ProxyClient::chat() logs once; proxy_logged suppresses the parent maybe_log() call.
-		$this->assertSame( 1, $wpdb->query_calls );
 	}
 
 	public function test_normal_response_not_tool_call(): void {

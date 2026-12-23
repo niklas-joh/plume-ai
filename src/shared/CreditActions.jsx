@@ -16,7 +16,7 @@ import './out-of-credits.css';
  *
  * @param {Object}      props
  * @param {string}      props.websiteUrl    Marketing-site base URL (no trailing slash).
- * @param {string}      props.screen        `'chat'`, `'editor'`, `'images'`, `'generator'`, `'seo'`, `'usage'` or `'dashboard'` (UTM medium).
+ * @param {string}      props.screen        `'chat'`, `'editor'`, `'images'`, `'seo'`, `'usage'` or `'dashboard'` (UTM medium).
  * @param {string}      [props.settingsUrl] Non-empty only for `manage_options`; empty shows "ask your administrator".
  * @param {string|null} [props.placement]   Telemetry placement for `upgrade_click`; null tags UTMs only and records no event.
  * @param {string}      [props.utmContent]  UTM content (default `'out_of_credits'`).

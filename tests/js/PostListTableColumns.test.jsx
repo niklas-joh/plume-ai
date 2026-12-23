@@ -7,18 +7,14 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import PostListTable from '../../src/shared/PostListTable';
+import mountRoot from './helpers/mountRoot';
 
 const fs = require( 'fs' );
 const path = require( 'path' );
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
-} ) );
-
-jest.mock( 'dompurify', () => ( {
-	sanitize: ( html ) => html,
 } ) );
 
 const StubWorkArea = () => <div className="stub-work-area" />;
@@ -36,6 +32,8 @@ const COLUMNS = [
 describe( 'PostListTable column widths', () => {
 	let container;
 	let root;
+
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	beforeEach( () => {
 		const apiFetch = require( '@wordpress/api-fetch' );
@@ -57,15 +55,6 @@ describe( 'PostListTable column widths', () => {
 				headers: { get: () => '1' },
 			} )
 		);
-
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		container.remove();
 	} );
 
 	it( 'puts no inline style on any header cell', async () => {

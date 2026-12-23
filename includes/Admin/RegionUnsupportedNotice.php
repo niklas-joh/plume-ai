@@ -48,7 +48,7 @@ class RegionUnsupportedNotice {
 	 * Not on the home, which shows the same message above the chat box.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Left off the home.
+	 * @since 2.6.0 Left off the home.
 	 * @return void
 	 */
 	public static function maybe_display(): void {

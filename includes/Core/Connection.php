@@ -25,21 +25,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Nothing is sent to the service until an administrator chooses Plume credits.
  * This class reads options only: it never makes a request and never asks the AI Client.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class Connection {
 
 	/**
 	 * Option holding the chosen route. Absent when nobody has chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const OPTION = 'plume_connection';
 
 	/**
 	 * The managed service, paid for with Plume credits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MANAGED = 'managed';
 
@@ -47,7 +47,7 @@ final class Connection {
 	 * A provider connected in WordPress. Chat runs through the AI Client and nothing
 	 * contacts the managed service; the provider bills the site owner.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const CONNECTED = 'connected';
 
@@ -61,7 +61,7 @@ final class Connection {
 	/**
 	 * The chosen route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string Route, or an empty string when unset or not one of ROUTES.
 	 */
 	public static function get(): string {
@@ -72,7 +72,7 @@ final class Connection {
 	/**
 	 * Store the chosen route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $route One of ROUTES.
 	 * @return bool False for an unknown value.
 	 */
@@ -87,7 +87,7 @@ final class Connection {
 	/**
 	 * Whether the site may contact the managed service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	public static function allows_managed(): bool {
@@ -101,7 +101,7 @@ final class Connection {
 	 * without the service, so it is not asked. Reads options only, so it must not
 	 * resolve the provider through the catalogue.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	public static function needs_choice(): bool {
@@ -115,7 +115,7 @@ final class Connection {
 	/**
 	 * The error for a call that was not made because nothing is chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return WP_Error
 	 */
 	public static function refusal(): WP_Error {
@@ -133,7 +133,7 @@ final class Connection {
 	 * checked: ProxyClient deletes the token when the service answers 401, but the
 	 * secret survives, and that site must not be asked again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function adopt_existing(): void {

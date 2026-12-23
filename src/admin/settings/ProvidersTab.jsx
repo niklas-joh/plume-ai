@@ -470,14 +470,12 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 								) }
 							</Notice>
 						) : (
-							// TEMPORARY(#1020): only true while the Worker serves keyless
-							// sites with Claude. On removal: delete this branch so the
-							// permanent notice above is shown whether or not a key is set.
+							// A keyless site is answered by Claude until it adds a key.
 							<Notice status="info" isDismissible={ false }>
 								{ sprintf(
 									/* translators: %1$s: AI provider name, e.g. "OpenAI". */
 									__(
-										'%1$s is temporarily unavailable through the Plume service. Chats use Claude until you add your own %1$s API key below.',
+										'%1$s is not available through the Plume service. Chats use Claude until you add your own %1$s API key below.',
 										'plume'
 									),
 									defaultProviderName
@@ -501,7 +499,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 												'plume'
 											)
 										: __(
-												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is still described with Gemini, using your API key or the Plume service, and counts as an SEO request.',
+												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is still described with Gemini, using your own API key.',
 												'plume'
 											) }
 									{ imageRoute.show && (
@@ -519,7 +517,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 								</>
 							) : (
 								__(
-									'Also describes the featured image for AI SEO alt text when your default AI provider cannot see images. This uses your API key for this provider, or the Plume service, and counts as an SEO request.',
+									'Also describes the featured image for AI SEO alt text when your default AI provider cannot see images. This uses your own API key for this provider.',
 									'plume'
 								)
 							)

@@ -3,8 +3,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
 	ClaudeAccumulator,
-	GeminiAccumulator,
-	OpenAIAccumulator,
 	encodeSse,
 	parseSse,
 	UpstreamStreamError,
@@ -12,21 +10,13 @@ import {
 	type SseMessage,
 	type WireEvent,
 } from '../src/streaming';
-import {
-	parseClaudeResult,
-	parseGeminiResult,
-	parseOpenAIResult,
-} from '../src/providers';
+import { parseClaudeResult } from '../src/providers';
 import { fakeSseBody, sseText } from './helpers/stream';
 import {
 	FIXTURES,
 	THINKING_FIXTURES,
 	claudeJson,
 	claudeSseMessages,
-	geminiJson,
-	geminiSseMessages,
-	openaiJson,
-	openaiSseMessages,
 } from './fixtures/provider-usage';
 
 afterEach( () => {
@@ -349,94 +339,6 @@ describe( 'ClaudeAccumulator', () => {
 		expect( acc.partialUsage( 321, 4000 ) ).toEqual( {
 			usage: { input_tokens: 321, output_tokens: 0 },
 			estimated: true,
-		} );
-	} );
-} );
-
-describe( 'OpenAIAccumulator', () => {
-	it.each( [ 'plain', 'tool_call', 'cache_read' ] )(
-		'finalBody() parses like the JSON body (%s)',
-		async ( name ) => {
-			const acc = new OpenAIAccumulator();
-			const events = await feed( acc, sseText( openaiSseMessages( FIXTURES[ name ] ) ) );
-			expect( acc.ended ).toBe( true );
-			expect( acc.finalResponse( 0 ) ).toEqual(
-				parseOpenAIResult( openaiJson( FIXTURES[ name ] ) )
-			);
-			expect( events.some( ( e ) => e.event === 'start' ) ).toBe( false );
-		}
-	);
-
-	it( 'buffers arguments that arrive before the tool id and name', () => {
-		const acc = new OpenAIAccumulator();
-		const first = acc.push( {
-			data: JSON.stringify( {
-				choices: [ { delta: { tool_calls: [ { index: 0, function: { arguments: '{"a"' } } ] } } ],
-			} ),
-		} );
-		expect( first ).toEqual( [] );
-		const second = acc.push( {
-			data: JSON.stringify( {
-				choices: [ { delta: { tool_calls: [ { index: 0, id: 'c1', function: { name: 'f', arguments: ':1}' } } ] } } ],
-			} ),
-		} );
-		expect( second ).toEqual( [
-			{ event: 'tool_start', data: { index: 0, id: 'c1', name: 'f' } },
-			{ event: 'tool_delta', data: { index: 0, partial_json: '{"a":1}' } },
-		] );
-	} );
-
-	it( 'estimates usage until the usage chunk arrives', () => {
-		const acc = new OpenAIAccumulator();
-		acc.push( { data: JSON.stringify( { choices: [ { delta: { content: 'x'.repeat( 40 ) } } ] } ) } );
-		expect( acc.usageKnown ).toBe( false );
-		expect( acc.partialUsage( 77, 5 ) ).toEqual( {
-			usage: { input_tokens: 77, output_tokens: 5 },
-			estimated: true,
-		} );
-		acc.push( { data: JSON.stringify( { choices: [], usage: { prompt_tokens: 50, completion_tokens: 9 } } ) } );
-		expect( acc.partialUsage( 77, 5 ) ).toEqual( {
-			usage: { input_tokens: 50, output_tokens: 9 },
-			estimated: false,
-		} );
-	} );
-} );
-
-describe( 'GeminiAccumulator', () => {
-	it.each( [ 'plain', 'tool_call', 'cache_read' ] )(
-		'finalBody() parses like the JSON body (%s), reusing the streamed tool ids',
-		async ( name ) => {
-			const acc = new GeminiAccumulator();
-			const events = await feed( acc, sseText( geminiSseMessages( FIXTURES[ name ] ) ) );
-			const final = acc.finalResponse( 0 );
-			const json = parseGeminiResult( geminiJson( FIXTURES[ name ] ), ( i ) => `id_${ i }` );
-			const starts = events.filter( ( e ) => e.event === 'tool_start' );
-			expect( final.tool_calls?.map( ( t ) => t.id ) ).toEqual(
-				starts.length > 0
-					? starts.map( ( e ) => ( e.data as { id: string } ).id )
-					: undefined
-			);
-			const strip = ( r: typeof final ) => ( {
-				...r,
-				tool_calls: r.tool_calls?.map( ( { id: _id, ...rest } ) => rest ),
-			} );
-			expect( strip( final ) ).toEqual( strip( json ) );
-		}
-	);
-
-	it( 'keeps thoughtSignature on the function call', async () => {
-		const acc = new GeminiAccumulator();
-		await feed( acc, sseText( geminiSseMessages( FIXTURES.tool_call ) ) );
-		expect( acc.finalResponse( 0 ).tool_calls?.[ 0 ].thoughtSignature ).toBe( 'sig_abc' );
-	} );
-
-	it( 'uses the last cumulative usageMetadata for a partial bill', async () => {
-		const acc = new GeminiAccumulator();
-		const msgs = geminiSseMessages( FIXTURES.plain ).slice( 0, 3 );
-		await feed( acc, sseText( msgs ) );
-		expect( acc.partialUsage( 0, 4000 ) ).toEqual( {
-			usage: { input_tokens: 1200, output_tokens: 3 },
-			estimated: false,
 		} );
 	} );
 } );

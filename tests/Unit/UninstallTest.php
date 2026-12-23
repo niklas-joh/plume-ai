@@ -37,6 +37,13 @@ class UninstallTest extends TestCase {
 			/** @var string[] */
 			public array $queries = [];
 
+			/** Settings Plume Pro has on the site. */
+			public int $addon_options = 0;
+
+			public function get_var( string $query ): string {
+				return (string) $this->addon_options;
+			}
+
 			public function esc_like( string $text ): string {
 				return addcslashes( $text, '_%\\' );
 			}
@@ -117,6 +124,26 @@ class UninstallTest extends TestCase {
 			$this->assertCount( 1, $this->queries_matching( "LIKE 'plume\\_%'", "{$prefix}options " ) );
 		}
 		$this->assertCount( 1, $this->queries_matching( 'wp_usermeta' ) );
+	}
+
+	public function test_the_run_tables_go_when_plume_pro_has_no_setting_on_the_site(): void {
+		Functions\when( 'is_multisite' )->justReturn( false );
+
+		$this->uninstall();
+
+		$this->assertContains( 'DROP TABLE IF EXISTS wp_plume_runs', $this->db->queries );
+		$this->assertContains( 'DROP TABLE IF EXISTS wp_plume_proposals', $this->db->queries );
+	}
+
+	public function test_the_run_tables_stay_while_plume_pro_uses_them(): void {
+		Functions\when( 'is_multisite' )->justReturn( false );
+		$this->db->addon_options = 2;
+
+		$this->uninstall();
+
+		$this->assertContains( 'DROP TABLE IF EXISTS wp_plume_conversations', $this->db->queries );
+		$this->assertSame( [], $this->queries_matching( 'plume_runs' ) );
+		$this->assertSame( [], $this->queries_matching( 'plume_proposals' ) );
 	}
 
 	private function uninstall(): void {

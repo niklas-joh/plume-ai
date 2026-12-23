@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Admin;
 use Brain\Monkey;
 use Brain\Monkey\Filters;
 use Brain\Monkey\Functions;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\TierStatusPage;
 use Plume\Tiers\UsageBreakdown;
@@ -30,6 +31,8 @@ class TierStatusPageTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 	}
 
 	protected function tearDown(): void {
@@ -542,7 +545,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true );
 
 		$this->assertStringContainsString(
-			'Plume Pro gives your site a larger monthly allowance and Plan my week, which drafts posts for your free days and waits for your approval. Plume AI stays free either way, and your own API key has no credit limit.',
+			'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance. Plume AI stays free either way, and your own API key has no credit limit.',
 			$this->sections()
 		);
 	}
@@ -613,10 +616,10 @@ class TierStatusPageTest extends TestCase {
 	/**
 	 * @dataProvider upgrade_hook_provider
 	 */
-	public function test_enqueue_styles_loads_the_shared_admin_stylesheet_on_the_upgrade_page( string $hook ): void {
+	public function test_enqueue_styles_loads_the_usage_stylesheet_on_the_upgrade_page( string $hook ): void {
 		Functions\expect( 'wp_enqueue_style' )
 			->once()
-			->with( 'plume-admin', PLUME_URL . 'assets/admin/index.css', [], \Mockery::type( 'string' ) );
+			->with( 'plume-usage', PLUME_URL . 'assets/usage/index.css', [], \Mockery::type( 'string' ) );
 		Functions\expect( 'wp_enqueue_script' )->never();
 
 		TierStatusPage::enqueue_styles( $hook );

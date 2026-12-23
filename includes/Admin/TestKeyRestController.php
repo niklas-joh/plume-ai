@@ -8,6 +8,7 @@
 declare( strict_types=1 );
 namespace Plume\Admin;
 
+use Plume\Core\RestApi;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -31,14 +32,13 @@ class TestKeyRestController {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/test-key',
+			RestApi::require_cap( 'manage_options', __( 'You do not have permission to manage plugin settings.', 'plume' ) ),
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle' ],
+				'args'     => [
 					'provider' => [
 						'type'     => 'string',
 						'required' => true,
@@ -182,22 +182,5 @@ class TestKeyRestController {
 		return 'gemini' === $provider
 			&& 400 === $status
 			&& ( str_contains( $raw_body, 'API_KEY_INVALID' ) || str_contains( $raw_body, 'API key not valid' ) );
-	}
-
-	/**
-	 * Check that the current user has the manage_options capability.
-	 *
-	 * @since 1.0.0
-	 * @return bool|\WP_Error
-	 */
-	public static function check_permission(): bool|\WP_Error {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				__( 'You do not have permission to manage plugin settings.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-		return true;
 	}
 }

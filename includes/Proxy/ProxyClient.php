@@ -15,11 +15,12 @@ use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\StreamControl;
 use Plume\Providers\Streaming\SseParser;
 use Plume\Providers\Streaming\StreamingHttp;
-use Plume\Runs\BackgroundScope;
+use Plume\Background\BackgroundScope;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
+use Plume\Tiers\WorkerConfig;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -28,12 +29,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Sends Bearer-token-authenticated requests to the Cloudflare Worker proxy.
  *
- * Free/Trial/Pro Managed users are routed through this class for all providers
- * (Claude, OpenAI, Gemini). The Pro BYOK tier bypasses this class entirely and
- * calls the provider's own API directly.
+ * Free/Trial/Pro Managed users without their own key are routed through this class.
+ * The Pro BYOK tier bypasses this class entirely and calls the provider's own API
+ * directly.
  *
- * The Worker may serve a request for a provider it has disabled with Claude (#1020);
- * the response then carries the model that really answered, and the plugin records it.
+ * Managed credits run on Claude only: the Worker refuses a request that names OpenAI
+ * or Gemini, and ProviderFactory::resolve_text_slug() asks it for Claude instead.
  *
  * @since 1.2.0
  */
@@ -66,34 +67,15 @@ class ProxyClient {
 	 * The Worker issues the id, so it is checked on receipt and again before every request, and it is
 	 * never taken from model output or a web request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string
 	 */
 	public const JOB_ID_PATTERN = '/\A[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/D';
 
 	/**
-	 * Most credits one collected job can have charged, the Worker's monthly background allowance for Plume Pro.
-	 *
-	 * A job reserves 5 to 23 credits against a pool of this size, so a figure above it is wrong. Pinned to
-	 * `BACKGROUND_PRO_MONTHLY_CREDITS` in the Worker by a test.
-	 *
-	 * @since NEXT_VERSION
-	 * @var int
-	 */
-	public const MAX_JOB_CREDITS = 240;
-
-	/**
-	 * Fewest and most seconds the Worker's `retry_after` is taken to mean.
-	 *
-	 * @since NEXT_VERSION
-	 * @var int
-	 */
-	public const RETRY_MIN_SECONDS = 180;
-
-	/**
 	 * Most seconds the Worker's `retry_after` is taken to mean.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	public const RETRY_MAX_SECONDS = 3600;
@@ -101,7 +83,7 @@ class ProxyClient {
 	/**
 	 * The `code` values a finished job can carry that Plume keeps. Anything else reads `job_failed`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var string[]
 	 */
 	private const JOB_CODES = [
@@ -196,7 +178,7 @@ class ProxyClient {
 			return $failure;
 		}
 
-		self::record_success( $body, $feature, $request['user_id'], $request['background'] );
+		self::record_success( $body, $request['background'] );
 
 		return $body;
 	}
@@ -279,7 +261,7 @@ class ProxyClient {
 
 		if ( is_wp_error( $response ) ) {
 			if ( null !== $done ) {
-				return self::finish_stream( $done, $feature, $request['user_id'] );
+				return self::finish_stream( $done );
 			}
 			if ( HttpTimeout::is_timeout( $response ) ) {
 				return new WP_Error( HttpTimeout::ERROR_CODE, HttpTimeout::message() );
@@ -300,7 +282,7 @@ class ProxyClient {
 		}
 
 		if ( null !== $done ) {
-			return self::finish_stream( $done, $feature, $request['user_id'] );
+			return self::finish_stream( $done );
 		}
 
 		$error = $reader->error();
@@ -315,7 +297,7 @@ class ProxyClient {
 		// An old Worker, or a stale capability flag after a rollback, answers a stream request
 		// with its normal JSON reply: that is the result.
 		if ( ! $reader->has_events() && is_array( $json_body ) && array_key_exists( 'content', $json_body ) ) {
-			return self::finish_stream( $json_body, $feature, $request['user_id'] );
+			return self::finish_stream( $json_body );
 		}
 
 		// The connection ended without a terminal event. The Worker may still have billed a
@@ -337,7 +319,7 @@ class ProxyClient {
 	 * the request may have reached the Worker and been accepted, so the caller must never send it again by
 	 * another route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<array{role: string, content: string}> $messages Chat message history.
 	 * @param string                                      $feature  'chat' or 'generator', the features the lane serves.
 	 * @param array<string, mixed>                        $options  As for chat(). 'timeout' is ignored: a job's call is never held open for long.
@@ -417,14 +399,14 @@ class ProxyClient {
 	 * | Worker | Result |
 	 * |---|---|
 	 * | `pending`, or `succeeded` with no `content` key (a settled job polled inside the Worker's gap) | `state` pending with `retry_after`. The credits are only ever taken from the one answer that carries `content`, so a job is never counted twice |
-	 * | `succeeded` with `content` (an empty string too) | The body, with `credits_charged` clamped to 0 to MAX_JOB_CREDITS |
+	 * | `succeeded` with `content` (an empty string too) | The body, with `credits_charged` clamped to 0 to WorkerConfig::job_credit_ceiling() |
 	 * | `refused`, `failed`, `expired` | `state`, a `code` from JOB_CODES (else `job_failed`) and `credits_charged`, which is normally 0 but is the stored charge for an `expired` job that had settled before |
 	 * | 404, or a job id that is not one | WP_Error `background_job_not_found`: the job is lost, so the wait ends |
 	 * | another 4xx | `failed` with `job_failed`, ending the wait |
-	 * | timeout, transport error, 429, 5xx, 3xx, a body that cannot be read, an unknown `state` | `pending` with 180 seconds. The 26 hour limit of the engine bounds this, so a dead Worker cannot keep a run alive for ever |
+	 * | timeout, transport error, 429, 5xx, 3xx, a body that cannot be read, an unknown `state` | `pending` with the Worker's poll time. The 26 hour limit of the engine bounds this, so a dead Worker cannot keep a run alive for ever |
 	 * | 401 | The token is cleared and registration is scheduled, as everywhere, then `pending`, so the next check uses the new token. A new token may belong to a different site record at the Worker, after which jobs submitted under the old one read 404 and are lost: terminal, and at most three jobs |
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $job_id Job id, as submit_job() returned it.
 	 * @return array<string, mixed>|WP_Error A `state` of pending, succeeded, refused, failed or expired with the fields above, or an error.
 	 */
@@ -488,7 +470,7 @@ class ProxyClient {
 				return self::pending_job( $body['retry_after'] ?? null );
 			}
 			$body['credits_charged'] = self::clamp_credits( $body['credits_charged'] ?? 0 );
-			self::record_success( $body, 'generator', get_current_user_id(), true );
+			self::record_success( $body, true );
 			return $body;
 		}
 		if ( in_array( $state, [ 'refused', 'failed', 'expired' ], true ) ) {
@@ -506,7 +488,7 @@ class ProxyClient {
 	/**
 	 * Whether a value is a job id the Worker could have issued.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $value Candidate id.
 	 * @return bool
 	 */
@@ -557,10 +539,11 @@ class ProxyClient {
 	 * @return int
 	 */
 	private static function clamp_retry( mixed $value ): int {
+		$shortest = WorkerConfig::known( 'pro_managed' )['background']['poll_seconds'];
 		if ( ! is_numeric( $value ) ) {
-			return self::RETRY_MIN_SECONDS;
+			return $shortest;
 		}
-		return (int) max( (float) self::RETRY_MIN_SECONDS, min( (float) self::RETRY_MAX_SECONDS, (float) $value ) );
+		return (int) max( (float) $shortest, min( (float) self::RETRY_MAX_SECONDS, (float) $value ) );
 	}
 
 	/**
@@ -575,19 +558,17 @@ class ProxyClient {
 		if ( ! is_numeric( $value ) ) {
 			return 0;
 		}
-		return (int) max( 0.0, min( (float) self::MAX_JOB_CREDITS, (float) $value ) );
+		return (int) max( 0.0, min( (float) WorkerConfig::job_credit_ceiling(), (float) $value ) );
 	}
 
 	/**
 	 * Record a finished stream and return its body.
 	 *
-	 * @param array<string, mixed> $body    The `done` body.
-	 * @param string               $feature Feature tag.
-	 * @param int                  $user_id User the call is for.
+	 * @param array<string, mixed> $body The `done` body.
 	 * @return array<string, mixed>
 	 */
-	private static function finish_stream( array $body, string $feature, int $user_id ): array {
-		self::record_success( $body, $feature, $user_id );
+	private static function finish_stream( array $body ): array {
+		self::record_success( $body );
 		return $body;
 	}
 
@@ -599,7 +580,7 @@ class ProxyClient {
 	 * @param array<string, mixed>                        $options  See chat().
 	 * @param string                                      $provider Provider slug.
 	 * @param bool                                        $stream   Whether to add the `stream` field. Only chat_stream() passes true.
-	 * @return array{token: string, user_id: int, body: string, timeout: int, path: string, background: bool}|WP_Error
+	 * @return array{token: string, body: string, timeout: int, path: string, background: bool}|WP_Error
 	 */
 	private static function build_request( array $messages, string $feature, array $options, string $provider, bool $stream ): array|WP_Error {
 		$token = self::site_token_or_error();
@@ -653,7 +634,6 @@ class ProxyClient {
 
 		return [
 			'token'      => (string) $token,
-			'user_id'    => get_current_user_id(),
 			'body'       => $body_json,
 			// A client-side setting: deliberately not part of the payload sent to the Worker.
 			'timeout'    => HttpTimeout::resolve( (int) ( $options['timeout'] ?? 0 ), PLUME_HTTP_TIMEOUT ),
@@ -665,7 +645,7 @@ class ProxyClient {
 	/**
 	 * The site token, or the error that says why there is none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string|WP_Error The token, or the not registered error.
 	 */
 	private static function site_token_or_error(): string|WP_Error {
@@ -775,7 +755,7 @@ class ProxyClient {
 		}
 
 		// The model returned no text. The Worker charged nothing, and the wording stays neutral
-		// because SEO shares this guard with the Generator.
+		// because SEO shares this guard with post drafts.
 		if ( 502 === $code && 'empty_answer' === ( $body['code'] ?? '' ) ) {
 			return new WP_Error( 'empty_answer', __( 'The AI model returned no text, so nothing was charged. Please try again.', 'plume' ) );
 		}
@@ -819,37 +799,27 @@ class ProxyClient {
 	}
 
 	/**
-	 * Record what a successful reply cost.
+	 * Keep the site's credit figure up to date from a successful reply.
 	 *
 	 * @param array<string, mixed> $body       The reply body (JSON, or a stream's `done`).
-	 * @param string               $feature    Feature tag.
-	 * @param int                  $user_id    User the call is for.
 	 * @param bool                 $background Whether the call was made to the background lane.
 	 * @return void
 	 */
-	private static function record_success( array $body, string $feature, int $user_id, bool $background = false ): void {
+	private static function record_success( array $body, bool $background = false ): void {
 		// A call went through, so whatever refused the region before no longer does. One read
 		// on the usual path; a write only after a refusal.
 		RegionRefusal::clear_if_flagged();
 
-		// A background call spends from its own pool. Neither the per-user log nor the site-wide
-		// figure may ever see it, whatever the reply carries, or the credit meters would be wrong.
+		// A background call spends from its own pool. Its figures must never become the
+		// site-wide one, whatever the reply carries, or the credit meters would be wrong.
 		// The run counts `credits_charged` itself.
 		if ( $background ) {
 			return;
 		}
 
-		// Chat credits are logged once, as an accumulated sum across all agentic-loop
-		// iterations, by ChatRestController::send_message() after the loop completes
-		// (each iteration is billed individually by the Worker; PHP sums what it reports).
-		// The per-iteration ProxyClient call must not additionally log them here.
-		if ( isset( $body['credits_charged'] ) && 'chat' !== $feature ) {
-			UsageTracker::log_usage( (int) $body['credits_charged'], $user_id );
-		}
-
 		// Every managed feature goes through here, so this one call keeps the site-wide
-		// figure current for all of them (#1107). Unlike log_usage() above it is a
-		// running total, so recording it on every agentic-loop iteration is correct.
+		// figure current for all of them (#1107). It is a running total, so recording it
+		// on every agentic-loop iteration is correct.
 		if ( isset( $body['credits_used'] ) ) {
 			UsageTracker::record_site_used( $body['credits_used'], $body['credits_month'] ?? null );
 		}

@@ -7,6 +7,7 @@ import { makeEnv } from './helpers/kv-mock';
 import type { SiteRecord } from '../src/types';
 
 afterEach( () => {
+	vi.useRealTimers();
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 } );
@@ -71,13 +72,17 @@ describe( 'a blocked site with a live token', () => {
 		expect( res.status ).toBe( 401 );
 	} );
 
-	it( 'is served again once the entry is removed, with its record intact', async () => {
+	it( 'is served again 30 seconds after the entry is removed, with its record intact', async () => {
+		vi.useFakeTimers( { toFake: [ 'Date' ] } );
 		const env = await blockedEnv();
 		vi.spyOn( console, 'log' ).mockImplementation( () => {} );
 		expect( ( await worker.fetch( config(), env ) ).status ).toBe( 401 );
 
 		await env.USAGE_KV.delete( BLOCKLIST_KEY );
 
+		vi.advanceTimersByTime( 29_000 );
+		expect( ( await worker.fetch( config(), env ) ).status ).toBe( 401 );
+		vi.advanceTimersByTime( 1_000 );
 		expect( ( await worker.fetch( config(), env ) ).status ).toBe( 200 );
 	} );
 } );

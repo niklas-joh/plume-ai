@@ -5,35 +5,19 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import FeaturesTab from '../../src/admin/settings/FeaturesTab';
+import mountRoot from './helpers/mountRoot';
 
 // @wordpress/element re-exports React hooks.
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
 
-// lucide-react icons — stub every named export as a no-op span.
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
-
 describe( 'FeaturesTab', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'does not render a frontend_widget card', async () => {
 		await act( async () => {
@@ -59,7 +43,7 @@ describe( 'FeaturesTab', () => {
 			container.querySelector( '.plume-feature-card--locked' )
 		).toBeNull();
 		expect( container.querySelectorAll( '.plume-feature-card' ).length ).toBe(
-			7
+			6
 		);
 	} );
 

@@ -5,25 +5,14 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import ProviderPluginPrompt from '../../src/shared/ProviderPluginPrompt';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'ProviderPluginPrompt', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	const mount = async ( props ) => {
 		await act( async () => {

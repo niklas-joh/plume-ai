@@ -106,4 +106,15 @@ module.exports = [
 			'jsdoc/check-param-names': 'off',
 		},
 	},
+
+	// Plume Pro is a separate plugin with its own text domain.
+	{
+		files: [ 'plume-pro/src/**' ],
+		rules: {
+			'@wordpress/i18n-text-domain': [
+				'error',
+				{ allowedTextDomain: 'plume-pro' },
+			],
+		},
+	},
 ];

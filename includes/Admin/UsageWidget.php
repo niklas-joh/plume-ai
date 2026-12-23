@@ -89,9 +89,8 @@ class UsageWidget {
 			return;
 		}
 
-		$user_id = get_current_user_id();
-		$usage   = UsageTracker::get_usage( $user_id );
-		$tier    = $usage['tier'];
+		$usage = UsageTracker::get_usage();
+		$tier  = $usage['tier'];
 
 		$tier_labels = TierConfig::get_tier_labels();
 		$tier_label  = $tier_labels[ $tier ] ?? TierConfig::tier_label( $tier );

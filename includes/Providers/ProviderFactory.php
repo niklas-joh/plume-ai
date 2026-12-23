@@ -258,7 +258,7 @@ class ProviderFactory {
 	/**
 	 * Return the active provider for text completions (resolved from plugin settings).
 	 *
-	 * Used by Generator and SEO. Applies the same runtime resolution as chat (see
+	 * Used by SEO and background drafting. Applies the same runtime resolution as chat (see
 	 * resolve_text_slug()).
 	 *
 	 * @since 1.0.0
@@ -280,8 +280,9 @@ class ProviderFactory {
 
 		// Before the missing-key throw below, which fires first on exactly the keyless sites
 		// this route is for.
-		if ( $this->use_ai_client_for_text( $requested ) ) {
-			return $this->make_ai_client_provider( 'text' );
+		$connected = $this->connected_text_provider();
+		if ( null !== $connected ) {
+			return $connected;
 		}
 
 		if ( $this->missing_key_for( $requested, $tier ) ) {
@@ -299,6 +300,29 @@ class ProviderFactory {
 		}
 
 		return $this->make( $this->resolve_text_slug( $requested, $tier ) );
+	}
+
+	/**
+	 * The provider connected in WordPress, when it should write the text of a site that is not on
+	 * the `connected` route.
+	 *
+	 * @since 2.6.0
+	 * @since NEXT_VERSION Null on the `connected` route, where only the chosen provider may answer.
+	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()),
+	 *                                or to make_connected_provider().
+	 */
+	public function connected_text_provider(): ?ProviderInterface {
+		// This one may pick any connected provider; the route promises one.
+		if ( $this->uses_connected_provider() || ! $this->use_ai_client_for_text( self::default_slug() ) ) {
+			return null;
+		}
+
+		try {
+			return $this->make_ai_client_provider( 'text' );
+		} catch ( ProviderException $e ) {
+			// It asks again, and the kept answer can run out in between. Same outcome as a "no" above.
+			return null;
+		}
 	}
 
 	/**
@@ -325,7 +349,8 @@ class ProviderFactory {
 	 * very next request is answered by the managed service instead of failing for five minutes.
 	 * On the `connected` route nothing here is asked: see make_connected_provider().
 	 *
-	 * Chat never asks either: it follows the chosen route only.
+	 * Chat's own messages never ask either: they follow the chosen route only. The "Write a post"
+	 * starter does, through `connected_text_provider()`.
 	 *
 	 * @since 2.5.0
 	 * @param string $requested Requested provider slug, never empty.
@@ -356,8 +381,9 @@ class ProviderFactory {
 	/**
 	 * Where a one-shot text request for the default provider would be paid for, for a screen to say so.
 	 *
-	 * One-shot text is the generator, SEO text and image prompt ideas. Chat is not: it follows
-	 * the chosen route only (see uses_connected_provider()).
+	 * One-shot text is a drafted post, SEO text and image prompt ideas. A chat message is not,
+	 * apart from the "Write a post" starter: chat follows the chosen route only (see
+	 * uses_connected_provider()).
 	 *
 	 * - `connected`: the request would be written through a provider connected in WordPress, so it
 	 *   spends no Plume credits.
@@ -439,7 +465,7 @@ class ProviderFactory {
 	 *
 	 * An empty value means Claude, as an absent one does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string Provider slug.
 	 */
 	public static function default_slug(): string {
@@ -851,8 +877,8 @@ class ProviderFactory {
 	 * Resolve the provider slug to use for a text request.
 	 *
 	 * Resolved at runtime and never written back to `plume_default_provider`: when the
-	 * Worker re-enables a provider (a KV change) or the site adds its own key, the
-	 * user's original choice takes effect again without any migration.
+	 * site adds its own key, the user's original choice takes effect again without any
+	 * migration.
 	 *
 	 * An own-key site is not substituted (see missing_key_for()): it is told which key
 	 * is missing instead of silently getting another provider.
@@ -867,10 +893,9 @@ class ProviderFactory {
 			return 'claude';
 		}
 
-		// TEMPORARY(#1020): a keyless site whose provider the managed service no longer
-		// serves is answered by Claude, which is what the Worker would do anyway.
-		// On removal: delete this branch so the slug is returned unchanged; keep the
-		// method as a seam or inline it.
+		// Managed credits run on Claude only, so a keyless site with another provider
+		// stored is answered by Claude. The Worker refuses OpenAI and Gemini by name,
+		// so this switch has to stay.
 		if (
 			$this->is_managed_route( $slug, $tier )
 			&& ! ManagedCatalogue::is_enabled( $slug, $tier )
@@ -901,9 +926,8 @@ class ProviderFactory {
 
 		return $this->is_managed_route( $slug, $tier )
 			&& ! ManagedCatalogue::is_enabled( $slug, $tier )
-			// TEMPORARY(#1020): keyless sites are substituted with Claude instead of told
-			// to add a key. On removal: delete this clause so every keyless site gets
-			// provider_key_missing too.
+			// A keyless site is answered by Claude (see resolve_text_slug()), so it is
+			// not told to add a key.
 			&& $this->settings->has_any_key();
 	}
 

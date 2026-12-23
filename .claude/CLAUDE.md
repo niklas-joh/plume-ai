@@ -129,7 +129,7 @@ Before it opens the PR, the thread:
 
 As soon as the CI-only checks on the ready PR finish, the thread edits the PR body to replace
 each "pending CI" with the result. A body edit re-runs only the title check. A T0 or T1 PR can
-merge within about ten minutes of its last check turning green, so if it has already merged,
+merge straight after its last check turns green, so if it has already merged,
 the thread posts the results as a PR comment instead. A scenario that CI never covers stays
 "not run".
 
@@ -174,9 +174,14 @@ could not be run says "not run" and why, and is never written up as verified.
   the PR description on GitHub (`bin/pr-changelog.mjs`) and copies them to the WordPress.org changelog in
   `readme.txt`. A `feat`, `fix` or `perf` PR with no line is named in the release summary run and in its review PR, and its title is used.
 - Merging follows `.claude/rules/autonomy-policy.md` and is enforced by the **Merge Gate** (`.github/workflows/merge-gate.yml`, required status `gate/merge`):
-  - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (Worker config and dependencies, the Worker's sign-in, signing, registration, credits and abuse blocklist files, `includes/Proxy/SiteRegistration.php` and `LicenceLink.php`, Payments/Tiers/DB, CI, `uninstall.php`, release pipeline, and the agent instructions and gate rules: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/`, `.claude/personas/`, `.claude/settings.json`) must be `risk:t2`, and so must the Plume Pro files that decide licensing, compatibility and the listing (anything under `Licensing/` or named for Freemius, `plume-pro/plume-pro.php`, `plume-pro/includes/Core/Compat.php` and `Plugin.php`, `plume-pro/includes/Skills/PlanMyWeek.php`, `plume-pro/composer.json` and `composer.lock`, `plume-pro/readme.txt`). The rest of the Worker, the proxy client and the rest of Plume Pro (skills, admin pages, settings, tests) are not on the list: judge them by money, user experience, product direction and whether they can be undone, as in the autonomy policy. A Plume Pro feature plan still goes through the step 2b gate. The list lives in `SENSITIVE` in `.github/scripts/merge-gate.mjs`.
+  - Every PR gets exactly one `risk:t0|t1|t2` label. Sensitive paths (the Worker config file, the Worker's sign-in, signing, registration, credits and abuse blocklist files, `includes/Proxy/SiteRegistration.php` and `LicenceLink.php`, Payments/Tiers/DB, the CI that holds secrets, deploys or releases and the merge gate's own files, `uninstall.php`, release pipeline, and the agent instructions and gate rules: `CLAUDE.md`, `.claude/CLAUDE.md`, `.claude/rules/`, `.claude/personas/`, `.claude/settings.json`) must be `risk:t2`, and so must the Plume Pro files that decide licensing, compatibility and the listing (anything under `Licensing/` or named for Freemius, `plume-pro/plume-pro.php`, `plume-pro/includes/Core/Compat.php` and `Plugin.php`, `plume-pro/includes/Skills/PlanMyWeek.php`, `plume-pro/composer.json` and `composer.lock`, `plume-pro/readme.txt`). The rest of the Worker (including its dependency files), the three read-only workflows (`ci.yml`, `pr-title.yml`, `release-checks.yml`), the small helper scripts and setup actions, the proxy client and the rest of Plume Pro (skills, admin pages, settings, tests) are not on the list: judge them by money, user experience, product direction and whether they can be undone, as in the autonomy policy. A Plume Pro feature plan still goes through the step 2b gate. The list lives in `SENSITIVE` in `.github/scripts/merge-gate.mjs`.
   - The gate passes T0/T1 PRs once the Claude review has completed and no `code-review` + `blocking` issue is open. Once every check on the head commit has finished and is green (see "PR flow") it **squash-merges the PR itself** (guarded by the head SHA); agents never merge by hand.
   - T2, `needs-owner` and `agent:blocked` PRs never pass the gate. The owner reviews and merges them.
+  - **No comment about a held PR.** When `gate/merge` fails with `Held for the owner` or `Held: agent:blocked`,
+    that is the gate working as designed. Do not post a PR comment about it, even where a PR watching rule asks
+    for a comment on a check you will not fix. The status line already says why. Any other `gate/merge` reason
+    (a missing label, a sensitive path, a blocking issue, red CI) is still handled as usual.
+    A blocked task still needs the one line saying what is missing, as the autonomy policy asks.
 
 ### Close issues with their PR
 
@@ -293,7 +298,9 @@ Pro), JS and CSS lint, the PR title, PHPStan, PHP Compat, the PHP integration te
 dependency audit, the zip guard, the proxy tests and `WP Plugin Check`, so its report can be read
 before the PR is marked ready. These skip while the PR is a draft and run
 once it is marked ready, then on every later push: `Lighthouse`, `E2E` and the
-screenshots. `Real Integration` also waits for ready. After that it runs on a push only while the newest finished run on the PR is not a pass. The Claude review and the auto-fix that follows it still start
+screenshots. `WP Plugin Check` and `Lighthouse` report on every PR but only do their work when a
+file that ships in the free plugin, or their own set-up, has changed (the `payload` filter in
+`pr-checks.yml`); otherwise they pass in seconds and say so. `Real Integration` also waits for ready. After that it runs on a push only while the newest finished run on the PR is not a pass. The Claude review and the auto-fix that follows it still start
 when the PR opens, draft or not, so the bot's fixes land before anyone reviews. The Plugin Check
 comment appears on the draft, and the screenshot comment only after the PR is ready. `Real Integration` spends real
 credits, so do not turn a PR back into a draft and mark it ready again unless you must: each
@@ -333,16 +340,20 @@ What the Merge Gate enforces. It is a hard block, so a PR cannot merge while any
   skips on a push once the PR has a passing run. Those skips are accepted, and the gate only holds a skip it can show was wrong.
 
 The gate cannot stop someone marking a PR ready early, and it does not wait for the auto-fix
-bot, so steps 2, 3 and 5 above still apply. The gate re-checks when a workflow finishes and
-every ten minutes, so a PR whose last check turns green is merged within about ten minutes.
+bot, so steps 2, 3 and 5 above still apply. The gate re-checks when one of the workflows it
+listens to finishes (`merge-gate.yml` lists them), and then merges straight away. A check from
+anywhere else, such as `Semgrep OSS`, wakes nothing: the scheduled re-check covers it, which can
+take hours.
 
 Limits on waiting:
 - **Timeout.** If a PR has waited more than 60 minutes on a check (still running, or expected
   but never started), `gate/merge` fails with `Timed out after 60 min waiting on <check>`.
   It is a failure, never a pass, so nothing merges. The slowest check seen is about 6 minutes
   and the longest job limit in the workflows is 45, so a check still not done after 60 minutes is
-  stuck. Push a commit or re-run the check and the clock starts again.
-- **Ten minute re-check.** It skips drafts, PRs labelled `risk:t2`, `needs-owner` or
+  stuck. The status changes only when the gate next runs, so it can show later than that. Push a
+  commit or re-run the check and the clock starts again.
+- **Scheduled re-check.** The workflow asks for a run every ten minutes, but GitHub starts it only
+  a few times a day. It skips drafts, PRs labelled `risk:t2`, `needs-owner` or
   `agent:blocked`, PRs not updated for 14 days and PRs that have already timed out. Any push,
   label change or finished workflow still re-evaluates them straight away. The limits are
   `TIMEOUT_MINUTES` and `SCHEDULE_*` in `.github/scripts/merge-gate.mjs`.
@@ -616,8 +627,19 @@ while open review issues remain.
   `.claude/rules/` and `.claude/personas/`. Auto-fix never edits those, because a pushed
   workflow runs with repository secrets before the owner reads it. It leaves such an issue
   open with the reason "gate or CI file, owner applies it". The bot also never changes a
-  PR's risk or `needs-owner` labels, approves, or merges. The prompt in
-  `.github/workflows/batch-auto-fix.yml` repeats this list, so change both together.
+  PR's risk or `needs-owner` labels, approves, or merges. `FORBIDDEN_PATHS` in
+  `.github/scripts/autofix-publish.mjs` enforces the list (and also refuses hooks, MCP
+  config, symlinks and submodules), and the prompts in `batch-auto-fix.yml` and
+  `auto-fix-ci.yml` repeat it, so change them together.
+- **A job that runs a model over PR content can write nothing.** The review, the batch
+  auto-fix and the CI auto-fix each run in two jobs. The first runs the model (and, for the
+  fixes, the branch's own install scripts) with a read-only workflow token, no `GH_PAT` and no
+  `id-token`, and hands over a file or a git bundle. The second runs on a fresh runner with
+  no model and no PR code, and does the writing with a default-branch copy of the scripts:
+  `review-publish.mjs` files the issues and posts the review, `autofix-publish.mjs` checks
+  and pushes the commits and settles the issues. Fix commits are therefore pushed when the
+  session ends, not one by one. The model jobs get no Actions cache access (`cache-mode: none`).
+  `.github/scripts/workflow-limits.test.mjs` fails when a change breaks this.
 - An exclusion is recorded on the issue when it is created: label `needs-manual-fix` plus a
   body line `**Not auto-fixed:** <reason>`. The batch auto-fix also applies the label to
   issues it could not fix, so a re-run does not re-queue them.
@@ -632,8 +654,9 @@ while open review issues remain.
 - Every `code-review` issue also ends closed, or open with the reason on it, never open and
   unexplained: see "Close issues with their PR" section, which follows Pull Request Rules.
 - Review and reporting stay non-blocking, and review triggers on `opened` only (no loops).
-- `auto-fix-review-issue.yml` (label path) does not yet follow this contract: it can close
-  an issue it could not fix. Tracked as a follow-up.
+- Labelling an issue `auto-fix` (`auto-fix-review-issue.yml`) queues that one issue for the
+  batch auto-fix, so it follows the same contract. For a merged or closed PR the fix lands on
+  a new `fix/issue-<N>-review` PR.
 
 ---
 

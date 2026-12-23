@@ -27,7 +27,7 @@ class UsagePage {
 	 * Output the page markup.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Prints the plan sections below the usage screen.
+	 * @since 2.6.0 Prints the plan sections below the usage screen.
 	 * @return void
 	 */
 	public static function render(): void {

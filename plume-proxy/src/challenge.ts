@@ -27,6 +27,8 @@
  * @since NEXT_VERSION
  */
 
+import { fromHex, hmacSha256, toHex } from './signature';
+
 /** Seconds a challenge stays valid. The plugin's transient uses the same TTL. @since NEXT_VERSION */
 export const CHALLENGE_TTL = 300;
 
@@ -58,23 +60,6 @@ export type ChallengeCheck =
 	| 'expired'
 	| 'not_yet_valid';
 
-let cachedKey: { secret: string; key: Promise< CryptoKey > } | null = null;
-
-/**
- * Lower-case hex encoding, shared by every hash and token in the registration code.
- *
- * @since NEXT_VERSION
- * @param {ArrayBuffer|Uint8Array} bytes Raw bytes.
- * @return {string} Two hex characters per byte.
- */
-export function toHex( bytes: ArrayBuffer | Uint8Array ): string {
-	return Array.from(
-		bytes instanceof Uint8Array ? bytes : new Uint8Array( bytes )
-	)
-		.map( ( b ) => b.toString( 16 ).padStart( 2, '0' ) )
-		.join( '' );
-}
-
 /**
  * Whether the challenge secret is set and long enough to sign with.
  *
@@ -84,35 +69,6 @@ export function toHex( bytes: ArrayBuffer | Uint8Array ): string {
  */
 export function hasUsableSecret( secret: string | undefined ): secret is string {
 	return typeof secret === 'string' && secret.length >= MIN_SECRET_LENGTH;
-}
-
-/**
- * HMAC-SHA256 with the challenge secret. The imported key is cached per
- * isolate, so a request costs one sign and no key import.
- *
- * @since NEXT_VERSION
- * @param {string}     secret Challenge secret.
- * @param {Uint8Array} data   Message.
- * @return {Promise<Uint8Array>} The 32-byte MAC.
- */
-export async function hmacSha256(
-	secret: string,
-	data: Uint8Array
-): Promise< Uint8Array > {
-	if ( cachedKey === null || cachedKey.secret !== secret ) {
-		cachedKey = {
-			secret,
-			key: crypto.subtle.importKey(
-				'raw',
-				new TextEncoder().encode( secret ),
-				{ name: 'HMAC', hash: 'SHA-256' },
-				false,
-				[ 'sign' ]
-			),
-		};
-	}
-	const key = await cachedKey.key;
-	return new Uint8Array( await crypto.subtle.sign( 'HMAC', key, data ) );
 }
 
 /**
@@ -167,10 +123,8 @@ export async function verifyChallenge(
 	if ( ! /^[0-9a-f]{64}$/.test( token ) ) {
 		return 'malformed';
 	}
-	const bytes = new Uint8Array( TOKEN_BYTES );
-	for ( let i = 0; i < TOKEN_BYTES; i++ ) {
-		bytes[ i ] = parseInt( token.slice( i * 2, i * 2 + 2 ), 16 );
-	}
+	// The pattern above already guarantees 32 bytes of hex.
+	const bytes = fromHex( token ) as Uint8Array;
 	if ( bytes[ 0 ] !== CHALLENGE_VERSION ) {
 		return 'unsupported_version';
 	}

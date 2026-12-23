@@ -15,8 +15,8 @@ use PHPUnit\Framework\TestCase;
 use Plume\Core\Connection;
 use Plume\DB\ConversationStore;
 use Plume\Modules\Chat\ChatRestController;
+use Plume\Modules\Chat\StarterRunner;
 use Plume\Modules\Chat\TurnContext;
-use Plume\Providers\ManagedDefaults;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\Connectors;
@@ -233,12 +233,6 @@ class ConnectedRouteTest extends TestCase {
 		$this->assertStringNotContainsString( 'remaining', $html );
 	}
 
-	public function test_every_preferred_model_has_a_label(): void {
-		foreach ( ModelChoice::preferences( 'claude' ) as $model ) {
-			$this->assertNotNull( ManagedDefaults::label( $model ), $model );
-		}
-	}
-
 	public function test_the_default_provider_models_come_first_and_old_ones_close_their_list(): void {
 		$this->assertSame(
 			[ 'gpt-6.2-sol', 'gpt-6-sol', 'gpt-5.4-mini', 'claude-sonnet-5-6', 'claude-sonnet-5-5', 'gemini-4-hydrogen', 'gemini-3.6-flash', 'gemini-3-flash-preview' ],
@@ -316,6 +310,8 @@ class ConnectedRouteTest extends TestCase {
 	 */
 	private function controller( ConversationStore $store, ProviderFactory $factory ): ChatRestController {
 		$registry = $this->createMock( ToolRegistry::class );
+		$registry->method( 'is_available' )->willReturn( true );
+		$registry->method( 'allowed_post_types' )->willReturn( [ 'post' ] );
 		$voice    = $this->createMock( VoiceInjector::class );
 		$voice->method( 'build_system_prompt' )->willReturn( '' );
 
@@ -344,14 +340,15 @@ class ConnectedRouteTest extends TestCase {
 	/**
 	 * Run prepare_turn() for a message.
 	 *
-	 * @param ChatRestController $controller Controller.
+	 * @param ChatRestController   $controller Controller.
+	 * @param array<string, mixed> $extra      More request parameters.
 	 * @return TurnContext|\WP_REST_Response
 	 */
-	private function prepare( ChatRestController $controller ): TurnContext|\WP_REST_Response {
+	private function prepare( ChatRestController $controller, array $extra = [] ): TurnContext|\WP_REST_Response {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'absint' )->alias( 'intval' );
 		$request = new \WP_REST_Request( 'POST' );
-		foreach ( [ 'id' => 10, 'content' => 'Hi', 'provider' => 'claude', 'model' => 'claude-haiku-5-5' ] as $key => $value ) {
+		foreach ( [ 'id' => 10, 'content' => 'Hi', 'provider' => 'claude', 'model' => 'claude-haiku-5-5' ] + $extra as $key => $value ) {
 			$request->set_param( $key, $value );
 		}
 		$method = new \ReflectionMethod( ChatRestController::class, 'prepare_turn' );
@@ -381,6 +378,24 @@ class ConnectedRouteTest extends TestCase {
 		// Thirty stored: the twelve oldest go, two steps of six.
 		$this->assertCount( 18, $context->messages );
 		$this->assertSame( 'm29', $context->messages[17]['content'] );
+	}
+
+	public function test_a_starter_asks_claude_only_like_the_rest_of_chat(): void {
+		Functions\when( 'get_post_type_object' )->justReturn( (object) [ 'cap' => (object) [ 'create_posts' => 'edit_posts' ] ] );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$store = $this->createMock( ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+		$store->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'Tea' ] ] );
+		$starter = [ 'starter' => StarterRunner::WRITE_POST ];
+
+		$context = $this->prepare( $this->controller( $store, $this->factory( true, [ 'anthropic', 'openai' ] ) ), $starter );
+		$this->assertInstanceOf( WordPressAiProvider::class, $context->provider );
+		$this->assertSame( [ 'anthropic' ], $this->probed );
+
+		unset( $this->options[ ProviderFactory::AI_CLIENT_TEXT_OPTION ] );
+		$response = $this->prepare( $this->controller( $store, $this->factory( true, [ 'openai' ] ) ), $starter );
+		$this->assertInstanceOf( \WP_REST_Response::class, $response );
+		$this->assertSame( 'ai_client_unavailable', $response->get_data()['code'] );
 	}
 
 	public function test_a_turn_without_a_provider_is_refused_before_the_message_is_stored(): void {

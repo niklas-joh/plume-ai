@@ -1,6 +1,5 @@
 @import "../styles/tokens.css";
 @import "../styles/animations.css";
-@import "./upgrade.css";
 @import "../styles/buttons.css";
 @import "../styles/review.css";
 @import "./home/home.css";
@@ -363,6 +362,24 @@ body:has(.plume-screen--app) #wpfooter {
 	color: var(--color-text-primary);
 }
 
+.plume-composer__starter-pill {
+	padding-block: 0;
+	padding-inline-end: 0;
+}
+
+.plume-composer__starter-dismiss {
+	justify-content: center;
+	width: var(--plume-tap-target);
+	height: var(--plume-tap-target);
+}
+
+.plume-composer__price {
+	margin: 0;
+	padding-block-start: var(--space-2);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
 /* ── Context picker ── */
 .plume-context-picker {
 	position: absolute;
@@ -455,327 +472,6 @@ body:has(.plume-screen--app) #wpfooter {
 	background: var(--color-surface-2);
 	border-radius: var(--radius-sm);
 	padding: var(--space-0-5) var(--space-1);
-}
-
-/* ════════════════════════════════════════════════
-   Settings UI
-   ════════════════════════════════════════════════ */
-
-/* Shell — structural only; width, gutter and header come from Screen. */
-.plume-settings-shell {
-	font-size: var(--text-base);
-}
-
-.plume-settings-loading {
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
-}
-
-/* Section — fills the Screen body, so it lines up with the tab bar above it. */
-.plume-settings-section {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-4);
-	width: 100%;
-	margin-bottom: var(--space-8);
-}
-
-.plume-settings-section-header {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-}
-
-.plume-settings-section-title {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--text-md);
-	font-weight: 600;
-	color: var(--color-text-primary);
-	margin: 0;
-}
-
-.plume-settings-section-desc {
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
-	margin: 0;
-	line-height: 1.5;
-}
-
-/* Field rows */
-.plume-field-row {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-
-.plume-field-input-group {
-	display: flex;
-	gap: var(--space-2);
-}
-
-/* Result of saving an API key, shown under its field. */
-.plume-key-status {
-	margin: var(--space-1) 0 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
-}
-
-.plume-key-status--success {
-	color: var(--color-success);
-}
-
-.plume-key-status--warning {
-	color: var(--color-warning);
-}
-
-.plume-key-status--error {
-	color: var(--color-error);
-}
-
-/* Buttons at the foot of a confirmation Modal (e.g. removing an API key). */
-.plume-modal-actions {
-	display: flex;
-	justify-content: flex-end;
-	gap: var(--space-2);
-	margin-top: var(--space-4);
-}
-
-/* Voice footer */
-.plume-voice-footer {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-}
-
-.plume-char-count {
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
-}
-
-.plume-char-count--error {
-	color: var(--color-error);
-}
-
-/* Permission list: the action on the left, its choice on the right, as a
-   real table so row and column headings stay announced. Mobile first: each
-   row stacks and the column headings are kept for screen readers only. From
-   783px the native table layout is restored. */
-.plume-permission-table {
-	width: 100%;
-	border-collapse: collapse;
-	font-size: var(--text-sm);
-	color: var(--color-text-primary);
-}
-
-.plume-permission-table thead {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-
-.plume-permission-table tr,
-.plume-permission-table th,
-.plume-permission-table td {
-	display: block;
-	text-align: start;
-}
-
-.plume-permission-table .plume-permission-row {
-	padding-block: var(--space-3);
-	border-bottom: 1px solid var(--color-border-subtle);
-}
-
-.plume-permission-table .plume-permission-row__action {
-	padding: 0 0 var(--space-2);
-	font-weight: 400;
-}
-
-.plume-permission-table .plume-permission-row__control {
-	padding: 0;
-}
-
-.plume-permission-row__label {
-	display: block;
-	font-size: var(--text-base);
-	font-weight: 600;
-}
-
-.plume-permission-row__help {
-	display: block;
-	margin-top: var(--space-1);
-	color: var(--color-text-secondary);
-	line-height: 1.5;
-}
-
-@media (min-width: 783px) {
-
-	.plume-permission-table thead {
-		position: static;
-		display: table-header-group;
-		width: auto;
-		height: auto;
-		overflow: visible;
-		clip-path: none;
-		white-space: normal;
-	}
-
-	.plume-permission-table tbody {
-		display: table-row-group;
-	}
-
-	.plume-permission-table tr {
-		display: table-row;
-	}
-
-	.plume-permission-table th,
-	.plume-permission-table td {
-		display: table-cell;
-		padding: var(--space-3) 0;
-		border-bottom: 1px solid var(--color-border-subtle);
-		vertical-align: middle;
-	}
-
-	.plume-permission-table thead th {
-		padding-block: var(--space-2);
-		font-weight: 600;
-		color: var(--color-text-secondary);
-	}
-
-	.plume-permission-table .plume-permission-row {
-		padding-block: 0;
-		border-bottom: 0;
-	}
-
-	.plume-permission-table .plume-permission-row__action {
-		padding: var(--space-3) 0;
-	}
-
-	.plume-permission-table .plume-permission-row__control {
-		width: 16rem; /* ~256px: keeps the select from stretching to full width */
-		padding: var(--space-3) 0 var(--space-3) var(--space-6);
-	}
-
-	.plume-permission-table thead th:last-child {
-		padding-inline-start: var(--space-6);
-	}
-}
-
-/* Features grid */
-.plume-features-grid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-	gap: var(--space-4);
-}
-
-.plume-feature-card {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-4);
-	background: #f8f9fa;
-	border: 1px solid #e0e1e6;
-	border-radius: var(--radius-md);
-	transition: border-color 0.1s;
-}
-
-.plume-feature-card--enabled {
-	border-color: rgba(var(--wp-admin-theme-color--rgb), 0.3);
-}
-
-.plume-feature-card--locked {
-	opacity: 0.6;
-}
-
-.plume-feature-card-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-}
-
-.plume-feature-card-meta {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-}
-
-.plume-feature-card-label {
-	font-size: var(--text-md);
-	font-weight: 600;
-}
-
-.plume-feature-card-desc {
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
-	line-height: 1.5;
-	margin: 0;
-}
-
-.plume-feature-card-locked-msg {
-	display: flex;
-	align-items: center;
-	gap: var(--space-1);
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
-	margin: 0;
-}
-
-/* ── Toggle switch ── */
-.plume-toggle {
-	display: inline-flex;
-	align-items: center;
-	cursor: pointer;
-}
-
-.plume-toggle--disabled {
-	cursor: not-allowed;
-}
-
-.plume-toggle__input {
-	position: absolute;
-	width: 1px;
-	height: 1px;
-	opacity: 0;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
-}
-
-.plume-toggle__track {
-	display: block;
-	width: 36px;
-	height: 20px;
-	background: var(--color-surface-2);
-	border: 1px solid var(--color-border);
-	border-radius: 999px;
-	position: relative;
-	transition: background 0.15s, border-color 0.15s;
-}
-
-.plume-toggle__track::after {
-	content: "";
-	position: absolute;
-	top: 2px;
-	left: 2px;
-	width: 14px;
-	height: 14px;
-	background: var(--color-text-muted);
-	border-radius: 50%;
-	transition: transform 0.15s, background 0.15s;
-}
-
-.plume-toggle__input:checked + .plume-toggle__track {
-	background: var(--wp-admin-theme-color);
-	border-color: var(--wp-admin-theme-color);
-}
-
-.plume-toggle__input:checked + .plume-toggle__track::after {
-	background: var(--color-bg);
-	transform: translateX(16px);
 }
 
 /* `auto` is the initial value, so the desktop reset is exact. */
@@ -894,24 +590,6 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-steps__label {
 	overflow-wrap: anywhere;
-}
-
-/* ════════════════════════════════════════════════
-   @wordpress/components overrides
-   ════════════════════════════════════════════════ */
-
-/* VoiceTab — error state on TextareaControl */
-.plume-voice-textarea-wrap.is-error .components-textarea-control__input {
-	border-color: var(--color-error);
-}
-
-/* ProvidersTab — TextControl + Button side-by-side alignment */
-.plume-field-input-group .components-base-control {
-	flex: 1;
-
-	/* Lets the field shrink on a phone so its Save button stays on screen. */
-	min-width: 0;
-	margin-bottom: 0;
 }
 
 /* Phone form fields: enlarge to the no-zoom size (see --plume-touch-font-size

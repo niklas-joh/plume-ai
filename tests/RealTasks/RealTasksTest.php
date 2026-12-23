@@ -216,11 +216,9 @@ class RealTasksTest extends RealIntegrationTestCase {
 		// Worker's plan for the token. The test site holds no tier sync secret, so no signature is needed.
 		update_option( TierManager::SITE_OPTION, self::$tier, false );
 
-		// The base class's dummy token may already have cached a failed Worker config (streaming
-		// off) in memory and in the catalogue transients, so read it afresh with the real token.
-		WorkerConfig::reset_memo();
-		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'free' );
-		delete_transient( ManagedCatalogue::TRANSIENT_PREFIX . 'pro_managed' );
+		// The base class's dummy token may already have remembered a failed Worker config
+		// (streaming off), so read it afresh with the real token.
+		WorkerConfig::forget();
 
 		$this->remove_own_keys();
 

@@ -9,7 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Skills;
 
-use Plume\Extension\Api;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunPresenter;
 use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -19,8 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Starts a Plan my week run once a week, on the day and at the hour the site owner chose, and on request.
  *
- * WordPress cron runs a single event per week, and each run arms the next one before it starts, so a
- * run that fails can never stop the schedule. WP-Cron fires when someone visits the site, so the chosen
+ * Action Scheduler runs a single action per week, and each run arms the next one before it starts, so a
+ * run that fails can never stop the schedule. Its queue moves when someone visits the site, so the chosen
  * time is a preference and not a promise. The event is checked on every admin or cron request and put
  * back when it is missing, and removed when Plan my week is switched off or Plume Pro is deactivated.
  *
@@ -31,7 +32,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class PlanMyWeekSchedule {
 
 	/**
-	 * The cron event that starts a weekly run.
+	 * The action that starts a weekly run.
 	 *
 	 * @since 2.5.0
 	 */
@@ -98,7 +99,10 @@ final class PlanMyWeekSchedule {
 		if ( ! PlanMyWeekSettings::enabled() ) {
 			return;
 		}
-		wp_schedule_single_event( self::next_time(), self::HOOK );
+		if ( ! RunPresenter::queue_available() ) {
+			return;
+		}
+		as_schedule_single_action( self::next_time(), self::HOOK, [], RunEngine::GROUP );
 	}
 
 	/**
@@ -108,7 +112,9 @@ final class PlanMyWeekSchedule {
 	 * @return void
 	 */
 	public static function disarm(): void {
-		wp_clear_scheduled_hook( self::HOOK );
+		if ( RunPresenter::queue_available() ) {
+			as_unschedule_all_actions( self::HOOK );
+		}
 	}
 
 	/**
@@ -119,10 +125,11 @@ final class PlanMyWeekSchedule {
 	 * @return void
 	 */
 	public static function heal(): void {
-		if ( ! is_admin() && ! wp_doing_cron() ) {
+		if ( ( ! is_admin() && ! wp_doing_cron() ) || ! RunPresenter::queue_available() ) {
 			return;
 		}
-		$scheduled = false !== wp_next_scheduled( self::HOOK );
+		// Pending or in progress.
+		$scheduled = as_has_scheduled_action( self::HOOK );
 		if ( PlanMyWeekSettings::enabled() && ! $scheduled ) {
 			self::arm();
 		} elseif ( ! PlanMyWeekSettings::enabled() && $scheduled ) {
@@ -178,7 +185,7 @@ final class PlanMyWeekSchedule {
 		if ( $manual ) {
 			set_transient( PlanMyWeek::MANUAL, $sync ? 'now' : '1', self::FLAG_LIFETIME );
 		}
-		$run = Api::start_background_run( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET, 0 );
+		$run = ( new RunEngine() )->start( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET );
 		if ( is_wp_error( $run ) ) {
 			delete_transient( PlanMyWeek::MANUAL );
 		}
@@ -199,7 +206,7 @@ final class PlanMyWeekSchedule {
 		}
 
 		set_transient( PlanMyWeek::RETRY, '1', self::FLAG_LIFETIME );
-		$run = Api::start_background_run( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET, self::RETRY_DELAY );
+		$run = ( new RunEngine() )->start( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET, 'now', '', self::RETRY_DELAY );
 		if ( is_wp_error( $run ) ) {
 			delete_transient( PlanMyWeek::RETRY );
 			return false;

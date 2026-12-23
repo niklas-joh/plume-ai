@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, content, images, chatbot
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.5.0
+Stable tag: 2.6.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -14,14 +14,14 @@ AI-powered writing, image generation, and content design tools for WordPress. Pl
 
 Plume AI brings an AI writing and design assistant into your WordPress dashboard and block editor. Draft posts, polish copy, write SEO metadata and create featured images without leaving WordPress or copying text between tabs.
 
-Chat, the Post generator and AI SEO work with no API key: open Plume AI and choose Plume credits, or, on WordPress 7.0 and later, your own Claude (Anthropic) account set up under Settings → Connectors. Nothing is sent to Plume’s service until an administrator chooses Plume credits. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account. AI images use your own OpenAI or Google Gemini key, or an AI provider connected in WordPress 7.0 and later.
+Chat, post drafts and AI SEO work with no API key: open Plume AI and choose Plume credits, or, on WordPress 7.0 and later, your own Claude (Anthropic) account set up under Settings → Connectors. Nothing is sent to Plume’s service until an administrator chooses Plume credits. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account. AI images use your own OpenAI or Google Gemini key, or an AI provider connected in WordPress 7.0 and later.
 
 By default, Plume writes drafts, chat replies, SEO details and image alt text in your site language, the one chosen under Settings → General.
 
 = What you can do =
 
 * **Chat assistant**: brainstorm, research and rewrite in a conversation that can read your posts and search your content.
-* **Post generator**: describe a post, pick a tone and length, and get a full draft ready to edit.
+* **Write a post from chat**: start from "Write a post about a topic" or "Turn my notes into a post", get a full draft and review it before anything is saved. A draft has one fixed price in Plume credits, and uses none with your own API key or an AI provider connected in WordPress 7.0 and later.
 * **Editor sidebar and block toolbar**: chat about the post you are editing, check a quick SEO checklist, and ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, with a before-and-after preview to accept or reject.
 * **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
 * **AI images**: create a featured image from a text prompt and set it in one click (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).
@@ -29,13 +29,13 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 
 = Plans =
 
-Plume AI is free to install and use. Chat, the Post generator, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on for sites that want a larger monthly allowance on the Plume managed service.
+Plume AI is free to install and use. Chat, post drafts, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on that adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service.
 
 Credits are the monthly allowance on the Plume managed service. Requests that go straight to your own provider, with your own API key or with an AI provider connected in WordPress 7.0 and later, do not use credits. That includes chat when you choose Claude through WordPress for Plume. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, and Plume does not meter them.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
 * **Your own Claude account** (free): on WordPress 7.0 and later, Plume writes through Claude (Anthropic) set up under Settings → Connectors, with no Plume credits. You pay Anthropic directly.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It gives your site a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 * **Your own API key** (free): requests go straight to your provider with no credit limit. You pay your provider directly. Ollama runs on your own server at no cost.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
@@ -48,7 +48,6 @@ Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.
 
 = Bundled software =
 
-* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, will run Plume's background jobs as features that need them arrive. It is a library for plugins, the same one WooCommerce uses.
 * [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
 
 == Installation ==
@@ -64,7 +63,7 @@ To install manually, upload the `plume` folder to `/wp-content/plugins/` and act
 
 = Do I need an API key? =
 
-Not for Chat, the Post generator or AI SEO. You choose between Plume credits and, on WordPress 7.0 and later, Claude (Anthropic) set up under Settings → Connectors. With Claude through WordPress, all three use it and none of your credits. With Plume credits, Chat goes through the Plume managed service using your plan's monthly credits, and so do the Post generator and AI SEO unless an AI provider is connected in WordPress, in which case they use that provider and none of your credits. A site that already uses Plume credits keeps Chat on them until an administrator switches under Plume AI → Settings. AI images need your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later. Adding your own key is free and removes the credit limit.
+Not for Chat, post drafts or AI SEO. Open Plume AI and choose Plume credits or, on WordPress 7.0 and later, Claude (Anthropic) set up under Settings → Connectors. With Claude through WordPress, all three use it and none of your credits. With Plume credits, chat, post drafts and AI SEO use your plan's monthly credits through the Plume managed service. If your site has no API key of its own and an AI provider is connected in WordPress 7.0 or later, AI SEO and drafts started with "Write a post about a topic" or "Turn my notes into a post" use that provider and none of your credits. Everything else you ask in chat, including changes to a draft, uses credits. A site that already uses Plume credits keeps chat on them until an administrator switches under Plume AI → Settings. AI images need your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later. Adding your own key is free and removes the credit limit.
 
 = What is a credit? =
 
@@ -84,11 +83,11 @@ Yes. Keys are encrypted (AES-256-CBC) in your WordPress database and only sent t
 
 = Is Plume AI GDPR-compliant? =
 
-Content you submit is sent to the AI provider you choose, and, if you have no API key and use Plume credits, through the Plume managed service (see External services). If you choose Automatic for images and WordPress has an AI provider connected, your image prompts go to that provider through WordPress instead. If your site has no API key of its own and WordPress has an AI provider connected, the text Plume writes for you (posts, SEO text and image prompt ideas) is sent to that provider through WordPress instead of the Plume managed service, in the same way. Chat goes through WordPress only when you have chosen Claude for Plume, and then chat and that text go to Anthropic. While Plume uses Plume credits, to keep writing on Plume's own providers, ask your developer to set the option plume_text_route to native. You are responsible for making sure this suits your data protection obligations. Consider listing the Plume privacy policy and your provider's data processing terms in your own privacy documentation. Ollama keeps everything on your own server. Usage sharing is optional, off until you say yes, does not include your site address or content, and can be turned off at any time with "Share usage statistics with Plume" under Settings → Features; Plume adds suggested text to Settings → Privacy for your privacy policy.
+Content you submit is sent to the AI provider you choose, and, if you have no API key and use Plume credits, through the Plume managed service (see External services). If you choose Automatic for images and WordPress has an AI provider connected, your image prompts go to that provider through WordPress instead. If your site has no API key of its own and WordPress has an AI provider connected, the text Plume writes for you (posts, SEO text and image prompt ideas) is sent to that provider through WordPress instead of the Plume managed service, in the same way. While Plume uses Plume credits, this covers in chat only drafts started with "Write a post about a topic" or "Turn my notes into a post". On such a site, every other chat message, including a request to change a draft, goes through the Plume managed service together with the earlier messages of that chat. When you have chosen Claude for Plume instead, all of chat and that text go to Anthropic through WordPress. While Plume uses Plume credits, to keep writing on Plume's own providers, ask your developer to set the option plume_text_route to native. You are responsible for making sure this suits your data protection obligations. Consider listing the Plume privacy policy and your provider's data processing terms in your own privacy documentation. Ollama keeps everything on your own server. Usage sharing is optional, off until you say yes, does not include your site address or content, and can be turned off at any time with "Share usage statistics with Plume" under Settings → Features; Plume adds suggested text to Settings → Privacy for your privacy policy.
 
 = Who can use the AI features? =
 
-Users who can edit posts (Contributors and above) can use Chat, the Post generator and SEO. AI images also need permission to upload files (Authors and above). Only Administrators can change plugin settings.
+Users who can edit posts (Contributors and above) can use Chat, post drafts and SEO. AI images also need permission to upload files (Authors and above). Only Administrators can change plugin settings.
 
 = Where is the source code? =
 
@@ -98,12 +97,43 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 1. The home: ask for what you need, pick a starter and return to recent chats.
 2. A chat with the assistant, with your saved voice and language.
-3. The post generator: describe your post, choose tone and length, get a full draft.
+3. Write a post from chat: describe it, then review the full draft before anything is saved.
 4. AI SEO: see which posts are missing metadata and generate it in one click.
 5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key, or an AI provider connected in WordPress.
 6. Settings: choose your default AI and image providers, or add your own API keys.
 
 == Changelog ==
+
+= 2.6.0 - 2026-12-23 =
+
+* **Chat**: *New*: Write a full post from chat with the AI provider you have already connected in WordPress, without spending a single Plume credit on the draft.
+* **Chat**: *New*: Find the post form right in chat, shape the tone and length to suit your site, and read through the draft before anything is saved, including from a day on your Calendar.
+* **Chat**: *New*: Draft a complete post from chat for a set credit price, and read it through before Plume saves a thing.
+* **Chat**: *New*: Discover ideas for writing, improving and checking your posts in one tap: Plume opens straight into chat, ready the moment you arrive.
+* **Chat**: *New*: Enjoy free monthly credits from day one: connect to Plume when you are ready, with no API key to set up.
+* **Chat**: *New*: Pick your chat model and provider once in Settings, and find your choice there whenever you need to check or update it.
+* **Chat**: *New*: Bring your plan, credits and licence together on one page, with everything about your Plume account in one clear place.
+* **Chat**: *New*: See each step Plume takes on your site as it works, and bring the full list back up under any reply.
+* **Chat**: *Fix*: Keep every backslash in your saved posts, SEO details and image text, with the assistant touching only the post types you have chosen.
+* **Chat**: *Fix*: Pick your next step from clear buttons after a chat changes a post.
+* **Chat**: *Fix*: See each field change once in the review, with only the fields you are allowed to edit being saved.
+* **Chat**: *Fix*: See what Plume has already saved if the AI service stops part of the way through.
+* **Chat**: *Fix*: Review proposed changes one at a time, with a clear note on what to ask for next.
+* **Chat**: *Fix*: See link, image and formatting changes clearly marked when you review an update, alongside every paragraph added or removed.
+* **Chat**: *Fix*: See the title, status and extra fields an edit will change before you approve it, on pages as well as posts.
+* **Chat**: *Fix*: Ask about your latest post and Plume picks the most recent one by date.
+* **Chat**: *Fix*: Get chat answers based on your own site, read fresh at every message, so replies draw on your real posts, pages and details and say so when your site does not hold the answer.
+* **Chat**: *Fix*: Ask for a new post in German or Swedish and get a draft ready to review.
+* **Editor**: *Fix*: Review and approve Plume's suggested changes to a post right in the editor sidebar.
+* **SEO**: *Fix*: Get SEO titles and descriptions sized to fit search results.
+* **AI services**: *Fix*: Write with your connected AI provider, with the confidence that each paid request is sent just once.
+* **Plume Pro**: *New*: Find the Calendar in Plume Pro, the paid add-on, while scheduling a post as you review it stays free and all your scheduled posts keep their dates.
+* **General**: *Fix*: Keep your Plume Pro settings when you remove and reinstall Plume AI.
+* **General**: *Fix*: Delete Plume AI from a multisite network and its settings and chats are removed from every site.
+* **General**: *Fix*: See the credits you have left as the Plume service counts them.
+* **General**: *Fix*: Keep your paid plan active straight away when you complete plan setup.
+* **General**: *Fix*: Open the SEO and Images screens faster, and serve every page of your site with less server work.
+* **General**: *Fix*: Update to keep your site safe, with the latest security improvement in how Plume AI turns drafts into blocks.
 
 = 2.5.0 =
 Release Date: Dec 18th, 2026
@@ -231,7 +261,7 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 
 `plume-proxy.plumewp.workers.dev`
 
-* **Used for:** Chat, the Post generator and AI SEO when you have no API key of your own and have chosen Plume credits. If an AI provider is connected in WordPress 7.0 or later, the Post generator and AI SEO use that instead (see below). While Plume is set to use Claude through WordPress, none of the three are sent here, including on a site that used Plume credits before. Add-ons that run background tasks, such as Plume Pro, use it from a separate monthly allowance when the site has no API key of its own and no AI provider connected in WordPress.
+* **Used for:** Chat, post drafts and AI SEO when you have no API key of your own and have chosen Plume credits. If an AI provider is connected in WordPress 7.0 or later, AI SEO and drafts started with the two post starters in chat use that instead (see below). While Plume is set to use Claude through WordPress, none of the three are sent here, including on a site that used Plume credits before. Add-ons that run background tasks, such as Plume Pro, use it from a separate monthly allowance when the site has no API key of its own and no AI provider connected in WordPress.
 * **Sent, and when:** Not until an administrator chooses Plume credits. Then, when that choice is made or the first time you use it, your site URL, to register the site and assign its plan. With each request, your prompt and the content you send, including a small copy of the featured image when AI SEO writes alt text. In chat, each request also carries your site's name, tagline and address, and the titles of your latest published posts and pages, so answers fit your site. The service passes this to the AI provider for the model used and does not keep message content beyond the request. Background tasks add a number that identifies the run and nothing else. To apply the monthly background allowance, the service keeps a monthly total for your site and, for three months, a short list of those run numbers with what each used, plus a short marker while a request runs. It keeps no prompt, response or post content for this.
 * **Recorded:** For each request and registration attempt, your site's domain (including any path in the site URL; recorded only for successful registrations and for requests from registered sites), the two-letter country Cloudflare reports for your server (never the IP address), plan, feature, screen, AI provider and model, token counts, credits used, response time and whether it worked. A failed verification or a declined registration records no domain, only a short hashed reference (`site_ref`, the first 12 characters of the SHA-256 hash of the site URL) and the reason. Other failed attempts record neither. Never prompts, responses, API keys or user details. The statistics are used to operate and bill the service (credit limits), monitor reliability and speed, and improve the product. Background requests are marked as such.
 * **Kept:** With Cloudflare for up to 90 days, then copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. Site records needed to run the service are kept while the site stays registered. Cloudflare processes your IP address, and the network it belongs to, to deliver requests and limit abuse, and it may appear in Cloudflare's short-lived request logs, but it is not recorded in the statistics.
@@ -257,18 +287,18 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 = OpenAI =
 
 * **Used for:** Writing with an OpenAI model, and creating images when OpenAI is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
 * **Links:** [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy).
 
 = Google Gemini =
 
 * **Used for:** Writing with a Gemini model, and creating images when Gemini is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key or through the managed service.
+* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
 * **Links:** [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
 
 = The AI provider connected in WordPress =
 
-* **Used for:** Images when you choose Automatic as the image provider, and, if your site has no API key of its own, the text Plume writes for you (posts, SEO text and image prompt ideas). Chat uses it only when you choose Claude for Plume, and then chat and that text use Claude (Anthropic) only. It needs WordPress 7.0 or later with a provider set up under Settings → Connectors.
+* **Used for:** Images when you choose Automatic as the image provider, and, if your site has no API key of its own, the text Plume writes for you (posts, SEO text and image prompt ideas). In chat, only drafts started with "Write a post about a topic" or "Turn my notes into a post" use it, unless you choose Claude for Plume: then all of chat and that text use Claude (Anthropic) only. It needs WordPress 7.0 or later with a provider set up under Settings → Connectors.
 * **Sent, and when:** Your prompt goes to WordPress, which sends it to that provider with the credentials WordPress holds. In chat, that includes your recent messages, the site content the reply needs, your site's name, tagline and address and the titles of your latest published posts and pages. Plume only checks that a credential is set, and never copies or shows it, the request does not go through the managed service, and it does not use Plume credits. To check that a provider can do the job, Plume asks WordPress, which may ask the provider for its list of models. None of your content is part of that, and Plume keeps the answer for five minutes. While Plume uses Plume credits, your developer can set the option `plume_text_route` to `native` to turn off text routing.
 * **Links:** The provider you connected sets its own terms and privacy policy. Plume installs no plugin and adds no provider.
 

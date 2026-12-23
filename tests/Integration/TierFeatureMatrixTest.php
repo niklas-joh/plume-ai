@@ -18,7 +18,7 @@ namespace Plume\Tests\Integration;
  * Parametrised integration tests covering all tier × feature combinations.
  *
  * Every tier (free, pro_managed, pro_byok) is permitted to use every
- * feature (chat, seo, generator, images) — the only remaining gate is
+ * feature (chat, seo, images): the only remaining gate is
  * the edit_posts capability, covered separately.
  *
  * @since 1.0.0
@@ -39,15 +39,13 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 	 */
 	public static function tier_feature_matrix(): array {
 		return [
-			'free/chat'             => [ 'free', 'chat' ],
-			'free/seo'              => [ 'free', 'seo' ],
-			'free/generator'        => [ 'free', 'generator' ],
-			'free/images'           => [ 'free', 'images' ],
+			'free/chat'          => [ 'free', 'chat' ],
+			'free/seo'           => [ 'free', 'seo' ],
+			'free/images'        => [ 'free', 'images' ],
 
-			'pro_managed/chat'      => [ 'pro_managed', 'chat' ],
-			'pro_managed/seo'       => [ 'pro_managed', 'seo' ],
-			'pro_managed/generator' => [ 'pro_managed', 'generator' ],
-			'pro_managed/images'    => [ 'pro_managed', 'images' ],
+			'pro_managed/chat'   => [ 'pro_managed', 'chat' ],
+			'pro_managed/seo'    => [ 'pro_managed', 'seo' ],
+			'pro_managed/images' => [ 'pro_managed', 'images' ],
 		];
 	}
 
@@ -112,7 +110,7 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 	 * @since 1.0.0
 	 * @dataProvider tier_feature_matrix
 	 * @param string $tier    Tier slug to assign to the test user.
-	 * @param string $feature Feature slug under test ('chat', 'seo', 'generator', 'images').
+	 * @param string $feature Feature slug under test ('chat', 'seo', 'images').
 	 * @return void
 	 */
 	public function test_tier_feature_gate_allows_every_combination( string $tier, string $feature ): void {
@@ -203,12 +201,12 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 	/**
 	 * Install an appropriate HTTP mock fixture for the given feature.
 	 *
-	 * Chat, SEO, and generator use the Claude proxy, so a standard Claude-format
+	 * Chat and SEO use the Claude proxy, so a standard Claude-format
 	 * fixture is sufficient. Images use the Gemini provider, which expects an
 	 * Interactions API response with a base64-encoded PNG image block.
 	 *
 	 * @since 1.0.0
-	 * @param string $feature Feature slug ('chat', 'seo', 'generator', 'images').
+	 * @param string $feature Feature slug ('chat', 'seo', 'images').
 	 * @return void
 	 */
 	private function install_mock_for_feature( string $feature ): void {
@@ -225,7 +223,7 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 		}
 
 		// The proxy normalises responses to a plain string content field; chat, seo,
-		// and generator all route through the proxy. ProxyResponse::from_array()
+		// all route through the proxy. ProxyResponse::from_array()
 		// adapts the string to Claude wire format before
 		// ClaudeProvider::parse_response() is called, so the fixture matches proxy output.
 		$text = 'seo' === $feature
@@ -308,9 +306,6 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 					]
 				);
 				return $this->rest_do( 'POST', '/plume/v1/seo/generate', [ 'post_id' => $post_id ] );
-
-			case 'generator':
-				return $this->rest_do( 'POST', '/plume/v1/generate', [ 'title' => 'Matrix Test Post' ] );
 
 			case 'images':
 				return $this->rest_do( 'POST', '/plume/v1/images/generate', [ 'prompt' => 'A test image', 'count' => 1 ] );

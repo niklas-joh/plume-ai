@@ -22,8 +22,9 @@ use Plume\Providers\WordPressAi\ResultMapper;
  * with credentials that belong to core.
  *
  * `ProviderFactory::make_ai_client_provider()` and `make_connected_provider()` are the ways in, and they
- * refuse unless the AI Client can serve the capability asked for. Chat reaches it only on the
- * `connected` route: `make()` can never return this class. A request is sent again only after a rate limit, because any other failure
+ * refuse unless the AI Client can serve the capability asked for. `make()` can never return this
+ * class: chat's own messages reach it only on the `connected` route, and the "Write a post" starter
+ * asks for it by name. A request is sent again only after a rate limit, because any other failure
  * may follow a charge on the owner's own bill. Images are never retried.
  *
  * @since 2.4.0
@@ -126,7 +127,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * Only a rate limit is sent again: the provider refused the request, so it is taken as uncharged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ProviderException $e The failure.
 	 * @return bool
 	 */
@@ -178,7 +179,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * The `[provider, model]` of the latest answer in the history, else the requested model.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array{0: string, 1: string}|string
 	 * @throws ProviderException When an answer does not say who wrote it: another company could then receive it.

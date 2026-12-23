@@ -23,6 +23,7 @@ require_once dirname( __DIR__ ) . '/vendor/autoload.php';
 require_once dirname( __DIR__ ) . '/vendor/antecedent/patchwork/Patchwork.php';
 require_once __DIR__ . '/Helpers/wp-function-stubs.php';
 require_once __DIR__ . '/Helpers/wp-abilities-stubs.php';
+require_once __DIR__ . '/Helpers/fake-clock-functions.php';
 
 // Telemetry answers "is it on?" the first time something asks. Settle it here, so tests that never
 // set telemetry up do not depend on which test ran before them.
@@ -170,8 +171,7 @@ if ( ! defined( 'HOUR_IN_SECONDS' ) ) {
 	define( 'HOUR_IN_SECONDS', 3600 );
 }
 
-// Minimal $wpdb stub so UsageTracker::log_usage() doesn't throw in tests
-// that don't set up their own $wpdb mock (e.g. provider tests).
+// Minimal $wpdb stub for tests that don't set up their own $wpdb mock.
 global $wpdb;
 if ( null === $wpdb ) {
 	$wpdb = \Plume\Tests\Helpers\WpdbStubFactory::create();

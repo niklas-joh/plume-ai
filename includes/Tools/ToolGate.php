@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *     same rule that decides which tools are offered, see ToolRegistry::unavailable_reason().
  *     Tools in ToolRegistry::NOT_OFFERED_IN_CHAT are the one difference: chat does not offer
  *     them, but a run or another plugin may still have them run.
- *  3. The user holds the capability the tool declares, checked by the tool's ability.
+ *  3. The tool's ability allows the user: Plume's abilities check the capability they declare.
  *  4. The arguments fit the tool's own schema. Core's REST validator checks types, enums
  *     and required fields; numbers outside a declared minimum or maximum are brought back
  *     into range, which is what the tools always did.
@@ -69,7 +69,7 @@ class ToolGate {
 	public const CODE_INVALID_ARGUMENTS = 'invalid_arguments';
 
 	/**
-	 * Inject the registry that holds the tool definitions and the availability rule.
+	 * Inject the registry that holds the tools' abilities and the availability rule.
 	 *
 	 * @since 2.4.0
 	 * @param ToolRegistry $registry The tool registry.
@@ -89,8 +89,8 @@ class ToolGate {
 	 * @throws \UnexpectedValueException When unavailable_reason() returns a code not covered by a match arm.
 	 */
 	public function check( string $tool_name, array $args, int $user_id ): array {
-		$tool = $this->registry->find( $tool_name );
-		if ( null === $tool ) {
+		$ability = $this->registry->ability( $tool_name );
+		if ( null === $ability ) {
 			return $this->refuse(
 				self::CODE_UNKNOWN_TOOL,
 				\sprintf(
@@ -101,7 +101,7 @@ class ToolGate {
 			);
 		}
 
-		$unavailable = $this->registry->unavailable_reason( $tool );
+		$unavailable = $this->registry->unavailable_reason( $ability );
 		if ( null !== $unavailable ) {
 			return $this->refuse(
 				self::CODE_TOOL_UNAVAILABLE,
@@ -115,24 +115,24 @@ class ToolGate {
 		}
 
 		// The ability owns the permission rule, so the chat and any other caller are held to the same one.
-		$ability = $this->registry->ability( $tool_name );
-		if ( null === $ability || true !== ToolCall::as_user( $user_id, static fn() => $ability->check_permissions( $args ) ) ) {
+		if ( true !== ToolCall::as_user( $user_id, static fn() => $ability->check_permissions( $args ) ) ) {
 			return $this->refuse( self::CODE_FORBIDDEN, \__( 'Insufficient permissions.', 'plume' ) );
 		}
 
-		return $this->validate_arguments( $tool, $args );
+		return $this->validate_arguments( $ability, $args );
 	}
 
 	/**
 	 * Validate and clean arguments against the tool's declared schema.
 	 *
 	 * @since 2.4.0
-	 * @param ToolDefinition      $tool Tool being called.
-	 * @param array<string,mixed> $args Arguments as sent by the AI provider.
+	 * @since NEXT_VERSION Takes the tool's ability.
+	 * @param \WP_Ability         $ability The tool's ability.
+	 * @param array<string,mixed> $args    Arguments as sent by the AI provider.
 	 * @return array{args: array<string,mixed>}|array{error: string, code: string}
 	 */
-	private function validate_arguments( ToolDefinition $tool, array $args ): array {
-		$schema = $this->normalise_schema( $tool->parameters );
+	private function validate_arguments( \WP_Ability $ability, array $args ): array {
+		$schema = $this->argument_schema( $ability->get_input_schema() );
 		$args   = $this->prepare_arguments( $schema, $args );
 
 		$valid = \rest_validate_value_from_schema( $args, $schema, 'arguments' );
@@ -156,21 +156,23 @@ class ToolGate {
 	}
 
 	/**
-	 * Make a tool's parameter schema safe to hand to core's validator.
+	 * The part of an ability's input schema the gate checks, safe to hand to core's validator.
 	 *
-	 * Tool schemas are written for the model providers, so some leave out `type`, and
-	 * one uses an empty stdClass for `properties` (core reads `properties` as an array
-	 * and would fail on the object).
+	 * Only `properties` and `required` are taken. Some schemas leave out `type`, and one uses
+	 * an empty stdClass for `properties` (core reads `properties` as an array and would fail on
+	 * the object). `required` is always an array, or core would read each property's own flag.
 	 *
 	 * @since 2.4.0
-	 * @param array<string,mixed> $schema The tool's `parameters`.
-	 * @return array<string,mixed>
+	 * @since NEXT_VERSION Takes the ability's input schema.
+	 * @param array<string,mixed> $input The ability's input schema.
+	 * @return array{type: string, properties: array<string,mixed>, required: array<int,string>}
 	 */
-	private function normalise_schema( array $schema ): array {
-		$schema['type']       = 'object';
-		$schema['properties'] = (array) ( $schema['properties'] ?? [] );
-		$schema['required']   = \array_values( \array_diff( (array) ( $schema['required'] ?? [] ), ToolRegistry::ADVISORY_ARGUMENTS ) );
-		return $schema;
+	private function argument_schema( array $input ): array {
+		return [
+			'type'       => 'object',
+			'properties' => (array) ( $input['properties'] ?? [] ),
+			'required'   => \array_values( (array) ( $input['required'] ?? [] ) ),
+		];
 	}
 
 	/**

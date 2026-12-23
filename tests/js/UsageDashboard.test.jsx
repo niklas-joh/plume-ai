@@ -49,13 +49,11 @@ describe( 'UsageDashboard', () => {
 	}
 
 	it( 'does not claim the limit is reached while credits remain', async () => {
-		// The shape /plume/v1/usage really sends: snake_case `can_use`.
 		apiFetch.mockResolvedValue( {
 			tier: 'free',
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 		} );
 
 		await act( async () => {
@@ -75,7 +73,6 @@ describe( 'UsageDashboard', () => {
 			used: 100,
 			limit: 100,
 			remaining: 0,
-			can_use: false,
 		} );
 
 		await act( async () => {
@@ -88,14 +85,12 @@ describe( 'UsageDashboard', () => {
 		expect( container.textContent ).not.toContain( 'Upgrade your plan' );
 	} );
 
-	it( 'treats a counter at the limit as used up even though can_use is true', async () => {
-		// can_use has been hard-coded true since 1.11.0.
+	it( 'offers the ways forward when the count is at the limit', async () => {
 		apiFetch.mockResolvedValue( {
 			tier_label: 'Free',
 			used: 100,
 			limit: 100,
 			remaining: 0,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: true,
 		} );
@@ -153,7 +148,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: false,
 		} );
@@ -195,7 +189,6 @@ describe( 'UsageDashboard', () => {
 			used: 85,
 			limit: 100,
 			remaining: 15,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: true,
 		} );
@@ -233,7 +226,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: false,
 			breakdown: { chat: 6, generator: 4 },
@@ -253,7 +245,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: null,
 			remaining: null,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: false,
 		} );
@@ -273,7 +264,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 		} );
 
 		await act( async () => {
@@ -293,7 +283,6 @@ describe( 'UsageDashboard', () => {
 			used: 40,
 			limit: 100,
 			remaining: 60,
-			can_use: true,
 		} );
 
 		await act( async () => {
@@ -342,7 +331,6 @@ describe( 'UsageDashboard', () => {
 		used: 40,
 		limit: 100,
 		remaining: 60,
-		can_use: true,
 	};
 
 	it( 'says what this month produced on the site, and shows the breakdown', async () => {
@@ -412,7 +400,6 @@ describe( 'UsageDashboard', () => {
 			used: 0,
 			limit: null,
 			remaining: null,
-			can_use: true,
 			breakdown: null,
 		} );
 
@@ -430,7 +417,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 		} );
 		const plan = document.createElement( 'section' );
 		plan.id = 'plume-plan';

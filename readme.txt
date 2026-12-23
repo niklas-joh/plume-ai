@@ -113,8 +113,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 * **Chat**: *New*: Pick your chat model and provider once in Settings, and find your choice there whenever you need to check or update it.
 * **Chat**: *New*: Bring your plan, credits and licence together on one page, with everything about your Plume account in one clear place.
 * **Chat**: *New*: See each step Plume takes on your site as it works, and bring the full list back up under any reply.
-* **Chat**: *New*: Pick Claude Sonnet 5.5 or Claude Haiku 5.5 when you bring your own Anthropic key, and choose the balance of speed and quality that fits your site.
-* **Chat**: *New*: Get chat answers from Claude Sonnet 5.5, and choose Claude Haiku 5.5 on the free plan to make your credits go further.
+* **Chat**: *New*: Pick Claude Sonnet 5.5 or Claude Haiku 5.5 for chat answers, bringing your own Anthropic key or using the free plan, and choose the balance of speed, quality and credit use that fits your site.
 * **Chat**: *Fix*: Keep every backslash in your saved posts, SEO details and image text, with the assistant touching only the post types you have chosen.
 * **Chat**: *Fix*: Pick your next step from clear buttons after a chat changes a post.
 * **Chat**: *Fix*: See each field change once in the review, with only the fields you are allowed to edit being saved.
@@ -127,14 +126,14 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 * **Chat**: *Fix*: Ask for a new post in German or Swedish and get a draft ready to review.
 * **Editor**: *Fix*: Review and approve Plume's suggested changes to a post right in the editor sidebar.
 * **SEO**: *Fix*: Get SEO titles and descriptions sized to fit search results.
-* **AI services**: *Fix*: Write with your connected AI service, with the confidence that each paid request is sent just once.
+* **AI services**: *Fix*: Write with your connected AI provider, with the confidence that each paid request is sent just once.
 * **Plume Pro**: *New*: Find the Calendar in Plume Pro, the paid add-on, while scheduling a post as you review it stays free and all your scheduled posts keep their dates.
 * **General**: *Fix*: Keep your Plume Pro settings when you remove and reinstall Plume AI.
 * **General**: *Fix*: Remove Plume AI from a multisite network and have its settings and chats cleared from every site.
 * **General**: *Fix*: See the credits you have left as the Plume service counts them.
 * **General**: *Fix*: Keep your paid plan active straight away when you complete plan setup.
-* **General**: Open the SEO and Images screens faster, and serve every page of your site with less server work.
-* **General**: Update to keep your site safe, with the latest security improvement in how Plume AI turns drafts into blocks.
+* **General**: *Fix*: Open the SEO and Images screens faster, and serve every page of your site with less server work.
+* **General**: *Fix*: Update to keep your site safe, with the latest security improvement in how Plume AI turns drafts into blocks.
 
 = 2.5.0 =
 Release Date: Dec 18th, 2026

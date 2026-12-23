@@ -111,6 +111,21 @@ describe( 'PostListTable', () => {
 		expect( rows.length ).toBeGreaterThanOrEqual( FIXTURE_POSTS.length );
 	} );
 
+	it( "shows the server's reason when the list is refused", async () => {
+		// With parse:false apiFetch rejects with the response itself.
+		require( '@wordpress/api-fetch' ).mockImplementation( () =>
+			Promise.reject( {
+				json: () => Promise.resolve( { message: 'You may not list these.' } ),
+			} )
+		);
+
+		await act( async () => {
+			root.render( <PostListTable tabs={ STUB_TABS } WorkArea={ StubWorkArea } /> );
+		} );
+
+		expect( container.textContent ).toContain( 'You may not list these.' );
+	} );
+
 	it( 'includes draft posts in the all-posts view', async () => {
 		const apiFetch = require( '@wordpress/api-fetch' );
 		const draftPost = {

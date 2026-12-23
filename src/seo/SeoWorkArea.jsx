@@ -4,8 +4,8 @@ import { __, _x } from '@wordpress/i18n';
 import { Loader2 } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
-import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
+import { useActionError } from '../shared/useActionError';
 import { buildEditUrl } from '../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 import { SURFACE_ADMIN_SEO } from '../shared/surfaces';
@@ -214,8 +214,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ confirmReplace, setConfirmReplace ] = useState( false );
 	const [ generating, setGenerating ] = useState( false );
 	const [ applying, setApplying ] = useState( false );
-	const [ error, setError ] = useState( null );
-	const [ outOfCredits, setOutOfCredits ] = useState( false );
+	const { error, outOfCredits, setError, show, clear } = useActionError();
 	const [ notSaved, setNotSaved ] = useState( [] );
 	// What Generate said about the alt text: where it came from, and the suggestion itself.
 	const [ altOrigin, setAltOrigin ] = useState( null );
@@ -278,8 +277,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 		}
 		setConfirmReplace( false );
 		setGenerating( true );
-		setError( null );
-		setOutOfCredits( false );
+		clear();
 		try {
 			const data = await apiFetch( {
 				path: '/plume/v1/seo/generate',
@@ -301,13 +299,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 			// After the request succeeded, so a failed one leaves the preview off.
 			setGenerationReturned( true );
 		} catch ( e ) {
-			if ( isOutOfCreditsError( e ) ) {
-				setOutOfCredits( true );
-			} else {
-				setError(
-					getErrorMessage( e, __( 'Generation failed.', 'plume' ) )
-				);
-			}
+			show( e, __( 'Generation failed.', 'plume' ) );
 		} finally {
 			setGenerating( false );
 		}

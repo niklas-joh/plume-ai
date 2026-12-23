@@ -1,0 +1,39 @@
+import { useState } from '@wordpress/element';
+import { isOutOfCreditsError } from './credits';
+import { getErrorMessage } from './errors';
+
+/**
+ * What a screen shows when an action fails: the out-of-credits notice or a message.
+ *
+ * @return {{error: ?string, outOfCredits: boolean, setError: Function, show: Function, clear: Function}}
+ *         `show( error, fallback )` takes an apiFetch rejection, `setError()` sets or
+ *         removes the message alone, and `clear()` removes both.
+ *
+ * @example
+ * const { error, outOfCredits, show, clear } = useActionError();
+ * clear();
+ * try {
+ *     await apiFetch( request );
+ * } catch ( e ) {
+ *     show( e, __( 'Generation failed.', 'plume' ) );
+ * }
+ */
+export function useActionError() {
+	const [ error, setError ] = useState( null );
+	const [ outOfCredits, setOutOfCredits ] = useState( false );
+
+	const show = ( thrown, fallback ) => {
+		if ( isOutOfCreditsError( thrown ) ) {
+			setOutOfCredits( true );
+		} else {
+			setError( getErrorMessage( thrown, fallback ) );
+		}
+	};
+
+	const clear = () => {
+		setError( null );
+		setOutOfCredits( false );
+	};
+
+	return { error, outOfCredits, setError, show, clear };
+}

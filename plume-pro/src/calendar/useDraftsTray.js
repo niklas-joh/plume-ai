@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
-import apiFetch from '@wordpress/api-fetch';
+import fetchAllPages from '../../../src/shared/fetchAllPages';
 import { isUndatedDraft, TRAY_MAX_PAGES, trayPath } from './dateMath';
 
 /**
@@ -30,32 +30,20 @@ export function useDraftsTray( { canEditOthers, userId } ) {
 
 	useEffect( () => {
 		const token = ++latestToken.current;
-		const request = ( page ) =>
-			apiFetch( {
-				path: trayPath( { canEditOthers, userId, page } ),
-				parse: false,
-			} );
-
 		setState( ( s ) => ( { ...s, loading: true, error: null } ) );
 		( async () => {
 			try {
-				const head = await request( 1 );
-				const total =
-					Number( head.headers.get( 'X-WP-TotalPages' ) ) || 1;
-				const rest = await Promise.all(
-					Array.from(
-						{ length: Math.min( total, TRAY_MAX_PAGES ) - 1 },
-						( _, i ) => request( i + 2 ).then( ( r ) => r.json() )
-					)
+				const { items, totalPages } = await fetchAllPages(
+					( page ) => trayPath( { canEditOthers, userId, page } ),
+					{ maxPages: TRAY_MAX_PAGES }
 				);
-				const all = [ ...( await head.json() ), ...rest.flat() ];
 				if ( token !== latestToken.current ) {
 					return;
 				}
 				// Ordered by last edit, so a post edited between two page reads can
 				// appear twice; keep the first.
 				const seen = new Set();
-				const drafts = all.filter( ( post ) => {
+				const drafts = items.filter( ( post ) => {
 					if ( seen.has( post.id ) || ! isUndatedDraft( post ) ) {
 						return false;
 					}
@@ -66,14 +54,9 @@ export function useDraftsTray( { canEditOthers, userId } ) {
 					drafts,
 					loading: false,
 					error: null,
-					capped: total > TRAY_MAX_PAGES,
+					capped: totalPages > TRAY_MAX_PAGES,
 				} );
-			} catch ( thrown ) {
-				// With `parse: false` apiFetch rejects with the raw response.
-				const error =
-					'function' === typeof thrown?.json
-						? await thrown.json().catch( () => thrown )
-						: thrown;
+			} catch ( error ) {
 				if ( token === latestToken.current ) {
 					setState( {
 						drafts: [],

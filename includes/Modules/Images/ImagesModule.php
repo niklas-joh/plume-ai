@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ScreenAssets;
+use Plume\Content\ModelJson;
+use Plume\Content\ProviderFailure;
 use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\CompletionRequest;
@@ -645,6 +647,8 @@ class ImagesModule {
 	 * @since 2.4.0
 	 * @since 2.5.0 The alt text is asked for in the resolved content language
 	 *                     (see ContentLanguage); the image prompt stays in English.
+	 * @since NEXT_VERSION A timeout is reported as 'request_timeout', and a missing own key
+	 *                     as 422 'provider_key_missing'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response {prompt, alt_text}, or an error body.
 	 */
@@ -713,22 +717,12 @@ class ImagesModule {
 			);
 
 			$response = ( new ProviderFactory( new ProviderSettings() ) )->make_default()->complete( $req );
-		} catch ( ProviderException $e ) {
-			// Credit exhaustion keeps its own code so the screen shows the out-of-credits notice.
-			if ( 'rate_limit_exceeded' === $e->get_error_code() ) {
-				return self::error_response( $e->getMessage(), 'rate_limit_exceeded', 429 );
-			}
-			$message = '' !== $e->getMessage() ? $e->getMessage() : __( 'Provider error. Please try again later.', 'plume' );
-			return self::error_response( $message, 'provider_error', 502 );
 		} catch ( \Throwable $e ) {
-			return self::error_response( __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 );
+			return self::error_response( ...ProviderFailure::describe( $e ) );
 		}
 
-		$raw  = trim( $response->content );
-		$raw  = (string) preg_replace( '/^```(?:json)?\s*/i', '', $raw );
-		$raw  = (string) preg_replace( '/\s*```$/i', '', $raw );
-		$data = json_decode( $raw, true );
-		$text = is_array( $data ) && is_string( $data['prompt'] ?? null ) ? \sanitize_textarea_field( $data['prompt'] ) : '';
+		$data = ModelJson::decode( $response->content );
+		$text = is_string( $data['prompt'] ?? null ) ? \sanitize_textarea_field( $data['prompt'] ) : '';
 		if ( '' === $text ) {
 			return self::error_response( __( 'The AI did not return a usable prompt. Please try again.', 'plume' ), 'invalid_json', 502 );
 		}

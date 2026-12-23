@@ -390,7 +390,7 @@ class InboxTest extends IntegrationTestCase {
 		$run   = $this->store->create( 'test-skill', $owner, 10, 'now', '' );
 
 		$this->assertSame( 0, $this->store->add_proposal( $run, 'plan_post', [ 'content' => str_repeat( 'a', RunStore::MAX_PROPOSAL_CHARS + 1 ) ], 'Huge' ) );
-		$this->assertSame( [], $this->store->proposals( $run ) );
+		$this->assertSame( 0, $this->store->proposals_for_review( $owner, true, 1, 1 )['total'] );
 	}
 
 	/**

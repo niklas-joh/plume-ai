@@ -487,13 +487,13 @@ class RunEngineTest extends IntegrationTestCase {
 		$seen = [];
 		$this->skill(
 			'reader',
-			static function ( RunContext $context ) use ( &$seen ): StepResult {
+			function ( RunContext $context ) use ( &$seen ): StepResult {
 				if ( 0 === $context->steps() ) {
-					$seen['before'] = $context->is_tainted();
+					$seen['before'] = $this->is_tainted( $context );
 					$context->taint();
 					return StepResult::next( [] );
 				}
-				$seen['next_step'] = $context->is_tainted();
+				$seen['next_step'] = $this->is_tainted( $context );
 				return StepResult::done( 'x' );
 			}
 		);
@@ -535,7 +535,7 @@ class RunEngineTest extends IntegrationTestCase {
 
 		$run_id = $this->engine->start( 'writer', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
-		$proposals = $this->store->proposals( $run_id );
+		$proposals = $this->proposals( $run_id );
 
 		$this->assertTrue( $replies['ok']['proposed'] );
 		$this->assertCount( 1, $proposals );
@@ -569,14 +569,14 @@ class RunEngineTest extends IntegrationTestCase {
 		$run_id = $this->engine->start( 'gated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies );
-		$this->assertCount( 0, $this->store->proposals( $run_id ) );
+		$this->assertCount( 0, $this->proposals( $run_id ) );
 
 		update_option( 'plume_enable_write_tools', '1' );
 		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_NEVER );
 		$run_id = $this->engine->start( 'gated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies );
-		$this->assertCount( 0, $this->store->proposals( $run_id ) );
+		$this->assertCount( 0, $this->proposals( $run_id ) );
 	}
 
 	/**
@@ -654,7 +654,7 @@ class RunEngineTest extends IntegrationTestCase {
 
 		$run_id = $this->engine->start( 'dated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
-		$proposals = $this->store->proposals( $run_id );
+		$proposals = $this->proposals( $run_id );
 
 		$this->assertTrue( $replies['ok']['proposed'] );
 		$this->assertArrayHasKey( 'error', $replies['close'] );
@@ -690,7 +690,7 @@ class RunEngineTest extends IntegrationTestCase {
 		$run_id = $this->engine->start( 'dated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies[1], 'Publishing is switched off.' );
-		$this->assertSame( [], $this->store->proposals( $run_id ) );
+		$this->assertSame( [], $this->proposals( $run_id ) );
 	}
 
 	/**
@@ -917,6 +917,27 @@ class RunEngineTest extends IntegrationTestCase {
 
 		$this->assertArrayNotHasKey( '__plume_engine', $seen['state'] );
 		$this->assertSame( 'background_job_not_found', $seen['collect']['error'] );
+	}
+
+	/**
+	 * Whether the stored run is marked as having read outside text.
+	 *
+	 * @param RunContext $context The step's context.
+	 * @return bool
+	 */
+	private function is_tainted( RunContext $context ): bool {
+		return $this->store->get( $context->run_id() )['tainted'];
+	}
+
+	/**
+	 * The waiting proposals of one run, oldest first.
+	 *
+	 * @param int $run_id Run id.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function proposals( int $run_id ): array {
+		$items = $this->store->proposals_for_review( null, true, 1, 50 )['items'];
+		return array_reverse( array_values( array_filter( $items, static fn( array $item ): bool => $run_id === $item['run_id'] ) ) );
 	}
 
 	/**

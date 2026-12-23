@@ -130,9 +130,9 @@ final class RunPresenter {
 			'ownerName'   => $this->owner_name( (int) $row['user_id'], $viewer ),
 			'status'      => (string) $row['status'],
 			'triggerType' => (string) $row['trigger_type'],
-			'createdAt'   => $this->iso( (string) $row['created_at'] ),
+			'createdAt'   => RunStore::iso( (string) $row['created_at'] ),
 			'startedAt'   => $this->started_at( $row ),
-			'finishedAt'  => $this->iso( (string) $row['finished_at'] ),
+			'finishedAt'  => RunStore::iso( (string) $row['finished_at'] ),
 			'nextRunAt'   => $next['at'],
 			'due'         => $next['due'],
 			'waiting'     => $this->is_waiting( $row, $view ),
@@ -328,9 +328,9 @@ final class RunPresenter {
 	 */
 	private function started_at( array $row ): string {
 		if ( '' !== (string) $row['started_at'] ) {
-			return $this->iso( (string) $row['started_at'] );
+			return RunStore::iso( (string) $row['started_at'] );
 		}
-		return RunStore::QUEUED === $row['status'] && 0 === (int) $row['steps'] ? '' : $this->iso( (string) $row['created_at'] );
+		return RunStore::QUEUED === $row['status'] && 0 === (int) $row['steps'] ? '' : RunStore::iso( (string) $row['created_at'] );
 	}
 
 	/**
@@ -343,20 +343,5 @@ final class RunPresenter {
 	 */
 	private function text( string $text, int $limit ): string {
 		return \wp_html_excerpt( $text, $limit, '…' );
-	}
-
-	/**
-	 * A stored UTC time as an ISO 8601 string the browser can read.
-	 *
-	 * @since 2.5.0
-	 * @param string $utc Time as the tables store it, or ''.
-	 * @return string
-	 */
-	private function iso( string $utc ): string {
-		if ( '' === $utc ) {
-			return '';
-		}
-		$time = strtotime( $utc . ' UTC' );
-		return false === $time ? '' : gmdate( 'Y-m-d\TH:i:s\Z', $time );
 	}
 }

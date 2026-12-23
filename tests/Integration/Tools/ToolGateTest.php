@@ -14,6 +14,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Tools;
 
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tools\ToolAbilities;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
 use Plume\Tools\ToolPermissions;
@@ -61,6 +62,9 @@ class ToolGateTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function tear_down(): void {
+		if ( wp_has_ability( 'other-plugin/lookup' ) ) {
+			wp_unregister_ability( 'other-plugin/lookup' );
+		}
 		delete_option( 'plume_enable_write_tools' );
 		delete_option( 'plume_modules' );
 		parent::tear_down();
@@ -124,7 +128,7 @@ class ToolGateTest extends IntegrationTestCase {
 	 *
 	 * The tools no longer check their own entry capability, so this is the proof that the
 	 * gate alone keeps a user without it out, with the same message the tools used to give.
-	 * It walks the registry, so a tool added later with a weaker capability than it needs
+	 * It walks the abilities, so a tool added later with a weaker capability than it needs
 	 * is caught only if it declares more than `read`; a tool declaring `read` is open to
 	 * every logged-in user by design.
 	 *
@@ -135,17 +139,19 @@ class ToolGateTest extends IntegrationTestCase {
 		$executor = new ToolExecutor( $this->registry );
 		$refused  = 0;
 
-		foreach ( $this->registry->get_all() as $tool ) {
-			$this->assertNotSame( '', $tool->capability, $tool->name . ' declares no capability.' );
+		foreach ( ToolAbilities::registrations() as $args ) {
+			$name       = $args['meta']['plume']['tool'];
+			$capability = $args['meta']['plume']['capability'];
+			$this->assertNotSame( '', $capability, $name . ' declares no capability.' );
 
-			if ( 'read' === $tool->capability ) {
+			if ( 'read' === $capability ) {
 				continue;
 			}
 
-			$result = $executor->execute( $tool->name, [], self::$subscriber_user_id );
+			$result = $executor->execute( $name, [], self::$subscriber_user_id );
 
-			$this->assertSame( [ 'error' ], array_keys( $result ), $tool->name );
-			$this->assertSame( 'Insufficient permissions.', $result['error'], $tool->name );
+			$this->assertSame( [ 'error' ], array_keys( $result ), $name );
+			$this->assertSame( 'Insufficient permissions.', $result['error'], $name );
 			++$refused;
 		}
 
@@ -190,7 +196,8 @@ class ToolGateTest extends IntegrationTestCase {
 
 		$offered = array_column( $this->registry->get_available(), 'name' );
 
-		foreach ( array_map( fn( $t ) => $t->name, $this->registry->get_all() ) as $name ) {
+		foreach ( ToolAbilities::registrations() as $registration ) {
+			$name = $registration['meta']['plume']['tool'];
 			$args    = [
 				'post_id' => 1,
 				'query'   => 'x',
@@ -480,5 +487,60 @@ class ToolGateTest extends IntegrationTestCase {
 		$result = ( new ToolExecutor( $this->registry ) )->execute( 'get_post_content', [ 'post_id' => (string) $post_id ], self::$editor_user_id );
 
 		$this->assertSame( 'Hello gate', $result['title'] );
+	}
+
+	/**
+	 * Another plugin's tool that declares nothing but its name is offered and runs with writing off.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_outside_tool_without_flags_runs_while_writing_is_off(): void {
+		$this->switch_write_tools_off();
+		$this->register_outside_tool( [] );
+		$registry = new ToolRegistry();
+
+		$this->assertContains( 'lookup', array_column( $registry->get_available(), 'name' ) );
+		$this->assertSame( [ 'ran' => true ], ( new ToolExecutor( $registry ) )->execute( 'lookup', [], self::$editor_user_id ) );
+	}
+
+	/**
+	 * Another plugin's tool that names a module which is off is neither offered nor run.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_outside_tool_of_a_switched_off_module_is_not_offered_or_run(): void {
+		update_option( 'plume_modules', [ 'seo' => false ] );
+		$this->register_outside_tool( [ 'module' => 'seo' ] );
+		$registry = new ToolRegistry();
+
+		$this->assertNotContains( 'lookup', array_column( $registry->get_available(), 'name' ) );
+		$this->assertSame( ToolGate::CODE_TOOL_UNAVAILABLE, ( new ToolGate( $registry ) )->check( 'lookup', [], self::$editor_user_id )['code'] );
+	}
+
+	/**
+	 * Register a `lookup` tool the way another plugin would.
+	 *
+	 * @param array<string,mixed> $flags `meta.plume` keys beside the tool name.
+	 * @return void
+	 */
+	private function register_outside_tool( array $flags ): void {
+		global $wp_current_filter;
+		// Core accepts an ability only while it is collecting them.
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		wp_register_ability(
+			'other-plugin/lookup',
+			[
+				'label'               => 'Lookup',
+				'description'         => 'Looks something up.',
+				'category'            => 'plume-content',
+				'input_schema'        => [ 'type' => 'object' ],
+				'execute_callback'    => static fn() => [ 'ran' => true ],
+				'permission_callback' => '__return_true',
+				'meta'                => [ 'plume' => [ 'tool' => 'lookup' ] + $flags ],
+			]
+		);
+		array_pop( $wp_current_filter );
 	}
 }

@@ -61,8 +61,8 @@ final class ProposalPresenter {
 			// True when that time has passed or is too close to schedule, so the calendar asks for a new one.
 			'datePassed'        => $waiting && 'passed' === ProposalApplier::date_state( $proposal ),
 			'status'            => $proposal['status'],
-			'createdAt'         => $this->iso( $proposal['created_at'] ),
-			'decidedAt'         => '' === $proposal['decided_at'] ? '' : $this->iso( $proposal['decided_at'] ),
+			'createdAt'         => RunStore::iso( $proposal['created_at'] ),
+			'decidedAt'         => RunStore::iso( $proposal['decided_at'] ),
 			'reason'            => $proposal['run_summary'],
 			'run'               => [
 				'id'      => $proposal['run_id'],
@@ -190,17 +190,5 @@ final class ProposalPresenter {
 	 */
 	public static function skill_label( string $slug ): string {
 		return ucwords( str_replace( [ '-', '_' ], ' ', $slug ) );
-	}
-
-	/**
-	 * A stored UTC time as an ISO 8601 string the browser can read.
-	 *
-	 * @since 2.5.0
-	 * @param string $utc Time as the tables store it.
-	 * @return string
-	 */
-	private function iso( string $utc ): string {
-		$time = strtotime( $utc . ' UTC' );
-		return false === $time ? '' : gmdate( 'Y-m-d\TH:i:s\Z', $time );
 	}
 }

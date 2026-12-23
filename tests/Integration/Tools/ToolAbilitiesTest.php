@@ -25,12 +25,24 @@ use Plume\Tools\ToolRegistry;
 class ToolAbilitiesTest extends IntegrationTestCase {
 
 	/**
+	 * Abilities a test registered as another plugin would.
+	 *
+	 * @var string[]
+	 */
+	private array $outside_abilities = [];
+
+	/**
 	 * Restore the options these tests change.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public function tear_down(): void {
+		foreach ( $this->outside_abilities as $name ) {
+			if ( wp_has_ability( $name ) ) {
+				wp_unregister_ability( $name );
+			}
+		}
 		delete_option( 'plume_enable_write_tools' );
 		wp_set_current_user( 0 );
 		parent::tear_down();
@@ -58,11 +70,15 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_the_registry_lists_the_nine_tools(): void {
-		$names = array_map( static fn( $tool ) => $tool->name, ( new ToolRegistry() )->get_all() );
+		$registry = new ToolRegistry();
+		$names    = $this->tool_names();
 
 		$this->assertCount( 9, $names );
 		$this->assertContains( 'get_recent_posts', $names );
 		$this->assertContains( 'generate_seo_meta', $names );
+		foreach ( $names as $name ) {
+			$this->assertSame( ToolAbilities::ability_name( $name ), $registry->ability( $name )?->get_name() );
+		}
 	}
 
 	/**
@@ -72,13 +88,48 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_other_abilities_are_not_tools(): void {
-		$names = array_map( static fn( $tool ) => $tool->name, ( new ToolRegistry() )->get_all() );
+		$this->register_outside_ability( 'other-plugin/not-a-tool', null );
+		$registry = new ToolRegistry();
 
-		foreach ( wp_get_abilities() as $ability ) {
-			if ( null === $ability->get_meta_item( 'plume' ) ) {
-				$this->assertNotContains( $ability->get_name(), $names );
-			}
+		$this->assertNull( $registry->ability( 'not_a_tool' ) );
+		$this->assertNotContains( 'not_a_tool', array_column( $registry->get_available(), 'name' ) );
+	}
+
+	/**
+	 * Another plugin that registers before Plume does not take over one of Plume's tool names.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_plumes_ability_keeps_its_tool_name_when_another_registers_first(): void {
+		// Take Plume's abilities out, let the other plugin in first, then register Plume's again.
+		foreach ( array_keys( ToolAbilities::registrations() ) as $name ) {
+			wp_unregister_ability( $name );
 		}
+		$this->register_outside_ability( 'other-plugin/plan-post', 'plan_post' );
+		$this->during_abilities_init( [ ToolAbilities::class, 'register' ] );
+
+		$registry = new ToolRegistry();
+
+		$this->assertSame( 'plume/plan-post', $registry->ability( 'plan_post' )->get_name() );
+		$this->assertCount( 1, array_keys( array_column( $registry->get_available(), 'name' ), 'plan_post', true ) );
+	}
+
+	/**
+	 * Two other plugins with one tool name: it is offered once, and the first one runs.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_first_outside_ability_keeps_a_tool_name(): void {
+		$this->register_outside_ability( 'first-plugin/lookup', 'lookup' );
+		$this->register_outside_ability( 'second-plugin/lookup', 'lookup' );
+
+		$registry = new ToolRegistry();
+		$result   = ( new ToolExecutor( $registry ) )->execute( 'lookup', [], self::$editor_user_id );
+
+		$this->assertCount( 1, array_keys( array_column( $registry->get_available(), 'name' ), 'lookup', true ) );
+		$this->assertSame( 'first-plugin/lookup', $result['ran'] );
 	}
 
 	/**
@@ -185,5 +236,52 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 
 		$this->assertArrayNotHasKey( 'error', $result );
 		$this->assertSame( 'pending_approval', $result['status'] );
+	}
+
+	/**
+	 * The tool names Plume's abilities carry.
+	 *
+	 * @return string[]
+	 */
+	private function tool_names(): array {
+		return array_values( array_map( static fn( array $args ): string => $args['meta']['plume']['tool'], ToolAbilities::registrations() ) );
+	}
+
+	/**
+	 * Register an ability the way another plugin would.
+	 *
+	 * @param string      $name Ability name.
+	 * @param string|null $tool Tool name it claims, or null for an ability that is not a tool.
+	 * @return void
+	 */
+	private function register_outside_ability( string $name, ?string $tool ): void {
+		$this->outside_abilities[] = $name;
+		$this->during_abilities_init(
+			static fn() => wp_register_ability(
+				$name,
+				[
+					'label'               => $name,
+					'description'         => $name,
+					'category'            => 'plume-content',
+					'input_schema'        => [ 'type' => 'object' ],
+					'execute_callback'    => static fn() => [ 'ran' => $name ],
+					'permission_callback' => '__return_true',
+					'meta'                => null === $tool ? [] : [ 'plume' => [ 'tool' => $tool ] ],
+				]
+			)
+		);
+	}
+
+	/**
+	 * Run a callback as if core were collecting abilities, the only time it accepts one.
+	 *
+	 * @param callable $callback What to run.
+	 * @return void
+	 */
+	private function during_abilities_init( callable $callback ): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		$callback();
+		array_pop( $wp_current_filter );
 	}
 }

@@ -76,9 +76,16 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	private const CACHE_WRITE_MULTIPLIER = 1.25;
 
 	/**
-	 * Cache-read token multiplier, mirroring CACHE_PRICE_MULTIPLIERS in credits.ts.
+	 * Cache-read token multiplier per model, mirroring CACHE_PRICE_MULTIPLIERS and
+	 * CACHE_READ_MULTIPLIERS in credits.ts.
+	 *
+	 * @var array<string, float>
 	 */
-	private const CACHE_READ_MULTIPLIER = 0.1;
+	private const CACHE_READ_MULTIPLIER = [
+		self::OLD_MODEL        => 0.1,
+		self::NEW_MODEL        => 0.05,
+		self::CHEAP_CHAT_MODEL => 0.1,
+	];
 
 	/**
 	 * The turns, as a person would type them.
@@ -335,11 +342,12 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, int> $usage  Token counts.
+	 * @param string             $model  Model that was billed.
 	 * @param float              $weight Credit weight.
 	 * @return float Credits.
 	 */
-	private function credits( array $usage, float $weight ): float {
-		$raw = $usage['input'] + $usage['output'] + self::CACHE_WRITE_MULTIPLIER * $usage['cache_write'] + self::CACHE_READ_MULTIPLIER * $usage['cache_read'];
+	private function credits( array $usage, string $model, float $weight ): float {
+		$raw = $usage['input'] + $usage['output'] + self::CACHE_WRITE_MULTIPLIER * $usage['cache_write'] + self::CACHE_READ_MULTIPLIER[ $model ] * $usage['cache_read'];
 		return $raw * $weight / self::TOKENS_PER_CREDIT;
 	}
 
@@ -399,8 +407,8 @@ class RealChatUsageTest extends RealIntegrationTestCase {
 			foreach ( self::TURNS as $label => $text ) {
 				for ( $run = 0; $run < self::RUNS; $run++ ) {
 					$turn                       = $this->run_turn( $model, $text );
-					$turn['credits']            = $this->credits( $turn, self::WEIGHT[ $model ] );
-					$turn['raw_credits']        = $this->credits( $turn, 1.0 );
+					$turn['credits']            = $this->credits( $turn, $model, self::WEIGHT[ $model ] );
+					$turn['raw_credits']        = $this->credits( $turn, $model, 1.0 );
 					$runs[ $model ][ $label ][] = $turn;
 					$largest                    = max( $largest, $turn['largest_output'] );
 				}

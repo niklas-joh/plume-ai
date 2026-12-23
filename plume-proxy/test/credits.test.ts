@@ -5,6 +5,7 @@ import {
 	CACHE_PRICE_MULTIPLIERS,
 	chatCredits,
 	rawChatCreditUnits,
+	rawCreditsFor,
 	getCreditLimit,
 	GENERATOR_CREDITS,
 	SEO_CREDITS,
@@ -129,7 +130,27 @@ describe( 'rawChatCreditUnits — prompt-cache billing (#946, #859)', () => {
 		).toBeGreaterThan( rawChatCreditUnits( 1000, 0, 1 ) );
 	} );
 
-	it( 'bills Claude cache reads at 0.1× input', () => {
+	it.each( [
+		[ 'claude-sonnet-5-5', 0.5 ],
+		[ 'claude-haiku-5-5', 1 ],
+		[ 'claude-sonnet-4-6', 1 ],
+		[ 'claude-opus-4-6', 1 ],
+		[ 'claude-haiku-4-5-20251001', 1 ],
+	] )( 'charges %s cache reads at its own rate', ( model, units ) => {
+		// 20,000 tokens read at weight 1: 0.05× gives 0.5 units, 0.1× gives 1.
+		expect(
+			rawCreditsFor(
+				'chat',
+				{ input_tokens: 0, output_tokens: 0, cache_read_input_tokens: 20000 },
+				model,
+				'claude',
+				{ [ model ]: 1 },
+				false
+			)
+		).toBeCloseTo( units, 10 );
+	} );
+
+	it( 'bills Claude cache reads at 0.1× input when no model is named', () => {
 		// 0.1 × 20000 × 1 / 2000 = 1
 		expect(
 			rawChatCreditUnits( 0, 0, 1, {

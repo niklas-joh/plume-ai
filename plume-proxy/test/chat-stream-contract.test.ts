@@ -167,7 +167,7 @@ describe( 'streamed /v1/chat matches the JSON reply', () => {
 	// The weight-1 figure times the free Claude weight.
 	it.each( [
 		[ 'cache_write', 1.125 * FREE_CLAUDE_WEIGHT ],
-		[ 'cache_read', 1.1 * FREE_CLAUDE_WEIGHT ],
+		[ 'cache_read', 1.05 * FREE_CLAUDE_WEIGHT ],
 	] as const )(
 		'%s stream stores the expected raw units',
 		async ( fixture, raw ) => {

@@ -53,6 +53,7 @@ import {
 import { verifyHmac } from './signature';
 import { readSharedConfig } from './blocklist';
 import { jsonResponse } from './http';
+import { refusal, type BackgroundCode } from './errors';
 import { allowed } from './rateLimit';
 import { readTierSyncSecret, tierSecretKey } from './tierSync';
 import {
@@ -90,7 +91,6 @@ import {
 	jobReservation,
 	readBodyLimited,
 	unavailable,
-	type BackgroundCode,
 } from './background';
 import {
 	VALID_FEATURES,
@@ -1001,10 +1001,7 @@ async function handleChatProxyInner(
 			await markEmptyAnswer( prep, normalized, metric, env );
 			await releaseBackground( env, prep );
 			return {
-				response: jsonResponse(
-					{ error: EMPTY_ANSWER_TEXT, code: EMPTY_ANSWER_CODE },
-					502
-				),
+				response: refusal( 502, EMPTY_ANSWER_CODE, EMPTY_ANSWER_TEXT ),
 				deferredMetric: false,
 			};
 		}
@@ -1044,7 +1041,7 @@ async function prepareChat(
 	const job = lane === 'background_job';
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
-		return jsonResponse( { error: 'Unauthorised' }, 401 );
+		return refusal( 401, 'unauthorised', 'Unauthorised' );
 	}
 
 	// Set straight after auth so 413 and invalid-feature rows carry site/tier.
@@ -1060,11 +1057,11 @@ async function prepareChat(
 	// A header that is not a plain count cannot be trusted to bound the read, so
 	// the lane refuses it instead of treating it as 0.
 	if ( background && rawLength !== null && ! /^\d{1,12}$/.test( rawLength.trim() ) ) {
-		return jsonResponse( { error: 'Invalid Content-Length' }, 400 );
+		return refusal( 400, 'invalid_content_length', 'Invalid Content-Length' );
 	}
 	const contentLength = Number( rawLength ?? 0 );
 	if ( contentLength > maxBodyBytes ) {
-		return jsonResponse( { error: 'Request too large' }, 413 );
+		return refusal( 413, 'request_too_large', 'Request too large' );
 	}
 
 	// The lane reads through a counter that stops at the limit, because a
@@ -1078,7 +1075,7 @@ async function prepareChat(
 		bodyText === null ||
 		new TextEncoder().encode( bodyText ).length > maxBodyBytes
 	) {
-		return jsonResponse( { error: 'Request too large' }, 413 );
+		return refusal( 413, 'request_too_large', 'Request too large' );
 	}
 
 	const parsed = JSON.parse( bodyText ) as ProxyRequest;
@@ -1086,33 +1083,28 @@ async function prepareChat(
 	const provider: string = parsed.provider ?? MANAGED_PROVIDER;
 	const retired = RETIRED_PROVIDERS.includes( provider );
 	if ( provider !== MANAGED_PROVIDER && ! retired ) {
-		return jsonResponse( { error: 'Unknown provider' }, 400 );
+		return refusal( 400, 'unknown_provider', 'Unknown provider' );
 	}
 	metric.provider = provider;
 	metric.requestedProvider = provider;
 
 	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
 	if ( auth.tier === 'pro_byok' ) {
-		return jsonResponse(
-			{ error: 'BYOK tier must call Anthropic directly' },
-			403
-		);
+		return refusal( 403, 'direct_key_only', 'BYOK tier must call Anthropic directly' );
 	}
 
 	// Before the rate limit, so nothing is read, held, sent or charged, and before
 	// the feature check, because plugins before 1.11.0 send no feature.
 	if ( retired ) {
 		metric.errorCode = PLUGIN_UPDATE_CODE;
-		return jsonResponse(
-			{ error: PLUGIN_UPDATE_TEXT, code: PLUGIN_UPDATE_CODE },
-			400
-		);
+		return refusal( 400, PLUGIN_UPDATE_CODE, PLUGIN_UPDATE_TEXT );
 	}
 
 	if ( ! parsed.feature || ! VALID_FEATURES.includes( parsed.feature ) ) {
-		return jsonResponse(
-			{ error: 'Missing or invalid feature — must be one of: chat, generator, seo, images' },
-			400
+		return refusal(
+			400,
+			'invalid_feature',
+			'Missing or invalid feature — must be one of: chat, generator, seo, images'
 		);
 	}
 	const { feature } = parsed;
@@ -1147,19 +1139,15 @@ async function prepareChat(
 		metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
 		metric.creditLimit = rateLimitCheck.limit;
 		if ( ! rateLimitCheck.allowed ) {
-			return jsonResponse(
-				{
-					error: 'Rate limit exceeded',
-					// used is the raw (unrounded) running total internally; round up
-					// for display so this doesn't surface a fractional credit count.
-					used: Math.ceil( rateLimitCheck.used ),
-					limit: rateLimitCheck.limit,
-					// The month `used` belongs to, so the plugin can store it as the
-					// site-wide figure without guessing (#1107).
-					credits_month: rateLimitCheck.month,
-				},
-				429
-			);
+			return refusal( 429, 'rate_limit_exceeded', 'Rate limit exceeded', {
+				// used is the raw (unrounded) running total internally; round up
+				// for display so this doesn't surface a fractional credit count.
+				used: Math.ceil( rateLimitCheck.used ),
+				limit: rateLimitCheck.limit,
+				// The month `used` belongs to, so the plugin can store it as the
+				// site-wide figure without guessing (#1107).
+				credits_month: rateLimitCheck.month,
+			} );
 		}
 	}
 
@@ -1207,14 +1195,10 @@ async function prepareChat(
 				? UNCHARGED_LIMIT_CODE
 				: UNCHARGED_BUSY_CODE;
 			metric.errorCode = code;
-			return jsonResponse(
-				{
-					error: held.reached
-						? UNCHARGED_LIMIT_TEXT
-						: UNCHARGED_BUSY_TEXT,
-					code,
-				},
-				403
+			return refusal(
+				403,
+				code,
+				held.reached ? UNCHARGED_LIMIT_TEXT : UNCHARGED_BUSY_TEXT
 			);
 		}
 		hold = held?.token;
@@ -1310,13 +1294,10 @@ async function prepareChat(
  */
 function backgroundRefusal(
 	metric: ChatMetric,
-	refusal: { status: number; code: BackgroundCode; error: string }
+	{ status, code, error }: { status: number; code: BackgroundCode; error: string }
 ): Response {
-	metric.errorCode = refusal.code;
-	return jsonResponse(
-		{ error: refusal.error, code: refusal.code },
-		refusal.status
-	);
+	metric.errorCode = code;
+	return refusal( status, code, error );
 }
 
 /**
@@ -1657,19 +1638,13 @@ async function handleJobPoll(
 ): Promise< Response > {
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
-		return jsonResponse( { error: 'Unauthorised' }, 401 );
+		return refusal( 401, 'unauthorised', 'Unauthorised' );
 	}
 	if ( auth.tier === 'pro_byok' ) {
-		return jsonResponse(
-			{ error: 'BYOK tier must call Anthropic directly' },
-			403
-		);
+		return refusal( 403, 'direct_key_only', 'BYOK tier must call Anthropic directly' );
 	}
 	if ( ! isJobId( jobId ) ) {
-		return jsonResponse(
-			{ error: 'No such background job', code: 'background_job_not_found' },
-			404
-		);
+		return refusal( 404, 'background_job_not_found', 'No such background job' );
 	}
 	const cfg = await getModelConfig( env );
 	const ctx: JobContext = {
@@ -1733,7 +1708,7 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		typeof upstream.status === 'number' &&
 		error instanceof Error
 	) {
-		return jsonResponse( { error: error.message }, upstream.status );
+		return refusal( upstream.status, 'model_unavailable', error.message );
 	}
 	// The provider refused because of where the call came from. Nothing was
 	// billed. The plugin renders its own translatable message for this code and
@@ -1744,36 +1719,21 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		isRegionRefusal( upstream.status, upstream.body )
 	) {
 		metric.errorCode = REGION_UNSUPPORTED_CODE;
-		return jsonResponse(
-			{
-				error: REGION_UNSUPPORTED_TEXT,
-				code: REGION_UNSUPPORTED_CODE,
-			},
-			403
-		);
+		return refusal( 403, REGION_UNSUPPORTED_CODE, REGION_UNSUPPORTED_TEXT );
 	}
 	// Any other upstream failure (retired model, depleted provider credit,
 	// overload) gets a neutral code that never exposes billing or account
 	// details; the plugin renders a translatable message for it.
 	if ( typeof upstream?.status === 'number' ) {
-		return jsonResponse(
-			{
-				// Non-localised fallback for direct/legacy consumers only: the
-				// plugin maps on `code` and renders its own translatable string
-				// (ProxyClient.php), so this text is never surfaced to end users
-				// and the two strings need not be kept in sync.
-				error: PROVIDER_UNAVAILABLE_TEXT,
-				code: 'provider_unavailable',
-			},
-			503
-		);
+		// Non-localised fallback for direct/legacy consumers only: the plugin
+		// maps on `code` and renders its own translatable string
+		// (ProxyClient.php), so this text is never surfaced to end users and
+		// the two strings need not be kept in sync.
+		return refusal( 503, 'provider_unavailable', PROVIDER_UNAVAILABLE_TEXT );
 	}
 	// `code` lets the plugin tell a genuine Worker fault apart from a legacy
 	// Worker's code-less 500, which it still treats as a provider outage.
-	return jsonResponse(
-		{ error: INTERNAL_ERROR_TEXT, code: 'internal_error' },
-		500
-	);
+	return refusal( 500, 'internal_error', INTERNAL_ERROR_TEXT );
 }
 
 /**

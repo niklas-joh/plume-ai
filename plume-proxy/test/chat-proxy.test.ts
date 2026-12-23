@@ -80,6 +80,7 @@ describe( 'handleChatProxy', () => {
 		const json = await response.json();
 		expect( json ).toEqual( {
 			error: 'BYOK tier must call Anthropic directly',
+			code: 'direct_key_only',
 		} );
 	} );
 
@@ -749,6 +750,7 @@ describe( 'handleChatProxy', () => {
 		};
 		expect( json ).toEqual( {
 			error: 'Rate limit exceeded',
+			code: 'rate_limit_exceeded',
 			used: 100,
 			limit: 100,
 			// #1107: the month the figure belongs to, so the plugin can store it site-wide.
@@ -769,6 +771,7 @@ describe( 'handleChatProxy', () => {
 		};
 		expect( json ).toEqual( {
 			error: 'Rate limit exceeded',
+			code: 'rate_limit_exceeded',
 			used: 500,
 			limit: 500,
 			credits_month: currentMonthKey(),

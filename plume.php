@@ -3,7 +3,7 @@
  * Plugin Name:       Plume AI - Write and Design
  * Plugin URI:        https://wpaimind.com
  * Description:       AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default.
- * Version:           2.5.0
+ * Version:           2.6.0
  * Requires at least: 6.9
  * Requires PHP:      8.1
  * Author:            Niklas Johansson
@@ -24,19 +24,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 // Composer autoloader — loads Plume classes via PSR-4.
 require_once __DIR__ . '/vendor/autoload.php';
 
-define( 'PLUME_VERSION', '2.5.0' );
+define( 'PLUME_VERSION', '2.6.0' );
 define( 'PLUME_FILE', __FILE__ );
 define( 'PLUME_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PLUME_URL', plugin_dir_url( __FILE__ ) );
 define( 'PLUME_BASENAME', plugin_basename( __FILE__ ) );
 define( 'PLUME_HTTP_TIMEOUT', 60 ); // Seconds — LLM calls can be slow.
 define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );
-
-// Action Scheduler runs Plume's background jobs (Runs\RunEngine). It must be loaded here, before
-// plugins_loaded; when WooCommerce or another plugin bundles a newer copy, the newest one loads.
-if ( file_exists( __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php' ) ) {
-	require_once __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
-}
 
 // Custom PSR-4 autoloader — retained as a safety net for environments where
 // the Composer vendor directory is absent (e.g. a manual plugin upload without

@@ -67,7 +67,7 @@ final class ManagedLink {
 	 * Hook the checks.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Also checks again once Plume AI has been connected.
+	 * @since 2.6.0 Also checks again once Plume AI has been connected.
 	 * @return void
 	 */
 	public static function register(): void {

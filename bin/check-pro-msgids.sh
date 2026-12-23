@@ -7,6 +7,7 @@
 # entries ("Author of the plugin" and so on) are skipped: both plugins share an author.
 # This also skips the Pro plugin name "Plume Pro" when it only comes from the header;
 # that is intentional, as the free plugin may name the add-on in its own strings.
+# The everyday words in bin/pro-shared-msgids.txt may appear in both plugins.
 set -euo pipefail
 
 PRO_POT="${1:?Usage: check-pro-msgids.sh <plume-pro.pot> <free.pot>}"
@@ -35,11 +36,14 @@ if [[ ! -s "$WORK/pro" ]]; then
     exit 2
 fi
 
-SHARED="$(comm -12 "$WORK/pro" "$WORK/free")"
+ALLOWED="$(dirname "${BASH_SOURCE[0]}")/pro-shared-msgids.txt"
+sed -e '/^#/d' -e '/^$/d' -e 's/.*/msgid "&"/' "$ALLOWED" > "$WORK/allowed"
+# grep exits 1 when nothing is left, which is the passing case.
+SHARED="$(comm -12 "$WORK/pro" "$WORK/free" | grep -vxF -f "$WORK/allowed" || true)"
 if [[ -n "$SHARED" ]]; then
     echo "check-pro-msgids: Plume Pro strings found in the free plugin:" >&2
     echo "$SHARED" >&2
     exit 1
 fi
 
-echo "check-pro-msgids: OK, none of the $(wc -l < "$WORK/pro" | tr -d ' ') Plume Pro strings are in the free plugin."
+echo "check-pro-msgids: OK, none of the $(wc -l < "$WORK/pro" | tr -d ' ') Plume Pro strings are in the free plugin, apart from the listed everyday words."

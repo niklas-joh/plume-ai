@@ -12,7 +12,7 @@ namespace Plume\Pro\Tests\Unit\Skills;
 use Brain\Monkey;
 use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
-use Plume\Extension\Hooks;
+use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Admin\PlanMyWeekPage;
 use Plume\Pro\Core\Compat;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
@@ -29,9 +29,11 @@ class SkillsTest extends TestCase {
 		parent::setUp();
 		FakeSite::skip_unless_contract();
 		Monkey\setUp();
+		RunEngine::reset_handlers();
 	}
 
 	protected function tearDown(): void {
+		RunEngine::reset_handlers();
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -46,11 +48,11 @@ class SkillsTest extends TestCase {
 	}
 
 	public function test_everything_registers_when_plume_offers_both_capabilities(): void {
-		$this->offer( [ 'background.skills', 'background.drafting' ] );
+		$this->offer( [ 'background.text', 'posts.schedule' ] );
 
 		Skills::register();
 
-		$this->assertNotFalse( has_filter( Hooks::BACKGROUND_SKILLS ) );
+		$this->assertTrue( RunEngine::has_handlers() );
 		$this->assertNotFalse( has_action( PlanMyWeekSchedule::HOOK, [ PlanMyWeekSchedule::class, 'fire' ] ) );
 		$this->assertNotFalse( has_action( 'init', [ PlanMyWeekSchedule::class, 'heal' ] ) );
 		$this->assertNotFalse( has_action( 'admin_menu', [ PlanMyWeekPage::class, 'add_menu' ] ) );
@@ -68,7 +70,7 @@ class SkillsTest extends TestCase {
 
 		Skills::register();
 
-		$this->assertFalse( has_filter( Hooks::BACKGROUND_SKILLS ) );
+		$this->assertFalse( RunEngine::has_handlers() );
 		$this->assertFalse( has_action( PlanMyWeekSchedule::HOOK ) );
 		$this->assertFalse( has_action( 'init', [ PlanMyWeekSchedule::class, 'heal' ] ) );
 		$this->assertFalse( has_action( 'admin_menu', [ PlanMyWeekPage::class, 'add_menu' ] ) );
@@ -80,8 +82,8 @@ class SkillsTest extends TestCase {
 	public static function incomplete_offers(): array {
 		return [
 			'an older Plume AI'      => [ [ 'licence.link', 'tier.sync' ] ],
-			'skills but no drafting' => [ [ 'background.skills' ] ],
-			'drafting but no skills' => [ [ 'background.drafting' ] ],
+			'text but no scheduling' => [ [ 'background.text' ] ],
+			'scheduling but no text' => [ [ 'posts.schedule' ] ],
 		];
 	}
 

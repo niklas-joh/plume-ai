@@ -10,6 +10,7 @@ declare( strict_types=1 );
 
 namespace Plume\Admin;
 
+use Plume\Core\RestApi;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -32,7 +33,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class ActivationVerifyRestController {
 
-	private const NAMESPACE     = 'plume/v1';
 	private const ROUTE         = '/activation-verify';
 	private const TRANSIENT     = 'plume_challenge_';
 	private const CHALLENGE_TTL = 300; // Seconds — must match worker CHALLENGE_TTL.
@@ -44,14 +44,13 @@ class ActivationVerifyRestController {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		register_rest_route(
-			self::NAMESPACE,
+		RestApi::register(
 			self::ROUTE,
+			'__return_true',
 			[
-				'methods'             => WP_REST_Server::READABLE,
-				'callback'            => [ static::class, 'handle' ],
-				'permission_callback' => '__return_true',
-				'args'                => [
+				'methods'  => WP_REST_Server::READABLE,
+				'callback' => [ static::class, 'handle' ],
+				'args'     => [
 					'challenge' => [
 						'required'          => true,
 						'type'              => 'string',

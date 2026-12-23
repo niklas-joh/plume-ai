@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, content, images, chatbot
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.5.0
+Stable tag: 2.6.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -29,12 +29,12 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 
 = Plans =
 
-Plume AI is free to install and use. Chat, post drafts, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on for sites that want a larger monthly allowance on the Plume managed service.
+Plume AI is free to install and use. Chat, post drafts, AI SEO and AI images are included, and you can use your own API key at no charge. Plume Pro is an optional paid add-on that adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service.
 
 Credits are the monthly allowance on the Plume managed service. Requests that go straight to your own provider, with your own API key or with an AI provider connected in WordPress 7.0 and later, do not use credits. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, and Plume does not meter them.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It gives your site a larger monthly allowance of credits on the Plume managed service.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service.
 * **Your own API key** (free): requests go straight to your provider with no credit limit. You pay your provider directly. Ollama runs on your own server at no cost.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
@@ -47,7 +47,6 @@ Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.
 
 = Bundled software =
 
-* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, will run Plume's background jobs as features that need them arrive. It is a library for plugins, the same one WooCommerce uses.
 * [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
 
 == Installation ==
@@ -103,6 +102,37 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 6. Settings: choose your default AI and image providers, or add your own API keys.
 
 == Changelog ==
+
+= 2.6.0 - 2026-12-23 =
+
+* **Chat**: *New*: Write a full post from chat with the AI provider you have already connected in WordPress, without spending a single Plume credit on the draft.
+* **Chat**: *New*: Find the post form right in chat, shape the tone and length to suit your site, and read through the draft before anything is saved, including from a day on your Calendar.
+* **Chat**: *New*: Draft a complete post from chat for a set credit price, and read it through before Plume saves a thing.
+* **Chat**: *New*: Discover ideas for writing, improving and checking your posts in one tap: Plume opens straight into chat, ready the moment you arrive.
+* **Chat**: *New*: Enjoy free monthly credits from day one: connect to Plume when you are ready, with no API key to set up.
+* **Chat**: *New*: Pick your chat model and provider once in Settings, and find your choice there whenever you need to check or update it.
+* **Chat**: *New*: Bring your plan, credits and licence together on one page, with everything about your Plume account in one clear place.
+* **Chat**: *New*: See each step Plume takes on your site as it works, and bring the full list back up under any reply.
+* **Chat**: *Fix*: Keep every backslash in your saved posts, SEO details and image text, with the assistant touching only the post types you have chosen.
+* **Chat**: *Fix*: Pick your next step from clear buttons after a chat changes a post.
+* **Chat**: *Fix*: See each field change once in the review, with only the fields you are allowed to edit being saved.
+* **Chat**: *Fix*: See what Plume has already saved if the AI service stops part of the way through.
+* **Chat**: *Fix*: Review proposed changes one at a time, with a clear note on what to ask for next.
+* **Chat**: *Fix*: See link, image and formatting changes clearly marked when you review an update, alongside every paragraph added or removed.
+* **Chat**: *Fix*: See the title, status and extra fields an edit will change before you approve it, on pages as well as posts.
+* **Chat**: *Fix*: Ask about your latest post and Plume picks the most recent one by date.
+* **Chat**: *Fix*: Get chat answers based on your own site, read fresh at every message, so replies draw on your real posts, pages and details and say so when your site does not hold the answer.
+* **Chat**: *Fix*: Ask for a new post in German or Swedish and get a draft ready to review.
+* **Editor**: *Fix*: Review and approve Plume's suggested changes to a post right in the editor sidebar.
+* **SEO**: *Fix*: Get SEO titles and descriptions sized to fit search results.
+* **AI services**: *Fix*: Write with your connected AI provider, with the confidence that each paid request is sent just once.
+* **Plume Pro**: *New*: Find the Calendar in Plume Pro, the paid add-on, while scheduling a post as you review it stays free and all your scheduled posts keep their dates.
+* **General**: *Fix*: Keep your Plume Pro settings when you remove and reinstall Plume AI.
+* **General**: *Fix*: Delete Plume AI from a multisite network and its settings and chats are removed from every site.
+* **General**: *Fix*: See the credits you have left as the Plume service counts them.
+* **General**: *Fix*: Keep your paid plan active straight away when you complete plan setup.
+* **General**: *Fix*: Open the SEO and Images screens faster, and serve every page of your site with less server work.
+* **General**: *Fix*: Update to keep your site safe, with the latest security improvement in how Plume AI turns drafts into blocks.
 
 = 2.5.0 =
 Release Date: Dec 18th, 2026

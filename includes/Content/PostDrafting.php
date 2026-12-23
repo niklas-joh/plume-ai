@@ -18,7 +18,7 @@ use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderInterface;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\WorkerConfig;
-use Plume\Tools\PostTypeCaps;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
 
@@ -26,7 +26,7 @@ use Plume\Voice\VoiceInjector;
  * One place for how a post is asked for, so background drafts and the chat starter are
  * priced and shaped the same.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class PostDrafting {
 
@@ -38,7 +38,7 @@ final class PostDrafting {
 	 * mid-sentence. This is a ceiling, not a cost: billing is on tokens actually
 	 * produced, and the managed service caps every plan above this value.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	public const MAX_OUTPUT_TOKENS = 4096;
@@ -50,7 +50,7 @@ final class PostDrafting {
 	 * models, so the 60 s default cut long drafts off. Hosts and CDNs that close
 	 * connections sooner are unaffected by this value; streaming is the fix for those.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @var int
 	 */
 	public const REQUEST_TIMEOUT = 120;
@@ -76,7 +76,7 @@ final class PostDrafting {
 	/**
 	 * Whether the person may have a new post drafted on this site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ToolRegistry $registry The registry that holds the site's tool settings.
 	 * @return bool
 	 */
@@ -84,14 +84,13 @@ final class PostDrafting {
 		if ( ! $registry->is_available( 'plan_post' ) || ! in_array( 'post', $registry->allowed_post_types(), true ) ) {
 			return false;
 		}
-		$caps = PostTypeCaps::resolve( 'post' );
-		return null !== $caps && \current_user_can( $caps['create'] );
+		return ToolPermissions::may_create( 'post' );
 	}
 
 	/**
 	 * Build the request that asks a provider for a post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string            $prompt   The user message.
 	 * @param int               $user_id  The person the post is for, whose voice settings apply.
 	 * @param ProviderInterface $provider The provider the request is for.
@@ -123,7 +122,7 @@ final class PostDrafting {
 	/**
 	 * The instruction that asks the provider to write a post from a title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $title    Post title.
 	 * @param string $keywords Keywords to include, or ''.
 	 * @param string $tone     Tone of voice.
@@ -153,7 +152,7 @@ final class PostDrafting {
 	 * A brief that would take the message past what the managed service reads loses its end. The returned 'cut'
 	 * flag tells the caller whether that happened, so it does not need to re-derive it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $brief What the person typed.
 	 * @return array{prompt: string, cut: bool}
 	 */
@@ -175,7 +174,7 @@ final class PostDrafting {
 	/**
 	 * Read the answer to starter_prompt() into a title and a Markdown body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $markdown The provider's answer.
 	 * @return array{title: string, body: string}
 	 */

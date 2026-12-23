@@ -42,7 +42,7 @@ trait DetectsPlumeAdminPage {
 	/**
 	 * Returns true on the chat home, which says itself how the site stands.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return bool
 	 */
 	private static function is_plume_home(): bool {

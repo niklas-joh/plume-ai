@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\RestApi;
 use Plume\Modules\Images\ProviderPrompt;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
@@ -38,8 +39,6 @@ use Plume\Voice\SiteVoice;
  */
 class SettingsRestController {
 
-	private const NAMESPACE = 'plume/v1';
-
 	/**
 	 * Register the /settings REST routes.
 	 *
@@ -47,20 +46,20 @@ class SettingsRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
-		register_rest_route(
-			self::NAMESPACE,
+		$can_manage = RestApi::require_cap( 'manage_options' );
+
+		RestApi::register(
 			'/settings',
+			$can_manage,
 			[
 				[
-					'methods'             => \WP_REST_Server::READABLE,
-					'callback'            => [ $this, 'get_settings' ],
-					'permission_callback' => [ $this, 'check_permission' ],
+					'methods'  => \WP_REST_Server::READABLE,
+					'callback' => [ $this, 'get_settings' ],
 				],
 				[
-					'methods'             => \WP_REST_Server::CREATABLE,
-					'callback'            => [ $this, 'save_settings' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
+					'methods'  => \WP_REST_Server::CREATABLE,
+					'callback' => [ $this, 'save_settings' ],
+					'args'     => [
 						// `type` and `enum` only, and no callbacks on purpose. Core enforces
 						// an `enum` through the `rest_parse_request_arg` default that
 						// sanitize_params() injects only when `sanitize_callback` is absent,
@@ -102,13 +101,12 @@ class SettingsRestController {
 			]
 		);
 
-		register_rest_route(
-			self::NAMESPACE,
+		RestApi::register(
 			'/settings/connectors',
+			$can_manage,
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'get_connectors' ],
-				'permission_callback' => [ $this, 'check_permission' ],
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ $this, 'get_connectors' ],
 			]
 		);
 	}
@@ -206,7 +204,7 @@ class SettingsRestController {
 	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
 	 * @since 2.4.0 An empty `api_keys` entry removes that provider's stored key.
 	 * @since 2.4.0 Accepts telemetry_source 'dashboard'.
-	 * @since NEXT_VERSION Accepts `chat_model`; a new default provider clears it.
+	 * @since 2.6.0 Accepts `chat_model`; a new default provider clears it.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -352,23 +350,6 @@ class SettingsRestController {
 			];
 		}
 		return $rows;
-	}
-
-	/**
-	 * Checks that the current user has the `manage_options` capability.
-	 *
-	 * @since 1.8.0
-	 * @return bool|\WP_Error True on success; WP_Error with 403 status on failure.
-	 */
-	public function check_permission(): bool|\WP_Error {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				__( 'Insufficient permissions.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-		return true;
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
@@ -206,14 +207,13 @@ class ImagesModule {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/generate',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_generate' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_generate' ],
+				'args'     => [
 					'prompt'       => [
 						'required'          => true,
 						'type'              => 'string',
@@ -247,14 +247,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/look',
+			[ self::class, 'check_manage_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_look' ],
-				'permission_callback' => [ self::class, 'check_manage_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_look' ],
+				'args'     => [
 					'preset'      => [
 						'required' => true,
 						'type'     => 'string',
@@ -268,14 +267,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/prompt',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_prompt' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_prompt' ],
+				'args'     => [
 					'post_id' => self::post_id_arg( true ),
 					'source'  => [
 						'required' => true,
@@ -287,14 +285,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/apply',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_apply' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_apply' ],
+				'args'     => [
 					'post_id'  => self::post_id_arg( true ),
 					'draft_id' => [
 						'required' => true,
@@ -313,14 +310,13 @@ class ImagesModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/images/discard',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => 'POST',
-				'callback'            => [ self::class, 'handle_discard' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => 'POST',
+				'callback' => [ self::class, 'handle_discard' ],
+				'args'     => [
 					'draft_ids' => self::draft_ids_arg(),
 				],
 			]

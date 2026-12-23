@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\RestApi;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -36,14 +37,13 @@ final class EventsRestController {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/telemetry/event',
+			[ self::class, 'check_permission' ],
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle' ],
-				'permission_callback' => [ self::class, 'check_permission' ],
-				'args'                => [
+				'methods'  => WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle' ],
+				'args'     => [
 					'event' => [
 						'type'     => 'string',
 						'required' => true,

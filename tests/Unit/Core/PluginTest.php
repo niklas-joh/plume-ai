@@ -69,7 +69,7 @@ class PluginTest extends TestCase {
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( 'plume_trial_check' );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( Telemetry::CRON_HOOK );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( ImageDrafts::CRON_HOOK );
-        Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( \Plume\Runs\RunRetention::CRON_HOOK );
+        Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( 'plume_runs_housekeeping' );
         Functions\expect( 'delete_option' )->once()->with( Telemetry::OPTION_STATE );
         Functions\expect( 'flush_rewrite_rules' )->once();
         // Telemetry is inactive (no consent), so deactivation sends nothing.

@@ -2,8 +2,8 @@
 /**
  * Plugin Name:       Plume Pro
  * Plugin URI:        https://wpaimind.com/pro/
- * Description:       A larger monthly allowance for Plume AI, on the Plume managed service. Needs Plume AI to be installed and active.
- * Version:           2.5.0
+ * Description:       A content calendar, Plan my week and a larger monthly allowance for Plume AI. Needs Plume AI to be installed and active.
+ * Version:           2.6.0
  * Requires at least: 6.9
  * Requires PHP:      8.1
  * Requires Plugins:  plume
@@ -24,7 +24,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PLUME_PRO_VERSION', '2.5.0' );
+define( 'PLUME_PRO_VERSION', '2.6.0' );
 define( 'PLUME_PRO_FILE', __FILE__ );
 define( 'PLUME_PRO_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PLUME_PRO_BASENAME', plugin_basename( __FILE__ ) );
@@ -40,6 +40,13 @@ if ( ! is_readable( PLUME_PRO_DIR . 'vendor/autoload.php' ) ) {
 
 // Loads Plume\Pro\* and the Freemius SDK (its start.php is a Composer "files" entry).
 require_once PLUME_PRO_DIR . 'vendor/autoload.php';
+
+// Action Scheduler runs the background work. It registers itself and the newest copy on the site wins,
+// so it has to load while the plugin file does. WordPress also loads this file late, to activate or delete
+// the plugin. It is left out then: its shutdown work would look for files that have just been deleted.
+if ( ! did_action( 'plugins_loaded' ) && is_readable( PLUME_PRO_DIR . 'vendor/woocommerce/action-scheduler/action-scheduler.php' ) ) {
+	require_once PLUME_PRO_DIR . 'vendor/woocommerce/action-scheduler/action-scheduler.php';
+}
 
 if ( ! function_exists( 'plume_pro_fs' ) ) {
 	/**

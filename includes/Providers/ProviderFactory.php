@@ -222,7 +222,7 @@ class ProviderFactory {
 	/**
 	 * The provider connected in WordPress, when it should write the site's one-shot text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()).
 	 */
 	public function connected_text_provider(): ?ProviderInterface {
@@ -372,7 +372,7 @@ class ProviderFactory {
 	 *
 	 * An empty value means Claude, as an absent one does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string Provider slug.
 	 */
 	public static function default_slug(): string {

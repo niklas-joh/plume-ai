@@ -8,6 +8,8 @@ dist-pro/
 /assets/**
 !/assets/admin/
 !/assets/admin/plume-admin-widgets.css
+# Plume Pro's compiled bundles (npm run build:pro). plume-pro/assets/img/ is committed.
+/plume-pro/assets/build/
 freemius/
 # The Worker's own Freemius webhook code is source, not the vendored SDK.
 !plume-proxy/src/freemius/

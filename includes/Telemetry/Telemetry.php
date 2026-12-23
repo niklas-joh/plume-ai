@@ -194,7 +194,7 @@ final class Telemetry {
 	 * Worked out on first use, so a page view that records nothing never reads the consent option.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Computed on first use instead of at boot.
+	 * @since 2.6.0 Computed on first use instead of at boot.
 	 * @return bool
 	 */
 	public static function is_active(): bool {

@@ -16,7 +16,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
-use Plume\Runs\BackgroundScope;
+use Plume\Background\BackgroundScope;
 use Plume\Tests\Helpers\WpdbStubFactory;
 
 /**

@@ -118,7 +118,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * Only a rate limit is sent again: the provider refused the request, so it is taken as uncharged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ProviderException $e The failure.
 	 * @return bool
 	 */
@@ -170,7 +170,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * The `[provider, model]` of the latest answer in the history, else the requested model.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param CompletionRequest $request The completion request.
 	 * @return array{0: string, 1: string}|string
 	 * @throws ProviderException When an answer does not say who wrote it: another company could then receive it.

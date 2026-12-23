@@ -136,13 +136,6 @@ class Plugin {
 		\Plume\Content\ContentGaps::register();
 		// Before core first reads the Abilities API registry.
 		\Plume\Tools\ToolAbilities::register_hooks();
-		// Background runs: inert until a skill's handler starts one.
-		\Plume\Runs\RunEngine::register();
-		// Retention, deleted-user clean-up and the privacy tools stay on whatever the inbox switch says.
-		\Plume\Runs\RunRetention::register();
-		\Plume\Runs\RunPrivacy::register();
-		add_action( 'plume_register_rest_routes', [ \Plume\Runs\InboxRestController::class, 'register_routes' ] );
-		add_action( 'plume_register_rest_routes', [ \Plume\Runs\ActivityRestController::class, 'register_routes' ] );
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();
@@ -150,7 +143,9 @@ class Plugin {
 		\Plume\Admin\SiteUnreachableNotice::register();
 		\Plume\Admin\RegionUnsupportedNotice::register();
 		\Plume\Admin\CommandPalette::register();
-		\Plume\Admin\CalendarPage::register();
+		// The Calendar and Activity moved out: their old addresses, and a note for a site whose add-on is behind.
+		\Plume\Admin\MovedScreens::register();
+		add_action( 'admin_init', [ self::class, 'retire_run_housekeeping' ] );
 		// Reads the plan back from the Worker on Plume admin screens, at most once a day.
 		\Plume\Tiers\TierSync::register();
 		// Opt-in usage events: inert (no WordPress calls beyond the consent read) until
@@ -263,6 +258,19 @@ class Plugin {
 	}
 
 	/**
+	 * Clear the daily background run job an earlier version scheduled. It has nothing left to do here.
+	 *
+	 * @since 2.6.0
+	 * @return void
+	 */
+	public static function retire_run_housekeeping(): void {
+		// Reads the autoloaded cron option only, so asking again costs next to nothing.
+		if ( wp_next_scheduled( 'plume_runs_housekeeping' ) ) {
+			wp_clear_scheduled_hook( 'plume_runs_housekeeping' );
+		}
+	}
+
+	/**
 	 * Run on plugin deactivation: shed the orphaned trial-check cron, stop usage sharing's
 	 * send job and flush rewrite rules.
 	 *
@@ -280,7 +288,7 @@ class Plugin {
 		// from a version that scheduled it; the callback no longer exists.
 		wp_clear_scheduled_hook( 'plume_trial_check' );
 		wp_clear_scheduled_hook( ImageDrafts::CRON_HOOK );
-		wp_clear_scheduled_hook( \Plume\Runs\RunRetention::CRON_HOOK );
+		wp_clear_scheduled_hook( 'plume_runs_housekeeping' );
 		Telemetry::on_deactivate();
 		flush_rewrite_rules();
 	}

@@ -1,9 +1,13 @@
-// Self-contained Jest configuration for the JS unit suite in tests/js.
+// Self-contained Jest configuration for the JS unit suites in tests/js and
+// plume-pro/tests/js (which shares the free plugin's helpers and mocks).
 // @wordpress/scripts 37 no longer ships a Jest preset (its default runner is
 // Vitest), so everything the old preset provided is declared here instead.
 module.exports = {
 	testEnvironment: 'jsdom',
-	testMatch: [ '<rootDir>/tests/js/**/*.test.[jt]s?(x)' ],
+	testMatch: [
+		'<rootDir>/tests/js/**/*.test.[jt]s?(x)',
+		'<rootDir>/plume-pro/tests/js/**/*.test.[jt]s?(x)',
+	],
 	transform: {
 		'\\.[jt]sx?$': [
 			'babel-jest',

@@ -1,0 +1,226 @@
+@import "../../../src/styles/tokens.css";
+
+/* Full width: the list and the review panel sit side by side. */
+.plume-screen.plume-screen--inbox {
+	max-width: none;
+	margin-inline: 0;
+}
+
+.plume-inbox h2 {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-lg);
+}
+
+.plume-inbox__count {
+	padding: 0 var(--space-2);
+	border-radius: 999px;
+	background: var(--color-border-subtle);
+	font-size: var(--text-sm);
+}
+
+/* Mobile first: the panel stacks under the list. */
+.plume-inbox.has-panel {
+	display: grid;
+	gap: var(--space-4);
+}
+
+@media (min-width: 960px) {
+
+	.plume-inbox.has-panel {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+		align-items: start;
+	}
+}
+
+.plume-inbox__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plume-inbox__card {
+	display: grid;
+	grid-template-columns: auto 1fr;
+	gap: var(--space-2);
+	margin: 0 0 var(--space-2);
+	padding: var(--space-3);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-md, 6px);
+	background: var(--color-surface, #fff);
+	cursor: pointer;
+}
+
+.plume-inbox__card.is-open {
+	border-color: var(--wp-admin-theme-color, #3858e9);
+}
+
+.plume-inbox__check {
+	margin-top: var(--space-1);
+}
+
+.plume-inbox__open {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	text-align: start;
+	cursor: pointer;
+}
+
+.plume-inbox__meta-line,
+.plume-inbox__note {
+	margin: var(--space-1) 0 0;
+	color: var(--color-text-secondary);
+	font-size: var(--text-sm);
+}
+
+.plume-inbox__actions {
+	display: flex;
+	flex-wrap: wrap;
+	grid-column: 2;
+	gap: var(--space-1);
+}
+
+.plume-inbox__bulk {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+	margin-bottom: var(--space-3);
+}
+
+.plume-inbox__empty {
+	color: var(--color-text-secondary);
+}
+
+.plume-inbox__panel {
+	padding: var(--space-4);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-md, 6px);
+	background: var(--color-surface, #fff);
+}
+
+.plume-inbox__panel-top {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--space-2);
+}
+
+.plume-inbox__panel-top h3 {
+	margin: 0;
+	font-size: var(--text-lg);
+}
+
+.plume-inbox__panel-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin-top: var(--space-4);
+}
+
+.plume-inbox__content {
+	max-height: 28rem;
+	overflow: auto;
+	overflow-wrap: anywhere;
+}
+
+.plume-inbox__meta {
+	margin: var(--space-3) 0 0;
+	font-size: var(--text-sm);
+}
+
+.plume-inbox__meta dt {
+	font-weight: 600;
+}
+
+.plume-inbox__meta dd {
+	margin: 0 0 var(--space-1);
+	overflow-wrap: anywhere;
+}
+
+/* Upcoming, Running now and History. Mobile first: one column, the facts wrap. */
+.plume-activity h2 {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-lg);
+}
+
+.plume-activity__list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.plume-activity__row {
+	display: grid;
+	gap: var(--space-2);
+	margin: 0 0 var(--space-2);
+	padding: var(--space-3);
+	border: 1px solid var(--color-border-subtle);
+	border-radius: var(--radius-md, 6px);
+	background: var(--color-surface, #fff);
+}
+
+.plume-activity__title,
+.plume-activity__facts,
+.plume-activity__text {
+	margin: 0 0 var(--space-1);
+}
+
+.plume-activity__facts,
+.plume-activity__note,
+.plume-activity__empty,
+.plume-activity__applied {
+	color: var(--color-text-secondary);
+	font-size: var(--text-sm);
+}
+
+.plume-activity__text {
+	overflow-wrap: anywhere;
+}
+
+/* The shared badge rules live in shared.css, which this bundle does not load. */
+.plume-activity .plume-badge {
+	display: inline-block;
+	padding: var(--space-0-5) var(--space-2);
+	border-radius: 99px;
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.plume-activity .plume-badge--complete {
+	background: rgba(22, 163, 74, 0.12);
+	color: var(--color-success-text);
+}
+
+.plume-activity .plume-badge--muted {
+	background: rgba(100, 116, 139, 0.12);
+	color: var(--color-neutral-text);
+}
+
+.plume-activity__applied-title {
+	margin: var(--space-2) 0 var(--space-1);
+	font-weight: 600;
+}
+
+.plume-activity__applied ul {
+	margin: 0;
+	padding-inline-start: var(--space-4);
+}
+
+.plume-activity__actions .components-button {
+	min-height: var(--plume-tap-target);
+}
+
+@media (min-width: 783px) {
+
+	.plume-activity__row {
+		grid-template-columns: minmax(0, 1fr) auto;
+		align-items: start;
+	}
+}

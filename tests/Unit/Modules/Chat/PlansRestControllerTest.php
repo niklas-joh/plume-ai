@@ -27,28 +27,6 @@ class PlansRestControllerTest extends TestCase {
 		parent::tearDown();
 	}
 
-	// ── check_permission ─────────────────────────────────────────────────────
-
-	public function test_check_permission_returns_403_when_no_capability(): void {
-		Functions\when( '__' )->alias( fn( $s ) => $s );
-		Functions\when( 'current_user_can' )->justReturn( false );
-
-		$controller = new PlansRestController( $this->post_writer );
-		$result     = $controller->check_permission();
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 403, $result->get_error_data()['status'] );
-	}
-
-	public function test_check_permission_returns_true_when_authorised(): void {
-		Functions\when( 'current_user_can' )->justReturn( true );
-
-		$controller = new PlansRestController( $this->post_writer );
-		$result     = $controller->check_permission();
-
-		$this->assertTrue( $result );
-	}
-
 	// ── execute_plan: missing transient ──────────────────────────────────────
 
 	public function test_execute_plan_returns_404_when_transient_missing(): void {

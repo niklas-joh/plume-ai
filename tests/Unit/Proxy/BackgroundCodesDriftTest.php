@@ -13,11 +13,10 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Proxy\ProxyClient;
-use Plume\Runs\RunErrors;
 
 /**
- * A code the Worker can answer with that the plugin does not know would be shown as "not available", and a
- * code with no sentence would be shown as the general one. This fails when the Worker gains one of either.
+ * A code the Worker can answer with that the plugin does not know would be shown as "not available". This
+ * fails when the Worker gains one. Plume Pro words the codes, and its own test checks each has a sentence.
  *
  * @since NEXT_VERSION
  */
@@ -29,14 +28,6 @@ class BackgroundCodesDriftTest extends TestCase {
 	 * @var string[]
 	 */
 	private const INTERNAL = [ 'background_counter_missing', 'background_job', 'background_batch' ];
-
-	/**
-	 * Codes the Worker answers with when a request is malformed, which only a bug in the plugin can cause.
-	 * They are kept as codes and read with the general sentence.
-	 *
-	 * @var string[]
-	 */
-	private const PLUGIN_BUG_CODES = [ 'background_run_required', 'background_feature_unsupported', 'background_bad_request' ];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -76,16 +67,6 @@ class BackgroundCodesDriftTest extends TestCase {
 
 		foreach ( self::worker_codes() as $code ) {
 			$this->assertContains( $code, $kept, "The Worker answers {$code}, but ProxyClient::BACKGROUND_CODES does not keep it." );
-		}
-	}
-
-	public function test_every_kept_code_has_its_own_sentence_except_the_ones_only_a_plugin_bug_can_cause(): void {
-		$general = RunErrors::describe( 'a_code_nobody_wrote_a_sentence_for' );
-		$kept    = ( new \ReflectionClassConstant( ProxyClient::class, 'BACKGROUND_CODES' ) )->getValue();
-
-		foreach ( array_diff( self::worker_codes(), self::PLUGIN_BUG_CODES ) as $code ) {
-			$this->assertContains( $code, $kept );
-			$this->assertNotSame( $general, RunErrors::describe( $code ), "{$code} reads as the general sentence." );
 		}
 	}
 

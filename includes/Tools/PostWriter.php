@@ -29,7 +29,7 @@ class PostWriter {
 	/**
 	 * Refusal for a post type that may not be read or written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted.';
 
@@ -65,14 +65,14 @@ class PostWriter {
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`, a local
 	 *                     date and time in the site's time zone; it needs the post type's
 	 *                     publish capability, like `publish`.
-	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
+	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @param array $args    Keyed: title (string), content (string), status (string), post_date (string, with status future), post_type (string), meta_fields (array).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array Post data on success; ['error' => string] on failure.
 	 */
 	public function create( array $args, int $user_id ): array {
-		if ( ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+		if ( ! ToolPermissions::writes_are_on() ) {
 			return [ 'error' => 'Write tools are disabled.' ];
 		}
 
@@ -81,14 +81,13 @@ class PostWriter {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post_type ) ) {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		// 'edit_posts' is the capability of the 'post' post type alone — a user who may
 		// write posts is not thereby allowed to create pages or any custom post type.
-		if ( ! \user_can( $user_id, $caps['create'] ) ) {
+		if ( ! ToolPermissions::may_create( $post_type, $user_id ) ) {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
@@ -105,7 +104,7 @@ class PostWriter {
 		// Checked against the resolved status, not the raw argument, so an unknown
 		// status that falls back to 'draft' is never treated as a publish attempt.
 		// Scheduling makes the post public later, so it needs the same capability.
-		if ( \in_array( $status, [ 'publish', 'future' ], true ) && ! \user_can( $user_id, $caps['publish'] ) ) {
+		if ( \in_array( $status, [ 'publish', 'future' ], true ) && ! ToolPermissions::may_publish( $post_type, $user_id ) ) {
 			return [ 'error' => 'You are not allowed to publish this content.' ];
 		}
 
@@ -151,15 +150,15 @@ class PostWriter {
 	 *                     protected meta keys are rejected by default.
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
-	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
+	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
-	 * @since NEXT_VERSION Refuses a post whose type the site does not allow.
+	 * @since 2.6.0 Refuses a post whose type the site does not allow.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
 	 */
 	public function update( array $args, int $user_id ): array {
-		if ( ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+		if ( ! ToolPermissions::writes_are_on() ) {
 			return [ 'error' => 'Write tools are disabled.' ];
 		}
 
@@ -182,8 +181,7 @@ class PostWriter {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post->post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post->post_type ) ) {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
@@ -203,7 +201,7 @@ class PostWriter {
 
 			// 'edit_post' authorises editing the post, not making it publicly visible.
 			if ( \in_array( $status, [ 'publish', 'private', 'future' ], true )
-				&& ! \user_can( $user_id, $caps['publish'] ) ) {
+				&& ! ToolPermissions::may_publish( $post->post_type, $user_id ) ) {
 				return [ 'error' => 'You are not allowed to publish this content.' ];
 			}
 
@@ -265,7 +263,7 @@ class PostWriter {
 	 * new post can never be private or trashed. Shared with the preview of a plan, so
 	 * what is shown before approval is what gets saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array $args Keyed: title (string?), status (string?).
 	 * @return array{post_title?: string, post_status?: string} Only the keys present in $args.
 	 */
@@ -293,7 +291,7 @@ class PostWriter {
 	 * one they may not edit is dropped as `cannot_edit_field`. Without a post there is
 	 * nothing to check them against (the preview of a new post).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array  $args      Keyed: meta_fields (array?).
 	 * @param string $post_type Post type the meta would be written to.
 	 * @param int    $user_id   WordPress user ID making the change.

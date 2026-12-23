@@ -57,11 +57,12 @@ class NamespaceContractTest extends TestCase {
 		foreach ( $all_controllers as $file_path ) {
 			$source = file_get_contents( $file_path );
 			$this->assertNotFalse( $source, "Could not read: $file_path" );
-			// Controllers either reference the shared RestApi::API_NAMESPACE constant
-			// or (legacy style) declare the 'plume/v1' literal locally.
+			// Controllers register through RestApi::register(), which adds the namespace,
+			// reference the shared RestApi::API_NAMESPACE constant, or (legacy style)
+			// declare the 'plume/v1' literal locally.
 			$this->assertTrue(
-				str_contains( $source, 'RestApi::API_NAMESPACE' ) || str_contains( $source, "'plume/v1'" ),
-				basename( $file_path ) . " must use RestApi::API_NAMESPACE or the 'plume/v1' literal."
+				str_contains( $source, 'RestApi::register(' ) || str_contains( $source, 'RestApi::API_NAMESPACE' ) || str_contains( $source, "'plume/v1'" ),
+				basename( $file_path ) . " must use RestApi::register(), RestApi::API_NAMESPACE or the 'plume/v1' literal."
 			);
 			$this->assertStringNotContainsString(
 				"'wp-ai-mind/v1'",

@@ -136,10 +136,15 @@ const PLUME_DATA = {
 	},
 	credits: { left: 3760, limit: 5000 },
 	links: {
-		calendar: '/wp-admin/admin.php?page=plume-calendar',
-		activity: '',
 		usage: '/wp-admin/admin.php?page=plume-usage',
-		waiting: 0,
+		// What Plume Pro adds: its links, and the line for work that waits.
+		extra: [
+			{
+				label: 'Calendar',
+				url: '/wp-admin/admin.php?page=plume-calendar',
+			},
+		],
+		notice: null,
 	},
 	voice: { saved: false, language: '', locale: 'en_GB' },
 };
@@ -205,7 +210,7 @@ const CONVERSATIONS = [
 const USER_PROMPT = 'Plan a launch post for the new recipe collection';
 
 // ChatApp renames an inline-created conversation after the first reply,
-// cutting the prompt at the last whole word (ChatApp.jsx sendMessage()).
+// cutting the prompt at the last whole word (useConversations.js updateTitle()).
 const RENAMED_TITLE = 'Plan a launch post for the new recipe';
 
 const NEW_CONVERSATION = {
@@ -489,7 +494,7 @@ const CALENDAR_POSTS = [
 ];
 
 /**
- * One proposal as `GET /plume/v1/inbox/proposals` presents it.
+ * One proposal as `GET /plume-pro/v1/inbox/proposals` presents it.
  *
  * @param {Object} over Fields to change.
  * @return {Object} Proposal.
@@ -514,7 +519,6 @@ const inboxProposal = ( over ) => ( {
 		spent: 0,
 		tainted: false,
 	},
-	unverifiedBase: false,
 	needsSingleReview: false,
 	canApply: true,
 	blockedReason: '',
@@ -544,7 +548,7 @@ const INBOX_PROPOSALS = {
 const INBOX_EMPTY = { items: [], total: 0 };
 
 /**
- * One run as `GET /plume/v1/activity/runs` presents it.
+ * One run as `GET /plume-pro/v1/activity/runs` presents it.
  *
  * @param {Object} over Fields to change.
  * @return {Object} Run.

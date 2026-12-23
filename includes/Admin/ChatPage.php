@@ -28,7 +28,7 @@ use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
 use Plume\Tiers\WorkerConfig;
-use Plume\Tools\PostTypeCaps;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\SiteVoice;
 
@@ -56,7 +56,7 @@ class ChatPage {
 	 *
 	 * Every link that offers to write a post uses this, so they all appear and disappear together.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return string '' unless chat is on and the current user may have a post drafted.
 	 */
 	public static function write_url(): string {
@@ -73,7 +73,7 @@ class ChatPage {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
-	 * @since NEXT_VERSION Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
+	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -159,7 +159,7 @@ class ChatPage {
 	 * Null when chat does not spend Plume credits, when there is no limit, and
 	 * while the first card is due.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<string, mixed> $connection Result of connection_data().
 	 * @return array{left: int, limit: int}|null
 	 */
@@ -184,7 +184,7 @@ class ChatPage {
 	 *
 	 * A saved model that is no longer on the list stays saved and is not sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string          $slug    Provider slug.
 	 * @param ProviderFactory $factory Provider factory.
 	 * @param string          $tier    Current site tier slug.
@@ -213,7 +213,7 @@ class ChatPage {
 	 *
 	 * Reads options only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string           $slug     Stored default provider slug.
 	 * @param ProviderFactory  $factory  Provider factory.
 	 * @param ProviderSettings $settings Provider settings holding the API keys.
@@ -250,7 +250,7 @@ class ChatPage {
 	/**
 	 * What the line about voice and language needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $user_id Current user ID.
 	 * @return array{saved: bool, language: string, locale: string} `language` is what the owner typed, or empty.
 	 */
@@ -277,18 +277,17 @@ class ChatPage {
 	 * "Published" would only produce a 403 when they confirmed the plan.
 	 *
 	 * @since 1.13.2
-	 * @since NEXT_VERSION Public, so the block editor sidebar gets the same list.
+	 * @since 2.6.0 Public, so the block editor sidebar gets the same list.
 	 * @return array<string, bool> Post type slug => whether publishing is permitted.
 	 */
 	public static function publish_caps(): array {
 		$caps = [];
 
 		foreach ( ( new ToolRegistry() )->allowed_post_types() as $post_type ) {
-			$type_caps = PostTypeCaps::resolve( (string) $post_type );
-			if ( null === $type_caps ) {
+			if ( null === get_post_type_object( (string) $post_type ) ) {
 				continue;
 			}
-			$caps[ (string) $post_type ] = current_user_can( $type_caps['publish'] );
+			$caps[ (string) $post_type ] = ToolPermissions::may_publish( (string) $post_type );
 		}
 
 		return $caps;

@@ -113,21 +113,6 @@ class ConnectionRestControllerTest extends TestCase {
 		return $response->get_data();
 	}
 
-	public function test_permission_refuses_without_manage_options(): void {
-		Functions\when( 'current_user_can' )->justReturn( false );
-
-		$result = ConnectionRestController::check_permission();
-
-		$this->assertSame( 'rest_forbidden', $result->get_error_code() );
-		$this->assertSame( [ 'status' => 403 ], $result->get_error_data() );
-	}
-
-	public function test_permission_allows_an_administrator(): void {
-		Functions\expect( 'current_user_can' )->once()->with( 'manage_options' )->andReturn( true );
-
-		$this->assertTrue( ConnectionRestController::check_permission() );
-	}
-
 	public function test_route_is_required_and_checked_against_the_known_routes(): void {
 		$args = [];
 		Functions\expect( 'register_rest_route' )->once()->andReturnUsing(

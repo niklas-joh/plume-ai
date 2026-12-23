@@ -11,7 +11,6 @@ namespace Plume\Extension;
 
 use Plume\Proxy\LicenceLink;
 use Plume\Proxy\SiteRegistration;
-use Plume\Runs\RunEngine;
 use Plume\Tiers\TierSync;
 use WP_Error;
 
@@ -28,6 +27,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Adding a method adds a capability. Removing a method or changing its signature
  * needs a new VERSION_MAJOR, after a two-release deprecation window.
+ *
+ * A capability can be withdrawn without a new VERSION_MAJOR: released add-ons compare
+ * the major exactly and would switch off what they still can do if it changed, while
+ * they ask supports() before they touch anything behind a capability. So a withdrawn
+ * capability is the safe signal. A method that goes with it stays as a stub for two
+ * releases.
  *
  * @since 2.4.0
  */
@@ -47,12 +52,12 @@ final class Api {
 	 * @var string[]
 	 */
 	public const CAPABILITIES = [
-		'background.batch',
-		'background.drafting',
-		'background.skills',
+		'background.text',
 		'connection.chosen',
+		'home.links',
 		'licence.account',
 		'licence.link',
+		'posts.schedule',
 		'registration.ensure',
 		'tier.sync',
 	];
@@ -125,28 +130,20 @@ final class Api {
 	}
 
 	/**
-	 * Start a background run of a skill an add-on registered with `Hooks::BACKGROUND_SKILLS`.
+	 * Background runs moved to Plume Pro. Always returns an error.
 	 *
-	 * Capability: 'background.skills'. This checks that the skill exists and that the user may run
-	 * it. It does not check who is asking: the add-on must call it only from a request that
-	 * already passed its own permission check, or from its own schedule, and must pass a user id
-	 * it chose, never one the request supplied. It does not limit how many runs an add-on starts.
-	 *
-	 * `$budget` is a limit the skill reports its spending against with `RunContext::charge()`; Plume
-	 * does not measure spending itself. Only calls a skill sends through the Plume managed
-	 * service's background lane are capped by that service. A skill that uses the site's own key
-	 * or a provider connected in WordPress is bounded by the step cap and the budget it reports.
-	 * A negative budget or delay counts as 0. An add-on is trusted code on the site.
+	 * Kept for two releases so an add-on built against it does not fail. The capability 'background.skills' is
+	 * no longer offered.
 	 *
 	 * @since 2.5.0
-	 * @param string $skill   Skill slug, as registered with the filter.
-	 * @param int    $user_id The user the run acts as. Must hold the skill's capability.
-	 * @param int    $budget  Most credits the run may spend. 0 for a run that spends none.
-	 * @param int    $delay   Seconds to wait before the first step. 0 starts it straight away.
-	 * @return int|WP_Error The run id, or an error whose code is one of unknown_skill, forbidden,
-	 *                      queue_unavailable or run_not_saved.
+	 * @deprecated NEXT_VERSION
+	 * @param string $skill   Unused.
+	 * @param int    $user_id Unused.
+	 * @param int    $budget  Unused.
+	 * @param int    $delay   Unused.
+	 * @return int|WP_Error Always an error with the code `background_runs_moved`.
 	 */
-	public static function start_background_run( string $skill, int $user_id, int $budget, int $delay = 0 ): int|WP_Error {
-		return ( new RunEngine() )->start( $skill, $user_id, $budget, $delay > 0 ? 'at' : 'now', '', $delay );
+	public static function start_background_run( string $skill, int $user_id, int $budget, int $delay = 0 ): int|WP_Error { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found, Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- The released signature.
+		return new WP_Error( 'background_runs_moved', __( 'This version of Plume AI no longer runs background tasks.', 'plume' ) );
 	}
 }

@@ -18,7 +18,7 @@ use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use Plume\Proxy\SiteRegistration;
-use Plume\Runs\BackgroundScope;
+use Plume\Background\BackgroundScope;
 use Plume\Tests\Helpers\WpdbStubFactory;
 
 /**

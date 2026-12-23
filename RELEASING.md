@@ -345,7 +345,7 @@ So the review comes first and the release follows it:
 
 Good to know:
 
-- If the summary run itself fails (GitHub could not be read, or the draft broke the writing rules),
+- If the summary run itself fails (GitHub could not be read, or a draft had a link or the wrong layout),
   no summary PR is opened, so nothing holds Friday's 10:00 UTC release: it then goes out with the
   notes generated from the PR titles, unreviewed. Run **Release summary** again before Friday.
   Commits that belong to no PR (a push straight to `main`) are left out of the summary with a warning,
@@ -356,9 +356,10 @@ Good to know:
   `!` is not detected either.
 - The Merge Gate stops re-checking a PR after 14 days without an update; a held PR then waits
   for a push or a label change.
-- The draft is checked before it reaches `readme.txt`: plain text only, no links, and none of the
-  wording the writing rules rule out. A draft that fails the check fails the workflow run, and
-  nothing is opened. Run the workflow again to try once more.
+- The draft is checked before it reaches `readme.txt`: plain text only, no links, and the fixed
+  layout. A draft that fails the check fails the workflow run, and nothing is opened. Run the
+  workflow again to try once more. Questionable wording and overlong lines never fail the run:
+  the review PR names them by file and line for the owner to judge.
 
 Two drafts, one review PR. The script writes two input files, and the model writes a draft for each one that
 exists:
@@ -374,7 +375,7 @@ PR whose notes are all for the other page is left out of this one. A PR that cha
 with no Plan and no tag, is drafted for Plume AI only, with a warning. A PR with no line is named in the log
 and in the review PR, whichever readme its title is drafted for. Notes that look like a link or address never reach
 either input: the PR title stands in for them (for the model to reword), or they are left out, with a warning.
-Both drafts pass the same checks (size limit, secret scan, fixed layout, wording rules); `apply --pro` also
+Both drafts pass the same checks (size limit, secret scan, fixed layout); `apply --pro` also
 refuses area lines. The Plume Pro input is skipped while `plume-pro/readme.txt` on `main` already holds a
 `= NEXT_VERSION =` entry, because the release would leave a new one alone. A week with notes for only one
 readme drafts only that one, and the review PR changes only the files that have a draft.

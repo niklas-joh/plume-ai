@@ -52,28 +52,28 @@ final class PlanMyWeekSettings {
 	/**
 	 * Option: the day of the week the run starts on, 0 (Sunday) to 6 (Saturday), on the site's clock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const DAY = 'plume_pro_plan_week_day';
 
 	/**
 	 * Option: the hour of the day the run starts at, 0 to 23, on the site's clock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const HOUR = 'plume_pro_plan_week_hour';
 
 	/**
 	 * Day of the week when nothing is saved: Sunday, as PHP counts it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const DEFAULT_DAY = 0;
 
 	/**
 	 * Hour of the day when nothing is saved: 18:00, the evening before the planned week starts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const DEFAULT_HOUR = 18;
 
@@ -116,7 +116,7 @@ final class PlanMyWeekSettings {
 	 * The day of the week the run starts on, 0 (Sunday) to 6 (Saturday). A value that is not a whole
 	 * number reads as Sunday, and one out of range is brought into it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return int
 	 */
 	public static function day(): int {
@@ -127,7 +127,7 @@ final class PlanMyWeekSettings {
 	 * The hour of the day the run starts at, 0 to 23. A value that is not a whole number reads as 18,
 	 * and one out of range is brought into it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return int
 	 */
 	public static function hour(): int {
@@ -182,7 +182,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Save the day the run starts on, brought into 0 (Sunday) to 6 (Saturday).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $day Requested day.
 	 * @return void
 	 */
@@ -193,7 +193,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Save the hour the run starts at, brought into 0 to 23.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $hour Requested hour.
 	 * @return void
 	 */
@@ -226,7 +226,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Read a stored value as a whole number between 0 and a top, or use a default when it is not one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $value    What the database holds.
 	 * @param int   $fallback Used when the value is not a whole number.
 	 * @param int   $top      Largest allowed value.

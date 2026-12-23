@@ -190,7 +190,7 @@ final class SseTurnObserver implements TurnObserver {
 	 * Send step.start once for the call.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Counts calls, so two calls of one tool in a response are two steps.
+	 * @since 2.6.0 Counts calls, so two calls of one tool in a response are two steps.
 	 * @param int    $step Loop iteration.
 	 * @param string $tool Tool name.
 	 * @return void
@@ -247,7 +247,7 @@ final class SseTurnObserver implements TurnObserver {
 	 * Send step.end, with the call number and the finished step's label.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Sends `call` and `label`.
+	 * @since 2.6.0 Sends `call` and `label`.
 	 * @param int    $step  Loop iteration.
 	 * @param string $tool  Tool name.
 	 * @param bool   $ok    False when the tool reported an error.

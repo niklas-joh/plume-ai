@@ -476,6 +476,29 @@ describe( 'ChatApp streaming', () => {
 		).toContain( 'not ready yet' );
 	} );
 
+	it( 'keeps looking for a lost reply after New chat is pressed', async () => {
+		messageHandler = streamOf( [
+			frame( 'run.open', { run_id: RUN_ID, user_message_id: 41 } ),
+		] );
+		let polls = 0;
+		pollHandler = () => {
+			polls++;
+			return Promise.resolve( [] );
+		};
+		await send();
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'button' ) )
+				.find( ( button ) => button.textContent.includes( 'New chat' ) )
+				.click();
+			await flush();
+		} );
+		await act( async () => {
+			jest.advanceTimersByTime( 5000 );
+			await flush();
+		} );
+		expect( polls ).toBe( 1 );
+	} );
+
 	it( 'retries a streamed not_registered once, as the JSON path does', async () => {
 		let sends = 0;
 		messageHandler = ( options ) => {

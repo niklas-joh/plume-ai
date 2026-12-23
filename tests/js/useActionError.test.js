@@ -6,14 +6,13 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import { useActionError } from '../../src/shared/useActionError';
+import mountRoot from './helpers/mountRoot';
 
 const creditsError = { code: 'rate_limit_exceeded' };
 const plainError = { message: 'Server error' };
 
 describe( 'useActionError', () => {
-	let container;
 	let root;
 	let hook;
 
@@ -22,20 +21,12 @@ describe( 'useActionError', () => {
 		return null;
 	}
 
+	mountRoot( ( view ) => ( { root } = view ) );
+
 	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 		act( () => {
 			root.render( <Probe /> );
 		} );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		container.remove();
 	} );
 
 	it( 'starts with no error and credits not exhausted', () => {

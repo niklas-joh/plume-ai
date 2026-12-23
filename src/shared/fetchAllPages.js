@@ -4,9 +4,8 @@ import apiFetch from '@wordpress/api-fetch';
  * Read every page of a WordPress REST collection.
  *
  * Page 1 says how many pages exist and the rest are fetched together. Core's own
- * `per_page=-1` is not used, as it returns all items in one uncapped response and
- * reports no `X-WP-TotalPages` header, so a cap cannot be applied and the page
- * count is unavailable.
+ * `per_page=-1` is not used: apiFetch then reads 100 at a time, one page after
+ * another, with no cap and without saying how many pages there were.
  *
  * @param {Function} pathForPage        Returns the REST path for a page number, from 1.
  * @param {Object}   [options]

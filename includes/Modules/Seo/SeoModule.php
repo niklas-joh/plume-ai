@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\ScreenAssets;
 use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ManagedCatalogue;
@@ -91,23 +92,7 @@ class SeoModule {
 			return;
 		}
 
-		$asset_file = PLUME_DIR . 'assets/seo/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		\wp_enqueue_script(
-			'plume-seo',
-			PLUME_URL . 'assets/seo/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n' ] ),
-			$asset['version'],
-			true
-		);
-
-		\wp_set_script_translations( 'plume-seo', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'seo' );
 
 		\wp_localize_script(
 			'plume-seo',
@@ -124,12 +109,7 @@ class SeoModule {
 			]
 		);
 
-		\wp_enqueue_style(
-			'plume-seo',
-			PLUME_URL . 'assets/seo/index.css',
-			[],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'seo' );
 	}
 
 	/**

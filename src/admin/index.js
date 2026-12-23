@@ -1,7 +1,6 @@
 import { render } from '@wordpress/element';
 import ChatApp from './components/Chat/ChatApp';
 import ConnectScreen from './home/ConnectScreen';
-import SettingsApp from './settings/SettingsApp';
 import '../styles/tokens.css';
 import './admin.css';
 
@@ -16,9 +15,4 @@ if ( chatRoot ) {
 		),
 		chatRoot
 	);
-}
-
-const settingsRoot = document.getElementById( 'plume-settings' );
-if ( settingsRoot ) {
-	render( <SettingsApp />, settingsRoot );
 }

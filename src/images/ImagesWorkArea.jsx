@@ -13,8 +13,6 @@ import ImagePreviews from './ImagePreviews';
 import { ImageLookContext, lookLabel } from './lookContext';
 
 const {
-	nonce,
-	restUrl,
 	websiteUrl = DEFAULT_WEBSITE_URL,
 	settingsUrl = '',
 	imageProvider,
@@ -92,9 +90,8 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 	const postTo = ( path, data ) =>
 		apiFetch( {
-			url: `${ restUrl }${ path }`,
+			path: `/plume/v1${ path }`,
 			method: 'POST',
-			headers: { 'X-WP-Nonce': nonce },
 			data,
 		} );
 

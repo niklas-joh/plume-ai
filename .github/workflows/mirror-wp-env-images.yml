@@ -25,6 +25,7 @@ on:
       - '.github/scripts/wp-env-images.sh'
       - '.github/workflows/mirror-wp-env-images.yml'
       - '.wp-env.json'
+      - 'plume.php'
 
 permissions:
   contents: read
@@ -38,7 +39,7 @@ jobs:
   mirror:
     name: Copy images to ghcr.io
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -51,3 +52,14 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash .github/scripts/wp-env-images.sh mirror
+
+      # The install check also runs on the oldest supported PHP, and it can stop a release.
+      - name: Copy the images for the oldest supported PHP
+        if: ${{ !cancelled() }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          php=$(sed -n 's/^ \* Requires PHP:[[:space:]]*//p' plume.php)
+          [[ -n "$php" ]] || { echo "::error::No Requires PHP header in plume.php."; exit 1; }
+          echo "{\"phpVersion\": \"${php}\"}" > "${RUNNER_TEMP}/wp-env-oldest.json"
+          WP_ENV_CONFIG="${RUNNER_TEMP}/wp-env-oldest.json" bash .github/scripts/wp-env-images.sh mirror

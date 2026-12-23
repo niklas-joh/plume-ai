@@ -18,9 +18,7 @@ use Plume\Tiers\TierManager;
 /**
  * Renders the Plume settings admin page.
  *
- * Outputs a React mount point and enqueues the shared admin bundle.
- * The React app reads the mount-point ID or a URL hash to decide
- * which UI to render (settings vs. chat).
+ * Outputs a React mount point and enqueues the settings bundle.
  */
 class SettingsPage {
 
@@ -36,32 +34,17 @@ class SettingsPage {
 	}
 
 	/**
-	 * Enqueue the admin script and stylesheet, and localise runtime data.
+	 * Enqueue the settings script and stylesheet, and localise runtime data.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Loads a bundle of its own instead of sharing the chat one.
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
-		$asset_file = PLUME_DIR . 'assets/admin/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		wp_enqueue_script(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-i18n', 'wp-api-fetch' ] ),
-			$asset['version'],
-			true
-		);
-
-		wp_set_script_translations( 'plume-admin', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'settings' );
 
 		wp_localize_script(
-			'plume-admin',
+			'plume-settings',
 			'plumeData',
 			[
 				'currentPostId' => 0,
@@ -71,11 +54,6 @@ class SettingsPage {
 			]
 		);
 
-		wp_enqueue_style(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.css',
-			[],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'settings' );
 	}
 }

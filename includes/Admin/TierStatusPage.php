@@ -48,13 +48,14 @@ class TierStatusPage {
 	}
 
 	/**
-	 * Enqueue the shared admin stylesheet on "Plan and usage" only.
+	 * Enqueue the usage stylesheet on "Plan and usage" only.
 	 *
-	 * Only the stylesheet: these sections are rendered in PHP, so the admin script
-	 * bundle is not needed.
+	 * Only the stylesheet: these sections are rendered in PHP. It is asked for
+	 * here as well as by the Usage module, which may be off.
 	 *
 	 * @since 1.2.0
 	 * @since 2.3.0 Matches the hook by page slug; enqueues the shared admin stylesheet.
+	 * @since NEXT_VERSION Enqueues the usage stylesheet instead.
 	 * @param string $hook Current admin page hook suffix.
 	 * @return void
 	 */
@@ -62,17 +63,7 @@ class TierStatusPage {
 		if ( ! str_ends_with( $hook, self::HOOK_SUFFIX ) ) {
 			return;
 		}
-		$asset_file = PLUME_DIR . 'assets/admin/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [ 'version' => PLUME_VERSION ];
-
-		wp_enqueue_style(
-			'plume-admin',
-			PLUME_URL . 'assets/admin/index.css',
-			[],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'usage' );
 	}
 
 	/**

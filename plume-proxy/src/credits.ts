@@ -1,5 +1,6 @@
 // src/credits.ts
 
+import { CLAUDE_SONNET_5_5 } from './providers';
 import type {
 	NormalizedUsage,
 	Provider,
@@ -156,8 +157,8 @@ export const TOKENS_PER_CREDIT = 2000;
  * Prompt-cache price multipliers, relative to each model's base input price.
  *
  * - claude: cache write 1.25× (5-minute `ephemeral` TTL — Plume never sets a
- *   1-hour `ttl`, which would be 2×), cache read 0.1×. Source: Anthropic
- *   prompt-caching pricing docs; matches ClaudeProvider::PRICING on the BYOK path.
+ *   1-hour `ttl`, which would be 2×), cache read 0.1× unless the model is listed
+ *   in CACHE_READ_MULTIPLIERS. Source: Anthropic prompt-caching pricing docs.
  *
  * @since NEXT_VERSION
  */
@@ -169,12 +170,22 @@ export const CACHE_PRICE_MULTIPLIERS: Record<
 };
 
 /**
- * Prompt-cache token counts for one call, plus the provider whose multipliers apply.
+ * Models whose prompt cache reads count for less than the provider's usual rate.
+ *
+ * @since NEXT_VERSION
+ */
+export const CACHE_READ_MULTIPLIERS: Readonly< Record< string, number > > = {
+	[ CLAUDE_SONNET_5_5 ]: 0.05,
+};
+
+/**
+ * Prompt-cache token counts for one call, plus the provider and model whose multipliers apply.
  *
  * @since NEXT_VERSION
  */
 export interface CacheTokenUsage {
 	provider: Provider;
+	model?: string;
 	cacheWriteTokens?: number;
 	cacheReadTokens?: number;
 }
@@ -189,7 +200,8 @@ export interface CacheTokenUsage {
  *
  * Formula:
  * ((input + output + writeMult × cacheWrite + readMult × cacheRead) × weight) / TOKENS_PER_CREDIT,
- * with the multipliers taken from CACHE_PRICE_MULTIPLIERS for the given provider.
+ * with the multipliers taken from CACHE_PRICE_MULTIPLIERS for the given provider
+ * and, for the read, CACHE_READ_MULTIPLIERS for the given model.
  * Without `cache` the result is identical to the pre-cache formula.
  *
  * @since NEXT_VERSION
@@ -208,9 +220,11 @@ export function rawChatCreditUnits(
 	let weightedTokens = inputTokens + outputTokens;
 	if ( cache ) {
 		const multipliers = CACHE_PRICE_MULTIPLIERS[ cache.provider ];
+		const read =
+			CACHE_READ_MULTIPLIERS[ cache.model ?? '' ] ?? multipliers.read;
 		weightedTokens +=
 			multipliers.write * ( cache.cacheWriteTokens ?? 0 ) +
-			multipliers.read * ( cache.cacheReadTokens ?? 0 );
+			read * ( cache.cacheReadTokens ?? 0 );
 	}
 	return ( weightedTokens * weight ) / TOKENS_PER_CREDIT;
 }
@@ -302,6 +316,7 @@ export function rawCreditsFor(
 			tokenWeights[ model ] ?? 1,
 			{
 				provider,
+				model,
 				cacheWriteTokens: usage.cache_creation_input_tokens,
 				cacheReadTokens: usage.cache_read_input_tokens,
 			}

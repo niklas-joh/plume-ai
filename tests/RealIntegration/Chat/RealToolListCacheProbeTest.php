@@ -22,6 +22,18 @@ class RealToolListCacheProbeTest extends RealIntegrationTestCase {
 	private const MODEL    = 'claude-sonnet-5-5';
 	private const WORD_ONE = 'quillwort-5183';
 	private const WORD_TWO = 'marlstone-9047';
+	private const WORD_NEW = 'saltbush-2761';
+
+	/**
+	 * The model and settings of the next request.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private $settings = [
+		'model'         => self::MODEL,
+		'thinking'      => [ 'type' => 'between_tools' ],
+		'output_config' => [ 'effort' => 'medium' ],
+	];
 
 	/**
 	 * Whether the API takes the eager streaming flag on a request that is not streamed.
@@ -72,12 +84,8 @@ class RealToolListCacheProbeTest extends RealIntegrationTestCase {
 	 */
 	private function send( string $label, string $word, array $extra ): array {
 		$body = array_merge(
-			[
-				'model'         => self::MODEL,
-				'thinking'      => [ 'type' => 'between_tools' ],
-				'output_config' => [ 'effort' => 'medium' ],
-				'tools'         => $this->tools( $word ),
-			],
+			$this->settings,
+			[ 'tools' => $this->tools( $word ) ],
 			$extra
 		);
 
@@ -172,6 +180,16 @@ class RealToolListCacheProbeTest extends RealIntegrationTestCase {
 	}
 
 	/**
+	 * Switch to the next chat model, which takes no thinking setting.
+	 */
+	private function use_new_model(): void {
+		$this->settings = [
+			'model'         => 'claude-sonnet-5-6',
+			'output_config' => [ 'effort' => 'low' ],
+		];
+	}
+
+	/**
 	 * Run the check.
 	 */
 	public function test_tool_list_cache(): void {
@@ -180,8 +198,20 @@ class RealToolListCacheProbeTest extends RealIntegrationTestCase {
 			$this->assertSame( 200, $touch['status'], $touch['error'] );
 			$this->assertGreaterThan( 0, $touch['read'], 'The list was still cached.' );
 			$this->assertSame( 0, $touch['write'] );
+			$this->use_new_model();
+			$new = $this->touch_list( 'run ' . self::RUN . ' touch, new model', self::WORD_NEW );
+			$this->assertGreaterThan( 0, $new['read'], 'The new model list was still cached.' );
 			return;
 		}
+
+		$this->use_new_model();
+		$six   = $this->touch_list( '7 new model touch', self::WORD_NEW );
+		$seven = $this->chat( '8 new model, site one', self::WORD_NEW, 'Oak Bakery' );
+		$this->settings = [
+			'model'         => self::MODEL,
+			'thinking'      => [ 'type' => 'between_tools' ],
+			'output_config' => [ 'effort' => 'medium' ],
+		];
 
 		$first = $this->touch_list( '1 touch', self::WORD_ONE );
 		$one   = $this->chat( '2 site one', self::WORD_ONE, 'Oak Bakery' );
@@ -199,5 +229,7 @@ class RealToolListCacheProbeTest extends RealIntegrationTestCase {
 			$this->assertSame( 0, $result['write'] );
 		}
 		$this->assertGreaterThan( 0, $four['write'] );
+		$this->assertSame( 200, $six['status'], $six['error'] );
+		$this->assertGreaterThan( 0, $seven['read'], 'The new model reads what its touch stored.' );
 	}
 }

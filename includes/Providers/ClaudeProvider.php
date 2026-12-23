@@ -19,6 +19,7 @@ use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\WorkerConfig;
+use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolWireFormat;
 
 /**
@@ -49,7 +50,7 @@ class ClaudeProvider extends AbstractProvider {
 	 * @since 2.4.0
 	 * @var string[]
 	 */
-	private const EAGER_INPUT_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
+	private const EAGER_INPUT_TOOLS = ToolRegistry::SINGLE_USE_TOOLS;
 
 	/**
 	 * Selectable model ids mapped to display labels.

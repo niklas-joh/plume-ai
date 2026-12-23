@@ -32,6 +32,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *    write-tools setting switches these tools off.
  *  - `action`: optional. The action in the site's permission list (ToolPermissions) that governs
  *    the tool. When the site has set it to never, the tool is neither offered nor run.
+ *  - `module`: optional. The Plume module the tool belongs to. While that module is off, or
+ *    when no module has that name, the tool is neither offered nor run.
  *  - `reversible`: the change can be undone from WordPress, or is not applied until the user approves.
  *  - `personal_data`: the result, or what the tool sends to an AI provider, can hold personal
  *    data (private posts, drafts, authors).
@@ -41,6 +43,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A Pro add-on offers its own tool to the chat by registering an ability with core's
  * `wp_register_ability()` and the same `meta.plume` keys. The add-on supplies its own
  * permission callback and does not need ToolExecutor's tool bodies.
+ *
+ * A key another plugin leaves out: without `tool` the ability is not a chat tool; without
+ * `writes` it counts as read only, so the write-tools setting does not stop it (a tool that
+ * writes must say so); without `action` or `module` no permission entry or module applies.
  *
  * Nothing here is exposed over REST (`show_in_rest` is false).
  *
@@ -170,7 +176,7 @@ final class ToolAbilities {
 		$capability = (string) $definition['capability'];
 		$parameters = $definition['parameters'];
 		$writes     = (bool) $definition['writes'];
-		$module     = ToolRegistry::TOOL_MODULES[ $tool ] ?? null;
+		$module     = isset( $definition['module'] ) ? (string) $definition['module'] : null;
 		$action     = isset( $definition['action'] ) ? (string) $definition['action'] : null;
 
 		return [
@@ -199,6 +205,7 @@ final class ToolAbilities {
 					'capability'      => $capability,
 					'writes'          => $definition['writes'],
 					'action'          => $action,
+					'module'          => $module,
 					'reversible'      => $definition['reversible'],
 					'personal_data'   => $definition['personal_data'],
 					'untrusted_input' => $definition['untrusted_input'],
@@ -261,7 +268,7 @@ final class ToolAbilities {
 	 * The nine tools.
 	 *
 	 * Each entry: `name` (tool name), `label`, `category`, `description` and `parameters`
-	 * (what the model is sent), `capability`, the four Plume flags (see the class docblock)
+	 * (what the model is sent), `capability`, the optional `action` and `module`, the four Plume flags (see the class docblock)
 	 * and `output` (the properties of the output schema, which lists only top-level keys and
 	 * requires none, so the `error` result every tool can return still fits).
 	 *
@@ -571,6 +578,7 @@ final class ToolAbilities {
 				'capability'      => 'edit_posts',
 				'label'           => \__( 'Generate SEO metadata', 'plume' ),
 				'category'        => 'plume-seo',
+				'module'          => 'seo',
 				'writes'          => true,
 				'action'          => ToolPermissions::SEO_META,
 				'reversible'      => false,

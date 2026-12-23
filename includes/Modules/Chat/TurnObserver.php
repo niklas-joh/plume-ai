@@ -27,7 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Internal to Plume. When wants_stream() is true and the provider streams, run_turn()
  * calls `stream()` instead of `complete()`, which feeds on_tool_announced(),
- * on_text_delta(), on_step_progress() and on_tick(), and polls should_stop().
+ * on_text_delta() and on_tick(), and polls should_stop(). StarterRunner also
+ * reports on_step_progress() while it writes a post.
  *
  * @since 2.4.0
  */
@@ -75,7 +76,7 @@ interface TurnObserver {
 	public function on_tool_announced( int $step, string $tool ): void;
 
 	/**
-	 * Long tool arguments are still arriving (step.progress); the observer throttles.
+	 * Long text is still arriving for a step (step.progress); the observer throttles.
 	 *
 	 * @since 2.4.0
 	 * @param int    $step  Loop iteration, starting at 1.

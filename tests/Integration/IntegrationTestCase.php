@@ -238,6 +238,20 @@ abstract class IntegrationTestCase extends \WP_UnitTestCase {
 	}
 
 	/**
+	 * Run a callback as if core were collecting abilities, the only time it accepts one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param callable $callback Code to run while the abilities-init filter is active.
+	 * @return void
+	 */
+	protected function during_abilities_init( callable $callback ): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init';
+		$callback();
+		array_pop( $wp_current_filter );
+	}
+
+	/**
 	 * Dispatch a request against the WordPress REST server and return the response.
 	 *
 	 * Convenience wrapper around WP_REST_Server::dispatch() that handles server

@@ -64,11 +64,11 @@ final class RunContext {
 	private bool $tainted;
 
 	/**
-	 * Drafting helpers, built when first used.
+	 * Drafting helpers.
 	 *
-	 * @var Drafting|null
+	 * @var Drafting
 	 */
-	private ?Drafting $drafting = null;
+	private Drafting $drafting;
 
 	/**
 	 * Build the context for one step.
@@ -76,11 +76,11 @@ final class RunContext {
 	 * @since 2.5.0
 	 * @param array<string,mixed> $run      The run row, as RunStore::get() returns it.
 	 * @param RunStore            $store    Where the run and its proposals are kept.
-	 * @param Drafting|null       $drafting Drafting helpers. Built when omitted.
+	 * @param Drafting|null       $drafting Drafting helpers. Built on the same store when omitted.
 	 */
 	public function __construct( private array $run, private RunStore $store, ?Drafting $drafting = null ) {
 		$this->tainted  = (bool) ( $run['tainted'] ?? false );
-		$this->drafting = $drafting;
+		$this->drafting = $drafting ?? new Drafting( $store );
 		$this->engine   = self::read_engine_state( (array) ( $run['state'] ?? [] ) );
 	}
 
@@ -245,7 +245,7 @@ final class RunContext {
 	 * @return string[] Civil dates (`Y-m-d`), earliest first.
 	 */
 	public function free_days( int $max ): array {
-		return ( $this->drafting ??= new Drafting( $this->store ) )->free_days( $this->user_id(), $max );
+		return $this->drafting->free_days( $this->user_id(), $max );
 	}
 
 	/**
@@ -264,7 +264,7 @@ final class RunContext {
 		if ( ! empty( $this->engine['uncertain'] ) ) {
 			return $this->refuse( 'background_job_pending' );
 		}
-		return $this->shape( ( $this->drafting ??= new Drafting( $this->store ) )->ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
+		return $this->shape( $this->drafting->ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
 	}
 
 	/**
@@ -285,7 +285,7 @@ final class RunContext {
 		if ( ! empty( $this->engine['uncertain'] ) ) {
 			return $this->refuse( 'background_job_pending' );
 		}
-		return $this->shape( ( $this->drafting ??= new Drafting( $this->store ) )->draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
+		return $this->shape( $this->drafting->draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
 	}
 
 	/**
@@ -309,7 +309,7 @@ final class RunContext {
 	 *         asking for it, or an error code with a sentence for the person. `use_sync` is true when nothing was submitted and nothing was spent.
 	 */
 	public function submit_ideas( array $days ): array {
-		return $this->submit( fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->submit_ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
+		return $this->submit( fn(): array => $this->drafting->submit_ideas( $this->user_id(), $this->run_id(), $days, $this->remaining() ) );
 	}
 
 	/**
@@ -328,7 +328,7 @@ final class RunContext {
 	 * @return array{pending?: bool, retry_after?: int, ideas?: array<int,array{day: string, title: string, reason: string}>, error?: string, message?: string}
 	 */
 	public function collect_ideas( string $job, array $days ): array {
-		return $this->collect( $job, fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->collect_ideas( $this->user_id(), $this->run_id(), $job, $days ) );
+		return $this->collect( $job, fn(): array => $this->drafting->collect_ideas( $this->user_id(), $this->run_id(), $job, $days ) );
 	}
 
 	/**
@@ -344,7 +344,7 @@ final class RunContext {
 	 * @return array{job?: string, retry_after?: int, error?: string, message?: string, use_sync?: bool} The job id and the seconds to wait, or an error code with a sentence for the person.
 	 */
 	public function submit_draft( string $title, string $angle = '' ): array {
-		return $this->submit( fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->submit_draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
+		return $this->submit( fn(): array => $this->drafting->submit_draft( $this->user_id(), $this->run_id(), $title, $angle, $this->remaining() ) );
 	}
 
 	/**
@@ -358,7 +358,7 @@ final class RunContext {
 	 * @return array{pending?: bool, retry_after?: int, content?: string, error?: string, message?: string}
 	 */
 	public function collect_draft( string $job ): array {
-		return $this->collect( $job, fn(): array => ( $this->drafting ??= new Drafting( $this->store ) )->collect_draft( $this->user_id(), $this->run_id(), $job ) );
+		return $this->collect( $job, fn(): array => $this->drafting->collect_draft( $this->user_id(), $this->run_id(), $job ) );
 	}
 
 	/**
@@ -443,16 +443,6 @@ final class RunContext {
 		unset( $result['credits'], $result['managed'], $result['settled'], $result['uncertain'] );
 
 		return $result;
-	}
-
-	/**
-	 * Whether the run has read outside text.
-	 *
-	 * @since 2.5.0
-	 * @return bool
-	 */
-	public function is_tainted(): bool {
-		return $this->tainted;
 	}
 
 	/**

@@ -104,20 +104,6 @@ final class ToolArgumentTextExtractor {
 	private string $pending = '';
 
 	/**
-	 * Words seen in the field so far.
-	 *
-	 * @var int
-	 */
-	private int $words = 0;
-
-	/**
-	 * Whether the last decoded byte was inside a word.
-	 *
-	 * @var bool
-	 */
-	private bool $in_word = false;
-
-	/**
 	 * Constructor.
 	 *
 	 * @since 2.4.0
@@ -126,7 +112,7 @@ final class ToolArgumentTextExtractor {
 	public function __construct( private readonly string $field ) {}
 
 	/**
-	 * The field to extract for a tool, or null when the tool streams nothing worth showing.
+	 * The field to show as reply text for a tool, or null when the tool streams nothing worth showing.
 	 *
 	 * @since 2.4.0
 	 * @param string $tool Tool name.
@@ -134,17 +120,6 @@ final class ToolArgumentTextExtractor {
 	 */
 	public static function field_for( string $tool ): ?string {
 		return self::DISPLAY_FIELDS[ $tool ] ?? null;
-	}
-
-	/**
-	 * Whether a tool's field is shown as reply text (rather than only counted).
-	 *
-	 * @since 2.4.0
-	 * @param string $tool Tool name.
-	 * @return bool
-	 */
-	public static function is_display_tool( string $tool ): bool {
-		return isset( self::DISPLAY_FIELDS[ $tool ] );
 	}
 
 	/**
@@ -161,16 +136,6 @@ final class ToolArgumentTextExtractor {
 			$out .= $this->step( $fragment[ $i ] );
 		}
 		return $this->release( $out );
-	}
-
-	/**
-	 * Words counted in the field so far.
-	 *
-	 * @since 2.4.0
-	 * @return int
-	 */
-	public function words(): int {
-		return $this->words;
 	}
 
 	/**
@@ -353,7 +318,7 @@ final class ToolArgumentTextExtractor {
 				'\\' => '\\',
 				'"'  => '"',
 			];
-			return $this->lone_surrogate() . $this->text( $map[ $c ] ?? $c );
+			return $this->lone_surrogate() . ( $map[ $c ] ?? $c );
 		}
 
 		if ( '\\' === $c ) {
@@ -364,7 +329,7 @@ final class ToolArgumentTextExtractor {
 			$this->state = self::AFTER_VALUE;
 			return $this->lone_surrogate();
 		}
-		return $this->lone_surrogate() . $this->text( $c );
+		return $this->lone_surrogate() . $c;
 	}
 
 	/**
@@ -381,13 +346,13 @@ final class ToolArgumentTextExtractor {
 		}
 		if ( $code >= 0xDC00 && $code <= 0xDFFF ) {
 			if ( null === $this->high_surrogate ) {
-				return $this->text( "\u{FFFD}" );
+				return "\u{FFFD}";
 			}
 			$full                 = 0x10000 + ( ( $this->high_surrogate - 0xD800 ) << 10 ) + ( $code - 0xDC00 );
 			$this->high_surrogate = null;
-			return $this->text( self::utf8( $full ) );
+			return self::utf8( $full );
 		}
-		return $this->lone_surrogate() . $this->text( self::utf8( $code ) );
+		return $this->lone_surrogate() . self::utf8( $code );
 	}
 
 	/**
@@ -423,25 +388,7 @@ final class ToolArgumentTextExtractor {
 			return '';
 		}
 		$this->high_surrogate = null;
-		return $this->text( "\u{FFFD}" );
-	}
-
-	/**
-	 * Count words in decoded bytes and pass them through.
-	 *
-	 * @param string $bytes Decoded bytes.
-	 * @return string The same bytes.
-	 */
-	private function text( string $bytes ): string {
-		$length = strlen( $bytes );
-		for ( $i = 0; $i < $length; $i++ ) {
-			$space = ' ' === $bytes[ $i ] || "\n" === $bytes[ $i ] || "\t" === $bytes[ $i ] || "\r" === $bytes[ $i ];
-			if ( ! $space && ! $this->in_word ) {
-				++$this->words;
-			}
-			$this->in_word = ! $space;
-		}
-		return $bytes;
+		return "\u{FFFD}";
 	}
 
 	/**

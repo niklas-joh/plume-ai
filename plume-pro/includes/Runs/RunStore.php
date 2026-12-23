@@ -339,20 +339,6 @@ class RunStore {
 	}
 
 	/**
-	 * The proposals of a run, oldest first.
-	 *
-	 * @since 2.5.0
-	 * @param int $run_id Run id.
-	 * @return array<int,array<string,mixed>> Rows as proposal() returns them.
-	 */
-	public function proposals( int $run_id ): array {
-		global $wpdb;
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE run_id = %d ORDER BY id ASC', Schema::table( 'proposals' ), $run_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-
-		return array_map( [ $this, 'proposal_from_row' ], (array) $rows );
-	}
-
-	/**
 	 * One proposal with the facts of its run.
 	 *
 	 * @since 2.5.0
@@ -900,6 +886,21 @@ class RunStore {
 	 */
 	public function now(): string {
 		return gmdate( 'Y-m-d H:i:s' );
+	}
+
+	/**
+	 * A time as the tables store it, as an ISO 8601 string the browser can read.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $utc UTC time from a table, or ''.
+	 * @return string '' when there is no time or it cannot be read.
+	 */
+	public static function iso( string $utc ): string {
+		if ( '' === $utc ) {
+			return '';
+		}
+		$time = strtotime( $utc . ' UTC' );
+		return false === $time ? '' : gmdate( 'Y-m-d\TH:i:s\Z', $time );
 	}
 
 	/**

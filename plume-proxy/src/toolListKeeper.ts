@@ -267,7 +267,8 @@ export class ToolListKeeper extends DurableObject< Env > {
 			sql.exec( 'DELETE FROM lists' );
 			return null;
 		}
-		// A list whose hour has already passed is left for the next chat to store, not renewed.
+		// A list that missed its renewal, such as one that has just moved up the ranking, is left
+		// for the next chat to store.
 		const recent = this.ranked( now ).filter(
 			( row ) => row.seen_at > now - RENEW_FOR_MS && row.due_at - TOUCH_EVERY_MS + STORED_MS > now
 		);

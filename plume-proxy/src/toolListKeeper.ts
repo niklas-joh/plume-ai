@@ -55,6 +55,15 @@ export const MAX_LIST_CHARS = 16_384;
 /** How long one isolate waits before reporting the same list again. @since NEXT_VERSION */
 export const NOTICE_GAP_MS = 10 * MINUTE_MS;
 
+/** Most entries in the noticed map, to bound isolate-local memory. @since NEXT_VERSION */
+export const MAX_NOTICED = 16;
+
+/** Name of the single ToolListKeeper Durable Object instance. @since NEXT_VERSION */
+export const KEEPER_DO_NAME = 'global';
+
+/** Milliseconds one touch request may take before it is abandoned. @since NEXT_VERSION */
+export const TOUCH_TIMEOUT_MS = 30_000;
+
 /** Statuses that mean the request itself is refused, so trying again is pointless. */
 const DROP_STATUSES: ReadonlySet< number > = new Set( [ 400, 403, 404, 413 ] );
 
@@ -126,13 +135,13 @@ export async function noteToolList(
 	if ( ! env.TOOL_LIST_KEEPER || now - ( noticed.get( key ) ?? -Infinity ) < NOTICE_GAP_MS ) {
 		return;
 	}
-	if ( noticed.size >= 16 ) {
+	if ( noticed.size >= MAX_NOTICED ) {
 		// Drop only the oldest, so many different lists cannot reset the gap for the rest.
 		noticed.delete( noticed.keys().next().value as string );
 	}
 	noticed.set( key, now );
 	try {
-		const keeper = env.TOOL_LIST_KEEPER.get( env.TOOL_LIST_KEEPER.idFromName( 'global' ) );
+		const keeper = env.TOOL_LIST_KEEPER.get( env.TOOL_LIST_KEEPER.idFromName( KEEPER_DO_NAME ) );
 		await keeper.seen( JSON.stringify( buildToolListTouch( params() ) ) );
 	} catch ( error ) {
 		noticed.delete( key );
@@ -296,7 +305,7 @@ export class ToolListKeeper extends DurableObject< Env > {
 					'content-type': 'application/json',
 				},
 				body: row.touch,
-				signal: AbortSignal.timeout( 30_000 ),
+				signal: AbortSignal.timeout( TOUCH_TIMEOUT_MS ),
 			} );
 			if ( ! response.ok ) {
 				// eslint-disable-next-line no-console
@@ -349,6 +358,12 @@ export class ToolListKeeper extends DurableObject< Env > {
 	}
 }
 
+/** Read and JSON-parse `config:models` from KV. Returns null when absent; throws on a parse error. */
+async function readModelsConfigKv( env: Env ): Promise< Record< string, unknown > | null > {
+	const raw = await env.USAGE_KV.get( 'config:models' );
+	return raw ? ( JSON.parse( raw ) as Record< string, unknown > ) : null;
+}
+
 /**
  * Whether KV turns keeping off. An entry that cannot be read counts as off, as for `strict_tools`.
  *
@@ -357,12 +372,8 @@ export class ToolListKeeper extends DurableObject< Env > {
  */
 async function switchedOff( env: Env ): Promise< boolean > {
 	try {
-		const raw = await env.USAGE_KV.get( 'config:models' );
-		if ( ! raw ) {
-			return false;
-		}
-		const value = ( JSON.parse( raw ) as { keep_tools_ready?: unknown } ).keep_tools_ready;
-		return ! keepSwitchOn( value );
+		const config = await readModelsConfigKv( env );
+		return ! keepSwitchOn( config?.keep_tools_ready );
 	} catch {
 		return true;
 	}

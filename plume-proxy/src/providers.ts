@@ -339,6 +339,9 @@ export function buildClaudeParams(
 	return claudeBody;
 }
 
+/** Minimal user message in a tool-list touch request: a placeholder keeps the messages array valid. */
+const TOUCH_PROMPT_CONTENT = 'hi';
+
 /**
  * The request that stores or renews a chat call's tool list without asking for a reply.
  * It keeps everything the cached prefix depends on and nothing from the site: no system
@@ -355,7 +358,7 @@ export function buildToolListTouch(
 	return {
 		model,
 		max_tokens: 0,
-		messages: [ { role: 'user', content: 'hi' } ],
+		messages: [ { role: 'user', content: TOUCH_PROMPT_CONTENT } ],
 		tools,
 		...( thinking ? { thinking } : {} ),
 		...( outputConfig ? { output_config: outputConfig } : {} ),

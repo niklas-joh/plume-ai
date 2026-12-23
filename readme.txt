@@ -103,6 +103,39 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+* **Chat**: *New*: Write a full post from chat with the AI provider you have already connected in WordPress, without spending a single Plume credit on the draft.
+* **Chat**: *New*: Find the post form right in chat, shape the tone and length to suit your site, and read through the draft before anything is saved, including from a day on your Calendar.
+* **Chat**: *New*: Draft a complete post from chat for a set credit price, and read it through before Plume saves a thing.
+* **Chat**: *New*: Discover ideas for writing, improving and checking your posts in one tap: Plume opens straight into chat, ready the moment you arrive.
+* **Chat**: *New*: Enjoy free monthly credits from day one: connect to Plume when you are ready, with no API key to set up.
+* **Chat**: *New*: Pick your chat model and provider once in Settings, and find your choice there whenever you need to check or update it.
+* **Chat**: *New*: Bring your plan, credits and licence together on one page, with everything about your Plume account in one clear place.
+* **Chat**: *New*: See each step Plume takes on your site as it works, and bring the full list back up under any reply.
+* **Chat**: *New*: Pick Claude Sonnet 5.5 or Claude Haiku 5.5 when you bring your own Anthropic key, and choose the balance of speed and quality that fits your site.
+* **Chat**: *New*: Get chat answers from Claude Sonnet 5.5, and choose Claude Haiku 5.5 on the free plan to make your credits go further.
+* **Chat**: *Fix*: Keep every backslash in your saved posts, SEO details and image text, with the assistant touching only the post types you have chosen.
+* **Chat**: *Fix*: Pick your next step from clear buttons after a chat changes a post.
+* **Chat**: *Fix*: See each field change once in the review, with only the fields you are allowed to edit being saved.
+* **Chat**: *Fix*: See what Plume has already saved if the AI service stops part of the way through.
+* **Chat**: *Fix*: Review proposed changes one at a time, with a clear note on what to ask for next.
+* **Chat**: *Fix*: See link, image and formatting changes clearly marked when you review an update, alongside every paragraph added or removed.
+* **Chat**: *Fix*: See the title, status and extra fields an edit will change before you approve it, on pages as well as posts.
+* **Chat**: *Fix*: Ask about your latest post and Plume picks the most recent one by date.
+* **Chat**: *Fix*: Get chat answers based on your own site, read fresh at every message, so replies draw on your real posts, pages and details and say so when your site does not hold the answer.
+* **Chat**: *Fix*: Ask for a new post in German or Swedish and get a draft ready to review.
+* **Editor**: *Fix*: Review and approve Plume's suggested changes to a post right in the editor sidebar.
+* **SEO**: *Fix*: Get SEO titles and descriptions sized to fit search results.
+* **AI services**: *Fix*: Write with your connected AI service, with the confidence that each paid request is sent just once.
+* **Plume Pro**: *New*: Find the Calendar in Plume Pro, the paid add-on, while scheduling a post as you review it stays free and all your scheduled posts keep their dates.
+* **General**: *Fix*: Keep your Plume Pro settings when you remove and reinstall Plume AI.
+* **General**: *Fix*: Remove Plume AI from a multisite network and have its settings and chats cleared from every site.
+* **General**: *Fix*: See the credits you have left as the Plume service counts them.
+* **General**: *Fix*: Keep your paid plan active straight away when you complete plan setup.
+* **General**: Open the SEO and Images screens faster, and serve every page of your site with less server work.
+* **General**: Update to keep your site safe, with the latest security improvement in how Plume AI turns drafts into blocks.
+
 = 2.5.0 =
 Release Date: Dec 18th, 2026
 

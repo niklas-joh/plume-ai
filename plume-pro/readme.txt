@@ -69,6 +69,19 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+**New features**
+
+* Bring your whole publishing month into view on a calendar, move any post to a new day, and review every draft Plume writes for you in one place.
+* Let Plume plan your week overnight to make the most of your included allowance, with a Plan now button when you want it straight away, and a notice when posts are ready.
+* Choose the day and time for Plume to plan your week ahead, so the schedule fits the rhythm of your site.
+* Get chat answers from Claude Sonnet 5.5, and choose Claude Haiku 5.5 to make your included credits go further.
+
+**Bug fixes**
+
+* Remove Plume Pro on a network and have its settings cleared from every site at once.
+
 = 2.5.0 =
 
 **New features**

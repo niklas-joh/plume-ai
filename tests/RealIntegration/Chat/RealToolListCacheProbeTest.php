@@ -18,7 +18,7 @@ use Plume\Tools\ToolWireFormat;
  */
 class RealToolListCacheProbeTest extends RealIntegrationTestCase {
 
-	private const RUN      = 'A';
+	private const RUN      = 'B';
 	private const MODEL    = 'claude-sonnet-5-5';
 	private const WORD_ONE = 'quillwort-5183';
 	private const WORD_TWO = 'marlstone-9047';

@@ -1,37 +1,23 @@
-import {
-	useState,
-	useEffect,
-	useRef,
-	useCallback,
-	useMemo,
-} from '@wordpress/element';
-import { __, _n, sprintf } from '@wordpress/i18n';
-import {
-	X,
-	GripVertical,
-	Loader2,
-	MessageSquare,
-	ChevronDown,
-	ChevronUp,
-	FileText,
-} from 'lucide-react';
+import { useState, useEffect, useRef, useMemo } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import { GripVertical, Loader2 } from 'lucide-react';
 import { Modal } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { computeDiff } from '../../../shared/diff/computeDiff';
-import { storageGet, storageSet } from '../../utils/storage';
 import DiffView from './DiffView';
 import DraftView from './DraftView';
 import PlanChanges from './PlanChanges';
 import usePlanPreview from './usePlanPreview';
 import { buildRevisionMessage, ownDraftLabel } from './revisionMessage';
 import executePlan from './executePlan';
-import MarkdownContent from '../../../shared/MarkdownContent';
+import ReviewAiResponse from './ReviewAiResponse';
+import ReviewFooter from './ReviewFooter';
+import ReviewHeader from './ReviewHeader';
+import ReviewPreviewStatus from './ReviewPreviewStatus';
+import ReviewSummary from './ReviewSummary';
+import useDrawerResize, { MIN_WIDTH, MAX_WIDTH } from './useDrawerResize';
+import useReviewComments from './useReviewComments';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
-
-const DRAWER_WIDTH_KEY = 'plume_drawer_width';
-const MIN_WIDTH = 280;
-const MAX_WIDTH = 680;
-const DEFAULT_WIDTH = 460;
 
 /**
  * Slide-in review drawer for AI-proposed post plans, new posts and updates.
@@ -101,17 +87,23 @@ export default function ReviewDrawer( {
 } ) {
 	const [ drawerState, setDrawerState ] = useState( 'reviewing' );
 	const [ currentPlan, setCurrentPlan ] = useState( plan );
-	const [ comments, setComments ] = useState( [] );
+	const {
+		comments,
+		unsavedBlockIds,
+		handleAddComment,
+		handleSaveComment,
+		handleDeleteComment,
+		handleUnsavedChange,
+		clearComments,
+	} = useReviewComments( setDrawerState );
 	const [ generalNote, setGeneralNote ] = useState( '' );
-	const [ unsavedBlockIds, setUnsavedBlockIds ] = useState( new Set() );
 	const [ aiSummary, setAiSummary ] = useState( '' );
 	const [ revision, setRevision ] = useState( 0 );
 	const [ error, setError ] = useState( null );
 	const [ aiResponseOpen, setAiResponseOpen ] = useState( true );
 	const [ summaryOpen, setSummaryOpen ] = useState( true );
-	const [ drawerWidth, setDrawerWidth ] = useState(
-		() => parseInt( storageGet( DRAWER_WIDTH_KEY ), 10 ) || DEFAULT_WIDTH
-	);
+	const { drawerWidth, handleResizePointerDown, handleResizeKeyDown } =
+		useDrawerResize();
 
 	// A new post is reviewed as a whole draft; an update as a diff.
 	const isCreate = currentPlan.plan_type !== 'update';
@@ -158,10 +150,6 @@ export default function ReviewDrawer( {
 
 	const closeButtonRef = useRef( null );
 	const drawerRef = useRef( null );
-	const resizingRef = useRef( false );
-	const resizeStartXRef = useRef( 0 );
-	const resizeStartWidthRef = useRef( 0 );
-	const commentIdRef = useRef( 0 );
 
 	// A revised plan replaces the draft the person was looking at.
 	useEffect( () => {
@@ -191,108 +179,6 @@ export default function ReviewDrawer( {
 			setDrawerState( 'reviewing' );
 		}
 	}, [ comments, generalNote ] ); // eslint-disable-line react-hooks/exhaustive-deps
-
-	// -----------------------------------------------------------------------
-	// Resize handle
-	// -----------------------------------------------------------------------
-
-	// Pointer events (not mouse-only) so the grip also drags on touch/pen; the
-	// handle sets `touch-action: none` so a drag resizes instead of scrolling.
-	function handleResizePointerDown( e ) {
-		e.preventDefault();
-		resizingRef.current = true;
-		resizeStartXRef.current = e.clientX;
-		resizeStartWidthRef.current = drawerWidth;
-		e.currentTarget.setPointerCapture?.( e.pointerId );
-
-		const target = e.currentTarget;
-
-		function onPointerMove( moveEvent ) {
-			if ( ! resizingRef.current ) {
-				return;
-			}
-			const delta = resizeStartXRef.current - moveEvent.clientX;
-			const newWidth = Math.min(
-				MAX_WIDTH,
-				Math.max( MIN_WIDTH, resizeStartWidthRef.current + delta )
-			);
-			setDrawerWidth( newWidth );
-		}
-
-		function onPointerUp( upEvent ) {
-			resizingRef.current = false;
-			target.releasePointerCapture?.( upEvent.pointerId );
-			target.removeEventListener( 'pointermove', onPointerMove );
-			target.removeEventListener( 'pointerup', onPointerUp );
-			target.removeEventListener( 'pointercancel', onPointerUp );
-			setDrawerWidth( ( w ) => {
-				storageSet( DRAWER_WIDTH_KEY, String( w ) );
-				return w;
-			} );
-		}
-
-		// With pointer capture, subsequent move/up events fire on the handle.
-		target.addEventListener( 'pointermove', onPointerMove );
-		target.addEventListener( 'pointerup', onPointerUp );
-		target.addEventListener( 'pointercancel', onPointerUp );
-	}
-
-	function handleResizeKeyDown( e ) {
-		if ( e.key === 'ArrowLeft' ) {
-			const next = Math.min( MAX_WIDTH, drawerWidth + 20 );
-			setDrawerWidth( next );
-			storageSet( DRAWER_WIDTH_KEY, String( next ) );
-		}
-		if ( e.key === 'ArrowRight' ) {
-			const next = Math.max( MIN_WIDTH, drawerWidth - 20 );
-			setDrawerWidth( next );
-			storageSet( DRAWER_WIDTH_KEY, String( next ) );
-		}
-	}
-
-	// -----------------------------------------------------------------------
-	// Comment management
-	// -----------------------------------------------------------------------
-
-	const handleAddComment = useCallback( () => {
-		// DiffView calls this after a selection — CommentThread handles the UI.
-		// Ensure the state transition happens so the footer updates.
-		setDrawerState( ( prev ) =>
-			prev === 'reviewing' ? 'commenting' : prev
-		);
-	}, [] );
-
-	const handleSaveComment = useCallback(
-		( diffBlockId, selectedText, text ) => {
-			setComments( ( prev ) => [
-				...prev,
-				{
-					id: `c-${ ++commentIdRef.current }`,
-					diffBlockId,
-					selectedText,
-					text,
-					saved: true,
-				},
-			] );
-		},
-		[]
-	);
-
-	const handleDeleteComment = useCallback( ( commentId ) => {
-		setComments( ( prev ) => prev.filter( ( c ) => c.id !== commentId ) );
-	}, [] );
-
-	const handleUnsavedChange = useCallback( ( diffBlockId, hasDirty ) => {
-		setUnsavedBlockIds( ( prev ) => {
-			const next = new Set( prev );
-			if ( hasDirty ) {
-				next.add( diffBlockId );
-			} else {
-				next.delete( diffBlockId );
-			}
-			return next;
-		} );
-	}, [] );
 
 	// -----------------------------------------------------------------------
 	// Cancel logic
@@ -465,9 +351,8 @@ export default function ReviewDrawer( {
 			dismissPlan( currentPlan.id );
 
 			setCurrentPlan( res.pending_plan );
-			setComments( [] );
+			clearComments();
 			setGeneralNote( '' );
-			setUnsavedBlockIds( new Set() );
 			setAiSummary( res.content ?? '' );
 			setRevision( ( r ) => r + 1 );
 			setAiResponseOpen( true );
@@ -493,9 +378,6 @@ export default function ReviewDrawer( {
 		diffBlocks.filter( ( b ) => b.removedText || b.addedText ).length +
 		( preview?.changes.length ?? 0 );
 	const savedCommentCount = comments.filter( ( c ) => c.saved ).length;
-	const applyLabel = isCreate
-		? __( 'Create post', 'plume' )
-		: __( 'Apply update', 'plume' );
 	// A schedule needs a date, a double click must not approve twice, and the
 	// preview must be on screen.
 	const applyBlocked =
@@ -512,64 +394,14 @@ export default function ReviewDrawer( {
 		( savedCommentCount > 0 || generalNote.trim().length > 0 ) &&
 		unsavedBlockIds.size === 0;
 
-	const reviewingSubtitle = sprintf(
-		/* translators: %d: number of proposed changes */
-		_n(
-			'%d change — drag to select text and comment',
-			'%d changes — drag to select text and comment',
-			changeCount,
-			'plume'
-		),
-		changeCount
+	const previewIndicator = previewBlocked && (
+		<ReviewPreviewStatus
+			status={ previewStatus }
+			error={ previewError }
+			canRetry={ canRetry }
+			onRetry={ retry }
+		/>
 	);
-
-	function getUpdateSubtitle() {
-		if ( previewStatus === 'loading' ) {
-			return __( 'Loading the current version…', 'plume' );
-		}
-		if ( previewStatus === 'error' ) {
-			return __( 'Nothing can be applied yet', 'plume' );
-		}
-		if ( changeCount === 0 ) {
-			return __(
-				'No text changes found. Read the summary before you apply.',
-				'plume'
-			);
-		}
-		return reviewingSubtitle;
-	}
-
-	const previewIndicator =
-		previewStatus === 'error' ? (
-			<div className="plume-review-drawer__error" role="alert">
-				<span>
-					{ previewError ||
-						__(
-							'The current version could not be loaded, so nothing can be applied.',
-							'plume'
-						) }
-				</span>
-				{ canRetry && (
-					<button
-						type="button"
-						className="plume-btn plume-btn--ghost plume-btn--xs"
-						onClick={ retry }
-					>
-						{ __( 'Try again', 'plume' ) }
-					</button>
-				) }
-			</div>
-		) : (
-			previewStatus === 'loading' && (
-				<div
-					className="plume-review-drawer__loading"
-					role="status"
-					aria-live="polite"
-				>
-					<Loader2 size={ 20 } className="plume-spin" />
-				</div>
-			)
-		);
 
 	const planChanges = preview && (
 		<PlanChanges
@@ -584,28 +416,11 @@ export default function ReviewDrawer( {
 		/>
 	);
 
-	const commentingSubtitle = sprintf(
-		/* translators: %d: number of saved comments */
-		_n(
-			'%d comment — not yet submitted',
-			'%d comments — not yet submitted',
-			savedCommentCount,
-			'plume'
-		),
-		savedCommentCount
-	);
-
 	function getDrawerTitle() {
 		return isCreate
 			? __( 'Review New Post', 'plume' )
 			: __( 'Review Update', 'plume' );
 	}
-
-	const footerCommentCount = sprintf(
-		/* translators: %d: number of saved comments */
-		_n( '%d comment', '%d comments', savedCommentCount, 'plume' ),
-		savedCommentCount
-	);
 
 	// -----------------------------------------------------------------------
 	// Render
@@ -613,53 +428,19 @@ export default function ReviewDrawer( {
 
 	const review = (
 		<>
-			{ /* Header */ }
-			<div
-				className={ `plume-review-drawer__header${
-					revision > 0 ? ' plume-review-drawer__header--revised' : ''
-				}` }
-			>
-				<div className="plume-review-drawer__header-text">
-					{ /* The modal carries the title itself. */ }
-					{ ( ! isModal || revision > 0 ) && (
-						<p className="plume-review-drawer__title">
-							{ ! isModal && getDrawerTitle() }
-							{ revision > 0 && (
-								<span className="plume-review-drawer__revised-badge">
-									{ __( 'Revised', 'plume' ) }
-								</span>
-							) }
-						</p>
-					) }
-					{ drawerState === 'reviewing' && (
-						<p className="plume-review-drawer__subtitle">
-							{ isCreate
-								? __(
-										'Read the whole post, change it if you like, then create it',
-										'plume'
-									)
-								: getUpdateSubtitle() }
-						</p>
-					) }
-					{ drawerState === 'commenting' && (
-						<p className="plume-review-drawer__subtitle plume-review-drawer__subtitle--warning">
-							{ commentingSubtitle }
-						</p>
-					) }
-				</div>
-				{ ! isModal && (
-					<button
-						ref={ closeButtonRef }
-						type="button"
-						className="plume-review-drawer__close"
-						onClick={ handleClose }
-						disabled={ busy }
-						aria-label={ __( 'Close drawer', 'plume' ) }
-					>
-						<X size={ 14 } />
-					</button>
-				) }
-			</div>
+			<ReviewHeader
+				title={ getDrawerTitle() }
+				isModal={ isModal }
+				isCreate={ isCreate }
+				revision={ revision }
+				drawerState={ drawerState }
+				previewStatus={ previewStatus }
+				changeCount={ changeCount }
+				savedCommentCount={ savedCommentCount }
+				closeButtonRef={ closeButtonRef }
+				onClose={ handleClose }
+				busy={ busy }
+			/>
 
 			{ /* Error banner */ }
 			{ error && (
@@ -679,42 +460,11 @@ export default function ReviewDrawer( {
 
 			{ /* AI response strip — shown after a revision round-trip, in whichever state the drawer is in */ }
 			{ drawerState !== 'loading' && aiSummary && (
-				<div
-					className={ `plume-review-drawer__ai-strip${
-						aiResponseOpen
-							? ''
-							: ' plume-review-drawer__ai-strip--collapsed'
-					}` }
-				>
-					<div
-						className="plume-review-drawer__ai-strip-header"
-						onClick={ () => setAiResponseOpen( ( v ) => ! v ) }
-						role="button"
-						tabIndex={ 0 }
-						onKeyDown={ ( e ) => {
-							if ( e.key === 'Enter' || e.key === ' ' ) {
-								e.preventDefault();
-								setAiResponseOpen( ( v ) => ! v );
-							}
-						} }
-						aria-expanded={ aiResponseOpen }
-					>
-						<MessageSquare size={ 12 } />
-						<span style={ { flex: 1 } }>
-							{ __( 'AI response', 'plume' ) }
-						</span>
-						{ aiResponseOpen ? (
-							<ChevronUp size={ 12 } />
-						) : (
-							<ChevronDown size={ 12 } />
-						) }
-					</div>
-					{ aiResponseOpen && (
-						<div className="plume-review-drawer__ai-strip-body">
-							{ aiSummary }
-						</div>
-					) }
-				</div>
+				<ReviewAiResponse
+					summary={ aiSummary }
+					isOpen={ aiResponseOpen }
+					onToggle={ () => setAiResponseOpen( ( v ) => ! v ) }
+				/>
 			) }
 
 			{ /* Loading interstitial */ }
@@ -768,68 +518,17 @@ export default function ReviewDrawer( {
 											{ /* First, so an offline warning is the first thing read. */ }
 											{ planChanges }
 											{ currentPlan.changes ? (
-												<div
-													className={ `plume-review-drawer__summary${
-														summaryOpen
-															? ''
-															: ' plume-review-drawer__summary--collapsed'
-													}` }
-												>
-													<div
-														className="plume-review-drawer__summary-header"
-														onClick={ () =>
-															setSummaryOpen(
-																( v ) => ! v
-															)
-														}
-														role="button"
-														tabIndex={ 0 }
-														onKeyDown={ ( e ) => {
-															if (
-																e.key ===
-																	'Enter' ||
-																e.key === ' '
-															) {
-																e.preventDefault();
-																setSummaryOpen(
-																	( v ) => ! v
-																);
-															}
-														} }
-														aria-expanded={
-															summaryOpen
-														}
-													>
-														<FileText size={ 12 } />
-														<span
-															style={ {
-																flex: 1,
-															} }
-														>
-															{ __(
-																'Summary of changes',
-																'plume'
-															) }
-														</span>
-														{ summaryOpen ? (
-															<ChevronUp
-																size={ 12 }
-															/>
-														) : (
-															<ChevronDown
-																size={ 12 }
-															/>
-														) }
-													</div>
-													{ summaryOpen && (
-														<MarkdownContent
-															content={
-																currentPlan.changes
-															}
-															className="plume-plan-summary"
-														/>
-													) }
-												</div>
+												<ReviewSummary
+													changes={
+														currentPlan.changes
+													}
+													isOpen={ summaryOpen }
+													onToggle={ () =>
+														setSummaryOpen(
+															( v ) => ! v
+														)
+													}
+												/>
 											) : null }
 										</>
 									}
@@ -860,88 +559,23 @@ export default function ReviewDrawer( {
 						</div>
 					) }
 
-					{ /* Footer */ }
-					<div className="plume-review-drawer__footer">
-						{ drawerState === 'reviewing' && (
-							<>
-								<button
-									type="button"
-									className="plume-btn plume-btn--primary"
-									onClick={ () => handleApply( false ) }
-									disabled={ applyBlocked }
-								>
-									{ isApplying && (
-										<Loader2
-											size={ 12 }
-											strokeWidth={ 1.5 }
-											className="plume-spinner"
-											aria-hidden="true"
-										/>
-									) }
-									{ applyLabel }
-								</button>
-								{ currentPlan.can_always_allow && (
-									<button
-										type="button"
-										className="plume-btn plume-btn--ghost"
-										onClick={ () => handleApply( true ) }
-										disabled={ applyBlocked }
-										title={ __(
-											'Approve this and let the assistant make this kind of change without asking from now on.',
-											'plume'
-										) }
-									>
-										{ __( 'Always allow', 'plume' ) }
-									</button>
-								) }
-								{ isCreate && (
-									<button
-										type="button"
-										className="plume-btn plume-btn--ghost"
-										onClick={ () =>
-											setIsEditingDraft( ( v ) => ! v )
-										}
-									>
-										{ isEditingDraft
-											? __( 'Done editing', 'plume' )
-											: __( 'Edit', 'plume' ) }
-									</button>
-								) }
-								<button
-									type="button"
-									className="plume-btn plume-btn--ghost"
-									onClick={ handleClose }
-									disabled={ busy }
-								>
-									{ __( 'Cancel', 'plume' ) }
-								</button>
-							</>
-						) }
-
-						{ drawerState === 'commenting' && (
-							<>
-								<button
-									type="button"
-									className="plume-btn plume-btn--primary"
-									onClick={ handleRequestRevision }
-									disabled={ ! canRevise }
-								>
-									{ __( 'Request revision', 'plume' ) }
-								</button>
-								<button
-									type="button"
-									className="plume-btn plume-btn--ghost"
-									onClick={ handleClose }
-									disabled={ busy }
-								>
-									{ __( 'Cancel', 'plume' ) }
-								</button>
-								<span className="plume-review-drawer__footer-count">
-									{ footerCommentCount }
-								</span>
-							</>
-						) }
-					</div>
+					<ReviewFooter
+						drawerState={ drawerState }
+						isCreate={ isCreate }
+						isApplying={ isApplying }
+						applyBlocked={ applyBlocked }
+						canAlwaysAllow={ currentPlan.can_always_allow }
+						onApply={ handleApply }
+						isEditing={ isEditingDraft }
+						onToggleEditing={ () =>
+							setIsEditingDraft( ( v ) => ! v )
+						}
+						onCancel={ handleClose }
+						busy={ busy }
+						onRequestRevision={ handleRequestRevision }
+						canRevise={ canRevise }
+						savedCommentCount={ savedCommentCount }
+					/>
 				</>
 			) }
 		</>

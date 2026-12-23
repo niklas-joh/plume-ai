@@ -61,15 +61,14 @@ class ChatRestController {
 	 */
 	public function register_routes(): void {
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/conversations/(?P<id>\d+)/messages',
+			RestApi::require_cap( 'edit_posts' ),
 			[
 				[
-					'methods'             => \WP_REST_Server::CREATABLE,
-					'callback'            => [ $this, 'send_message' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
+					'methods'  => \WP_REST_Server::CREATABLE,
+					'callback' => [ $this, 'send_message' ],
+					'args'     => [
 						'content'         => [
 							'type'              => 'string',
 							'required'          => true,

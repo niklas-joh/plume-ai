@@ -16,6 +16,7 @@ namespace Plume\Tests\Integration\Tools;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolGate;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
 /**
@@ -78,7 +79,7 @@ class ToolGateTest extends IntegrationTestCase {
 	private function switch_write_tools_off(): void {
 		delete_option( 'plume_enable_write_tools' );
 		add_option( 'plume_enable_write_tools', false );
-		$this->assertFalse( $this->registry->write_tools_enabled() );
+		$this->assertFalse( ToolPermissions::writes_are_on() );
 	}
 
 	/**

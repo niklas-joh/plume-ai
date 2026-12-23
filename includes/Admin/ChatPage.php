@@ -28,7 +28,7 @@ use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
 use Plume\Tiers\WorkerConfig;
-use Plume\Tools\PostTypeCaps;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\SiteVoice;
 
@@ -284,11 +284,10 @@ class ChatPage {
 		$caps = [];
 
 		foreach ( ( new ToolRegistry() )->allowed_post_types() as $post_type ) {
-			$type_caps = PostTypeCaps::resolve( (string) $post_type );
-			if ( null === $type_caps ) {
+			if ( null === get_post_type_object( (string) $post_type ) ) {
 				continue;
 			}
-			$caps[ (string) $post_type ] = current_user_can( $type_caps['publish'] );
+			$caps[ (string) $post_type ] = ToolPermissions::may_publish( (string) $post_type );
 		}
 
 		return $caps;

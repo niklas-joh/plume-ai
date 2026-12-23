@@ -18,7 +18,7 @@ use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderInterface;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\WorkerConfig;
-use Plume\Tools\PostTypeCaps;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
 
@@ -84,8 +84,7 @@ final class PostDrafting {
 		if ( ! $registry->is_available( 'plan_post' ) || ! in_array( 'post', $registry->allowed_post_types(), true ) ) {
 			return false;
 		}
-		$caps = PostTypeCaps::resolve( 'post' );
-		return null !== $caps && \current_user_can( $caps['create'] );
+		return ToolPermissions::may_create( 'post' );
 	}
 
 	/**

@@ -42,17 +42,17 @@ class ConversationsRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
+		$can_write = RestApi::require_cap( 'edit_posts' );
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/conversations',
+			$can_write,
 			[
 				[
-					'methods'             => \WP_REST_Server::READABLE,
-					'callback'            => [ $this, 'list_conversations' ],
-					'permission_callback' => [ $this, 'check_permission' ],
+					'methods'  => \WP_REST_Server::READABLE,
+					'callback' => [ $this, 'list_conversations' ],
 					// No sanitize_callback: core then validates type and minimum and returns 400 on bad input.
-					'args'                => [
+					'args'     => [
 						'post_id' => [
 							'type'    => 'integer',
 							'default' => 0,
@@ -61,10 +61,9 @@ class ConversationsRestController {
 					],
 				],
 				[
-					'methods'             => \WP_REST_Server::CREATABLE,
-					'callback'            => [ $this, 'create_conversation' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
+					'methods'  => \WP_REST_Server::CREATABLE,
+					'callback' => [ $this, 'create_conversation' ],
+					'args'     => [
 						'title'   => [
 							'type'    => 'string',
 							'default' => '',
@@ -78,37 +77,34 @@ class ConversationsRestController {
 			]
 		);
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/conversations/(?P<id>\d+)/messages',
+			$can_write,
 			[
 				[
-					'methods'             => \WP_REST_Server::READABLE,
-					'callback'            => [ $this, 'get_messages' ],
-					'permission_callback' => [ $this, 'check_permission' ],
+					'methods'  => \WP_REST_Server::READABLE,
+					'callback' => [ $this, 'get_messages' ],
 				],
 			]
 		);
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/conversations/(?P<id>\d+)/pending-plan',
+			$can_write,
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'get_pending_plan' ],
-				'permission_callback' => [ $this, 'check_permission' ],
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ $this, 'get_pending_plan' ],
 			]
 		);
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/conversations/(?P<id>\d+)',
+			$can_write,
 			[
 				[
-					'methods'             => 'PATCH',
-					'callback'            => [ $this, 'update_conversation' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
+					'methods'  => 'PATCH',
+					'callback' => [ $this, 'update_conversation' ],
+					'args'     => [
 						'title' => [
 							'type'              => 'string',
 							'required'          => true,
@@ -118,9 +114,8 @@ class ConversationsRestController {
 					],
 				],
 				[
-					'methods'             => \WP_REST_Server::DELETABLE,
-					'callback'            => [ $this, 'delete_conversation' ],
-					'permission_callback' => [ $this, 'check_permission' ],
+					'methods'  => \WP_REST_Server::DELETABLE,
+					'callback' => [ $this, 'delete_conversation' ],
 				],
 			]
 		);

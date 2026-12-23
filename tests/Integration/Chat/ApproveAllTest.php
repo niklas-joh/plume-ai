@@ -309,6 +309,29 @@ class ApproveAllTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Publishing set to never stops the assistant applying a change to a live post, but not a person approving it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_publishing_never_still_lets_a_person_approve_a_change_to_a_live_post(): void {
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_ALLOW );
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+		$post_id = self::factory()->post->create( [ 'post_status' => 'publish', 'post_content' => 'Original.' ] );
+
+		$plan = $this->update_post( $post_id );
+		$this->assertSame( 'pending_approval', $plan['status'] );
+		$this->assertSame( 'Original.', get_post( $post_id )->post_content );
+
+		wp_set_current_user( self::$editor_user_id );
+		$response = rest_do_request( new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertStringContainsString( 'Rewritten body.', get_post( $post_id )->post_content );
+		$this->assertSame( 'publish', get_post( $post_id )->post_status );
+	}
+
+	/**
 	 * A card made before an action was switched off cannot be used to get round it.
 	 *
 	 * @since NEXT_VERSION

@@ -48,15 +48,14 @@ final class ContentGapsRestController {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/content-gaps',
+			[ self::class, 'check_permission' ],
 			[
 				[
-					'methods'             => WP_REST_Server::READABLE,
-					'callback'            => [ self::class, 'handle' ],
-					'permission_callback' => [ self::class, 'check_permission' ],
-					'args'                => [],
+					'methods'  => WP_REST_Server::READABLE,
+					'callback' => [ self::class, 'handle' ],
+					'args'     => [],
 				],
 				'schema' => [ self::class, 'get_schema' ],
 			]

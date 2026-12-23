@@ -294,7 +294,11 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertArrayHasKey( '/settings/connectors', $routes );
         $route = $routes['/settings/connectors'];
         $this->assertSame( \WP_REST_Server::READABLE, $route['methods'] );
-        $this->assertSame( [ $controller, 'check_permission' ], $route['permission_callback'] );
+        Functions\when( '__' )->returnArg();
+        Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'manage_options' === $cap );
+        $this->assertTrue( $route['permission_callback']() );
+        Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'manage_options' !== $cap );
+        $this->assertSame( 403, $route['permission_callback']()->get_error_data()['status'] );
         $this->assertArrayNotHasKey( 'args', $route );
     }
 
@@ -1199,22 +1203,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->post_voice( $this->make_voice_controller(), [ 'default_provider' => 'claude' ] );
 
         $this->assertSame( 0, $stored['plume_share_usage_stats'] );
-    }
-
-    public function test_check_permission_rejects_non_admin_with_403(): void {
-        Functions\when( 'current_user_can' )->justReturn( false );
-        Functions\when( '__' )->returnArg();
-
-        $result = ( new SettingsRestController() )->check_permission();
-
-        $this->assertInstanceOf( \WP_Error::class, $result );
-        $this->assertSame( 403, $result->get_error_data()['status'] );
-    }
-
-    public function test_check_permission_allows_admin(): void {
-        Functions\when( 'current_user_can' )->justReturn( true );
-
-        $this->assertTrue( ( new SettingsRestController() )->check_permission() );
     }
 
     /**

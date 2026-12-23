@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Core\RestApi;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
@@ -97,13 +98,12 @@ class UsageModule {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/usage',
+			fn() => \current_user_can( 'manage_options' ),
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ self::class, 'get_usage' ],
-				'permission_callback' => fn() => \current_user_can( 'manage_options' ),
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ self::class, 'get_usage' ],
 			]
 		);
 	}

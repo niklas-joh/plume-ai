@@ -177,11 +177,7 @@ final class PlanApplier {
 			];
 		}
 
-		if (
-			ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META )
-			|| ! $registry->write_tools_enabled()
-			|| ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' )
-		) {
+		if ( null !== ToolPermissions::tool_refusal( true, ToolPermissions::SEO_META, 'seo' ) ) {
 			return [
 				'error' => \__( 'Changing SEO details is switched off on this site.', 'plume' ),
 				'code'  => self::CODE_FAILED,

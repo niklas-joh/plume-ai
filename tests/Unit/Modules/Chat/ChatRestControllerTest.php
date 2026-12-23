@@ -60,48 +60,10 @@ class ChatRestControllerTest extends ChatControllerTestCase {
 
     // ── Permission check ───────────────────────────────────────────────────────
     //
-    // check_permission() no longer checks tier or quota — credit enforcement
-    // happens entirely on the Worker side. It now collapses to a single
-    // current_user_can('edit_posts') check, identical across every tier.
-    // user_can_chat()/user_within_quota() were deleted entirely (not left as
-    // dead code) to prevent a future regression re-wiring them back in.
-
-    public function test_permission_check_returns_true_for_editors(): void {
-        Functions\when( 'current_user_can' )->justReturn( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-
-        $result = $controller->check_permission();
-        $this->assertTrue( $result );
-    }
-
-    public function test_permission_check_fails_for_non_editors(): void {
-        Functions\when( 'current_user_can' )->justReturn( false );
-        Functions\when( '__' )->alias( fn( $s ) => $s );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-
-        $result = $controller->check_permission();
-        $this->assertInstanceOf( \WP_Error::class, $result );
-    }
-
-    public function test_permission_check_error_has_403_status(): void {
-        Functions\when( 'current_user_can' )->justReturn( false );
-        Functions\when( '__' )->alias( fn( $s ) => $s );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-
-        $result = $controller->check_permission();
-        $this->assertInstanceOf( \WP_Error::class, $result );
-        $this->assertSame( 403, $result->get_error_data()['status'] );
-    }
-
-    public function test_permission_check_ignores_tier_entirely(): void {
-        Functions\when( 'current_user_can' )->justReturn( true );
-        $controller = new ChatRestController( $this->tool_registry, $this->tool_executor );
-
-        foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
-            Functions\when( 'get_option' )->justReturn( $tier );
-            $this->assertTrue( $controller->check_permission(), "check_permission() must return true for tier '{$tier}'." );
-        }
-    }
+    // Who may call each route is covered by RestPermissionsTest. There is no tier
+    // or quota check: credit enforcement happens entirely on the Worker side, and
+    // user_can_chat()/user_within_quota() were deleted entirely (not left as dead
+    // code) to prevent a future regression re-wiring them back in.
 
     public function test_user_can_chat_method_does_not_exist(): void {
         $this->assertFalse(

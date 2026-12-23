@@ -72,7 +72,7 @@ class PostWriter {
 	 * @return array Post data on success; ['error' => string] on failure.
 	 */
 	public function create( array $args, int $user_id ): array {
-		if ( ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+		if ( ! ToolPermissions::writes_are_on() ) {
 			return [ 'error' => 'Write tools are disabled.' ];
 		}
 
@@ -81,14 +81,13 @@ class PostWriter {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post_type ) ) {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		// 'edit_posts' is the capability of the 'post' post type alone — a user who may
 		// write posts is not thereby allowed to create pages or any custom post type.
-		if ( ! \user_can( $user_id, $caps['create'] ) ) {
+		if ( ! ToolPermissions::may_create( $post_type, $user_id ) ) {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
@@ -105,7 +104,7 @@ class PostWriter {
 		// Checked against the resolved status, not the raw argument, so an unknown
 		// status that falls back to 'draft' is never treated as a publish attempt.
 		// Scheduling makes the post public later, so it needs the same capability.
-		if ( \in_array( $status, [ 'publish', 'future' ], true ) && ! \user_can( $user_id, $caps['publish'] ) ) {
+		if ( \in_array( $status, [ 'publish', 'future' ], true ) && ! ToolPermissions::may_publish( $post_type, $user_id ) ) {
 			return [ 'error' => 'You are not allowed to publish this content.' ];
 		}
 
@@ -159,7 +158,7 @@ class PostWriter {
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
 	 */
 	public function update( array $args, int $user_id ): array {
-		if ( ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+		if ( ! ToolPermissions::writes_are_on() ) {
 			return [ 'error' => 'Write tools are disabled.' ];
 		}
 
@@ -182,8 +181,7 @@ class PostWriter {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post->post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post->post_type ) ) {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
@@ -203,7 +201,7 @@ class PostWriter {
 
 			// 'edit_post' authorises editing the post, not making it publicly visible.
 			if ( \in_array( $status, [ 'publish', 'private', 'future' ], true )
-				&& ! \user_can( $user_id, $caps['publish'] ) ) {
+				&& ! ToolPermissions::may_publish( $post->post_type, $user_id ) ) {
 				return [ 'error' => 'You are not allowed to publish this content.' ];
 			}
 

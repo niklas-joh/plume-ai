@@ -10,12 +10,8 @@ import { buildEditUrl } from '../shared/flowLinks';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
 import { SURFACE_ADMIN_SEO } from '../shared/surfaces';
 
-const {
-	nonce,
-	restUrl,
-	websiteUrl = DEFAULT_WEBSITE_URL,
-	settingsUrl = '',
-} = window.plumeData ?? {};
+const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
+	window.plumeData ?? {};
 
 const EMPTY_FIELDS = {
 	meta_title: '',
@@ -286,9 +282,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 		setOutOfCredits( false );
 		try {
 			const data = await apiFetch( {
-				url: `${ restUrl }/seo/generate`,
+				path: '/plume/v1/seo/generate',
 				method: 'POST',
-				headers: { 'X-WP-Nonce': nonce },
 				data: { post_id: post.id, surface: SURFACE_ADMIN_SEO },
 			} );
 			setFields( {
@@ -324,9 +319,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 		setNotSaved( [] );
 		try {
 			const reply = await apiFetch( {
-				url: `${ restUrl }/seo/apply`,
+				path: '/plume/v1/seo/apply',
 				method: 'POST',
-				headers: { 'X-WP-Nonce': nonce },
 				data: { post_id: post.id, ...fields },
 			} );
 			const updated = Array.isArray( reply?.updated )

@@ -249,14 +249,14 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 	beforeEach( () => {
 		apiFetch.mockReset();
 		nextDraft = [ DRAFT_A, DRAFT_B ];
-		apiFetch.mockImplementation( ( { url } ) => {
-			if ( url.endsWith( '/images/generate' ) ) {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '/images/generate' ) ) {
 				const id = nextDraft.shift();
 				return Promise.resolve( {
 					images: [ { draft_id: id, url: `http://example.test/${ id }.png` } ],
 				} );
 			}
-			if ( url.endsWith( '/images/apply' ) ) {
+			if ( path.endsWith( '/images/apply' ) ) {
 				return Promise.resolve( {
 					attachment_id: 42,
 					url: 'http://example.test/lake.png',
@@ -264,7 +264,7 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 					alt_text: 'A calm lake',
 				} );
 			}
-			if ( url.endsWith( '/images/prompt' ) ) {
+			if ( path.endsWith( '/images/prompt' ) ) {
 				return Promise.resolve( {
 					prompt: 'A cabin by a lake at sunrise.',
 					alt_text: 'Cabin by a lake',
@@ -281,7 +281,7 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 	const callsTo = ( path ) =>
 		apiFetch.mock.calls
 			.map( ( [ arg ] ) => arg )
-			.filter( ( arg ) => arg.url.endsWith( path ) );
+			.filter( ( arg ) => arg.path.endsWith( path ) );
 
 	const render = async ( props, post = POST ) => {
 		await act( async () => {
@@ -430,8 +430,8 @@ describe( 'ImagesWorkArea studio layout', () => {
 
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockImplementation( ( { url } ) => {
-			if ( url.endsWith( '/images/generate' ) ) {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '/images/generate' ) ) {
 				return Promise.resolve( {
 					images: [
 						{
@@ -527,7 +527,7 @@ describe( 'ImagesWorkArea studio layout', () => {
 
 		const calls = apiFetch.mock.calls
 			.map( ( [ arg ] ) => arg )
-			.filter( ( arg ) => arg.url.endsWith( '/images/generate' ) );
+			.filter( ( arg ) => arg.path.endsWith( '/images/generate' ) );
 		expect( calls ).toHaveLength( 3 );
 		expect( calls.every( ( c ) => '1:1' === c.data.aspect_ratio ) ).toBe( true );
 	} );
@@ -586,8 +586,8 @@ describe( 'ImagesWorkArea studio layout', () => {
 			},
 		];
 		let drafts = [ 'c', 'd' ];
-		apiFetch.mockImplementation( ( { url } ) => {
-			if ( url.endsWith( '/images/generate' ) ) {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '/images/generate' ) ) {
 				const id = drafts.shift();
 				return Promise.resolve( {
 					images: [

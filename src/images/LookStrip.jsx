@@ -4,8 +4,6 @@ import { __ } from '@wordpress/i18n';
 import { lookLabel } from './lookContext';
 import { LOOK_SWATCHES } from './looks';
 
-const { nonce, restUrl } = window.plumeData ?? {};
-
 /**
  * The site Look card: pick one house style for every generated image.
  *
@@ -64,9 +62,8 @@ export default function LookStrip( {
 		inFlight.current = true;
 		try {
 			const result = await apiFetch( {
-				url: `${ restUrl }/images/look`,
+				path: '/plume/v1/images/look',
 				method: 'POST',
-				headers: { 'X-WP-Nonce': nonce },
 				data: next,
 			} );
 			confirmed.current = result;

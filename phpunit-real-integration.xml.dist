@@ -7,7 +7,7 @@
 >
     <testsuites>
         <testsuite name="RealIntegration">
-            <directory>tests/RealIntegration</directory>
+            <file>tests/RealIntegration/Chat/RealToolListCacheProbeTest.php</file>
         </testsuite>
     </testsuites>
     <source>

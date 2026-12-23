@@ -68,7 +68,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ selectedId, setSelectedId ] = useState( null );
 	const [ writing, setWriting ] = useState( null );
 	const [ setting, setSetting ] = useState( false );
-	const { error, outOfCredits, setError, show, clear } = useActionError();
+	const { error, outOfCredits, setError, handle, clear } = useActionError();
 	const [ warning, setWarning ] = useState( null );
 	// A note from the server about the images that did come back, such as the shape not being applied.
 	const [ notice, setNotice ] = useState( null );
@@ -106,7 +106,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 		if ( throttled ) {
 			setError( throttled );
 		} else {
-			show( e, fallback );
+			handle( e, fallback );
 		}
 	};
 

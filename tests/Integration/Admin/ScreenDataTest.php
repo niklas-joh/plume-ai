@@ -91,6 +91,12 @@ class ScreenDataTest extends IntegrationTestCase {
 		$this->assertSame( [ $own ], $found );
 	}
 
+	public function test_write_a_post_opens_the_chat_starter_for_someone_who_may_draft(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+
+		$this->assertStringContainsString( 'page=plume&plume_starter=write_post', ScreenData::for_lists()['writeUrl'] );
+	}
+
 	public function test_write_a_post_falls_back_to_a_blank_post(): void {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 

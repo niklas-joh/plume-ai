@@ -28,7 +28,7 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {string}   props.message.content        Message text (Markdown for AI, plain text for user).
  * @param {number}   [props.message.credits] Credit cost displayed in the meta line for AI messages.
  * @param {string}   [props.message.model_label]  Model name, shown beside the tokens only.
- * @param {number}   [props.message.tokens]  Tokens used, shown in place of credits when chat runs on
+ * @param {number|string} [props.message.tokens]  Tokens used, shown in place of credits when chat runs on
  *                                           the provider connected in WordPress.
  * @param {boolean}  [props.message.isError]      When true, applies the error modifier class.
  * @param {boolean}  [props.message.outOfCredits] When true, renders the out-of-credits notice instead of the error text.
@@ -102,7 +102,9 @@ function MessageBubble( {
 	}
 	const revision = isAI ? null : parseRevisionMessage( message.content );
 	// Truthiness: the page data may send booleans as '1' and ''.
-	const showTokens = usesConnected && message.tokens > 0;
+	// A stored reply carries its token count as text, a live one as a number.
+	const tokens = Number( message.tokens ) || 0;
+	const showTokens = usesConnected && tokens > 0;
 
 	if ( message.outOfCredits ) {
 		const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
@@ -201,10 +203,10 @@ function MessageBubble( {
 										_n(
 											'%s token',
 											'%s tokens',
-											message.tokens,
+											tokens,
 											'plume'
 										),
-										message.tokens.toLocaleString()
+										tokens.toLocaleString()
 									),
 								]
 									.filter( Boolean )

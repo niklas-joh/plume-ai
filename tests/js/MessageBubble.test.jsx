@@ -344,12 +344,14 @@ describe( 'MessageBubble post plan', () => {
 		expect( container.textContent ).not.toContain( 'claude-haiku' );
 	} );
 
+	// A stored reply carries its token count as text, a live one as a number.
 	it.each( [
-		[ true, 'Claude Sonnet 5.6, 1,240 tokens' ],
-		[ '', '3 credits' ],
+		[ true, 1240, 'Claude Sonnet 5.6, 1,240 tokens' ],
+		[ true, '1240', 'Claude Sonnet 5.6, 1,240 tokens' ],
+		[ '', 1240, '3 credits' ],
 	] )(
-		'shows tokens in place of credits only on the connected provider (%s)',
-		( usesConnected, expected ) => {
+		'shows tokens in place of credits only on the connected provider (%s, %p)',
+		( usesConnected, tokens, expected ) => {
 			window.plumeData = { connection: { usesConnected } };
 			act( () => {
 				root.render(
@@ -359,7 +361,7 @@ describe( 'MessageBubble post plan', () => {
 							content: 'Hello',
 							model_label: 'Claude Sonnet 5.6',
 							credits: usesConnected ? 0 : 3,
-							tokens: 1240,
+							tokens,
 						} }
 					/>
 				);

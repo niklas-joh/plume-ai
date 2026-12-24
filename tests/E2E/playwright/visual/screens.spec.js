@@ -1361,8 +1361,9 @@ const CAPTURE = {
 		);
 		// A new page offers starter patterns, and may do so after the sidebar is open.
 		const chooser = page.getByRole( 'dialog', { name: 'Choose a pattern' } );
+		// Its own Close button: Escape does nothing while focus is in the sidebar.
 		await chooser.waitFor( { timeout: 5000 } ).then(
-			() => page.keyboard.press( 'Escape' ),
+			() => chooser.getByRole( 'button', { name: 'Close' } ).click(),
 			() => {}
 		);
 		await expect( chooser ).toHaveCount( 0 );

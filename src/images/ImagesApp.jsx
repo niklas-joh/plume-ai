@@ -5,7 +5,7 @@ import PageHeader from '../shared/PageHeader';
 import Badge from '../shared/Badge';
 import Screen from '../shared/Screen';
 import ProviderPluginPrompt from '../shared/ProviderPluginPrompt';
-import PostListTable from '../shared/PostListTable';
+import PostList from '../shared/PostList';
 import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import ImagesBadge from './ImagesBadge';
 import attachFeaturedMedia from './attachFeaturedMedia';
@@ -152,13 +152,12 @@ export default function ImagesApp() {
 						onChange={ setLook }
 					/>
 				) }
-				<PostListTable
+				<PostList
 					tabs={ IMAGES_TABS }
 					WorkArea={ ImagesWorkArea }
 					columns={ IMAGES_COLUMNS }
 					fields={ IMAGES_FIELDS }
 					preparePosts={ attachFeaturedMedia }
-					layout="cards"
 					initialTab="no-image"
 					initialPostId={ getPostIdFromLocation() }
 					afterApply={ IMAGES_AFTER_APPLY }

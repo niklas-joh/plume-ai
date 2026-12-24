@@ -74,7 +74,9 @@
     },
     "test-exclude": {
       "minimatch": "^11.0.8"
-    }
+    },
+    "css-select": "^7.0.0",
+    "parse5@^7.0.0": "^8.1.1"
   },
   "wp-scripts-config": {
     "webpack": "./webpack.config.js"

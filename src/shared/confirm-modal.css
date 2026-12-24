@@ -1,0 +1,21 @@
+/* Layout only: the dialog and its buttons are core parts. */
+
+/* Keeps the header in place when animations are switched off, as in the screenshot run. */
+.plume-confirm-modal.components-modal__frame {
+	position: relative;
+}
+
+.plume-modal-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+/* A dialog sits outside .plume-screen, so it needs its own touch size. */
+@media (pointer: coarse) {
+
+	.plume-modal-actions .components-button {
+		min-height: var(--plume-tap-target);
+	}
+}

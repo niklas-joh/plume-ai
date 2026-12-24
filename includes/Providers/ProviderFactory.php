@@ -172,7 +172,7 @@ class ProviderFactory {
 			'openai' => new OpenAIProvider( $this->settings->get_api_key( 'openai' ) ),
 			'gemini' => new GeminiProvider( $this->settings->get_api_key( 'gemini' ) ),
 			'ollama' => new OllamaProvider(
-				(string) get_option( 'plume_ollama_url', 'http://localhost:11434' ),
+				(string) get_option( 'plume_ollama_url', OllamaProvider::DEFAULT_BASE_URL ),
 				(string) get_option( 'plume_ollama_model', 'llama3.2' )
 			),
 			default  => throw new \InvalidArgumentException( "Unknown provider: {$slug}" ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped

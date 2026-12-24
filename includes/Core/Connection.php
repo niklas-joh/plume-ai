@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Core;
 
+use Plume\Providers\OllamaProvider;
 use Plume\Providers\ProviderFactory;
 use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
@@ -80,6 +81,13 @@ final class Connection {
 	 * @since NEXT_VERSION
 	 */
 	public const UNUSED_KEY_OPTION = 'plume_own_key_unused';
+
+	/**
+	 * Provider slugs that use their own route and are set aside by a choice.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const OWN_ROUTE_PROVIDERS = [ 'claude', 'ollama' ];
 
 	/**
 	 * The chosen route.
@@ -204,7 +212,7 @@ final class Connection {
 	 * @return bool
 	 */
 	public static function has_ollama_address(): bool {
-		return '' !== (string) get_option( 'plume_ollama_url', 'http://localhost:11434' );
+		return '' !== (string) get_option( 'plume_ollama_url', OllamaProvider::DEFAULT_BASE_URL );
 	}
 
 	/**
@@ -258,7 +266,7 @@ final class Connection {
 	 */
 	public static function unused_key(): string {
 		$unused = get_option( self::UNUSED_KEY_OPTION, '' );
-		return in_array( $unused, [ 'claude', 'ollama' ], true ) ? $unused : '';
+		return in_array( $unused, self::OWN_ROUTE_PROVIDERS, true ) ? $unused : '';
 	}
 
 	/**

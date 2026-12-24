@@ -107,7 +107,7 @@ class ConnectionRestController {
 		$waiting   = Connection::must_choose();
 		// Only a Claude key and Ollama are taken over. OpenAI and Gemini keys keep writing.
 		$takes_over = ! $waiting
-			&& in_array( ProviderFactory::default_slug(), [ 'claude', 'ollama' ], true )
+			&& in_array( ProviderFactory::default_slug(), Connection::OWN_ROUTE_PROVIDERS, true )
 			&& Connection::writes_own_route();
 
 		if ( ! $connected && ( $waiting || $takes_over ) && 'pro_byok' === TierManager::get_user_tier() ) {

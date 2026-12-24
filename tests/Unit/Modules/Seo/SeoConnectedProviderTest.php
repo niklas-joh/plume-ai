@@ -150,6 +150,11 @@ class SeoConnectedProviderTest extends TestCase {
 
 	private const THUMB_ID = 42;
 
+	/**
+	 * The featured image: the smallest JPEG around a text to look for.
+	 */
+	private const JPEG = "\xFF\xD8\xFF\xDA\x00\x02JPEGBYTES\xFF\xD9";
+
 	private const SEO_JSON = [
 		'meta_title'     => 'Herons of the Thames',
 		'og_description' => 'Where to see herons.',
@@ -175,7 +180,7 @@ class SeoConnectedProviderTest extends TestCase {
 
 		$this->uploads = sys_get_temp_dir() . '/plume-seo-connected-' . uniqid();
 		mkdir( $this->uploads . '/2026/11', 0777, true );
-		file_put_contents( $this->uploads . '/2026/11/heron-768x512.jpg', 'JPEGBYTES' );
+		file_put_contents( $this->uploads . '/2026/11/heron-768x512.jpg', self::JPEG );
 
 		ConnectedProviderBuilderDouble::$answers = [];
 	}
@@ -304,7 +309,7 @@ class SeoConnectedProviderTest extends TestCase {
 
 		$file_part = $first_message['parts'][0];
 		$this->assertSame( 'file', $file_part['type'] );
-		$this->assertSame( base64_encode( 'JPEGBYTES' ), $file_part['file']['base64Data'] );
+		$this->assertSame( base64_encode( self::JPEG ), $file_part['file']['base64Data'] );
 		$this->assertSame( 'image/jpeg', $file_part['file']['mimeType'] );
 	}
 

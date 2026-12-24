@@ -189,4 +189,27 @@ class ChatConversationTest extends IntegrationTestCase {
 		$invalid = $this->rest_do( 'GET', '/plume/v1/conversations', [ 'post_id' => -5 ] );
 		$this->assertSame( 400, $invalid->get_status() );
 	}
+
+	/**
+	 * Another person who may write posts still cannot reach a conversation they did not start.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_another_persons_conversation_cannot_be_read_changed_or_removed(): void {
+		wp_set_current_user( self::$editor_user_id );
+		$conv_id = $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Owner chat' ] )->get_data()['id'];
+		$route   = "/plume/v1/conversations/{$conv_id}";
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$this->assertSame( 403, $this->rest_do( 'GET', "{$route}/messages" )->get_status(), 'read' );
+		$this->assertSame( 403, $this->rest_do( 'POST', "{$route}/messages", [ 'content' => 'Hello' ] )->get_status(), 'send' );
+		$this->assertSame( 403, $this->rest_do( 'PATCH', $route, [ 'title' => 'Taken over' ] )->get_status(), 'rename' );
+		$this->assertSame( 403, $this->rest_do( 'DELETE', $route )->get_status(), 'delete' );
+
+		wp_set_current_user( self::$editor_user_id );
+		$list = $this->rest_do( 'GET', '/plume/v1/conversations' )->get_data();
+		$this->assertContains( 'Owner chat', array_column( (array) $list, 'title' ), 'The conversation is untouched.' );
+	}
 }

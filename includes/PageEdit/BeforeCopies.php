@@ -52,11 +52,11 @@ final class BeforeCopies {
 	 * Filter callback: leave the copies out of an export.
 	 *
 	 * @since NEXT_VERSION
-	 * @param bool   $skip     Whether the meta is already left out.
+	 * @param mixed  $skip     Whether the meta is already left out, as an earlier filter left it.
 	 * @param string $meta_key Meta key.
 	 * @return bool
 	 */
-	public static function skip_export( bool $skip, string $meta_key ): bool {
+	public static function skip_export( $skip, string $meta_key ): bool {
 		return self::META_KEY === $meta_key || (bool) $skip;
 	}
 

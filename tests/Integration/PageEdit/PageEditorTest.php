@@ -746,6 +746,8 @@ HTML;
 		$this->assertCount( BeforeCopies::KEEP, $this->editor()->copies( $id ) );
 		$this->assertTrue( is_protected_meta( BeforeCopies::META_KEY, 'post' ) );
 		$this->assertTrue( apply_filters( 'wxr_export_skip_postmeta', false, BeforeCopies::META_KEY, null ) );
+		// Another plugin's filter may hand on nothing at all, which must not stop the export.
+		$this->assertFalse( BeforeCopies::skip_export( null, '_edit_lock' ) );
 		$rest = $this->rest_do( 'GET', "/wp/v2/pages/{$id}", [ 'context' => 'edit' ] );
 		$this->assertArrayNotHasKey( BeforeCopies::META_KEY, (array) $rest->get_data()['meta'] );
 

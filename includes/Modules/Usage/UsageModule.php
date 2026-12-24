@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
+use Plume\Core\OwnKeyEnding;
 use Plume\Core\RestApi;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
@@ -67,6 +68,7 @@ class UsageModule {
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'connection'    => ChatPage::connection_data(),
+				'ownKeyEnding'  => OwnKeyEnding::for_credit_actions(),
 			]
 		);
 

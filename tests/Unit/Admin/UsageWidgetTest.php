@@ -150,6 +150,21 @@ class UsageWidgetTest extends TestCase {
 		$this->assertStringContainsString( '<progress class="plume-progress" max="100" value="92"', $output );
 	}
 
+	public function test_the_low_credits_warning_offers_claude_through_wordpress_where_new_keys_are_not_taken(): void {
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => true, 'needsUpdate' => '' ] );
+
+		$output = $this->render_with_used( 92 );
+
+		$this->assertStringContainsString( 'Use your own Claude account through WordPress (no Plume credits, Anthropic bills you)', $output );
+		$this->assertStringNotContainsString( 'API key', $output );
+	}
+
+	public function test_an_old_wordpress_hears_what_the_next_version_needs_beside_get_more_credits(): void {
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => false, 'needsUpdate' => 'Version 3.0 needs WordPress 7.0.' ] );
+
+		$this->assertStringContainsString( 'or get more credits. Version 3.0 needs WordPress 7.0.', $this->render_with_used( 92 ) );
+	}
+
 	/**
 	 * Render the widget for a free site with $used of 100 credits this month.
 	 *

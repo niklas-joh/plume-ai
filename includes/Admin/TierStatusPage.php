@@ -10,6 +10,7 @@ namespace Plume\Admin;
 
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
+use Plume\Core\OwnKeyEnding;
 use Plume\Payments\ProCheckout;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
@@ -84,6 +85,8 @@ class TierStatusPage {
 	 * @since 2.6.0 Renamed from render(); the upgrade card follows the plan and the connection is offered.
 	 * @since NEXT_VERSION On the WordPress AI provider route it says so and shows no credit rows,
 	 *                     and a site waiting for a choice of connection is sent to make it.
+	 * @since NEXT_VERSION Offers Claude through WordPress in place of an own key where new keys are
+	 *                     not taken, and says Plume Pro will need a newer WordPress on an old one.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -99,6 +102,8 @@ class TierStatusPage {
 		$allowance_note = Connection::CONNECTED === Connection::get() || Connection::writes_own_route() || Connection::must_choose()
 			? __( 'The larger allowance applies when Plume uses Plume credits. Plan my week works with either.', 'plume' )
 			: '';
+
+		$ending = OwnKeyEnding::for_credit_actions();
 
 		$tier_labels = TierConfig::get_tier_labels();
 		$tier_label  = $tier_labels[ $tier ] ?? TierConfig::tier_label( $tier );
@@ -124,18 +129,35 @@ class TierStatusPage {
 					<?php if ( 'free' === $tier && ! $pro_active ) : ?>
 					<div class="card plume-upgrade-card">
 						<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-						<p><?php esc_html_e( 'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance. Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ); ?></p>
+						<p><?php esc_html_e( 'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance.', 'plume' ); ?> <?php echo esc_html( $ending['useConnector'] ? __( 'Plume AI stays free either way, and your own Claude account, connected in WordPress, uses no Plume credits.', 'plume' ) : __( 'Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ) ); ?></p>
 						<?php if ( '' !== $allowance_note ) : ?>
 						<p><?php echo esc_html( $allowance_note ); ?></p>
 						<?php endif; ?>
 						<div class="plume-upgrade-actions">
-							<?php if ( ProCheckout::is_enabled() ) : ?>
+							<?php if ( '' !== $ending['needsUpdate'] ) : ?>
+							<span>
+								<?php
+								printf(
+									/* translators: 1: WordPress version, e.g. "7.0". 2: Plume version, e.g. "3.0". */
+									esc_html__( 'Plume Pro needs WordPress %1$s from version %2$s.', 'plume' ),
+									esc_html( OwnKeyEnding::MINIMUM_WP ),
+									esc_html( OwnKeyEnding::VERSION )
+								);
+								?>
+							</span>
+							<?php elseif ( ProCheckout::is_enabled() ) : ?>
 							<a href="<?php echo esc_url( UpgradeRedirect::url( 'pro' ) ); ?>" class="button button-primary">
 								<?php esc_html_e( 'Get Plume Pro', 'plume' ); ?>
 							</a>
 							<?php endif; ?>
 							<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>" class="button">
-								<?php esc_html_e( 'Use your own API key', 'plume' ); ?>
+								<?php
+								echo esc_html(
+									$ending['useConnector']
+										? __( 'Use your own Claude account', 'plume' )
+										: __( 'Use your own API key', 'plume' )
+								);
+								?>
 							</a>
 						</div>
 					</div>

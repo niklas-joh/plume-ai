@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\Connection;
+use Plume\Core\OwnKeyEnding;
 use Plume\Core\RestApi;
 use Plume\Modules\Images\ProviderPrompt;
 use Plume\Providers\ManagedCatalogue;
@@ -210,6 +211,8 @@ class SettingsRestController {
 	 * @since 2.4.0 Accepts telemetry_source 'dashboard'.
 	 * @since 2.6.0 Accepts `chat_model`; a new default provider clears it.
 	 * @since NEXT_VERSION Kept while chat stays on Claude connected in WordPress.
+	 * @since NEXT_VERSION Refuses a first Claude key or Ollama address with `own_key_closed`
+	 *                     where WordPress can connect Claude, and saves nothing then.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -217,6 +220,12 @@ class SettingsRestController {
 		$provider_settings = $this->make_provider_settings();
 		$json_params       = $request->get_json_params();
 		$params            = ! empty( $json_params ) ? $json_params : [];
+
+		// Before anything is written, so that a refused request changes nothing.
+		$refusal = $this->refuse_new_own_key( $request );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
 
 		// Scalar options. Provider/model choice and API keys are deliberately
 		// not tier-gated (WP.org Guideline 5) — the managed proxy enforces which
@@ -314,6 +323,50 @@ class SettingsRestController {
 		Connection::remember_own_route();
 
 		return rest_ensure_response( [ 'saved' => true ] );
+	}
+
+	/**
+	 * The error for a request that would add a Claude key or Ollama where none is taken any more.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return \WP_Error|null Null when the request may be saved.
+	 */
+	private function refuse_new_own_key( \WP_REST_Request $request ): ?\WP_Error {
+		$api_keys = $request->get_param( 'api_keys' );
+		$api_keys = is_array( $api_keys ) ? $api_keys : [];
+
+		$claude = isset( $api_keys['claude'] ) && '••••••' !== $api_keys['claude']
+			&& '' !== sanitize_text_field( (string) $api_keys['claude'] );
+		if ( $claude && ! OwnKeyEnding::accepts( 'claude' ) ) {
+			return new \WP_Error(
+				'own_key_closed',
+				sprintf(
+					/* translators: %s: Plume version, e.g. "3.0". */
+					__( 'Plume takes no new Claude keys, because version %s stops using keys saved in Plume. Connect Claude in WordPress instead.', 'plume' ),
+					OwnKeyEnding::VERSION
+				),
+				[ 'status' => 400 ]
+			);
+		}
+
+		// Choosing Ollama without an address would start using its default one.
+		$ollama = 'ollama' === $request->get_param( 'default_provider' )
+			|| ( isset( $api_keys['ollama_url'] ) && '••••••' !== $api_keys['ollama_url']
+				&& '' !== esc_url_raw( (string) $api_keys['ollama_url'] ) );
+		if ( $ollama && ! OwnKeyEnding::accepts( 'ollama' ) ) {
+			return new \WP_Error(
+				'own_key_closed',
+				sprintf(
+					/* translators: %s: Plume version, e.g. "3.0". */
+					__( 'Plume takes no new Ollama addresses, because version %s no longer connects to Ollama.', 'plume' ),
+					OwnKeyEnding::VERSION
+				),
+				[ 'status' => 400 ]
+			);
+		}
+
+		return null;
 	}
 
 	/**

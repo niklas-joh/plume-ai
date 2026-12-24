@@ -3,6 +3,7 @@ import { __ } from '@wordpress/i18n';
 import { Button, Notice } from '@wordpress/components';
 import LowCreditsHint from '../../shared/LowCreditsHint';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
+import OwnKeyNotice from './OwnKeyNotice';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { connectPlume } from './connect';
 
@@ -130,6 +131,10 @@ export default function ServiceNotices( {
 					) }
 				</Notice>
 			) }
+			<OwnKeyNotice
+				notice={ connection.ownKeyNotice }
+				settingsUrl={ settingsUrl }
+			/>
 			{ outOfCredits ? (
 				<OutOfCreditsNotice
 					websiteUrl={ websiteUrl }

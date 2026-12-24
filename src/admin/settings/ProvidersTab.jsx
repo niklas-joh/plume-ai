@@ -81,6 +81,12 @@ const automaticImageOption = () => ( {
  * A saved key can be removed after confirmation; a key set by a server environment
  * variable cannot be changed here, so its field is disabled and says so.
  *
+ * Keys saved in Plume and Ollama are ending. The connection says what may still be
+ * added (`newKeys`) and what to say beside a saved Claude key or Ollama address
+ * (`ownKeyLines`). Where no new Claude key is taken, a site without one gets a
+ * line about connecting Claude in WordPress in place of the field, and a site
+ * without Ollama sees neither its field nor its option.
+ *
  * "How Plume connects" (from `plumeData.connection`, where a choice applies) saves
  * through `/plume/v1/connection` as soon as a radio is picked, and is read again
  * after anything that can change it: a choice, a key, the Ollama address or the
@@ -143,6 +149,10 @@ export default function ProvidersTab( {
 	const [ routeAnswer, setRouteAnswer ] = useState( null );
 	const choosesRoute = offersConnectionChoice( connection );
 	const waiting = Boolean( connection.mustChoose );
+	// Only an explicit "no" from the server closes a field.
+	const closesClaude = false === connection.newKeys?.claude;
+	const closesOllama = false === connection.newKeys?.ollama;
+	const keyLines = connection.ownKeyLines ?? {};
 	const connectors = useConnectors( waiting );
 	// Nothing is selected while the site waits, or where no route is stored.
 	let selected = '';
@@ -266,7 +276,9 @@ export default function ProvidersTab( {
 		MANAGED_CAPABLE.includes( id ) &&
 		! managed.includes( id ) &&
 		! effectiveApiKeys[ id ];
-	const providerOptions = PROVIDER_OPTIONS.map( ( option ) =>
+	const providerOptions = PROVIDER_OPTIONS.filter(
+		( option ) => ! ( 'ollama' === option.value && closesOllama )
+	).map( ( option ) =>
 		needsOwnKey( option.value )
 			? {
 					...option,
@@ -467,7 +479,12 @@ export default function ProvidersTab( {
 			type: 'success',
 			text: __( 'Key removed.', 'plume' ),
 		} );
-		keyInputs.current[ provider ]?.focus();
+		// The field may give way to a line of text, so the tab takes the focus then.
+		if ( 'claude' === provider && connection.newKeysClosed ) {
+			tab.current?.focus();
+		} else {
+			keyInputs.current[ provider ]?.focus();
+		}
 	}
 
 	function saveLabel( provider ) {
@@ -709,6 +726,50 @@ export default function ProvidersTab( {
 						connectors?.providers?.[ id ],
 						connectorRoute
 					);
+					const endingLine = 'claude' === id ? keyLines.claude : '';
+					if (
+						'claude' === id &&
+						closesClaude &&
+						! effectiveApiKeys[ id ]
+					) {
+						return (
+							<div
+								key={ id }
+								className="plume-field-row plume-field-row--key"
+							>
+								<p className="plume-key-status">
+									<strong>{ label }</strong>
+								</p>
+								<p className="plume-key-status">
+									{ __(
+										'Plume takes no new Claude keys. To use your own Claude account, connect it in WordPress, then choose it above.',
+										'plume'
+									) }{ ' ' }
+									{ connection.connectorsUrl && (
+										<a href={ connection.connectorsUrl }>
+											{ __(
+												'Connect Claude in WordPress',
+												'plume'
+											) }
+										</a>
+									) }
+								</p>
+								{ connectorInfoLine && (
+									<p className="plume-key-status">
+										{ connectorInfoLine }
+									</p>
+								) }
+								{ keyStatus[ id ] && (
+									<p
+										className={ `plume-key-status plume-key-status--${ keyStatus[ id ].type }` }
+										role="status"
+									>
+										{ keyStatus[ id ].text }
+									</p>
+								) }
+							</div>
+						);
+					}
 					return (
 						<div
 							key={ id }
@@ -781,6 +842,11 @@ export default function ProvidersTab( {
 									</Button>
 								) }
 							</div>
+							{ endingLine && (
+								<p className="plume-key-status">
+									{ endingLine }
+								</p>
+							) }
 							{ connectorInfoLine && (
 								<p className="plume-key-status">
 									{ connectorInfoLine }
@@ -811,16 +877,22 @@ export default function ProvidersTab( {
 						size="small"
 					>
 						<p>
-							{ sprintf(
-								/* translators: %1$s: AI provider name, e.g. "OpenAI". */
-								__(
-									'Remove the saved %1$s API key? Plume will stop using your own key for %1$s until you add a new one.',
-									'plume'
-								),
-								API_KEY_PROVIDERS.find(
-									( p ) => p.id === confirmingRemove
-								)?.label
-							) }
+							{ 'claude' === confirmingRemove &&
+							connection.newKeysClosed
+								? __(
+										'Remove the saved Claude API key? Plume will stop using it.',
+										'plume'
+									)
+								: sprintf(
+										/* translators: %1$s: AI provider name, e.g. "OpenAI". */
+										__(
+											'Remove the saved %1$s API key? Plume will stop using your own key for %1$s until you add a new one.',
+											'plume'
+										),
+										API_KEY_PROVIDERS.find(
+											( p ) => p.id === confirmingRemove
+										)?.label
+									) }
 						</p>
 						{ confirmingRemove === connection.ownWriter && (
 							<p>
@@ -830,6 +902,20 @@ export default function ProvidersTab( {
 								) }
 							</p>
 						) }
+						{ 'claude' === confirmingRemove &&
+							connection.newKeysClosed && (
+								<p>
+									{ 'claude' === connection.ownWriter
+										? __(
+												'You can put a key back while Plume waits. Once you have chosen a connection, Plume takes no new Claude keys.',
+												'plume'
+											)
+										: __(
+												'Plume takes no new Claude keys, so you cannot add it again.',
+												'plume'
+											) }
+								</p>
+							) }
 						<div className="plume-modal-actions">
 							<Button
 								variant="tertiary"
@@ -852,37 +938,45 @@ export default function ProvidersTab( {
 			</section>
 
 			{ /* Ollama URL */ }
-			<section className="plume-settings-section">
-				<h3 className="plume-settings-section-title">
-					{ __( 'Ollama (Self-hosted)', 'plume' ) }
-				</h3>
+			{ ! closesOllama && (
+				<section className="plume-settings-section">
+					<h3 className="plume-settings-section-title">
+						{ __( 'Ollama (Self-hosted)', 'plume' ) }
+					</h3>
 
-				<div className="plume-field-row plume-field-row--key">
-					<div className="plume-field-input-group">
-						<TextControl
-							label={ __( 'Ollama URL', 'plume' ) }
-							type="url"
-							value={ dirty.ollama_url ?? '' }
-							placeholder={
-								apiKeys.ollama_url ?? 'http://localhost:11434'
-							}
-							onChange={ handleUrlChange }
-							__nextHasNoMarginBottom
-						/>
-						<Button
-							variant="primary"
-							disabled={
-								isSaving || dirty.ollama_url === undefined
-							}
-							onClick={ handleSaveUrl }
-						>
-							{ isSaving
-								? __( 'Saving…', 'plume' )
-								: __( 'Save', 'plume' ) }
-						</Button>
+					<div className="plume-field-row plume-field-row--key">
+						<div className="plume-field-input-group">
+							<TextControl
+								label={ __( 'Ollama URL', 'plume' ) }
+								type="url"
+								value={ dirty.ollama_url ?? '' }
+								placeholder={
+									apiKeys.ollama_url ??
+									'http://localhost:11434'
+								}
+								onChange={ handleUrlChange }
+								__nextHasNoMarginBottom
+							/>
+							<Button
+								variant="primary"
+								disabled={
+									isSaving || dirty.ollama_url === undefined
+								}
+								onClick={ handleSaveUrl }
+							>
+								{ isSaving
+									? __( 'Saving…', 'plume' )
+									: __( 'Save', 'plume' ) }
+							</Button>
+						</div>
+						{ keyLines.ollama && (
+							<p className="plume-key-status">
+								{ keyLines.ollama }
+							</p>
+						) }
 					</div>
-				</div>
-			</section>
+				</section>
+			) }
 		</div>
 	);
 }

@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
+use Plume\Core\OwnKeyEnding;
 use Plume\Modules\Chat\StarterRunner;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
@@ -128,6 +129,7 @@ class ChatPage {
 				'flowUrls'        => AdminMenu::flow_urls(),
 				'streaming'       => StreamingCapability::for_client(),
 				'connection'      => $connection,
+				'ownKeyEnding'    => OwnKeyEnding::for_credit_actions(),
 				'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
@@ -208,7 +210,8 @@ class ChatPage {
 	 *
 	 * @since 2.6.0
 	 * @since NEXT_VERSION Adds the provider keys, and what became of a saved key.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, textOnCredits: bool, textToProvider: bool, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
+	 * @since NEXT_VERSION Adds `ownKeyNotice`, `ownKeyLines`, `newKeys` and `newKeysClosed`.
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, textOnCredits: bool, textToProvider: bool, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
 	 */
 	public static function connection_data(): array {
 		$settings   = new ProviderSettings();
@@ -263,6 +266,17 @@ class ChatPage {
 			'usesConnected'    => $connected,
 			'usesOllama'       => 'ollama' === $slug,
 			'isPro'            => LicencePanel::pro_is_active(),
+			// Null for anyone but an administrator, and once they dismissed it.
+			'ownKeyNotice'     => OwnKeyEnding::notice_for_current_user(),
+			'ownKeyLines'      => [
+				'claude' => OwnKeyEnding::settings_line( 'claude' ),
+				'ollama' => OwnKeyEnding::settings_line( 'ollama' ),
+			],
+			'newKeys'          => [
+				'claude' => OwnKeyEnding::accepts( 'claude' ),
+				'ollama' => OwnKeyEnding::accepts( 'ollama' ),
+			],
+			'newKeysClosed'    => OwnKeyEnding::closes_new_keys(),
 		];
 	}
 

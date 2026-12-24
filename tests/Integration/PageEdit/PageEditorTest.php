@@ -622,6 +622,28 @@ HTML;
 		$this->assertSame( $before, get_post( $id )->post_content );
 	}
 
+	public function test_a_change_that_could_not_be_undone_is_refused(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$old = wp_get_attachment_url( $this->old_image );
+		$id  = $this->page( '<!-- wp:image {"id":' . $this->old_image . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . $old . '" alt="" class="wp-image-' . $this->old_image . '" onload="x()"/></figure>' . "\n" . '<!-- /wp:image -->' );
+		( new \WP_User( $this->editor ) )->add_cap( 'unfiltered_html', false );
+		wp_set_current_user( $this->editor );
+
+		$result = $this->editor()->propose(
+			$id,
+			[
+				[
+					'op'       => 'picture',
+					'part'     => 1,
+					'image_id' => $this->new_image,
+				],
+			],
+			$this->editor()->read( $id )['version']
+		);
+
+		$this->assertSame( 'plume_page_would_alter', $result->get_error_code() );
+	}
+
 	public function test_a_page_the_site_alters_on_saving_is_put_back(): void {
 		$id     = $this->page();
 		$before = get_post( $id )->post_content;

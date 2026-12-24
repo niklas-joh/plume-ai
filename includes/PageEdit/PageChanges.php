@@ -197,6 +197,8 @@ final class PageChanges {
 			ksort( $attributes );
 			$tokens[] = [ $processor->get_token_name(), $processor->is_tag_closer(), $attributes, $processor->get_modifiable_text() ];
 		}
+		// Reading stops at a tag left unfinished, so losing one has to count as a difference.
+		$tokens[] = [ $processor->paused_at_incomplete_token() ];
 
 		return $tokens;
 	}

@@ -105,8 +105,8 @@ final class PageEditor {
 		if ( \is_wp_error( $result ) ) {
 			return $result;
 		}
-		// Said now, so nobody reviews a change that could not be saved.
-		$refusal = $this->would_alter( $post, $result['content'] );
+		// Said now, so nobody reviews a change that could not be saved, or one they could not undo.
+		$refusal = $this->would_alter( $post, $post->post_content ) ?? $this->would_alter( $post, $result['content'] );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -165,7 +165,7 @@ final class PageEditor {
 		if ( md5( $result['content'] ) !== $proposal['result_hash'] ) {
 			return $this->changed_meanwhile();
 		}
-		$refusal = $this->would_alter( $post, $result['content'] );
+		$refusal = $this->would_alter( $post, $post->post_content ) ?? $this->would_alter( $post, $result['content'] );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}

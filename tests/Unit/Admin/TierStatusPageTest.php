@@ -343,7 +343,7 @@ class TierStatusPageTest extends TestCase {
 		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'Plume Pro needs WordPress 7.0 from version 3.0.', $output );
+		$this->assertStringContainsString( 'From version 3.0, Plume Pro requires WordPress 7.0.', $output );
 		$this->assertStringNotContainsString( 'plan=pro', $output );
 		$this->assertStringContainsString( 'Use your own API key', $output );
 	}

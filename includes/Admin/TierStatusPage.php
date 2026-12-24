@@ -138,10 +138,10 @@ class TierStatusPage {
 							<span>
 								<?php
 								printf(
-									/* translators: 1: WordPress version, e.g. "7.0". 2: Plume version, e.g. "3.0". */
-									esc_html__( 'Plume Pro needs WordPress %1$s from version %2$s.', 'plume' ),
-									esc_html( OwnKeyEnding::MINIMUM_WP ),
-									esc_html( OwnKeyEnding::VERSION )
+									/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
+									esc_html__( 'From version %1$s, Plume Pro requires WordPress %2$s.', 'plume' ),
+									esc_html( OwnKeyEnding::VERSION ),
+									esc_html( OwnKeyEnding::MINIMUM_WP )
 								);
 								?>
 							</span>

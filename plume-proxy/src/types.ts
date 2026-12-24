@@ -235,7 +235,8 @@ export interface NormalizedResponse {
 	usage: NormalizedUsage;
 	/**
 	 * Claude only: why the model stopped, as a plain identifier (for example
-	 * `max_tokens`). Read to log an answer with no text; never sent to the caller.
+	 * `max_tokens`). Read to log an answer with no text. Only `max_tokens` is sent
+	 * on to the caller, so the plugin knows a reply is unfinished.
 	 */
 	stop_reason?: string;
 	/**

@@ -354,21 +354,66 @@ class ResultMapperTest extends TestCase {
 	}
 
 	/**
+	 * A candidate that stopped at the output limit marks the reply as unfinished.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_reply_stopped_at_the_output_limit_is_marked_cut_off(): void {
+		$parts = [ [ self::text_part( 'Half a sen' ) ] ];
+
+		$this->assertTrue( ResultMapper::conversation_response( $this->conversation_result( $parts, 'length' ) )->is_cut_off() );
+		$this->assertFalse( ResultMapper::conversation_response( $this->conversation_result( $parts, 'stop' ) )->is_cut_off() );
+		$this->assertFalse( ResultMapper::conversation_response( $this->conversation_result( $parts ) )->is_cut_off() );
+	}
+
+	/**
+	 * A one-off request, as the post starter makes, is marked the same way.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_single_answer_stopped_at_the_output_limit_is_marked_cut_off(): void {
+		$result = new class() {
+			public function toText(): string {
+				return 'Half a sen';
+			}
+
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getFinishReason(): object {
+							return (object) [ 'value' => 'length' ];
+						}
+					},
+				];
+			}
+		};
+
+		$this->assertTrue( ResultMapper::text_response( $result )->is_cut_off() );
+	}
+
+	/**
 	 * A result with one candidate per list of parts.
 	 *
 	 * @param array<int, array<int, array<string, mixed>>> $messages Parts of each model message.
+	 * @param string                                       $finish   Each candidate's finish reason, or '' for a candidate that reports none.
 	 * @return object
 	 */
-	private function conversation_result( array $messages ): object {
+	private function conversation_result( array $messages, string $finish = '' ): object {
 		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
 
-		return new class( $messages ) {
-			public function __construct( private array $messages ) {}
+		return new class( $messages, $finish ) {
+			public function __construct( private array $messages, private string $finish ) {}
 
 			public function getCandidates(): array {
+				$finish = $this->finish;
 				return array_map(
-					static fn( array $parts ) => new class( $parts ) {
-						public function __construct( private array $parts ) {}
+					static fn( array $parts ) => new class( $parts, $finish ) {
+						public function __construct( private array $parts, private string $finish ) {}
+
+						// As Candidate::getFinishReason(): an enum read through its value.
+						public function getFinishReason(): object {
+							return (object) [ 'value' => '' === $this->finish ? 'stop' : $this->finish ];
+						}
 
 						public function getMessage(): object {
 							return new SdkMessageDouble(

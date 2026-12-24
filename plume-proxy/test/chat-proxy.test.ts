@@ -1969,6 +1969,18 @@ describe( 'an answer with no text is not billed', () => {
 		};
 	}
 
+	it( 'a reply cut off at the output limit says so, and a finished one does not', async () => {
+		const cut = await runFeature( 'chat', () =>
+			claudeJson( [ { type: 'text', text: 'Half a sen' } ], 'max_tokens' )
+		);
+		const finished = await runFeature( 'chat', () =>
+			claudeJson( [ { type: 'text', text: 'Done.' } ], 'end_turn', 5 )
+		);
+
+		expect( cut.json.stop_reason ).toBe( 'max_tokens' );
+		expect( finished.json ).not.toHaveProperty( 'stop_reason' );
+	} );
+
 	it( 'generator: 502 empty_answer, total unchanged, one row naming the cause', async () => {
 		const warn = vi.spyOn( console, 'warn' ).mockImplementation( () => {} );
 		const { env, points, status, json } = await runFeature( 'generator', () =>

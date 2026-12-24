@@ -160,8 +160,11 @@ final class ResultMapper {
 		$messages = [];
 		$calls    = [];
 		$texts    = [];
+		$cut_off  = false;
 
 		foreach ( $result->getCandidates() as $candidate ) {
+			$cut_off = $cut_off || self::stopped_at_limit( $candidate );
+
 			$message = $candidate->getMessage()->toArray();
 
 			if ( [] === $message['parts'] ) {
@@ -206,6 +209,7 @@ final class ResultMapper {
 		$raw = [
 			'tool_calls'                     => $calls,
 			Conversation::WP_AI_MESSAGES_KEY => $messages,
+			'cut_off'                        => $cut_off,
 		];
 
 		$provider = method_exists( $result, 'getProviderMetadata' ) ? (string) $result->getProviderMetadata()->getId() : '';
@@ -263,12 +267,30 @@ final class ResultMapper {
 
 		[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
 
+		$cut_off = false;
+
+		foreach ( method_exists( $result, 'getCandidates' ) ? $result->getCandidates() : [] as $candidate ) {
+			$cut_off = $cut_off || self::stopped_at_limit( $candidate );
+		}
+
 		return new CompletionResponse(
 			content:           $text,
 			model:             self::reported_model( self::model_id( $result ) ),
 			prompt_tokens:     $prompt_tokens,
 			completion_tokens: $completion_tokens,
+			raw:               [ 'cut_off' => $cut_off ],
 		);
+	}
+
+	/**
+	 * Whether a candidate stopped because it reached the output limit.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $candidate A Candidate from the AI Client.
+	 * @return bool
+	 */
+	private static function stopped_at_limit( object $candidate ): bool {
+		return method_exists( $candidate, 'getFinishReason' ) && 'length' === $candidate->getFinishReason()->value;
 	}
 
 	/**

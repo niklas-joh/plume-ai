@@ -727,6 +727,11 @@ describe( 'stream: an answer with no text ends in an error event and is not bill
 		expect( await stored( env ) ).toBeGreaterThan( 0 );
 	} );
 
+	it( 'a chat stream cut off at the output limit says so when it ends', async () => {
+		const { events } = await runEmpty( 'chat', 0 );
+		expect( only( events, 'done' )[ 0 ].data.stop_reason ).toBe( 'max_tokens' );
+	} );
+
 	it( 'regression guard: a generator stream with text still ends in done and is billed 10', async () => {
 		stubSse(
 			msgs( [

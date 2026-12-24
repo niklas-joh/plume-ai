@@ -1780,6 +1780,11 @@ async function settleCharge(
 	if ( ( normalized.tool_calls?.length ?? 0 ) > 0 ) {
 		responseData.tool_calls = normalized.tool_calls;
 	}
+	// The plugin must not run a tool call that was cut off at the output limit, or
+	// treat unfinished text as finished. No other stop reason is sent.
+	if ( normalized.stop_reason === 'max_tokens' ) {
+		responseData.stop_reason = normalized.stop_reason;
+	}
 	// A thinking model's assistant turn, to be given back with the tool results.
 	// Built by hand like the rest of this body, so it must be named here.
 	if ( normalized.assistant_content ) {

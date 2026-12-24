@@ -901,6 +901,63 @@ describe( 'ProvidersTab', () => {
 			expect( select() ).toBeNull();
 		} );
 
+		describe( 'on a Claude account connected in WordPress', () => {
+			beforeEach( () => {
+				window.plumeData = { connection: { route: 'connected' } };
+			} );
+
+			afterEach( () => {
+				delete window.plumeData;
+			} );
+
+			it( 'lists the Claude models whatever the default provider says', async () => {
+				await renderTab( {
+					default_provider: 'openai',
+					api_keys: NO_KEYS,
+				} );
+
+				expect(
+					[ ...select().options ].map( ( o ) => o.textContent )
+				).toEqual( [ 'Default model', 'Claude A' ] );
+				expect( container.textContent ).toContain(
+					'A chat that has started stays on its model.'
+				);
+			} );
+
+			it( 'keeps the chat model when the default provider changes', async () => {
+				const saveSettings = jest.fn();
+				await act( async () => {
+					root.render(
+						<ProvidersTab
+							settings={ {
+								default_provider: 'claude',
+								api_keys: NO_KEYS,
+							} }
+							saveSettings={ saveSettings }
+							isSaving={ false }
+						/>
+					);
+				} );
+
+				await choose( 'Default AI Provider', 'openai' );
+
+				expect( saveSettings ).toHaveBeenLastCalledWith( {
+					default_provider: 'openai',
+				} );
+			} );
+
+			it( 'does not offer a model saved for another connection', async () => {
+				await renderTab( {
+					default_provider: 'claude',
+					chat_model: 'claude-old',
+					api_keys: NO_KEYS,
+				} );
+
+				expect( select().value ).toBe( '' );
+				expect( option( 'Chat model', 'claude-old' ) ).toBeNull();
+			} );
+		} );
+
 		it( 'saves the choice, and clears it with another provider', async () => {
 			const saveSettings = jest.fn();
 			await act( async () => {
@@ -980,6 +1037,7 @@ describe( 'ProvidersTab', () => {
 
 		it( 'switches to the provider without a statistics answer', async () => {
 			await renderTab( SETTINGS );
+			apiFetch.mockClear();
 			apiFetch.mockResolvedValueOnce( { status: 'ready' } );
 
 			await pick( 1 );
@@ -987,6 +1045,10 @@ describe( 'ProvidersTab', () => {
 			expect( posts() ).toEqual( [ { route: 'connected' } ] );
 			expect( radios()[ 1 ].checked ).toBe( true );
 			expect( window.plumeData.connection.route ).toBe( 'connected' );
+			// Each connection has its own chat models.
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/plume/v1/providers',
+			} );
 		} );
 
 		it( 'keeps the old route and says why when the provider is refused', async () => {

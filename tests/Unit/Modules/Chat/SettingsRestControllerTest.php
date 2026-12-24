@@ -1267,6 +1267,21 @@ class SettingsRestControllerTest extends TestCase {
     }
 
     /**
+     * Claude answers there whatever the default provider is.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_a_connected_claude_account_keeps_the_chat_model(): void {
+        $options = [
+            'plume_connection'       => 'connected',
+            'plume_default_provider' => 'claude',
+            'plume_chat_model'       => 'claude-haiku-5-5',
+        ];
+
+        $this->assertArrayNotHasKey( 'plume_chat_model', $this->saved_by( [ 'default_provider' => 'openai' ], $options ) );
+    }
+
+    /**
      * @since NEXT_VERSION
      */
     public function test_get_settings_returns_the_chat_model(): void {

@@ -91,14 +91,16 @@ final class PostDrafting {
 	 * Build the request that asks a provider for a post.
 	 *
 	 * @since 2.6.0
+	 * @since NEXT_VERSION Takes a model.
 	 * @param string            $prompt   The user message.
 	 * @param int               $user_id  The person the post is for, whose voice settings apply.
 	 * @param ProviderInterface $provider The provider the request is for.
 	 * @param string            $title    Post title, or '' when the answer is to give it.
 	 * @param string            $surface  Plugin screen, for usage statistics.
+	 * @param string            $model    Model to ask for, or '' for the provider's default.
 	 * @return CompletionRequest
 	 */
-	public static function request( string $prompt, int $user_id, ProviderInterface $provider, string $title, string $surface ): CompletionRequest {
+	public static function request( string $prompt, int $user_id, ProviderInterface $provider, string $title, string $surface, string $model = '' ): CompletionRequest {
 		return new CompletionRequest(
 			messages:    [
 				[
@@ -107,7 +109,7 @@ final class PostDrafting {
 				],
 			],
 			system:      ( new VoiceInjector() )->build_system_prompt( 'Post generation', $user_id ),
-			model:       $provider->get_default_model(),
+			model:       '' !== $model ? $model : $provider->get_default_model(),
 			temperature: self::TEMPERATURE,
 			max_tokens:  self::MAX_OUTPUT_TOKENS,
 			timeout:     self::REQUEST_TIMEOUT,

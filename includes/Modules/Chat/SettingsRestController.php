@@ -205,6 +205,7 @@ class SettingsRestController {
 	 * @since 2.4.0 An empty `api_keys` entry removes that provider's stored key.
 	 * @since 2.4.0 Accepts telemetry_source 'dashboard'.
 	 * @since 2.6.0 Accepts `chat_model`; a new default provider clears it.
+	 * @since NEXT_VERSION Kept while chat stays on Claude connected in WordPress.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -219,11 +220,13 @@ class SettingsRestController {
 		$default_provider = $request->get_param( 'default_provider' );
 		if ( null !== $default_provider ) {
 			$default_provider = sanitize_text_field( (string) $default_provider );
-			// A model belongs to one provider, so another provider starts from its default.
-			if ( (string) get_option( 'plume_default_provider', 'claude' ) !== $default_provider ) {
+			$changed          = (string) get_option( 'plume_default_provider', 'claude' ) !== $default_provider;
+			update_option( 'plume_default_provider', $default_provider );
+			// A model belongs to one provider, so another provider starts from its default. On a
+			// connected Claude account Claude still answers, so the choice stays.
+			if ( $changed && ! ( new ProviderFactory( $provider_settings ) )->uses_connected_provider() ) {
 				update_option( 'plume_chat_model', '' );
 			}
-			update_option( 'plume_default_provider', $default_provider );
 		}
 
 		$chat_model = $request->get_param( 'chat_model' );

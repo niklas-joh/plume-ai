@@ -100,16 +100,20 @@ A short check that the chat tools work live on Claude set up under Settings → 
 
 ### Starting it
 
-Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it.
+Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it. `check` picks the twelve tasks or the alt text check, and `model` the chat model of the twelve tasks, from the models a site owner can choose.
 
 **"Re-run jobs" spends again**, in full.
 
 ### What stops it
 
-- A spend guard (`SpendGuard`) sits on WordPress's HTTP filters. It allows `api.anthropic.com` only, for the model list and for messages that name one of the models in `ModelChoice`. A unit is one input token; output counts 5, a five minute store 1.25, a one hour store 2 and a stored read 0.1. The run has 500,000 units. Before each message request it holds back the worst case and refuses the request when that no longer fits; an answer replaces it with the real figure.
+- A spend guard (`SpendGuard`) sits on WordPress's HTTP filters. It allows `api.anthropic.com` only, for the model list and for messages that name the model asked for. On Claude Haiku 5.5 it also allows Claude Sonnet 5.6 for a request without tools, which is SEO text inside a task, and counts it 20 times, so the budget still holds in money. A unit is one input token; output counts 5, a five minute store 1.25, a one hour store 2 and a stored read 0.1. The run has 500,000 units. Before each message request it holds back the worst case and refuses the request when that no longer fits; an answer replaces it with the real figure.
 - After a refusal for the budget or the model, or an answer that names another model, no further task starts.
 - A question the guard saw no request for ends the run.
 - After the first three tasks, the rest do not start if any of them ended in an error or had no successful tool call. A wrong answer alone does not stop the run.
+
+### The alt text check
+
+`AltTextCheckTest` sends one small picture (a red circle) with the SEO request and passes when the alt text names it. The post does not mention it. It has 25,000 units and Claude Sonnet 5.6 only.
 
 ### Passing
 
@@ -124,6 +128,8 @@ It needs WordPress 7.0 or later, the Anthropic provider plugin and that plugin's
 | `PLUME_REAL_TASKS_ROUTE` | `connected` |
 | `PLUME_REAL_TASKS_PLUGIN` | Full path to the provider plugin's main file inside the tests container |
 | `ANTHROPIC_API_KEY` | The key the provider plugin reads |
+| `PLUME_REAL_TASKS_MODEL` | Optional chat model, Claude Sonnet 5.6 when unset |
+| `PLUME_REAL_TASKS_CHECK` | `alt-text` for the alt text check, with `--filter AltTextCheckTest` |
 
 Set them in place of `PLUME_CI_SITE_TOKEN` and `PLUME_PROXY_URL` in the command above. A run fails, and does not fall back to the managed service, when Claude cannot write text. It does not stream, sets no allowance aside and reports no credits.
 

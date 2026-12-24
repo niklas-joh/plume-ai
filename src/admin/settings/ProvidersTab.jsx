@@ -69,9 +69,11 @@ const automaticImageOption = () => ( {
  * A listed-out provider is disabled in the default-provider select unless the site has
  * its own key for it, and a notice explains why when it is the stored default.
  *
- * "Chat model" lists what `/plume/v1/providers` offers for the default provider, and
- * is hidden when there is nothing to choose. `settings.chat_model` is '' for the
- * provider's own default. A saved model that is no longer offered stays listed.
+ * "Chat model" lists what `/plume/v1/providers` offers for the default provider, or for
+ * Claude on the 'connected' route, and is hidden when there is nothing to choose.
+ * `settings.chat_model` is '' for the provider's own default. A saved model that is no
+ * longer offered stays listed, except on the 'connected' route, where it stays saved
+ * and "Default model" shows.
  *
  * `settings.api_key_sources` says where each key comes from ('env', 'stored' or '').
  * A saved key can be removed after confirmation; a key set by a server environment
@@ -79,8 +81,8 @@ const automaticImageOption = () => ( {
  *
  * "How Plume connects" (from `plumeData.connection`, where a choice applies) saves
  * through `/plume/v1/connection` as soon as a radio is picked. On the 'connected'
- * route the Chat model select and the notices about chatting through the Plume
- * service are left out, because chat does not use them.
+ * route the notices about chatting through the Plume service are left out, because
+ * chat does not use it.
  *
  * Where WordPress's Connectors screen has also set up Claude, OpenAI or Google, a
  * line under that key field says so and what Plume uses it for. It is loaded
@@ -169,6 +171,8 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 			setRoute( next );
 			// Kept in the page data for when this tab is opened again without a page load.
 			window.plumeData.connection = { ...connection, route: next };
+			// Each connection has its own chat models.
+			loadProviderModels();
 		}
 		if ( message ) {
 			setRouteAnswer( { route: next, message, failed: ! ready } );
@@ -219,13 +223,18 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	);
 
 	const chatModel = settings?.chat_model ?? '';
+	// On a connected provider Claude answers, whatever the default provider is.
+	const chatSlug = usesProvider ? 'claude' : defaultProvider;
 	const offeredModels =
-		providerModels.find( ( provider ) => provider.slug === defaultProvider )
+		providerModels.find( ( provider ) => provider.slug === chatSlug )
 			?.models ?? {};
 	const chatModelOptions = Object.entries( offeredModels ).map(
 		( [ value, label ] ) => ( { value, label } )
 	);
+	// Not on a connected Claude account: a model saved for another connection is not
+	// sent there, so showing it would name the wrong model.
 	if (
+		! usesProvider &&
 		chatModelOptions.length &&
 		chatModel &&
 		! offeredModels[ chatModel ]
@@ -432,18 +441,28 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						options={ providerOptions }
 						value={ defaultProvider }
 						onChange={ ( val ) =>
-							// A model belongs to one provider.
-							saveSettings( {
-								default_provider: val,
-								chat_model: '',
-							} )
+							// A model belongs to one provider. On a connected Claude
+							// account Claude still answers, and the server decides.
+							saveSettings(
+								usesProvider
+									? { default_provider: val }
+									: { default_provider: val, chat_model: '' }
+							)
 						}
 						__nextHasNoMarginBottom
 					/>
 
-					{ ! usesProvider && chatModelOptions.length > 0 && (
+					{ chatModelOptions.length > 0 && (
 						<SelectControl
 							label={ __( 'Chat model', 'plume' ) }
+							help={
+								usesProvider
+									? __(
+											'Used for new chats. A chat that has started stays on its model. If your Claude account does not have the chosen model, Claude Sonnet answers instead. AI SEO uses Claude Sonnet 5.6.',
+											'plume'
+										)
+									: undefined
+							}
 							options={ [
 								{
 									value: '',
@@ -498,7 +517,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 								<>
 									{ usesProvider
 										? __(
-												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is written from the post text by Claude through WordPress.',
+												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. For image alt text, AI SEO sends a small copy of the featured image to Claude through WordPress.',
 												'plume'
 											)
 										: __(

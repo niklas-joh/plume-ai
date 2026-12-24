@@ -349,7 +349,7 @@ class ConnectedRouteTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'absint' )->alias( 'intval' );
 		$request = new \WP_REST_Request( 'POST' );
-		foreach ( [ 'id' => 10, 'content' => 'Hi', 'provider' => 'claude', 'model' => 'claude-haiku-5-5' ] + $extra as $key => $value ) {
+		foreach ( $extra + [ 'id' => 10, 'content' => 'Hi', 'provider' => 'claude', 'model' => 'claude-haiku-5-5' ] as $key => $value ) {
 			$request->set_param( $key, $value );
 		}
 		$method = new \ReflectionMethod( ChatRestController::class, 'prepare_turn' );
@@ -374,11 +374,48 @@ class ConnectedRouteTest extends TestCase {
 
 		$this->assertInstanceOf( TurnContext::class, $context );
 		$this->assertSame( 'wp_ai', $context->provider_slug );
-		$this->assertSame( '', $context->model );
+		$this->assertSame( 'claude-haiku-5-5', $context->model );
 		$this->assertInstanceOf( WordPressAiProvider::class, $context->provider );
 		// Thirty stored: the twelve oldest go, two steps of six.
 		$this->assertCount( 18, $context->messages );
 		$this->assertSame( 'm29', $context->messages[17]['content'] );
+	}
+
+	/**
+	 * A store with one conversation and the given messages.
+	 *
+	 * @param array<int, array<string, mixed>> $messages Stored messages.
+	 */
+	private function store_with( array $messages ): ConversationStore {
+		$store = $this->createMock( ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+		$store->method( 'get_messages' )->willReturn( $messages );
+		return $store;
+	}
+
+	public function test_a_new_chat_uses_the_saved_model_only_when_it_is_offered(): void {
+		$controller = $this->controller( $this->store_with( [ [ 'role' => 'user', 'content' => 'Hi' ] ] ), $this->factory() );
+
+		$this->options['plume_chat_model'] = 'claude-haiku-5-5';
+		$this->assertSame( 'claude-haiku-5-5', $this->prepare( $controller, [ 'model' => '' ] )->model );
+
+		// Saved for another route: it stays saved and is not sent.
+		$this->options['plume_chat_model'] = 'claude-haiku-4-5-20251001';
+		$this->assertSame( '', $this->prepare( $controller, [ 'model' => '' ] )->model );
+		$this->assertSame( 'claude-haiku-4-5-20251001', $this->options['plume_chat_model'] );
+	}
+
+	public function test_a_started_chat_stays_on_the_model_that_answered_it(): void {
+		$this->options['plume_chat_model'] = 'claude-haiku-5-5';
+		$history                           = [
+			[ 'role' => 'user', 'content' => 'Hi' ],
+			[ 'role' => 'assistant', 'content' => 'Hello', 'model' => 'claude-sonnet-5-6-20261101' ],
+			[ 'role' => 'user', 'content' => 'More' ],
+		];
+
+		$context = $this->prepare( $this->controller( $this->store_with( $history ), $this->factory() ) );
+
+		$this->assertSame( 'claude-sonnet-5-6', $context->model );
 	}
 
 	public function test_a_starter_asks_claude_only_like_the_rest_of_chat(): void {

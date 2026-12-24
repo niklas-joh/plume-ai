@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Providers\WordPressAi\Client;
+use Plume\Providers\WordPressAi\Connectors;
 use Plume\Providers\WordPressAi\Conversation;
 use Plume\Providers\WordPressAi\ResultMapper;
 
@@ -122,6 +123,48 @@ final class WordPressAiProvider extends AbstractProvider {
 	 */
 	public function supports_tools(): bool {
 		return true;
+	}
+
+	/**
+	 * A user message holding the picture and the text, only when pinned to Claude. The shape is
+	 * the AI Client's own message array, which only this provider can send.
+	 *
+	 * Another connected provider gets null, so no picture is sent to it: the format is not yet
+	 * checked there.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text   Prompt text.
+	 * @param string $mime   Image MIME type.
+	 * @param string $base64 Base64-encoded image bytes.
+	 * @return array<string,mixed>|null
+	 */
+	public function image_message( string $text, string $mime, string $base64 ): ?array {
+		if ( Connectors::ROUTE_PROVIDER !== $this->only_provider ) {
+			return null;
+		}
+
+		return [
+			'role'  => 'user',
+			'wp_ai' => [
+				'role'  => 'user',
+				'parts' => [
+					[
+						'channel' => 'content',
+						'type'    => 'file',
+						'file'    => [
+							'fileType'   => 'inline',
+							'mimeType'   => $mime,
+							'base64Data' => $base64,
+						],
+					],
+					[
+						'channel' => 'content',
+						'type'    => 'text',
+						'text'    => $text,
+					],
+				],
+			],
+		];
 	}
 
 	/**

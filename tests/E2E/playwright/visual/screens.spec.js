@@ -471,12 +471,11 @@ async function openPalette( page, search ) {
 /**
  * Opens a new post in the block editor with the Plume sidebar showing.
  *
- * @param {import('@playwright/test').Page} page      Playwright page.
- * @param {string}                          [address] Editor screen to open.
+ * @param {import('@playwright/test').Page} page Playwright page.
  * @return {Promise<import('@playwright/test').Locator>} The sidebar.
  */
-async function openEditorSidebar( page, address = '/wp-admin/post-new.php' ) {
-	await page.goto( address );
+async function openEditorSidebar( page ) {
+	await page.goto( '/wp-admin/post-new.php' );
 	await page.waitForFunction(
 		() =>
 			// @ts-ignore -- wp is the block editor's global.
@@ -1331,21 +1330,12 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'page-review' } );
 	},
 
-	// The panel a designed page gets in the editor sidebar.
+	// The panel a designed page or post gets in the editor sidebar. A new post
+	// stands in, as a new page may open the pattern chooser at any moment.
 	async 'editor-page-changes'( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
-			handlers: [
-				...editorChatHandlers( { list: json( 200, [] ) } ),
-				{
-					method: 'GET',
-					route: /^\/pages\/\d+\/page-copies$/,
-					reply: json(
-						200,
-						fx.pageCopies( new URL( baseURL ).origin )
-					),
-				},
-			],
+			handlers: editorChatHandlers( { list: json( 200, [] ) } ),
 			plumeData: {
 				pageChanges: {
 					show: true,
@@ -1355,18 +1345,7 @@ const CAPTURE = {
 				},
 			},
 		} );
-		const sidebar = await openEditorSidebar(
-			page,
-			'/wp-admin/post-new.php?post_type=page'
-		);
-		// A new page offers starter patterns, and may do so after the sidebar is open.
-		const chooser = page.getByRole( 'dialog', { name: 'Choose a pattern' } );
-		// Its own Close button: Escape does nothing while focus is in the sidebar.
-		await chooser.waitFor( { timeout: 5000 } ).then(
-			() => chooser.getByRole( 'button', { name: 'Close' } ).click(),
-			() => {}
-		);
-		await expect( chooser ).toHaveCount( 0 );
+		const sidebar = await openEditorSidebar( page );
 		const panel = sidebar.getByRole( 'link', {
 			name: 'See earlier versions',
 		} );

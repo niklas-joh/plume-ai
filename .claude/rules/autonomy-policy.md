@@ -14,6 +14,8 @@ Put the tier in the plan, the PR body (`Risk: T0|T1|T2`) and a PR label (`risk:t
 
 Tier follows **impact, not location**. Touching a particular folder, file or system (the proxy, the Worker, CI, the database) never makes a task T2 on its own. Ask what the change does to people and money, and whether it can be undone.
 
+A refactor with no change to behaviour, price or credit is T0, and a tidy-up or performance change with no effect anyone can see is T1. The agent never makes either T2 on its own judgement. It stays T2 only through a repo path rule, a security-reviewer BLOCK, or the agents' own rules (section 3).
+
 | Tier | What it is | Approval gate | Merge |
 |---|---|---|---|
 | **T0** | Docs, tests, lint/format, dependency patch/minor bumps, refactors with no behaviour change, CI tweaks that don't touch secrets, permissions or deploy jobs | Standards validator (plan) + **security-reviewer** + **engineering-manager** personas (diff only, one pass each) + green checks | Auto-merge |

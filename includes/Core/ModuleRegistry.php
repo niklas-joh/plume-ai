@@ -33,12 +33,10 @@ class ModuleRegistry {
 
 	/** Modules that are on by default (no user action required). */
 	private const DEFAULTS = [
-		'chat'         => true,
-		'text_rewrite' => true,
-		'summaries'    => true,
-		'seo'          => true,
-		'images'       => true,
-		'usage'        => true,
+		'chat'   => true,
+		'seo'    => true,
+		'images' => true,
+		'usage'  => true,
 	];
 
 	/**
@@ -52,10 +50,11 @@ class ModuleRegistry {
 	 * Load saved module state from the database.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Ignores saved switches for modules that no longer exist.
 	 */
 	public function __construct() {
 		$saved       = get_option( self::OPTION_KEY, [] );
-		$this->state = array_merge( self::DEFAULTS, is_array( $saved ) ? $saved : [] );
+		$this->state = array_merge( self::DEFAULTS, is_array( $saved ) ? array_intersect_key( $saved, self::DEFAULTS ) : [] );
 	}
 
 	/**

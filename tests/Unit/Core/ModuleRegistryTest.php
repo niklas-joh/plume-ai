@@ -43,10 +43,20 @@ class ModuleRegistryTest extends TestCase {
         Functions\when( 'get_option' )->justReturn( [] );
         $registry = new ModuleRegistry();
         $modules  = $registry->get_all();
-        $expected = [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'usage' ];
+        $expected = [ 'chat', 'seo', 'images', 'usage' ];
         foreach ( $expected as $key ) {
             $this->assertArrayHasKey( $key, $modules );
         }
+    }
+
+    /**
+     * A site that saved Settings before a switch was removed still holds its value.
+     */
+    public function test_saved_switch_for_a_removed_module_is_not_reported(): void {
+        Functions\when( 'get_option' )->justReturn( [ 'text_rewrite' => true, 'chat' => false ] );
+        $registry = new ModuleRegistry();
+        $this->assertArrayNotHasKey( 'text_rewrite', $registry->get_all() );
+        $this->assertFalse( $registry->is_enabled( 'chat' ) );
     }
 
     /**

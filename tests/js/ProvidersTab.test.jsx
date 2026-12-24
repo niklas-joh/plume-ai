@@ -1266,7 +1266,7 @@ describe( 'ProvidersTab', () => {
 			);
 		} );
 
-		it( 'announces going back and keeps the focus on the connection', async () => {
+		it( 'announces going back and keeps the focus on the tab', async () => {
 			connectionIs( { keySetAside: 'claude', textOnCredits: true } );
 			await renderTab( SETTINGS );
 			serverAnswers(

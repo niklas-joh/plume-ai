@@ -97,7 +97,6 @@ class ConversationStoreTest extends TestCase {
         $fake->insert_id = 99;
         $wpdb            = $fake;
 
-        Functions\when( 'wp_kses_post' )->alias( fn( $v ) => $v );
         Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
 
         $store = new ConversationStore();
@@ -146,7 +145,6 @@ class ConversationStoreTest extends TestCase {
         global $wpdb;
         $fake = new FakeWpdb();
         $wpdb = $fake;
-        Functions\when( 'wp_kses_post' )->returnArg();
         Functions\when( 'sanitize_text_field' )->returnArg();
         Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 
@@ -191,7 +189,6 @@ class ConversationStoreTest extends TestCase {
         $fake->insert_id           = 55;
         $fake->meta_column_missing = true;
         $wpdb                      = $fake;
-        Functions\when( 'wp_kses_post' )->returnArg();
         Functions\when( 'sanitize_text_field' )->returnArg();
         Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 
@@ -216,7 +213,6 @@ class ConversationStoreTest extends TestCase {
                 return false;
             }
         };
-        Functions\when( 'wp_kses_post' )->returnArg();
         Functions\when( 'sanitize_text_field' )->returnArg();
 
         $this->assertSame( 0, ( new ConversationStore() )->add_message( 42, 'user', 'Hi' ) );
@@ -244,7 +240,6 @@ class ConversationStoreTest extends TestCase {
 
     /** Sanitising stubs and the recorded DB version every add_message() test with usage needs. */
     private function stub_message_functions( int $db_version = 3 ): void {
-        Functions\when( 'wp_kses_post' )->returnArg();
         Functions\when( 'sanitize_text_field' )->returnArg();
         Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
         Functions\when( 'absint' )->alias( fn( $v ) => abs( (int) $v ) );

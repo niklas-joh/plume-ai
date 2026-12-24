@@ -8,6 +8,8 @@
 declare( strict_types=1 );
 namespace Plume\DB;
 
+use Plume\Core\PlainText;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -35,7 +37,7 @@ class ConversationStore {
 			Schema::table( 'conversations' ),
 			[
 				'user_id' => get_current_user_id(),
-				'title'   => sanitize_text_field( $title ),
+				'title'   => PlainText::line( $title ),
 				'post_id' => $post_id,
 			],
 			[ '%d', '%s', '%d' ]
@@ -48,12 +50,17 @@ class ConversationStore {
 	 *
 	 * $role must be 'user' or 'assistant'. $model is empty for user turns.
 	 *
+	 * The content is stored as given. It is text or Markdown, not HTML, and an HTML filter
+	 * here shows up on screen as "&amp;" in place of "&". The messages route sanitises what
+	 * a person types, and the chat screens escape or sanitise everything they show.
+	 *
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$meta`; retries without it when that insert fails.
 	 * @since 2.4.0 Accepts `$usage`, written only once the usage columns exist.
+	 * @since NEXT_VERSION The content is no longer passed through wp_kses_post().
 	 * @param int    $conversation_id The conversation record ID.
 	 * @param string $role            Message author: 'user' or 'assistant'.
-	 * @param string $content         Message text; HTML-sanitised via wp_kses_post before storage.
+	 * @param string $content         Message text, already sanitised where a person typed it.
 	 * @param string $model           Model slug (e.g. 'claude-opus-4-6'); empty for user turns.
 	 * @param int    $tokens          Token count for usage tracking; 0 if unknown.
 	 * @param array  $meta            Optional JSON-serialisable data stored with the message
@@ -69,7 +76,7 @@ class ConversationStore {
 		$row = [
 			'conversation_id' => $conversation_id,
 			'role'            => $role,
-			'content'         => wp_kses_post( $content ),
+			'content'         => $content,
 			'model'           => sanitize_text_field( $model ),
 			'tokens'          => $tokens,
 		];
@@ -327,7 +334,7 @@ class ConversationStore {
 		// $wpdb->update handles its own preparation via format specifiers.
 		$result = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			Schema::table( 'conversations' ),
-			[ 'title' => sanitize_text_field( $title ) ],
+			[ 'title' => PlainText::line( $title ) ],
 			[ 'id' => $conversation_id ],
 			[ '%s' ],
 			[ '%d' ]

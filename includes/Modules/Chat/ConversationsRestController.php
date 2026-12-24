@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\PlainText;
 use Plume\Core\RestApi;
 use Plume\Providers\ModelLabels;
 
@@ -108,7 +109,7 @@ class ConversationsRestController {
 						'title' => [
 							'type'              => 'string',
 							'required'          => true,
-							'sanitize_callback' => 'sanitize_text_field',
+							'sanitize_callback' => [ PlainText::class, 'line' ],
 							'maxLength'         => 100,
 						],
 					],
@@ -277,7 +278,7 @@ class ConversationsRestController {
 
 		// Sanitise explicitly: the route schema runs sanitize_callback in production,
 		// but unit tests bypass the schema, so a second call here ensures correctness.
-		$updated = $store->update_title( $conv_id, sanitize_text_field( $request->get_param( 'title' ) ) );
+		$updated = $store->update_title( $conv_id, PlainText::line( $request->get_param( 'title' ) ) );
 		if ( ! $updated ) {
 			return new \WP_Error( 'db_error', __( 'Failed to update conversation.', 'plume' ), [ 'status' => 500 ] );
 		}

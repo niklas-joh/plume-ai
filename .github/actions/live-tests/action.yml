@@ -2,7 +2,7 @@ name: Run the Plume live tests
 description: >-
   Starts wp-env and runs tests/RealIntegration against the real API, or the
   connected check in tests/RealTasks. Every run spends API credit. Shared by
-  pr-checks.yml (core set and connected check) and release.yml (full set). The
+  pr-checks.yml (core set), release.yml (full set) and connected-check.yml. The
   caller checks the repository out first.
 
 inputs:

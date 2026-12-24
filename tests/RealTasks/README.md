@@ -100,9 +100,9 @@ A short check that the chat tools work live on Claude set up under Settings → 
 
 ### Starting it
 
-Start `PR Quality Checks` by hand on the branch and choose `connected` for `live_set`. No pull request, push or schedule can start it. Only that job spends credit: every other job that could is skipped, and the dependency audit and Semgrep still run. The skipped checks it leaves on the commit can hold the merge check until the next push or a re-run of the pull request's own checks.
+Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it.
 
-**"Re-run jobs" on this run spends again**, in full.
+**"Re-run jobs" spends again**, in full.
 
 ### What stops it
 

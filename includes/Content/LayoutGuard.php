@@ -67,8 +67,8 @@ final class LayoutGuard {
 
 		if ( null !== $builder ) {
 			$reason = \sprintf(
-				/* translators: %s: name of a page builder, such as Elementor. */
-				\__( 'It is built with %1$s, so rewriting it from chat could lose the design or not show on your site. Please edit it in %1$s.', 'plume' ),
+				/* translators: %1$s: name of a page builder, such as Elementor. */
+				\__( 'Chat cannot edit pages built with %1$s yet. For now it only works with the WordPress editor, so please edit this one in %1$s.', 'plume' ),
 				$builder
 			);
 		} elseif ( self::has_designed_blocks( \parse_blocks( (string) $post->post_content ) ) ) {
@@ -105,13 +105,15 @@ final class LayoutGuard {
 		$id      = (int) $post->ID;
 		$meta    = static fn( string $key ): mixed => \get_post_meta( $id, $key, true );
 		$content = (string) $post->post_content;
+		// A builder's shortcode counts in a classic body only: a block post may just quote one.
+		$classic = static fn( string $shortcode ): bool => str_contains( $content, $shortcode ) && ! \has_blocks( $content );
 
 		return match ( true ) {
 			'builder' === $meta( '_elementor_edit_mode' ) => 'Elementor',
 			(bool) $meta( '_fl_builder_enabled' ) => 'Beaver Builder',
-			'on' === $meta( '_et_pb_use_builder' ), str_contains( $content, '[et_pb_section' ) => 'Divi',
-			'true' === $meta( '_wpb_vc_js_status' ), str_contains( $content, '[vc_row' ) => 'WPBakery',
-			str_contains( $content, '[fusion_builder_container' ) => 'Avada Builder',
+			'on' === $meta( '_et_pb_use_builder' ), $classic( '[et_pb_section' ) => 'Divi',
+			'true' === $meta( '_wpb_vc_js_status' ), $classic( '[vc_row' ) => 'WPBakery',
+			$classic( '[fusion_builder_container' ) => 'Avada Builder',
 			// phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- The value Bricks stores.
 			(bool) $meta( '_bricks_page_content_2' ) && 'wordpress' !== $meta( '_bricks_editor_mode' ) => 'Bricks',
 			(bool) $meta( 'panels_data' ) => 'SiteOrigin Page Builder',

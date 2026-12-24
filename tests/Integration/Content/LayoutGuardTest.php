@@ -145,6 +145,7 @@ class LayoutGuardTest extends IntegrationTestCase {
 			'what chat itself writes'     => [ $converted ],
 			'classic'                     => [ "Hello world.\n\n<strong>More</strong>" ],
 			'an old embed block'          => [ "<!-- wp:core-embed/youtube -->\n<figure class=\"wp-block-embed\">https://youtu.be/x</figure>\n<!-- /wp:core-embed/youtube -->" ],
+			'a quoted builder shortcode'  => [ "<!-- wp:code -->\n<pre class=\"wp-block-code\"><code>[vc_row][/vc_row]</code></pre>\n<!-- /wp:code -->" ],
 			'empty'                       => [ '' ],
 		];
 	}
@@ -155,17 +156,18 @@ class LayoutGuardTest extends IntegrationTestCase {
 	 * @since NEXT_VERSION
 	 * @dataProvider protected_bodies
 	 * @param string $content Stored body.
+	 * @param string $reason  Words the refusal must hold.
 	 * @return void
 	 */
-	public function test_a_body_text_cannot_rebuild_is_not_rewritten( string $content ): void {
-		$this->assertArrayHasKey( 'error', $this->plan_update( $this->make_post( $content ) ) );
+	public function test_a_body_text_cannot_rebuild_is_not_rewritten( string $content, string $reason = 'layout' ): void {
+		$this->assertStringContainsString( $reason, $this->plan_update( $this->make_post( $content ) )['error'] ?? '' );
 	}
 
 	/**
 	 * Bodies chat must leave alone.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array<string, array{0: string}>
+	 * @return array<string, array{0: string, 1?: string}>
 	 */
 	public static function protected_bodies(): array {
 		return [
@@ -175,9 +177,9 @@ class LayoutGuardTest extends IntegrationTestCase {
 			'custom HTML'       => [ '<!-- wp:html --><div class="grid">A</div><!-- /wp:html -->' ],
 			'third party block' => [ '<!-- wp:acme/form /-->' ],
 			'nested in a quote' => [ '<!-- wp:quote --><blockquote class="wp-block-quote">' . self::DESIGNED . '</blockquote><!-- /wp:quote -->' ],
-			'builder shortcode'  => [ '[vc_row][vc_column]Hello[/vc_column][/vc_row]' ],
-		'Divi shortcode'     => [ '[et_pb_section][et_pb_row][et_pb_column][/et_pb_column][/et_pb_row][/et_pb_section]' ],
-		'Avada shortcode'    => [ '[fusion_builder_container][fusion_builder_row][fusion_builder_column][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' ],
+			'WPBakery content'  => [ '[vc_row][vc_column]Hello[/vc_column][/vc_row]', 'WPBakery' ],
+			'Divi content'      => [ '[et_pb_section][et_pb_row][/et_pb_row][/et_pb_section]', 'Divi' ],
+			'Avada content'     => [ '[fusion_builder_container][fusion_builder_row][/fusion_builder_row][/fusion_builder_container]', 'Avada Builder' ],
 		];
 	}
 

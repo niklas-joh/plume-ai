@@ -205,6 +205,70 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 		expect( html ).toContain( 'A cup of oat milk' );
 	} );
 
+	test( 'changes show by more than colour alone', async ( { page } ) => {
+		const rewrites = [
+			'The quick red fox jumps over the lazy dog near the river.',
+			'Nothing here matches what stood before.',
+		];
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: {
+				content: `[plume-rewrite]${ rewrites.shift() }[/plume-rewrite]`,
+			},
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		const styleOf = ( selector ) =>
+			page.locator( selector ).first().evaluate( ( el ) => {
+				const style = window.getComputedStyle( el );
+				return { color: style.color, line: style.textDecorationLine };
+			} );
+
+		// A small edit: single words are marked.
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Rewrite' } ).click();
+		const plain = await styleOf( '.plume-inline-diff' );
+		const removed = await styleOf( '.plume-inline-diff del' );
+		const added = await styleOf( '.plume-inline-diff ins' );
+		expect( removed.line ).toBe( 'line-through' );
+		expect( added.line ).toBe( 'underline' );
+		expect( removed.color ).not.toBe( plain.color );
+		expect( added.color ).not.toBe( plain.color );
+		await page.getByRole( 'button', { name: 'Reject' } ).click();
+
+		// A full rewrite: the whole block is marked.
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Rewrite' } ).click();
+		const oldRow = await styleOf( '.plume-inline-diff__row--removed > div' );
+		const newRow = await styleOf( '.plume-inline-diff__row--added > div' );
+		expect( oldRow.line ).toBe( 'line-through' );
+		expect( newRow.line ).toBe( 'underline' );
+		expect( oldRow.color ).not.toBe( plain.color );
+		expect( newRow.color ).not.toBe( plain.color );
+	} );
+
+	test( 'the preview stays on a phone screen', async ( { page } ) => {
+		await page.setViewportSize( { width: 390, height: 844 } );
+		await mockPlume( page, () => ( {
+			status: 200,
+			body: { content: `[plume-rewrite]${ SHORTER }[/plume-rewrite]` },
+		} ) );
+		await insertBlock( page, 'core/paragraph', { content: ORIGINAL } );
+		await askButton( page ).click();
+		await page.getByRole( 'button', { name: 'Make it shorter' } ).click();
+		await expect( page.locator( '.plume-inline-diff' ) ).toBeVisible();
+		const popover = page.locator(
+			'.plume-inline-rewrite .components-popover__content'
+		);
+		// The popover settles after it opens, so wait for both edges.
+		await expect( async () => {
+			const box = await popover.boundingBox();
+			expect( box?.x ?? -1 ).toBeGreaterThanOrEqual( 0 );
+			expect( ( box?.x ?? 0 ) + ( box?.width ?? 0 ) ).toBeLessThanOrEqual(
+				390
+			);
+		} ).toPass();
+	} );
+
 	test( 'works from the keyboard alone', async ( { page } ) => {
 		await mockPlume( page, () => ( {
 			status: 200,

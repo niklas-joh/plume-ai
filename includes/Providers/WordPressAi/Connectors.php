@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Providers\WordPressAi;
 
+use Plume\Core\Connection;
 use Plume\Modules\Images\ProviderPrompt;
 use Plume\Providers\ProviderFactory;
 
@@ -99,16 +100,17 @@ class Connectors {
 	/**
 	 * What the Providers tab may say about Connectors.
 	 *
-	 * `present` is false on WordPress 6.9, and wherever `PLUME_FORCE_LOCAL_KEY_STORAGE` is
-	 * defined (tested with `defined()` alone, as `ProviderPrompt` does), and then nothing
-	 * else is asked. `url` is Core's Connectors screen, or '' for someone who cannot open it.
+	 * `present` is false on WordPress 6.9, wherever `PLUME_FORCE_LOCAL_KEY_STORAGE` is
+	 * defined (tested with `defined()` alone, as `ProviderPrompt` does) and while the site
+	 * waits for a choice of connection, when no AI service is contacted. Then nothing else is
+	 * asked. `url` is Core's Connectors screen, or '' for someone who cannot open it.
 	 * `source` is '' unless the provider is connected.
 	 *
 	 * @since 2.5.0
 	 * @return array{present: bool, url: string, providers: array<string,array{connected: bool, source: string}>}
 	 */
 	public function data(): array {
-		if ( ! $this->factory->ai_client_present() || defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) ) {
+		if ( ! $this->factory->ai_client_present() || defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) || Connection::must_choose() ) {
 			return [
 				'present'   => false,
 				'url'       => '',

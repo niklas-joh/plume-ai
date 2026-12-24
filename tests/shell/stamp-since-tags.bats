@@ -23,7 +23,8 @@ teardown() {
 
   [ "$status" -eq 0 ]
   grep -q "@since 1.9.0" "$TEST_ROOT/subject.php"
-  ! grep -q "@since NEXT_VERSION" "$TEST_ROOT/subject.php"
+  run grep -q "@since NEXT_VERSION" "$TEST_ROOT/subject.php"
+  [ "$status" -eq 1 ]
 }
 
 @test "leaves files without the placeholder unchanged" {
@@ -57,6 +58,7 @@ teardown() {
 
   [ "$status" -eq 0 ]
   grep -q "@since NEXT_VERSION" "$TEST_ROOT/vendor/some-lib/bar.php"
-  ! grep -q "@since 1.9.0" "$TEST_ROOT/vendor/some-lib/bar.php"
+  run grep -q "@since 1.9.0" "$TEST_ROOT/vendor/some-lib/bar.php"
+  [ "$status" -eq 1 ]
   grep -q "@since 1.9.0" "$TEST_ROOT/needs-stamp.php"
 }

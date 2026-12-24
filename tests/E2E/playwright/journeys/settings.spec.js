@@ -131,4 +131,47 @@ test.describe( 'Settings journey', () => {
 		await page.waitForSelector( '.plume-settings-loading', { state: 'hidden', timeout: 10000 } );
 		await expect( page.locator( '.plume-providers-tab' ) ).toBeVisible( { timeout: 10000 } );
 	} );
+
+	test( 'saves the Features tab with one button', async ( { page } ) => {
+		const posts = [];
+		await page.route( isSettingsUrl, async ( route ) => {
+			if ( route.request().method() === 'POST' ) {
+				posts.push( route.request().postDataJSON() );
+				await route.fulfill( {
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify( { saved: true } ),
+				} );
+				return;
+			}
+			await route.fulfill( {
+				status: 200,
+				contentType: 'application/json',
+				body: JSON.stringify( {
+					default_provider: 'claude',
+					image_provider: 'openai',
+					api_keys: {},
+					enabled_modules: [ 'chat', 'seo', 'images', 'usage' ],
+				} ),
+			} );
+		} );
+
+		await page.goto( '/wp-admin/admin.php?page=plume-settings&tab=features' );
+
+		const save = page.getByRole( 'button', { name: 'Save changes' } );
+		await expect( save ).toBeDisabled( { timeout: 10000 } );
+
+		await page.getByRole( 'checkbox', { name: 'SEO' } ).click();
+		await expect( page.getByText( 'You have unsaved changes.' ) ).toBeVisible();
+		expect( posts ).toEqual( [] );
+
+		await save.click();
+		await expect(
+			page.locator( '.plume-settings-shell' )
+		).toContainText( 'Saved successfully', { timeout: 10000 } );
+		expect( posts ).toEqual( [
+			{ enabled_modules: [ 'chat', 'images', 'usage' ] },
+		] );
+		await expect( save ).toBeDisabled();
+	} );
 } );

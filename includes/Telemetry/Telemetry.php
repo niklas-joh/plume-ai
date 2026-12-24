@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
+use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
@@ -329,10 +331,12 @@ final class Telemetry {
 		$now      = time();
 		$settings = new ProviderSettings();
 		$types    = [];
+		// An address kept only so that a site can go back to it is not set up.
+		$ollama_aside = 'ollama' === Connection::unused_key() && 'ollama' !== ProviderFactory::default_slug();
 		foreach ( EventSchema::PROVIDERS as $type ) {
 			// Ollama has no key; a configured server URL counts as set up.
 			$is_set = 'ollama' === $type
-				? '' !== (string) get_option( 'plume_ollama_url', '' )
+				? ! $ollama_aside && '' !== (string) get_option( 'plume_ollama_url', '' )
 				: $settings->has_key( $type );
 			if ( $is_set ) {
 				$types[] = $type;

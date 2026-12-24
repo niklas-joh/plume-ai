@@ -13,6 +13,10 @@ setup() {
     printf 'console.log(1);\n' > "$WORK/plume/assets/$entry/index.js"
     printf '<?php return [];\n' > "$WORK/plume/assets/$entry/index.asset.php"
   done
+  for entry in admin settings editor usage seo images; do
+    printf '.a{}\n' > "$WORK/plume/assets/$entry/index.css"
+    printf '.a{}\n' > "$WORK/plume/assets/$entry/index-rtl.css"
+  done
   printf '<?php\nnamespace Plume\\Proxy;\nclass SiteRegistration {}\n' > "$WORK/plume/includes/Proxy/SiteRegistration.php"
   printf '=== Plume ===\nBuy Plume Pro through Freemius at https://checkout.freemius.com/\n' > "$WORK/plume/readme.txt"
   printf '* feat(pro): add plume_pro_ options and Plume\\Pro classes\n' > "$WORK/plume/CHANGELOG.md"
@@ -139,6 +143,14 @@ make_zip() {
   make_zip
   run "$SCRIPT" "$WORK/plume.zip"
   [ "$status" -eq 1 ]
+}
+
+@test "fails when a screen's right to left stylesheet is missing" {
+  rm "$WORK/plume/assets/seo/index-rtl.css"
+  make_zip
+  run bash "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/seo/index-rtl.css is missing"* ]]
 }
 
 @test "fails when the admin bundle's asset file is missing" {

@@ -27,9 +27,12 @@ const IMAGE_PROVIDERS = [ 'openai', 'gemini' ];
  * the answer can take a few seconds on a cold site and must never hold up the
  * Settings screen.
  *
- * @return {?{present: boolean, url: string, providers: Object}} The server's answer, or null while loading or on failure.
+ * @param {boolean} [waiting] Whether the site waits for a choice. The server reports no connection
+ *                            then, so the answer is read again when this changes.
+ * @return {?{present: boolean, url: string, providers: Object}} The server's answer, or null when
+ *                            there is none to show, while loading or on failure.
  */
-export function useConnectors() {
+export function useConnectors( waiting ) {
 	const [ connectors, setConnectors ] = useState( null );
 
 	useEffect( () => {
@@ -40,8 +43,8 @@ export function useConnectors() {
 				const data = await apiFetch( {
 					path: '/plume/v1/settings/connectors',
 				} );
-				if ( ! cancelled && data?.present ) {
-					setConnectors( data );
+				if ( ! cancelled ) {
+					setConnectors( data?.present ? data : null );
 				}
 			} catch {
 				// Nothing to show and nothing to fix from here.
@@ -52,7 +55,7 @@ export function useConnectors() {
 		return () => {
 			cancelled = true;
 		};
-	}, [] );
+	}, [ waiting ] );
 
 	return connectors;
 }
@@ -72,7 +75,8 @@ export function useConnectors() {
  *
  * @param {string}  slug    Plume provider slug: claude, openai or gemini.
  * @param {?Object} state   `{ connected, source }` for that provider.
- * @param {string}  [route] 'connected' when chat runs on Claude through WordPress.
+ * @param {string}  [route] 'connected' when chat runs on Claude through WordPress,
+ *                          'credits_only' when text goes to Plume credits only.
  * @return {string} The status text, or '' when there is nothing to say.
  */
 export function connectorLine( slug, state, route = 'managed' ) {
@@ -83,7 +87,19 @@ export function connectorLine( slug, state, route = 'managed' ) {
 	const name = CONNECTOR_NAMES[ slug ];
 	const makesImages = IMAGE_PROVIDERS.includes( slug );
 	let text;
-	if ( 'connected' === route ) {
+	if ( 'credits_only' === route ) {
+		text = makesImages
+			? /* translators: %s: AI provider name, e.g. "OpenAI". */
+				__(
+					'%s is also connected in WordPress. Plume uses this connection for images only. Your text uses Plume credits.',
+					'plume'
+				)
+			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				__(
+					'%s is also connected in WordPress. Plume does not use this connection now. Your text uses Plume credits.',
+					'plume'
+				);
+	} else if ( 'connected' === route ) {
 		text = makesImages
 			? /* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(

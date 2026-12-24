@@ -19,86 +19,52 @@ describe( 'FeaturesTab', () => {
 
 	mountRoot( ( view ) => ( { container, root } = view ) );
 
-	it( 'does not render a frontend_widget card', async () => {
-		await act( async () => {
+	const render = ( settings, props = {} ) =>
+		act( async () => {
 			root.render(
-				<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
+				<FeaturesTab
+					settings={ settings }
+					values={ settings }
+					setDraft={ jest.fn() }
+					disabled={ false }
+					saveBar={ {
+						dirty: false,
+						saving: false,
+						failed: false,
+						onSave: jest.fn(),
+					} }
+					saveSharing={ jest.fn().mockResolvedValue( true ) }
+					{ ...props }
+				/>
 			);
 		} );
 
+	it( 'offers one switch for each of the four features on every plan', async () => {
+		await render( { is_paid: false, enabled_modules: [ 'seo' ] } );
+
+		const names = [ 'Chat', 'SEO', 'Images', 'Usage' ];
+		names.forEach( ( name ) => {
+			const toggle = container.querySelector(
+				`input[aria-label="${ name }"]`
+			);
+			expect( toggle.disabled ).toBe( false );
+			expect( toggle.checked ).toBe( name === 'SEO' );
+		} );
+		expect( container.textContent ).not.toContain( 'Requires Plume Pro' );
 		expect( container.textContent ).not.toContain( 'Frontend Widget' );
 	} );
 
-	it( 'renders every remaining module card unlocked regardless of is_paid', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ { is_paid: false } }
-					saveSettings={ jest.fn() }
-				/>
-			);
-		} );
-
-		expect(
-			container.querySelector( '.plume-feature-card--locked' )
-		).toBeNull();
-		expect( container.querySelectorAll( '.plume-feature-card' ).length ).toBe(
-			4
-		);
-	} );
-
-	it( 'does not render a Pro badge or lock icon on any card', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ { is_paid: false } }
-					saveSettings={ jest.fn() }
-				/>
-			);
-		} );
-
-		expect( container.querySelector( '.plume-pro-badge' ) ).toBeNull();
-		expect( container.textContent ).not.toContain( 'Requires Plume Pro' );
-	} );
-
-	it( 'calls saveSettings with the toggled module slug when a toggle changes', async () => {
-		const saveSettings = jest.fn();
+	it( 'adds a feature to the draft when its switch is turned on', async () => {
+		const setDraft = jest.fn();
+		await render( { enabled_modules: [] }, { setDraft } );
 
 		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ { enabled_modules: [], is_paid: false } }
-					saveSettings={ saveSettings }
-				/>
-			);
+			container.querySelector( 'input[aria-label="SEO"]' ).click();
 		} );
 
-		const toggle = container.querySelector(
-			'input[aria-label="SEO"]'
-		);
-		expect( toggle ).not.toBeNull();
-
-		// Clicking a real checkbox toggles `.checked` and fires a native
-		// `change` event — this exercises the same React onChange path a
-		// real user interaction would, without needing @testing-library.
-		await act( async () => {
-			toggle.click();
+		expect( setDraft ).toHaveBeenCalledWith( {
+			enabled_modules: [ 'seo' ],
 		} );
-
-		expect( saveSettings ).toHaveBeenCalled();
-	} );
-
-	it( 'shows the updated section description without a Pro-licence mention', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
-			);
-		} );
-
-		expect( container.textContent ).toContain(
-			'Enable or disable individual AI modules.'
-		);
-		expect( container.textContent ).not.toContain( 'Pro licence' );
 	} );
 
 	// ── Usage sharing ────────────────────────────────────────────────────────
@@ -107,29 +73,22 @@ describe( 'FeaturesTab', () => {
 		container.querySelector(
 			'input[aria-label="Share usage statistics with Plume"]'
 		);
+	const statsToggle = () =>
+		container.querySelector(
+			'input[aria-label="Share managed-service request statistics"]'
+		);
 
 	it( 'reflects the stored usage-sharing consent', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ {
-						telemetry_consent: 'yes',
-						telemetry_available: true,
-					} }
-					saveSettings={ jest.fn() }
-				/>
-			);
+		await render( {
+			telemetry_consent: 'yes',
+			telemetry_available: true,
 		} );
 		expect( usageToggle().checked ).toBe( true );
 		expect( container.textContent ).not.toContain( 'What is shared?' );
 	} );
 
 	it( 'links Learn more to the privacy policy with UTM tags in a new tab', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
-			);
-		} );
+		await render( {} );
 		const link = Array.from( container.querySelectorAll( 'a' ) ).find(
 			( a ) => a.textContent.startsWith( 'Learn more' )
 		);
@@ -145,198 +104,75 @@ describe( 'FeaturesTab', () => {
 		expect( link.textContent ).toContain( '(opens in a new tab)' );
 	} );
 
-	it( 'keeps both statistics toggles in one section and makes no unlinked-data claim', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ { telemetry_available: true } }
-					saveSettings={ jest.fn() }
-				/>
-			);
-		} );
+	it( 'keeps both statistics toggles below the save button and makes no unlinked-data claim', async () => {
+		await render( { telemetry_available: true } );
 		const section = usageToggle().closest( 'section' );
+		expect( section.contains( statsToggle() ) ).toBe( true );
+		const save = Array.from( container.querySelectorAll( 'button' ) ).find(
+			( b ) => b.textContent === 'Save changes'
+		);
 		expect(
-			section.querySelector(
-				'input[aria-label="Share managed-service request statistics"]'
-			)
-		).not.toBeNull();
+			save.compareDocumentPosition( section ) &
+				window.Node.DOCUMENT_POSITION_FOLLOWING
+		).toBeTruthy();
 		expect( container.textContent ).not.toMatch( /anon[y]m/i );
 	} );
 
-	it( 'shows the exact section description and usage-sharing help when available', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ { telemetry_available: true } }
-					saveSettings={ jest.fn() }
-				/>
-			);
-		} );
-		const section = usageToggle().closest( 'section' );
-		expect(
-			section.querySelector( '.plume-settings-section-desc' ).textContent
-		).toContain(
+	it( 'says what is shared and that it applies at once', async () => {
+		await render( { telemetry_available: true } );
+		const description = usageToggle()
+			.closest( 'section' )
+			.querySelector( 'p' ).textContent;
+		expect( description ).toContain(
 			'Usage statistics help us find where setup or AI requests fail. They don’t include your site address or content.'
+		);
+		expect( description ).toContain(
+			'These two apply as soon as you change them.'
 		);
 		expect( usageToggle().getAttribute( 'aria-description' ) ).toBe(
 			'Statistics on which features are used and where setup or AI requests fail, without your site address or content. Turning this off stops sharing and deletes this site’s install ID.'
 		);
 	} );
 
-	it( 'keeps the unavailable help text when usage sharing is unavailable', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ {
-						telemetry_consent: 'unset',
-						telemetry_available: false,
-					} }
-					saveSettings={ jest.fn() }
-				/>
-			);
+	it( 'is locked with its own explanation where sharing is not offered and not already on', async () => {
+		await render( {
+			telemetry_consent: 'unset',
+			telemetry_available: false,
 		} );
+		expect( usageToggle().disabled ).toBe( true );
 		expect( usageToggle().getAttribute( 'aria-description' ) ).toBe(
 			'Usage sharing is turned off on this site.'
 		);
 	} );
 
-	it( 'saves yes and no when toggled', async () => {
-		const saveSettings = jest.fn();
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ {
-						telemetry_consent: 'unset',
-						telemetry_available: true,
-					} }
-					saveSettings={ saveSettings }
-				/>
-			);
-		} );
-		expect( usageToggle().checked ).toBe( false );
-		expect( usageToggle().disabled ).toBe( false );
-
-		await act( async () => {
-			usageToggle().click();
-		} );
-		expect( saveSettings ).toHaveBeenLastCalledWith( {
-			telemetry_consent: 'yes',
-		} );
-
-		await act( async () => {
-			usageToggle().click();
-		} );
-		expect( saveSettings ).toHaveBeenLastCalledWith( {
-			telemetry_consent: 'no',
-		} );
-	} );
-
-	it( 'is disabled when unavailable and not yet shared', async () => {
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ {
-						telemetry_consent: 'unset',
-						telemetry_available: false,
-					} }
-					saveSettings={ jest.fn() }
-				/>
-			);
-		} );
-		expect( usageToggle().disabled ).toBe( true );
-	} );
-
-	it( 'stays enabled when unavailable but already shared, so it can be turned off', async () => {
-		const saveSettings = jest.fn();
-		await act( async () => {
-			root.render(
-				<FeaturesTab
-					settings={ {
-						telemetry_consent: 'yes',
-						telemetry_available: false,
-					} }
-					saveSettings={ saveSettings }
-				/>
-			);
-		} );
+	it( 'can still be turned off where sharing is no longer offered', async () => {
+		const saveSharing = jest.fn().mockResolvedValue( true );
+		await render(
+			{ telemetry_consent: 'yes', telemetry_available: false },
+			{ saveSharing }
+		);
 		expect( usageToggle().disabled ).toBe( false );
 		await act( async () => {
 			usageToggle().click();
 		} );
-		expect( saveSettings ).toHaveBeenCalledWith( {
+		expect( saveSharing ).toHaveBeenCalledWith( {
 			telemetry_consent: 'no',
 		} );
 	} );
 
-	describe( 'usage statistics toggle (#1015)', () => {
-		const LABEL = 'Share managed-service request statistics';
+	it( 'shows request statistics as on by default and says the screen is recorded', async () => {
+		await render( {} );
 
-		const statsToggle = () =>
-			container.querySelector( `input[aria-label="${ LABEL }"]` );
+		expect( statsToggle().checked ).toBe( true );
+		expect( statsToggle().getAttribute( 'aria-description' ) ).toContain(
+			'records each request’s feature and screen, model'
+		);
+	} );
 
-		it( 'renders on by default', async () => {
-			await act( async () => {
-				root.render(
-					<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
-				);
-			} );
+	it( 'reflects a saved opt-out', async () => {
+		await render( { share_usage_stats: false } );
 
-			expect( statsToggle() ).not.toBeNull();
-			expect( statsToggle().checked ).toBe( true );
-		} );
-
-		it( 'discloses that the screen of each request is recorded', async () => {
-			await act( async () => {
-				root.render(
-					<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
-				);
-			} );
-
-			expect( statsToggle().getAttribute( 'aria-description' ) ).toContain(
-				'records each request’s feature and screen, model'
-			);
-		} );
-
-		it( 'reflects a saved opt-out', async () => {
-			await act( async () => {
-				root.render(
-					<FeaturesTab
-						settings={ { share_usage_stats: false } }
-						saveSettings={ jest.fn() }
-					/>
-				);
-			} );
-
-			expect( statsToggle().checked ).toBe( false );
-		} );
-
-		it( 'saves share_usage_stats when toggled off and back on', async () => {
-			const saveSettings = jest.fn();
-
-			await act( async () => {
-				root.render(
-					<FeaturesTab
-						settings={ { share_usage_stats: true } }
-						saveSettings={ saveSettings }
-					/>
-				);
-			} );
-
-			await act( async () => {
-				statsToggle().click();
-			} );
-			expect( saveSettings ).toHaveBeenLastCalledWith( {
-				share_usage_stats: false,
-			} );
-			expect( statsToggle().checked ).toBe( false );
-
-			await act( async () => {
-				statsToggle().click();
-			} );
-			expect( saveSettings ).toHaveBeenLastCalledWith( {
-				share_usage_stats: true,
-			} );
-		} );
+		expect( statsToggle().checked ).toBe( false );
 	} );
 
 	describe( 'permission list', () => {
@@ -354,176 +190,78 @@ describe( 'FeaturesTab', () => {
 				mode: 'allow',
 			},
 		];
+		const select = ( name ) =>
+			container.querySelector( `select[aria-label="${ name }"]` );
 
 		it( 'is not shown when the server sends no list (not an administrator)', async () => {
-			await act( async () => {
-				root.render(
-					<FeaturesTab settings={ {} } saveSettings={ jest.fn() } />
-				);
-			} );
+			await render( {} );
 
 			expect( container.textContent ).not.toContain(
 				'What the assistant may do'
 			);
 		} );
 
-		it( 'shows one choice per action with the saved mode', async () => {
-			await act( async () => {
-				root.render(
-					<FeaturesTab
-						settings={ { tool_permissions: rows } }
-						saveSettings={ jest.fn() }
-					/>
-				);
-			} );
+		it( 'shows one named choice per action with its help and mode', async () => {
+			await render( { tool_permissions: rows } );
 
-			const selects = container.querySelectorAll(
-				'.plume-permission-row select'
+			const create = select( 'Create posts and pages' );
+			expect( create.value ).toBe( 'ask' );
+			expect( create.getAttribute( 'aria-description' ) ).toBe(
+				'Add a new post.'
 			);
-			expect( selects.length ).toBe( 2 );
-			expect( selects[ 0 ].value ).toBe( 'ask' );
-			expect( selects[ 1 ].value ).toBe( 'allow' );
+			expect( select( 'Publish or schedule' ).value ).toBe( 'allow' );
 			expect(
-				Array.from( selects[ 0 ].options ).map( ( o ) => o.textContent )
+				Array.from( create.options ).map( ( o ) => o.textContent )
 			).toEqual( [ 'Never', 'Always ask', 'Approve all' ] );
 		} );
 
-		it( 'lists each action beside its choice, with the help text and a label on every choice', async () => {
+		it( 'adds only the action that was changed to the draft', async () => {
+			const setDraft = jest.fn();
+			await render( { tool_permissions: rows }, { setDraft } );
 			await act( async () => {
-				root.render(
-					<FeaturesTab
-						settings={ { tool_permissions: rows } }
-						saveSettings={ jest.fn() }
-					/>
-				);
-			} );
-
-			const tableRows = container.querySelectorAll(
-				'.plume-permission-table tbody tr'
-			);
-			expect( tableRows.length ).toBe( 2 );
-			expect(
-				tableRows[ 0 ].querySelector( 'th[scope="row"]' ).textContent
-			).toContain( 'Create posts and pages' );
-			expect(
-				tableRows[ 0 ].querySelector( 'th[scope="row"]' ).textContent
-			).toContain( 'Add a new post.' );
-
-			const select = tableRows[ 0 ].querySelector( 'td select' );
-			expect( select ).not.toBeNull();
-			expect( select.getAttribute( 'aria-describedby' ) ).toBe(
-				'plume-permission-help-create_post'
-			);
-			expect(
-				container.querySelector( '#plume-permission-help-create_post' )
-					.textContent
-			).toBe( 'Add a new post.' );
-			// The mocked SelectControl turns a hidden label into aria-label.
-			expect( select.getAttribute( 'aria-label' ) ).toBe(
-				'Create posts and pages'
-			);
-		} );
-
-		it( 'stays on screen after the settings screen merges a saved change into its settings', async () => {
-			// SettingsApp does { ...prev, ...patch }, so tool_permissions becomes the patch.
-			function Screen() {
-				const [ settings, setSettings ] = React.useState( {
-					tool_permissions: rows,
-				} );
-				const saveSettings = ( patch ) => {
-					setSettings( ( prev ) => ( { ...prev, ...patch } ) );
-					return Promise.resolve( true );
-				};
-				return (
-					<FeaturesTab
-						settings={ settings }
-						saveSettings={ saveSettings }
-					/>
-				);
-			}
-			await act( async () => {
-				root.render( <Screen /> );
-			} );
-			const change = async ( index, value ) => {
-				const select = container.querySelectorAll(
-					'.plume-permission-row select'
-				)[ index ];
-				await act( async () => {
-					select.value = value;
-					select.dispatchEvent(
-						new window.Event( 'change', { bubbles: true } )
-					);
-				} );
-			};
-			await change( 0, 'never' );
-			await change( 1, 'ask' );
-
-			const selects = container.querySelectorAll(
-				'.plume-permission-row select'
-			);
-			expect( selects.length ).toBe( 2 );
-			expect( selects[ 0 ].value ).toBe( 'never' );
-			expect( selects[ 1 ].value ).toBe( 'ask' );
-		} );
-
-		it( 'puts the old choice back when the save fails', async () => {
-			const saveSettings = jest.fn().mockResolvedValue( false );
-			await act( async () => {
-				root.render(
-					<FeaturesTab
-						settings={ { tool_permissions: rows } }
-						saveSettings={ saveSettings }
-					/>
-				);
-			} );
-			const select = container.querySelector(
-				'.plume-permission-row select'
-			);
-			await act( async () => {
-				select.value = 'never';
-				select.dispatchEvent(
+				const create = select( 'Create posts and pages' );
+				create.value = 'never';
+				create.dispatchEvent(
 					new window.Event( 'change', { bubbles: true } )
 				);
 			} );
 
-			expect( select.value ).toBe( 'ask' );
-		} );
-
-		it( 'saves only the action that was changed', async () => {
-			const saveSettings = jest.fn();
-			await act( async () => {
-				root.render(
-					<FeaturesTab
-						settings={ { tool_permissions: rows } }
-						saveSettings={ saveSettings }
-					/>
-				);
-			} );
-			const select = container.querySelector(
-				'.plume-permission-row select'
-			);
-			await act( async () => {
-				select.value = 'never';
-				select.dispatchEvent( new window.Event( 'change', { bubbles: true } ) );
-			} );
-
-			expect( saveSettings ).toHaveBeenCalledWith( {
+			expect( setDraft ).toHaveBeenCalledWith( {
 				tool_permissions: { create_post: 'never' },
 			} );
 		} );
 
-		it( 'shows a warning when write tools are disabled', async () => {
-			await act( async () => {
-				root.render(
-					<FeaturesTab
-						settings={ { tool_permissions: rows, enable_write_tools: false } }
-						saveSettings={ jest.fn() }
-					/>
-				);
-			} );
-			expect( container.textContent ).toContain(
-				'Changes by the assistant are switched off above, so your choices here have no effect.'
-			);
-		} );
+		it.each( [
+			[
+				'is saved as off',
+				false,
+				false,
+				'Changes by the assistant are switched off above',
+			],
+			[
+				'is being switched off',
+				true,
+				false,
+				'Changes by the assistant will be switched off when you save.',
+			],
+			[
+				'is being switched on',
+				false,
+				true,
+				'Changes by the assistant stay switched off until you save.',
+			],
+		] )(
+			'says what the choices are worth when the write switch %s',
+			async ( _case, saved, chosen, note ) => {
+				const settings = {
+					tool_permissions: rows,
+					enable_write_tools: saved,
+				};
+				await render( settings, {
+					values: { ...settings, enable_write_tools: chosen },
+				} );
+				expect( container.textContent ).toContain( note );
+			}
+		);
 	} );
 } );

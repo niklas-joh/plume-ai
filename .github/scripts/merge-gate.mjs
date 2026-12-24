@@ -174,17 +174,25 @@ export const SENSITIVE = [
 	{
 		// Every workflow is sensitive unless it is on the read-only list below
 		// (no secrets, no write permission), so a new workflow starts out held.
+		// release-checks.yml holds no secrets, but it can stop a release, so it
+		// is not on that list.
 		// Plain test and lint workflows, the screenshot and setup actions and the
 		// small helper scripts are judged by impact like the rest of the plugin.
 		re: new RegExp(
 			[
-				'^\\.github\\/workflows\\/(?!(ci|pr-title|release-checks)\\.yml$)',
+				'^\\.github\\/workflows\\/(?!(ci|pr-title)\\.yml$)',
 				'^\\.github\\/actions\\/live-tests\\/',
 				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
 				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
 			].join( '|' )
 		),
 		why: 'CI that holds secrets, deploys or releases, or the merge gate itself',
+	},
+	{
+		// The release stops when this check fails, so weakening it (including
+		// listing a difference as intended) goes to the owner.
+		re: /^tests\/InstallCheck\//,
+		why: 'release install and upgrade check',
 	},
 	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,

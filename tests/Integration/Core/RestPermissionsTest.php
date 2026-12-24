@@ -156,6 +156,7 @@ class RestPermissionsTest extends IntegrationTestCase {
 			'read connectors'                      => [ 'GET', '/plume/v1/settings/connectors', [], $admins ],
 			'test a key'                           => [ 'POST', '/plume/v1/test-key', [], $testers ],
 			'connect the site'                     => [ 'POST', '/plume/v1/connection', [], $testers ],
+			'read how the site connects'           => [ 'GET', '/plume/v1/connection', [], $testers ],
 			'stop a run'                           => [ 'POST', '/plume/v1/runs/(?P<run_id>[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/stop', [], $streams ],
 			'record streaming support'             => [ 'POST', '/plume/v1/streaming-capability', [], $streams ],
 			'count content gaps'                   => [ 'GET', '/plume/v1/content-gaps', [], $gaps ],

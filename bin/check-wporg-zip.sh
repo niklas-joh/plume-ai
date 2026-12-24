@@ -19,7 +19,8 @@ FAILED=0
 
 # 0. Every compiled bundle must be in the zip, at the plugin root (see the note above). These are
 # the entry points in webpack.config.js, so add a new one here too. JS + asset.php presence is
-# treated as proof the build ran; CSS is not checked here (some screens, like commands, emit none).
+# treated as proof the build ran. Some screens, like commands, emit no CSS, but where there is an
+# index.css there must be an index-rtl.css, which replaces it on right to left sites.
 ZIP_LIST=$(unzip -Z1 "$ZIP")
 for ENTRY in admin settings editor usage seo images commands pages; do
     for FILE in index.js index.asset.php; do
@@ -30,6 +31,12 @@ for ENTRY in admin settings editor usage seo images commands pages; do
             FAILED=1
         fi
     done
+    CSS_PATTERN="^[^/]+/assets/${ENTRY}/index\.css\$"
+    RTL_PATTERN="^[^/]+/assets/${ENTRY}/index-rtl\.css\$"
+    if grep -qE "$CSS_PATTERN" <<< "$ZIP_LIST" && ! grep -qE "$RTL_PATTERN" <<< "$ZIP_LIST"; then
+        echo "check-wporg-zip: assets/${ENTRY}/index-rtl.css is missing. Run 'npm run build' before packaging." >&2
+        FAILED=1
+    fi
 done
 
 # 1. Paths that must never be in the zip.

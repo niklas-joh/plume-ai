@@ -120,7 +120,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 
 = Your text provider =
 
-The Plume managed service above, an API key you added, or a provider connected in WordPress.
+The connection Plume AI is set to use: the Plume managed service above, an API key or Ollama server you added, or a provider connected in WordPress. While Plume AI waits for an administrator to choose a connection, Plan my week waits too and nothing is sent.
 
 * **Used for:** Plan my week, if you switch it on.
 * **Sent, and when:** Once a week, and when you press Plan now, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps its settings on your site, together with a record of each background run and the posts it proposes, including who approved or rejected each one and when. Every post waits as a proposal until you approve it. While Plume Pro is active, a proposal nobody decides expires after 30 days, and finished runs and decided proposals are deleted after 90 days.

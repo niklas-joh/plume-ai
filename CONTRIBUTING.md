@@ -208,6 +208,9 @@ user, because WP-CLI refuses to run as root. Its site, downloads and logs go to 
 `removed:option:plume_ollama_url`. Add it to `tests/InstallCheck/intentional-changes.php` with the reason. Keep
 the entry until the change is released. After that the check reports it as unused, so remove it then.
 
+A change to `tests/InstallCheck/` or to `release-checks.yml` is `risk:t2`, because it can weaken the check. To
+avoid a review just for tidying up, remove unused entries in another `risk:t2` pull request where you can.
+
 CI runs the check from `.github/workflows/release-checks.yml` on pull requests that touch what goes into the
 zips. `release.yml` also runs it, and a failure stops the release, including the Worker deploy. That run builds its zips before the version
 number is stamped, so they are not byte for byte the published ones. If the check itself is at fault, set

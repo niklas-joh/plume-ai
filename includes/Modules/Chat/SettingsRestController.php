@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
 use Plume\Core\RestApi;
 use Plume\Modules\Images\ProviderPrompt;
 use Plume\Providers\ManagedCatalogue;
@@ -141,6 +142,7 @@ class SettingsRestController {
 	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
 	 * @since 2.4.0 Adds `api_key_sources` ('env', 'stored' or '' per provider).
+	 * @since NEXT_VERSION A key a choice of connection set aside still reads as set.
 	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
@@ -156,8 +158,10 @@ class SettingsRestController {
 		$api_keys        = [];
 		$api_key_sources = [];
 		foreach ( ProviderFactory::PROXY_CAPABLE as $p ) {
-			$api_keys[ $p ]        = $this->mask_key( $provider_settings->has_key( $p ) );
+			// key_source(), so that a saved key the site no longer writes with can still be
+			// replaced or removed.
 			$api_key_sources[ $p ] = $provider_settings->key_source( $p );
+			$api_keys[ $p ]        = $this->mask_key( '' !== $api_key_sources[ $p ] );
 		}
 		$api_keys['ollama_url'] = sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) );
 
@@ -305,6 +309,9 @@ class SettingsRestController {
 		}
 
 		$this->save_telemetry_consent( $request );
+
+		// Note a new key or server at once, so that losing it is asked about.
+		Connection::remember_own_route();
 
 		return rest_ensure_response( [ 'saved' => true ] );
 	}

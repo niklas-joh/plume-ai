@@ -24,6 +24,7 @@ setup() {
     mkdir -p "$WORK/plume-pro/assets/build/$entry"
     printf 'console.log(1);\n' > "$WORK/plume-pro/assets/build/$entry/index.js"
     printf '.a{}\n' > "$WORK/plume-pro/assets/build/$entry/index.css"
+    printf '.a{}\n' > "$WORK/plume-pro/assets/build/$entry/index-rtl.css"
     printf '<?php return [];\n' > "$WORK/plume-pro/assets/build/$entry/index.asset.php"
   done
 
@@ -150,7 +151,7 @@ zip_file() {
 }
 
 @test "fails and leaves no zip when a Pro bundle is missing" {
-  for file in calendar/index.js calendar/index.css inbox/index.asset.php; do
+  for file in calendar/index.js calendar/index.css inbox/index.asset.php inbox/index-rtl.css; do
     mv "$WORK/plume-pro/assets/build/$file" "$TMP/held"
     build
     [ "$status" -eq 1 ]

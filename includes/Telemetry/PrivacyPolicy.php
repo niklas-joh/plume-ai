@@ -62,14 +62,15 @@ final class PrivacyPolicy {
 	 * @since 2.4.0 Names the image route through the AI provider connected in WordPress.
 	 * @since 2.6.0 Background runs are described by Plume Pro, which now keeps them.
 	 * @since NEXT_VERSION Names chat through the AI provider connected in WordPress, and the
-	 *                     picture sent there for alt text.
+	 *                     picture sent there for alt text. A saved key no longer keeps content off
+	 *                     the managed service once the site has switched to Plume credits.
 	 * @return string Paragraphs separated by blank lines.
 	 */
 	public static function text(): string {
 		$link = '<a href="' . esc_url( self::POLICY_URL ) . '">' . esc_html__( 'Plume privacy policy', 'plume' ) . '</a>';
 
 		$paragraphs = [
-			__( 'This site uses the Plume AI plugin. Content you submit to its AI features is sent to the AI provider chosen by the site owner and, when the site has no own API key and uses Plume credits, through the Plume managed service, which records usage statistics including this site\'s address unless the site owner turns off "Share managed-service request statistics". When the site owner has chosen to use Claude through the connection set up in WordPress, messages and the site content they need, including a small copy of a featured image when its alt text is written, are sent to Anthropic with the credentials WordPress holds, and not through Plume. When the site owner has chosen to generate images through the AI provider connected in WordPress, the image description is sent to that provider with the credentials WordPress holds, and not through Plume.', 'plume' ),
+			__( 'This site uses the Plume AI plugin. Content you submit to its AI features is sent to the AI provider chosen by the site owner and, when the site uses Plume credits and does not write with its own API key or Ollama, through the Plume managed service, which records usage statistics including this site\'s address unless the site owner turns off "Share managed-service request statistics". When the site owner has chosen to use Claude through the connection set up in WordPress, messages and the site content they need, including a small copy of a featured image when its alt text is written, are sent to Anthropic with the credentials WordPress holds, and not through Plume. When the site owner has chosen to generate images through the AI provider connected in WordPress, the image description is sent to that provider with the credentials WordPress holds, and not through Plume.', 'plume' ),
 			__( 'If the site owner has turned on "Share usage statistics with Plume", the plugin also sends Plume usage statistics with a random install ID and without this site\'s address: versions, language and plan, which AI features and providers are used, and from which plugin screens, which suggested next steps and upgrade links are clicked, whether AI requests succeed, and timings and token counts. No content, prompts, names, email addresses or other personal data of visitors or users are sent. The statistics are kept with Cloudflare for up to 90 days and copied daily to Plume\'s Google Cloud project in the EU, where they are kept for up to 2 years.', 'plume' ),
 			__( 'The site\'s IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare\'s short-lived request logs, but neither is recorded in the usage statistics.', 'plume' ),
 			sprintf(

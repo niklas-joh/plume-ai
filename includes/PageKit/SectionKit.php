@@ -1,0 +1,704 @@
+<?php
+/**
+ * Builds pages and sections from a checked list, as core blocks.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\PageKit;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Turns SectionList's sections and the theme's colours into block markup.
+ *
+ * Only core blocks, so a page keeps working and looking the same without Plume. Nothing is
+ * saved and nothing is sent anywhere. The caller must pass the markup through `wp_slash()`
+ * before `wp_insert_post()` or `wp_update_post()`, or block settings are damaged.
+ *
+ * @since NEXT_VERSION
+ */
+final class SectionKit {
+
+	/**
+	 * Space above and below a section, and half of it for one that touches the same tone.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const SPACE        = [ 'clamp(3rem, 7vw, 6rem)', 'clamp(1.5rem, 3.5vw, 3rem)' ];
+	private const SPACE_STATS  = [ 'clamp(2.5rem, 5vw, 4rem)', 'clamp(1.25rem, 2.5vw, 2rem)' ];
+	private const SPACE_CENTRE = [ 'clamp(4rem, 10vw, 8rem)', 'clamp(2rem, 5vw, 4rem)' ];
+	private const SIDE         = 'clamp(1.25rem, 4vw, 3rem)';
+
+	/**
+	 * Content widths.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const WIDE   = '1140px';
+	private const HERO   = '820px';
+	private const NARROW = '760px';
+	private const INTRO  = '640px';
+
+	/**
+	 * Heading sizes.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAIN_SIZE    = 'clamp(2.2rem, 5vw, 3.8rem)';
+	private const SECTION_SIZE = 'clamp(1.6rem, 3vw, 2.4rem)';
+	private const CLOSING_SIZE = 'clamp(1.8rem, 4vw, 2.8rem)';
+	private const ITEM_SIZE    = '1.25rem';
+
+	/**
+	 * The theme's colours, read once.
+	 *
+	 * @var array<string, array<string, array>>|null
+	 */
+	private ?array $surfaces = null;
+
+	/**
+	 * A whole page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $input             What the model sent: `[ 'sections' => [ ... ] ]`. See SectionList::schema().
+	 * @param bool  $theme_shows_title Whether the theme prints the page title as the main heading. If it does
+	 *                                 not, the first section's title becomes the main heading.
+	 * @return string|\WP_Error Block markup, or why the list cannot be built.
+	 */
+	public function page( mixed $input, bool $theme_shows_title ): string|\WP_Error {
+		$sections = SectionList::check( $input );
+		if ( \is_wp_error( $sections ) ) {
+			return $sections;
+		}
+		if ( ! $theme_shows_title && '' === $sections[0]['title'] ) {
+			return $this->no_main_heading();
+		}
+
+		$blocks = [];
+		foreach ( $sections as $index => $section ) {
+			$blocks[] = $this->build(
+				$section,
+				0 === $index && ! $theme_shows_title ? 1 : 2,
+				isset( $sections[ $index - 1 ] ) ? self::tone_of( $sections[ $index - 1 ] ) : null,
+				isset( $sections[ $index + 1 ] ) ? self::tone_of( $sections[ $index + 1 ] ) : null
+			);
+		}
+
+		return Blocks::join( $blocks );
+	}
+
+	/**
+	 * One section, for adding to a page or replacing one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed                $input   What the model sent for one section.
+	 * @param array<string, mixed> $context Optional `level` (1 when this section's title is the page's main
+	 *                                      heading, otherwise 2), and `before` and `after`, the tones of the
+	 *                                      neighbouring sections.
+	 * @return string|\WP_Error
+	 */
+	public function section( mixed $input, array $context = [] ): string|\WP_Error {
+		$section = SectionList::check_section( $input );
+		if ( \is_wp_error( $section ) ) {
+			return $section;
+		}
+		$level = 1 === ( $context['level'] ?? 2 ) ? 1 : 2;
+		if ( 1 === $level && '' === $section['title'] ) {
+			return $this->no_main_heading();
+		}
+
+		return $this->build( $section, $level, $context['before'] ?? null, $context['after'] ?? null );
+	}
+
+	/**
+	 * Refusal for a main heading section with no title.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \WP_Error
+	 */
+	private function no_main_heading(): \WP_Error {
+		return new \WP_Error(
+			'plume_page_kit_invalid',
+			\__( 'Section 1, title: the theme does not show a page title, so the first section needs one as the main heading.', 'plume' ),
+			[
+				'section' => 1,
+				'field'   => 'title',
+			]
+		);
+	}
+
+	/**
+	 * The tone a neighbour sees. A picture behind words has none.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $section A checked section.
+	 * @return string|null
+	 */
+	private static function tone_of( array $section ): ?string {
+		return 'picture_behind' === $section['layout'] ? null : $section['tone'];
+	}
+
+	/**
+	 * Markup for one checked section.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s      A checked section.
+	 * @param int                  $level  Level of the section's own heading.
+	 * @param string|null          $before Tone of the section above.
+	 * @param string|null          $after  Tone of the section below.
+	 * @return string
+	 */
+	private function build( array $s, int $level, ?string $before, ?string $after ): string {
+		$this->surfaces ??= ThemeColours::surfaces();
+
+		$tone    = $s['tone'];
+		$surface = $this->surfaces[ $tone ];
+		// A plain section keeps the theme's own colours.
+		$ink     = 'plain' === $tone ? null : $surface['text'];
+		$buttons = [
+			'fill'    => $surface['button'],
+			'outline' => [
+				'bg'   => $surface['bg'],
+				'text' => $surface['text'],
+			],
+		];
+
+		if ( 'hero' === $s['type'] && 'picture_behind' === $s['layout'] ) {
+			return $this->cover( $s, $level );
+		}
+
+		$space = self::SPACE;
+		$width = self::WIDE;
+		switch ( $s['type'] ) {
+			case 'hero':
+				if ( 'no_picture' === $s['layout'] ) {
+					$inner = $this->opening( $s, $level, $ink, $buttons, 'center' );
+					$space = self::SPACE_CENTRE;
+					$width = self::HERO;
+				} else {
+					$inner = $this->beside( $s, $this->opening( $s, $level, $ink, $buttons, '' ), '4/3' );
+				}
+				break;
+			case 'media':
+				$words = Blocks::join(
+					[
+						$this->heading( $s['title'], $level, $ink, self::SECTION_SIZE ),
+						$this->paragraphs( $s['text'] ),
+						Blocks::list_of( $s['points'] ),
+						Blocks::buttons( $this->escaped( $s['buttons'] ), $buttons ),
+					]
+				);
+				if ( null === $s['picture'] ) {
+					$inner = $words;
+					$width = self::NARROW;
+				} else {
+					$inner = $this->beside( $s, $words, '1' );
+				}
+				break;
+			case 'cards':
+				$inner = Blocks::join( array_merge( [ $this->intro( $s, $level, $ink ) ], $this->cards( $s, $level, $ink ) ) );
+				break;
+			case 'steps':
+				$inner = Blocks::join( [ $this->intro( $s, $level, $ink ), $this->steps( $s, $level, $ink ) ] );
+				break;
+			case 'stats':
+				$inner = Blocks::join( [ $this->intro( $s, $level, $ink ), $this->stats( $s ) ] );
+				$space = self::SPACE_STATS;
+				break;
+			case 'pricing':
+				$inner = Blocks::join( array_merge( [ $this->intro( $s, $level, $ink ) ], $this->pricing( $s, $level ) ) );
+				$width = 1 === count( $s['items'] ) ? self::NARROW : self::WIDE;
+				break;
+			case 'quotes':
+				$inner = Blocks::join( array_merge( [ $this->intro( $s, $level, $ink ) ], $this->quotes( $s ) ) );
+				$width = 1 === count( $s['items'] ) ? self::NARROW : self::WIDE;
+				break;
+			case 'questions':
+				$answers = array_map(
+					static fn( array $item ): string => Blocks::details( self::text( $item['title'] ), $item['text'] ),
+					$s['items']
+				);
+				$inner   = Blocks::join( array_merge( [ $this->intro( $s, $level, $ink ) ], $answers ) );
+				$width   = self::NARROW;
+				break;
+			case 'facts':
+				$rows  = array_map(
+					static fn( array $item ): array => [
+						'label' => self::text( $item['title'] ),
+						'value' => $item['text'],
+					],
+					$s['items']
+				);
+				$inner = Blocks::join( [ $this->intro( $s, $level, $ink ), Blocks::table( $rows ) ] );
+				$width = self::NARROW;
+				break;
+			case 'text':
+				$inner = Blocks::join( [ $this->heading( $s['title'], $level, $ink, self::SECTION_SIZE ), $this->paragraphs( $s['text'] ) ] );
+				$width = self::NARROW;
+				break;
+			default: // The call to action.
+				$inner = Blocks::join(
+					[
+						$this->heading( $s['title'], $level, $ink, self::CLOSING_SIZE, 'center' ),
+						$this->paragraphs( $s['text'], 'center', '1.1rem' ),
+						Blocks::buttons( $this->escaped( $s['buttons'] ), $buttons, true ),
+					]
+				);
+				$width = self::NARROW;
+		}
+
+		// A picture section is columns already.
+		if ( null === $s['picture'] ) {
+			$inner = self::wrapping( $s, $inner );
+		}
+
+		[ $full, $half ] = $space;
+
+		return Blocks::group(
+			$inner,
+			[
+				'full'         => true,
+				'surface'      => 'plain' === $tone ? [] : $surface,
+				'padding'      => [ $before === $tone ? $half : $full, self::SIDE, $after === $tone ? $half : $full, self::SIDE ],
+				'flush'        => true,
+				'gap'          => '1.5rem',
+				'content_size' => $width,
+			]
+		);
+	}
+
+	/**
+	 * Let a very long word break instead of pushing the page sideways on a phone.
+	 *
+	 * Core lets words break inside a column, so a section that has such a word is put in one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s     Checked section.
+	 * @param string               $inner The section's blocks.
+	 * @return string
+	 */
+	private static function wrapping( array $s, string $inner ): string {
+		$words = array_merge( [ $s['title'], $s['detail'] ], $s['text'], $s['points'], array_column( $s['buttons'], 'label' ) );
+		// Items sit in columns or a table, which break words themselves. Questions do not.
+		if ( 'questions' === $s['type'] ) {
+			$words = array_merge( $words, array_column( $s['items'], 'title' ), array_column( $s['items'], 'text' ) );
+		}
+		$words = html_entity_decode( \wp_strip_all_tags( str_replace( '<', ' <', implode( ' ', $words ) ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+		return 1 === preg_match( '/[^\s-]{16,}/u', $words ) ? Blocks::columns( [ $inner ] ) : $inner;
+	}
+
+	/**
+	 * The words and buttons that open a page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>       $s       Checked section.
+	 * @param int                        $level   Heading level.
+	 * @param array<string, string>|null $ink     Heading colour.
+	 * @param array<string, mixed>       $buttons Button colours.
+	 * @param string                     $align   'center', or '' for none.
+	 * @return string
+	 */
+	private function opening( array $s, int $level, ?array $ink, array $buttons, string $align ): string {
+		$eyebrow = '' === $s['detail'] ? '' : Blocks::paragraph(
+			'<strong>' . self::text( $s['detail'] ) . '</strong>',
+			[
+				'align' => $align,
+				'size'  => '0.95rem',
+			]
+		);
+
+		return Blocks::join(
+			[
+				$eyebrow,
+				$this->heading( $s['title'], $level, $ink, self::MAIN_SIZE, $align ),
+				$this->paragraphs( $s['text'], $align, '1.2rem' ),
+				Blocks::buttons( $this->escaped( $s['buttons'] ), $buttons, 'center' === $align ),
+			]
+		);
+	}
+
+	/**
+	 * A picture behind the opening words, white on a dimmed picture.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s     Checked section.
+	 * @param int                  $level Heading level.
+	 * @return string
+	 */
+	private function cover( array $s, int $level ): string {
+		$white   = [ 'hex' => '#ffffff' ];
+		$buttons = [
+			'fill'    => [
+				'bg'   => $white,
+				'text' => [ 'hex' => '#111111' ],
+			],
+			'outline' => [
+				'bg'   => [ 'hex' => '#111111' ],
+				'text' => $white,
+			],
+		];
+		$inner   = Blocks::group(
+			self::wrapping( $s, $this->opening( $s, $level, $white, $buttons, 'center' ) ),
+			[
+				'surface' => [
+					'text' => $white,
+					'link' => $white,
+				],
+				'gap'     => '1.5rem',
+			]
+		);
+
+		return Blocks::cover( $this->picture( $s['picture'] ), $s['picture']['alt'], \esc_url_raw( $s['picture']['url'] ), $inner );
+	}
+
+	/**
+	 * Words with a picture beside them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s     Checked section with a picture.
+	 * @param string               $words Inner blocks of the text column.
+	 * @param string               $ratio Picture shape.
+	 * @return string
+	 */
+	private function beside( array $s, string $words, string $ratio ): string {
+		$picture = Blocks::image( $this->picture( $s['picture'] ), $ratio );
+
+		return Blocks::columns( 'picture_left' === $s['layout'] ? [ $picture, $words ] : [ $words, $picture ], true, '3rem' );
+	}
+
+	/**
+	 * The centred heading and line that introduce a set of items.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>       $s     Checked section.
+	 * @param int                        $level Heading level.
+	 * @param array<string, string>|null $ink   Heading colour.
+	 * @return string
+	 */
+	private function intro( array $s, int $level, ?array $ink ): string {
+		$heading = $this->heading( $s['title'], $level, $ink, self::SECTION_SIZE, 'center' );
+		$words   = $this->paragraphs( $s['text'], 'center' );
+
+		return Blocks::join( [ $heading, '' === $words ? '' : Blocks::group( $words, [ 'content_size' => self::INTRO ] ) ] );
+	}
+
+	/**
+	 * Cards in rows.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>       $s     Checked section.
+	 * @param int                        $level Level of the section heading.
+	 * @param array<string, string>|null $ink   The section's text colour.
+	 * @return string[] One block for each row.
+	 */
+	private function cards( array $s, int $level, ?array $ink ): array {
+		$card  = $this->card_surface( $s['tone'] );
+		$below = self::item_level( $s, $level );
+
+		$cells = [];
+		foreach ( $s['items'] as $item ) {
+			$pictured = null !== $item['picture'];
+			$words    = Blocks::join(
+				[
+					$this->heading( $item['title'], $below, $pictured ? $ink : $card['text'], self::ITEM_SIZE ),
+					Blocks::paragraph( $item['text'] ),
+				]
+			);
+			$cells[]  = $pictured
+				? Blocks::join( [ Blocks::image( $this->picture( $item['picture'] ), '4/3' ), $words ] )
+				: Blocks::group(
+					$words,
+					[
+						'surface' => $card,
+						'radius'  => Blocks::CARD_RADIUS,
+						'padding' => [ '1.75rem', '1.75rem', '1.75rem', '1.75rem' ],
+						'gap'     => '0.75rem',
+					]
+				);
+		}
+
+		return self::rows( $cells, $s['columns'] );
+	}
+
+	/**
+	 * The colours of a card: a soft one on a plain section, the page's own on a toned one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tone The section's tone.
+	 * @return array<string, array>
+	 */
+	private function card_surface( string $tone ): array {
+		return $this->on_section( $tone, $this->surfaces[ 'plain' === $tone ? 'soft' : 'plain' ] );
+	}
+
+	/**
+	 * A card's colours, fitted to the section it sits on.
+	 *
+	 * On a section written in plain values the card is too. A theme without the card's colour
+	 * names would otherwise drop them and leave its own dark headings on the section's colour.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $tone The section's tone.
+	 * @param array<string, mixed> $card The card's surface.
+	 * @return array<string, mixed>
+	 */
+	private function on_section( string $tone, array $card ): array {
+		if ( 'plain' === $tone || isset( $this->surfaces[ $tone ]['bg']['slug'] ) ) {
+			return $card;
+		}
+		$plain = static fn( array $colour ): array => [ 'hex' => $colour['hex'] ];
+
+		return [
+			'bg'     => $plain( $card['bg'] ),
+			'text'   => $plain( $card['text'] ),
+			'link'   => $plain( $card['link'] ),
+			'button' => array_map( $plain, $card['button'] ),
+		];
+	}
+
+	/**
+	 * Numbered steps side by side.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>       $s     Checked section.
+	 * @param int                        $level Level of the section heading.
+	 * @param array<string, string>|null $ink   The section's text colour.
+	 * @return string
+	 */
+	private function steps( array $s, int $level, ?array $ink ): string {
+		$below = self::item_level( $s, $level );
+		$cells = [];
+		foreach ( $s['items'] as $index => $item ) {
+			$cells[] = Blocks::join(
+				[
+					Blocks::paragraph( '<strong>' . \number_format_i18n( $index + 1 ) . '</strong>', [ 'size' => '2rem' ] ),
+					$this->heading( $item['title'], $below, $ink, self::ITEM_SIZE ),
+					Blocks::paragraph( $item['text'] ),
+				]
+			);
+		}
+
+		return Blocks::columns( $cells );
+	}
+
+	/**
+	 * Large figures side by side.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s Checked section.
+	 * @return string
+	 */
+	private function stats( array $s ): string {
+		$cells = array_map(
+			static fn( array $item ): string => Blocks::join(
+				[
+					Blocks::paragraph(
+						'<strong>' . self::text( $item['title'] ) . '</strong>',
+						[
+							'align' => 'center',
+							'size'  => 'clamp(2rem, 4vw, 3rem)',
+						]
+					),
+					Blocks::paragraph( self::text( $item['text'] ), [ 'align' => 'center' ] ),
+				]
+			),
+			$s['items']
+		);
+
+		return Blocks::columns( $cells );
+	}
+
+	/**
+	 * Plans side by side. A featured one is set in the strong tone.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s     Checked section.
+	 * @param int                  $level Level of the section heading.
+	 * @return string[] One block for each row.
+	 */
+	private function pricing( array $s, int $level ): array {
+		$below = self::item_level( $s, $level );
+		$cells = [];
+		foreach ( $s['items'] as $item ) {
+			$card    = $this->on_section( $s['tone'], $this->surfaces[ $item['featured'] ? 'strong' : 'plain' ] );
+			$cells[] = Blocks::group(
+				Blocks::join(
+					[
+						$this->heading( $item['title'], $below, $card['text'], self::ITEM_SIZE ),
+						Blocks::paragraph( '<strong>' . self::text( $item['detail'] ) . '</strong>', [ 'size' => '2.2rem' ] ),
+						'' === $item['text'] ? '' : Blocks::paragraph( $item['text'] ),
+						Blocks::list_of( $item['points'] ),
+						Blocks::buttons(
+							$this->escaped( $item['buttons'] ),
+							[
+								'fill'    => $card['button'],
+								'outline' => [
+									'bg'   => $card['bg'],
+									'text' => $card['text'],
+								],
+							]
+						),
+					]
+				),
+				[
+					'surface' => $card,
+					'border'  => '#8888884d',
+					'radius'  => Blocks::CARD_RADIUS,
+					'padding' => [ '2rem', '2rem', '2rem', '2rem' ],
+					'gap'     => '1rem',
+				]
+			);
+		}
+
+		return self::rows( $cells, count( $cells ) );
+	}
+
+	/**
+	 * Quotations, up to three in a row.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s Checked section.
+	 * @return string[]
+	 */
+	private function quotes( array $s ): array {
+		$card  = $this->card_surface( $s['tone'] );
+		$cells = array_map(
+			static fn( array $item ): string => Blocks::quote( $item['text'], self::text( $item['citation'] ), $card ),
+			$s['items']
+		);
+		if ( 1 === count( $cells ) ) {
+			return $cells;
+		}
+		$count = count( $cells );
+
+		return self::rows( $cells, $count <= 3 ? $count : ( 4 === $count ? 2 : 3 ) );
+	}
+
+	/**
+	 * Cells in rows of equal columns, the last row padded so widths match.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $cells  Inner blocks of each column.
+	 * @param int      $across Columns in a row.
+	 * @return string[]
+	 */
+	private static function rows( array $cells, int $across ): array {
+		return array_map(
+			static fn( array $row ): string => Blocks::columns( array_pad( $row, $across, '' ) ),
+			array_chunk( $cells, max( 1, $across ) )
+		);
+	}
+
+	/**
+	 * Heading level of the items: one below the section's, or 2 when it has none.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s     Checked section.
+	 * @param int                  $level Level of the section heading.
+	 * @return int
+	 */
+	private static function item_level( array $s, int $level ): int {
+		return '' === $s['title'] ? 2 : $level + 1;
+	}
+
+	/**
+	 * A heading, or nothing when there is no title.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string                     $title  Plain text.
+	 * @param int                        $level  Level.
+	 * @param array<string, string>|null $colour Colour, or null for the theme's.
+	 * @param string                     $size   Font size.
+	 * @param string                     $align  'center', or '' for none.
+	 * @return string
+	 */
+	private function heading( string $title, int $level, ?array $colour, string $size, string $align = '' ): string {
+		return '' === $title ? '' : Blocks::heading(
+			self::text( $title ),
+			$level,
+			[
+				'align'  => $align,
+				'colour' => $colour,
+				'size'   => $size,
+			]
+		);
+	}
+
+	/**
+	 * Converted body text as paragraphs.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $paragraphs Converted text.
+	 * @param string   $align      'center', or '' for none.
+	 * @param string   $size       Font size, or '' for the theme's.
+	 * @return string
+	 */
+	private function paragraphs( array $paragraphs, string $align = '', string $size = '' ): string {
+		$options = [ 'align' => $align ];
+		if ( '' !== $size ) {
+			$options['size'] = $size;
+		}
+
+		return Blocks::join( array_map( static fn( string $html ): string => Blocks::paragraph( $html, $options ), $paragraphs ) );
+	}
+
+	/**
+	 * Buttons with label and link escaped.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
+	 * @return array<int, array{label: string, link: string}>
+	 */
+	private function escaped( array $buttons ): array {
+		return array_map(
+			static fn( array $button ): array => [
+				'label' => self::text( $button['label'] ),
+				'link'  => self::attribute( $button['link'] ),
+			],
+			$buttons
+		);
+	}
+
+	/**
+	 * A picture with address and alt text escaped.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{id: int, url: string, alt: string} $picture Checked picture.
+	 * @return array{id: int, url: string, alt: string}
+	 */
+	private function picture( array $picture ): array {
+		return [
+			'id'  => $picture['id'],
+			'url' => self::attribute( \esc_url_raw( $picture['url'] ) ),
+			'alt' => self::attribute( $picture['alt'] ),
+		];
+	}
+
+	/**
+	 * Escape text between tags the way the block editor writes it, so the block stays unchanged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Plain text.
+	 * @return string
+	 */
+	private static function text( string $text ): string {
+		return htmlspecialchars( $text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+	}
+
+	/**
+	 * Escape an attribute value in double quotes, the way the block editor writes it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $value Plain text.
+	 * @return string
+	 */
+	private static function attribute( string $value ): string {
+		return htmlspecialchars( $value, ENT_COMPAT | ENT_SUBSTITUTE, 'UTF-8' );
+	}
+}

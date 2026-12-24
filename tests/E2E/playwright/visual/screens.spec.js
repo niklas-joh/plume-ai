@@ -56,6 +56,37 @@ async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
 }
 
 /**
+ * A Settings tab that saves with one button, opened by its address.
+ *
+ * @param {Object} args          Screen arguments.
+ * @param {string} id            Screen id from screens.json.
+ * @param {string} tab           Tab name in the address.
+ * @param {string} readyOnScreen Text that shows the tab has drawn.
+ */
+async function captureSettingsTab(
+	{ page, baseURL, testInfo },
+	id,
+	tab,
+	readyOnScreen
+) {
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/settings$/,
+				reply: json( 200, fx.SETTINGS ),
+			},
+		],
+	} );
+	await page.goto( `${ ADMIN }plume-settings&tab=${ tab }` );
+	await expect( page.getByText( readyOnScreen ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Captures "Plan and usage" in a state pinned server-side by the visual-state
  * mu-plugin (the screen id is the state name). The plan and connection are
  * printed in PHP; the usage screen above them reads GET /usage.
@@ -1226,6 +1257,24 @@ const CAPTURE = {
 			page.getByText( 'WordPress checks a key when you save it' )
 		).toBeVisible( { timeout: READY_TIMEOUT } );
 		await shoot( page, testInfo, log, { id: 'settings' } );
+	},
+
+	async 'settings-voice'( args ) {
+		await captureSettingsTab(
+			args,
+			'settings-voice',
+			'voice',
+			'Site Voice & Persona'
+		);
+	},
+
+	async 'settings-features'( args ) {
+		await captureSettingsTab(
+			args,
+			'settings-features',
+			'features',
+			'These two apply as soon as you change them.'
+		);
 	},
 
 	'editor-sidebar': editorSidebarCapture(

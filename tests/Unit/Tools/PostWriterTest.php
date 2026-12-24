@@ -390,7 +390,7 @@ class PostWriterTest extends TestCase {
 
 		$result = $this->make_writer()->update( [ 'post_id' => 9, 'meta_fields' => [ 'subtitle' => 'New' ] ], 1 );
 
-		$this->assertSame( 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.', $result['error'] );
+		$this->assertSame( 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.', $result['error'] );
 	}
 
 	public function test_update_returns_error_when_write_tools_disabled(): void {
@@ -977,7 +977,7 @@ class PostWriterTest extends TestCase {
 			5
 		);
 
-		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $result );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $result );
 	}
 
 	public function test_update_passes_slashed_data_to_core_functions(): void {

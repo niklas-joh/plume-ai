@@ -319,6 +319,23 @@ const SETTINGS = {
 		{ slug: 'page', label: 'Page' },
 	],
 	enable_write_tools: true,
+	tool_permissions: [
+		{
+			action: 'create_post',
+			label: 'Create posts and pages',
+			description: 'Save a new post or page as a draft.',
+			mode: 'ask',
+		},
+		{
+			action: 'publish_post',
+			label: 'Publish or schedule',
+			description: 'Make a post public, now or later.',
+			mode: 'never',
+		},
+	],
+	share_usage_stats: true,
+	telemetry_consent: 'unset',
+	telemetry_available: true,
 	is_paid: true,
 	managed_providers: [ 'claude', 'openai', 'gemini' ],
 };

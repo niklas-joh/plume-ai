@@ -342,13 +342,13 @@ class ToolExecutorTest extends TestCase {
 
 		$result = $this->make_executor()->execute( 'get_post_content', [ 'post_id' => 5 ], 1 );
 
-		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $result );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $result );
 	}
 
 	public function test_get_pages_refuses_when_pages_are_not_allowed(): void {
 		$result = $this->make_executor( [ 'post' ] )->execute( 'get_pages', [], 1 );
 
-		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $result );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $result );
 	}
 
 	public function test_get_post_content_delegates_to_read_post(): void {
@@ -1171,7 +1171,7 @@ class ToolExecutorTest extends TestCase {
 		$executor = $this->make_executor( [ 'post' ] );
 
 		$this->assertSame( [ 'error' => 'A post title is required.' ], $executor->execute( 'plan_post', [ 'content' => 'x' ], 1 ) );
-		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $executor->execute( 'plan_post', [ 'title' => 'T', 'content' => 'x', 'post_type' => 'page' ], 1 ) );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $executor->execute( 'plan_post', [ 'title' => 'T', 'content' => 'x', 'post_type' => 'page' ], 1 ) );
 		$this->assertSame( [ 'error' => 'The full post content (content) is required.' ], $executor->execute( 'plan_post', [ 'title' => 'T', 'content' => '' ], 1 ) );
 
 		$result = $executor->execute( 'plan_post', [ 'title' => 'T', 'content' => 'Body', 'outline' => 'Out' ], 1 );
@@ -1193,7 +1193,7 @@ class ToolExecutorTest extends TestCase {
 		foreach ( [ 'plan_update', 'submit_post_content' ] as $tool ) {
 			$result = $executor->execute( $tool, [ 'post_id' => 5, 'changes' => 'x', 'content' => 'New body' ], 1 );
 
-			$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $result, $tool );
+			$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $result, $tool );
 		}
 		$this->assertSame( [], $stored );
 	}
@@ -1204,7 +1204,7 @@ class ToolExecutorTest extends TestCase {
 		$result = $this->make_executor( [ 'page' ] )->execute( 'generate_seo_meta', [ 'post_id' => 5 ], 1 );
 		putenv( 'CLAUDE_API_KEY=' );
 
-		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $result );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $result );
 		$this->assertSame( [], $bodies, 'No paid AI request is made.' );
 	}
 }

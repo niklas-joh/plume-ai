@@ -7,6 +7,7 @@ History
 Proposed change
 Reject
 Review
+Save changes
 Status
 Stop
 Try again

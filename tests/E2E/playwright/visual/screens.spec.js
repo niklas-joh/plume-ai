@@ -1132,6 +1132,15 @@ const CAPTURE = {
 	// A post's work area with two images and one chosen. generate is mocked: no
 	// model call.
 	async 'images-work-area'( { page, baseURL, testInfo } ) {
+		// The page asks for both pictures at once and lists them as they arrive,
+		// so the second reply waits until the first picture is on screen.
+		const [ first, second ] = fx.IMAGE_DRAFTS.map( ( body ) =>
+			json( 200, body )
+		);
+		let sendSecond;
+		const firstShown = new Promise( ( resolve ) => {
+			sendSecond = resolve;
+		} );
 		const log = await prepare( page, {
 			baseURL,
 			plumeData: fx.IMAGES_READY_DATA,
@@ -1140,9 +1149,7 @@ const CAPTURE = {
 				{
 					method: 'POST',
 					route: /^\/images\/generate$/,
-					replies: fx.IMAGE_DRAFTS.map( ( body ) =>
-						json( 200, body )
-					),
+					replies: [ first, { ...second, after: firstShown } ],
 				},
 			],
 		} );
@@ -1153,6 +1160,10 @@ const CAPTURE = {
 		await page
 			.getByRole( 'button', { name: 'Generate', exact: true } )
 			.click();
+		await expect(
+			page.getByRole( 'radio', { name: 'Image 1' } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		sendSecond();
 		await page.getByRole( 'radio', { name: 'Image 2' } ).waitFor();
 		await page.getByRole( 'radio', { name: 'Image 1' } ).check();
 		await expectNoSidewaysScroll( page );

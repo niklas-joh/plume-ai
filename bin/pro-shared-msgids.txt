@@ -10,4 +10,5 @@ Review
 Status
 Stop
 Try again
+Undo
 Write a post

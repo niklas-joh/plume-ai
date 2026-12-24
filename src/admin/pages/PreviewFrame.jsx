@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 
 // The width the page is laid out at, and how much of its height shows at once.
-export const SIZES = {
+const SIZES = {
 	laptop: { width: 1280, height: 860 },
 	phone: { width: 390, height: 760 },
 };

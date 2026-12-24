@@ -158,7 +158,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 		}
 
 		if ( self::connected_route() ) {
-			// Before anything else runs, so no request can be made past it.
+			// Before the fixture site is built, so no task can make a request past it.
 			self::$guard = new SpendGuard( ModelChoice::MODELS['claude'] );
 			self::$guard->register();
 		}

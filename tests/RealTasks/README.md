@@ -86,7 +86,7 @@ npx wp-env run tests-wordpress -- bash -c "
 "
 ```
 
-In GitHub Actions there is no workflow of its own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
+In GitHub Actions the 25 tasks have no workflow of their own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
 
 ## The connected check: Claude connected in WordPress
 

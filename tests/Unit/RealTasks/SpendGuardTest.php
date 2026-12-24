@@ -185,12 +185,48 @@ class SpendGuardTest extends TestCase {
 				[
 					'input_tokens'                => 0,
 					'output_tokens'               => 0,
+					'cache_read_input_tokens'     => 0,
 					'cache_creation_input_tokens' => 300,
 				]
 			)
 		);
 
 		$this->assertSame( 600.0, $guard->state()['used'] );
+	}
+
+	/**
+	 * Usage with a field missing cannot be counted, so the worst case stays.
+	 */
+	public function test_usage_without_the_store_fields_keeps_the_reservation(): void {
+		$guard = $this->guard();
+		$body  = $this->body();
+		$guard->check( 'POST', self::URL, $body );
+		$guard->settle(
+			self::URL,
+			200,
+			$this->answer(
+				[
+					'input_tokens'  => 10,
+					'output_tokens' => 10,
+				]
+			)
+		);
+
+		$this->assertSame( $this->worst_case( $body ), $guard->state()['used'] );
+	}
+
+	/**
+	 * A tool the provider runs itself is billed per use, so it is refused and stops the run.
+	 */
+	public function test_a_tool_the_provider_runs_is_refused(): void {
+		$guard = $this->guard();
+		$tool  = [
+			'type' => 'web_search_20260318',
+			'name' => 'web_search',
+		];
+
+		$this->assertSame( SpendGuard::REFUSED_REQUEST, $guard->check( 'POST', self::URL, $this->body( [ 'tools' => [ $tool ] ] ) ) );
+		$this->assertSame( SpendGuard::REFUSED_REQUEST, $guard->check( 'POST', self::URL, $this->body() ) );
 	}
 
 	/**

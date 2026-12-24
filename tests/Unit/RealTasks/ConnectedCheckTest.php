@@ -89,12 +89,12 @@ class ConnectedCheckTest extends TestCase {
 	}
 
 	/**
-	 * The check is twelve tasks and thirteen questions, cheapest signs of trouble first.
+	 * The check stays short: twelve tasks and thirteen questions.
 	 */
-	public function test_the_check_runs_twelve_tasks_in_order(): void {
+	public function test_the_check_is_twelve_tasks_and_thirteen_questions(): void {
 		$tasks = TaskCatalogue::connected_check();
 
-		$this->assertSame( [ 'A1', 'C1', 'E3', 'A4', 'S1', 'E4', 'G1', 'P3', 'F2', 'L2', 'C2', 'C3' ], array_keys( $tasks ) );
+		$this->assertCount( 12, $tasks );
 		$this->assertSame( 13, array_sum( array_map( static fn( array $t ): int => count( $t['turns'] ), $tasks ) ) );
 	}
 

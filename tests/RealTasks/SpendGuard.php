@@ -252,6 +252,14 @@ final class SpendGuard {
 			return $this->stopped;
 		}
 
+		// A tool the provider runs itself is billed per use, which the token figures do not show.
+		foreach ( (array) ( $data['tools'] ?? [] ) as $tool ) {
+			if ( 'custom' !== ( $tool['type'] ?? 'custom' ) ) {
+				$this->stopped = self::REFUSED_REQUEST;
+				return $this->stopped;
+			}
+		}
+
 		$max_tokens = $data['max_tokens'] ?? null;
 		// Two bytes a token and the store weight make the input figure a generous ceiling.
 		$reserve = is_int( $max_tokens ) && $max_tokens > 0 ? ceil( strlen( $body ) / 2 * 1.25 ) + 5 * $max_tokens : null;
@@ -309,7 +317,11 @@ final class SpendGuard {
 		}
 
 		$usage = $data['usage'] ?? null;
-		if ( 200 !== $status || ! is_array( $usage ) || ! isset( $usage['input_tokens'], $usage['output_tokens'] ) ) {
+		if ( 200 !== $status || ! is_array( $usage ) ) {
+			return;
+		}
+		// A missing field would count as nothing, so the reservation stays instead.
+		if ( ! isset( $usage['input_tokens'], $usage['output_tokens'], $usage['cache_read_input_tokens'], $usage['cache_creation_input_tokens'] ) ) {
 			return;
 		}
 

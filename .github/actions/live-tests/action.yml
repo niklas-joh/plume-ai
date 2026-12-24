@@ -132,6 +132,7 @@ runs:
         "
 
     # No site token and no Worker address: this route must not reach the Worker.
+    # A skipped test fails the step, because a run that skipped has proved nothing.
     - name: Run the connected check
       if: inputs.set == 'connected'
       shell: bash
@@ -145,6 +146,7 @@ runs:
           PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
           vendor/bin/phpunit \
             -c phpunit-real-tasks.xml.dist \
+            --fail-on-skipped \
             --colors=always
         "
 

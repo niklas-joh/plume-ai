@@ -762,6 +762,22 @@ class ChatRestControllerTest extends ChatControllerTestCase {
         $this->assertStringContainsString( 'post_id=5', $captured_system );
     }
 
+    public function test_send_message_writes_the_attached_title_as_plain_text_that_cannot_end_the_quote(): void {
+        $log    = [];
+        $system = $this->system_sent( [ 'context_post_id' => '5' ], false, $log, 'Ben &amp; Jo\'s "best" glazes' );
+
+        $this->assertStringContainsString( "titled 'Ben & Jo\u{2019}s best glazes' (ID: 5)", $system );
+    }
+
+    public function test_send_message_does_not_name_an_attached_post_of_a_type_chat_may_not_read(): void {
+        $this->allowed_post_types = [ 'page' ];
+        $log    = [];
+        $system = $this->system_sent( [ 'context_post_id' => '5' ], false, $log );
+
+        $this->assertStringNotContainsString( 'My Test Post', $system );
+        $this->assertStringContainsString( 'a post open whose type you are not allowed to read', $system );
+    }
+
     /**
      * @covers \Plume\Modules\Chat\ChatRestController::send_message
      */
@@ -837,7 +853,7 @@ class ChatRestControllerTest extends ChatControllerTestCase {
      * @param array<int, mixed>    $log            Receives the injector and site brief calls, in order.
      * @return string System string sent to the provider.
      */
-    private function system_sent( array $params, bool $supports_tools, array &$log ): string {
+    private function system_sent( array $params, bool $supports_tools, array &$log, string $title = 'My Test Post' ): string {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_option' )->justReturn( 'claude' );
@@ -848,7 +864,7 @@ class ChatRestControllerTest extends ChatControllerTestCase {
 
         $post             = new \WP_Post();
         $post->ID         = 5;
-        $post->post_title = 'My Test Post';
+        $post->post_title = $title;
         Functions\when( 'get_post' )->justReturn( $post );
 
         $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );

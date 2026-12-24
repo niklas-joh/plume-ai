@@ -208,6 +208,11 @@ class ToolExecutor {
 			return [ 'error' => 'Not authorised to read this post.' ];
 		}
 
+		// After the permission check, so a post's type is not told to someone who cannot read it.
+		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
 		$content = \wp_strip_all_tags( \apply_filters( 'the_content', $post->post_content ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
 
 		$result = [
@@ -287,6 +292,10 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function get_pages( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
+		if ( ! \in_array( 'page', $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
 		$count = min( max( 1, (int) ( $args['count'] ?? 10 ) ), 20 );
 
 		$query = new \WP_Query(

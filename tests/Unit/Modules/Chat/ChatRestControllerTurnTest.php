@@ -1054,6 +1054,39 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( 2, substr_count( (string) json_encode( $out['requests'][2]->messages ), 'A title is required.' ) );
 	}
 
+	public function test_a_change_that_failed_beside_one_that_waits_is_mentioned(): void {
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[ 'error' => 'A title is required.' ],
+			[ 'id' => 'p1', 'status' => 'pending_approval', 'plan_type' => 'create' ]
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider( [ $this->tool_calls( [ [ 'plan_post' ], [ 'plan_post', [ 'analysis' => 'A new post.' ] ] ] ) ] )
+			)
+		);
+
+		$this->assertSame( "A new post.\n\nNot every change could be made. Ask for anything missing on its own and I will tell you why.", $response->data['content'] );
+	}
+
+	/** @since NEXT_VERSION */
+	public function test_a_seo_error_beside_an_applied_plan_is_mentioned(): void {
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[ 'id' => 'p1', 'status' => 'applied', 'plan_type' => 'create' ],
+			[ 'error' => 'Post not found.' ]
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider( [ $this->tool_calls( [ [ 'generate_seo_meta', [ 'post_id' => 1 ] ], [ 'plan_post', [ 'analysis' => 'A new post.' ] ] ] ) ] )
+			)
+		);
+
+		$this->assertSame( "A new post.\n\nNot every change could be made. Ask for anything missing on its own and I will tell you why.", $response->data['content'] );
+	}
+
 	// ── A failure after part of the turn ──────────────────────────────────────
 
 	/** @return array<string, array{0: ProviderException}> */

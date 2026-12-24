@@ -32,7 +32,7 @@ class PostWriter {
 	 *
 	 * @since 2.6.0
 	 */
-	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted.';
+	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.';
 
 	/**
 	 * Saves the post once the gates in this class have passed.

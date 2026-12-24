@@ -14,7 +14,7 @@ Run it for any change that alters what a site owner sees or does, including a re
 shipped code, because a refactor is where screens quietly break:
 
 - admin screens, the editor, settings, notices, chat and the Plume Pro screens (`src/`,
-  `includes/`, `plume-pro/`)
+  `includes/`, `plume-pro/`, and the hand-written admin stylesheet in `assets/admin/`)
 - REST routes and saved data that a screen reads or writes
 - anything that changes what a button, tool or skill does
 
@@ -59,6 +59,12 @@ site has them. If a scenario can only be proven with a paid call, mark it
 
 ## What to record
 
-Add each hands-on scenario to `## Test plan` in the `plume-verify` format: what was done, what
-was seen, and "passed" or what broke and how it was fixed. Attach nothing private: no site
+Add each hands-on scenario to `## Test plan` in the `plume-verify` format:
+
+```
+- Scenario: <what is done and what is seen>
+  Result: passed, hands-on check
+```
+
+If something broke, write what broke and how it was fixed in the Result line. Attach nothing private: no site
 addresses, keys or personal data. Screenshots come from the CI comment, not from the repo.

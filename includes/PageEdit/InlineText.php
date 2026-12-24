@@ -141,7 +141,7 @@ final class InlineText {
 
 		$names = array_map( static fn( $name ): string => preg_quote( (string) $name, '/' ), array_keys( (array) $shortcode_tags ) );
 
-		return [] !== $names && 1 === preg_match( '/\[(?:' . implode( '|', $names ) . ')(?!\w|-(?!-))/', $text );
+		return [] !== $names && 1 === preg_match( '/\[(?:' . implode( '|', $names ) . ')(?:(?<=\d)(?=x\d)|(?!\w|-(?!-)))/', $text );
 	}
 
 	/**

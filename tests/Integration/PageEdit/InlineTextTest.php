@@ -69,6 +69,16 @@ class InlineTextTest extends IntegrationTestCase {
 		];
 	}
 
+	public function test_a_shortcode_whose_name_ends_in_a_number_is_refused_in_every_form(): void {
+		add_shortcode( 'plume-form-7', '__return_empty_string' );
+
+		$result = InlineText::to_html( 'See [plume-form-7x1]' );
+		remove_shortcode( 'plume-form-7' );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'plume_page_shortcode', $result->get_error_code() );
+	}
+
 	public function test_a_longer_name_that_starts_like_a_shortcode_is_allowed(): void {
 		$this->assertSame( 'See [gallery-x]', InlineText::to_html( 'See [gallery-x]' ) );
 	}

@@ -180,8 +180,12 @@ class OwnKeyEndingTest extends TestCase {
 		$this->assertTrue( OwnKeyEnding::accepts( 'claude' ), 'the removed Claude key' );
 		$this->assertFalse( OwnKeyEnding::accepts( 'ollama' ) );
 
-		$this->options['plume_default_provider'] = 'openai';
+		$this->options['plume_default_provider']  = 'openai';
+		$this->options['plume_own_writer_slug'] = 'openai';
 		$this->assertFalse( OwnKeyEnding::accepts( 'claude' ), 'the site waits for its OpenAI key, not a Claude one' );
+		$this->options['plume_default_provider'] = 'claude';
+		$this->assertFalse( OwnKeyEnding::accepts( 'claude' ), 'picking Claude while waiting opens nothing' );
+		unset( $this->options['plume_own_writer_slug'] );
 
 		$this->options['plume_default_provider'] = 'ollama';
 		$this->options['plume_ollama_url']       = '';
@@ -232,7 +236,7 @@ class OwnKeyEndingTest extends TestCase {
 		$this->writes_with_openai();
 		$this->keys['claude']              = 'stored';
 		$this->options['plume_ollama_url'] = 'http://box:11434';
-		$this->assertSame( 'From version 3.0, Plume stops using keys saved in Plume.', OwnKeyEnding::settings_line( 'claude' ) );
+		$this->assertSame( 'From version 3.0, Plume stops using Claude keys saved in Plume.', OwnKeyEnding::settings_line( 'claude' ) );
 		$this->assertSame( 'From version 3.0, Plume no longer connects to Ollama.', OwnKeyEnding::settings_line( 'ollama' ) );
 	}
 
@@ -273,12 +277,19 @@ class OwnKeyEndingTest extends TestCase {
 		};
 
 		$html = $render( 'plume-usage' );
-		$this->assertStringContainsString( 'stops using keys saved in Plume', $html );
+		$this->assertStringContainsString( 'stops using Claude keys saved in Plume', $html );
 		$this->assertStringContainsString( 'Choose in Settings', $html );
 		$this->assertStringContainsString( 'action=plume_dismiss_own_key_notice&kind=claude&_wpnonce=n', $html );
 		$this->assertStringNotContainsString( 'Choose in Settings', $render( 'plume-settings' ), 'already there' );
 		$this->assertSame( '', $render( 'plume' ) );
 		$this->assertSame( '', $render( 'woocommerce' ) );
+	}
+
+	public function test_a_user_who_is_not_an_administrator_hears_nothing_about_saved_keys(): void {
+		$this->writes_with_claude( 'env' );
+		$this->can_manage = false;
+
+		$this->assertSame( '', OwnKeyEnding::settings_line( 'claude' ) );
 	}
 
 	/**
@@ -304,6 +315,7 @@ class OwnKeyEndingTest extends TestCase {
 			'a first Claude key'               => [ [ 'api_keys' => [ 'claude' => 'sk-ant-new' ] ] ],
 			'a first Ollama address'           => [ [ 'api_keys' => [ 'ollama_url' => 'http://box:11434' ] ] ],
 			'Ollama picked with no address'    => [ [ 'default_provider' => 'ollama' ] ],
+			'Ollama picked with padding'       => [ [ 'default_provider' => ' ollama' ] ],
 			'a first key among other settings' => [ [ 'site_voice' => 'x', 'api_keys' => [ 'claude' => 'sk-ant-new' ] ] ],
 		];
 	}

@@ -389,6 +389,8 @@ describe( 'ProvidersTab', () => {
 			expect( container.textContent ).toContain(
 				'Plume takes no new Claude keys.'
 			);
+			// No choice is drawn here, so nothing above is pointed to.
+			expect( container.textContent ).not.toContain( 'choose it above' );
 			expect(
 				container.querySelector(
 					'a[href="https://example.test/connectors"]'

@@ -741,10 +741,15 @@ export default function ProvidersTab( {
 									<strong>{ label }</strong>
 								</p>
 								<p className="plume-key-status">
-									{ __(
-										'Plume takes no new Claude keys. To use your own Claude account, connect it in WordPress, then choose it above.',
-										'plume'
-									) }{ ' ' }
+									{ choosesRoute
+										? __(
+												'Plume takes no new Claude keys. To use your own Claude account, connect it in WordPress, then choose it above.',
+												'plume'
+											)
+										: __(
+												'Plume takes no new Claude keys. To use your own Claude account, connect it in WordPress.',
+												'plume'
+											) }{ ' ' }
 									{ connection.connectorsUrl && (
 										<a href={ connection.connectorsUrl }>
 											{ __(

@@ -343,7 +343,7 @@ class SettingsRestController {
 				'own_key_closed',
 				sprintf(
 					/* translators: %s: Plume version, e.g. "3.0". */
-					__( 'Plume takes no new Claude keys, because version %s stops using keys saved in Plume. Connect Claude in WordPress instead.', 'plume' ),
+					__( 'Plume takes no new Claude keys, because version %s stops using Claude keys saved in Plume. Connect Claude in WordPress instead.', 'plume' ),
 					OwnKeyEnding::VERSION
 				),
 				[ 'status' => 400 ]
@@ -351,7 +351,7 @@ class SettingsRestController {
 		}
 
 		// Choosing Ollama without an address would start using its default one.
-		$ollama = 'ollama' === $request->get_param( 'default_provider' )
+		$ollama = 'ollama' === sanitize_text_field( (string) $request->get_param( 'default_provider' ) )
 			|| ( isset( $api_keys['ollama_url'] ) && '••••••' !== $api_keys['ollama_url']
 				&& '' !== esc_url_raw( (string) $api_keys['ollama_url'] ) );
 		if ( $ollama && ! OwnKeyEnding::accepts( 'ollama' ) ) {

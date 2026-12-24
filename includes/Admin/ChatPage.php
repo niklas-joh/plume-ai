@@ -272,9 +272,11 @@ class ChatPage {
 				'claude' => OwnKeyEnding::settings_line( 'claude' ),
 				'ollama' => OwnKeyEnding::settings_line( 'ollama' ),
 			],
+			// Only Settings reads these, and it is for administrators: others are told nothing
+			// about which keys are saved.
 			'newKeys'          => [
-				'claude' => OwnKeyEnding::accepts( 'claude' ),
-				'ollama' => OwnKeyEnding::accepts( 'ollama' ),
+				'claude' => ! $can_choose || OwnKeyEnding::accepts( 'claude' ),
+				'ollama' => ! $can_choose || OwnKeyEnding::accepts( 'ollama' ),
 			],
 			'newKeysClosed'    => OwnKeyEnding::closes_new_keys(),
 		];

@@ -96,8 +96,7 @@ final class OwnKeyEnding {
 			return true;
 		}
 
-		$default = ProviderFactory::default_slug();
-		if ( $slug === $default && Connection::must_choose() ) {
+		if ( Connection::must_choose() && Connection::own_writer_slug() === $slug ) {
 			return true;
 		}
 
@@ -186,7 +185,7 @@ final class OwnKeyEnding {
 			case 'claude-old-wp':
 				return sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'From version %1$s, Plume needs WordPress %2$s and stops using keys saved in Plume. Update WordPress to keep getting Plume updates. Until you do, this version keeps working.', 'plume' ),
+					__( 'From version %1$s, Plume needs WordPress %2$s and stops using Claude keys saved in Plume. Update WordPress to keep getting Plume updates. Until you do, this version keeps working.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				);
@@ -270,7 +269,8 @@ final class OwnKeyEnding {
 	 * @return string
 	 */
 	public static function settings_line( string $slug ): string {
-		if ( self::is_off() ) {
+		// The server line names how the key is set, which is for administrators only.
+		if ( self::is_off() || ! current_user_can( 'manage_options' ) ) {
 			return '';
 		}
 
@@ -290,7 +290,7 @@ final class OwnKeyEnding {
 			/* translators: %s: Plume version, e.g. "3.0". */
 			? sprintf( __( 'From version %s, Plume no longer connects to Ollama.', 'plume' ), self::VERSION )
 			/* translators: %s: Plume version, e.g. "3.0". */
-			: sprintf( __( 'From version %s, Plume stops using keys saved in Plume.', 'plume' ), self::VERSION );
+			: sprintf( __( 'From version %s, Plume stops using Claude keys saved in Plume.', 'plume' ), self::VERSION );
 	}
 
 	/**
@@ -303,7 +303,7 @@ final class OwnKeyEnding {
 		$parts = [
 			sprintf(
 				/* translators: %s: Plume version, e.g. "3.0". */
-				__( 'From version %s, Plume stops using keys saved in Plume.', 'plume' ),
+				__( 'From version %s, Plume stops using Claude keys saved in Plume.', 'plume' ),
 				self::VERSION
 			),
 		];

@@ -23,7 +23,7 @@ Plume AI brings an AI writing and design assistant into your WordPress dashboard
 
 ## Providers and plans
 
-Chat, post drafts and AI SEO work out of the box through the Plume managed service, using monthly credits. Or connect your own Anthropic, OpenAI, Google Gemini or self-hosted Ollama account to remove the credit limit. Plume Pro is an optional paid add-on that gives a larger monthly allowance on the managed service. See the [WordPress.org listing](https://wordpress.org/plugins/plume/) for current plan details.
+Chat, post drafts and AI SEO work out of the box through the Plume managed service, using monthly credits. Or remove the credit limit with your own account: Claude connected in WordPress 7.0 and later, or an OpenAI or Google Gemini API key. Claude keys and Ollama servers already saved in Plume keep working until version 3.0. Plume Pro is an optional paid add-on that gives a larger monthly allowance on the managed service. See the [WordPress.org listing](https://wordpress.org/plugins/plume/) for current plan details.
 
 ## Privacy
 

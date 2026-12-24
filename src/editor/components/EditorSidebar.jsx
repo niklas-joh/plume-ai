@@ -14,11 +14,8 @@ import '../editor.css';
  * list. Block rewrites are not here: Ask Plume lives in the block toolbar
  * (see `../inline/`).
  *
- * The design tokens are scoped to `.plume-editor-sidebar` (tokens-editor.css)
- * so they never reach the editor's :root or canvas. The icon is the mono logo
- * because WordPress toolbar icons are single-colour and invert when pressed;
- * it takes `currentColor`. It renders outside the sidebar, so its size has a
- * CSS fallback instead of relying on the tokens.
+ * The icon is the mono logo because WordPress toolbar icons are single-colour
+ * and invert when pressed; it takes `currentColor`.
  *
  * @return {ReactElement} The sidebar and its More-menu entry.
  */

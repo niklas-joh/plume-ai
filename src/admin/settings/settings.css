@@ -109,10 +109,10 @@
 }
 
 .plume-save-bar--dirty {
-	--z-save-bar: 10;
+	--plume-z-save-bar: 10;
 	position: sticky;
 	bottom: 0;
-	z-index: var(--z-save-bar);
+	z-index: var(--plume-z-save-bar);
 	background: var(--plume-color-surface-2);
 }
 

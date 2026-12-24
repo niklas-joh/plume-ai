@@ -1,7 +1,6 @@
 /*
- * Ask Plume popover in the block toolbar. The popover renders outside
- * .plume-editor-sidebar, the only place editor tokens are declared, so every
- * token carries a fallback. Mobile first: the default is the narrow layout.
+ * Ask Plume popover in the block toolbar. Mobile first: the default is the
+ * narrow layout.
  */
 .plume-inline-rewrite .components-popover__content {
 	width: min(90vw, 360px);
@@ -41,7 +40,7 @@
 
 .plume-inline-rewrite__note {
 	margin: 0;
-	font-size: var(--plume-text-xs, 12px);
+	font-size: var(--plume-text-sm, 12px);
 	color: var(--plume-color-text-secondary, #50575e);
 }
 
@@ -162,5 +161,5 @@
 .plume-inline-rewrite__message-text ul,
 .plume-inline-rewrite__response ol,
 .plume-inline-rewrite__response ul {
-	padding-inline-start: var(--plume-space-4, 20px);
+	padding-inline-start: var(--plume-space-5, 20px);
 }

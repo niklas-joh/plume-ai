@@ -1,8 +1,6 @@
 /*
  * Read-only diff used outside the review drawer (e.g. a block-toolbar
- * popover). Imported by InlineDiff.jsx. Every token has a fallback: in the
- * block editor the popover renders outside .plume-editor-sidebar, the only
- * place editor tokens are declared (tokens-editor.css).
+ * popover). Imported by InlineDiff.jsx.
  */
 .plume-inline-diff {
 	display: flex;

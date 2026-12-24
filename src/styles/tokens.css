@@ -1,6 +1,6 @@
-/* Root tokens — define once in admin.css, use everywhere.
-   Mirrored for the block editor in tokens-editor.css (scoped to the Plume
-   sidebar, never :root). tests/js/designParity.test.js fails if the two drift. */
+/* Root tokens, shared by the admin screens and the block editor. Every name
+   carries a plume- prefix, so it cannot clash with a theme's or another
+   plugin's variables; the stylelint rule custom-property-pattern keeps it so. */
 :root {
 
 	/* Neutrals — WP admin light palette */
@@ -37,9 +37,7 @@
 	--plume-space-4: 16px;
 	--plume-space-5: 20px;
 	--plume-space-6: 24px;
-	--plume-space-7: 28px;
 	--plume-space-8: 32px;
-	--plume-space-9: 36px;
 	--plume-space-10: 40px;
 	--plume-space-12: 48px;
 

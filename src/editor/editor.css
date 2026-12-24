@@ -1,5 +1,5 @@
 /* Plume — Editor Sidebar Styles */
-@import "../styles/tokens-editor.css";
+@import "../styles/tokens.css";
 @import "../styles/animations.css";
 @import "../styles/buttons.css";
 @import "../styles/review.css";
@@ -12,10 +12,9 @@
 	font-size: var(--plume-text-base);
 }
 
-/* The sidebar icon renders in the editor header's pinned-items toolbar and
-   the More menu, outside .plume-editor-sidebar where the tokens live, so its
-   size carries a fallback (24px is WordPress's toolbar icon size). Two classes
-   so it beats the shared .plume-logo size. */
+/* The sidebar icon renders in the editor header's pinned-items toolbar and the
+   More menu. It takes WordPress's toolbar icon size (24px); two classes so it
+   beats the shared .plume-logo size. */
 .plume-logo.plume-editor-sidebar__icon {
 	width: var(--plume-logo-size-compact, 24px);
 	height: var(--plume-logo-size-compact, 24px);

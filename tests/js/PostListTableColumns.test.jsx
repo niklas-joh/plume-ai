@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import { act } from 'react';
-import PostListTable from '../../src/shared/PostListTable';
+import PostListTable from '../../src/shared/PostList';
 import mountRoot from './helpers/mountRoot';
 
 const fs = require( 'fs' );

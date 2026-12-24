@@ -1,7 +1,7 @@
 import { __ } from '@wordpress/i18n';
 import PageHeader from '../shared/PageHeader';
 import Screen from '../shared/Screen';
-import PostListTable from '../shared/PostListTable';
+import PostListTable from '../shared/PostList';
 import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import PostStatusBadge from '../shared/PostStatusBadge';
 import SeoBadge, { getSeoStatus } from './SeoBadge';

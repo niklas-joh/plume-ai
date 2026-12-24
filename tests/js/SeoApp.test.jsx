@@ -10,7 +10,7 @@ import mountRoot from './helpers/mountRoot';
 
 // Props of the last PostListTable render (`mock` prefix: allowed in jest.mock).
 let mockListProps = null;
-jest.mock( '../../src/shared/PostListTable', () => ( props ) => {
+jest.mock( '../../src/shared/PostList', () => ( props ) => {
 	mockListProps = props;
 	return <div data-testid="post-list-table" />;
 } );

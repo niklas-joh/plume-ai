@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { act } from 'react';
-import PostListTable from '../../src/shared/PostListTable';
+import PostListTable from '../../src/shared/PostList';
 import mountRoot from './helpers/mountRoot';
 
 // @wordpress/element re-exports React hooks. Mock it to forward to React so

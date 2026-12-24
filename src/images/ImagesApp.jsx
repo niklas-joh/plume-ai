@@ -5,7 +5,7 @@ import PageHeader from '../shared/PageHeader';
 import Badge from '../shared/Badge';
 import Screen from '../shared/Screen';
 import ProviderPluginPrompt from '../shared/ProviderPluginPrompt';
-import PostListTable from '../shared/PostListTable';
+import PostListTable from '../shared/PostList';
 import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
 import ImagesBadge from './ImagesBadge';
 import attachFeaturedMedia from './attachFeaturedMedia';

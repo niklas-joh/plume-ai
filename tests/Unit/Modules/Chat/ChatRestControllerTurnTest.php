@@ -1067,7 +1067,7 @@ class ChatRestControllerTurnTest extends TestCase {
 			)
 		);
 
-		$this->assertSame( "A new post.\n\nOne other change could not be made. Ask for it again on its own and I will tell you why.", $response->data['content'] );
+		$this->assertSame( "A new post.\n\nNot every change could be made. Ask for anything missing on its own and I will tell you why.", $response->data['content'] );
 	}
 
 	/** @since NEXT_VERSION */
@@ -1084,7 +1084,7 @@ class ChatRestControllerTurnTest extends TestCase {
 			)
 		);
 
-		$this->assertSame( "A new post.\n\nOne other change could not be made. Ask for it again on its own and I will tell you why.", $response->data['content'] );
+		$this->assertSame( "A new post.\n\nNot every change could be made. Ask for anything missing on its own and I will tell you why.", $response->data['content'] );
 	}
 
 	// ── A failure after part of the turn ──────────────────────────────────────

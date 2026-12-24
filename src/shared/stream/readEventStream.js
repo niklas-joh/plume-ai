@@ -206,10 +206,7 @@ export async function* readEventStream( { path, data, signal } ) {
 		response = await openStream( request );
 	} catch ( error ) {
 		// Refused before the route ran, so sending it again is safe.
-		if (
-			error?.code !== NONCE_EXPIRED_CODE ||
-			! ( await renewNonce() )
-		) {
+		if ( error?.code !== NONCE_EXPIRED_CODE || ! ( await renewNonce() ) ) {
 			throw error;
 		}
 		response = await openStream( request );

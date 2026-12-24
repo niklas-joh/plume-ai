@@ -275,7 +275,7 @@ final class TurnRunner {
 
 			// The model never reads a failure from a response that ends the turn, so the person is told.
 			$failed_line = $change_failed
-				? "\n\n" . __( 'One other change could not be made. Ask for it again on its own and I will tell you why.', 'plume' )
+				? "\n\n" . __( 'Not every change could be made. Ask for anything missing on its own and I will tell you why.', 'plume' )
 				: '';
 
 			// A staged or applied change ends the turn. Its analysis is the reply, with a

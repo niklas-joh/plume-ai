@@ -35,6 +35,30 @@ final class ModelChoice {
 	];
 
 	/**
+	 * The models a site owner can choose for chat on Claude connected in WordPress, the
+	 * recommended one first. Only a model that has passed the connected check belongs here.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, string> Model id => label.
+	 */
+	public static function offered(): array {
+		return [
+			'claude-sonnet-5-6' => __( 'Claude Sonnet 5.6 (recommended)', 'plume' ),
+			'claude-haiku-5-5'  => __( 'Claude Haiku 5.5 (lowest cost)', 'plume' ),
+		];
+	}
+
+	/**
+	 * Every Claude model Plume asks for by name: those to choose from and the balanced ones.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	public static function claude_models(): array {
+		return array_values( array_unique( array_merge( array_keys( self::offered() ), self::MODELS['claude'] ) ) );
+	}
+
+	/**
 	 * Every preferred model id, the site's default provider first.
 	 *
 	 * @since NEXT_VERSION

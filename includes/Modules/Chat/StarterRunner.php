@@ -16,6 +16,7 @@ use Plume\Content\PostDrafting;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
+use Plume\Providers\ProviderFactory;
 use Plume\Providers\StreamControl;
 use Plume\Providers\StreamEvent;
 use Plume\Tools\ToolExecutor;
@@ -68,8 +69,10 @@ final class StarterRunner {
 		$observer->on_step_start( 1, self::STEP_TOOL );
 
 		$streaming = $observer->wants_stream() && $context->provider->supports_streaming();
-		$request   = PostDrafting::request( $prompt, $context->user_id, $context->provider, '', $context->surface );
-		$response  = $streaming ? $this->stream( $context, $request, $observer ) : $context->provider->complete( $request );
+		// On a connected Claude account a new chat uses the chosen model, however it is started.
+		$model    = ProviderFactory::AI_CLIENT_SLUG === $context->provider_slug ? $context->model : '';
+		$request  = PostDrafting::request( $prompt, $context->user_id, $context->provider, '', $context->surface, $model );
+		$response = $streaming ? $this->stream( $context, $request, $observer ) : $context->provider->complete( $request );
 
 		// A call that could not be streamed cannot be cut off, so Stop is read once it returns.
 		if ( $response->partial || ( ! $streaming && $observer->should_stop() ) ) {

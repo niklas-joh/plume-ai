@@ -123,6 +123,40 @@ class SpendGuardTest extends TestCase {
 	}
 
 	/**
+	 * A dearer one-off model is allowed for a request without tools, and counts that many times over.
+	 */
+	public function test_a_one_off_model_counts_its_price_and_never_answers_a_chat_turn(): void {
+		$guard = new SpendGuard( [ self::MODEL ], SpendGuard::BUDGET, [ 'claude-sonnet-dear' => 20 ] );
+		$body  = $this->body( [ 'model' => 'claude-sonnet-dear' ] );
+
+		$this->assertSame( '', $guard->check( 'POST', self::URL, $body ) );
+		$this->assertSame( 20 * $this->worst_case( $body ), $guard->state()['used'] );
+
+		$guard->settle(
+			self::URL,
+			200,
+			$this->answer(
+				[
+					'input_tokens'                => 10,
+					'output_tokens'               => 2,
+					'cache_read_input_tokens'     => 0,
+					'cache_creation_input_tokens' => 0,
+				],
+				'claude-sonnet-dear'
+			)
+		);
+		$this->assertSame( 400.0, $guard->state()['used'] );
+
+		$chat = $this->body(
+			[
+				'model' => 'claude-sonnet-dear',
+				'tools' => [ [ 'name' => 'plan_post' ] ],
+			]
+		);
+		$this->assertSame( SpendGuard::REFUSED_MODEL, $guard->check( 'POST', self::URL, $chat ) );
+	}
+
+	/**
 	 * A request whose worst case passes the budget is refused, and so is every later one.
 	 */
 	public function test_the_budget_refuses_and_stays_refused(): void {

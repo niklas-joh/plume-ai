@@ -2,7 +2,7 @@
 
 Twenty-five things a site owner asks chat for, each with a pass rule a machine checks, run through the production chat loop on the managed route. The set answers one question: how often does chat get real work right?
 
-It is not part of Real Integration and never runs on a pull request, because every run spends real credits. Run it on request: before and after a change to chat, before a release, or once a month.
+It is not part of Real Integration and never runs on a pull request, because every run spends real credits. Run it on request: before and after a change to chat, before a release, or once a month. Only the three questions of [the release check](#the-release-check) run by themselves, before every release.
 
 ## What a run does
 
@@ -104,6 +104,10 @@ Start the workflow `Connected check` by hand on the branch to test. No pull requ
 
 **"Re-run jobs" spends again**, in full.
 
+### The release check
+
+Before every release the live tests also ask the first three questions, A1, C1 and E3, on Claude Sonnet 5.6 (`PLUME_REAL_TASKS_CHECK=release`, set by `.github/actions/live-tests` for the `full` and `measure` sets). The run has 150,000 units. It passes when all three ran without an error, each ended at least one tool call well, the answers came from the model asked for, no other host was asked for and the guard did not stop. A wrong answer is named in the log and does not hold the release.
+
 ### What stops it
 
 - A spend guard (`SpendGuard`) sits on WordPress's HTTP filters. It allows `api.anthropic.com` only, for the model list and for messages that name the model asked for. On Claude Haiku 5.5 it also allows Claude Sonnet 5.6 for a request without tools, which is SEO text inside a task, and counts it 20 times, so the budget still holds in money. A unit is one input token; output counts 5, a five minute store 1.25, a one hour store 2 and a stored read 0.1. The run has 500,000 units. Before each message request it holds back the worst case and refuses the request when that no longer fits; an answer replaces it with the real figure.
@@ -117,7 +121,7 @@ Start the workflow `Connected check` by hand on the branch to test. No pull requ
 
 ### Passing
 
-A task records its result and does not fail by itself. The last test passes when all 12 ran without an error, every chat tool except `get_site_info` ended well at least once, no other host was asked for (WordPress's own calls to wordpress.org are refused and ignored), the answers came from the model asked for, and at least 10 tasks were right. The log adds the tools covered, the model, the requests, the token totals and the share of the budget used.
+A task records its result and does not fail by itself. In the twelve task check the last test passes when all 12 ran without an error, every chat tool except `get_site_info` ended well at least once, no other host was asked for (WordPress's own calls to wordpress.org are refused and ignored), the answers came from the model asked for, and at least 10 tasks were right. The log adds the tools covered, the model, the requests, the token totals and the share of the budget used.
 
 ### Running it elsewhere
 

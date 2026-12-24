@@ -2,10 +2,10 @@
 /**
  * Real integration tests for the SEO feature.
  *
- * Makes live Anthropic API calls via the Pro-BYOK path.
- * SKIPPED when CLAUDE_API_KEY is absent.
+ * Makes live Anthropic API calls through Claude connected in WordPress.
+ * SKIPPED when ANTHROPIC_API_KEY is absent.
  *
- * Cost: ~$0.0003/run (claude-haiku-4-5-20251001, short SEO meta generation).
+ * Two short SEO requests, one of them with a small picture.
  *
  * @package Plume\Tests\RealIntegration\Seo
  */
@@ -31,13 +31,13 @@ class RealSeoTest extends RealIntegrationTestCase {
 	/** @since 1.8.0 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		self::skip_without_api_key();
+		self::skip_without_connected_key();
 	}
 
 	/** @since 1.8.0 */
 	public function setUp(): void {
 		parent::setUp();
-		$this->activate_byok_tier( self::$editor_user_id );
+		$this->activate_connected_claude( self::$editor_user_id );
 		wp_set_current_user( self::$editor_user_id );
 
 		$this->test_post_id = self::factory()->post->create(
@@ -51,15 +51,17 @@ class RealSeoTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * SEO generator produces real meta fields for a post via Pro-BYOK.
+	 * SEO generator produces real meta fields, with alt text written from the picture.
 	 *
 	 * Endpoint: POST /plume/v1/seo/generate
 	 * Required: post_id (int)
-	 * Response fields: meta_title, og_description, excerpt, alt_text
+	 * Response fields: meta_title, og_description, excerpt, alt_text, alt_text_source
 	 *
 	 * @since 1.8.0
 	 */
 	public function test_seo_generate_returns_real_meta_fields(): void {
+		$this->give_post_a_picture( $this->test_post_id );
+
 		$response = $this->rest_do(
 			'POST',
 			'/plume/v1/seo/generate',
@@ -81,6 +83,8 @@ class RealSeoTest extends RealIntegrationTestCase {
 			|| ! empty( $data['excerpt'] ?? '' );
 
 		$this->assertTrue( $has_content, 'SEO generate must return at least one non-empty SEO field.' );
+		$this->assertSame( 'image', $data['alt_text_source'] ?? '', 'The request with the picture was refused.' );
+		$this->assertNotEmpty( $data['alt_text'] ?? '' );
 	}
 
 	/**

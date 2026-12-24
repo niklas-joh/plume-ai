@@ -2,10 +2,10 @@
 /**
  * Real integration tests for the chat feature.
  *
- * Makes live Anthropic API calls via the Pro-BYOK path.
- * SKIPPED when CLAUDE_API_KEY is absent.
+ * Makes live Anthropic API calls through Claude connected in WordPress.
+ * SKIPPED when ANTHROPIC_API_KEY is absent.
  *
- * Cost: ~$0.0003/run (claude-haiku-4-5-20251001, minimal prompts).
+ * Four short chat turns on the cheapest model.
  *
  * @package Plume\Tests\RealIntegration\Chat
  */
@@ -24,17 +24,17 @@ class RealChatTest extends RealIntegrationTestCase {
 	/** @since 1.8.0 */
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		self::skip_without_api_key();
+		self::skip_without_connected_key();
 	}
 
 	/** @since 1.8.0 */
 	public function setUp(): void {
 		parent::setUp();
-		$this->activate_byok_tier( self::$editor_user_id );
+		$this->activate_connected_claude( self::$editor_user_id );
 	}
 
 	/**
-	 * Chat feature returns a real non-empty AI response via Pro-BYOK.
+	 * Chat returns a real non-empty AI response through the connected provider.
 	 *
 	 * @since 1.8.0
 	 */
@@ -63,8 +63,9 @@ class RealChatTest extends RealIntegrationTestCase {
 			sprintf( 'Expected 200, got %d. Body: %s', $response->get_status(), wp_json_encode( $data ) )
 		);
 		$this->assertNotEmpty( $data['content'] ?? '' );
-		// BYOK tier calls Anthropic directly; credits_charged = 0 (no Plume credits consumed).
-		$this->assertGreaterThanOrEqual( 0, (int) ( $data['credits'] ?? 0 ) );
+		// Anthropic bills the site owner, so no Plume credits are used.
+		$this->assertSame( 0, (int) ( $data['credits'] ?? 0 ) );
+		$this->assertStringStartsWith( self::CHEAP_MODEL, (string) ( $data['model'] ?? '' ) );
 	}
 
 	/**

@@ -185,6 +185,44 @@ class ConnectedCheckTest extends TestCase {
 	}
 
 	/**
+	 * Before a release three tasks run, and a wrong answer alone does not fail them.
+	 */
+	public function test_the_release_check_passes_with_a_wrong_answer(): void {
+		$this->assertSame( [ 'A1', 'C1', 'E3' ], array_keys( TaskCatalogue::release_check() ) );
+
+		$records = [
+			'A1' => $this->record( [ 'get_pages' ], false ),
+			'C1' => $this->record(),
+			'E3' => $this->record(),
+		];
+		$this->assertSame( [], ConnectedCheck::release_verdict( $records, $this->guard() )['problems'] );
+	}
+
+	/**
+	 * A missing task, an error, a task with no tool call or anything the guard caught fails it.
+	 */
+	public function test_the_release_check_fails_when_chat_did_not_work(): void {
+		$records = [
+			'A1' => $this->record(),
+			'C1' => $this->record(),
+			'E3' => $this->record(),
+		];
+		$fails   = function ( array $changed, array $guard = [] ): void {
+			$this->assertFalse( ConnectedCheck::release_verdict( $changed, $this->guard( $guard ) )['pass'] );
+		};
+
+		$fails( array_slice( $records, 0, 2, true ) );
+		$fails( [ 'E3' => [ 'not_run' => 'time' ] ] + $records );
+		$fails( [ 'E3' => [ 'outcomes' => [ 'error' ] ] + $this->record() ] + $records );
+		$fails( [ 'E3' => $this->record( [] ) ] + $records );
+		$fails( [ 'E3' => [ 'unseen' => true ] + $this->record() ] + $records );
+		$fails( $records, [ 'hosts_refused' => [ 'example.com' ] ] );
+		$fails( $records, [ 'wrong_model' => true ] );
+		$fails( $records, [ 'models' => [] ] );
+		$fails( $records, [ 'stopped' => 'plume_guard_budget' ] );
+	}
+
+	/**
 	 * The rest do not start when one of the first three failed to work, but a wrong answer goes on.
 	 */
 	public function test_an_early_error_or_missing_tool_call_stops_the_run(): void {

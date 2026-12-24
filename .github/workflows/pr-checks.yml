@@ -111,6 +111,8 @@ jobs:
               - 'includes/Tools/**'
               - 'includes/Modules/Chat/**'
               - 'tests/RealIntegration/**'
+              - 'tests/E2E/playwright/journeys/real-api-chat.spec.js'
+              - 'tests/E2E/playwright/helpers/connected-claude.php'
               - 'phpunit-real-integration.xml.dist'
               - '.github/actions/live-tests/**'
             autofix:
@@ -698,6 +700,11 @@ jobs:
         with:
           tolerate-failures: 'false'
           not-ready-message: WordPress did not start within 60s
+
+      # real-api-chat.spec.js connects Claude in WordPress through this plugin.
+      - name: Get the Anthropic provider plugin
+        if: ${{ needs.changes.outputs.live_api == 'true' || contains(github.event.pull_request.labels.*.name, 'run-live-tests') }}
+        run: bash .github/actions/live-tests/get-anthropic-provider.sh
 
       - name: Run Playwright tests
         env:

@@ -2,6 +2,9 @@ import { __, sprintf } from '@wordpress/i18n';
 import { RadioControl } from '@wordpress/components';
 import './connection-choice.css';
 
+/** Provider slugs that use their own route and are set aside by a choice. */
+export const OWN_ROUTE_PROVIDERS = [ 'claude', 'ollama' ];
+
 /**
  * Whether the site writes with a Claude key or Ollama of its own, which a choice
  * takes over from.
@@ -10,7 +13,7 @@ import './connection-choice.css';
  * @return {boolean} True for a Claude key or Ollama in use.
  */
 export function writesWithSavedKey( connection ) {
-	return [ 'claude', 'ollama' ].includes( connection.ownWriter );
+	return OWN_ROUTE_PROVIDERS.includes( connection.ownWriter );
 }
 
 /**

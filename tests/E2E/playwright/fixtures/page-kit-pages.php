@@ -8,7 +8,11 @@
  * @package Plume\Tests
  */
 
-wp_set_current_user( get_users( [ 'role' => 'administrator' ] )[0]->ID );
+$admins = get_users( [ 'role' => 'administrator' ] );
+if ( ! $admins ) {
+	return;
+}
+wp_set_current_user( $admins[0]->ID );
 
 foreach ( get_posts(
 	[

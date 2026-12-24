@@ -27,6 +27,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class Blocks {
 
 	/**
+	 * Border radius applied to images and cards.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CARD_RADIUS = '8px';
+
+	/**
 	 * A block with its comment delimiters.
 	 *
 	 * @since NEXT_VERSION
@@ -234,10 +241,10 @@ final class Blocks {
 			'aspectRatio' => $ratio,
 			'scale'       => 'cover',
 			'sizeSlug'    => 'large',
-			'style'       => [ 'border' => [ 'radius' => '8px' ] ],
+			'style'       => [ 'border' => [ 'radius' => self::CARD_RADIUS ] ],
 		];
 		$html  = '<figure class="wp-block-image size-large has-custom-border"><img src="' . $picture['url'] . '" alt="' . $picture['alt']
-			. '" class="wp-image-' . $picture['id'] . '" style="border-radius:8px;aspect-ratio:' . $ratio . ';object-fit:cover"/></figure>';
+			. '" class="wp-image-' . $picture['id'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover"/></figure>';
 
 		return self::wrap( 'image', $attrs, $html );
 	}

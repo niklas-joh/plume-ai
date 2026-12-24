@@ -416,7 +416,7 @@ final class SectionKit {
 					$words,
 					[
 						'surface' => $card,
-						'radius'  => '8px',
+						'radius'  => Blocks::CARD_RADIUS,
 						'padding' => [ '1.75rem', '1.75rem', '1.75rem', '1.75rem' ],
 						'gap'     => '0.75rem',
 					]
@@ -549,7 +549,7 @@ final class SectionKit {
 				[
 					'surface' => $card,
 					'border'  => '#8888884d',
-					'radius'  => '8px',
+					'radius'  => Blocks::CARD_RADIUS,
 					'padding' => [ '2rem', '2rem', '2rem', '2rem' ],
 					'gap'     => '1rem',
 				]

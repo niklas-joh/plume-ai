@@ -666,7 +666,6 @@ GUIDE;
 	 * @return string[]|\WP_Error
 	 */
 	private static function paragraphs( mixed $value, int $number, string $field ): array|\WP_Error {
-		$value = is_string( $value ) ? str_replace( "\r\n", "\n", $value ) : $value;
 		$error = self::string( $value, $number, $field, self::MAX_BODY, "\n" );
 		if ( $error ) {
 			return $error;

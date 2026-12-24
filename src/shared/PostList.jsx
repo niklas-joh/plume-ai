@@ -132,6 +132,21 @@ export default function PostList( {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [] );
 
+	// "Try again" leaves the screen while loading, so focus is put back on
+	// what replaces it rather than falling to the top of the page.
+	const retried = useRef( false );
+	const resultRef = useRef( null );
+	const retry = () => {
+		retried.current = true;
+		load();
+	};
+	useEffect( () => {
+		if ( ! loading && retried.current ) {
+			retried.current = false;
+			resultRef.current?.focus();
+		}
+	}, [ loading ] );
+
 	const deepLinkHandled = useRef( false );
 
 	useEffect( () => {
@@ -300,19 +315,21 @@ export default function PostList( {
 	}
 	if ( error ) {
 		return (
-			<Notice
-				status="error"
-				isDismissible={ false }
-				actions={ [
-					{
-						label: __( 'Try again', 'plume' ),
-						onClick: load,
-						variant: 'secondary',
-					},
-				] }
-			>
-				{ error }
-			</Notice>
+			<div ref={ resultRef } tabIndex="-1">
+				<Notice
+					status="error"
+					isDismissible={ false }
+					actions={ [
+						{
+							label: __( 'Try again', 'plume' ),
+							onClick: retry,
+							variant: 'secondary',
+						},
+					] }
+				>
+					{ error }
+				</Notice>
+			</div>
 		);
 	}
 
@@ -337,7 +354,7 @@ export default function PostList( {
 			);
 
 	return (
-		<div className="plume-post-list">
+		<div className="plume-post-list" ref={ resultRef } tabIndex="-1">
 			{ /* Always mounted and empty at first: a live region inserted together with its text is often not announced. */ }
 			<div
 				className="screen-reader-text"

@@ -242,6 +242,8 @@ describe( 'PostList: when a list cannot be loaded', () => {
 
 		expect( container.querySelector( '[data-status="error"]' ) ).toBeNull();
 		expect( rows() ).toHaveLength( 3 );
+		// Focus does not fall to the top of the page with the button gone.
+		expect( container.contains( document.activeElement ) ).toBe( true );
 	} );
 
 	it( 'still opens a linked post once loading works', async () => {

@@ -27,9 +27,12 @@ const IMAGE_PROVIDERS = [ 'openai', 'gemini' ];
  * the answer can take a few seconds on a cold site and must never hold up the
  * Settings screen.
  *
- * @return {?{present: boolean, url: string, providers: Object}} The server's answer, or null while loading or on failure.
+ * @param {boolean} [waiting] Whether the site waits for a choice. The server reports no connection
+ *                            then, so the answer is read again when this changes.
+ * @return {?{present: boolean, url: string, providers: Object}} The server's answer, or null when
+ *                            there is none to show, while loading or on failure.
  */
-export function useConnectors() {
+export function useConnectors( waiting ) {
 	const [ connectors, setConnectors ] = useState( null );
 
 	useEffect( () => {
@@ -40,8 +43,8 @@ export function useConnectors() {
 				const data = await apiFetch( {
 					path: '/plume/v1/settings/connectors',
 				} );
-				if ( ! cancelled && data?.present ) {
-					setConnectors( data );
+				if ( ! cancelled ) {
+					setConnectors( data?.present ? data : null );
 				}
 			} catch {
 				// Nothing to show and nothing to fix from here.
@@ -52,7 +55,7 @@ export function useConnectors() {
 		return () => {
 			cancelled = true;
 		};
-	}, [] );
+	}, [ waiting ] );
 
 	return connectors;
 }

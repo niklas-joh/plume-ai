@@ -428,7 +428,37 @@ describe( 'ConnectScreen', () => {
 		} );
 
 		it( 'does not quote the free allowance to an active licence', () => {
-			render( { ...READY, isPro: true } );
+			render( { ...READY, isPro: true, paidPlan: true } );
+
+			expect( container.textContent ).toContain(
+				'Your Plume Pro monthly allowance applies here.'
+			);
+			expect( container.textContent ).not.toContain( 'free credits' );
+		} );
+
+		it.each( [
+			[ 'among the choices', {} ],
+			[ 'on the card without a choice', { hasAiClient: false } ],
+		] )(
+			'quotes the free allowance %s until the licence is linked',
+			( name, overrides ) => {
+				render( {
+					...READY,
+					...overrides,
+					isPro: true,
+					paidPlan: false,
+					freeCredits: 100,
+				} );
+
+				expect( container.textContent ).toContain( '100 free credits' );
+				expect( container.textContent ).not.toContain(
+					'Plume Pro monthly allowance'
+				);
+			}
+		);
+
+		it( 'does not quote the free allowance on the card without a choice to a paid plan', () => {
+			render( { ...READY, hasAiClient: false, paidPlan: true } );
 
 			expect( container.textContent ).toContain(
 				'Your Plume Pro monthly allowance applies here.'

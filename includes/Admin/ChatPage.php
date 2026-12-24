@@ -208,7 +208,7 @@ class ChatPage {
 	 *
 	 * @since 2.6.0
 	 * @since NEXT_VERSION Adds the provider keys, and what became of a saved key.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, textOnCredits: bool, textToProvider: bool, creditsRefused: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, textOnCredits: bool, textToProvider: bool, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
 	 */
 	public static function connection_data(): array {
 		$settings   = new ProviderSettings();
@@ -243,6 +243,8 @@ class ChatPage {
 			'textToProvider'   => $auto_text && ! $has_key && ! $waiting,
 			// The Worker refuses this plan on Plume credits.
 			'creditsRefused'   => 'pro_byok' === $tier,
+			// Pro can be active before its licence is linked, and the site still gets the free allowance.
+			'paidPlan'         => 'free' !== $tier,
 			'hasOwnKey'        => $has_key,
 			'hasAiClient'      => $factory->ai_client_present(),
 			'askUsage'         => Telemetry::is_available() && Consent::UNSET === Consent::get(),

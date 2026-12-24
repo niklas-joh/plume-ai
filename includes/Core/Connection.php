@@ -291,6 +291,8 @@ final class Connection {
 	 */
 	public static function set_own_key_aside(): void {
 		if ( 'ollama' === ProviderFactory::default_slug() ) {
+			// Off Ollama first: a request arriving in between would read the note as out of date.
+			self::set_default_provider( 'claude' );
 			update_option( self::UNUSED_KEY_OPTION, 'ollama' );
 		} elseif ( '' === self::unused_key() && '' !== ( new ProviderSettings() )->key_source( 'claude' ) ) {
 			update_option( self::UNUSED_KEY_OPTION, 'claude' );

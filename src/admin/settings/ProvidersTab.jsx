@@ -112,7 +112,6 @@ export default function ProvidersTab( {
 	const apiKeys = settings?.api_keys ?? {};
 	const keySources = settings?.api_key_sources ?? {};
 	const imageRoute = settings?.image_route ?? {};
-	const connectors = useConnectors();
 	const imageProviderValue = settings?.image_provider ?? '';
 	const automaticImages = imageProviderValue === IMAGE_PROVIDER_AUTO;
 	const imageProviderOptions =
@@ -132,7 +131,7 @@ export default function ProvidersTab( {
 	const [ confirmingRemove, setConfirmingRemove ] = useState( null );
 	// Key inputs by provider slug; focus moves here once the Remove button is gone.
 	const keyInputs = useRef( {} );
-	const connectionSection = useRef( null );
+	const tab = useRef( null );
 
 	const [ providerModels, setProviderModels ] = useState( [] );
 
@@ -144,6 +143,7 @@ export default function ProvidersTab( {
 	const [ routeAnswer, setRouteAnswer ] = useState( null );
 	const choosesRoute = offersConnectionChoice( connection );
 	const waiting = Boolean( connection.mustChoose );
+	const connectors = useConnectors( waiting );
 	// Nothing is selected while the site waits, or where no route is stored.
 	let selected = '';
 	if ( ! waiting ) {
@@ -210,6 +210,7 @@ export default function ProvidersTab( {
 			// Kept in the page data for when this tab is opened again without a page load.
 			window.plumeData.connection = fresh;
 			setConnection( fresh );
+			return fresh;
 		} catch {
 			// The screen keeps what it had.
 		}
@@ -219,7 +220,7 @@ export default function ProvidersTab( {
 		setSwitching( true );
 		setRouteAnswer( null );
 		const { ready, message } = await connectPlume( undefined, next );
-		await refreshConnection();
+		const fresh = await refreshConnection();
 		setSwitching( false );
 
 		reload?.();
@@ -228,15 +229,18 @@ export default function ProvidersTab( {
 		if ( message ) {
 			setRouteAnswer( { route: next, message, failed: ! ready } );
 		}
-		// The pressed button goes with the line it was on, so say what happened and keep
-		// the focus in the section.
+		// The pressed button goes with the line it was on, and sometimes the whole section
+		// with it, so say what happened and keep the focus on the tab.
 		if ( 'own_key' === next && ready ) {
-			speak(
-				'ollama' === connection.keySetAside
-					? __( 'Plume is using Ollama again.', 'plume' )
-					: __( 'Plume is using your saved key again.', 'plume' )
-			);
-			connectionSection.current?.focus();
+			let said = __( 'Plume is using your saved key again.', 'plume' );
+			if ( 'ollama' === connection.keySetAside ) {
+				said = __( 'Plume is using Ollama again.', 'plume' );
+			} else if ( 'claude' !== fresh?.ownWriter ) {
+				// Another key of the site's own goes on writing.
+				said = __( 'Your saved key is available again.', 'plume' );
+			}
+			speak( said );
+			tab.current?.focus();
 		}
 	}
 
@@ -492,13 +496,9 @@ export default function ProvidersTab( {
 	}
 
 	return (
-		<div className="plume-providers-tab">
+		<div className="plume-providers-tab" ref={ tab } tabIndex={ -1 }>
 			{ ( choosesRoute || connection.keySetAside ) && (
-				<section
-					className="plume-settings-section"
-					ref={ connectionSection }
-					tabIndex={ -1 }
-				>
+				<section className="plume-settings-section">
 					{ waiting && (
 						<Notice status="warning" isDismissible={ false }>
 							{ __(

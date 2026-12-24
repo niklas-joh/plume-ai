@@ -1281,9 +1281,77 @@ describe( 'ProvidersTab', () => {
 			expect( speak ).toHaveBeenCalledWith(
 				'Plume is using your saved key again.'
 			);
-			expect(
-				container.ownerDocument.activeElement.textContent
-			).toContain( 'How Plume connects' );
+			expect( container.ownerDocument.activeElement ).toBe(
+				container.querySelector( '.plume-providers-tab' )
+			);
+		} );
+
+		it( 'does not say the saved key is writing where another key does', async () => {
+			connectionIs( { keySetAside: 'claude', textOnCredits: true } );
+			await renderTab( SETTINGS );
+			serverAnswers(
+				{ status: 'ready' },
+				{ keySetAside: '', textOnCredits: false, ownWriter: 'openai' }
+			);
+
+			await act( async () => {
+				buttonIn( container, 'Use my saved key again' ).click();
+			} );
+
+			expect( speak ).toHaveBeenLastCalledWith(
+				'Your saved key is available again.'
+			);
+			// The section with the button is gone, and focus is not lost with it.
+			expect( container.ownerDocument.activeElement ).toBe(
+				container.querySelector( '.plume-providers-tab' )
+			);
+		} );
+
+		it( 'reads the WordPress connections again once a waiting site has chosen', async () => {
+			connectionIs( { mustChoose: true, route: '' } );
+			let chosen = false;
+			const stored = { ...window.plumeData.connection };
+			apiFetch.mockImplementation( ( { path, method } ) => {
+				if ( '/plume/v1/settings/connectors' === path ) {
+					// The server reports none while the site waits.
+					return Promise.resolve(
+						chosen
+							? {
+									present: true,
+									url: '/wp-admin/options-connectors.php',
+									providers: {
+										openai: {
+											connected: true,
+											source: 'connectors',
+										},
+									},
+								}
+							: { present: false }
+					);
+				}
+				if ( '/plume/v1/connection' !== path ) {
+					return Promise.resolve( [] );
+				}
+				if ( 'POST' === method ) {
+					chosen = true;
+					return Promise.resolve( { status: 'ready' } );
+				}
+				return Promise.resolve( {
+					...stored,
+					mustChoose: ! chosen,
+					route: chosen ? 'managed' : '',
+				} );
+			} );
+			await renderTab( SETTINGS );
+			expect( container.textContent ).not.toContain(
+				'OpenAI is also connected in WordPress.'
+			);
+
+			await pick( 'managed' );
+
+			expect( container.textContent ).toContain(
+				'OpenAI is also connected in WordPress.'
+			);
 		} );
 
 		it( 'leaves Plume credits out where the plan cannot use them', async () => {

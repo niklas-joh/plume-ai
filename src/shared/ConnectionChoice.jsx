@@ -45,6 +45,30 @@ export function offersConnectionChoice( connection ) {
 }
 
 /**
+ * What Plume credits give this site each month, and where its requests go.
+ *
+ * @param {Object}  connection             `plumeData.connection`.
+ * @param {boolean} connection.paidPlan    Whether the site's plan has the larger allowance.
+ * @param {number}  connection.freeCredits The free plan's monthly credits.
+ * @return {string} The sentence.
+ */
+export function allowanceLine( { paidPlan, freeCredits } ) {
+	return paidPlan
+		? __(
+				'Your Plume Pro monthly allowance applies here. Your requests go to Plume’s service, which uses Claude.',
+				'plume'
+			)
+		: sprintf(
+				/* translators: %d: number of free credits a month. */
+				__(
+					'%d free credits a month. Your requests go to Plume’s service, which uses Claude.',
+					'plume'
+				),
+				freeCredits
+			);
+}
+
+/**
  * The choice between the person's own Claude account connected in WordPress,
  * listed first, and Plume credits, for the first card and Settings. A site that
  * writes with a saved Claude key or Ollama sees that as the third, current choice.
@@ -76,7 +100,6 @@ export default function ConnectionChoice( {
 		anyProviderReady,
 		connectorsUrl,
 		isPro,
-		freeCredits,
 		textToProvider,
 		creditsRefused,
 		mustChoose,
@@ -133,19 +156,7 @@ export default function ConnectionChoice( {
 			),
 			description: (
 				<>
-					{ isPro
-						? __(
-								'Your Plume Pro monthly allowance applies here. Your requests go to Plume’s service, which uses Claude.',
-								'plume'
-							)
-						: sprintf(
-								/* translators: %d: number of free credits a month. */
-								__(
-									'%d free credits a month. Your requests go to Plume’s service, which uses Claude.',
-									'plume'
-								),
-								freeCredits
-							) }
+					{ allowanceLine( connection ) }
 					{ anyProviderReady && textToProvider && ! bypassed && (
 						<span className="plume-connection-choice__line">
 							{ __(

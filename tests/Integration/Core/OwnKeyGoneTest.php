@@ -18,6 +18,7 @@ use Plume\Telemetry\Consent;
 use Plume\Core\Connection;
 use Plume\DB\Schema;
 use Plume\DB\ConversationStore;
+use Plume\Extension\Hooks;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Proxy\LicenceLink;
@@ -25,6 +26,7 @@ use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tiers\TierManager;
 use Plume\Tiers\TierSync;
 use Plume\Tiers\WorkerConfig;
 
@@ -477,6 +479,16 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->assertSame( 'claude', ChatPage::connection_data()['keySetAside'] );
 	}
 
+	public function test_a_pro_licence_counts_as_a_paid_plan_only_once_the_plan_is_raised(): void {
+		add_filter( Hooks::LICENCE_ACCOUNT_URL, static fn () => admin_url( 'admin.php?page=plume-pro-account' ) );
+		$this->assertFalse( ChatPage::connection_data()['paidPlan'] );
+
+		update_option( TierManager::SITE_OPTION, 'pro_managed' );
+
+		$this->assertTrue( ChatPage::connection_data()['paidPlan'] );
+		remove_all_filters( Hooks::LICENCE_ACCOUNT_URL );
+	}
+
 	public function test_ollama_picked_again_from_the_list_is_no_longer_set_aside(): void {
 		update_option( 'plume_default_provider', 'ollama' );
 		$this->save_key( 'claude' );
@@ -489,6 +501,20 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 
 		$this->assertFalse( Connection::must_choose() );
 		$this->assertSame( '', Connection::unused_key() );
+	}
+
+	public function test_a_request_arriving_during_the_choice_does_not_bring_a_spare_key_back(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		$this->save_key( 'claude' );
+		$this->page_load();
+		// Stands in for another request that loads while the choice is being saved.
+		add_action( 'add_option_' . Connection::UNUSED_KEY_OPTION, [ Connection::class, 'remember_own_route' ] );
+
+		$this->choose( 'managed' );
+
+		remove_action( 'add_option_' . Connection::UNUSED_KEY_OPTION, [ Connection::class, 'remember_own_route' ] );
+		$this->assertSame( 'ollama', Connection::unused_key() );
+		$this->assertFalse( ( new ProviderSettings() )->has_key( 'claude' ) );
 	}
 
 	public function test_a_tab_still_naming_ollama_does_not_reach_it_after_the_choice(): void {

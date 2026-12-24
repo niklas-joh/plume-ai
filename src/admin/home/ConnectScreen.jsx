@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { Button, ExternalLink, Notice, Spinner } from '@wordpress/components';
 import Screen from '../../shared/Screen';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { withUtm } from '../../shared/telemetry';
 import ConnectionChoice, {
+	allowanceLine,
 	offersConnectionChoice,
 	writesWithSavedKey,
 } from '../../shared/ConnectionChoice';
@@ -247,14 +248,7 @@ export default function ConnectScreen( {
 										</span>
 									</p>
 									<p className="plume-home-muted">
-										{ sprintf(
-											/* translators: %d: number of free credits a month. */
-											__(
-												'%d free credits a month. Your requests go to Plume’s service, which uses Claude.',
-												'plume'
-											),
-											connection.freeCredits
-										) }
+										{ allowanceLine( connection ) }
 									</p>
 								</>
 							) }

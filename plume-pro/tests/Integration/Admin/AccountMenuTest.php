@@ -53,7 +53,7 @@ class AccountMenuTest extends IntegrationTestCase {
 	 * @since NEXT_VERSION
 	 * @return array<string, array{string, string}> Page file and plugin page.
 	 */
-	public function screens(): array {
+	public static function screens(): array {
 		return [
 			'the dashboard'    => [ 'index.php', '' ],
 			'a Plume screen'   => [ 'admin.php', 'plume' ],

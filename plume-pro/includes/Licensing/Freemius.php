@@ -64,6 +64,8 @@ final class Freemius {
 
 	/**
 	 * Slug of the Account page the SDK adds once a licence is active.
+	 *
+	 * @since NEXT_VERSION
 	 */
 	private const ACCOUNT_PAGE = 'plume-pro-account';
 

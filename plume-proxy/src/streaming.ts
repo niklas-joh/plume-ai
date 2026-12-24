@@ -831,16 +831,22 @@ function fallbackInputTokens( request: UpstreamRequest ): number {
  * @param {string}       resolvedModel Served model id.
  * @param {number}       maxTokens     Clamped max tokens.
  * @param {Env}          env           Worker environment.
+ * @param {boolean}      [keepTools]   Store the tool list for an hour. Not applied to a refusal
+ *                                     fallback, whose list is not the one being kept.
  * @return {Promise<UpstreamStream>} Open stream.
  */
 export async function callClaudeStream(
 	body: ProxyRequest,
 	resolvedModel: string,
 	maxTokens: number,
-	env: Env
+	env: Env,
+	keepTools = false
 ): Promise< UpstreamStream > {
 	const build = ( model: string ): UpstreamRequest =>
-		buildClaudeRequest( body, model, maxTokens, env, { stream: true } );
+		buildClaudeRequest( body, model, maxTokens, env, {
+			stream: true,
+			keepTools: keepTools && model === resolvedModel,
+		} );
 	let served = resolvedModel;
 	let request = build( served );
 	let open = await openStream( request, 'Claude API error' );

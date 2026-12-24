@@ -17,10 +17,12 @@ import {
 	CLAUDE_HAIKU_5_5,
 	CLAUDE_SONNET_4_6,
 	CLAUDE_SONNET_5_5,
+	buildClaudeParams,
 	callClaude,
 	isRegionRefusal,
 	upstreamErrorType,
 } from './providers';
+import { isKeepableToolList, keepSwitchOn, noteToolList } from './toolListKeeper';
 import {
 	EMPTY_ANSWER_TEXT,
 	INTERNAL_ERROR_TEXT,
@@ -105,6 +107,7 @@ import type { UnchargedHold } from './usageCounter';
 export { UsageCounter } from './usageCounter';
 export { RegistrationQuota } from './registrationQuota';
 export { LicenceReconcileQueue } from './freemius/reconcileQueue';
+export { ToolListKeeper } from './toolListKeeper';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
@@ -269,6 +272,7 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 			tierModels: DEFAULT_TIER_MODELS,
 			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 			strictTools: true,
+			keepToolsReady: true,
 		};
 	}
 	const parsed = JSON.parse( raw ) as ModelConfig;
@@ -288,6 +292,8 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 			...parsed.model_token_weight,
 		},
 		strictTools: sanitiseStrictTools( parsed.strict_tools ),
+		// On by default, and off for any value but `true`, like strict_tools.
+		keepToolsReady: keepSwitchOn( parsed.keep_tools_ready ),
 	};
 }
 
@@ -300,8 +306,8 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
  * that strict tool definitions are then switched off: an entry that cannot be
  * read may be a kill switch someone mistyped, so it fails closed. An absent key
  * leaves them on.
- * `tier_models`, `model_token_weight` and `strict_tools` can each be overridden
- * independently. Any other key is ignored.
+ * `tier_models`, `model_token_weight`, `strict_tools` and `keep_tools_ready` can each
+ * be overridden independently. Any other key is ignored.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
@@ -320,6 +326,7 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 			tierModels: DEFAULT_TIER_MODELS,
 			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 			strictTools: false,
+			keepToolsReady: false,
 		};
 	}
 }
@@ -906,6 +913,8 @@ interface PreparedChat {
 	model: string;
 	clampedMaxTokens: number;
 	upstreamBody: ProxyRequest;
+	/** A streamed call stores its tool list for an hour and reports it to ToolListKeeper. */
+	keepTools: boolean;
 }
 
 /** Features whose replies may be streamed; seo and images always answer JSON. */
@@ -964,6 +973,16 @@ async function handleChatProxyInner(
 				upstream = await openUpstreamStream( prep, env );
 			} finally {
 				metric.upstreamMs = Date.now() - upstreamStart;
+			}
+			if ( prep.keepTools ) {
+				// The open stream has stored the list, so the keeper can take over.
+				ctx.waitUntil(
+					noteToolList(
+						env,
+						`${ prep.model } ${ JSON.stringify( prep.upstreamBody.tools ) }`,
+						() => buildClaudeParams( prep.upstreamBody, prep.model, 0, true, true )
+					)
+				);
 			}
 			return {
 				response: buildSseResponse(
@@ -1281,6 +1300,14 @@ async function prepareChat(
 		model: servedModel,
 		clampedMaxTokens,
 		upstreamBody,
+		keepTools:
+			! background &&
+			feature === 'chat' &&
+			cfg.keepToolsReady &&
+			// A cheaper model's cold start costs too little to be worth keeping, and a
+			// dearer one's would use up the keeper's budget.
+			Object.values( DEFAULT_MODEL_BY_TIER[ MANAGED_PROVIDER ] ).includes( servedModel ) &&
+			isKeepableToolList( upstreamBody.tools ),
 	};
 }
 
@@ -1753,7 +1780,8 @@ function openUpstreamStream(
 		prep.upstreamBody,
 		prep.model,
 		prep.clampedMaxTokens,
-		env
+		env,
+		prep.keepTools
 	);
 }
 

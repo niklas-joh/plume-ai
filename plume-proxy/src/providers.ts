@@ -32,6 +32,8 @@ export interface UpstreamRequest {
 export interface BuildOptions {
 	/** Ask the provider for a server-sent-events stream. */
 	stream?: boolean;
+	/** Store the Claude tool list for an hour, because ToolListKeeper will renew it. */
+	keepTools?: boolean;
 }
 
 /**
@@ -174,7 +176,7 @@ export function isRegionRefusal( status: number, body: unknown ): boolean {
 
 // Anthropic caches everything up to and including the tool carrying cache_control
 // as a single prefix, so marking only the last tool covers the whole array.
-function toClaudeTools( tools: ToolParam[], stream: boolean ) {
+function toClaudeTools( tools: ToolParam[], stream: boolean, keep: boolean ) {
 	// Strict tools get the strict form of their schema, so the API guarantees the
 	// arguments match. A tool outside the subset, or past Anthropic's limits, goes
 	// as before. The switch is decided upstream by withStrictTools(), which sets
@@ -191,7 +193,12 @@ function toClaudeTools( tools: ToolParam[], stream: boolean ) {
 			? { eager_input_streaming: true }
 			: {} ),
 		...( i === tools.length - 1
-			? { cache_control: { type: 'ephemeral' as const } }
+			? {
+					cache_control: {
+						type: 'ephemeral' as const,
+						...( keep ? { ttl: '1h' as const } : {} ),
+					},
+			  }
 			: {} ),
 	} ) );
 }
@@ -297,13 +304,15 @@ const CHAT_EFFORT: Readonly< Record< string, string > > = {
  * @param {string}       resolvedModel Served model id.
  * @param {number}       maxTokens     Clamped max tokens.
  * @param {boolean}      [stream]      Whether the request streams.
+ * @param {boolean}      [keepTools]   Store the tool list for an hour instead of five minutes.
  * @return {Record<string, unknown>} Request parameters.
  */
 export function buildClaudeParams(
 	body: ProxyRequest,
 	resolvedModel: string,
 	maxTokens: number,
-	stream = false
+	stream = false,
+	keepTools = false
 ): Record< string, unknown > {
 	const claudeBody: Record< string, unknown > = {
 		model: resolvedModel,
@@ -322,12 +331,38 @@ export function buildClaudeParams(
 		claudeBody.output_config = { effort: chatEffort };
 	}
 	if ( body.tools && body.tools.length > 0 ) {
-		claudeBody.tools = toClaudeTools( body.tools, stream );
+		claudeBody.tools = toClaudeTools( body.tools, stream, keepTools );
 	}
 	if ( stream ) {
 		claudeBody.stream = true;
 	}
 	return claudeBody;
+}
+
+/** Minimal user message in a tool-list touch request: a placeholder keeps the messages array valid. */
+const TOUCH_PROMPT_CONTENT = 'hi';
+
+/**
+ * The request that stores or renews a chat call's tool list without asking for a reply.
+ * It keeps everything the cached prefix depends on and nothing from the site: no system
+ * text and no messages.
+ *
+ * @since NEXT_VERSION
+ * @param {Record<string, unknown>} params A call's parameters, from buildClaudeParams().
+ * @return {Record<string, unknown>} Request parameters.
+ */
+export function buildToolListTouch(
+	params: Record< string, unknown >
+): Record< string, unknown > {
+	const { model, tools, thinking, output_config: outputConfig } = params;
+	return {
+		model,
+		max_tokens: 0,
+		messages: [ { role: 'user', content: TOUCH_PROMPT_CONTENT } ],
+		tools,
+		...( thinking ? { thinking } : {} ),
+		...( outputConfig ? { output_config: outputConfig } : {} ),
+	};
 }
 
 /**
@@ -352,7 +387,8 @@ export function buildClaudeRequest(
 		body,
 		resolvedModel,
 		maxTokens,
-		opts.stream === true
+		opts.stream === true,
+		opts.keepTools === true
 	);
 	return {
 		url: 'https://api.anthropic.com/v1/messages',

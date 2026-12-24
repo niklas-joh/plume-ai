@@ -313,6 +313,59 @@ class WordPressAiProviderTest extends TestCase {
 		}
 	}
 
+	/** A chosen model the site may pick is asked for first, and the balanced ones stay behind it. */
+	public function test_a_chosen_claude_model_is_asked_for_first(): void {
+		SdkDoubles::install();
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+		ProviderBuilderDouble::$connected = [ 'anthropic' ];
+		$claude                           = \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'];
+		$ask                              = function ( WordPressAiProvider $provider, string $model ): array {
+			ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_builder_error', 'stop' );
+			$request                            = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Go' ] ], '', $model );
+			$this->refusal( static fn() => $provider->complete( $request ) );
+			return ProviderBuilderDouble::$text_calls['model'];
+		};
+
+		$this->assertSame( array_merge( [ 'claude-haiku-5-5' ], $claude ), $ask( new WordPressAiProvider( 'anthropic' ), 'claude-haiku-5-5' ) );
+		$this->assertSame( $claude, $ask( new WordPressAiProvider( 'anthropic' ), 'claude-opus-5-6' ) );
+	}
+
+	/** Only Claude connected in WordPress is sent a picture, as a file part before the text. */
+	public function test_only_claude_is_sent_a_picture(): void {
+		$message = ( new WordPressAiProvider( 'anthropic' ) )->image_message( 'Describe it', 'image/png', 'QUJD' );
+
+		$this->assertSame(
+			[
+				[
+					'channel' => 'content',
+					'type'    => 'file',
+					'file'    => [
+						'fileType'   => 'inline',
+						'mimeType'   => 'image/png',
+						'base64Data' => 'QUJD',
+					],
+				],
+				[
+					'channel' => 'content',
+					'type'    => 'text',
+					'text'    => 'Describe it',
+				],
+			],
+			$message['wp_ai']['parts']
+		);
+		$this->assertNull( ( new WordPressAiProvider( 'openai' ) )->image_message( 'Describe it', 'image/png', 'QUJD' ) );
+		$this->assertNull( ( new WordPressAiProvider() )->image_message( 'Describe it', 'image/png', 'QUJD' ) );
+
+		// Sent, both parts reach Claude, on the recommended model.
+		SdkDoubles::install();
+		ProviderBuilderDouble::$connected   = [ 'anthropic' ];
+		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_builder_error', 'stop' );
+		$this->refusal( static fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( new CompletionRequest( [ $message ] ) ) );
+
+		$this->assertSame( $message['wp_ai'], ProviderBuilderDouble::$text_calls['prompt'][0]->toArray() );
+		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'], ProviderBuilderDouble::$text_calls['model'] );
+	}
+
 	/** Without a pin nothing changes: a site with only OpenAI keeps writing through it. */
 	public function test_text_without_a_pin_names_no_provider(): void {
 		ProviderBuilderDouble::$connected   = [ 'openai' ];

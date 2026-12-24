@@ -49,6 +49,8 @@ class ChatRestControllerStarterTest extends TestCase {
 	private int $asked_connected = 0;
 	private int $owner           = 1;
 	private string $starter      = 'write_post';
+	/** @var string Claude model saved for chat, on a site whose Claude is connected in WordPress. */
+	private string $claude_model = '';
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -181,6 +183,10 @@ class ChatRestControllerStarterTest extends TestCase {
 			}
 		);
 		$factory->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+		if ( '' !== $this->claude_model ) {
+			$factory->method( 'uses_connected_provider' )->willReturn( true );
+			$factory->method( 'make_connected_provider' )->willReturn( $provider );
+		}
 		// With a connected provider, chat's own provider must play no part.
 		$factory->expects( null === $this->connected || 'write_post' !== $this->starter ? $this->any() : $this->never() )->method( 'make' )->willReturn( $provider );
 		$factory->expects( $this->never() )->method( 'make_default' );
@@ -217,8 +223,16 @@ class ChatRestControllerStarterTest extends TestCase {
 
 		$request = new \WP_REST_Request( 'POST' );
 		$request->set_url_params( [ 'id' => '10' ] );
-		$request->set_body_params( [ 'content' => $this->brief, 'provider' => 'claude', 'model' => 'picked-model', 'surface' => 'admin_chat', 'starter' => $this->starter ] );
+		$request->set_body_params( [ 'content' => $this->brief, 'provider' => 'claude', 'model' => '' === $this->claude_model ? 'picked-model' : $this->claude_model, 'surface' => 'admin_chat', 'starter' => $this->starter ] );
 		return $controller->send_message( $request );
+	}
+
+	public function test_a_draft_on_a_connected_account_is_written_by_the_chosen_model(): void {
+		$this->claude_model = 'claude-haiku-5-5';
+
+		$this->send( $this->provider( $this->response() ) );
+
+		$this->assertSame( 'claude-haiku-5-5', $this->requests[0]->model );
 	}
 
 	public function test_one_call_on_the_chats_provider_stages_a_draft_that_waits(): void {

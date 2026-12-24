@@ -18,7 +18,7 @@
  * without them every task is skipped, and a skipped run proves nothing.
  *
  * With PLUME_REAL_TASKS_ROUTE=connected a check of twelve tasks runs on Claude connected in
- * WordPress instead. That uses the provider's own key and bills it, so no site token,
+ * WordPress instead, with PLUME_REAL_TASKS_MODEL as the chosen chat model (Sonnet 5.6 when unset). That uses the provider's own key and bills it, so no site token,
  * streaming check, allowance or credit figure applies. SpendGuard holds the run inside a
  * budget, a task records its result without failing, and one last test decides.
  *
@@ -63,6 +63,11 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * Most credits one turn that drafts can use (a cold turn), for the budget guard.
 	 */
 	private const DRAFT_TURN_ESTIMATE = 14;
+
+	/**
+	 * How many times dearer SEO text's model is than Claude Haiku 5.5, for the spend guard.
+	 */
+	private const SEO_PRICE_OVER_HAIKU = 20;
 
 	/**
 	 * Most credits any other turn is expected to use, for the budget guard.
@@ -159,7 +164,10 @@ class RealTasksTest extends RealIntegrationTestCase {
 
 		if ( self::connected_route() ) {
 			// Before the fixture site is built, so no task can make a request past it.
-			self::$guard = new SpendGuard( ModelChoice::MODELS['claude'] );
+			// SEO text stays on its own model, so a cheaper chat model needs it beside it.
+			$seo         = ModelChoice::MODELS['claude'][0];
+			$chat        = self::chat_model();
+			self::$guard = new SpendGuard( [ $chat ], SpendGuard::BUDGET, $chat === $seo ? [] : [ $seo => self::SEO_PRICE_OVER_HAIKU ] );
 			self::$guard->register();
 		}
 
@@ -176,7 +184,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 		}
 
 		if ( self::connected_route() ) {
-			self::say( sprintf( 'connected route (Claude) | %d turns, billed by Anthropic', self::turn_count() ) );
+			self::say( sprintf( 'connected route (Claude, %s) | %d turns, billed by Anthropic', self::chat_model(), self::turn_count() ) );
 			return;
 		}
 
@@ -256,6 +264,21 @@ class RealTasksTest extends RealIntegrationTestCase {
 	}
 
 	/**
+	 * The chat model of a connected run, one the site owner can choose.
+	 *
+	 * @return string
+	 * @throws \InvalidArgumentException When another model is named, before anything is spent.
+	 */
+	private static function chat_model(): string {
+		$model = (string) getenv( 'PLUME_REAL_TASKS_MODEL' );
+		$model = '' === $model ? ModelChoice::MODELS['claude'][0] : $model;
+		if ( ! isset( ModelChoice::offered()[ $model ] ) ) {
+			throw new \InvalidArgumentException( 'PLUME_REAL_TASKS_MODEL is not a model a site owner can choose.' );
+		}
+		return $model;
+	}
+
+	/**
 	 * The fixture site's settings, the same on both routes.
 	 *
 	 * @return void
@@ -289,6 +312,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 		$this->set_up_site();
 		$this->remove_own_keys();
 		update_option( 'plume_default_provider', 'claude' );
+		update_option( 'plume_chat_model', self::chat_model() );
 		Connection::set( Connection::CONNECTED );
 
 		$factory = new ProviderFactory( new ProviderSettings() );
@@ -315,7 +339,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			self::write_report();
 		}
 		if ( null !== self::$guard ) {
-			self::say( self::spend_line() );
+			self::say( self::$guard->line() );
 			self::$guard->unregister();
 		}
 		parent::tearDownAfterClass();
@@ -854,31 +878,6 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$minutes,
 			$not_run + $missing
 		) . ( ( 0 === $credits && $writes > 0 && ! self::connected_route() ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
-	}
-
-	/**
-	 * What the connected run used: model, requests, tokens and the share of the budget.
-	 *
-	 * @return string
-	 */
-	private static function spend_line(): string {
-		$state = self::$guard->state();
-		return sprintf(
-			'model %s | %d message requests, %d model list requests | tokens input %d, output %d, stored read %d, stored 5 min %d, stored 1 h %d | budget used %d%% (%d of %d units) | hosts refused %s | requests Anthropic refused %s',
-			[] === $state['models'] ? 'none' : implode( ', ', array_map( static fn( string $m ): string => (string) preg_replace( '/[^a-z0-9.-]/', '', $m ), $state['models'] ) ),
-			$state['requests'],
-			$state['lists'],
-			$state['tokens']['input'],
-			$state['tokens']['output'],
-			$state['tokens']['cache_read'],
-			$state['tokens']['cache_write_5m'],
-			$state['tokens']['cache_write_1h'],
-			(int) ceil( 100 * $state['used'] / $state['budget'] ),
-			(int) ceil( $state['used'] ),
-			$state['budget'],
-			[] === $state['hosts_refused'] ? 'none' : implode( ', ', $state['hosts_refused'] ),
-			[] === $state['errors'] ? 'none' : implode( ' / ', array_unique( $state['errors'] ) )
-		);
 	}
 
 	/**

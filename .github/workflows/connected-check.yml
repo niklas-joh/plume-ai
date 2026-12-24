@@ -1,12 +1,28 @@
 name: Connected check
 
-# Twelve tasks of tests/RealTasks on Claude connected in WordPress, inside a fixed
-# budget. Every start, "Re-run jobs" included, spends API credit in full, so only a
-# person can start it: no pull request, push or schedule. It has a file of its own
+# Twelve tasks of tests/RealTasks, or alt text from one test picture, on Claude
+# connected in WordPress, inside a fixed budget. Every start, "Re-run jobs"
+# included, spends API credit in full, so only a person can start it: no pull
+# request, push or schedule. It has a file of its own
 # because a manual start of PR Quality Checks would leave skipped checks on the
 # commit, which the merge gate reads.
 on:
   workflow_dispatch:
+    inputs:
+      check:
+        description: What to run.
+        type: choice
+        options:
+          - tasks
+          - alt-text
+        default: tasks
+      model:
+        description: Chat model for the twelve tasks. The alt text check ignores it.
+        type: choice
+        options:
+          - claude-sonnet-5-6
+          - claude-haiku-5-5
+        default: claude-sonnet-5-6
 
 permissions:
   contents: read
@@ -30,4 +46,6 @@ jobs:
         uses: ./.github/actions/live-tests
         with:
           set: connected
+          connected-check: ${{ inputs.check }}
+          connected-model: ${{ inputs.model }}
           claude-api-key: ${{ secrets.CLAUDE_API_KEY }}

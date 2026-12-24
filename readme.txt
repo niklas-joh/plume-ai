@@ -281,7 +281,7 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 = Anthropic (Claude) =
 
 * **Used for:** Writing with a Claude model, directly with your own key, through the managed service or through the connection set up in WordPress.
-* **Sent, and when:** Your prompts and content when you use a Claude model. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Claude is your default AI provider, AI SEO also sends a small copy of the featured image so the alt text describes it.
+* **Sent, and when:** Your prompts and content when you use a Claude model. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. When Claude is your default AI provider, or you have chosen Claude through WordPress for Plume, AI SEO also sends a small copy of the featured image so the alt text describes it.
 * **Links:** [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy).
 
 = OpenAI =
@@ -299,7 +299,7 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 = The AI provider connected in WordPress =
 
 * **Used for:** Images when you choose Automatic as the image provider, and, if your site has no API key of its own, the text Plume writes for you (posts, SEO text and image prompt ideas). In chat, only drafts started with "Write a post about a topic" or "Turn my notes into a post" use it, unless you choose Claude for Plume: then all of chat and that text use Claude (Anthropic) only. It needs WordPress 7.0 or later with a provider set up under Settings → Connectors.
-* **Sent, and when:** Your prompt goes to WordPress, which sends it to that provider with the credentials WordPress holds. In chat, that includes your recent messages, the site content the reply needs, your site's name, tagline and address and the titles of your latest published posts and pages. Plume only checks that a credential is set, and never copies or shows it, the request does not go through the managed service, and it does not use Plume credits. To check that a provider can do the job, Plume asks WordPress, which may ask the provider for its list of models. None of your content is part of that, and Plume keeps the answer for five minutes. While Plume uses Plume credits, your developer can set the option `plume_text_route` to `native` to turn off text routing.
+* **Sent, and when:** Your prompt goes to WordPress, which sends it to that provider with the credentials WordPress holds. In chat, that includes your recent messages, the site content the reply needs, your site's name, tagline and address and the titles of your latest published posts and pages. When you have chosen Claude for Plume, AI SEO also sends a small copy of the featured image so the alt text describes it. Plume only checks that a credential is set, and never copies or shows it, the request does not go through the managed service, and it does not use Plume credits. To check that a provider can do the job, Plume asks WordPress, which may ask the provider for its list of models. None of your content is part of that, and Plume keeps the answer for five minutes. While Plume uses Plume credits, your developer can set the option `plume_text_route` to `native` to turn off text routing.
 * **Links:** The provider you connected sets its own terms and privacy policy. Plume installs no plugin and adds no provider.
 
 = Freemius (checkout and customer portal) =

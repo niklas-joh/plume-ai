@@ -30,8 +30,9 @@ const stub = ( page, route, body ) =>
 			} )
 	);
 
-// The first card, on the first page load only; the load after a choice gets the
-// real data.
+// The first card of a new site, on the first page load only; the load after a
+// choice gets the real data. The test site may hold a Claude key (global-setup.js
+// stores one when CI has it), and a site with a saved key has nothing preselected.
 const showCardOnce = () => {
 	if ( window.sessionStorage.getItem( 'plume-e2e-card' ) ) {
 		return;
@@ -50,6 +51,9 @@ const showCardOnce = () => {
 					showCard: true,
 					canChoose: true,
 					askUsage: true,
+					hasOwnKey: false,
+					ownWriter: '',
+					creditsRefused: false,
 				},
 			};
 		},

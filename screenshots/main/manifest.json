@@ -1,11 +1,11 @@
 {
-  "sha": "3d07e5777e6495dd21ad5dffac69de8f2fce3f98",
-  "capturedAt": "2026-12-24T11:21:24.566Z",
+  "sha": "a40acd292971cfe350005739bc53932430512bfe",
+  "capturedAt": "2026-12-24T12:07:29.637Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "a84ac5b612929ee8"
+    "cpu": "f137dd9ca0557770"
   },
   "files": {
     "desktop/connect.png": "05288001ccb1699e50e36b8150e3af783069a938c962cb09d48c12df97aadcd5",
@@ -49,7 +49,7 @@
     "desktop/usage.png": "d7a4dcccbaad3a981c997d1fa03a3ca978d2ac74719c2348ab4ac83bcf1834b0",
     "phone/usage.png": "82c601ac1fe6c253feb647804fb3ed9e9a40c8ea6c5da219541ee16af63ef789",
     "desktop/usage-breakdown.png": "b865a840d36f85f3b0575130dad1f89c0d87e1ce9b9f441cfa552762fccdf242",
-    "desktop/usage-byok.png": "daa48450d82a90b7af6a792a7a870bc17ee933e8cd754037b56267d4520ba626",
+    "desktop/usage-byok.png": "7aa8e7035bd17c3ef482abd665701891aead4c0629b5149f5ba03a984d212d82",
     "desktop/upgrade.png": "4b6dbf71ee899d5b6da741fe22774029ba60437735949b8b467e60e73506ac4c",
     "phone/upgrade.png": "53af3a91a9ca659e7f627a4be68605c56b678e70fc40797e0a43b7f0e88dca51",
     "desktop/upgrade-out-of-credits.png": "6027b628b44c9e518f4753714cc2d02b3bb9c88e096049cb36ae60e0f21b3e64",

@@ -234,6 +234,30 @@ class SectionKitTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A section whose title contains a word of 16+ characters is wrapped in a column so the
+	 * word can break on a phone; one without such a word is not.
+	 *
+	 * @return void
+	 */
+	public function test_a_long_word_is_wrapped_in_a_column(): void {
+		$with_long = [
+			'type'  => 'text',
+			'tone'  => 'plain',
+			'title' => 'Superlongwordtst', // exactly 16 non-whitespace chars
+			'text'  => 'Short text.',
+		];
+		$without_long = [
+			'type'  => 'text',
+			'tone'  => 'plain',
+			'title' => 'Short title',
+			'text'  => 'Short text.',
+		];
+
+		$this->assertStringContainsString( 'wp:column', ( new SectionKit() )->section( $with_long ) );
+		$this->assertStringNotContainsString( 'wp:column', ( new SectionKit() )->section( $without_long ) );
+	}
+
+	/**
 	 * A section on its own halves its space where it meets the same tone.
 	 *
 	 * @return void

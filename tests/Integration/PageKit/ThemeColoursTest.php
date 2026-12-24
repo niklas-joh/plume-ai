@@ -241,6 +241,7 @@ class ThemeColoursTest extends IntegrationTestCase {
 				[ $surface['bg'], $surface['text'], $surface['link'] ]
 			);
 			$this->assertCount( 1, array_unique( $named ), $tone );
+			$this->assertCount( 1, array_unique( [ isset( $surface['button']['bg']['slug'] ), isset( $surface['button']['text']['slug'] ) ] ), $tone );
 		}
 	}
 

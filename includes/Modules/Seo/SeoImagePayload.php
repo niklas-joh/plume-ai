@@ -18,7 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The image is always read from the local uploads folder, never fetched by URL:
  * providers cannot reach local sites or private uploads, and the file on disk is
- * the only source we can check before sending it.
+ * the only source we can check before sending it. Hidden details such as the
+ * place a photo was taken are removed from the copy.
  *
  * @since 2.4.0
  */
@@ -81,9 +82,16 @@ final class SeoImagePayload {
 				return null;
 			}
 
-			if ( $is_resized_size && in_array( $mime, self::SEND_AS_IS, true ) && (int) filesize( $real ) <= self::MAX_BYTES ) {
+			if ( $is_resized_size && in_array( $mime, self::SEND_AS_IS, true ) && (int) filesize( $real ) <= self::MAX_BYTES && ! self::is_turned( $real, $mime ) ) {
 				$bytes = file_get_contents( $real ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file inside uploads, checked above.
-				return false === $bytes ? null : self::payload( $mime, $bytes );
+				if ( false === $bytes ) {
+					return null;
+				}
+				// A file the parser cannot read is left for the image editor to copy.
+				$clean = ImageMetadata::strip( $mime, $bytes );
+				if ( null !== $clean ) {
+					return self::payload( $mime, $clean );
+				}
 			}
 
 			foreach ( self::QUALITIES as $quality ) {
@@ -126,7 +134,27 @@ final class SeoImagePayload {
 	}
 
 	/**
-	 * Resize (when needed) and encode the image as JPEG through the image editor.
+	 * Whether a JPEG is stored sideways or mirrored, with only a tag saying how to show it.
+	 *
+	 * Removing the tag would leave the picture the wrong way up, so such a file
+	 * is rotated by the image editor first.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $path Absolute path of the image.
+	 * @param string $mime MIME type of the image.
+	 * @return bool
+	 */
+	private static function is_turned( string $path, string $mime ): bool {
+		if ( 'image/jpeg' !== $mime || ! is_callable( 'exif_read_data' ) ) {
+			return false;
+		}
+
+		$exif = @exif_read_data( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Damaged EXIF data raises warnings, as core allows for too.
+		return is_array( $exif ) && (int) ( $exif['Orientation'] ?? 1 ) > 1;
+	}
+
+	/**
+	 * Resize (when needed) and encode the image as an upright JPEG through the image editor.
 	 *
 	 * @since 2.4.0
 	 * @param string $path    Absolute path of the source image.
@@ -147,6 +175,9 @@ final class SeoImagePayload {
 				return null;
 			}
 		}
+		if ( \is_wp_error( $editor->maybe_exif_rotate() ) ) {
+			return null;
+		}
 		$editor->set_quality( $quality );
 
 		if ( ! function_exists( 'wp_tempnam' ) ) {
@@ -155,20 +186,29 @@ final class SeoImagePayload {
 		}
 		$tmp   = \wp_tempnam( 'plume-seo-alt' );
 		$saved = null;
+		// A site can have JPEGs saved as another format. This copy has to stay JPEG.
+		$keep_jpeg = static function ( $formats ) {
+			unset( $formats['image/jpeg'] );
+			return $formats;
+		};
+		\add_filter( 'image_editor_output_format', $keep_jpeg, PHP_INT_MAX );
 		try {
 			$saved = $editor->save( $tmp, 'image/jpeg' );
 			if ( \is_wp_error( $saved ) || empty( $saved['path'] ) ) {
 				return null;
 			}
 			$bytes = file_get_contents( $saved['path'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Temp file written by the image editor.
-			if ( false === $bytes ) {
+			// Null too when the editor saved something other than a JPEG.
+			$clean = false === $bytes ? null : ImageMetadata::strip( 'image/jpeg', $bytes );
+			if ( null === $clean ) {
 				return null;
 			}
 			return [
-				'mime'  => $saved['mime-type'],
-				'bytes' => $bytes,
+				'mime'  => 'image/jpeg',
+				'bytes' => $clean,
 			];
 		} finally {
+			\remove_filter( 'image_editor_output_format', $keep_jpeg, PHP_INT_MAX );
 			// The editor may change the extension, so the saved file can differ from $tmp.
 			foreach ( [ $tmp, is_array( $saved ) ? $saved['path'] : '' ] as $file ) {
 				if ( '' !== $file && file_exists( $file ) ) {

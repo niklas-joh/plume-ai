@@ -81,6 +81,41 @@ class SeoImagePayloadTest extends TestCase {
 	}
 
 	/**
+	 * A smallest JPEG around some picture data, with optional segments before the scan.
+	 */
+	private static function jpeg( string $data, string $segments = '' ): string {
+		return "\xFF\xD8" . $segments . "\xFF\xDA\x00\x02" . $data . "\xFF\xD9";
+	}
+
+	/**
+	 * An EXIF segment that says which way up to show the picture, with a text to look for.
+	 */
+	private static function exif( int $orientation ): string {
+		// One tag (0x0112, a short) in a big endian TIFF block.
+		$tiff = "MM\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x12\x00\x03\x00\x00\x00\x01" . pack( 'n', $orientation ) . "\x00\x00\x00\x00\x00\x00SECRETPLACE";
+		$body = "Exif\0\0" . $tiff;
+		return "\xFF\xE1" . pack( 'n', strlen( $body ) + 2 ) . $body;
+	}
+
+	/**
+	 * A smallest PNG around some picture data.
+	 */
+	private static function png( string $data ): string {
+		return "\x89PNG\r\n\x1a\n" . pack( 'N', strlen( $data ) ) . 'IDAT' . $data . 'CRC1' . pack( 'N', 0 ) . 'IENDCRC2';
+	}
+
+	/**
+	 * Point the medium_large size at an uploaded file of the given type.
+	 */
+	private function medium_large( string $relative, string $bytes, string $mime ): void {
+		$path = $this->upload( $relative, $bytes );
+		Functions\when( 'image_get_intermediate_size' )->alias(
+			fn( $id, $size ) => 'medium_large' === $size ? [ 'path' => $relative ] : false
+		);
+		$this->stub_mime( [ realpath( $path ) => $mime ] );
+	}
+
+	/**
 	 * Write a file into the uploads folder and return its absolute path.
 	 */
 	private function upload( string $relative, string $bytes ): string {
@@ -104,17 +139,22 @@ class SeoImagePayloadTest extends TestCase {
 	 * @param string[]            $outputs Bytes written by each save().
 	 * @param array<string, int>  $size    Size reported by get_size().
 	 * @param array<int, mixed>   $calls   Receives the calls made on the editor.
+	 * @param mixed               $rotation What maybe_exif_rotate() answers.
 	 */
-	private function stub_editor( array $outputs, array $size, ?array &$calls ): void {
+	private function stub_editor( array $outputs, array $size, ?array &$calls, $rotation = false ): void {
 		$calls  = [];
-		$editor = new class( $outputs, $size, $calls, $this->editor_files ) {
-			public function __construct( private array $outputs, private array $size, private array &$calls, private array &$files ) {}
+		$editor = new class( $outputs, $size, $calls, $this->editor_files, $rotation ) {
+			public function __construct( private array $outputs, private array $size, private array &$calls, private array &$files, private $rotation ) {}
 			public function get_size(): array {
 				return $this->size;
 			}
 			public function resize( $w, $h, $crop ) {
 				$this->calls[] = [ 'resize', $w, $h, $crop ];
 				return true;
+			}
+			public function maybe_exif_rotate() {
+				$this->calls[] = [ 'rotate' ];
+				return $this->rotation;
 			}
 			public function set_quality( $q ) {
 				$this->calls[] = [ 'quality', $q ];
@@ -147,7 +187,7 @@ class SeoImagePayloadTest extends TestCase {
 	}
 
 	public function test_uses_medium_large_as_is_when_it_is_a_small_jpeg(): void {
-		$path = $this->upload( '2026/11/heron-768x512.jpg', 'JPEGBYTES' );
+		$path = $this->upload( '2026/11/heron-768x512.jpg', self::jpeg( 'JPEGBYTES' ) );
 		Functions\when( 'image_get_intermediate_size' )->alias(
 			fn( $id, $size ) => 'medium_large' === $size ? [ 'path' => '2026/11/heron-768x512.jpg' ] : false
 		);
@@ -157,14 +197,14 @@ class SeoImagePayloadTest extends TestCase {
 		$this->assertSame(
 			[
 				'mime'   => 'image/jpeg',
-				'base64' => base64_encode( 'JPEGBYTES' ),
+				'base64' => base64_encode( self::jpeg( 'JPEGBYTES' ) ),
 			],
 			SeoImagePayload::for_attachment( 5 )
 		);
 	}
 
 	public function test_falls_back_to_medium_and_never_asks_for_large(): void {
-		$path  = $this->upload( '2026/11/heron-300x200.png', 'PNGBYTES' );
+		$path  = $this->upload( '2026/11/heron-300x200.png', self::png( 'PNGBYTES' ) );
 		$asked = [];
 		Functions\when( 'image_get_intermediate_size' )->alias(
 			function ( $id, $size ) use ( &$asked ) {
@@ -184,11 +224,11 @@ class SeoImagePayloadTest extends TestCase {
 		$path = $this->upload( '2026/11/heron.jpg', 'BIGJPEG' );
 		Functions\when( 'get_attached_file' )->justReturn( $path );
 		$this->stub_mime( [ realpath( $path ) => 'image/jpeg' ] );
-		$this->stub_editor( [ 'SMALLJPEG' ], [ 'width' => 4000, 'height' => 3000 ], $calls );
+		$this->stub_editor( [ self::jpeg( 'SMALLJPEG' ) ], [ 'width' => 4000, 'height' => 3000 ], $calls );
 
 		$result = SeoImagePayload::for_attachment( 5 );
 
-		$this->assertSame( base64_encode( 'SMALLJPEG' ), $result['base64'] ?? null );
+		$this->assertSame( base64_encode( self::jpeg( 'SMALLJPEG' ) ), $result['base64'] ?? null );
 		$this->assertSame( 'image/jpeg', $result['mime'] );
 		$this->assertContains( [ 'resize', 768, 768, false ], $calls );
 		$this->assertContains( [ 'quality', 80 ], $calls );
@@ -201,14 +241,14 @@ class SeoImagePayloadTest extends TestCase {
 			fn( $id, $size ) => 'medium_large' === $size ? [ 'path' => '2026/11/heron-768x512.avif' ] : false
 		);
 		$this->stub_mime( [ realpath( $path ) => 'image/avif' ] );
-		$this->stub_editor( [ 'JPEGFROMAVIF' ], [ 'width' => 768, 'height' => 512 ], $calls );
+		$this->stub_editor( [ self::jpeg( 'JPEGFROMAVIF' ) ], [ 'width' => 768, 'height' => 512 ], $calls );
 
 		$result = SeoImagePayload::for_attachment( 5 );
 
 		$this->assertSame(
 			[
 				'mime'   => 'image/jpeg',
-				'base64' => base64_encode( 'JPEGFROMAVIF' ),
+				'base64' => base64_encode( self::jpeg( 'JPEGFROMAVIF' ) ),
 			],
 			$result
 		);
@@ -220,7 +260,7 @@ class SeoImagePayloadTest extends TestCase {
 		$path = $this->upload( '2026/11/heron.gif', 'GIFBYTES' );
 		Functions\when( 'get_attached_file' )->justReturn( $path );
 		$this->stub_mime( [ realpath( $path ) => 'image/gif' ] );
-		$this->stub_editor( [ 'JPEGFROMGIF' ], [ 'width' => 400, 'height' => 300 ], $calls );
+		$this->stub_editor( [ self::jpeg( 'JPEGFROMGIF' ) ], [ 'width' => 400, 'height' => 300 ], $calls );
 
 		$this->assertSame( 'image/jpeg', SeoImagePayload::for_attachment( 5 )['mime'] ?? null );
 	}
@@ -245,7 +285,7 @@ class SeoImagePayloadTest extends TestCase {
 
 	public function test_returns_null_when_the_file_is_outside_the_uploads_folder(): void {
 		$outside = tempnam( sys_get_temp_dir(), 'plume-outside' );
-		file_put_contents( $outside, 'JPEGBYTES' );
+		file_put_contents( $outside, self::jpeg( 'JPEGBYTES' ) );
 		$this->editor_files[] = $outside;
 		Functions\when( 'get_attached_file' )->justReturn( $this->uploads . '/../' . basename( $outside ) );
 		$this->stub_mime( [ realpath( $outside ) => 'image/jpeg' ] );
@@ -256,7 +296,7 @@ class SeoImagePayloadTest extends TestCase {
 	public function test_returns_null_for_a_sibling_folder_that_shares_the_uploads_prefix(): void {
 		$sibling = $this->uploads . '-private';
 		mkdir( $sibling );
-		file_put_contents( $sibling . '/secret.jpg', 'JPEGBYTES' );
+		file_put_contents( $sibling . '/secret.jpg', self::jpeg( 'JPEGBYTES' ) );
 		Functions\when( 'get_attached_file' )->justReturn( $sibling . '/secret.jpg' );
 		$this->stub_mime( [ realpath( $sibling . '/secret.jpg' ) => 'image/jpeg' ] );
 
@@ -281,11 +321,11 @@ class SeoImagePayloadTest extends TestCase {
 			fn( $id, $size ) => 'medium_large' === $size ? [ 'path' => '2026/11/heron-768x2000.jpg' ] : false
 		);
 		$this->stub_mime( [ realpath( $path ) => 'image/jpeg' ] );
-		$this->stub_editor( [ str_repeat( 'y', SeoImagePayload::MAX_BYTES + 1 ), 'SMALLER' ], [ 'width' => 768, 'height' => 2000 ], $calls );
+		$this->stub_editor( [ self::jpeg( str_repeat( 'y', SeoImagePayload::MAX_BYTES + 1 ) ), self::jpeg( 'SMALLER' ) ], [ 'width' => 768, 'height' => 2000 ], $calls );
 
 		$result = SeoImagePayload::for_attachment( 5 );
 
-		$this->assertSame( base64_encode( 'SMALLER' ), $result['base64'] ?? null );
+		$this->assertSame( base64_encode( self::jpeg( 'SMALLER' ) ), $result['base64'] ?? null );
 		$this->assertContains( [ 'quality', 60 ], $calls );
 		$this->assert_no_temp_files_left();
 	}
@@ -294,7 +334,7 @@ class SeoImagePayloadTest extends TestCase {
 		$path = $this->upload( '2026/11/heron.jpg', 'BIGJPEG' );
 		Functions\when( 'get_attached_file' )->justReturn( $path );
 		$this->stub_mime( [ realpath( $path ) => 'image/jpeg' ] );
-		$too_big = str_repeat( 'z', SeoImagePayload::MAX_BYTES + 1 );
+		$too_big = self::jpeg( str_repeat( 'z', SeoImagePayload::MAX_BYTES + 1 ) );
 		$this->stub_editor( [ $too_big, $too_big ], [ 'width' => 4000, 'height' => 3000 ], $calls );
 
 		$this->assertNull( SeoImagePayload::for_attachment( 5 ) );
@@ -312,6 +352,9 @@ class SeoImagePayloadTest extends TestCase {
 			public function resize( $w, $h, $crop ) {
 				return true;
 			}
+			public function maybe_exif_rotate() {
+				return false;
+			}
 			public function set_quality( $q ) {
 				return true;
 			}
@@ -323,5 +366,47 @@ class SeoImagePayloadTest extends TestCase {
 
 		$this->assertNull( SeoImagePayload::for_attachment( 5 ) );
 		$this->assert_no_temp_files_left();
+	}
+
+	public function test_sends_a_smaller_size_without_its_hidden_details(): void {
+		$this->medium_large( '2026/11/heron-768x512.jpg', self::jpeg( 'PIXELS', self::exif( 1 ) ), 'image/jpeg' );
+		Functions\expect( 'wp_get_image_editor' )->never();
+
+		$this->assertSame( base64_encode( self::jpeg( 'PIXELS' ) ), SeoImagePayload::for_attachment( 5 )['base64'] ?? null );
+	}
+
+	public function test_has_the_editor_turn_a_sideways_jpeg_before_its_tag_is_removed(): void {
+		$this->medium_large( '2026/11/heron-768x512.jpg', self::jpeg( 'SIDEWAYS', self::exif( 6 ) ), 'image/jpeg' );
+		// The editor's copy still carries the profile, as Imagick's does.
+		$this->stub_editor( [ self::jpeg( 'UPRIGHT', self::exif( 1 ) ) ], [ 'width' => 768, 'height' => 512 ], $calls );
+
+		$result = SeoImagePayload::for_attachment( 5 );
+
+		$this->assertSame( base64_encode( self::jpeg( 'UPRIGHT' ) ), $result['base64'] ?? null );
+		$this->assertContains( [ 'rotate' ], $calls );
+	}
+
+	public function test_makes_a_fresh_copy_of_a_smaller_size_it_cannot_read(): void {
+		$this->medium_large( '2026/11/heron-768x512.jpg', 'NOT A JPEG AFTER ALL', 'image/jpeg' );
+		$this->stub_editor( [ self::jpeg( 'FRESH' ) ], [ 'width' => 768, 'height' => 512 ], $calls );
+
+		$this->assertSame( base64_encode( self::jpeg( 'FRESH' ) ), SeoImagePayload::for_attachment( 5 )['base64'] ?? null );
+	}
+
+	public function test_sends_no_picture_when_the_editor_copy_cannot_be_read(): void {
+		$path = $this->upload( '2026/11/heron.jpg', 'BIGJPEG' );
+		Functions\when( 'get_attached_file' )->justReturn( $path );
+		$this->stub_mime( [ realpath( $path ) => 'image/jpeg' ] );
+		$this->stub_editor( [ 'RIFF....WEBP' ], [ 'width' => 400, 'height' => 300 ], $calls );
+
+		$this->assertNull( SeoImagePayload::for_attachment( 5 ) );
+		$this->assert_no_temp_files_left();
+	}
+
+	public function test_sends_no_picture_when_it_cannot_be_turned_upright(): void {
+		$this->medium_large( '2026/11/heron-768x512.jpg', self::jpeg( 'SIDEWAYS', self::exif( 6 ) ), 'image/jpeg' );
+		$this->stub_editor( [ self::jpeg( 'STILL SIDEWAYS' ) ], [ 'width' => 768, 'height' => 512 ], $calls, new \WP_Error( 'image_rotate_error', 'No rotate' ) );
+
+		$this->assertNull( SeoImagePayload::for_attachment( 5 ) );
 	}
 }

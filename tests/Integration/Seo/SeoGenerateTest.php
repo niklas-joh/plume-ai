@@ -460,6 +460,61 @@ class SeoGenerateTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Verify that hidden details in an upload, such as where it was taken, are not in the copy.
+	 *
+	 * Runs the real image editor: Imagick keeps these profiles in the smaller sizes.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_image_payload_carries_no_hidden_photo_details(): void {
+		ob_start();
+		imagejpeg( imagecreatetruecolor( 1200, 800 ) );
+		$jpeg = (string) ob_get_clean();
+
+		// EXIF, XMP and comment segments straight after the start of image marker.
+		$hidden = '';
+		foreach (
+			[
+				0xE1 => "Exif\0\0MM\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x3B\x00\x02\x00\x00\x00\x0C\x00\x00\x00\x1A\x00\x00\x00\x00SECRETPLACE\0",
+				0xFE => 'SECRETNOTE',
+			] as $marker => $body
+		) {
+			$hidden .= "\xFF" . chr( $marker ) . pack( 'n', strlen( $body ) + 2 ) . $body;
+		}
+		$upload   = wp_upload_bits( 'plume-hidden-details.jpg', null, substr( $jpeg, 0, 2 ) . $hidden . substr( $jpeg, 2 ) );
+		$thumb_id = self::factory()->attachment->create_upload_object( $upload['file'], 0 );
+
+		$payload = \Plume\Modules\Seo\SeoImagePayload::for_attachment( $thumb_id );
+
+		$this->assertIsArray( $payload );
+		$sent = base64_decode( $payload['base64'] );
+		$this->assertStringNotContainsString( 'SECRET', $sent );
+		$this->assertSame( 'image/jpeg', getimagesizefromstring( $sent )['mime'] );
+	}
+
+	/**
+	 * Verify that the copy stays a JPEG on a site that saves JPEGs as another format.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_image_payload_stays_a_jpeg_when_the_site_saves_jpegs_as_webp(): void {
+		ob_start();
+		imagejpeg( imagecreatetruecolor( 200, 150 ) ); // Too small for a medium size, so the editor makes the copy.
+		$upload   = wp_upload_bits( 'plume-small.jpg', null, (string) ob_get_clean() );
+		$thumb_id = self::factory()->attachment->create_upload_object( $upload['file'], 0 );
+		$to_webp  = static fn( $formats ) => array_merge( (array) $formats, [ 'image/jpeg' => 'image/webp' ] );
+		add_filter( 'image_editor_output_format', $to_webp );
+
+		$payload = \Plume\Modules\Seo\SeoImagePayload::for_attachment( $thumb_id );
+
+		remove_filter( 'image_editor_output_format', $to_webp );
+		$this->assertIsArray( $payload );
+		$this->assertSame( 'image/jpeg', getimagesizefromstring( base64_decode( $payload['base64'] ) )['mime'] );
+	}
+
+	/**
 	 * Verify that Generate on the SEO screen sends the featured image with the SEO request.
 	 *
 	 * The default provider (Claude on the managed service) can see images, so the image

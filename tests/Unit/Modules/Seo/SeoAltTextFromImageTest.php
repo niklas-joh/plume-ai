@@ -22,6 +22,11 @@ class SeoAltTextFromImageTest extends TestCase {
 
 	private const THUMB_ID = 42;
 
+	/**
+	 * The featured image: the smallest JPEG around a text to look for.
+	 */
+	private const JPEG = "\xFF\xD8\xFF\xDA\x00\x02JPEGBYTES\xFF\xD9";
+
 	private const SEO_JSON = [
 		'meta_title'     => 'Herons of the Thames',
 		'og_description' => 'Where to see herons.',
@@ -54,7 +59,7 @@ class SeoAltTextFromImageTest extends TestCase {
 		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional test stub.
 		$this->uploads = sys_get_temp_dir() . '/plume-alt-uploads-' . uniqid();
 		mkdir( $this->uploads . '/2026/11', 0777, true );
-		file_put_contents( $this->uploads . '/2026/11/heron-768x512.jpg', 'JPEGBYTES' );
+		file_put_contents( $this->uploads . '/2026/11/heron-768x512.jpg', self::JPEG );
 	}
 
 	protected function tearDown(): void {
@@ -247,7 +252,7 @@ class SeoAltTextFromImageTest extends TestCase {
 	 * Whether any part of a request body carries the image bytes.
 	 */
 	private static function has_image( array $request ): bool {
-		return str_contains( json_encode( $request['body'] ), base64_encode( 'JPEGBYTES' ) );
+		return str_contains( json_encode( $request['body'], JSON_UNESCAPED_SLASHES ), base64_encode( self::JPEG ) );
 	}
 
 	// ── When no image is sent ────────────────────────────────────────────────
@@ -338,7 +343,7 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertCount( 1, $requests );
 		$content = $requests[0]['body']['messages'][0]['content'];
 		$this->assertSame( 'image', $content[0]['type'] );
-		$this->assertSame( base64_encode( 'JPEGBYTES' ), $content[0]['source']['data'] );
+		$this->assertSame( base64_encode( self::JPEG ), $content[0]['source']['data'] );
 		$this->assertSame( 'image/jpeg', $content[0]['source']['media_type'] );
 		$this->assertStringContainsString( 'About 125 characters', $content[1]['text'] );
 		$this->assertStringContainsString( 'British English', $content[1]['text'] );
@@ -513,7 +518,7 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertFalse( self::has_image( $requests[0] ) );
 		$this->assertStringContainsString( 'generativelanguage.googleapis.com', $requests[1]['url'] );
 		$parts = $requests[1]['body']['contents'][0]['parts'];
-		$this->assertSame( base64_encode( 'JPEGBYTES' ), $parts[0]['inline_data']['data'] );
+		$this->assertSame( base64_encode( self::JPEG ), $parts[0]['inline_data']['data'] );
 		$this->assertStringContainsString( 'Herons of the Thames', $parts[1]['text'] );
 		$this->assertSame( 'image', $result['alt_text_source'] );
 		$this->assertSame( 'A grey heron standing in shallow water.', $result['alt_text'] );

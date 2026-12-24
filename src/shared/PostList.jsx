@@ -183,10 +183,8 @@ export default function PostList( {
 	const inViewCount = filtered.filter( inView ).length;
 	const totalPages = Math.ceil( inViewCount / PER_PAGE );
 	// Never past the last page, which can happen when a finished post leaves the filter.
-	const currentPage = Math.min(
-		page,
-		Math.max( 1, Math.ceil( filtered.length / PER_PAGE ) )
-	);
+	const maxPage = Math.max( 1, Math.ceil( filtered.length / PER_PAGE ) );
+	const currentPage = Math.min( page, maxPage );
 	const visible = filtered.slice(
 		( currentPage - 1 ) * PER_PAGE,
 		currentPage * PER_PAGE
@@ -442,7 +440,7 @@ export default function PostList( {
 							variant="secondary"
 							size="compact"
 							onClick={ () => setPage( currentPage + 1 ) }
-							disabled={ currentPage === totalPages }
+							disabled={ currentPage === totalPages || currentPage >= maxPage }
 							accessibleWhenDisabled
 						>
 							{ __( 'Next', 'plume' ) }

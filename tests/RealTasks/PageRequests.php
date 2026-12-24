@@ -13,8 +13,8 @@ namespace Plume\Tests\RealTasks;
 
 final class PageRequests {
 
-	/** Faked answers, nothing spent. */
-	public const DRY = true;
+	/** True fakes the answers and spends nothing. */
+	public const DRY = false;
 
 	/** Units of SpendGuard: one is one input token of the run's model. */
 	public const BUDGET = 850000;

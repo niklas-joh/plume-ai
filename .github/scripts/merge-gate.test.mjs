@@ -119,6 +119,10 @@ test( 'sensitive paths require T2', () => {
 		'plume-pro/tests/Unit/Licensing/FreemiusTest.php',
 		'includes/Licensing/LicenceCheck.php',
 		'plume-proxy/src/webhooks/freemius.ts',
+		'.github/workflows/release-checks.yml',
+		'tests/InstallCheck/run.sh',
+		'tests/InstallCheck/probe.php',
+		'tests/InstallCheck/intentional-changes.php',
 		'.claude/CLAUDE.md',
 		'CLAUDE.md',
 		'.claude/rules/autonomy-policy.md',
@@ -135,7 +139,6 @@ test( 'plain CI and Worker dependency changes are judged by impact, not path', (
 	for ( const f of [
 		'.github/workflows/ci.yml',
 		'.github/workflows/pr-title.yml',
-		'.github/workflows/release-checks.yml',
 		'.github/actions/setup-wp-env/action.yml',
 		'.github/scripts/pr-screenshots.mjs',
 		'.github/scripts/wp-env-images.sh',

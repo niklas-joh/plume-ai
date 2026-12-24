@@ -296,7 +296,7 @@ final class Connection {
 	 */
 	public static function use_saved_key(): bool {
 		$unused = self::unused_key();
-		$gone = 'ollama' === $unused ? ! self::has_ollama_address() : '' === ( new ProviderSettings() )->key_source( 'claude' );
+		$gone   = 'ollama' === $unused ? ! self::has_ollama_address() : '' === ( new ProviderSettings() )->key_source( 'claude' );
 		if ( '' === $unused || $gone ) {
 			return false;
 		}

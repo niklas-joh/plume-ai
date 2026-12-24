@@ -8,7 +8,7 @@
  */
 
 const { test, expect } = require( '@playwright/test' );
-const { execSync } = require( 'child_process' );
+const { execFileSync } = require( 'child_process' );
 const path = require( 'path' );
 const { wpLogin } = require( './helpers/login' );
 
@@ -21,18 +21,28 @@ test.skip( ! /:888[89]/.test( baseURL ), 'Needs wp-env.' );
 /** @type {Record<string, number>} */
 let pages = {};
 
-const fixture = `npx wp-env run cli wp eval-file wp-content/plugins/${ path.basename(
-	process.cwd()
-) }/tests/E2E/playwright/fixtures/page-kit-pages.php`;
+// Arguments are passed as a list, so no shell reads the folder name.
+const runFixture = ( ...args ) =>
+	execFileSync( 'npx', [
+		'wp-env',
+		'run',
+		'cli',
+		'wp',
+		'eval-file',
+		`wp-content/plugins/${ path.basename(
+			process.cwd()
+		) }/tests/E2E/playwright/fixtures/page-kit-pages.php`,
+		...args,
+	] ).toString();
 
 test.beforeAll( () => {
-	const output = execSync( fixture ).toString();
+	const output = runFixture();
 	pages = JSON.parse( output.match( /PAGE_KIT_IDS=(\{.*\})/ )[ 1 ] );
 } );
 
 // Published pages show in the theme's menu, so leave none for the specs that follow.
 test.afterAll( () => {
-	execSync( `${ fixture } clean` );
+	runFixture( 'clean' );
 } );
 
 test( 'built pages open in the block editor with every block valid and unchanged', async ( {

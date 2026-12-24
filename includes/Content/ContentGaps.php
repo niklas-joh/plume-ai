@@ -36,7 +36,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * digits. Because the width is fixed, MAX( sort_key ) over the posts with a gap
  * is the most recently modified one, ties broken by the highest ID, and the ID
  * is recovered with substr( $key, 19 ). That avoids one ORDER BY ... LIMIT 1
- * query per gap. This matches the default sort of PostListTable.jsx (modified,
+ * query per gap. This matches the default sort of PostList.jsx (modified,
  * descending), so the linked post is the one the list shows first. The list
  * sorts by local `modified` with no ID tie-break, so the two can differ only on
  * exact ties and for posts modified inside a DST change; that is expected.
@@ -87,14 +87,14 @@ final class ContentGaps {
 	public const MAX_SCOPES = 20;
 
 	/**
-	 * Post types counted. Mirrors src/shared/PostListTable.jsx (posts and pages).
+	 * Post types counted. Mirrors src/shared/PostList.jsx (posts and pages).
 	 *
 	 * @since 2.3.0
 	 */
 	public const POST_TYPES = [ 'post', 'page' ];
 
 	/**
-	 * Post statuses counted. Mirrors the status= parameter in PostListTable.jsx.
+	 * Post statuses counted. Mirrors the status= parameter in PostList.jsx.
 	 *
 	 * @since 2.3.0
 	 */

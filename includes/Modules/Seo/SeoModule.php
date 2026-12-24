@@ -13,8 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Admin\AdminMenu;
 use Plume\Admin\ScreenAssets;
+use Plume\Admin\ScreenData;
 use Plume\Content\ContentGaps;
 use Plume\Content\ModelJson;
 use Plume\Content\ProviderFailure;
@@ -28,7 +28,6 @@ use Plume\Providers\ProviderInterface;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
-use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Modules\Images\ImagesModule;
 use Plume\Tools\MetaAccess;
@@ -39,7 +38,7 @@ use Plume\Voice\SiteVoice;
  * Registers the SEO module admin assets, REST routes, and the plume_seo_status REST field.
  *
  * The plume_seo_status field is registered with context ['edit'] so it only
- * appears when the REST request uses context=edit (e.g. PostListTable).
+ * appears when the REST request uses context=edit (e.g. PostList.jsx).
  */
 class SeoModule {
 
@@ -97,22 +96,11 @@ class SeoModule {
 
 		ScreenAssets::enqueue_script( 'seo' );
 
-		\wp_localize_script(
-			'plume-seo',
-			'plumeData',
-			[
-				'nonce'        => \wp_create_nonce( 'wp_rest' ),
-				'restUrl'      => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'isPaid'       => TierManager::is_paid(),
-				'adminUrl'     => \esc_url_raw( \admin_url() ),
-				'websiteUrl'   => PLUME_WEBSITE_URL,
-				'settingsUrl'  => AdminMenu::settings_url(),
-				'creditStatus' => CreditStatus::for_user(),
-				'flowUrls'     => AdminMenu::flow_urls(),
-			]
-		);
+		\wp_localize_script( 'plume-seo', 'plumeData', ScreenData::for_lists() );
 
-		ScreenAssets::enqueue_style( 'seo' );
+		// wp-components: the list and work areas are core parts, whose styles are
+		// not loaded on every admin page.
+		ScreenAssets::enqueue_style( 'seo', [ 'wp-components' ] );
 	}
 
 	/**

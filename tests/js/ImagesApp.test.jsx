@@ -9,7 +9,7 @@ import ImagesApp from '../../src/images/ImagesApp';
 import attachFeaturedMedia from '../../src/images/attachFeaturedMedia';
 import mountRoot from './helpers/mountRoot';
 
-// Props of the last PostListTable render (`mock` prefix: allowed in jest.mock).
+// Props of the last PostList render (`mock` prefix: allowed in jest.mock).
 let mockListProps = null;
 jest.mock( '../../src/shared/PostList', () => ( props ) => {
 	mockListProps = props;
@@ -240,10 +240,9 @@ describe( 'ImagesApp', () => {
 			).toBe( "Give every post a featured image in your site's own style." );
 		} );
 
-		it( 'lists cards, opening on No image, tabs in order All, No image, Has image', async () => {
+		it( 'opens on No image, with filters in order All, No image, Has image', async () => {
 			await mount();
 
-			expect( mockListProps.layout ).toBe( 'cards' );
 			expect( mockListProps.initialTab ).toBe( 'no-image' );
 			expect( mockListProps.tabs.map( ( t ) => t.id ) ).toEqual( [
 				'all',

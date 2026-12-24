@@ -10,7 +10,7 @@ import './next-steps.css';
  * disappears instead of rendering as a dead button.
  *
  * Purely visual: it is not a live region. A message that must be announced
- * goes through a status region that is already mounted (see PostListTable),
+ * goes through a status region that is already mounted (see PostList),
  * because a live region inserted together with its text is often not read.
  *
  * @param {Object} props

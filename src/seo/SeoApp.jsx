@@ -1,9 +1,8 @@
 import { __ } from '@wordpress/i18n';
 import PageHeader from '../shared/PageHeader';
 import Screen from '../shared/Screen';
-import PostListTable from '../shared/PostList';
+import PostList from '../shared/PostList';
 import { FLOW_SCREENS, getPostIdFromLocation } from '../shared/flowLinks';
-import PostStatusBadge from '../shared/PostStatusBadge';
 import SeoBadge, { getSeoStatus } from './SeoBadge';
 import SeoWorkArea from './SeoWorkArea';
 
@@ -45,13 +44,7 @@ export function getSeoTabFromLocation( search = window.location.search ) {
 
 const SEO_COLUMNS = [
 	{
-		label: __( 'Post Status', 'plume' ),
-		className: 'plume-post-list__col--post-status',
-		render: ( post ) => <PostStatusBadge status={ post.status } />,
-	},
-	{
 		label: __( 'SEO Status', 'plume' ),
-		className: 'plume-post-list__col--seo-status',
 		render: ( post ) => <SeoBadge status={ getSeoStatus( post ) } />,
 	},
 ];
@@ -91,7 +84,7 @@ export default function SeoApp() {
 				/>
 			}
 		>
-			<PostListTable
+			<PostList
 				tabs={ SEO_TABS }
 				WorkArea={ SeoWorkArea }
 				columns={ SEO_COLUMNS }

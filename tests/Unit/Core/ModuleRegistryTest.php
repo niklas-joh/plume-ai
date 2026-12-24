@@ -50,7 +50,8 @@ class ModuleRegistryTest extends TestCase {
     }
 
     /**
-     * A site that saved Settings before a switch was removed still holds its value.
+     * A site that saved Settings before a switch was removed still holds the stale
+     * value in the option store, but the removed module must not appear in the registry.
      */
     public function test_saved_switch_for_a_removed_module_is_not_reported(): void {
         Functions\when( 'get_option' )->justReturn( [ 'text_rewrite' => true, 'chat' => false ] );

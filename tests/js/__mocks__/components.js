@@ -5,7 +5,16 @@ const React = require( 'react' );
 
 module.exports = {
 	// A named group of radios, each with its description, as the real control draws them.
-	RadioControl: ( { label, options = [], selected, onChange, help, disabled, className, 'aria-describedby': describedBy } ) =>
+	RadioControl: ( {
+		label,
+		options = [],
+		selected,
+		onChange,
+		help,
+		disabled,
+		className,
+		'aria-describedby': describedBy,
+	} ) =>
 		React.createElement(
 			'fieldset',
 			{ className },
@@ -34,7 +43,7 @@ module.exports = {
 		),
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
 	ExternalLink: ( { children, href } ) =>
-		React.createElement( 'a', { href, target: '_blank', rel: 'external noreferrer' }, children ),
+		React.createElement( 'a', { href, target: '_blank', rel: 'noopener noreferrer' }, children ),
 	// `label` names the button, as it does in the real component, `href` makes it
 	// a link, and `accessibleWhenDisabled` keeps a disabled button focusable.
 	// Forwards its ref, as the real component does.

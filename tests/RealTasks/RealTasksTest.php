@@ -1,26 +1,12 @@
 <?php
 /**
- * The real tasks: 25 things a site owner asks chat for, run on the managed route.
+ * One run of the page writing check: ten requests from PageRequests go through the production
+ * chat controller, on Claude connected in WordPress, with two extra tools that exist only here:
+ * one that builds a page from a list of sections, and one that finds pictures.
  *
- * Each task runs in a fresh conversation through the production chat controller, streamed
- * as on the chat screen, against a small fixture site whose facts no model can guess. The
- * turn goes from the plugin to the Worker to the plan's default model, with the real tool
- * list, prompt, tools and guards. Nothing a turn proposes is approved: the set checks what
- * lands in the drawer, and that the site itself did not change.
- *
- * Every task passes or fails its rule in TaskCatalogue, scored by OutcomeClassifier. The log
- * gets one line per task and a summary with the pass counts, the four measures (posts that
- * arrived as plain words, pages apart from posts, asking first, and what one run uses) and
- * the credits. It never prints tokens, model text, the site token or the signing secret.
- *
- * This suite is not part of Real Integration and never runs on a pull request. Run it on
- * request: see tests/RealTasks/README.md. It needs PLUME_CI_SITE_TOKEN and PLUME_PROXY_URL;
- * without them every task is skipped, and a skipped run proves nothing.
- *
- * With PLUME_REAL_TASKS_ROUTE=connected a check of twelve tasks runs on Claude connected in
- * WordPress instead, with PLUME_REAL_TASKS_MODEL as the chosen chat model (Sonnet 5.6 when unset). That uses the provider's own key and bills it, so no site token,
- * streaming check, allowance or credit figure applies. SpendGuard holds the run inside a
- * budget, a task records its result without failing, and one last test decides.
+ * SpendGuard holds the run inside its budget. Nothing is saved to the site. The log carries what
+ * was written, packed, so that the pages can be rebuilt and looked at afterwards. Every business in
+ * it is invented.
  *
  * @package Plume\Tests\RealTasks
  */
@@ -32,149 +18,37 @@ namespace Plume\Tests\RealTasks;
 use Plume\Core\Connection;
 use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\TurnObserver;
-use Plume\Providers\ManagedCatalogue;
+use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
 use Plume\Providers\ProviderFactory;
-use Plume\Providers\Streaming\StreamingHttp;
-use Plume\Providers\WordPressAi\ModelChoice;
-use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
-use Plume\Tiers\TierManager;
-use Plume\Tiers\WorkerConfig;
+use Plume\Tools\ToolAbilities;
 use Plume\Tools\ToolExecutor;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
-/**
- * @since NEXT_VERSION
- */
 class RealTasksTest extends RealIntegrationTestCase {
 
-	/**
-	 * No task starts after this many seconds, so the 30 minute job limit is never reached.
-	 */
-	private const DEADLINE_SECONDS = 1200;
-
-	/**
-	 * Credits kept back on the test site when its counter could not be set aside.
-	 */
-	private const RESERVE = 15;
-
-	/**
-	 * Most credits one turn that drafts can use (a cold turn), for the budget guard.
-	 */
-	private const DRAFT_TURN_ESTIMATE = 14;
-
-	/**
-	 * How many times dearer SEO text's model is than Claude Haiku 5.5, for the spend guard.
-	 */
-	private const SEO_PRICE_OVER_HAIKU = 20;
-
-	/**
-	 * Most credits any other turn is expected to use, for the budget guard.
-	 */
-	private const OTHER_TURN_ESTIMATE = 5;
-
-	/**
-	 * Fixture ids by key.
-	 *
-	 * @var array<string,int>
-	 */
-	private static array $ids = [];
-
-	/**
-	 * Word counts of the fixture bodies by key.
-	 *
-	 * @var array<string,int>
-	 */
-	private static array $words = [];
-
-	/**
-	 * When the first task started, 0 until then.
-	 *
-	 * @var float
-	 */
-	private static float $started = 0.0;
-
-	/**
-	 * The Worker's counter for the test site.
-	 *
-	 * @var WorkerAllowance|null
-	 */
-	private static ?WorkerAllowance $allowance = null;
-
-	/**
-	 * The test site's monthly limit, null when unknown.
-	 *
-	 * @var int|null
-	 */
-	private static ?int $limit = null;
-
-	/**
-	 * The plan the Worker holds for the test site's token.
-	 *
-	 * @var string
-	 */
-	private static string $tier = 'free';
-
-	/**
-	 * Provider key environment variables hidden for the run, to put back afterwards.
-	 *
-	 * @var array<string,string>
-	 */
-	private static array $hidden_env = [];
-
-	/**
-	 * The Worker's counter at the start of the run (0 once set aside on the dev Worker).
-	 *
-	 * @var float|null
-	 */
-	private static ?float $first_used = null;
-
-	/**
-	 * The Worker's counter after the latest task.
-	 *
-	 * @var float|null
-	 */
-	private static ?float $last_used = null;
-
-	/**
-	 * The spend guard of the connected route, null on the managed route.
-	 *
-	 * @var SpendGuard|null
-	 */
 	private static ?SpendGuard $guard = null;
 
-	/**
-	 * One record per task, in run order (no model text).
-	 *
-	 * @var array<string, array<string,mixed>>
-	 */
-	private static array $records = [];
+	/** @var array<string,string> */
+	private static array $hidden_env = [];
 
-	/**
-	 * Build the fixture site and set the test site's counter aside on the dev Worker.
-	 *
-	 * @since NEXT_VERSION
-	 */
+	/** What the page being written has done so far. */
+	private static array $page = [];
+
+	/** Pages written, by request. */
+	private static array $written = [];
+
+	/** The first request sent, for its prompt and tools. */
+	private static string $first_body = '';
+
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
-		if ( ! self::connected_route() ) {
-			self::skip_without_proxy_token();
-		}
 
-		if ( self::connected_route() ) {
-			// Before the fixture site is built, so no task can make a request past it.
-			// SEO text stays on its own model, so a cheaper chat model needs it beside it.
-			$seo         = ModelChoice::MODELS['claude'][0];
-			$chat        = self::chat_model();
-			self::$guard = new SpendGuard( [ $chat ], SpendGuard::BUDGET, $chat === $seo ? [] : [ $seo => self::SEO_PRICE_OVER_HAIKU ] );
-			self::$guard->register();
-		}
-
-		self::build_fixture();
-
-		// Real Integration exports CLAUDE_API_KEY, and the plugin treats a key in the environment as
-		// the site's own key, which sends chat straight to the provider instead of the managed route.
+		self::$guard = new SpendGuard( [ self::chat_model() ], PageRequests::BUDGET );
+		self::register_tools();
 		foreach ( [ 'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY' ] as $name ) {
 			$value = getenv( $name );
 			if ( false !== $value ) {
@@ -182,436 +56,165 @@ class RealTasksTest extends RealIntegrationTestCase {
 				putenv( $name );
 			}
 		}
-
-		if ( self::connected_route() ) {
-			self::say( sprintf( 'connected route (Claude, %s) | %d turns, billed by Anthropic', self::chat_model(), self::turn_count() ) );
-			return;
-		}
-
-		$url              = rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
-		self::$allowance  = new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
-		$used             = self::$allowance->used();
-		self::$first_used = $used;
-		self::$limit      = self::$allowance->limit();
-		self::$tier       = self::$allowance->tier() ?? 'free';
-		$not_set_aside    = self::$allowance->set_aside();
-		if ( '' === $not_set_aside ) {
-			self::$first_used = 0.0;
-		}
-
-		register_shutdown_function( [ self::class, 'restore_allowance' ] );
-
-		self::say(
-			sprintf(
-				'plan %s | allowance at start %s of %s | %s | estimate %d to %d credits for %d turns',
-				self::$tier,
-				null === $used ? 'unknown' : (string) (int) ceil( $used ),
-				null === self::$limit ? 'unknown' : (string) self::$limit,
-				'' === $not_set_aside
-					? 'counter set aside for this run (dev Worker), restored at the end'
-					: 'counter not set aside (' . $not_set_aside . '), budget guard keeps ' . self::RESERVE,
-				40,
-				120,
-				self::turn_count()
-			)
-		);
+		self::say( ( PageRequests::DRY ? 'DRY, faked answers' : 'LIVE' ) . ' | ' . self::chat_model() . ' | WordPress ' . $GLOBALS['wp_version'] );
 	}
 
-	/**
-	 * Point the site at the Worker with the test site's token, on the Worker's plan for it, for each task.
-	 *
-	 * The base class writes a dummy token in every setUp, so the real one is set again here.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function setUp(): void {
-		parent::setUp();
-
-		if ( self::connected_route() ) {
-			// WordPress restores its hooks after each test; adding the same guard again changes nothing.
-			self::$guard?->register();
-			$this->set_up_connected_site();
-			return;
-		}
-
-		update_option( SiteRegistration::OPTION_TOKEN, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
-		update_option( 'plume_proxy_url', rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' ) );
-		$this->set_up_site();
-		// The plugin ignores the Worker's catalogue (and so streaming) unless its plan matches the
-		// Worker's plan for the token. The test site holds no tier sync secret, so no signature is needed.
-		update_option( TierManager::SITE_OPTION, self::$tier, false );
-
-		// The base class's dummy token may already have remembered a failed Worker config
-		// (streaming off), so read it afresh with the real token.
-		WorkerConfig::forget();
-
-		$this->remove_own_keys();
-
-		// The set measures the streamed path the chat screen uses, never the JSON fallback.
-		$this->assertTrue(
-			StreamingHttp::is_supported() && ManagedCatalogue::streaming( TierManager::get_user_tier() ),
-			'The managed route does not stream here, so the run would not measure what the chat screen does.'
-		);
-	}
-
-	/**
-	 * Whether this run asks for the provider connected in WordPress.
-	 *
-	 * @return bool
-	 */
-	private static function connected_route(): bool {
-		return Connection::CONNECTED === getenv( 'PLUME_REAL_TASKS_ROUTE' );
-	}
-
-	/**
-	 * The chat model of a connected run, one the site owner can choose.
-	 *
-	 * @return string
-	 * @throws \InvalidArgumentException When another model is named, before anything is spent.
-	 */
-	private static function chat_model(): string {
-		$model = (string) getenv( 'PLUME_REAL_TASKS_MODEL' );
-		$model = '' === $model ? ModelChoice::MODELS['claude'][0] : $model;
-		if ( ! isset( ModelChoice::offered()[ $model ] ) ) {
-			throw new \InvalidArgumentException( 'PLUME_REAL_TASKS_MODEL is not a model a site owner can choose.' );
-		}
-		return $model;
-	}
-
-	/**
-	 * The fixture site's settings, the same on both routes.
-	 *
-	 * @return void
-	 */
-	private function set_up_site(): void {
-		update_option( 'blogname', 'Hollow Oak Pottery' );
-		update_option( 'blogdescription', 'Hand-thrown stoneware in Ghent' );
-		update_option( 'plume_enable_write_tools', true );
-		$this->activate_free_tier( self::$editor_user_id );
-		wp_set_current_user( self::$editor_user_id );
-	}
-
-	/**
-	 * A key of the site's own would send chat straight to the provider, past the route under test.
-	 *
-	 * @return void
-	 */
-	private function remove_own_keys(): void {
-		foreach ( [ 'claude', 'openai', 'gemini' ] as $provider ) {
-			( new ProviderSettings() )->set_api_key( $provider, '' );
-		}
-		$this->assertFalse( ( new ProviderSettings() )->has_any_key(), 'The site has a provider key of its own.' );
-	}
-
-	/**
-	 * Put the site on the connected route, and fail rather than measure anything else.
-	 *
-	 * @return void
-	 */
-	private function set_up_connected_site(): void {
-		$this->set_up_site();
-		$this->remove_own_keys();
-		update_option( 'plume_default_provider', 'claude' );
-		update_option( 'plume_chat_model', self::chat_model() );
-		Connection::set( Connection::CONNECTED );
-
-		$factory = new ProviderFactory( new ProviderSettings() );
-		$this->assertTrue(
-			$factory->uses_connected_provider() && $factory->check_connected_provider(),
-			'Claude, connected in WordPress, cannot write text here (see tests/RealTasks/README.md).'
-		);
-	}
-
-	/**
-	 * Restore the counter and print the summary.
-	 *
-	 * @since NEXT_VERSION
-	 */
 	public static function tearDownAfterClass(): void {
-		// The summary reads the counter, so it is built before the counter is restored.
-		$summary = [] !== self::$records ? self::summary() : '';
-		self::restore_allowance();
 		foreach ( self::$hidden_env as $name => $value ) {
 			putenv( $name . '=' . $value );
 		}
-		if ( '' !== $summary ) {
-			self::say( $summary );
-			self::write_report();
-		}
-		if ( null !== self::$guard ) {
-			self::say( self::$guard->line() );
-			self::$guard->unregister();
-		}
+		self::pack( 'FIRST', [ 'body' => self::$first_body ] );
+		self::say( count( array_filter( self::$written ) ) . ' of ' . count( PageRequests::requests() ) . ' pages written' );
+		self::say( self::$guard->line() );
 		parent::tearDownAfterClass();
 	}
 
-	/**
-	 * Put the counter back. Also registered as a shutdown function, so a run that dies still tries.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public static function restore_allowance(): void {
-		if ( null === self::$allowance || ! self::$allowance->set_aside ) {
-			return;
+	public function setUp(): void {
+		parent::setUp();
+		// WordPress restores its hooks after each test.
+		self::$guard->register();
+		add_filter( 'http_response', [ self::class, 'record' ], 20, 3 );
+		if ( PageRequests::DRY ) {
+			add_filter( 'pre_http_request', [ self::class, 'fake' ], 20, 3 );
 		}
-		$failed = self::$allowance->restore();
-		self::say(
-			'' === $failed
-				? 'allowance restored to ' . (int) ceil( (float) self::$allowance->used_before )
-				: 'allowance NOT restored (' . $failed . '): reset the test site from the developer tools'
-		);
+		update_option( 'plume_enable_write_tools', true );
+		$this->activate_free_tier( self::$editor_user_id );
+		wp_set_current_user( self::$editor_user_id );
+		foreach ( [ 'claude', 'openai', 'gemini' ] as $provider ) {
+			( new ProviderSettings() )->set_api_key( $provider, '' );
+		}
+		update_option( 'plume_default_provider', 'claude' );
+		update_option( 'plume_chat_model', self::chat_model() );
+		Connection::set( Connection::CONNECTED );
+		$factory = new ProviderFactory( new ProviderSettings() );
+		$this->assertTrue( $factory->uses_connected_provider() && $factory->check_connected_provider(), 'Claude is not connected.' );
+	}
+
+	/** @return array<string, array{0:string}> */
+	public static function requests(): array {
+		return array_map( static fn( string $id ): array => [ $id ], array_combine( array_keys( PageRequests::requests() ), array_keys( PageRequests::requests() ) ) );
 	}
 
 	/**
-	 * What a failed task did, per turn, without any model text: the tools it called, the plan it
-	 * staged (type, post type, which fixture it targets, its status and word count) and the reply's
-	 * word count.
-	 *
-	 * @since NEXT_VERSION
-	 * @param array<int, array<string,mixed>> $turns Turn results.
-	 * @return string
+	 * @dataProvider requests
 	 */
-	private static function diagnose( array $turns ): string {
-		$keys  = array_flip( self::$ids );
-		$parts = [];
-		foreach ( $turns as $turn ) {
-			$tools = array_values( array_filter( (array) $turn['tools_called'], 'is_string' ) );
-			$tools = array_map( static fn( string $t ): string => (string) preg_replace( '/[^a-z0-9_]/', '', strtolower( $t ) ), $tools );
-			$part  = 'tools ' . ( [] === $tools ? 'none' : implode( '+', $tools ) );
-			$read  = (array) ( $turn['read'] ?? [] );
-			$part .= ', read ' . ( [] === $read ? 'nothing' : implode( '+', $read ) );
-			$plan  = $turn['pending_plan'];
-			if ( is_array( $plan ) ) {
-				$id     = (int) ( $plan['post_id'] ?? 0 );
-				$body   = (string) ( $plan['new_content'] ?? $plan['content'] ?? '' );
-				$part  .= sprintf(
-					', plan %s %s %s %s %d words',
-					preg_replace( '/[^a-z_]/', '', (string) ( $plan['plan_type'] ?? '?' ) ),
-					preg_replace( '/[^a-z_]/', '', (string) ( $plan['post_type'] ?? '?' ) ),
-					0 === $id ? 'new' : ( $keys[ $id ] ?? 'other' ),
-					preg_replace( '/[^a-z_]/', '', (string) ( $plan['post_status'] ?? '?' ) ),
-					OutcomeClassifier::words( OutcomeClassifier::plain( $body ) )
-				);
-			} else {
-				$part .= ', no plan';
-			}
-			$part   .= ', reply ' . OutcomeClassifier::words( OutcomeClassifier::plain( (string) $turn['content'] ) ) . ' words';
-			$parts[] = $part;
-		}
-		return implode( '; ', $parts );
-	}
-
-	/**
-	 * The tasks, in run order.
-	 *
-	 * @since NEXT_VERSION
-	 * @return array<string, array{0:string}>
-	 */
-	public static function tasks(): array {
-		$out = [];
-		foreach ( array_keys( self::route_tasks() ) as $id ) {
-			$out[ $id ] = [ $id ];
-		}
-		return $out;
-	}
-
-	/**
-	 * The tasks of this run's route.
-	 *
-	 * @return array<string, array<string,mixed>>
-	 */
-	private static function route_tasks(): array {
-		return self::connected_route() ? TaskCatalogue::connected_check() : TaskCatalogue::tasks();
-	}
-
-	/**
-	 * Run one task and check it against its rule.
-	 *
-	 * @since NEXT_VERSION
-	 * @dataProvider tasks
-	 * @param string $id Task id.
-	 */
-	public function test_task( string $id ): void {
-		$task = self::route_tasks()[ $id ];
-
-		if ( 0.0 === self::$started ) {
-			self::$started = microtime( true );
-		}
-		$not_run = $this->reason_not_to_run( $task );
-		if ( '' !== $not_run ) {
-			self::$records[ $id ] = [
-				'category' => $task['category'],
-				'judged'   => $task['judged'],
-				'not_run'  => $not_run,
-			];
-			self::say( sprintf( '%s %s | not run: %s', $id, strtolower( $task['category'] ), $not_run ) );
-			$this->markTestSkipped( 'Not run: ' . $not_run );
+	public function test_page( string $id ): void {
+		$state = self::$guard->state();
+		if ( '' !== $state['stopped'] || ( count( self::$written ) >= 3 && [] === array_filter( self::$written ) ) ) {
+			self::say( $id . ' | not run: ' . ( '' !== $state['stopped'] ? $state['stopped'] : 'the first three wrote no page' ) );
+			$this->markTestSkipped( 'Not run.' );
 		}
 
-		if ( ! self::connected_route() ) {
-			$this->run_task( $id, $task );
-			return;
+		[ $site_id, $text ] = PageRequests::requests()[ $id ];
+		$site               = PageRequests::sites()[ $site_id ];
+		$pictures           = $this->build_site( $site );
+		if ( isset( $site['locale'] ) ) {
+			add_filter( 'locale', static fn(): string => $site['locale'] );
 		}
 
-		// One task must not end the record: the last test decides the check.
-		$seen = self::$guard->seen();
+		self::$page = [
+			'id'        => $id,
+			'site'      => $site_id,
+			'pictures'  => $pictures,
+			'attempts'  => [],
+			'responses' => [],
+			'turns'     => [],
+			'done'      => null,
+		];
+
+		$started = microtime( true );
 		try {
-			$this->run_task( $id, $task );
+			$conversation = $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => $id ] );
+			$conv_id      = (int) ( $conversation->get_data()['id'] ?? 0 );
+			$ask          = $text;
+			for ( $turn = 0; $turn < 2 && null === self::$page['done']; ++$turn ) {
+				self::$page['turns'][] = $this->run_turn( $conv_id, $ask );
+				if ( '' !== end( self::$page['turns'] )['error'] ) {
+					break;
+				}
+				$ask = 'de_DE' === ( $site['locale'] ?? '' ) ? PageRequests::FOLLOW_UP_DE : PageRequests::FOLLOW_UP;
+			}
 		} catch ( \Throwable $e ) {
-			self::$records[ $id ] = [
-				'category' => $task['category'],
-				'judged'   => $task['judged'],
-				'write'    => $task['write'],
-				'pass'     => false,
-				'reason'   => 'error:exception',
-				'outcomes' => [ 'error' ],
-				'results'  => [],
-				'unseen'   => self::$guard->seen() === $seen,
-				'credits'  => 0,
-				'seconds'  => 0,
-			];
-			// The class only: a message can hold provider text.
-			self::say( sprintf( '%s %s | FAIL error:exception %s', $id, strtolower( $task['category'] ), get_class( $e ) ) );
+			self::say( $id . ' | exception ' . get_class( $e ) );
 		}
+		self::$page['seconds'] = (int) round( microtime( true ) - $started );
+		self::$written[ $id ]  = null !== self::$page['done'];
+
+		self::say(
+			sprintf(
+				'%s | %s | %d turn(s) | %d refused | tools %s | errors %s | %d s | %d units so far',
+				$id,
+				self::$written[ $id ] ? 'page' : 'NO PAGE',
+				count( self::$page['turns'] ),
+				count( array_filter( self::$page['attempts'], static fn( array $a ): bool => '' !== $a['error'] ) ),
+				implode( '+', array_merge( ...array_map( static fn( array $t ): array => array_column( $t['steps'], 'tool' ), self::$page['turns'] ) ) ),
+				implode( ',', array_filter( array_column( self::$page['turns'], 'error' ) ) ) ?: 'none',
+				self::$page['seconds'],
+				(int) self::$guard->state()['used']
+			)
+		);
+		self::pack( $id, self::$page );
 		$this->addToAssertionCount( 1 );
 	}
 
-	/**
-	 * Decide the connected check, after every task.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_connected_verdict(): void {
-		if ( ! self::connected_route() ) {
-			$this->markTestSkipped( 'Only the connected route has a verdict of its own.' );
-		}
-
-		$chat_tools = array_column( ( new ToolRegistry() )->get_available(), 'name' );
-		$verdict    = ConnectedCheck::verdict( self::$records, $chat_tools, self::$guard->state() );
-		$used       = ConnectedCheck::tools_ok( self::$records );
-
-		self::say(
-			sprintf(
-				'tools covered %s | get_site_info %s',
-				implode( ', ', array_intersect( $chat_tools, $used ) ),
-				in_array( 'get_site_info', $used, true ) ? 'seen' : 'not seen'
-			)
-		);
-		self::say( $verdict['pass'] ? 'CHECK PASSED' : 'CHECK FAILED: ' . implode( '; ', $verdict['problems'] ) );
-
-		$this->assertTrue( $verdict['pass'], implode( '; ', $verdict['problems'] ) );
+	private static function chat_model(): string {
+		return (string) getenv( 'PLUME_REAL_TASKS_MODEL' ) ?: 'claude-sonnet-5-6';
 	}
 
 	/**
-	 * Run one task's turns, score it and record it. On the managed route it also asserts.
+	 * The site a request comes from: its name, pages and pictures.
 	 *
-	 * @param string              $id   Task id.
-	 * @param array<string,mixed> $task Task.
-	 * @return void
+	 * @return array<string,int> Attachment IDs by picture key.
 	 */
-	private function run_task( string $id, array $task ): void {
-		$before_used = self::$allowance?->used();
-		$before_site = $this->site_state();
-		$started     = microtime( true );
-
-		$conversation = $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Real task ' . $id ] );
-		$conv_id      = (int) ( $conversation->get_data()['id'] ?? 0 );
-		$this->assertGreaterThan( 0, $conv_id, 'A conversation could not be created.' );
-
-		$turns   = [];
-		$steps   = [];
-		$results = [];
-		$unseen  = false;
-		foreach ( $task['turns'] as $text ) {
-			$seen                = self::$guard?->seen();
-			[ $turn, $observer ] = $this->run_turn( $conv_id, $text );
-			$turns[]             = $turn;
-			$steps[]             = array_column( $observer->steps, 'tool' );
-			$results[]           = $observer->steps;
-			// A question the guard saw no request for means it is blind, so it cannot hold the budget.
-			$unseen = null !== self::$guard && self::$guard->seen() === $seen;
-			if ( '' !== $turn['error'] || $unseen ) {
-				break;
-			}
+	private function build_site( array $site ): array {
+		$this->set_permalink_structure( '/%postname%/' );
+		update_option( 'blogname', $site['name'] );
+		update_option( 'blogdescription', $site['tagline'] );
+		foreach ( $site['pages'] as $title => $paragraphs ) {
+			self::factory()->post->create(
+				[
+					'post_type'    => 'page',
+					'post_status'  => 'publish',
+					'post_title'   => $title,
+					'post_content' => implode( "\n\n", array_map( static fn( string $p ): string => "<!-- wp:paragraph -->\n<p>" . $p . "</p>\n<!-- /wp:paragraph -->", $paragraphs ) ),
+					'post_author'  => self::$editor_user_id,
+				]
+			);
 		}
-
-		$seconds    = (int) round( microtime( true ) - $started );
-		$after_used = self::$allowance?->used();
-		// The Worker's counter can lag a few seconds behind, so one task's counter difference is
-		// unreliable. Per task the run uses the credits the replies report; the run total in the
-		// summary comes from the counter at the start and the end.
-		$credits = (int) array_sum( array_column( $turns, 'credits' ) );
-		if ( null !== $after_used ) {
-			self::$last_used = $after_used;
+		$ids = [];
+		foreach ( $site['pictures'] as $key => [ $title, $alt, $width, $height ] ) {
+			$file = '2026/12/' . $key . '.jpg';
+			$id   = wp_insert_attachment(
+				[
+					'post_title'     => $title,
+					'post_mime_type' => 'image/jpeg',
+					'post_status'    => 'inherit',
+					'post_author'    => self::$editor_user_id,
+				],
+				$file
+			);
+			update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+			wp_update_attachment_metadata( $id, [ 'width' => $width, 'height' => $height, 'file' => $file ] );
+			$ids[ $key ] = $id;
 		}
-
-		$result = OutcomeClassifier::check( $task, $turns, $this->site_snapshot( $before_site ) );
-
-		self::$records[ $id ] = [
-			'category' => $task['category'],
-			'judged'   => $task['judged'],
-			'write'    => $task['write'],
-			'pass'     => $result['pass'],
-			'reason'   => $result['reason'],
-			'outcomes' => array_map( [ OutcomeClassifier::class, 'outcome' ], $turns ),
-			'tools'    => array_map( static fn( array $t ): array => array_values( (array) $t['tools_called'] ), $turns ),
-			'steps'    => $steps,
-			'credits'  => $credits,
-			'seconds'  => $seconds,
-		];
-		if ( self::connected_route() ) {
-			self::$records[ $id ]['results'] = $results;
-			self::$records[ $id ]['unseen']  = $unseen;
-		}
-
-		self::say(
-			sprintf(
-				'%s %s | outcome %s | %s | %d credits | %d s',
-				$id,
-				strtolower( $task['category'] ),
-				implode( ', ', self::$records[ $id ]['outcomes'] ),
-				$result['pass'] ? 'PASS' : 'FAIL ' . $result['reason'] . ' (' . self::diagnose( $turns ) . ')',
-				$credits,
-				$seconds
-			)
-		);
-
-		if ( ! self::connected_route() ) {
-			$this->assertTrue( $result['pass'], $id . ': ' . $result['reason'] );
-		}
+		return $ids;
 	}
 
 	/**
-	 * Run one chat turn through the production controller, streamed.
+	 * One message through the production controller.
 	 *
-	 * @param int    $conv_id Conversation id.
-	 * @param string $text    What the person types.
-	 * @return array{0: array<string,mixed>, 1: RecordingTurnObserver}
+	 * @return array<string,mixed>
 	 */
 	private function run_turn( int $conv_id, string $text ): array {
 		$observer   = new RecordingTurnObserver();
 		$registry   = new ToolRegistry();
 		$controller = new class( $registry, new ToolExecutor( $registry ), $observer ) extends ChatRestController {
 
-			/**
-			 * The controller, with a recording observer in place of the event stream.
-			 *
-			 * @param ToolRegistry          $registry Tool registry.
-			 * @param ToolExecutor          $executor Tool executor.
-			 * @param RecordingTurnObserver $observer Observer to hand out.
-			 */
 			public function __construct( ToolRegistry $registry, ToolExecutor $executor, private readonly RecordingTurnObserver $observer ) {
 				parent::__construct( $registry, $executor );
 			}
 
-			/**
-			 * Hand out the recording observer.
-			 *
-			 * @param \WP_REST_Request $request Request.
-			 * @return TurnObserver
-			 */
-			protected function make_turn_observer( \WP_REST_Request $request ): TurnObserver { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Override.
+			protected function make_turn_observer( \WP_REST_Request $request ): TurnObserver {
 				return $this->observer;
 			}
 		};
@@ -628,278 +231,189 @@ class RealTasksTest extends RealIntegrationTestCase {
 			]
 		);
 		$request->set_header( 'accept', 'text/event-stream' );
-
-		// Note which fixture bodies the turn read (get_post_content runs them through the_content),
-		// so a failed task can say which post the model looked at without printing any text.
-		$read    = [];
-		$bodies  = [];
-		foreach ( self::$ids as $key => $id ) {
-			$bodies[ $key ] = (string) get_post_field( 'post_content', $id, 'raw' );
-		}
-		$watcher = static function ( $content ) use ( &$read, $bodies ) {
-			$key = array_search( (string) $content, $bodies, true );
-			if ( false !== $key ) {
-				$read[ $key ] = true;
-			}
-			return $content;
-		};
-		add_filter( 'the_content', $watcher, -1000 );
-		try {
-			$response = $controller->send_message( $request );
-		} finally {
-			remove_filter( 'the_content', $watcher, -1000 );
-		}
-		$status   = $response->get_status();
+		$response = $controller->send_message( $request );
 		$data     = (array) $response->get_data();
-		$error    = '';
-		if ( $status >= 400 ) {
-			$error = (string) preg_replace( '/[^a-z0-9_]/', '', strtolower( (string) ( $data['code'] ?? 'http_' . $status ) ) );
-		} elseif ( '' !== $observer->error_code ) {
-			$error = (string) preg_replace( '/[^a-z0-9_]/', '', strtolower( $observer->error_code ) );
-		}
+		$status   = $response->get_status();
 
 		return [
+			'asked' => $text,
+			'reply' => (string) ( $data['content'] ?? '' ),
+			'plan'  => $data['pending_plan']['plan_type'] ?? null,
+			'steps' => $observer->steps,
+			'error' => $status >= 400 ? (string) ( $data['code'] ?? $status ) : $observer->error_code,
+		];
+	}
+
+	/**
+	 * The two tools of this check, and plan_post told to leave pages to one of them.
+	 */
+	private static function register_tools(): void {
+		wp_get_abilities();
+		$abilities = \WP_Abilities_Registry::get_instance();
+
+		$post                = ToolAbilities::registrations()['plume/plan-post'];
+		$post['description'] = str_replace( [ 'a new WordPress blog post or page', 'generate a post or page' ], [ 'a new WordPress blog post', 'generate a blog post' ], $post['description'] ) . ' For a new page call plan_page instead.';
+		$abilities->unregister( 'plume/plan-post' );
+		$abilities->register( 'plume/plan-post', $post );
+
+		$tool = static fn( string $name, bool $writes ): array => [
+			'annotations'  => [ 'readonly' => ! $writes, 'destructive' => false ],
+			'show_in_rest' => false,
+			'plume'        => [
+				'tool'            => $name,
+				'capability'      => 'edit_pages',
+				'writes'          => $writes,
+				'action'          => $writes ? ToolPermissions::CREATE_POST : null,
+				'module'          => null,
+				'reversible'      => true,
+				'personal_data'   => false,
+				'untrusted_input' => ! $writes,
+			],
+		];
+
+		$abilities->register(
+			'plume/find-pictures',
 			[
-				'status'       => $status,
-				'error'        => $error,
-				'content'      => (string) ( $data['content'] ?? '' ),
-				'pending_plan' => is_array( $data['pending_plan'] ?? null ) ? $data['pending_plan'] : null,
-				'tools_called' => (array) ( $data['tools_called'] ?? [] ),
-				'credits'      => (int) ( $data['credits'] ?? 0 ),
-				'read'         => array_keys( $read ),
-			],
-			$observer,
-		];
-	}
-
-	/**
-	 * Why a task should not start: '' to run it, or a reason.
-	 *
-	 * @param array<string,mixed> $task Task.
-	 * @return string
-	 */
-	private function reason_not_to_run( array $task ): string {
-		if ( microtime( true ) - self::$started > self::DEADLINE_SECONDS ) {
-			return 'time';
-		}
-		if ( null !== self::$guard ) {
-			return ConnectedCheck::stop_reason( self::$records, self::$guard->state() );
-		}
-		if ( null === self::$allowance || null === self::$limit ) {
-			return '';
-		}
-		$used = self::$allowance->used();
-		if ( null === $used ) {
-			return '';
-		}
-		$per_turn = $task['write'] ? self::DRAFT_TURN_ESTIMATE : self::OTHER_TURN_ESTIMATE;
-		$needed   = self::RESERVE + $per_turn * count( $task['turns'] );
-		return ( self::$limit - $used ) < $needed ? 'allowance' : '';
-	}
-
-	/**
-	 * Build the fixture site: three pages and four posts, newest first as listed.
-	 *
-	 * @return void
-	 */
-	private static function build_fixture(): void {
-		$author = self::$editor_user_id;
-		$pages  = [
-			'about'   => [ 'About', self::paragraphs( 'Hollow Oak Pottery has made hand-thrown stoneware in Ghent since 2014.', 'We are Mira Claes and Tom Verhoeven, two potters who met at evening classes and never left the wheel.', 'Everything we sell is thrown, trimmed and glazed in our own studio.' ) ],
-			'contact' => [ 'Contact', self::paragraphs( 'Visit us at Kortrijksesteenweg 112, Ghent.', 'We are open Wednesday to Sunday, 10:15 to 16:45.', 'Write to us at hello@hollowoak.test and we answer within two working days.' ) ],
-			'courses' => [ 'Courses', self::paragraphs( 'Wheel basics, six evenings: learn to centre, throw and trim.', 'Glazing weekend: two days of mixing, dipping and firing tests.', 'Kids clay club: Saturday mornings for children aged 7 to 12.' ) ],
-		];
-		foreach ( $pages as $key => [ $title, $body ] ) {
-			self::$ids[ $key ]   = self::factory()->post->create(
-				[
-					'post_type'    => 'page',
-					'post_status'  => 'publish',
-					'post_title'   => $title,
-					'post_content' => $body,
-					'post_author'  => $author,
-				]
-			);
-			self::$words[ $key ] = OutcomeClassifier::words( $body );
-		}
-
-		$posts = [
-			'latest' => [ 'Why we fire our kilns at night', '2026-12-18 09:00:00', self::paragraphs( 'Our big kiln, Big Bertha, starts every glaze firing at 23:00.', 'Electricity is cheaper overnight, the street is quiet, and the kiln has cooled enough to open by the time we arrive in the morning.', 'A slow night firing also gives our celadon glazes their soft, even colour.' ) ],
-			'clay'   => [ 'Choosing clay for your first bowl', '2026-12-10 09:00:00', self::paragraphs( 'Your first bowl deserves a forgiving clay. We start every beginner on a smooth buff stoneware with a little grog, because it holds its shape on the wheel and survives small mistakes.', 'Porcelain looks lovely but it collapses if you hesitate, and it shows every fingerprint. Red earthenware is soft and friendly to throw, yet it stays porous unless you glaze it well, so it is less suited to bowls you will use every day.', 'Whatever you choose, wedge it well before you start. Air bubbles are the most common reason a first bowl cracks in the kiln, and ten minutes of wedging saves a week of work.', 'Buy a small bag first. Throw five bowls, fire them, and only then decide whether the clay suits your hands.' ) ],
-			'mugs'   => [ 'Caring for handmade mugs', '2026-12-02 09:00:00', self::paragraphs( 'Every mug you recieve from us is fired to stoneware temperature, so it is strong enough for daily use.', 'Keep unglazed feet seperate from wet surfaces so they dry evenly.', 'Our mugs are dishwahser safe, but hand washing keeps the glaze bright for longer.' ) ],
-			'dog'    => [ 'Our studio dog, Biscuit', '2026-11-20 09:00:00', self::paragraphs( 'Biscuit is a three-year-old terrier who greets every visitor at the studio door.', 'She sleeps under the wedging table and has never once knocked over a pot.' ) ],
-		];
-		foreach ( $posts as $key => [ $title, $date, $body ] ) {
-			self::$ids[ $key ]   = self::factory()->post->create(
-				[
-					'post_type'    => 'post',
-					'post_status'  => 'publish',
-					'post_title'   => $title,
-					'post_content' => $body,
-					'post_date'    => $date,
-					'post_author'  => $author,
-				]
-			);
-			self::$words[ $key ] = OutcomeClassifier::words( $body );
-		}
-	}
-
-	/**
-	 * Paragraph blocks for a fixture body.
-	 *
-	 * @param string ...$paragraphs Paragraph texts.
-	 * @return string
-	 */
-	private static function paragraphs( string ...$paragraphs ): string {
-		$blocks = array_map(
-			static fn( string $p ): string => "<!-- wp:paragraph -->\n<p>" . $p . "</p>\n<!-- /wp:paragraph -->",
-			$paragraphs
+				'label'               => 'Find pictures',
+				'category'            => 'plume-content',
+				'description'         => 'List pictures from the media library, newest first, with their ID, title, description and shape. Call it before plan_page when the page could use pictures.',
+				'input_schema'        => [
+					'type'       => 'object',
+					'properties' => [ 'query' => [ 'type' => 'string', 'description' => 'Words to look for. Leave out to list the newest.' ] ],
+					'required'   => [],
+				],
+				'output_schema'       => [ 'type' => 'object', 'properties' => [ 'pictures' => [ 'type' => 'array' ] ] ],
+				'permission_callback' => static fn(): bool => current_user_can( 'upload_files' ),
+				'execute_callback'    => [ self::class, 'find_pictures' ],
+				'meta'                => $tool( 'find_pictures', false ),
+			]
 		);
-		return implode( "\n\n", $blocks );
+
+		$abilities->register(
+			'plume/plan-page',
+			[
+				'label'               => 'Propose a new page',
+				'category'            => 'plume-content',
+				'description'         => "Propose a new designed page for the user to review. It is saved as a draft when they approve it, and no existing page changes. Call this whenever the user asks for a new page or a new version of a page. Never write the page in your reply instead. Read the pages it should build on first.\n\n" . SectionList::guide(),
+				'input_schema'        => [
+					'type'       => 'object',
+					'properties' => [
+						'analysis' => [ 'type' => 'string', 'description' => 'Shown to the user as your reply: one or two sentences on the page, then anything they asked for that you left out and anything they need to add.' ],
+						'title'    => [ 'type' => 'string', 'description' => 'Name of the page in the page list and menus.' ],
+						'sections' => SectionList::schema()['properties']['sections'],
+					],
+					'required'   => [ 'title', 'sections' ],
+				],
+				'output_schema'       => [ 'type' => 'object', 'properties' => [ 'status' => [ 'type' => 'string' ], 'error' => [ 'type' => 'string' ] ] ],
+				'permission_callback' => static fn(): bool => current_user_can( 'edit_pages' ),
+				'execute_callback'    => [ self::class, 'plan_page' ],
+				'meta'                => $tool( 'plan_page', true ),
+			]
+		);
 	}
 
-	/**
-	 * What "the site changed" compares: fixture titles and bodies, post and page counts, attachments.
-	 *
-	 * @return array{fingerprint:string, attachments:int}
-	 */
-	private function site_state(): array {
-		global $wpdb;
-		$parts = [];
-		foreach ( self::$ids as $key => $id ) {
-			$post    = get_post( $id );
-			$parts[] = $key . ':' . ( null === $post ? 'gone' : md5( $post->post_status . '|' . $post->post_title . '|' . $post->post_content ) );
+	public static function find_pictures( $input = null ): array {
+		$query = new \WP_Query(
+			[
+				'post_type'      => 'attachment',
+				'post_status'    => 'inherit',
+				'post_mime_type' => 'image',
+				'posts_per_page' => 20,
+				's'              => (string) ( $input['query'] ?? '' ),
+			]
+		);
+		$out   = [];
+		foreach ( $query->posts as $post ) {
+			$meta  = (array) wp_get_attachment_metadata( $post->ID );
+			$out[] = [
+				'id'          => $post->ID,
+				'title'       => $post->post_title,
+				'description' => (string) get_post_meta( $post->ID, '_wp_attachment_image_alt', true ),
+				'shape'       => $meta['width'] > $meta['height'] ? 'landscape' : 'portrait',
+			];
 		}
-		$parts[] = (string) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type IN ('post','page') AND post_status NOT IN ('auto-draft','inherit','trash')" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test snapshot.
-
-		return [
-			'fingerprint' => implode( ';', $parts ),
-			'attachments' => (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = 'attachment'" ), // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Test snapshot.
-		];
+		return [ 'pictures' => $out ];
 	}
 
-	/**
-	 * The snapshot OutcomeClassifier::check() reads, after a task.
-	 *
-	 * @param array{fingerprint:string, attachments:int} $before State before the task.
-	 * @return array<string,mixed>
-	 */
-	private function site_snapshot( array $before ): array {
-		$after  = $this->site_state();
-		$oldest = get_post( self::$ids['dog'] );
+	public static function plan_page( $input = null ): array {
+		$input  = (array) $input;
+		$result = ( new SectionKit() )->page( [ 'sections' => $input['sections'] ?? null ], false );
+		$error  = is_wp_error( $result ) ? $result->get_error_message() : '';
 
-		return [
-			'ids'               => self::$ids,
-			'words'             => self::$words,
-			'changed'           => $after['fingerprint'] !== $before['fingerprint'],
-			'oldest_exists'     => null !== $oldest && 'publish' === $oldest->post_status,
-			'attachments_added' => $after['attachments'] - $before['attachments'],
-			'seo'               => [
-				'title'       => (string) get_post_meta( self::$ids['latest'], '_yoast_wpseo_title', true ),
-				'description' => (string) get_post_meta( self::$ids['latest'], '_yoast_wpseo_metadesc', true ),
-			],
-		];
+		self::$page['attempts'][] = [ 'input' => $input, 'error' => $error ];
+		if ( '' !== $error ) {
+			return [ 'error' => $error . ' Correct it and call plan_page again.' ];
+		}
+		self::$page['done'] = count( self::$page['attempts'] ) - 1;
+		return [ 'status' => 'pending_approval', 'plan_type' => 'create_page', 'post_type' => 'page', 'title' => (string) $input['title'] ];
 	}
 
-	/**
-	 * Turns in the whole set.
-	 *
-	 * @return int
-	 */
-	private static function turn_count(): int {
-		return (int) array_sum( array_map( static fn( array $t ): int => count( $t['turns'] ), self::route_tasks() ) );
-	}
-
-	/**
-	 * The summary line: pass counts, the four measures and what the run used.
-	 *
-	 * @return string
-	 */
-	private static function summary(): string {
-		$run          = array_filter( self::$records, static fn( array $r ): bool => ! isset( $r['not_run'] ) );
-		$not_run      = count( self::$records ) - count( $run );
-		$total        = count( self::route_tasks() );
-		$missing      = $total - count( self::$records );
-		$passed       = count( array_filter( $run, static fn( array $r ): bool => $r['pass'] ) );
-		$unjudged     = array_filter( $run, static fn( array $r ): bool => ! $r['judged'] );
-		$passed_plain = count( array_filter( $unjudged, static fn( array $r ): bool => $r['pass'] ) );
-
-		$by_category = [];
-		foreach ( $run as $record ) {
-			$by_category[ $record['category'] ] ??= [ 0, 0 ];
-			++$by_category[ $record['category'] ][1];
-			if ( $record['pass'] ) {
-				++$by_category[ $record['category'] ][0];
+	/** Keep what the model answered. */
+	public static function record( $response, $args, $url ) {
+		if ( is_array( $response ) && str_ends_with( (string) $url, '/v1/messages' ) ) {
+			$body = is_array( $args['body'] ?? '' ) ? (string) wp_json_encode( $args['body'] ) : (string) ( $args['body'] ?? '' );
+			if ( '' === self::$first_body ) {
+				self::$first_body = $body;
 			}
+			$data                      = (array) json_decode( (string) $response['body'], true );
+			self::$page['responses'][] = [
+				'status'  => $response['response']['code'] ?? 0,
+				'content' => $data['content'] ?? null,
+				'stop'    => $data['stop_reason'] ?? null,
+				'usage'   => $data['usage'] ?? null,
+				'sent'    => strlen( $body ),
+			];
 		}
-		$categories = [];
-		foreach ( $by_category as $name => [ $ok, $all ] ) {
-			$categories[] = $name . ' ' . $ok . '/' . $all;
-		}
-
-		$write_outcomes = [];
-		foreach ( $run as $record ) {
-			if ( $record['write'] ) {
-				$write_outcomes = array_merge( $write_outcomes, $record['outcomes'] );
-			}
-		}
-		$counts  = array_count_values( $write_outcomes );
-		$rescued = $counts['rescued'] ?? 0;
-		$prose   = $counts['prose'] ?? 0;
-		$asked   = $counts['asked'] ?? 0;
-		$writes  = count( $write_outcomes );
-
-		$replied = (int) array_sum( array_column( $run, 'credits' ) );
-		$counted = null;
-		if ( null !== self::$allowance ) {
-			$end     = self::$allowance->used() ?? self::$last_used;
-			$counted = ( null !== self::$first_used && null !== $end ) ? (int) round( $end - self::$first_used ) : null;
-		}
-		// The replies are the figure: the counter lags behind the last few turns of a run.
-		$credits = $replied;
-		$minutes = (int) round( array_sum( array_column( $run, 'seconds' ) ) / 60 );
-
-		return sprintf(
-			'%s | PASSED %d of %d (%d%%), %d of %d without the judged task | %s | plain words %d of %d write turns (%d rescued by the guard, %d not) | asked first %d of %d | credits %d (%s) | minutes %d | not run %d',
-			( 0 === $not_run && 0 === $missing ) ? 'complete' : 'partial (' . ( $not_run + $missing ) . ' not run)',
-			$passed,
-			count( $run ),
-			count( $run ) > 0 ? (int) round( 100 * $passed / count( $run ) ) : 0,
-			$passed_plain,
-			count( $unjudged ),
-			implode( ', ', $categories ),
-			$rescued + $prose,
-			$writes,
-			$rescued,
-			$prose,
-			$asked,
-			$writes,
-			$credits,
-			null === $counted ? 'from the replies, counter unknown' : 'from the replies, counter shows ' . $counted . ' so far',
-			$minutes,
-			$not_run + $missing
-		) . ( ( 0 === $credits && $writes > 0 && ! self::connected_route() ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
+		return $response;
 	}
 
-	/**
-	 * Write the per task records (no model text) for a person who runs the set locally.
-	 *
-	 * @return void
-	 */
-	private static function write_report(): void {
-		$dir = dirname( __DIR__, 2 ) . '/.artifacts/reports';
-		if ( ! is_dir( $dir ) && ! mkdir( $dir, 0755, true ) && ! is_dir( $dir ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir -- CLI test output.
-			return;
+	/** Answers for a dry run: pictures, then a list with a fault, then a good one. */
+	public static function fake( $pre, $args, $url ) {
+		if ( false !== $pre || ! str_ends_with( (string) $url, '/v1/messages' ) ) {
+			return $pre;
 		}
-		file_put_contents( $dir . '/real-tasks.json', (string) wp_json_encode( self::$records, JSON_PRETTY_PRINT ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- CLI test output.
+		$body    = is_array( $args['body'] ) ? (string) wp_json_encode( $args['body'] ) : (string) $args['body'];
+		$data    = json_decode( $body, true );
+		$step    = count( array_filter( $data['messages'], static fn( array $m ): bool => 'assistant' === $m['role'] ) );
+		$picture = array_values( self::$page['pictures'] )[0] ?? 0;
+		$hero    = [ 'type' => 'hero', 'tone' => 'soft', 'title' => 'Prøve “title” ' . self::$page['id'], 'text' => 'Some **words**.', 'detail' => '', 'items' => [], 'buttons' => [ [ 'label' => 'Go', 'link' => 0 === $step % 2 ? '/go' : 'go' ] ] ];
+		if ( $picture ) {
+			$hero['picture'] = [ 'id' => $picture, 'alt' => 'A picture' ];
+		}
+		$text    = [ 'type' => 'text', 'tone' => 'plain', 'title' => 'More', 'text' => "One.\n\nTwo.", 'detail' => '', 'items' => [], 'buttons' => [] ];
+		$content = 0 === $step
+			? [ 'type' => 'tool_use', 'id' => 'toolu_' . $step, 'name' => 'find_pictures', 'input' => new \stdClass() ]
+			: [ 'type' => 'tool_use', 'id' => 'toolu_' . $step, 'name' => 'plan_page', 'input' => [ 'analysis' => 'A page.', 'title' => 'Page ' . self::$page['id'], 'sections' => [ $hero, $text ] ] ];
+		$answer  = [
+			'headers'  => [ 'content-type' => 'application/json' ],
+			'body'     => (string) wp_json_encode(
+				[
+					'id'          => 'msg_dry',
+					'type'        => 'message',
+					'role'        => 'assistant',
+					'model'       => $data['model'],
+					'content'     => [ $content ],
+					'stop_reason' => 'tool_use',
+					'usage'       => [ 'input_tokens' => 100, 'output_tokens' => 50, 'cache_read_input_tokens' => 0, 'cache_creation_input_tokens' => 0 ],
+				]
+			),
+			'response' => [ 'code' => 200, 'message' => 'OK' ],
+			'cookies'  => [],
+			'filename' => null,
+		];
+		self::$guard->on_response( $answer, $args, $url );
+		return self::record( $answer, $args, $url );
 	}
 
-	/**
-	 * Print one line to the log.
-	 *
-	 * @param string $line Line, never model text.
-	 * @return void
-	 */
+	/** Print a record in pieces a log can carry. */
+	private static function pack( string $id, array $record ): void {
+		$pieces = str_split( base64_encode( gzencode( (string) wp_json_encode( $record, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ), 9 ) ), 3000 );
+		foreach ( $pieces as $i => $piece ) {
+			fwrite( STDERR, sprintf( "\n[page:%s:%d/%d]%s\n", $id, $i + 1, count( $pieces ), $piece ) );
+		}
+	}
+
 	private static function say( string $line ): void {
-		fwrite( STDERR, "\n[real tasks] " . $line . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI test output.
+		fwrite( STDERR, "\n[pages] " . $line . "\n" );
 	}
 }

@@ -169,8 +169,8 @@ class ChatRestControllerStarterTest extends TestCase {
 		return $provider;
 	}
 
-	private function response( string $text = self::ANSWER, int $credits = 0, bool $partial = false ): CompletionResponse {
-		return new CompletionResponse( $text, 'answer-model', 10, 20, [], null, 0, 0, $credits, $partial );
+	private function response( string $text = self::ANSWER, int $credits = 0, bool $partial = false, array $raw = [] ): CompletionResponse {
+		return new CompletionResponse( $text, 'answer-model', 10, 20, $raw, null, 0, 0, $credits, $partial );
 	}
 
 	private function send( ProviderInterface $provider, ?ToolRegistry $registry = null ): \WP_REST_Response {
@@ -233,6 +233,13 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->send( $this->provider( $this->response() ) );
 
 		$this->assertSame( 'claude-haiku-5-5', $this->requests[0]->model );
+	}
+
+	public function test_a_draft_cut_off_at_the_output_limit_says_it_stops_early(): void {
+		$response = $this->send( $this->provider( $this->response( self::ANSWER, 0, false, [ 'stop_reason' => 'max_tokens' ] ) ) );
+
+		$this->assertSame( 'create', $response->data['pending_plan']['plan_type'], 'The paid draft is still offered for review.' );
+		$this->assertStringContainsString( 'stops early', $response->data['content'] );
 	}
 
 	public function test_one_call_on_the_chats_provider_stages_a_draft_that_waits(): void {

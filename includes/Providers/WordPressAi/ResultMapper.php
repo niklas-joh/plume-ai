@@ -160,8 +160,13 @@ final class ResultMapper {
 		$messages = [];
 		$calls    = [];
 		$texts    = [];
+		$cut_off  = false;
 
 		foreach ( $result->getCandidates() as $candidate ) {
+			if ( method_exists( $candidate, 'getFinishReason' ) && 'length' === $candidate->getFinishReason()->value ) {
+				$cut_off = true;
+			}
+
 			$message = $candidate->getMessage()->toArray();
 
 			if ( [] === $message['parts'] ) {
@@ -206,6 +211,7 @@ final class ResultMapper {
 		$raw = [
 			'tool_calls'                     => $calls,
 			Conversation::WP_AI_MESSAGES_KEY => $messages,
+			'cut_off'                        => $cut_off,
 		];
 
 		$provider = method_exists( $result, 'getProviderMetadata' ) ? (string) $result->getProviderMetadata()->getId() : '';

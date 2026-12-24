@@ -101,6 +101,9 @@ final class StarterRunner {
 		if ( $cut ) {
 			$reply .= "\n\n" . __( 'Your notes were long, so I used the first part.', 'plume' );
 		}
+		if ( $response->is_cut_off() ) {
+			$reply .= "\n\n" . __( 'The draft reached the length limit and stops early, so check the ending before you create the post.', 'plume' );
+		}
 
 		$action = null === $plan ? null : ChatPostActions::from_tool_result( self::STEP_TOOL, $plan );
 

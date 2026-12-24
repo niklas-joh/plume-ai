@@ -69,6 +69,25 @@ final class CompletionResponse {
 	}
 
 	/**
+	 * Whether the model stopped because it reached the output limit, so the reply is unfinished.
+	 *
+	 * Each provider says so in its own field: Claude (direct and through the Worker), OpenAI,
+	 * Gemini (whose tool replies nest the body under `data`) and the WordPress AI Client, which
+	 * ResultMapper marks as `cut_off`.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function is_cut_off(): bool {
+		$raw  = is_array( $this->raw ) ? $this->raw : [];
+		$body = is_array( $raw['data'] ?? null ) ? $raw['data'] : $raw;
+		return 'max_tokens' === ( $raw['stop_reason'] ?? '' )
+			|| true === ( $raw['cut_off'] ?? false )
+			|| 'length' === ( $body['choices'][0]['finish_reason'] ?? '' )
+			|| 'MAX_TOKENS' === ( $body['candidates'][0]['finishReason'] ?? '' );
+	}
+
+	/**
 	 * Extract tool calls from a normalised proxy result.
 	 *
 	 * The Worker sends `tool_calls` (plural array); older in-flight responses used

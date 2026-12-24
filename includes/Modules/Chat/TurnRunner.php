@@ -196,6 +196,19 @@ final class TurnRunner {
 			}
 			$last_successful_response = $response;
 
+			// Checked before the tools: a call cut off mid way holds only part of its arguments, so none
+			// of this reply's calls are run. Not COMPLETE, so the guard never stages unfinished text.
+			if ( $response->is_cut_off() ) {
+				if ( $response->is_tool_call() || '' === trim( $response->content ) ) {
+					$observer->on_text_reset();
+					$final_response = $response->with_text( __( 'That answer was too long to finish, so the last step was not carried out. Try asking for a shorter piece, or ask for it in parts.', 'plume' ) );
+				} else {
+					$final_response = $response->with_text( rtrim( $response->content ) . "\n\n" . __( 'This reply reached the length limit and stops early. Ask me to continue.', 'plume' ) );
+				}
+				$turn_status = TurnResult::CUT_OFF;
+				break;
+			}
+
 			// A plain reply ends the turn. Providers without tool support always land here.
 			if ( ! $response->is_tool_call() ) {
 				$final_response = $response;

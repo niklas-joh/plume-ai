@@ -40,6 +40,13 @@ final class TurnResult {
 	public const INTERRUPTED = 'interrupted';
 
 	/**
+	 * The model reached its output limit, so the reply or its last step is unfinished.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CUT_OFF = 'cut_off';
+
+	/**
 	 * Carry the outcome of the provider loop.
 	 *
 	 * @since 2.4.0

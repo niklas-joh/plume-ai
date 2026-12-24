@@ -242,6 +242,13 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertStringContainsString( 'stops early', $response->data['content'] );
 	}
 
+	public function test_a_cut_off_response_that_cannot_be_staged_gives_the_text_and_the_warning(): void {
+		$response = $this->send( $this->provider( $this->response( '# Only a title', 0, false, [ 'stop_reason' => 'max_tokens' ] ) ) );
+
+		$this->assertNull( $response->data['pending_plan'] );
+		$this->assertStringContainsString( 'stops early', $response->data['content'] );
+	}
+
 	public function test_one_call_on_the_chats_provider_stages_a_draft_that_waits(): void {
 		$response = $this->send( $this->provider( $this->response() ) );
 

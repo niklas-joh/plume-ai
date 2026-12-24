@@ -8,9 +8,9 @@ import './confirm-modal.css';
  * Closing the dialog, by Escape or its close button, counts as Cancel.
  *
  * @param {Object}   props
- * @param {string}   props.title           The question.
- * @param {string}   props.children        What happens if the person goes on.
- * @param {string}   props.confirmLabel    Label of the button that goes on.
+ * @param {string}   props.title        The question.
+ * @param {string}   props.children     What happens if the person goes on.
+ * @param {string}   props.confirmLabel Label of the button that goes on.
  * @param {Function} props.onConfirm    Called when the person goes on.
  * @param {Function} props.onCancel     Called when the person backs out.
  * @return {ReactElement}
@@ -44,10 +44,7 @@ export default function ConfirmModal( {
 				<Button variant="tertiary" onClick={ onCancel }>
 					{ __( 'Cancel', 'plume' ) }
 				</Button>
-				<Button
-					variant="primary"
-					onClick={ onConfirm }
-				>
+				<Button variant="primary" onClick={ onConfirm }>
 					{ confirmLabel }
 				</Button>
 			</div>

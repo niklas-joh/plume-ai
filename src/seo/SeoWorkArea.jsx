@@ -212,8 +212,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const initial = savedFields( post );
 	const [ fields, setFields ] = useState( initial );
 	// Whether there is something to apply: a saved value or a suggestion.
-	const [ hasValues, setHasValues ] = useState(
-		() => Object.values( initial ).some( Boolean )
+	const [ hasValues, setHasValues ] = useState( () =>
+		Object.values( initial ).some( Boolean )
 	);
 	// True once Generate has returned a suggestion, so saved values are not
 	// shown twice before then.

@@ -591,6 +591,25 @@ describe( 'PostList: deep links and next steps', () => {
 		expect( rows() ).toHaveLength( 20 );
 	} );
 
+	it( 'does not offer Next on the extra page a finished row is left on', async () => {
+		serve(
+			Array.from( { length: 41 }, ( _, i ) => makePost( i + 1 ) ),
+			[]
+		);
+		await mountWithSteps();
+		await click( button( 'To do' ) );
+		await click( button( 'Next' ) );
+		await click( button( 'Next' ) );
+		await openRow( 41 );
+		await apply();
+
+		// Two full pages are left, and the finished row sits on a third.
+		expect( rowFor( 41 ) ).toBeDefined();
+		expect( button( 'Next' ).getAttribute( 'aria-disabled' ) ).toBe(
+			'true'
+		);
+	} );
+
 	it( 'removes the next steps and clears the status on filter change and search', async () => {
 		await mountWithSteps();
 		await openRow( 1 );

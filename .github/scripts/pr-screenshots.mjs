@@ -1099,17 +1099,19 @@ export function foldersToPrune(
 	keep = KEEP_CLOSED_GALLERIES
 ) {
 	const number = ( name ) => Number( name.slice( 3 ) );
-	let kept = 0;
-	return names
+	const closed = names
 		.filter( ( name ) => /^pr-\d+$/.test( name ) && ! open.has( name ) )
-		.sort( ( a, b ) => number( b ) - number( a ) )
-		.filter( ( name ) => {
-			if ( kept < keep && isSelfContained( name ) ) {
-				kept++;
-				return false;
-			}
-			return true;
-		} );
+		.sort( ( a, b ) => number( b ) - number( a ) );
+	const kept = new Set();
+	for ( const name of closed ) {
+		if ( kept.size >= keep ) {
+			break;
+		}
+		if ( isSelfContained( name ) ) {
+			kept.add( name );
+		}
+	}
+	return closed.filter( ( name ) => ! kept.has( name ) );
 }
 
 /**
@@ -1488,7 +1490,7 @@ export function buildSlides( {
 	def,
 	headSha,
 	details = {},
-	befores = new Set(),
+	befores = new Map(),
 } ) {
 	const slides = [];
 	for ( const row of rows ) {

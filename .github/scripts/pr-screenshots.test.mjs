@@ -462,6 +462,7 @@ test( 'prune: closing a PR keeps its gallery and drops one that relies on main',
 	const env = {
 		REPO: 'o/r',
 		GITHUB_TOKEN: 't',
+		// The workflow sets this when a PR closes: it must not single that PR out.
 		PR_NUMBER: '1',
 		STORE_REMOTE: remote,
 		STORE_DIR: path.join( root, 'prune' ),
@@ -1589,4 +1590,97 @@ test( 'buildSlides: carries the boxes of a changed screen and drops bad ones', (
 	// A new screen has no before, so nothing to outline.
 	const fresh = slides.find( ( s ) => s.title === 'Chat — reply — desktop' );
 	assert.equal( fresh.boxes, undefined );
+} );
+
+test( 'publish-pr: keeps the before image in the gallery, and comments on an unchanged screen PR', async ( t ) => {
+	const root = tmp();
+	const remote = path.join( root, 'remote.git' );
+	spawnSync( 'git', [ 'init', '--bare', remote ] );
+	const white = encodePng( 8, 8, () => [ 255, 255, 255 ] );
+	const black = encodePng( 8, 8, () => [ 0, 0, 0 ] );
+	const screens = path.join( root, 'screens.json' );
+	fs.writeFileSync(
+		screens,
+		JSON.stringify( {
+			viewports: [ { id: 'desktop', title: 'Desktop', label: '8×8' } ],
+			screens: [ { id: 'chat', title: 'Chat' } ],
+		} )
+	);
+	await openStore( {
+		dir: path.join( root, 'seed' ),
+		remote,
+	} ).commitAndPush( ( dir ) => {
+		fs.mkdirSync( path.join( dir, 'main/desktop' ), { recursive: true } );
+		fs.writeFileSync( path.join( dir, 'main/desktop/chat.png' ), white );
+		fs.writeFileSync(
+			path.join( dir, 'main/manifest.json' ),
+			JSON.stringify( {
+				sha: SHA_A,
+				capturedAt: '2026-01-15T10:00:00.000Z',
+				files: {
+					'desktop/chat.png': createHash( 'sha256' )
+						.update( white )
+						.digest( 'hex' ),
+				},
+			} )
+		);
+	}, 'seed' );
+
+	const saved = { ...process.env };
+	const realFetch = globalThis.fetch;
+	t.after( () => {
+		process.env = saved;
+		globalThis.fetch = realFetch;
+	} );
+	let changedFile = 'src/a.js';
+	globalThis.fetch = async ( url ) =>
+		new Response(
+			JSON.stringify(
+				String( url ).includes( '/files' )
+					? [ { filename: changedFile } ]
+					: { head: { sha: HEAD } }
+			)
+		);
+
+	/**
+	 * Publishes one capture and returns the step outputs.
+	 *
+	 * @param {string} name Run name.
+	 * @param {Buffer} shot Captured image.
+	 * @return {Promise<string>} GITHUB_OUTPUT contents.
+	 */
+	const publish = async ( name, shot ) => {
+		const dir = path.join( root, name );
+		fs.mkdirSync( path.join( dir, 'shots/desktop' ), { recursive: true } );
+		fs.writeFileSync( path.join( dir, 'shots/desktop/chat.png' ), shot );
+		Object.assign( process.env, {
+			REPO: 'o/r',
+			PR_NUMBER: '7',
+			HEAD_SHA: HEAD,
+			GITHUB_TOKEN: 't',
+			RUN_URL: RUN,
+			SCREENS_FILE: screens,
+			SHOTS_DIR: path.join( dir, 'shots' ),
+			COMMENT_PATH: path.join( dir, 'comment.md' ),
+			GALLERY_BASE_URL: 'https://o.github.io/r',
+			GITHUB_OUTPUT: path.join( dir, 'output' ),
+			STORE_REMOTE: remote,
+			STORE_DIR: path.join( dir, 'store' ),
+		} );
+		await main( 'publish-pr' );
+		return fs.readFileSync( path.join( dir, 'output' ), 'utf8' );
+	};
+
+	await publish( 'changed', black );
+	const store = openStore( { dir: path.join( root, 'check' ), remote } );
+	const { slides } = store.read( 'pr-7/slides.json' );
+	assert.equal( slides[ 0 ].before, `${ HEAD }/before/desktop/chat.png` );
+	assert.deepEqual(
+		fs.readFileSync( path.join( store.root, 'pr-7', slides[ 0 ].before ) ),
+		white
+	);
+
+	assert.match( await publish( 'screen-file', white ), /needs_comment=true/ );
+	changedFile = 'readme.txt';
+	assert.match( await publish( 'other-file', white ), /needs_comment=false/ );
 } );

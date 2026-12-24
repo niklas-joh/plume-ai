@@ -13,6 +13,7 @@ import { SCHEDULE_PARAM } from '../../shared/scheduleLink';
 import { PROMPT_PARAM } from '../components/Chat/promptFromUrl';
 import { STARTER_PARAM } from '../components/Chat/starterFromUrl';
 import { connectPlume } from './connect';
+import OwnKeyNotice from './OwnKeyNotice';
 
 /**
  * Address of the chat screen once the site is connected. Keeps what a link put in
@@ -200,6 +201,9 @@ export default function ConnectScreen( {
 						) }
 					</p>
 				</div>
+
+				{ /* No link: the choice the notice speaks of is on this screen. */ }
+				<OwnKeyNotice notice={ connection.ownKeyNotice } />
 
 				{ ! connection.canChoose ? (
 					<p>

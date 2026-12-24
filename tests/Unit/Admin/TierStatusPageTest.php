@@ -319,6 +319,35 @@ class TierStatusPageTest extends TestCase {
 		$this->assertStringContainsString( 'page=plume-settings', $output );
 	}
 
+	public function test_the_upgrade_card_offers_claude_through_wordpress_where_new_keys_are_not_taken(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 1000 );
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => true, 'needsUpdate' => '' ] );
+
+		ob_start();
+		TierStatusPage::render_sections();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'Use your own Claude account', $output );
+		$this->assertStringContainsString( 'your own Claude account, connected in WordPress, uses no Plume credits', $output );
+		$this->assertStringNotContainsString( 'API key', $output );
+		$this->assertStringContainsString( 'Get Plume Pro', $output );
+	}
+
+	public function test_an_old_wordpress_is_told_what_plume_pro_will_need_instead_of_being_sold_it(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true, 1000 );
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => false, 'needsUpdate' => 'Version 3.0 needs WordPress 7.0.' ] );
+
+		ob_start();
+		TierStatusPage::render_sections();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'From version 3.0, Plume Pro requires WordPress 7.0.', $output );
+		$this->assertStringNotContainsString( 'plan=pro', $output );
+		$this->assertStringContainsString( 'Use your own API key', $output );
+	}
+
 	public function test_render_omits_upgrade_section_for_pro_managed_tier(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'pro_managed', true, 100000 );

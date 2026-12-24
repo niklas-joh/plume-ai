@@ -75,6 +75,14 @@ final class Connection {
 	public const OWN_WRITER_OPTION = 'plume_own_writer';
 
 	/**
+	 * Option naming the provider that last wrote with its own route, so that only its key or
+	 * address can be put back while the site waits for a choice.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const OWN_WRITER_SLUG_OPTION = 'plume_own_writer_slug';
+
+	/**
 	 * Option holding what a choice set aside: `claude` or `ollama`. Either value silences a saved
 	 * Claude key, and the key and the Ollama address stay saved.
 	 *
@@ -229,6 +237,17 @@ final class Connection {
 	}
 
 	/**
+	 * The provider that last wrote with its own route. A site that was already waiting when
+	 * this was first recorded answers with its default provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Provider slug.
+	 */
+	public static function own_writer_slug(): string {
+		return (string) get_option( self::OWN_WRITER_SLUG_OPTION, ProviderFactory::default_slug() );
+	}
+
+	/**
 	 * Note how the site writes, so that a key that later goes is asked about and not silently
 	 * replaced. Runs on `init`, after adopt_existing(), and after the settings are saved.
 	 *
@@ -239,6 +258,15 @@ final class Connection {
 		if ( self::writes_own_route() ) {
 			if ( 1 !== (int) get_option( self::OWN_WRITER_OPTION, 0 ) ) {
 				update_option( self::OWN_WRITER_OPTION, 1 );
+			}
+			$writer = ProviderFactory::default_slug();
+			if ( get_option( self::OWN_WRITER_SLUG_OPTION, '' ) !== $writer ) {
+				update_option( self::OWN_WRITER_SLUG_OPTION, $writer );
+			}
+			// The default address is never saved by itself. Saving it keeps Ollama among what the
+			// site has once another provider is picked.
+			if ( 'ollama' === $writer && false === get_option( 'plume_ollama_url', false ) ) {
+				update_option( 'plume_ollama_url', OllamaProvider::DEFAULT_BASE_URL );
 			}
 			// Ollama picked again as the default provider is in use, so nothing is set aside.
 			if ( 'ollama' === ProviderFactory::default_slug() && 'ollama' === self::unused_key() ) {

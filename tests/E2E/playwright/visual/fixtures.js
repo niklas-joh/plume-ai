@@ -356,6 +356,50 @@ const CONNECTORS = {
 	},
 };
 
+/** WordPress 7.0 with Claude set up on the Connectors screen. */
+const CLAUDE_READY = {
+	...PLUME_DATA.connection,
+	usesPlume: false,
+	hasAiClient: true,
+	providerReady: true,
+	anyProviderReady: true,
+	mustChoose: false,
+	keySetAside: '',
+	ownWriter: '',
+	usesConnected: false,
+};
+
+/** `plumeData.connection` for a site writing with its own saved Claude key. */
+const SAVED_KEY_CONNECTION = {
+	...CLAUDE_READY,
+	route: '',
+	ownWriter: 'claude',
+	hasOwnKey: true,
+};
+
+/** `plumeData.connection` for chat on the Claude account connected in WordPress. */
+const CLAUDE_CONNECTION = {
+	...CLAUDE_READY,
+	route: 'connected',
+	usesConnected: true,
+};
+
+/** GET /plume/v1/settings for the saved-key site. */
+const SAVED_KEY_SETTINGS = {
+	...SETTINGS,
+	api_keys: { ...SETTINGS.api_keys, claude: '••••••' },
+	api_key_sources: { claude: 'stored', openai: '', gemini: '' },
+};
+
+/** GET /plume/v1/settings/connectors where Claude is connected too. */
+const CLAUDE_CONNECTORS = {
+	...CONNECTORS,
+	providers: {
+		...CONNECTORS.providers,
+		claude: { connected: true, source: 'stored' },
+	},
+};
+
 // A 1×1 grey SVG: an <img src="data:…"> never reaches the network.
 const THUMB =
 	'data:image/svg+xml;utf8,' +
@@ -704,6 +748,10 @@ module.exports = {
 	PROVIDERS,
 	SETTINGS,
 	CONNECTORS,
+	CLAUDE_CONNECTORS,
+	SAVED_KEY_CONNECTION,
+	SAVED_KEY_SETTINGS,
+	CLAUDE_CONNECTION,
 	POSTS,
 	PAGES,
 	makePost,

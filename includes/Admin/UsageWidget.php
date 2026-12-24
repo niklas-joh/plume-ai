@@ -8,6 +8,7 @@
 declare( strict_types=1 );
 namespace Plume\Admin;
 
+use Plume\Core\OwnKeyEnding;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\CreditStatus;
@@ -81,6 +82,7 @@ class UsageWidget {
 	 * @since 2.3.0 Shows the reset date; the warning follows CreditStatus.
 	 * @since 2.4.0 Shows what this month produced on this site.
 	 * @since NEXT_VERSION Shows no credits while the site uses its WordPress AI provider.
+	 * @since NEXT_VERSION The low-credits warning follows OwnKeyEnding.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -120,13 +122,16 @@ class UsageWidget {
 			// and the in-app hint agree at the boundary.
 			$status = CreditStatus::from_usage( $usage );
 			if ( null !== $status && $status['is_low'] ) {
-				echo '<div class="notice notice-warning inline"><p>' . esc_html(
-					sprintf(
+				$ending  = OwnKeyEnding::for_credit_actions();
+				$warning = sprintf(
+					$ending['useConnector']
 						/* translators: %d: percentage of this month's credits used. */
-						__( 'You’ve used %d%% of this month’s credits. Add your own API key in Plume Settings, or get more credits.', 'plume' ),
-						$status['percent_used']
-					)
-				) . '</p></div>';
+						? __( 'You’ve used %d%% of this month’s credits. Use your own Claude account through WordPress (no Plume credits, Anthropic bills you), or get more credits.', 'plume' )
+						/* translators: %d: percentage of this month's credits used. */
+						: __( 'You’ve used %d%% of this month’s credits. Add your own API key in Plume Settings, or get more credits.', 'plume' ),
+					$status['percent_used']
+				);
+				echo '<div class="notice notice-warning inline"><p>' . esc_html( trim( $warning . ' ' . $ending['needsUpdate'] ) ) . '</p></div>';
 			}
 		} else {
 			echo '<p>' . esc_html__( 'No credit limit — using your own API key.', 'plume' ) . '</p>';

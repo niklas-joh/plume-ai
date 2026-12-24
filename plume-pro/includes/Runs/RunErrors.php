@@ -34,12 +34,12 @@ final class RunErrors {
 	public static function describe( string $code ): array {
 		return match ( $code ) {
 			'background_no_provider'      => self::pair(
-				\__( 'Background work needs an AI key of your own for the provider this site uses, Ollama, or a provider connected in WordPress.', 'plume-pro' ),
-				''
+				\__( 'Plume has no AI provider it can use for background work on this site.', 'plume-pro' ),
+				\__( 'Check how Plume connects in the Plume settings.', 'plume-pro' )
 			),
 			'background_service_unavailable' => self::pair(
 				\__( 'Plume\'s included service is not available for background work on this site right now.', 'plume-pro' ),
-				\__( 'You can also add an AI key of your own or connect a provider in WordPress.', 'plume-pro' )
+				\__( 'You can also choose another connection in the Plume settings.', 'plume-pro' )
 			),
 			'queue_unavailable'           => self::pair(
 				\__( 'Plume could not queue the next step.', 'plume-pro' ),
@@ -99,7 +99,7 @@ final class RunErrors {
 			),
 			'provider_key_missing'        => self::pair(
 				\__( 'There is no AI key for the provider this site is set to use.', 'plume-pro' ),
-				\__( 'Add the key in the Plume settings, or choose another provider.', 'plume-pro' )
+				\__( 'Check how Plume connects in the Plume settings, or choose another provider.', 'plume-pro' )
 			),
 			'rate_limit_exceeded'         => self::pair(
 				\__( 'Your AI provider said it was out of allowance or busy.', 'plume-pro' ),
@@ -143,7 +143,7 @@ final class RunErrors {
 			),
 			'background_unavailable'      => self::pair(
 				\__( 'Background work with Plume\'s included service is not available on this site right now.', 'plume-pro' ),
-				\__( 'Try again later, or use an AI key of your own or a provider connected in WordPress.', 'plume-pro' )
+				\__( 'Try again later, or choose another connection in the Plume settings.', 'plume-pro' )
 			),
 			'background_jobs_limit'       => self::pair(
 				\__( 'Too many background requests were waiting at once.', 'plume-pro' ),

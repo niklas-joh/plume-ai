@@ -146,6 +146,7 @@ class Plugin {
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();
 		\Plume\Admin\RegionUnsupportedNotice::register();
+		\Plume\Admin\OwnKeyNotice::register();
 		\Plume\Admin\CommandPalette::register();
 		// The Calendar and Activity moved out: their old addresses, and a note for a site whose add-on is behind.
 		\Plume\Admin\MovedScreens::register();

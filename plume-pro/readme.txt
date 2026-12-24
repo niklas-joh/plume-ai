@@ -45,7 +45,7 @@ It adds a calendar for your posts and Plan my week, and gives you a larger month
 
 = Can I use my own API key with Plume Pro? =
 
-Yes. Plume AI still works with your own Anthropic, OpenAI, Google Gemini or Ollama setup. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
+Yes. Plume AI works with your own OpenAI or Google Gemini key, or with your own Claude account set up in WordPress 7.0 and later. A Claude key or Ollama server already saved in Plume keeps working until version 3.0 of Plume AI, which needs WordPress 7.0; new ones can be added only on WordPress 6.9. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
 
 = How does my licence reach the managed service? =
 

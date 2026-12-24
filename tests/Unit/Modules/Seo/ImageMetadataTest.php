@@ -72,14 +72,14 @@ class ImageMetadataTest extends TestCase {
 
 	public function test_webp_drops_exif_and_xmp_and_says_so_in_its_header(): void {
 		$pixels = self::riff_chunk( 'ALPH', 'alpha' ) . self::riff_chunk( 'VP8 ', 'pixels!' );
-		// Flags: colour profile, transparency, EXIF and XMP.
+		// Flags: animation, EXIF and XMP, alpha.
 		$source = self::webp_file(
 			self::riff_chunk( 'VP8X', "\x3C\0\0\0sizes!" ) . $pixels
 			. self::riff_chunk( 'EXIF', 'SECRET1' ) . self::riff_chunk( 'XMP ', 'SECRET2' )
 		) . 'trailing SECRET';
 
 		$this->assertSame(
-			self::webp_file( self::riff_chunk( 'VP8X', "\x30\0\0\0sizes!" ) . $pixels ),
+			self::webp_file( self::riff_chunk( 'VP8X', "\x24\0\0\0sizes!" ) . $pixels ),
 			ImageMetadata::strip( 'image/webp', $source )
 		);
 	}

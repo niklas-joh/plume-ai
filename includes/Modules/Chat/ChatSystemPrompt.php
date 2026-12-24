@@ -26,6 +26,13 @@ use Plume\Voice\VoiceInjector;
 final class ChatSystemPrompt {
 
 	/**
+	 * Maximum character length passed to SiteBrief::clean() for the context post title.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const CONTEXT_TITLE_MAX_LENGTH = 200;
+
+	/**
 	 * Keep the injector and the way to build the site brief.
 	 *
 	 * The brief is a closure so that it is built only when the prompt needs it, after
@@ -76,7 +83,7 @@ final class ChatSystemPrompt {
 		} elseif ( $context_post instanceof \WP_Post ) {
 			// Plain text, so cleaned like the site brief's titles: no HTML entities, and no quote to end the title early.
 			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
-				. str_replace( "'", "\u{2019}", SiteBrief::clean( $context_post->post_title, 200 ) )
+				. str_replace( "'", "\u{2019}", SiteBrief::clean( $context_post->post_title, self::CONTEXT_TITLE_MAX_LENGTH ) )
 				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
 		}
 

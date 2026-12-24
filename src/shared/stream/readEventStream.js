@@ -15,6 +15,8 @@
 import apiFetch from '@wordpress/api-fetch';
 import { __ } from '@wordpress/i18n';
 
+const NONCE_EXPIRED_CODE = 'rest_cookie_invalid_nonce';
+
 /**
  * Incremental SSE parser: feed text, get complete frames back.
  *
@@ -205,7 +207,7 @@ export async function* readEventStream( { path, data, signal } ) {
 	} catch ( error ) {
 		// Refused before the route ran, so sending it again is safe.
 		if (
-			error?.code !== 'rest_cookie_invalid_nonce' ||
+			error?.code !== NONCE_EXPIRED_CODE ||
 			! ( await renewNonce() )
 		) {
 			throw error;

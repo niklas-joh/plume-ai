@@ -156,8 +156,8 @@ const shift = ( { year, month0 }, step ) => {
  */
 export default function CalendarApp() {
 	// Right to left layouts put the previous month on the right.
-	const Back = isRTL() ? ChevronRight : ChevronLeft;
-	const Forward = isRTL() ? ChevronLeft : ChevronRight;
+	const PrevIcon = isRTL() ? ChevronRight : ChevronLeft;
+	const NextIcon = isRTL() ? ChevronLeft : ChevronRight;
 	const {
 		canEditOthers,
 		userId,
@@ -422,14 +422,14 @@ export default function CalendarApp() {
 				<div className="plume-calendar__nav">
 					<Button
 						variant="secondary"
-						icon={ <Back size={ 16 } /> }
+						icon={ <PrevIcon size={ 16 } /> }
 						label={ __( 'Previous month', 'plume-pro' ) }
 						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( visibleMonth, -1 ) ) }
 					/>
 					<Button
 						variant="secondary"
-						icon={ <Forward size={ 16 } /> }
+						icon={ <NextIcon size={ 16 } /> }
 						label={ __( 'Next month', 'plume-pro' ) }
 						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( visibleMonth, 1 ) ) }

@@ -590,7 +590,7 @@ export default function ReviewDrawer( {
 				// Without these the modal would fade out and back while busy.
 				shouldCloseOnEsc={ ! busy }
 				isDismissible={ ! busy }
-				// The sidebar class brings the design tokens into the portal.
+				// The sidebar class gives the portal the sidebar's own styles.
 				className="plume-editor-sidebar plume-review-modal"
 				onRequestClose={ handleHide }
 			>

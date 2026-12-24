@@ -28,6 +28,7 @@ final class CreditMeter {
 	 * @return void
 	 */
 	public static function render( int $used, int $limit ): void {
+		$used = max( 0, $used );
 		// A limit of nothing is used up, and must not divide by zero.
 		$percent = $limit > 0 ? min( 100, $used * 100 / $limit ) : 100;
 

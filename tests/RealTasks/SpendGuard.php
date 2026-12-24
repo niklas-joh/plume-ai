@@ -4,12 +4,13 @@
  *
  * Every request of the AI Client, and every wp_remote_post() call, passes WordPress's
  * `pre_http_request` and `http_response` filters. The guard sits on both: it allows only
- * api.anthropic.com, only the models Plume asks Claude for, and only a request whose worst
- * case still fits the budget. The counting is plain PHP, so unit tests prove it without
+ * api.anthropic.com, only the models the run names, and only a request whose worst case
+ * still fits the budget. The counting is plain PHP, so unit tests prove it without
  * WordPress; only the refusal returned to WordPress is a WP_Error.
  *
  * A unit is one input token. Output counts 5, a five minute store 1.25, a one hour store 2
- * and a stored read 0.1.
+ * and a stored read 0.1. A request for a dearer one-off model counts that many times over,
+ * so the budget holds in money too.
  *
  * @package Plume\Tests\RealTasks
  */
@@ -62,6 +63,13 @@ final class SpendGuard {
 	private int $budget;
 
 	/**
+	 * Models a request without tools may also name, with what one of their units counts as.
+	 *
+	 * @var array<string,int>
+	 */
+	private array $one_off;
+
+	/**
 	 * Units used, a reservation included while its answer is open.
 	 *
 	 * @var float
@@ -71,7 +79,7 @@ final class SpendGuard {
 	/**
 	 * The open message request, null when none.
 	 *
-	 * @var array{url:string, model:string, reserved:float}|null
+	 * @var array{url:string, model:string, price:int, reserved:float}|null
 	 */
 	private ?array $pending = null;
 
@@ -148,12 +156,16 @@ final class SpendGuard {
 	 * A guard for one run.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string[] $models Models a message request may name.
-	 * @param int      $budget Units the run may use.
+	 * @param string[]          $models  Models a message request may name.
+	 * @param int               $budget  Units the run may use.
+	 * @param array<string,int> $one_off Models a request without tools may also name, each with
+	 *                                   how many times dearer it is than the run's model. A chat
+	 *                                   turn always has tools, so it can never use one.
 	 */
-	public function __construct( array $models, int $budget = self::BUDGET ) {
-		$this->models = $models;
-		$this->budget = $budget;
+	public function __construct( array $models, int $budget = self::BUDGET, array $one_off = [] ) {
+		$this->models  = $models;
+		$this->budget  = $budget;
+		$this->one_off = $one_off;
 	}
 
 	/**
@@ -247,7 +259,8 @@ final class SpendGuard {
 		$data = json_decode( $body, true );
 
 		$model = is_array( $data ) && is_string( $data['model'] ?? null ) ? $data['model'] : '';
-		if ( ! in_array( $model, $this->models, true ) ) {
+		$price = in_array( $model, $this->models, true ) ? 1 : ( empty( $data['tools'] ) ? ( $this->one_off[ $model ] ?? 0 ) : 0 );
+		if ( 0 === $price ) {
 			$this->stopped = self::REFUSED_MODEL;
 			return $this->stopped;
 		}
@@ -262,7 +275,7 @@ final class SpendGuard {
 
 		$max_tokens = $data['max_tokens'] ?? null;
 		// Two bytes a token and the store weight make the input figure a generous ceiling.
-		$reserve = is_int( $max_tokens ) && $max_tokens > 0 ? ceil( strlen( $body ) / 2 * 1.25 ) + 5 * $max_tokens : null;
+		$reserve = is_int( $max_tokens ) && $max_tokens > 0 ? $price * ( ceil( strlen( $body ) / 2 * 1.25 ) + 5 * $max_tokens ) : null;
 		if ( null === $reserve || $this->used + $reserve > $this->budget ) {
 			$this->stopped = self::REFUSED_BUDGET;
 			return $this->stopped;
@@ -273,6 +286,7 @@ final class SpendGuard {
 		$this->pending = [
 			'url'      => $url,
 			'model'    => $model,
+			'price'    => $price,
 			'reserved' => (float) $reserve,
 		];
 		return '';
@@ -342,7 +356,7 @@ final class SpendGuard {
 		$this->tokens['cache_write_5m'] += $short;
 		$this->tokens['cache_write_1h'] += $long;
 
-		$this->used += $input + 5 * $output + 1.25 * $short + 2 * $long + 0.1 * $read - $pending['reserved'];
+		$this->used += $pending['price'] * ( $input + 5 * $output + 1.25 * $short + 2 * $long + 0.1 * $read ) - $pending['reserved'];
 	}
 
 	/**
@@ -368,6 +382,32 @@ final class SpendGuard {
 	 */
 	public function seen(): int {
 		return $this->seen;
+	}
+
+	/**
+	 * What the run spent, in one line for the public log.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public function line(): string {
+		$state = $this->state();
+		return sprintf(
+			'model %s | %d message requests, %d model list requests | tokens input %d, output %d, stored read %d, stored 5 min %d, stored 1 h %d | budget used %d%% (%d of %d units) | hosts refused %s | requests Anthropic refused %s',
+			[] === $state['models'] ? 'none' : implode( ', ', array_map( static fn( string $m ): string => (string) preg_replace( '/[^a-z0-9.-]/', '', $m ), $state['models'] ) ),
+			$state['requests'],
+			$state['lists'],
+			$state['tokens']['input'],
+			$state['tokens']['output'],
+			$state['tokens']['cache_read'],
+			$state['tokens']['cache_write_5m'],
+			$state['tokens']['cache_write_1h'],
+			(int) ceil( 100 * $state['used'] / $state['budget'] ),
+			(int) ceil( $state['used'] ),
+			$state['budget'],
+			[] === $state['hosts_refused'] ? 'none' : implode( ', ', $state['hosts_refused'] ),
+			[] === $state['errors'] ? 'none' : implode( ' / ', array_unique( $state['errors'] ) )
+		);
 	}
 
 	/**

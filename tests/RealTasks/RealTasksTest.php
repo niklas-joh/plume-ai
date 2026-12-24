@@ -14,7 +14,8 @@
  * the credits. It never prints tokens, model text, the site token or the signing secret.
  *
  * This suite is not part of Real Integration and never runs on a pull request. Run it on
- * request: see tests/RealTasks/README.md. It needs PLUME_CI_SITE_TOKEN and PLUME_PROXY_URL;
+ * request: see tests/RealTasks/README.md. Only the release check, below, runs by itself.
+ * The managed route needs PLUME_CI_SITE_TOKEN and PLUME_PROXY_URL;
  * without them every task is skipped, and a skipped run proves nothing.
  *
  * With PLUME_REAL_TASKS_ROUTE=connected a check of twelve tasks runs on Claude connected in

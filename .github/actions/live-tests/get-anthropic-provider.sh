@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Puts the pinned Anthropic provider plugin in .artifacts/connected-provider/, for the
 # tests that run on Claude connected in WordPress. Run from the repository root.
+# It leaves ai-provider-for-anthropic/plugin.php in that folder, which action.yml and
+# tests/E2E/playwright/helpers/connected-claude.php name.
 #
 # The copy is checked before it is unpacked, because it is the code that is handed the
 # API key. Keep this file under .github/actions/live-tests/ so a change to it goes to

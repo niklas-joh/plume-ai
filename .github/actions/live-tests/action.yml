@@ -12,7 +12,7 @@ inputs:
     required: false
     default: core
   connected-check:
-    description: "For the connected set: 'tasks' (the twelve tasks) or 'alt-text' (one test picture)."
+    description: "For the connected set: 'tasks' (the twelve tasks), 'release' (the three questions asked before a release) or 'alt-text' (one test picture)."
     required: false
     default: tasks
   connected-model:
@@ -166,7 +166,7 @@ runs:
         PLUME_CONNECTED_CHECK: ${{ inputs.connected-check }}
         PLUME_CONNECTED_MODEL: ${{ inputs.connected-model }}
       run: |
-        [[ "$PLUME_CONNECTED_CHECK" =~ ^(tasks|alt-text)$ ]] || { echo "::error::Unknown connected check."; exit 1; }
+        [[ "$PLUME_CONNECTED_CHECK" =~ ^(tasks|release|alt-text)$ ]] || { echo "::error::Unknown connected check."; exit 1; }
         [[ "$PLUME_CONNECTED_MODEL" =~ ^claude-(sonnet-5-6|haiku-5-5)$ ]] || { echo "::error::Unknown model."; exit 1; }
         test_class=RealTasksTest
         if [[ "$PLUME_CONNECTED_CHECK" == alt-text ]]; then test_class=AltTextCheckTest; fi

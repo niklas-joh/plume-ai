@@ -62,7 +62,9 @@ if ( ! defined( 'ABSPATH' ) || ! defined( 'PLUME_E2E_STAGE' ) ) {
 		// This process started before the key was stored, so ask with it directly.
 		$registry = WordPress\AiClient\AiClient::defaultRegistry();
 		$registry->setProviderRequestAuthentication( 'anthropic', new WordPress\AiClient\Providers\Http\DTO\ApiKeyRequestAuthentication( $key ) );
-		if ( ! ( new Plume\Providers\ProviderFactory( new Plume\Settings\ProviderSettings() ) )->check_connected_provider() ) {
+		$factory = new Plume\Providers\ProviderFactory( new Plume\Settings\ProviderSettings() );
+		// Both, so that a key left in Plume on a local site cannot answer instead.
+		if ( ! $factory->uses_connected_provider() || ! $factory->check_connected_provider() ) {
 			WP_CLI::error( 'Claude, connected in WordPress, cannot write text on this site.' );
 		}
 		return;

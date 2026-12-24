@@ -22,11 +22,11 @@ const { wpLogin } = require( '../helpers/login' );
 const KEY_FILE = path.resolve( __dirname, '../../../../.artifacts/live-e2e-key' );
 const BASE_URL = process.env.WP_BASE_URL || 'http://localhost:8888';
 
-// The set-up and clean-up run through wp-env, so the suite runs nowhere else.
+// The set-up and clean-up run through wp-env's cli container, which works on port 8888.
 const canRun = () =>
 	!! process.env.CLAUDE_API_KEY &&
 	'true' === process.env.PLUME_LIVE_E2E &&
-	/:(8888|8889)\b/.test( BASE_URL );
+	/:8888\b/.test( BASE_URL );
 
 test.skip(
 	() => ! canRun(),

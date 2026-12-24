@@ -100,7 +100,7 @@ A short check that the chat tools work live on Claude set up under Settings → 
 
 ### Starting it
 
-Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it. `check` picks the twelve tasks or the alt text check, and `model` the chat model of the twelve tasks, from the models a site owner can choose.
+Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it. `check` picks the twelve tasks, [the release check](#the-release-check) or the alt text check, and `model` the chat model for the tasks and questions, from the models a site owner can choose.
 
 **"Re-run jobs" spends again**, in full.
 

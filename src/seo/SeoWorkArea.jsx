@@ -209,10 +209,11 @@ function SeoField( {
  * @return {ReactElement}
  */
 export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
-	const [ fields, setFields ] = useState( () => savedFields( post ) );
+	const initial = savedFields( post );
+	const [ fields, setFields ] = useState( initial );
 	// Whether there is something to apply: a saved value or a suggestion.
-	const [ hasValues, setHasValues ] = useState( () =>
-		Object.values( savedFields( post ) ).some( Boolean )
+	const [ hasValues, setHasValues ] = useState(
+		() => Object.values( initial ).some( Boolean )
 	);
 	// True once Generate has returned a suggestion, so saved values are not
 	// shown twice before then.

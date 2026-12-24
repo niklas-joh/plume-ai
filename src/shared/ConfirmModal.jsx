@@ -11,9 +11,8 @@ import './confirm-modal.css';
  * @param {string}   props.title           The question.
  * @param {string}   props.children        What happens if the person goes on.
  * @param {string}   props.confirmLabel    Label of the button that goes on.
- * @param {Function} props.onConfirm       Called when the person goes on.
- * @param {Function} props.onCancel        Called when the person backs out.
- * @param {boolean}  [props.isDestructive] Whether going on removes something.
+ * @param {Function} props.onConfirm    Called when the person goes on.
+ * @param {Function} props.onCancel     Called when the person backs out.
  * @return {ReactElement}
  *
  * @example
@@ -32,7 +31,6 @@ export default function ConfirmModal( {
 	confirmLabel,
 	onConfirm,
 	onCancel,
-	isDestructive = false,
 } ) {
 	return (
 		<Modal
@@ -48,7 +46,6 @@ export default function ConfirmModal( {
 				</Button>
 				<Button
 					variant="primary"
-					isDestructive={ isDestructive }
 					onClick={ onConfirm }
 				>
 					{ confirmLabel }

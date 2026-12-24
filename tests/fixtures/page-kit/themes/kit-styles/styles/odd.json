@@ -1,0 +1,14 @@
+{
+	"version": 3,
+	"title": "Odd",
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#131313" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#ffffff" },
+				{ "slug": "brand", "name": "Brand", "color": "#252525" },
+				{ "slug": "tint", "name": "Tint", "color": "#eeeeee" }
+			]
+		}
+	}
+}

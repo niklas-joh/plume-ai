@@ -1,0 +1,520 @@
+<?php
+/**
+ * Writes the markup of the core blocks the section kit uses.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\PageKit;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * One method per core block, each returning what the block editor would save.
+ *
+ * The markup has to match the block's own save output, or the editor reports the block as
+ * broken. Text passed in is already escaped or converted; see SectionList and SectionKit.
+ *
+ * A colour is `[ 'hex' => '#rrggbb', 'slug' => 'name' ]`, where the slug is only there when the
+ * colour may be written by its theme name. A surface is a set of them: `bg`, `text` and `link`.
+ *
+ * @since NEXT_VERSION
+ */
+final class Blocks {
+
+	/**
+	 * A block with its comment delimiters.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $name  Core block name without the namespace.
+	 * @param array<string, mixed> $attrs Block settings.
+	 * @param string               $html  Saved markup, inner blocks included.
+	 * @return string
+	 */
+	private static function wrap( string $name, array $attrs, string $html ): string {
+		$json = $attrs ? ' ' . \serialize_block_attributes( $attrs ) : '';
+
+		return "<!-- wp:{$name}{$json} -->\n{$html}\n<!-- /wp:{$name} -->";
+	}
+
+	/**
+	 * Blocks one after another.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $blocks Block markup; empty strings are left out.
+	 * @return string
+	 */
+	public static function join( array $blocks ): string {
+		return implode( "\n\n", array_filter( $blocks, static fn( string $block ): bool => '' !== $block ) );
+	}
+
+	/**
+	 * A group.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $inner   Inner blocks.
+	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
+	 *                                      (top, right, bottom, left), `flush` (no outer margin), `gap`, `content_size`.
+	 * @return string
+	 */
+	public static function group( string $inner, array $options = [] ): string {
+		$attrs   = [];
+		$classes = [ 'wp-block-group' ];
+		$styles  = [];
+
+		if ( ! empty( $options['full'] ) ) {
+			$attrs['align'] = 'full';
+			$classes[]      = 'alignfull';
+		}
+		if ( isset( $options['border'] ) ) {
+			$attrs['style']['border']['color'] = $options['border'];
+			$attrs['style']['border']['width'] = '1px';
+			$classes[]                         = 'has-border-color';
+			$styles['border-color']            = $options['border'];
+			$styles['border-width']            = '1px';
+		}
+		if ( isset( $options['radius'] ) ) {
+			$attrs['style']['border']['radius'] = $options['radius'];
+			$styles['border-radius']            = $options['radius'];
+		}
+
+		self::colours( $attrs, $classes, $styles, $options['surface'] ?? [] );
+
+		if ( ! empty( $options['flush'] ) ) {
+			$attrs['style']['spacing']['margin'] = [
+				'top'    => '0',
+				'bottom' => '0',
+			];
+			$styles['margin-top']                = '0';
+			$styles['margin-bottom']             = '0';
+		}
+		if ( isset( $options['padding'] ) ) {
+			[ $top, $right, $bottom, $left ] = $options['padding'];
+
+			$attrs['style']['spacing']['padding'] = [
+				'top'    => $top,
+				'right'  => $right,
+				'bottom' => $bottom,
+				'left'   => $left,
+			];
+
+			$styles['padding-top']    = $top;
+			$styles['padding-right']  = $right;
+			$styles['padding-bottom'] = $bottom;
+			$styles['padding-left']   = $left;
+		}
+		if ( isset( $options['gap'] ) ) {
+			$attrs['style']['spacing']['blockGap'] = $options['gap'];
+		}
+		$attrs['layout'] = isset( $options['content_size'] )
+			? [
+				'type'        => 'constrained',
+				'contentSize' => $options['content_size'],
+			]
+			: [ 'type' => 'default' ];
+
+		return self::wrap( 'group', $attrs, '<div' . self::class_and_style( $classes, $styles ) . ">{$inner}</div>" );
+	}
+
+	/**
+	 * A heading.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $html    Escaped text.
+	 * @param int                  $level   Heading level, 1 to 3.
+	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `colour`.
+	 * @return string
+	 */
+	public static function heading( string $html, int $level, array $options = [] ): string {
+		$attrs   = [];
+		$classes = [ 'wp-block-heading' ];
+		$styles  = [];
+
+		if ( 2 !== $level ) {
+			$attrs['level'] = $level;
+		}
+		self::align( 'core/heading', 'textAlign', (string) ( $options['align'] ?? '' ), $attrs, $classes );
+		self::colours( $attrs, $classes, $styles, [ 'text' => $options['colour'] ?? null ] );
+		if ( isset( $options['size'] ) ) {
+			$attrs['style']['typography']['fontSize']   = $options['size'];
+			$attrs['style']['typography']['lineHeight'] = '1.15';
+			$styles['font-size']                        = $options['size'];
+			$styles['line-height']                      = '1.15';
+		}
+
+		return self::wrap( 'heading', $attrs, "<h{$level}" . self::class_and_style( $classes, $styles ) . ">{$html}</h{$level}>" );
+	}
+
+	/**
+	 * A paragraph.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $html    Escaped or converted text.
+	 * @param array<string, mixed> $options Optional `align` ('center'), `size`.
+	 * @return string
+	 */
+	public static function paragraph( string $html, array $options = [] ): string {
+		$attrs   = [];
+		$classes = [];
+		$styles  = [];
+
+		self::align( 'core/paragraph', 'align', (string) ( $options['align'] ?? '' ), $attrs, $classes );
+		if ( isset( $options['size'] ) ) {
+			$attrs['style']['typography']['fontSize'] = $options['size'];
+			$styles['font-size']                      = $options['size'];
+		}
+
+		return self::wrap( 'paragraph', $attrs, '<p' . self::class_and_style( $classes, $styles ) . ">{$html}</p>" );
+	}
+
+	/**
+	 * A row of buttons. The first is filled, any other is outlined.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{label: string, link: string}>                                     $buttons Escaped label and link.
+	 * @param array{fill: array{bg: array, text: array}, outline: array{bg: array, text: array}} $colours Colours of each
+	 *        kind. The outlined one states its background too, because some themes would otherwise fill it with theirs.
+	 * @param bool                                                                               $centred Whether the row is centred.
+	 * @return string Empty when there are no buttons.
+	 */
+	public static function buttons( array $buttons, array $colours, bool $centred = false ): string {
+		if ( ! $buttons ) {
+			return '';
+		}
+
+		$items = [];
+		foreach ( $buttons as $index => $button ) {
+			$attrs   = [];
+			$classes = [ 'wp-block-button__link' ];
+			$styles  = [];
+			$outer   = 'wp-block-button';
+
+			if ( 0 === $index ) {
+				self::colours( $attrs, $classes, $styles, $colours['fill'] );
+			} else {
+				$attrs['className'] = 'is-style-outline';
+				$outer             .= ' is-style-outline';
+				self::colours( $attrs, $classes, $styles, $colours['outline'] );
+			}
+			$classes[] = 'wp-element-button';
+
+			$items[] = self::wrap(
+				'button',
+				$attrs,
+				"<div class=\"{$outer}\"><a" . self::class_and_style( $classes, [] ) . " href=\"{$button['link']}\""
+				. ( $styles ? ' style="' . self::css( $styles ) . '"' : '' ) . ">{$button['label']}</a></div>"
+			);
+		}
+
+		$attrs = [
+			'layout' => [
+				'type'           => 'flex',
+				'justifyContent' => $centred ? 'center' : 'left',
+			],
+		];
+
+		return self::wrap( 'buttons', $attrs, '<div class="wp-block-buttons">' . self::join( $items ) . '</div>' );
+	}
+
+	/**
+	 * A picture from the media library.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
+	 * @param string                                   $ratio   Aspect ratio such as '4/3'.
+	 * @return string
+	 */
+	public static function image( array $picture, string $ratio ): string {
+		$attrs = [
+			'id'          => $picture['id'],
+			'aspectRatio' => $ratio,
+			'scale'       => 'cover',
+			'sizeSlug'    => 'large',
+			'style'       => [ 'border' => [ 'radius' => '8px' ] ],
+		];
+		$html  = '<figure class="wp-block-image size-large has-custom-border"><img src="' . $picture['url'] . '" alt="' . $picture['alt']
+			. '" class="wp-image-' . $picture['id'] . '" style="border-radius:8px;aspect-ratio:' . $ratio . ';object-fit:cover"/></figure>';
+
+		return self::wrap( 'image', $attrs, $html );
+	}
+
+	/**
+	 * Columns side by side.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $cells   Inner blocks of each column; an empty string makes an empty column.
+	 * @param bool     $centred Whether columns are centred against each other vertically.
+	 * @param string   $gap     Space between columns.
+	 * @return string
+	 */
+	public static function columns( array $cells, bool $centred = false, string $gap = '2rem' ): string {
+		$attrs   = [];
+		$classes = [ 'wp-block-columns' ];
+		if ( $centred ) {
+			$attrs['verticalAlignment'] = 'center';
+			$classes[]                  = 'are-vertically-aligned-center';
+		}
+		$attrs['style']['spacing']['blockGap'] = [
+			'top'  => $gap,
+			'left' => $gap,
+		];
+
+		$columns = [];
+		foreach ( $cells as $cell ) {
+			$columns[] = self::wrap(
+				'column',
+				$centred ? [ 'verticalAlignment' => 'center' ] : [],
+				'<div class="wp-block-column' . ( $centred ? ' is-vertically-aligned-center' : '' ) . "\">{$cell}</div>"
+			);
+		}
+
+		return self::wrap( 'columns', $attrs, '<div class="' . implode( ' ', $classes ) . '">' . self::join( $columns ) . '</div>' );
+	}
+
+	/**
+	 * A bulleted list.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $points Converted text of each point.
+	 * @return string Empty when there are no points.
+	 */
+	public static function list_of( array $points ): string {
+		if ( ! $points ) {
+			return '';
+		}
+		$items = array_map( static fn( string $point ): string => self::wrap( 'list-item', [], "<li>{$point}</li>" ), $points );
+
+		return self::wrap( 'list', [], '<ul class="wp-block-list">' . self::join( $items ) . '</ul>' );
+	}
+
+	/**
+	 * A quotation with who said it, on a background of its own.
+	 *
+	 * Some themes and styles colour quotes and names themselves, so the block states both its
+	 * colours and the name is given the text colour too.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $quote    Converted text.
+	 * @param string               $citation Escaped name, with their role if any.
+	 * @param array<string, mixed> $surface  `text`, `bg` and `link` colours.
+	 * @return string
+	 */
+	public static function quote( string $quote, string $citation, array $surface ): string {
+		$attrs   = [];
+		$classes = [ 'wp-block-quote' ];
+		$styles  = [];
+
+		self::colours( $attrs, $classes, $styles, $surface );
+		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
+			$attrs['style']['spacing']['padding'][ $side ] = '1.5rem';
+			$styles[ 'padding-' . $side ]                  = '1.5rem';
+		}
+
+		$inner = self::paragraph( $quote, [ 'size' => '1.15rem' ] );
+		$cite  = '' === $citation ? '' : '<cite>' . self::inked( $citation, $surface['text'] ) . '</cite>';
+
+		return self::wrap( 'quote', $attrs, '<blockquote' . self::class_and_style( $classes, $styles ) . ">{$inner}{$cite}</blockquote>" );
+	}
+
+	/**
+	 * Text in a set colour, the way the editor's text colour tool saves it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string                $html   Escaped text.
+	 * @param array<string, string> $colour The colour.
+	 * @return string
+	 */
+	private static function inked( string $html, array $colour ): string {
+		$classes = 'has-inline-color';
+		$style   = 'background-color:transparent';
+		if ( isset( $colour['slug'] ) ) {
+			$classes .= ' has-' . \_wp_to_kebab_case( $colour['slug'] ) . '-color';
+		} else {
+			$style .= ';color:' . $colour['hex'];
+		}
+
+		return "<mark style=\"{$style}\" class=\"{$classes}\">{$html}</mark>";
+	}
+
+	/**
+	 * A question that opens to show its answer.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $question Escaped question.
+	 * @param string $answer   Converted answer.
+	 * @return string
+	 */
+	public static function details( string $question, string $answer ): string {
+		return self::wrap(
+			'details',
+			[],
+			"<details class=\"wp-block-details\"><summary>{$question}</summary>" . self::paragraph( $answer ) . '</details>'
+		);
+	}
+
+	/**
+	 * A two column table of labels and values.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{label: string, value: string}> $rows Escaped label and converted value.
+	 * @return string
+	 */
+	public static function table( array $rows ): string {
+		$side = \is_rtl() ? 'right' : 'left';
+		$html = '';
+		foreach ( $rows as $row ) {
+			$html .= "<tr><th class=\"has-text-align-{$side}\" data-align=\"{$side}\">{$row['label']}</th><td>{$row['value']}</td></tr>";
+		}
+
+		return self::wrap( 'table', [], "<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody>{$html}</tbody></table></figure>" );
+	}
+
+	/**
+	 * A full width picture with content over it, dimmed so white text stays readable.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
+	 * @param string                                   $raw_alt Alt text before escaping, for the block's settings.
+	 * @param string                                   $raw_url Address before escaping, for the block's settings.
+	 * @param string                                   $inner   Inner blocks.
+	 * @return string
+	 */
+	public static function cover( array $picture, string $raw_alt, string $raw_url, string $inner ): string {
+		$attrs = [
+			'url' => $raw_url,
+			'id'  => $picture['id'],
+		];
+		if ( '' !== $raw_alt ) {
+			$attrs['alt'] = $raw_alt;
+		}
+		$attrs += [
+			'dimRatio'           => 60,
+			'customOverlayColor' => '#111111',
+			'isUserOverlayColor' => true,
+			'minHeight'          => 70,
+			'minHeightUnit'      => 'vh',
+			'align'              => 'full',
+			'style'              => [
+				'color'   => [ 'text' => '#ffffff' ],
+				'spacing' => [
+					'margin' => [
+						'top'    => '0',
+						'bottom' => '0',
+					],
+				],
+			],
+			'layout'             => [
+				'type'        => 'constrained',
+				'contentSize' => '820px',
+			],
+		];
+
+		$html = '<div class="wp-block-cover alignfull has-text-color" style="color:#ffffff;margin-top:0;margin-bottom:0;min-height:70vh">'
+			. '<img class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" alt="' . $picture['alt'] . '" src="' . $picture['url'] . '" data-object-fit="cover"/>'
+			. '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-60 has-background-dim" style="background-color:#111111"></span>'
+			. "<div class=\"wp-block-cover__inner-container\">{$inner}</div></div>";
+
+		return self::wrap( 'cover', $attrs, $html );
+	}
+
+	/**
+	 * Add text, background and link colours to a block.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>                      $attrs   Block settings.
+	 * @param string[]                                  $classes Class names.
+	 * @param array<string, string>                     $styles  Inline styles.
+	 * @param array<string, array<string, string>|null> $surface Optional `text`, `bg` and `link` colours.
+	 * @return void
+	 */
+	private static function colours( array &$attrs, array &$classes, array &$styles, array $surface ): void {
+		$text = $surface['text'] ?? null;
+		$bg   = $surface['bg'] ?? null;
+		$link = $surface['link'] ?? null;
+
+		foreach ( [
+			[ $text, 'textColor', 'text', '-color', 'color' ],
+			[ $bg, 'backgroundColor', 'background', '-background-color', 'background-color' ],
+		] as [ $colour, $setting, $key, $suffix, $property ] ) {
+			if ( null === $colour ) {
+				continue;
+			}
+			if ( isset( $colour['slug'] ) ) {
+				$attrs[ $setting ] = $colour['slug'];
+				$classes[]         = 'has-' . \_wp_to_kebab_case( $colour['slug'] ) . $suffix;
+			} else {
+				$attrs['style']['color'][ $key ] = $colour['hex'];
+				$styles[ $property ]             = $colour['hex'];
+			}
+		}
+		if ( null !== $text ) {
+			$classes[] = 'has-text-color';
+		}
+		if ( null !== $bg ) {
+			$classes[] = 'has-background';
+		}
+		if ( null !== $link ) {
+			$attrs['style']['elements']['link']['color']['text'] = isset( $link['slug'] ) ? 'var:preset|color|' . $link['slug'] : $link['hex'];
+			$classes[] = 'has-link-color';
+		}
+	}
+
+	/**
+	 * Add text alignment in the form the running WordPress version saves.
+	 *
+	 * From 7.0 it is a typography setting; before that each block had a setting of its own.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $block     Full block name.
+	 * @param string               $old_name  The block's own setting before 7.0.
+	 * @param string               $align     'center', or '' for none.
+	 * @param array<string, mixed> $attrs     Block settings.
+	 * @param string[]             $classes   Class names.
+	 * @return void
+	 */
+	private static function align( string $block, string $old_name, string $align, array &$attrs, array &$classes ): void {
+		if ( '' === $align ) {
+			return;
+		}
+		$type = \WP_Block_Type_Registry::get_instance()->get_registered( $block );
+		if ( ! empty( $type->supports['typography']['textAlign'] ) ) {
+			$attrs['style']['typography']['textAlign'] = $align;
+		} else {
+			$attrs[ $old_name ] = $align;
+		}
+		$classes[] = 'has-text-align-' . $align;
+	}
+
+	/**
+	 * The class and style attributes of an element.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[]              $classes Class names.
+	 * @param array<string, string> $styles  Inline styles.
+	 * @return string Starts with a space, or is empty.
+	 */
+	private static function class_and_style( array $classes, array $styles ): string {
+		return ( $classes ? ' class="' . implode( ' ', $classes ) . '"' : '' )
+			. ( $styles ? ' style="' . self::css( $styles ) . '"' : '' );
+	}
+
+	/**
+	 * Inline styles as one string.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, string> $styles Property to value.
+	 * @return string
+	 */
+	private static function css( array $styles ): string {
+		$pairs = [];
+		foreach ( $styles as $property => $value ) {
+			$pairs[] = "{$property}:{$value}";
+		}
+
+		return implode( ';', $pairs );
+	}
+}

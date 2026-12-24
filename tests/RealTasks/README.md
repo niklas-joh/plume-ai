@@ -88,9 +88,36 @@ npx wp-env run tests-wordpress -- bash -c "
 
 In GitHub Actions there is no workflow of its own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
 
-## Running on the provider connected in WordPress
+## The connected check: Claude connected in WordPress
 
-The same tasks can run on Claude, set up under Settings → Connectors, instead of the managed service. **Anthropic bills your key for every run.** It needs WordPress 7.0 or later, the Anthropic provider plugin, and that plugin's own key variable. It needs no site token.
+A short check that the chat tools work live on Claude set up under Settings → Connectors. **It bills the Claude API key of whoever runs it.** It runs twelve tasks (13 questions) instead of the 25: A1, C1, E3, A4, S1, E4, G1, P3, F2, L2, C2, C3. Three are its own:
+
+| Task | Question | Why |
+|---|---|---|
+| C1 | List my three most recent posts with their links and a one line summary of each. | The site brief has titles only, so the posts must be read |
+| C2 | Which of our posts mention Big Bertha? | Needs a search of the bodies |
+| C3 | Look up our site information again and list all our pages with their links. | Needs the page list, and gives `get_site_info` a chance |
+
+### Starting it
+
+Start `PR Quality Checks` by hand on the branch and choose `connected` for `live_set`. No pull request, push or schedule can start it. Only that job spends credit: every other job that could is skipped, and the dependency audit and Semgrep still run. The skipped checks it leaves on the commit can hold the merge check until the next push or a re-run of the pull request's own checks.
+
+**"Re-run jobs" on this run spends again**, in full.
+
+### What stops it
+
+- A spend guard (`SpendGuard`) sits on WordPress's HTTP filters. It allows `api.anthropic.com` only, for the model list and for messages that name one of the models in `ModelChoice`. A unit is one input token; output counts 5, a five minute store 1.25, a one hour store 2 and a stored read 0.1. The run has 500,000 units. Before each message request it holds back the worst case and refuses the request when that no longer fits; an answer replaces it with the real figure.
+- After a refusal for the budget or the model, or an answer that names another model, no further task starts.
+- A question the guard saw no request for ends the run.
+- After the first three tasks, the rest do not start if any of them ended in an error or had no successful tool call. A wrong answer alone does not stop the run.
+
+### Passing
+
+A task records its result and does not fail by itself. The last test passes when all 12 ran without an error, every chat tool except `get_site_info` ended well at least once, no other host was asked for (WordPress's own calls to wordpress.org are refused and ignored), the answers came from the model asked for, and at least 10 tasks were right. The log adds the tools covered, the model, the requests, the token totals and the share of the budget used.
+
+### Running it elsewhere
+
+It needs WordPress 7.0 or later, the Anthropic provider plugin and that plugin's own key variable, and no site token.
 
 | Variable | Value |
 |---|---|
@@ -98,7 +125,7 @@ The same tasks can run on Claude, set up under Settings → Connectors, instead 
 | `PLUME_REAL_TASKS_PLUGIN` | Full path to the provider plugin's main file inside the tests container |
 | `ANTHROPIC_API_KEY` | The key the provider plugin reads |
 
-Set them in place of `PLUME_CI_SITE_TOKEN` and `PLUME_PROXY_URL` in the command above. A run fails, and does not fall back to the managed service, when Claude cannot write text. It does not stream, sets no allowance aside and reports no credits, so read the pass counts and Anthropic's usage page.
+Set them in place of `PLUME_CI_SITE_TOKEN` and `PLUME_PROXY_URL` in the command above. A run fails, and does not fall back to the managed service, when Claude cannot write text. It does not stream, sets no allowance aside and reports no credits.
 
 ## Changing a task
 

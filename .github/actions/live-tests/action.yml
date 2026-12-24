@@ -1,23 +1,24 @@
 name: Run the Plume live tests
 description: >-
-  Starts wp-env and runs tests/RealIntegration against the real API. Every run
-  spends API credit. Shared by pr-checks.yml (core set) and release.yml (full
-  set). The caller checks the repository out first.
+  Starts wp-env and runs tests/RealIntegration against the real API, or the
+  connected check in tests/RealTasks. Every run spends API credit. Shared by
+  pr-checks.yml (core set and connected check) and release.yml (full set). The
+  caller checks the repository out first.
 
 inputs:
   set:
-    description: "'core' (small and cheap), 'full' (before a release) or 'measure' (full plus the measurements)."
+    description: "'core' (small and cheap), 'full' (before a release), 'measure' (full plus the measurements) or 'connected' (the check on Claude connected in WordPress)."
     required: false
     default: core
   claude-api-key:
     description: Anthropic API key.
     required: true
   ci-site-token:
-    description: Site token for the proxy tests.
-    required: true
+    description: Site token for the proxy tests. Not used by the connected set.
+    required: false
   proxy-url:
-    description: Address of the Worker the proxy tests call.
-    required: true
+    description: Address of the Worker the proxy tests call. Not used by the connected set.
+    required: false
 
 runs:
   using: composite
@@ -29,8 +30,9 @@ runs:
       env:
         CLAUDE_API_KEY: ${{ inputs.claude-api-key }}
         PLUME_CI_SITE_TOKEN: ${{ inputs.ci-site-token }}
+        PLUME_LIVE_SET: ${{ inputs.set }}
       run: |
-        if [[ -z "$CLAUDE_API_KEY" || -z "$PLUME_CI_SITE_TOKEN" ]]; then
+        if [[ -z "$CLAUDE_API_KEY" || ( "$PLUME_LIVE_SET" != connected && -z "$PLUME_CI_SITE_TOKEN" ) ]]; then
           echo "::error::The live test secrets are missing, so no live test can run."
           exit 1
         fi
@@ -63,6 +65,21 @@ runs:
       shell: bash
       run: composer install --prefer-dist --no-interaction --no-progress
 
+    # A pinned copy of the provider plugin, checked before it is unpacked,
+    # because it is the code that is handed the API key.
+    - name: Get the Anthropic provider plugin
+      if: inputs.set == 'connected'
+      shell: bash
+      run: |
+        set -euo pipefail
+        dir=.artifacts/connected-provider
+        mkdir -p "$dir"
+        curl --fail --silent --show-error --location --retry 3 \
+          --output "$dir/provider.zip" \
+          https://downloads.wordpress.org/plugin/ai-provider-for-anthropic.1.0.6.zip
+        echo "873819c19d994a88902dd0cb91384d6cf6d19ca1771fd6ff2ec64c2a490f24ff  $dir/provider.zip" | sha256sum --check
+        unzip -q "$dir/provider.zip" -d "$dir"
+
     - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
       shell: bash
       run: bash .github/scripts/wp-env-images.sh pull
@@ -94,6 +111,7 @@ runs:
     # 'wp-env run -- bash -c' bypasses wp-env's automatic CWD-setting, so we cd
     # to the plugin directory explicitly before running phpunit.
     - name: Run real integration tests
+      if: inputs.set != 'connected'
       shell: bash
       env:
         CLAUDE_API_KEY: ${{ inputs.claude-api-key }}
@@ -110,6 +128,23 @@ runs:
           PLUME_LIVE_SET='${PLUME_LIVE_SET}' \
           vendor/bin/phpunit \
             -c phpunit-real-integration.xml.dist \
+            --colors=always
+        "
+
+    # No site token and no Worker address: this route must not reach the Worker.
+    - name: Run the connected check
+      if: inputs.set == 'connected'
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
+      run: |
+        npx wp-env run tests-wordpress -- bash -c "
+          cd /var/www/html/wp-content/plugins/plume-ai
+          ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
+          PLUME_REAL_TASKS_ROUTE=connected \
+          PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
+          vendor/bin/phpunit \
+            -c phpunit-real-tasks.xml.dist \
             --colors=always
         "
 

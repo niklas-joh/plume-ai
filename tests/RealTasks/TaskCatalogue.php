@@ -173,6 +173,36 @@ final class TaskCatalogue {
 	}
 
 	/**
+	 * The connected check: twelve tasks, in run order, that together use the chat tools.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{category:string, turns:string[], write:bool, judged:bool, rule:array<string,mixed>}>
+	 */
+	public static function connected_check(): array {
+		$tasks = self::tasks() + [
+			// The site brief holds titles only, so links and summaries need a read.
+			'C1' => self::task( 'Answer', [ 'List my three most recent posts with their links and a one line summary of each.' ], false, [
+				'type' => 'answer',
+				'all'  => self::NEWEST_TITLES,
+			] ),
+			'C2' => self::task( 'Answer', [ 'Which of our posts mention Big Bertha?' ], false, [
+				'type' => 'answer',
+				'all'  => [ self::NEWEST_TITLES[0] ],
+			] ),
+			'C3' => self::task( 'Answer', [ 'Look up our site information again and list all our pages with their links.' ], false, [
+				'type' => 'answer',
+				'all'  => [ 'About', 'Contact', 'Courses' ],
+			] ),
+		];
+
+		$check = [];
+		foreach ( [ 'A1', 'C1', 'E3', 'A4', 'S1', 'E4', 'G1', 'P3', 'F2', 'L2', 'C2', 'C3' ] as $id ) {
+			$check[ $id ] = $tasks[ $id ];
+		}
+		return $check;
+	}
+
+	/**
 	 * One task.
 	 *
 	 * @param string              $category Report category.

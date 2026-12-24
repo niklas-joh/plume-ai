@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
     inputs:
       live_set:
-        description: 'Live tests to run (each one spends API credit): core is cheap, full is the release set, measure adds the measurements'
+        description: 'Live tests to run (each one spends API credit): core is cheap, full is the release set, measure adds the measurements, connected runs only the check on Claude connected in WordPress'
         type: choice
-        options: [core, full, measure]
+        options: [core, full, measure, connected]
         default: core
 
 permissions:
@@ -38,11 +38,16 @@ concurrency:
 # dispatch (no pull_request) still runs them. Never put that test on a matrix job
 # (PHP Compat, PHP Integration Tests): a skipped matrix job is reported under its
 # unexpanded `${{ matrix.* }}` name, which the merge gate matches by pattern.
+#
+# A manual start with `live_set: connected` runs the connected check only. `changes`
+# is skipped then, and every job that needs it with it, so no other job that can
+# spend credit starts. `security` and `semgrep` still run; they cost nothing.
 jobs:
 
   # ── Detect which files changed ─────────────────────────────────────────────
   changes:
     name: Detect file changes
+    if: ${{ inputs.live_set != 'connected' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -988,6 +993,27 @@ jobs:
           claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
           ci-site-token: ${{ secrets.PLUME_CI_SITE_TOKEN }}
           proxy-url: ${{ secrets.PLUME_PROXY_URL }}
+
+  # ── Manual: the check on Claude connected in WordPress ─────────────────────
+  # Twelve tasks of tests/RealTasks on the site's own provider, inside a fixed
+  # budget. Only a manual start can run it: no pull request, push or schedule.
+  connected-check:
+    name: Connected check (Claude in WordPress)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    if: github.event_name == 'workflow_dispatch' && inputs.live_set == 'connected'
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the connected check
+        uses: ./.github/actions/live-tests
+        with:
+          set: connected
+          claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
 
   # ── Cloud: PHP Integration Tests (wp-env) ─────────────────────────────────
   # Runs tests/Integration/ against a real WordPress instance provided by

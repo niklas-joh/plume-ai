@@ -17,9 +17,10 @@
  * request: see tests/RealTasks/README.md. It needs PLUME_CI_SITE_TOKEN and PLUME_PROXY_URL;
  * without them every task is skipped, and a skipped run proves nothing.
  *
- * With PLUME_REAL_TASKS_ROUTE=connected the same tasks run on the AI provider connected in
+ * With PLUME_REAL_TASKS_ROUTE=connected a check of twelve tasks runs on Claude connected in
  * WordPress instead. That uses the provider's own key and bills it, so no site token,
- * streaming check, allowance or credit figure applies.
+ * streaming check, allowance or credit figure applies. SpendGuard holds the run inside a
+ * budget, a task records its result without failing, and one last test decides.
  *
  * @package Plume\Tests\RealTasks
  */
@@ -34,6 +35,7 @@ use Plume\Modules\Chat\TurnObserver;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\Streaming\StreamingHttp;
+use Plume\Providers\WordPressAi\ModelChoice;
 use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
@@ -131,6 +133,13 @@ class RealTasksTest extends RealIntegrationTestCase {
 	private static ?float $last_used = null;
 
 	/**
+	 * The spend guard of the connected route, null on the managed route.
+	 *
+	 * @var SpendGuard|null
+	 */
+	private static ?SpendGuard $guard = null;
+
+	/**
 	 * One record per task, in run order (no model text).
 	 *
 	 * @var array<string, array<string,mixed>>
@@ -146,6 +155,12 @@ class RealTasksTest extends RealIntegrationTestCase {
 		parent::setUpBeforeClass();
 		if ( ! self::connected_route() ) {
 			self::skip_without_proxy_token();
+		}
+
+		if ( self::connected_route() ) {
+			// Before anything else runs, so no request can be made past it.
+			self::$guard = new SpendGuard( ModelChoice::MODELS['claude'] );
+			self::$guard->register();
 		}
 
 		self::build_fixture();
@@ -205,6 +220,8 @@ class RealTasksTest extends RealIntegrationTestCase {
 		parent::setUp();
 
 		if ( self::connected_route() ) {
+			// WordPress restores its hooks after each test; adding the same guard again changes nothing.
+			self::$guard?->register();
 			$this->set_up_connected_site();
 			return;
 		}
@@ -297,6 +314,10 @@ class RealTasksTest extends RealIntegrationTestCase {
 			self::say( $summary );
 			self::write_report();
 		}
+		if ( null !== self::$guard ) {
+			self::say( self::spend_line() );
+			self::$guard->unregister();
+		}
 		parent::tearDownAfterClass();
 	}
 
@@ -365,10 +386,19 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	public static function tasks(): array {
 		$out = [];
-		foreach ( array_keys( TaskCatalogue::tasks() ) as $id ) {
+		foreach ( array_keys( self::route_tasks() ) as $id ) {
 			$out[ $id ] = [ $id ];
 		}
 		return $out;
+	}
+
+	/**
+	 * The tasks of this run's route.
+	 *
+	 * @return array<string, array<string,mixed>>
+	 */
+	private static function route_tasks(): array {
+		return self::connected_route() ? TaskCatalogue::connected_check() : TaskCatalogue::tasks();
 	}
 
 	/**
@@ -379,7 +409,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * @param string $id Task id.
 	 */
 	public function test_task( string $id ): void {
-		$task = TaskCatalogue::tasks()[ $id ];
+		$task = self::route_tasks()[ $id ];
 
 		if ( 0.0 === self::$started ) {
 			self::$started = microtime( true );
@@ -395,6 +425,68 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$this->markTestSkipped( 'Not run: ' . $not_run );
 		}
 
+		if ( ! self::connected_route() ) {
+			$this->run_task( $id, $task );
+			return;
+		}
+
+		// One task must not end the record: the last test decides the check.
+		$seen = self::$guard->seen();
+		try {
+			$this->run_task( $id, $task );
+		} catch ( \Throwable $e ) {
+			self::$records[ $id ] = [
+				'category' => $task['category'],
+				'judged'   => $task['judged'],
+				'write'    => $task['write'],
+				'pass'     => false,
+				'reason'   => 'error:exception',
+				'outcomes' => [ 'error' ],
+				'results'  => [],
+				'unseen'   => self::$guard->seen() === $seen,
+				'credits'  => 0,
+				'seconds'  => 0,
+			];
+			// The class only: a message can hold provider text.
+			self::say( sprintf( '%s %s | FAIL error:exception %s', $id, strtolower( $task['category'] ), get_class( $e ) ) );
+		}
+		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * Decide the connected check, after every task.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_connected_verdict(): void {
+		if ( ! self::connected_route() ) {
+			$this->markTestSkipped( 'Only the connected route has a verdict of its own.' );
+		}
+
+		$chat_tools = array_column( ( new ToolRegistry() )->get_available(), 'name' );
+		$verdict    = ConnectedCheck::verdict( self::$records, $chat_tools, self::$guard->state() );
+		$used       = ConnectedCheck::tools_ok( self::$records );
+
+		self::say(
+			sprintf(
+				'tools covered %s | get_site_info %s',
+				implode( ', ', array_intersect( $chat_tools, $used ) ),
+				in_array( 'get_site_info', $used, true ) ? 'seen' : 'not seen'
+			)
+		);
+		self::say( $verdict['pass'] ? 'CHECK PASSED' : 'CHECK FAILED: ' . implode( '; ', $verdict['problems'] ) );
+
+		$this->assertTrue( $verdict['pass'], implode( '; ', $verdict['problems'] ) );
+	}
+
+	/**
+	 * Run one task's turns, score it and record it. On the managed route it also asserts.
+	 *
+	 * @param string              $id   Task id.
+	 * @param array<string,mixed> $task Task.
+	 * @return void
+	 */
+	private function run_task( string $id, array $task ): void {
 		$before_used = self::$allowance?->used();
 		$before_site = $this->site_state();
 		$started     = microtime( true );
@@ -403,13 +495,19 @@ class RealTasksTest extends RealIntegrationTestCase {
 		$conv_id      = (int) ( $conversation->get_data()['id'] ?? 0 );
 		$this->assertGreaterThan( 0, $conv_id, 'A conversation could not be created.' );
 
-		$turns = [];
-		$steps = [];
+		$turns   = [];
+		$steps   = [];
+		$results = [];
+		$unseen  = false;
 		foreach ( $task['turns'] as $text ) {
+			$seen                = self::$guard?->seen();
 			[ $turn, $observer ] = $this->run_turn( $conv_id, $text );
 			$turns[]             = $turn;
 			$steps[]             = array_column( $observer->steps, 'tool' );
-			if ( '' !== $turn['error'] ) {
+			$results[]           = $observer->steps;
+			// A question the guard saw no request for means it is blind, so it cannot hold the budget.
+			$unseen = null !== self::$guard && self::$guard->seen() === $seen;
+			if ( '' !== $turn['error'] || $unseen ) {
 				break;
 			}
 		}
@@ -438,6 +536,10 @@ class RealTasksTest extends RealIntegrationTestCase {
 			'credits'  => $credits,
 			'seconds'  => $seconds,
 		];
+		if ( self::connected_route() ) {
+			self::$records[ $id ]['results'] = $results;
+			self::$records[ $id ]['unseen']  = $unseen;
+		}
 
 		self::say(
 			sprintf(
@@ -451,7 +553,9 @@ class RealTasksTest extends RealIntegrationTestCase {
 			)
 		);
 
-		$this->assertTrue( $result['pass'], $id . ': ' . $result['reason'] );
+		if ( ! self::connected_route() ) {
+			$this->assertTrue( $result['pass'], $id . ': ' . $result['reason'] );
+		}
 	}
 
 	/**
@@ -553,6 +657,9 @@ class RealTasksTest extends RealIntegrationTestCase {
 	private function reason_not_to_run( array $task ): string {
 		if ( microtime( true ) - self::$started > self::DEADLINE_SECONDS ) {
 			return 'time';
+		}
+		if ( null !== self::$guard ) {
+			return ConnectedCheck::stop_reason( self::$records, self::$guard->state() );
 		}
 		if ( null === self::$allowance || null === self::$limit ) {
 			return '';
@@ -675,7 +782,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * @return int
 	 */
 	private static function turn_count(): int {
-		return (int) array_sum( array_map( static fn( array $t ): int => count( $t['turns'] ), TaskCatalogue::tasks() ) );
+		return (int) array_sum( array_map( static fn( array $t ): int => count( $t['turns'] ), self::route_tasks() ) );
 	}
 
 	/**
@@ -686,7 +793,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 	private static function summary(): string {
 		$run          = array_filter( self::$records, static fn( array $r ): bool => ! isset( $r['not_run'] ) );
 		$not_run      = count( self::$records ) - count( $run );
-		$total        = count( TaskCatalogue::tasks() );
+		$total        = count( self::route_tasks() );
 		$missing      = $total - count( self::$records );
 		$passed       = count( array_filter( $run, static fn( array $r ): bool => $r['pass'] ) );
 		$unjudged     = array_filter( $run, static fn( array $r ): bool => ! $r['judged'] );
@@ -747,6 +854,31 @@ class RealTasksTest extends RealIntegrationTestCase {
 			$minutes,
 			$not_run + $missing
 		) . ( ( 0 === $credits && $writes > 0 && ! self::connected_route() ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
+	}
+
+	/**
+	 * What the connected run used: model, requests, tokens and the share of the budget.
+	 *
+	 * @return string
+	 */
+	private static function spend_line(): string {
+		$state = self::$guard->state();
+		return sprintf(
+			'model %s | %d message requests, %d model list requests | tokens input %d, output %d, stored read %d, stored 5 min %d, stored 1 h %d | budget used %d%% (%d of %d units) | hosts refused %s | requests Anthropic refused %s',
+			[] === $state['models'] ? 'none' : implode( ', ', array_map( static fn( string $m ): string => (string) preg_replace( '/[^a-z0-9.-]/', '', $m ), $state['models'] ) ),
+			$state['requests'],
+			$state['lists'],
+			$state['tokens']['input'],
+			$state['tokens']['output'],
+			$state['tokens']['cache_read'],
+			$state['tokens']['cache_write_5m'],
+			$state['tokens']['cache_write_1h'],
+			(int) ceil( 100 * $state['used'] / $state['budget'] ),
+			(int) ceil( $state['used'] ),
+			$state['budget'],
+			[] === $state['hosts_refused'] ? 'none' : implode( ', ', $state['hosts_refused'] ),
+			[] === $state['errors'] ? 'none' : implode( ' / ', array_unique( $state['errors'] ) )
+		);
 	}
 
 	/**

@@ -21,7 +21,8 @@ jest.mock( '@wordpress/element', () => ( {
 jest.mock( '@wordpress/components', () => {
 	const mockReact = require( 'react' );
 	return {
-		RadioControl: jest.requireActual( './__mocks__/components' ).RadioControl,
+		RadioControl: jest.requireActual( './__mocks__/components' )
+			.RadioControl,
 		Button: ( { children, onClick, disabled } ) =>
 			mockReact.createElement(
 				'button',
@@ -352,6 +353,84 @@ describe( 'ProvidersTab', () => {
 		expect( help ).not.toBeNull();
 		expect( help.textContent ).toContain( 'alt text' );
 		expect( help.textContent ).toContain( 'API key' );
+	} );
+
+	describe( 'once own keys are ending', () => {
+		afterEach( () => {
+			delete window.plumeData;
+		} );
+
+		const closed = ( overrides = {} ) => {
+			window.plumeData = {
+				connection: {
+					newKeys: { claude: false, ollama: false },
+					newKeysClosed: true,
+					ownKeyLines: { claude: '', ollama: '' },
+					connectorsUrl: 'https://example.test/connectors',
+					...overrides,
+				},
+			};
+		};
+
+		const field = ( label ) =>
+			container.querySelector( `input[aria-label="${ label }"]` );
+
+		it( 'offers no field for a first Claude key or Ollama address', async () => {
+			closed();
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: NO_KEYS,
+			} );
+
+			expect( field( 'Claude (Anthropic)' ) ).toBeNull();
+			expect( field( 'Ollama URL' ) ).toBeNull();
+			expect( option( 'Default AI Provider', 'ollama' ) ).toBeNull();
+			expect( field( 'OpenAI' ) ).not.toBeNull();
+			expect( container.textContent ).toContain(
+				'Plume takes no new Claude keys.'
+			);
+			// No choice is drawn here, so nothing above is pointed to.
+			expect( container.textContent ).not.toContain( 'choose it above' );
+			expect(
+				container.querySelector(
+					'a[href="https://example.test/connectors"]'
+				).textContent
+			).toBe( 'Connect Claude in WordPress' );
+		} );
+
+		it( 'keeps the fields of a saved key and address, with the line beside each', async () => {
+			closed( {
+				newKeys: { claude: true, ollama: true },
+				ownKeyLines: { claude: 'Claude ends.', ollama: 'Ollama ends.' },
+			} );
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: { ...NO_KEYS, claude: '••••••' },
+			} );
+
+			expect( field( 'Claude (Anthropic)' ) ).not.toBeNull();
+			expect( field( 'Ollama URL' ) ).not.toBeNull();
+			expect( container.textContent ).toContain( 'Claude ends.' );
+			expect( container.textContent ).toContain( 'Ollama ends.' );
+		} );
+
+		it( 'warns before removing a key that cannot be added again', async () => {
+			closed( { newKeys: { claude: true, ollama: false } } );
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: { ...NO_KEYS, claude: '••••••' },
+			} );
+
+			await act( async () => {
+				buttonIn( container, 'Remove key' ).click();
+			} );
+
+			const dialog = container.querySelector( '[role="dialog"]' );
+			expect( dialog.textContent ).toContain( 'you cannot add it again' );
+			expect( dialog.textContent ).not.toContain(
+				'until you add a new one'
+			);
+		} );
 	} );
 
 	describe( 'notice when the site has no own key', () => {
@@ -1098,7 +1177,9 @@ describe( 'ProvidersTab', () => {
 
 			await pick( 'connected' );
 
-			expect( container.textContent ).toContain( 'No provider answered.' );
+			expect( container.textContent ).toContain(
+				'No provider answered.'
+			);
 			expect( checked() ).toEqual( [ 'managed' ] );
 		} );
 
@@ -1416,7 +1497,9 @@ describe( 'ProvidersTab', () => {
 			expect( container.textContent ).toContain(
 				'Plume writes with your own API key or Ollama for now'
 			);
-			expect( container.textContent ).not.toContain( 'Plan my week uses' );
+			expect( container.textContent ).not.toContain(
+				'Plan my week uses'
+			);
 		} );
 
 		it( 'says Plume will wait before the key that writes is removed', async () => {
@@ -1474,10 +1557,22 @@ describe( 'ProvidersTab', () => {
 		} );
 
 		it.each( [
-			[ 'managed', 'claude', 'Everything else you ask in chat, including changes to a draft, still uses your Plume credits' ],
+			[
+				'managed',
+				'claude',
+				'Everything else you ask in chat, including changes to a draft, still uses your Plume credits',
+			],
 			[ 'connected', 'claude', 'Chat, posts and SEO text run on it' ],
-			[ 'credits_only', 'claude', 'Plume does not use this connection now. Your text uses Plume credits.' ],
-			[ 'credits_only', 'openai', 'Plume uses this connection for images only. Your text uses Plume credits.' ],
+			[
+				'credits_only',
+				'claude',
+				'Plume does not use this connection now. Your text uses Plume credits.',
+			],
+			[
+				'credits_only',
+				'openai',
+				'Plume uses this connection for images only. Your text uses Plume credits.',
+			],
 		] )( 'describes the %s connection of %s', ( route, slug, words ) => {
 			expect(
 				connectorLine( slug, { connected: true }, route )
@@ -1485,4 +1580,3 @@ describe( 'ProvidersTab', () => {
 		} );
 	} );
 } );
-

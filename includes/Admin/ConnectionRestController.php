@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Admin;
 
 use Plume\Core\Connection;
+use Plume\Core\OwnKeyEnding;
 use Plume\Core\RestApi;
 use Plume\Extension\Hooks;
 use Plume\Providers\ProviderFactory;
@@ -27,7 +28,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * `GET` and `POST /plume/v1/connection`.
+ * `GET` and `POST /plume/v1/connection`, and `POST /plume/v1/connection/notice`, which dismisses
+ * the notice that own keys are ending.
  *
  * Its own route because `/wp/v2/settings` cannot also register the site and report the result.
  *
@@ -68,6 +70,33 @@ class ConnectionRestController {
 				],
 			]
 		);
+
+		RestApi::register(
+			'/connection/notice',
+			RestApi::require_cap( 'manage_options', __( 'You do not have permission to manage plugin settings.', 'plume' ) ),
+			[
+				'methods'  => WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'dismiss_notice' ],
+				'args'     => [
+					'kind' => [
+						'type'     => 'string',
+						'required' => true,
+					],
+				],
+			]
+		);
+	}
+
+	/**
+	 * Remember that this administrator dismissed the notice that own keys are ending.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request Incoming REST request.
+	 * @return WP_REST_Response
+	 */
+	public static function dismiss_notice( WP_REST_Request $request ): WP_REST_Response {
+		OwnKeyEnding::dismiss( (string) $request->get_param( 'kind' ) );
+		return new WP_REST_Response( [ 'dismissed' => true ] );
 	}
 
 	/**

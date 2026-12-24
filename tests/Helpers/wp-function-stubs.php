@@ -78,3 +78,41 @@ if ( ! function_exists( 'wp_slash' ) ) {
 		return is_string( $value ) ? addslashes( $value ) : $value;
 	}
 }
+
+if ( ! function_exists( 'get_post_meta' ) ) {
+	/**
+	 * A post with no meta. LayoutGuard asks for page builder markers on every body write.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $key     Meta key.
+	 * @param bool   $single  Whether one value is wanted.
+	 * @return string
+	 */
+	function get_post_meta( $post_id, $key = '', $single = false ) {
+		return '';
+	}
+}
+
+if ( ! function_exists( 'parse_blocks' ) ) {
+	/**
+	 * No blocks, so LayoutGuard reads the body as ordinary.
+	 *
+	 * @param string $content Post content.
+	 * @return array
+	 */
+	function parse_blocks( $content ) {
+		return array();
+	}
+}
+
+if ( ! function_exists( 'wp_save_post_revision' ) ) {
+	/**
+	 * No-op revision save.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return int
+	 */
+	function wp_save_post_revision( $post_id ) {
+		return 0;
+	}
+}

@@ -1,4 +1,5 @@
 import { useState, useRef } from '@wordpress/element';
+import { isRTL } from '@wordpress/i18n';
 import { storageGet, storageSet } from '../../utils/storage';
 
 const DRAWER_WIDTH_KEY = 'plume_drawer_width';
@@ -34,7 +35,9 @@ export default function useDrawerResize() {
 			if ( ! resizingRef.current ) {
 				return;
 			}
-			const delta = resizeStartXRef.current - moveEvent.clientX;
+			// The drawer sits on the left in right to left languages.
+			const towardsLeft = resizeStartXRef.current - moveEvent.clientX;
+			const delta = isRTL() ? -towardsLeft : towardsLeft;
 			const newWidth = Math.min(
 				MAX_WIDTH,
 				Math.max( MIN_WIDTH, resizeStartWidthRef.current + delta )
@@ -61,12 +64,14 @@ export default function useDrawerResize() {
 	}
 
 	function handleResizeKeyDown( e ) {
-		if ( e.key === 'ArrowLeft' ) {
+		const wider = isRTL() ? 'ArrowRight' : 'ArrowLeft';
+		const narrower = isRTL() ? 'ArrowLeft' : 'ArrowRight';
+		if ( e.key === wider ) {
 			const next = Math.min( MAX_WIDTH, drawerWidth + 20 );
 			setDrawerWidth( next );
 			storageSet( DRAWER_WIDTH_KEY, String( next ) );
 		}
-		if ( e.key === 'ArrowRight' ) {
+		if ( e.key === narrower ) {
 			const next = Math.max( MIN_WIDTH, drawerWidth - 20 );
 			setDrawerWidth( next );
 			storageSet( DRAWER_WIDTH_KEY, String( next ) );

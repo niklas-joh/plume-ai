@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, sprintf, isRTL } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 import { getSettings } from '@wordpress/date';
 import { Button, Notice, Spinner } from '@wordpress/components';
@@ -155,6 +155,9 @@ const shift = ( { year, month0 }, step ) => {
  * @return {ReactElement} The screen.
  */
 export default function CalendarApp() {
+	// Right to left layouts put the previous month on the right.
+	const PrevIcon = isRTL() ? ChevronRight : ChevronLeft;
+	const NextIcon = isRTL() ? ChevronLeft : ChevronRight;
 	const {
 		canEditOthers,
 		userId,
@@ -419,14 +422,14 @@ export default function CalendarApp() {
 				<div className="plume-calendar__nav">
 					<Button
 						variant="secondary"
-						icon={ <ChevronLeft size={ 16 } /> }
+						icon={ <PrevIcon size={ 16 } /> }
 						label={ __( 'Previous month', 'plume-pro' ) }
 						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( visibleMonth, -1 ) ) }
 					/>
 					<Button
 						variant="secondary"
-						icon={ <ChevronRight size={ 16 } /> }
+						icon={ <NextIcon size={ 16 } /> }
 						label={ __( 'Next month', 'plume-pro' ) }
 						disabled={ moves.busy }
 						onClick={ () => setAnchor( shift( visibleMonth, 1 ) ) }

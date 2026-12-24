@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\ContentNormaliser;
+use Plume\Content\LayoutGuard;
 
 /**
  * Performs direct post create/update operations on behalf of approved plans.
@@ -31,7 +32,7 @@ class PostWriter {
 	 *
 	 * @since 2.6.0
 	 */
-	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted.';
+	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.';
 
 	/**
 	 * Saves the post once the gates in this class have passed.
@@ -153,6 +154,7 @@ class PostWriter {
 	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @since 2.6.0 Refuses a post whose type the site does not allow.
+	 * @since NEXT_VERSION Saves a revision first, and refuses a new body for a designed page.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
@@ -193,6 +195,12 @@ class PostWriter {
 		}
 
 		if ( isset( $args['content'] ) ) {
+			// Asked again here: the page may have gained its design since the plan was made.
+			$layout_refusal = LayoutGuard::refusal( $post );
+			if ( null !== $layout_refusal ) {
+				return [ 'error' => $layout_refusal ];
+			}
+
 			$update_data['post_content'] = $this->saver->content( (string) $args['content'] );
 		}
 
@@ -237,6 +245,9 @@ class PostWriter {
 		}
 
 		if ( count( $update_data ) > 1 ) {
+			// A post with no revision yet would lose its original: core only saves one after the change.
+			\wp_save_post_revision( $post_id );
+
 			// wp_update_post() unslashes its input, which would eat the escapes in block settings.
 			$result = \wp_update_post( \wp_slash( $update_data ), true );
 

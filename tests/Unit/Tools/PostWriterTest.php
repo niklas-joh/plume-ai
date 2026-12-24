@@ -23,7 +23,7 @@ class PostWriterTest extends TestCase {
 			static fn( string $post_type ): ?object => self::post_type_object( $post_type )
 		);
 		Functions\when( 'get_post' )->alias(
-			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post' ]
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_content' => '' ]
 		);
 		Functions\when( 'get_post_type' )->justReturn( 'post' );
 		// Mirrors core: keys prefixed with an underscore are protected. The second
@@ -390,7 +390,7 @@ class PostWriterTest extends TestCase {
 
 		$result = $this->make_writer()->update( [ 'post_id' => 9, 'meta_fields' => [ 'subtitle' => 'New' ] ], 1 );
 
-		$this->assertSame( 'Post type not permitted.', $result['error'] );
+		$this->assertSame( 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.', $result['error'] );
 	}
 
 	public function test_update_returns_error_when_write_tools_disabled(): void {
@@ -977,7 +977,7 @@ class PostWriterTest extends TestCase {
 			5
 		);
 
-		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $result );
 	}
 
 	public function test_update_passes_slashed_data_to_core_functions(): void {

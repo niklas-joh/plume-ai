@@ -67,6 +67,8 @@ final class ScreenAssets {
 			$deps,
 			self::asset( $bundle )['version']
 		);
+		// The build writes index-rtl.css beside it, for right to left languages.
+		wp_style_add_data( 'plume-' . $bundle, 'rtl', 'replace' );
 	}
 
 	/**

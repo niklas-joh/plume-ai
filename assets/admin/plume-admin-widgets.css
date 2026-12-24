@@ -3,29 +3,45 @@
  *
  * Enqueued by UsageWidget. "Plan and usage" (TierStatusPage) uses the usage
  * stylesheet instead (src/usage/plan.css).
- * Tokens match those defined in :root within assets/admin/index.css; hex
- * values are fallbacks for when the CSS custom properties are not yet defined.
+ * Variables match src/styles/tokens.css; the values beside them are fallbacks
+ * for where those are not defined.
  */
 
-/* ---- Progress bar ---- */
+/* ---- Credit bar ---- */
 
-.plume-progress-track {
-	background: var(--color-border-subtle, #e0e1e6);
-	border-radius: 5px;
-	height: 10px;
-	margin: 8px 0;
+/* The same bar as .plume-progress in src/usage/usage.css: the Dashboard loads
+   neither that stylesheet nor tokens.css, so each variable has its value here. */
+.plume-progress {
+	display: block;
+	width: 100%;
+	height: var(--space-2, 8px);
+	margin: var(--space-2, 8px) 0;
+	border: 0;
+	border-radius: var(--radius-sm, 4px);
 	overflow: hidden;
+	appearance: none;
+	background: var(--color-border, #dcdcde);
+	color: var(--wp-admin-theme-color, #2271b1);
 }
 
-.plume-progress-bar {
-	border-radius: 5px;
-	height: 100%;
-	transition: width 0.3s ease;
+/* The fill takes the bar's own text colour, so the red state needs no rule of
+   its own. A -webkit and a -moz selector must never share a rule: Chrome and
+   Safari drop the whole of it. */
+.plume-progress::-webkit-progress-bar {
+	background: var(--color-border, #dcdcde);
 }
 
-.plume-progress-bar--success { background: var(--color-success, #16a34a); }
-.plume-progress-bar--warning { background: var(--color-warning, #d97706); }
-.plume-progress-bar--danger  { background: var(--color-error,   #dc2626); }
+.plume-progress::-webkit-progress-value {
+	background: currentcolor;
+}
+
+.plume-progress::-moz-progress-bar {
+	background: currentcolor;
+}
+
+.plume-progress--exhausted {
+	color: var(--color-error, #dc2626);
+}
 
 .plume-meta-text {
 	color: var(--color-text-muted, #787c82);

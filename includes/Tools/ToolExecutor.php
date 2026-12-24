@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\LayoutGuard;
+
 /**
  * Executes tool calls on behalf of an authenticated user.
  *
@@ -206,9 +208,14 @@ class ToolExecutor {
 			return [ 'error' => 'Not authorised to read this post.' ];
 		}
 
+		// After the permission check, so a post's type is not told to someone who cannot read it.
+		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
 		$content = \wp_strip_all_tags( \apply_filters( 'the_content', $post->post_content ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
 
-		return [
+		$result = [
 			'id'        => $post->ID,
 			'title'     => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
 			'content'   => $content,
@@ -216,6 +223,15 @@ class ToolExecutor {
 			'date'      => $post->post_date,
 			'permalink' => \get_permalink( $post->ID ),
 		];
+
+		// Said on reading, so the model does not spend credits writing a body that would be refused.
+		$refusal = \user_can( $user_id, 'edit_post', $post->ID ) ? LayoutGuard::refusal( $post ) : null;
+		if ( null !== $refusal ) {
+			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
+			$result['editing_note'] = 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
+		}
+
+		return $result;
 	}
 
 	/**
@@ -276,6 +292,10 @@ class ToolExecutor {
 	 * @return array
 	 */
 	private function get_pages( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
+		if ( ! \in_array( 'page', $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
 		$count = min( max( 1, (int) ( $args['count'] ?? 10 ) ), 20 );
 
 		$query = new \WP_Query(
@@ -512,6 +532,12 @@ class ToolExecutor {
 		// Refused here too, so the model is told and no approval card appears.
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
+		// The new body would replace a designed one. No card appears, so nothing can be approved.
+		$layout_refusal = LayoutGuard::refusal( $post );
+		if ( null !== $layout_refusal ) {
+			return [ 'error' => $layout_refusal ];
 		}
 
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );

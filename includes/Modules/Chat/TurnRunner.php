@@ -214,6 +214,8 @@ final class TurnRunner {
 
 			$tool_results = [];
 			$plan_refused = false;
+			// A change that failed, so a turn that ends on another change does not leave it unmentioned.
+			$change_failed = false;
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
@@ -243,11 +245,15 @@ final class TurnRunner {
 
 				$status = $result['status'] ?? '';
 				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && ! in_array( $status, [ 'pending_approval', 'applied' ], true ) ) {
-					$plan_refused = true;
+					$plan_refused  = true;
+					$change_failed = true;
 					if ( 0 === $refused_plan_rounds ) {
 						// For the model only: the tool descriptions otherwise tell it not to call again.
 						$result['error'] = trim( ( $result['error'] ?? '' ) . ' This change was not staged. If the reason can be corrected, correct it and call the tool once more. Otherwise tell the user why.' );
 					}
+				}
+				if ( 'generate_seo_meta' === $tool_name && isset( $result['error'] ) ) {
+					$change_failed = true;
 				}
 				$tool_results[ $tu['id'] ] = $result;
 
@@ -267,6 +273,11 @@ final class TurnRunner {
 				}
 			}
 
+			// The model never reads a failure from a response that ends the turn, so the person is told.
+			$failed_line = $change_failed
+				? "\n\n" . __( 'Not every change could be made. Ask for anything missing on its own and I will tell you why.', 'plume' )
+				: '';
+
 			// A staged or applied change ends the turn. Its analysis is the reply, with a
 			// fixed line for a call that carried none.
 			if ( null !== $pending_plan ) {
@@ -277,7 +288,7 @@ final class TurnRunner {
 					// The turn ends here, so the model never reads the refusal: tell the person, and it reads this next turn.
 					$message .= "\n\n" . __( 'Only one change can wait for your review at a time. Once you have approved or dismissed this one, ask me for the rest.', 'plume' );
 				}
-				$final_response = $response->with_text( $message );
+				$final_response = $response->with_text( $message . $failed_line );
 				break;
 			}
 
@@ -285,7 +296,7 @@ final class TurnRunner {
 				$message        = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( "I've made the changes.", 'plume' );
-				$final_response = $response->with_text( $message );
+				$final_response = $response->with_text( $message . $failed_line );
 				break;
 			}
 

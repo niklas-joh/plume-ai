@@ -692,6 +692,8 @@ class SeoModule {
 
 		$excerpt = $fields['excerpt'] ?? null;
 		if ( null !== $excerpt && '' !== $excerpt ) {
+			// wp_update_post() would otherwise save only the new excerpt as a revision; this captures the original first.
+			\wp_save_post_revision( $post_id );
 			\wp_update_post(
 				[
 					'ID'           => $post_id,

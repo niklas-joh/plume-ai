@@ -619,7 +619,9 @@
 /* Floating "Add comment" tooltip */
 .plume-add-comment-tooltip {
 	position: absolute;
-	transform: translateX( -50% );
+
+	/* Not `transform`, which the right to left build would turn around. */
+	translate: -50% 0;
 	background: var(--color-text-primary);
 	color: #fff;
 	font-size: 12px;

@@ -8,6 +8,8 @@
 declare( strict_types=1 );
 namespace Plume\Modules\Chat;
 
+use Plume\Tools\ToolRegistry;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -181,7 +183,8 @@ final class SiteBrief {
 	 * The content lines, each one whole.
 	 *
 	 * Only the post and page types are read, on purpose: the brief says what the site is
-	 * about, and other types are for the read tools to report.
+	 * about, and other types are for the read tools to report. Titles of a type unticked
+	 * under Settings, Post Type Access, are left out.
 	 *
 	 * @since 2.6.0
 	 * @return string[]
@@ -198,12 +201,14 @@ final class SiteBrief {
 			$lines[] = 'Main categories: ' . implode( ', ', $categories ) . '.';
 		}
 
-		$latest = self::latest_posts();
+		$allowed = ToolRegistry::site_post_types();
+
+		$latest = in_array( 'post', $allowed, true ) ? self::latest_posts() : [];
 		if ( [] !== $latest ) {
 			$lines[] = 'Latest posts, newest first: ' . implode( ', ', $latest ) . '.';
 		}
 
-		$pages = self::pages();
+		$pages = in_array( 'page', $allowed, true ) ? self::pages() : [];
 		if ( [] !== $pages ) {
 			$lines[] = 'Pages: ' . implode( ', ', $pages ) . '.';
 		}

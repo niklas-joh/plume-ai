@@ -11,10 +11,10 @@
 	color: var(--color-error-text);
 }
 
-.plume-upgrade .plume-usage-meter {
-	display: block;
-	width: 100%;
+/* The bar fills its cell of the plan table, up to a comfortable length. */
+.plume-upgrade .form-table .plume-progress {
 	max-width: 300px;
+	margin-top: var(--space-1);
 }
 
 .plume-upgrade .plume-upgrade-connect {

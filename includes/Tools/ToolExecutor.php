@@ -222,6 +222,7 @@ class ToolExecutor {
 		// Said on reading, so the model does not spend credits writing a body that would be refused.
 		$refusal = \user_can( $user_id, 'edit_post', $post->ID ) ? LayoutGuard::refusal( $post ) : null;
 		if ( null !== $refusal ) {
+			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
 			$result['editing_note'] = 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 

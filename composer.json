@@ -33,8 +33,8 @@
     }
   },
   "scripts": {
-    "phpstan": "phpstan analyse --memory-limit=1G",
-    "phpstan:baseline": "phpstan analyse --memory-limit=1G --generate-baseline phpstan-baseline.neon"
+    "phpstan": "phpstan analyse --memory-limit=2G",
+    "phpstan:baseline": "phpstan analyse --memory-limit=2G --generate-baseline phpstan-baseline.neon"
   },
   "config": {
     "allow-plugins": {

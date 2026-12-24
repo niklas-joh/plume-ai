@@ -136,6 +136,7 @@ class Plugin {
 		\Plume\Content\ContentGaps::register();
 		// Before core first reads the Abilities API registry.
 		\Plume\Tools\ToolAbilities::register_hooks();
+		\Plume\PageEdit\BeforeCopies::register_hooks();
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();

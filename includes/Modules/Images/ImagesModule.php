@@ -987,8 +987,8 @@ class ImagesModule {
 		// Images screen rather than a REST error. The slug is all this method needs,
 		// and every provider's get_slug() returns the slug make() was given, so the
 		// value is unchanged for every configuration that builds today.
-		$slug     = $factory->resolve_image_slug();
-		$details  = self::image_provider_details( $settings, $factory, $slug );
+		$slug    = $factory->resolve_image_slug();
+		$details = self::image_provider_details( $settings, $factory, $slug );
 
 		return [
 			'label'          => $details['label'],

@@ -319,4 +319,38 @@ class OwnKeyEndingTest extends TestCase {
 			'a first key among other settings' => [ [ 'site_voice' => 'x', 'api_keys' => [ 'claude' => 'sk-ant-new' ] ] ],
 		];
 	}
+
+	public function test_the_dismiss_link_records_the_notice_and_goes_back(): void {
+		$_GET['kind'] = 'CLAUDE';
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'wp_get_referer' )->justReturn( 'http://example.test/back' );
+		Functions\expect( 'check_admin_referer' )->once()->with( OwnKeyNotice::ACTION );
+		// Thrown to stop before the exit that follows the redirect.
+		Functions\expect( 'wp_safe_redirect' )->once()->with( 'http://example.test/back' )->andThrow( new \RuntimeException( 'redirected' ) );
+
+		try {
+			OwnKeyNotice::handle_dismiss();
+			$this->fail( 'Expected a redirect.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'redirected', $e->getMessage() );
+		}
+
+		$this->assertSame( 'claude', $this->dismissed );
+		unset( $_GET['kind'] );
+	}
+
+	public function test_the_dismiss_link_refuses_anyone_but_an_administrator(): void {
+		$this->can_manage = false;
+		Functions\when( 'esc_html__' )->returnArg();
+		Functions\expect( 'wp_die' )->once()->andThrow( new \RuntimeException( 'refused' ) );
+
+		try {
+			OwnKeyNotice::handle_dismiss();
+			$this->fail( 'Expected a refusal.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'refused', $e->getMessage() );
+		}
+
+		$this->assertSame( '', $this->dismissed );
+	}
 }

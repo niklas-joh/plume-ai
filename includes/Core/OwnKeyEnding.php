@@ -199,13 +199,7 @@ final class OwnKeyEnding {
 		}
 
 		$parts = str_starts_with( $kind, 'ollama' )
-			? [
-				sprintf(
-					/* translators: %s: Plume version, e.g. "3.0". */
-					__( 'From version %s, Plume no longer connects to Ollama. Choose a new connection in Settings.', 'plume' ),
-					self::VERSION
-				),
-			]
+			? [ self::ending_sentence( 'ollama' ), __( 'Choose a new connection in Settings.', 'plume' ) ]
 			: self::claude_parts( str_contains( $kind, '-server' ) );
 
 		if ( str_ends_with( $kind, '-pro' ) ) {
@@ -286,6 +280,16 @@ final class OwnKeyEnding {
 			return self::notice_text( $kind );
 		}
 
+		return self::ending_sentence( $slug );
+	}
+
+	/**
+	 * The sentence saying what version 3.0 stops doing for one connection.
+	 *
+	 * @param string $slug 'claude' or 'ollama'.
+	 * @return string
+	 */
+	private static function ending_sentence( string $slug ): string {
 		return 'ollama' === $slug
 			/* translators: %s: Plume version, e.g. "3.0". */
 			? sprintf( __( 'From version %s, Plume no longer connects to Ollama.', 'plume' ), self::VERSION )
@@ -300,13 +304,7 @@ final class OwnKeyEnding {
 	 * @return string[]
 	 */
 	private static function claude_parts( bool $on_server ): array {
-		$parts = [
-			sprintf(
-				/* translators: %s: Plume version, e.g. "3.0". */
-				__( 'From version %s, Plume stops using Claude keys saved in Plume.', 'plume' ),
-				self::VERSION
-			),
-		];
+		$parts = [ self::ending_sentence( 'claude' ) ];
 
 		// The Worker refuses this plan on Plume credits, and without Connectors only they are left.
 		$credits   = 'pro_byok' !== TierManager::get_user_tier();

@@ -40,7 +40,9 @@
 
 .plume-inline-rewrite__note {
 	margin: 0;
-	font-size: var(--plume-text-xs, 11px);
+
+	/* sm and not xs: the popover keeps the 12px it has always shown. */
+	font-size: var(--plume-text-sm, 12px);
 	color: var(--plume-color-text-secondary, #50575e);
 }
 
@@ -161,5 +163,7 @@
 .plume-inline-rewrite__message-text ul,
 .plume-inline-rewrite__response ol,
 .plume-inline-rewrite__response ul {
-	padding-inline-start: var(--plume-space-4, 16px);
+
+	/* space-5 and not space-4: the popover keeps its 20px indent. */
+	padding-inline-start: var(--plume-space-5, 20px);
 }

@@ -157,9 +157,13 @@ final class PageChanges {
 				continue;
 			}
 			$chunk = $chunks[ $index ];
-			// For people who may not post any HTML, WordPress rewrites how a new address is written.
-			if ( ! \current_user_can( 'unfiltered_html' ) && \wp_kses_post( $original[ $index ] ) === $original[ $index ] ) {
-				$chunk = \wp_kses_post( $chunk );
+			if ( ! \current_user_can( 'unfiltered_html' ) ) {
+				// For people who may not post any HTML, WordPress writes a new tag its own way.
+				// Anything more than spelling, such as an address cut at a colon, is left to be refused.
+				$filtered = \wp_kses_post( $chunk );
+				if ( self::meaning( $filtered ) === self::meaning( $chunk ) ) {
+					$chunk = $filtered;
+				}
 			}
 			$edits[] = [ $start, $length, $chunk ];
 		}
@@ -172,6 +176,29 @@ final class PageChanges {
 			'edits'   => $edits,
 			'changes' => $done,
 		];
+	}
+
+	/**
+	 * What a piece of HTML says, whatever order its attributes are in and however its
+	 * characters are written.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $html HTML.
+	 * @return array<int, array<int, mixed>>
+	 */
+	private static function meaning( string $html ): array {
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		$tokens    = [];
+		while ( $processor->next_token() ) {
+			$attributes = [];
+			foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
+				$attributes[ $name ] = $processor->get_attribute( $name );
+			}
+			ksort( $attributes );
+			$tokens[] = [ $processor->get_token_name(), $processor->is_tag_closer(), $attributes, $processor->get_modifiable_text() ];
+		}
+
+		return $tokens;
 	}
 
 	/**

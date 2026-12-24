@@ -518,6 +518,49 @@ HTML;
 		$this->assertSame( 'https://example.org/book?day=1&time=2', $link->get_attribute( 'href' ) );
 	}
 
+	/**
+	 * @dataProvider addresses_wordpress_cuts_short
+	 */
+	public function test_a_person_whose_saves_are_filtered_is_never_given_another_address( string $url ): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
+		$content = "<!-- wp:paragraph -->\n<p>Read more</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:buttons -->\n<div class=\"wp-block-buttons\"><!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\" href=\"/old\">Book</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->";
+		$id      = self::factory()->post->create(
+			[
+				'post_status'  => 'draft',
+				'post_author'  => get_current_user_id(),
+				'post_content' => wp_slash( $content ),
+			]
+		);
+		$version = $this->editor()->read( $id )['version'];
+
+		foreach ( [
+			[
+				'op'   => 'link',
+				'part' => 3,
+				'url'  => $url,
+			],
+			[
+				'op'   => 'text',
+				'part' => 1,
+				'text' => "[Read more]({$url})",
+			],
+		] as $change ) {
+			$result = $this->editor()->propose( $id, [ $change ], $version );
+			$this->assertWPError( $result, $change['op'] );
+		}
+		$this->assertSame( $content, get_post( $id )->post_content );
+	}
+
+	public function addresses_wordpress_cuts_short(): array {
+		return [
+			'a colon in the path'       => [ '/wiki/Help:Contents' ],
+			'a time in the query'       => [ '/events?time=10:00' ],
+			'an address in the query'   => [ '/go?to=https://example.org' ],
+			'a colon after the hash'    => [ '/map#12:30' ],
+			'what looks like a protocol' => [ '/a://example.org' ],
+		];
+	}
+
 	public function test_a_shop_cart_checkout_or_account_keeps_what_is_inside(): void {
 		$id = $this->page( "<!-- wp:woocommerce/empty-cart-block -->\n<div class=\"wp-block-woocommerce-empty-cart-block\"><!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Your cart is empty</h2>\n<!-- /wp:heading --></div>\n<!-- /wp:woocommerce/empty-cart-block -->" );
 

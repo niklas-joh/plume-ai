@@ -157,7 +157,9 @@ final class InlineText {
 		foreach ( preg_split( self::TAG_PATTERN, $html, -1, PREG_SPLIT_DELIM_CAPTURE ) as $index => $piece ) {
 			if ( 0 === $index % 2 ) {
 				$text = \html_entity_decode( preg_replace( '/[ \t]*[\r\n]\s*/', ' ', $piece ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-				foreach ( mb_str_split( $text ) as $char ) {
+				// Text that is not valid UTF-8 is compared byte by byte.
+				$chars = preg_split( '//u', $text, -1, PREG_SPLIT_NO_EMPTY );
+				foreach ( false === $chars ? str_split( $text ) : $chars as $char ) {
 					// Bold and italic on a space cannot be seen. A link or code on one can.
 					$on = array_unique( ' ' === $char ? array_diff( $open, [ 'strong', 'em' ] ) : $open );
 					sort( $on );

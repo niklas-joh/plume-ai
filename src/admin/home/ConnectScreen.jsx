@@ -274,10 +274,25 @@ export default function ConnectScreen( {
 							) }
 							{ savedKey && ! waiting && (
 								<p className="plume-home-muted">
-									{ __(
-										'Choosing a connection stops Plume using your saved key. You can go back to it in Settings.',
-										'plume'
-									) }
+									{ 'ollama' === connection.ownWriter
+										? __(
+												'Choosing a connection stops Plume using your Ollama server. You can go back to it in Settings.',
+												'plume'
+											)
+										: __(
+												'Choosing a connection stops Plume using your saved key. You can go back to it in Settings.',
+												'plume'
+											) }
+								</p>
+							) }
+							{ waiting && (
+								<p className="plume-home-muted">
+									<a href={ data.settingsUrl }>
+										{ __(
+											'Or put your key or server address back in Settings, and Plume carries on as before.',
+											'plume'
+										) }
+									</a>
 								</p>
 							) }
 							{ usesOwnDefault && (

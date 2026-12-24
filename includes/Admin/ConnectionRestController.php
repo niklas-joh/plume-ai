@@ -100,7 +100,7 @@ class ConnectionRestController {
 	public static function save( WP_REST_Request $request ): WP_REST_Response {
 		$route = (string) $request->get_param( 'route' );
 		if ( Connection::OWN_KEY === $route ) {
-			return self::use_saved_key();
+			return self::use_saved_key( $request );
 		}
 
 		$connected = Connection::CONNECTED === $route;
@@ -129,11 +129,7 @@ class ConnectionRestController {
 		// The kept answer was about the other route: Claude alone there, any provider on Plume credits.
 		delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 
-		// Absent means the question was not shown, so no answer is recorded.
-		$share = $request->get_param( 'share_usage' );
-		if ( null !== $share ) {
-			Consent::set( rest_sanitize_boolean( $share ) ? Consent::YES : Consent::NO, 'onboarding' );
-		}
+		self::record_share_answer( $request );
 
 		if ( ! $connected && ! SiteRegistration::is_registered() ) {
 			// Like the retry button, this skips the backoff because a person pressed.
@@ -151,7 +147,9 @@ class ConnectionRestController {
 		if ( $takes_over ) {
 			if ( 'ready' !== $status ) {
 				self::restore( $previous );
-				$kept = __( 'Plume could not connect just now, so it keeps using your saved key.', 'plume' );
+				$kept = 'ollama' === ProviderFactory::default_slug()
+					? __( 'Plume could not connect just now, so it keeps using your Ollama server.', 'plume' )
+					: __( 'Plume could not connect just now, so it keeps using your saved key.', 'plume' );
 				return self::answer( $route, $status, trim( $message . ' ' . $kept ) );
 			}
 			self::leave_own_route();
@@ -200,15 +198,34 @@ class ConnectionRestController {
 	}
 
 	/**
-	 * Go back to the key or Ollama a choice set aside. Nothing is sent.
+	 * Record the answer about usage statistics. Absent means the question was not shown, so
+	 * nothing is recorded.
 	 *
 	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request Incoming REST request.
+	 * @return void
+	 */
+	private static function record_share_answer( WP_REST_Request $request ): void {
+		$share = $request->get_param( 'share_usage' );
+		if ( null !== $share ) {
+			Consent::set( rest_sanitize_boolean( $share ) ? Consent::YES : Consent::NO, 'onboarding' );
+		}
+	}
+
+	/**
+	 * Go back to the key or Ollama a choice set aside, or keep it where nothing has been set
+	 * aside yet. Nothing is sent.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return WP_REST_Response
 	 */
-	private static function use_saved_key(): WP_REST_Response {
-		if ( ! Connection::use_saved_key() ) {
+	private static function use_saved_key( WP_REST_Request $request ): WP_REST_Response {
+		$keeps = '' === Connection::unused_key() && Connection::writes_own_route();
+		if ( ! $keeps && ! Connection::use_saved_key() ) {
 			return self::answer( Connection::OWN_KEY, 'refused', __( 'There is no saved key to use.', 'plume' ) );
 		}
+		self::record_share_answer( $request );
 		delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 		Telemetry::record( 'onboarding_done', [ 'route' => Connection::OWN_KEY ] );
 

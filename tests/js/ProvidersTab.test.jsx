@@ -7,6 +7,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
+import { speak } from '@wordpress/a11y';
 import ProvidersTab from '../../src/admin/settings/ProvidersTab';
 import { connectorLine } from '../../src/admin/settings/connectors';
 
@@ -1228,6 +1229,62 @@ describe( 'ProvidersTab', () => {
 				expect( container.textContent ).not.toContain( words );
 			}
 		);
+
+		it( 'says a pick is saved at once', async () => {
+			await renderTab( SETTINGS );
+
+			expect( container.textContent ).toContain(
+				'Your choice is saved as soon as you pick it.'
+			);
+		} );
+
+		it( 'says that putting the key back ends the wait', async () => {
+			connectionIs( { mustChoose: true } );
+			await renderTab( SETTINGS );
+
+			expect( container.textContent ).toContain(
+				'Putting your key or server address back also ends the wait.'
+			);
+		} );
+
+		it( 'says a Claude key saved beside a set aside Ollama is not used', async () => {
+			connectionIs( { keySetAside: 'ollama', textOnCredits: true } );
+			await renderTab( {
+				...SETTINGS,
+				default_provider: 'openai',
+				managed_providers: [ 'claude' ],
+				api_keys: { ...NO_KEYS, claude: '••••••' },
+				api_key_sources: { claude: 'stored' },
+			} );
+
+			expect( container.textContent ).toContain(
+				'Plume keeps your Ollama address and saved Claude key but does not use them.'
+			);
+			// It does not count as a key the site has for itself.
+			expect( container.textContent ).toContain(
+				'Chats use Claude until you add your own OpenAI API key below.'
+			);
+		} );
+
+		it( 'announces going back and keeps the focus on the connection', async () => {
+			connectionIs( { keySetAside: 'claude', textOnCredits: true } );
+			await renderTab( SETTINGS );
+			serverAnswers(
+				{ status: 'ready' },
+				{ keySetAside: '', ownWriter: 'claude' }
+			);
+
+			await act( async () => {
+				buttonIn( container, 'Use my saved key again' ).click();
+			} );
+
+			expect( speak ).toHaveBeenCalledWith(
+				'Plume is using your saved key again.'
+			);
+			expect(
+				container.ownerDocument.activeElement.textContent
+			).toContain( 'How Plume connects' );
+		} );
 
 		it( 'leaves Plume credits out where the plan cannot use them', async () => {
 			connectionIs( { creditsRefused: true, mustChoose: true } );

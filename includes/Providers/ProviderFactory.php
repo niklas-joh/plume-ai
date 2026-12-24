@@ -543,7 +543,8 @@ class ProviderFactory {
 		// already stored falls through to the return below and is passed back unchanged, so
 		// make_ai_client_provider() is what stops it when the AI Client cannot serve one.
 		if ( 'auto' === $stored ) {
-			return $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
+			// A site waiting for a choice of connection asks no provider anything.
+			return ! Connection::must_choose() && $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
 		}
 
 		// Anything else is returned unchanged, so it still fails closed in make()

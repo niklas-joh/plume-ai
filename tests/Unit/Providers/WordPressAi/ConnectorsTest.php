@@ -120,6 +120,14 @@ class ConnectorsTest extends TestCase {
 		};
 	}
 
+	public function test_no_provider_is_asked_while_the_site_waits_for_a_choice(): void {
+		$this->store['plume_own_writer'] = 1;
+		$connectors                      = $this->connectors( true, [ 'openai' => true ] );
+
+		$this->assertFalse( $connectors->data()['present'] );
+		$this->assertSame( 0, $connectors->probes );
+	}
+
 	/**
 	 * WordPress 6.9 has no AI Client: nothing is on offer, and nothing is asked or kept.
 	 */

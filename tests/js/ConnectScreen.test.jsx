@@ -405,6 +405,37 @@ describe( 'ConnectScreen', () => {
 			} );
 		} );
 
+		it( 'names the server, not a key, to a site writing with Ollama', () => {
+			render( { ...READY, ownWriter: 'ollama', usesPlume: false } );
+
+			expect( container.textContent ).toContain(
+				'Choosing a connection stops Plume using your Ollama server. You can go back to it in Settings.'
+			);
+			expect( container.textContent ).not.toContain( 'your saved key' );
+		} );
+
+		it( 'tells a waiting administrator that putting it back ends the wait', () => {
+			render( { ...READY, mustChoose: true, usesPlume: false } );
+
+			expect( container.textContent ).toContain(
+				'Or put your key or server address back in Settings, and Plume carries on as before.'
+			);
+			expect(
+				container.querySelector(
+					'a[href="/wp-admin/admin.php?page=plume-settings"]'
+				)
+			).not.toBeNull();
+		} );
+
+		it( 'does not quote the free allowance to an active licence', () => {
+			render( { ...READY, isPro: true } );
+
+			expect( container.textContent ).toContain(
+				'Your Plume Pro monthly allowance applies here.'
+			);
+			expect( container.textContent ).not.toContain( 'free credits' );
+		} );
+
 		it( 'asks a site whose key has gone to choose, with nothing preselected', () => {
 			render( { ...READY, mustChoose: true, usesPlume: false } );
 

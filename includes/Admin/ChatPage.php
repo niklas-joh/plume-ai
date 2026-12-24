@@ -238,7 +238,7 @@ class ChatPage {
 			'usesPlume'        => $uses_plume,
 			'ownWriter'        => $own_writer,
 			'mustChoose'       => $waiting,
-			'keySetAside'      => self::key_set_aside( $settings, $own_writer ),
+			'keySetAside'      => self::key_set_aside( $settings ),
 			'textOnCredits'    => Connection::MANAGED === $route && '' === $own_writer && ! $waiting && ! $auto_text,
 			'textToProvider'   => $auto_text && ! $has_key && ! $waiting,
 			// The Worker refuses this plan on Plume credits.
@@ -269,16 +269,11 @@ class ChatPage {
 	 *
 	 * @since NEXT_VERSION
 	 * @param ProviderSettings $settings   Saved keys.
-	 * @param string           $own_writer The provider writing with its own key or Ollama, or ''.
 	 * @return string 'claude', 'ollama' or ''.
 	 */
-	private static function key_set_aside( ProviderSettings $settings, string $own_writer ): string {
+	private static function key_set_aside( ProviderSettings $settings ): string {
 		$unused = Connection::unused_key();
-		if ( 'claude' === $unused && '' === $settings->key_source( 'claude' ) ) {
-			return '';
-		}
-		// Ollama chosen again as the default provider is in use, and one with no address is gone.
-		return 'ollama' === $unused && ( 'ollama' === $own_writer || ! Connection::has_ollama_address() ) ? '' : $unused;
+		return 'claude' === $unused && '' === $settings->key_source( 'claude' ) ? '' : $unused;
 	}
 
 	/**

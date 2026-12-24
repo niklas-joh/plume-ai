@@ -95,8 +95,8 @@ class TierStatusPage {
 		$pro_active = LicencePanel::pro_is_active();
 		$connected  = ( new ProviderFactory( new ProviderSettings() ) )->uses_connected_provider();
 
-		// The allowance is Plume credits, so it does nothing on the other route.
-		$allowance_note = Connection::CONNECTED === Connection::get()
+		// The allowance is Plume credits, so it does nothing for text that goes another way.
+		$allowance_note = Connection::CONNECTED === Connection::get() || Connection::writes_own_route() || Connection::must_choose()
 			? __( 'The larger allowance applies when Plume uses Plume credits. Plan my week works with either.', 'plume' )
 			: '';
 

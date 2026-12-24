@@ -12,7 +12,9 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\Core;
 
+use Plume\Admin\ChatPage;
 use Plume\Background\BackgroundRoute;
+use Plume\Telemetry\Consent;
 use Plume\Core\Connection;
 use Plume\DB\Schema;
 use Plume\DB\ConversationStore;
@@ -65,6 +67,7 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		SiteRegistration::OPTION_TOKEN,
 		SiteRegistration::OPTION_SECRET,
 		'plume_reg_permanent_failure',
+		Telemetry::OPTION_CONSENT,
 	];
 
 	public function setUp(): void {
@@ -175,13 +178,17 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 	/**
 	 * Send a chat message, or start "Write a post".
 	 *
-	 * @param string $starter Starter slug, or ''.
+	 * @param string $starter  Starter slug, or ''.
+	 * @param string $provider Provider the screen names, or ''.
 	 * @return \WP_REST_Response
 	 */
-	private function chat( string $starter = '' ): \WP_REST_Response {
+	private function chat( string $starter = '', string $provider = '' ): \WP_REST_Response {
 		$this->as_admin();
 		$id   = ( new ConversationStore() )->create();
 		$body = [ 'content' => 'Write about lighthouses.' ];
+		if ( '' !== $provider ) {
+			$body['provider'] = $provider;
+		}
 		if ( '' !== $starter ) {
 			$body['starter'] = $starter;
 		}
@@ -418,6 +425,82 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 
 		$this->assertFalse( ( new ProviderSettings() )->has_key( 'claude' ) );
 		$this->assertFalse( Connection::must_choose() );
+	}
+
+	public function test_a_first_claude_key_saved_after_leaving_ollama_is_used(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		$this->page_load();
+		$this->choose( 'managed' );
+
+		$this->save_key( 'claude' );
+
+		$this->assertSame( '', Connection::unused_key() );
+		$this->assertTrue( ( new ProviderSettings() )->has_key( 'claude' ) );
+	}
+
+	public function test_a_replaced_spare_key_stays_unused_after_leaving_ollama(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		$this->save_key( 'claude' );
+		$this->page_load();
+		$this->choose( 'managed' );
+
+		$this->save_key( 'claude', 'another-fake-key' );
+
+		$this->assertFalse( ( new ProviderSettings() )->has_key( 'claude' ) );
+	}
+
+	public function test_a_spare_key_can_be_picked_up_once_the_ollama_address_is_gone(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		update_option( 'plume_ollama_url', 'http://ollama.invalid:11434' );
+		$this->save_key( 'claude' );
+		$this->page_load();
+		update_option( 'plume_ollama_url', '' );
+		$this->choose( 'managed' );
+
+		// Not used until it is asked for.
+		$this->assertFalse( ( new ProviderSettings() )->has_key( 'claude' ) );
+		$this->assertSame( 'claude', ChatPage::connection_data()['keySetAside'] );
+
+		$this->assertSame( 'ready', $this->choose( 'own_key' )['status'] );
+		$this->assertTrue( ( new ProviderSettings() )->has_key( 'claude' ) );
+	}
+
+	public function test_ollama_picked_again_from_the_list_is_no_longer_set_aside(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		$this->save_key( 'claude' );
+		$this->page_load();
+		$this->choose( 'managed' );
+
+		update_option( 'plume_default_provider', 'ollama' );
+		$this->page_load();
+		update_option( 'plume_default_provider', 'claude' );
+
+		$this->assertFalse( Connection::must_choose() );
+		$this->assertSame( '', Connection::unused_key() );
+	}
+
+	public function test_a_tab_still_naming_ollama_does_not_reach_it_after_the_choice(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		update_option( 'plume_ollama_url', 'http://ollama.invalid:11434' );
+		$this->page_load();
+		$this->choose( 'managed' );
+		$this->sent = [];
+
+		$this->chat( '', 'ollama' );
+
+		$this->assertStringNotContainsString( 'ollama.invalid', implode( ' ', $this->sent ) );
+	}
+
+	public function test_picking_the_saved_key_where_nothing_was_set_aside_keeps_it(): void {
+		delete_option( SiteRegistration::OPTION_TOKEN );
+		$this->save_key( 'claude' );
+		$this->page_load();
+
+		$data = $this->post( '/connection', [ 'route' => 'own_key', 'share_usage' => false ] )->get_data();
+
+		$this->assertSame( 'ready', $data['status'] );
+		$this->assertSame( Consent::NO, Consent::get() );
+		$this->assertSame( [], $this->sent );
 	}
 
 	public function test_a_key_taken_off_the_server_is_asked_about(): void {

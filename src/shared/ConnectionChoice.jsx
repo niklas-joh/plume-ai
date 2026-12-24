@@ -130,14 +130,19 @@ export default function ConnectionChoice( {
 			),
 			description: (
 				<>
-					{ sprintf(
-						/* translators: %d: number of free credits a month. */
-						__(
-							'%d free credits a month. Your requests go to Plume’s service, which uses Claude.',
-							'plume'
-						),
-						freeCredits
-					) }
+					{ isPro
+						? __(
+								'Your Plume Pro monthly allowance applies here. Your requests go to Plume’s service, which uses Claude.',
+								'plume'
+							)
+						: sprintf(
+								/* translators: %d: number of free credits a month. */
+								__(
+									'%d free credits a month. Your requests go to Plume’s service, which uses Claude.',
+									'plume'
+								),
+								freeCredits
+							) }
 					{ anyProviderReady && textToProvider && ! bypassed && (
 						<span className="plume-connection-choice__line">
 							{ __(

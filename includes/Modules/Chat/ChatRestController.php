@@ -363,6 +363,12 @@ class ChatRestController {
 
 		$requested_slug = '' !== $provider_param ? $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
 
+		// A tab opened before Ollama was set aside still names it, with one of its models.
+		if ( 'ollama' === $requested_slug && 'ollama' === Connection::unused_key() && 'ollama' !== ProviderFactory::default_slug() ) {
+			$requested_slug = ProviderFactory::default_slug();
+			$model          = '';
+		}
+
 		// On the connected route the chosen provider means nothing: Claude, connected in WordPress,
 		// answers. Nothing below that concerns the service runs.
 		$connected = $factory->uses_connected_provider();

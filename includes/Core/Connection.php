@@ -228,8 +228,14 @@ final class Connection {
 	 * @return void
 	 */
 	public static function remember_own_route(): void {
-		if ( self::writes_own_route() && 1 !== (int) get_option( self::OWN_WRITER_OPTION, 0 ) ) {
-			update_option( self::OWN_WRITER_OPTION, 1 );
+		if ( self::writes_own_route() ) {
+			if ( 1 !== (int) get_option( self::OWN_WRITER_OPTION, 0 ) ) {
+				update_option( self::OWN_WRITER_OPTION, 1 );
+			}
+			// Ollama picked again as the default provider is in use, so nothing is set aside.
+			if ( 'ollama' === ProviderFactory::default_slug() && 'ollama' === self::unused_key() ) {
+				delete_option( self::UNUSED_KEY_OPTION );
+			}
 		}
 
 		// A site on credits with a key of its own keeps its text there, also once the key is gone.
@@ -253,11 +259,17 @@ final class Connection {
 	/**
 	 * What a choice set aside, or '' when nothing is.
 	 *
+	 * An Ollama with no address is nothing to go back to, but a Claude key set aside with it
+	 * stays unused until it is asked for.
+	 *
 	 * @since NEXT_VERSION
 	 * @return string 'claude', 'ollama' or ''.
 	 */
 	public static function unused_key(): string {
 		$unused = get_option( self::UNUSED_KEY_OPTION, '' );
+		if ( 'ollama' === $unused && ! self::has_ollama_address() ) {
+			return 'claude';
+		}
 		return in_array( $unused, [ 'claude', 'ollama' ], true ) ? $unused : '';
 	}
 
@@ -296,13 +308,17 @@ final class Connection {
 	 */
 	public static function use_saved_key(): bool {
 		$unused = self::unused_key();
-		$gone   = 'ollama' === $unused ? ! self::has_ollama_address() : '' === ( new ProviderSettings() )->key_source( 'claude' );
-		if ( '' === $unused || $gone ) {
+		if ( '' === $unused || ( 'claude' === $unused && '' === ( new ProviderSettings() )->key_source( 'claude' ) ) ) {
 			return false;
 		}
 
 		delete_option( self::UNUSED_KEY_OPTION );
-		self::set_default_provider( 'ollama' === $unused ? 'ollama' : 'claude' );
+		if ( 'ollama' === $unused ) {
+			self::set_default_provider( 'ollama' );
+		} elseif ( ! self::writes_own_route() ) {
+			// A spare key does not take over from another provider that writes with its own.
+			self::set_default_provider( 'claude' );
+		}
 		self::remember_own_route();
 		return true;
 	}

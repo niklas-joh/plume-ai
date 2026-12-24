@@ -12,6 +12,7 @@ import {
 	Modal,
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
+import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 import ProviderPluginPrompt from '../../shared/ProviderPluginPrompt';
@@ -131,6 +132,7 @@ export default function ProvidersTab( {
 	const [ confirmingRemove, setConfirmingRemove ] = useState( null );
 	// Key inputs by provider slug; focus moves here once the Remove button is gone.
 	const keyInputs = useRef( {} );
+	const connectionSection = useRef( null );
 
 	const [ providerModels, setProviderModels ] = useState( [] );
 
@@ -187,10 +189,14 @@ export default function ProvidersTab( {
 						'plume'
 					)
 				: '';
-		return (
-			[ outside, backgroundHelp() ].filter( Boolean ).join( ' ' ) ||
-			undefined
-		);
+		// The arrow keys pick a radio, so say that picking is enough to save.
+		return [
+			__( 'Your choice is saved as soon as you pick it.', 'plume' ),
+			outside,
+			backgroundHelp(),
+		]
+			.filter( Boolean )
+			.join( ' ' );
 	}
 
 	// The server says how the site connects. A choice that did not get ready, or a
@@ -221,6 +227,16 @@ export default function ProvidersTab( {
 		loadProviderModels();
 		if ( message ) {
 			setRouteAnswer( { route: next, message, failed: ! ready } );
+		}
+		// The pressed button goes with the line it was on, so say what happened and keep
+		// the focus in the section.
+		if ( 'own_key' === next && ready ) {
+			speak(
+				'ollama' === connection.keySetAside
+					? __( 'Plume is using Ollama again.', 'plume' )
+					: __( 'Plume is using your saved key again.', 'plume' )
+			);
+			connectionSection.current?.focus();
 		}
 	}
 
@@ -263,10 +279,31 @@ export default function ProvidersTab( {
 	const defaultProviderName = PROVIDER_OPTIONS.find(
 		( option ) => option.value === defaultProvider
 	)?.label;
-	// A key that a choice set aside is saved but not used.
+	// A key that a choice set aside is saved but not used. Setting Ollama aside silences a
+	// saved Claude key too.
+	const claudeSilenced =
+		'ollama' === connection.keySetAside && !! keySources.claude;
 	const hasAnyOwnKey = MANAGED_CAPABLE.some(
-		( id ) => !! effectiveApiKeys[ id ] && id !== connection.keySetAside
+		( id ) =>
+			!! effectiveApiKeys[ id ] &&
+			! ( 'claude' === id && connection.keySetAside )
 	);
+
+	let keptLine = __(
+		'Plume keeps your saved Claude key but does not use it.',
+		'plume'
+	);
+	if ( 'ollama' === connection.keySetAside ) {
+		keptLine = claudeSilenced
+			? __(
+					'Plume keeps your Ollama address and saved Claude key but does not use them.',
+					'plume'
+				)
+			: __(
+					'Plume keeps your Ollama address but does not use it.',
+					'plume'
+				);
+	}
 
 	let connectorRoute = 'managed';
 	if ( usesProvider ) {
@@ -457,11 +494,19 @@ export default function ProvidersTab( {
 	return (
 		<div className="plume-providers-tab">
 			{ ( choosesRoute || connection.keySetAside ) && (
-				<section className="plume-settings-section">
+				<section
+					className="plume-settings-section"
+					ref={ connectionSection }
+					tabIndex={ -1 }
+				>
 					{ waiting && (
 						<Notice status="warning" isDismissible={ false }>
 							{ __(
 								'Plume is waiting for you to choose how it connects.',
+								'plume'
+							) }{ ' ' }
+							{ __(
+								'Putting your key or server address back also ends the wait.',
 								'plume'
 							) }
 						</Notice>
@@ -478,17 +523,10 @@ export default function ProvidersTab( {
 					) }
 					{ connection.keySetAside && (
 						<p className="plume-key-status">
-							{ 'ollama' === connection.keySetAside
-								? __(
-										'Plume keeps your Ollama address but does not use it.',
-										'plume'
-									)
-								: __(
-										'Plume keeps your saved Claude key but does not use it.',
-										'plume'
-									) }{ ' ' }
+							{ keptLine }{ ' ' }
 							<Button
 								variant="link"
+								accessibleWhenDisabled
 								disabled={ switching }
 								onClick={ () => chooseRoute( 'own_key' ) }
 							>

@@ -99,6 +99,13 @@ class ProviderSettings {
 			$this->delete_api_key( $provider );
 			return;
 		}
+		// A first Claude key added after Ollama was set aside is meant to be used. A spare one
+		// that was already saved stays set aside, also when it is replaced.
+		if ( 'claude' === $provider && 'ollama' === get_option( Connection::UNUSED_KEY_OPTION, '' )
+			&& '' === $this->key_source( 'claude' ) ) {
+			delete_option( Connection::UNUSED_KEY_OPTION );
+		}
+
 		$this->keys[ $provider ] = self::encrypt( $key );
 		update_option( self::OPTION_KEY, $this->keys );
 	}

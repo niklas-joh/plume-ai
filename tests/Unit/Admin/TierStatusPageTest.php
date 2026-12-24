@@ -138,8 +138,25 @@ class TierStatusPageTest extends TestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'Waiting for a choice of connection', $html );
+		$this->assertStringContainsString( 'The larger allowance applies when Plume uses Plume credits.', $html );
 		$this->assertStringContainsString( 'http://example.com/wp-admin/admin.php?page=plume', $html );
 		$this->assertStringNotContainsString( 'Not connected yet', $html );
+	}
+
+	public function test_a_site_writing_with_its_own_key_is_told_where_the_allowance_applies(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+		$options = [
+			'plume_default_provider' => 'ollama',
+			'plume_modules'          => [ 'usage' => true ],
+		];
+		Functions\when( 'get_option' )->alias( static fn( string $key, $default = null ) => $options[ $key ] ?? $default );
+
+		ob_start();
+		TierStatusPage::render_sections();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'The larger allowance applies when Plume uses Plume credits.', $html );
 	}
 
 	/**

@@ -128,7 +128,7 @@ from `CLAUDE.md`. Use the repo's own test site, or the companion blog site only 
 Never trigger a live provider or Real Integration call. Do not press anything that sends a real
 chat, image or generate request to a paid service. Use stubbed or saved replies where the test
 site has them. If a scenario can only be proven with a paid call, mark it
-"not run, needs a paid live call", as in section 2.
+"not run, needs a paid live call".
 
 ### What to record
 

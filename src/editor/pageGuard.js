@@ -78,17 +78,24 @@ async function isStale() {
  * Starts the check.
  *
  * @param {number} postId The post the page load was about, or 0.
- * @param {string} latest Its newest earlier version at load, or 'none'.
+ * @param {string} latest Its newest earlier version at load, or 'none'. Empty for
+ *                        a post chat cannot change, which is then not asked about.
  */
 export default function watchPage( postId, latest ) {
 	if ( postId > 0 && latest ) {
 		seen.set( postId, latest );
 	}
 
-	// A post opened without a page load, as in the site editor, is read as it opens.
+	// A page opened without a page load, as in the site editor, or designed only
+	// after it opened, is read as it opens. Ordinary posts are left alone.
 	subscribe( () => {
 		const id = currentId();
-		if ( ! id || id === asked || seen.has( id ) ) {
+		if (
+			! id ||
+			id === asked ||
+			seen.has( id ) ||
+			select( 'core/editor' ).getCurrentPostType() !== 'page'
+		) {
 			return;
 		}
 		asked = id;

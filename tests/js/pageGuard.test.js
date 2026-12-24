@@ -8,12 +8,16 @@ import { addFilter } from '@wordpress/hooks';
 import watchPage from '../../src/editor/pageGuard';
 
 const mockNotices = { last: null };
+const mockOpen = { id: 7, type: 'page', listener: null };
 
 jest.mock( '@wordpress/hooks', () => ( { addFilter: jest.fn() } ) );
 jest.mock(
 	'@wordpress/data',
 	() => ( {
-		select: () => ( { getCurrentPostId: () => 7 } ),
+		select: () => ( {
+			getCurrentPostId: () => mockOpen.id,
+			getCurrentPostType: () => mockOpen.type,
+		} ),
 		dispatch: () => ( {
 			createNotice: ( status, message, options ) => {
 				mockNotices.last = { message, options };
@@ -22,7 +26,9 @@ jest.mock(
 				mockNotices.last = null;
 			},
 		} ),
-		subscribe: () => {},
+		subscribe: ( listener ) => {
+			mockOpen.listener = listener;
+		},
 	} ),
 	{ virtual: true }
 );
@@ -65,5 +71,20 @@ describe( 'watchPage', () => {
 		apiFetch.mockRejectedValue( new Error( 'offline' ) );
 
 		await expect( save( {} ) ).resolves.toEqual( {} );
+	} );
+
+	it( 'reads a page opened later, and leaves an ordinary post alone', async () => {
+		newestIs( null );
+
+		Object.assign( mockOpen, { id: 8, type: 'post' } );
+		mockOpen.listener();
+		await expect( save( {} ) ).resolves.toEqual( {} );
+		expect( apiFetch ).not.toHaveBeenCalled();
+
+		Object.assign( mockOpen, { id: 9, type: 'page' } );
+		mockOpen.listener();
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/pages/9/page-copies',
+		} );
 	} );
 } );

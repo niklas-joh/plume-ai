@@ -3,7 +3,8 @@ import './components/EditorSidebar';
 import './inline';
 import watchPage from './pageGuard';
 
+const pageChanges = window.plumeData?.pageChanges;
 watchPage(
 	Number( window.plumeData?.currentPostId ) || 0,
-	window.plumeData?.pageChanges?.latest ?? ''
+	pageChanges?.show ? pageChanges.latest : ''
 );

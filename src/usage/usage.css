@@ -79,26 +79,24 @@
 	color: var(--wp-admin-theme-color);
 }
 
+/* The fill takes the bar's own text colour, so the red state needs no rule of
+   its own. A -webkit and a -moz selector must never share a rule: Chrome and
+   Safari drop the whole of it. */
 .plume-progress::-webkit-progress-bar {
 	background: var(--color-border);
 }
 
 .plume-progress::-webkit-progress-value {
-	background: var(--wp-admin-theme-color);
+	background: currentcolor;
 	transition: width var(--plume-duration) var(--plume-ease);
 }
 
 .plume-progress::-moz-progress-bar {
-	background: var(--wp-admin-theme-color);
+	background: currentcolor;
 }
 
 .plume-progress--exhausted {
 	color: var(--color-error);
-}
-
-.plume-progress--exhausted::-webkit-progress-value,
-.plume-progress--exhausted::-moz-progress-bar {
-	background: var(--color-error);
 }
 
 .plume-usage__quota-text {

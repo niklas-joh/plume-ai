@@ -99,23 +99,7 @@ class UsageWidget {
 		echo '<p><strong>' . esc_html( $tier_label ) . ' ' . esc_html__( 'Plan', 'plume' ) . '</strong></p>';
 
 		if ( null !== $usage['limit'] && $usage['limit'] > 0 ) {
-			// Floored and thresholded on LOW_CREDITS_THRESHOLD like CreditStatus,
-			// so the danger band and the low-credits warning agree at the boundary.
-			$pct = min( 100, (int) floor( ( $usage['used'] / $usage['limit'] ) * 100 ) );
-
-			if ( $pct >= UsageTracker::LOW_CREDITS_THRESHOLD ) {
-				$bar_modifier = 'danger';
-			} elseif ( $pct > 60 ) {
-				$bar_modifier = 'warning';
-			} else {
-				$bar_modifier = 'success';
-			}
-
-			printf(
-				'<div class="plume-progress-track"><div class="plume-progress-bar plume-progress-bar--%s" style="width:%d%%"></div></div>',
-				esc_attr( $bar_modifier ),
-				absint( $pct )
-			);
+			CreditMeter::render( (int) $usage['used'], (int) $usage['limit'] );
 			printf(
 				'<p class="plume-meta-text">%s / %s %s (%s %s)</p>',
 				esc_html( number_format_i18n( (int) $usage['used'] ) ),

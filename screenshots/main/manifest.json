@@ -1,11 +1,11 @@
 {
-  "sha": "f1163a1a352785a9860a46435198a0df9b7009a3",
-  "capturedAt": "2026-12-24T06:17:27.828Z",
+  "sha": "40f40a3a4a789b8986ebb3bf6e543fb231345556",
+  "capturedAt": "2026-12-24T06:49:03.171Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "ed67f17dbd29a658"
+    "cpu": "a5bece87c28e84bf"
   },
   "files": {
     "desktop/connect.png": "05288001ccb1699e50e36b8150e3af783069a938c962cb09d48c12df97aadcd5",
@@ -29,7 +29,7 @@
     "desktop/chat-streaming.png": "afbce85a50537b73a55ff76eb0f8b87e53e30ae96c062b9cdb5230b77f9d6436",
     "desktop/chat-streaming-step.png": "e254187adfb11cc0cef2691e21aa26144b85adc767ddf5f7739c4cfd9b032b5b",
     "desktop/chat-stopped.png": "b481f0a9739a4e2737cc79d7b63af5970cf167b06608af7f14c67efd40754bc7",
-    "desktop/chat-connection-lost.png": "5b637b4a4b9ccef1f05e542b3e8b391727b532d97a40cb83fd8b242ca6ef8432",
+    "desktop/chat-connection-lost.png": "7458d65bf51c164a67459503d8c2ee1a1b8df2bb2f312aa12ee9e77314632bfa",
     "desktop/seo.png": "83d60049a81c8f0191ec116ed6389a2cf1c99cf22384eef1a75a80f1fb67ed63",
     "phone/seo.png": "b77fa0467b2046c2fa09483103f60b8713aeca1fca9379b05673649892e03f00",
     "desktop/images.png": "a2c125fe437550642ec40b7ceb5f8eff5385b3e62bb370354cfddaa6d8e1feb5",
@@ -47,7 +47,7 @@
     "desktop/usage.png": "d7a4dcccbaad3a981c997d1fa03a3ca978d2ac74719c2348ab4ac83bcf1834b0",
     "phone/usage.png": "82c601ac1fe6c253feb647804fb3ed9e9a40c8ea6c5da219541ee16af63ef789",
     "desktop/usage-breakdown.png": "b865a840d36f85f3b0575130dad1f89c0d87e1ce9b9f441cfa552762fccdf242",
-    "desktop/usage-byok.png": "ba3a1153235ac961f6f8fe64cecf25f282c60d4fc25b0749d9ce937fe406d971",
+    "desktop/usage-byok.png": "daa48450d82a90b7af6a792a7a870bc17ee933e8cd754037b56267d4520ba626",
     "desktop/upgrade.png": "4b6dbf71ee899d5b6da741fe22774029ba60437735949b8b467e60e73506ac4c",
     "phone/upgrade.png": "53af3a91a9ca659e7f627a4be68605c56b678e70fc40797e0a43b7f0e88dca51",
     "desktop/upgrade-out-of-credits.png": "d5eddb9ef321c07fc54e41b74d0de99a92caf1800a1a696466209bd5c838fb35",

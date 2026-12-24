@@ -209,7 +209,9 @@ final class ImageMetadata {
 			if ( in_array( $type, self::WEBP_CHUNKS, true ) ) {
 				$chunk = substr( $bytes, $at, $padded );
 				if ( 'VP8X' === $type && $size > 0 ) {
-					$chunk[8] = chr( ord( $chunk[8] ) & ~0x18 ); // Clear the Exif (0x08) and XMP (0x10) flags.
+					// Clear "has EXIF" (0x08) and "has XMP" (0x04). The values are those in libwebp's mux_types.h:
+					// 0x10 is transparency and 0x02 animation, which must stay.
+					$chunk[8] = chr( ord( $chunk[8] ) & ~0x0C );
 				}
 				$body .= $chunk;
 			}

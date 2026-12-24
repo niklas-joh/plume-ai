@@ -512,7 +512,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			? ConnectedCheck::release_verdict( self::$records, self::$guard->state() )
 			: ConnectedCheck::verdict( self::$records, $chat_tools, self::$guard->state() );
 		if ( self::release_run() ) {
-			$wrong = array_keys( array_filter( self::$records, static fn( array $r ): bool => empty( $r['pass'] ) ) );
+			$wrong = array_keys( array_filter( self::$records, static fn( array $r ): bool => empty( $r['pass'] ) && ! isset( $r['not_run'] ) ) );
 			self::say( 'wrong answers (reported, they do not hold the release): ' . ( [] === $wrong ? 'none' : implode( ', ', $wrong ) ) );
 		}
 		$used       = ConnectedCheck::tools_ok( self::$records );

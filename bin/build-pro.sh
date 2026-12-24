@@ -180,7 +180,8 @@ if ! grep -qF -- " ${FS_SDK_FILE}" <<< "$ZIP_LISTING"; then
     ZIP_FAILED=1
 fi
 for entry in "${PRO_BUNDLES[@]}"; do
-    for file in index.js index.css index.asset.php; do
+    # index-rtl.css replaces index.css on right to left sites, so both must ship.
+    for file in index.js index.css index-rtl.css index.asset.php; do
         bundle="${PLUGIN_SLUG}/assets/build/${entry}/${file}"
         if ! grep -qE -- " ${bundle//./\\.}\$" <<< "$ZIP_LISTING"; then
             echo "build-pro: ${bundle} is missing from the zip. Run 'npm run build' before packaging." >&2

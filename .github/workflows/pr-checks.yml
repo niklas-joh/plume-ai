@@ -68,6 +68,7 @@ jobs:
               - 'phpstan.neon'
               - 'plume-pro/**'
               - 'bin/**'
+              - 'tests/shell/**'
               - '.wp-env.json'
               - '.releaserc.json'
               - '.distignore'
@@ -1159,7 +1160,7 @@ jobs:
       - name: Test the guard script
         run: |
           sudo apt-get update -q > /dev/null && sudo apt-get install -y -q bats > /dev/null
-          bats tests/shell/check-wporg-zip.bats tests/shell/build-pro.bats
+          bats tests/shell/check-wporg-zip.bats tests/shell/build-pro.bats tests/shell/stamp-since-tags.bats
 
       # Built from the bundles made above, as release.yml does.
       - name: Build the WordPress.org zip

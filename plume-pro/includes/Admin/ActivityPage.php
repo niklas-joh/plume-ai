@@ -76,6 +76,7 @@ class ActivityPage {
 			[ 'wp-components' ],
 			$asset['version']
 		);
+		\wp_style_add_data( 'plume-inbox', 'rtl', 'replace' );
 	}
 
 	/**

@@ -41,6 +41,9 @@ export default function useOpenConversation( onMissing ) {
 	// A pending plan of SEO details restored from the server after a reload;
 	// plans for a post, new or changed, go to the review drawer instead.
 	const [ restoredPlan, setRestoredPlan ] = useState( null );
+	// Read by `showReply`, which a send may call long after the render it came from.
+	const restoredRef = useRef( null );
+	restoredRef.current = restoredPlan;
 	const skipLoadRef = useRef( false );
 	// Failed sends, as the question and error bubbles, by conversation ID (null
 	// when the chat could not be created). The server removes a failed question,
@@ -155,14 +158,28 @@ export default function useOpenConversation( onMissing ) {
 			return;
 		}
 		const message = toAssistantMessage( body );
+		// A restored plan stays with the reply it is shown under: moved to the
+		// new one, it would be on screen twice.
+		const waiting = restoredRef.current;
+		restoredRef.current = null;
+		setRestoredPlan( null );
 		setMessages( ( prev ) => {
+			const shown = withRestoredPlan( prev, waiting );
 			// Already read back from the server: the fuller message takes its place.
 			const at = message.id
-				? prev.findIndex( ( m ) => Number( m.id ) === message.id )
+				? shown.findIndex( ( m ) => Number( m.id ) === message.id )
 				: -1;
 			return at < 0
-				? [ ...prev, message ]
-				: prev.map( ( m, i ) => ( i === at ? message : m ) );
+				? [ ...shown, message ]
+				: shown.map( ( m, i ) =>
+						i === at
+							? {
+									...message,
+									pending_plan:
+										message.pending_plan ?? m.pending_plan,
+								}
+							: m
+					);
 		} );
 		if ( opensInReviewDrawer( body.pending_plan ) ) {
 			setDrawerPlan( body.pending_plan );
@@ -170,7 +187,7 @@ export default function useOpenConversation( onMissing ) {
 	}
 
 	// Stable, with the list below, so finished bubbles skip streaming updates.
-	// Forget a restored plan once dismissed, or it would re-attach to the next reply.
+	// Forget a restored plan once dismissed, or the next reply would keep it.
 	const handlePlanDismiss = useCallback(
 		( planId ) =>
 			setRestoredPlan( ( current ) =>

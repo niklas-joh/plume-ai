@@ -209,7 +209,7 @@ final class ImageMetadata {
 			if ( in_array( $type, self::WEBP_CHUNKS, true ) ) {
 				$chunk = substr( $bytes, $at, $padded );
 				if ( 'VP8X' === $type && $size > 0 ) {
-					$chunk[8] = chr( ord( $chunk[8] ) & ~0x0C ); // Clear the "has EXIF" and "has XMP" flags.
+					$chunk[8] = chr( ord( $chunk[8] ) & ~0x18 ); // Clear the Exif (0x08) and XMP (0x10) flags.
 				}
 				$body .= $chunk;
 			}

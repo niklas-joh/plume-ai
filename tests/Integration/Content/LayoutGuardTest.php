@@ -175,7 +175,9 @@ class LayoutGuardTest extends IntegrationTestCase {
 			'custom HTML'       => [ '<!-- wp:html --><div class="grid">A</div><!-- /wp:html -->' ],
 			'third party block' => [ '<!-- wp:acme/form /-->' ],
 			'nested in a quote' => [ '<!-- wp:quote --><blockquote class="wp-block-quote">' . self::DESIGNED . '</blockquote><!-- /wp:quote -->' ],
-			'builder shortcode' => [ '[vc_row][vc_column]Hello[/vc_column][/vc_row]' ],
+			'builder shortcode'  => [ '[vc_row][vc_column]Hello[/vc_column][/vc_row]' ],
+		'Divi shortcode'     => [ '[et_pb_section][et_pb_row][et_pb_column][/et_pb_column][/et_pb_row][/et_pb_section]' ],
+		'Avada shortcode'    => [ '[fusion_builder_container][fusion_builder_row][fusion_builder_column][/fusion_builder_column][/fusion_builder_row][/fusion_builder_container]' ],
 		];
 	}
 
@@ -219,12 +221,14 @@ class LayoutGuardTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_reading_a_designed_page_says_it_cannot_be_rewritten(): void {
-		$executor = new ToolExecutor( new ToolRegistry() );
-		$designed = $executor->execute( 'get_post_content', [ 'post_id' => $this->make_post( self::DESIGNED ) ], self::$editor_user_id );
-		$ordinary = $executor->execute( 'get_post_content', [ 'post_id' => $this->make_post( self::ORDINARY ) ], self::$editor_user_id );
+		$executor            = new ToolExecutor( new ToolRegistry() );
+		$designed            = $executor->execute( 'get_post_content', [ 'post_id' => $this->make_post( self::DESIGNED ) ], self::$editor_user_id );
+		$ordinary            = $executor->execute( 'get_post_content', [ 'post_id' => $this->make_post( self::ORDINARY ) ], self::$editor_user_id );
+		$designed_subscriber = $executor->execute( 'get_post_content', [ 'post_id' => $this->make_post( self::DESIGNED ) ], self::$subscriber_user_id );
 
 		$this->assertStringContainsString( 'plan_update', $designed['editing_note'] ?? '' );
 		$this->assertArrayNotHasKey( 'editing_note', $ordinary );
+		$this->assertArrayNotHasKey( 'editing_note', $designed_subscriber );
 	}
 
 	/**

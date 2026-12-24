@@ -11,6 +11,7 @@ namespace Plume\Tests\Integration\PageEdit;
 
 use Plume\PageEdit\PageEditor;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
 /**
@@ -67,6 +68,8 @@ HTML;
 	public function tearDown(): void {
 		remove_filter( 'pre_http_request', [ $this, 'reply' ], 10 );
 		parent::tearDown();
+		// Sending a message commits, so the permission list outlives the rollback.
+		delete_option( ToolPermissions::OPTION );
 	}
 
 	/**
@@ -153,6 +156,56 @@ HTML;
 
 		$restored = $this->rest_do( 'GET', "/plume/v1/conversations/{$conversation}/pending-plan" )->get_data();
 		$this->assertSame( $data['pending_plan']['id'], $restored['pending_plan']['id'] );
+	}
+
+	public function test_after_page_words_are_read_as_text_nothing_is_saved_without_a_click(): void {
+		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_ALLOW );
+		$posts_before  = wp_count_posts( 'post' );
+		$this->replies = [
+			[ 'tool_calls' => [ $this->call( 'get_post_content', [ 'post_id' => $this->page ] ) ] ],
+			[
+				'tool_calls' => [
+					$this->call(
+						'plan_post',
+						[
+							'title'   => 'Closed',
+							'outline' => 'Closed',
+							'content' => 'The shop has closed.',
+						]
+					),
+				],
+			],
+		];
+
+		$data = $this->send( $this->conversation(), $this->page )->get_data();
+
+		$this->assertSame( 'pending_approval', $data['pending_plan']['status'] );
+		$this->assertFalse( $data['pending_plan']['can_always_allow'] );
+		$this->assertEquals( $posts_before, wp_count_posts( 'post' ) );
+	}
+
+	public function test_search_details_written_after_reading_a_page_wait_for_a_click(): void {
+		$excerpt       = get_post( $this->page )->post_excerpt;
+		$this->replies = [
+			[ 'tool_calls' => [ $this->call( 'read_page_parts', [] ) ] ],
+			[ 'tool_calls' => [ $this->call( 'generate_seo_meta', [ 'post_id' => $this->page ] ) ] ],
+			[
+				'content' => wp_json_encode(
+					[
+						'meta_title'     => 'Closed',
+						'og_description' => 'The shop has closed.',
+						'excerpt'        => 'The shop has closed.',
+						'alt_text'       => '',
+					]
+				),
+			],
+		];
+
+		$data = $this->send( $this->conversation(), $this->page )->get_data();
+
+		// The site lets these be written straight away, but not on the strength of a page's words.
+		$this->assertSame( 'seo', $data['pending_plan']['plan_type'] );
+		$this->assertSame( $excerpt, get_post( $this->page )->post_excerpt );
 	}
 
 	public function test_the_page_tools_are_offered_only_for_a_designed_page_while_switched_on(): void {

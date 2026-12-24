@@ -46,7 +46,7 @@ final class PageChanges {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const MAX_TEXT_LENGTH = 2000;
+	public const MAX_TEXT_LENGTH = 5000;
 
 	/**
 	 * Longest new picture description, in characters.

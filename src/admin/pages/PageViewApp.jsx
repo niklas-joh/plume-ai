@@ -8,7 +8,7 @@ import {
 	Notice,
 	Spinner,
 } from '@wordpress/components';
-import { useCallback, useEffect, useState } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
@@ -95,6 +95,14 @@ export default function PageViewApp( { postId, changeId } ) {
 	const [ side, setSide ] = useState( 'after' );
 	// Makes the frame load the page again after it has been saved or put back.
 	const [ round, setRound ] = useState( 0 );
+	// The button pressed may be gone afterwards, so focus moves to what came of it.
+	const outcome = useRef( null );
+
+	useEffect( () => {
+		if ( done || error ) {
+			outcome.current?.focus();
+		}
+	}, [ done, error ] );
 
 	const failed = ( e ) =>
 		setError(
@@ -264,27 +272,33 @@ export default function PageViewApp( { postId, changeId } ) {
 				/>
 			}
 		>
-			{ error && (
-				<Notice status="error" isDismissible={ false }>
-					{ error }
-				</Notice>
-			) }
-			{ done && (
-				<Notice status="success" isDismissible={ false }>
-					<p>{ done.message }</p>
-					{ done.copyId && (
-						<Button
-							variant="secondary"
-							isBusy={ busy === `undo-${ done.copyId }` }
-							disabled={ !! busy }
-							accessibleWhenDisabled
-							onClick={ () => undo( done.copyId ) }
-						>
-							{ __( 'Undo', 'plume' ) }
-						</Button>
-					) }
-				</Notice>
-			) }
+			<div
+				ref={ outcome }
+				className="plume-page-view__outcome"
+				tabIndex={ -1 }
+			>
+				{ error && (
+					<Notice status="error" isDismissible={ false }>
+						{ error }
+					</Notice>
+				) }
+				{ done && (
+					<Notice status="success" isDismissible={ false }>
+						<p>{ done.message }</p>
+						{ done.copyId && (
+							<Button
+								variant="secondary"
+								isBusy={ busy === `undo-${ done.copyId }` }
+								disabled={ !! busy }
+								accessibleWhenDisabled
+								onClick={ () => undo( done.copyId ) }
+							>
+								{ __( 'Undo', 'plume' ) }
+							</Button>
+						) }
+					</Notice>
+				) }
+			</div>
 			{ warnings.map( ( warning ) => (
 				<Notice
 					key={ warning }

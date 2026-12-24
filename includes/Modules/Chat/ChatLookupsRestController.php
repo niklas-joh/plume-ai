@@ -165,14 +165,12 @@ class ChatLookupsRestController {
 			[
 				'post_status'    => [ 'draft', 'pending', 'future', 'private' ],
 				'perm'           => 'editable',
-				'posts_per_page' => 5,
+				// Some found may be other people's, so more are asked for than are listed.
+				'posts_per_page' => 20,
 			] + $search
 		);
-		foreach ( $unpublished as $post ) {
-			if ( ! in_array( $post->ID, $found, true ) && current_user_can( 'edit_post', $post->ID ) ) {
-				$posts[] = $post;
-			}
-		}
+		$own   = array_filter( $unpublished, static fn( $post ): bool => ! in_array( $post->ID, $found, true ) && current_user_can( 'edit_post', $post->ID ) );
+		$posts = array_merge( $posts, array_slice( $own, 0, 5 ) );
 
 		$data = [];
 		foreach ( $posts as $post ) {

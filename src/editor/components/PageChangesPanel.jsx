@@ -17,6 +17,12 @@ function Panel( { url } ) {
 			<h3 className="plume-panel__heading">
 				{ __( 'Page changes', 'plume' ) }
 			</h3>
+			<p className="plume-editor-panel__hint">
+				{ __(
+					'Ask in the chat to change words, a link or a picture on this page.',
+					'plume'
+				) }
+			</p>
 			<Button
 				variant="secondary"
 				disabled={ isDirty }

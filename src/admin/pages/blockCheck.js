@@ -1,4 +1,4 @@
-import { getBlockTypes, parse } from '@wordpress/blocks';
+import { getBlockType, parse } from '@wordpress/blocks';
 // eslint-disable-next-line import/no-unresolved -- WordPress provides it; the build leaves it out.
 import { registerCoreBlocks } from '@wordpress/block-library';
 
@@ -26,7 +26,8 @@ function faults( blocks ) {
  * @return {boolean} True when the change brings a new fault.
  */
 export function bringsNewFault( current, proposed ) {
-	if ( getBlockTypes().length === 0 ) {
+	// Another plugin may have registered a block of its own on this screen.
+	if ( ! getBlockType( 'core/paragraph' ) ) {
 		registerCoreBlocks();
 	}
 	const known = faults( parse( current ) );

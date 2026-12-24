@@ -10,6 +10,10 @@
 	margin-top: var(--space-4);
 }
 
+.plume-page-view__outcome:empty {
+	display: none;
+}
+
 .plume-page-view__side {
 	display: flex;
 	flex-direction: column;

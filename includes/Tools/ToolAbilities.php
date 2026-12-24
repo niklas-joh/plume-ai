@@ -703,7 +703,7 @@ final class ToolAbilities {
 					],
 					'text'     => [
 						'type'        => 'string',
-						'description' => 'For "text": the new words.',
+						'description' => 'For "text": the new words, at most ' . PageChanges::MAX_TEXT_LENGTH . ' characters.',
 					],
 					'url'      => [
 						'type'        => 'string',
@@ -715,7 +715,7 @@ final class ToolAbilities {
 					],
 					'alt'      => [
 						'type'        => 'string',
-						'description' => 'For "picture": a description, when the one in the library does not fit.',
+						'description' => 'For "picture": a description, when the one in the library does not fit. At most ' . PageChanges::MAX_ALT_LENGTH . ' characters.',
 					],
 					'before'   => [
 						'type'        => 'integer',

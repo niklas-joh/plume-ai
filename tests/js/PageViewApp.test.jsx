@@ -128,6 +128,10 @@ describe( 'PageViewApp', () => {
 			{ path: '/plume/v1/page-edits/abc12345/apply', method: 'POST' },
 		] );
 		expect( button( 'Approve and save' ) ).toBeUndefined();
+		// The button that was pressed is gone, so focus is on what came of it.
+		expect( container.ownerDocument.activeElement.textContent ).toContain(
+			'Saved.'
+		);
 
 		await press( 'Undo' );
 

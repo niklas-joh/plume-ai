@@ -289,7 +289,20 @@ final class PageEditor {
 	public function covers( int $post_id ): bool {
 		$post = $this->editable( $post_id );
 
-		return ! \is_wp_error( $post ) && null !== LayoutGuard::refusal( $post );
+		return ! \is_wp_error( $post ) && null === $this->may_change() && null !== LayoutGuard::refusal( $post );
+	}
+
+	/**
+	 * What stops a change to a page now, so it can be said before any work is done.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return \WP_Error|null Null when nothing does.
+	 */
+	public function barrier( int $post_id ): ?\WP_Error {
+		$post = $this->editable( $post_id );
+
+		return \is_wp_error( $post ) ? $post : $this->may_change();
 	}
 
 	/**
@@ -413,7 +426,7 @@ final class PageEditor {
 		// The same rule as a rewrite from chat: editing a live page is an edit, not publishing.
 		// Every page change waits for the person, so "Approve all" has nothing to skip here.
 		if ( ! ToolPermissions::writes_are_on() || ToolPermissions::is_off( ToolPermissions::UPDATE_POST ) ) {
-			return $this->refuse( 'plume_page_switched_off', \__( 'Changing this page is switched off in the Plume settings.', 'plume' ) );
+			return $this->refuse( 'plume_page_change_off', \__( 'Changing this page is switched off in the Plume settings.', 'plume' ) );
 		}
 
 		return null;

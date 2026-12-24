@@ -32,6 +32,14 @@ final class PageTools {
 	private const PICTURE_RESULTS = 10;
 
 	/**
+	 * Most characters one page may hand the model. It is sent again with every later
+	 * call of the turn, so a very large page would cost the person dearly.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_READ_CHARS = 30000;
+
+	/**
 	 * Inject the engine.
 	 *
 	 * @since NEXT_VERSION
@@ -52,8 +60,19 @@ final class PageTools {
 			return $refusal;
 		}
 		$read = $this->editor->read( $page_id );
+		if ( \is_wp_error( $read ) ) {
+			return [ 'error' => $read->get_error_message() ];
+		}
+		// The model picks a picture by its ID and cannot use an address.
+		foreach ( $read['parts'] as &$part ) {
+			unset( $part['picture']['url'] );
+		}
+		unset( $part );
+		if ( mb_strlen( (string) \wp_json_encode( $read, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) > self::MAX_READ_CHARS ) {
+			return [ 'error' => \__( 'This page is too long to change from chat. Please edit it in the WordPress editor.', 'plume' ) ];
+		}
 
-		return \is_wp_error( $read ) ? [ 'error' => $read->get_error_message() ] : $read;
+		return $read;
 	}
 
 	/**
@@ -143,12 +162,12 @@ final class PageTools {
 		if ( $this->editor->covers( $page_id ) ) {
 			return null;
 		}
-		$read = $this->editor->read( $page_id );
+		$barrier = $this->editor->barrier( $page_id );
 
 		return [
-			'error' => \is_wp_error( $read )
-				? $read->get_error_message()
-				: 'This page has no designed layout, so change it with plan_update.',
+			'error' => null === $barrier
+				? 'This page has no designed layout, so change it with plan_update.'
+				: $barrier->get_error_message(),
 		];
 	}
 

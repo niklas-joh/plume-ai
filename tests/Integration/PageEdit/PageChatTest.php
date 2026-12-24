@@ -137,6 +137,30 @@ HTML;
 		$this->assertSame( self::PAGE, get_post( $this->page )->post_content );
 	}
 
+	public function test_a_page_too_long_for_one_message_is_not_handed_to_the_model(): void {
+		$words = '<!-- wp:paragraph --><p>' . str_repeat( 'word ', 200 ) . '</p><!-- /wp:paragraph -->';
+		wp_update_post(
+			[
+				'ID'           => $this->page,
+				'post_content' => wp_slash( '<!-- wp:group --><div class="wp-block-group">' . str_repeat( $words, 40 ) . '</div><!-- /wp:group -->' ),
+			]
+		);
+
+		$result = $this->tool( 'read_page_parts', [], $this->page );
+
+		$this->assertStringContainsString( 'too long', $result['error'] );
+		$this->assertArrayNotHasKey( 'parts', $result );
+	}
+
+	public function test_with_changes_switched_off_in_settings_the_person_is_told_that(): void {
+		update_option( 'plume_enable_write_tools', 0 );
+
+		$result = $this->tool( 'read_page_parts', [], $this->page );
+
+		$this->assertStringContainsString( 'switched off in the Plume settings', $result['error'] );
+		$this->assertStringNotContainsString( 'call read_page_parts', $this->tool( 'get_post_content', [ 'post_id' => $this->page ], $this->page )['editing_note'] );
+	}
+
 	public function test_switched_off_nothing_new_happens_and_an_undo_still_works(): void {
 		$applied = $this->rest_do( 'POST', '/plume/v1/page-edits/' . $this->propose() . '/apply' )->get_data();
 		$waiting = $this->propose( 'Something else' );

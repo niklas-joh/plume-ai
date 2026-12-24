@@ -98,11 +98,14 @@ final class TurnRunner {
 		// editor_block gets no tools, so the provider's text comes
 		// back through the bare-text path below in a single call.
 		$page_id    = $context->page_id;
+		$page_tools = $page_id > 0 && ( new PageEditor( $this->tool_registry ) )->covers( $page_id );
 		$tools_full = $provider->supports_tools() && Surface::EDITOR_BLOCK !== $surface
-			? $this->tool_registry->get_available( $page_id > 0 && ( new PageEditor( $this->tool_registry ) )->covers( $page_id ) )
+			? $this->tool_registry->get_available( $page_tools )
 			: [];
-		// Set once page text has reached the model, for the rest of the turn.
-		$page_read = false;
+		// A page's words are not the person's. Once a page tool has shown them to the model, only
+		// that page can be changed, and however they were read, nothing is saved without a click.
+		$page_read  = false;
+		$words_read = false;
 
 		$max_iterations           = self::MAX_TOOL_ITERATIONS;
 		$iteration                = 0;
@@ -262,7 +265,7 @@ final class TurnRunner {
 					continue;
 				}
 				$observer->on_step_start( $iteration, $tool_name );
-				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface, $page_id );
+				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface, $page_id, $words_read );
 				$step   = ChatSteps::entry( $tool_name, $tu['input'], $result );
 				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $tool_name, $step['subject'] ) );
 				$steps[] = $step;
@@ -305,9 +308,13 @@ final class TurnRunner {
 
 			// Set after the round: its calls were all chosen before the model saw any result.
 			foreach ( $all_tool_uses as $tu ) {
-				if ( in_array( $tu['name'], self::PAGE_READ_TOOLS, true ) && ! isset( $tool_results[ $tu['id'] ]['error'] ) ) {
-					$page_read = true;
+				$result = $tool_results[ $tu['id'] ] ?? [];
+				if ( isset( $result['error'] ) ) {
+					continue;
 				}
+				$page_read = $page_read || in_array( $tu['name'], self::PAGE_READ_TOOLS, true );
+				// Reading a designed page as plain text carries an editing note.
+				$words_read = $words_read || $page_read || ( $page_tools && isset( $result['editing_note'] ) );
 			}
 
 			// The model never reads a failure from a response that ends the turn, so the person is told.

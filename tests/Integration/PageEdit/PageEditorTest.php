@@ -706,7 +706,8 @@ HTML;
 		$this->assertIsArray( $this->editor()->propose( $live, $change, $this->editor()->read( $live )['version'] ) );
 
 		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_NEVER );
-		$this->assertSame( 'plume_page_switched_off', $this->editor()->propose( $live, $change, $this->editor()->read( $live )['version'] )->get_error_code() );
+		$this->assertSame( 'plume_page_change_off', $this->editor()->propose( $live, $change, $this->editor()->read( $live )['version'] )->get_error_code() );
+		$this->assertFalse( $this->editor()->covers( $live ) );
 	}
 
 	public function test_a_page_someone_else_has_open_is_not_saved_over(): void {
@@ -772,7 +773,7 @@ HTML;
 		];
 
 		$this->assertStringContainsString( '10 changes', $this->editor()->propose( $id, array_fill( 0, 11, $word ), $version )->get_error_message() );
-		$this->assertStringContainsString( '2000 characters', $this->editor()->propose( $id, [ [ 'text' => str_repeat( 'a', 2001 ) ] + $word ], $version )->get_error_message() );
+		$this->assertStringContainsString( '5000 characters', $this->editor()->propose( $id, [ [ 'text' => str_repeat( 'a', 5001 ) ] + $word ], $version )->get_error_message() );
 		$this->assertStringContainsString(
 			'300 characters',
 			$this->editor()->propose(

@@ -76,9 +76,11 @@ class ToolExecutor {
 	 * @param string $surface    Plugin screen the chat turn came from (Surface::VALUES or ''),
 	 *                           for usage statistics only.
 	 * @param int    $page_id    Page the person picked for this turn, which the page tools work on.
+	 * @param bool   $ask_first  Whether every change must wait for the person, whatever the
+	 *                           permission list says. Set once page words have reached the model.
 	 * @return array
 	 */
-	public function execute( string $tool_name, array $args, int $user_id, string $surface = '', int $page_id = 0 ): array {
+	public function execute( string $tool_name, array $args, int $user_id, string $surface = '', int $page_id = 0, bool $ask_first = false ): array {
 		$checked = $this->gate->check( $tool_name, $args, $user_id );
 		if ( isset( $checked['error'] ) ) {
 			return [ 'error' => $checked['error'] ];
@@ -96,7 +98,7 @@ class ToolExecutor {
 			];
 		}
 
-		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this, $page_id );
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this, $page_id, $ask_first );
 		if ( \is_wp_error( $result ) ) {
 			return [ 'error' => $result->get_error_message() ];
 		}
@@ -714,7 +716,7 @@ class ToolExecutor {
 		$data = $this->persist_plan( $data, $user_id );
 		$id   = $data['id'];
 
-		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::decide( $data ) ) {
+		if ( ToolCall::ask_first() || ToolPermissions::MODE_ALLOW !== ToolPermissions::decide( $data ) ) {
 			return $data;
 		}
 
@@ -761,7 +763,7 @@ class ToolExecutor {
 		$data['id']     = $id;
 		$data['status'] = 'pending_approval';
 		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-		$data['can_always_allow'] = ToolPermissions::may_change_list( $user_id );
+		$data['can_always_allow'] = ! ToolCall::ask_first() && ToolPermissions::may_change_list( $user_id );
 		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
 
 		return $data;
@@ -822,7 +824,7 @@ class ToolExecutor {
 			'post_title'       => $post->post_title,
 			...$seo_fields,
 			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-			'can_always_allow' => ToolPermissions::may_change_list( $user_id ),
+			'can_always_allow' => ! ToolCall::ask_first() && ToolPermissions::may_change_list( $user_id ),
 		];
 		\set_transient( self::plan_transient_key( $user_id, $id ), $plan, HOUR_IN_SECONDS );
 
@@ -883,7 +885,7 @@ class ToolExecutor {
 
 		// The site asks before SEO details are written: stage them for approval instead.
 		// The generation above has been paid for either way, because the proposal needs its text.
-		if ( ToolPermissions::MODE_ASK === ToolPermissions::mode( ToolPermissions::SEO_META ) ) {
+		if ( ToolCall::ask_first() || ToolPermissions::MODE_ASK === ToolPermissions::mode( ToolPermissions::SEO_META ) ) {
 			return $this->stage_seo_plan( $post, $seo_data, $user_id );
 		}
 

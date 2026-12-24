@@ -137,10 +137,32 @@ export default function SettingsApp() {
 	}
 
 	/**
-	 * Save one tab's part of the draft in a single request.
+	 * Read the settings again after a failed save, because a lost answer does
+	 * not prove that nothing was saved. Takes over what the server holds.
 	 *
-	 * A failure does not prove that nothing was saved, so the settings are read
-	 * again and whatever the server turns out to hold leaves the draft.
+	 * @param {Object}   patch What was sent.
+	 * @param {string[]} names The settings to take over.
+	 * @return {Promise<{fresh: ?Object, saved: boolean}>} The settings, when
+	 *         they could be read, and whether they hold everything that was sent.
+	 */
+	async function readBack( patch, names ) {
+		try {
+			const fresh = await apiFetch( { path: '/plume/v1/settings' } );
+			setSettings( ( prev ) => ( { ...prev, ...pick( fresh, names ) } ) );
+			const saved = Object.keys( pruneDraft( patch, fresh ) ).length === 0;
+			if ( saved ) {
+				setSaveResult( 'success' );
+			}
+			return { fresh, saved };
+		} catch {
+			// Still unreachable: nothing is known.
+			return { fresh: null, saved: false };
+		}
+	}
+
+	/**
+	 * Save one tab's part of the draft in a single request. Whatever the server
+	 * turns out to hold leaves the draft.
 	 *
 	 * @param {string[]} names The settings that tab owns.
 	 * @return {Promise<void>}
@@ -156,31 +178,37 @@ export default function SettingsApp() {
 				return next;
 			} );
 		} else {
-			let answerLost = false;
-			try {
-				const fresh = await apiFetch( { path: '/plume/v1/settings' } );
-				setSettings( ( prev ) => ( {
-					...prev,
-					...pick( fresh, DRAFT_SETTINGS ),
-				} ) );
+			const { fresh, saved } = await readBack( patch, DRAFT_SETTINGS );
+			if ( fresh ) {
 				setDraftState( ( current ) => pruneDraft( current, fresh ) );
-				answerLost =
-					Object.keys( pruneDraft( patch, fresh ) ).length === 0;
-			} catch {
-				// Still unreachable: the draft stays as it is.
 			}
-			if ( answerLost ) {
-				setSaveResult( 'success' );
-			} else {
+			if ( ! saved ) {
+				// A usage sharing switch may have succeeded meanwhile.
+				setSaveResult( null );
 				setFailedDraft( names );
 			}
 		}
 		setSavingDraft( null );
 	}
 
+	/**
+	 * Save a usage sharing choice at once.
+	 *
+	 * @param {Object} patch The one setting to change.
+	 * @return {Promise<boolean>} Whether the server holds the choice.
+	 */
+	async function saveSharing( patch ) {
+		if ( await saveSettings( patch, { showFailure: false } ) ) {
+			return true;
+		}
+		const { saved } = await readBack( patch, Object.keys( patch ) );
+		return saved;
+	}
+
 	const saveBar = ( names ) => ( {
 		dirty: names.some( ( name ) => name in draft ),
 		saving: savingDraft === names,
+		waiting: savingDraft !== null,
 		failed: failedDraft === names,
 		onSave: () => saveDraft( names ),
 	} );
@@ -267,7 +295,7 @@ export default function SettingsApp() {
 								{ ...draftProps }
 								settings={ settings }
 								saveBar={ saveBar( FEATURES_SETTINGS ) }
-								saveSettings={ saveSettings }
+								saveSharing={ saveSharing }
 							/>
 						);
 					}

@@ -136,7 +136,7 @@ function SharingToggle( { label, help, checked, disabled, onSave } ) {
  * @param {Function} props.setDraft     Adds a change to the draft.
  * @param {boolean}  props.disabled     True while the draft is being saved.
  * @param {Object}   props.saveBar      Props for this tab's SaveBar.
- * @param {Function} props.saveSettings Saves a partial settings patch at once.
+ * @param {Function} props.saveSharing  Saves a usage sharing choice at once.
  * @return {ReactElement}
  */
 export default function FeaturesTab( {
@@ -145,7 +145,7 @@ export default function FeaturesTab( {
 	setDraft,
 	disabled,
 	saveBar,
-	saveSettings,
+	saveSharing,
 } ) {
 	const enabledModules = values?.enabled_modules ?? [];
 	const allowedPostTypes = values?.allowed_post_types ?? [ 'post', 'page' ];
@@ -190,8 +190,6 @@ export default function FeaturesTab( {
 			'plume'
 		);
 	}
-
-	const save = ( patch ) => saveSettings( patch, { showFailure: false } );
 
 	return (
 		<div className="plume-features-tab">
@@ -369,7 +367,7 @@ export default function FeaturesTab( {
 						'plume'
 					) }
 					checked={ settings?.share_usage_stats ?? true }
-					onSave={ ( on ) => save( { share_usage_stats: on } ) }
+					onSave={ ( on ) => saveSharing( { share_usage_stats: on } ) }
 				/>
 
 				<SharingToggle
@@ -388,7 +386,7 @@ export default function FeaturesTab( {
 					checked={ telemetryConsent === 'yes' }
 					disabled={ telemetryLocked }
 					onSave={ ( on ) =>
-						save( { telemetry_consent: on ? 'yes' : 'no' } )
+						saveSharing( { telemetry_consent: on ? 'yes' : 'no' } )
 					}
 				/>
 			</section>

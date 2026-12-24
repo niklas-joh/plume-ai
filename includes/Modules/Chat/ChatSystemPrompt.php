@@ -79,7 +79,7 @@ final class ChatSystemPrompt {
 		}
 
 		if ( $context_post instanceof \WP_Post && ! in_array( $context_post->post_type, ToolRegistry::site_post_types(), true ) ) {
-			$system .= "\n\nCurrent context: The user has a post open whose type you are not allowed to read. If they ask about it, say so, and that it can be allowed in Plume Settings, under Post Type Access.";
+			$system .= "\n\nCurrent context: The user has a post open whose type you are not allowed to read. If they ask about it, say so, and that it can be allowed in Plume Settings, under What Plume can work on.";
 		} elseif ( $context_post instanceof \WP_Post ) {
 			// Plain text, so cleaned like the site brief's titles: no HTML entities, and no quote to end the title early.
 			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"

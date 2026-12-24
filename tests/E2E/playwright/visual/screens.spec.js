@@ -56,25 +56,11 @@ async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
 }
 
 /**
- * Captures "Plan and usage" in a state pinned server-side by the visual-state
- * mu-plugin (the screen id is the state name). The plan and connection are
- * printed in PHP; the usage screen above them reads GET /usage.
- *
- * @param {Object}                                    args
- * @param {import('@playwright/test').Page}           args.page
- * @param {string}                                    args.baseURL
- * @param {import('@playwright/test').TestInfo}       args.testInfo
- * @param {string}                                    id    Screen id and server state.
- * @param {Object}                                    usage Body for GET /usage.
- * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
- * @return {Promise<void>}
- */
-/**
  * A Settings tab that saves with one button, opened by its address.
  *
- * @param {Object} args        Screen arguments.
- * @param {string} id          Screen id from screens.json.
- * @param {string} tab         Tab name in the address.
+ * @param {Object} args          Screen arguments.
+ * @param {string} id            Screen id from screens.json.
+ * @param {string} tab           Tab name in the address.
  * @param {string} readyOnScreen Text that shows the tab has drawn.
  */
 async function captureSettingsTab(
@@ -100,6 +86,20 @@ async function captureSettingsTab(
 	await shoot( page, testInfo, log, { id } );
 }
 
+/**
+ * Captures "Plan and usage" in a state pinned server-side by the visual-state
+ * mu-plugin (the screen id is the state name). The plan and connection are
+ * printed in PHP; the usage screen above them reads GET /usage.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id    Screen id and server state.
+ * @param {Object}                                    usage Body for GET /usage.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
 async function captureUpgrade(
 	{ page, baseURL, testInfo },
 	id,

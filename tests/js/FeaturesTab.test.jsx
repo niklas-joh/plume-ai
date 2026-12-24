@@ -33,7 +33,7 @@ describe( 'FeaturesTab', () => {
 						failed: false,
 						onSave: jest.fn(),
 					} }
-					saveSettings={ jest.fn().mockResolvedValue( true ) }
+					saveSharing={ jest.fn().mockResolvedValue( true ) }
 					{ ...props }
 				/>
 			);
@@ -146,19 +146,18 @@ describe( 'FeaturesTab', () => {
 	} );
 
 	it( 'can still be turned off where sharing is no longer offered', async () => {
-		const saveSettings = jest.fn().mockResolvedValue( true );
+		const saveSharing = jest.fn().mockResolvedValue( true );
 		await render(
 			{ telemetry_consent: 'yes', telemetry_available: false },
-			{ saveSettings }
+			{ saveSharing }
 		);
 		expect( usageToggle().disabled ).toBe( false );
 		await act( async () => {
 			usageToggle().click();
 		} );
-		expect( saveSettings ).toHaveBeenCalledWith(
-			{ telemetry_consent: 'no' },
-			{ showFailure: false }
-		);
+		expect( saveSharing ).toHaveBeenCalledWith( {
+			telemetry_consent: 'no',
+		} );
 	} );
 
 	it( 'shows request statistics as on by default and says the screen is recorded', async () => {

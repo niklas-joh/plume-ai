@@ -396,6 +396,41 @@ describe( 'SettingsApp: saving the Voice and Features tabs', () => {
 		expect( container.textContent ).not.toContain( 'Save failed' );
 	} );
 
+	it( 'shows a sharing choice the server took even though its answer was lost', async () => {
+		await open( 'Features' );
+		outage = 'lost';
+
+		await click( byName( 'Share usage statistics with Plume' ) );
+
+		expect( byName( 'Share usage statistics with Plume' ).checked ).toBe(
+			true
+		);
+		expect( container.textContent ).not.toContain(
+			'This choice could not be saved.'
+		);
+	} );
+
+	it( 'lets only one tab save at a time', async () => {
+		let release;
+		await open( 'Features' );
+		await click( byName( 'SEO' ) );
+		await open( 'Voice' );
+		await type( 'Plain and short.' );
+		await open( 'Features' );
+		hold = new Promise( ( resolve ) => {
+			release = resolve;
+		} );
+		await click( saveButton() );
+
+		await open( 'Voice' );
+		expect( canSave() ).toBe( false );
+
+		await act( async () => {
+			release();
+		} );
+		expect( canSave() ).toBe( true );
+	} );
+
 	it( 'asks before leaving the page only while something is unsaved', async () => {
 		const leaving = () => {
 			const event = new window.Event( 'beforeunload', {

@@ -10,6 +10,7 @@ import { __ } from '@wordpress/i18n';
  * @param {Object}   props
  * @param {boolean}  props.dirty     Whether this tab has unsaved changes.
  * @param {boolean}  props.saving    Whether this tab is being saved.
+ * @param {boolean}  [props.waiting] Whether a save of either tab is running.
  * @param {boolean}  props.failed    Whether the last save of this tab failed.
  * @param {boolean}  [props.blocked] Whether the changes cannot be saved as they are.
  * @param {Function} props.onSave    Saves the changes.
@@ -21,6 +22,7 @@ import { __ } from '@wordpress/i18n';
 export default function SaveBar( {
 	dirty,
 	saving,
+	waiting = false,
 	failed,
 	blocked = false,
 	onSave,
@@ -42,7 +44,7 @@ export default function SaveBar( {
 			<Button
 				variant="primary"
 				isBusy={ saving }
-				disabled={ ! dirty || saving || blocked }
+				disabled={ ! dirty || waiting || blocked }
 				accessibleWhenDisabled
 				onClick={ onSave }
 				__next40pxDefaultSize

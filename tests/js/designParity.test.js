@@ -205,6 +205,19 @@ describe( 'mobile tap targets', () => {
 		expect( blocks[ 0 ] ).toContain( TAP );
 	} );
 
+	it( 'gives Look controls 44px on a coarse-pointer device', () => {
+		const blocks = atBlocks(
+			stripComments( read( 'src/images/images.css' ) ),
+			'@media (pointer: coarse)'
+		);
+		const block = blocks.join( '\n' );
+		expect( block ).toContain(
+			'.plume-look-strip__options .components-radio-control__option'
+		);
+		expect( block ).toContain( '.plume-look-use-palette' );
+		expect( block ).toContain( TAP );
+	} );
+
 	it( 'uses no max-width media query anywhere under src/ (min-width only)', () => {
 		const offenders = cssFiles( path.join( ROOT, 'src' ) ).flatMap(
 			( file ) =>

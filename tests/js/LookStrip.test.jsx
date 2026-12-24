@@ -257,8 +257,16 @@ describe( 'LookStrip', () => {
 		expect( apiFetch.mock.calls[ 1 ][ 0 ].data.preset ).toBe( '' );
 	} );
 
+	it( 'offers no palette switch without a Look, since no colours are sent', async () => {
+		await mount();
+
+		expect(
+			container.querySelector( 'input[type="checkbox"]' )
+		).toBeNull();
+	} );
+
 	it( 'offers no palette switch when the theme has no palette', async () => {
-		await mount( { palette: [] } );
+		await mount( { look: WATERCOLOUR, palette: [] } );
 
 		expect(
 			container.querySelector( 'input[type="checkbox"]' )

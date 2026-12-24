@@ -105,6 +105,7 @@ export default function LookStrip( {
 	};
 
 	const name = lookLabel( look, presets );
+	const lockedId = canChange ? undefined : 'plume-look-locked';
 	// "No Look" comes first, with an empty square so the names line up.
 	const options = [
 		{
@@ -182,10 +183,19 @@ export default function LookStrip( {
 					selected={ look.preset }
 					options={ options }
 					disabled={ ! canChange }
-					help={ ! canChange ? __( 'Ask an administrator to change the site Look.', 'plume' ) : undefined }
+					aria-describedby={ lockedId }
 					onChange={ ( preset ) => choose( { preset } ) }
 				/>
 			</div>
+
+			{ ! canChange && (
+				<p id="plume-look-locked" className="plume-look-strip__note">
+					{ __(
+						'Ask an administrator to change the site Look.',
+						'plume'
+					) }
+				</p>
+			) }
 
 			{ palette.length > 0 ? (
 				<ul
@@ -209,14 +219,15 @@ export default function LookStrip( {
 				</p>
 			) }
 
-			{ palette.length > 0 && (
+			{ /* Theme colours only reach a picture through a Look. */ }
+			{ palette.length > 0 && look.preset && (
 				<CheckboxControl
 					__nextHasNoMarginBottom
 					className="plume-look-use-palette"
 					label={ __( "Use my theme's colours", 'plume' ) }
 					checked={ look.use_palette }
 					disabled={ ! canChange }
-					help={ ! canChange ? __( 'Ask an administrator to change the site Look.', 'plume' ) : undefined }
+					aria-describedby={ lockedId }
 					onChange={ ( checked ) =>
 						choose( { use_palette: checked } )
 					}

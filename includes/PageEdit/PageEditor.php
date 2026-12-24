@@ -381,9 +381,9 @@ final class PageEditor {
 	 * @since NEXT_VERSION
 	 * @param \WP_Post $post    Page as it is now.
 	 * @param string   $content New content.
-	 * @return true|\WP_Error `plume_page_not_restored` when the page is left altered.
+	 * @return bool|\WP_Error True on success. `plume_page_not_restored` when the page is left altered.
 	 */
-	private function save( \WP_Post $post, string $content ): true|\WP_Error {
+	private function save( \WP_Post $post, string $content ): bool|\WP_Error {
 		\wp_save_post_revision( $post->ID );
 
 		$result = $this->write( $post->ID, $content );

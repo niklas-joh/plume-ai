@@ -141,7 +141,7 @@ final class InlineText {
 
 		$names = array_map( static fn( $name ): string => preg_quote( (string) $name, '/' ), array_keys( (array) $shortcode_tags ) );
 
-		return [] !== $names && 1 === preg_match( '/\[(?:' . implode( '|', $names ) . ')(?![\w-])/', $text );
+		return [] !== $names && 1 === preg_match( '/\[(?:' . implode( '|', $names ) . ')(?!\w|-(?!-))/', $text );
 	}
 
 	/**
@@ -215,7 +215,8 @@ final class InlineText {
 
 		// WordPress turns an address that stands alone on a line into an embed.
 		foreach ( preg_split( '/<br>|\n/', $html ) as $line ) {
-			if ( preg_match( '#^https?://[^\s<>"]+$#i', trim( str_replace( "\xC2\xA0", ' ', $line ) ) ) ) {
+			// Tried with hard spaces read as spaces, and again as WordPress itself reads the line.
+			if ( preg_match( '#^https?://[^\s<>"]+$#i', trim( str_replace( "\xC2\xA0", ' ', $line ) ) ) || preg_match( '#^\s*https?://[^\s<>"]+\s*$#i', $line ) ) {
 				return new \WP_Error( 'plume_page_bare_address', \__( 'A web address on a line of its own would turn into an embed. Please put it behind some words as a link.', 'plume' ) );
 			}
 		}

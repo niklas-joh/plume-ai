@@ -62,9 +62,15 @@ class InlineTextTest extends IntegrationTestCase {
 			'nothing visible'        => [ " \n ", 'plume_page_empty_text' ],
 			'a shortcode'            => [ 'See [gallery ids="1"]', 'plume_page_shortcode' ],
 			'half a shortcode'       => [ 'See [gallery', 'plume_page_shortcode' ],
+			'another shortcode form' => [ 'See [gallery-- ids="1"]', 'plume_page_shortcode' ],
 			'an address on its own'  => [ "Watch this:\nhttps://example.org/video", 'plume_page_bare_address' ],
+			'another address form'   => [ "https://example.org/vid\xC2\xA0eo", 'plume_page_bare_address' ],
 			'a script link'          => [ '[go](javascript:alert)', 'plume_page_link' ],
 		];
+	}
+
+	public function test_a_longer_name_that_starts_like_a_shortcode_is_allowed(): void {
+		$this->assertSame( 'See [gallery-x]', InlineText::to_html( 'See [gallery-x]' ) );
 	}
 
 	public function test_only_web_mail_phone_and_local_addresses_can_be_linked(): void {

@@ -69,6 +69,26 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+**New features**
+
+* Get clear next steps whenever Plan my week cannot run, and discover what version 3.0 means for your Claude key or Ollama connection.
+* Choose how Plume connects on WordPress 7.0 or later, with your own Claude account offered first and your saved key always there as a fallback.
+* Stay in charge of where your text goes: Plume prompts an administrator to pick a new connection when your key or Ollama server is removed.
+* See clearly that your larger monthly allowance applies when Plume uses Plume credits, with Plan my week working whichever connection you choose.
+
+**Bug fixes**
+
+* Open your Plume Pro account from the Plume AI menu and manage your licence, sites and renewals in one place.
+* Work comfortably in right-to-left languages, with mirrored screens and arrows that point the right way.
+* Switch between Month and List on the Calendar using clear view buttons.
+* Get more from your credits in longer chats, as reused text counts for half as much when you write with Claude Sonnet 5.5.
+
+**Performance**
+
+* Start a chat for fewer Plume credits, even after a short break.
+
 = 2.6.0 - 2026-12-23 =
 
 **New features**

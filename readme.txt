@@ -112,6 +112,33 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+* **Chat**: *New*: Pick the Claude model that writes each new chat with your own Claude account, so your responses always come from exactly the model you trust.
+* **Chat**: *New*: Give your images richer, more accurate descriptions written straight from the picture itself, using your own Claude account connected in WordPress.
+* **Chat**: *New*: Bring your own Claude account to Plume and chat your way, keeping Plume credits as an option, and switch between them whenever you like.
+* **Chat**: *New*: Create posts and SEO details using the latest AI models through the provider you connect in WordPress, billed at that provider's own rates.
+* **Chat**: *Fix*: See when a reply stops early because it reached the length limit, with clear guidance on what to ask next.
+* **Chat**: *Fix*: Choose what Chat can read under Post Type Access, including media and products, and have its searches, summaries and post picker follow your choice.
+* **Chat**: *Fix*: See post titles exactly as you wrote them when you add a post to Chat.
+* **Chat**: *Fix*: Know straight away when one of your changes needs asking for again.
+* **Chat**: *Fix*: Carry on chatting in a tab you left open, even overnight.
+* **Chat**: *Fix*: Work comfortably in right-to-left languages, with mirrored screens and arrows that point the right way.
+* **Chat**: *Fix*: Keep your page layouts safe, as Chat points you to the right editor for designed pages and saves a revision before making any change.
+* **Chat**: *Fix*: Keep special characters just as you typed them when you reopen a chat.
+* **Editor**: *Fix*: Read Ask Plume's suggested changes comfortably on a phone and in high contrast mode.
+* **SEO**: *Fix*: Keep the location of your photos private when Plume writes alt text from your pictures.
+* **SEO**: *Fix*: Improve your SEO and images from a phone, and give Authors the ability to work on their own posts.
+* **SEO**: *Fix*: Ask Chat to write your SEO titles, descriptions and featured image alt text on any plan, then save them to your post or review them before they go live.
+* **Dashboard**: *Fix*: See your monthly credits in the same clear bar on every screen.
+* **Settings**: *New*: Discover exactly what version 3.0 means for your Claude key or Ollama connection, and pick your new setup straight from the notice.
+* **Settings**: *New*: Choose how Plume connects on WordPress 7.0 or later, with your own Claude account offered first and your saved key always there as a fallback.
+* **Settings**: *New*: Stay in charge of where your text goes: Plume prompts an administrator to pick a new connection when your key or Ollama server is removed.
+* **Settings**: *Fix*: Change several settings at once and save them all with one button.
+* **Settings**: *Fix*: Choose your features from a shorter, clearer list in Settings.
+* **General**: *Fix*: Get more from your credits in longer chats, as reused text counts for half as much when you write with Claude Sonnet 5.5.
+* **General**: Start a chat for fewer Plume credits, even after a short break.
+
 = 2.6.0 - 2026-12-23 =
 
 * **Chat**: *New*: Write a full post from chat with the AI provider you have already connected in WordPress, without spending a single Plume credit on the draft.

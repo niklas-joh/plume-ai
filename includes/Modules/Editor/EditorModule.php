@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
+use Plume\PageEdit\PageEditing;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -45,13 +46,17 @@ class EditorModule {
 		 */
 		$inline_rewrite = (bool) apply_filters( 'plume_inline_rewrite', true );
 
+		$post_id = isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : ( isset( $_GET['post'] ) ? \absint( $_GET['post'] ) : 0 ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post ID for editor sidebar; no form processing.
+
 		wp_localize_script(
 			'plume-editor',
 			'plumeData',
 			[
 				'nonce'         => \wp_create_nonce( 'wp_rest' ),
 				'restUrl'       => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'currentPostId' => isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : ( isset( $_GET['post'] ) ? \absint( $_GET['post'] ) : 0 ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post ID for editor sidebar; no form processing.
+				'currentPostId' => $post_id,
+				// Changes made from chat to a designed page: the link to them, and the stale tab check.
+				'pageChanges'   => PageEditing::editor_data( $post_id ),
 				'isPaid'        => TierManager::is_paid(),
 				// Which statuses the plan review in the sidebar may offer.
 				'publishCaps'   => ChatPage::publish_caps(),

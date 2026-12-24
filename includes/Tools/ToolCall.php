@@ -28,7 +28,7 @@ final class ToolCall {
 	/**
 	 * The call in progress, or null outside one.
 	 *
-	 * @var array{user_id: int, surface: string, executor: ToolExecutor|null}|null
+	 * @var array{user_id: int, surface: string, executor: ToolExecutor|null, page_id: int}|null
 	 */
 	private static ?array $current = null;
 
@@ -40,14 +40,16 @@ final class ToolCall {
 	 * @param callable          $callback What to run.
 	 * @param string            $surface  Plugin screen the chat turn came from, for usage statistics.
 	 * @param ToolExecutor|null $executor Executor whose tool bodies the ability should run.
+	 * @param int               $page_id  Page the person picked for this turn, or 0.
 	 * @return mixed What the callback returns.
 	 */
-	public static function as_user( int $user_id, callable $callback, string $surface = '', ?ToolExecutor $executor = null ): mixed {
+	public static function as_user( int $user_id, callable $callback, string $surface = '', ?ToolExecutor $executor = null, int $page_id = 0 ): mixed {
 		$previous      = self::$current;
 		self::$current = [
 			'user_id'  => $user_id,
 			'surface'  => $surface,
 			'executor' => $executor,
+			'page_id'  => $page_id,
 		];
 		try {
 			return $callback();
@@ -77,6 +79,16 @@ final class ToolCall {
 	}
 
 	/**
+	 * The page the person picked for this turn, or 0. A tool never takes it from the model.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function page_id(): int {
+		return self::$current['page_id'] ?? 0;
+	}
+
+	/**
 	 * The executor whose tool bodies run: the one given to as_user(), otherwise a default one.
 	 *
 	 * @since 2.5.0
@@ -92,7 +104,7 @@ final class ToolCall {
 	 * Used by ToolExecutor::run() to guard against direct calls that bypass the execute() flow.
 	 *
 	 * @since 2.5.0
-	 * @return array{user_id: int, surface: string, executor: ToolExecutor|null}|null
+	 * @return array{user_id: int, surface: string, executor: ToolExecutor|null, page_id: int}|null
 	 */
 	public static function current_context(): ?array {
 		return self::$current;

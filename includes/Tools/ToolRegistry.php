@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 class ToolRegistry {
 
 	/**
-	 * The plan tools: write tools that stage or apply a change to a post.
+	 * The plan tools: write tools that stage or apply a change to a post or page.
 	 *
 	 * A turn ends once one of them succeeds, and TurnRunner stops offering them after
 	 * repeated refusals. Defined here beside the tool definitions so a plan-tool rename
@@ -28,7 +28,16 @@ class ToolRegistry {
 	 * @since 1.11.0
 	 * @var string[]
 	 */
-	public const SINGLE_USE_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
+	public const SINGLE_USE_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content', 'propose_page_change' ];
+
+	/**
+	 * Tools for changing a designed page part by part. Offered only on a turn about such a
+	 * page, so no other request pays for them.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]
+	 */
+	public const PAGE_TOOLS = [ 'read_page_parts', 'find_pictures', 'propose_page_change' ];
 
 	/**
 	 * Tools the chat never offers the model, though they stay registered and runnable.
@@ -117,13 +126,18 @@ class ToolRegistry {
 	 *
 	 * @since 2.5.0 Replaces get_for_provider(); one shape for every provider.
 	 * @since 2.5.0 Leaves out NOT_OFFERED_IN_CHAT.
+	 * @since NEXT_VERSION Takes `$page_tools`.
+	 * @param bool $page_tools Whether to include PAGE_TOOLS.
 	 * @return array<int, array<string, mixed>>
 	 */
-	public function get_available(): array {
+	public function get_available( bool $page_tools = false ): array {
 		$tools = [];
 		foreach ( $this->abilities as $name => $ability ) {
 			// The settings are read per call, not on construction, so a change applies to the next turn.
 			if ( in_array( $name, self::NOT_OFFERED_IN_CHAT, true ) || null !== $this->unavailable_reason( $ability ) ) {
+				continue;
+			}
+			if ( ! $page_tools && in_array( $name, self::PAGE_TOOLS, true ) ) {
 				continue;
 			}
 

@@ -67,8 +67,12 @@ class EditorModuleTest extends TestCase {
                 'get_user_meta'              => '10',
                 'get_transient'              => false,
                 'set_transient'              => true,
+                'get_post_meta'              => [],
+                'add_query_arg'              => 'http://example.test/wp-admin/admin.php?page=plume-page-view',
             ]
         );
+        // No earlier versions of the open post, and nothing to read.
+        Functions\when( 'get_post' )->justReturn( null );
         // A user who may publish posts but not pages.
         Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'publish_pages' !== $cap );
         Functions\when( 'get_post_type_object' )->alias(

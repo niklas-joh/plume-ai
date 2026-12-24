@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\PageEditor;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
@@ -38,6 +39,13 @@ final class TurnRunner {
 	 * Rounds of refused plan calls after which the plan tools are no longer offered.
 	 */
 	private const MAX_PLAN_ATTEMPTS = 2;
+
+	/**
+	 * Tools whose result puts a designed page's text, or the media library's, in front of the model.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PAGE_READ_TOOLS = [ 'read_page_parts', 'find_pictures' ];
 
 	/**
 	 * Inject the tool registry and executor the loop uses.
@@ -88,9 +96,12 @@ final class TurnRunner {
 
 		// editor_block gets no tools, so the provider's text comes
 		// back through the bare-text path below in a single call.
+		$page_id    = $context->page_id;
 		$tools_full = $provider->supports_tools() && Surface::EDITOR_BLOCK !== $surface
-			? $this->tool_registry->get_available()
+			? $this->tool_registry->get_available( $page_id > 0 && ( new PageEditor( $this->tool_registry ) )->covers( $page_id ) )
 			: [];
+		// Set once page text has reached the model, for the rest of the turn.
+		$page_read = false;
 
 		$max_iterations           = self::MAX_TOOL_ITERATIONS;
 		$iteration                = 0;
@@ -220,19 +231,24 @@ final class TurnRunner {
 				$tool_name = $tu['name'];
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
 				if ( null !== $pending_plan && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
-					$plan_held_back = true;
-					$refusal        = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
-					// Shown as a step that did not work, so its announced row ends and the kept list matches tools_called.
-					$step = ChatSteps::entry( $tool_name, $tu['input'], $refusal );
-					$observer->on_step_start( $iteration, $tool_name );
-					$observer->on_step_end( $iteration, $tool_name, false, ChatSteps::label( $tool_name, $step['subject'] ) );
-					$steps[]                   = $step;
+					$plan_held_back            = true;
+					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
+					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
+					$tool_results[ $tu['id'] ] = $refusal;
+					$tools_called[]            = $tool_name;
+					continue;
+				}
+				// A page's words are not the person's: once read, they may only lead to a change of that page.
+				if ( $page_read && $this->writes_elsewhere( $tool_name, $tu['input'], $page_id ) ) {
+					$change_failed             = true;
+					$refusal                   = [ 'error' => __( 'After reading a page, only that page can be changed in the same message. Ask for other changes on their own.', 'plume' ) ];
+					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
 					$tool_results[ $tu['id'] ] = $refusal;
 					$tools_called[]            = $tool_name;
 					continue;
 				}
 				$observer->on_step_start( $iteration, $tool_name );
-				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
+				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface, $page_id );
 				$step   = ChatSteps::entry( $tool_name, $tu['input'], $result );
 				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $tool_name, $step['subject'] ) );
 				$steps[] = $step;
@@ -270,6 +286,13 @@ final class TurnRunner {
 
 				if ( in_array( $status, [ 'pending_approval', 'applied' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
 					$pending_plan_message = \sanitize_textarea_field( $tu['input']['analysis'] );
+				}
+			}
+
+			// Set after the round: its calls were all chosen before the model saw any result.
+			foreach ( $all_tool_uses as $tu ) {
+				if ( in_array( $tu['name'], self::PAGE_READ_TOOLS, true ) && ! isset( $tool_results[ $tu['id'] ]['error'] ) ) {
+					$page_read = true;
 				}
 			}
 
@@ -446,6 +469,46 @@ final class TurnRunner {
 				}
 			)
 		);
+	}
+
+	/**
+	 * Report a call that was not run, so its announced row ends and the kept list matches tools_called.
+	 *
+	 * @since NEXT_VERSION
+	 * @param TurnObserver $observer  Watcher of the turn.
+	 * @param int          $iteration Round of the loop.
+	 * @param string       $tool_name Tool.
+	 * @param array        $input     Its arguments.
+	 * @param array        $refusal   The result given instead.
+	 * @return array The step to keep.
+	 */
+	private function refused_step( TurnObserver $observer, int $iteration, string $tool_name, array $input, array $refusal ): array {
+		$step = ChatSteps::entry( $tool_name, $input, $refusal );
+		$observer->on_step_start( $iteration, $tool_name );
+		$observer->on_step_end( $iteration, $tool_name, false, ChatSteps::label( $tool_name, $step['subject'] ) );
+
+		return $step;
+	}
+
+	/**
+	 * Whether a call would change something other than the picked page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tool_name Tool.
+	 * @param array  $input     Its arguments.
+	 * @param int    $page_id   The picked page.
+	 * @return bool
+	 */
+	private function writes_elsewhere( string $tool_name, array $input, int $page_id ): bool {
+		if ( 'propose_page_change' === $tool_name ) {
+			return false;
+		}
+		$ability = $this->tool_registry->ability( $tool_name );
+		if ( null === $ability || empty( $ability->get_meta()['plume']['writes'] ) ) {
+			return false;
+		}
+
+		return ! in_array( $tool_name, [ 'plan_update', 'generate_seo_meta' ], true ) || absint( $input['post_id'] ?? 0 ) !== $page_id;
 	}
 
 	/**

@@ -15,6 +15,7 @@ module.exports = {
 		'seo/index': path.resolve( __dirname, 'src/seo/index.js' ),
 		'images/index': path.resolve( __dirname, 'src/images/index.js' ),
 		'commands/index': path.resolve( __dirname, 'src/commands/index.js' ),
+		'pages/index': path.resolve( __dirname, 'src/admin/pages/index.js' ),
 	},
 	output: {
 		...defaultConfig.output,

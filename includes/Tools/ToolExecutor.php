@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\LayoutGuard;
+use Plume\PageEdit\PageEditor;
+use Plume\PageEdit\PageTools;
 
 /**
  * Executes tool calls on behalf of an authenticated user.
@@ -23,6 +25,13 @@ use Plume\Content\LayoutGuard;
  * handle two different return types.
  */
 class ToolExecutor {
+
+	/**
+	 * What the model is told about a designed page that is changed part by part.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PAGE_TOOLS_NOTE = 'This page has a designed layout, so do not call plan_update for it and do not write out a new version. To change its words, a link, a picture or a button label, or to move or remove a section, call read_page_parts and then propose_page_change. They only work on the page the person attached or has open: if this is not that page, or those tools are not offered to you, ask the person to attach this page to their message with the + button.';
 
 	/**
 	 * Gate every call passes through before it runs.
@@ -66,9 +75,10 @@ class ToolExecutor {
 	 * @param int    $user_id    WordPress user ID performing the call.
 	 * @param string $surface    Plugin screen the chat turn came from (Surface::VALUES or ''),
 	 *                           for usage statistics only.
+	 * @param int    $page_id    Page the person picked for this turn, which the page tools work on.
 	 * @return array
 	 */
-	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
+	public function execute( string $tool_name, array $args, int $user_id, string $surface = '', int $page_id = 0 ): array {
 		$checked = $this->gate->check( $tool_name, $args, $user_id );
 		if ( isset( $checked['error'] ) ) {
 			return [ 'error' => $checked['error'] ];
@@ -86,7 +96,7 @@ class ToolExecutor {
 			];
 		}
 
-		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this, $page_id );
 		if ( \is_wp_error( $result ) ) {
 			return [ 'error' => $result->get_error_message() ];
 		}
@@ -124,6 +134,9 @@ class ToolExecutor {
 			'plan_post'           => [ $this, 'plan_post' ],
 			'plan_update'         => [ $this, 'plan_update' ],
 			'submit_post_content' => [ $this, 'submit_post_content' ],
+			'read_page_parts'     => fn(): array => $this->page_tools()->read( ToolCall::page_id() ),
+			'find_pictures'       => fn( array $args ): array => $this->page_tools()->pictures( $args, ToolCall::page_id() ),
+			'propose_page_change' => fn( array $args ): array => $this->page_tools()->propose( $args, ToolCall::page_id() ),
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {
@@ -131,6 +144,26 @@ class ToolExecutor {
 		}
 
 		return ( $bodies[ $tool_name ] )( $args, $user_id );
+	}
+
+	/**
+	 * The engine that reads and changes designed pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return PageEditor
+	 */
+	private function page_editor(): PageEditor {
+		return new PageEditor( $this->registry );
+	}
+
+	/**
+	 * The bodies of the page tools.
+	 *
+	 * @since NEXT_VERSION
+	 * @return PageTools
+	 */
+	private function page_tools(): PageTools {
+		return new PageTools( $this->page_editor() );
 	}
 
 	// -------------------------------------------------------------------------
@@ -228,7 +261,9 @@ class ToolExecutor {
 		$refusal = \user_can( $user_id, 'edit_post', $post->ID ) ? LayoutGuard::refusal( $post ) : null;
 		if ( null !== $refusal ) {
 			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
-			$result['editing_note'] = 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
+			$result['editing_note'] = $this->page_editor()->covers( $post->ID )
+				? self::PAGE_TOOLS_NOTE
+				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 
 		return $result;
@@ -537,7 +572,7 @@ class ToolExecutor {
 		// The new body would replace a designed one. No card appears, so nothing can be approved.
 		$layout_refusal = LayoutGuard::refusal( $post );
 		if ( null !== $layout_refusal ) {
-			return [ 'error' => $layout_refusal ];
+			return [ 'error' => $this->page_editor()->covers( $post_id ) ? self::PAGE_TOOLS_NOTE : $layout_refusal ];
 		}
 
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );

@@ -4,6 +4,7 @@ import { useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import MiniChat from './MiniChat';
 import SeoPanel from './SeoPanel';
+import PageChangesPanel from './PageChangesPanel';
 import PlumeLogo from '../../shared/PlumeLogo';
 import '../editor.css';
 
@@ -52,6 +53,7 @@ function PlumeSidebar() {
 						{ /* A new post gets a fresh thread, credit hint and input, with no stale state. */ }
 						<MiniChat key={ postId ?? 0 } postId={ postId } />
 					</div>
+					<PageChangesPanel postId={ postId } />
 					<div className="plume-editor-panel">
 						<h3 className="plume-panel__heading">
 							{ __( 'SEO', 'plume' ) }

@@ -272,6 +272,47 @@ describe( 'MessageBubble post plan', () => {
 		expect( container.textContent ).not.toContain( 'New post' );
 	} );
 
+	it( 'sends a change to a page to its review screen, and drops it on Dismiss', async () => {
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'I have changed the heading.',
+						pending_plan: {
+							id: 'page1234',
+							plan_type: 'page',
+							post_id: 7,
+							title: 'Services',
+							change_count: 1,
+						},
+					} }
+				/>
+			);
+		} );
+
+		const review = [ ...container.querySelectorAll( 'a' ) ].find(
+			( link ) => link.textContent === 'Review and approve'
+		);
+		expect( review.getAttribute( 'href' ) ).toContain(
+			'page=plume-page-view&post=7&change=page1234'
+		);
+		// Nothing can be saved from the chat itself.
+		expect( apiFetch ).not.toHaveBeenCalled();
+
+		await act( async () => {
+			[ ...container.querySelectorAll( 'button' ) ]
+				.find( ( found ) => found.textContent === 'Dismiss' )
+				.click();
+		} );
+
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/page-edits/page1234',
+			method: 'DELETE',
+		} );
+		expect( container.textContent ).not.toContain( 'ready to review' );
+	} );
+
 	it( 'still hides a dismissed plan when the server call fails', async () => {
 		apiFetch.mockRejectedValue( { message: 'offline' } );
 		act( () => {

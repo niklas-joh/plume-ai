@@ -15,7 +15,7 @@ export const MAX_STRICT_OPTIONAL = 24;
 
 /**
  * Tools made strict first when a request is near the limits, so a tool added by
- * someone else can never push a chat tool out. The same four tools as
+ * someone else can never push a chat tool out. The same five tools as
  * EAGER_STREAM_TOOLS in providers.ts and PRIORITY_TOOLS in ToolWireFormat.php.
  */
 const PRIORITY_TOOLS: readonly string[] = [
@@ -23,6 +23,7 @@ const PRIORITY_TOOLS: readonly string[] = [
 	'plan_post',
 	'plan_update',
 	'submit_post_content',
+	'propose_page_change',
 ];
 
 // Keywords the strict form keeps.

@@ -83,6 +83,10 @@ final class ChatSteps {
 				// The SEO proposal carries the title of the post it is for.
 				$subject = $ok && is_string( $result['post_title'] ?? null ) ? $result['post_title'] : '';
 				break;
+			case 'read_page_parts':
+			case 'propose_page_change':
+				$subject = $ok && is_string( $result['title'] ?? null ) ? $result['title'] : '';
+				break;
 		}
 
 		return [
@@ -127,6 +131,14 @@ final class ChatSteps {
 			case 'generate_seo_meta':
 				/* translators: %s: title of the post the SEO details are for. */
 				return $has ? sprintf( __( 'Writing SEO details for “%s”', 'plume' ), $subject ) : __( 'Writing SEO details', 'plume' );
+			case 'read_page_parts':
+				/* translators: %s: title of the page being read. */
+				return $has ? sprintf( __( 'Reading the page “%s”', 'plume' ), $subject ) : __( 'Reading your page', 'plume' );
+			case 'find_pictures':
+				return __( 'Looking through your media library', 'plume' );
+			case 'propose_page_change':
+				/* translators: %s: title of the page being changed. */
+				return $has ? sprintf( __( 'Preparing changes to “%s”', 'plume' ), $subject ) : __( 'Preparing changes to your page', 'plume' );
 			default:
 				return __( 'Working on your request', 'plume' );
 		}

@@ -313,9 +313,10 @@ describe( 'stream: upstream request flags', () => {
 		'plan_post',
 		'plan_update',
 		'submit_post_content',
+		'propose_page_change',
 	].map( tool );
 
-	it( 'Claude: stream:true and eager_input_streaming on exactly the four eager tools', async () => {
+	it( 'Claude: stream:true and eager_input_streaming on exactly the five eager tools', async () => {
 		const calls = stubSse( sseText( claudeSseMessages( FIXTURES.plain ) ) );
 		const env = await makeSite();
 		const { ctx, flushWaitUntil } = makeCtx();
@@ -327,10 +328,16 @@ describe( 'stream: upstream request flags', () => {
 		const sent = calls[ 0 ].body.tools as Array< Record< string, unknown > >;
 		expect(
 			sent.filter( ( t ) => t.eager_input_streaming === true ).map( ( t ) => t.name )
-		).toEqual( [ 'chat_response', 'plan_post', 'plan_update', 'submit_post_content' ] );
+		).toEqual( [
+			'chat_response',
+			'plan_post',
+			'plan_update',
+			'submit_post_content',
+			'propose_page_change',
+		] );
 		expect( sent[ 0 ] ).not.toHaveProperty( 'eager_input_streaming' );
 		// The cache breakpoint still sits on the last tool only.
-		expect( sent[ 4 ].cache_control ).toEqual( { type: 'ephemeral' } );
+		expect( sent[ 5 ].cache_control ).toEqual( { type: 'ephemeral' } );
 	} );
 
 	it( 'Claude JSON request carries neither stream nor eager_input_streaming', async () => {

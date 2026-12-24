@@ -38,6 +38,7 @@ final class TurnContext {
 	 * @param string                                           $system          System prompt.
 	 * @param array<int, array{role: string, content: string}> $messages     Provider history including the new user turn.
 	 * @param string                                           $plan_intent     'create', 'update' or '' from PlanGuard::intent() on the latest user message.
+	 * @param int                                              $page_id         Post or page the person attached or has open, which they may read; 0 for none.
 	 */
 	public function __construct(
 		public readonly int $conv_id,
@@ -51,5 +52,6 @@ final class TurnContext {
 		public readonly string $system,
 		public readonly array $messages,
 		public readonly string $plan_intent = '',
+		public readonly int $page_id = 0,
 	) {}
 }

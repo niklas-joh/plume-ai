@@ -14,7 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Core\PlainText;
 use Plume\Core\RestApi;
+use Plume\PageEdit\PageEditor;
 use Plume\Providers\ModelLabels;
+use Plume\Tools\ToolRegistry;
 
 /**
  * REST controller for stored conversations and what waits for review in them.
@@ -248,6 +250,10 @@ class ConversationsRestController {
 		}
 
 		$plan = \get_transient( \Plume\Tools\ToolExecutor::plan_transient_key( $user_id, (string) $plan_id ) );
+		if ( false === $plan ) {
+			// A page change waits in its own store, not as a plan.
+			$plan = ( new PageEditor( new ToolRegistry() ) )->pending( (string) $plan_id ) ?? false;
+		}
 		if ( false === $plan ) {
 			// Plan executed, dismissed, or expired — drop the stale pointer.
 			\delete_transient( $pointer_key );

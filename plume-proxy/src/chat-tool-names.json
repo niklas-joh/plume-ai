@@ -8,6 +8,9 @@
 		"plan_update",
 		"get_pages",
 		"get_site_info",
-		"generate_seo_meta"
+		"generate_seo_meta",
+		"read_page_parts",
+		"find_pictures",
+		"propose_page_change"
 	]
 }

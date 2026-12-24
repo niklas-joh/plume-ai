@@ -27,13 +27,14 @@ export function isMissingChat( error ) {
  * Whether a pending plan is reviewed in the side drawer.
  *
  * Every plan for a post is, new or changed, so the whole post can be read.
- * A plan of SEO details is short and stays as a card in the conversation.
+ * A plan of SEO details is short and stays as a card in the conversation, and
+ * a change to a designed page has a screen of its own, reached from its card.
  *
  * @param {Object|null|undefined} plan Pending plan from the REST response.
  * @return {boolean} True for a post plan.
  */
 export function opensInReviewDrawer( plan ) {
-	return !! plan && plan.plan_type !== 'seo';
+	return !! plan && ! [ 'seo', 'page' ].includes( plan.plan_type );
 }
 
 /**

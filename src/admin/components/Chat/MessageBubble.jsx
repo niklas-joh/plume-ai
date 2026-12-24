@@ -9,6 +9,7 @@ import ChatNextSteps from './ChatNextSteps';
 import StepList from './StepList';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
+import PageReviewCard from '../../../shared/PageReviewCard';
 
 /**
  * Renders a single chat message bubble.
@@ -95,7 +96,11 @@ function MessageBubble( {
 			onPlanDismiss?.( planId );
 			// Best effort: without it the plan returns on reload until it expires.
 			apiFetch( {
-				path: `/plume/v1/plans/${ planId }`,
+				// A page change is kept apart from the plans for posts.
+				path:
+					plan.plan_type === 'page'
+						? `/plume/v1/page-edits/${ planId }`
+						: `/plume/v1/plans/${ planId }`,
 				method: 'DELETE',
 			} ).catch( () => {} );
 		}
@@ -244,6 +249,9 @@ function MessageBubble( {
 			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
 				<SeoPlanCard plan={ plan } onDismiss={ dismissPlan } />
+			) }
+			{ isAI && plan && plan.plan_type === 'page' && (
+				<PageReviewCard plan={ plan } onDismiss={ dismissPlan } />
 			) }
 			{ isAI && ! message.isError && (
 				<ChatNextSteps actions={ message.post_actions } />

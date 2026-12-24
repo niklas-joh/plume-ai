@@ -64,16 +64,17 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The registry offers exactly the nine tools the abilities carry.
+	 * The registry offers exactly the tools the abilities carry, the page ones only for a designed page.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_the_registry_lists_the_nine_tools(): void {
+	public function test_the_registry_lists_every_tool(): void {
 		$registry = new ToolRegistry();
 		$names    = $this->tool_names();
 
-		$this->assertCount( 9, $names );
+		$this->assertCount( 12, $names );
+		$this->assertSame( [], array_intersect( ToolRegistry::PAGE_TOOLS, array_column( $registry->get_available(), 'name' ) ) );
 		$this->assertContains( 'get_recent_posts', $names );
 		$this->assertContains( 'generate_seo_meta', $names );
 		foreach ( $names as $name ) {

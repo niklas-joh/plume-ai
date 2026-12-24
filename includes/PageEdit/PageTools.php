@@ -40,6 +40,13 @@ final class PageTools {
 	public const MAX_READ_CHARS = 30000;
 
 	/**
+	 * JSON encoding flags: keep non-ASCII text and slashes readable.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+
+	/**
 	 * Inject the engine.
 	 *
 	 * @since NEXT_VERSION
@@ -68,7 +75,7 @@ final class PageTools {
 			unset( $part['picture']['url'] );
 		}
 		unset( $part );
-		if ( mb_strlen( (string) \wp_json_encode( $read, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) > self::MAX_READ_CHARS ) {
+		if ( mb_strlen( (string) \wp_json_encode( $read, self::JSON_FLAGS ) ) > self::MAX_READ_CHARS ) {
 			return [ 'error' => \__( 'This page is too long to change from chat. Please edit it in the WordPress editor.', 'plume' ) ];
 		}
 

@@ -25,6 +25,13 @@ use Plume\Providers\WordPressAi\Conversation;
 final class ToolExchange {
 
 	/**
+	 * JSON encoding flags: keep non-ASCII text and slashes readable.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+
+	/**
 	 * Extract every tool call from a provider response in a normalised shape.
 	 *
 	 * Claude exposes tool_use blocks in raw['content']; Gemini exposes functionCall
@@ -332,6 +339,6 @@ final class ToolExchange {
 	 * @return string
 	 */
 	private static function encode( mixed $result ): string {
-		return (string) \wp_json_encode( $result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		return (string) \wp_json_encode( $result, self::JSON_FLAGS );
 	}
 }

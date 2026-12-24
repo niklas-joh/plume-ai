@@ -18,6 +18,9 @@ import { bringsNewFault } from './blockCheck';
 import ChangeList from './ChangeList';
 import PreviewFrame from './PreviewFrame';
 
+/** Query key appended to the view URL to bust frame caches between rounds. */
+const CACHE_BUST_KEY = 'plume_round';
+
 /**
  * Why approving now would show the change to other people.
  *
@@ -230,7 +233,7 @@ export default function PageViewApp( { postId, changeId } ) {
 	if ( change && side === 'after' ) {
 		frameUrl = change.preview_url;
 	} else if ( frameUrl && round ) {
-		frameUrl = `${ frameUrl }&plume_round=${ round }`;
+		frameUrl = `${ frameUrl }&${ CACHE_BUST_KEY }=${ round }`;
 	}
 
 	const blocked = {

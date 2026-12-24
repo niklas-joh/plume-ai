@@ -97,7 +97,7 @@ final class PageEditor {
 
 		return [
 			'post_id' => $post->ID,
-			'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			'title'   => self::decode_title( $post->post_title ),
 			'version' => ToolExecutor::post_version( $post ),
 			'parts'   => array_values( array_map( [ PageParts::class, 'describe' ], PageParts::of( $post->post_content, $tree, $this->is_template_locked( $post ) ) ) ),
 		];
@@ -273,7 +273,7 @@ final class PageEditor {
 			'status'       => 'pending_approval',
 			'plan_type'    => 'page',
 			'post_id'      => $post_id,
-			'title'        => \html_entity_decode( (string) \get_post( $post_id )?->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			'title'        => self::decode_title( (string) \get_post( $post_id )?->post_title ),
 			'change_count' => $changes,
 		];
 	}
@@ -667,6 +667,17 @@ final class PageEditor {
 	 */
 	private function forbidden(): \WP_Error {
 		return $this->refuse( 'plume_page_forbidden', \__( 'You are not allowed to edit this page.', 'plume' ), 403 );
+	}
+
+	/**
+	 * A post title as plain text, with HTML entities decoded.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title Raw post title.
+	 * @return string
+	 */
+	private static function decode_title( string $title ): string {
+		return \html_entity_decode( $title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	/**

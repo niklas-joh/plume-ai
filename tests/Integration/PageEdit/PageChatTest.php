@@ -200,6 +200,29 @@ HTML;
 		$this->assertArrayHasKey( 'error', $this->tool( 'find_pictures', [ 'words' => 'bike' ], $this->page ) );
 	}
 
+	public function test_find_pictures_returns_newest_images_when_no_words_are_given(): void {
+		$first = self::factory()->post->create(
+			[
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+				'post_title'     => 'First image',
+			]
+		);
+		$second = self::factory()->post->create(
+			[
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/png',
+				'post_status'    => 'inherit',
+				'post_title'     => 'Second image',
+			]
+		);
+
+		$ids = array_column( $this->tool( 'find_pictures', [], $this->page )['pictures'], 'id' );
+		$this->assertContains( $first, $ids );
+		$this->assertContains( $second, $ids );
+	}
+
 	public function test_the_picker_offers_a_draft_only_to_someone_who_can_edit_it(): void {
 		$draft = self::factory()->post->create(
 			[

@@ -1070,6 +1070,23 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( "A new post.\n\nOne other change could not be made. Ask for it again on its own and I will tell you why.", $response->data['content'] );
 	}
 
+	/** @since NEXT_VERSION */
+	public function test_a_seo_error_beside_an_applied_plan_is_mentioned(): void {
+		$this->tool_executor->method( 'execute' )->willReturnOnConsecutiveCalls(
+			[ 'id' => 'p1', 'status' => 'applied', 'plan_type' => 'create' ],
+			[ 'error' => 'Post not found.' ]
+		);
+
+		$response = $this->send(
+			$this->controller(
+				$this->store(),
+				$this->provider( [ $this->tool_calls( [ [ 'generate_seo_meta', [ 'post_id' => 1 ] ], [ 'plan_post', [ 'analysis' => 'A new post.' ] ] ] ) ] )
+			)
+		);
+
+		$this->assertSame( "A new post.\n\nOne other change could not be made. Ask for it again on its own and I will tell you why.", $response->data['content'] );
+	}
+
 	// ── A failure after part of the turn ──────────────────────────────────────
 
 	/** @return array<string, array{0: ProviderException}> */

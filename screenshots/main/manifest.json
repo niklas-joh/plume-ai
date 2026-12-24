@@ -1,11 +1,11 @@
 {
-  "sha": "970da9154838feaf10efe303c47954b25895b6f3",
-  "capturedAt": "2026-12-24T09:55:24.754Z",
+  "sha": "b341847b3866004b087a135ef4aabf2d9dc26fcf",
+  "capturedAt": "2026-12-24T10:18:49.949Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
-    "fonts": "4128817269f28a77",
+    "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "5cc632cfbd586b37"
+    "cpu": "2b06f5b6d725893d"
   },
   "files": {
     "desktop/connect.png": "05288001ccb1699e50e36b8150e3af783069a938c962cb09d48c12df97aadcd5",
@@ -29,7 +29,7 @@
     "desktop/chat-streaming.png": "afbce85a50537b73a55ff76eb0f8b87e53e30ae96c062b9cdb5230b77f9d6436",
     "desktop/chat-streaming-step.png": "e254187adfb11cc0cef2691e21aa26144b85adc767ddf5f7739c4cfd9b032b5b",
     "desktop/chat-stopped.png": "b481f0a9739a4e2737cc79d7b63af5970cf167b06608af7f14c67efd40754bc7",
-    "desktop/chat-connection-lost.png": "5b637b4a4b9ccef1f05e542b3e8b391727b532d97a40cb83fd8b242ca6ef8432",
+    "desktop/chat-connection-lost.png": "7458d65bf51c164a67459503d8c2ee1a1b8df2bb2f312aa12ee9e77314632bfa",
     "desktop/seo.png": "ffa96f8bf5a34b13eb92a96e05e4e9718d7296ee3c4583a25b6b0308cc81fe54",
     "phone/seo.png": "a5633376d8a3df23c203cdbc99a7da885b0986ad18bcc5df417719732a08dd84",
     "desktop/images.png": "132eb4d07dc0fe1f86b5154900b735fbc18880db5c410bdc5a0f208755205d7b",
@@ -65,7 +65,7 @@
     "phone/editor-ask-plume-diff.png": "c6f2aae45fb3c284e4a051b63d403240628cf297009ba7f7f26dd8f2650a32ec",
     "desktop/editor-ask-plume-diff-list.png": "d8dc4d3421b853bc4be2fe3c3421bdf00fda8376ab80d5ec05083bcb970b9007",
     "desktop/editor-ask-plume-error.png": "2c127064fb8317bb39f5962875da8876e1fd6888d41f07f0465a3e63c9dd2a65",
-    "phone/editor-ask-plume-error.png": "3f35a660a957d8c87707d926293550e547c6ddc917721b8dc955fcf43b76aa51",
+    "phone/editor-ask-plume-error.png": "feab86986fe4f3ca1ec6f41cb7cd873b3b24240067f978b43b81c77ad9d84a7e",
     "desktop/editor-ask-plume-out-of-credits.png": "cd7557e3d91586dfbcd08259040da74c3e5710994d3ca340c3963429b4bc39cd",
     "desktop/editor-ask-plume-message.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "desktop/editor-ask-plume-refine.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",

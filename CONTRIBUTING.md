@@ -227,7 +227,7 @@ npm run test:e2e:report    # open the last HTML report
 
 ### PR screenshots (review aid)
 
-On every PR that touches the UI, CI captures each Plume screen at desktop size (1440×900), and the pages whose layout differs on a phone also at phone size (390×844 @2×), and posts a comment with a before/after table for the screens that changed against `main`. It is a review aid, not a pass/fail check: a failed capture only adds a warning. The capture runs in its own job beside the end-to-end tests, so it does not lengthen the slowest check.
+On every PR that touches the UI, CI captures each Plume screen at desktop size (1440×900), and the pages whose layout differs on a phone also at phone size (390×844 @2×), and posts a comment with a before/after table for the screens that changed against `main`. When a PR edits screen files but no captured screen changes, the comment says so in one paragraph: only the states set up in `screens.spec.js` are pictured, so add a screen for a new state. It is a review aid, not a pass/fail check: a failed capture only adds a warning. The capture runs in its own job beside the end-to-end tests, so it does not lengthen the slowest check.
 
 Run the same capture locally against wp-env:
 
@@ -241,7 +241,7 @@ npm run test:e2e:screens   # PNGs land in .artifacts/screenshots/ci/{desktop,pho
 - To add a screen, add an entry to `tests/E2E/playwright/visual/screens.json` and a matching capture in `screens.spec.js`. A screen is captured at every viewport unless its entry has a `"viewports"` list (for example `[ "desktop" ]`); keep phone for screens whose layout really changes on a phone, because each extra image adds capture time.
 - Site-level admin notices are hidden and the WordPress version is masked, so they never show up as changes.
 - A screen counts as changed only when something a person could see differs. Differences of two levels or less, a sub-pixel shift of a thin border, a few touching pixels that are faintly off (the edge of a letter rounding the other way), and the faint, balanced edge of a small curve such as an icon's circle drawing slightly differently on another runner processor are treated as noise. The rules and limits are in `compareImages()` in `.github/scripts/pr-screenshots.mjs`.
-- The gallery page linked from the comment outlines the changed areas on both images. Press `H` or use the Highlight button to hide the outlines.
+- The gallery page linked from the comment outlines the changed areas on both images. Press `H` or use the Highlight button to hide the outlines. It stays online after the PR closes, for the 20 highest-numbered closed PRs that have one.
 - Chromium runs with `--disable-skia-runtime-opts` and `--disable-lcd-text` (see `playwright.config.visual.js`), so text edges are drawn the same way on every runner processor and always in plain grey smoothing, never with coloured edges. The capture environment (runner image, fonts, Playwright, processor) is recorded with each baseline, and the comment says when it differs.
 - Images are stored on the CI-only `gh-pages` branch, under its `screenshots/` folder. Never merge it or base work on it.
 

@@ -279,6 +279,21 @@ async function expectRenamed( log ) {
 }
 
 /**
+ * Fails when the page is wider than the window, which on a phone means the
+ * person has to scroll sideways to reach a button.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<void>}
+ */
+async function expectNoSidewaysScroll( page ) {
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth - window.innerWidth
+		)
+	).toBeLessThanOrEqual( 0 );
+}
+
+/**
  * Captures the chat home in one state.
  *
  * @param {Object}                                    args
@@ -997,6 +1012,7 @@ const CAPTURE = {
 			timeout: READY_TIMEOUT,
 		} );
 		await expect( page.locator( '.plume-list-loading' ) ).toHaveCount( 0 );
+		await expectNoSidewaysScroll( page );
 		await shoot( page, testInfo, log, { id: 'seo' } );
 	},
 
@@ -1016,6 +1032,7 @@ const CAPTURE = {
 			timeout: READY_TIMEOUT,
 		} );
 		await expect( page.locator( '.plume-list-loading' ) ).toHaveCount( 0 );
+		await expectNoSidewaysScroll( page );
 		await shoot( page, testInfo, log, { id: 'images' } );
 	},
 
@@ -1031,8 +1048,8 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'seo-deep-link' } );
 	},
 
-	// Post 12 has a saved meta title, so Generate asks before replacing it. The
-	// empty fields get no Before row. generate is mocked: no model call.
+	// Post 12 has a saved meta title, so Generate asks before writing over it. The
+	// empty fields show no saved value. generate is mocked: no model call.
 	async 'seo-before-after'( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
@@ -1050,7 +1067,7 @@ const CAPTURE = {
 			timeout: READY_TIMEOUT,
 		} );
 		await page.getByRole( 'button', { name: 'Generate SEO' } ).click();
-		await page.getByRole( 'button', { name: 'Yes, replace' } ).click();
+		await page.getByRole( 'button', { name: 'Write new' } ).click();
 		await expect( page.locator( '.plume-field-before' ) ).toContainText(
 			'How we test every recipe',
 			{ timeout: READY_TIMEOUT }

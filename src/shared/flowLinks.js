@@ -12,7 +12,7 @@ export const FLOW_POST_PARAM = 'post';
 /** Screen keys, matching AdminMenu::flow_urls(). */
 export const FLOW_SCREENS = Object.freeze( { SEO: 'seo', IMAGES: 'images' } );
 
-/** Post types the SEO/Images lists show (PostListTable fetches posts and pages only). */
+/** Post types the SEO/Images lists show (PostList fetches posts and pages only). */
 export const FLOW_POST_TYPES = Object.freeze( [ 'post', 'page' ] );
 
 /**

@@ -1,6 +1,7 @@
 /* Next-step actions shown after a result (SEO, Images, Chat).
    Imported by NextSteps.jsx so every bundle that renders it gets the styles.
-   Layout only: the steps keep the button classes their screen passes in. */
+   Layout only: the steps are core buttons, or keep the classes their screen
+   passes in. */
 
 .plume-next-steps__message {
 	margin: 0 0 var(--space-2);
@@ -54,19 +55,6 @@
 	margin-inline-start: 0;
 }
 
-/* Done panel in the SEO/Images list: same inset and surface as the work area
-   it replaces (the row's td has no padding). */
-.plume-work-row__done {
-	padding: var(--space-4) var(--space-5);
-	background: var(--color-surface);
-}
-
-/* Deep link to a post that is not in the list. */
-.plume-list-notice {
-	margin: 0 0 var(--space-3);
-	color: var(--color-text-secondary);
-}
-
 /* WordPress admin's desktop breakpoint. */
 @media (min-width: 783px) {
 
@@ -83,5 +71,13 @@
 
 	.plume-plan-card--done > .plume-next-steps--inline {
 		flex-basis: auto;
+	}
+}
+
+/* A touch screen keeps the full tap target at any width. */
+@media (pointer: coarse) {
+
+	.wp-core-ui .plume-next-steps .plume-next-steps__actions > .components-button {
+		min-height: var(--plume-tap-target);
 	}
 }

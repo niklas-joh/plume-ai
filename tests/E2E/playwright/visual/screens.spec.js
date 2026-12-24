@@ -1036,6 +1036,36 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'images' } );
 	},
 
+	// A post's work area with two images and one chosen. generate is mocked: no
+	// model call.
+	async 'images-work-area'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			plumeData: fx.IMAGES_READY_DATA,
+			postLists: { posts: fx.POSTS, pages: fx.PAGES },
+			handlers: [
+				{
+					method: 'POST',
+					route: /^\/images\/generate$/,
+					replies: fx.IMAGE_DRAFTS.map( ( body ) =>
+						json( 200, body )
+					),
+				},
+			],
+		} );
+		await page.goto( `${ ADMIN }plume-images&post=12` );
+		await page
+			.getByRole( 'textbox', { name: 'What should the image show?' } )
+			.fill( 'A kitchen table with a bowl of fresh herbs' );
+		await page
+			.getByRole( 'button', { name: 'Generate', exact: true } )
+			.click();
+		await page.getByRole( 'radio', { name: 'Image 2' } ).waitFor();
+		await page.getByRole( 'radio', { name: 'Image 1' } ).check();
+		await expectNoSidewaysScroll( page );
+		await shoot( page, testInfo, log, { id: 'images-work-area' } );
+	},
+
 	async 'seo-deep-link'( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,

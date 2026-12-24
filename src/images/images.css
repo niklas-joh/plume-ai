@@ -7,7 +7,6 @@
 	width: 72px;
 	height: 44px;
 	object-fit: cover;
-	border: 1px solid var(--color-border);
 	border-radius: var(--radius-sm);
 }
 
@@ -15,166 +14,24 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	border-style: dashed;
+	background: var(--color-surface-2);
 	font-size: var(--text-xs);
 	color: var(--color-text-muted);
 }
 
-/* Prompt layout */
-.plume-images-prompt-row {
+/* The work area. Layout only: its controls and messages are core parts. */
+.plume-work-area {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	margin-bottom: var(--space-3);
 }
 
-.plume-prompt-input {
-	flex: 1;
-	padding: var(--space-2) var(--space-3);
-	font-size: 13px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-sm);
-	background: #fff;
-	color: var(--color-text-primary);
-	resize: vertical;
-	min-height: 88px;
-	box-sizing: border-box;
+.plume-work-area .components-notice {
+	margin: 0;
 }
 
-.plume-prompt-input:focus {
-	outline: none;
-	border-color: var(--wp-admin-theme-color);
-	box-shadow: 0 0 0 1px var(--wp-admin-theme-color);
-}
-
-/* Aspect ratio and count, inside the Advanced section. */
-.plume-images-controls {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-	padding-top: var(--space-2);
-}
-
-@media (min-width: 600px) {
-
-	.plume-images-controls {
-		flex-direction: row;
-		align-items: flex-end;
-	}
-
-	.plume-images-controls .plume-control {
-		width: 160px;
-	}
-}
-
-.plume-control {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-
-.plume-field-label {
-	font-size: 11px;
-	font-weight: 600;
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	color: var(--color-text-secondary);
-}
-
-.plume-field-input {
-	padding: var(--space-1) var(--space-2);
-	font-size: 13px;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-sm);
-	background: #fff;
-	color: var(--color-text-primary);
-	width: 100%;
-	box-sizing: border-box;
-}
-
-/* Count pills */
-.plume-count-pills {
-	display: flex;
-	gap: var(--space-1);
-}
-
-.plume-pill {
-	flex: 1;
-	padding: var(--space-1) 0;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-sm);
-	background: #fff;
-	color: var(--color-text-secondary);
-	font-size: 12px;
-	cursor: pointer;
-	text-align: center;
-}
-
-.plume-pill.is-active {
-	background: var(--wp-admin-theme-color);
-	border-color: var(--wp-admin-theme-color);
-	color: #fff;
-}
-
-/* Image result grid */
-.plume-image-grid {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-3);
-	margin: var(--space-3) 0;
-}
-
-@media (min-width: 480px) {
-
-	.plume-image-grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-
-@media (min-width: 783px) {
-
-	.plume-image-grid {
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-	}
-}
-
-.plume-image-card {
-	position: relative;
-	border: 2px solid var(--color-border);
-	border-radius: var(--radius-md);
-	overflow: hidden;
-	cursor: pointer;
-	transition: border-color 0.15s ease;
-}
-
-.plume-image-card:hover {
-	border-color: var(--wp-admin-theme-color);
-}
-
-.plume-image-card.is-selected {
-	border-color: var(--wp-admin-theme-color);
-}
-
-.plume-image-card--pending {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	min-height: 120px;
-	background: var(--color-surface-muted, #f6f7f7);
-	color: var(--color-text-secondary);
-	cursor: default;
-}
-
-.plume-image-card--pending:hover {
-	border-color: var(--color-border);
-}
-
-.plume-images-prompt-col {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	gap: var(--space-2);
-	min-width: 0;
+.plume-work-area .plume-work-actions {
+	margin-top: 0;
 }
 
 .plume-images-source {
@@ -183,45 +40,91 @@
 	gap: var(--space-2);
 }
 
-.plume-images-alt {
-	margin-bottom: var(--space-3);
+/* Shape and number side by side, also on a phone. */
+.plume-images-options {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-3);
+	max-width: 360px;
 }
 
-.plume-images-alt .plume-field-input {
-	width: 100%;
+/* Look line and Generate button under the prompt. */
+.plume-images-generate-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.plume-images-look {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
+}
+
+/* The generated images, and the tiles for those still on their way. */
+.plume-image-choice .components-radio-control__group-wrapper,
+.plume-image-grid {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+}
+
+.plume-image-choice .components-radio-control__option {
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: start;
 }
 
 .plume-image-thumb {
 	display: block;
 	width: 100%;
 	height: auto;
-	object-fit: cover;
+	border-radius: var(--radius-sm);
 }
 
-.plume-selected-badge {
-	position: absolute;
-	top: var(--space-2);
-	right: var(--space-2);
-	background: var(--wp-admin-theme-color);
-	color: #fff;
-	border-radius: 99px;
-	padding: var(--space-0-5) var(--space-2);
-	font-size: 10px;
-	font-weight: 700;
-}
-
-.plume-image-footer {
+.plume-image-pending {
 	display: flex;
+	flex-direction: column;
 	align-items: center;
-	justify-content: space-between;
+	justify-content: center;
 	gap: var(--space-2);
-	background: var(--color-surface);
-	padding: var(--space-1) var(--space-2);
-	font-size: 11px;
+	min-height: 120px;
+	background: var(--color-surface-2);
+	border-radius: var(--radius-sm);
+	font-size: var(--text-sm);
+	color: var(--color-text-secondary);
 }
 
-.plume-image-source {
+@media (min-width: 480px) {
+
+	.plume-image-choice .components-radio-control__group-wrapper,
+	.plume-image-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+@media (min-width: 783px) {
+
+	.plume-image-choice .components-radio-control__group-wrapper,
+	.plume-image-grid {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+}
+
+/* The note takes its own line on a phone so the buttons never overflow. */
+.plume-images-note {
+	flex: 1 1 100%;
+	margin: 0;
+	font-size: var(--text-sm);
 	color: var(--color-text-secondary);
+}
+
+@media (min-width: 600px) {
+
+	.plume-images-note {
+		flex: 1 1 0;
+	}
 }
 
 /* Missing-key notice above the list. Core's Notice ships margins meant for the
@@ -230,23 +133,12 @@
 	margin: 0 0 var(--space-4);
 }
 
-/* Phone form fields: enlarge to the no-zoom size (see --plume-touch-font-size
-   in tokens.css for why). */
-@media (pointer: coarse) {
-
-	.plume-prompt-input,
-	.plume-field-input {
-		font-size: var(--plume-touch-font-size);
-	}
-}
-
 /* Site Look strip. Mobile first: a compact row with a Change button that
-   opens the swatches; from 783px the swatches always show. */
+   opens the choices; from 783px the choices always show. */
 .plume-look-strip {
 	margin-bottom: var(--space-4);
 	padding: var(--space-3) var(--space-4);
 	background: var(--color-bg);
-	border: 1px solid var(--color-border);
 	border-radius: var(--radius);
 }
 
@@ -283,56 +175,38 @@
 	color: var(--color-text-secondary);
 }
 
-.wp-core-ui .plume-look-strip__toggle {
+.plume-look-strip__toggle {
 	flex-shrink: 0;
-	min-height: var(--plume-tap-target);
 }
 
 .plume-look-strip__options {
 	display: none;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--space-2);
-	margin: var(--space-3) 0 0;
-	padding: 0;
-	border: 0;
+	margin-top: var(--space-3);
 }
 
 .plume-look-strip__options.is-open {
-	display: grid;
+	display: block;
 }
 
-.plume-look-swatch {
+.plume-look-strip__options .components-radio-control__group-wrapper {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-2);
+}
+
+.plume-look-strip__options .components-radio-control__label {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
-	min-height: var(--plume-tap-target);
-	padding: var(--space-1) var(--space-2);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-sm);
-	background: var(--color-bg);
-	cursor: pointer;
-}
-
-.plume-look-swatch:has(input:checked) {
-	border-color: var(--wp-admin-theme-color);
-	background: rgba(var(--wp-admin-theme-color--rgb), 0.04);
-}
-
-.plume-look-swatch:has(input:disabled) {
-	cursor: default;
+	min-width: 0;
 }
 
 .plume-look-swatch__image {
 	flex-shrink: 0;
 	width: 32px;
 	height: 32px;
+	background: var(--color-surface-2);
 	border-radius: var(--radius-sm);
-}
-
-.plume-look-swatch__label {
-	min-width: 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-primary);
 }
 
 .plume-look-palette {
@@ -348,140 +222,64 @@
 	margin: 0;
 }
 
+/* The inner ring keeps a white theme colour visible on the white row. */
 .plume-look-dot {
 	display: block;
 	width: 16px;
 	height: 16px;
-	border: 1px solid var(--color-border);
 	border-radius: 99px;
+	box-shadow: inset 0 0 0 1px var(--color-border);
 }
 
-.plume-look-advanced {
+.plume-look-use-palette {
 	margin-top: var(--space-3);
 }
 
-.plume-look-advanced summary {
-	display: flex;
-	align-items: center;
-	min-height: var(--plume-tap-target);
-	cursor: pointer;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
-}
+/* Radio and checkbox rows are tap targets on a touch screen. */
+@media (pointer: coarse) {
 
-.plume-look-advanced__option {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	min-height: var(--plume-tap-target);
-}
+	.plume-look-strip__options .components-radio-control__option,
+	.plume-look-strip__options .components-radio-control__label,
+	.plume-look-use-palette,
+	.plume-look-use-palette label {
+		display: flex;
+		align-items: center;
+		min-height: var(--plume-tap-target);
+	}
 
-.wp-core-ui .plume-look-advanced .button {
-	min-height: var(--plume-tap-target);
+	.plume-look-strip__options .components-radio-control__option {
+		gap: var(--space-2);
+	}
 }
 
 @media (min-width: 600px) {
 
-	.plume-look-strip__options {
-		grid-template-columns: repeat(4, minmax(0, 1fr));
+	.plume-look-strip__options .components-radio-control__group-wrapper {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 	}
 }
 
 @media (min-width: 783px) {
 
-	/* Outranks WordPress's .wp-core-ui .button, which would keep the button visible. */
-	.wp-core-ui .plume-look-strip__toggle {
+	/* Outranks the core button's own display. */
+	.plume-look-strip__head .plume-look-strip__toggle {
 		display: none;
 	}
 
 	.plume-look-strip__options {
-		display: grid;
-	}
-
-	.plume-look-swatch {
-		min-height: auto;
-	}
-
-	.plume-look-advanced summary,
-	.plume-look-advanced__option {
-		min-height: auto;
-	}
-
-	.wp-core-ui .plume-look-advanced .button {
-		min-height: 0;
-	}
-}
-
-/* Look line and Generate button under the prompt. */
-.plume-images-generate-row {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-3);
-	margin-bottom: var(--space-3);
-}
-
-.plume-images-look {
-	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
-}
-
-/* Aspect ratio and count stay out of the way until asked for. */
-.plume-images-advanced {
-	margin-bottom: var(--space-3);
-}
-
-.plume-images-advanced summary {
-	display: flex;
-	align-items: center;
-	min-height: var(--plume-tap-target);
-	cursor: pointer;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
-}
-
-/* The note takes its own line on a phone so the buttons never overflow. */
-.plume-work-actions:has(.plume-images-note) {
-	flex-wrap: wrap;
-}
-
-.plume-images-note {
-	flex: 1 1 100%;
-	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
-}
-
-@media (min-width: 600px) {
-
-	.plume-images-note {
-		flex: 1 1 0;
-	}
-}
-
-@media (min-width: 783px) {
-
-	.plume-images-advanced summary {
-		min-height: auto;
+		display: block;
 	}
 }
 
 /* Previews of the chosen image: social card and theme crops. */
 .plume-image-previews {
-	margin: var(--space-3) 0;
-	padding: var(--space-3);
-	background: var(--color-surface);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius);
+	margin: 0;
 }
 
 .plume-preview-social {
 	max-width: 400px;
 	margin: 0;
-	background: var(--color-bg);
-	border: 1px solid var(--color-border);
+	background: var(--color-surface);
 	border-radius: var(--radius);
 	overflow: hidden;
 }
@@ -542,7 +340,6 @@
 	width: 100%;
 	max-width: 160px;
 	margin: 0 0 var(--space-8);
-	border: 1px solid var(--color-border);
 	background: var(--color-surface-2);
 }
 

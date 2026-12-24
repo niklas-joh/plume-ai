@@ -93,8 +93,9 @@ describe( 'LookStrip', () => {
 			"Choose a Look for your site's images"
 		);
 		const radios = container.querySelectorAll( 'input[type="radio"]' );
-		expect( radios ).toHaveLength( 8 );
-		expect( Array.from( radios ).some( ( r ) => r.checked ) ).toBe( false );
+		expect( radios ).toHaveLength( 9 );
+		expect( radios[ 0 ].closest( 'label' ).textContent ).toBe( 'No Look' );
+		expect( radios[ 0 ].checked ).toBe( true );
 	} );
 
 	it( 'names the chosen Look', async () => {
@@ -106,7 +107,10 @@ describe( 'LookStrip', () => {
 	} );
 
 	it( 'saves a choice at once and says Saved', async () => {
-		apiFetch.mockResolvedValue( { preset: 'risograph', use_palette: true } );
+		apiFetch.mockResolvedValue( {
+			preset: 'risograph',
+			use_palette: true,
+		} );
 		await mount( { look: WATERCOLOUR } );
 
 		await choose( 'risograph' );
@@ -119,14 +123,16 @@ describe( 'LookStrip', () => {
 			preset: 'risograph',
 			use_palette: true,
 		} );
-		expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toMatch( /\/images\/look$/ );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toMatch(
+			/\/images\/look$/
+		);
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
 			preset: 'risograph',
 			use_palette: true,
 		} );
-		expect(
-			container.querySelector( '[role="status"]' ).textContent
-		).toBe( 'Saved' );
+		expect( container.querySelector( '[role="status"]' ).textContent ).toBe(
+			'Saved'
+		);
 	} );
 
 	it( 'restores the previous Look and shows an error when saving fails', async () => {
@@ -167,7 +173,9 @@ describe( 'LookStrip', () => {
 		} );
 		// The older response must not overwrite the newer choice on screen.
 		expect(
-			onChange.mock.calls.some( ( [ look ], i ) => i > 1 && 'photo' === look.preset )
+			onChange.mock.calls.some(
+				( [ look ], i ) => i > 1 && 'photo' === look.preset
+			)
 		).toBe( false );
 	} );
 
@@ -211,7 +219,7 @@ describe( 'LookStrip', () => {
 		expect( container.querySelector( '[role="alert"]' ) ).toBeNull();
 	} );
 
-	it( 'disables the swatches for people who cannot change the Look', async () => {
+	it( 'disables the choices for people who cannot change the Look', async () => {
 		await mount( { canChange: false, look: WATERCOLOUR } );
 
 		const radios = Array.from(
@@ -220,44 +228,62 @@ describe( 'LookStrip', () => {
 		expect( radios.every( ( r ) => r.disabled ) ).toBe( true );
 		expect(
 			radios.every(
-				( r ) => 'plume-look-locked' === r.getAttribute( 'aria-describedby' )
+				( r ) =>
+					'plume-look-locked' === r.getAttribute( 'aria-describedby' )
 			)
 		).toBe( true );
-		expect( container.querySelector( '#plume-look-locked' ).textContent ).toBe(
-			'Ask an administrator to change the site Look.'
-		);
+		expect(
+			container.querySelector( 'input[type="checkbox"]' ).disabled
+		).toBe( true );
+		expect(
+			container.querySelector( '#plume-look-locked' ).textContent
+		).toBe( 'Ask an administrator to change the site Look.' );
 		expect( apiFetch ).not.toHaveBeenCalled();
 	} );
 
-	it( 'saves the palette switch and stopping the Look from the Advanced section', async () => {
+	it( 'saves the palette switch and "No Look"', async () => {
 		apiFetch.mockImplementation( ( { data } ) => Promise.resolve( data ) );
 		await mount( { look: WATERCOLOUR } );
 
-		const details = container.querySelector( 'details.plume-look-advanced' );
-		expect( details.open ).toBe( false );
 		await act( async () => {
-			details.querySelector( 'input[type="checkbox"]' ).click();
+			container.querySelector( 'input[type="checkbox"]' ).click();
 		} );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
 			preset: 'watercolour',
 			use_palette: false,
 		} );
 
-		const stop = Array.from( details.querySelectorAll( 'button' ) ).find(
-			( b ) => 'Stop using a Look' === b.textContent
-		);
-		await act( async () => {
-			stop.click();
-		} );
+		await choose( '' );
 		expect( apiFetch.mock.calls[ 1 ][ 0 ].data.preset ).toBe( '' );
 	} );
 
-	it( 'offers no palette switch when the theme has no palette', async () => {
-		await mount( { palette: [] } );
+	it( 'offers no palette switch without a Look, since no colours are sent', async () => {
+		await mount();
 
 		expect(
-			container.querySelector( 'details.plume-look-advanced input[type="checkbox"]' )
+			container.querySelector( 'input[type="checkbox"]' )
 		).toBeNull();
+	} );
+
+	it( 'offers no palette switch when the theme has no palette', async () => {
+		await mount( { look: WATERCOLOUR, palette: [] } );
+
+		expect(
+			container.querySelector( 'input[type="checkbox"]' )
+		).toBeNull();
+	} );
+
+	it( 'opens the choices with Change, for a phone', async () => {
+		await mount();
+
+		const change = Array.from(
+			container.querySelectorAll( 'button' )
+		).find( ( b ) => 'Change' === b.textContent );
+		expect( change.getAttribute( 'aria-expanded' ) ).toBe( 'false' );
+		await act( async () => {
+			change.click();
+		} );
+		expect( change.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
 	} );
 
 	it( 'shows palette dots with names, or says there is no palette', async () => {

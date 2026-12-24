@@ -347,6 +347,30 @@ const THUMB =
 	);
 
 /**
+ * A flat 16:9 picture standing in for a generated image.
+ *
+ * @param {string} fill Background colour.
+ * @return {string} A data URL.
+ */
+const draftPicture = ( fill ) =>
+	'data:image/svg+xml;utf8,' +
+	encodeURIComponent(
+		`<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="${ fill }"/><circle cx="640" cy="360" r="220" fill="#f0dcb4"/></svg>`
+	);
+
+/** Extra `plumeData` for the Images work area: an image key is saved. */
+const IMAGES_READY_DATA = {
+	imageProvider: { hasKey: true, label: 'OpenAI' },
+};
+
+/** POST /images/generate replies, one per image asked for. */
+const IMAGE_DRAFTS = [ '#286e5a', '#be6e3c' ].map( ( fill, index ) => ( {
+	images: [
+		{ draft_id: String( index + 1 ).repeat( 32 ), url: draftPicture( fill ) },
+	],
+} ) );
+
+/**
  * Builds a WordPress REST post object with only the fields the list uses.
  *
  * @param {Object}  args
@@ -650,6 +674,8 @@ module.exports = {
 	STREAMING_ON,
 	RUN_ID,
 	IMAGES_DATA,
+	IMAGES_READY_DATA,
+	IMAGE_DRAFTS,
 	CONVERSATIONS,
 	NEW_CONVERSATION,
 	USER_PROMPT,

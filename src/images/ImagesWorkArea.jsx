@@ -1,8 +1,16 @@
 import { useContext, useState } from '@wordpress/element';
+import {
+	Button,
+	ExternalLink,
+	Notice,
+	RadioControl,
+	SelectControl,
+	Spinner,
+	TextareaControl,
+	TextControl,
+} from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { Loader2 } from 'lucide-react';
-import DOMPurify from 'dompurify';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { getThrottleMessage } from './throttleMessage';
 import { getErrorMessage } from '../shared/errors';
@@ -49,7 +57,7 @@ const newTurnId = () =>
  * on the post; "Discard" deletes the drafts.
  *
  * The site Look (from ImageLookContext) is named above Generate; the server
- * writes it into the prompt. Aspect ratio and count sit under "Advanced".
+ * writes it into the prompt.
  *
  * @param {Object}   props
  * @param {Object}   props.post     WordPress post object; `plume_has_alt_brief` offers "Use alt text".
@@ -79,12 +87,12 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	// a missing or zero value leaves the field uncapped.
 	const promptMaxLength =
 		Number( window.plumeData?.promptMaxLength ) || undefined;
-	const promptId = `img-prompt-${ post.id }`;
 	const imageSizes = window.plumeData?.imageSizes ?? [];
 
 	const selectedImage = images.find( ( img ) => img.draft_id === selectedId );
 
 	const generating = pending > 0;
+	const hasImages = images.length > 0;
 	const busy = generating || setting || writing !== null;
 
 	const postTo = ( path, data ) =>
@@ -246,71 +254,73 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 	return (
 		<div className="plume-work-area">
-			<div className="plume-work-header">
-				<span
-					className="plume-work-title"
-					dangerouslySetInnerHTML={ {
-						__html: DOMPurify.sanitize( post.title.rendered ),
-					} }
-				/>
+			<TextareaControl
+				__nextHasNoMarginBottom
+				label={ __( 'What should the image show?', 'plume' ) }
+				placeholder={ __(
+					'Describe the image you want to generate…',
+					'plume'
+				) }
+				value={ prompt }
+				maxLength={ promptMaxLength }
+				onChange={ setPrompt }
+				rows={ 4 }
+			/>
+			<div className="plume-images-source">
+				<Button
+					variant="secondary"
+					size="compact"
+					isBusy={ writing === 'post' }
+					disabled={ busy }
+					accessibleWhenDisabled
+					onClick={ () => handleWrite( 'post' ) }
+				>
+					{ writing === 'post'
+						? __( 'Writing…', 'plume' )
+						: __( 'Write from post', 'plume' ) }
+				</Button>
+				{ post.plume_has_alt_brief && (
+					<Button
+						variant="secondary"
+						size="compact"
+						isBusy={ writing === 'alt' }
+						disabled={ busy }
+						accessibleWhenDisabled
+						onClick={ () => handleWrite( 'alt' ) }
+					>
+						{ writing === 'alt'
+							? __( 'Loading…', 'plume' )
+							: __( 'Use alt text', 'plume' ) }
+					</Button>
+				) }
 			</div>
 
-			<div className="plume-images-prompt-row">
-				<div className="plume-images-prompt-col">
-					<label htmlFor={ promptId } className="plume-field-label">
-						{ __( 'What should the image show?', 'plume' ) }
-					</label>
-					<textarea
-						id={ promptId }
-						className="plume-prompt-input"
-						placeholder={ __(
-							'Describe the image you want to generate…',
-							'plume'
-						) }
-						value={ prompt }
-						maxLength={ promptMaxLength }
-						onChange={ ( e ) => setPrompt( e.target.value ) }
-						rows={ 4 }
-					/>
-					<div className="plume-images-source">
-						<button
-							className="button"
-							onClick={ () => handleWrite( 'post' ) }
-							disabled={ busy }
-						>
-							{ writing === 'post' ? (
-								<>
-									<Loader2
-										size={ 12 }
-										className="plume-spin"
-									/>{ ' ' }
-									{ __( 'Writing…', 'plume' ) }
-								</>
-							) : (
-								__( 'Write from post', 'plume' )
-							) }
-						</button>
-						{ post.plume_has_alt_brief && (
-							<button
-								className="button"
-								onClick={ () => handleWrite( 'alt' ) }
-								disabled={ busy }
-							>
-								{ writing === 'alt' ? (
-									<>
-										<Loader2
-											size={ 12 }
-											className="plume-spin"
-										/>{ ' ' }
-										{ __( 'Loading…', 'plume' ) }
-									</>
-								) : (
-									__( 'Use alt text', 'plume' )
-								) }
-							</button>
-						) }
-					</div>
-				</div>
+			<div className="plume-images-options">
+				<SelectControl
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+					label={ __( 'Shape', 'plume' ) }
+					value={ aspectRatio }
+					options={ ASPECT_RATIOS.map( ( ratio ) => ( {
+						value: ratio,
+						label: ratio,
+					} ) ) }
+					onChange={ setAspectRatio }
+				/>
+				<SelectControl
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+					label={ __( 'Number of images', 'plume' ) }
+					value={ String( count ) }
+					options={ Array.from(
+						{ length: MAX_IMAGE_COUNT },
+						( _, i ) => ( {
+							value: String( i + 1 ),
+							label: String( i + 1 ),
+						} )
+					) }
+					onChange={ ( value ) => setCount( Number( value ) ) }
+				/>
 			</div>
 
 			<div className="plume-images-generate-row">
@@ -321,143 +331,74 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 						lookLabel( look, presets ) || __( 'None', 'plume' )
 					) }
 				</p>
-				<button
-					className="button button-primary"
-					onClick={ handleGenerate }
+				{ /* Primary until there are images; then "Set as featured image" is. */ }
+				<Button
+					variant={ hasImages ? 'secondary' : 'primary' }
+					size="compact"
+					isBusy={ generating }
 					disabled={ busy || ! prompt.trim() || IMAGE_KEY_MISSING }
+					accessibleWhenDisabled
+					onClick={ handleGenerate }
 				>
-					{ generating ? (
-						<>
-							<Loader2 size={ 12 } className="plume-spin" />{ ' ' }
-							{ __( 'Generating…', 'plume' ) }
-						</>
-					) : (
-						__( '✦ Generate', 'plume' )
-					) }
-				</button>
+					{ generating
+						? __( 'Generating…', 'plume' )
+						: __( 'Generate', 'plume' ) }
+				</Button>
 			</div>
 
-			<details className="plume-images-advanced">
-				<summary>{ __( 'Advanced', 'plume' ) }</summary>
-				<div className="plume-images-controls">
-					<div className="plume-control">
-						<label
-							htmlFor="img-aspect-ratio"
-							className="plume-field-label"
-						>
-							{ __( 'Aspect ratio', 'plume' ) }
-						</label>
-						<select
-							id="img-aspect-ratio"
-							className="plume-field-input"
-							value={ aspectRatio }
-							onChange={ ( e ) =>
-								setAspectRatio( e.target.value )
-							}
-						>
-							{ ASPECT_RATIOS.map( ( r ) => (
-								<option key={ r } value={ r }>
-									{ r }
-								</option>
-							) ) }
-						</select>
-					</div>
-					<div className="plume-control">
-						<span className="plume-field-label">
-							{ __( 'Count', 'plume' ) }
-						</span>
-						<div className="plume-count-pills">
-							{ Array.from(
-								{ length: MAX_IMAGE_COUNT },
-								( _, i ) => i + 1
-							).map( ( n ) => (
-								<button
-									key={ n }
-									className={ `plume-pill${
-										count === n ? ' is-active' : ''
-									}` }
-									onClick={ () => setCount( n ) }
-								>
-									{ n }
-								</button>
-							) ) }
-						</div>
-					</div>
-				</div>
-			</details>
-
 			{ warning && (
-				<p className="plume-work-warning">
-					⚠ { warning }
-					<button
-						className="plume-dismiss"
-						onClick={ () => setWarning( null ) }
-					>
-						✕
-					</button>
-				</p>
+				<Notice status="warning" onRemove={ () => setWarning( null ) }>
+					{ warning }
+				</Notice>
 			) }
 
-			{ notice && <p className="plume-images-note">{ notice }</p> }
+			{ notice && (
+				<Notice status="info" isDismissible={ false }>
+					{ notice }
+				</Notice>
+			) }
 
-			{ ( images.length > 0 || generating ) && (
-				<div className="plume-image-grid" aria-busy={ generating }>
-					{ images.map( ( img ) => (
-						<div
-							key={ img.draft_id }
-							className={ `plume-image-card${
-								selectedId === img.draft_id
-									? ' is-selected'
-									: ''
-							}` }
-							onClick={ () => setSelectedId( img.draft_id ) }
-							role="button"
-							tabIndex={ 0 }
-							aria-pressed={ selectedId === img.draft_id }
-							onKeyDown={ ( e ) => {
-								if ( e.key === 'Enter' || e.key === ' ' ) {
-									e.preventDefault();
-									setSelectedId( img.draft_id );
-								}
-							} }
-						>
+			{ hasImages && (
+				<RadioControl
+					className="plume-image-choice"
+					label={ __( 'Choose an image', 'plume' ) }
+					selected={ selectedId }
+					options={ images.map( ( img, index ) => ( {
+						value: img.draft_id,
+						label: (
 							<img
 								src={ img.url }
-								alt={ altText || prompt }
+								alt={ sprintf(
+									/* translators: %d: number of the generated image, from 1. */
+									__( 'Image %d', 'plume' ),
+									index + 1
+								) }
 								className="plume-image-thumb"
 							/>
-							{ selectedId === img.draft_id && (
-								<span className="plume-selected-badge">
-									{ __( '✓ Selected', 'plume' ) }
-								</span>
-							) }
-							<div className="plume-image-footer">
-								<span className="plume-image-source">
-									{ __( 'Generated', 'plume' ) }
-								</span>
-								<a
-									href={ img.url }
-									target="_blank"
-									rel="noreferrer"
-									onClick={ ( e ) => e.stopPropagation() }
-								>
-									{ __( 'View →', 'plume' ) }
-								</a>
-							</div>
-						</div>
-					) ) }
+						),
+						// Outside the label, so following the link does not choose.
+						description: (
+							<ExternalLink href={ img.url }>
+								{ __( 'View full size', 'plume' ) }
+							</ExternalLink>
+						),
+					} ) ) }
+					onChange={ setSelectedId }
+				/>
+			) }
+
+			{ generating && (
+				<div className="plume-image-grid" aria-busy="true">
 					{ Array.from( { length: pending }, ( _, i ) => (
 						<div
-							key={ `pending-${ i }` }
-							className="plume-image-card plume-image-card--pending"
+							key={ i }
+							className="plume-image-pending"
 							style={ {
 								aspectRatio: aspectRatio.replace( ':', ' / ' ),
 							} }
 						>
-							<Loader2 size={ 20 } className="plume-spin" />
-							<span className="screen-reader-text">
-								{ __( 'Generating image…', 'plume' ) }
-							</span>
+							<Spinner />
+							<span>{ __( 'Generating image…', 'plume' ) }</span>
 						</div>
 					) ) }
 				</div>
@@ -469,27 +410,20 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				sizes={ imageSizes }
 			/>
 
-			{ images.length > 0 && (
-				<div className="plume-control plume-images-alt">
-					<label
-						htmlFor={ `img-alt-${ post.id }` }
-						className="plume-field-label"
-					>
-						{ __( 'Alt text', 'plume' ) }
-					</label>
-					<input
-						id={ `img-alt-${ post.id }` }
-						type="text"
-						className="plume-field-input"
-						value={ altText }
-						maxLength={ ALT_TEXT_MAX_LENGTH }
-						placeholder={ __(
-							'Describe the image for people who cannot see it',
-							'plume'
-						) }
-						onChange={ ( e ) => setAltText( e.target.value ) }
-					/>
-				</div>
+			{ hasImages && (
+				<TextControl
+					__next40pxDefaultSize
+					__nextHasNoMarginBottom
+					className="plume-images-alt"
+					label={ __( 'Alt text', 'plume' ) }
+					help={ __(
+						'Describe the image for people who cannot see it',
+						'plume'
+					) }
+					value={ altText }
+					maxLength={ ALT_TEXT_MAX_LENGTH }
+					onChange={ setAltText }
+				/>
 			) }
 
 			{ outOfCredits && (
@@ -499,7 +433,11 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					settingsUrl={ settingsUrl }
 				/>
 			) }
-			{ error && <p className="plume-work-error">{ error }</p> }
+			{ error && (
+				<Notice status="error" isDismissible={ false }>
+					{ error }
+				</Notice>
+			) }
 
 			<div className="plume-work-actions">
 				<p className="plume-images-note">
@@ -508,22 +446,27 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 						'plume'
 					) }
 				</p>
-				<button
-					className="button"
-					onClick={ handleDiscard }
+				<Button
+					variant="tertiary"
+					size="compact"
 					disabled={ setting || generating }
+					accessibleWhenDisabled
+					onClick={ handleDiscard }
 				>
 					{ __( 'Discard', 'plume' ) }
-				</button>
-				<button
-					className="button button-primary"
-					onClick={ handleSetFeatured }
+				</Button>
+				<Button
+					variant={ hasImages ? 'primary' : 'secondary' }
+					size="compact"
+					isBusy={ setting }
 					disabled={ busy || ! selectedId }
+					accessibleWhenDisabled
+					onClick={ handleSetFeatured }
 				>
 					{ setting
 						? __( 'Setting…', 'plume' )
-						: __( '✓ Set as featured image', 'plume' ) }
-				</button>
+						: __( 'Set as featured image', 'plume' ) }
+				</Button>
 			</div>
 		</div>
 	);

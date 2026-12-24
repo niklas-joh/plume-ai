@@ -24,6 +24,7 @@
 		{ "id": "chat-connection-lost", "title": "Chat — connection lost", "viewports": [ "desktop" ] },
 		{ "id": "seo", "title": "SEO" },
 		{ "id": "images", "title": "Images" },
+		{ "id": "images-work-area", "title": "Images: work area" },
 		{ "id": "seo-deep-link", "title": "SEO — deep link", "viewports": [ "desktop" ] },
 		{ "id": "seo-before-after", "title": "SEO — before and after", "viewports": [ "desktop" ] },
 		{ "id": "calendar", "title": "Calendar" },

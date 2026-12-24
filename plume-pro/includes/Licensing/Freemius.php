@@ -225,7 +225,7 @@ final class Freemius {
 	 */
 	public static function add_account_link(): void {
 		global $submenu;
-		// Empty while there is no Account page (no active licence).
+		// Empty while there is no Account page (no active licence) or this person may not open it.
 		if ( '' === menu_page_url( self::ACCOUNT_PAGE, false ) ) {
 			return;
 		}
@@ -234,8 +234,7 @@ final class Freemius {
 			return;
 		}
 		$title = __( 'Account', 'plume-pro' );
-		// Freemius registers the Account page under manage_options by default; this link
-		// uses the same capability so the two stay aligned for all standard installations.
+		// The SDK registers the Account page under manage_options, with no filter to change it.
 		add_submenu_page( self::PARENT_MENU, $title, $title, 'manage_options', 'admin.php?page=' . self::ACCOUNT_PAGE );
 	}
 

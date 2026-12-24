@@ -124,22 +124,6 @@ class AccountMenuTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The link hardcodes manage_options (the Freemius default). A page registered under a
-	 * lower capability would be accessible to users without manage_options, but those users
-	 * would see no menu link — documenting the assumed capability alignment.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_link_always_requires_manage_options_regardless_of_the_page_capability(): void {
-		add_submenu_page( '', 'Account', 'Account', 'edit_posts', 'plume-pro-account', '__return_null' );
-
-		Freemius::add_account_link();
-
-		$this->assertSame( [ 'manage_options' ], $this->account_entries( 'admin.php?page=plume-pro-account' ) );
-	}
-
-	/**
 	 * The SDK builds its own menu pages at priority 999999999, so the link has to be added after that.
 	 *
 	 * @since NEXT_VERSION

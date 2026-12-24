@@ -139,11 +139,12 @@ class SeoImagePayloadTest extends TestCase {
 	 * @param string[]            $outputs Bytes written by each save().
 	 * @param array<string, int>  $size    Size reported by get_size().
 	 * @param array<int, mixed>   $calls   Receives the calls made on the editor.
+	 * @param mixed               $rotation What maybe_exif_rotate() answers.
 	 */
-	private function stub_editor( array $outputs, array $size, ?array &$calls ): void {
+	private function stub_editor( array $outputs, array $size, ?array &$calls, $rotation = false ): void {
 		$calls  = [];
-		$editor = new class( $outputs, $size, $calls, $this->editor_files ) {
-			public function __construct( private array $outputs, private array $size, private array &$calls, private array &$files ) {}
+		$editor = new class( $outputs, $size, $calls, $this->editor_files, $rotation ) {
+			public function __construct( private array $outputs, private array $size, private array &$calls, private array &$files, private $rotation ) {}
 			public function get_size(): array {
 				return $this->size;
 			}
@@ -153,7 +154,7 @@ class SeoImagePayloadTest extends TestCase {
 			}
 			public function maybe_exif_rotate() {
 				$this->calls[] = [ 'rotate' ];
-				return false;
+				return $this->rotation;
 			}
 			public function set_quality( $q ) {
 				$this->calls[] = [ 'quality', $q ];
@@ -404,15 +405,7 @@ class SeoImagePayloadTest extends TestCase {
 
 	public function test_sends_no_picture_when_it_cannot_be_turned_upright(): void {
 		$this->medium_large( '2026/11/heron-768x512.jpg', self::jpeg( 'SIDEWAYS', self::exif( 6 ) ), 'image/jpeg' );
-		$editor = new class() {
-			public function get_size(): array {
-				return [ 'width' => 768, 'height' => 512 ];
-			}
-			public function maybe_exif_rotate() {
-				return new \WP_Error( 'image_rotate_error', 'No rotate' );
-			}
-		};
-		Functions\when( 'wp_get_image_editor' )->justReturn( $editor );
+		$this->stub_editor( [ self::jpeg( 'STILL SIDEWAYS' ) ], [ 'width' => 768, 'height' => 512 ], $calls, new \WP_Error( 'image_rotate_error', 'No rotate' ) );
 
 		$this->assertNull( SeoImagePayload::for_attachment( 5 ) );
 	}

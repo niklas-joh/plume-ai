@@ -38,6 +38,8 @@ class RealTasksTest extends RealIntegrationTestCase {
 	/** What the page being written has done so far. */
 	private static array $page = [];
 
+	private static float $sent_at = 0.0;
+
 	/** Pages written, by request. */
 	private static array $written = [];
 
@@ -74,6 +76,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 		// WordPress restores its hooks after each test.
 		self::$guard->register();
 		add_filter( 'http_response', [ self::class, 'record' ], 20, 3 );
+		add_filter( 'http_request_args', [ self::class, 'allow_time' ], 20, 2 );
 		if ( PageRequests::DRY ) {
 			add_filter( 'pre_http_request', [ self::class, 'fake' ], 20, 3 );
 		}
@@ -108,9 +111,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 		[ $site_id, $text ] = PageRequests::requests()[ $id ];
 		$site               = PageRequests::sites()[ $site_id ];
 		$pictures           = $this->build_site( $site );
-		if ( isset( $site['locale'] ) ) {
-			add_filter( 'locale', static fn(): string => $site['locale'] );
-		}
+		add_filter( 'locale', static fn(): string => $site['locale'] ?? 'en_GB' );
 
 		self::$page = [
 			'id'        => $id,
@@ -348,6 +349,15 @@ class RealTasksTest extends RealIntegrationTestCase {
 		return [ 'status' => 'pending_approval', 'plan_type' => 'create_page', 'post_type' => 'page', 'title' => (string) $input['title'] ];
 	}
 
+	/** Wait longer than the plugin does, and time each answer, so a slow one is seen and not lost. */
+	public static function allow_time( $args, $url ) {
+		if ( str_ends_with( (string) $url, '/v1/messages' ) ) {
+			$args['timeout'] = 170;
+			self::$sent_at   = microtime( true );
+		}
+		return $args;
+	}
+
 	/** Keep what the model answered. */
 	public static function record( $response, $args, $url ) {
 		if ( is_array( $response ) && str_ends_with( (string) $url, '/v1/messages' ) ) {
@@ -362,6 +372,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 				'stop'    => $data['stop_reason'] ?? null,
 				'usage'   => $data['usage'] ?? null,
 				'sent'    => strlen( $body ),
+				'seconds' => round( microtime( true ) - self::$sent_at, 1 ),
 			];
 		}
 		return $response;

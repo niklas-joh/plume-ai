@@ -277,8 +277,8 @@ class ChatPage {
 		if ( 'claude' === $unused && '' === $settings->key_source( 'claude' ) ) {
 			return '';
 		}
-		// Ollama chosen again as the default provider is in use, not set aside.
-		return 'ollama' === $unused && 'ollama' === $own_writer ? '' : $unused;
+		// Ollama chosen again as the default provider is in use, and one with no address is gone.
+		return 'ollama' === $unused && ( 'ollama' === $own_writer || ! Connection::has_ollama_address() ) ? '' : $unused;
 	}
 
 	/**

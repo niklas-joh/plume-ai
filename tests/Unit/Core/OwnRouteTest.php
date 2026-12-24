@@ -75,6 +75,22 @@ class OwnRouteTest extends TestCase {
 		$this->assertSame( 1, $this->options['plume_own_writer'] );
 	}
 
+	public function test_an_ollama_site_waits_once_its_address_is_emptied(): void {
+		$this->options['plume_default_provider'] = 'ollama';
+		Connection::remember_own_route();
+
+		$this->options['plume_ollama_url'] = '';
+
+		$this->assertTrue( Connection::must_choose() );
+	}
+
+	public function test_an_emptied_ollama_address_is_not_gone_back_to(): void {
+		$this->options['plume_own_key_unused'] = 'ollama';
+		$this->options['plume_ollama_url']     = '';
+
+		$this->assertFalse( Connection::use_saved_key() );
+	}
+
 	public function test_a_key_for_images_only_is_not_an_own_route(): void {
 		putenv( 'OPENAI_API_KEY=k' );
 		$this->options['plume_connection'] = 'managed';

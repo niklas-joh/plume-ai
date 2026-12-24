@@ -346,6 +346,12 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		update_option( 'plume_default_provider', 'ollama' );
 		$this->assertFalse( Connection::must_choose() );
 
+		update_option( 'plume_ollama_url', '' );
+		$this->assert_waits();
+
+		update_option( 'plume_ollama_url', 'http://ollama.invalid:11434' );
+		$this->assertFalse( Connection::must_choose() );
+
 		$this->assertSame( 'ready', $this->choose( 'managed' )['status'] );
 		$this->assertSame( 'claude', $this->text_provider() );
 		$this->assertSame( 'http://ollama.invalid:11434', get_option( 'plume_ollama_url' ) );

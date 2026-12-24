@@ -185,14 +185,26 @@ final class Connection {
 	}
 
 	/**
-	 * Whether the site writes with its own route now: Ollama, or a default provider with a key in use.
+	 * Whether the site writes with its own route now: Ollama with an address, or a default
+	 * provider with a key in use.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
 	 */
 	public static function writes_own_route(): bool {
 		$slug = ProviderFactory::default_slug();
-		return 'ollama' === $slug || ( new ProviderSettings() )->has_key( $slug );
+		return 'ollama' === $slug ? self::has_ollama_address() : ( new ProviderSettings() )->has_key( $slug );
+	}
+
+	/**
+	 * Whether Ollama has somewhere to go. An address that was never saved means the local default,
+	 * an emptied one means none.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function has_ollama_address(): bool {
+		return '' !== (string) get_option( 'plume_ollama_url', 'http://localhost:11434' );
 	}
 
 	/**
@@ -284,7 +296,8 @@ final class Connection {
 	 */
 	public static function use_saved_key(): bool {
 		$unused = self::unused_key();
-		if ( '' === $unused || ( 'claude' === $unused && '' === ( new ProviderSettings() )->key_source( 'claude' ) ) ) {
+		$gone = 'ollama' === $unused ? ! self::has_ollama_address() : '' === ( new ProviderSettings() )->key_source( 'claude' );
+		if ( '' === $unused || $gone ) {
 			return false;
 		}
 

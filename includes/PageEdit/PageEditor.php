@@ -185,6 +185,7 @@ final class PageEditor {
 			}
 			return $saved;
 		}
+		BeforeCopies::prune( $post->ID );
 		\delete_transient( $key );
 
 		return [

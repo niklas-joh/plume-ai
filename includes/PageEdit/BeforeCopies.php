@@ -61,7 +61,7 @@ final class BeforeCopies {
 	}
 
 	/**
-	 * Store the content a page is about to lose, and drop the oldest beyond the limit.
+	 * Store the content a page is about to lose.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int    $post_id Page.
@@ -82,12 +82,21 @@ final class BeforeCopies {
 			return null;
 		}
 
+		return $copy;
+	}
+
+	/**
+	 * Drop the oldest copies beyond the limit, once a change has been saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return void
+	 */
+	public static function prune( int $post_id ): void {
 		$copies = self::all( $post_id );
 		foreach ( \array_slice( $copies, 0, max( 0, count( $copies ) - self::KEEP ) ) as $oldest ) {
 			self::delete( $post_id, $oldest );
 		}
-
-		return $copy;
 	}
 
 	/**

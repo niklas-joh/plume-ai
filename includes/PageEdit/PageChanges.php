@@ -153,9 +153,15 @@ final class PageChanges {
 
 		$edits = [];
 		foreach ( $node['chunks'] as $index => [ $start, $length ] ) {
-			if ( $chunks[ $index ] !== $original[ $index ] ) {
-				$edits[] = [ $start, $length, $chunks[ $index ] ];
+			if ( $chunks[ $index ] === $original[ $index ] ) {
+				continue;
 			}
+			$chunk = $chunks[ $index ];
+			// For people who may not post any HTML, WordPress rewrites how a new address is written.
+			if ( ! \current_user_can( 'unfiltered_html' ) && \wp_kses_post( $original[ $index ] ) === $original[ $index ] ) {
+				$chunk = \wp_kses_post( $chunk );
+			}
+			$edits[] = [ $start, $length, $chunk ];
 		}
 		if ( \wp_json_encode( $settings ) !== $before ) {
 			$delimiter = substr( $content, $node['open'][0], $node['open'][1] );
@@ -211,7 +217,7 @@ final class PageChanges {
 	 */
 	private static function change_link( array &$chunks, string $current, array $change ): array|\WP_Error {
 		$url = \is_string( $change['url'] ?? null ) ? trim( $change['url'] ) : '';
-		if ( $url !== $current && ! InlineText::is_allowed_link( $url ) ) {
+		if ( '' === $url || ( $url !== $current && ! InlineText::is_allowed_link( $url ) ) ) {
 			return new \WP_Error(
 				'plume_page_link',
 				/* translators: %s: a link address. */
@@ -264,8 +270,8 @@ final class PageChanges {
 		}
 
 		$is_media = 'core/media-text' === $node['name'];
-		$size     = (string) ( ( $is_media ? $settings->mediaSizeSlug ?? null : $settings->sizeSlug ?? null ) ?? 'full' );
-		$image    = \wp_get_attachment_image_src( $id, $size );
+		$size     = $is_media ? $settings->mediaSizeSlug ?? null : $settings->sizeSlug ?? null;
+		$image    = \wp_get_attachment_image_src( $id, \is_string( $size ) ? $size : 'full' );
 		if ( ! $image ) {
 			return self::refuse( \__( 'That picture has no file to show.', 'plume' ) );
 		}
@@ -273,6 +279,10 @@ final class PageChanges {
 		$alt = \is_string( $change['alt'] ?? null )
 			? \sanitize_text_field( $change['alt'] )
 			: (string) \get_post_meta( $id, '_wp_attachment_image_alt', true );
+		// WordPress runs a shortcode in a picture's description too.
+		if ( InlineText::opens_shortcode( $alt ) ) {
+			return new \WP_Error( 'plume_page_shortcode', \__( 'The picture\'s description holds a shortcode, which would run on the page. Please give it another one.', 'plume' ) );
+		}
 
 		// A picture that links to its own file or page has to link to the new one.
 		$destination = $settings->linkDestination ?? '';
@@ -304,11 +314,16 @@ final class PageChanges {
 			}
 			$processor->remove_attribute( 'srcset' );
 			$processor->remove_attribute( 'sizes' );
+			// A tooltip written for the old picture does not describe the new one.
+			$processor->remove_attribute( 'title' );
 			$chunk = $processor->get_updated_html();
 
 			$around = new \WP_HTML_Tag_Processor( $chunk );
+			$passed = false;
 			while ( $around->next_tag() ) {
-				if ( 'A' === $around->get_tag() && null !== $href ) {
+				$passed = $passed || 'IMG' === $around->get_tag();
+				// Only the link around the picture follows it. A link after it belongs to the caption.
+				if ( ! $passed && 'A' === $around->get_tag() && null !== $href ) {
 					$around->set_attribute( 'href', $href );
 				}
 				// Media and text can show its picture as the background of the figure too.

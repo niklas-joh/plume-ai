@@ -201,11 +201,12 @@ final class PageParts {
 
 		$parts[ $number ] = $part;
 
-		$template_lock = $node['attrs']['templateLock'] ?? false;
+		// What sits inside a locked layout stays as it is, and so does a shop's cart, checkout and account.
+		$lock_inside = $locked || false !== ( $node['attrs']['templateLock'] ?? false ) || str_starts_with( (string) $name, 'woocommerce/' );
 		// Markup that is not as expected locks a part too, so it is not removed along with its section.
 		$holds_locked = isset( $part['locked'] );
 		foreach ( $node['children'] as $child ) {
-			$holds_locked = self::add( $content, $child, $depth + 1, null, $locked || false !== $template_lock, $parts ) || $holds_locked;
+			$holds_locked = self::add( $content, $child, $depth + 1, null, $lock_inside, $parts ) || $holds_locked;
 		}
 		$parts[ $number ]['holds_locked'] = $holds_locked;
 
@@ -275,9 +276,14 @@ final class PageParts {
 		];
 
 		// A picture that links to itself follows the picture; only a link the person chose is a field.
-		$link = new \WP_HTML_Tag_Processor( $own );
-		if ( 'core/image' === $name && ! \in_array( $attrs['linkDestination'] ?? '', [ 'media', 'attachment' ], true ) && $link->next_tag( [ 'tag_name' => 'a' ] ) ) {
-			$fields['link'] = (string) $link->get_attribute( 'href' );
+		if ( 'core/image' === $name && ! \in_array( $attrs['linkDestination'] ?? '', [ 'media', 'attachment' ], true ) ) {
+			// The link around the picture comes before it. A link after it belongs to the caption.
+			$link = new \WP_HTML_Tag_Processor( $own );
+			while ( $link->next_tag() && 'IMG' !== $link->get_tag() ) {
+				if ( 'A' === $link->get_tag() ) {
+					$fields['link'] = (string) $link->get_attribute( 'href' );
+				}
+			}
 		}
 
 		return $fields;
@@ -314,7 +320,7 @@ final class PageParts {
 
 		$words = substr( $first, $region[0], $region[1] );
 		$marks = InlineText::to_marks( $words );
-		if ( preg_match( '/' . \get_shortcode_regex() . '/', $words ) ) {
+		if ( InlineText::opens_shortcode( $words ) ) {
 			$fields['text_locked'] = 'shortcode';
 		} elseif ( null === $marks ) {
 			$fields['text_locked'] = 'formatting';

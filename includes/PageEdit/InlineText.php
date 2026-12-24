@@ -19,7 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * The marks are `**bold**`, `*italic*`, a backtick around code, `[text](address)` and a
  * new line for a line break, with a backslash before a mark character that is meant
  * literally. The model never sends HTML: anything else it writes is escaped and shown as
- * typed. Formatting the marks cannot carry makes a part read only, so it is never lost.
+ * typed. Text the marks cannot give back looking the same is read only, so formatting is
+ * never lost or turned into stray mark characters.
  *
  * @since NEXT_VERSION
  */
@@ -53,9 +54,10 @@ final class InlineText {
 	 * @return string|null Null when it holds formatting the marks cannot carry.
 	 */
 	public static function to_marks( string $html ): ?string {
-		$marks = '';
-		$href  = null;
-		$code  = false;
+		$marks  = '';
+		$href   = null;
+		$code   = false;
+		$opened = [];
 
 		foreach ( preg_split( self::TAG_PATTERN, $html, -1, PREG_SPLIT_DELIM_CAPTURE ) as $index => $piece ) {
 			if ( 0 === $index % 2 ) {
@@ -94,15 +96,95 @@ final class InlineText {
 			}
 			if ( 'br' === $name ) {
 				$marks .= "\n";
-			} elseif ( isset( self::TAG_MARKS[ $name ] ) ) {
-				$code   = 'code' === $name ? '' === $closing : $code;
-				$marks .= self::TAG_MARKS[ $name ];
-			} else {
+				continue;
+			}
+			if ( ! isset( self::TAG_MARKS[ $name ] ) ) {
 				return null;
+			}
+			$mark = self::TAG_MARKS[ $name ];
+			if ( 'code' === $name ) {
+				$code   = '' === $closing;
+				$marks .= $mark;
+			} elseif ( '' === $closing ) {
+				$opened[] = strlen( $marks );
+				$marks   .= $mark;
+			} elseif ( [] !== $opened ) {
+				// Editors often leave a space inside bold text, where a mark cannot close.
+				$at     = array_pop( $opened );
+				$inside = substr( $marks, $at + strlen( $mark ) );
+				$words  = trim( $inside, " \t\n" );
+				$before = substr( $inside, 0, strspn( $inside, " \t\n" ) );
+				$after  = substr( $inside, strlen( rtrim( $inside, " \t\n" ) ) );
+				$marks  = substr( $marks, 0, $at ) . ( '' === $words ? $inside : $before . $mark . $words . $mark . $after );
 			}
 		}
 
-		return null === $href ? $marks : null;
+		if ( null !== $href ) {
+			return null;
+		}
+		$back = self::render( $marks, self::links( $html ) );
+
+		return ! \is_wp_error( $back ) && self::seen( $back ) === self::seen( $html ) ? $marks : null;
+	}
+
+	/**
+	 * Whether text holds the start of a shortcode.
+	 *
+	 * The closing bracket may come from somewhere else on the page, so the start is enough.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Text.
+	 * @return bool
+	 */
+	public static function opens_shortcode( string $text ): bool {
+		global $shortcode_tags;
+
+		$names = array_map( static fn( $name ): string => preg_quote( (string) $name, '/' ), array_keys( (array) $shortcode_tags ) );
+
+		return [] !== $names && 1 === preg_match( '/\[(?:' . implode( '|', $names ) . ')(?![\w-])/', $text );
+	}
+
+	/**
+	 * What a reader sees: each character with the formatting on it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $html Rich text.
+	 * @return string[]
+	 */
+	private static function seen( string $html ): array {
+		$seen = [];
+		$open = [];
+		foreach ( preg_split( self::TAG_PATTERN, $html, -1, PREG_SPLIT_DELIM_CAPTURE ) as $index => $piece ) {
+			if ( 0 === $index % 2 ) {
+				$text = \html_entity_decode( preg_replace( '/[ \t]*[\r\n]\s*/', ' ', $piece ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				foreach ( mb_str_split( $text ) as $char ) {
+					// Bold and italic on a space cannot be seen. A link or code on one can.
+					$on = array_unique( ' ' === $char ? array_diff( $open, [ 'strong', 'em' ] ) : $open );
+					sort( $on );
+					$seen[] = $char . implode( '', $on );
+				}
+				continue;
+			}
+
+			if ( ! preg_match( '/^<(\/?)([a-zA-Z0-9]+)/', $piece, $tag ) ) {
+				continue;
+			}
+			$name = strtolower( $tag[2] );
+			$name = [
+				'b' => 'strong',
+				'i' => 'em',
+			][ $name ] ?? $name;
+			if ( 'br' === $name ) {
+				$seen[] = "\n";
+			} elseif ( '' === $tag[1] ) {
+				// A link counts as its whole tag, so two links to one address stay apart.
+				$open[] = 'a' === $name ? $piece : $name;
+			} else {
+				array_pop( $open );
+			}
+		}
+
+		return $seen;
 	}
 
 	/**
@@ -125,7 +207,7 @@ final class InlineText {
 			return new \WP_Error( 'plume_page_empty_text', \__( 'The new text is empty. To take a section away, remove it instead.', 'plume' ) );
 		}
 
-		if ( preg_match( '/' . \get_shortcode_regex() . '/', $html ) ) {
+		if ( self::opens_shortcode( $html ) ) {
 			return new \WP_Error( 'plume_page_shortcode', \__( 'The new text holds a shortcode, which would run on the page. Please leave it out.', 'plume' ) );
 		}
 

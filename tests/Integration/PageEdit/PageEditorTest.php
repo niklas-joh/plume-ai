@@ -313,7 +313,7 @@ HTML;
 		}
 		// A proposal is the property of whoever made it.
 		$this->assertSame( 'plume_page_no_proposal', $this->editor()->apply( $proposal['id'] )->get_error_code() );
-		$this->assertStringContainsString( 'Our services', str_replace( 'What we do', 'Our services', get_post( $id )->post_content ) );
+		$this->assertStringContainsString( 'What we do', get_post( $id )->post_content );
 	}
 
 	public function test_page_builder_pages_are_refused(): void {
@@ -389,12 +389,159 @@ HTML;
 	public function unsafe_text(): array {
 		return [
 			'shortcode'      => [ 'Look [gallery ids="1"]' ],
+			'half of one'    => [ 'Look [gallery ids="1"' ],
 			'bare address'   => [ 'https://www.youtube.com/watch?v=abc' ],
 			'address line'   => [ "Watch this\nhttps://www.youtube.com/watch?v=abc" ],
 			'script link'    => [ '[Click](javascript:alert(1))' ],
 			'other site'     => [ '[Click](//evil.example)' ],
 			'nothing at all' => [ '  ' ],
 		];
+	}
+
+	public function test_a_picture_description_cannot_run_a_shortcode(): void {
+		$id     = $this->page();
+		$change = [
+			'op'       => 'picture',
+			'part'     => 6,
+			'image_id' => $this->new_image,
+			'alt'      => '[gallery]',
+		];
+		$this->assertSame( 'plume_page_shortcode', $this->editor()->propose( $id, [ $change ], $this->editor()->read( $id )['version'] )->get_error_code() );
+
+		update_post_meta( $this->new_image, '_wp_attachment_image_alt', '[gallery]' );
+		unset( $change['alt'] );
+		$this->assertSame( 'plume_page_shortcode', $this->editor()->propose( $id, [ $change ], $this->editor()->read( $id )['version'] )->get_error_code() );
+	}
+
+	/**
+	 * @dataProvider editor_formatting
+	 */
+	public function test_words_sent_back_unchanged_look_the_same_or_cannot_be_changed( string $html ): void {
+		$id   = $this->page( "<!-- wp:paragraph -->\n<p>{$html}</p>\n<!-- /wp:paragraph -->" );
+		$read = $this->editor()->read( $id );
+		$part = $read['parts'][0];
+
+		if ( ! isset( $part['text'] ) ) {
+			$this->assertArrayHasKey( 'text_locked', $part );
+			return;
+		}
+		$this->apply_text( $id, 1, $part['text'] . ' More.' );
+
+		$saved = get_post( $id )->post_content;
+		$this->assertStringNotContainsString( '*', $saved );
+		$this->assertStringNotContainsString( '`', $saved );
+		$this->assertStringNotContainsString( '](', $saved );
+		$this->assertSame( wp_strip_all_tags( $html ) . ' More.', trim( wp_strip_all_tags( $saved ) ) );
+		$this->assertSame( substr_count( $html, '<a ' ), substr_count( $saved, '<a ' ) );
+	}
+
+	public function editor_formatting(): array {
+		return [
+			'space inside bold'      => [ '<strong>Opening hours: </strong>Monday.' ],
+			'space before italic'    => [ 'Come<em> today</em>.' ],
+			'break inside bold'      => [ '<strong>one<br></strong>two' ],
+			'break inside italic'    => [ '<em>one<br></em>two' ],
+			'neighbouring italics'   => [ '<em>a</em><em>b</em>' ],
+			'link inside code'       => [ '<code><a href="https://example.org">docs</a></code>' ],
+			'bold inside code'       => [ '<code><strong>npm</strong> i</code>' ],
+			'address with a space'   => [ '<a href="/my page.pdf">file</a>' ],
+			'empty address'          => [ '<a href="">file</a>' ],
+			'two links, one address' => [ '<a href="/x" target="_blank">one</a> and <a href="/x">two</a>' ],
+		];
+	}
+
+	public function test_bold_with_a_space_inside_can_still_be_reworded(): void {
+		$id = $this->page( "<!-- wp:paragraph -->\n<p><strong>Opening hours: </strong>Monday to Friday.</p>\n<!-- /wp:paragraph -->" );
+
+		$this->assertSame( '**Opening hours:** Monday to Friday.', $this->editor()->read( $id )['parts'][0]['text'] );
+		$this->apply_text( $id, 1, '**Opening hours:** Monday to Saturday.' );
+		$this->assertStringContainsString( '<p><strong>Opening hours:</strong> Monday to Saturday.</p>', get_post( $id )->post_content );
+	}
+
+	public function test_a_link_in_a_caption_is_not_taken_for_the_picture_and_stays_as_it_is(): void {
+		$old     = wp_get_attachment_url( $this->old_image );
+		$caption = '<figcaption class="wp-element-caption">Photo by <a href="https://example.org/credit">Sam</a></figcaption>';
+		$content = '<!-- wp:image {"id":' . $this->old_image . ',"linkDestination":"media"} -->' . "\n"
+			. '<figure class="wp-block-image"><a href="' . $old . '"><img src="' . $old . '" alt="" class="wp-image-' . $this->old_image . '"/></a>' . $caption . '</figure>' . "\n"
+			. '<!-- /wp:image -->' . "\n\n"
+			. '<!-- wp:image {"id":' . $this->old_image . ',"linkDestination":"none"} -->' . "\n"
+			. '<figure class="wp-block-image"><img src="' . $old . '" alt="" title="Old bike" class="wp-image-' . $this->old_image . '"/>' . $caption . '</figure>' . "\n"
+			. '<!-- /wp:image -->';
+		$id      = $this->page( $content );
+		$this->assertArrayNotHasKey( 'link', $this->editor()->read( $id )['parts'][1] );
+
+		$this->change(
+			$id,
+			[
+				[
+					'op'       => 'picture',
+					'part'     => 1,
+					'image_id' => $this->new_image,
+				],
+				[
+					'op'       => 'picture',
+					'part'     => 2,
+					'image_id' => $this->new_image,
+				],
+			]
+		);
+
+		$saved = get_post( $id )->post_content;
+		$new   = wp_get_attachment_url( $this->new_image );
+		$this->assertSame( 2, substr_count( $saved, $caption ) );
+		$this->assertStringContainsString( '<a href="' . $new . '"><img', $saved );
+		$this->assertStringNotContainsString( 'title="Old bike"', $saved );
+	}
+
+	public function test_a_person_whose_saves_are_filtered_can_change_a_link_holding_an_ampersand(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
+		$id = self::factory()->post->create(
+			[
+				'post_status'  => 'draft',
+				'post_author'  => get_current_user_id(),
+				'post_content' => wp_slash( "<!-- wp:buttons -->\n<div class=\"wp-block-buttons\"><!-- wp:button -->\n<div class=\"wp-block-button\"><a class=\"wp-block-button__link wp-element-button\">Book</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->" ),
+			]
+		);
+		$this->change(
+			$id,
+			[
+				[
+					'op'   => 'link',
+					'part' => 2,
+					'url'  => 'https://example.org/book?day=1&time=2',
+				],
+			]
+		);
+
+		$link = new \WP_HTML_Tag_Processor( get_post( $id )->post_content );
+		$this->assertTrue( $link->next_tag( 'a' ) );
+		$this->assertSame( 'https://example.org/book?day=1&time=2', $link->get_attribute( 'href' ) );
+	}
+
+	public function test_a_shop_cart_checkout_or_account_keeps_what_is_inside(): void {
+		$id = $this->page( "<!-- wp:woocommerce/empty-cart-block -->\n<div class=\"wp-block-woocommerce-empty-cart-block\"><!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Your cart is empty</h2>\n<!-- /wp:heading --></div>\n<!-- /wp:woocommerce/empty-cart-block -->" );
+
+		$this->assertArrayHasKey( 'locked', $this->editor()->read( $id )['parts'][1] );
+	}
+
+	public function test_a_change_the_site_refuses_costs_no_earlier_copy(): void {
+		$id = $this->page();
+		for ( $i = 1; $i <= BeforeCopies::KEEP; $i++ ) {
+			$this->apply_text( $id, 2, "Heading {$i}" );
+		}
+		$kept = array_column( $this->editor()->copies( $id ), 'id' );
+		add_filter(
+			'wp_insert_post_data',
+			static function ( array $data ): array {
+				if ( str_contains( $data['post_content'], 'Refused' ) ) {
+					$data['post_content'] .= 'added';
+				}
+				return $data;
+			}
+		);
+
+		$this->assertSame( 'plume_page_altered', $this->apply_text_result( $id, 2, 'Refused' )->get_error_code() );
+		$this->assertSame( $kept, array_column( $this->editor()->copies( $id ), 'id' ) );
 	}
 
 	public function test_html_in_new_words_is_shown_as_typed(): void {
@@ -559,6 +706,10 @@ HTML;
 	}
 
 	private function apply_text( int $id, int $part, string $text ): array {
+		return $this->apply_text_result( $id, $part, $text );
+	}
+
+	private function apply_text_result( int $id, int $part, string $text ): array|\WP_Error {
 		$proposal = $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => $part, 'text' => $text ] ], $this->editor()->read( $id )['version'] );
 
 		return $this->editor()->apply( $proposal['id'] );

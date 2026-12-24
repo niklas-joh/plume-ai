@@ -41,7 +41,8 @@ function isSame( first, second ) {
 	if ( Array.isArray( first ) && Array.isArray( second ) ) {
 		return (
 			first.length === second.length &&
-			[ ...first ].sort().join() === [ ...second ].sort().join()
+			JSON.stringify( [ ...first ].sort() ) ===
+			JSON.stringify( [ ...second ].sort() )
 		);
 	}
 	return first === second;

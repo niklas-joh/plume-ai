@@ -206,7 +206,7 @@ export default function SettingsApp() {
 		return saved;
 	}
 
-	const saveBar = ( names ) => ( {
+	const saveBarFor = ( names ) => ( {
 		dirty: names.some( ( name ) => name in draft ),
 		saving: savingDraft === names,
 		waiting: savingDraft !== null,
@@ -286,7 +286,7 @@ export default function SettingsApp() {
 						return (
 							<VoiceTab
 								{ ...draftProps }
-								saveBar={ saveBar( VOICE_SETTINGS ) }
+								saveBar={ saveBarFor( VOICE_SETTINGS ) }
 							/>
 						);
 					}
@@ -295,7 +295,7 @@ export default function SettingsApp() {
 							<FeaturesTab
 								{ ...draftProps }
 								settings={ settings }
-								saveBar={ saveBar( FEATURES_SETTINGS ) }
+								saveBar={ saveBarFor( FEATURES_SETTINGS ) }
 								saveSharing={ saveSharing }
 							/>
 						);

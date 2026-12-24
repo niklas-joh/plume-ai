@@ -172,6 +172,26 @@ class ChatLookupsRestControllerTest extends ChatControllerTestCase {
         $this->assertArrayNotHasKey( 'gemini', $listed );
     }
 
+    public function test_list_providers_offers_the_two_claude_models_on_a_connected_account(): void {
+        Functions\when( '__' )->returnArg();
+        $factory = new class( $this->fake_settings( [] ) ) extends \Plume\Providers\ProviderFactory {
+            public function uses_connected_provider(): bool {
+                return true;
+            }
+        };
+        $controller = new class( $factory ) extends ChatLookupsRestController {
+            public function __construct( private \Plume\Providers\ProviderFactory $factory_override ) {}
+            protected function make_provider_factory(): \Plume\Providers\ProviderFactory {
+                return $this->factory_override;
+            }
+        };
+        $this->stub_catalogue( [ 'claude' ], [ 'claude' => [ 'claude-haiku-4-5-20251001' ] ] );
+
+        $listed = array_column( $controller->list_providers( new \WP_REST_Request( 'GET' ) )->data, null, 'slug' );
+
+        $this->assertSame( [ 'claude-sonnet-5-6', 'claude-haiku-5-5' ], array_keys( $listed['claude']['models'] ) );
+    }
+
     public function test_list_providers_with_no_answer_offers_the_plans_own_models(): void {
         Functions\when( 'get_option' )->alias(
             fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default

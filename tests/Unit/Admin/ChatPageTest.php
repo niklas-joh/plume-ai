@@ -483,6 +483,20 @@ class ChatPageTest extends TestCase {
 	}
 
 	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_connected_account_sends_the_saved_model_only_while_it_is_offered(): void {
+		$options = [
+			'plume_connection' => 'connected',
+			'plume_chat_model' => 'claude-haiku-5-5',
+		];
+		$this->assertSame( 'claude-haiku-5-5', $this->data_for( $options )['chatModel'] );
+
+		$options['plume_chat_model'] = 'claude-haiku-4-5-20251001';
+		$this->assertSame( '', $this->data_for( $options )['chatModel'] );
+	}
+
+	/**
 	 * The starter rows need to know whether a draft is allowed, and the price line what it costs.
 	 *
 	 * @since NEXT_VERSION

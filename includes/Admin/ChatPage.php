@@ -19,6 +19,7 @@ use Plume\Modules\Chat\StarterRunner;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\Connectors;
+use Plume\Providers\WordPressAi\ModelChoice;
 use Plume\Modules\Images\ProviderPrompt;
 use Plume\Proxy\RegionRefusal;
 use Plume\Proxy\SiteRegistration;
@@ -90,14 +91,18 @@ class ChatPage {
 
 		$default_slug = $stored_slug;
 		$chat_model   = '';
-		// On the connected route neither means anything, and the catalogue is the service's.
-		if ( ! $connection['showCard'] && ! $connection['usesConnected'] ) {
-			// A stored default the managed service does not serve resolves to Claude
-			// here, as in send_message(), so the preselected provider is the one a
-			// chat really uses.
-			$default_slug = $factory->resolve_text_slug( $stored_slug, $tier );
+		if ( ! $connection['showCard'] ) {
+			// On the connected route Claude answers whatever the default provider is.
+			if ( $connection['usesConnected'] ) {
+				$offered = ModelChoice::offered();
+			} else {
+				// A stored default the managed service does not serve resolves to Claude
+				// here, as in send_message(), so the preselected provider is the one a
+				// chat really uses.
+				$default_slug = $factory->resolve_text_slug( $stored_slug, $tier );
+				$offered      = self::offered_models( $default_slug, $factory, $tier );
+			}
 
-			$offered    = self::offered_models( $default_slug, $factory, $tier );
 			$chat_model = (string) get_option( 'plume_chat_model', '' );
 			if ( ! isset( $offered[ $chat_model ] ) ) {
 				$chat_model = '';

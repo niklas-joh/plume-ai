@@ -19,6 +19,7 @@ use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
 use Plume\Providers\WordPressAi\Conversation;
+use Plume\Providers\WordPressAi\ModelChoice;
 use Plume\Rest\SseEmitter;
 use Plume\Rest\StreamingCapability;
 use Plume\Telemetry\Surface;
@@ -257,6 +258,11 @@ class ChatRestController {
 		$user_message_id = $store->add_message( $conv_id, 'user', $content );
 		$history         = $store->get_messages( $conv_id );
 		if ( ProviderFactory::AI_CLIENT_SLUG === $provider_slug ) {
+			// A chat that has started keeps its model. The starter's one call is not part of this.
+			if ( null === $connected ) {
+				$kept  = self::claude_model_of( $history );
+				$model = '' !== $kept ? $kept : $model;
+			}
 			$history = Conversation::recent( $history );
 		}
 
@@ -307,6 +313,30 @@ class ChatRestController {
 	}
 
 	/**
+	 * The Claude model that wrote the latest answer of a chat, or '' for a new chat.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $history Stored messages, oldest first.
+	 * @return string
+	 */
+	private static function claude_model_of( array $history ): string {
+		$known = ModelChoice::claude_models();
+
+		foreach ( array_reverse( $history ) as $message ) {
+			if ( 'assistant' !== ( $message['role'] ?? '' ) ) {
+				continue;
+			}
+			// Claude may answer with a dated form of the model asked for.
+			$model = (string) preg_replace( '/-\d{8}$/', '', (string) ( $message['model'] ?? '' ) );
+			if ( in_array( $model, $known, true ) ) {
+				return $model;
+			}
+		}
+
+		return '';
+	}
+
+	/**
 	 * The provider an ordinary chat message goes to, or why none can take it.
 	 *
 	 * @param string $provider_param Requested provider slug, or '' for the site's default.
@@ -320,12 +350,14 @@ class ChatRestController {
 
 		$requested_slug = '' !== $provider_param ? $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
 
-		// On the connected route the chosen provider and model mean nothing: the AI Client picks
-		// among the ones connected in WordPress. Nothing below that concerns the service runs.
+		// On the connected route the chosen provider means nothing: Claude, connected in WordPress,
+		// answers. Nothing below that concerns the service runs.
 		$connected = $factory->uses_connected_provider();
 		if ( $connected ) {
 			$provider_slug = ProviderFactory::AI_CLIENT_SLUG;
-			$model         = '';
+			// A model saved for another route stays saved and is not sent.
+			$wanted = '' !== $model ? $model : (string) \get_option( 'plume_chat_model', '' );
+			$model  = isset( ModelChoice::offered()[ $wanted ] ) ? $wanted : '';
 			try {
 				$provider = $factory->make_connected_provider();
 			} catch ( ProviderException $e ) {

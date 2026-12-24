@@ -218,7 +218,7 @@ HTML;
 			]
 		);
 
-		$ids = array_column( $this->tool( 'find_pictures', [], $this->page )['pictures'], 'id' );
+		$ids = array_column( $this->tool( 'find_pictures', [ 'words' => '' ], $this->page )['pictures'], 'id' );
 		$this->assertContains( $first, $ids );
 		$this->assertContains( $second, $ids );
 	}

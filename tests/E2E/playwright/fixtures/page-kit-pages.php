@@ -10,7 +10,7 @@
 
 $admins = get_users( [ 'role' => 'administrator' ] );
 if ( ! $admins ) {
-	return;
+	WP_CLI::error( 'This site has no administrator.' );
 }
 wp_set_current_user( $admins[0]->ID );
 

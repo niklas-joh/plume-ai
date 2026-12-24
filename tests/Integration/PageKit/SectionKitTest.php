@@ -234,6 +234,26 @@ class SectionKitTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Text written with Windows line breaks is split into paragraphs like any other.
+	 *
+	 * @return void
+	 */
+	public function test_windows_line_breaks_make_paragraphs(): void {
+		$markup = ( new SectionKit() )->section(
+			[
+				'type'  => 'text',
+				'tone'  => 'plain',
+				'title' => 'Title',
+				'text'  => "One.\r\n\r\nTwo.",
+			]
+		);
+
+		$this->assertIsString( $markup );
+		$this->assertStringContainsString( '>One.</p>', $markup );
+		$this->assertStringContainsString( '>Two.</p>', $markup );
+	}
+
+	/**
 	 * A section whose title contains a word of 16+ characters is wrapped in a column so the
 	 * word can break on a phone; one without such a word is not.
 	 *

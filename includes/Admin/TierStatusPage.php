@@ -233,12 +233,7 @@ class TierStatusPage {
 			<th scope="row"><?php esc_html_e( 'Credits used this month', 'plume' ); ?></th>
 			<td>
 				<?php echo esc_html( number_format_i18n( $usage['used'] ) . ' / ' . number_format_i18n( $usage['limit'] ) ); ?>
-				<br>
-				<progress
-					class="plume-usage-meter"
-					max="<?php echo esc_attr( (string) $usage['limit'] ); ?>"
-					value="<?php echo esc_attr( (string) $usage['used'] ); ?>">
-				</progress>
+				<?php CreditMeter::render( (int) $usage['used'], (int) $usage['limit'] ); ?>
 				<?php
 				// Cache only: the page must not wait on the Worker.
 				$produced = UsageBreakdownFormatter::format_produced_line( UsageBreakdown::get_cached() );

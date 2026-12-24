@@ -994,18 +994,57 @@ describe( 'ProvidersTab', () => {
 			providerReady: true,
 			anyProviderReady: true,
 			connectorsUrl: '/wp-admin/options-connectors.php',
+			usesConnected: false,
+			ownWriter: '',
+			mustChoose: false,
+			keySetAside: '',
+			textOnCredits: false,
+			textToProvider: true,
+			creditsRefused: false,
 			freeCredits: 100,
 			isPro: false,
 		};
 		const SETTINGS = { default_provider: 'claude', api_keys: NO_KEYS };
+		const ON_A_CLAUDE_KEY = {
+			ownWriter: 'claude',
+			hasOwnKey: true,
+			textToProvider: false,
+		};
 		const radios = () => [
 			...container.querySelectorAll( 'input[type="radio"]' ),
 		];
-		const pick = async ( index ) => {
+		const values = () => radios().map( ( r ) => r.value );
+		const checked = () =>
+			radios()
+				.filter( ( r ) => r.checked )
+				.map( ( r ) => r.value );
+		const pick = async ( value ) => {
 			await act( async () => {
-				radios()[ index ].click();
+				radios()
+					.find( ( r ) => r.value === value )
+					.click();
 			} );
 		};
+		const connectionIs = ( overrides ) =>
+			Object.assign( window.plumeData.connection, overrides );
+
+		// What the server answers a choice with, and how it says the site connects afterwards.
+		const serverAnswers = ( answer, after = {} ) => {
+			const stored = { ...window.plumeData.connection, ...after };
+			apiFetch.mockImplementation( ( { path, method } ) => {
+				if ( '/plume/v1/connection' !== path ) {
+					return Promise.resolve( [] );
+				}
+				return Promise.resolve(
+					'POST' === method ? answer : { ...stored }
+				);
+			} );
+		};
+		const posts = () =>
+			apiFetch.mock.calls
+				.map( ( [ o ] ) => o )
+				.filter( ( o ) => 'POST' === o.method )
+				.map( ( o ) => o.data );
 
 		beforeEach( () => {
 			apiFetch.mockReset();
@@ -1017,33 +1056,31 @@ describe( 'ProvidersTab', () => {
 			delete window.plumeData;
 		} );
 
-		const posts = () =>
-			apiFetch.mock.calls
-				.map( ( [ o ] ) => o )
-				.filter( ( o ) => '/plume/v1/connection' === o.path )
-				.map( ( o ) => o.data );
-
-		it( 'offers the same two choices, with the stored route selected', async () => {
+		it( 'lists WordPress first and marked as recommended, with the stored route selected', async () => {
 			await renderTab( SETTINGS );
 
 			expect( container.querySelector( 'legend' ).textContent ).toBe(
 				'How Plume connects'
 			);
-			expect( radios().map( ( r ) => r.checked ) ).toEqual( [
-				true,
-				false,
-			] );
+			expect( values() ).toEqual( [ 'connected', 'managed' ] );
+			expect( checked() ).toEqual( [ 'managed' ] );
+			expect( container.textContent ).toContain( 'Recommended' );
+			expect( container.textContent ).toContain(
+				'Replies arrive all at once.'
+			);
+			expect( container.textContent ).toContain(
+				'WordPress and Plume credits both send your text to an outside service.'
+			);
 		} );
 
 		it( 'switches to the provider without a statistics answer', async () => {
 			await renderTab( SETTINGS );
-			apiFetch.mockClear();
-			apiFetch.mockResolvedValueOnce( { status: 'ready' } );
+			serverAnswers( { status: 'ready' }, { route: 'connected' } );
 
-			await pick( 1 );
+			await pick( 'connected' );
 
 			expect( posts() ).toEqual( [ { route: 'connected' } ] );
-			expect( radios()[ 1 ].checked ).toBe( true );
+			expect( checked() ).toEqual( [ 'connected' ] );
 			expect( window.plumeData.connection.route ).toBe( 'connected' );
 			// Each connection has its own chat models.
 			expect( apiFetch ).toHaveBeenCalledWith( {
@@ -1053,29 +1090,29 @@ describe( 'ProvidersTab', () => {
 
 		it( 'keeps the old route and says why when the provider is refused', async () => {
 			await renderTab( SETTINGS );
-			apiFetch.mockResolvedValueOnce( {
+			serverAnswers( {
 				status: 'refused',
 				message: 'No provider answered.',
 			} );
 
-			await pick( 1 );
+			await pick( 'connected' );
 
 			expect( container.textContent ).toContain( 'No provider answered.' );
-			expect( radios()[ 0 ].checked ).toBe( true );
+			expect( checked() ).toEqual( [ 'managed' ] );
 		} );
 
 		it( 'keeps a stored switch to credits and tries the same route again', async () => {
-			window.plumeData.connection.route = 'connected';
+			connectionIs( { route: 'connected' } );
 			await renderTab( SETTINGS );
-			apiFetch.mockResolvedValueOnce( {
-				status: 'retry',
-				message: '',
-			} );
+			serverAnswers(
+				{ status: 'retry', message: '' },
+				{ route: 'managed' }
+			);
 
-			await pick( 0 );
+			await pick( 'managed' );
 
-			expect( radios()[ 0 ].checked ).toBe( true );
-			apiFetch.mockResolvedValueOnce( { status: 'ready' } );
+			expect( checked() ).toEqual( [ 'managed' ] );
+			serverAnswers( { status: 'ready' } );
 			await act( async () => {
 				buttonIn( container, 'Try again' ).click();
 			} );
@@ -1086,11 +1123,124 @@ describe( 'ProvidersTab', () => {
 		} );
 
 		it.each( [
+			[ 'stored credits', { route: 'managed' } ],
+			[ 'no stored route', { route: '' } ],
+			[ 'the WordPress route', { route: 'connected' } ],
+		] )(
+			'shows a saved key as current and lets either connection be picked, with %s',
+			async ( name, stored ) => {
+				connectionIs( { ...ON_A_CLAUDE_KEY, ...stored } );
+				await renderTab( SETTINGS );
+
+				expect( values() ).toEqual( [
+					'connected',
+					'managed',
+					'own_key',
+				] );
+				expect( checked() ).toEqual( [ 'own_key' ] );
+				serverAnswers( { status: 'refused', message: '' } );
+				await pick( 'connected' );
+				await pick( 'managed' );
+				expect( posts() ).toEqual( [
+					{ route: 'connected' },
+					{ route: 'managed' },
+				] );
+			}
+		);
+
+		it( 'selects neither while the site waits for a choice', async () => {
+			connectionIs( { mustChoose: true, textToProvider: false } );
+			await renderTab( SETTINGS );
+
+			expect( values() ).toEqual( [ 'connected', 'managed' ] );
+			expect( checked() ).toEqual( [] );
+			expect( container.textContent ).toContain(
+				'Plume is waiting for you to choose how it connects.'
+			);
+			serverAnswers(
+				{ status: 'ready' },
+				{ route: 'managed', mustChoose: false }
+			);
+
+			await pick( 'managed' );
+
+			expect( posts() ).toEqual( [ { route: 'managed' } ] );
+			expect( checked() ).toEqual( [ 'managed' ] );
+			expect( container.textContent ).not.toContain( 'Plume is waiting' );
+		} );
+
+		it( 'keeps the saved key selected when a choice does not get ready', async () => {
+			connectionIs( ON_A_CLAUDE_KEY );
+			await renderTab( SETTINGS );
+			serverAnswers( {
+				status: 'retry',
+				message: 'It keeps using your saved key.',
+			} );
+
+			await pick( 'managed' );
+
+			expect( checked() ).toEqual( [ 'own_key' ] );
+			expect( container.textContent ).toContain(
+				'It keeps using your saved key.'
+			);
+		} );
+
+		it( 'says all text goes to the credits chosen next to a saved key', async () => {
+			connectionIs( ON_A_CLAUDE_KEY );
+			await renderTab( SETTINGS );
+
+			expect( container.textContent ).toContain(
+				'All your text then goes there, drafts and SEO details included.'
+			);
+			expect( container.textContent ).not.toContain(
+				'still use your connected provider'
+			);
+		} );
+
+		it.each( [
+			[
+				'claude',
+				'Plume keeps your saved Claude key but does not use it.',
+				'Use my saved key again',
+			],
+			[
+				'ollama',
+				'Plume keeps your Ollama address but does not use it.',
+				'Use Ollama again',
+			],
+		] )(
+			'offers the way back to a %s setup that was set aside',
+			async ( kept, words, label ) => {
+				connectionIs( { keySetAside: kept, textOnCredits: true } );
+				await renderTab( SETTINGS );
+				expect( container.textContent ).toContain( words );
+				serverAnswers(
+					{ status: 'ready' },
+					{ keySetAside: '', ownWriter: kept }
+				);
+
+				await act( async () => {
+					buttonIn( container, label ).click();
+				} );
+
+				expect( posts() ).toEqual( [ { route: 'own_key' } ] );
+				expect( checked() ).toEqual( [ 'own_key' ] );
+				expect( container.textContent ).not.toContain( words );
+			}
+		);
+
+		it( 'leaves Plume credits out where the plan cannot use them', async () => {
+			connectionIs( { creditsRefused: true, mustChoose: true } );
+			await renderTab( SETTINGS );
+
+			expect( values() ).toEqual( [ 'connected' ] );
+		} );
+
+		it.each( [
 			[ 'WordPress 6.9', { hasAiClient: false } ],
-			[ 'a site with its own key', { hasOwnKey: true } ],
-			[ 'a site on Ollama', { usesOllama: true } ],
+			[ 'a site writing with OpenAI', { ownWriter: 'openai' } ],
 		] )( 'is left out on %s', async ( name, overrides ) => {
-			Object.assign( window.plumeData.connection, overrides );
+			connectionIs( overrides );
 
 			await renderTab( SETTINGS );
 
@@ -1105,12 +1255,7 @@ describe( 'ProvidersTab', () => {
 		] )(
 			'says who pays for Plan my week only with Plume Pro, on the %s route',
 			async ( name, words ) => {
-				Object.assign( window.plumeData.connection, {
-					route: name,
-					providerReady: true,
-					anyProviderReady: true,
-					isPro: true,
-				} );
+				connectionIs( { route: name, isPro: true } );
 				await renderTab( SETTINGS );
 				expect( container.textContent ).toContain( words );
 
@@ -1122,7 +1267,7 @@ describe( 'ProvidersTab', () => {
 		);
 
 		it( 'stays while chat runs on the provider, whatever other keys there are', async () => {
-			Object.assign( window.plumeData.connection, {
+			connectionIs( {
 				route: 'connected',
 				usesConnected: true,
 				hasOwnKey: true,
@@ -1133,32 +1278,66 @@ describe( 'ProvidersTab', () => {
 			expect( radios() ).toHaveLength( 2 );
 		} );
 
-		it.each( [
-			[ 'its own key', { hasOwnKey: true } ],
-			[ 'Ollama', { usesOllama: true } ],
-		] )(
-			'keeps the way back, and says what is used, for %s',
-			async ( name, overrides ) => {
-				Object.assign( window.plumeData.connection, {
-					route: 'connected',
-					isPro: true,
-					...overrides,
-				} );
+		it( 'keeps the way back, and says what is used, for an OpenAI key', async () => {
+			connectionIs( {
+				route: 'connected',
+				isPro: true,
+				ownWriter: 'openai',
+			} );
 
-				await renderTab( SETTINGS );
+			await renderTab( SETTINGS );
 
-				expect( radios() ).toHaveLength( 2 );
-				expect( container.textContent ).toContain(
-					'Plume writes with your own API key or Ollama for now'
-				);
-				expect( container.textContent ).not.toContain(
-					'Plan my week uses'
-				);
-			}
-		);
+			expect( radios() ).toHaveLength( 2 );
+			expect( container.textContent ).toContain(
+				'Plume writes with your own API key or Ollama for now'
+			);
+			expect( container.textContent ).not.toContain( 'Plan my week uses' );
+		} );
+
+		it( 'says Plume will wait before the key that writes is removed', async () => {
+			connectionIs( ON_A_CLAUDE_KEY );
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: { ...NO_KEYS, claude: '••••••' },
+				api_key_sources: { claude: 'stored' },
+			} );
+
+			await act( async () => {
+				buttonIn( container, 'Remove key' ).click();
+			} );
+
+			expect(
+				container.querySelector( '[role="dialog"]' ).textContent
+			).toContain(
+				'Once it is removed, Plume waits until an administrator chooses how it connects.'
+			);
+		} );
+
+		it( 'follows the connection after the key that writes is removed', async () => {
+			connectionIs( ON_A_CLAUDE_KEY );
+			await renderTab( {
+				default_provider: 'claude',
+				api_keys: { ...NO_KEYS, claude: '••••••' },
+				api_key_sources: { claude: 'stored' },
+			} );
+			serverAnswers( {}, { ownWriter: '', mustChoose: true } );
+			await act( async () => {
+				buttonIn( container, 'Remove key' ).click();
+			} );
+
+			await act( async () => {
+				buttonIn(
+					container.querySelector( '[role="dialog"]' ),
+					'Remove key'
+				).click();
+			} );
+
+			expect( checked() ).toEqual( [] );
+			expect( container.textContent ).toContain( 'Plume is waiting' );
+		} );
 
 		it( 'drops the notices about chatting through Plume on the provider route', async () => {
-			window.plumeData.connection.route = 'connected';
+			connectionIs( { route: 'connected' } );
 
 			await renderTab( {
 				default_provider: 'openai',
@@ -1170,11 +1349,13 @@ describe( 'ProvidersTab', () => {
 		} );
 
 		it.each( [
-			[ 'managed', 'Everything else you ask in chat, including changes to a draft, still uses your Plume credits' ],
-			[ 'connected', 'Chat, posts and SEO text run on it' ],
-		] )( 'describes the connection for the %s route', ( route, words ) => {
+			[ 'managed', 'claude', 'Everything else you ask in chat, including changes to a draft, still uses your Plume credits' ],
+			[ 'connected', 'claude', 'Chat, posts and SEO text run on it' ],
+			[ 'credits_only', 'claude', 'Plume does not use this connection now. Your text uses Plume credits.' ],
+			[ 'credits_only', 'openai', 'Plume uses this connection for images only. Your text uses Plume credits.' ],
+		] )( 'describes the %s connection of %s', ( route, slug, words ) => {
 			expect(
-				connectorLine( 'claude', { connected: true }, route )
+				connectorLine( slug, { connected: true }, route )
 			).toContain( words );
 		} );
 	} );

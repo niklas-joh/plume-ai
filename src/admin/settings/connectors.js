@@ -72,7 +72,8 @@ export function useConnectors() {
  *
  * @param {string}  slug    Plume provider slug: claude, openai or gemini.
  * @param {?Object} state   `{ connected, source }` for that provider.
- * @param {string}  [route] 'connected' when chat runs on Claude through WordPress.
+ * @param {string}  [route] 'connected' when chat runs on Claude through WordPress,
+ *                          'credits_only' when text goes to Plume credits only.
  * @return {string} The status text, or '' when there is nothing to say.
  */
 export function connectorLine( slug, state, route = 'managed' ) {
@@ -83,7 +84,19 @@ export function connectorLine( slug, state, route = 'managed' ) {
 	const name = CONNECTOR_NAMES[ slug ];
 	const makesImages = IMAGE_PROVIDERS.includes( slug );
 	let text;
-	if ( 'connected' === route ) {
+	if ( 'credits_only' === route ) {
+		text = makesImages
+			? /* translators: %s: AI provider name, e.g. "OpenAI". */
+				__(
+					'%s is also connected in WordPress. Plume uses this connection for images only. Your text uses Plume credits.',
+					'plume'
+				)
+			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				__(
+					'%s is also connected in WordPress. Plume does not use this connection now. Your text uses Plume credits.',
+					'plume'
+				);
+	} else if ( 'connected' === route ) {
 		text = makesImages
 			? /* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(

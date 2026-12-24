@@ -28,6 +28,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class PageChanges {
 
 	/**
+	 * Maximum characters of words shown for a section.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const WORDS_MAX_LENGTH = 200;
+
+	/**
 	 * The new content and what each change does.
 	 *
 	 * @since NEXT_VERSION
@@ -509,7 +516,7 @@ final class PageChanges {
 	private static function words( string $content, array $node ): string {
 		$html = substr( $content, $node['start'], $node['end'] - $node['start'] );
 
-		return mb_substr( trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $html ) ) ), 0, 200 );
+		return mb_substr( trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $html ) ) ), 0, self::WORDS_MAX_LENGTH );
 	}
 
 	/**

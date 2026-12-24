@@ -38,6 +38,13 @@ final class PageParts {
 	private const PICTURE_BLOCKS = [ 'core/image', 'core/cover', 'core/media-text' ];
 
 	/**
+	 * Maximum characters of a preview.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PREVIEW_MAX_LENGTH = 120;
+
+	/**
 	 * Core blocks that are understood but have nothing to change themselves.
 	 *
 	 * Any block in none of the three lists is locked: it may be built from settings or by
@@ -195,7 +202,7 @@ final class PageParts {
 		if ( ! isset( $part['text'] ) ) {
 			$preview = trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $own ) ) );
 			if ( '' !== $preview ) {
-				$part['preview'] = mb_substr( $preview, 0, 120 );
+				$part['preview'] = mb_substr( $preview, 0, self::PREVIEW_MAX_LENGTH );
 			}
 		}
 

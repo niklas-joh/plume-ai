@@ -39,6 +39,20 @@ final class PageEditor {
 	private const PROPOSAL_TTL = HOUR_IN_SECONDS;
 
 	/**
+	 * Length of a proposal ID, taken from a UUID.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PROPOSAL_ID_LENGTH = 8;
+
+	/**
+	 * Maximum template nesting depth to search for a content block.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAX_TEMPLATE_DEPTH = 5;
+
+	/**
 	 * Fields of a post, besides its body, that are filtered again on every save.
 	 *
 	 * @since NEXT_VERSION
@@ -111,7 +125,7 @@ final class PageEditor {
 			return $refusal;
 		}
 
-		$id = \substr( \wp_generate_uuid4(), 0, 8 );
+		$id = \substr( \wp_generate_uuid4(), 0, self::PROPOSAL_ID_LENGTH );
 		\set_transient(
 			$this->proposal_key( $id ),
 			[
@@ -501,7 +515,7 @@ final class PageEditor {
 			}
 
 			$nested = '' === $inside ? $block['innerBlocks'] : \parse_blocks( $inside );
-			if ( $depth < 5 && $this->has_content_block( $nested, $depth + ( '' === $inside ? 0 : 1 ) ) ) {
+			if ( $depth < self::MAX_TEMPLATE_DEPTH && $this->has_content_block( $nested, $depth + ( '' === $inside ? 0 : 1 ) ) ) {
 				return true;
 			}
 		}

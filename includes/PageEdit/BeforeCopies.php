@@ -56,7 +56,7 @@ final class BeforeCopies {
 	 * @param string $meta_key Meta key.
 	 * @return bool
 	 */
-	public static function skip_export( $skip, $meta_key ): bool {
+	public static function skip_export( bool $skip, string $meta_key ): bool {
 		return self::META_KEY === $meta_key || (bool) $skip;
 	}
 

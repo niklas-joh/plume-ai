@@ -465,6 +465,18 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->assertTrue( ( new ProviderSettings() )->has_key( 'claude' ) );
 	}
 
+	public function test_emptying_the_address_after_the_choice_does_not_start_using_a_spare_key(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		$this->save_key( 'claude' );
+		$this->page_load();
+		$this->choose( 'managed' );
+
+		$this->post( '/settings', [ 'api_keys' => [ 'ollama_url' => '' ] ] );
+
+		$this->assertFalse( ( new ProviderSettings() )->has_key( 'claude' ) );
+		$this->assertSame( 'claude', ChatPage::connection_data()['keySetAside'] );
+	}
+
 	public function test_ollama_picked_again_from_the_list_is_no_longer_set_aside(): void {
 		update_option( 'plume_default_provider', 'ollama' );
 		$this->save_key( 'claude' );

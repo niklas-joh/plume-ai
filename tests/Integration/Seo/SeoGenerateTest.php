@@ -494,6 +494,27 @@ class SeoGenerateTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Verify that the copy stays a JPEG on a site that saves JPEGs as another format.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_image_payload_stays_a_jpeg_when_the_site_saves_jpegs_as_webp(): void {
+		ob_start();
+		imagejpeg( imagecreatetruecolor( 200, 150 ) ); // Too small for a medium size, so the editor makes the copy.
+		$upload   = wp_upload_bits( 'plume-small.jpg', null, (string) ob_get_clean() );
+		$thumb_id = self::factory()->attachment->create_upload_object( $upload['file'], 0 );
+		$to_webp  = static fn( $formats ) => array_merge( (array) $formats, [ 'image/jpeg' => 'image/webp' ] );
+		add_filter( 'image_editor_output_format', $to_webp );
+
+		$payload = \Plume\Modules\Seo\SeoImagePayload::for_attachment( $thumb_id );
+
+		remove_filter( 'image_editor_output_format', $to_webp );
+		$this->assertIsArray( $payload );
+		$this->assertSame( 'image/jpeg', getimagesizefromstring( base64_decode( $payload['base64'] ) )['mime'] );
+	}
+
+	/**
 	 * Verify that Generate on the SEO screen sends the featured image with the SEO request.
 	 *
 	 * The default provider (Claude on the managed service) can see images, so the image

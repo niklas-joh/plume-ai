@@ -401,4 +401,19 @@ class SeoImagePayloadTest extends TestCase {
 		$this->assertNull( SeoImagePayload::for_attachment( 5 ) );
 		$this->assert_no_temp_files_left();
 	}
+
+	public function test_sends_no_picture_when_it_cannot_be_turned_upright(): void {
+		$this->medium_large( '2026/11/heron-768x512.jpg', self::jpeg( 'SIDEWAYS', self::exif( 6 ) ), 'image/jpeg' );
+		$editor = new class() {
+			public function get_size(): array {
+				return [ 'width' => 768, 'height' => 512 ];
+			}
+			public function maybe_exif_rotate() {
+				return new \WP_Error( 'image_rotate_error', 'No rotate' );
+			}
+		};
+		Functions\when( 'wp_get_image_editor' )->justReturn( $editor );
+
+		$this->assertNull( SeoImagePayload::for_attachment( 5 ) );
+	}
 }

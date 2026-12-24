@@ -28,7 +28,7 @@ class ImageMetadataTest extends TestCase {
 	}
 
 	public function test_jpeg_keeps_only_what_draws_the_picture(): void {
-		$jfif  = self::segment( 0xE0, "JFIF\0\x01\x02" );
+		$jfif  = self::segment( 0xE0, "JFIF\0\x01\x02\x01\x00\x48\x00\x48\x00\x00" );
 		$icc   = self::segment( 0xE2, "ICC_PROFILE\0colours" );
 		$adobe = self::segment( 0xEE, 'Adobe-transform' );
 		$table = self::segment( 0xDB, 'quantisation' );
@@ -47,6 +47,16 @@ class ImageMetadataTest extends TestCase {
 			. $table . "\xFF" . $scan . "\xFF\xD9";
 
 		$this->assertSame( "\xFF\xD8" . $jfif . $icc . $adobe . $table . $scan . "\xFF\xD9", ImageMetadata::strip( 'image/jpeg', $source ) );
+	}
+
+	public function test_jpeg_drops_the_preview_in_the_jfif_header(): void {
+		$header = "JFIF\0\x01\x02\x01\x00\x48\x00\x48";
+		$rest   = self::segment( 0xDA, 'head' ) . "pixels\xFF\xD9";
+
+		$this->assertSame(
+			"\xFF\xD8" . self::segment( 0xE0, $header . "\0\0" ) . $rest,
+			ImageMetadata::strip( 'image/jpeg', "\xFF\xD8" . self::segment( 0xE0, $header . "\x01\x01SEC" ) . $rest )
+		);
 	}
 
 	public function test_jpeg_drops_details_between_scans_and_after_the_picture(): void {

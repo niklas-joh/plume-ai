@@ -95,7 +95,7 @@ final class ImageMetadata {
 			$segment = substr( $bytes, $at, 2 + $size );
 			$at     += 2 + $size;
 			if ( self::is_picture_segment( $marker, $segment ) ) {
-				$out .= $segment;
+				$out .= 0xE0 === $marker ? self::without_thumbnail( $segment ) : $segment;
 			}
 
 			// A scan is followed by compressed data, which runs to the next real marker.
@@ -133,6 +133,18 @@ final class ImageMetadata {
 	}
 
 	/**
+	 * A JFIF header can hold a small preview, which may show what was since cropped out.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $segment Whole JFIF segment, marker included.
+	 * @return string The same header with an empty preview.
+	 */
+	private static function without_thumbnail( string $segment ): string {
+		// Marker, length of 16, then name, version and pixel density, then a preview of 0 by 0.
+		return "\xFF\xE0\x00\x10" . str_pad( substr( $segment, 4, 12 ), 14, "\0" );
+	}
+
+	/**
 	 * Keep a PNG's picture chunks.
 	 *
 	 * @since NEXT_VERSION
@@ -152,7 +164,7 @@ final class ImageMetadata {
 		while ( $at + 12 <= $length ) {
 			$size = (int) hexdec( bin2hex( substr( $bytes, $at, 4 ) ) );
 			$type = substr( $bytes, $at + 4, 4 );
-			if ( $at + 12 + $size > $length ) {
+			if ( $size < 0 || $at + 12 + $size > $length ) { // Negative: over 2 GB on 32-bit PHP.
 				return null;
 			}
 			if ( in_array( $type, self::PNG_CHUNKS, true ) ) {
@@ -190,7 +202,7 @@ final class ImageMetadata {
 		while ( $at + 8 <= $end ) {
 			$type = substr( $bytes, $at, 4 );
 			$size = (int) hexdec( bin2hex( strrev( substr( $bytes, $at + 4, 4 ) ) ) );
-			if ( $at + 8 + $size > $end ) {
+			if ( $size < 0 || $at + 8 + $size > $end ) {
 				return null;
 			}
 			$padded = 8 + $size + ( $size % 2 );

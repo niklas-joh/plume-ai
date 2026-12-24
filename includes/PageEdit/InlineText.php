@@ -216,7 +216,8 @@ final class InlineText {
 
 		// WordPress turns an address that stands alone on a line into an embed.
 		foreach ( preg_split( '/<br>|\n/', $html ) as $line ) {
-			// Tried with hard spaces read as spaces, and again as WordPress itself reads the line.
+			// NBSP at the edges is normalised to space by the first match; NBSP inside the URL
+			// slips through because PHP's \s is ASCII-only, so the second match catches it raw.
 			if ( preg_match( '#^https?://[^\s<>"]+$#i', trim( str_replace( "\xC2\xA0", ' ', $line ) ) ) || preg_match( '#^\s*https?://[^\s<>"]+\s*$#i', $line ) ) {
 				return new \WP_Error( 'plume_page_bare_address', \__( 'A web address on a line of its own would turn into an embed. Please put it behind some words as a link.', 'plume' ) );
 			}

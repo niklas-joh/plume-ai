@@ -201,7 +201,7 @@ final class TurnRunner {
 			if ( $response->is_cut_off() ) {
 				if ( $response->is_tool_call() || '' === trim( $response->content ) ) {
 					$observer->on_text_reset();
-					$final_response = $response->with_text( __( 'That answer was too long to finish, so the last step was not carried out. Try asking for a shorter piece, or ask for it in parts.', 'plume' ) );
+					$final_response = $response->with_text( __( 'That answer was too long to finish, so the last step was not carried out. Try asking for a shorter piece, or for one part at a time.', 'plume' ) );
 				} else {
 					$final_response = $response->with_text( rtrim( $response->content ) . "\n\n" . __( 'This reply reached the length limit and stops early. Ask me to continue.', 'plume' ) );
 				}

@@ -242,6 +242,19 @@ class ChatRestControllerStarterTest extends TestCase {
 		$this->assertStringContainsString( 'stops early', $response->data['content'] );
 	}
 
+	public function test_a_cut_off_answer_that_cannot_become_a_draft_is_still_shown(): void {
+		$registry = $this->createMock( ToolRegistry::class );
+		$registry->method( 'allowed_post_types' )->willReturn( [ 'post', 'page' ] );
+		// Drafting is switched off between the call and the staging.
+		$registry->method( 'is_available' )->willReturnCallback( fn() => [] === $this->requests );
+
+		$response = $this->send( $this->provider( $this->response( self::ANSWER, 0, false, [ 'stop_reason' => 'max_tokens' ] ) ), $registry );
+
+		$this->assertEmpty( $response->data['pending_plan'] ?? null );
+		$this->assertStringContainsString( 'This reply reached the length limit', $response->data['content'] );
+		$this->assertStringNotContainsString( 'create the post', $response->data['content'] );
+	}
+
 	public function test_one_call_on_the_chats_provider_stages_a_draft_that_waits(): void {
 		$response = $this->send( $this->provider( $this->response() ) );
 

@@ -163,9 +163,7 @@ final class ResultMapper {
 		$cut_off  = false;
 
 		foreach ( $result->getCandidates() as $candidate ) {
-			if ( method_exists( $candidate, 'getFinishReason' ) && 'length' === $candidate->getFinishReason()->value ) {
-				$cut_off = true;
-			}
+			$cut_off = $cut_off || self::stopped_at_limit( $candidate );
 
 			$message = $candidate->getMessage()->toArray();
 
@@ -269,12 +267,30 @@ final class ResultMapper {
 
 		[ $prompt_tokens, $completion_tokens ] = self::token_counts( $result );
 
+		$cut_off = false;
+
+		foreach ( method_exists( $result, 'getCandidates' ) ? $result->getCandidates() : [] as $candidate ) {
+			$cut_off = $cut_off || self::stopped_at_limit( $candidate );
+		}
+
 		return new CompletionResponse(
 			content:           $text,
 			model:             self::reported_model( self::model_id( $result ) ),
 			prompt_tokens:     $prompt_tokens,
 			completion_tokens: $completion_tokens,
+			raw:               [ 'cut_off' => $cut_off ],
 		);
+	}
+
+	/**
+	 * Whether a candidate stopped because it reached the output limit.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $candidate A Candidate from the AI Client.
+	 * @return bool
+	 */
+	private static function stopped_at_limit( object $candidate ): bool {
+		return method_exists( $candidate, 'getFinishReason' ) && 'length' === $candidate->getFinishReason()->value;
 	}
 
 	/**

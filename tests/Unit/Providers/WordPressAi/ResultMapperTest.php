@@ -367,6 +367,31 @@ class ResultMapperTest extends TestCase {
 	}
 
 	/**
+	 * A one-off request, as the post starter makes, is marked the same way.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_single_answer_stopped_at_the_output_limit_is_marked_cut_off(): void {
+		$result = new class() {
+			public function toText(): string {
+				return 'Half a sen';
+			}
+
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getFinishReason(): object {
+							return (object) [ 'value' => 'length' ];
+						}
+					},
+				];
+			}
+		};
+
+		$this->assertTrue( ResultMapper::text_response( $result )->is_cut_off() );
+	}
+
+	/**
 	 * A result with one candidate per list of parts.
 	 *
 	 * @param array<int, array<int, array<string, mixed>>> $messages Parts of each model message.

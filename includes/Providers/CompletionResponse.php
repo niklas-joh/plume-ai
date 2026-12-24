@@ -72,8 +72,8 @@ final class CompletionResponse {
 	 * Whether the model stopped because it reached the output limit, so the reply is unfinished.
 	 *
 	 * Each provider says so in its own field: Claude (direct and through the Worker), OpenAI,
-	 * Gemini (whose tool replies nest the body under `data`) and the WordPress AI Client, which
-	 * ResultMapper marks as `cut_off`.
+	 * Gemini (whose tool replies nest the body under `data`), Ollama and the WordPress AI Client,
+	 * which ResultMapper marks as `cut_off`.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
@@ -83,6 +83,7 @@ final class CompletionResponse {
 		$body = is_array( $raw['data'] ?? null ) ? $raw['data'] : $raw;
 		return 'max_tokens' === ( $raw['stop_reason'] ?? '' )
 			|| true === ( $raw['cut_off'] ?? false )
+			|| 'length' === ( $raw['done_reason'] ?? '' )
 			|| 'length' === ( $body['choices'][0]['finish_reason'] ?? '' )
 			|| 'MAX_TOKENS' === ( $body['candidates'][0]['finishReason'] ?? '' );
 	}

@@ -23,6 +23,7 @@ class CompletionResponseCutOffTest extends TestCase {
 			'OpenAI, finished'                    => [ [ 'choices' => [ [ 'finish_reason' => 'stop' ] ] ], false ],
 			'Gemini, at the limit'                => [ [ 'candidates' => [ [ 'finishReason' => 'MAX_TOKENS' ] ] ], true ],
 			'Gemini tool reply, at the limit'     => [ [ 'data' => [ 'candidates' => [ [ 'finishReason' => 'MAX_TOKENS' ] ] ] ], true ],
+			'Ollama, at the limit'                => [ [ 'done_reason' => 'length' ], true ],
 			'WordPress AI Client, at the limit'   => [ [ 'cut_off' => true ], true ],
 			'nothing reported'                    => [ [], false ],
 			'a raw value that is not an array'    => [ 'text', false ],

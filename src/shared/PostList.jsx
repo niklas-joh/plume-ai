@@ -49,7 +49,6 @@ const BASE_FIELDS = [
  * @param {Function} [props.preparePosts]  `async ( posts ) => posts`, run on the merged list before it is shown.
  * @param {string}   [props.initialTab]    Id of the filter to show first (e.g. from a URL arg); an unknown id falls back to the first.
  * @param {Object}   [props.afterApply]    `{ message, needsWork, related? }`: the done-panel message, a `( post ) => boolean` for "needs this work", and an optional `{ screen, label }` link for the same post. Without it, finishing a post just closes its row.
- * @param {string[]} [props.listTypes]     REST bases to list. The server leaves out the types the person cannot edit, because WordPress refuses those requests.
  * @return {ReactElement}
  *
  * @example
@@ -71,8 +70,10 @@ export default function PostList( {
 	afterApply,
 	fields,
 	preparePosts,
-	listTypes = window.plumeData?.listTypes ?? [ 'posts' ],
 } ) {
+	// REST bases to list. The server leaves out the types the person cannot
+	// edit, because WordPress refuses those requests.
+	const listTypes = window.plumeData?.listTypes ?? [ 'posts' ];
 	const [ posts, setPosts ] = useState( [] );
 	const [ loading, setLoading ] = useState( true );
 	const [ error, setError ] = useState( null );
@@ -351,7 +352,6 @@ export default function PostList( {
 					status="warning"
 					isDismissible={ false }
 					spokenMessage={ null }
-					className="plume-list-missing"
 				>
 					{ __(
 						'The linked post could not be found in this list.',

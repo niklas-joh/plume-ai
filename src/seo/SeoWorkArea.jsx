@@ -321,22 +321,20 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 	return (
 		<div className="plume-work-area">
 			{ /* Primary until there is something to apply; then "Apply all" is. */ }
-			<div className="plume-work-generate">
-				<Button
-					variant={ hasValues ? 'secondary' : 'primary' }
-					size="compact"
-					isBusy={ generating }
-					disabled={ generating }
-					accessibleWhenDisabled
-					onClick={ () =>
-						hasValues ? setConfirmReplace( true ) : generate()
-					}
-				>
-					{ generating
-						? __( 'Generating…', 'plume' )
-						: __( 'Generate SEO', 'plume' ) }
-				</Button>
-			</div>
+			<Button
+				variant={ hasValues ? 'secondary' : 'primary' }
+				size="compact"
+				isBusy={ generating }
+				disabled={ generating }
+				accessibleWhenDisabled
+				onClick={ () =>
+					hasValues ? setConfirmReplace( true ) : generate()
+				}
+			>
+				{ generating
+					? __( 'Generating…', 'plume' )
+					: __( 'Generate SEO', 'plume' ) }
+			</Button>
 
 			{ confirmReplace && (
 				<ConfirmModal

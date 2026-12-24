@@ -101,7 +101,7 @@ final class LayoutGuard {
 	 * @param object $post The post.
 	 * @return string|null The builder's name, or null when none owns the post.
 	 */
-	private static function page_builder( object $post ): ?string {
+	public static function page_builder( object $post ): ?string {
 		$id      = (int) $post->ID;
 		$meta    = static fn( string $key ): mixed => \get_post_meta( $id, $key, true );
 		$content = (string) $post->post_content;

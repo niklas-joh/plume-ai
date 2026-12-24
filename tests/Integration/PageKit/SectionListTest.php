@@ -306,6 +306,9 @@ class SectionListTest extends IntegrationTestCase {
 			update_post_meta( $id, '_wp_attachment_image_alt', $hostile );
 			$this->assertWPError( SectionList::check_section( $section ) );
 		}
+
+		update_post_meta( $id, '_wp_attachment_image_alt', [ 'door' ] );
+		$this->assertSame( '', SectionList::check_section( $section )['picture']['alt'] );
 	}
 
 	/**

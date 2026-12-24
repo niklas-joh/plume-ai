@@ -802,7 +802,9 @@ GUIDE;
 		}
 
 		if ( '' === $alt ) {
-			$alt = self::plain( (string) \get_post_meta( $id, '_wp_attachment_image_alt', true ), $number, $field . ', alt' );
+			// Another plugin may have stored something that is not text.
+			$stored = \get_post_meta( $id, '_wp_attachment_image_alt', true );
+			$alt    = self::plain( is_string( $stored ) ? $stored : '', $number, $field . ', alt' );
 			if ( \is_wp_error( $alt ) ) {
 				return $alt;
 			}

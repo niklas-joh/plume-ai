@@ -63,8 +63,9 @@ final class TurnRunner {
 	 *
 	 * A turn ends when Stop was pressed, when a response carries no tool call (its text is
 	 * the reply), when a tool staged or applied a change (the reply is its analysis, or a
-	 * fixed line), at the step or credit limit, or when the AI service fails after a change
-	 * was saved (TurnResult::INTERRUPTED). No tool exists only to end a turn.
+	 * fixed line), at the step or credit limit, when a reply reached the output limit
+	 * (TurnResult::CUT_OFF, none of its tools are run), or when the AI service fails after a
+	 * change was saved (TurnResult::INTERRUPTED). No tool exists only to end a turn.
 	 * A refused plan does not end it: the model gets one correction (see offered_tools()).
 	 * One plan waits for approval per turn: once one does, further changes are not run.
 	 *
@@ -201,7 +202,7 @@ final class TurnRunner {
 			if ( $response->is_cut_off() ) {
 				if ( $response->is_tool_call() || '' === trim( $response->content ) ) {
 					$observer->on_text_reset();
-					$final_response = $response->with_text( __( 'That answer was too long to finish, so the last step was not carried out. Try asking for a shorter piece, or for one part at a time.', 'plume' ) );
+					$final_response = $response->with_text( __( 'That answer was too long to finish, so nothing more was done. Try asking for a shorter piece.', 'plume' ) );
 				} else {
 					$final_response = $response->with_text( rtrim( $response->content ) . "\n\n" . __( 'This reply reached the length limit and stops early. Ask me to continue.', 'plume' ) );
 				}

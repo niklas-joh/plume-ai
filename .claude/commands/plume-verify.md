@@ -77,7 +77,12 @@ Rules for the text:
   Integration output, only the outcome.
 - Screenshots come from the CI comment on the PR. Do not commit images to the repo.
 
-## 5. Stop conditions
+## 5. Hands-on check
+
+For any change a site owner can see or do, also run the `verify` skill (`.claude/skills/verify/SKILL.md`)
+and record its scenarios in the same Test plan.
+
+## 6. Stop conditions
 
 - A scenario fails: fix it and run it again. Do not reword it to pass.
 - Do not turn the PR back into a draft and mark it ready again to get a fresh CI run. Follow

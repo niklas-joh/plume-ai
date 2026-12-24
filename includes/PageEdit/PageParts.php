@@ -202,7 +202,8 @@ final class PageParts {
 		$parts[ $number ] = $part;
 
 		$template_lock = $node['attrs']['templateLock'] ?? false;
-		$holds_locked  = null !== $lock;
+		// Markup that is not as expected locks a part too, so it is not removed along with its section.
+		$holds_locked = isset( $part['locked'] );
 		foreach ( $node['children'] as $child ) {
 			$holds_locked = self::add( $content, $child, $depth + 1, null, $locked || false !== $template_lock, $parts ) || $holds_locked;
 		}

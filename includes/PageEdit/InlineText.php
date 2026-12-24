@@ -59,7 +59,8 @@ final class InlineText {
 
 		foreach ( preg_split( self::TAG_PATTERN, $html, -1, PREG_SPLIT_DELIM_CAPTURE ) as $index => $piece ) {
 			if ( 0 === $index % 2 ) {
-				$text   = \html_entity_decode( $piece, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				// A new line in the stored markup shows as a space, and a new line in the marks is a break.
+				$text   = \html_entity_decode( preg_replace( '/[ \t]*[\r\n]\s*/', ' ', $piece ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 				$marks .= addcslashes( $text, $code ? '\\`' : '\\`*[]' );
 				continue;
 			}
@@ -101,7 +102,7 @@ final class InlineText {
 			}
 		}
 
-		return $marks;
+		return null === $href ? $marks : null;
 	}
 
 	/**

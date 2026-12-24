@@ -222,6 +222,7 @@ final class PageEditor {
 	 * Put a page back as it was before a change.
 	 *
 	 * Refused when the page changed after that edit, so later work is never thrown away.
+	 * The settings that switch changes off do not stop it: it puts the person's own page back.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int    $post_id Page.
@@ -253,6 +254,9 @@ final class PageEditor {
 
 		$saved = $this->save( $post, $copy['before'] );
 		if ( \is_wp_error( $saved ) ) {
+			if ( 'plume_page_not_restored' === $saved->get_error_code() ) {
+				BeforeCopies::set_after( $post_id, $copy, \get_post( $post_id )->post_content );
+			}
 			return $saved;
 		}
 		BeforeCopies::delete( $post_id, $copy );

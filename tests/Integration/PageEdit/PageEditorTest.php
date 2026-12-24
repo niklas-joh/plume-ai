@@ -452,6 +452,29 @@ HTML;
 		$this->assertSame( [], $this->editor()->copies( $id ) );
 	}
 
+	public function test_a_line_break_in_the_stored_markup_is_not_shown_as_a_break(): void {
+		$id = $this->page( "<!-- wp:paragraph -->\n<p>One\ntwo</p>\n<!-- /wp:paragraph -->" );
+
+		$this->assertSame( 'One two', $this->editor()->read( $id )['parts'][0]['text'] );
+	}
+
+	public function test_a_page_left_altered_by_the_site_can_still_be_undone(): void {
+		$id     = $this->page();
+		$before = get_post( $id )->post_content;
+		$add    = static function ( array $data ): array {
+			$data['post_content'] .= 'added';
+			return $data;
+		};
+		$proposal = $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => 2, 'text' => 'What we do' ] ], $this->editor()->read( $id )['version'] );
+		add_filter( 'wp_insert_post_data', $add );
+
+		$this->assertSame( 'plume_page_not_restored', $this->editor()->apply( $proposal['id'] )->get_error_code() );
+		remove_filter( 'wp_insert_post_data', $add );
+
+		$this->editor()->undo( $id, $this->editor()->copies( $id )[0]['id'] );
+		$this->assertSame( $before, get_post( $id )->post_content );
+	}
+
 	public function test_a_template_the_theme_no_longer_has_does_not_stop_the_save(): void {
 		$id = $this->page();
 		update_post_meta( $id, '_wp_page_template', 'gone.php' );

@@ -119,7 +119,8 @@ final class BeforeCopies {
 	public static function set_after( int $post_id, array $copy, string $after ): void {
 		$updated               = $copy;
 		$updated['after_hash'] = md5( $after );
-		\update_post_meta( $post_id, self::META_KEY, \wp_slash( $updated ), \wp_slash( $copy ) );
+		// Core unslashes the new value here but not the old one it has to match.
+		\update_post_meta( $post_id, self::META_KEY, \wp_slash( $updated ), $copy );
 	}
 
 	/**

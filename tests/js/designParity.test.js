@@ -165,7 +165,6 @@ describe( 'mobile tap targets', () => {
 	it.each( [
 		[ 'src/shared/shared.css', '.plume-tab' ],
 		[ 'src/styles/buttons.css', '.plume-btn' ],
-		[ 'src/images/images.css', '.plume-look-swatch' ],
 	] )(
 		'%s gives %s 44px on a phone and resets it from 783px',
 		( file, selector ) => {

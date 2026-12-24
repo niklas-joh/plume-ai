@@ -5,7 +5,7 @@ const React = require( 'react' );
 
 module.exports = {
 	// A named group of radios, each with its description, as the real control draws them.
-	RadioControl: ( { label, options = [], selected, onChange, help, disabled, className } ) =>
+	RadioControl: ( { label, options = [], selected, onChange, help, disabled, className, 'aria-describedby': describedBy } ) =>
 		React.createElement(
 			'fieldset',
 			{ className },
@@ -22,6 +22,7 @@ module.exports = {
 							value: o.value,
 							checked: o.value === selected,
 							disabled,
+							'aria-describedby': describedBy,
 							onChange: () => onChange( o.value ),
 						} ),
 						o.label
@@ -32,6 +33,8 @@ module.exports = {
 			help && React.createElement( 'p', null, help )
 		),
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
+	ExternalLink: ( { children, href } ) =>
+		React.createElement( 'a', { href, target: '_blank', rel: 'external noreferrer' }, children ),
 	// `label` names the button, as it does in the real component, `href` makes it
 	// a link, and `accessibleWhenDisabled` keeps a disabled button focusable.
 	// Forwards its ref, as the real component does.
@@ -123,9 +126,10 @@ module.exports = {
 				React.createElement( 'option', { key: o.value, value: o.value }, o.label )
 			)
 		),
-	TextControl: ( { label, value, onChange, type, placeholder, disabled, help } ) => {
+	TextControl: ( { label, value, onChange, type, placeholder, disabled, help, maxLength } ) => {
 		const input = React.createElement( 'input', {
 			'aria-label': label,
+			maxLength,
 			value,
 			onChange: ( e ) => onChange( e.target.value ),
 			type: type ?? 'text',
@@ -159,7 +163,7 @@ module.exports = {
 			children( current )
 		);
 	},
-	Notice: ( { children, status, actions = [] } ) =>
+	Notice: ( { children, status, actions = [], onRemove } ) =>
 		React.createElement(
 			'div',
 			{ role: 'alert', 'data-status': status },
@@ -170,7 +174,8 @@ module.exports = {
 					{ key: action.label, type: 'button', onClick: action.onClick },
 					action.label
 				)
-			)
+			),
+			onRemove && React.createElement( 'button', { type: 'button', 'aria-label': 'Close', onClick: onRemove } )
 		),
 	ToggleControl: ( { label, help, checked, onChange, disabled } ) =>
 		React.createElement( 'input', {
@@ -182,10 +187,11 @@ module.exports = {
 			onChange: ( e ) => onChange( e.target.checked ),
 			disabled,
 		} ),
-	CheckboxControl: ( { label, checked, onChange, disabled } ) =>
+	CheckboxControl: ( { label, checked, onChange, disabled, 'aria-describedby': describedBy } ) =>
 		React.createElement( 'input', {
 			type: 'checkbox',
 			'aria-label': label,
+			'aria-describedby': describedBy,
 			checked: !! checked,
 			onChange: ( e ) => onChange( e.target.checked ),
 			disabled,

@@ -1,4 +1,10 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
+import {
+	Button,
+	CheckboxControl,
+	Notice,
+	RadioControl,
+} from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { __ } from '@wordpress/i18n';
 import { lookLabel } from './lookContext';
@@ -11,7 +17,7 @@ import { LOOK_SWATCHES } from './looks';
  * flight at a time and only the newest choice made meanwhile is sent next, so
  * the server always ends on the last choice. A failed save puts back the last
  * Look the server confirmed, unless a newer choice is already waiting. People
- * without `manage_options` see the swatches disabled, with the reason.
+ * without `manage_options` see the choices disabled, with the reason.
  *
  * @param {Object}   props
  * @param {Object}   props.look      The site Look: `{ preset, use_palette }`.
@@ -100,6 +106,34 @@ export default function LookStrip( {
 
 	const name = lookLabel( look, presets );
 	const lockedId = canChange ? undefined : 'plume-look-locked';
+	// "No Look" comes first, with an empty square so the names line up.
+	const options = [
+		{
+			value: '',
+			label: (
+				<>
+					<span
+						className="plume-look-swatch__image"
+						aria-hidden="true"
+					/>
+					{ __( 'No Look', 'plume' ) }
+				</>
+			),
+		},
+		...presets.map( ( preset ) => ( {
+			value: preset.slug,
+			label: (
+				<>
+					<img
+						src={ LOOK_SWATCHES[ preset.slug ] }
+						alt=""
+						className="plume-look-swatch__image"
+					/>
+					{ preset.label }
+				</>
+			),
+		} ) ),
+	];
 
 	return (
 		<section
@@ -127,53 +161,32 @@ export default function LookStrip( {
 						</p>
 					) }
 				</div>
-				<button
-					type="button"
-					className="button plume-look-strip__toggle"
+				<Button
+					variant="secondary"
+					size="compact"
+					className="plume-look-strip__toggle"
 					aria-expanded={ open }
 					aria-controls="plume-look-options"
 					onClick={ () => setOpen( ( value ) => ! value ) }
 				>
 					{ __( 'Change', 'plume' ) }
-				</button>
+				</Button>
 			</div>
 
-			<fieldset
+			<div
 				id="plume-look-options"
-				className={ `plume-look-strip__options${
-					open ? ' is-open' : ''
-				}` }
+				className={ `plume-look-strip__options${ open ? ' is-open' : '' }` }
 			>
-				<legend className="screen-reader-text">
-					{ __( 'Site Look', 'plume' ) }
-				</legend>
-				{ presets.map( ( preset ) => (
-					<label
-						key={ preset.slug }
-						htmlFor={ `plume-look-${ preset.slug }` }
-						className="plume-look-swatch"
-					>
-						<input
-							id={ `plume-look-${ preset.slug }` }
-							type="radio"
-							name="plume-look"
-							value={ preset.slug }
-							checked={ look.preset === preset.slug }
-							disabled={ ! canChange }
-							aria-describedby={ lockedId }
-							onChange={ () => choose( { preset: preset.slug } ) }
-						/>
-						<img
-							src={ LOOK_SWATCHES[ preset.slug ] }
-							alt=""
-							className="plume-look-swatch__image"
-						/>
-						<span className="plume-look-swatch__label">
-							{ preset.label }
-						</span>
-					</label>
-				) ) }
-			</fieldset>
+				<RadioControl
+					label={ __( 'Site Look', 'plume' ) }
+					hideLabelFromVision
+					selected={ look.preset }
+					options={ options }
+					disabled={ ! canChange }
+					aria-describedby={ lockedId }
+					onChange={ ( preset ) => choose( { preset } ) }
+				/>
+			</div>
 
 			{ ! canChange && (
 				<p id="plume-look-locked" className="plume-look-strip__note">
@@ -206,50 +219,31 @@ export default function LookStrip( {
 				</p>
 			) }
 
-			<details className="plume-look-advanced">
-				<summary>{ __( 'Advanced Look settings', 'plume' ) }</summary>
-				{ palette.length > 0 && (
-					<label
-						htmlFor="plume-look-use-palette"
-						className="plume-look-advanced__option"
-					>
-						<input
-							id="plume-look-use-palette"
-							type="checkbox"
-							checked={ look.use_palette }
-							disabled={ ! canChange }
-							aria-describedby={ lockedId }
-							onChange={ ( e ) =>
-								choose( { use_palette: e.target.checked } )
-							}
-						/>
-						{ __( "Use my theme's colours", 'plume' ) }
-					</label>
-				) }
-				{ look.preset && (
-					<button
-						type="button"
-						className="button"
-						disabled={ ! canChange }
-						aria-describedby={ lockedId }
-						onClick={ () => choose( { preset: '' } ) }
-					>
-						{ __( 'Stop using a Look', 'plume' ) }
-					</button>
-				) }
-			</details>
+			{ palette.length > 0 && (
+				<CheckboxControl
+					__nextHasNoMarginBottom
+					className="plume-look-use-palette"
+					label={ __( "Use my theme's colours", 'plume' ) }
+					checked={ look.use_palette }
+					disabled={ ! canChange }
+					aria-describedby={ lockedId }
+					onChange={ ( checked ) =>
+						choose( { use_palette: checked } )
+					}
+				/>
+			) }
 
 			{ /* Always mounted and empty at first: a live region inserted together with its text is often not announced. */ }
 			<p className="screen-reader-text" role="status" aria-live="polite">
 				{ saved ? __( 'Saved', 'plume' ) : '' }
 			</p>
 			{ failed && (
-				<p className="plume-work-error" role="alert">
+				<Notice status="error" isDismissible={ false }>
 					{ __(
 						'Could not save the site Look. Please try again.',
 						'plume'
 					) }
-				</p>
+				</Notice>
 			) }
 		</section>
 	);

@@ -256,8 +256,9 @@ describe( 'ImagesApp', () => {
 
 			const strip = container.querySelector( '.plume-look-strip' );
 			expect( strip ).not.toBeNull();
+			// The eight Looks and "No Look".
 			expect( strip.querySelectorAll( 'input[type="radio"]' ) ).toHaveLength(
-				8
+				9
 			);
 			expect(
 				container.querySelector( 'input[value="watercolour"]' ).checked

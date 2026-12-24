@@ -308,8 +308,6 @@ const SETTINGS = {
 	site_voice: 'Warm, practical and concise. British English.',
 	enabled_modules: [
 		'chat',
-		'text_rewrite',
-		'summaries',
 		'seo',
 		'images',
 		'usage',

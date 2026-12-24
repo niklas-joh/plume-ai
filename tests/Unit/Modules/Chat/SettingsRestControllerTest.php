@@ -117,7 +117,7 @@ class SettingsRestControllerTest extends TestCase {
                 'plume_default_provider' => 'claude',
                 'plume_image_provider'   => 'gemini',
                 'plume_site_voice'        => 'friendly',
-                'plume_modules'          => [ 'chat' => true, 'text_rewrite' => false, 'summaries' => false, 'seo' => false, 'images' => false, 'usage' => false ],
+                'plume_modules'          => [ 'chat' => true, 'seo' => false, 'images' => false, 'usage' => false ],
                 'plume_ollama_url'        => 'http://localhost:11434',
             ];
             return $map[ $key ] ?? $default;
@@ -230,7 +230,7 @@ class SettingsRestControllerTest extends TestCase {
         $enabled = $this->enabled_modules_for( null );
 
         $this->assertEqualsCanonicalizing(
-            [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'usage' ],
+            [ 'chat', 'seo', 'images', 'usage' ],
             $enabled
         );
     }
@@ -476,7 +476,7 @@ class SettingsRestControllerTest extends TestCase {
             'default_provider' => 'claude',
             'image_provider'   => 'gemini',
             'site_voice'       => 'professional',
-            'enabled_modules'  => [ 'chat', 'summaries' ],
+            'enabled_modules'  => [ 'chat', 'images' ],
             'api_keys'         => [
                 'claude'     => 'sk-new-key',
                 'openai'     => '••••••',   // masked — must be skipped
@@ -497,10 +497,8 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertArrayHasKey( 'plume_modules', $stored );
         $modules_map = $stored['plume_modules'];
         $this->assertTrue( $modules_map['chat'] );
-        $this->assertTrue( $modules_map['summaries'] );
-        $this->assertFalse( $modules_map['text_rewrite'] );
+        $this->assertTrue( $modules_map['images'] );
         $this->assertFalse( $modules_map['seo'] );
-        $this->assertFalse( $modules_map['images'] );
         $this->assertArrayNotHasKey( 'frontend_widget', $modules_map );
         $this->assertFalse( $modules_map['usage'] );
         $this->assertSame( 'http://localhost:11434',      $stored['plume_ollama_url'] );

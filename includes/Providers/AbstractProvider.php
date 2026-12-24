@@ -18,6 +18,7 @@ use Plume\Providers\Streaming\StreamAssembler;
 use Plume\Providers\Streaming\StreamingHttp;
 use Plume\Proxy\ProxyClient;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\UsageBreakdown;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
@@ -666,7 +667,7 @@ abstract class AbstractProvider implements ProviderInterface {
 				array_merge(
 					$this->common_event_props( $route, $error, $started_ns, $turn_id ),
 					[
-						'feature'          => in_array( $feature, [ 'chat', 'generator', 'seo', 'images' ], true ) ? $feature : 'other',
+						'feature'          => in_array( $feature, UsageBreakdown::FEATURES, true ) ? $feature : 'other',
 						'model'            => $this->telemetry_model( (string) $model ),
 						'first_error_code' => $first_error,
 						'input_tokens'     => null === $response || $zero_tokens ? 0 : $response->prompt_tokens,

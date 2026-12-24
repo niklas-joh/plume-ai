@@ -1,0 +1,13 @@
+{
+	"comment": "The tools chat offers, as the plugin names them. Only a list made of these is kept ready at Anthropic. tests/Unit/Tools/ToolListNamesTest.php fails when the plugin offers a tool that is not here.",
+	"tools": [
+		"get_recent_posts",
+		"get_post_content",
+		"search_posts",
+		"plan_post",
+		"plan_update",
+		"get_pages",
+		"get_site_info",
+		"generate_seo_meta"
+	]
+}

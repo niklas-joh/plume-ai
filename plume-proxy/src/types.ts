@@ -2,6 +2,7 @@
 
 import type { LicenceReconcileQueue } from './freemius/reconcileQueue';
 import type { RegistrationQuota } from './registrationQuota';
+import type { ToolListKeeper } from './toolListKeeper';
 import type { UsageCounter } from './usageCounter';
 
 export interface Env {
@@ -77,6 +78,13 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	LICENCE_RECONCILE?: DurableObjectNamespace< LicenceReconcileQueue >;
+	/**
+	 * Durable Object that keeps the chat tool list in Anthropic's prompt cache. Optional:
+	 * without it a list simply lapses an hour after its last use.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	TOOL_LIST_KEEPER?: DurableObjectNamespace< ToolListKeeper >;
 	/**
 	 * Secret that signs registration challenges and keys the quota's IP hashes.
 	 * Missing or shorter than 32 characters: both registration endpoints answer 503.
@@ -318,6 +326,13 @@ export interface ModelConfig {
 	 * @since NEXT_VERSION
 	 */
 	strict_tools?: boolean;
+	/**
+	 * Kill switch for keeping the chat tool list ready at Anthropic. On by default: absent or
+	 * exactly `true` leaves it on, and any other value turns it off.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	keep_tools_ready?: boolean;
 }
 
 /**
@@ -331,6 +346,8 @@ export interface ResolvedModelConfig {
 	tokenWeights: Record< string, number >;
 	/** Whether Claude tool definitions are sent with `strict: true`; on unless KV turns it off. */
 	strictTools: boolean;
+	/** Whether the chat tool list may be kept ready at Anthropic. */
+	keepToolsReady: boolean;
 }
 
 /**

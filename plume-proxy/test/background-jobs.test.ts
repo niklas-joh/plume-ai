@@ -3,7 +3,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
-import { FLAT_LIMITS } from '../src/flatFeatures';
+import { FLAT_LIMITS, UNCHARGED_LIMIT } from '../src/flatFeatures';
+import { counterFor } from '../src/usageStore';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
 import {
@@ -962,5 +963,42 @@ describe( 'a poll before the gap', () => {
 		const res = await poll( env, jobId );
 		expect( res.json.state ).toBe( 'pending' );
 		expect( ( await counter.jobGet( jobId ) )?.state ).toBe( 'submitting' );
+	} );
+} );
+
+describe( 'what a job does not share with a direct call', () => {
+	it( 'is not stopped by the flat fee limit', async () => {
+		const { env } = await setup();
+		await counterFor( env, TOKEN ).unchargedSettle( '', MONTH, UNCHARGED_LIMIT );
+
+		const res = await submit( env, jobBody( { feature: 'generator' } ) );
+
+		expect( res.status ).toBe( 202 );
+	} );
+
+	it( 'sends nothing when the gate cannot be opened', async () => {
+		vi.spyOn( console, 'error' ).mockImplementation( () => {} );
+		const { env, anthropic } = await setup();
+		const namespace = env.USAGE_COUNTER!;
+		env.USAGE_COUNTER = {
+			idFromName: ( name: string ) => namespace.idFromName( name ),
+			get: ( id: DurableObjectId ) =>
+				new Proxy( namespace.get( id ), {
+					get( target, method: string ) {
+						if ( method === 'jobOpen' ) {
+							return async () => {
+								throw new Error( 'unavailable' );
+							};
+						}
+						return ( target as unknown as Record< string, unknown > )[ method ];
+					},
+				} ),
+		} as unknown as typeof namespace;
+
+		const res = await submit( env );
+
+		expect( res.status ).toBe( 500 );
+		expect( res.json.code ).toBe( 'internal_error' );
+		expect( anthropic.posts() ).toHaveLength( 0 );
 	} );
 } );

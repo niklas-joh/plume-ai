@@ -1,6 +1,7 @@
 /// <reference types="@cloudflare/workers-types" />
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
+import { counterFor } from '../src/usageStore';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
@@ -2125,5 +2126,65 @@ describe( 'chat route refusals', () => {
 			error: 'No claude models available for tier pro_managed',
 			code: 'model_unavailable',
 		} );
+	} );
+} );
+
+describe( 'which check answers first', () => {
+	const body = ( extra: Record< string, unknown > ) =>
+		JSON.stringify( { ...JSON.parse( VALID_BODY ), ...extra } );
+
+	it.each( [
+		[ 'an unknown provider before an own key plan', 'pro_byok', { provider: 'other' }, 400, 'unknown_provider' ],
+		[ 'an own key plan before a missing feature', 'pro_byok', { feature: undefined }, 403, 'direct_key_only' ],
+	] as const )( 'answers %s', async ( _name, tier, extra, status, code ) => {
+		const env = await makeEnvWithSiteToken( tier );
+		const res = await worker.fetch( makeChatRequest( body( extra ) ), env, {} as ExecutionContext );
+
+		expect( res.status ).toBe( status );
+		expect( ( await res.json() as { code: string } ).code ).toBe( code );
+	} );
+
+	it( 'answers a bad feature before a used up allowance', async () => {
+		const env = await makeEnvWithSiteToken( 'free' );
+		await counterFor( env, TEST_TOKEN ).charge( TEST_TOKEN, currentMonthKey(), 100000 );
+
+		const res = await worker.fetch(
+			makeChatRequest( body( { feature: 'nope' } ) ),
+			env,
+			{} as ExecutionContext
+		);
+
+		expect( ( await res.json() as { code: string } ).code ).toBe( 'invalid_feature' );
+	} );
+
+	it( 'answers an oversized header before an unknown provider', async () => {
+		const env = await makeEnvWithSiteToken( 'free' );
+		const request = makeChatRequest( body( { provider: 'other' } ) );
+		request.headers.set( 'Content-Length', '2000000' );
+
+		const res = await worker.fetch( request, env, {} as ExecutionContext );
+
+		expect( res.status ).toBe( 413 );
+	} );
+
+	it( 'accepts a Content-Length that is not a count on the interactive route', async () => {
+		const env = await makeEnvWithSiteToken( 'free' );
+		vi.stubGlobal(
+			'fetch',
+			vi.fn().mockResolvedValue(
+				new Response(
+					JSON.stringify( {
+						content: [ { type: 'text', text: 'Hi' } ],
+						usage: { input_tokens: 1, output_tokens: 1 },
+					} )
+				)
+			)
+		);
+		const request = makeChatRequest();
+		request.headers.set( 'Content-Length', 'abc' );
+
+		const res = await worker.fetch( request, env, {} as ExecutionContext );
+
+		expect( res.status ).toBe( 200 );
 	} );
 } );

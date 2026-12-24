@@ -64,6 +64,7 @@ import {
 	MONTHLY_CREDIT_LIMITS,
 	chargedCredits,
 	getBackgroundLimits,
+	type BackgroundLimits,
 	FLAT_FEATURE_CREDITS,
 	BATCH_CREDIT_FACTOR,
 } from './credits';
@@ -1040,14 +1041,270 @@ async function handleChatProxyInner(
 }
 
 /**
- * Run every check that happens before the upstream call: auth, size, feature,
- * provider, BYOK, rate limit and routing. Shared by the JSON and stream exits,
- * so a streamed request is rejected with exactly the same JSON as today.
+ * Read the body within the lane's size limit, or refuse it.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}          request  Incoming request.
+ * @param {BackgroundLimits} [limits] The background lane's limits; unset on a direct call.
+ * @return {Promise<string|Response>} The body text, or the refusal.
+ */
+async function readChatBody(
+	request: Request,
+	limits?: BackgroundLimits
+): Promise< string | Response > {
+	const maxBodyBytes = limits?.maxBodyBytes ?? MAX_BODY_BYTES;
+	const rawLength = request.headers.get( 'Content-Length' );
+	// A header that is not a plain count cannot be trusted to bound the read, so
+	// the lane refuses it instead of treating it as 0.
+	if ( limits && rawLength !== null && ! /^\d{1,12}$/.test( rawLength.trim() ) ) {
+		return refusal( 400, 'invalid_content_length', 'Invalid Content-Length' );
+	}
+	const contentLength = Number( rawLength ?? 0 );
+	if ( contentLength > maxBodyBytes ) {
+		return refusal( 413, 'request_too_large', 'Request too large' );
+	}
+
+	// The lane reads through a counter that stops at the limit, because a
+	// chunked body has no Content-Length and `text()` would buffer all of it.
+	const bodyText = limits
+		? await readBodyLimited( request, maxBodyBytes )
+		: await request.text();
+	// TextDecoder may replace invalid bytes with U+FFFD, expanding the byte count beyond the
+	// limit that readBodyLimited() already enforced; the re-encode catches that edge case.
+	if (
+		bodyText === null ||
+		new TextEncoder().encode( bodyText ).length > maxBodyBytes
+	) {
+		return refusal( 413, 'request_too_large', 'Request too large' );
+	}
+	return bodyText;
+}
+
+/**
+ * Check the provider, the plan and the feature, noting what was asked for on the
+ * metric. Nothing is read, held or charged here.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest} parsed Request as sent.
+ * @param {SiteTier}     tier   The site's plan.
+ * @param {ChatMetric}   metric Metric filled in as the checks pass.
+ * @return {Response|null} The refusal, or null to carry on.
+ */
+function refuseRequest(
+	parsed: ProxyRequest,
+	tier: SiteTier,
+	metric: ChatMetric
+): Response | null {
+	metric.surface = normaliseSurface( parsed.surface );
+	const provider: string = parsed.provider ?? MANAGED_PROVIDER;
+	const retired = RETIRED_PROVIDERS.includes( provider );
+	if ( provider !== MANAGED_PROVIDER && ! retired ) {
+		return refusal( 400, 'unknown_provider', 'Unknown provider' );
+	}
+	metric.provider = provider;
+	metric.requestedProvider = provider;
+
+	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
+	if ( tier === 'pro_byok' ) {
+		return refusal( 403, 'direct_key_only', 'BYOK tier must call Anthropic directly' );
+	}
+
+	// Before the rate limit, so nothing is read, held, sent or charged, and before
+	// the feature check, because plugins before 1.11.0 send no feature.
+	if ( retired ) {
+		metric.errorCode = PLUGIN_UPDATE_CODE;
+		return refusal( 400, PLUGIN_UPDATE_CODE, PLUGIN_UPDATE_TEXT );
+	}
+
+	if ( ! parsed.feature || ! VALID_FEATURES.includes( parsed.feature ) ) {
+		return refusal(
+			400,
+			'invalid_feature',
+			'Missing or invalid feature — must be one of: chat, generator, seo, images'
+		);
+	}
+	metric.feature = parsed.feature;
+	return null;
+}
+
+/**
+ * Admit a direct call against the monthly allowance. The background lane never
+ * comes here: it has its own pool and `openBackgroundGate()`.
+ *
+ * @since NEXT_VERSION
+ * @param {string}     siteToken Authenticated site token.
+ * @param {ProxyTier}  tier      The site's plan.
+ * @param {Env}        env       Worker environment.
+ * @param {ChatMetric} metric    Metric receiving the allowance figures.
+ * @return {Promise<RateLimitCheck|Response>} The read, or the refusal when it is used up.
+ */
+async function admitInteractive(
+	siteToken: string,
+	tier: ProxyTier,
+	env: Env,
+	metric: ChatMetric
+): Promise< RateLimitCheck | Response > {
+	const rateLimitCheck = await checkRateLimit( siteToken, tier, env );
+	metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
+	metric.creditLimit = rateLimitCheck.limit;
+	if ( ! rateLimitCheck.allowed ) {
+		return refusal( 429, 'rate_limit_exceeded', 'Rate limit exceeded', {
+			// used is the raw (unrounded) running total internally; round up
+			// for display so this doesn't surface a fractional credit count.
+			used: Math.ceil( rateLimitCheck.used ),
+			limit: rateLimitCheck.limit,
+			// The month `used` belongs to, so the plugin can store it as the
+			// site-wide figure without guessing (#1107).
+			credits_month: rateLimitCheck.month,
+		} );
+	}
+	return rateLimitCheck;
+}
+
+/**
+ * Set a seo or generator call's fee aside, or refuse the call when too many fees
+ * have gone uncharged. A batch job never comes here: it has its own limit
+ * (`BATCH_UNCHARGED_LIMIT`).
+ *
+ * @since NEXT_VERSION
+ * @param {Env}                     env        Worker environment.
+ * @param {string}                  siteToken  Authenticated site token.
+ * @param {ProxyRequest['feature']} feature    Feature of the call.
+ * @param {ChatMetric}              metric     Metric receiving a refusal's code.
+ * @param {boolean}                 background Whether the call is on the background lane.
+ * @return {Promise<string|undefined|Response>} The hold token, nothing when no
+ *         hold is needed or the counter is down, or the refusal.
+ */
+async function takeHold(
+	env: Env,
+	siteToken: string,
+	feature: ProxyRequest[ 'feature' ],
+	metric: ChatMetric,
+	background: boolean
+): Promise< string | undefined | Response > {
+	if ( ! countsWhenEmpty( feature ) ) {
+		return undefined;
+	}
+	const held = await holdUncharged(
+		env,
+		siteToken,
+		FLAT_FEATURE_CREDITS[ feature ]
+	);
+	if ( ! held || held.ok ) {
+		return held?.token;
+	}
+	if ( background ) {
+		return backgroundRefusal( metric, {
+			status: 429,
+			code: held.reached ? 'background_unbilled_limit' : 'background_busy',
+			error: 'Background allowance limit reached',
+		} );
+	}
+	// 403 on purpose: every plugin release words a 429 as the monthly
+	// credit limit, and treats a 401 as a lost registration.
+	const code = held.reached ? UNCHARGED_LIMIT_CODE : UNCHARGED_BUSY_CODE;
+	metric.errorCode = code;
+	return refusal(
+		403,
+		code,
+		held.reached ? UNCHARGED_LIMIT_TEXT : UNCHARGED_BUSY_TEXT
+	);
+}
+
+/**
+ * Open the background gate: the last step before the call, and the only one that
+ * marks it in flight. A refusal or a failure releases the hold here, because the
+ * caller has nothing to release it with yet.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}              env    Worker environment.
+ * @param {ChatMetric}       metric Metric receiving the pool figures.
+ * @param {BackgroundLimits} limits The plan's background limits.
+ * @param {JobContext}       site   Who is calling, and the token weights.
+ * @param {Object}           call   The run, feature, served model, hold, and whether it is a batch job.
+ * @return {Promise<{mark: BackgroundMark, rateLimitCheck: RateLimitCheck}|Response>} The mark and pool read, or the refusal.
+ */
+async function openBackgroundGate(
+	env: Env,
+	metric: ChatMetric,
+	limits: BackgroundLimits,
+	site: JobContext,
+	call: {
+		run: string;
+		feature: ProxyRequest[ 'feature' ];
+		model: string;
+		hold?: string;
+		job: boolean;
+	}
+): Promise< { mark: BackgroundMark; rateLimitCheck: RateLimitCheck } | Response > {
+	const { siteToken } = site;
+	const { run, feature, model, hold, job } = call;
+	// Read here, once, and travels with the call.
+	const month = getCurrentMonth();
+	const counter = counterFor( env, siteToken );
+	let gate;
+	if ( job ) {
+		// Jobs the site abandoned get their one last check first, so credits
+		// held by a forgotten job are not held for ever.
+		await sweepStaleJobs( env, site );
+		const opened = await counter.jobOpen(
+			{
+				month,
+				run,
+				feature,
+				model,
+				provider: MANAGED_PROVIDER,
+				reserved: jobReservation( feature, site.weights[ model ] ?? 1 ),
+			},
+			limits,
+			BATCH_PENDING_LIMIT,
+			BATCH_UNCHARGED_LIMIT,
+			Date.now()
+		);
+		gate = opened.ok
+			? { ok: true as const, token: opened.jobId, poolUsed: opened.poolUsed }
+			: opened;
+	} else {
+		gate = await counter
+			.backgroundOpen( month, run, limits )
+			.catch( async ( error: unknown ) => {
+				await releaseHold( env, siteToken, hold );
+				throw error;
+			} );
+	}
+	// Pool figures, never the interactive allowance, on every lane row.
+	metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
+	metric.creditLimit = limits.monthlyCredits;
+	if ( ! gate.ok ) {
+		await releaseHold( env, siteToken, hold );
+		return backgroundRefusal( metric, {
+			status: 429,
+			code: gate.code,
+			error: 'Background allowance limit reached',
+		} );
+	}
+	return {
+		mark: { month, run, token: gate.token, ...( job ? { job } : {} ) },
+		rateLimitCheck: {
+			allowed: true,
+			used: gate.poolUsed,
+			limit: limits.monthlyCredits,
+			month,
+		},
+	};
+}
+
+/**
+ * Run every check that happens before the upstream call, in this order: sign-in,
+ * size, provider, plan and feature, the allowance, the model, the fee hold and,
+ * on the background lane, the gate. Shared by the JSON and stream exits, so a
+ * streamed request is rejected with exactly the same JSON as today.
  *
  * @since NEXT_VERSION
  * @param {Request}    request Incoming request.
  * @param {Env}        env     Worker environment.
  * @param {ChatMetric} metric  Metric filled in as the checks pass.
+ * @param {ChatLane}   [lane]  Which address the call came in on.
  * @return {Promise<Response|PreparedChat>} An early JSON response, or the prepared call.
  */
 async function prepareChat(
@@ -1070,64 +1327,19 @@ async function prepareChat(
 	// For reading in analytics only; nothing is decided by the country.
 	metric.country = requestCountry( request );
 
-	const limits = getBackgroundLimits( auth.tier );
-	const maxBodyBytes = background ? limits.maxBodyBytes : MAX_BODY_BYTES;
-	const rawLength = request.headers.get( 'Content-Length' );
-	// A header that is not a plain count cannot be trusted to bound the read, so
-	// the lane refuses it instead of treating it as 0.
-	if ( background && rawLength !== null && ! /^\d{1,12}$/.test( rawLength.trim() ) ) {
-		return refusal( 400, 'invalid_content_length', 'Invalid Content-Length' );
-	}
-	const contentLength = Number( rawLength ?? 0 );
-	if ( contentLength > maxBodyBytes ) {
-		return refusal( 413, 'request_too_large', 'Request too large' );
-	}
-
-	// The lane reads through a counter that stops at the limit, because a
-	// chunked body has no Content-Length and `text()` would buffer all of it.
-	const bodyText = background
-		? await readBodyLimited( request, maxBodyBytes )
-		: await request.text();
-	// TextDecoder may replace invalid bytes with U+FFFD, expanding the byte count beyond the
-	// limit that readBodyLimited() already enforced; the re-encode catches that edge case.
-	if (
-		bodyText === null ||
-		new TextEncoder().encode( bodyText ).length > maxBodyBytes
-	) {
-		return refusal( 413, 'request_too_large', 'Request too large' );
+	// Set only on the background lane.
+	const limits = background ? getBackgroundLimits( auth.tier ) : undefined;
+	const bodyText = await readChatBody( request, limits );
+	if ( bodyText instanceof Response ) {
+		return bodyText;
 	}
 
 	const parsed = JSON.parse( bodyText ) as ProxyRequest;
-	metric.surface = normaliseSurface( parsed.surface );
-	const provider: string = parsed.provider ?? MANAGED_PROVIDER;
-	const retired = RETIRED_PROVIDERS.includes( provider );
-	if ( provider !== MANAGED_PROVIDER && ! retired ) {
-		return refusal( 400, 'unknown_provider', 'Unknown provider' );
-	}
-	metric.provider = provider;
-	metric.requestedProvider = provider;
-
-	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
-	if ( auth.tier === 'pro_byok' ) {
-		return refusal( 403, 'direct_key_only', 'BYOK tier must call Anthropic directly' );
-	}
-
-	// Before the rate limit, so nothing is read, held, sent or charged, and before
-	// the feature check, because plugins before 1.11.0 send no feature.
-	if ( retired ) {
-		metric.errorCode = PLUGIN_UPDATE_CODE;
-		return refusal( 400, PLUGIN_UPDATE_CODE, PLUGIN_UPDATE_TEXT );
-	}
-
-	if ( ! parsed.feature || ! VALID_FEATURES.includes( parsed.feature ) ) {
-		return refusal(
-			400,
-			'invalid_feature',
-			'Missing or invalid feature — must be one of: chat, generator, seo, images'
-		);
+	const refused = refuseRequest( parsed, auth.tier, metric );
+	if ( refused ) {
+		return refused;
 	}
 	const { feature } = parsed;
-	metric.feature = feature;
 	// Everything below reads the limited request, on every lane.
 	const body = limitFlatRequest( parsed );
 
@@ -1138,7 +1350,7 @@ async function prepareChat(
 
 	// The lane never reads the interactive allowance: its own gate runs last.
 	let rateLimitCheck: RateLimitCheck;
-	if ( background ) {
+	if ( limits ) {
 		// A plan with no background pool (free) never reaches the lane.
 		if ( limits.monthlyCredits <= 0 ) {
 			return backgroundRefusal( metric, unavailable() );
@@ -1147,6 +1359,7 @@ async function prepareChat(
 		if ( denied ) {
 			return backgroundRefusal( metric, denied );
 		}
+		// The gate replaces these with what it reads.
 		rateLimitCheck = {
 			allowed: true,
 			used: 0,
@@ -1154,20 +1367,11 @@ async function prepareChat(
 			month: '',
 		};
 	} else {
-		rateLimitCheck = await checkRateLimit( siteToken, effectiveTier, env );
-		metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
-		metric.creditLimit = rateLimitCheck.limit;
-		if ( ! rateLimitCheck.allowed ) {
-			return refusal( 429, 'rate_limit_exceeded', 'Rate limit exceeded', {
-				// used is the raw (unrounded) running total internally; round up
-				// for display so this doesn't surface a fractional credit count.
-				used: Math.ceil( rateLimitCheck.used ),
-				limit: rateLimitCheck.limit,
-				// The month `used` belongs to, so the plugin can store it as the
-				// site-wide figure without guessing (#1107).
-				credits_month: rateLimitCheck.month,
-			} );
+		const admitted = await admitInteractive( siteToken, effectiveTier, env, metric );
+		if ( admitted instanceof Response ) {
+			return admitted;
 		}
+		rateLimitCheck = admitted;
 	}
 
 	const cfg = await getModelConfig( env );
@@ -1183,110 +1387,47 @@ async function prepareChat(
 	const clampedMaxTokens = Math.min(
 		maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
 		MAX_TOKENS[ effectiveTier ],
-		background ? limits.maxTokens : Infinity,
+		limits?.maxTokens ?? Infinity,
 		feature === 'chat' ? Infinity : FLAT_LIMITS[ feature ].maxTokens
 	);
 
 	const upstreamBody = withStrictTools( body, cfg );
 
 	// Before the background gate, so a refusal leaves nothing marked in flight.
-	// Batch jobs have their own limit (BATCH_UNCHARGED_LIMIT).
-	let hold: string | undefined;
-	if ( ! job && countsWhenEmpty( feature ) ) {
-		const held = await holdUncharged(
-			env,
-			siteToken,
-			FLAT_FEATURE_CREDITS[ feature ]
-		);
-		if ( held && ! held.ok ) {
-			if ( background ) {
-				return backgroundRefusal( metric, {
-					status: 429,
-					code: held.reached
-						? 'background_unbilled_limit'
-						: 'background_busy',
-					error: 'Background allowance limit reached',
-				} );
-			}
-			// 403 on purpose: every plugin release words a 429 as the monthly
-			// credit limit, and treats a 401 as a lost registration.
-			const code = held.reached
-				? UNCHARGED_LIMIT_CODE
-				: UNCHARGED_BUSY_CODE;
-			metric.errorCode = code;
-			return refusal(
-				403,
-				code,
-				held.reached ? UNCHARGED_LIMIT_TEXT : UNCHARGED_BUSY_TEXT
-			);
-		}
-		hold = held?.token;
+	const hold = job
+		? undefined
+		: await takeHold( env, siteToken, feature, metric, background );
+	if ( hold instanceof Response ) {
+		return hold;
 	}
 
 	// The gate is last: nothing after it can fail, and nothing before it marks
-	// anything in flight. The month is read here, once, and travels with the call.
+	// anything in flight.
 	let mark: BackgroundMark | undefined;
-	if ( background ) {
-		const month = getCurrentMonth();
-		const runId = body.run_id as string;
-		const counter = counterFor( env, siteToken );
-		let gate;
-		if ( job ) {
-			// Jobs the site abandoned get their one last check first, so credits
-			// held by a forgotten job are not held for ever.
-			await sweepStaleJobs( env, {
+	if ( limits ) {
+		const gate = await openBackgroundGate(
+			env,
+			metric,
+			limits,
+			{
 				request,
 				siteToken,
 				siteUrl: auth.site_url,
 				tier: auth.tier,
 				weights: cfg.tokenWeights,
-			} );
-			const opened = await counter.jobOpen(
-				{
-					month,
-					run: runId,
-					feature,
-					model: servedModel,
-					provider: MANAGED_PROVIDER,
-					reserved: jobReservation(
-						feature,
-						cfg.tokenWeights[ servedModel ] ?? 1
-					),
-				},
-				limits,
-				BATCH_PENDING_LIMIT,
-				BATCH_UNCHARGED_LIMIT,
-				Date.now()
-			);
-			gate = opened.ok
-				? { ok: true as const, token: opened.jobId, poolUsed: opened.poolUsed }
-				: opened;
-		} else {
-			gate = await counter
-				.backgroundOpen( month, runId, limits )
-				.catch( async ( error: unknown ) => {
-					await releaseHold( env, siteToken, hold );
-					throw error;
-				} );
+			},
+			{
+				run: body.run_id as string,
+				feature,
+				model: servedModel,
+				hold,
+				job,
+			}
+		);
+		if ( gate instanceof Response ) {
+			return gate;
 		}
-		// Pool figures, never the interactive allowance, on every lane row.
-		metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
-		metric.creditLimit = limits.monthlyCredits;
-		if ( ! gate.ok ) {
-			await releaseHold( env, siteToken, hold );
-			return backgroundRefusal( metric, {
-				status: 429,
-				code: gate.code,
-				error: 'Background allowance limit reached',
-			} );
-		}
-		mark = { month, run: runId, token: gate.token, ...( job ? { job } : {} ) };
-		rateLimitCheck = {
-			allowed: true,
-			used: gate.poolUsed,
-			limit: limits.monthlyCredits,
-			month,
-		};
+		( { mark, rateLimitCheck } = gate );
 	}
 
 	return {

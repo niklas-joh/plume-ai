@@ -42,7 +42,7 @@ export default function PreviewFrame( { url, size, title } ) {
 			className="plume-page-frame"
 			style={ { height: height * scale } }
 		>
-			{ /* No forms, pop-ups or leaving the frame. The page's own scripts still run. */ }
+			{ /* No forms, pop-ups or leaving the frame. The page's own scripts still run, so this is not a security boundary. */ }
 			<iframe
 				key={ url }
 				src={ url }

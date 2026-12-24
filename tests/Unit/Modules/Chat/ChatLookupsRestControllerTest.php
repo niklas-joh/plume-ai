@@ -19,6 +19,7 @@ class ChatLookupsRestControllerTest extends ChatControllerTestCase {
      * @return ChatLookupsRestController
      */
     private function make_searchable_controller( array $posts ): ChatLookupsRestController {
+        Functions\when( 'current_user_can' )->justReturn( true );
         return new class( $posts ) extends ChatLookupsRestController {
             private array $stub_posts;
             public function __construct( array $posts ) {
@@ -93,6 +94,7 @@ class ChatLookupsRestControllerTest extends ChatControllerTestCase {
         Functions\when( 'get_post_types' )->justReturn( [ 'post' => 'post', 'page' => 'page', 'product' => 'product' ] );
         Functions\when( 'get_option' )->justReturn( [ 'page' ] );
         $this->allowed_post_types = [ 'page' ];
+        Functions\when( 'current_user_can' )->justReturn( true );
 
         $controller = new class( $queried ) extends ChatLookupsRestController {
             public function __construct( private ?array &$queried ) {}

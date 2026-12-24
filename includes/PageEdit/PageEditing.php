@@ -45,20 +45,22 @@ final class PageEditing {
 
 	/**
 	 * What the block editor needs about the open page: whether to link to its review screen,
-	 * and the newest earlier version, so a tab left open can tell that chat has changed the page.
+	 * whether chat can change it now, and the newest earlier version, so a tab left open can tell that chat has changed the page.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Open page, or 0.
-	 * @return array{latest: string, show: bool, url: string}
+	 * @return array{ask: bool, latest: string, show: bool, url: string}
 	 */
 	public static function editor_data( int $post_id ): array {
 		$editor = new PageEditor( new ToolRegistry() );
 		$copies = $post_id > 0 ? $editor->copies( $post_id ) : [];
 		$copies = \is_wp_error( $copies ) ? [] : $copies;
+		$ask    = $post_id > 0 && $editor->covers( $post_id );
 
 		return [
+			'ask'    => $ask,
 			'latest' => $copies[0]['id'] ?? 'none',
-			'show'   => $post_id > 0 && ( [] !== $copies || $editor->covers( $post_id ) ),
+			'show'   => $ask || [] !== $copies,
 			'url'    => $post_id > 0 ? PageViewScreen::url( $post_id ) : '',
 		];
 	}

@@ -160,6 +160,8 @@ HTML;
 
 	public function test_after_page_words_are_read_as_text_nothing_is_saved_without_a_click(): void {
 		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_ALLOW );
+		// The page tools are not offered now, so the page is read as plain text.
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_NEVER );
 		$posts_before  = wp_count_posts( 'post' );
 		$this->replies = [
 			[ 'tool_calls' => [ $this->call( 'get_post_content', [ 'post_id' => $this->page ] ) ] ],
@@ -206,6 +208,30 @@ HTML;
 		// The site lets these be written straight away, but not on the strength of a page's words.
 		$this->assertSame( 'seo', $data['pending_plan']['plan_type'] );
 		$this->assertSame( $excerpt, get_post( $this->page )->post_excerpt );
+	}
+
+	public function test_the_model_is_sent_non_latin_page_text_as_written(): void {
+		wp_update_post(
+			[
+				'ID'         => $this->page,
+				'post_title' => 'サービス',
+			]
+		);
+		$this->replies = [ [ 'tool_calls' => [ $this->call( 'read_page_parts', [] ) ] ] ];
+
+		$this->send( $this->conversation(), $this->page );
+
+		$sent    = json_decode( $this->sent[1], true );
+		$results = [];
+		array_walk_recursive(
+			$sent,
+			static function ( $value ) use ( &$results ): void {
+				if ( is_string( $value ) && str_contains( $value, '"version"' ) ) {
+					$results[] = $value;
+				}
+			}
+		);
+		$this->assertStringContainsString( 'サービス', implode( $results ) );
 	}
 
 	public function test_the_page_tools_are_offered_only_for_a_designed_page_while_switched_on(): void {

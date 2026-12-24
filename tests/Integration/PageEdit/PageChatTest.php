@@ -218,6 +218,14 @@ HTML;
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 		$this->assertNotContains( $draft, $found() );
 		$this->assertContains( $this->page, $found() );
+		$own = self::factory()->post->create(
+			[
+				'post_status' => 'draft',
+				'post_title'  => 'Services of my own',
+				'post_author' => get_current_user_id(),
+			]
+		);
+		$this->assertContains( $own, $found() );
 	}
 
 	/**

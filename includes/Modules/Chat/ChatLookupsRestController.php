@@ -161,13 +161,14 @@ class ChatLookupsRestController {
 		$found  = array_column( $posts, 'ID' );
 
 		// Then what is not live yet, so a draft page can be picked too: only what this person can edit.
+		$whose       = current_user_can( 'edit_others_posts' ) || current_user_can( 'edit_others_pages' ) ? [] : [ 'author' => get_current_user_id() ];
 		$unpublished = $this->run_post_query(
 			[
 				'post_status'    => [ 'draft', 'pending', 'future', 'private' ],
 				'perm'           => 'editable',
-				// Some found may be other people's, so more are asked for than are listed.
+				// Some found may not be theirs to edit, so more are asked for than are listed.
 				'posts_per_page' => 20,
-			] + $search
+			] + $whose + $search
 		);
 		$own   = array_filter( $unpublished, static fn( $post ): bool => ! in_array( $post->ID, $found, true ) && current_user_can( 'edit_post', $post->ID ) );
 		$posts = array_merge( $posts, array_slice( $own, 0, 5 ) );

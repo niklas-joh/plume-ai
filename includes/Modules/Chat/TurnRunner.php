@@ -314,7 +314,7 @@ final class TurnRunner {
 				}
 				$page_read = $page_read || in_array( $tu['name'], self::PAGE_READ_TOOLS, true );
 				// Reading a designed page as plain text carries an editing note.
-				$words_read = $words_read || $page_read || ( $page_tools && isset( $result['editing_note'] ) );
+				$words_read = $words_read || $page_read || ( $page_id > 0 && isset( $result['editing_note'] ) );
 			}
 
 			// The model never reads a failure from a response that ends the turn, so the person is told.

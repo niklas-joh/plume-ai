@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Core\RestApi;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ModelLabels;
+use Plume\Providers\WordPressAi\ModelChoice;
 
 /**
  * REST controller for the provider list and the post search.
@@ -71,17 +72,20 @@ class ChatLookupsRestController {
 	 *
 	 * Managed providers the Worker does not serve are left out, and the models of a
 	 * managed provider come from the Worker's allow-list. Providers with the site's own
-	 * key and Ollama are always listed with their own models.
+	 * key and Ollama are always listed with their own models. While chat runs on Claude
+	 * connected in WordPress, Claude lists the models that can be chosen for it.
 	 *
 	 * @since 1.0.0
 	 * @since 2.1.0 Filtered by the Worker's managed catalogue.
+	 * @since NEXT_VERSION Lists the choosable Claude models on the connected route.
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */
 	public function list_providers( \WP_REST_Request $request ): \WP_REST_Response { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Required by WP_REST_Server callback signature.
-		$factory = $this->make_provider_factory();
-		$tier    = $this->current_tier();
-		$data    = [];
+		$factory   = $this->make_provider_factory();
+		$tier      = $this->current_tier();
+		$connected = $factory->uses_connected_provider();
+		$data      = [];
 		foreach ( $factory->get_all() as $provider ) {
 			$slug       = $provider->get_slug();
 			$is_managed = $factory->is_managed_route( $slug, $tier );
@@ -92,13 +96,19 @@ class ChatLookupsRestController {
 				continue;
 			}
 
-			$data[] = [
-				'slug'         => $slug,
+			if ( $connected && 'claude' === $slug ) {
+				$models = ModelChoice::offered();
+			} else {
 				// Managed requests may only use the models the Worker allows; own-key
 				// requests go straight to the provider and keep its full list.
-				'models'       => $is_managed
+				$models = $is_managed
 					? ManagedCatalogue::labelled_models( $slug, $tier, $provider->get_models() )
-					: $this->humanise_model_labels( $provider->get_models() ),
+					: $this->humanise_model_labels( $provider->get_models() );
+			}
+
+			$data[] = [
+				'slug'         => $slug,
+				'models'       => $models,
 				'is_available' => $provider->is_available(),
 			];
 		}

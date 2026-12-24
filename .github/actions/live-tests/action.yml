@@ -10,6 +10,14 @@ inputs:
     description: "'core' (small and cheap), 'full' (before a release), 'measure' (full plus the measurements) or 'connected' (the check on Claude connected in WordPress)."
     required: false
     default: core
+  connected-check:
+    description: "For the connected set: 'tasks' (the twelve tasks) or 'alt-text' (one test picture)."
+    required: false
+    default: tasks
+  connected-model:
+    description: "For the connected set: the chat model of the twelve tasks."
+    required: false
+    default: claude-sonnet-5-6
   claude-api-key:
     description: Anthropic API key.
     required: true
@@ -138,14 +146,23 @@ runs:
       shell: bash
       env:
         ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
+        PLUME_CONNECTED_CHECK: ${{ inputs.connected-check }}
+        PLUME_CONNECTED_MODEL: ${{ inputs.connected-model }}
       run: |
+        [[ "$PLUME_CONNECTED_CHECK" =~ ^(tasks|alt-text)$ ]] || { echo "::error::Unknown connected check."; exit 1; }
+        [[ "$PLUME_CONNECTED_MODEL" =~ ^claude-(sonnet-5-6|haiku-5-5)$ ]] || { echo "::error::Unknown model."; exit 1; }
+        test_class=RealTasksTest
+        if [[ "$PLUME_CONNECTED_CHECK" == alt-text ]]; then test_class=AltTextCheckTest; fi
         npx wp-env run tests-wordpress -- bash -c "
           cd /var/www/html/wp-content/plugins/plume-ai
           ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
           PLUME_REAL_TASKS_ROUTE=connected \
+          PLUME_REAL_TASKS_CHECK='${PLUME_CONNECTED_CHECK}' \
+          PLUME_REAL_TASKS_MODEL='${PLUME_CONNECTED_MODEL}' \
           PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
           vendor/bin/phpunit \
             -c phpunit-real-tasks.xml.dist \
+            --filter ${test_class} \
             --fail-on-skipped \
             --colors=always
         "

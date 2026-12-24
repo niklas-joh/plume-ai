@@ -265,7 +265,8 @@ final class Client {
 	 * @param int    $timeout    HTTP timeout in seconds, or 0 for core's default.
 	 * @param string $model      Preferred model id, or '' for Plume's preferences.
 	 * @param string $provider   Only connector to use, or '' for any. A pin replaces $model with that
-	 *                           provider's list in `ModelChoice`.
+	 *                           provider's list in `ModelChoice`, after $model when it is a Claude
+	 *                           model Plume knows.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
@@ -397,7 +398,8 @@ final class Client {
 
 	/**
 	 * The model ids to prefer: the pinned provider's balanced models, else the one asked for,
-	 * else all of Plume's balanced models.
+	 * else all of Plume's balanced models. On Claude, a model asked for that Plume knows goes
+	 * ahead of the balanced ones.
 	 *
 	 * When none of them is available, core chooses, and the reply names the model.
 	 *
@@ -408,7 +410,11 @@ final class Client {
 	 */
 	private static function model_preference( string $model, string $provider ): array {
 		if ( '' !== $provider ) {
-			return ModelChoice::MODELS[ (string) array_search( $provider, Connectors::PROVIDERS, true ) ] ?? [];
+			$balanced = ModelChoice::MODELS[ (string) array_search( $provider, Connectors::PROVIDERS, true ) ] ?? [];
+
+			return Connectors::ROUTE_PROVIDER === $provider && in_array( $model, ModelChoice::claude_models(), true )
+				? array_values( array_unique( [ $model, ...$balanced ] ) )
+				: $balanced;
 		}
 
 		return '' !== $model ? [ $model ] : ModelChoice::preferences( ProviderFactory::default_slug() );

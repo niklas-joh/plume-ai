@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\PostDrafting;
+use Plume\Core\PlainText;
 use Plume\Core\RestApi;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderException;
@@ -182,9 +183,8 @@ class ChatRestController {
 	 * Ask Plume (`editor_block`) sends a prompt that carries the block's own inline HTML
 	 * (links, bold) and `[plume-rewrite]` / `[plume-source]` markers. Tag-stripping
 	 * (`sanitize_textarea_field`) would remove the formatting from the text the model
-	 * rewrites, so that surface gets `wp_kses_post`, the same filter the conversation store
-	 * applies to every message anyway. Every other surface keeps `sanitize_textarea_field`
-	 * on the value exactly as it arrives.
+	 * rewrites, so that surface gets `wp_kses_post`. Every other surface is typed text,
+	 * which gets `PlainText::multiline()`.
 	 *
 	 * @since 2.4.0
 	 * @param mixed            $value   Raw `content` param.
@@ -196,7 +196,7 @@ class ChatRestController {
 			return is_string( $value ) ? wp_kses_post( $value ) : '';
 		}
 
-		return sanitize_textarea_field( $value );
+		return PlainText::multiline( $value );
 	}
 
 	/**

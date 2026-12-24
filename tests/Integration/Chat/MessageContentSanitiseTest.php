@@ -104,7 +104,7 @@ class MessageContentSanitiseTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Every other surface still gets sanitize_textarea_field, byte for byte.
+	 * Text with no lone "<" gets exactly sanitize_textarea_field on every other surface.
 	 *
 	 * @return void
 	 */

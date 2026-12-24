@@ -6,10 +6,10 @@
 
 /* ── Sidebar container ──────────────────────────────────────────────── */
 .plume-editor-sidebar {
-	padding: var(--space-4);
-	background: var(--color-bg);
-	color: var(--color-text-primary);
-	font-size: var(--text-base);
+	padding: var(--plume-space-4);
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-size: var(--plume-text-base);
 }
 
 /* The sidebar icon renders in the editor header's pinned-items toolbar and
@@ -23,18 +23,18 @@
 
 /* ── Panel section — layout via adjacent-sibling rule below ─────────── */
 .plume-editor-panel + .plume-editor-panel {
-	border-top: 1px solid var(--color-border);
-	padding-top: var(--space-3);
-	margin-top: var(--space-3);
+	border-top: 1px solid var(--plume-color-border);
+	padding-top: var(--plume-space-3);
+	margin-top: var(--plume-space-3);
 }
 
 .plume-panel__heading {
-	font-size: var(--text-sm);
+	font-size: var(--plume-text-sm);
 	font-weight: 600;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 	text-transform: uppercase;
 	letter-spacing: 0.05em;
-	margin: 0 0 var(--space-2);
+	margin: 0 0 var(--plume-space-2);
 }
 
 /* ── Mini Chat ──────────────────────────────────────────────────────── */
@@ -49,71 +49,71 @@
 	overflow-y: auto;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
-	padding-bottom: var(--space-2);
+	gap: var(--plume-space-2);
+	padding-bottom: var(--plume-space-2);
 	min-height: 80px;
 }
 
 .plume-editor-mini-chat__bubble {
-	padding: var(--space-2) var(--space-3);
-	border-radius: var(--radius-md);
-	font-size: var(--text-sm);
+	padding: var(--plume-space-2) var(--plume-space-3);
+	border-radius: var(--plume-radius-md);
+	font-size: var(--plume-text-sm);
 	line-height: 1.5;
 	overflow-wrap: break-word;
 }
 
 .plume-editor-mini-chat__bubble--user {
 	background: rgba(var(--wp-admin-theme-color--rgb), 0.12);
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 	align-self: flex-end;
 	max-width: 85%;
 }
 
 .plume-editor-mini-chat__bubble--ai {
-	background: var(--color-surface-2);
-	color: var(--color-text-primary);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
 	align-self: flex-start;
 	max-width: 92%;
 }
 
 .plume-editor-mini-chat__bubble--error {
-	background: var(--color-surface);
-	border: 1px solid var(--color-error);
-	color: var(--color-error);
+	background: var(--plume-color-surface);
+	border: 1px solid var(--plume-color-error);
+	color: var(--plume-color-error);
 }
 
 .plume-editor-mini-chat__empty {
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
+	color: var(--plume-color-text-muted);
+	font-size: var(--plume-text-sm);
 	text-align: center;
-	padding: var(--space-4);
+	padding: var(--plume-space-4);
 	margin: 0;
 }
 
 /* The credits notice is laid out for wide screens; in the narrow sidebar it
    stacks and uses the sidebar's smaller text size. */
 .plume-editor-mini-chat .plume-out-of-credits-banner {
-	font-size: var(--text-sm);
-	padding: var(--space-2) var(--space-3);
+	font-size: var(--plume-text-sm);
+	padding: var(--plume-space-2) var(--plume-space-3);
 }
 
 .plume-editor-mini-chat__composer {
 	display: flex;
 	flex-direction: row;
-	gap: var(--space-2);
-	margin-top: var(--space-2);
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-2);
 	align-items: center;
 }
 
 .plume-editor-mini-chat__input {
 	flex: 1;
 	min-height: var(--plume-tap-target);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-sm);
-	background: var(--color-bg);
-	color: var(--color-text-primary);
-	font-size: var(--text-sm);
-	padding: var(--space-2) var(--space-3);
+	border: 1px solid var(--plume-color-border);
+	border-radius: var(--plume-radius-sm);
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-size: var(--plume-text-sm);
+	padding: var(--plume-space-2) var(--plume-space-3);
 	outline: none;
 	transition: border-color 0.15s ease;
 }
@@ -128,7 +128,7 @@
 }
 
 .plume-editor-mini-chat__input::placeholder {
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-editor-mini-chat__send {
@@ -138,8 +138,8 @@
 	background: var(--wp-admin-theme-color);
 	color: #fff;
 	border: none;
-	border-radius: var(--radius-sm);
-	padding: var(--space-2);
+	border-radius: var(--plume-radius-sm);
+	padding: var(--plume-space-2);
 	cursor: pointer;
 	display: flex;
 	align-items: center;
@@ -184,13 +184,13 @@
 
 .plume-plan-card__note {
 	margin: 0;
-	font-size: var(--text-sm);
+	font-size: var(--plume-text-sm);
 	line-height: 1.5;
-	color: var(--color-warning-text);
+	color: var(--plume-color-warning-text);
 }
 
 .plume-plan-card > .plume-plan-card__note {
-	padding: 0 var(--space-3);
+	padding: 0 var(--plume-space-3);
 }
 
 .plume-editor-mini-chat .plume-bubble__next-steps {
@@ -201,14 +201,14 @@
 
 .plume-editor-mini-chat__revision {
 	display: block;
-	margin-top: var(--space-1);
+	margin-top: var(--plume-space-1);
 	white-space: pre-wrap;
 }
 
 .plume-editor-mini-chat__hint {
-	margin: var(--space-1) 0 0;
-	font-size: var(--text-xs);
-	color: var(--color-text-secondary);
+	margin: var(--plume-space-1) 0 0;
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-secondary);
 }
 
 /* ── Review modal ───────────────────────────────────────────────────── */
@@ -221,7 +221,7 @@
 /* Each part of the review brings its own gutter, and the footer sticks to
    the bottom edge. */
 .plume-review-modal .components-modal__header {
-	padding-inline: var(--space-4);
+	padding-inline: var(--plume-space-4);
 }
 
 .plume-review-modal .components-modal__content {
@@ -248,38 +248,38 @@
 .plume-seo-panel {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 .plume-seo-panel__score-row {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
-	margin-bottom: var(--space-3);
+	gap: var(--plume-space-2);
+	margin-bottom: var(--plume-space-3);
 }
 
 .plume-seo-panel__score {
 	display: inline-block;
-	border-radius: var(--radius-lg, 9999px);
-	font-size: var(--text-xs);
+	border-radius: var(--plume-radius-lg, 9999px);
+	font-size: var(--plume-text-xs);
 	font-weight: 600;
 	line-height: 1;
 	color: #fff;
-	padding: var(--space-0-5) var(--space-2);
+	padding: var(--plume-space-0-5) var(--plume-space-2);
 }
 
 .plume-seo-panel__word-count {
-	font-size: var(--text-sm);
-	color: var(--color-text-muted);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-seo-panel__item {
 	display: flex;
 	flex-direction: row;
 	align-items: flex-start;
-	gap: var(--space-2);
-	font-size: var(--text-sm);
-	color: var(--color-text-primary);
+	gap: var(--plume-space-2);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-primary);
 	line-height: 1.4;
 }
 
@@ -288,8 +288,8 @@
 }
 
 .plume-seo-panel__item-tip {
-	color: var(--color-text-muted);
-	font-size: var(--text-xs);
+	color: var(--plume-color-text-muted);
+	font-size: var(--plume-text-xs);
 }
 
 /* Phone form fields: enlarge to the no-zoom size (see --plume-touch-font-size

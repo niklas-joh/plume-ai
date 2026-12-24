@@ -14,13 +14,13 @@
 .plume-progress {
 	display: block;
 	width: 100%;
-	height: var(--space-2, 8px);
-	margin: var(--space-2, 8px) 0;
+	height: var(--plume-space-2, 8px);
+	margin: var(--plume-space-2, 8px) 0;
 	border: 0;
-	border-radius: var(--radius-sm, 4px);
+	border-radius: var(--plume-radius-sm, 4px);
 	overflow: hidden;
 	appearance: none;
-	background: var(--color-border, #dcdcde);
+	background: var(--plume-color-border, #dcdcde);
 	color: var(--wp-admin-theme-color, #2271b1);
 }
 
@@ -28,7 +28,7 @@
    its own. A -webkit and a -moz selector must never share a rule: Chrome and
    Safari drop the whole of it. */
 .plume-progress::-webkit-progress-bar {
-	background: var(--color-border, #dcdcde);
+	background: var(--plume-color-border, #dcdcde);
 }
 
 .plume-progress::-webkit-progress-value {
@@ -40,10 +40,10 @@
 }
 
 .plume-progress--exhausted {
-	color: var(--color-error, #dc2626);
+	color: var(--plume-color-error, #dc2626);
 }
 
 .plume-meta-text {
-	color: var(--color-text-muted, #787c82);
+	color: var(--plume-color-text-muted, #787c82);
 	font-size: 12px;
 }

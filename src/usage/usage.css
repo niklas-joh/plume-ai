@@ -4,26 +4,26 @@
 /* ── Plan badge (in the page header actions) ── */
 .plume-usage__period {
 	display: inline-block;
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius);
-	padding: var(--space-0-5) var(--space-2);
-	font-size: var(--text-xs);
-	color: var(--color-text-secondary);
+	border: 1px solid var(--plume-color-border);
+	border-radius: var(--plume-radius);
+	padding: var(--plume-space-0-5) var(--plume-space-2);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-secondary);
 	line-height: 18px; /* 11px × 1.6, rounded to a whole pixel (#1120). */
 }
 
 .plume-usage__loading {
 	margin: 0;
 	text-align: center;
-	padding-top: var(--space-12);
-	color: var(--color-text-secondary);
+	padding-top: var(--plume-space-12);
+	color: var(--plume-color-text-secondary);
 }
 
 /* ── Stats grid: one column on a phone, three from 600px ── */
 .plume-usage__stats {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-4);
+	gap: var(--plume-space-4);
 }
 
 @media (min-width: 600px) {
@@ -35,10 +35,10 @@
 
 /* ── Stat card ── */
 .plume-usage__stat-card {
-	background: var(--color-surface);
-	border: 1px solid var(--color-border-subtle);
-	border-radius: var(--radius-md);
-	padding: var(--space-5);
+	background: var(--plume-color-surface);
+	border: 1px solid var(--plume-color-border-subtle);
+	border-radius: var(--plume-radius-md);
+	padding: var(--plume-space-5);
 	text-align: center;
 
 	/* Whole pixels (#1120): the cards stack on a phone, so each card's height
@@ -49,33 +49,33 @@
 /* A block, so its height is the icon's 20px, not a font-dependent line box. */
 .plume-usage__stat-icon {
 	display: block;
-	margin: 0 auto var(--space-2);
+	margin: 0 auto var(--plume-space-2);
 	color: var(--wp-admin-theme-color);
 }
 
 .plume-usage__stat-value {
-	font-size: var(--text-xl);
+	font-size: var(--plume-text-xl);
 	font-weight: 700;
 	color: var(--wp-admin-theme-color);
-	margin-bottom: var(--space-1);
+	margin-bottom: var(--plume-space-1);
 	line-height: 1.2;
 }
 
 .plume-usage__stat-label {
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 /* ── Quota bar ── */
 .plume-progress {
 	display: block;
 	width: 100%;
-	height: var(--space-2);
+	height: var(--plume-space-2);
 	border: 0;
-	border-radius: var(--radius-sm);
+	border-radius: var(--plume-radius-sm);
 	overflow: hidden;
 	appearance: none;
-	background: var(--color-border);
+	background: var(--plume-color-border);
 	color: var(--wp-admin-theme-color);
 }
 
@@ -83,7 +83,7 @@
    its own. A -webkit and a -moz selector must never share a rule: Chrome and
    Safari drop the whole of it. */
 .plume-progress::-webkit-progress-bar {
-	background: var(--color-border);
+	background: var(--plume-color-border);
 }
 
 .plume-progress::-webkit-progress-value {
@@ -96,42 +96,42 @@
 }
 
 .plume-progress--exhausted {
-	color: var(--color-error);
+	color: var(--plume-color-error);
 }
 
 .plume-usage__quota-text {
-	margin: var(--space-2) 0 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	margin: var(--plume-space-2) 0 0;
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-usage__reset {
-	margin: var(--space-1) 0 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	margin: var(--plume-space-1) 0 0;
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-usage__exhausted {
-	margin: var(--space-2) 0 0;
-	padding: var(--space-3);
-	border-radius: var(--radius);
-	background: var(--color-error-subtle);
-	color: var(--color-error-text);
+	margin: var(--plume-space-2) 0 0;
+	padding: var(--plume-space-3);
+	border-radius: var(--plume-radius);
+	background: var(--plume-color-error-subtle);
+	color: var(--plume-color-error-text);
 }
 
 .plume-usage__exhausted-text {
-	margin: 0 0 var(--space-2);
+	margin: 0 0 var(--plume-space-2);
 }
 
 .plume-usage__actions {
-	margin: var(--space-2) 0 0;
-	font-size: var(--text-sm);
+	margin: var(--plume-space-2) 0 0;
+	font-size: var(--plume-text-sm);
 }
 
 .plume-usage__produced {
-	margin: var(--space-1) 0 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	margin: var(--plume-space-1) 0 0;
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 /* ── Breakdown by feature: months stacked on a phone, a grid from 600px ── */
@@ -140,22 +140,22 @@
 }
 
 .plume-usage__breakdown-title {
-	margin: 0 0 var(--space-1);
-	font-size: var(--text-lg);
-	color: var(--color-text-primary);
+	margin: 0 0 var(--plume-space-1);
+	font-size: var(--plume-text-lg);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-usage__breakdown-intro,
 .plume-usage__breakdown-note {
-	margin: 0 0 var(--space-3);
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	margin: 0 0 var(--plume-space-3);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-usage__months {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-4);
+	gap: var(--plume-space-4);
 }
 
 @media (min-width: 600px) {
@@ -166,16 +166,16 @@
 }
 
 .plume-usage__month {
-	background: var(--color-surface);
-	border: 1px solid var(--color-border-subtle);
-	border-radius: var(--radius-md);
-	padding: var(--space-4);
+	background: var(--plume-color-surface);
+	border: 1px solid var(--plume-color-border-subtle);
+	border-radius: var(--plume-radius-md);
+	padding: var(--plume-space-4);
 }
 
 .plume-usage__month-title {
-	margin: 0 0 var(--space-2);
-	font-size: var(--text-base);
-	color: var(--color-text-primary);
+	margin: 0 0 var(--plume-space-2);
+	font-size: var(--plume-text-base);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-usage__month .plume-usage__breakdown-note {
@@ -185,21 +185,21 @@
 .plume-usage__table {
 	width: 100%;
 	border-collapse: collapse;
-	font-size: var(--text-sm);
-	color: var(--color-text-primary);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-usage__table th,
 .plume-usage__table td {
-	padding: var(--space-1) 0 var(--space-1) var(--space-2);
-	border-bottom: 1px solid var(--color-border-subtle);
+	padding: var(--plume-space-1) 0 var(--plume-space-1) var(--plume-space-2);
+	border-bottom: 1px solid var(--plume-color-border-subtle);
 	text-align: right;
 	font-variant-numeric: tabular-nums;
 }
 
 .plume-usage__table thead th {
 	font-weight: 600;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-usage__table tbody th {
@@ -220,9 +220,9 @@
 /* ── Empty state ── */
 .plume-usage__empty {
 	text-align: center;
-	padding: var(--space-10) var(--space-6);
-	color: var(--color-text-secondary);
-	font-size: var(--text-md);
+	padding: var(--plume-space-10) var(--plume-space-6);
+	color: var(--plume-color-text-secondary);
+	font-size: var(--plume-text-md);
 }
 
 .plume-usage__connected {

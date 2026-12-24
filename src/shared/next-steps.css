@@ -4,14 +4,14 @@
    passes in. */
 
 .plume-next-steps__message {
-	margin: 0 0 var(--space-2);
+	margin: 0 0 var(--plume-space-2);
 }
 
 /* Phone first: steps stacked, full width. */
 .plume-next-steps__actions {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 /* 44px tap targets on phones. Core's buttons.css gives `.wp-core-ui .button`
@@ -35,7 +35,7 @@
 }
 
 * + .plume-next-steps--inline {
-	margin-inline-start: var(--space-2);
+	margin-inline-start: var(--plume-space-2);
 }
 
 .plume-next-steps--inline .plume-next-steps__actions {

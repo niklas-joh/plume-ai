@@ -74,7 +74,7 @@ The two plugins are released together, so they carry the same version number. Pl
 **New features**
 
 * Get clear next steps whenever Plan my week cannot run, and discover what version 3.0 means for your Claude key or Ollama connection.
-* Choose how Plume connects on WordPress 7.0 or later, with your own Claude account offered first and your saved key always there as a fallback.
+* Choose how Plume connects on WordPress 7.0 or later, with your own Claude account in WordPress offered first, and go back to your saved key if you need to.
 * Stay in charge of where your text goes: Plume prompts an administrator to pick a new connection when your key or Ollama server is removed.
 * See clearly that your larger monthly allowance applies when Plume uses Plume credits, with Plan my week working whichever connection you choose.
 

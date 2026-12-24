@@ -641,6 +641,7 @@ class TierStatusPageTest extends TestCase {
 		Functions\expect( 'wp_enqueue_style' )
 			->once()
 			->with( 'plume-usage', PLUME_URL . 'assets/usage/index.css', [], \Mockery::type( 'string' ) );
+		Functions\expect( 'wp_style_add_data' )->once()->with( 'plume-usage', 'rtl', 'replace' );
 		Functions\expect( 'wp_enqueue_script' )->never();
 
 		TierStatusPage::enqueue_styles( $hook );

@@ -137,6 +137,44 @@ function toStreamError( data ) {
 }
 
 /**
+ * The raw response to a stream request.
+ *
+ * @param {Object} request apiFetch options with `parse: false`.
+ * @return {Promise<Response>} The response. A refusal throws in the shape apiFetch throws.
+ */
+async function openStream( request ) {
+	try {
+		return await apiFetch( request );
+	} catch ( error ) {
+		throw isResponse( error ) ? await toRestError( error ) : error;
+	}
+}
+
+/**
+ * Fetches a fresh REST nonce, for a tab left open until the old one expired.
+ * apiFetch only does this for requests it parses itself: with `parse: false` it
+ * never sees the error code.
+ *
+ * @return {Promise<boolean>} Whether a new nonce was set.
+ */
+async function renewNonce() {
+	const { nonceEndpoint, nonceMiddleware } = apiFetch;
+	if ( ! nonceEndpoint || ! nonceMiddleware ) {
+		return false;
+	}
+	try {
+		const reply = await window.fetch( nonceEndpoint );
+		if ( ! reply.ok ) {
+			return false;
+		}
+		nonceMiddleware.nonce = await reply.text();
+		return true;
+	} catch {
+		return false;
+	}
+}
+
+/**
  * POST to a Plume route and read the reply as server-sent events.
  *
  * @param {Object}      options
@@ -153,21 +191,26 @@ function toStreamError( data ) {
  * }
  */
 export async function* readEventStream( { path, data, signal } ) {
+	const request = {
+		path,
+		method: 'POST',
+		data,
+		parse: false,
+		signal,
+		headers: { Accept: 'text/event-stream' },
+	};
 	let response;
 	try {
-		response = await apiFetch( {
-			path,
-			method: 'POST',
-			data,
-			parse: false,
-			signal,
-			headers: { Accept: 'text/event-stream' },
-		} );
+		response = await openStream( request );
 	} catch ( error ) {
-		if ( isResponse( error ) ) {
-			throw await toRestError( error );
+		// Refused before the route ran, so sending it again is safe.
+		if (
+			error?.code !== 'rest_cookie_invalid_nonce' ||
+			! ( await renewNonce() )
+		) {
+			throw error;
 		}
-		throw error;
+		response = await openStream( request );
 	}
 
 	const type = response.headers?.get?.( 'content-type' ) ?? '';

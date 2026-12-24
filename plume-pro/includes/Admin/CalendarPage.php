@@ -76,6 +76,7 @@ class CalendarPage {
 			[ 'wp-components' ],
 			$asset['version']
 		);
+		\wp_style_add_data( 'plume-calendar', 'rtl', 'replace' );
 	}
 
 	/**

@@ -166,6 +166,7 @@ class CalendarPageTest extends TestCase {
 		);
 		Functions\when( 'wp_set_script_translations' )->justReturn( true );
 		Functions\when( 'wp_localize_script' )->justReturn( true );
+		Functions\when( 'wp_style_add_data' )->justReturn( true );
 		Functions\when( 'wp_enqueue_style' )->alias(
 			function ( $handle, $src, $deps ) use ( &$styles ): void {
 				$styles[ $handle ] = $deps;

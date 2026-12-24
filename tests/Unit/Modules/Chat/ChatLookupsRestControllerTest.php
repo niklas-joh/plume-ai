@@ -36,10 +36,11 @@ class ChatLookupsRestControllerTest extends ChatControllerTestCase {
         $post->post_type = 'post';
 
         Functions\when( 'get_post_types' )->justReturn( [ 'post', 'page' ] );
+        Functions\when( 'get_option' )->justReturn( [ 'post', 'page' ] );
         Functions\when( 'get_post_type_object' )->justReturn(
             (object) [ 'labels' => (object) [ 'singular_name' => 'Post' ] ]
         );
-        Functions\when( 'get_the_title' )->justReturn( 'My Post' );
+        Functions\when( 'get_the_title' )->justReturn( 'Tom &#038; Jo&#8217;s post' );
         Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.com/wp-admin/post.php?post=42&action=edit' );
 
         $controller = $this->make_searchable_controller( [ $post ] );
@@ -52,6 +53,7 @@ class ChatLookupsRestControllerTest extends ChatControllerTestCase {
         $this->assertInstanceOf( \WP_REST_Response::class, $response );
         $this->assertCount( 1, $response->data );
         $item = $response->data[0];
+        $this->assertSame( "Tom & Jo\u{2019}s post", $item['title'], 'The title is plain text, without HTML codes.' );
         $this->assertArrayHasKey( 'edit_link', $item );
         $this->assertSame(
             'https://example.com/wp-admin/post.php?post=42&action=edit',
@@ -66,6 +68,7 @@ class ChatLookupsRestControllerTest extends ChatControllerTestCase {
         $post->post_type = 'post';
 
         Functions\when( 'get_post_types' )->justReturn( [ 'post', 'page' ] );
+        Functions\when( 'get_option' )->justReturn( [ 'post', 'page' ] );
         Functions\when( 'get_post_type_object' )->justReturn(
             (object) [ 'labels' => (object) [ 'singular_name' => 'Post' ] ]
         );
@@ -83,6 +86,40 @@ class ChatLookupsRestControllerTest extends ChatControllerTestCase {
         $item = $response->data[0];
         $this->assertArrayHasKey( 'edit_link', $item );
         $this->assertSame( '', $item['edit_link'], 'edit_link must fall back to empty string when the user cannot edit the post.' );
+    }
+
+    public function test_search_posts_looks_only_at_post_types_chat_may_read(): void {
+        $queried = null;
+        Functions\when( 'get_post_types' )->justReturn( [ 'post' => 'post', 'page' => 'page', 'product' => 'product' ] );
+        Functions\when( 'get_option' )->justReturn( [ 'page' ] );
+        $this->allowed_post_types = [ 'page' ];
+
+        $controller = new class( $queried ) extends ChatLookupsRestController {
+            public function __construct( private ?array &$queried ) {}
+            protected function run_post_query( array $args ): array {
+                $this->queried = $args['post_type'];
+                return [];
+            }
+        };
+
+        $controller->search_posts( new \WP_REST_Request( 'GET' ) );
+
+        $this->assertSame( [ 'page' ], $queried );
+    }
+
+    public function test_search_posts_runs_no_query_when_no_post_type_is_allowed(): void {
+        Functions\when( 'get_post_types' )->justReturn( [ 'post' => 'post', 'page' => 'page' ] );
+        Functions\when( 'get_option' )->justReturn( [] );
+        $this->allowed_post_types = [];
+
+        $controller = new class() extends ChatLookupsRestController {
+            public function __construct() {}
+            protected function run_post_query( array $args ): array {
+                throw new \LogicException( 'An empty post type list makes WP_Query search posts.' );
+            }
+        };
+
+        $this->assertSame( [], $controller->search_posts( new \WP_REST_Request( 'GET' ) )->data );
     }
 
     // ── Managed provider catalogue (#1020) ────────────────────────────────────

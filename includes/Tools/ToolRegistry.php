@@ -201,7 +201,17 @@ class ToolRegistry {
 	 * @return array
 	 */
 	public function allowed_post_types(): array {
-		return \apply_filters(
+		return self::site_post_types();
+	}
+
+	/**
+	 * The same list, for code that has no registry: the site brief, the post picker and the chat prompt.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array
+	 */
+	public static function site_post_types(): array {
+		return (array) \apply_filters(
 			'plume_allowed_post_types',
 			\get_option( 'plume_allowed_post_types', [ 'post', 'page' ] )
 		);

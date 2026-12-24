@@ -71,6 +71,7 @@ class ChatPageTest extends TestCase {
 				$this->style_deps = $deps;
 			}
 		);
+		Functions\when( 'wp_style_add_data' )->justReturn( true );
 		// Nothing on this screen may reach a remote service while it is being printed.
 		Functions\expect( 'wp_remote_get' )->never();
 		Functions\expect( 'wp_remote_post' )->never();

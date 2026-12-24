@@ -53,6 +53,7 @@ class CreditStatusLocalisationTest extends TestCase {
 			[
 				'wp_enqueue_script'          => null,
 				'wp_enqueue_style'           => null,
+				'wp_style_add_data'          => null,
 				'wp_set_script_translations' => true,
 				'wp_create_nonce'            => 'nonce',
 				'rest_url'                   => 'http://example.test/wp-json/plume/v1',

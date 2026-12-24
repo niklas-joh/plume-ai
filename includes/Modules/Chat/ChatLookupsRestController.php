@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Core\RestApi;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ModelLabels;
+use Plume\Tools\ToolRegistry;
 
 /**
  * REST controller for the provider list and the post search.
@@ -132,14 +133,13 @@ class ChatLookupsRestController {
 	 * @return \WP_REST_Response
 	 */
 	public function search_posts( \WP_REST_Request $request ): \WP_REST_Response {
-		$q            = trim( (string) $request->get_param( 'q' ) );
-		$post_types   = array_values(
-			array_filter(
-				get_post_types( [ 'public' => true ], 'names' ),
-				fn( $pt ) => 'attachment' !== $pt
-			)
-		);
-		$post_types[] = 'attachment';
+		$q = trim( (string) $request->get_param( 'q' ) );
+		// Only what chat may read, or an attached post could not be opened.
+		$post_types = array_values( array_intersect( get_post_types( [ 'public' => true ], 'names' ), ToolRegistry::site_post_types() ) );
+		// An empty list would make WP_Query fall back to posts.
+		if ( [] === $post_types ) {
+			return rest_ensure_response( [] );
+		}
 
 		$posts = $this->run_post_query(
 			[
@@ -156,7 +156,8 @@ class ChatLookupsRestController {
 			$type_label = $type_obj ? $type_obj->labels->singular_name : $post->post_type;
 			$data[]     = [
 				'id'         => $post->ID,
-				'title'      => get_the_title( $post ),
+				// The screen shows it as text, so HTML codes would be read out.
+				'title'      => html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),
 				'type'       => $post->post_type,
 				'type_label' => $type_label,
 				'edit_link'  => get_edit_post_link( $post->ID, 'raw' ) ?? '',

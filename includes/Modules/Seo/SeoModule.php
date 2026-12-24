@@ -704,6 +704,8 @@ class SeoModule {
 
 		$excerpt = $fields['excerpt'] ?? null;
 		if ( null !== $excerpt && '' !== $excerpt ) {
+			// Keeps the excerpt being replaced, on a post with no revision yet.
+			\wp_save_post_revision( $post_id );
 			\wp_update_post(
 				[
 					'ID'           => $post_id,

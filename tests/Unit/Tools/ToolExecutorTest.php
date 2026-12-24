@@ -38,7 +38,7 @@ class ToolExecutorTest extends TestCase {
 				: null
 		);
 		Functions\when( 'get_post' )->alias(
-			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post' ]
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_content' => '' ]
 		);
 	}
 

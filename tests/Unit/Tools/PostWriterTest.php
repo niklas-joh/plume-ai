@@ -23,7 +23,7 @@ class PostWriterTest extends TestCase {
 			static fn( string $post_type ): ?object => self::post_type_object( $post_type )
 		);
 		Functions\when( 'get_post' )->alias(
-			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post' ]
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_content' => '' ]
 		);
 		Functions\when( 'get_post_type' )->justReturn( 'post' );
 		// Mirrors core: keys prefixed with an underscore are protected. The second

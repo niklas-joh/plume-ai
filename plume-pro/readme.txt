@@ -13,7 +13,7 @@ A content calendar, Plan my week and a larger monthly allowance for Plume AI. Ne
 
 == Description ==
 
-Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO.
+Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
@@ -41,7 +41,7 @@ No. Plume Pro adds to Plume AI and needs it to be installed and active.
 
 = What does Plume Pro change? =
 
-It adds a calendar for your posts and Plan my week, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you.
+It adds a calendar for your posts and Plan my week, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 
 = Can I use my own API key with Plume Pro? =
 
@@ -115,7 +115,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 `plume-proxy.plumewp.workers.dev`
 
 * **Used for:** Confirming your licence and applying the Pro allowance.
-* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again once a day and whenever the licence changes. If the site is not yet registered, it is registered first (see the Plume AI readme).
+* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again once a day and whenever the licence changes. If the site is not yet registered, it is registered first (see the Plume AI readme). While Plume uses Claude through WordPress, nothing is sent.
 * **Links:** [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
 
 = Your text provider =

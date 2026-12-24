@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useRef } from '@wordpress/element';
-import { __, _n } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { Copy, Check, RotateCcw } from 'lucide-react';
 import MarkdownContent from '../../../shared/MarkdownContent';
@@ -27,6 +27,9 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {string}   props.message.role           Either 'user' or 'assistant'.
  * @param {string}   props.message.content        Message text (Markdown for AI, plain text for user).
  * @param {number}   [props.message.credits] Credit cost displayed in the meta line for AI messages.
+ * @param {string}   [props.message.model_label]  Model name, shown beside the tokens only.
+ * @param {number|string} [props.message.tokens]  Tokens used, shown in place of credits when chat runs on
+ *                                           the provider connected in WordPress.
  * @param {boolean}  [props.message.isError]      When true, applies the error modifier class.
  * @param {boolean}  [props.message.outOfCredits] When true, renders the out-of-credits notice instead of the error text.
  * @param {Object}   [props.message.pending_plan] Pending plan data; a plan of SEO details renders a SeoPlanCard.
@@ -44,6 +47,7 @@ function MessageBubble( {
 	onPlanDismiss,
 } ) {
 	const isAI = message.role === 'assistant';
+	const usesConnected = !! window.plumeData?.connection?.usesConnected;
 	const [ copied, setCopied ] = useState( false );
 	const copiedTimerRef = useRef( null );
 	useEffect( () => () => clearTimeout( copiedTimerRef.current ), [] );
@@ -97,6 +101,10 @@ function MessageBubble( {
 		}
 	}
 	const revision = isAI ? null : parseRevisionMessage( message.content );
+	// Truthiness: the page data may send booleans as '1' and ''.
+	// A stored reply carries its token count as text, a live one as a number.
+	const tokens = Number( message.tokens ) || 0;
+	const showTokens = usesConnected && tokens > 0;
 
 	if ( message.outOfCredits ) {
 		const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
@@ -184,11 +192,31 @@ function MessageBubble( {
 					</button>
 				</div>
 			) }
-			{ isAI && message.credits > 0 && (
+			{ isAI && ( showTokens || message.credits > 0 ) && (
 				<div className="plume-bubble__meta">
 					<span>
-						{ message.credits }{ ' ' }
-						{ _n( 'credit', 'credits', message.credits, 'plume' ) }
+						{ showTokens
+							? [
+									message.model_label,
+									sprintf(
+										/* translators: %s: number of AI tokens used. */
+										_n(
+											'%s token',
+											'%s tokens',
+											tokens,
+											'plume'
+										),
+										tokens.toLocaleString()
+									),
+								]
+									.filter( Boolean )
+									.join( ', ' )
+							: `${ message.credits } ${ _n(
+									'credit',
+									'credits',
+									message.credits,
+									'plume'
+								) }` }
 					</span>
 				</div>
 			) }

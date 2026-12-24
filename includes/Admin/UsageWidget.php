@@ -8,6 +8,8 @@
 declare( strict_types=1 );
 namespace Plume\Admin;
 
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\UsageBreakdown;
@@ -78,9 +80,15 @@ class UsageWidget {
 	 * @since 1.2.0
 	 * @since 2.3.0 Shows the reset date; the warning follows CreditStatus.
 	 * @since 2.4.0 Shows what this month produced on this site.
+	 * @since NEXT_VERSION Shows no credits while the site uses its WordPress AI provider.
 	 * @return void
 	 */
 	public static function render(): void {
+		if ( ( new ProviderFactory( new ProviderSettings() ) )->uses_connected_provider() ) {
+			echo '<div class="plume-usage-widget"><p>' . esc_html__( 'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.', 'plume' ) . '</p></div>';
+			return;
+		}
+
 		$usage = UsageTracker::get_usage();
 		$tier  = $usage['tier'];
 

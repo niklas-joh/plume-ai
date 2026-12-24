@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Admin;
 
 use Plume\Admin\Concerns\DetectsPlumeAdminPage;
+use Plume\Core\Connection;
 use Plume\Proxy\RegionRefusal;
 use Plume\Settings\ProviderSettings;
 
@@ -54,7 +55,8 @@ class RegionUnsupportedNotice {
 		if ( ! \current_user_can( 'manage_options' ) || ! self::is_plume_admin_page() || self::is_plume_home() ) {
 			return;
 		}
-		if ( ! RegionRefusal::is_flagged() ) {
+		// On the WordPress AI provider route the service's regions do not matter.
+		if ( ! RegionRefusal::is_flagged() || Connection::CONNECTED === Connection::get() ) {
 			return;
 		}
 		// The person has done what the notice asks.

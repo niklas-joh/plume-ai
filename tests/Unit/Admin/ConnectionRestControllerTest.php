@@ -152,6 +152,60 @@ class ConnectionRestControllerTest extends TestCase {
 		$this->assertContains( [ 'event', 'onboarding_done', [ 'route' => 'managed' ] ], $this->calls );
 	}
 
+	/**
+	 * Answer the connected provider's one check, and fail on any registration.
+	 *
+	 * @param bool $ready Whether the provider can write text.
+	 */
+	private function connected_provider_answers( bool $ready ): void {
+		\Patchwork\redefine( 'Plume\Providers\ProviderFactory::check_connected_provider', fn() => $ready );
+		\Patchwork\redefine(
+			'Plume\Proxy\SiteRegistration::register',
+			function () {
+				$this->fail( 'Choosing the WordPress AI provider must not contact the service.' );
+			}
+		);
+	}
+
+	public function test_the_connected_route_is_stored_without_registering(): void {
+		$this->connected_provider_answers( true );
+		Actions\expectDone( 'plume_connection_chosen' )->once()->with( 'connected' );
+
+		$data = $this->save( [ 'route' => 'connected', 'share_usage' => false ] );
+
+		$this->assertSame(
+			[
+				'route'   => 'connected',
+				'status'  => 'ready',
+				'message' => '',
+			],
+			$data
+		);
+		$this->assertSame( 'connected', Connection::get() );
+		$this->assertContains( [ 'event', 'onboarding_done', [ 'route' => 'connected' ] ], $this->calls );
+	}
+
+	public function test_changing_the_route_drops_the_answer_kept_for_the_other_one(): void {
+		$this->options['plume_wp_ai_text_available'] = [ 'at' => time(), 'ok' => false ];
+		$this->registration_answers( 'tok' );
+
+		$this->save( [ 'route' => 'managed' ] );
+
+		$this->assertArrayNotHasKey( 'plume_wp_ai_text_available', $this->options );
+	}
+
+	public function test_a_connected_provider_that_is_not_ready_is_refused_and_nothing_is_stored(): void {
+		$this->connected_provider_answers( false );
+		Actions\expectDone( 'plume_connection_chosen' )->never();
+
+		$data = $this->save( [ 'route' => 'connected', 'share_usage' => true ] );
+
+		$this->assertSame( 'refused', $data['status'] );
+		$this->assertSame( 'Claude is not ready to use through WordPress yet. Check Settings → Connectors in WordPress, then try again.', $data['message'] );
+		$this->assertSame( [], $this->options );
+		$this->assertSame( [], $this->calls );
+	}
+
 	public function test_a_registered_site_is_not_registered_again(): void {
 		$this->options[ SiteRegistration::OPTION_TOKEN ] = 'tok';
 		\Patchwork\redefine(

@@ -11,6 +11,7 @@ namespace Plume\Pro\Runs;
 
 use Plume\Extension\Api;
 use Plume\Pro\Admin\Menu;
+use Plume\Pro\Admin\OpenJobNotice;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\Skills;
 
@@ -69,6 +70,8 @@ final class Setup {
 		RunEngine::register();
 		RunRetention::register();
 		Menu::register();
+		// By name: an older Plume AI has no constant for it, and never fires it.
+		add_action( 'plume_connection_choice', [ OpenJobNotice::class, 'render' ] );
 		add_action( 'init', [ Schema::class, 'maybe_upgrade' ], 5 );
 		add_action( 'rest_api_init', [ Schema::class, 'maybe_upgrade' ], 5 );
 		add_action( 'rest_api_init', [ InboxRestController::class, 'register_routes' ] );

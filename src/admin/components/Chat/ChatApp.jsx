@@ -105,6 +105,7 @@ function Chat() {
 		linked,
 		initialPrompt,
 		fill,
+		fillBox,
 		starter,
 		setStarter,
 		attachedPost,
@@ -135,6 +136,8 @@ function Chat() {
 		updateFrom: updateCreditStatus,
 		clear: clearCreditStatus,
 	} = useCreditStatus();
+	// A send found no usable provider connected in WordPress.
+	const [ providerGone, setProviderGone ] = useState( false );
 	const {
 		activeConvId,
 		activeConvRef,
@@ -286,6 +289,7 @@ function Chat() {
 		setMessages( ( prev ) => [ ...prev, asked ] );
 		setRunning( { convId, opened: startedAt } );
 		resetForSend();
+		setProviderGone( false );
 		// Resolved now so a retry uses the post that was attached when the
 		// message was first sent, even if the attachment changed since.
 		const resolvedContextPostId = contextPostId ?? attachedPost?.id ?? null;
@@ -353,7 +357,23 @@ function Chat() {
 				updateTitle( convId, content );
 			}
 		} catch ( err ) {
-			if ( isOutOfCreditsError( err ) ) {
+			if (
+				connection.usesConnected &&
+				'ai_client_unavailable' === err?.code &&
+				isOpen()
+			) {
+				// Nothing was stored: the question goes back in the box, and
+				// the notice above it says what to do.
+				setProviderGone( true );
+				setMessages( ( prev ) => prev.filter( ( m ) => m !== asked ) );
+				fillBox( content );
+				setStarter( draft );
+				return;
+			}
+			// A limit at the person's own provider is not Plume credits.
+			const outOfPlumeCredits =
+				! connection.usesConnected && isOutOfCreditsError( err );
+			if ( outOfPlumeCredits ) {
 				// The out-of-credits notice replaces the quieter hint.
 				clearCreditStatus();
 				setCredits( ( now ) => now && { ...now, left: 0 } );
@@ -365,7 +385,7 @@ function Chat() {
 			const error = toErrorMessage( errorText, {
 				// Rendered as the credits notice (with the ways forward)
 				// instead of a bare red error line.
-				outOfCredits: isOutOfCreditsError( err ),
+				outOfCredits: outOfPlumeCredits,
 				retry: NOT_RETRYABLE_CODES.has( err?.code )
 					? null
 					: {
@@ -456,6 +476,7 @@ function Chat() {
 			{ busyNote }
 			<ServiceNotices
 				connection={ connection }
+				providerGone={ providerGone }
 				// A failed send already shows the notice in the thread.
 				outOfCredits={
 					outOfCredits && ! messages.some( ( m ) => m.outOfCredits )

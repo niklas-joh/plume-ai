@@ -274,6 +274,8 @@ class UsageModuleTest extends TestCase {
 				'esc_url_raw'                => null,
 				'get_bloginfo'               => 'Test site',
 				'current_user_can'           => true,
+				'get_transient'              => false,
+				'wp_get_environment_type'    => 'production',
 			]
 		);
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );

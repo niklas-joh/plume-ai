@@ -755,6 +755,22 @@ class RunStore {
 	}
 
 	/**
+	 * Whether a live run is still waiting on a background job at the managed service.
+	 *
+	 * A run holds its job id as `job` in its state, which is stored as JSON.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function has_open_job(): bool {
+		if ( ! $this->in_use() ) {
+			return false;
+		}
+		global $wpdb;
+		return [] !== $this->ids( $wpdb->prepare( 'SELECT id FROM %i WHERE status IN (%s, %s, %s) AND state LIKE %s LIMIT 1', Schema::table( 'runs' ), self::QUEUED, self::RUNNING, self::PAUSED, '%' . $wpdb->esc_like( '"job":"' ) . '%' ) );
+	}
+
+	/**
 	 * Delete every run a user had, with their proposals, and forget that the user decided anything.
 	 *
 	 * @since 2.5.0

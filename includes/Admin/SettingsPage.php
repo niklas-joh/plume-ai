@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
+use Plume\Extension\Hooks;
 use Plume\Tiers\TierManager;
 
 /**
@@ -29,7 +31,9 @@ class SettingsPage {
 	 * @return void
 	 */
 	public static function render(): void {
-		self::enqueue_assets();
+		$connection = ChatPage::connection_data();
+		self::enqueue_assets( $connection );
+		self::announce_choice( $connection );
 		echo '<div id="plume-settings" class="plume-page"></div>';
 	}
 
@@ -38,9 +42,10 @@ class SettingsPage {
 	 *
 	 * @since 1.0.0
 	 * @since NEXT_VERSION Loads a bundle of its own instead of sharing the chat one.
+	 * @param array<string, mixed> $connection Pre-computed connection data, or empty to compute now.
 	 * @return void
 	 */
-	public static function enqueue_assets(): void {
+	public static function enqueue_assets( array $connection = [] ): void {
 		ScreenAssets::enqueue_script( 'settings' );
 
 		wp_localize_script(
@@ -51,9 +56,29 @@ class SettingsPage {
 				'isPaid'        => TierManager::is_paid(),
 				'siteTitle'     => get_bloginfo( 'name' ),
 				'tier'          => TierManager::get_user_tier(),
+				'connection'    => [] === $connection ? ChatPage::connection_data() : $connection,
 			]
 		);
 
-		ScreenAssets::enqueue_style( 'settings' );
+		ScreenAssets::enqueue_style( 'settings', [ 'wp-components' ] );
+	}
+
+	/**
+	 * Let an add-on say something before the route changes. Only where there is a route to change to.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $connection Pre-computed connection data from connection_data().
+	 * @return void
+	 */
+	private static function announce_choice( array $connection ): void {
+		if ( ! current_user_can( 'manage_options' ) || ( ! $connection['providerReady'] && Connection::CONNECTED !== $connection['route'] ) ) {
+			return;
+		}
+		/**
+		 * An administrator can change how Plume connects on this screen. See Hooks::CONNECTION_CHOICE.
+		 *
+		 * @since NEXT_VERSION
+		 */
+		do_action( Hooks::CONNECTION_CHOICE ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It is 'plume_connection_choice'.
 	}
 }

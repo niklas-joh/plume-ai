@@ -36,12 +36,23 @@ final class Hooks {
 	 * Action fired when an administrator has chosen how Plume connects.
 	 *
 	 * Fired in the REST request that stores the choice, after the site has tried to
-	 * register. Argument: `string $route`, currently always 'managed'.
+	 * register. Argument: `string $route`, 'managed' or, since NEXT_VERSION,
+	 * 'connected' (a provider connected in WordPress).
 	 * Capability: 'connection.chosen'.
 	 *
 	 * @since 2.6.0
 	 */
 	public const CONNECTION_CHOSEN = 'plume_connection_chosen';
+
+	/**
+	 * Action fired above the Settings screen when an administrator can change how Plume connects.
+	 *
+	 * An add-on prints a notice here when the change would affect work of its own that is
+	 * under way. No arguments. Capability: 'connection.choice'.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CONNECTION_CHOICE = 'plume_connection_choice';
 
 	/**
 	 * Filter that tells Plume AI where an add-on's own licence page is.

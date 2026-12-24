@@ -20,8 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Says which of Plume's providers are also connected in WordPress, and where the key lives.
  *
  * **Read only, and Plume holds no key.** Core's `init` hook authenticates the AI Client
- * registry itself, so this asks the registry one question per provider
- * (`Client::provider_configured()`) and never reads a `connectors_*` option. The only
+ * registry itself, so `data()` asks the registry one question per provider
+ * (`Client::provider_configured()`). Only `has_ready_provider()` looks at a `connectors_*`
+ * option, and only to see whether it is empty, because it must not make a request. The only
  * things that leave this class are a yes or no and an enum: `env`, `constant` or
  * `connectors`. A key, a mask, an option name and an environment variable name never do.
  *
@@ -52,6 +53,14 @@ class Connectors {
 		'openai' => 'openai',
 		'gemini' => 'google',
 	];
+
+	/**
+	 * The only connector the connected route uses, for chat and one-shot text.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const ROUTE_PROVIDER = 'anthropic';
 
 	/**
 	 * Option holding the last answers: `at` (Unix time) and `ok` (slug => bool).
@@ -121,6 +130,90 @@ class Connectors {
 			'url'       => current_user_can( ProviderPrompt::CONNECTORS_CAP ) ? admin_url( ProviderPrompt::CONNECTORS_PAGE ) : '',
 			'providers' => $providers,
 		];
+	}
+
+	/**
+	 * Whether an AI provider has what it needs to be asked, without asking it.
+	 *
+	 * Any `ai_provider` connector counts, not only Plume's three: it has to be registered with
+	 * the AI Client and either need no key or have one in an environment variable, a constant
+	 * or the setting core saves it in. Nothing is requested, so a screen may call this before
+	 * anyone has pressed a button. It says nothing about whether the key works.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $id Connector id to ask about, or '' for any provider.
+	 * @return bool
+	 */
+	public function has_ready_provider( string $id = '' ): bool {
+		$ready = $this->ready_providers();
+
+		return '' === $id ? [] !== $ready : in_array( $id, $ready, true );
+	}
+
+	/**
+	 * The connector ids that are ready to be asked.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	private function ready_providers(): array {
+		if ( ! $this->factory->ai_client_present() || defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) ) {
+			return [];
+		}
+
+		$ready = [];
+		foreach ( $this->connectors() as $id => $connector ) {
+			$id = (string) $id;
+			if ( ! is_array( $connector ) || 'ai_provider' !== ( $connector['type'] ?? '' ) || ! $this->registered( $id ) ) {
+				continue;
+			}
+
+			$auth    = is_array( $connector['authentication'] ?? null ) ? $connector['authentication'] : [];
+			$setting = $auth['setting_name'] ?? '';
+			if ( 'none' === ( $auth['method'] ?? '' )
+				|| 'connectors' !== $this->source( $id )
+				|| ( is_string( $setting ) && '' !== $setting && '' !== (string) get_option( $setting, '' ) ) ) {
+				$ready[] = $id;
+			}
+		}
+
+		return $ready;
+	}
+
+	/**
+	 * Cached result of wp_get_connectors() for this instance's lifetime.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<mixed>|null
+	 */
+	private ?array $connectors_cache = null;
+
+	/**
+	 * Every connector core knows. Its own method so the tests can answer for core.
+	 *
+	 * The result is kept for the lifetime of this object: wp_get_connectors() may read
+	 * options once per connector when source() is called, so a single cache prevents the
+	 * list from being read several times within ready_providers() and connector_auth().
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<mixed>
+	 */
+	protected function connectors(): array {
+		if ( null === $this->connectors_cache ) {
+			$this->connectors_cache = function_exists( 'wp_get_connectors' ) ? wp_get_connectors() : [];
+		}
+		return $this->connectors_cache;
+	}
+
+	/**
+	 * Whether the AI Client has a provider under this id. A seam for the tests.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	protected function registered( string $connector_id ): bool {
+		return Client::provider_registered( $connector_id );
 	}
 
 	/**
@@ -250,11 +343,7 @@ class Connectors {
 	 * @return array<mixed>
 	 */
 	protected function connector_auth( string $connector_id ): array {
-		if ( ! function_exists( 'wp_get_connectors' ) ) {
-			return [];
-		}
-
-		$connectors = wp_get_connectors();
+		$connectors = $this->connectors();
 		$auth       = $connectors[ $connector_id ]['authentication'] ?? [];
 
 		return is_array( $auth ) ? $auth : [];

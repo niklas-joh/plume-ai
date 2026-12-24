@@ -18,6 +18,8 @@ use Plume\Core\ModuleRegistry;
 use Plume\Modules\Chat\StarterRunner;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
+use Plume\Providers\WordPressAi\Connectors;
+use Plume\Modules\Images\ProviderPrompt;
 use Plume\Proxy\RegionRefusal;
 use Plume\Proxy\SiteRegistration;
 use Plume\Rest\StreamingCapability;
@@ -84,11 +86,12 @@ class ChatPage {
 		$tier     = TierManager::get_user_tier();
 
 		$stored_slug = ProviderFactory::default_slug();
-		$connection  = self::connection_data( $stored_slug, $factory, $settings, $tier );
+		$connection  = self::connection_data();
 
 		$default_slug = $stored_slug;
 		$chat_model   = '';
-		if ( ! $connection['showCard'] ) {
+		// On the connected route neither means anything, and the catalogue is the service's.
+		if ( ! $connection['showCard'] && ! $connection['usesConnected'] ) {
 			// A stored default the managed service does not serve resolves to Claude
 			// here, as in send_message(), so the preselected provider is the one a
 			// chat really uses.
@@ -188,41 +191,55 @@ class ChatPage {
 	}
 
 	/**
-	 * How the site reaches a model, for the first card and the notices on the home.
+	 * How the site reaches a model, for the first card, the notices on the home, Settings and
+	 * "Plan and usage".
 	 *
-	 * Reads options only.
+	 * Reads options and core's connector list only, so nothing leaves the site.
 	 *
 	 * @since 2.6.0
-	 * @param string           $slug     Stored default provider slug.
-	 * @param ProviderFactory  $factory  Provider factory.
-	 * @param ProviderSettings $settings Provider settings holding the API keys.
-	 * @param string           $tier     Current site tier slug.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string}
+	 * @since NEXT_VERSION Adds the provider keys.
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
 	 */
-	private static function connection_data( string $slug, ProviderFactory $factory, ProviderSettings $settings, string $tier ): array {
+	public static function connection_data(): array {
+		$settings   = new ProviderSettings();
+		$factory    = new ProviderFactory( $settings );
+		$tier       = TierManager::get_user_tier();
+		$slug       = ProviderFactory::default_slug();
 		$route      = Connection::get();
 		$can_choose = current_user_can( 'manage_options' );
 		// `connect` only asks for the card to be drawn; choosing goes through a REST route.
 		$asked      = isset( $_GET['connect'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display argument.
-		$uses_plume = $factory->is_managed_route( $slug, $tier );
+		$connected  = $factory->uses_connected_provider();
+		$uses_plume = ! $connected && $factory->is_managed_route( $slug, $tier );
 
 		$failure = ( $uses_plume && ! SiteRegistration::is_registered() ) ? SiteRegistration::get_permanent_failure() : null;
 
 		$region_blocked = RegionRefusal::is_flagged();
+		$connectors     = new Connectors( $factory );
 
 		return [
-			'route'         => $route,
-			'showCard'      => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
-			'canChoose'     => $can_choose,
-			'usesPlume'     => $uses_plume,
-			'hasOwnKey'     => $settings->has_any_key(),
-			'hasAiClient'   => $factory->ai_client_present(),
-			'askUsage'      => Telemetry::is_available() && Consent::UNSET === Consent::get(),
+			'route'            => $route,
+			'showCard'         => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
+			'canChoose'        => $can_choose,
+			'usesPlume'        => $uses_plume,
+			'hasOwnKey'        => $settings->has_any_key(),
+			'hasAiClient'      => $factory->ai_client_present(),
+			'askUsage'         => Telemetry::is_available() && Consent::UNSET === Consent::get(),
 			// known(), never get(): this card is shown before consent, when nothing may be contacted.
-			'freeCredits'   => WorkerConfig::known( 'free' )['credit_limit'],
-			'problem'       => null === $failure ? '' : (string) $failure['message'],
-			'regionBlocked' => $region_blocked,
-			'regionMessage' => $region_blocked ? RegionRefusal::message() : '',
+			'freeCredits'      => WorkerConfig::known( 'free' )['credit_limit'],
+			'problem'          => null === $failure ? '' : (string) $failure['message'],
+			'regionBlocked'    => $region_blocked,
+			'regionMessage'    => $region_blocked ? RegionRefusal::message() : '',
+			// Whether Claude is ready, which draws the second choice.
+			'providerReady'    => $connectors->has_ready_provider( Connectors::ROUTE_PROVIDER ),
+			// Whether any provider is, which one-shot text on Plume credits uses.
+			'anyProviderReady' => $connectors->has_ready_provider(),
+			'connectorsUrl'    => $factory->ai_client_present() && ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && current_user_can( ProviderPrompt::CONNECTORS_CAP )
+				? admin_url( ProviderPrompt::CONNECTORS_PAGE )
+				: '',
+			'usesConnected'    => $connected,
+			'usesOllama'       => 'ollama' === $slug,
+			'isPro'            => LicencePanel::pro_is_active(),
 		];
 	}
 

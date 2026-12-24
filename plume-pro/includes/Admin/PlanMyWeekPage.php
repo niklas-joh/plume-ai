@@ -234,7 +234,7 @@ final class PlanMyWeekPage {
 				<?php $off = ! $enabled || $planning ? ' disabled="disabled"' : ''; ?>
 				<button type="submit" name="when" value="overnight" class="button button-primary"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan overnight (recommended)', 'plume-pro' ); ?></button>
 				<button type="submit" name="when" value="now" class="button"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
-				<p class="description"><?php echo esc_html__( 'Overnight starts straight away and runs in the background. It uses less of your included allowance and usually finishes within a few hours. Plan now waits for the answers, takes a few minutes and uses more of your allowance. Sites that use their own AI key always plan straight away.', 'plume-pro' ); ?></p>
+				<p class="description"><?php echo esc_html__( 'Overnight starts straight away and runs in the background. It usually finishes within a few hours. Plan now waits for the answers and takes a few minutes. With Plume credits, overnight uses less of your included allowance. Sites that use their own AI key, or an AI provider connected in WordPress, always plan straight away and use none of it.', 'plume-pro' ); ?></p>
 				<?php if ( ! $enabled ) : ?>
 					<p class="description"><?php echo esc_html__( 'Switch Plan my week on first.', 'plume-pro' ); ?></p>
 				<?php endif; ?>

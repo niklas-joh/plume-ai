@@ -44,14 +44,20 @@ final class Connection {
 	public const MANAGED = 'managed';
 
 	/**
+	 * A provider connected in WordPress. Chat runs through the AI Client and nothing
+	 * contacts the managed service; the provider bills the site owner.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CONNECTED = 'connected';
+
+	/**
 	 * Every route that can be chosen.
 	 *
-	 * One value on purpose: chat cannot yet run on a provider connected in WordPress,
-	 * so there is nothing else to offer. A list, so a second route is one line.
-	 *
 	 * @since 2.6.0
+	 * @since NEXT_VERSION Adds the `connected` route.
 	 */
-	public const ROUTES = [ self::MANAGED ];
+	public const ROUTES = [ self::MANAGED, self::CONNECTED ];
 
 	/**
 	 * The chosen route.

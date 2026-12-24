@@ -4,6 +4,33 @@
 const React = require( 'react' );
 
 module.exports = {
+	// A named group of radios, each with its description, as the real control draws them.
+	RadioControl: ( { label, options = [], selected, onChange, help, disabled, className } ) =>
+		React.createElement(
+			'fieldset',
+			{ className },
+			React.createElement( 'legend', null, label ),
+			options.map( ( o ) =>
+				React.createElement(
+					'div',
+					{ key: o.value },
+					React.createElement(
+						'label',
+						null,
+						React.createElement( 'input', {
+							type: 'radio',
+							value: o.value,
+							checked: o.value === selected,
+							disabled,
+							onChange: () => onChange( o.value ),
+						} ),
+						o.label
+					),
+					o.description && React.createElement( 'p', null, o.description )
+				)
+			),
+			help && React.createElement( 'p', null, help )
+		),
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
 	// `label` names an icon button, as it does in the real component.
 	// Forwards its ref, as the real component does.

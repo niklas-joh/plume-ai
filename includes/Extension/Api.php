@@ -53,6 +53,7 @@ final class Api {
 	 */
 	public const CAPABILITIES = [
 		'background.text',
+		'connection.choice',
 		'connection.chosen',
 		'home.links',
 		'licence.account',

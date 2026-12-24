@@ -13,7 +13,7 @@
 			"action": { "type": "enum", "values": [ "viewed", "completed" ] }
 		},
 		"onboarding_done": {
-			"route": { "type": "enum", "values": [ "managed", "own_key", "skipped", "upgrade" ] }
+			"route": { "type": "enum", "values": [ "managed", "connected", "own_key", "skipped", "upgrade" ] }
 		},
 		"ai_request": {
 			"feature": { "type": "enum", "values": [ "chat", "generator", "seo", "images", "other" ] },

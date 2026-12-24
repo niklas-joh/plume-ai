@@ -25,14 +25,22 @@ import UsageBreakdown from './UsageBreakdown';
  * The quota card shows the reset date and, when credits are low or used up,
  * the ways forward. Below it, the site-wide breakdown by feature.
  *
+ * When chat runs on the AI provider connected in WordPress there are no credits
+ * to show: the screen says so, links to the choice and requests nothing.
+ *
  * @return {ReactElement}
  */
 export default function UsageDashboard() {
+	// Truthiness: the page data may send booleans as '1' and ''.
+	const usesConnected = !! window.plumeData?.connection?.usesConnected;
 	const [ data, setData ] = useState( null );
-	const [ isLoading, setIsLoading ] = useState( true );
+	const [ isLoading, setIsLoading ] = useState( ! usesConnected );
 	const [ error, setError ] = useState( null );
 
 	useEffect( () => {
+		if ( usesConnected ) {
+			return;
+		}
 		apiFetch( { path: USAGE_ROUTE } )
 			.then( setData )
 			.catch( ( e ) =>
@@ -44,7 +52,7 @@ export default function UsageDashboard() {
 				)
 			)
 			.finally( () => setIsLoading( false ) );
-	}, [] );
+	}, [ usesConnected ] );
 
 	// The address may name the plan section below, which what loads here pushes down.
 	useEffect( () => {
@@ -56,10 +64,14 @@ export default function UsageDashboard() {
 	const header = (
 		<PageHeader
 			title={ __( 'Plan and usage', 'plume' ) }
-			description={ __(
-				'Credits used on the Plume service this month.',
-				'plume'
-			) }
+			description={
+				usesConnected
+					? undefined
+					: __(
+							'Credits used on the Plume service this month.',
+							'plume'
+						)
+			}
 			actions={
 				data?.tier_label ? (
 					<span className="plume-usage__period">
@@ -69,6 +81,27 @@ export default function UsageDashboard() {
 			}
 		/>
 	);
+
+	if ( usesConnected ) {
+		const settingsUrl = window.plumeData?.settingsUrl;
+		return (
+			<Screen header={ header }>
+				<p className="plume-usage__connected">
+					{ __(
+						'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.',
+						'plume'
+					) }
+				</p>
+				{ settingsUrl && (
+					<p className="plume-usage__connected">
+						<a href={ settingsUrl }>
+							{ __( 'Choose how Plume connects', 'plume' ) }
+						</a>
+					</p>
+				) }
+			</Screen>
+		);
+	}
 
 	if ( isLoading ) {
 		return (

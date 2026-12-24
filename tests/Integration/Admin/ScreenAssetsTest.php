@@ -12,6 +12,8 @@ namespace Plume\Tests\Integration\Admin;
 use Plume\Admin\ChatPage;
 use Plume\Admin\SettingsPage;
 use Plume\Admin\TierStatusPage;
+use Plume\Core\Connection;
+use Plume\Extension\Hooks;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -58,6 +60,31 @@ class ScreenAssetsTest extends IntegrationTestCase {
 		$this->assertFalse( wp_script_is( 'plume-admin' ) );
 		$this->assertFalse( wp_style_is( 'plume-admin' ) );
 		$this->assertSame( 'plume', wp_scripts()->registered['plume-settings']->textdomain );
+	}
+
+	/**
+	 * An add-on is asked to speak on Settings only where the connection can be changed.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_settings_announces_the_connection_choice_only_where_there_is_one(): void {
+		$render = static function (): int {
+			$before = did_action( Hooks::CONNECTION_CHOICE );
+			ob_start();
+			SettingsPage::render();
+			ob_end_clean();
+			return did_action( Hooks::CONNECTION_CHOICE ) - $before;
+		};
+
+		update_option( Connection::OPTION, Connection::MANAGED );
+		$this->assertSame( 0, $render(), 'Nothing is connected in WordPress.' );
+
+		update_option( Connection::OPTION, Connection::CONNECTED );
+		$this->assertSame( 1, $render() );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$this->assertSame( 0, $render(), 'Only an administrator can change it.' );
 	}
 
 	/**

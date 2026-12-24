@@ -73,7 +73,7 @@ final class EventSchema {
 		'onboarding_done' => [
 			'route' => [
 				'type'   => 'enum',
-				'values' => [ 'managed', 'own_key', 'skipped', 'upgrade' ],
+				'values' => [ 'managed', 'connected', 'own_key', 'skipped', 'upgrade' ],
 			],
 		],
 		'ai_request'      => [

@@ -80,10 +80,15 @@ final class CreditStatus {
 	 * already true.
 	 *
 	 * @since 2.3.0
-	 * @return bool False for an own-key or Ollama default.
+	 * @since NEXT_VERSION Not metered while the site runs on its WordPress AI provider.
+	 * @return bool False for an own-key or Ollama default, and while Claude connected in WordPress answers.
 	 */
 	private static function is_metered(): bool {
 		$factory = new ProviderFactory( new ProviderSettings() );
+
+		if ( $factory->uses_connected_provider() ) {
+			return false;
+		}
 
 		return $factory->is_managed_route( ProviderFactory::default_slug(), TierManager::get_user_tier() );
 	}

@@ -44,12 +44,22 @@ final class BuilderDouble {
 	/** @var array<string, array<int, mixed>> Arguments of each conversation builder call. */
 	public static array $calls = [];
 
+	/** @var array<int, mixed> Answers to hand out in turn, before $answer. */
+	public static array $answers = [];
+
+	/** @var array<int, array<string, mixed>|null> Custom options of each text prompt that ran. */
+	public static array $sent = [];
+
+	private ?object $config = null;
+
 	public static function reset(): void {
 		self::$supported = true;
 		self::$answer    = null;
 		self::$models    = [];
 		self::$prompts   = [];
 		self::$calls     = [];
+		self::$answers   = [];
+		self::$sent      = [];
 	}
 
 	public function is_supported_for_text_generation(): bool {
@@ -58,7 +68,14 @@ final class BuilderDouble {
 
 	public function __call( string $name, array $arguments ) {
 		self::$calls[ $name ] = $arguments;
+		if ( 'using_model_config' === $name ) {
+			$this->config = $arguments[0];
+		}
 		if ( 'generate_text_result' === $name ) {
+			self::$sent[] = $this->config?->options;
+			if ( [] !== self::$answers ) {
+				return array_shift( self::$answers );
+			}
 			if ( self::$answer instanceof \Throwable ) {
 				throw self::$answer;
 			}
@@ -486,8 +503,108 @@ class ClientTest extends TestCase {
 		$this->assertFalse( Client::provider_configured( 'openai' ) );
 	}
 
-	private function converse( array|string $model = '', array $messages = [ [ 'role' => 'user', 'content' => 'Hi' ] ], array $tools = [] ): object {
-		return Client::generate_conversation( $messages, $tools, 'Sys', 8192, 0, $model );
+	private const TOOLS = [ [ 'name' => 'x', 'parameters' => [] ] ];
+
+	private const REUSE = [ 'cache_control' => [ 'type' => 'ephemeral' ] ];
+
+	private function converse( array|string $model = '', array $messages = [ [ 'role' => 'user', 'content' => 'Hi' ] ], array $tools = [], string $provider = '' ): object {
+		return Client::generate_conversation( $messages, $tools, 'Sys', 8192, 0, $model, $provider );
+	}
+
+	/** @dataProvider provide_reuse_requests */
+	public function test_reuse_is_asked_only_of_claude_with_tools( array|string $model, string $provider, array $tools, ?array $want ): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		BuilderDouble::$answer = new \stdClass();
+
+		$this->converse( $model, tools: $tools, provider: $provider );
+
+		$this->assertSame( [ $want ], BuilderDouble::$sent );
+	}
+
+	public static function provide_reuse_requests(): array {
+		return [
+			'Claude pinned by name' => [ '', 'anthropic', self::TOOLS, self::REUSE ],
+			'Claude pinned by pair' => [ [ 'anthropic', 'claude-x' ], '', self::TOOLS, self::REUSE ],
+			'no tools'              => [ '', 'anthropic', [], null ],
+			'another provider'      => [ '', 'google', self::TOOLS, null ],
+			'no pinned provider'    => [ 'gpt-x', '', self::TOOLS, null ],
+		];
+	}
+
+	public function test_one_shot_text_never_asks_for_reuse(): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		BuilderDouble::$answer = new \stdClass();
+
+		Client::generate_text( 'Hi', 'Sys', 100, 0, '', 'anthropic' );
+
+		$this->assertSame( [ null ], BuilderDouble::$sent );
+	}
+
+	/** @dataProvider provide_reuse_refusals */
+	public function test_a_refused_reuse_option_is_dropped_and_the_prompt_sent_once_more( string $code ): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		$result                 = new \stdClass();
+		BuilderDouble::$answers = [ new \WP_Error( $code, 'cache_control: not permitted', [ 'status' => 400 ] ), $result ];
+
+		$this->assertSame( $result, $this->converse( tools: self::TOOLS, provider: 'anthropic' ) );
+		$this->assertSame( [ self::REUSE, null ], BuilderDouble::$sent );
+	}
+
+	public static function provide_reuse_refusals(): array {
+		return [
+			'Claude refused it'       => [ 'prompt_client_error' ],
+			'the plugin already sets' => [ 'prompt_invalid_argument' ],
+		];
+	}
+
+	public function test_a_second_refusal_is_reported_rather_than_sent_again(): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		BuilderDouble::$answer = new \WP_Error( 'prompt_client_error', 'cache_control: not permitted', [ 'status' => 400 ] );
+
+		$refusal = $this->refusal( fn() => $this->converse( tools: self::TOOLS, provider: 'anthropic' ) );
+
+		$this->assertSame( 400, $refusal['status'] );
+		$this->assertSame( [ self::REUSE, null ], BuilderDouble::$sent );
+	}
+
+	/** @dataProvider provide_final_errors */
+	public function test_any_other_error_is_not_sent_again( string $code, string $message, int $status ): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install();
+		BuilderDouble::$answer = new \WP_Error( $code, $message, [ 'status' => $status ] );
+
+		$this->refusal( fn() => $this->converse( tools: self::TOOLS, provider: 'anthropic' ) );
+
+		$this->assertCount( 1, BuilderDouble::$sent );
+	}
+
+	public static function provide_final_errors(): array {
+		return [
+			'a token limit, even naming it' => [ 'prompt_token_limit_reached', 'cache_control', 400 ],
+			'a 400 about something else'    => [ 'prompt_client_error', 'Your balance is too low', 400 ],
+			'a server error'                => [ 'prompt_upstream_server_error', 'Overloaded', 500 ],
+			'a network error'               => [ 'prompt_network_error', 'Timed out', 503 ],
+		];
+	}
+
+	/**
+	 * An SDK without `ModelConfig` sends the request without the option.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_without_model_config_the_prompt_goes_out_as_before(): void {
+		$this->given_core_ai_client();
+		SdkDoubles::install( false );
+		BuilderDouble::$answer = new \stdClass();
+
+		$this->converse( tools: self::TOOLS, provider: 'anthropic' );
+
+		$this->assertSame( [ null ], BuilderDouble::$sent );
 	}
 
 	public function test_a_follow_up_names_the_provider_as_well_as_the_model(): void {

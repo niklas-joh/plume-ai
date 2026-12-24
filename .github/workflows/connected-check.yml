@@ -1,0 +1,33 @@
+name: Connected check
+
+# Twelve tasks of tests/RealTasks on Claude connected in WordPress, inside a fixed
+# budget. Every start, "Re-run jobs" included, spends API credit in full, so only a
+# person can start it: no pull request, push or schedule. It has a file of its own
+# because a manual start of PR Quality Checks would leave skipped checks on the
+# commit, which the merge gate reads.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A second start waits: cancelling a run would waste what it has spent.
+concurrency:
+  group: connected-check
+  cancel-in-progress: false
+
+jobs:
+  connected-check:
+    name: Connected check (Claude in WordPress)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the connected check
+        uses: ./.github/actions/live-tests
+        with:
+          set: connected
+          claude-api-key: ${{ secrets.CLAUDE_API_KEY }}

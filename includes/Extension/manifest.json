@@ -2,6 +2,7 @@
 	"api_major": 1,
 	"capabilities": [
 		"background.text",
+		"connection.choice",
 		"connection.chosen",
 		"home.links",
 		"licence.account",
@@ -25,6 +26,11 @@
 			"sync_tier": "sync_tier(): WP_Error|string"
 		},
 		"hooks": {
+			"CONNECTION_CHOICE": {
+				"name": "plume_connection_choice",
+				"type": "action",
+				"args": []
+			},
 			"CONNECTION_CHOSEN": {
 				"name": "plume_connection_chosen",
 				"type": "action",

@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
 use Plume\Core\RestApi;
 use Plume\Tiers\CreditStatus;
@@ -65,6 +66,7 @@ class UsageModule {
 				// For the credit actions (own key, more credits) on the quota card.
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
+				'connection'    => ChatPage::connection_data(),
 			]
 		);
 

@@ -12,7 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
 use Plume\Providers\WordPressAi\Client;
+use Plume\Providers\WordPressAi\Connectors;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
 
@@ -178,6 +180,82 @@ class ProviderFactory {
 	}
 
 	/**
+	 * Whether chat and text really run on the provider connected in WordPress.
+	 *
+	 * True on the `connected` route, unless the site has its own key for its default provider,
+	 * which wins, or that provider is Ollama, which never involves the service.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function uses_connected_provider(): bool {
+		return $this->lacks_own_key_when_connected( self::default_slug() );
+	}
+
+	/**
+	 * Whether the site is on the `connected` route and holds no key for a provider that would
+	 * otherwise be served by the managed service.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug Provider slug.
+	 * @return bool
+	 */
+	private function lacks_own_key_when_connected( string $slug ): bool {
+		return in_array( $slug, self::PROXY_CAPABLE, true )
+			&& Connection::CONNECTED === Connection::get()
+			&& ! $this->settings->has_key( $slug );
+	}
+
+	/**
+	 * Ask, once and afresh, whether Claude can write text through WordPress.
+	 *
+	 * For the moment an administrator chooses the connected route. It may cost a request to the
+	 * provider. The answer is not kept: a "no" for Claude must not stop one-shot text on Plume
+	 * credits, which may run on another connected provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function check_connected_provider(): bool {
+		delete_option( self::AI_CLIENT_TEXT_OPTION );
+
+		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
+			&& $this->ai_client_present()
+			&& $this->probe_ai_client_text( Connectors::ROUTE_PROVIDER );
+	}
+
+	/**
+	 * The AI Client provider for the connected route, for chat and one-shot text. Nothing else
+	 * stands in for it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return ProviderInterface
+	 * @throws ProviderException With code 'ai_client_unavailable'.
+	 */
+	public function make_connected_provider(): ProviderInterface {
+		// A person who has just fixed the connection must not wait out a kept "no".
+		if ( false === $this->read_kept_text_answer( self::AI_CLIENT_TEXT_TTL ) ) {
+			delete_option( self::AI_CLIENT_TEXT_OPTION );
+		}
+
+		if ( ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && $this->ai_client_available( 'text' ) ) {
+			return new WordPressAiProvider( Connectors::ROUTE_PROVIDER );
+		}
+
+		// The message is plain translated text, surfaced through JSON REST responses, not HTML.
+		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new ProviderException(
+			__( 'Claude is not available through WordPress right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
+			self::AI_CLIENT_SLUG,
+			422,
+			[],
+			null,
+			'ai_client_unavailable'
+		);
+		// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+	}
+
+	/**
 	 * Return the active provider for text completions (resolved from plugin settings).
 	 *
 	 * Used by SEO and background drafting. Applies the same runtime resolution as chat (see
@@ -194,6 +272,11 @@ class ProviderFactory {
 	public function make_default(): ProviderInterface {
 		$tier      = TierManager::get_user_tier();
 		$requested = self::default_slug();
+
+		// The owner chose their own provider, so this never reaches the managed service.
+		if ( $this->uses_connected_provider() ) {
+			return $this->make_connected_provider();
+		}
 
 		// Before the missing-key throw below, which fires first on exactly the keyless sites
 		// this route is for.
@@ -220,13 +303,17 @@ class ProviderFactory {
 	}
 
 	/**
-	 * The provider connected in WordPress, when it should write the site's one-shot text.
+	 * The provider connected in WordPress, when it should write the text of a site that is not on
+	 * the `connected` route.
 	 *
 	 * @since 2.6.0
-	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()).
+	 * @since NEXT_VERSION Null on the `connected` route, where only the chosen provider may answer.
+	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()),
+	 *                                or to make_connected_provider().
 	 */
 	public function connected_text_provider(): ?ProviderInterface {
-		if ( ! $this->use_ai_client_for_text( self::default_slug() ) ) {
+		// This one may pick any connected provider; the route promises one.
+		if ( $this->uses_connected_provider() || ! $this->use_ai_client_for_text( self::default_slug() ) ) {
 			return null;
 		}
 
@@ -260,9 +347,10 @@ class ProviderFactory {
 	 * owner chose not to spend. A failure is shown to the person, and a connection that has gone
 	 * (no longer configured, or its key rejected) also clears the kept availability answer, so the
 	 * very next request is answered by the managed service instead of failing for five minutes.
+	 * On the `connected` route nothing here is asked: see make_connected_provider().
 	 *
-	 * Chat's own messages never ask: they use `make()`, which cannot return the AI Client provider.
-	 * Only the "Write a post" starter does, through `connected_text_provider()`.
+	 * Chat's own messages never ask either: they follow the chosen route only. The "Write a post"
+	 * starter does, through `connected_text_provider()`.
 	 *
 	 * @since 2.5.0
 	 * @param string $requested Requested provider slug, never empty.
@@ -294,7 +382,8 @@ class ProviderFactory {
 	 * Where a one-shot text request for the default provider would be paid for, for a screen to say so.
 	 *
 	 * One-shot text is a drafted post, SEO text and image prompt ideas. A chat message is not,
-	 * apart from the "Write a post" starter, so a chat screen asks `is_managed_route()` instead.
+	 * apart from the "Write a post" starter: chat follows the chosen route only (see
+	 * uses_connected_provider()).
 	 *
 	 * - `connected`: the request would be written through a provider connected in WordPress, so it
 	 *   spends no Plume credits.
@@ -321,6 +410,10 @@ class ProviderFactory {
 	 * @return string 'connected', 'managed' or 'own'.
 	 */
 	public function text_route( string $slug, string $tier ): string {
+		if ( $this->lacks_own_key_when_connected( $slug ) ) {
+			return 'connected';
+		}
+
 		if ( $this->text_route_allowed( $slug ) && $this->ai_client_present() && $this->text_answer_is_recent_yes() ) {
 			return 'connected';
 		}
@@ -541,7 +634,7 @@ class ProviderFactory {
 			return $answer;
 		}
 
-		$available = $this->probe_ai_client_text();
+		$available = $this->probe_ai_client_text( Connection::CONNECTED === Connection::get() ? Connectors::ROUTE_PROVIDER : '' );
 
 		update_option(
 			self::AI_CLIENT_TEXT_OPTION,
@@ -587,10 +680,12 @@ class ProviderFactory {
 	 * Ask core, uncached, whether the AI Client can write text. See `probe_ai_client_image()`.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Can ask about one provider.
+	 * @param string $provider Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */
-	protected function probe_ai_client_text(): bool {
-		return Client::is_text_available();
+	protected function probe_ai_client_text( string $provider = '' ): bool {
+		return Client::is_text_available( $provider );
 	}
 
 	/**
@@ -817,6 +912,7 @@ class ProviderFactory {
 	 *
 	 * True when the request would use the managed service for a provider it does not
 	 * serve, and the site is an own-key site (so it is not silently switched to Claude).
+	 * On the `connected` route there is no managed service, so any keyless provider counts.
 	 *
 	 * @since 2.1.0
 	 * @param string $slug Requested provider slug.
@@ -824,6 +920,10 @@ class ProviderFactory {
 	 * @return bool
 	 */
 	public function missing_key_for( string $slug, string $tier ): bool {
+		if ( $this->lacks_own_key_when_connected( $slug ) ) {
+			return true;
+		}
+
 		return $this->is_managed_route( $slug, $tier )
 			&& ! ManagedCatalogue::is_enabled( $slug, $tier )
 			// A keyless site is answered by Claude (see resolve_text_slug()), so it is

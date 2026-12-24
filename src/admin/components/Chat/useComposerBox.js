@@ -81,6 +81,7 @@ export default function useComposerBox() {
 		linked,
 		initialPrompt,
 		fill,
+		fillBox,
 		starter,
 		setStarter,
 		attachedPost,

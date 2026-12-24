@@ -131,6 +131,46 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( price() ).toBeNull();
 	} );
 
+	it( 'keeps the words and the starter when the provider is gone', async () => {
+		window.plumeData.connection = {
+			usesConnected: true,
+			providerReady: true,
+		};
+		replies.push( () =>
+			Promise.reject( { code: 'ai_client_unavailable', message: 'Gone' } )
+		);
+		await mount();
+		await choose( 'Write a post about a topic' );
+		const words = container.querySelector( 'textarea' ).value.trim();
+		await send();
+
+		expect( container.querySelector( 'textarea' ).value ).toBe( words );
+		expect( pill() ).not.toBeNull();
+
+		await send();
+		expect( posted[ 1 ].starter ).toBe( 'write_post' );
+	} );
+
+	it( 'says what trying again costs when a connected provider goes while chat is on Plume credits', async () => {
+		replies.push( () =>
+			Promise.reject( {
+				code: 'ai_client_unavailable',
+				message: 'Gone. Trying again uses 10 Plume credits.',
+			} )
+		);
+		await mount();
+		await choose( 'Write a post about a topic' );
+		await send();
+
+		expect( container.textContent ).toContain(
+			'Trying again uses 10 Plume credits.'
+		);
+		expect( container.textContent ).not.toContain(
+			'Claude is not available through WordPress'
+		);
+		expect( button( 'Try again' ) ).toBeDefined();
+	} );
+
 	it( 'names no price when chat does not use Plume credits', async () => {
 		window.plumeData.connection = { usesPlume: false };
 		await mount();

@@ -105,7 +105,6 @@ export default function LookStrip( {
 	};
 
 	const name = lookLabel( look, presets );
-	const lockedId = canChange ? undefined : 'plume-look-locked';
 	// "No Look" comes first, with an empty square so the names line up.
 	const options = [
 		{
@@ -183,19 +182,10 @@ export default function LookStrip( {
 					selected={ look.preset }
 					options={ options }
 					disabled={ ! canChange }
-					aria-describedby={ lockedId }
+					help={ ! canChange ? __( 'Ask an administrator to change the site Look.', 'plume' ) : undefined }
 					onChange={ ( preset ) => choose( { preset } ) }
 				/>
 			</div>
-
-			{ ! canChange && (
-				<p id="plume-look-locked" className="plume-look-strip__note">
-					{ __(
-						'Ask an administrator to change the site Look.',
-						'plume'
-					) }
-				</p>
-			) }
 
 			{ palette.length > 0 ? (
 				<ul
@@ -226,7 +216,7 @@ export default function LookStrip( {
 					label={ __( "Use my theme's colours", 'plume' ) }
 					checked={ look.use_palette }
 					disabled={ ! canChange }
-					aria-describedby={ lockedId }
+					help={ ! canChange ? __( 'Ask an administrator to change the site Look.', 'plume' ) : undefined }
 					onChange={ ( checked ) =>
 						choose( { use_palette: checked } )
 					}

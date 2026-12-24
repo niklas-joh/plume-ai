@@ -247,7 +247,8 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 	} );
 
 	test( 'the preview stays on a phone screen', async ( { page } ) => {
-		await page.setViewportSize( { width: 390, height: 844 } );
+		const PHONE_WIDTH = 390;
+		await page.setViewportSize( { width: PHONE_WIDTH, height: 844 } );
 		await mockPlume( page, () => ( {
 			status: 200,
 			body: { content: `[plume-rewrite]${ SHORTER }[/plume-rewrite]` },
@@ -264,7 +265,7 @@ test.describe( 'Ask Plume in the block toolbar', () => {
 			const box = await popover.boundingBox();
 			expect( box?.x ?? -1 ).toBeGreaterThanOrEqual( 0 );
 			expect( ( box?.x ?? 0 ) + ( box?.width ?? 0 ) ).toBeLessThanOrEqual(
-				390
+				PHONE_WIDTH
 			);
 		} ).toPass();
 	} );

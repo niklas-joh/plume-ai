@@ -40,7 +40,7 @@ them before the end-to-end tests, and `release.yml` builds them when it packages
 - **`wp-env` does not start in a cloud session.** The Docker daemon is not running, and the
   image build cannot finish anyway because it stops at `apk update` with no outbound access.
   Do not start the daemon or retry it. Screen-level evidence comes from CI (screenshots and
-  end-to-end runs). See the `plume-verify` command for what to run for each kind of change.
+  end-to-end runs). See the `plume-verify` skill for what to run for each kind of change.
 - JS and script tests (`npm ci`, `npm run lint:js`, `npm run test:unit-js`, `npm run test:scripts`,
   `node --test .github/scripts/*.test.mjs`) do work in cloud sessions. Run the ones that match
   what you changed.
@@ -122,7 +122,7 @@ first, using the most likely reading, and records that reading under Assumptions
 
 Before it opens the PR, the thread:
 
-- runs the `plume-verify` command and lists each scenario under `## Test plan` in the PR, with
+- runs the `plume-verify` skill and lists each scenario under `## Test plan` in the PR, with
   the results it has run itself and "pending CI" for those only CI can run (end-to-end,
   screenshots, Real Integration, which skip on a draft), and
 - runs the `simplify-pass` command on its own diff (once, or twice at most).
@@ -133,7 +133,7 @@ merge straight after its last check turns green, so if it has already merged,
 the thread posts the results as a PR comment instead. A scenario that CI never covers stays
 "not run".
 
-Neither command is a persona gate. They add no review pass and lower no tier. A scenario that
+Neither `plume-verify` nor `simplify-pass` is a persona gate. They add no review pass and lower no tier. A scenario that
 could not be run says "not run" and why, and is never written up as verified.
 
 ---

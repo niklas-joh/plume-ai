@@ -128,17 +128,17 @@ class ConnectionRestControllerTest extends TestCase {
 	}
 
 	public function test_route_is_required_and_checked_against_the_known_routes(): void {
-		$args = [];
-		Functions\expect( 'register_rest_route' )->once()->andReturnUsing(
-			function ( $ns, $route, $definition ) use ( &$args ) {
+		$routes = [];
+		Functions\when( 'register_rest_route' )->alias(
+			function ( $ns, $route, $definition ) use ( &$routes ) {
 				$this->assertSame( 'plume/v1', $ns );
-				$this->assertSame( '/connection', $route );
-				$args = $definition[1]['args'];
+				$routes[ $route ] = $definition;
 				return true;
 			}
 		);
 
 		ConnectionRestController::register_routes();
+		$args = $routes['/connection'][1]['args'];
 
 		$this->assertTrue( $args['route']['required'] );
 		$this->assertSame( [ 'managed', 'connected', 'own_key' ], $args['route']['enum'] );
@@ -146,6 +146,16 @@ class ConnectionRestControllerTest extends TestCase {
 		$this->assertArrayNotHasKey( 'sanitize_callback', $args['route'] );
 		$this->assertSame( 'boolean', $args['share_usage']['type'] );
 		$this->assertFalse( $args['share_usage']['required'] );
+	}
+
+	public function test_a_dismissed_notice_is_remembered_for_the_administrator(): void {
+		Functions\when( 'get_current_user_id' )->justReturn( 7 );
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\expect( 'update_user_meta' )->once()->with( 7, 'plume_own_key_notice', 'claude' );
+		$request = new \WP_REST_Request();
+		$request->set_param( 'kind', 'claude' );
+
+		$this->assertSame( [ 'dismissed' => true ], ConnectionRestController::dismiss_notice( $request )->get_data() );
 	}
 
 	public function test_stores_the_choice_then_registers(): void {

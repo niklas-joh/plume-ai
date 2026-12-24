@@ -163,7 +163,7 @@ class RunErrorsTest extends TestCase {
 	}
 
 	public function test_a_site_with_nowhere_to_send_background_work_is_told_why(): void {
-		$this->assertStringContainsString( 'an AI key of your own', RunErrors::describe( 'background_no_provider' )['message'] );
+		$this->assertStringContainsString( 'no AI provider it can use', RunErrors::describe( 'background_no_provider' )['message'] );
 		$this->assertStringContainsString( 'included service is not available', RunErrors::describe( 'background_service_unavailable' )['message'] );
 	}
 

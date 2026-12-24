@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\OwnKeyEnding;
 use Plume\Tiers\CreditStatus;
 
 /**
@@ -36,7 +37,7 @@ final class ScreenData {
 	 * top-level scalars to strings.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{adminUrl: string, websiteUrl: string, settingsUrl: string, creditStatus: array<string, mixed>|null, flowUrls: array<string, string>, writeUrl: string, listTypes: string[]}
+	 * @return array{adminUrl: string, websiteUrl: string, settingsUrl: string, creditStatus: array<string, mixed>|null, ownKeyEnding: array{useConnector: bool, needsUpdate: string}, flowUrls: array<string, string>, writeUrl: string, listTypes: string[]}
 	 */
 	public static function for_lists(): array {
 		$write_url = ChatPage::write_url();
@@ -46,6 +47,7 @@ final class ScreenData {
 			'websiteUrl'   => PLUME_WEBSITE_URL,
 			'settingsUrl'  => AdminMenu::settings_url(),
 			'creditStatus' => CreditStatus::for_user(),
+			'ownKeyEnding' => OwnKeyEnding::for_credit_actions(),
 			'flowUrls'     => AdminMenu::flow_urls(),
 			// Where "Write a post" leads: the chat starter, or a blank post without chat.
 			'writeUrl'     => '' !== $write_url ? $write_url : esc_url_raw( admin_url( 'post-new.php' ) ),

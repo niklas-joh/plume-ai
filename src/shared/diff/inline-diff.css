@@ -30,6 +30,14 @@
 	color: var(--plume-color-success-text, #166534);
 }
 
+/*
+ * Underline, so added text differs by more than its colour: forced colours mode
+ * replaces both the colour and the background. Content only, not the notes.
+ */
+.plume-inline-diff__row--added > div {
+	text-decoration: underline;
+}
+
 .plume-inline-diff .plume-diff-del {
 	background: var(--plume-color-error-subtle, rgba(220, 38, 38, 0.08));
 	color: var(--plume-color-error-text, #b91c1c);
@@ -41,7 +49,7 @@
 .plume-inline-diff .plume-diff-ins {
 	background: var(--plume-color-success-subtle, rgba(22, 163, 74, 0.1));
 	color: var(--plume-color-success-text, #166534);
-	text-decoration: none;
+	text-decoration: underline;
 	border-radius: var(--plume-radius-sm, 4px);
 	padding: 0 var(--plume-space-0-5, 2px);
 }

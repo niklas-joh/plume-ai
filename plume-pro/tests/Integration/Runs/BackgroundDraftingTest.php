@@ -255,7 +255,7 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		$result = $context->ideas( [ $this->day( 2 ) ] );
 
 		$this->assertSame( 'background_unavailable', $result['error'] );
-		$this->assertStringContainsString( 'an AI key of your own', $result['message'] );
+		$this->assertStringContainsString( 'no AI provider it can use', $result['message'] );
 		$this->assertSame( [], $this->provider->calls );
 	}
 

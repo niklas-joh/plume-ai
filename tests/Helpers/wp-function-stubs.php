@@ -116,3 +116,15 @@ if ( ! function_exists( 'wp_save_post_revision' ) ) {
 		return 0;
 	}
 }
+
+if ( ! function_exists( 'is_wp_version_compatible' ) ) {
+	/**
+	 * A current WordPress. OwnKeyEnding asks on every screen that names a way out of low credits.
+	 *
+	 * @param string $required Version asked for.
+	 * @return bool Always true.
+	 */
+	function is_wp_version_compatible( $required ) {
+		return true;
+	}
+}

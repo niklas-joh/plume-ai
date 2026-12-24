@@ -36,6 +36,7 @@
 	gap: var(--plume-space-2) var(--plume-space-3);
 }
 
-.plume-credit-actions__ask {
+.plume-credit-actions__ask,
+.plume-credit-actions__update {
 	color: var(--plume-color-text-secondary);
 }

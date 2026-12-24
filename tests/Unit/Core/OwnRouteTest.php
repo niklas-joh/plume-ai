@@ -73,6 +73,22 @@ class OwnRouteTest extends TestCase {
 		Connection::remember_own_route();
 
 		$this->assertSame( 1, $this->options['plume_own_writer'] );
+		$this->assertSame( 'ollama', Connection::own_writer_slug() );
+		// Kept, so that picking another provider does not lose Ollama.
+		$this->assertSame( 'http://localhost:11434', $this->options['plume_ollama_url'] );
+	}
+
+	public function test_the_provider_that_wrote_is_kept_when_another_one_is_picked_without_a_key(): void {
+		putenv( 'OPENAI_API_KEY=k' );
+		$this->options['plume_default_provider'] = 'openai';
+		Connection::remember_own_route();
+
+		putenv( 'OPENAI_API_KEY' );
+		$this->options['plume_default_provider'] = 'claude';
+		Connection::remember_own_route();
+
+		$this->assertTrue( Connection::must_choose() );
+		$this->assertSame( 'openai', Connection::own_writer_slug() );
 	}
 
 	public function test_going_back_to_a_spare_key_leaves_the_provider_that_writes(): void {

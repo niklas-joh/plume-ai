@@ -63,6 +63,13 @@ final class Freemius {
 	public const PARENT_MENU = 'plume';
 
 	/**
+	 * Slug of the Account page the SDK adds once a licence is active.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const ACCOUNT_PAGE = 'plume-pro-account';
+
+	/**
 	 * The started SDK instance.
 	 *
 	 * @var \Freemius|null
@@ -203,6 +210,32 @@ final class Freemius {
 		$fs->add_filter( 'plugin_icon', [ self::class, 'icon_path' ] );
 		$fs->add_action( 'after_uninstall', [ Plugin::class, 'uninstall' ] );
 		add_action( 'load-admin_page_plume-pro', [ self::class, 'set_activation_page_title' ] );
+		// Last, so the SDK has built its own pages (it does that at priority 999999999).
+		add_action( 'admin_menu', [ self::class, 'add_account_link' ], PHP_INT_MAX );
+	}
+
+	/**
+	 * List the Account page in the Plume AI menu.
+	 *
+	 * The SDK registers the page, but lists it only while it is already open, because Plume Pro
+	 * has no settings page of its own to hang it from.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function add_account_link(): void {
+		global $submenu;
+		// Empty while there is no Account page (no active licence) or this person may not open it.
+		if ( '' === menu_page_url( self::ACCOUNT_PAGE, false ) ) {
+			return;
+		}
+		// On the Account page itself the SDK lists its own item.
+		if ( in_array( self::ACCOUNT_PAGE, array_column( $submenu[ self::PARENT_MENU ] ?? [], 2 ), true ) ) {
+			return;
+		}
+		$title = __( 'Account', 'plume-pro' );
+		// The SDK registers the Account page under manage_options, with no filter to change it.
+		add_submenu_page( self::PARENT_MENU, $title, $title, 'manage_options', 'admin.php?page=' . self::ACCOUNT_PAGE );
 	}
 
 	/**

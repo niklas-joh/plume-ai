@@ -28,22 +28,6 @@ const MODULES = [
 		),
 	},
 	{
-		slug: 'text_rewrite',
-		label: __( 'Text Rewrite', 'plume' ),
-		description: __(
-			'Rewrite and improve post content using AI.',
-			'plume'
-		),
-	},
-	{
-		slug: 'summaries',
-		label: __( 'Summaries', 'plume' ),
-		description: __(
-			'Automatically generate post summaries and excerpts.',
-			'plume'
-		),
-	},
-	{
 		slug: 'seo',
 		label: __( 'SEO', 'plume' ),
 		description: __(

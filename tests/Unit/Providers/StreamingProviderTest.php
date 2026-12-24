@@ -399,7 +399,8 @@ class StreamingProviderTest extends TestCase {
 
 		$this->assertCount( 1, $complete_events );
 		$this->assertCount( 2, $queue );
-		unset( $complete_events[0]['latency_ms'], $stream_events[0]['latency_ms'] );
+		// The two requests can fall in different seconds, so neither the time taken nor the time sent is compared.
+		unset( $complete_events[0]['latency_ms'], $stream_events[0]['latency_ms'], $complete_events[0]['ts'], $stream_events[0]['ts'] );
 		$this->assertSame( array_keys( $complete_events[0] ), array_keys( $stream_events[0] ) );
 		$this->assertEquals( $complete_events[0], $stream_events[0] );
 		$this->assertSame( 25, $stream_events[0]['input_tokens'] );

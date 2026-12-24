@@ -1,0 +1,305 @@
+<?php
+/**
+ * The pages built from a section list.
+ *
+ * @package Plume\Tests\Integration
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Integration\PageKit;
+
+use Plume\PageKit\SectionKit;
+use Plume\Tests\Integration\IntegrationTestCase;
+
+/**
+ * Built pages are core blocks that survive saving, with the words exactly as given.
+ */
+class SectionKitTest extends IntegrationTestCase {
+
+	/**
+	 * Sign in as someone who can write pages.
+	 *
+	 * @return void
+	 */
+	public function setUp(): void {
+		parent::setUp();
+		wp_set_current_user( self::$editor_user_id );
+	}
+
+	/**
+	 * The example lists, with their picture ids swapped for one that exists here.
+	 *
+	 * @param string $file Fixture file name.
+	 * @return array<string, array<string, mixed>>
+	 */
+	private static function lists( string $file ): array {
+		$id = self::factory()->post->create(
+			[
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			]
+		);
+		update_post_meta( $id, '_wp_attached_file', '2026/12/door.jpg' );
+
+		$lists = json_decode( (string) file_get_contents( dirname( __DIR__, 2 ) . "/fixtures/page-kit/{$file}.json" ), true );
+		array_walk_recursive(
+			$lists,
+			static function ( &$value, $key ) use ( $id ): void {
+				$value = 'id' === $key ? $id : $value;
+			}
+		);
+
+		return $lists;
+	}
+
+	/**
+	 * Every block in some markup, inner ones included.
+	 *
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function flatten( array $blocks ): array {
+		$all = [];
+		foreach ( $blocks as $block ) {
+			if ( null === $block['blockName'] && '' === trim( $block['innerHTML'] ) ) {
+				continue;
+			}
+			$all[] = $block;
+			$all   = array_merge( $all, self::flatten( $block['innerBlocks'] ) );
+		}
+
+		return $all;
+	}
+
+	/**
+	 * What a reader reads.
+	 *
+	 * @param string $markup Block markup.
+	 * @return string
+	 */
+	private static function words( string $markup ): string {
+		return html_entity_decode( wp_strip_all_tags( $markup ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	}
+
+	/**
+	 * Every section type in every tone builds from registered core blocks only.
+	 *
+	 * @return void
+	 */
+	public function test_every_section_builds_from_core_blocks(): void {
+		$registry = \WP_Block_Type_Registry::get_instance();
+
+		foreach ( self::lists( 'every-section' ) + self::lists( 'pages' ) as $name => $list ) {
+			$markup = ( new SectionKit() )->page( $list, true );
+			$this->assertIsString( $markup, $name );
+
+			foreach ( self::flatten( parse_blocks( $markup ) ) as $block ) {
+				$this->assertStringStartsWith( 'core/', (string) $block['blockName'], $name );
+				$this->assertTrue( $registry->is_registered( $block['blockName'] ), $block['blockName'] );
+				$this->assertNotContains( $block['blockName'], [ 'core/html', 'core/freeform', 'core/shortcode' ] );
+			}
+		}
+	}
+
+	/**
+	 * A page has one main heading: the theme's title, or the first section's.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_has_one_main_heading(): void {
+		foreach ( self::lists( 'pages' ) as $name => $list ) {
+			$this->assertSame( 0, substr_count( ( new SectionKit() )->page( $list, true ), '<h1' ), $name );
+			$this->assertSame( 1, substr_count( ( new SectionKit() )->page( $list, false ), '<h1' ), $name );
+		}
+	}
+
+	/**
+	 * Without a theme title, a first section that has no title cannot open the page.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_that_would_have_no_main_heading_is_refused(): void {
+		$quotes = [
+			'type'  => 'quotes',
+			'tone'  => 'plain',
+			'items' => [
+				[
+					'title' => 'Ann',
+					'text'  => 'Lovely.',
+				],
+			],
+		];
+
+		$this->assertWPError( ( new SectionKit() )->page( [ 'sections' => [ $quotes ] ], false ) );
+		$this->assertWPError( ( new SectionKit() )->section( $quotes, [ 'level' => 1 ] ) );
+		$this->assertIsString( ( new SectionKit() )->section( $quotes ) );
+	}
+
+	/**
+	 * Words come out as typed, and nothing in them becomes mark-up.
+	 *
+	 * @return void
+	 */
+	public function test_words_stay_words(): void {
+		$title = 'Tom\'s "best" & <script>alert(1)</script> --> <!-- wp:html --> \\ café 🌷 שלום';
+		$text  = 'A <b>bold</b> claim & <!-- wp:html --> "><script>x</script> C:\\temp\\new';
+
+		$markup = ( new SectionKit() )->page(
+			[
+				'sections' => [
+					[
+						'type'  => 'text',
+						'tone'  => 'soft',
+						'title' => $title,
+						'text'  => $text,
+					],
+				],
+			],
+			false
+		);
+
+		$this->assertStringNotContainsString( '<script', $markup );
+		$this->assertStringNotContainsString( '<b>', $markup );
+		$this->assertNotContains( 'core/html', array_column( self::flatten( parse_blocks( $markup ) ), 'blockName' ) );
+		$this->assertStringContainsString( $title, self::words( $markup ) );
+		$this->assertStringContainsString( $text, self::words( $markup ) );
+	}
+
+	/**
+	 * A page saved by an Author, who cannot post unfiltered HTML, keeps its blocks, settings
+	 * and words.
+	 *
+	 * @return void
+	 */
+	public function test_an_author_can_save_a_built_page_unchanged(): void {
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$lists  = self::lists( 'every-section' );
+		wp_set_current_user( $author );
+
+		foreach ( $lists as $name => $list ) {
+			$markup = ( new SectionKit() )->page( $list, true );
+			$id     = wp_insert_post(
+				wp_slash(
+					[
+						'post_title'   => $name,
+						'post_content' => $markup,
+						'post_status'  => 'draft',
+						'post_author'  => $author,
+					]
+				)
+			);
+			$saved  = get_post( $id )->post_content;
+
+			$before = self::flatten( parse_blocks( $markup ) );
+			$after  = self::flatten( parse_blocks( $saved ) );
+			$this->assertSame( array_column( $before, 'blockName' ), array_column( $after, 'blockName' ), $name );
+			$this->assertSame( array_column( $before, 'attrs' ), array_column( $after, 'attrs' ), $name );
+			$this->assertSame( self::words( $markup ), self::words( $saved ), $name );
+		}
+	}
+
+	/**
+	 * Building saves nothing and calls nobody.
+	 *
+	 * @return void
+	 */
+	public function test_building_writes_nothing_and_calls_nobody(): void {
+		$lists    = self::lists( 'pages' );
+		$requests = 0;
+		$writes   = [];
+		add_filter(
+			'pre_http_request',
+			static function ( $answer ) use ( &$requests ) {
+				++$requests;
+				return $answer;
+			}
+		);
+		$watch = static function ( string $query ) use ( &$writes ): string {
+			if ( preg_match( '/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i', $query ) ) {
+				$writes[] = $query;
+			}
+			return $query;
+		};
+		add_filter( 'query', $watch );
+
+		foreach ( $lists as $list ) {
+			( new SectionKit() )->page( $list, true );
+		}
+		remove_filter( 'query', $watch );
+
+		$this->assertSame( 0, $requests );
+		$this->assertSame( [], $writes );
+	}
+
+	/**
+	 * Text written with Windows line breaks is split into paragraphs like any other.
+	 *
+	 * @return void
+	 */
+	public function test_windows_line_breaks_make_paragraphs(): void {
+		$markup = ( new SectionKit() )->section(
+			[
+				'type'  => 'text',
+				'tone'  => 'plain',
+				'title' => 'Title',
+				'text'  => "One.\r\n\r\nTwo.",
+			]
+		);
+
+		$this->assertIsString( $markup );
+		$this->assertStringContainsString( '>One.</p>', $markup );
+		$this->assertStringContainsString( '>Two.</p>', $markup );
+	}
+
+	/**
+	 * A section whose title contains a word of 16+ characters is wrapped in a column so the
+	 * word can break on a phone; one without such a word is not.
+	 *
+	 * @return void
+	 */
+	public function test_a_long_word_is_wrapped_in_a_column(): void {
+		$with_long = [
+			'type'  => 'text',
+			'tone'  => 'plain',
+			'title' => 'Superlongwordtst', // exactly 16 non-whitespace chars
+			'text'  => 'Short text.',
+		];
+		$without_long = [
+			'type'  => 'text',
+			'tone'  => 'plain',
+			'title' => 'Short title',
+			'text'  => 'Short text.',
+		];
+
+		$this->assertStringContainsString( 'wp:column', ( new SectionKit() )->section( $with_long ) );
+		$this->assertStringNotContainsString( 'wp:column', ( new SectionKit() )->section( $without_long ) );
+	}
+
+	/**
+	 * A section on its own halves its space where it meets the same tone.
+	 *
+	 * @return void
+	 */
+	public function test_a_single_section_takes_its_neighbours_into_account(): void {
+		$section = [
+			'type'  => 'text',
+			'tone'  => 'soft',
+			'title' => 'Title',
+			'text'  => 'Words.',
+		];
+
+		$alone   = ( new SectionKit() )->section( $section );
+		$between = ( new SectionKit() )->section(
+			$section,
+			[
+				'before' => 'soft',
+				'after'  => 'soft',
+			]
+		);
+
+		$this->assertNotSame( $alone, $between );
+		$this->assertSame( self::words( $alone ), self::words( $between ) );
+	}
+}

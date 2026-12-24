@@ -1,0 +1,1286 @@
+{
+	"all-plain": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "plain",
+				"title": "A heading for the hero",
+				"text": "Words that open the page. See [our visit page](/visit) for more.",
+				"detail": "Fernhollow",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_right"
+			},
+			{
+				"type": "cards",
+				"tone": "plain",
+				"title": "Cards",
+				"text": "Introducing the cards. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "One",
+						"text": "First card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Two",
+						"text": "Second card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Three",
+						"text": "Third card. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "plain",
+				"title": "Picture and words",
+				"text": "About the picture. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"points": [
+					"A point with **bold**",
+					"A point with a [link](/visit)"
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_left"
+			},
+			{
+				"type": "steps",
+				"tone": "plain",
+				"title": "How it works",
+				"text": "Three steps. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Call",
+						"text": "Ring us. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Visit",
+						"text": "We come. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Plan",
+						"text": "You get a plan. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "stats",
+				"tone": "plain",
+				"title": "In figures",
+				"text": "Counted last summer. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "40",
+						"text": "acres",
+						"detail": ""
+					},
+					{
+						"title": "120",
+						"text": "volunteers",
+						"detail": ""
+					},
+					{
+						"title": "63",
+						"text": "plant species",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "pricing",
+				"tone": "plain",
+				"title": "Prices",
+				"text": "Pick a plan. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Check",
+						"text": "One visit. See [our visit page](/visit) for more.",
+						"detail": "£95",
+						"points": [
+							"A plan within a week"
+						],
+						"buttons": [
+							{
+								"label": "Get in touch",
+								"link": "/contact"
+							}
+						]
+					},
+					{
+						"title": "Care",
+						"text": "Monthly. See [our visit page](/visit) for more.",
+						"detail": "£140",
+						"points": [
+							"Two visits",
+							"[Cancel](/cancel) any time"
+						],
+						"buttons": [
+							{
+								"label": "See the shop",
+								"link": "/shop"
+							}
+						],
+						"featured": true
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "quotes",
+				"tone": "plain",
+				"title": "What people said",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Sam",
+						"text": "Lovely flowers. See [our visit page](/visit) for more.",
+						"detail": "Regular"
+					},
+					{
+						"title": "Ari",
+						"text": "On time. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "questions",
+				"tone": "plain",
+				"title": "Questions",
+				"text": "Asked often. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "How far?",
+						"text": "Up to 25 miles. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Is waste removed?",
+						"text": "Yes. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "facts",
+				"tone": "plain",
+				"title": "Visit",
+				"text": "When to come. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Open",
+						"text": "Tuesday to Saturday",
+						"detail": ""
+					},
+					{
+						"title": "Hours",
+						"text": "9 to 5. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "text",
+				"tone": "plain",
+				"title": "More words",
+				"text": "A first paragraph. See [our visit page](/visit) for more.\n\nA second one with *italic* and plain words.",
+				"detail": "",
+				"items": [],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "plain",
+				"title": "Ready?",
+				"text": "Start today. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				]
+			}
+		]
+	},
+	"all-soft": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "soft",
+				"title": "A heading for the hero",
+				"text": "Words that open the page. See [our visit page](/visit) for more.",
+				"detail": "Fernhollow",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_right"
+			},
+			{
+				"type": "cards",
+				"tone": "soft",
+				"title": "Cards",
+				"text": "Introducing the cards. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "One",
+						"text": "First card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Two",
+						"text": "Second card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Three",
+						"text": "Third card. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "soft",
+				"title": "Picture and words",
+				"text": "About the picture. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"points": [
+					"A point with **bold**",
+					"A point with a [link](/visit)"
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_left"
+			},
+			{
+				"type": "steps",
+				"tone": "soft",
+				"title": "How it works",
+				"text": "Three steps. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Call",
+						"text": "Ring us. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Visit",
+						"text": "We come. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Plan",
+						"text": "You get a plan. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "stats",
+				"tone": "soft",
+				"title": "In figures",
+				"text": "Counted last summer. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "40",
+						"text": "acres",
+						"detail": ""
+					},
+					{
+						"title": "120",
+						"text": "volunteers",
+						"detail": ""
+					},
+					{
+						"title": "63",
+						"text": "plant species",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "pricing",
+				"tone": "soft",
+				"title": "Prices",
+				"text": "Pick a plan. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Check",
+						"text": "One visit. See [our visit page](/visit) for more.",
+						"detail": "£95",
+						"points": [
+							"A plan within a week"
+						],
+						"buttons": [
+							{
+								"label": "Get in touch",
+								"link": "/contact"
+							}
+						]
+					},
+					{
+						"title": "Care",
+						"text": "Monthly. See [our visit page](/visit) for more.",
+						"detail": "£140",
+						"points": [
+							"Two visits",
+							"[Cancel](/cancel) any time"
+						],
+						"buttons": [
+							{
+								"label": "See the shop",
+								"link": "/shop"
+							}
+						],
+						"featured": true
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "quotes",
+				"tone": "soft",
+				"title": "What people said",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Sam",
+						"text": "Lovely flowers. See [our visit page](/visit) for more.",
+						"detail": "Regular"
+					},
+					{
+						"title": "Ari",
+						"text": "On time. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "questions",
+				"tone": "soft",
+				"title": "Questions",
+				"text": "Asked often. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "How far?",
+						"text": "Up to 25 miles. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Is waste removed?",
+						"text": "Yes. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "facts",
+				"tone": "soft",
+				"title": "Visit",
+				"text": "When to come. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Open",
+						"text": "Tuesday to Saturday",
+						"detail": ""
+					},
+					{
+						"title": "Hours",
+						"text": "9 to 5. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "text",
+				"tone": "soft",
+				"title": "More words",
+				"text": "A first paragraph. See [our visit page](/visit) for more.\n\nA second one with *italic* and plain words.",
+				"detail": "",
+				"items": [],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "soft",
+				"title": "Ready?",
+				"text": "Start today. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				]
+			}
+		]
+	},
+	"all-strong": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "strong",
+				"title": "A heading for the hero",
+				"text": "Words that open the page. See [our visit page](/visit) for more.",
+				"detail": "Fernhollow",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_right"
+			},
+			{
+				"type": "cards",
+				"tone": "strong",
+				"title": "Cards",
+				"text": "Introducing the cards. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "One",
+						"text": "First card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Two",
+						"text": "Second card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Three",
+						"text": "Third card. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "strong",
+				"title": "Picture and words",
+				"text": "About the picture. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"points": [
+					"A point with **bold**",
+					"A point with a [link](/visit)"
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_left"
+			},
+			{
+				"type": "steps",
+				"tone": "strong",
+				"title": "How it works",
+				"text": "Three steps. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Call",
+						"text": "Ring us. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Visit",
+						"text": "We come. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Plan",
+						"text": "You get a plan. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "stats",
+				"tone": "strong",
+				"title": "In figures",
+				"text": "Counted last summer. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "40",
+						"text": "acres",
+						"detail": ""
+					},
+					{
+						"title": "120",
+						"text": "volunteers",
+						"detail": ""
+					},
+					{
+						"title": "63",
+						"text": "plant species",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "pricing",
+				"tone": "strong",
+				"title": "Prices",
+				"text": "Pick a plan. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Check",
+						"text": "One visit. See [our visit page](/visit) for more.",
+						"detail": "£95",
+						"points": [
+							"A plan within a week"
+						],
+						"buttons": [
+							{
+								"label": "Get in touch",
+								"link": "/contact"
+							}
+						]
+					},
+					{
+						"title": "Care",
+						"text": "Monthly. See [our visit page](/visit) for more.",
+						"detail": "£140",
+						"points": [
+							"Two visits",
+							"[Cancel](/cancel) any time"
+						],
+						"buttons": [
+							{
+								"label": "See the shop",
+								"link": "/shop"
+							}
+						],
+						"featured": true
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "quotes",
+				"tone": "strong",
+				"title": "What people said",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Sam",
+						"text": "Lovely flowers. See [our visit page](/visit) for more.",
+						"detail": "Regular"
+					},
+					{
+						"title": "Ari",
+						"text": "On time. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "questions",
+				"tone": "strong",
+				"title": "Questions",
+				"text": "Asked often. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "How far?",
+						"text": "Up to 25 miles. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Is waste removed?",
+						"text": "Yes. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "facts",
+				"tone": "strong",
+				"title": "Visit",
+				"text": "When to come. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Open",
+						"text": "Tuesday to Saturday",
+						"detail": ""
+					},
+					{
+						"title": "Hours",
+						"text": "9 to 5. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "text",
+				"tone": "strong",
+				"title": "More words",
+				"text": "A first paragraph. See [our visit page](/visit) for more.\n\nA second one with *italic* and plain words.",
+				"detail": "",
+				"items": [],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "strong",
+				"title": "Ready?",
+				"text": "Start today. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				]
+			}
+		]
+	},
+	"all-accent": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "accent",
+				"title": "A heading for the hero",
+				"text": "Words that open the page. See [our visit page](/visit) for more.",
+				"detail": "Fernhollow",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_right"
+			},
+			{
+				"type": "cards",
+				"tone": "accent",
+				"title": "Cards",
+				"text": "Introducing the cards. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "One",
+						"text": "First card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Two",
+						"text": "Second card. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Three",
+						"text": "Third card. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "accent",
+				"title": "Picture and words",
+				"text": "About the picture. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"points": [
+					"A point with **bold**",
+					"A point with a [link](/visit)"
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_left"
+			},
+			{
+				"type": "steps",
+				"tone": "accent",
+				"title": "How it works",
+				"text": "Three steps. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Call",
+						"text": "Ring us. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Visit",
+						"text": "We come. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Plan",
+						"text": "You get a plan. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "stats",
+				"tone": "accent",
+				"title": "In figures",
+				"text": "Counted last summer. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "40",
+						"text": "acres",
+						"detail": ""
+					},
+					{
+						"title": "120",
+						"text": "volunteers",
+						"detail": ""
+					},
+					{
+						"title": "63",
+						"text": "plant species",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "pricing",
+				"tone": "accent",
+				"title": "Prices",
+				"text": "Pick a plan. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Check",
+						"text": "One visit. See [our visit page](/visit) for more.",
+						"detail": "£95",
+						"points": [
+							"A plan within a week"
+						],
+						"buttons": [
+							{
+								"label": "Get in touch",
+								"link": "/contact"
+							}
+						]
+					},
+					{
+						"title": "Care",
+						"text": "Monthly. See [our visit page](/visit) for more.",
+						"detail": "£140",
+						"points": [
+							"Two visits",
+							"[Cancel](/cancel) any time"
+						],
+						"buttons": [
+							{
+								"label": "See the shop",
+								"link": "/shop"
+							}
+						],
+						"featured": true
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "quotes",
+				"tone": "accent",
+				"title": "What people said",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Sam",
+						"text": "Lovely flowers. See [our visit page](/visit) for more.",
+						"detail": "Regular"
+					},
+					{
+						"title": "Ari",
+						"text": "On time. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "questions",
+				"tone": "accent",
+				"title": "Questions",
+				"text": "Asked often. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "How far?",
+						"text": "Up to 25 miles. See [our visit page](/visit) for more.",
+						"detail": ""
+					},
+					{
+						"title": "Is waste removed?",
+						"text": "Yes. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "facts",
+				"tone": "accent",
+				"title": "Visit",
+				"text": "When to come. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Open",
+						"text": "Tuesday to Saturday",
+						"detail": ""
+					},
+					{
+						"title": "Hours",
+						"text": "9 to 5. See [our visit page](/visit) for more.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "text",
+				"tone": "accent",
+				"title": "More words",
+				"text": "A first paragraph. See [our visit page](/visit) for more.\n\nA second one with *italic* and plain words.",
+				"detail": "",
+				"items": [],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "accent",
+				"title": "Ready?",
+				"text": "Start today. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				]
+			}
+		]
+	},
+	"variants": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "plain",
+				"title": "Words over a picture",
+				"text": "Readable on any picture. See [our visit page](/visit) for more.",
+				"detail": "Cover",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"picture": {
+					"id": 1,
+					"alt": "A meadow"
+				},
+				"layout": "picture_behind"
+			},
+			{
+				"type": "hero",
+				"tone": "soft",
+				"title": "No picture here",
+				"text": "Centred words. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				]
+			},
+			{
+				"type": "media",
+				"tone": "accent",
+				"title": "Media without a picture",
+				"text": "Still looks finished. See [our visit page](/visit) for more.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Get in touch",
+						"link": "/contact"
+					},
+					{
+						"label": "See the shop",
+						"link": "/shop"
+					}
+				],
+				"points": [
+					"One",
+					"Two"
+				]
+			},
+			{
+				"type": "cards",
+				"tone": "strong",
+				"title": "Cards with pictures",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "One",
+						"text": "Text. See [our visit page](/visit) for more.",
+						"detail": "",
+						"picture": {
+							"id": 1,
+							"alt": "A meadow"
+						}
+					},
+					{
+						"title": "Two",
+						"text": "Text.",
+						"detail": "",
+						"picture": {
+							"id": 1,
+							"alt": "A meadow"
+						}
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "cards",
+				"tone": "plain",
+				"title": "",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Five",
+						"text": "a",
+						"detail": ""
+					},
+					{
+						"title": "Cards",
+						"text": "b",
+						"detail": ""
+					},
+					{
+						"title": "In",
+						"text": "c",
+						"detail": ""
+					},
+					{
+						"title": "Three",
+						"text": "d",
+						"detail": ""
+					},
+					{
+						"title": "Columns",
+						"text": "e",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "quotes",
+				"tone": "accent",
+				"title": "",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Sam",
+						"text": "Only one quote here.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			}
+		]
+	},
+	"awkward": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "soft",
+				"title": "Quotes \"double\" and 'single' & ampersands \\ backslash 🌼 café",
+				"text": "He said \"hi\" & left \\o/ 2 > 1 -- done. Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenanspruchsberechtigungsbescheinigung",
+				"detail": "Ünïcode & more",
+				"items": [],
+				"buttons": [
+					{
+						"label": "\"Go\" & see",
+						"link": "/find?a=1&b=2"
+					}
+				],
+				"picture": {
+					"id": 1,
+					"alt": "Fish & \"chips\" -- 2 > 1"
+				}
+			},
+			{
+				"type": "media",
+				"tone": "strong",
+				"title": "Donaudampfschifffahrtsgesellschaftskapitänswitwenrentenanspruchsberechtigungsbescheinigung",
+				"text": "Supercalifragilisticexpialidociousandmuchlongerwithoutanyspacesatallhereandthere",
+				"detail": "",
+				"items": [],
+				"buttons": [],
+				"picture": {
+					"id": 1,
+					"alt": "x"
+				},
+				"layout": "picture_right"
+			},
+			{
+				"type": "call_to_action",
+				"tone": "accent",
+				"title": "Supercalifragilisticexpialidocious_and_longer_still_without_spaces",
+				"text": "مرحبا بكم في متجر الزهور لدينا",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Antidisestablishmentarianismandthensome",
+						"link": "/x"
+					}
+				]
+			},
+			{
+				"type": "stats",
+				"tone": "plain",
+				"title": "",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "1,000,000,000",
+						"text": "Donaudampfschifffahrtsgesellschaft",
+						"detail": ""
+					},
+					{
+						"title": "£2,400,000.00",
+						"text": "x",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "facts",
+				"tone": "soft",
+				"title": "שלום עולם",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Averyveryveryveryveryveryveryverylonglabel",
+						"text": "averyveryveryveryveryveryveryveryveryveryveryverylongvalue",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "pricing",
+				"tone": "plain",
+				"title": "",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Averyveryveryverylongplanname",
+						"text": "n",
+						"detail": "From £2,400,000"
+					},
+					{
+						"title": "B",
+						"text": "",
+						"detail": "£1"
+					},
+					{
+						"title": "C",
+						"text": "",
+						"detail": "£2"
+					},
+					{
+						"title": "D",
+						"text": "",
+						"detail": "£3"
+					}
+				],
+				"buttons": []
+			}
+		]
+	}
+}

@@ -42,7 +42,7 @@ function isSame( first, second ) {
 		return (
 			first.length === second.length &&
 			JSON.stringify( [ ...first ].sort() ) ===
-			JSON.stringify( [ ...second ].sort() )
+				JSON.stringify( [ ...second ].sort() )
 		);
 	}
 	return first === second;

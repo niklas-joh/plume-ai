@@ -87,6 +87,68 @@ async function captureSettingsTab(
 }
 
 /**
+ * Captures the Settings "Providers" tab.
+ *
+ * @param {Object}  args                 Screen arguments.
+ * @param {string}  id                   Screen id from screens.json.
+ * @param {Object}  [state]              The state to show; the default is a site on Plume credits.
+ * @param {?Object} [state.connection]   Replaces `plumeData.connection`, with Claude set up in Connectors.
+ * @param {Object}  [state.settings]     Body for GET /settings.
+ * @param {?RegExp} [state.chosen]       Name of the connection that must show as picked.
+ */
+async function captureProviders(
+	{ page, baseURL, testInfo },
+	id,
+	{ connection = null, settings = fx.SETTINGS, chosen = null } = {}
+) {
+	const log = await prepare( page, {
+		baseURL,
+		plumeData: connection ? { connection } : {},
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/settings$/,
+				reply: json( 200, settings ),
+			},
+			// Loaded on its own after the settings; without a fixture the
+			// capture failed on the unmocked route.
+			{
+				method: 'GET',
+				route: /^\/settings\/connectors$/,
+				reply: json(
+					200,
+					connection ? fx.CLAUDE_CONNECTORS : fx.CONNECTORS
+				),
+			},
+			{
+				method: 'GET',
+				route: /^\/providers$/,
+				reply: json( 200, fx.PROVIDERS ),
+			},
+		],
+	} );
+	await page.goto( `${ ADMIN }plume-settings` );
+	await expect( page.locator( '.plume-settings-shell' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await expect( page.locator( '.plume-providers-tab' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await expect( page.locator( '.plume-settings-loading' ) ).toHaveCount( 0 );
+	// The connectors answer arrives after the rest of the screen; wait for
+	// the line it adds so the shot never catches it half-loaded.
+	await expect(
+		page.getByText( 'WordPress checks a key when you save it' )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	if ( chosen ) {
+		await expect( page.getByRole( 'radio', { name: chosen } ) ).toBeChecked(
+			{ timeout: READY_TIMEOUT }
+		);
+	}
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Captures "Plan and usage" in a state pinned server-side by the visual-state
  * mu-plugin (the screen id is the state name). The plan and connection are
  * printed in PHP; the usage screen above them reads GET /usage.
@@ -1218,45 +1280,26 @@ const CAPTURE = {
 		);
 	},
 
-	async settings( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, {
-			baseURL,
-			handlers: [
-				{
-					method: 'GET',
-					route: /^\/settings$/,
-					reply: json( 200, fx.SETTINGS ),
-				},
-				// Loaded on its own after the settings; without a fixture the
-				// capture failed on the unmocked route.
-				{
-					method: 'GET',
-					route: /^\/settings\/connectors$/,
-					reply: json( 200, fx.CONNECTORS ),
-				},
-				{
-					method: 'GET',
-					route: /^\/providers$/,
-					reply: json( 200, fx.PROVIDERS ),
-				},
-			],
+	async settings( args ) {
+		await captureProviders( args, 'settings' );
+	},
+
+	// A site that writes with its own saved Claude key, with Claude also connected
+	// in WordPress: the three-way choice of connection.
+	async 'settings-saved-key'( args ) {
+		await captureProviders( args, 'settings-saved-key', {
+			connection: fx.SAVED_KEY_CONNECTION,
+			settings: fx.SAVED_KEY_SETTINGS,
+			chosen: /My saved key/,
 		} );
-		await page.goto( `${ ADMIN }plume-settings` );
-		await expect( page.locator( '.plume-settings-shell' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
+	},
+
+	// Chat on the Claude account connected in WordPress, with its model choice.
+	async 'settings-claude'( args ) {
+		await captureProviders( args, 'settings-claude', {
+			connection: fx.CLAUDE_CONNECTION,
+			chosen: /My own Claude account/,
 		} );
-		await expect( page.locator( '.plume-providers-tab' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await expect( page.locator( '.plume-settings-loading' ) ).toHaveCount(
-			0
-		);
-		// The connectors answer arrives after the rest of the screen; wait for
-		// the line it adds so the shot never catches it half-loaded.
-		await expect(
-			page.getByText( 'WordPress checks a key when you save it' )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
-		await shoot( page, testInfo, log, { id: 'settings' } );
 	},
 
 	async 'settings-voice'( args ) {

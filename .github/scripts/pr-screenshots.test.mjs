@@ -23,6 +23,9 @@ import {
 	envDifferences,
 	renderComment,
 	buildSlides,
+	foldersToPrune,
+	touchesScreens,
+	main,
 	galleryPageUrl,
 	installGalleryViewer,
 	normaliseEnv,
@@ -378,11 +381,107 @@ test( 'renderComment: no baseline note, env note, and no-change summary', () => 
 		envDiff: [],
 		runUrl: RUN,
 	} );
+	// The fixture above captured one shot of five, so the rest count as failed.
 	assert.match(
 		quiet,
-		/\*\*No visual changes\*\* against `main@aaaaaaa` \(3 screens, 2 viewports\)/
+		/No visual changes\*\* in the screens that were captured/
 	);
+	assert.match( quiet, /Could not capture/ );
 	assert.ok( ! quiet.includes( '###' ) );
+} );
+
+test( 'renderComment: with nothing changed and nothing missing the comment is short', () => {
+	const md = render( {
+		rows: [
+			{ id: 'chat', title: 'Chat', cells: { desktop: 'unchanged' } },
+		],
+		envDiff: [ 'cpu' ],
+	} );
+	assert.match(
+		md,
+		/\*\*No captured screen changed\*\* in `[0-9a-f]{7}` \(1 screens compared with `main@aaaaaaa`\)/
+	);
+	assert.match( md, /tests\/E2E\/playwright\/visual/ );
+	assert.ok( ! md.includes( '<details>' ) && ! md.includes( 'processor' ) );
+	assert.ok( md.length < 600 );
+} );
+
+test( 'touchesScreens: screen files open a comment, other files do not', () => {
+	for ( const file of [
+		'src/admin/settings/ProvidersTab.jsx',
+		'includes/Admin/SettingsPage.php',
+		'includes/Modules/Images/ImagesModule.php',
+		'plume-pro/includes/Admin/CalendarPage.php',
+		'tests/E2E/playwright/visual/screens.json',
+	] ) {
+		assert.equal( touchesScreens( [ 'readme.txt', file ] ), true, file );
+	}
+	assert.equal(
+		touchesScreens( [
+			'includes/Tools/PostTools.php',
+			'plume-proxy/src/index.ts',
+			'.github/scripts/pr-screenshots.mjs',
+		] ),
+		false
+	);
+} );
+
+test( 'foldersToPrune: keeps open PRs and the newest self-contained galleries', () => {
+	const names = [ 'main', 'pr-9', 'pr-10', 'pr-11', 'pr-12', 'gallery' ];
+	assert.deepEqual(
+		foldersToPrune(
+			names,
+			new Set( [ 'pr-12' ] ),
+			( name ) => name !== 'pr-11',
+			1
+		),
+		[ 'pr-11', 'pr-9' ]
+	);
+} );
+
+test( 'prune: closing a PR keeps its gallery and drops one that relies on main', async ( t ) => {
+	const root = tmp();
+	const remote = path.join( root, 'remote.git' );
+	spawnSync( 'git', [ 'init', '--bare', remote ] );
+	const gallery = ( dir, name, before ) => {
+		fs.mkdirSync( path.join( dir, name ), { recursive: true } );
+		fs.writeFileSync(
+			path.join( dir, name, 'slides.json' ),
+			JSON.stringify( { slides: [ { before } ] } )
+		);
+	};
+	await openStore( {
+		dir: path.join( root, 'seed' ),
+		remote,
+	} ).commitAndPush( ( dir ) => {
+		gallery( dir, 'pr-1', 'abc/before/desktop/chat.png' );
+		gallery( dir, 'pr-2', '../main/desktop/chat.png' );
+		gallery( dir, 'pr-3', '../main/desktop/chat.png' );
+	}, 'seed' );
+
+	const env = {
+		REPO: 'o/r',
+		GITHUB_TOKEN: 't',
+		PR_NUMBER: '1',
+		STORE_REMOTE: remote,
+		STORE_DIR: path.join( root, 'prune' ),
+	};
+	const saved = { ...process.env };
+	const realFetch = globalThis.fetch;
+	t.after( () => {
+		process.env = saved;
+		globalThis.fetch = realFetch;
+	} );
+	Object.assign( process.env, env );
+	globalThis.fetch = async () => new Response( '[{"number":3}]' );
+
+	await main( 'prune' );
+
+	const after = openStore( { dir: path.join( root, 'check' ), remote } );
+	assert.deepEqual(
+		fs.readdirSync( after.root ).filter( ( d ) => d.startsWith( 'pr-' ) ),
+		[ 'pr-1', 'pr-3' ]
+	);
 } );
 
 test( 'renderComment: falls back to one artefact line when over budget', () => {
@@ -968,7 +1067,12 @@ test( 'buildSlides: one slide per changed or new screen and viewport, relative p
 		{ 'desktop/chat.png': H1, 'phone/chat.png': H1 },
 		DEF
 	);
-	const slides = buildSlides( { rows, def: DEF, headSha: HEAD } );
+	const slides = buildSlides( {
+		rows,
+		def: DEF,
+		headSha: HEAD,
+		befores: new Set( [ 'desktop/chat.png' ] ),
+	} );
 	assert.deepEqual(
 		slides.filter(
 			( s ) =>
@@ -977,7 +1081,7 @@ test( 'buildSlides: one slide per changed or new screen and viewport, relative p
 		[
 			{
 				title: 'Chat — desktop',
-				before: '../main/desktop/chat.png',
+				before: `${ HEAD }/before/desktop/chat.png`,
 				after: `${ HEAD }/desktop/chat.png`,
 			},
 		]

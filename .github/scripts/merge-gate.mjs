@@ -38,6 +38,7 @@ import { pathToFileURL } from 'node:url';
 
 export const CONTEXT = 'gate/merge';
 export const REVIEW_CHECK = 'claude-review';
+export const IMPACT_WORKFLOW = '.github/workflows/claude-code-review.yml';
 export const OWNER_LABEL = 'needs-owner';
 export const BLOCKED_LABEL = 'agent:blocked';
 export const TIERS = [ 't0', 't1', 't2' ];
@@ -78,6 +79,7 @@ export const IGNORED_CHECKS = [
 	/^Merge gate$/,
 	/^claude-review$/,
 	/^review-session$/,
+	/^impact-verdict$/,
 	/^Screenshots /,
 ];
 
@@ -142,7 +144,7 @@ export const EXPECTED_CHECKS = [
 	{ when: /^(includes|tests\/E2E)\//, jobs: [ /^E2E / ] },
 	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
 	{
-		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate)/,
+		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate|impact-review)/,
 		jobs: [ /^Auto-fix status script / ],
 	},
 ];
@@ -160,15 +162,17 @@ export const SENSITIVE = [
 		why: 'Worker config',
 	},
 	{
-		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|usageCounter|blocklist|tierSync)\.ts$/,
-		why: 'Worker sign-in, request signing, registration, credits or abuse blocklist',
+		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|blocklist|tierSync)\.ts$/,
+		why: 'Worker sign-in, request signing, registration or abuse blocklist',
 	},
 	{
 		re: /^includes\/Proxy\/(SiteRegistration|LicenceLink)\.php$/,
 		why: 'site registration and licence link',
 	},
 	{
-		re: /^includes\/(Payments|Tiers|DB)\//,
+		// includes/DB/ConversationStore.php is review-gated (REVIEW_GATED), the
+		// rest of the folder holds the schema and migrations.
+		re: /^includes\/(Payments|Tiers)\/|^includes\/DB\/(?!ConversationStore\.php$)/,
 		why: 'payments, tiers or database',
 	},
 	{
@@ -180,7 +184,7 @@ export const SENSITIVE = [
 			[
 				'^\\.github\\/workflows\\/(?!(ci|pr-title|release-checks)\\.yml$)',
 				'^\\.github\\/actions\\/live-tests\\/',
-				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
+				'^\\.github\\/scripts\\/(merge-gate|impact-review|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
 				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
 			].join( '|' )
 		),
@@ -225,6 +229,29 @@ export const SENSITIVE = [
 		// is what keeps Pro and Freemius code out of the WordPress.org zip.
 		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|check-wporg-zip|stamp-since-tags)\.sh$/,
 		why: 'release pipeline',
+	},
+];
+
+// Paths where credit accounting and stored conversations live. A PR that touches only
+// these (and nothing in SENSITIVE) may merge without the owner when the impact review
+// clears it: the newest commit's `impact-verdict` job in claude-code-review.yml must
+// have succeeded. That job succeeds only if the reviewer says nothing changes for users,
+// prices or access AND a text check finds no number or risk word added or removed (see
+// impact-review.mjs). Anything else, or no run, holds the PR. Credit amounts are numbers
+// in credits.ts, so the text check refuses any PR that changes one, whatever the
+// reviewer says. The files that decide who signs in, who may register and who pays
+// (the other Worker files, Payments, Tiers, licensing, the schema) stay in SENSITIVE.
+export const REVIEW_GATED = [
+	{
+		re: /^plume-proxy\/src\/(credits|usageCounter)\.ts$/,
+		why: 'Worker credit accounting',
+		// Amounts and limits are numbers here, so any number that moves holds the PR.
+		numbers: true,
+	},
+	{
+		re: /^includes\/DB\/ConversationStore\.php$/,
+		why: 'stored conversations',
+		numbers: false,
 	},
 ];
 
@@ -421,6 +448,7 @@ export function pollable( pr, now ) {
  * @param {string[]} [pr.currentFiles] changed paths under their new names only; defaults to files
  * @param {boolean} [pr.incomplete]   the changed files could not all be listed
  * @param {'success'|'failure'|'missing'} pr.review  outcome of the Claude review on any PR commit
+ * @param {'success'|'failure'|'missing'} [pr.impact] the impact-verdict job for the newest commit (only read for REVIEW_GATED paths)
  * @param {number[]} pr.blocking   open code-review + blocking issues for this PR
  * @param {Object<string,string>} pr.ci  REQUIRED_CHECKS name → success | failure | pending | missing
  * @param {Object<string,string>} [pr.checks]  every other check run name → success | skipped | failure | pending
@@ -517,6 +545,24 @@ export function evaluate( pr ) {
 		);
 	}
 
+	// Credit accounting and stored conversations: the owner is out of the loop only
+	// when the impact review cleared the NEWEST commit. A missing run waits, then
+	// times out; a refusal or an unclear answer holds the PR for the owner.
+	if (
+		pr.files.some( ( f ) => REVIEW_GATED.some( ( g ) => g.re.test( f ) ) )
+	) {
+		if ( pr.impact === 'failure' ) {
+			return res(
+				'failure',
+				'Held: the impact review did not clear this change for users, prices and access; owner decides'
+			);
+		}
+		if ( pr.impact !== 'success' ) {
+			return wait( 'Waiting for the impact review of the newest commit', [
+				'impact-verdict',
+			] );
+		}
+	}
 	const reviewNeeded = pr.files.some( ( f ) => ! REVIEW_IGNORED.test( f ) );
 	if ( reviewNeeded && pr.review === 'missing' ) {
 		return wait( 'Waiting for the Claude review to complete', [
@@ -634,6 +680,43 @@ async function reviewOutcome( repo, number ) {
 		}
 	}
 	return seen;
+}
+
+/**
+ * The impact review's answer for the PR's NEWEST commit only. It must come from the
+ * review workflow's own run, found by the file it ran from, so that no other workflow
+ * can supply a job of the same name. Runs started by hand do not count.
+ *
+ * @param {string} repo   owner/name
+ * @param {string} sha    head commit
+ * @return {Promise<'success'|'failure'|'missing'>} The job's result.
+ */
+async function impactOutcome( repo, sha ) {
+	const res = await gh(
+		`/repos/${ repo }/actions/runs?head_sha=${ sha }&event=pull_request&per_page=100`
+	);
+	const runs = res.workflow_runs.filter(
+		( r ) =>
+			r.path === IMPACT_WORKFLOW &&
+			r.head_sha === sha &&
+			r.head_repository?.full_name === repo
+	);
+	// The newest finished run decides, so a later run can never be hidden by an older one.
+	runs.sort(
+		( x, y ) => Date.parse( y.created_at ) - Date.parse( x.created_at )
+	);
+	for ( const r of runs ) {
+		const jobs = await gh(
+			`/repos/${ repo }/actions/runs/${ r.id }/jobs?per_page=100`
+		);
+		const job = jobs.jobs.find( ( j ) => j.name === 'impact-verdict' );
+		// The newest run decides. While it is still running, nothing is cleared.
+		if ( ! job || job.status !== 'completed' ) {
+			return 'missing';
+		}
+		return job.conclusion === 'success' ? 'success' : 'failure';
+	}
+	return 'missing';
 }
 
 async function blockingIssues( repo, number ) {
@@ -835,6 +918,11 @@ async function main() {
 		currentFiles: rows.map( ( f ) => f.filename ),
 		incomplete: listIncomplete( pr.changed_files, rows.length ),
 		review: await reviewOutcome( repo, number ),
+		impact: changedPaths( rows ).some( ( f ) =>
+			REVIEW_GATED.some( ( g ) => g.re.test( f ) )
+		)
+			? await impactOutcome( repo, pr.head.sha )
+			: 'missing',
 		blocking: await blockingIssues( repo, number ),
 		ci,
 		checks,

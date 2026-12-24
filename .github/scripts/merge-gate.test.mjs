@@ -10,6 +10,8 @@ import {
 	otherHoldingPr,
 	shipsInRelease,
 	REQUIRED_CHECKS,
+	REVIEW_GATED,
+	SENSITIVE,
 	SCHEDULE_MAX_AGE_DAYS,
 	stateOf,
 	TIMEOUT_MINUTES,
@@ -84,8 +86,6 @@ test( 'sensitive paths require T2', () => {
 		'plume-proxy/wrangler.toml',
 		'plume-proxy/src/auth.ts',
 		'plume-proxy/src/signature.ts',
-		'plume-proxy/src/credits.ts',
-		'plume-proxy/src/usageCounter.ts',
 		'plume-proxy/src/blocklist.ts',
 		'plume-proxy/src/challenge.ts',
 		'plume-proxy/src/registration.ts',
@@ -95,6 +95,7 @@ test( 'sensitive paths require T2', () => {
 		'includes/Proxy/LicenceLink.php',
 		'includes/Payments/Checkout.php',
 		'includes/DB/Schema.php',
+		'includes/DB/Migrations.php',
 		'.github/workflows/release.yml',
 		'.github/workflows/pr-checks.yml',
 		'.github/workflows/pr-screenshots.yml',
@@ -662,13 +663,131 @@ test( 'another open release summary PR holds merges, the PR itself does not', ()
 test( 'a renamed file is judged by its old and new names', () => {
 	const rows = [
 		{
-			filename: 'plume-proxy/src/pricing.ts',
-			previous_filename: 'plume-proxy/src/credits.ts',
+			filename: 'plume-proxy/src/identity.ts',
+			previous_filename: 'plume-proxy/src/auth.ts',
 		},
 	];
 	const v = run( { files: changedPaths( rows ) } );
 	assert.equal( v.state, 'failure' );
-	assert.match( v.description, /T2 required: plume-proxy\/src\/credits\.ts/ );
+	assert.match( v.description, /T2 required: plume-proxy\/src\/auth\.ts/ );
+} );
+
+test( 'a credit file renamed away is still waiting for the impact review', () => {
+	const rows = [
+		{
+			filename: 'plume-proxy/src/pricing.ts',
+			previous_filename: 'plume-proxy/src/credits.ts',
+		},
+	];
+	const v = run( { files: changedPaths( rows ), impact: 'missing' } );
+	assert.equal( v.state, 'pending' );
+} );
+
+// ── The impact review (credit accounting and stored conversations) ──────────
+
+const gatedFiles = [
+	[ 'plume-proxy/src/credits.ts' ],
+	[
+		'plume-proxy/src/usageCounter.ts',
+		'plume-proxy/test/usage-counter.test.ts',
+	],
+	[
+		'includes/DB/ConversationStore.php',
+		'tests/Unit/DB/ConversationStoreTest.php',
+	],
+];
+
+test( 'a credit or conversation PR merges only when the impact review cleared the newest commit', () => {
+	for ( const files of gatedFiles ) {
+		const v = run( { files, impact: 'success' } );
+		assert.equal( v.state, 'success', files.join() );
+		assert.equal( v.autoMerge, true );
+	}
+} );
+
+test( 'a credit or conversation PR is held when the impact review did not clear it', () => {
+	for ( const files of gatedFiles ) {
+		const v = run( { files, impact: 'failure' } );
+		assert.equal( v.state, 'failure', files.join() );
+		assert.match( v.description, /^Held: the impact review did not clear/ );
+		assert.equal( v.autoMerge, false );
+	}
+} );
+
+test( 'a credit or conversation PR waits for the impact review, then times out', () => {
+	const v = run( { files: gatedFiles[ 0 ], impact: 'missing' } );
+	assert.equal( v.state, 'pending' );
+	assert.match( v.description, /impact review/ );
+	const late = run( {
+		files: gatedFiles[ 0 ],
+		impact: 'missing',
+		waitingSince: 0,
+		now: ( TIMEOUT_MINUTES + 1 ) * 60000,
+	} );
+	assert.equal( late.state, 'failure' );
+	assert.match( late.description, /Timed out/ );
+} );
+
+test( 'no impact answer at all is the same as a missing one', () => {
+	const v = run( { files: gatedFiles[ 0 ] } );
+	assert.equal( v.state, 'pending' );
+} );
+
+test( 'a cleared impact review never lifts a held path or a T2 label', () => {
+	const held = run( {
+		files: [ 'plume-proxy/src/credits.ts', 'plume-proxy/src/auth.ts' ],
+		impact: 'success',
+	} );
+	assert.equal( held.state, 'failure' );
+	assert.match( held.description, /T2 required: plume-proxy\/src\/auth\.ts/ );
+	const labelled = run( {
+		files: gatedFiles[ 0 ],
+		labels: [ 'risk:t2' ],
+		impact: 'success',
+	} );
+	assert.equal( labelled.state, 'failure' );
+	assert.match( labelled.description, /^Held for the owner/ );
+} );
+
+test( 'a PR with no credit or conversation path ignores the impact review', () => {
+	assert.equal( run( { impact: 'failure' } ).state, 'success' );
+} );
+
+test( 'the Worker config, schema and sign-in files are not review-gated', () => {
+	for ( const f of [
+		'plume-proxy/wrangler.toml',
+		'plume-proxy/src/auth.ts',
+		'plume-proxy/src/tierSync.ts',
+		'includes/DB/Schema.php',
+		'includes/Tiers/worker-config.json',
+		'includes/Payments/Checkout.php',
+	] ) {
+		assert.ok( ! REVIEW_GATED.some( ( g ) => g.re.test( f ) ), f );
+		assert.ok(
+			SENSITIVE.some( ( g ) => g.re.test( f ) ),
+			f
+		);
+	}
+} );
+
+test( 'the impact review script and its workflow are held for the owner', () => {
+	for ( const f of [
+		'.github/scripts/impact-review.mjs',
+		'.github/workflows/claude-code-review.yml',
+	] ) {
+		assert.ok(
+			SENSITIVE.some( ( g ) => g.re.test( f ) ),
+			f
+		);
+	}
+} );
+
+test( 'the impact verdict job is judged by the gate itself, not as a plain check', () => {
+	const v = run( {
+		checks: { ...green, 'impact-verdict': 'failure' },
+		impact: 'success',
+	} );
+	assert.equal( v.state, 'success' );
 } );
 
 test( 'a rename into ignored paths does not wait for PR Quality Checks', () => {

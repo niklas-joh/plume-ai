@@ -86,3 +86,52 @@ for ( const name of BOT_WORKFLOWS ) {
 		}
 	} );
 }
+
+// The impact review decides whether the owner is taken out of a credit or conversation
+// change, so the jobs that feed it must stay unable to write, run no model and no PR code,
+// and read their scripts from the default branch.
+test( 'claude-code-review.yml: the impact jobs run no model, no PR code and cannot write', () => {
+	const text = read( 'claude-code-review.yml' );
+	for ( const name of [ 'scope', 'impact-verdict' ] ) {
+		const job = jobs( text ).find( ( j ) =>
+			j.startsWith( `  ${ name }:` )
+		);
+		assert.ok( job, name );
+		assert.ok( ! job.includes( 'anthropics/claude-code-action@' ), name );
+		assert.ok( ! job.includes( 'GH_PAT' ), name );
+		assert.ok( ! job.includes( 'secrets.' ), name );
+		assert.ok( ! /^\s+[a-z-]+: write$/m.test( job ), name );
+		assert.ok( job.includes( '\n    permissions:\n' ), name );
+		assert.ok(
+			job.includes(
+				'ref: ${{ github.event.repository.default_branch }}'
+			),
+			name
+		);
+		assert.ok( job.includes( 'sparse-checkout: .github/scripts' ), name );
+		assert.ok(
+			! /run: .*\$\{\{ *github\.event\.pull_request\.(title|body)/.test(
+				job
+			),
+			name
+		);
+	}
+} );
+
+test( 'claude-code-review.yml: only the full review files issues and queues auto-fix', () => {
+	const text = read( 'claude-code-review.yml' );
+	assert.match( text, /types: \[opened, synchronize\]/ );
+	const publish = jobs( text ).find( ( j ) =>
+		j.startsWith( '  claude-review:' )
+	);
+	assert.ok( publish.includes( "needs.scope.outputs.mode == 'full'" ) );
+	const verdict = jobs( text ).find( ( j ) =>
+		j.startsWith( '  impact-verdict:' )
+	);
+	assert.ok( ! verdict.includes( 'review-publish' ) );
+	assert.ok( ! verdict.includes( 'repository_dispatch' ) );
+	assert.ok( ! verdict.includes( 'dispatches' ) );
+	// A missing review must fail this job, never make it look skipped.
+	assert.ok( verdict.includes( "needs.scope.outputs.gated == 'true'" ) );
+	assert.ok( ! verdict.includes( 'continue-on-error' ) );
+} );

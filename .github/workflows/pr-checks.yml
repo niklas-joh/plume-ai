@@ -115,6 +115,7 @@ jobs:
             autofix:
               - '.github/scripts/autofix-*'
               - '.github/scripts/review-publish*'
+              - '.github/scripts/impact-review*'
               # workflow-limits.test.mjs reads these.
               - '.github/scripts/workflow-limits*'
               - '.github/workflows/claude-code-review.yml'
@@ -178,6 +179,9 @@ jobs:
 
       - name: Run review publishing tests
         run: node --test .github/scripts/review-publish.test.mjs
+
+      - name: Run impact review tests
+        run: node --test .github/scripts/impact-review.test.mjs
 
       - name: Run bot workflow limit tests
         run: node --test .github/scripts/workflow-limits.test.mjs

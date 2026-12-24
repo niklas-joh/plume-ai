@@ -150,7 +150,7 @@ final class SeoImagePayload {
 		}
 
 		$exif = @exif_read_data( $path ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Damaged EXIF data raises warnings, as core allows for too.
-		return (int) ( $exif['Orientation'] ?? 1 ) > 1;
+		return is_array( $exif ) && (int) ( $exif['Orientation'] ?? 1 ) > 1;
 	}
 
 	/**

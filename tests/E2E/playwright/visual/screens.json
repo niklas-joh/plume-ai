@@ -39,6 +39,8 @@
 		{ "id": "upgrade", "title": "Plan and usage: free plan" },
 		{ "id": "upgrade-out-of-credits", "title": "Plan and usage: out of credits", "viewports": [ "desktop" ] },
 		{ "id": "settings", "title": "Settings" },
+		{ "id": "settings-voice", "title": "Settings: voice" },
+		{ "id": "settings-features", "title": "Settings: features" },
 		{ "id": "editor-sidebar", "title": "Editor sidebar" },
 		{ "id": "editor-sidebar-resumed", "title": "Editor sidebar — resumed chat", "viewports": [ "desktop" ] },
 		{ "id": "editor-sidebar-chat-error", "title": "Editor sidebar — chat failed to load", "viewports": [ "desktop" ] },

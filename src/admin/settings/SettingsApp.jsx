@@ -1,10 +1,11 @@
 import { useState, useEffect } from '@wordpress/element';
-import { TabPanel, Notice, Button } from '@wordpress/components';
+import { TabPanel, Notice, Button, Spinner } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import ProvidersTab from './ProvidersTab';
 import VoiceTab from './VoiceTab';
 import FeaturesTab from './FeaturesTab';
+import { addToDraft, applyPatch, pruneDraft } from './draft';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
 
@@ -13,6 +14,31 @@ const TABS = [
 	{ name: 'voice', title: __( 'Voice', 'plume' ) },
 	{ name: 'features', title: __( 'Features', 'plume' ) },
 ];
+
+/** The settings each tab's Save button sends. */
+const VOICE_SETTINGS = [ 'site_voice' ];
+const FEATURES_SETTINGS = [
+	'enabled_modules',
+	'allowed_post_types',
+	'enable_write_tools',
+	'tool_permissions',
+];
+const DRAFT_SETTINGS = [ ...VOICE_SETTINGS, ...FEATURES_SETTINGS ];
+
+/**
+ * The named entries of an object, leaving out those it does not have.
+ *
+ * @param {Object}   object Source.
+ * @param {string[]} names  Keys to keep.
+ * @return {Object} A new object.
+ */
+function pick( object, names ) {
+	return Object.fromEntries(
+		names
+			.filter( ( name ) => name in object )
+			.map( ( name ) => [ name, object[ name ] ] )
+	);
+}
 
 /**
  * The tab named in the address (`?tab=voice`), when it is one of ours.
@@ -33,9 +59,10 @@ function tabFromUrl() {
 /**
  * Root settings application with tabbed navigation (Providers, Voice, Features).
  *
- * Loads settings from the REST API on mount and passes a saveSettings function
- * down to each tab, which applies a partial patch to the settings state and
- * persists it via POST.
+ * Loads settings from the REST API on mount. The Providers tab saves as it goes,
+ * through `saveSettings`. The Voice and Features tabs collect their changes in a
+ * draft held here, so that it survives a switch of tab, and send it when the
+ * person chooses "Save changes".
  *
  * @return {ReactElement}
  */
@@ -44,17 +71,45 @@ export default function SettingsApp() {
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ saveResult, setSaveResult ] = useState( null ); // 'success' | 'error' | null
 	const [ loadFailed, setLoadFailed ] = useState( false );
+	const [ draft, setDraftState ] = useState( {} );
+	// The names being saved, and those whose last save failed.
+	const [ savingDraft, setSavingDraft ] = useState( null );
+	const [ failedDraft, setFailedDraft ] = useState( null );
 
 	function loadSettings() {
 		setLoadFailed( false );
 		apiFetch( { path: '/plume/v1/settings' } )
-			.then( setSettings )
+			.then( ( data ) => {
+				setSettings( data );
+				setDraftState( ( current ) => pruneDraft( current, data ) );
+			} )
 			.catch( () => setLoadFailed( true ) );
 	}
 
 	useEffect( loadSettings, [] );
 
-	async function saveSettings( patch ) {
+	const hasDraft = Object.keys( draft ).length > 0;
+	useEffect( () => {
+		if ( ! hasDraft ) {
+			return undefined;
+		}
+		const warn = ( event ) => {
+			event.preventDefault();
+			event.returnValue = '';
+		};
+		window.addEventListener( 'beforeunload', warn );
+		return () => window.removeEventListener( 'beforeunload', warn );
+	}, [ hasDraft ] );
+
+	/**
+	 * Send a change to the server, and take it over when the server accepts it.
+	 *
+	 * @param {Object}  patch                 Settings to change.
+	 * @param {Object}  [options]             Options.
+	 * @param {boolean} [options.showFailure] False where the caller says so itself.
+	 * @return {Promise<boolean>} Whether it was saved.
+	 */
+	async function saveSettings( patch, { showFailure = true } = {} ) {
 		setIsSaving( true );
 		setSaveResult( null );
 		try {
@@ -63,38 +118,78 @@ export default function SettingsApp() {
 				method: 'POST',
 				data: patch,
 			} );
-			setSettings( ( prev ) => {
-				const next = { ...prev, ...patch };
-				if ( patch.api_keys && prev?.api_keys ) {
-					next.api_keys = { ...prev.api_keys, ...patch.api_keys };
-				}
-				// The list is rows, the patch is one mode per action: update the rows.
-				if (
-					patch.tool_permissions &&
-					Array.isArray( prev?.tool_permissions )
-				) {
-					next.tool_permissions = prev.tool_permissions.map(
-						( row ) => ( {
-							...row,
-							mode:
-								patch.tool_permissions[ row.action ] ??
-								row.mode,
-						} )
-					);
-				}
-				return next;
-			} );
+			setSettings( ( prev ) => applyPatch( prev, patch ) );
 			setSaveResult( 'success' );
 			return true;
 		} catch {
-			setSaveResult( 'error' );
+			if ( showFailure ) {
+				setSaveResult( 'error' );
+			}
 			return false;
 		} finally {
 			setIsSaving( false );
 		}
 	}
 
-	const tabProps = { settings, saveSettings, isSaving };
+	function setDraft( patch ) {
+		setFailedDraft( null );
+		setDraftState( ( current ) => addToDraft( current, patch, settings ) );
+	}
+
+	/**
+	 * Save one tab's part of the draft in a single request.
+	 *
+	 * A failure does not prove that nothing was saved, so the settings are read
+	 * again and whatever the server turns out to hold leaves the draft.
+	 *
+	 * @param {string[]} names The settings that tab owns.
+	 * @return {Promise<void>}
+	 */
+	async function saveDraft( names ) {
+		const patch = pick( draft, names );
+		setSavingDraft( names );
+		setFailedDraft( null );
+		if ( await saveSettings( patch, { showFailure: false } ) ) {
+			setDraftState( ( current ) => {
+				const next = { ...current };
+				names.forEach( ( name ) => delete next[ name ] );
+				return next;
+			} );
+		} else {
+			let answerLost = false;
+			try {
+				const fresh = await apiFetch( { path: '/plume/v1/settings' } );
+				setSettings( ( prev ) => ( {
+					...prev,
+					...pick( fresh, DRAFT_SETTINGS ),
+				} ) );
+				setDraftState( ( current ) => pruneDraft( current, fresh ) );
+				answerLost =
+					Object.keys( pruneDraft( patch, fresh ) ).length === 0;
+			} catch {
+				// Still unreachable: the draft stays as it is.
+			}
+			if ( answerLost ) {
+				setSaveResult( 'success' );
+			} else {
+				setFailedDraft( names );
+			}
+		}
+		setSavingDraft( null );
+	}
+
+	const saveBar = ( names ) => ( {
+		dirty: names.some( ( name ) => name in draft ),
+		saving: savingDraft === names,
+		failed: failedDraft === names,
+		onSave: () => saveDraft( names ),
+	} );
+
+	const draftProps = settings && {
+		values: applyPatch( settings, draft ),
+		setDraft,
+		disabled: savingDraft !== null,
+	};
 
 	return (
 		<Screen
@@ -143,6 +238,7 @@ export default function SettingsApp() {
 					if ( settings === null ) {
 						return (
 							<div className="plume-settings-loading">
+								<Spinner />
 								{ __( 'Loading settings…', 'plume' ) }
 							</div>
 						);
@@ -150,16 +246,30 @@ export default function SettingsApp() {
 					if ( tab.name === 'providers' ) {
 						return (
 							<ProvidersTab
-								{ ...tabProps }
+								settings={ settings }
+								saveSettings={ saveSettings }
+								isSaving={ isSaving }
 								reload={ loadSettings }
 							/>
 						);
 					}
 					if ( tab.name === 'voice' ) {
-						return <VoiceTab { ...tabProps } />;
+						return (
+							<VoiceTab
+								{ ...draftProps }
+								saveBar={ saveBar( VOICE_SETTINGS ) }
+							/>
+						);
 					}
 					if ( tab.name === 'features' ) {
-						return <FeaturesTab { ...tabProps } />;
+						return (
+							<FeaturesTab
+								{ ...draftProps }
+								settings={ settings }
+								saveBar={ saveBar( FEATURES_SETTINGS ) }
+								saveSettings={ saveSettings }
+							/>
+						);
 					}
 				} }
 			</TabPanel>

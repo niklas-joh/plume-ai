@@ -119,6 +119,18 @@ class ScreenAssetsTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A screen's stylesheet is swapped for its mirrored copy in a right to left language.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_screen_stylesheet_has_a_right_to_left_copy(): void {
+		SettingsPage::enqueue_assets();
+
+		$this->assertSame( 'replace', wp_styles()->get_data( 'plume-settings', 'rtl' ) );
+	}
+
+	/**
 	 * Empty the script and style queues.
 	 *
 	 * @return void

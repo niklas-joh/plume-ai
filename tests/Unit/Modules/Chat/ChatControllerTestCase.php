@@ -22,13 +22,24 @@ abstract class ChatControllerTestCase extends TestCase {
     protected ToolRegistry $tool_registry;
     protected ToolExecutor $tool_executor;
 
+    /**
+     * What the site lets chat read, for code that asks the filter rather than the registry mock.
+     *
+     * @var string[]
+     */
+    protected array $allowed_post_types = [ 'post', 'page' ];
+
     protected function setUp(): void {
         parent::setUp();
         Monkey\setUp();
+        $this->allowed_post_types = [ 'post', 'page' ];
         \Plume\Tiers\WorkerConfig::reset_memo();
         WorkerAnswers::unreachable();
         // Reply rows get a display name for their model id (ModelLabels).
         Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
+        // The post types chat may read, and the cleaner for the attached post's title.
+        \Brain\Monkey\Filters\expectApplied( 'plume_allowed_post_types' )->zeroOrMoreTimes()->andReturnUsing( fn() => $this->allowed_post_types );
+        Functions\when( 'wp_strip_all_tags' )->alias( fn( $v ) => trim( strip_tags( (string) $v ) ) );
         // A successful turn returns credit_status (CreditStatus::for_user()), which reads
         // this month's counter and the cached credit limit. Tests override as needed.
         Functions\when( 'get_user_meta' )->justReturn( '' );

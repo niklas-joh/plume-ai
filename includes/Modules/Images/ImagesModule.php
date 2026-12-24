@@ -13,8 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\Connection;
-use Plume\Admin\AdminMenu;
 use Plume\Admin\ScreenAssets;
+use Plume\Admin\ScreenData;
 use Plume\Content\ModelJson;
 use Plume\Content\ProviderFailure;
 use Plume\Core\RestApi;
@@ -26,8 +26,6 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
-use Plume\Tiers\CreditStatus;
-use Plume\Tiers\TierManager;
 use Plume\Voice\ContentLanguage;
 use Plume\Voice\SiteVoice;
 
@@ -156,15 +154,7 @@ class ImagesModule {
 		\wp_localize_script(
 			'plume-images',
 			'plumeData',
-			[
-				'nonce'           => \wp_create_nonce( 'wp_rest' ),
-				'restUrl'         => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'isPaid'          => TierManager::is_paid(),
-				'adminUrl'        => \esc_url_raw( \admin_url() ),
-				'websiteUrl'      => PLUME_WEBSITE_URL,
-				'settingsUrl'     => AdminMenu::settings_url(),
-				'creditStatus'    => CreditStatus::for_user(),
-				'flowUrls'        => AdminMenu::flow_urls(),
+			ScreenData::for_lists() + [
 				// Nested so the boolean survives: wp_localize_script() casts top-level
 				// scalars to strings.
 				'imageProvider'   => self::image_provider_status(),
@@ -175,8 +165,8 @@ class ImagesModule {
 			]
 		);
 
-		// wp-components: the screen renders a core Notice, whose styles are not
-		// loaded on every admin page in every supported WordPress version.
+		// wp-components: the list is built from core parts, whose styles are not
+		// loaded on every admin page.
 		ScreenAssets::enqueue_style( 'images', [ 'wp-components' ] );
 	}
 
@@ -1003,8 +993,8 @@ class ImagesModule {
 		// Images screen rather than a REST error. The slug is all this method needs,
 		// and every provider's get_slug() returns the slug make() was given, so the
 		// value is unchanged for every configuration that builds today.
-		$slug     = $factory->resolve_image_slug();
-		$details  = self::image_provider_details( $settings, $factory, $slug );
+		$slug    = $factory->resolve_image_slug();
+		$details = self::image_provider_details( $settings, $factory, $slug );
 
 		return [
 			'label'          => $details['label'],

@@ -32,22 +32,57 @@ module.exports = {
 			help && React.createElement( 'p', null, help )
 		),
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
-	// `label` names an icon button, as it does in the real component.
+	// `label` names the button, as it does in the real component, `href` makes it
+	// a link, and `accessibleWhenDisabled` keeps a disabled button focusable.
 	// Forwards its ref, as the real component does.
-	Button: React.forwardRef( function Button( { children, onClick, disabled, type, style, className, label, ...rest }, ref ) {
+	Button: React.forwardRef( function Button( { children, onClick, onAuxClick, disabled, accessibleWhenDisabled, isBusy, isPressed, variant, type, style, className, label, href, target, rel, ...rest }, ref ) {
+		const unusable = disabled && accessibleWhenDisabled;
 		return React.createElement(
-			'button',
+			href ? 'a' : 'button',
 			{
 				ref,
-				onClick,
-				disabled,
-				type,
+				onClick: unusable ? undefined : onClick,
+				onAuxClick,
+				...( href
+					? { href, target, rel }
+					: { type, disabled: disabled && ! accessibleWhenDisabled } ),
 				style,
 				className,
 				'aria-label': label,
+				'aria-pressed': isPressed,
+				'aria-disabled': unusable ? true : undefined,
+				'data-variant': variant,
+				'data-busy': isBusy ? 'true' : undefined,
 				...Object.fromEntries( Object.entries( rest ).filter( ( [ key ] ) => key.startsWith( 'aria-' ) ) ),
 			},
 			children
+		);
+	} ),
+	SearchControl: ( { label, placeholder, value, onChange } ) =>
+		React.createElement( 'input', {
+			type: 'search',
+			'aria-label': label,
+			placeholder,
+			value,
+			onChange: ( e ) => onChange( e.target.value ),
+		} ),
+	// A labelled textarea whose help is its description, as the real control draws it.
+	TextareaControl: React.forwardRef( function TextareaControl( { label, help, value, onChange, rows, className, __nextHasNoMarginBottom, ...rest }, ref ) {
+		const id = React.useId();
+		return React.createElement(
+			'div',
+			{ className },
+			React.createElement( 'label', { htmlFor: id }, label ),
+			React.createElement( 'textarea', {
+				id,
+				ref,
+				rows,
+				value,
+				onChange: ( e ) => onChange( e.target.value ),
+				'aria-describedby': help ? `${ id }-help` : undefined,
+				...rest,
+			} ),
+			help && React.createElement( 'p', { id: `${ id }-help` }, help )
 		);
 	} ),
 	// Closes on Escape and its button only, and leaves an Escape that was already handled, as the real modal does.
@@ -124,8 +159,19 @@ module.exports = {
 			children( current )
 		);
 	},
-	Notice: ( { children, status, isDismissible, onRemove } ) =>
-		React.createElement( 'div', { role: 'alert', 'data-status': status }, children ),
+	Notice: ( { children, status, actions = [] } ) =>
+		React.createElement(
+			'div',
+			{ role: 'alert', 'data-status': status },
+			children,
+			actions.map( ( action ) =>
+				React.createElement(
+					'button',
+					{ key: action.label, type: 'button', onClick: action.onClick },
+					action.label
+				)
+			)
+		),
 	ToggleControl: ( { label, help, checked, onChange, disabled } ) =>
 		React.createElement( 'input', {
 			type: 'checkbox',

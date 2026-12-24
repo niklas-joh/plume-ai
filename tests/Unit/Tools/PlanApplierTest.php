@@ -156,6 +156,6 @@ class PlanApplierTest extends TestCase {
 		$result = ( new PlanApplier( $this->make_writer() ) )->apply( [ 'plan_type' => 'seo', 'post_id' => 7, 'excerpt' => 'E' ], 1 );
 
 		$this->assertSame( PlanApplier::CODE_FAILED, $result['code'] );
-		$this->assertSame( 'Post type not permitted.', $result['error'] );
+		$this->assertSame( 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.', $result['error'] );
 	}
 }

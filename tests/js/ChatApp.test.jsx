@@ -599,6 +599,56 @@ describe( 'ChatApp', () => {
 		expect( container.querySelector( '.plume-plan-card' ) ).toBeNull();
 	} );
 
+	it( 'shows a restored plan once after the next reply', async () => {
+		visit( '&chat=5' );
+		const apiFetch = require( '@wordpress/api-fetch' );
+		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( path === '/plume/v1/conversations/5/pending-plan' ) {
+				return Promise.resolve( {
+					pending_plan: {
+						id: 'abc123',
+						plan_type: 'seo',
+						post_id: 7,
+						post_title: 'Spring herbs',
+						meta_title: 'Spring herbs guide',
+					},
+				} );
+			}
+			if ( path === '/plume/v1/conversations/5/messages' ) {
+				return method === 'POST'
+					? Promise.resolve( { content: 'Anything else?' } )
+					: Promise.resolve( [
+							{ role: 'user', content: 'Write about herbs' },
+							{ role: 'assistant', content: 'Here is a plan.' },
+						] );
+			}
+			return Promise.resolve( [] );
+		} );
+
+		await act( async () => {
+			root.render( <ChatApp /> );
+		} );
+
+		const textarea = container.querySelector( '.plume-composer__input' );
+		Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set.call( textarea, 'Thanks' );
+		textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		await act( async () => {
+			textarea.dispatchEvent(
+				new KeyboardEvent( 'keydown', { key: 'Enter', bubbles: true } )
+			);
+		} );
+
+		expect( container.textContent ).toContain( 'Anything else?' );
+		const cards = container.querySelectorAll( '.plume-plan-card' );
+		expect( cards ).toHaveLength( 1 );
+		expect( cards[ 0 ].closest( '.plume-bubble' ).textContent ).toContain(
+			'Here is a plan.'
+		);
+	} );
+
 	describe( 'the open chat in the address', () => {
 		const CHATS = [ { id: 5, title: 'Spring herbs' } ];
 

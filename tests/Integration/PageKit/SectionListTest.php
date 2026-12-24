@@ -93,6 +93,7 @@ class SectionListTest extends IntegrationTestCase {
 			'shortcode in body text'         => [ self::section( [ 'text' => 'See [gallery' ] ), 'text' ],
 			'bare video address'             => [ self::section( [ 'text' => 'https://www.youtube.com/watch?v=abc' ] ), 'text' ],
 			'bare address as a title'        => [ self::section( [ 'title' => 'https://example.com/video' ] ), 'title' ],
+			'needed field sent empty'        => [ self::section( [ 'title' => '' ] ), 'title' ],
 			'address with an odd space'      => [ self::section( [ 'title' => "https://example.com/a\u{00A0}b" ] ), 'title' ],
 			'script link in text'            => [ self::section( [ 'text' => 'A [link](javascript:alert) here.' ] ), 'text' ],
 			'code formatting'                => [ self::section( [ 'text' => 'Run `this` now.' ] ), 'text' ],

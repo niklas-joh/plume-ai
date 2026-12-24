@@ -120,7 +120,9 @@ function sseFrame( event, data, id = 1 ) {
  *        A handler may carry `replies: []` instead of `reply`: they are served
  *        in order, one per request (the last repeats), and a `null` entry stays
  *        pending. The counter lives inside this prepare() call, so screens do
- *        not leak state into each other.
+ *        not leak state into each other. A reply may carry `after`, a promise
+ *        it waits for before being sent, so that requests made together can be
+ *        answered in a set order.
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
  * @param {?string} [opts.serverState] State name pinned server-side by the
@@ -334,7 +336,12 @@ async function prepare(
 						];
 				}
 				// Left pending on purpose: the page stays in its loading state.
-				return reply ? route.fulfill( reply ) : undefined;
+				if ( ! reply ) {
+					return undefined;
+				}
+				const { after, ...response } = reply;
+				await after;
+				return route.fulfill( response );
 			}
 			log.violations.push( key );
 			return route.fulfill(

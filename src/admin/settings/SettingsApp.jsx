@@ -149,7 +149,8 @@ export default function SettingsApp() {
 		try {
 			const fresh = await apiFetch( { path: '/plume/v1/settings' } );
 			setSettings( ( prev ) => ( { ...prev, ...pick( fresh, names ) } ) );
-			const saved = Object.keys( pruneDraft( patch, fresh ) ).length === 0;
+			const saved =
+				Object.keys( pruneDraft( patch, fresh ) ).length === 0;
 			if ( saved ) {
 				setSaveResult( 'success' );
 			}

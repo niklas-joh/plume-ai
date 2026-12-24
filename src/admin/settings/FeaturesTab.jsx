@@ -367,7 +367,9 @@ export default function FeaturesTab( {
 						'plume'
 					) }
 					checked={ settings?.share_usage_stats ?? true }
-					onSave={ ( on ) => saveSharing( { share_usage_stats: on } ) }
+					onSave={ ( on ) =>
+						saveSharing( { share_usage_stats: on } )
+					}
 				/>
 
 				<SharingToggle

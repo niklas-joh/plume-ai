@@ -135,8 +135,12 @@ class SettingsRestControllerTest extends TestCase {
             protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {} // Skip get_option in constructor.
+                    // Claude's key is saved but set aside, so it can still be replaced or removed.
                     public function has_key( string $provider ): bool {
-                        return in_array( $provider, [ 'claude', 'gemini' ], true );
+                        return 'gemini' === $provider;
+                    }
+                    public function key_source( string $provider ): string {
+                        return in_array( $provider, [ 'claude', 'gemini' ], true ) ? 'stored' : '';
                     }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
@@ -170,6 +174,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -212,6 +217,7 @@ class SettingsRestControllerTest extends TestCase {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
             }
@@ -367,6 +373,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -531,6 +538,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -574,6 +582,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -686,6 +695,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -713,6 +723,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -897,6 +908,7 @@ class SettingsRestControllerTest extends TestCase {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
             }
@@ -920,6 +932,7 @@ class SettingsRestControllerTest extends TestCase {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                     public function set_api_key( string $provider, string $key ): void {}
                 };
@@ -1037,6 +1050,7 @@ class SettingsRestControllerTest extends TestCase {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
             }

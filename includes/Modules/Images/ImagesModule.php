@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ScreenAssets;
 use Plume\Content\ModelJson;
@@ -457,6 +458,11 @@ class ImagesModule {
 			'aspect_ratio' => $aspect_ratio,
 			'size'         => $size_map[ $aspect_ratio ] ?? '1024x1024',
 		];
+
+		// A site that waits for a choice of connection contacts no AI service, its image one included.
+		if ( Connection::must_choose() ) {
+			return self::error_response( Connection::refusal_message(), 'connection_not_chosen', 422 );
+		}
 
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );

@@ -189,7 +189,7 @@ class ProviderFactory {
 	 * @return bool
 	 */
 	public function uses_connected_provider(): bool {
-		return $this->lacks_own_key_when_connected( self::default_slug() );
+		return ! Connection::must_choose() && $this->lacks_own_key_when_connected( self::default_slug() );
 	}
 
 	/**
@@ -267,11 +267,17 @@ class ProviderFactory {
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'provider_key_missing' when the site has its own
 	 *                           key for some provider but none for the stored default,
-	 *                           which the managed service does not serve.
+	 *                           which the managed service does not serve. With code
+	 *                           'connection_not_chosen' while the site waits for a choice.
 	 */
 	public function make_default(): ProviderInterface {
 		$tier      = TierManager::get_user_tier();
 		$requested = self::default_slug();
+
+		if ( Connection::must_choose() ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Translated text, surfaced through JSON.
+			throw new ProviderException( Connection::refusal_message(), $requested, 422, [], null, 'connection_not_chosen' );
+		}
 
 		// The owner chose their own provider, so this never reaches the managed service.
 		if ( $this->uses_connected_provider() ) {
@@ -373,6 +379,7 @@ class ProviderFactory {
 	 */
 	private function text_route_allowed( string $requested ): bool {
 		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
+			&& ! Connection::must_choose()
 			&& 'auto' === get_option( self::TEXT_ROUTE_OPTION, 'auto' )
 			&& in_array( $requested, self::PROXY_CAPABLE, true )
 			&& ! $this->settings->has_any_key();

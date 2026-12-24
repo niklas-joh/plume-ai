@@ -82,7 +82,8 @@ class TierStatusPage {
 	 * @since 2.4.0 Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
 	 * @since 2.5.0 Adds the "Already bought Plume Pro?" card.
 	 * @since 2.6.0 Renamed from render(); the upgrade card follows the plan and the connection is offered.
-	 * @since NEXT_VERSION On the WordPress AI provider route it says so and shows no credit rows.
+	 * @since NEXT_VERSION On the WordPress AI provider route it says so and shows no credit rows,
+	 *                     and a site waiting for a choice of connection is sent to make it.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -144,7 +145,14 @@ class TierStatusPage {
 						<tr>
 							<th scope="row"><?php esc_html_e( 'Service connection', 'plume' ); ?></th>
 							<td>
-								<?php if ( $connected ) : ?>
+								<?php if ( Connection::must_choose() ) : ?>
+									<span class="plume-status--expired"><?php esc_html_e( 'Waiting for a choice of connection', 'plume' ); ?></span>
+									<p>
+										<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume' ) ); ?>">
+											<?php esc_html_e( 'Choose how Plume connects', 'plume' ); ?>
+										</a>
+									</p>
+								<?php elseif ( $connected ) : ?>
 									<span class="plume-status--active">&#10003; <?php esc_html_e( 'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.', 'plume' ); ?></span>
 									<p>
 										<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-settings' ) ); ?>">

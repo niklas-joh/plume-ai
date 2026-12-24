@@ -121,6 +121,28 @@ class TierStatusPageTest extends TestCase {
 	}
 
 	/**
+	 * The key that wrote has gone and nobody has chosen since.
+	 */
+	public function test_a_site_waiting_for_a_choice_is_sent_to_make_one(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+		$options = [
+			'plume_connection' => 'managed',
+			'plume_own_writer' => 1,
+			'plume_modules'    => [ 'usage' => true ],
+		];
+		Functions\when( 'get_option' )->alias( static fn( string $key, $default = null ) => $options[ $key ] ?? $default );
+
+		ob_start();
+		TierStatusPage::render_sections();
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'Waiting for a choice of connection', $html );
+		$this->assertStringContainsString( 'http://example.com/wp-admin/admin.php?page=plume', $html );
+		$this->assertStringNotContainsString( 'Not connected yet', $html );
+	}
+
+	/**
 	 * The site chose Claude through WordPress, then made Ollama its default provider.
 	 */
 	public function test_a_site_that_bypasses_its_claude_connection_is_not_called_unconnected(): void {

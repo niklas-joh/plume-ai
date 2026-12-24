@@ -8,6 +8,8 @@
 declare( strict_types=1 );
 namespace Plume\Settings;
 
+use Plume\Core\Connection;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -53,11 +55,19 @@ class ProviderSettings {
 	 * Environment variable takes precedence over the database value so
 	 * server-level secrets can override per-site settings without touching the DB.
 	 *
+	 * A Claude key that a choice of connection set aside reads as not set, so every caller
+	 * that would send with it follows from here. key_source() still reports it.
+	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Empty for a Claude key that was set aside.
 	 * @param string $provider Provider slug: 'claude', 'openai', 'gemini', or 'ollama'.
-	 * @return string Decrypted API key, or empty string if none is set.
+	 * @return string Decrypted API key, or empty string if none is set or in use.
 	 */
 	public function get_api_key( string $provider ): string {
+		if ( 'claude' === $provider && '' !== Connection::unused_key() ) {
+			return '';
+		}
+
 		$env_value = $this->env_key( $provider );
 		if ( '' !== $env_value ) {
 			return $env_value;
@@ -113,6 +123,11 @@ class ProviderSettings {
 		}
 		unset( $this->keys[ $provider ] );
 		update_option( self::OPTION_KEY, $this->keys );
+
+		// With no Claude key left there is nothing to use again.
+		if ( 'claude' === $provider && 'claude' === Connection::unused_key() && '' === $this->key_source( 'claude' ) ) {
+			delete_option( Connection::UNUSED_KEY_OPTION );
+		}
 	}
 
 	/**

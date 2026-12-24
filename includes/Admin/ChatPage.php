@@ -201,9 +201,14 @@ class ChatPage {
 	 *
 	 * Reads options and core's connector list only, so nothing leaves the site.
 	 *
+	 * `ownWriter` is the default provider where its own key or Ollama writes, else ''.
+	 * `keySetAside` is 'claude' or 'ollama' where a choice keeps it saved and unused.
+	 * `textOnCredits` and `textToProvider` say where one-shot text on Plume credits goes:
+	 * only to the credits, or to a provider connected in WordPress where one is.
+	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Adds the provider keys.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
+	 * @since NEXT_VERSION Adds the provider keys, and what became of a saved key.
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, textOnCredits: bool, textToProvider: bool, creditsRefused: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool}
 	 */
 	public static function connection_data(): array {
 		$settings   = new ProviderSettings();
@@ -215,7 +220,11 @@ class ChatPage {
 		// `connect` only asks for the card to be drawn; choosing goes through a REST route.
 		$asked      = isset( $_GET['connect'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display argument.
 		$connected  = $factory->uses_connected_provider();
-		$uses_plume = ! $connected && $factory->is_managed_route( $slug, $tier );
+		$waiting    = Connection::must_choose();
+		$uses_plume = ! $connected && ! $waiting && $factory->is_managed_route( $slug, $tier );
+		$own_writer = Connection::writes_own_route() ? $slug : '';
+		$has_key    = $settings->has_any_key();
+		$auto_text  = 'auto' === get_option( ProviderFactory::TEXT_ROUTE_OPTION, 'auto' );
 
 		$failure = ( $uses_plume && ! SiteRegistration::is_registered() ) ? SiteRegistration::get_permanent_failure() : null;
 
@@ -227,7 +236,14 @@ class ChatPage {
 			'showCard'         => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
 			'canChoose'        => $can_choose,
 			'usesPlume'        => $uses_plume,
-			'hasOwnKey'        => $settings->has_any_key(),
+			'ownWriter'        => $own_writer,
+			'mustChoose'       => $waiting,
+			'keySetAside'      => self::key_set_aside( $settings, $own_writer ),
+			'textOnCredits'    => Connection::MANAGED === $route && '' === $own_writer && ! $waiting && ! $auto_text,
+			'textToProvider'   => $auto_text && ! $has_key && ! $waiting,
+			// The Worker refuses this plan on Plume credits.
+			'creditsRefused'   => 'pro_byok' === $tier,
+			'hasOwnKey'        => $has_key,
 			'hasAiClient'      => $factory->ai_client_present(),
 			'askUsage'         => Telemetry::is_available() && Consent::UNSET === Consent::get(),
 			// known(), never get(): this card is shown before consent, when nothing may be contacted.
@@ -246,6 +262,23 @@ class ChatPage {
 			'usesOllama'       => 'ollama' === $slug,
 			'isPro'            => LicencePanel::pro_is_active(),
 		];
+	}
+
+	/**
+	 * What a choice of connection keeps saved and unused, if anything can still be gone back to.
+	 *
+	 * @since NEXT_VERSION
+	 * @param ProviderSettings $settings   Saved keys.
+	 * @param string           $own_writer The provider writing with its own key or Ollama, or ''.
+	 * @return string 'claude', 'ollama' or ''.
+	 */
+	private static function key_set_aside( ProviderSettings $settings, string $own_writer ): string {
+		$unused = Connection::unused_key();
+		if ( 'claude' === $unused && '' === $settings->key_source( 'claude' ) ) {
+			return '';
+		}
+		// Ollama chosen again as the default provider is in use, not set aside.
+		return 'ollama' === $unused && 'ollama' === $own_writer ? '' : $unused;
 	}
 
 	/**

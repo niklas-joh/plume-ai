@@ -280,7 +280,12 @@ class SettingsRestController {
 			}
 
 			if ( isset( $api_keys['ollama_url'] ) && '••••••' !== $api_keys['ollama_url'] ) {
-				update_option( 'plume_ollama_url', esc_url_raw( (string) $api_keys['ollama_url'] ) );
+				$ollama_url = esc_url_raw( (string) $api_keys['ollama_url'] );
+				update_option( 'plume_ollama_url', $ollama_url );
+				// With no Ollama address left there is nothing to use again.
+				if ( '' === $ollama_url && 'ollama' === Connection::unused_key() ) {
+					delete_option( Connection::UNUSED_KEY_OPTION );
+				}
 			}
 		}
 

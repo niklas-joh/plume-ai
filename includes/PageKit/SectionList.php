@@ -417,7 +417,7 @@ GUIDE;
 
 		$layout = null === $picture ? 'no_picture' : 'picture_right';
 		if ( array_key_exists( 'layout', $section ) ) {
-			if ( ! in_array( $section['layout'], $rules['layouts'], true ) ) {
+			if ( ! in_array( $section['layout'], $rules['layouts'] ?? [], true ) ) {
 				return self::refuse( $number, 'layout', \__( 'this type of section cannot use that layout.', 'plume' ) );
 			}
 			if ( 'no_picture' === $section['layout'] && null !== $picture ) {

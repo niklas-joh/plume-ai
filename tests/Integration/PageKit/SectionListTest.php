@@ -95,6 +95,7 @@ class SectionListTest extends IntegrationTestCase {
 			'bare video address'             => [ self::section( [ 'text' => 'https://www.youtube.com/watch?v=abc' ] ), 'text' ],
 			'body address with an odd space' => [ self::section( [ 'text' => "https://example.com/a\u{00A0}b" ] ), 'text' ],
 			'bare address as a title'        => [ self::section( [ 'title' => 'https://example.com/video' ] ), 'title' ],
+			'layout where there is none'     => [ self::section( [ 'layout' => false ] ), 'layout' ],
 			'needed field sent empty'        => [ self::section( [ 'title' => '' ] ), 'title' ],
 			'address with an odd space'      => [ self::section( [ 'title' => "https://example.com/a\u{00A0}b" ] ), 'title' ],
 			'script link in text'            => [ self::section( [ 'text' => 'A [link](javascript:alert) here.' ] ), 'text' ],

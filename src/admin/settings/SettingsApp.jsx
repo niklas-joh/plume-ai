@@ -148,7 +148,12 @@ export default function SettingsApp() {
 						);
 					}
 					if ( tab.name === 'providers' ) {
-						return <ProvidersTab { ...tabProps } />;
+						return (
+							<ProvidersTab
+								{ ...tabProps }
+								reload={ loadSettings }
+							/>
+						);
 					}
 					if ( tab.name === 'voice' ) {
 						return <VoiceTab { ...tabProps } />;

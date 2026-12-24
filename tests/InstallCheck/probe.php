@@ -354,6 +354,16 @@ function plume_ic_compare( string $file ): void {
 		plume_ic_line( 'FAIL', 'db-version', "plume_db_version is {$stored} after the upgrade, the new code expects {$wanted}" );
 	}
 
+	// An update moves no site off its own key: that takes a choice on the screen.
+	if ( class_exists( \Plume\Core\Connection::class ) && method_exists( \Plume\Core\Connection::class, 'unused_key' ) ) {
+		if ( '' !== \Plume\Core\Connection::unused_key() ) {
+			plume_ic_finding( 'own-key:set-aside', 'a saved key was set aside by the upgrade' );
+		}
+		if ( '' === ( new \Plume\Settings\ProviderSettings() )->get_api_key( 'claude' ) ) {
+			plume_ic_finding( 'own-key:unused', 'the saved Claude key can no longer be used after the upgrade' );
+		}
+	}
+
 	$now = plume_ic_stored();
 	foreach ( array( 'option', 'usermeta', 'postmeta' ) as $kind ) {
 		foreach ( $before[ $kind ] as $name => $values ) {

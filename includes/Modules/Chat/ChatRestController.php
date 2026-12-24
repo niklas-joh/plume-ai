@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\PostDrafting;
+use Plume\Core\Connection;
 use Plume\Core\PlainText;
 use Plume\Core\RestApi;
 use Plume\Providers\ProviderFactory;
@@ -345,10 +346,28 @@ class ChatRestController {
 	 *         and the model to ask for, or the rejection to return as is.
 	 */
 	private function chat_provider( string $provider_param, string $model ): array|\WP_REST_Response {
+		// Asked before anything else, so that a site waiting for a choice is told so and not
+		// that a key or a registration is missing.
+		if ( Connection::must_choose() ) {
+			return new \WP_REST_Response(
+				[
+					'message' => Connection::refusal_message(),
+					'code'    => 'connection_not_chosen',
+				],
+				422
+			);
+		}
+
 		$factory = $this->make_provider_factory();
 		$tier    = $this->current_tier();
 
 		$requested_slug = '' !== $provider_param ? $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
+
+		// A tab opened before Ollama was set aside still names it, with one of its models.
+		if ( 'ollama' === $requested_slug && 'ollama' === Connection::unused_key() && 'ollama' !== ProviderFactory::default_slug() ) {
+			$requested_slug = ProviderFactory::default_slug();
+			$model          = '';
+		}
 
 		// On the connected route the chosen provider means nothing: Claude, connected in WordPress,
 		// answers. Nothing below that concerns the service runs.

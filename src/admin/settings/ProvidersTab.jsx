@@ -12,12 +12,14 @@ import {
 	Modal,
 } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
+import { speak } from '@wordpress/a11y';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../shared/errors';
 import ProviderPluginPrompt from '../../shared/ProviderPluginPrompt';
 import ConnectionChoice, {
 	bypassesConnection,
 	offersConnectionChoice,
+	writesWithSavedKey,
 } from '../../shared/ConnectionChoice';
 import { connectPlume } from '../home/connect';
 import { useConnectors, connectorLine } from './connectors';
@@ -80,9 +82,12 @@ const automaticImageOption = () => ( {
  * variable cannot be changed here, so its field is disabled and says so.
  *
  * "How Plume connects" (from `plumeData.connection`, where a choice applies) saves
- * through `/plume/v1/connection` as soon as a radio is picked. On the 'connected'
- * route the notices about chatting through the Plume service are left out, because
- * chat does not use it.
+ * through `/plume/v1/connection` as soon as a radio is picked, and is read again
+ * after anything that can change it: a choice, a key, the Ollama address or the
+ * default provider. A saved Claude key or Ollama shows as the current choice, nothing
+ * is selected while the site waits for one, and a key that a choice set aside has a
+ * button to use it again. On the 'connected' route the notices about chatting
+ * through the Plume service are left out, because chat does not use it.
  *
  * Where WordPress's Connectors screen has also set up Claude, OpenAI or Google, a
  * line under that key field says so and what Plume uses it for. It is loaded
@@ -95,13 +100,18 @@ const automaticImageOption = () => ( {
  * @param {Object}    props.settings.api_key_sources    Key source per provider slug: 'env', 'stored' or ''.
  * @param {Function}  props.saveSettings                Persists a partial settings patch via POST.
  * @param {boolean}   props.isSaving                    True while a save request is in flight.
+ * @param {Function}  [props.reload]                    Reads the settings again after a choice changed them.
  * @return {ReactElement}
  */
-export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
+export default function ProvidersTab( {
+	settings,
+	saveSettings,
+	isSaving,
+	reload,
+} ) {
 	const apiKeys = settings?.api_keys ?? {};
 	const keySources = settings?.api_key_sources ?? {};
 	const imageRoute = settings?.image_route ?? {};
-	const connectors = useConnectors();
 	const imageProviderValue = settings?.image_provider ?? '';
 	const automaticImages = imageProviderValue === IMAGE_PROVIDER_AUTO;
 	const imageProviderOptions =
@@ -121,24 +131,37 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const [ confirmingRemove, setConfirmingRemove ] = useState( null );
 	// Key inputs by provider slug; focus moves here once the Remove button is gone.
 	const keyInputs = useRef( {} );
+	const tab = useRef( null );
 
 	const [ providerModels, setProviderModels ] = useState( [] );
 
-	const connection = window.plumeData?.connection ?? {};
-	const [ route, setRoute ] = useState( () =>
-		'connected' === connection.route ? 'connected' : 'managed'
+	const [ connection, setConnection ] = useState(
+		() => window.plumeData?.connection ?? {}
 	);
 	const [ switching, setSwitching ] = useState( false );
 	// What the last switch said: `{ route, message, failed }`.
 	const [ routeAnswer, setRouteAnswer ] = useState( null );
 	const choosesRoute = offersConnectionChoice( connection );
+	const waiting = Boolean( connection.mustChoose );
+	const connectors = useConnectors( waiting );
+	// Nothing is selected while the site waits, or where no route is stored.
+	let selected = '';
+	if ( ! waiting ) {
+		if ( writesWithSavedKey( connection ) ) {
+			selected = 'own_key';
+		} else if ( [ 'connected', 'managed' ].includes( connection.route ) ) {
+			selected = connection.route;
+		}
+	}
 	const usesProvider =
-		'connected' === route && ! bypassesConnection( connection );
+		'connected' === connection.route &&
+		! waiting &&
+		! bypassesConnection( connection );
 
 	// Who runs, and bills, Plan my week. Only Plume Pro has it.
 	function backgroundHelp() {
 		if ( ! connection.isPro ) {
-			return undefined;
+			return '';
 		}
 		if ( usesProvider ) {
 			return connection.providerReady
@@ -146,36 +169,78 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						'Plan my week uses Claude through WordPress too, and Anthropic bills you for it.',
 						'plume'
 					)
-				: undefined;
+				: '';
 		}
-		return connection.anyProviderReady && ! bypassesConnection( connection )
+		return connection.anyProviderReady &&
+			connection.textToProvider &&
+			! bypassesConnection( connection )
 			? __(
 					'Plan my week uses your connected provider, which bills you for it.',
 					'plume'
 				)
-			: undefined;
+			: '';
+	}
+
+	function connectionHelp() {
+		const outside =
+			connection.providerReady && ! connection.creditsRefused
+				? __(
+						'WordPress and Plume credits both send your text to an outside service.',
+						'plume'
+					)
+				: '';
+		// The arrow keys pick a radio, so say that picking is enough to save.
+		return [
+			__( 'Your choice is saved as soon as you pick it.', 'plume' ),
+			outside,
+			backgroundHelp(),
+		]
+			.filter( Boolean )
+			.join( ' ' );
+	}
+
+	// The server says how the site connects. A choice that did not get ready, or a
+	// removed key, can leave that different from what was last picked.
+	async function refreshConnection() {
+		try {
+			const fresh = await apiFetch( { path: '/plume/v1/connection' } );
+			if ( undefined === fresh?.route || ! window.plumeData ) {
+				return;
+			}
+			// Kept in the page data for when this tab is opened again without a page load.
+			window.plumeData.connection = fresh;
+			setConnection( fresh );
+			return fresh;
+		} catch {
+			// The screen keeps what it had.
+		}
 	}
 
 	async function chooseRoute( next ) {
 		setSwitching( true );
 		setRouteAnswer( null );
-		const { ready, status, message } = await connectPlume(
-			undefined,
-			next
-		);
+		const { ready, message } = await connectPlume( undefined, next );
+		const fresh = await refreshConnection();
 		setSwitching( false );
 
-		// A refusal stores nothing. Plume credits are stored even when the
-		// site cannot be registered yet.
-		if ( ready || ( status && 'refused' !== status ) ) {
-			setRoute( next );
-			// Kept in the page data for when this tab is opened again without a page load.
-			window.plumeData.connection = { ...connection, route: next };
-			// Each connection has its own chat models.
-			loadProviderModels();
-		}
+		reload?.();
+		// Each connection has its own chat models.
+		loadProviderModels();
 		if ( message ) {
 			setRouteAnswer( { route: next, message, failed: ! ready } );
+		}
+		// The pressed button goes with the line it was on, and sometimes the whole section
+		// with it, so say what happened and keep the focus on the tab.
+		if ( 'own_key' === next && ready ) {
+			let said = __( 'Plume is using your saved key again.', 'plume' );
+			if ( 'ollama' === connection.keySetAside ) {
+				said = __( 'Plume is using Ollama again.', 'plume' );
+			} else if ( 'claude' !== fresh?.ownWriter ) {
+				// Another key of the site's own goes on writing.
+				said = __( 'Your saved key is available again.', 'plume' );
+			}
+			speak( said );
+			tab.current?.focus();
 		}
 	}
 
@@ -218,9 +283,38 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 	const defaultProviderName = PROVIDER_OPTIONS.find(
 		( option ) => option.value === defaultProvider
 	)?.label;
+	// A key that a choice set aside is saved but not used. Setting Ollama aside silences a
+	// saved Claude key too.
+	const claudeSilenced =
+		'ollama' === connection.keySetAside && !! keySources.claude;
 	const hasAnyOwnKey = MANAGED_CAPABLE.some(
-		( id ) => !! effectiveApiKeys[ id ]
+		( id ) =>
+			!! effectiveApiKeys[ id ] &&
+			! ( 'claude' === id && connection.keySetAside )
 	);
+
+	let keptLine = __(
+		'Plume keeps your saved Claude key but does not use it.',
+		'plume'
+	);
+	if ( 'ollama' === connection.keySetAside ) {
+		keptLine = claudeSilenced
+			? __(
+					'Plume keeps your Ollama address and saved Claude key but does not use them.',
+					'plume'
+				)
+			: __(
+					'Plume keeps your Ollama address but does not use it.',
+					'plume'
+				);
+	}
+
+	let connectorRoute = 'managed';
+	if ( usesProvider ) {
+		connectorRoute = 'connected';
+	} else if ( connection.textOnCredits ) {
+		connectorRoute = 'credits_only';
+	}
 
 	const chatModel = settings?.chat_model ?? '';
 	// On a connected provider Claude answers, whatever the default provider is.
@@ -306,6 +400,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 		}
 
 		loadProviderModels();
+		refreshConnection();
 		// Replace plaintext in shared state with the mask so it doesn't linger.
 		setOverrideMasks( ( prev ) => ( { ...prev, [ provider ]: '••••••' } ) );
 		setDirty( ( prev ) => {
@@ -357,6 +452,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 		}
 
 		loadProviderModels();
+		refreshConnection();
 		setOverrideMasks( ( prev ) => {
 			const next = { ...prev };
 			delete next[ provider ];
@@ -385,28 +481,61 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 		setDirty( ( prev ) => ( { ...prev, ollama_url: value } ) );
 	}
 
-	function handleSaveUrl() {
+	async function handleSaveUrl() {
 		const value = dirty.ollama_url ?? '';
-		saveSettings( { api_keys: { ...apiKeys, ollama_url: value } } );
+		const saving = saveSettings( {
+			api_keys: { ...apiKeys, ollama_url: value },
+		} );
 		setDirty( ( prev ) => {
 			const next = { ...prev };
 			delete next.ollama_url;
 			return next;
 		} );
+		await saving;
+		refreshConnection();
 	}
 
 	return (
-		<div className="plume-providers-tab">
-			{ choosesRoute && (
+		<div className="plume-providers-tab" ref={ tab } tabIndex={ -1 }>
+			{ ( choosesRoute || connection.keySetAside ) && (
 				<section className="plume-settings-section">
-					<ConnectionChoice
-						label={ __( 'How Plume connects', 'plume' ) }
-						selected={ route }
-						onChange={ chooseRoute }
-						connection={ connection }
-						disabled={ switching }
-						help={ backgroundHelp() }
-					/>
+					{ waiting && (
+						<Notice status="warning" isDismissible={ false }>
+							{ __(
+								'Plume is waiting for you to choose how it connects.',
+								'plume'
+							) }{ ' ' }
+							{ __(
+								'Putting your key or server address back also ends the wait.',
+								'plume'
+							) }
+						</Notice>
+					) }
+					{ choosesRoute && (
+						<ConnectionChoice
+							label={ __( 'How Plume connects', 'plume' ) }
+							selected={ selected }
+							onChange={ chooseRoute }
+							connection={ connection }
+							disabled={ switching }
+							help={ connectionHelp() }
+						/>
+					) }
+					{ connection.keySetAside && (
+						<p className="plume-key-status">
+							{ keptLine }{ ' ' }
+							<Button
+								variant="link"
+								accessibleWhenDisabled
+								disabled={ switching }
+								onClick={ () => chooseRoute( 'own_key' ) }
+							>
+								{ 'ollama' === connection.keySetAside
+									? __( 'Use Ollama again', 'plume' )
+									: __( 'Use my saved key again', 'plume' ) }
+							</Button>
+						</p>
+					) }
 					{ routeAnswer && (
 						<Notice
 							status={ routeAnswer.failed ? 'warning' : 'info' }
@@ -440,15 +569,16 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 						label={ __( 'Default AI Provider', 'plume' ) }
 						options={ providerOptions }
 						value={ defaultProvider }
-						onChange={ ( val ) =>
+						onChange={ async ( val ) => {
 							// A model belongs to one provider. On a connected Claude
 							// account Claude still answers, and the server decides.
-							saveSettings(
+							await saveSettings(
 								usesProvider
 									? { default_provider: val }
 									: { default_provider: val, chat_model: '' }
-							)
-						}
+							);
+							refreshConnection();
+						} }
 						__nextHasNoMarginBottom
 					/>
 
@@ -577,7 +707,7 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 					const connectorInfoLine = connectorLine(
 						id,
 						connectors?.providers?.[ id ],
-						usesProvider ? 'connected' : 'managed'
+						connectorRoute
 					);
 					return (
 						<div
@@ -692,6 +822,14 @@ export default function ProvidersTab( { settings, saveSettings, isSaving } ) {
 								)?.label
 							) }
 						</p>
+						{ confirmingRemove === connection.ownWriter && (
+							<p>
+								{ __(
+									'Plume writes with this key. Once it is removed, Plume waits until an administrator chooses how it connects.',
+									'plume'
+								) }
+							</p>
+						) }
 						<div className="plume-modal-actions">
 							<Button
 								variant="tertiary"

@@ -23,6 +23,10 @@ const CONNECTION = {
 	usesPlume: true,
 	hasOwnKey: false,
 	hasAiClient: false,
+	ownWriter: '',
+	mustChoose: false,
+	creditsRefused: false,
+	textToProvider: true,
 	askUsage: true,
 	freeCredits: 100,
 };
@@ -210,7 +214,7 @@ describe( 'ConnectScreen', () => {
 
 
 	it( 'says the default provider stays when it does not use Plume credits', () => {
-		render( { usesPlume: false, hasOwnKey: true } );
+		render( { usesPlume: false, hasOwnKey: true, ownWriter: 'openai' } );
 
 		expect( container.textContent ).toContain(
 			'Your default AI provider stays as it is.'
@@ -242,21 +246,26 @@ describe( 'ConnectScreen', () => {
 		const radios = () => [
 			...container.querySelectorAll( 'input[type="radio"]' ),
 		];
-		const pickProvider = () => act( () => radios()[ 1 ].click() );
+		const pick = ( value ) =>
+			act( () =>
+				radios()
+					.find( ( r ) => r.value === value )
+					.click()
+			);
+		const chosen = () => radios().map( ( r ) => [ r.value, r.checked ] );
 
-		it( 'offers both, with Plume credits first and selected', () => {
+		it( 'offers both, with WordPress first and selected where Claude is connected', () => {
 			render( READY );
 
 			expect( container.querySelector( 'legend' ).textContent ).toBe(
 				'Choose how Plume connects'
 			);
-			expect( radios().map( ( r ) => [ r.value, r.checked ] ) ).toEqual(
-				[
-					[ 'managed', true ],
-					[ 'connected', false ],
-				]
-			);
+			expect( chosen() ).toEqual( [
+				[ 'connected', true ],
+				[ 'managed', false ],
+			] );
 			const text = container.textContent;
+			expect( text ).toContain( 'Recommended' );
 			expect( text ).toContain( 'No key needed' );
 			expect( text ).toContain(
 				'100 free credits a month. Your requests go to Plume’s service, which uses Claude.'
@@ -275,6 +284,12 @@ describe( 'ConnectScreen', () => {
 			expect( apiFetch ).not.toHaveBeenCalled();
 		} );
 
+		it( 'selects Plume credits where Claude is not connected', () => {
+			render( { ...READY, providerReady: false } );
+
+			expect( chosen() ).toEqual( [ [ 'managed', true ] ] );
+		} );
+
 		it( 'tells an active licence where the larger allowance applies', () => {
 			render( { ...READY, isPro: true } );
 
@@ -289,7 +304,8 @@ describe( 'ConnectScreen', () => {
 				message: 'No provider answered.',
 			} );
 			render( READY );
-			pickProvider();
+			pick( 'managed' );
+			pick( 'connected' );
 
 			await press( 'Accept and share' );
 
@@ -313,7 +329,7 @@ describe( 'ConnectScreen', () => {
 
 			expect( radios() ).toHaveLength( 1 );
 			const link = [ ...container.querySelectorAll( 'a' ) ].find(
-				( a ) => 'Connect it in WordPress' === a.textContent
+				( a ) => 'Connect Claude in WordPress' === a.textContent
 			);
 			expect( link.getAttribute( 'href' ) ).toBe(
 				'/wp-admin/options-connectors.php'
@@ -337,7 +353,7 @@ describe( 'ConnectScreen', () => {
 
 		it.each( [
 			[ 'WordPress 6.9', { hasAiClient: false, providerReady: '', anyProviderReady: '' } ],
-			[ 'a site with its own key', { hasOwnKey: true } ],
+			[ 'a site writing with OpenAI', { ownWriter: 'openai', usesPlume: false } ],
 		] )( 'shows only Plume credits on %s', ( name, overrides ) => {
 			render( { ...READY, ...overrides } );
 
@@ -347,8 +363,150 @@ describe( 'ConnectScreen', () => {
 				'Both start Plume with Plume credits.'
 			);
 			expect( container.textContent ).not.toContain(
-				'Connect it in WordPress'
+				'Connect Claude in WordPress'
 			);
+		} );
+
+		it( 'offers both to a site whose OpenAI key is only for images', () => {
+			render( { ...READY, hasOwnKey: true } );
+
+			expect( radios().map( ( r ) => r.value ) ).toEqual( [
+				'connected',
+				'managed',
+			] );
+		} );
+
+		it( 'preselects nothing for a site writing with its own Claude key', async () => {
+			apiFetch.mockResolvedValue( { status: 'ready' } );
+			render( { ...READY, ownWriter: 'claude', usesPlume: false } );
+
+			expect( chosen() ).toEqual( [
+				[ 'connected', false ],
+				[ 'managed', false ],
+				[ 'own_key', false ],
+			] );
+			expect( button( 'Accept and share' ).disabled ).toBe( true );
+			expect( container.textContent ).toContain(
+				'Choosing a connection stops Plume using your saved key. You can go back to it in Settings.'
+			);
+			expect( container.textContent ).not.toContain(
+				'Your default AI provider stays as it is.'
+			);
+			expect( container.textContent ).not.toContain(
+				'Plume writes with your own API key or Ollama for now'
+			);
+
+			pick( 'managed' );
+			await press( 'Accept and share' );
+
+			expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+				route: 'managed',
+				share_usage: true,
+			} );
+		} );
+
+		it( 'names the server, not a key, to a site writing with Ollama', () => {
+			render( { ...READY, ownWriter: 'ollama', usesPlume: false } );
+
+			expect( container.textContent ).toContain(
+				'Choosing a connection stops Plume using your Ollama server. You can go back to it in Settings.'
+			);
+			expect( container.textContent ).not.toContain( 'your saved key' );
+		} );
+
+		it( 'tells a waiting administrator that putting it back ends the wait', () => {
+			render( { ...READY, mustChoose: true, usesPlume: false } );
+
+			expect( container.textContent ).toContain(
+				'Or put your key or server address back in Settings, and Plume carries on as before.'
+			);
+			expect(
+				container.querySelector(
+					'a[href="/wp-admin/admin.php?page=plume-settings"]'
+				)
+			).not.toBeNull();
+		} );
+
+		it( 'does not quote the free allowance to an active licence', () => {
+			render( { ...READY, isPro: true, paidPlan: true } );
+
+			expect( container.textContent ).toContain(
+				'Your Plume Pro monthly allowance applies here.'
+			);
+			expect( container.textContent ).not.toContain( 'free credits' );
+		} );
+
+		it.each( [
+			[ 'among the choices', {} ],
+			[ 'on the card without a choice', { hasAiClient: false } ],
+		] )(
+			'quotes the free allowance %s until the licence is linked',
+			( name, overrides ) => {
+				render( {
+					...READY,
+					...overrides,
+					isPro: true,
+					paidPlan: false,
+					freeCredits: 100,
+				} );
+
+				expect( container.textContent ).toContain( '100 free credits' );
+				expect( container.textContent ).not.toContain(
+					'Plume Pro monthly allowance'
+				);
+			}
+		);
+
+		it( 'does not quote the free allowance on the card without a choice to a paid plan', () => {
+			render( { ...READY, hasAiClient: false, paidPlan: true } );
+
+			expect( container.textContent ).toContain(
+				'Your Plume Pro monthly allowance applies here.'
+			);
+			expect( container.textContent ).not.toContain( 'free credits' );
+		} );
+
+		it( 'asks a site whose key has gone to choose, with nothing preselected', () => {
+			render( { ...READY, mustChoose: true, usesPlume: false } );
+
+			expect( container.querySelector( 'h2' ).textContent ).toBe(
+				'Choose how Plume connects'
+			);
+			expect( container.textContent ).toContain(
+				'The key or server Plume was writing with is no longer available.'
+			);
+			expect( chosen() ).toEqual( [
+				[ 'connected', false ],
+				[ 'managed', false ],
+			] );
+			expect( button( 'Accept and share' ).disabled ).toBe( true );
+			expect( container.textContent ).not.toContain(
+				'Your default AI provider stays as it is.'
+			);
+		} );
+
+		it( 'tells someone who cannot choose that an administrator must', () => {
+			render( { ...READY, mustChoose: true, canChoose: false } );
+
+			expect( container.textContent ).toContain(
+				'An administrator needs to choose how Plume connects.'
+			);
+			expect( container.querySelectorAll( 'button' ) ).toHaveLength( 0 );
+		} );
+
+		it( 'offers only WordPress where the plan cannot use Plume credits', () => {
+			render( {
+				...READY,
+				mustChoose: true,
+				creditsRefused: true,
+				providerReady: false,
+			} );
+
+			expect( radios() ).toHaveLength( 0 );
+			expect( container.textContent ).toContain(
+				'Connect Claude in WordPress'
+			);
+			expect( button( 'Accept and share' ).disabled ).toBe( true );
 		} );
 	} );
 } );

@@ -32,6 +32,13 @@ class OllamaProvider extends AbstractProvider {
 	private const DEFAULT_TIMEOUT = 120;
 
 	/**
+	 * Default base URL used when no address is configured.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const DEFAULT_BASE_URL = 'http://localhost:11434';
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.0.0
@@ -39,7 +46,7 @@ class OllamaProvider extends AbstractProvider {
 	 * @param string $default_model Default model tag to use when none is specified.
 	 */
 	public function __construct(
-		private readonly string $base_url = 'http://localhost:11434',
+		private readonly string $base_url = self::DEFAULT_BASE_URL,
 		private readonly string $default_model = self::DEFAULT_MODEL,
 	) {}
 

@@ -39,6 +39,7 @@ final class ProviderFailure {
 	 * and any other provider error.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION 'connection_not_chosen' keeps its code, as a 422.
 	 * @param \Throwable $e What went wrong.
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */
@@ -52,8 +53,9 @@ final class ProviderFailure {
 			if ( 'rate_limit_exceeded' === $e->get_error_code() ) {
 				return [ $message, 'rate_limit_exceeded', 429 ];
 			}
-			if ( 'provider_key_missing' === $e->get_error_code() ) {
-				return [ $message, 'provider_key_missing', 422 ];
+			// Both are for the site to put right, so trying again changes nothing.
+			if ( in_array( $e->get_error_code(), [ 'provider_key_missing', 'connection_not_chosen' ], true ) ) {
+				return [ $message, $e->get_error_code(), 422 ];
 			}
 			// The Worker's background lane refused the call. Its code is kept so a run can word it.
 			// An allowance that is used up is a 429, anything else a 503: the lane is not available.

@@ -406,6 +406,15 @@ class ProviderFactoryTest extends TestCase {
         $this->assertInstanceOf( GeminiProvider::class, $factory->make_image_provider() );
     }
 
+    public function test_no_provider_is_asked_about_images_while_the_site_waits(): void {
+        $factory = $this->make_probe_factory( true, 'auto' );
+        $options = [ 'plume_image_provider' => 'auto', 'plume_own_writer' => 1 ];
+        Functions\when( 'get_option' )->alias( static fn( $key, $default = null ) => $options[ $key ] ?? $default );
+
+        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
+        $this->assertSame( 0, $factory->probes );
+    }
+
     /**
      * IA5: an unrecognised stored value still fails closed in make().
      *

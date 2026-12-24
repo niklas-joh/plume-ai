@@ -25,6 +25,7 @@ module.exports = {
 		// Several @wordpress/* packages are webpack externals — not installed as
 		// standalone npm packages. Map them to minimal stubs so Jest can resolve
 		// the imports; individual tests may override behaviour via jest.mock().
+		'^@wordpress/a11y$': '<rootDir>/tests/js/__mocks__/a11y.js',
 		'^@wordpress/api-fetch$': '<rootDir>/tests/js/__mocks__/api-fetch.js',
 		'^@wordpress/i18n$': '<rootDir>/tests/js/__mocks__/i18n.js',
 		'^@wordpress/components$': '<rootDir>/tests/js/__mocks__/components.js',

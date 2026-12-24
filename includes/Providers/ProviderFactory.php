@@ -172,7 +172,7 @@ class ProviderFactory {
 			'openai' => new OpenAIProvider( $this->settings->get_api_key( 'openai' ) ),
 			'gemini' => new GeminiProvider( $this->settings->get_api_key( 'gemini' ) ),
 			'ollama' => new OllamaProvider(
-				(string) get_option( 'plume_ollama_url', 'http://localhost:11434' ),
+				(string) get_option( 'plume_ollama_url', OllamaProvider::DEFAULT_BASE_URL ),
 				(string) get_option( 'plume_ollama_model', 'llama3.2' )
 			),
 			default  => throw new \InvalidArgumentException( "Unknown provider: {$slug}" ), // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -189,7 +189,7 @@ class ProviderFactory {
 	 * @return bool
 	 */
 	public function uses_connected_provider(): bool {
-		return $this->lacks_own_key_when_connected( self::default_slug() );
+		return ! Connection::must_choose() && $this->lacks_own_key_when_connected( self::default_slug() );
 	}
 
 	/**
@@ -267,11 +267,17 @@ class ProviderFactory {
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'provider_key_missing' when the site has its own
 	 *                           key for some provider but none for the stored default,
-	 *                           which the managed service does not serve.
+	 *                           which the managed service does not serve. With code
+	 *                           'connection_not_chosen' while the site waits for a choice.
 	 */
 	public function make_default(): ProviderInterface {
 		$tier      = TierManager::get_user_tier();
 		$requested = self::default_slug();
+
+		if ( Connection::must_choose() ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Translated text, surfaced through JSON.
+			throw new ProviderException( Connection::refusal_message(), $requested, 422, [], null, 'connection_not_chosen' );
+		}
 
 		// The owner chose their own provider, so this never reaches the managed service.
 		if ( $this->uses_connected_provider() ) {
@@ -373,6 +379,7 @@ class ProviderFactory {
 	 */
 	private function text_route_allowed( string $requested ): bool {
 		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
+			&& ! Connection::must_choose()
 			&& 'auto' === get_option( self::TEXT_ROUTE_OPTION, 'auto' )
 			&& in_array( $requested, self::PROXY_CAPABLE, true )
 			&& ! $this->settings->has_any_key();
@@ -536,7 +543,8 @@ class ProviderFactory {
 		// already stored falls through to the return below and is passed back unchanged, so
 		// make_ai_client_provider() is what stops it when the AI Client cannot serve one.
 		if ( 'auto' === $stored ) {
-			return $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
+			// A site waiting for a choice of connection asks no provider anything.
+			return ! Connection::must_choose() && $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
 		}
 
 		// Anything else is returned unchanged, so it still fails closed in make()

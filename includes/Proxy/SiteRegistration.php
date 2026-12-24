@@ -92,11 +92,11 @@ class SiteRegistration {
 	 * token and plan stay, so switching back needs no new registration.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Empty while the route is `connected`.
+	 * @since NEXT_VERSION Empty while the route is `connected`, and while the site waits for a choice.
 	 * @return string Stored site token, or empty string when not yet registered or not in use.
 	 */
 	public static function get_site_token(): string {
-		if ( Connection::CONNECTED === Connection::get() ) {
+		if ( Connection::CONNECTED === Connection::get() || Connection::must_choose() ) {
 			return '';
 		}
 		return (string) get_option( self::OPTION_TOKEN, '' );

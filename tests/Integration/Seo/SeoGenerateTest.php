@@ -460,6 +460,40 @@ class SeoGenerateTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Verify that hidden details in an upload, such as where it was taken, are not in the copy.
+	 *
+	 * Runs the real image editor: Imagick keeps these profiles in the smaller sizes.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_image_payload_carries_no_hidden_photo_details(): void {
+		ob_start();
+		imagejpeg( imagecreatetruecolor( 1200, 800 ) );
+		$jpeg = (string) ob_get_clean();
+
+		// EXIF, XMP and comment segments straight after the start of image marker.
+		$hidden = '';
+		foreach (
+			[
+				0xE1 => "Exif\0\0MM\x00\x2A\x00\x00\x00\x08\x00\x01\x01\x3B\x00\x02\x00\x00\x00\x0C\x00\x00\x00\x1A\x00\x00\x00\x00SECRETPLACE\0",
+				0xFE => 'SECRETNOTE',
+			] as $marker => $body
+		) {
+			$hidden .= "\xFF" . chr( $marker ) . pack( 'n', strlen( $body ) + 2 ) . $body;
+		}
+		$upload   = wp_upload_bits( 'plume-hidden-details.jpg', null, substr( $jpeg, 0, 2 ) . $hidden . substr( $jpeg, 2 ) );
+		$thumb_id = self::factory()->attachment->create_upload_object( $upload['file'], 0 );
+
+		$payload = \Plume\Modules\Seo\SeoImagePayload::for_attachment( $thumb_id );
+
+		$this->assertIsArray( $payload );
+		$sent = base64_decode( $payload['base64'] );
+		$this->assertStringNotContainsString( 'SECRET', $sent );
+		$this->assertSame( 'image/jpeg', getimagesizefromstring( $sent )['mime'] );
+	}
+
+	/**
 	 * Verify that Generate on the SEO screen sends the featured image with the SEO request.
 	 *
 	 * The default provider (Claude on the managed service) can see images, so the image

@@ -15,7 +15,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Core\Connection;
 use Plume\Extension\Hooks;
-use Plume\Tiers\TierManager;
 
 /**
  * Renders the Plume settings admin page.
@@ -52,11 +51,7 @@ class SettingsPage {
 			'plume-settings',
 			'plumeData',
 			[
-				'currentPostId' => 0,
-				'isPaid'        => TierManager::is_paid(),
-				'siteTitle'     => get_bloginfo( 'name' ),
-				'tier'          => TierManager::get_user_tier(),
-				'connection'    => [] === $connection ? ChatPage::connection_data() : $connection,
+				'connection' => [] === $connection ? ChatPage::connection_data() : $connection,
 			]
 		);
 

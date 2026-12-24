@@ -196,13 +196,18 @@ module.exports = {
 			onChange: ( e ) => onChange( e.target.checked ),
 			disabled,
 		} ),
-	CheckboxControl: ( { label, checked, onChange, disabled, 'aria-describedby': describedBy } ) =>
-		React.createElement( 'input', {
+	// A label that is more than text wraps the box, so the box keeps its name.
+	CheckboxControl: ( { label, checked, onChange, disabled, 'aria-describedby': describedBy } ) => {
+		const input = React.createElement( 'input', {
 			type: 'checkbox',
-			'aria-label': label,
+			'aria-label': typeof label === 'string' ? label : undefined,
 			'aria-describedby': describedBy,
 			checked: !! checked,
 			onChange: ( e ) => onChange( e.target.checked ),
 			disabled,
-		} ),
+		} );
+		return typeof label === 'object'
+			? React.createElement( 'label', null, input, label )
+			: input;
+	},
 };

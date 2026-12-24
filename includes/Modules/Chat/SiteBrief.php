@@ -184,7 +184,7 @@ final class SiteBrief {
 	 *
 	 * Only the post and page types are read, on purpose: the brief says what the site is
 	 * about, and other types are for the read tools to report. Titles of a type unticked
-	 * under Settings, Post Type Access, are left out.
+	 * under Settings, What Plume can work on, are left out.
 	 *
 	 * @since 2.6.0
 	 * @return string[]

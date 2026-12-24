@@ -153,8 +153,8 @@ class SaveFidelityTest extends IntegrationTestCase {
 			$admin
 		);
 
-		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $planned );
-		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under Post Type Access.' ], $written );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $planned );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $written );
 		$this->assertSame( 'Original', get_post( $block_id )->post_content );
 	}
 }

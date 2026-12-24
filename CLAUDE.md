@@ -151,6 +151,6 @@ requesting-code-review, subagent-driven-development, systematic-debugging,
 test-driven-development, using-git-worktrees, using-superpowers,
 verification-before-completion, writing-plans, writing-skills.
 
-Repo-specific commands (not synced from `.agents/_core/skills/`, kept on re-sync): `plume-verify`, `simplify-pass`.
+Repo-specific commands (not synced from `.agents/_core/skills/`, kept on re-sync): `simplify-pass`. The repo-specific skill `plume-verify` lives in `.claude/skills/plume-verify/`.
 
 Invoke via the `Skill` tool.

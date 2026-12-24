@@ -131,6 +131,7 @@ final class InlineText {
 	 * Whether text holds the start of a shortcode.
 	 *
 	 * The closing bracket may come from somewhere else on the page, so the start is enough.
+	 * What follows the name is judged as it will read after WordPress has tidied the text.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $text Text.

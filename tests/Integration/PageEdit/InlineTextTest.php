@@ -72,8 +72,11 @@ class InlineTextTest extends IntegrationTestCase {
 	public function test_a_shortcode_whose_name_ends_in_a_number_is_refused_in_every_form(): void {
 		add_shortcode( 'plume-form-7', '__return_empty_string' );
 
-		$result = InlineText::to_html( 'See [plume-form-7x1]' );
-		remove_shortcode( 'plume-form-7' );
+		try {
+			$result = InlineText::to_html( 'See [plume-form-7x1]' );
+		} finally {
+			remove_shortcode( 'plume-form-7' );
+		}
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'plume_page_shortcode', $result->get_error_code() );

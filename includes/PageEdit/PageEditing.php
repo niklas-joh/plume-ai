@@ -13,8 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Tools\ToolRegistry;
-
 /**
  * Turns page editing on, and off again.
  *
@@ -52,7 +50,7 @@ final class PageEditing {
 	 * @return array{ask: bool, latest: string, show: bool, url: string}
 	 */
 	public static function editor_data( int $post_id ): array {
-		$editor = new PageEditor( new ToolRegistry() );
+		$editor = PageEditor::make();
 		$copies = $post_id > 0 ? $editor->copies( $post_id ) : [];
 		$copies = \is_wp_error( $copies ) ? [] : $copies;
 		$ask    = $post_id > 0 && $editor->covers( $post_id );

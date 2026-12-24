@@ -16,8 +16,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
 use Plume\Modules\Chat\ChatPostActions;
-use Plume\Tools\ToolRegistry;
-
 /**
  * Where a person's click approves, discards or undoes a page change.
  *
@@ -241,6 +239,6 @@ final class PageEditRestController {
 	 * @return PageEditor
 	 */
 	private static function editor(): PageEditor {
-		return new PageEditor( new ToolRegistry() );
+		return PageEditor::make();
 	}
 }

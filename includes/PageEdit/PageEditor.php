@@ -68,6 +68,16 @@ final class PageEditor {
 	public function __construct( private ToolRegistry $registry ) {}
 
 	/**
+	 * A new editor wired to the default tool registry.
+	 *
+	 * @since NEXT_VERSION
+	 * @return self
+	 */
+	public static function make(): self {
+		return new self( new ToolRegistry() );
+	}
+
+	/**
 	 * A page as numbered parts.
 	 *
 	 * @since NEXT_VERSION

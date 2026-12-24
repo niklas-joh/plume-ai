@@ -16,7 +16,6 @@ use Plume\PageEdit\PageEditor;
 use Plume\Providers\CompletionResponse;
 use Plume\Telemetry\Surface;
 use Plume\Tools\ToolExecutor;
-use Plume\Tools\ToolRegistry;
 
 /**
  * The WordPress half of the terminal state guard; TerminalGuard holds the decision table.
@@ -191,6 +190,6 @@ final class TerminalStateGuard {
 			return false;
 		}
 		return false !== \get_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) )
-			|| null !== ( new PageEditor( new ToolRegistry() ) )->pending( $plan_id );
+			|| null !== PageEditor::make()->pending( $plan_id );
 	}
 }

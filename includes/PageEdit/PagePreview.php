@@ -13,8 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Tools\ToolRegistry;
-
 /**
  * Swaps the page's content for the proposed content while the page is drawn.
  *
@@ -119,7 +117,7 @@ final class PagePreview {
 			return $posts;
 		}
 
-		$view = ( new PageEditor( new ToolRegistry() ) )->view( $id );
+		$view = PageEditor::make()->view( $id );
 		if ( \is_wp_error( $view ) || $view['post']->ID !== $posts[0]->ID ) {
 			return $posts;
 		}

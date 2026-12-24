@@ -48,6 +48,7 @@ class TierStatusPageTest extends TestCase {
 	private function stub_display_functions(): void {
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( 'esc_url' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
@@ -317,6 +318,16 @@ class TierStatusPageTest extends TestCase {
 		$this->assertStringContainsString( 'Credits remaining', $output );
 		$this->assertStringNotContainsString( 'Tokens used', $output );
 		$this->assertStringNotContainsString( 'Tokens remaining', $output );
+	}
+
+	public function test_the_plan_table_shows_the_same_bar_as_the_usage_screen(): void {
+		$this->stub_display_functions();
+		$this->stub_tier_and_registration( 'free', true );
+
+		$this->assertStringContainsString(
+			'<progress class="plume-progress" max="100" value="0" aria-label="Monthly credit usage">0%</progress>',
+			$this->sections()
+		);
 	}
 
 	public function test_render_shows_no_credit_limit_copy_for_pro_byok(): void {

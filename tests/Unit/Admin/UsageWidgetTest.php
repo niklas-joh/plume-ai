@@ -114,6 +114,7 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -124,7 +125,7 @@ class UsageWidgetTest extends TestCase {
 		$this->assertStringContainsString( 'Free', $output );
 		$this->assertStringContainsString( '25', $output );
 		$this->assertStringContainsString( '100', $output );
-		$this->assertStringContainsString( 'plume-progress-track', $output );
+		$this->assertStringContainsString( '<progress class="plume-progress" max="100" value="25"', $output );
 		$this->assertStringContainsString( 'credits', $output );
 	}
 
@@ -135,6 +136,7 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -145,7 +147,7 @@ class UsageWidgetTest extends TestCase {
 		$this->assertStringContainsString( 'You’ve used 92% of this month’s credits.', $output );
 		$this->assertStringContainsString( 'notice-warning', $output );
 		$this->assertStringNotContainsString( 'Over 80%', $output );
-		$this->assertStringContainsString( 'plume-progress-bar--danger', $output );
+		$this->assertStringContainsString( '<progress class="plume-progress" max="100" value="92"', $output );
 	}
 
 	/**
@@ -161,6 +163,7 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -198,6 +201,10 @@ class UsageWidgetTest extends TestCase {
 		$this->assertStringNotContainsString( 'notice-warning', $this->render_with_used( 79 ) );
 	}
 
+	public function test_the_bar_turns_red_once_the_credits_are_used_up(): void {
+		$this->assertStringContainsString( 'plume-progress--exhausted', $this->render_with_used( 100 ) );
+	}
+
 	/**
 	 * An own-key default is not metered, so no warning even at 92%.
 	 *
@@ -220,6 +227,7 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -228,7 +236,7 @@ class UsageWidgetTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'No credit limit', $output );
-		$this->assertStringNotContainsString( 'plume-progress-track', $output );
+		$this->assertStringNotContainsString( 'plume-progress', $output );
 	}
 
 	// ── render() — what this month produced (#1134) ──────────────────────────
@@ -270,6 +278,7 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( '_x' )->returnArg();
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 	}

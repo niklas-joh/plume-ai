@@ -1,11 +1,11 @@
 {
-  "sha": "fbb98393060856c935a5695d7b0b2bf12156eb7d",
-  "capturedAt": "2026-12-24T14:02:51.972Z",
+  "sha": "edf6709f85d55b90b276b5a76b58772135a3b238",
+  "capturedAt": "2026-12-24T14:52:31.606Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "5cc632cfbd586b37"
+    "cpu": "a5bece87c28e84bf"
   },
   "files": {
     "desktop/connect.png": "05288001ccb1699e50e36b8150e3af783069a938c962cb09d48c12df97aadcd5",
@@ -35,7 +35,7 @@
     "desktop/images.png": "411a11bbb149d16edb459d2b82628c8eb67770021b549c1765d8c71248720a4f",
     "phone/images.png": "fca6d97177e2dc852a32372239fd348d99a028d786ee81352a78bd7ac1ce52d0",
     "desktop/images-work-area.png": "cc49850f9ca263dfdbadd5a3ac060eef6abb5867439ba38eaeeb954a20b9a14a",
-    "phone/images-work-area.png": "d72d77fd9926527d7bb423f14282f394f1320873f8e0ceb73d6900db6c877054",
+    "phone/images-work-area.png": "650e52b2f24565f48422418fb5d24041c410a8ea3f2096fa40a5c667b0d39735",
     "desktop/seo-deep-link.png": "cc2296df0f66e98cc6721a2f8551e9865a0b0fca677e7cddda5a697927b677f0",
     "desktop/seo-before-after.png": "fdd72f4db1472bbe2130a785df44f12246af3666104720d0415726d5cdea7546",
     "desktop/calendar.png": "f8812cf0dce0efe0e4534bb860a0693401909675ce4c734ae68a49f0f85182b9",
@@ -45,11 +45,11 @@
     "phone/activity-review.png": "db0ab3828d9fe1cd9202e76d2ac6f8a544b2adc8ea76c0dd121c22985c5e2181",
     "desktop/activity-upcoming.png": "c64c62ede7489ff2bb1759ca11882d14e41bf7192af1e2d4ad41f76c825e8934",
     "desktop/activity-running.png": "94dae3fa84ce19fc4563534e920a47ccdc33a51769a822f2e8eeff4c9fa896db",
-    "desktop/activity-history.png": "6bf6fd1b0be7d9a30657c059f75c185842ae66ca14d5c63f13fa5adefd401404",
+    "desktop/activity-history.png": "a357ce49ca67d19c5003adb77f510896b396514b2ec2bde47db4ad378a0a226b",
     "desktop/usage.png": "d7a4dcccbaad3a981c997d1fa03a3ca978d2ac74719c2348ab4ac83bcf1834b0",
     "phone/usage.png": "82c601ac1fe6c253feb647804fb3ed9e9a40c8ea6c5da219541ee16af63ef789",
     "desktop/usage-breakdown.png": "b865a840d36f85f3b0575130dad1f89c0d87e1ce9b9f441cfa552762fccdf242",
-    "desktop/usage-byok.png": "7aa8e7035bd17c3ef482abd665701891aead4c0629b5149f5ba03a984d212d82",
+    "desktop/usage-byok.png": "daa48450d82a90b7af6a792a7a870bc17ee933e8cd754037b56267d4520ba626",
     "desktop/upgrade.png": "4b6dbf71ee899d5b6da741fe22774029ba60437735949b8b467e60e73506ac4c",
     "phone/upgrade.png": "53af3a91a9ca659e7f627a4be68605c56b678e70fc40797e0a43b7f0e88dca51",
     "desktop/upgrade-out-of-credits.png": "6027b628b44c9e518f4753714cc2d02b3bb9c88e096049cb36ae60e0f21b3e64",
@@ -59,6 +59,10 @@
     "phone/settings-voice.png": "082dd9f22b28741af6a7e975f753c294910ac72f61a11b21fde4462843dcbcf3",
     "desktop/settings-features.png": "34b4ced87634e1f8a03b79083ed915b73ac044cbde01f57b1fc1a6a2f8153c8e",
     "phone/settings-features.png": "11c634ecc9dc5d53e54c018bd9cd7627f1e94f02c11adcae1989e2c1fe6ad0a0",
+    "desktop/settings-saved-key.png": "21c6cf25fdf61becf4a6bd3b3b133a5ef745c16ad631c415572c848511fa5648",
+    "phone/settings-saved-key.png": "7b4ac808c0c7d2166a7da0fd001b43dc11a4a50a457bb4cebf9a3acc3420f158",
+    "desktop/settings-claude.png": "c84b614a42186e837d9df7707be39c6768d81e458bb10076b89c46302d0da2e9",
+    "phone/settings-claude.png": "08735a687c44278064c4f743ff6d9f204d2faad34a79254e93df33e266823797",
     "desktop/editor-sidebar.png": "42494baa9cbfa1d018430261d26e4520c35bf3db88ef09003118e373b18a0e1b",
     "phone/editor-sidebar.png": "93c5e1d1a5eeb5b2b516beed5a6b66cd3ab04f16812f06fa3b5e3975131251f3",
     "desktop/editor-sidebar-resumed.png": "63714b7f68af6c54523f2224623a1e3970ffbf04ed9b1121702426b4d04bb9de",

@@ -286,7 +286,7 @@ class SeoModule {
 			// Resolved inside the try, because a third-party callback on
 			// plume_seo_post_locale that throws must not turn a handled REST error
 			// into a fatal. Resolved once, so the filter fires once per Generate.
-			$language      = ContentLanguage::resolve( $post_id, 'seo', (string) ( SiteVoice::get()['language'] ?? '' ) );
+			$language = ContentLanguage::resolve( $post_id, 'seo', (string) ( SiteVoice::get()['language'] ?? '' ) );
 			// phrase() always names something, falling back to the locale code, so there
 			// is no empty case to guard against here.
 			$all_in_phrase = 'Write all four values in ' . $language->phrase() . '.';
@@ -704,6 +704,8 @@ class SeoModule {
 
 		$excerpt = $fields['excerpt'] ?? null;
 		if ( null !== $excerpt && '' !== $excerpt ) {
+			// wp_update_post() would otherwise save only the new excerpt as a revision; this captures the original first.
+			\wp_save_post_revision( $post_id );
 			\wp_update_post(
 				[
 					'ID'           => $post_id,

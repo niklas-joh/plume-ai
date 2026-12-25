@@ -390,8 +390,27 @@ final class Blocks {
 			$html .= "<tr><th class=\"has-text-align-{$side}\" data-align=\"{$side}\">{$row['label']}</th><td>{$row['value']}</td></tr>";
 		}
 
-		// Not a fixed layout: on a phone it would cut long words in the first column in half.
-		return self::wrap( 'table', [ 'hasFixedLayout' => false ], "<figure class=\"wp-block-table\"><table><tbody>{$html}</tbody></table></figure>" );
+		// A fixed layout cuts words in half on a phone, so it is only for words too long to sit side by side.
+		$fixed = self::longest_word( array_column( $rows, 'label' ) ) + self::longest_word( array_column( $rows, 'value' ) ) > 32;
+
+		return self::wrap(
+			'table',
+			$fixed ? [] : [ 'hasFixedLayout' => false ],
+			'<figure class="wp-block-table"><table' . ( $fixed ? ' class="has-fixed-layout"' : '' ) . "><tbody>{$html}</tbody></table></figure>"
+		);
+	}
+
+	/**
+	 * The length of the longest word a reader sees in some table cells.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $cells Cell markup.
+	 * @return int
+	 */
+	private static function longest_word( array $cells ): int {
+		$text = html_entity_decode( \wp_strip_all_tags( str_replace( '<', ' <', implode( ' ', $cells ) ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+		return (int) max( array_map( 'mb_strlen', (array) preg_split( '/[\s-]+/u', $text ) ) );
 	}
 
 	/**

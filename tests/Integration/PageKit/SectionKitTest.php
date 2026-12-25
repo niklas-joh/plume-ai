@@ -278,6 +278,28 @@ class SectionKitTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A table only cuts words in half when they are too long to sit side by side, so it never scrolls.
+	 *
+	 * @return void
+	 */
+	public function test_a_table_has_a_fixed_layout_only_for_very_long_words(): void {
+		$facts = static fn( string $value ): array => [
+			'type'  => 'facts',
+			'tone'  => 'plain',
+			'title' => 'Find us',
+			'items' => [
+				[
+					'title' => 'Email',
+					'text'  => $value,
+				],
+			],
+		];
+
+		$this->assertStringNotContainsString( 'has-fixed-layout', ( new SectionKit() )->section( $facts( 'hello@example.org' ) ) );
+		$this->assertStringContainsString( 'has-fixed-layout', ( new SectionKit() )->section( $facts( str_repeat( 'long', 10 ) ) ) );
+	}
+
+	/**
 	 * A section on its own halves its space where it meets the same tone.
 	 *
 	 * @return void

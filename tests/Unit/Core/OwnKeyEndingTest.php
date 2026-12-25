@@ -61,6 +61,7 @@ class OwnKeyEndingTest extends TestCase {
 
 		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $this->options[ $key ] ?? $fallback );
 		Functions\when( '__' )->returnArg();
+		Functions\when( 'wp_date' )->alias( fn( $format, $timestamp ) => gmdate( $format, $timestamp ) );
 		Functions\when( 'is_wp_version_compatible' )->alias( fn() => $this->new_wordpress );
 		Functions\when( 'current_user_can' )->alias( fn() => $this->can_manage );
 		Functions\when( 'get_current_user_id' )->justReturn( 7 );
@@ -223,16 +224,16 @@ class OwnKeyEndingTest extends TestCase {
 		$this->assertSame( '', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
 	}
 
-	public function test_every_notice_says_version_three_is_still_to_come(): void {
+	public function test_every_notice_says_version_three_is_still_to_come_and_the_month_it_is_planned_for(): void {
 		foreach ( [ 'old-wp', 'claude-old-wp', 'ollama-old-wp', 'claude', 'claude-server', 'ollama', 'claude-pro', 'claude-server-pro', 'ollama-pro' ] as $kind ) {
-			$this->assertStringContainsString( 'version 3.0, which is still to come', strtolower( OwnKeyEnding::notice_text( $kind ) ), $kind );
+			$this->assertStringContainsString( 'ersion 3.0, which is still to come and planned for the end of January 2027', OwnKeyEnding::notice_text( $kind ), $kind );
 		}
 	}
 
 	public function test_an_old_wordpress_is_told_the_version_beside_get_more_credits(): void {
 		$this->assertSame( '', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
 		$this->new_wordpress = false;
-		$this->assertStringContainsString( 'will need WordPress', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
+		$this->assertSame( 'Version 3.0, which is still to come and planned for the end of January 2027, will need WordPress 7.0.', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
 	}
 
 	public function test_settings_says_it_beside_every_saved_key_also_one_not_in_use(): void {
@@ -242,8 +243,8 @@ class OwnKeyEndingTest extends TestCase {
 		$this->writes_with_openai();
 		$this->keys['claude']              = 'stored';
 		$this->options['plume_ollama_url'] = 'http://box:11434';
-		$this->assertSame( 'Claude keys saved in Plume keep working in this version, and stop only in version 3.0, which is still to come.', OwnKeyEnding::settings_line( 'claude' ) );
-		$this->assertSame( 'Ollama keeps working in this version, and stops only in version 3.0, which is still to come.', OwnKeyEnding::settings_line( 'ollama' ) );
+		$this->assertSame( 'Claude keys saved in Plume keep working in this version, and stop only in version 3.0, which is still to come and planned for the end of January 2027.', OwnKeyEnding::settings_line( 'claude' ) );
+		$this->assertSame( 'Ollama keeps working in this version, and stops only in version 3.0, which is still to come and planned for the end of January 2027.', OwnKeyEnding::settings_line( 'ollama' ) );
 	}
 
 	public function test_a_dismissed_notice_stays_away_until_the_site_changes(): void {
@@ -257,6 +258,17 @@ class OwnKeyEndingTest extends TestCase {
 
 		$this->pro = true;
 		$this->assertSame( 'claude-pro', OwnKeyEnding::notice_for_current_user()['kind'] );
+	}
+
+	public function test_a_notice_dismissed_before_it_named_the_month_shows_once_more(): void {
+		$this->writes_with_claude();
+		// What the dismissal stored before the month was part of it.
+		$this->dismissed = 'claude';
+		$notice          = OwnKeyEnding::notice_for_current_user();
+		$this->assertSame( 'claude', $notice['kind'] );
+
+		OwnKeyEnding::dismiss( $notice['kind'] );
+		$this->assertNull( OwnKeyEnding::notice_for_current_user() );
 	}
 
 	public function test_only_administrators_are_told(): void {
@@ -341,7 +353,7 @@ class OwnKeyEndingTest extends TestCase {
 			$this->assertSame( 'redirected', $e->getMessage() );
 		}
 
-		$this->assertSame( 'claude', $this->dismissed );
+		$this->assertSame( 'claude_2027-01', $this->dismissed );
 		unset( $_GET['kind'] );
 	}
 

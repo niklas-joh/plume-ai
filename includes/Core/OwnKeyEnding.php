@@ -37,6 +37,14 @@ final class OwnKeyEnding {
 	public const VERSION = '3.0';
 
 	/**
+	 * The month that version is planned to go out at the end of, as `YYYY-MM`. It is the only
+	 * place to change if the date moves.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PLANNED_MONTH = '2027-01';
+
+	/**
 	 * The WordPress version that version needs.
 	 *
 	 * @since 2.7.0
@@ -54,9 +62,10 @@ final class OwnKeyEnding {
 	public const OPTION = 'plume_own_key_ending';
 
 	/**
-	 * User meta holding the kind of notice an administrator dismissed.
+	 * User meta holding the kind of notice an administrator dismissed, with the month it named.
 	 *
 	 * @since 2.7.0
+	 * @since NEXT_VERSION The month is part of the value.
 	 */
 	public const DISMISSED_META = 'plume_own_key_notice';
 
@@ -122,10 +131,11 @@ final class OwnKeyEnding {
 			'useConnector' => self::closes_new_keys(),
 			'needsUpdate'  => ! self::is_off() && self::on_old_wordpress()
 				? sprintf(
-					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'Version %1$s, which is still to come, will need WordPress %2$s.', 'plume' ),
+					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". 3: month and year, e.g. "January 2027". */
+					__( 'Version %1$s, which is still to come and planned for the end of %3$s, will need WordPress %2$s.', 'plume' ),
 					self::VERSION,
-					self::MINIMUM_WP
+					self::MINIMUM_WP,
+					self::planned_month()
 				)
 				: '',
 		];
@@ -134,8 +144,8 @@ final class OwnKeyEnding {
 	/**
 	 * Which notice this site gets, or '' for none.
 	 *
-	 * The value is stored when an administrator dismisses the notice, so a site whose
-	 * situation changes is told again.
+	 * The value is stored, with the planned month, when an administrator dismisses the
+	 * notice, so a site whose situation or date changes is told again.
 	 *
 	 * @since 2.7.0
 	 * @return string
@@ -177,24 +187,27 @@ final class OwnKeyEnding {
 				return '';
 			case 'old-wp':
 				return sprintf(
-					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'This version keeps working. Version %1$s, which is still to come, will need WordPress %2$s.', 'plume' ),
+					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". 3: month and year, e.g. "January 2027". */
+					__( 'This version keeps working. Version %1$s, which is still to come and planned for the end of %3$s, will need WordPress %2$s.', 'plume' ),
 					self::VERSION,
-					self::MINIMUM_WP
+					self::MINIMUM_WP,
+					self::planned_month()
 				);
 			case 'claude-old-wp':
 				return sprintf(
-					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'Claude keys saved in Plume keep working in this version. Version %1$s, which is still to come, stops using them and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
+					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". 3: month and year, e.g. "January 2027". */
+					__( 'Claude keys saved in Plume keep working in this version. Version %1$s, which is still to come and planned for the end of %3$s, stops using them and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
 					self::VERSION,
-					self::MINIMUM_WP
+					self::MINIMUM_WP,
+					self::planned_month()
 				);
 			case 'ollama-old-wp':
 				return sprintf(
-					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'Ollama keeps working in this version. Version %1$s, which is still to come, stops connecting to it and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
+					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". 3: month and year, e.g. "January 2027". */
+					__( 'Ollama keeps working in this version. Version %1$s, which is still to come and planned for the end of %3$s, stops connecting to it and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
 					self::VERSION,
-					self::MINIMUM_WP
+					self::MINIMUM_WP,
+					self::planned_month()
 				);
 		}
 
@@ -221,7 +234,7 @@ final class OwnKeyEnding {
 	}
 
 	/**
-	 * The notice for the current administrator, unless they dismissed this one.
+	 * The notice for the current administrator, unless they dismissed this one for this month.
 	 *
 	 * @since 2.7.0
 	 * @return array{kind: string, message: string, choose: bool}|null
@@ -232,7 +245,7 @@ final class OwnKeyEnding {
 		}
 
 		$kind = self::notice_kind();
-		if ( '' === $kind || get_user_meta( get_current_user_id(), self::DISMISSED_META, true ) === $kind ) {
+		if ( '' === $kind || get_user_meta( get_current_user_id(), self::DISMISSED_META, true ) === self::dismissal( $kind ) ) {
 			return null;
 		}
 
@@ -251,7 +264,7 @@ final class OwnKeyEnding {
 	 * @return void
 	 */
 	public static function dismiss( string $kind ): void {
-		update_user_meta( get_current_user_id(), self::DISMISSED_META, sanitize_key( $kind ) );
+		update_user_meta( get_current_user_id(), self::DISMISSED_META, self::dismissal( $kind ) );
 	}
 
 	/**
@@ -284,6 +297,26 @@ final class OwnKeyEnding {
 	}
 
 	/**
+	 * What a dismissal stores: a later date for the same situation is shown again.
+	 *
+	 * @param string $kind A value of notice_kind().
+	 * @return string
+	 */
+	private static function dismissal( string $kind ): string {
+		return sanitize_key( $kind . '_' . self::PLANNED_MONTH );
+	}
+
+	/**
+	 * The planned month and year in the reader's language.
+	 *
+	 * @return string
+	 */
+	private static function planned_month(): string {
+		// Mid-month, so that no site time zone moves it into another month.
+		return (string) wp_date( __( 'F Y', 'plume' ), strtotime( self::PLANNED_MONTH . '-15 UTC' ) );
+	}
+
+	/**
 	 * The sentence saying that one connection works now and stops in version 3.0.
 	 *
 	 * @param string $slug 'claude' or 'ollama'.
@@ -291,10 +324,10 @@ final class OwnKeyEnding {
 	 */
 	private static function ending_sentence( string $slug ): string {
 		return 'ollama' === $slug
-			/* translators: %s: Plume version, e.g. "3.0". */
-			? sprintf( __( 'Ollama keeps working in this version, and stops only in version %s, which is still to come.', 'plume' ), self::VERSION )
-			/* translators: %s: Plume version, e.g. "3.0". */
-			: sprintf( __( 'Claude keys saved in Plume keep working in this version, and stop only in version %s, which is still to come.', 'plume' ), self::VERSION );
+			/* translators: 1: Plume version, e.g. "3.0". 2: month and year, e.g. "January 2027". */
+			? sprintf( __( 'Ollama keeps working in this version, and stops only in version %1$s, which is still to come and planned for the end of %2$s.', 'plume' ), self::VERSION, self::planned_month() )
+			/* translators: 1: Plume version, e.g. "3.0". 2: month and year, e.g. "January 2027". */
+			: sprintf( __( 'Claude keys saved in Plume keep working in this version, and stop only in version %1$s, which is still to come and planned for the end of %2$s.', 'plume' ), self::VERSION, self::planned_month() );
 	}
 
 	/**

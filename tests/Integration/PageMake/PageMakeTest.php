@@ -482,6 +482,92 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A theme that prints its colours only on a page prints them for the preview too, and the
+	 * request is left as it was.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_has_what_the_theme_prints_on_a_page(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'a-theme', false, [], '1' );
+					wp_enqueue_style( 'a-theme' );
+					wp_add_inline_style( 'a-theme', ':root{--brand:#123456}' );
+				}
+			}
+		);
+		// A style written inside a script is not one of the page's styles.
+		add_action(
+			'wp_head',
+			static function (): void {
+				echo '<script>var rule = "<style>.from-a-script{}</style>";</script>';
+				// A plugin that opens a buffer and leaves it open.
+				ob_start();
+			}
+		);
+		$id    = $this->planned();
+		$query = $GLOBALS['wp_query'];
+		$post  = $GLOBALS['post'] ?? null;
+		$done  = wp_styles()->done;
+		$level = ob_get_level();
+
+		// Twice, because WordPress prints a style once in a request.
+		foreach ( [ 1, 2 ] as $time ) {
+			$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+
+			$this->assertStringContainsString( '--brand:#123456', $shown['preview'], "Time {$time}" );
+			$this->assertMatchesRegularExpression( '/class="[^"]*page-template-default/', $shown['preview'], "Time {$time}" );
+		}
+		$this->assertStringNotContainsString( 'from-a-script', $shown['preview'] );
+		$this->assertSame( $query, $GLOBALS['wp_query'] );
+		$this->assertSame( $post, $GLOBALS['post'] ?? null );
+		$this->assertSame( $done, wp_styles()->done );
+		$this->assertSame( $level, ob_get_level() );
+		$this->assertNull( get_post( 1999999999 ) );
+	}
+
+	/**
+	 * Late block-variation styles added after the head appear in the preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_includes_late_block_variation_styles(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'block-style-variation-styles', false, [], false );
+					wp_add_inline_style( 'block-style-variation-styles', '.late-variation{color:red}' );
+				}
+			}
+		);
+		$id    = $this->planned();
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+		$this->assertStringContainsString( '.late-variation', $shown['preview'] );
+	}
+
+	/**
+	 * A theme that fails while printing its styles still leaves a preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_survives_a_theme_that_fails(): void {
+		add_action(
+			'wp_head',
+			static function (): void {
+				throw new \Error( 'Only works on the front end.' );
+			}
+		);
+
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$this->planned()}" ) )->get_data();
+
+		$this->assertSame( 'ready', $shown['state'] );
+		$this->assertStringContainsString( 'We are happy to hear from you.', $shown['preview'] );
+	}
+
+	/**
 	 * A page moved to the bin or deleted says so, and is not made again.
 	 *
 	 * @return void

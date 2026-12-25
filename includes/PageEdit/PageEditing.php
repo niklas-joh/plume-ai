@@ -47,6 +47,17 @@ final class PageEditing {
 	}
 
 	/**
+	 * Whether the current user is offered the change box on this page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return bool
+	 */
+	public static function offers( int $post_id ): bool {
+		return $post_id > 0 && self::is_on() && ( new PageEditor( new ToolRegistry() ) )->can_change( $post_id ) && \has_blocks( $post_id );
+	}
+
+	/**
 	 * What the block editor needs to offer the change box, or null where it should not.
 	 *
 	 * @since NEXT_VERSION
@@ -54,7 +65,7 @@ final class PageEditing {
 	 * @return array{postId: int, chatUrl: string}|null
 	 */
 	public static function editor_data( int $post_id ): ?array {
-		if ( $post_id <= 0 || ! self::is_on() || ! ( new PageEditor( new ToolRegistry() ) )->can_change( $post_id ) || ! \has_blocks( $post_id ) ) {
+		if ( ! self::offers( $post_id ) ) {
 			return null;
 		}
 		$factory = new ProviderFactory( new ProviderSettings() );

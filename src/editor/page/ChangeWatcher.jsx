@@ -2,20 +2,11 @@ import { useEffect, useRef } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
+import { askKey } from '../../shared/askKey';
 import { STORE_NAME } from './store';
 
 const NOTICE_ID = 'plume-page-changed';
 const SIDEBAR = 'plume/plume-sidebar';
-
-/**
- * Where chat leaves the words for a page it sends the person to.
- *
- * @param {number} postId Page.
- * @return {string} Session storage key.
- */
-export function askKey( postId ) {
-	return `plume_ask_${ postId }`;
-}
 
 /**
  * What a change needs while the sidebar is closed: on a narrow screen it gets

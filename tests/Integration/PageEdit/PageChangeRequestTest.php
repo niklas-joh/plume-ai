@@ -415,6 +415,46 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The model is told to send no content, so none is written to be thrown away.
+	 */
+	public function test_chat_offers_the_page_for_a_designed_page_it_is_asked_to_change(): void {
+		$id            = $this->page( [ "<!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\">" . self::WORDS . "</div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->" ], [ 'post_title' => 'Visit us' ] );
+		$this->replies = [
+			[
+				'tool_calls'      => [
+					[
+						'id'        => 'call_1',
+						'name'      => 'plan_update',
+						'arguments' => [
+							'post_id' => $id,
+							'changes' => 'New opening time.',
+							'content' => '',
+						],
+					],
+				],
+				'credits_charged' => 1,
+			],
+		];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
+		$path          = "/plume/v1/conversations/{$conversation}/messages";
+
+		$reply = (array) $this->rest_do( 'POST', $path, [ 'content' => 'On Visit us, we open at 10 now.' ] )->get_data();
+
+		$this->assertSame( $id, $reply['edit_card']['id'] );
+		$this->assertSame( 'Visit us', $reply['edit_card']['title'] );
+		$this->assertSame( 'On Visit us, we open at 10 now.', $reply['edit_card']['request'] );
+		$this->assertStringContainsString( "post={$id}", $reply['edit_card']['edit_url'] );
+		$this->assertNull( $reply['pending_plan'] );
+		$this->assertStringContainsString( 'page editor', $reply['content'] );
+		$this->assertTrue( $reply['steps'][0]['ok'] );
+		$this->assertSame( 'Finding the “Visit us” page', $reply['steps'][0]['label'] );
+		$this->assertCount( 1, $this->calls );
+
+		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
+		$this->assertEquals( $reply['edit_card'], end( $kept )['edit_card'] );
+	}
+
+	/**
 	 * An editor who may not post any HTML, as on a multisite.
 	 */
 	private function filter_saves(): void {

@@ -62,6 +62,7 @@ final class TurnResult {
 	 * @param int                                                  $cache_write_tokens Prompt-cache tokens written across the turn.
 	 * @param array<int, array<string, mixed>>                     $steps             Tool calls of the turn, in order, as ChatSteps::entry() builds them; since NEXT_VERSION.
 	 * @param array{id: string, title: string, sections: int}|null $page_card A page written this turn, waiting behind its card; since NEXT_VERSION.
+	 * @param array{id: int, title: string, request: string}|null  $edit_card A change to make on the page itself; since NEXT_VERSION.
 	 */
 	public function __construct(
 		public readonly CompletionResponse $final_response,
@@ -76,5 +77,6 @@ final class TurnResult {
 		public readonly int $cache_write_tokens = 0,
 		public readonly array $steps = [],
 		public readonly ?array $page_card = null,
+		public readonly ?array $edit_card = null,
 	) {}
 }

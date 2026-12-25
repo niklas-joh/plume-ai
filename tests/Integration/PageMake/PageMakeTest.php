@@ -180,28 +180,31 @@ class PageMakeTest extends IntegrationTestCase {
 			]
 		);
 		update_post_meta( $picture, '_wp_attached_file', '2026/12/door.jpg' );
-		$sections = $fixture['all-accent']['sections'];
-		array_walk_recursive(
-			$sections,
-			static function ( &$value, $key ) use ( $picture ): void {
-				$value = 'id' === $key ? $picture : $value;
-			}
-		);
+		// Every fixture page, because WordPress rewrites different tags on different versions.
+		foreach ( $fixture as $name => $page ) {
+			$sections = $page['sections'];
+			array_walk_recursive(
+				$sections,
+				static function ( &$value, $key ) use ( $picture ): void {
+					$value = 'id' === $key ? $picture : $value;
+				}
+			);
 
-		$result = ( new PageTools() )->plan(
-			[
-				'title'    => 'Everything',
-				'sections' => $sections,
-				'to_check' => [],
-			],
-			self::$editor_user_id
-		);
-		$this->assertSame( 'page_ready', $result['status'] ?? $result['error'] );
+			$result = ( new PageTools() )->plan(
+				[
+					'title'    => "Everything, {$name}",
+					'sections' => $sections,
+					'to_check' => [],
+				],
+				self::$editor_user_id
+			);
+			$this->assertSame( 'page_ready', $result['status'] ?? $result['error'], $name );
 
-		$made = ( new PageMaker() )->make( $result['id'], self::$editor_user_id );
+			$made = ( new PageMaker() )->make( $result['id'], self::$editor_user_id );
 
-		$this->assertNotWPError( $made );
-		$this->assertSame( 'made', $made['state'] );
+			$this->assertNotWPError( $made, $name );
+			$this->assertSame( 'made', $made['state'], $name );
+		}
 		kses_remove_filters();
 	}
 

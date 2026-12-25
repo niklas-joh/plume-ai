@@ -254,8 +254,10 @@ final class Blocks {
 			'sizeSlug'    => 'large',
 			'style'       => [ 'border' => [ 'radius' => self::CARD_RADIUS ] ],
 		];
-		$html  = '<figure class="wp-block-image size-large has-custom-border"><img src="' . $picture['url'] . '" alt="' . $picture['alt']
-			. '" class="wp-image-' . $picture['id'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover" /></figure>';
+		// Attributes in alphabetical order and no closing slash: WordPress rewrites a picture that way for
+		// people who cannot post any HTML, and the page is only saved if it comes through unchanged.
+		$html = '<figure class="wp-block-image size-large has-custom-border"><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
+			. '" src="' . $picture['url'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover"></figure>';
 
 		return self::wrap( 'image', $attrs, $html );
 	}
@@ -355,7 +357,7 @@ final class Blocks {
 			$style .= ';color:' . $colour['hex'];
 		}
 
-		return "<mark style=\"{$style}\" class=\"{$classes}\">{$html}</mark>";
+		return "<mark class=\"{$classes}\" style=\"{$style}\">{$html}</mark>";
 	}
 
 	/**
@@ -448,7 +450,8 @@ final class Blocks {
 		];
 
 		$html = '<div class="wp-block-cover alignfull has-text-color" style="color:#ffffff;margin-top:0;margin-bottom:0;min-height:70vh">'
-			. '<img class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" alt="' . $picture['alt'] . '" src="' . $picture['url'] . '" data-object-fit="cover" />'
+			// Written as in image(), for the same reason.
+			. '<img alt="' . $picture['alt'] . '" class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" data-object-fit="cover" src="' . $picture['url'] . '">'
 			. '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-60 has-background-dim" style="background-color:#111111"></span>'
 			. "<div class=\"wp-block-cover__inner-container\">{$inner}</div></div>";
 

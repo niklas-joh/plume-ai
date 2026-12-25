@@ -360,7 +360,7 @@ final class PageMaker {
 
 		// The chat keeps the page's number, so its card still opens it after the list has gone.
 		$store   = new ConversationStore();
-		$message = $store->get_message( (int) $lookup['conversation'], (int) $lookup['message'] );
+		$message = $lookup['message'] > 0 ? $store->get_message( (int) $lookup['conversation'], (int) $lookup['message'] ) : null;
 		if ( null !== $message ) {
 			$meta = json_decode( (string) ( $message['meta'] ?? '' ), true );
 			if ( isset( $meta['page_card'] ) ) {

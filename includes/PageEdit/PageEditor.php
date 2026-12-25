@@ -123,6 +123,17 @@ final class PageEditor {
 	}
 
 	/**
+	 * Whether access() would let the current user ask for a change to this page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return bool
+	 */
+	public function can_change( int $post_id ): bool {
+		return ! \is_wp_error( $this->access( $post_id ) );
+	}
+
+	/**
 	 * The page, when the current user may have it edited in place.
 	 *
 	 * @since 2.7.0

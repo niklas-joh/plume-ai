@@ -13,6 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Modules\Chat\AnsweringProvider;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
+use Plume\Tiers\TierManager;
+use Plume\Tools\ToolRegistry;
+
 /**
  * Turns changing a page by asking on, and off again.
  *
@@ -38,6 +44,30 @@ final class PageEditing {
 		 * @param bool $on Whether page editing is on. Default true.
 		 */
 		return (bool) \apply_filters( 'plume_page_editing_enabled', true );
+	}
+
+	/**
+	 * What the block editor needs to offer the change box, or null where it should not.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page open in the editor, or 0.
+	 * @return array{postId: int, chatUrl: string}|null
+	 */
+	public static function editor_data( int $post_id ): ?array {
+		if ( $post_id <= 0 || ! self::is_on() || ! ( new PageEditor( new ToolRegistry() ) )->can_change( $post_id ) || ! \has_blocks( $post_id ) ) {
+			return null;
+		}
+		$factory = new ProviderFactory( new ProviderSettings() );
+		$choice  = AnsweringProvider::choose( $factory, TierManager::get_user_tier(), '', '' );
+		// A service that is not set up yet gets the box all the same, and the request says what is missing.
+		if ( ! \is_wp_error( $choice ) && ! $choice[0]->supports_tools() ) {
+			return null;
+		}
+
+		return [
+			'postId'  => $post_id,
+			'chatUrl' => \admin_url( 'admin.php?page=plume' ),
+		];
 	}
 
 	/**

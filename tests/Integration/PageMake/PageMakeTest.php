@@ -253,6 +253,7 @@ class PageMakeTest extends IntegrationTestCase {
 
 		self::ask( 'POST', $id, [ 'look' => 'bold' ] );
 
+		// '28px' mirrors BoldLook::RADIUS; update both together if the constant changes.
 		$this->assertStringContainsString( 'border-radius:28px', get_post( (int) PageList::get( $id )['post_id'] )->post_content );
 		$this->assertSame( 'bold', self::ask( 'GET', $this->planned() )->get_data()['look'] );
 	}

@@ -45,7 +45,7 @@ function chatUrl( href ) {
  * @param {boolean} canMakePage   `plumeData.canMakePage`.
  * @return {string} One or two sentences.
  */
-function introLine( hasTwoChoices, canMakePage ) {
+export function introLine( hasTwoChoices, canMakePage ) {
 	if ( canMakePage ) {
 		return hasTwoChoices
 			? __(

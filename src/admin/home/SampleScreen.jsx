@@ -200,7 +200,7 @@ function connectUrl( extra ) {
  * @param {Object} connection `plumeData.connection`.
  * @return {string} One sentence.
  */
-function nextStep( connection ) {
+export function nextStep( connection ) {
 	if ( connection.paidPlan || connection.creditsRefused ) {
 		return __( 'Next, you choose how Plume connects.', 'plume' );
 	}

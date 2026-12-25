@@ -6,6 +6,7 @@
 import React, { act } from 'react';
 import SampleScreen, {
 	isGoodSample,
+	nextStep,
 } from '../../src/admin/home/SampleScreen';
 import mountRoot from './helpers/mountRoot';
 
@@ -42,6 +43,29 @@ function framed( body, scrollWidth = 0 ) {
 	} );
 	return doc;
 }
+
+describe( 'nextStep', () => {
+	it( 'says to choose when the plan has paid credits or refuses managed credits', () => {
+		expect( nextStep( { paidPlan: true, freeCredits: 50 } ) ).toBe(
+			'Next, you choose how Plume connects.'
+		);
+		expect( nextStep( { creditsRefused: true, freeCredits: 50 } ) ).toBe(
+			'Next, you choose how Plume connects.'
+		);
+	} );
+
+	it( 'names both options when a connection choice is offered', () => {
+		expect( nextStep( { hasAiClient: true, freeCredits: 50 } ) ).toBe(
+			'Next, you choose how Plume connects: 50 free credits a month, or your own Claude account.'
+		);
+	} );
+
+	it( 'names only Plume credits when no connection choice is offered', () => {
+		expect( nextStep( { freeCredits: 50 } ) ).toBe(
+			'Next, you connect Plume and get 50 free credits a month.'
+		);
+	} );
+} );
 
 describe( 'isGoodSample', () => {
 	afterEach( () => {

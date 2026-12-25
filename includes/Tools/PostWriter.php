@@ -97,8 +97,9 @@ class PostWriter {
 			return [ 'error' => 'A post title is required.' ];
 		}
 
-		$content = $this->saver->content( (string) ( $args['content'] ?? '' ) );
-		if ( self::lost_text( (string) ( $args['content'] ?? '' ), $content ) ) {
+		$given   = (string) ( $args['content'] ?? '' );
+		$content = $this->saver->content( $given );
+		if ( self::lost_text( $given, $content ) ) {
 			return [ 'error' => self::lost_text_message() ];
 		}
 

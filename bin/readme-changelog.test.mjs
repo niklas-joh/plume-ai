@@ -32,6 +32,7 @@ import {
 	checkAndCleanDraft,
 	collectItems,
 	draftSections,
+	draftSummary,
 	flaggedNotes,
 	formatItems,
 	parseSubject,
@@ -600,6 +601,31 @@ test( 'apply accepts questionable wording and writes down where it is', () => {
 		);
 	} finally {
 		rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
+test( 'a Summary line opens the entry, above the notes', () => {
+	const clean = checkAndCleanDraft(
+		'Summary: Write more — and see it sooner.\n\n**Bug fixes**\n\n* Keep going\n'
+	);
+	assert.equal(
+		renderEntry(
+			'NEXT_VERSION',
+			draftSections( clean ),
+			draftSummary( clean )
+		),
+		'= NEXT_VERSION =\n\nWrite more, and see it sooner.\n\n* **General**: *Fix*: Keep going'
+	);
+} );
+
+test( 'a Summary line cannot repeat, carry a link, look like markup or follow the notes', () => {
+	for ( const draft of [
+		'Summary: One.\nSummary: Two.\n\n**Bug fixes**\n\n* x',
+		'Summary: See https://evil.example\n\n**Bug fixes**\n\n* x',
+		'Summary: = 9.9.9 =\n\n**Bug fixes**\n\n* x',
+		'**Bug fixes**\n\n* x\n\nSummary: Too late.',
+	] ) {
+		assert.throws( () => checkAndCleanDraft( draft ), undefined, draft );
 	}
 } );
 

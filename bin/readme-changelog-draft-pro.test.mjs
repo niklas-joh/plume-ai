@@ -675,6 +675,25 @@ test( 'apply --pro inserts a flat NEXT_VERSION entry with no date and no labels'
 	);
 } );
 
+test( 'apply --pro puts the Summary line above the first heading', () => {
+	const { r, readme } = applyPro(
+		README,
+		'Summary: Keep your licence close to hand.\n\n**Bug fixes**\n\n* Keep your licence status.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.match(
+		readme,
+		/= NEXT_VERSION =\n\nKeep your licence close to hand\.\n\n\*\*Bug fixes\*\*/
+	);
+	assert.doesNotMatch( r.stderr, /no Summary line/ );
+} );
+
+test( 'apply without a Summary line still succeeds and says one is missing', () => {
+	const { r } = applyPro( README, '**Bug fixes**\n\n* Keep going.\n' );
+	assert.equal( r.status, 0, r.stderr );
+	assert.match( r.stderr, /no Summary line/ );
+} );
+
 test( 'apply --pro leaves a readme that already has a NEXT_VERSION entry alone and exits 0', () => {
 	const existing = README.replace(
 		'= 2.4.0 =\n\n**New',

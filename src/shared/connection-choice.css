@@ -3,13 +3,13 @@
 
 /* First on the Settings tab, so it needs room below the tab bar. */
 .plume-settings-section .plume-connection-choice {
-	padding-top: var(--space-4);
+	padding-top: var(--plume-space-4);
 }
 
 .plume-connection-choice legend {
-	margin: 0 0 var(--space-2);
+	margin: 0 0 var(--plume-space-2);
 	padding: 0;
-	font-size: var(--text-lg);
+	font-size: var(--plume-text-lg);
 	font-weight: 600;
 	text-transform: none;
 }
@@ -18,9 +18,9 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	min-height: var(--plume-tap-target);
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 	font-weight: 600;
 }
 
@@ -28,28 +28,28 @@
 .plume-connection-choice .components-base-control__help,
 .plume-connection-choice__setup {
 	margin: 0;
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 	line-height: 1.45;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-connection-choice__line {
 	display: block;
-	margin-top: var(--space-2);
+	margin-top: var(--plume-space-2);
 }
 
 .plume-connection-choice__badge {
-	padding: 0 var(--space-3);
-	border-radius: var(--radius-lg);
-	background: color-mix(in srgb, var(--wp-admin-theme-color, currentColor) 10%, var(--color-bg));
-	font-size: var(--text-sm);
+	padding: 0 var(--plume-space-3);
+	border-radius: var(--plume-radius-lg);
+	background: color-mix(in srgb, var(--wp-admin-theme-color, currentColor) 10%, var(--plume-color-bg));
+	font-size: var(--plume-text-sm);
 	font-weight: 500;
-	line-height: var(--space-6);
+	line-height: var(--plume-space-6);
 	white-space: nowrap;
 }
 
 .plume-connection-choice .plume-connection-choice__setup {
-	margin-top: var(--space-3);
+	margin-top: var(--plume-space-3);
 }
 
 .plume-connection-choice__setup a {

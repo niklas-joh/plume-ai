@@ -1,9 +1,8 @@
 /**
  * Source-level guards for things that live in two places or that no component
- * test can see: the editor's mirrored design tokens, the PHP twin of the page
- * header, mobile tap targets and dead CSS.
+ * test can see: the editor's styles, the PHP twin of the page header, mobile tap
+ * targets and dead CSS.
  *
- * @see src/styles/tokens-editor.css
  * @see includes/Admin/PageHeader.php
  */
 const fs = require( 'fs' );
@@ -58,20 +57,6 @@ const atBlocks = ( css, prelude ) => {
 };
 
 /**
- * Custom property declarations of a rule body as a name → value map.
- *
- * @param {string} body Declarations.
- * @return {Object<string, string>} The map.
- */
-const declarations = ( body ) =>
-	Object.fromEntries(
-		[ ...body.matchAll( /(--[\w-]+)\s*:\s*([^;]+);/g ) ].map( ( m ) => [
-			m[ 1 ],
-			m[ 2 ].trim(),
-		] )
-	);
-
-/**
  * All CSS files under a directory, recursively.
  *
  * @param {string} dir Absolute directory.
@@ -87,52 +72,6 @@ const cssFiles = ( dir ) =>
 	} );
 
 describe( 'editor design tokens', () => {
-	const tokens = stripComments( read( 'src/styles/tokens.css' ) );
-	const editorTokens = stripComments(
-		read( 'src/styles/tokens-editor.css' )
-	);
-
-	it( 'mirrors the base :root block of tokens.css exactly', () => {
-		const rootMap = declarations( topLevelRule( tokens, ':root' ) );
-		const editorMap = declarations(
-			topLevelRule( editorTokens, '.plume-editor-sidebar' )
-		);
-		expect( Object.keys( rootMap ).length ).toBeGreaterThan( 40 );
-		expect( editorMap ).toEqual( rootMap );
-	} );
-
-	it( 'never declares tokens on :root, only on the sidebar', () => {
-		expect( editorTokens ).not.toMatch( /:root/ );
-		const selectors = [ ...editorTokens.matchAll( /([^{};]+)\{/g ) ]
-			.map( ( m ) => m[ 1 ].trim() )
-			.filter( ( s ) => ! s.startsWith( '@' ) );
-		expect( selectors.length ).toBeGreaterThan( 0 );
-		selectors.forEach( ( selector ) => {
-			expect( selector ).toBe( '.plume-editor-sidebar' );
-		} );
-	} );
-
-	it( 'zeroes the motion duration for reduced motion on the sidebar', () => {
-		const [ block ] = atBlocks(
-			editorTokens,
-			'@media (prefers-reduced-motion: reduce)'
-		);
-		expect( block ).toBeDefined();
-		expect( block ).toMatch(
-			/\.plume-editor-sidebar\s*\{\s*--plume-duration:\s*0ms;/
-		);
-	} );
-
-	it( 'loads the scoped tokens, not tokens.css, in the editor bundle', () => {
-		const sidebar = read( 'src/editor/components/EditorSidebar.jsx' );
-		const editorCss = read( 'src/editor/editor.css' );
-		expect( sidebar ).not.toMatch( /styles\/tokens\.css/ );
-		expect( editorCss ).not.toMatch( /styles\/tokens\.css/ );
-		expect( editorCss ).toMatch(
-			/@import "\.\.\/styles\/tokens-editor\.css";/
-		);
-	} );
-
 	it( 'uses tokens instead of the old hard-coded greys in editor.css', () => {
 		const editorCss = read( 'src/editor/editor.css' );
 		[ '#f0f0f1', '#1d2327', '#dcdcde' ].forEach( ( hex ) => {
@@ -140,7 +79,7 @@ describe( 'editor design tokens', () => {
 		} );
 	} );
 
-	it( 'sizes the sidebar icon with a fallback, since it renders outside the token scope', () => {
+	it( 'sizes the sidebar icon with a fallback', () => {
 		const block = topLevelRule(
 			stripComments( read( 'src/editor/editor.css' ) ),
 			'.plume-logo.plume-editor-sidebar__icon'
@@ -153,11 +92,8 @@ describe( 'editor design tokens', () => {
 describe( 'mobile tap targets', () => {
 	const TAP = 'min-height: var(--plume-tap-target)';
 
-	it( 'defines the tap-target token in tokens.css and its editor mirror', () => {
+	it( 'defines the tap-target token in tokens.css', () => {
 		expect( read( 'src/styles/tokens.css' ) ).toMatch(
-			/--plume-tap-target:\s*44px;/
-		);
-		expect( read( 'src/styles/tokens-editor.css' ) ).toMatch(
 			/--plume-tap-target:\s*44px;/
 		);
 	} );

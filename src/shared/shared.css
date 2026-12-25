@@ -3,7 +3,7 @@
 /* Status badges */
 .plume-badge {
 	display: inline-block;
-	padding: var(--space-0-5) var(--space-2);
+	padding: var(--plume-space-0-5) var(--plume-space-2);
 	border-radius: 99px;
 	font-size: 11px;
 	font-weight: 600;
@@ -12,38 +12,38 @@
 .plume-badge--complete,
 .plume-badge--has {
 	background: rgba(22, 163, 74, 0.12);
-	color: var(--color-success-text);
+	color: var(--plume-color-success-text);
 }
 
 .plume-badge--partial {
 	background: rgba(217, 119, 6, 0.12);
-	color: var(--color-warning-text);
+	color: var(--plume-color-warning-text);
 }
 
 .plume-badge--missing,
 .plume-badge--none {
 	background: rgba(220, 38, 38, 0.12);
-	color: var(--color-error-text);
+	color: var(--plume-color-error-text);
 }
 
 .plume-badge--muted {
 	background: rgba(100, 116, 139, 0.12);
-	color: var(--color-neutral-text);
+	color: var(--plume-color-neutral-text);
 }
 
 /* The post list's filter buttons and search. Layout only: both are core parts. */
 .plume-list-toolbar {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
-	margin-bottom: var(--space-3);
+	gap: var(--plume-space-3);
+	margin-bottom: var(--plume-space-3);
 	flex-wrap: wrap;
 }
 
 .plume-list-filters {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 }
 
 /* Full width on a phone; a fixed comfortable width from 600px. */
@@ -64,31 +64,31 @@
 .plume-list-tabs {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 }
 
 /* 44px tap target on a phone; desktop density from 783px (below). */
 .plume-tab {
 	min-height: var(--plume-tap-target);
-	padding: var(--space-1) var(--space-3);
-	border-radius: var(--radius-sm);
+	padding: var(--plume-space-1) var(--plume-space-3);
+	border-radius: var(--plume-radius-sm);
 	font-size: 13px;
 	font-weight: 400;
 	cursor: pointer;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 	background: transparent;
 	border: none;
 	line-height: 1.4;
 }
 
 .plume-tab:hover {
-	background: var(--color-surface-2);
-	color: var(--color-text-primary);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-tab.is-active {
-	background: var(--color-surface-2);
-	color: var(--color-text-primary);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
 	font-weight: 600;
 }
 
@@ -101,7 +101,7 @@
 
 /* Post title link */
 .plume-post-title-link {
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 	text-decoration: none;
 }
 
@@ -116,18 +116,18 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-2);
-	margin-top: var(--space-4);
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-4);
 }
 
 .plume-list-count {
 	font-size: 12px;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-list-page-btns {
 	display: flex;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 /* Work area base */
@@ -135,14 +135,14 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	justify-content: flex-end;
-	margin-top: var(--space-3);
+	margin-top: var(--plume-space-3);
 }
 
 .plume-action-link {
 	font-size: 12px;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 	margin-right: auto;
 }
 
@@ -153,9 +153,9 @@
 .plume-list-loading {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	padding: 24px;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 	font-size: 13px;
 }
 
@@ -164,7 +164,7 @@
 .plume-post-cards {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	margin: 0;
 	padding: 0;
 	list-style: none;
@@ -173,18 +173,18 @@
 .plume-post-card,
 .plume-list-empty {
 	margin: 0;
-	background: var(--color-bg);
-	border-radius: var(--radius);
+	background: var(--plume-color-bg);
+	border-radius: var(--plume-radius);
 }
 
 .plume-list-empty {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-5) var(--space-3);
+	gap: var(--plume-space-3);
+	padding: var(--plume-space-5) var(--plume-space-3);
 	text-align: center;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-list-empty p {
@@ -194,8 +194,8 @@
 .plume-post-card__row {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-3);
+	gap: var(--plume-space-3);
+	padding: var(--plume-space-3);
 }
 
 .plume-post-card__thumb-slot {
@@ -217,10 +217,10 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
-	margin-top: var(--space-1);
-	font-size: var(--text-sm);
-	color: var(--color-text-muted);
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-1);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-post-card__actions {
@@ -228,7 +228,7 @@
 	flex: 0 0 auto;
 	align-items: center;
 	justify-content: flex-end;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 /* Only an open row wraps: on a phone its two actions take their own line. */
@@ -249,7 +249,7 @@
 /* The work area and the done panel sit inside the row they belong to. */
 .plume-post-card__work,
 .plume-post-card__done {
-	padding: 0 var(--space-3) var(--space-3);
+	padding: 0 var(--plume-space-3) var(--plume-space-3);
 }
 
 @media (min-width: 783px) {

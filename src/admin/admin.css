@@ -48,9 +48,9 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-history__empty {
-	padding: var(--space-4);
-	font-size: var(--text-base);
-	color: var(--color-text-secondary);
+	padding: var(--plume-space-4);
+	font-size: var(--plume-text-base);
+	color: var(--plume-color-text-secondary);
 	text-align: center;
 }
 
@@ -64,7 +64,7 @@ body:has(.plume-screen--app) #wpfooter {
 	flex-direction: row;
 	align-items: center;
 	width: 100%;
-	border-radius: var(--radius-sm);
+	border-radius: var(--plume-radius-sm);
 	padding: 0;
 }
 
@@ -79,9 +79,9 @@ body:has(.plume-screen--app) #wpfooter {
 	flex-direction: column;
 	flex: 1;
 	min-width: 0;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 	text-align: left;
-	padding: var(--space-2) var(--space-3);
+	padding: var(--plume-space-2) var(--plume-space-3);
 	background: transparent;
 	border: none;
 	cursor: pointer;
@@ -89,16 +89,16 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-conv-item__title {
-	font-size: var(--text-sm);
-	color: var(--color-text-primary);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-primary);
 	white-space: nowrap;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 
 .plume-conv-item__date {
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-conv-item__delete {
@@ -108,29 +108,29 @@ body:has(.plume-screen--app) #wpfooter {
 	justify-content: center;
 	width: var(--plume-tap-target);
 	height: var(--plume-tap-target);
-	margin-right: var(--space-1);
-	border-radius: var(--radius-sm);
+	margin-right: var(--plume-space-1);
+	border-radius: var(--plume-radius-sm);
 }
 
 .plume-conv-item__delete:hover {
-	color: var(--color-error);
-	background: color-mix(in srgb, var(--color-error) 10%, #fff);
+	color: var(--plume-color-error);
+	background: color-mix(in srgb, var(--plume-color-error) 10%, #fff);
 }
 
 /* ── Messages ── */
 .plume-messages {
 	flex: 1;
 	overflow-y: auto;
-	padding: var(--space-4);
+	padding: var(--plume-space-4);
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
+	gap: var(--plume-space-4);
 }
 
 @media (min-width: 783px) {
 
 	.plume-messages {
-		padding: var(--space-6) var(--space-8);
+		padding: var(--plume-space-6) var(--plume-space-8);
 	}
 }
 
@@ -153,8 +153,8 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-bubble__content {
-	padding: var(--space-3) var(--space-4);
-	border-radius: var(--radius-md);
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border-radius: var(--plume-radius-md);
 	line-height: 1.6;
 
 	/* A long address or word wraps instead of being cut off. */
@@ -162,8 +162,8 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-bubble--ai .plume-bubble__content {
-	background: var(--color-surface-2);
-	border-top-left-radius: var(--radius-sm);
+	background: var(--plume-color-surface-2);
+	border-top-left-radius: var(--plume-radius-sm);
 }
 
 /* Waiting indicator: spinner bubble with the stage text beside it. The row is
@@ -172,7 +172,7 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-waiting {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 .plume-waiting.is-idle {
@@ -184,8 +184,8 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-waiting__text {
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
+	color: var(--plume-color-text-muted);
+	font-size: var(--plume-text-sm);
 }
 
 .plume-bubble--error .plume-bubble__content {
@@ -196,26 +196,26 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-bubble--user .plume-bubble__content {
 	background: rgba(var(--wp-admin-theme-color--rgb), 0.12);
-	border-top-right-radius: var(--radius-sm);
+	border-top-right-radius: var(--plume-radius-sm);
 }
 
 .plume-bubble__revision-title {
-	margin: 0 0 var(--space-2);
+	margin: 0 0 var(--plume-space-2);
 	font-weight: 600;
 }
 
 .plume-bubble__revision-list {
 	margin: 0;
-	padding-left: var(--space-4);
+	padding-left: var(--plume-space-4);
 }
 
 .plume-bubble__revision-list li + li {
-	margin-top: var(--space-2);
+	margin-top: var(--plume-space-2);
 }
 
 .plume-bubble__revision-anchor {
-	margin: 0 0 var(--space-0-5);
-	padding-left: var(--space-2);
+	margin: 0 0 var(--plume-space-0-5);
+	padding-left: var(--plume-space-2);
 	border-left: 3px solid rgba(var(--wp-admin-theme-color--rgb), 0.5);
 	font-style: italic;
 	overflow-wrap: anywhere;
@@ -227,24 +227,24 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-bubble__revision-note {
-	margin: var(--space-2) 0 0;
+	margin: var(--plume-space-2) 0 0;
 	white-space: pre-wrap;
 }
 
 .plume-bubble__meta {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-1) var(--space-4);
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
+	gap: var(--plume-space-2);
+	padding: var(--plume-space-1) var(--plume-space-4);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-muted);
 }
 
 /* ── Composer ── */
 .plume-composer {
 	display: flex;
 	flex-direction: column;
-	padding: var(--space-2) var(--space-4) var(--space-4);
+	padding: var(--plume-space-2) var(--plume-space-4) var(--plume-space-4);
 	position: relative;
 }
 
@@ -252,10 +252,10 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-composer__box {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
-	padding: var(--space-3);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-2);
+	gap: var(--plume-space-1);
+	padding: var(--plume-space-3);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-surface-2);
 }
 
 .plume-composer__box:focus-within {
@@ -267,7 +267,7 @@ body:has(.plume-screen--app) #wpfooter {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 /* The box around it shows the focus, so the field draws nothing of its own.
@@ -275,13 +275,13 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-composer .plume-composer__input {
 	width: 100%;
 	margin: 0;
-	padding: var(--space-1);
+	padding: var(--plume-space-1);
 	border: none;
 	background: transparent;
 	box-shadow: none;
 	outline: none;
-	color: var(--color-text-primary);
-	font-family: var(--font-sans);
+	color: var(--plume-color-text-primary);
+	font-family: var(--plume-font-sans);
 	font-size: var(--plume-touch-font-size);
 	line-height: 1.45;
 	resize: none;
@@ -289,14 +289,14 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-composer__input::placeholder {
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-composer__add.components-button {
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	min-height: var(--plume-tap-target);
-	padding: 0 var(--space-2);
-	color: var(--color-text-primary);
+	padding: 0 var(--plume-space-2);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-composer__send.components-button {
@@ -310,8 +310,8 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-composer__send.components-button:disabled {
-	background: var(--color-border);
-	color: var(--color-bg);
+	background: var(--plume-color-border);
+	color: var(--plume-color-bg);
 }
 
 .plume-composer__attachment {
@@ -322,12 +322,12 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-composer__attachment-pill {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-2);
-	background: var(--color-bg);
-	border-radius: var(--radius-lg);
-	padding: var(--space-1) var(--space-3);
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	gap: var(--plume-space-2);
+	background: var(--plume-color-bg);
+	border-radius: var(--plume-radius-lg);
+	padding: var(--plume-space-1) var(--plume-space-3);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -350,7 +350,7 @@ body:has(.plume-screen--app) #wpfooter {
 	border: none;
 	cursor: pointer;
 	padding: 0;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 	line-height: 1;
 	display: flex;
 	align-items: center;
@@ -359,7 +359,7 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-composer__attachment-dismiss:hover {
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-composer__starter-pill {
@@ -375,19 +375,19 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-composer__price {
 	margin: 0;
-	padding-block-start: var(--space-2);
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	padding-block-start: var(--plume-space-2);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 /* ── Context picker ── */
 .plume-context-picker {
 	position: absolute;
-	bottom: calc(100% - var(--space-1));
-	left: var(--space-4);
-	right: var(--space-4);
-	background: var(--color-surface);
-	border-radius: var(--radius-md);
+	bottom: calc(100% - var(--plume-space-1));
+	left: var(--plume-space-4);
+	right: var(--plume-space-4);
+	background: var(--plume-color-surface);
+	border-radius: var(--plume-radius-md);
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 	z-index: 100;
 	overflow: hidden;
@@ -396,12 +396,12 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-context-picker__search {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
-	padding: var(--space-2) var(--space-3);
+	gap: var(--plume-space-2);
+	padding: var(--plume-space-2) var(--plume-space-3);
 }
 
 .plume-context-picker__icon {
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 	flex-shrink: 0;
 }
 
@@ -411,8 +411,8 @@ body:has(.plume-screen--app) #wpfooter {
 	border: none;
 	outline: none;
 	color: #1d2327;
-	font-size: var(--text-base);
-	font-family: var(--font-sans);
+	font-size: var(--plume-text-base);
+	font-family: var(--plume-font-sans);
 }
 
 .plume-context-picker__input:focus-visible {
@@ -421,19 +421,19 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-context-picker__input::placeholder {
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-context-picker__status {
-	padding: var(--space-2) var(--space-3);
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
+	padding: var(--plume-space-2) var(--plume-space-3);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-context-picker__list {
 	list-style: none;
 	margin: 0;
-	padding: var(--space-1) 0;
+	padding: var(--plume-space-1) 0;
 	max-height: 200px;
 	overflow-y: auto;
 }
@@ -445,17 +445,17 @@ body:has(.plume-screen--app) #wpfooter {
 	width: 100%;
 	background: none;
 	border: none;
-	padding: var(--space-2) var(--space-3);
+	padding: var(--plume-space-2) var(--plume-space-3);
 	text-align: left;
 	cursor: pointer;
-	gap: var(--space-2);
-	color: var(--color-text-primary);
-	font-size: var(--text-sm);
-	font-family: var(--font-sans);
+	gap: var(--plume-space-2);
+	color: var(--plume-color-text-primary);
+	font-size: var(--plume-text-sm);
+	font-family: var(--plume-font-sans);
 }
 
 .plume-context-picker__item:hover {
-	background: var(--color-surface-2);
+	background: var(--plume-color-surface-2);
 }
 
 .plume-context-picker__title {
@@ -467,11 +467,11 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-context-picker__badge {
 	flex-shrink: 0;
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
-	background: var(--color-surface-2);
-	border-radius: var(--radius-sm);
-	padding: var(--space-0-5) var(--space-1);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-muted);
+	background: var(--plume-color-surface-2);
+	border-radius: var(--plume-radius-sm);
+	padding: var(--plume-space-0-5) var(--plume-space-1);
 }
 
 /* `auto` is the initial value, so the desktop reset is exact. */
@@ -487,20 +487,20 @@ body:has(.plume-screen--app) #wpfooter {
    with the reply itself. */
 .plume-bubble__actions {
 	display: flex;
-	gap: var(--space-1);
-	padding: var(--space-1) var(--space-2) 0;
+	gap: var(--plume-space-1);
+	padding: var(--plume-space-1) var(--plume-space-2) 0;
 }
 
 .plume-bubble__actions .plume-btn {
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-1);
-	color: var(--color-text-muted);
+	gap: var(--plume-space-1);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-bubble__actions .plume-btn:hover,
 .plume-bubble__actions .plume-btn:focus-visible {
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 }
 
 /* ── Steps: one row per tool call ──
@@ -508,21 +508,21 @@ body:has(.plume-screen--app) #wpfooter {
    native disclosure ("Finished 3 steps") that opens on a click. Quiet text so
    the reply stays the main thing. */
 .plume-steps {
-	font-size: var(--text-sm);
-	color: var(--color-text-muted);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-bubble .plume-steps:not(.plume-steps--live) {
-	margin-bottom: var(--space-2);
+	margin-bottom: var(--plume-space-2);
 }
 
 .plume-steps__summary {
 	display: inline-flex;
 	list-style: none;
 	align-items: center;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 	cursor: pointer;
-	border-radius: var(--radius-sm);
+	border-radius: var(--plume-radius-sm);
 }
 
 /* The chevron replaces the browser's own marker, which inline-flex hides anyway. */
@@ -546,7 +546,7 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-steps__summary:hover {
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-steps__summary:focus-visible {
@@ -558,20 +558,20 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-steps__list {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
 .plume-steps__list {
-	margin-top: var(--space-2);
+	margin-top: var(--plume-space-2);
 }
 
 .plume-steps__step {
 	display: flex;
 	align-items: flex-start;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	margin: 0;
 }
 
@@ -581,11 +581,11 @@ body:has(.plume-screen--app) #wpfooter {
 }
 
 .plume-steps__step.is-done .plume-steps__icon {
-	color: var(--color-success);
+	color: var(--plume-color-success);
 }
 
 .plume-steps__step.is-error .plume-steps__icon {
-	color: var(--color-error);
+	color: var(--plume-color-error);
 }
 
 .plume-steps__label {
@@ -611,9 +611,9 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-composer-note {
 	margin: 0;
-	padding: var(--space-1) var(--space-4);
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	padding: var(--plume-space-1) var(--plume-space-4);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-load-error {
@@ -622,25 +622,25 @@ body:has(.plume-screen--app) #wpfooter {
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: var(--space-3);
-	padding: var(--space-4);
+	gap: var(--plume-space-3);
+	padding: var(--plume-space-4);
 	text-align: center;
 }
 
 .plume-stream-note {
 	align-self: flex-start;
-	margin: calc(-1 * var(--space-2)) 0 0;
-	padding: 0 var(--space-4);
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
+	margin: calc(-1 * var(--plume-space-2)) 0 0;
+	padding: 0 var(--plume-space-4);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-stream-note--lost {
 	max-width: 640px;
-	padding: var(--space-2) var(--space-3);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-sm);
-	background: var(--color-bg);
-	font-size: var(--text-sm);
+	padding: var(--plume-space-2) var(--plume-space-3);
+	border: 1px solid var(--plume-color-border);
+	border-radius: var(--plume-radius-sm);
+	background: var(--plume-color-bg);
+	font-size: var(--plume-text-sm);
 }
 

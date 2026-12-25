@@ -1,63 +1,61 @@
-/* Root tokens — define once in admin.css, use everywhere.
-   Mirrored for the block editor in tokens-editor.css (scoped to the Plume
-   sidebar, never :root). tests/js/designParity.test.js fails if the two drift. */
+/* Root tokens, shared by the admin screens and the block editor. Every name
+   carries a plume- prefix, so it cannot clash with a theme's or another
+   plugin's variables; the stylelint rule custom-property-pattern keeps it so. */
 :root {
 
 	/* Neutrals — WP admin light palette */
-	--color-bg: #fff;                  /* page background */
-	--color-surface: #f8f9fa;          /* card/panel background */
-	--color-surface-2: #f0f0f1;        /* input/hover background */
-	--color-border: #dcdcde;           /* default border */
-	--color-border-subtle: #e0e1e6;    /* subtle dividers */
+	--plume-color-bg: #fff;                  /* page background */
+	--plume-color-surface: #f8f9fa;          /* card/panel background */
+	--plume-color-surface-2: #f0f0f1;        /* input/hover background */
+	--plume-color-border: #dcdcde;           /* default border */
+	--plume-color-border-subtle: #e0e1e6;    /* subtle dividers */
 
 	/* Text — WP admin standard */
-	--color-text-primary: #1d2327;     /* primary text */
-	--color-text-secondary: #50575e;   /* secondary / label text */
-	--color-text-muted: #787c82;       /* muted / placeholder text */
+	--plume-color-text-primary: #1d2327;     /* primary text */
+	--plume-color-text-secondary: #50575e;   /* secondary / label text */
+	--plume-color-text-muted: #787c82;       /* muted / placeholder text */
 
 	/* Semantic */
-	--color-success: #16a34a;   /* green-600 */
-	--color-success-subtle: rgba(22, 163, 74, 0.1);
-	--color-warning: #d97706;   /* amber-600 */
-	--color-error: #dc2626;   /* red-600 */
-	--color-error-subtle: rgba(220, 38, 38, 0.08);
+	--plume-color-success: #16a34a;   /* green-600 */
+	--plume-color-success-subtle: rgba(22, 163, 74, 0.1);
+	--plume-color-warning: #d97706;   /* amber-600 */
+	--plume-color-error: #dc2626;   /* red-600 */
+	--plume-color-error-subtle: rgba(220, 38, 38, 0.08);
 
 	/* Text-safe variants of the semantic colours: >= 4.5:1 on white and on
 	   their own tinted backgrounds (the base colours are not, as text). */
-	--color-success-text: #166534;
-	--color-warning-text: #92400e;
-	--color-error-text: #b91c1c;
-	--color-neutral-text: #475569;
+	--plume-color-success-text: #166534;
+	--plume-color-warning-text: #92400e;
+	--plume-color-error-text: #b91c1c;
+	--plume-color-neutral-text: #475569;
 
 	/* Spacing */
-	--space-0-5: 2px;
-	--space-1: 4px;
-	--space-2: 8px;
-	--space-3: 12px;
-	--space-4: 16px;
-	--space-5: 20px;
-	--space-6: 24px;
-	--space-7: 28px;
-	--space-8: 32px;
-	--space-9: 36px;
-	--space-10: 40px;
-	--space-12: 48px;
+	--plume-space-0-5: 2px;
+	--plume-space-1: 4px;
+	--plume-space-2: 8px;
+	--plume-space-3: 12px;
+	--plume-space-4: 16px;
+	--plume-space-5: 20px;
+	--plume-space-6: 24px;
+	--plume-space-8: 32px;
+	--plume-space-10: 40px;
+	--plume-space-12: 48px;
 
 	/* Radius */
-	--radius-sm: 4px;
-	--radius: 6px;
-	--radius-md: 8px;
-	--radius-lg: 12px;
+	--plume-radius-sm: 4px;
+	--plume-radius: 6px;
+	--plume-radius-md: 8px;
+	--plume-radius-lg: 12px;
 
 	/* Typography */
-	--font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-	--font-mono: "JetBrains Mono", ui-monospace, monospace;
-	--text-xs: 11px;
-	--text-sm: 12px;
-	--text-base: 14px;
-	--text-md: 14px;   /* Equal to --text-base for now; kept as a distinct step so callers can be retargeted without a rename. */
-	--text-lg: 16px;
-	--text-xl: 20px;
+	--plume-font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+	--plume-font-mono: "JetBrains Mono", ui-monospace, monospace;
+	--plume-text-xs: 11px;
+	--plume-text-sm: 12px;
+	--plume-text-base: 14px;
+	--plume-text-md: 14px;   /* Equal to --plume-text-base for now; kept as a distinct step so callers can be retargeted without a rename. */
+	--plume-text-lg: 16px;
+	--plume-text-xl: 20px;
 
 	/* Touch-device form fields. 16px is the threshold below which iOS Safari
 	   zooms the whole page in when a field is focused; every (pointer: coarse)
@@ -79,8 +77,8 @@
 
 	/* Right-hand gutter: WordPress gives admin pages none on a phone, and
 	   from 783px #wpcontent's own 20px left padding is mirrored. */
-	--plume-screen-gutter: var(--space-3);
-	--plume-stack: var(--space-6);   /* header-to-body and section rhythm */
+	--plume-screen-gutter: var(--plume-space-3);
+	--plume-stack: var(--plume-space-6);   /* header-to-body and section rhythm */
 	--plume-logo-size: 32px;
 	--plume-logo-size-compact: 24px;
 
@@ -99,7 +97,7 @@
 @media (min-width: 783px) {
 
 	:root {
-		--plume-screen-gutter: var(--space-5);
+		--plume-screen-gutter: var(--plume-space-5);
 	}
 }
 

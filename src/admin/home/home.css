@@ -4,36 +4,36 @@
 /* The screens are white, not the admin's grey, so the grey fills read. */
 body:has(.plume-home-screen),
 body:has(.plume-chat-screen) {
-	background: var(--color-bg);
+	background: var(--plume-color-bg);
 }
 
 .plume-screen.plume-home-screen {
-	gap: var(--space-4);
-	padding: 0 var(--space-4) var(--space-8) var(--space-2);
+	gap: var(--plume-space-4);
+	padding: 0 var(--plume-space-4) var(--plume-space-8) var(--plume-space-2);
 }
 
 .plume-home-header {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	min-height: var(--plume-tap-target);
 }
 
 .plume-home-header__title {
 	margin: 0;
 	padding: 0;
-	font-size: var(--text-xl);
+	font-size: var(--plume-text-xl);
 	font-weight: 600;
 }
 
 .plume-home-column {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-6);
+	gap: var(--plume-space-6);
 	width: 100%;
 	max-width: 640px;
 	margin-inline: auto;
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 }
 
 .plume-home-column p {
@@ -45,7 +45,7 @@ body:has(.plume-chat-screen) {
 .plume-home-intro {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 .plume-home-column .plume-home-heading {
@@ -56,17 +56,17 @@ body:has(.plume-chat-screen) {
 }
 
 .plume-home-muted {
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-home-badge {
 	display: inline-flex;
 	align-items: center;
-	min-height: var(--space-6);
-	padding: 0 var(--space-3);
-	border-radius: var(--radius-lg);
-	background: color-mix(in srgb, var(--wp-admin-theme-color, currentColor) 10%, var(--color-bg));
-	font-size: var(--text-sm);
+	min-height: var(--plume-space-6);
+	padding: 0 var(--plume-space-3);
+	border-radius: var(--plume-radius-lg);
+	background: color-mix(in srgb, var(--wp-admin-theme-color, currentColor) 10%, var(--plume-color-bg));
+	font-size: var(--plume-text-sm);
 	font-weight: 500;
 	white-space: nowrap;
 }
@@ -75,12 +75,12 @@ body:has(.plume-chat-screen) {
 .plume-connect__choose {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 .plume-home-column .plume-connect__subheading {
 	margin: 0;
-	font-size: var(--text-lg);
+	font-size: var(--plume-text-lg);
 	font-weight: 600;
 }
 
@@ -92,7 +92,7 @@ body:has(.plume-chat-screen) {
 }
 
 .plume-connect__button--quiet.components-button {
-	background: var(--color-surface-2);
+	background: var(--plume-color-surface-2);
 }
 
 .plume-connect__status:empty {
@@ -116,19 +116,19 @@ body:has(.plume-chat-screen) {
 /* ── Chat screen ── */
 
 .plume-chat-screen {
-	background: var(--color-bg);
-	color: var(--color-text-primary);
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-chat-screen > .plume-home-header {
 	flex: none;
-	padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+	padding: var(--plume-space-1) var(--plume-space-2) var(--plume-space-1) var(--plume-space-4);
 }
 
 .plume-home-header__actions {
 	display: flex;
 	align-items: center;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 	margin-left: auto;
 }
 
@@ -136,8 +136,8 @@ body:has(.plume-chat-screen) {
 	justify-content: center;
 	min-width: var(--plume-tap-target);
 	min-height: var(--plume-tap-target);
-	padding: 0 var(--space-2);
-	color: var(--color-text-primary);
+	padding: 0 var(--plume-space-2);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-home-badge-link {
@@ -163,20 +163,20 @@ body:has(.plume-chat-screen) {
 	min-height: 0;
 	overflow: hidden;
 	overflow: clip;
-	font-family: var(--font-sans);
-	font-size: var(--text-base);
+	font-family: var(--plume-font-sans);
+	font-size: var(--plume-text-base);
 }
 
 .plume-home {
 	flex: 1;
 	min-height: 0;
 	overflow-y: auto;
-	padding: var(--space-2) var(--space-4) var(--space-4);
+	padding: var(--plume-space-2) var(--plume-space-4) var(--plume-space-4);
 }
 
 /* Tight enough that the home does not scroll on a phone with a list open. */
 .plume-home .plume-home-column {
-	gap: var(--space-4);
+	gap: var(--plume-space-4);
 }
 
 .plume-home-ask,
@@ -184,7 +184,7 @@ body:has(.plume-chat-screen) {
 .plume-home-recent {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 /* The column already gives the gutter. */
@@ -195,7 +195,7 @@ body:has(.plume-chat-screen) {
 /* Below the box, unlike in a chat: the box sits near the top of a scrolling
    area here, and a list opening upwards would put the search out of reach. */
 .plume-home .plume-context-picker {
-	top: calc(100% + var(--space-1));
+	top: calc(100% + var(--plume-space-1));
 	right: 0;
 	bottom: auto;
 	left: 0;
@@ -204,27 +204,27 @@ body:has(.plume-chat-screen) {
 .plume-home-note,
 .plume-home-links,
 .plume-home-waiting {
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 }
 
 .plume-home-chips {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 .plume-home-chip.components-button {
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	min-height: var(--plume-tap-target);
-	padding: 0 var(--space-4);
-	border-radius: var(--radius-lg);
-	background: var(--color-surface-2);
-	color: var(--color-text-primary);
+	padding: 0 var(--plume-space-4);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-home-chip.components-button[aria-expanded="true"] {
-	background: var(--color-text-primary);
-	color: var(--color-bg);
+	background: var(--plume-color-text-primary);
+	color: var(--plume-color-bg);
 }
 
 .plume-home-rows {
@@ -234,13 +234,13 @@ body:has(.plume-chat-screen) {
 
 .plume-home-row.components-button {
 	justify-content: space-between;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 	width: 100%;
 	height: auto;
 	min-height: var(--plume-tap-target);
-	padding: var(--space-1) 0;
+	padding: var(--plume-space-1) 0;
 	text-align: start;
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-home-row .components-menu-item__item {
@@ -248,7 +248,7 @@ body:has(.plume-chat-screen) {
 	flex: 1;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 	min-width: 0;
 	white-space: normal;
 }
@@ -265,9 +265,9 @@ body:has(.plume-chat-screen) {
 
 .plume-home-recent__head h3 {
 	margin: 0;
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 	font-weight: 500;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-home-recent__head .components-button,
@@ -291,13 +291,13 @@ body:has(.plume-chat-screen) {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 	width: 100%;
 	min-height: var(--plume-tap-target);
 	padding: 0;
 	border: none;
 	background: none;
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 	font: inherit;
 	text-align: start;
 	cursor: pointer;
@@ -318,7 +318,7 @@ body:has(.plume-chat-screen) {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	column-gap: var(--space-3);
+	column-gap: var(--plume-space-3);
 }
 
 /* Outranks the link button reset, which drops the margin and the height. */
@@ -326,7 +326,7 @@ body:has(.plume-chat-screen) {
 	display: inline-flex;
 	align-items: center;
 	min-height: var(--plume-tap-target);
-	margin-inline-start: var(--space-2);
+	margin-inline-start: var(--plume-space-2);
 }
 
 .plume-chat .components-notice {
@@ -344,14 +344,14 @@ body:has(.plume-chat-screen) {
 
 /* Outranks the padding the message list and the box set for themselves. */
 .plume-chat .plume-chat__thread > * {
-	padding-inline: max(var(--space-4), calc((100% - 640px) / 2));
+	padding-inline: max(var(--plume-space-4), calc((100% - 640px) / 2));
 }
 
 .plume-chat__voice {
 	margin: 0;
-	padding-block: var(--space-2);
-	font-size: var(--text-base);
-	color: var(--color-text-secondary);
+	padding-block: var(--plume-space-2);
+	font-size: var(--plume-text-base);
+	color: var(--plume-color-text-secondary);
 }
 
 /* The thread pads its children, so a notice with its own background sits
@@ -360,7 +360,7 @@ body:has(.plume-chat-screen) {
 	display: flex;
 	flex: none;
 	flex-flow: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 .plume-chat__notices .plume-composer-note {
@@ -375,7 +375,7 @@ body:has(.plume-chat-screen) {
 
 .plume-history .plume-conv-item__title,
 .plume-history .plume-conv-item__date {
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 }
 
 /*
@@ -397,15 +397,15 @@ body:has(.plume-chat-screen) {
 @media (min-width: 783px) {
 
 	.plume-chat-screen > .plume-home-header {
-		padding-inline: var(--space-5);
+		padding-inline: var(--plume-space-5);
 	}
 
 	.plume-home {
-		padding-top: var(--space-5);
+		padding-top: var(--plume-space-5);
 	}
 
 	.plume-home .plume-home-column {
-		gap: var(--space-5);
+		gap: var(--plume-space-5);
 	}
 
 	.plume-home-intro--centred {
@@ -418,7 +418,7 @@ body:has(.plume-chat-screen) {
 
 	.plume-home .plume-composer__input,
 	.plume-chat .plume-composer__input {
-		font-size: var(--text-base);
+		font-size: var(--plume-text-base);
 	}
 
 	.plume-history.components-modal__frame {

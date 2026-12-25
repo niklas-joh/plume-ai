@@ -14,11 +14,11 @@ function scoreItem( label, pass, tip ) {
 	}
 	let color;
 	if ( pass === true ) {
-		color = 'var(--color-success, #22c55e)';
+		color = 'var(--plume-color-success, #22c55e)';
 	} else if ( pass === false ) {
-		color = 'var(--color-error, #ef4444)';
+		color = 'var(--plume-color-error, #ef4444)';
 	} else {
-		color = 'var(--color-warning, #f59e0b)';
+		color = 'var(--plume-color-warning, #f59e0b)';
 	}
 
 	return (
@@ -84,11 +84,11 @@ export default function SeoPanel() {
 	const score = [ hasTitle, hasExcerpt, goodLength ].filter( Boolean ).length;
 	let scoreColor;
 	if ( score === 3 ) {
-		scoreColor = 'var(--color-success, #22c55e)';
+		scoreColor = 'var(--plume-color-success, #22c55e)';
 	} else if ( score >= 1 ) {
-		scoreColor = 'var(--color-warning, #f59e0b)';
+		scoreColor = 'var(--plume-color-warning, #f59e0b)';
 	} else {
-		scoreColor = 'var(--color-error, #ef4444)';
+		scoreColor = 'var(--plume-color-error, #ef4444)';
 	}
 
 	return (

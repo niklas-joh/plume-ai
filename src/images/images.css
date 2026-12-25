@@ -7,23 +7,23 @@
 	width: 72px;
 	height: 44px;
 	object-fit: cover;
-	border-radius: var(--radius-sm);
+	border-radius: var(--plume-radius-sm);
 }
 
 .plume-post-card__thumb--empty {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	background: var(--color-surface-2);
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
+	background: var(--plume-color-surface-2);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-muted);
 }
 
 /* The work area. Layout only: its controls and messages are core parts. */
 .plume-work-area {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 .plume-work-area .components-notice {
@@ -37,14 +37,14 @@
 .plume-images-source {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 /* Shape and number side by side, also on a phone. */
 .plume-images-options {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 	max-width: 360px;
 }
 
@@ -54,13 +54,13 @@
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 .plume-images-look {
 	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 /* The generated images, and the tiles for those still on their way. */
@@ -68,7 +68,7 @@
 .plume-image-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 .plume-image-choice .components-radio-control__option {
@@ -80,7 +80,7 @@
 	display: block;
 	width: 100%;
 	height: auto;
-	border-radius: var(--radius-sm);
+	border-radius: var(--plume-radius-sm);
 }
 
 .plume-image-pending {
@@ -88,12 +88,12 @@
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	min-height: 120px;
-	background: var(--color-surface-2);
-	border-radius: var(--radius-sm);
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	background: var(--plume-color-surface-2);
+	border-radius: var(--plume-radius-sm);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 @media (min-width: 480px) {
@@ -116,8 +116,8 @@
 .plume-images-note {
 	flex: 1 1 100%;
 	margin: 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 @media (min-width: 600px) {
@@ -130,23 +130,23 @@
 /* Missing-key notice above the list. Core's Notice ships margins meant for the
    block editor header; align it with the page column instead. */
 .plume-images-key-notice {
-	margin: 0 0 var(--space-4);
+	margin: 0 0 var(--plume-space-4);
 }
 
 /* Site Look strip. Mobile first: a compact row with a Change button that
    opens the choices; from 783px the choices always show. */
 .plume-look-strip {
-	margin-bottom: var(--space-4);
-	padding: var(--space-3) var(--space-4);
-	background: var(--color-bg);
-	border-radius: var(--radius);
+	margin-bottom: var(--plume-space-4);
+	padding: var(--plume-space-3) var(--plume-space-4);
+	background: var(--plume-color-bg);
+	border-radius: var(--plume-radius);
 }
 
 .plume-look-strip__head {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 .plume-look-strip__summary {
@@ -155,24 +155,24 @@
 
 .plume-look-strip__title {
 	margin: 0;
-	font-size: var(--text-xs);
+	font-size: var(--plume-text-xs);
 	font-weight: 600;
 	letter-spacing: 0.05em;
 	text-transform: uppercase;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-look-strip__current {
-	margin: var(--space-0-5) 0 0;
-	font-size: var(--text-base);
+	margin: var(--plume-space-0-5) 0 0;
+	font-size: var(--plume-text-base);
 	font-weight: 600;
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-look-strip__note {
-	margin: var(--space-1) 0 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	margin: var(--plume-space-1) 0 0;
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-look-strip__toggle {
@@ -181,7 +181,7 @@
 
 .plume-look-strip__options {
 	display: none;
-	margin-top: var(--space-3);
+	margin-top: var(--plume-space-3);
 }
 
 .plume-look-strip__options.is-open {
@@ -191,13 +191,13 @@
 .plume-look-strip__options .components-radio-control__group-wrapper {
 	display: grid;
 	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 .plume-look-strip__options .components-radio-control__label {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	min-width: 0;
 }
 
@@ -205,15 +205,15 @@
 	flex-shrink: 0;
 	width: 32px;
 	height: 32px;
-	background: var(--color-surface-2);
-	border-radius: var(--radius-sm);
+	background: var(--plume-color-surface-2);
+	border-radius: var(--plume-radius-sm);
 }
 
 .plume-look-palette {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-2);
-	margin: var(--space-3) 0 0;
+	gap: var(--plume-space-2);
+	margin: var(--plume-space-3) 0 0;
 	padding: 0;
 	list-style: none;
 }
@@ -228,11 +228,11 @@
 	width: 16px;
 	height: 16px;
 	border-radius: 99px;
-	box-shadow: inset 0 0 0 1px var(--color-border);
+	box-shadow: inset 0 0 0 1px var(--plume-color-border);
 }
 
 .plume-look-use-palette {
-	margin-top: var(--space-3);
+	margin-top: var(--plume-space-3);
 }
 
 /* Radio and checkbox rows are tap targets on a touch screen. */
@@ -248,7 +248,7 @@
 	}
 
 	.plume-look-strip__options .components-radio-control__option {
-		gap: var(--space-2);
+		gap: var(--plume-space-2);
 	}
 }
 
@@ -279,14 +279,14 @@
 .plume-preview-social {
 	max-width: 400px;
 	margin: 0;
-	background: var(--color-surface);
-	border-radius: var(--radius);
+	background: var(--plume-color-surface);
+	border-radius: var(--plume-radius);
 	overflow: hidden;
 }
 
 .plume-preview-social__box {
 	width: 100%;
-	background: var(--color-surface-2);
+	background: var(--plume-color-surface-2);
 }
 
 .plume-preview-social__image {
@@ -300,38 +300,38 @@
 .plume-preview-social__text {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-0-5);
-	padding: var(--space-2) var(--space-3);
+	gap: var(--plume-space-0-5);
+	padding: var(--plume-space-2) var(--plume-space-3);
 }
 
 .plume-preview-social__domain {
-	font-size: var(--text-xs);
+	font-size: var(--plume-text-xs);
 	text-transform: uppercase;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-preview-social__title {
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 	font-weight: 600;
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-preview-social__label {
-	font-size: var(--text-xs);
-	color: var(--color-text-muted);
+	font-size: var(--plume-text-xs);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-image-previews__heading {
-	margin: var(--space-4) 0 var(--space-2);
-	font-size: var(--text-sm);
+	margin: var(--plume-space-4) 0 var(--plume-space-2);
+	font-size: var(--plume-text-sm);
 	font-weight: 600;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-preview-crops {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
 }
 
 /* The figure is the crop box; its caption sits just below it. */
@@ -339,8 +339,8 @@
 	position: relative;
 	width: 100%;
 	max-width: 160px;
-	margin: 0 0 var(--space-8);
-	background: var(--color-surface-2);
+	margin: 0 0 var(--plume-space-8);
+	background: var(--plume-color-surface-2);
 }
 
 .plume-preview-crop__image {
@@ -354,9 +354,9 @@
 	position: absolute;
 	top: 100%;
 	left: 0;
-	margin-top: var(--space-0-5);
+	margin-top: var(--plume-space-0-5);
 	width: 100%;
-	font-size: var(--text-xs);
+	font-size: var(--plume-text-xs);
 	overflow-wrap: anywhere;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }

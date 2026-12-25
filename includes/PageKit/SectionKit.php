@@ -22,51 +22,73 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @since 2.7.0
  */
-final class SectionKit {
+class SectionKit {
+
+	/**
+	 * The looks a page can be drawn in. The first is this class's own.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const LOOKS = [ 'clear', 'editorial', 'bold' ];
 
 	/**
 	 * Space above and below a section, and half of it for one that touches the same tone.
 	 *
 	 * @since 2.7.0
 	 */
-	private const SPACE        = [ 'clamp(3rem, 7vw, 6rem)', 'clamp(1.5rem, 3.5vw, 3rem)' ];
-	private const SPACE_STATS  = [ 'clamp(2.5rem, 5vw, 4rem)', 'clamp(1.25rem, 2.5vw, 2rem)' ];
-	private const SPACE_CENTRE = [ 'clamp(4rem, 10vw, 8rem)', 'clamp(2rem, 5vw, 4rem)' ];
-	private const SIDE         = 'clamp(1.25rem, 4vw, 3rem)';
+	protected const SPACE        = [ 'clamp(3rem, 7vw, 6rem)', 'clamp(1.5rem, 3.5vw, 3rem)' ];
+	protected const SPACE_STATS  = [ 'clamp(2.5rem, 5vw, 4rem)', 'clamp(1.25rem, 2.5vw, 2rem)' ];
+	protected const SPACE_CENTRE = [ 'clamp(4rem, 10vw, 8rem)', 'clamp(2rem, 5vw, 4rem)' ];
+	protected const SIDE         = 'clamp(1.25rem, 4vw, 3rem)';
 
 	/**
 	 * Content widths.
 	 *
 	 * @since 2.7.0
 	 */
-	private const WIDE   = '1140px';
-	private const HERO   = '820px';
-	private const NARROW = '760px';
-	private const INTRO  = '640px';
+	protected const WIDE   = '1140px';
+	protected const HERO   = '820px';
+	protected const NARROW = '760px';
+	protected const INTRO  = '640px';
 
 	/**
 	 * Heading sizes.
 	 *
 	 * @since 2.7.0
 	 */
-	private const MAIN_SIZE    = 'clamp(2.2rem, 5vw, 3.8rem)';
-	private const SECTION_SIZE = 'clamp(1.6rem, 3vw, 2.4rem)';
-	private const CLOSING_SIZE = 'clamp(1.8rem, 4vw, 2.8rem)';
-	private const ITEM_SIZE    = 'clamp(1.2rem, 1.1rem + 0.4vw, 1.35rem)';
+	protected const MAIN_SIZE    = 'clamp(2.2rem, 5vw, 3.8rem)';
+	protected const SECTION_SIZE = 'clamp(1.6rem, 3vw, 2.4rem)';
+	protected const CLOSING_SIZE = 'clamp(1.8rem, 4vw, 2.8rem)';
+	protected const ITEM_SIZE    = 'clamp(1.2rem, 1.1rem + 0.4vw, 1.35rem)';
 
 	/**
 	 * Space between cards, the same as between their rows so that they sit evenly on a phone.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const CARD_GAP = '1.5rem';
+	protected const CARD_GAP = '1.5rem';
 
 	/**
 	 * The theme's colours, read once.
 	 *
 	 * @var array<string, array<string, array>>|null
 	 */
-	private ?array $surfaces = null;
+	protected ?array $surfaces = null;
+
+	/**
+	 * The kit that draws a look.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $look One of LOOKS. Anything else gives the first.
+	 * @return SectionKit
+	 */
+	public static function for_look( string $look ): SectionKit {
+		return match ( $look ) {
+			'editorial' => new EditorialLook(),
+			'bold'      => new BoldLook(),
+			default     => new self(),
+		};
+	}
 
 	/**
 	 * A whole page.
@@ -88,7 +110,7 @@ final class SectionKit {
 
 		$blocks = [];
 		foreach ( $sections as $index => $section ) {
-			$blocks[] = $this->build(
+			$blocks[] = $this->draw(
 				$section,
 				0 === $index && ! $theme_shows_title ? 1 : 2,
 				isset( $sections[ $index - 1 ] ) ? self::tone_of( $sections[ $index - 1 ] ) : null,
@@ -119,7 +141,7 @@ final class SectionKit {
 			return $this->no_main_heading();
 		}
 
-		return $this->build( $section, $level, $context['before'] ?? null, $context['after'] ?? null );
+		return $this->draw( $section, $level, $context['before'] ?? null, $context['after'] ?? null );
 	}
 
 	/**
@@ -151,6 +173,23 @@ final class SectionKit {
 	}
 
 	/**
+	 * Draw a section in this kit's look. An opening with its picture behind the words is the same in every look.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s      A checked section.
+	 * @param int                  $level  Level of the section's own heading.
+	 * @param string|null          $before Tone of the section above.
+	 * @param string|null          $after  Tone of the section below.
+	 * @return string
+	 */
+	private function draw( array $s, int $level, ?string $before, ?string $after ): string {
+		// `self` is this class's own drawing, whichever look is asking.
+		return 'hero' === $s['type'] && 'picture_behind' === $s['layout']
+			? self::build( $s, $level, $before, $after )
+			: $this->build( $s, $level, $before, $after );
+	}
+
+	/**
 	 * Markup for one checked section.
 	 *
 	 * @since 2.7.0
@@ -160,7 +199,7 @@ final class SectionKit {
 	 * @param string|null          $after  Tone of the section below.
 	 * @return string
 	 */
-	private function build( array $s, int $level, ?string $before, ?string $after ): string {
+	protected function build( array $s, int $level, ?string $before, ?string $after ): string {
 		$this->surfaces ??= ThemeColours::surfaces();
 
 		$tone    = $s['tone'];
@@ -226,22 +265,11 @@ final class SectionKit {
 				$width = 1 === count( $s['items'] ) ? self::NARROW : self::WIDE;
 				break;
 			case 'questions':
-				$answers = array_map(
-					static fn( array $item ): string => Blocks::details( self::text( $item['title'] ), $item['text'] ),
-					$s['items']
-				);
-				$inner   = Blocks::join( array_merge( [ $this->intro( $s, $level, $ink ) ], $answers ) );
-				$width   = self::NARROW;
+				$inner = Blocks::join( [ $this->intro( $s, $level, $ink ), self::answers( $s ) ] );
+				$width = self::NARROW;
 				break;
 			case 'facts':
-				$rows  = array_map(
-					static fn( array $item ): array => [
-						'label' => self::text( $item['title'] ),
-						'value' => $item['text'],
-					],
-					$s['items']
-				);
-				$inner = Blocks::join( [ $this->intro( $s, $level, $ink ), Blocks::table( $rows ) ] );
+				$inner = Blocks::join( [ $this->intro( $s, $level, $ink ), Blocks::table( self::fact_rows( $s ) ) ] );
 				$width = self::NARROW;
 				break;
 			case 'text':
@@ -300,7 +328,7 @@ final class SectionKit {
 	 * @param string $type Section type.
 	 * @return array{name: string, patternName: string}
 	 */
-	private static function name_of( string $type ): array {
+	protected static function name_of( string $type ): array {
 		$names = [
 			'hero'           => \__( 'Opening', 'plume' ),
 			'cards'          => \__( 'Cards', 'plume' ),
@@ -333,7 +361,7 @@ final class SectionKit {
 	 * @param string               $inner The section's blocks.
 	 * @return string
 	 */
-	private static function wrapping( array $s, string $inner ): string {
+	protected static function wrapping( array $s, string $inner ): string {
 		$words = array_merge( [ $s['title'], $s['detail'] ], $s['text'], $s['points'], array_column( $s['buttons'], 'label' ) );
 		// Items sit in columns or a table, which break words themselves. Questions do not.
 		if ( 'questions' === $s['type'] ) {
@@ -640,7 +668,7 @@ final class SectionKit {
 	 * @param string   $gap    Space between columns.
 	 * @return string[]
 	 */
-	private static function rows( array $cells, int $across, string $gap = '2rem' ): array {
+	protected static function rows( array $cells, int $across, string $gap = '2rem' ): array {
 		return array_map(
 			static fn( array $row ): string => Blocks::columns( array_pad( $row, $across, '' ), false, $gap ),
 			array_chunk( $cells, max( 1, $across ) )
@@ -655,7 +683,7 @@ final class SectionKit {
 	 * @param int                  $level Level of the section heading.
 	 * @return int
 	 */
-	private static function item_level( array $s, int $level ): int {
+	protected static function item_level( array $s, int $level ): int {
 		return '' === $s['title'] ? 2 : $level + 1;
 	}
 
@@ -670,7 +698,7 @@ final class SectionKit {
 	 * @param string                     $align  'center', or '' for none.
 	 * @return string
 	 */
-	private function heading( string $title, int $level, ?array $colour, string $size, string $align = '' ): string {
+	protected function heading( string $title, int $level, ?array $colour, string $size, string $align = '' ): string {
 		return '' === $title ? '' : Blocks::heading(
 			self::text( $title ),
 			$level,
@@ -691,7 +719,7 @@ final class SectionKit {
 	 * @param string   $size       Font size, or '' for the theme's.
 	 * @return string
 	 */
-	private function paragraphs( array $paragraphs, string $align = '', string $size = '' ): string {
+	protected function paragraphs( array $paragraphs, string $align = '', string $size = '' ): string {
 		$options = [ 'align' => $align ];
 		if ( '' !== $size ) {
 			$options['size'] = $size;
@@ -707,7 +735,7 @@ final class SectionKit {
 	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
 	 * @return array<int, array{label: string, link: string}>
 	 */
-	private function escaped( array $buttons ): array {
+	protected function escaped( array $buttons ): array {
 		return array_map(
 			static fn( array $button ): array => [
 				'label' => self::text( $button['label'] ),
@@ -724,12 +752,68 @@ final class SectionKit {
 	 * @param array{id: int, url: string, alt: string} $picture Checked picture.
 	 * @return array{id: int, url: string, alt: string}
 	 */
-	private function picture( array $picture ): array {
+	protected function picture( array $picture ): array {
 		return [
 			'id'  => $picture['id'],
 			'url' => self::attribute( \esc_url_raw( $picture['url'] ) ),
 			'alt' => self::attribute( $picture['alt'] ),
 		];
+	}
+
+	/**
+	 * The questions of a section, each opening to its answer.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s Checked section.
+	 * @return string
+	 */
+	protected static function answers( array $s ): string {
+		return Blocks::join(
+			array_map(
+				static fn( array $item ): string => Blocks::details( self::text( $item['title'] ), $item['text'] ),
+				$s['items']
+			)
+		);
+	}
+
+	/**
+	 * The rows of a facts table.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s Checked section.
+	 * @return array<int, array{label: string, value: string}>
+	 */
+	protected static function fact_rows( array $s ): array {
+		return array_map(
+			static fn( array $item ): array => [
+				'label' => self::text( $item['title'] ),
+				'value' => $item['text'],
+			],
+			$s['items']
+		);
+	}
+
+	/**
+	 * A row of buttons in the colours of what they sit on.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
+	 * @param array<string, mixed>                           $surface Colours behind them.
+	 * @param bool                                           $centred Whether the row is centred.
+	 * @return string
+	 */
+	protected function actions( array $buttons, array $surface, bool $centred = false ): string {
+		return Blocks::buttons(
+			$this->escaped( $buttons ),
+			[
+				'fill'    => $surface['button'],
+				'outline' => [
+					'bg'   => $surface['bg'],
+					'text' => $surface['text'],
+				],
+			],
+			$centred
+		);
 	}
 
 	/**
@@ -739,7 +823,7 @@ final class SectionKit {
 	 * @param string $text Plain text.
 	 * @return string
 	 */
-	private static function text( string $text ): string {
+	protected static function text( string $text ): string {
 		return htmlspecialchars( $text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8' );
 	}
 

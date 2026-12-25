@@ -128,4 +128,19 @@ class BlockSerializerTest extends TestCase {
 		$this->assertMatchesRegularExpression( '/<h2 class="wp-block-heading">Café £5 😀<\/h2>.*<p>Intro\.<\/p>.*<li>Monday<\/li>/su', $out );
 		$this->assertSame( 3, substr_count( $out, '<!-- /wp:' ) );
 	}
+
+	public function test_text_after_a_written_closing_body_tag_is_kept(): void {
+		$out = $this->serializer->serialise( "<p>Paste it before </body> in your theme.</p>\n<h2>Next</h2>\n</html>\n<header>Top</header>" );
+
+		$this->assertStringContainsString( 'in your theme.', $out );
+		$this->assertStringContainsString( '>Next</h2>', $out );
+		$this->assertStringContainsString( '<header>Top</header>', $out );
+	}
+
+	public function test_written_out_tags_in_loose_text_stay_text(): void {
+		$out = $this->serializer->serialise( "<div>a</div>\n&lt;!-- wp:latest-posts /--&gt; café" );
+
+		$this->assertStringContainsString( '&lt;!-- wp:latest-posts /--&gt; café', $out );
+		$this->assertStringNotContainsString( '<!-- wp:latest-posts', $out );
+	}
 }

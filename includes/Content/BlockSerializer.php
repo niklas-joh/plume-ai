@@ -93,6 +93,9 @@ class BlockSerializer {
 		$dom                     = new DOMDocument( '1.0', 'UTF-8' );
 		$dom->substituteEntities = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 
+		// A </body> in the text would end the document there and drop whatever follows it.
+		$html = (string) preg_replace( '~</?(?:html|head|body)(?=[\s/>])[^>]*>~i', '', $html );
+
 		libxml_use_internal_errors( true );
 		$dom->loadHTML(
 			'<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' . $html . '</body></html>'
@@ -115,9 +118,10 @@ class BlockSerializer {
 	 * @return string Gutenberg block markup, or empty string if nothing to emit.
 	 */
 	private function node_to_block( DOMNode $node, DOMDocument $dom ): string {
-		// Bare text at top level becomes a paragraph.
+		// Bare text at top level becomes a paragraph. It is serialised, not read as nodeValue,
+		// so that written-out tags and block comments stay text.
 		if ( $node instanceof DOMText ) {
-			$text = trim( $node->nodeValue ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
+			$text = trim( $this->to_html( $node, $dom ) );
 			if ( '' === $text ) {
 				return '';
 			}
@@ -213,12 +217,7 @@ class BlockSerializer {
 	/**
 	 * Returns the serialised inner HTML of a DOM element.
 	 *
-	 * Concatenates the saveHTML output of every child node and decodes the
-	 * numeric entities DOMDocument uses for multibyte characters back to raw
-	 * UTF-8. Named entities (&lt;, &amp;, …) are deliberately left intact:
-	 * commonmark escapes code-block content with them, and decoding would
-	 * re-introduce live tags that wp_kses_post() then strips — silently
-	 * losing any code snippet that documents HTML or PHP.
+	 * Concatenates the HTML of every child node, as to_html() gives it.
 	 *
 	 * @since 1.9.0
 	 * @param DOMElement  $element The element whose children to serialise.
@@ -228,11 +227,28 @@ class BlockSerializer {
 	private function inner_html( DOMElement $element, DOMDocument $dom ): string {
 		$html = '';
 		foreach ( $element->childNodes as $child ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-			$html .= $dom->saveHTML( $child );
+			$html .= $this->to_html( $child, $dom );
 		}
 
+		return $html;
+	}
+
+	/**
+	 * Serialises one node.
+	 *
+	 * Decodes the numeric entities DOMDocument uses for multibyte characters back to raw
+	 * UTF-8. Named entities (&lt;, &amp;, …) are deliberately left intact: commonmark
+	 * escapes code-block content with them, and decoding would re-introduce live tags that
+	 * wp_kses_post() then strips, silently losing any snippet that documents HTML or PHP.
+	 *
+	 * @since NEXT_VERSION
+	 * @param DOMNode     $node Node to serialise.
+	 * @param DOMDocument $dom  The owning document.
+	 * @return string HTML of the node.
+	 */
+	private function to_html( DOMNode $node, DOMDocument $dom ): string {
 		// Decode only numeric entities for code points >= U+0080 (the range
 		// DOMDocument entity-encodes); ASCII named entities must stay escaped.
-		return mb_decode_numericentity( $html, [ 0x80, 0x10FFFF, 0, 0x1FFFFF ], 'UTF-8' );
+		return mb_decode_numericentity( (string) $dom->saveHTML( $node ), [ 0x80, 0x10FFFF, 0, 0x1FFFFF ], 'UTF-8' );
 	}
 }

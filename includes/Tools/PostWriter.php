@@ -431,6 +431,6 @@ class PostWriter {
 	 * @return string
 	 */
 	private static function lost_text_message(): string {
-		return \__( 'Nothing was saved, because Plume could not turn the text into page content. Please try again, or copy the text into the WordPress editor yourself.', 'plume' );
+		return \__( 'Nothing was saved, because Plume could not turn the text into WordPress content. Please try again, or copy the text into the WordPress editor yourself.', 'plume' );
 	}
 }

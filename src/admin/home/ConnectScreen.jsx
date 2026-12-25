@@ -14,6 +14,7 @@ import { PROMPT_PARAM } from '../components/Chat/promptFromUrl';
 import { STARTER_PARAM } from '../components/Chat/starterFromUrl';
 import { connectPlume } from './connect';
 import OwnKeyNotice from './OwnKeyNotice';
+import PlumeLogo from '../../shared/PlumeLogo';
 
 /**
  * Address of the chat screen once the site is connected. Keeps what a link put in
@@ -162,6 +163,7 @@ export default function ConnectScreen( {
 			className="plume-home-screen"
 			header={
 				<header className="plume-home-header">
+					<PlumeLogo />
 					{ /* Product name, deliberately not translated. */ }
 					<h1 className="plume-home-header__title">Plume</h1>
 				</header>

@@ -2,6 +2,7 @@ import { __ } from '@wordpress/i18n';
 import { History, SquarePen } from 'lucide-react';
 import { Button } from '@wordpress/components';
 import CreditsBadge from '../../home/CreditsBadge';
+import PlumeLogo from '../../../shared/PlumeLogo';
 
 /**
  * The bar above the chat screen: credits, History and New chat.
@@ -27,6 +28,7 @@ export default function ChatHeader( {
 } ) {
 	return (
 		<header className="plume-home-header">
+			<PlumeLogo />
 			{ /* Product name, deliberately not translated. */ }
 			<h1 className="plume-home-header__title">Plume</h1>
 			<div className="plume-home-header__actions">

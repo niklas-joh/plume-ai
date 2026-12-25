@@ -72,10 +72,14 @@ Releases are **not triggered automatically on every merge to `main`**. Instead:
 
 | Trigger | When | How |
 |---|---|---|
-| Scheduled | Every Friday at 10:00 UTC | Automatic — bundles the week's merged PRs |
+| Weekly | Fridays at 11:00 Europe/Luxembourg | A Claude scheduled task starts **Run workflow**, bundling the week's merged PRs |
 | Manual | Any time | Actions tab → **Release** → **Run workflow** |
 
-The scheduled run exits cleanly if there are no releasable commits since the last tag —
+The workflow has no GitHub schedule, because GitHub starts scheduled runs hours late. The weekly task
+lives outside this repository. If it does not run, start the release by hand. It does not start the
+workflow while a release summary PR is open.
+
+A run exits cleanly if there are no releasable commits since the last tag —
 no release is created and no version is bumped.
 
 Before releasing, the workflow runs the full live test set against the real API, which spends
@@ -206,7 +210,7 @@ Add these two repository secrets (Settings → Secrets and variables → Actions
 2. Merge the launch PR. Its squash commit must start with `feat(wporg)!:` (the `!`
    marks a breaking change, which bumps 1.x to 2.0.0). Check the commit message
    in GitHub's merge dialog before confirming.
-3. Run **Actions → Release → Run workflow** (or wait for the Friday run).
+3. Run **Actions → Release → Run workflow** (or wait for the Friday release).
 4. The `v2.0.0` GitHub Release triggers **WordPress.org Deploy**, which commits
    the zip to `trunk/`, copies it to `tags/2.0.0/` and uploads `wp-org-assets/`
    to SVN `assets/`.
@@ -339,7 +343,7 @@ So the review comes first and the release follows it:
    branch or commenting `@claude` on it. To start over, run the workflow with "redraft" ticked.
    To drop the summary and release with the generated notes, close the PR.
 4. **Finish the release** with **Run workflow** on Release straight after you merge, or wait for the
-   next Friday run. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames its heading
+   next Friday release. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames its heading
    to the version and date, which lifts the hold. If you must release without it, delete that entry from
    `readme.txt` on `main`. This is also the way out if the release finds nothing to release after you
    merged the summary.
@@ -347,7 +351,7 @@ So the review comes first and the release follows it:
 Good to know:
 
 - If the summary run itself fails (GitHub could not be read, or a draft had a link or the wrong layout),
-  no summary PR is opened, so nothing holds Friday's 10:00 UTC release: it then goes out with the
+  no summary PR is opened, so nothing holds Friday's release: it then goes out with the
   notes generated from the PR titles, unreviewed. Run **Release summary** again before Friday.
   Commits that belong to no PR (a push straight to `main`) are left out of the summary with a warning,
   whereas the release itself still uses their titles.
@@ -416,7 +420,7 @@ on a temporary copy of a readme.
 | `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint |
 | `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title, and a check of where the PR's Changelog line goes (Plume AI, Plume Pro or both) |
 | `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
-| `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
+| `release.yml` | `workflow_dispatch` (by hand, or the Friday Claude scheduled task) | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
 | `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or `workflow_dispatch` by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
 | `wporg-deploy.yml` | Stable release published | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
 | `release-alert.yml` | Release, WordPress.org Deploy or Pro upload finishes | Opens or closes a `release-failure` issue; optional Slack post |

@@ -80,6 +80,8 @@ class ChatPageTest extends TestCase {
 		Functions\when( 'wp_get_environment_type' )->justReturn( 'production' );
 		Functions\when( 'sanitize_textarea_field' )->returnArg();
 		Functions\when( '__' )->returnArg();
+		Functions\when( 'wp_date' )->justReturn( 'January 2027' );
+		Functions\when( 'sanitize_key' )->returnArg();
 		// With no site token WorkerConfig answers from what it knows and fetches nothing.
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );

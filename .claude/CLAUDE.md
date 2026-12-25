@@ -571,7 +571,7 @@ without explicit user instruction.
 
 1. All PRs target `main` directly and are merged as **squash merges**.
    The squash commit message = the PR title, which must be a valid Conventional Commit.
-2. `release.yml` runs `npx semantic-release` on a schedule (see `RELEASING.md` for the cadence) or by manual dispatch. Merging to `main` does not release by itself. **Exception:** `deploy-proxy.yml` deploys the **dev** Worker on every push to `main` that touches `plume-proxy/`, which is not a reason for T2 by itself. The production Worker is deployed by `release.yml`.
+2. `release.yml` runs `npx semantic-release` when it is dispatched, by hand or by the weekly Claude scheduled task (see `RELEASING.md` for the cadence). It has no GitHub schedule. Merging to `main` does not release by itself. **Exception:** `deploy-proxy.yml` deploys the **dev** Worker on every push to `main` that touches `plume-proxy/`, which is not a reason for T2 by itself. The production Worker is deployed by `release.yml`.
 3. `semantic-release` reads commit messages since the last `vX.Y.Z` tag to determine
    whether a release is warranted and what version bump to apply:
    - `feat(scope):` → minor bump
@@ -590,8 +590,8 @@ without explicit user instruction.
 
 - **NEVER bump versions manually** (no `sed`, no `npm version`, no hand-editing version strings).
   `semantic-release` owns all version state.
-- **NEVER push `v*` tags directly.** Tags are created by `semantic-release` during the scheduled release.
-- **NEVER trigger `release.yml`** or any release workflow without explicit user instruction.
+- **NEVER push `v*` tags directly.** Tags are created by `semantic-release` during the release.
+- **NEVER trigger `release.yml`** or any release workflow without explicit user instruction. The one exception is the weekly release scheduled task: on Fridays it dispatches `release.yml` once, on `ref=main`, never while a `release-pending` PR is open, and it never re-runs or repeats a run.
 - The `[skip ci]` commit that `semantic-release` pushes back must never be amended or force-pushed.
 
 ### Worker deploys
@@ -599,7 +599,8 @@ without explicit user instruction.
 Worker deploys are part of the normal process (dev on merge to `main`, production in
 `release.yml`). Do not warn about them in PR descriptions or messages, and do not ask the
 owner to confirm them. Agents still never run a deploy command or dispatch a deploy workflow
-themselves.
+themselves. The one exception is the weekly release scheduled task described under "Agent rules" above,
+whose release run also deploys the production Worker.
 
 ### PR targets
 

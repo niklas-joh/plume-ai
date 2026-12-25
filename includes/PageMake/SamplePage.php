@@ -41,8 +41,17 @@ final class SamplePage {
 
 	/**
 	 * Lowest ID used for the sample's stand-in posts, far above what a site reaches.
+	 *
+	 * @since NEXT_VERSION
 	 */
 	private const ID_FLOOR = 1500000000;
+
+	/**
+	 * Span of the ID range, keeping concurrent requests apart without reaching into reserved territory.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const ID_SPAN = 400000000;
 
 	/**
 	 * Themes that draw the sections in a column too narrow to make a fair first picture.
@@ -264,7 +273,7 @@ final class SamplePage {
 	 */
 	private static function stand_in(): ?\WP_Post {
 		// Different on every request, so that one request never removes another's posts.
-		$page_id    = wp_rand( self::ID_FLOOR, self::ID_FLOOR + 400000000 );
+		$page_id    = wp_rand( self::ID_FLOOR, self::ID_FLOOR + self::ID_SPAN );
 		$picture_id = $page_id + 1;
 		$theme      = ThemePages::for_page();
 

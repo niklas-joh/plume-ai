@@ -133,8 +133,9 @@ body:has(.plume-chat-screen) {
 .plume-chat-screen > .plume-home-header {
 	flex: none;
 	padding: var(--plume-space-1) var(--plume-space-2) var(--plume-space-1) var(--plume-space-4);
-	border-bottom: 1px solid var(--plume-color-border-subtle);
-	border-radius: 0;
+
+	/* An inset card: #wpcontent already pads the start side. */
+	margin: var(--plume-space-3) var(--plume-screen-gutter) 0 0;
 }
 
 .plume-home-header__actions {

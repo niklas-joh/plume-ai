@@ -82,7 +82,7 @@ final class PagePreview {
 
 		// The card shows this in a frame that may not open windows, so a new window target leaves links dead.
 		// The theme's styles come last, to win over WordPress's as they do on the site.
-		return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>' . str_ireplace( '</style', '<\/style', $css )
+		return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>' . self::escape_css_content( $css )
 			. '</style>' . $site['styles'] . '</head><body class="' . \esc_attr( implode( ' ', $site['classes'] ) ) . '">'
 			// The wrappers classic themes hang a page's background, type and spacing rules on.
 			. '<div class="wp-site-blocks site"><div class="site-main"><article class="content-bg"><div class="inside-article">'
@@ -119,8 +119,8 @@ final class PagePreview {
 			return $single || isset( $meta[ $key ] ) ? [ $meta[ $key ] ?? '' ] : [];
 		};
 
-		$before  = [ $wp_query, $post ];
-		$printed = \wp_styles()->done;
+		$saved_globals = [ $wp_query, $post ];
+		$printed       = \wp_styles()->done;
 
 		$wp_query                    = new \WP_Query(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back below.
 		$wp_query->is_page           = true;
@@ -146,8 +146,8 @@ final class PagePreview {
 			\do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own hook, run so the theme prints what a page gets.
 			preg_match_all( '#<style\b[^>]*>.*?</style>|<link\b[^>]*\brel=([\'"])stylesheet\\1[^>]*>#is', (string) ob_get_contents(), $tags );
 			// A classic theme's page prints an outlined button's styles after its head, so they are added here.
-			$late            = implode( '', (array) \wp_styles()->get_data( 'block-style-variation-styles', 'after' ) );
-			$found['styles'] = implode( '', $tags[0] ) . '<style>' . str_ireplace( '</style', '<\/style', $late ) . '</style>';
+			$late_styles     = implode( '', (array) \wp_styles()->get_data( 'block-style-variation-styles', 'after' ) );
+			$found['styles'] = implode( '', $tags[0] ) . ( '' !== $late_styles ? '<style>' . self::escape_css_content( $late_styles ) . '</style>' : '' );
 		} catch ( \Throwable $error ) {
 			// The picture is then drawn with WordPress's own styles.
 			\do_action( 'plume_log', 'Page preview could not read the theme styles: ' . $error->getMessage(), 'warning' );
@@ -158,9 +158,20 @@ final class PagePreview {
 			\remove_filter( 'get_post_metadata', $settings, 10 );
 			\wp_cache_delete( $page->ID, 'posts' );
 			\wp_styles()->done   = $printed;
-			[ $wp_query, $post ] = $before; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back.
+			[ $wp_query, $post ] = $saved_globals; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back.
 		}
 
 		return $found;
+	}
+
+	/**
+	 * Prevents a closing style tag inside CSS from escaping the surrounding block.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $css Raw CSS.
+	 * @return string
+	 */
+	private static function escape_css_content( string $css ): string {
+		return str_ireplace( '</style', '<\/style', $css );
 	}
 }

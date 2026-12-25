@@ -224,7 +224,7 @@ class OwnKeyEndingTest extends TestCase {
 	}
 
 	public function test_every_notice_says_version_three_is_still_to_come(): void {
-		foreach ( [ 'old-wp', 'claude-old-wp', 'ollama-old-wp', 'claude', 'claude-server', 'ollama' ] as $kind ) {
+		foreach ( [ 'old-wp', 'claude-old-wp', 'ollama-old-wp', 'claude', 'claude-server', 'ollama', 'claude-pro', 'claude-server-pro', 'ollama-pro' ] as $kind ) {
 			$this->assertStringContainsString( 'version 3.0, which is still to come', strtolower( OwnKeyEnding::notice_text( $kind ) ), $kind );
 		}
 	}

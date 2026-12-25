@@ -110,7 +110,7 @@ class SectionKit {
 
 		$blocks = [];
 		foreach ( $sections as $index => $section ) {
-			$blocks[] = $this->build(
+			$blocks[] = $this->draw(
 				$section,
 				0 === $index && ! $theme_shows_title ? 1 : 2,
 				isset( $sections[ $index - 1 ] ) ? self::tone_of( $sections[ $index - 1 ] ) : null,
@@ -141,7 +141,7 @@ class SectionKit {
 			return $this->no_main_heading();
 		}
 
-		return $this->build( $section, $level, $context['before'] ?? null, $context['after'] ?? null );
+		return $this->draw( $section, $level, $context['before'] ?? null, $context['after'] ?? null );
 	}
 
 	/**
@@ -170,6 +170,23 @@ class SectionKit {
 	 */
 	private static function tone_of( array $section ): ?string {
 		return 'picture_behind' === $section['layout'] ? null : $section['tone'];
+	}
+
+	/**
+	 * Draw a section in this kit's look. An opening with its picture behind the words is the same in every look.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s      A checked section.
+	 * @param int                  $level  Level of the section's own heading.
+	 * @param string|null          $before Tone of the section above.
+	 * @param string|null          $after  Tone of the section below.
+	 * @return string
+	 */
+	private function draw( array $s, int $level, ?string $before, ?string $after ): string {
+		// `self` is this class's own drawing, whichever look is asking.
+		return 'hero' === $s['type'] && 'picture_behind' === $s['layout']
+			? self::build( $s, $level, $before, $after )
+			: $this->build( $s, $level, $before, $after );
 	}
 
 	/**

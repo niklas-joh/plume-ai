@@ -42,9 +42,6 @@ final class BoldLook extends SectionKit {
 	 * @return string
 	 */
 	protected function build( array $s, int $level, ?string $before, ?string $after ): string {
-		if ( 'hero' === $s['type'] && 'picture_behind' === $s['layout'] ) {
-			return parent::build( $s, $level, $before, $after );
-		}
 		$this->surfaces ??= ThemeColours::surfaces();
 		$soft             = $this->surfaces['soft'];
 

@@ -413,4 +413,24 @@ class SectionKitTest extends IntegrationTestCase {
 
 		$this->assertSame( [ 2, 2 ], array_values( array_map( static fn( array $row ): int => count( $row['innerBlocks'] ), $rows ) ) );
 	}
+
+	/**
+	 * A picture behind the words is drawn one way, whatever the look.
+	 *
+	 * @dataProvider looks
+	 *
+	 * @param string $look Look.
+	 * @return void
+	 */
+	public function test_an_opening_with_its_picture_behind_is_the_same_in_every_look( string $look ): void {
+		$hero = [
+			'type'    => 'hero',
+			'tone'    => 'plain',
+			'title'   => 'Get in touch',
+			'layout'  => 'picture_behind',
+			'picture' => self::lists( 'every-section' )['all-plain']['sections'][0]['picture'],
+		];
+
+		$this->assertSame( md5( (string) ( new SectionKit() )->section( $hero ) ), md5( (string) SectionKit::for_look( $look )->section( $hero ) ) );
+	}
 }

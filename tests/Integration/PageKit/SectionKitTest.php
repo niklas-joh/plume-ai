@@ -84,15 +84,67 @@ class SectionKitTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Every section type in every tone builds from registered core blocks only.
+	 * The looks a page can be drawn in.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function looks(): array {
+		return array_combine( SectionKit::LOOKS, array_map( static fn( string $look ): array => [ $look ], SectionKit::LOOKS ) );
+	}
+
+	/**
+	 * What a page holds whatever it looks like: its words, the places it links to and its pictures.
+	 *
+	 * @param string $markup Block markup.
+	 * @return array{words: string[], links: string[], pictures: string[]}
+	 */
+	private static function holds( string $markup ): array {
+		$words = preg_split( '/\s+/u', self::words( str_replace( '<', ' <', $markup ) ), -1, PREG_SPLIT_NO_EMPTY );
+		preg_match_all( '/\shref="([^"]*)"/', $markup, $links );
+		preg_match_all( '/<img\b[^>]*?\ssrc="([^"]*)"/', $markup, $images );
+		preg_match_all( '/<img\b[^>]*?\salt="([^"]*)"/', $markup, $alts );
+		$lists = [
+			'words'    => $words,
+			'links'    => $links[1],
+			'pictures' => array_merge( $images[1], $alts[1] ),
+		];
+		// A look may put a section's parts in another order.
+		foreach ( $lists as &$list ) {
+			sort( $list );
+		}
+
+		return $lists;
+	}
+
+	/**
+	 * Changing the look keeps every word, link and picture, and does change the look.
 	 *
 	 * @return void
 	 */
-	public function test_every_section_builds_from_core_blocks(): void {
+	public function test_every_look_holds_the_same_words_links_and_pictures(): void {
+		foreach ( self::lists( 'every-section' ) + self::lists( 'pages' ) as $name => $list ) {
+			$clear = ( new SectionKit() )->page( $list, false );
+			foreach ( [ 'editorial', 'bold' ] as $look ) {
+				$markup = SectionKit::for_look( $look )->page( $list, false );
+				$this->assertNotSame( md5( $clear ), md5( $markup ), "{$look}: {$name}" );
+				$this->assertSame( self::holds( $clear ), self::holds( $markup ), "{$look}: {$name}" );
+			}
+		}
+	}
+
+	/**
+	 * Every section type in every tone builds from registered core blocks only.
+	 *
+	 * @dataProvider looks
+	 *
+	 * @param string $look Look.
+	 * @return void
+	 */
+	public function test_every_section_builds_from_core_blocks( string $look ): void {
 		$registry = \WP_Block_Type_Registry::get_instance();
 
 		foreach ( self::lists( 'every-section' ) + self::lists( 'pages' ) as $name => $list ) {
-			$markup = ( new SectionKit() )->page( $list, true );
+			$markup = SectionKit::for_look( $look )->page( $list, true );
 			$this->assertIsString( $markup, $name );
 
 			foreach ( self::flatten( parse_blocks( $markup ) ) as $block ) {
@@ -106,12 +158,15 @@ class SectionKitTest extends IntegrationTestCase {
 	/**
 	 * A page has one main heading: the theme's title, or the first section's.
 	 *
+	 * @dataProvider looks
+	 *
+	 * @param string $look Look.
 	 * @return void
 	 */
-	public function test_a_page_has_one_main_heading(): void {
+	public function test_a_page_has_one_main_heading( string $look ): void {
 		foreach ( self::lists( 'pages' ) as $name => $list ) {
-			$this->assertSame( 0, substr_count( ( new SectionKit() )->page( $list, true ), '<h1' ), $name );
-			$this->assertSame( 1, substr_count( ( new SectionKit() )->page( $list, false ), '<h1' ), $name );
+			$this->assertSame( 0, substr_count( SectionKit::for_look( $look )->page( $list, true ), '<h1' ), $name );
+			$this->assertSame( 1, substr_count( SectionKit::for_look( $look )->page( $list, false ), '<h1' ), $name );
 		}
 	}
 
@@ -140,13 +195,16 @@ class SectionKitTest extends IntegrationTestCase {
 	/**
 	 * Words come out as typed, and nothing in them becomes mark-up.
 	 *
+	 * @dataProvider looks
+	 *
+	 * @param string $look Look.
 	 * @return void
 	 */
-	public function test_words_stay_words(): void {
+	public function test_words_stay_words( string $look ): void {
 		$title = 'Tom\'s "best" & <script>alert(1)</script> --> <!-- wp:html --> \\ café 🌷 שלום';
 		$text  = 'A <b>bold</b> claim & <!-- wp:html --> "><script>x</script> C:\\temp\\new';
 
-		$markup = ( new SectionKit() )->page(
+		$markup = SectionKit::for_look( $look )->page(
 			[
 				'sections' => [
 					[
@@ -171,15 +229,18 @@ class SectionKitTest extends IntegrationTestCase {
 	 * A page saved by an Author, who cannot post unfiltered HTML, keeps its blocks, settings
 	 * and words.
 	 *
+	 * @dataProvider looks
+	 *
+	 * @param string $look Look.
 	 * @return void
 	 */
-	public function test_an_author_can_save_a_built_page_unchanged(): void {
+	public function test_an_author_can_save_a_built_page_unchanged( string $look ): void {
 		$author = self::factory()->user->create( [ 'role' => 'author' ] );
 		$lists  = self::lists( 'every-section' );
 		wp_set_current_user( $author );
 
 		foreach ( $lists as $name => $list ) {
-			$markup = ( new SectionKit() )->page( $list, true );
+			$markup = SectionKit::for_look( $look )->page( $list, true );
 			$id     = wp_insert_post(
 				wp_slash(
 					[

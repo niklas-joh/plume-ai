@@ -89,7 +89,6 @@ final class Blocks {
 			$attrs['style']['border']['radius'] = $options['radius'];
 			$styles['border-radius']            = $options['radius'];
 		}
-
 		self::colours( $attrs, $classes, $styles, $options['surface'] ?? [] );
 
 		if ( ! empty( $options['flush'] ) ) {
@@ -165,7 +164,8 @@ final class Blocks {
 	 *
 	 * @since 2.7.0
 	 * @param string               $html    Escaped or converted text.
-	 * @param array<string, mixed> $options Optional `align` ('center'), `size`.
+	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `flush` (no margin below, which
+	 *                                      some themes make large under large text).
 	 * @return string
 	 */
 	public static function paragraph( string $html, array $options = [] ): string {
@@ -174,6 +174,11 @@ final class Blocks {
 		$styles  = [];
 
 		self::align( 'core/paragraph', 'align', (string) ( $options['align'] ?? '' ), $attrs, $classes );
+		// The editor writes the margin before the size.
+		if ( ! empty( $options['flush'] ) ) {
+			$attrs['style']['spacing']['margin']['bottom'] = '0';
+			$styles['margin-bottom']                       = '0';
+		}
 		if ( isset( $options['size'] ) ) {
 			$attrs['style']['typography']['fontSize'] = $options['size'];
 			$styles['font-size']                      = $options['size'];
@@ -244,39 +249,78 @@ final class Blocks {
 	 * @since 2.7.0
 	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
 	 * @param string                                   $ratio   Aspect ratio such as '4/3'.
+	 * @param string                                   $radius  Corner radius, or '' for square corners.
+	 * @param bool                                     $fill    Stretch to the full width, also a picture smaller than that.
 	 * @return string
 	 */
-	public static function image( array $picture, string $ratio ): string {
-		$attrs = [
+	public static function image( array $picture, string $ratio, string $radius = self::CARD_RADIUS, bool $fill = false ): string {
+		$attrs   = [
 			'id'          => $picture['id'],
 			'aspectRatio' => $ratio,
 			'scale'       => 'cover',
 			'sizeSlug'    => 'large',
-			'style'       => [ 'border' => [ 'radius' => self::CARD_RADIUS ] ],
 		];
+		$classes = 'wp-block-image size-large';
+		$styles  = [];
+		if ( $fill ) {
+			// Naming the height too makes every WordPress version write the same markup.
+			$attrs['width']  = '100%';
+			$attrs['height'] = 'auto';
+			$classes        .= ' is-resized';
+		}
+		if ( '' !== $radius ) {
+			$attrs['style']['border']['radius'] = $radius;
+			$classes                           .= ' has-custom-border';
+			$styles['border-radius']            = $radius;
+		}
+		$styles['aspect-ratio'] = $ratio;
+		$styles['object-fit']   = 'cover';
+		if ( $fill ) {
+			$styles['width']  = '100%';
+			$styles['height'] = 'auto';
+		}
 		// Attributes in alphabetical order and no closing slash: WordPress rewrites a picture that way for
 		// people who cannot post any HTML, and the page is only saved if it comes through unchanged.
-		$html = '<figure class="wp-block-image size-large has-custom-border"><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
-			. '" src="' . $picture['url'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover"></figure>';
+		$html = '<figure class="' . $classes . '"><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
+			. '" src="' . $picture['url'] . '" style="' . self::css( $styles ) . '"></figure>';
 
 		return self::wrap( 'image', $attrs, $html );
+	}
+
+	/**
+	 * A box inside a section: a single column. Themes without theme.json pad inside every group,
+	 * which squeezes the words on a phone when boxes sit in boxes, and they do not pad columns.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $inner   Inner blocks.
+	 * @param array<string, mixed> $options Optional `surface`, `radius`, `padding` (one value, or top, right,
+	 *                                      bottom, left) and `rule` (hex of a line above).
+	 * @return string
+	 */
+	public static function box( string $inner, array $options = [] ): string {
+		return self::columns( [ $inner ], false, '2rem', [ $options ] );
 	}
 
 	/**
 	 * Columns side by side.
 	 *
 	 * @since 2.7.0
-	 * @param string[] $cells   Inner blocks of each column; an empty string makes an empty column.
-	 * @param bool     $centred Whether columns are centred against each other vertically.
-	 * @param string   $gap     Space between columns.
+	 * @param string[]                         $cells  Inner blocks of each column; an empty string makes an empty column.
+	 * @param bool|string                      $valign How columns sit against each other vertically: true or 'center',
+	 *                                                 'top', 'bottom', or false to leave them the same height.
+	 * @param string                           $gap    Space between columns.
+	 * @param array<int, array<string, mixed>> $each   Optional settings for each column, in the cells' order: `width`,
+	 *                                                 `surface`, `radius`, `padding`. A column with its own background
+	 *                                                 is a card that is as tall as its neighbours.
 	 * @return string
 	 */
-	public static function columns( array $cells, bool $centred = false, string $gap = '2rem' ): string {
+	public static function columns( array $cells, bool|string $valign = false, string $gap = '2rem', array $each = [] ): string {
+		$valign  = true === $valign ? 'center' : (string) $valign;
 		$attrs   = [];
 		$classes = [ 'wp-block-columns' ];
-		if ( $centred ) {
-			$attrs['verticalAlignment'] = 'center';
-			$classes[]                  = 'are-vertically-aligned-center';
+		if ( '' !== $valign ) {
+			$attrs['verticalAlignment'] = $valign;
+			$classes[]                  = 'are-vertically-aligned-' . $valign;
 		}
 		$attrs['style']['spacing']['blockGap'] = [
 			'top'  => $gap,
@@ -284,15 +328,59 @@ final class Blocks {
 		];
 
 		$columns = [];
-		foreach ( $cells as $cell ) {
-			$columns[] = self::wrap(
-				'column',
-				$centred ? [ 'verticalAlignment' => 'center' ] : [],
-				'<div class="wp-block-column' . ( $centred ? ' is-vertically-aligned-center' : '' ) . "\">{$cell}</div>"
-			);
+		foreach ( array_values( $cells ) as $index => $cell ) {
+			$columns[] = self::column( $cell, $valign, $each[ $index ] ?? [] );
 		}
 
 		return self::wrap( 'columns', $attrs, '<div class="' . implode( ' ', $classes ) . '">' . self::join( $columns ) . '</div>' );
+	}
+
+	/**
+	 * One column of a row.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $inner   Inner blocks.
+	 * @param string               $valign  'center', 'top', 'bottom' or ''.
+	 * @param array<string, mixed> $options See columns().
+	 * @return string
+	 */
+	private static function column( string $inner, string $valign, array $options ): string {
+		$attrs   = [];
+		$classes = [ 'wp-block-column' ];
+		$styles  = [];
+		if ( '' !== $valign ) {
+			$attrs['verticalAlignment'] = $valign;
+			$classes[]                  = 'is-vertically-aligned-' . $valign;
+		}
+		if ( isset( $options['width'] ) ) {
+			$attrs['width'] = $options['width'];
+		}
+		if ( isset( $options['radius'] ) ) {
+			$attrs['style']['border']['radius'] = $options['radius'];
+			$styles['border-radius']            = $options['radius'];
+		}
+		if ( isset( $options['rule'] ) ) {
+			$attrs['style']['border']['top'] = [
+				'color' => $options['rule'],
+				'width' => '1px',
+			];
+			$styles['border-top-color']      = $options['rule'];
+			$styles['border-top-width']      = '1px';
+		}
+		self::colours( $attrs, $classes, $styles, $options['surface'] ?? [] );
+		if ( isset( $options['padding'] ) ) {
+			// One value for every side, or top, right, bottom and left.
+			$sides = array_combine( [ 'top', 'right', 'bottom', 'left' ], (array) $options['padding'] + array_fill( 0, 4, $options['padding'] ) );
+			foreach ( $sides as $side => $space ) {
+				$attrs['style']['spacing']['padding'][ $side ] = $space;
+				$styles[ 'padding-' . $side ]                  = $space;
+			}
+		}
+		if ( isset( $options['width'] ) ) {
+			$styles['flex-basis'] = $options['width'];
+		}
+
+		return self::wrap( 'column', $attrs, '<div' . self::class_and_style( $classes, $styles ) . ">{$inner}</div>" );
 	}
 
 	/**
@@ -381,9 +469,11 @@ final class Blocks {
 	 *
 	 * @since 2.7.0
 	 * @param array<int, array{label: string, value: string}> $rows Escaped label and converted value.
+	 * @param int                                             $fit  Longest label word and longest value word, together,
+	 *                                                              that still sit side by side on a phone.
 	 * @return string
 	 */
-	public static function table( array $rows ): string {
+	public static function table( array $rows, int $fit = 28 ): string {
 		$side = \is_rtl() ? 'right' : 'left';
 		$html = '';
 		foreach ( $rows as $row ) {
@@ -391,7 +481,7 @@ final class Blocks {
 		}
 
 		// A fixed layout cuts words in half on a phone, so it is only for words too long to sit side by side.
-		$fixed = self::longest_word( array_column( $rows, 'label' ) ) + self::longest_word( array_column( $rows, 'value' ) ) > 28;
+		$fixed = self::longest_word( array_column( $rows, 'label' ) ) + self::longest_word( array_column( $rows, 'value' ) ) > $fit;
 
 		return self::wrap(
 			'table',

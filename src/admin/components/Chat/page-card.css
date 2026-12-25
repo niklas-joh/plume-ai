@@ -33,6 +33,13 @@
 	margin: 0;
 }
 
+.plume-page-card__looks {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2, 8px);
+}
+
 .plume-page-card__title {
 	font-weight: 600;
 }

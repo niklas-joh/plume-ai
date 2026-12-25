@@ -135,36 +135,21 @@ describe( 'shared screen shell', () => {
 	} );
 
 	describe( 'PlumeLogo', () => {
-		it( 'mono variant is flat: one path, no gradients, currentColor', async () => {
+		it( 'mono variant takes currentColor', async () => {
 			await render( <PlumeLogo mono /> );
 
 			const svg = container.querySelector( 'svg' );
-			expect( svg.querySelectorAll( 'linearGradient' ) ).toHaveLength(
-				0
-			);
 			expect( svg.querySelectorAll( 'path' ) ).toHaveLength( 1 );
 			expect( svg.getAttribute( 'fill' ) ).toBe( 'currentColor' );
 			expect( svg.getAttribute( 'aria-hidden' ) ).toBe( 'true' );
 		} );
 
-		it( 'colour variant gives every instance unique gradient ids', async () => {
-			await render(
-				<>
-					<PlumeLogo />
-					<PlumeLogo />
-				</>
-			);
+		it( 'colour variant is the flat amber feather', async () => {
+			await render( <PlumeLogo /> );
 
-			const ids = Array.from(
-				container.querySelectorAll( 'linearGradient' )
-			).map( ( g ) => g.getAttribute( 'id' ) );
-			expect( ids ).toHaveLength( 4 );
-			expect( new Set( ids ).size ).toBe( 4 );
-			// Every fill url(#id) must point at an id that exists.
-			container.querySelectorAll( 'path' ).forEach( ( p ) => {
-				const ref = p.getAttribute( 'fill' ).match( /#([^)]+)/ )[ 1 ];
-				expect( ids ).toContain( ref );
-			} );
+			const svg = container.querySelector( 'svg' );
+			expect( svg.querySelectorAll( 'path' ) ).toHaveLength( 1 );
+			expect( svg.getAttribute( 'fill' ) ).toBe( '#E8704A' );
 		} );
 	} );
 

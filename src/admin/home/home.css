@@ -17,13 +17,23 @@ body:has(.plume-chat-screen) {
 	align-items: center;
 	gap: var(--plume-space-2);
 	min-height: var(--plume-tap-target);
+	padding: var(--plume-space-2) var(--plume-space-4);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-brand-paper);
+}
+
+.plume-home-header .plume-logo {
+	width: var(--plume-logo-size-compact);
+	height: var(--plume-logo-size-compact);
 }
 
 .plume-home-header__title {
 	margin: 0;
 	padding: 0;
+	font-family: var(--plume-font-display);
 	font-size: var(--plume-text-xl);
 	font-weight: 600;
+	color: var(--plume-brand-ink);
 }
 
 .plume-home-column {
@@ -123,6 +133,9 @@ body:has(.plume-chat-screen) {
 .plume-chat-screen > .plume-home-header {
 	flex: none;
 	padding: var(--plume-space-1) var(--plume-space-2) var(--plume-space-1) var(--plume-space-4);
+
+	/* An inset card: #wpcontent already pads the start side. */
+	margin: var(--plume-space-3) var(--plume-screen-gutter) 0 0;
 }
 
 .plume-home-header__actions {

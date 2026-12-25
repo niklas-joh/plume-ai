@@ -11,7 +11,7 @@ use Plume\Admin\PageHeader;
 /**
  * Markup contract of the PHP page header (twin of src/shared/PageHeader.jsx).
  *
- * The logo paths and gradient stops are compared with the React source by
+ * The logo path and fill colour are compared with the React source by
  * tests/js/designParity.test.js; this suite covers the rendered structure.
  */
 class PageHeaderTest extends TestCase {
@@ -71,8 +71,7 @@ class PageHeaderTest extends TestCase {
 		$this->assertStringContainsString( '<svg class="plume-logo"', $output );
 		$this->assertStringContainsString( 'aria-hidden="true"', $output );
 		$this->assertStringContainsString( 'focusable="false"', $output );
-		$this->assertStringContainsString( PageHeader::BODY_PATH, $output );
-		$this->assertStringContainsString( PageHeader::FACET_PATH, $output );
+		$this->assertStringContainsString( PageHeader::MONO_PATH, $output );
 	}
 
 	public function test_description_is_printed_only_when_given(): void {
@@ -84,21 +83,5 @@ class PageHeaderTest extends TestCase {
 			'<p class="plume-page-header__description">Your plan &amp; credits.</p>',
 			$with
 		);
-	}
-
-	public function test_two_headers_never_share_gradient_ids(): void {
-		$first  = $this->render( 'One' );
-		$second = $this->render( 'Two' );
-
-		preg_match_all( '/id="([^"]+)"/', $first, $first_ids );
-		preg_match_all( '/id="([^"]+)"/', $second, $second_ids );
-
-		$this->assertCount( 2, $first_ids[1] );
-		$this->assertCount( 2, $second_ids[1] );
-		$this->assertSame( [], array_intersect( $first_ids[1], $second_ids[1] ) );
-
-		// Every fill="url(#…)" points at a gradient of the same header.
-		preg_match_all( '/fill="url\(#([^)]+)\)"/', $first, $refs );
-		$this->assertSame( $first_ids[1], $refs[1] );
 	}
 }

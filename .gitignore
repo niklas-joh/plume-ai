@@ -8,6 +8,10 @@ dist-pro/
 /assets/**
 !/assets/admin/
 !/assets/admin/plume-admin-widgets.css
+# The licence of the bundled display font, shipped beside the built font file.
+!/assets/fonts/
+/assets/fonts/*
+!/assets/fonts/OFL.txt
 # Plume Pro's compiled bundles (npm run build:pro). plume-pro/assets/img/ is committed.
 /plume-pro/assets/build/
 freemius/

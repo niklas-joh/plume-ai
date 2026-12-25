@@ -1,9 +1,9 @@
 name: Release
 
+# No schedule here: GitHub starts scheduled runs hours late. The weekly release is started by
+# hand or by the maintainers' Claude scheduled task (RELEASING.md, "Triggering a release").
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '0 10 * * 5'   # every Friday at 10:00 UTC
 
 # Prevent concurrent releases (e.g. two fast merges)
 concurrency:
@@ -14,7 +14,7 @@ jobs:
   # The owner reviews the release summary (a PR labelled release-pending, drafted by
   # release-summary.yml) before a release. While one is open, this run does nothing,
   # and the Worker deploy below is skipped with it. Merge or close that PR, then
-  # run this workflow again (or wait for the next schedule).
+  # run this workflow again.
   hold:
     name: Release summary review
     runs-on: ubuntu-latest
@@ -252,11 +252,9 @@ jobs:
     name: Deploy prod Worker
     runs-on: ubuntu-latest
     needs: release
-    # No actor guard — release.yml fires on a schedule where github.actor is
-    # 'github-actions[bot]'. The trigger surface is narrow enough (schedule +
-    # write-access workflow_dispatch) that a guard would block legitimate scheduled runs.
+    # No actor guard: the only trigger is workflow_dispatch, which needs write access.
     #
-    # This job runs on every release.yml execution, including Friday cron runs where
+    # This job runs on every release.yml execution, including weekly runs where
     # semantic-release decides nothing warrants a new version. Idempotent Worker deploys
     # are harmless and act as a weekly sync to confirm prod matches main.
     permissions:

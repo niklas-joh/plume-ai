@@ -31,12 +31,15 @@ const seoRow = ( lists ) =>
 		.rows.find( ( row ) => row.id === 'seo' );
 
 describe( 'buildStarters', () => {
-	it( 'offers "Create a page" only where chat can make one', () => {
+	it( 'offers the page starters only where chat can make pages', () => {
 		const rows = ( options ) =>
 			buildStarters( null, options )[ 0 ].rows.map( ( row ) => row.id );
 
-		expect( rows( { canMakePage: true } ) ).toContain( 'page' );
+		expect( rows( { canMakePage: true } ) ).toEqual(
+			expect.arrayContaining( [ 'page', 'change-page' ] )
+		);
 		expect( rows( {} ) ).not.toContain( 'page' );
+		expect( rows( {} ) ).not.toContain( 'change-page' );
 	} );
 
 	it( 'has three lists of three starters, none naming images or pages', () => {

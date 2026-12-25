@@ -16,7 +16,7 @@ import './page-card.css';
  * @param {number} props.card.id       Page.
  * @param {string} props.card.title    Page title.
  * @param {string} props.card.request  What the person asked.
- * @param {string} props.card.edit_url Editor address, empty when the page can no longer be changed.
+ * @param {string} props.card.edit_url Editor address, empty while the page cannot be changed.
  * @return {ReactElement}
  */
 export default function EditPageCard( { card } ) {
@@ -46,7 +46,7 @@ export default function EditPageCard( { card } ) {
 				) : (
 					<p className="plume-page-card__note">
 						{ __(
-							'This page can no longer be changed from here.',
+							'This page cannot be changed from here at the moment.',
 							'plume'
 						) }
 					</p>

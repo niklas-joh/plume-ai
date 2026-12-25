@@ -44,5 +44,5 @@ it( 'offers nothing once the page cannot be changed', () => {
 	render( { ...CARD, edit_url: '' } );
 
 	expect( container.querySelector( 'a, button' ) ).toBeNull();
-	expect( container.textContent ).toContain( 'can no longer be changed' );
+	expect( container.textContent ).toContain( 'cannot be changed from here' );
 } );

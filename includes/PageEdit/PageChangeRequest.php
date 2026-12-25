@@ -30,8 +30,8 @@ use Plume\Tiers\CreditStatus;
  * Save.
  *
  * The model is given two tools that only this class runs, neither of which can write. It
- * never names the page, and it is given no picture address and no words from a block Plume
- * cannot touch.
+ * never names the page, and it is given no picture address. A block it cannot touch at all
+ * is shown to it without its words.
  *
  * @since NEXT_VERSION
  */

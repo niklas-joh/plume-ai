@@ -132,7 +132,8 @@ final class PagePreview {
 		$wp_query->post_count        = 1;
 		$post                        = $page; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back below.
 		\wp_styles()->done           = [];
-		\wp_cache_set( $page->ID, $page, 'posts' );
+		// Short lived, so a site with a persistent cache never keeps the stand-in.
+		\wp_cache_set( $page->ID, $page, 'posts', MINUTE_IN_SECONDS );
 		\add_filter( 'get_post_metadata', $settings, 10, 4 );
 
 		$found = [
@@ -143,17 +144,22 @@ final class PagePreview {
 		ob_start();
 		try {
 			$found['classes'] = \get_body_class();
-			\do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own hook, run so the theme prints what a page gets.
-			preg_match_all( '#<style\b[^>]*>.*?</style>|<link\b[^>]*\brel=([\'"])stylesheet\\1[^>]*>#is', (string) ob_get_contents(), $tags );
+			\wp_head();
+			// A plugin may leave its own buffer open, so it is emptied into this one.
+			while ( ob_get_level() > $depth + 1 && ob_end_flush() ) {
+				continue;
+			}
+			// Scripts and comments are matched first, so a style written inside one is not copied.
+			preg_match_all( '#<script\b.*?</script>|<!--.*?-->|(<style\b[^>]*>.*?</style>|<link\b[^>]*\brel=([\'"])stylesheet\\2[^>]*>)#is', (string) ob_get_contents(), $tags );
 			// A classic theme's page prints an outlined button's styles after its head, so they are added here.
 			$late_styles     = implode( '', (array) \wp_styles()->get_data( 'block-style-variation-styles', 'after' ) );
-			$found['styles'] = implode( '', $tags[0] ) . ( '' !== $late_styles ? '<style>' . self::escape_css_content( $late_styles ) . '</style>' : '' );
+			$found['styles'] = implode( '', $tags[1] ) . ( '' !== $late_styles ? '<style>' . self::escape_css_content( $late_styles ) . '</style>' : '' );
 		} catch ( \Throwable $error ) {
 			// The picture is then drawn with WordPress's own styles.
 			\do_action( 'plume_log', 'Page preview could not read the theme styles: ' . $error->getMessage(), 'warning' );
 		} finally {
-			while ( ob_get_level() > $depth ) {
-				ob_end_clean();
+			while ( ob_get_level() > $depth && ob_end_clean() ) {
+				continue;
 			}
 			\remove_filter( 'get_post_metadata', $settings, 10 );
 			\wp_cache_delete( $page->ID, 'posts' );

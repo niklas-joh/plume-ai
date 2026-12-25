@@ -498,8 +498,20 @@ class PageMakeTest extends IntegrationTestCase {
 				}
 			}
 		);
+		// A style written inside a script is not one of the page's styles.
+		add_action(
+			'wp_head',
+			static function (): void {
+				echo '<script>var rule = "<style>.from-a-script{}</style>";</script>';
+				// A plugin that opens a buffer and leaves it open.
+				ob_start();
+			}
+		);
 		$id    = $this->planned();
 		$query = $GLOBALS['wp_query'];
+		$post  = $GLOBALS['post'] ?? null;
+		$done  = wp_styles()->done;
+		$level = ob_get_level();
 
 		// Twice, because WordPress prints a style once in a request.
 		foreach ( [ 1, 2 ] as $time ) {
@@ -508,7 +520,12 @@ class PageMakeTest extends IntegrationTestCase {
 			$this->assertStringContainsString( '--brand:#123456', $shown['preview'], "Time {$time}" );
 			$this->assertMatchesRegularExpression( '/class="[^"]*page-template-default/', $shown['preview'], "Time {$time}" );
 		}
+		$this->assertStringNotContainsString( 'from-a-script', $shown['preview'] );
 		$this->assertSame( $query, $GLOBALS['wp_query'] );
+		$this->assertSame( $post, $GLOBALS['post'] ?? null );
+		$this->assertSame( $done, wp_styles()->done );
+		$this->assertSame( $level, ob_get_level() );
+		$this->assertNull( get_post( 1999999999 ) );
 	}
 
 	/**

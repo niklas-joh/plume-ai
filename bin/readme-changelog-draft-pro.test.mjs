@@ -694,6 +694,69 @@ test( 'apply without a Summary line still succeeds and says one is missing', () 
 	assert.match( r.stderr, /no Summary line/ );
 } );
 
+test( 'apply --pro flags a Summary line longer than 180 characters in WORDING_FILE', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-long-summary-' ) );
+	const readmePath = join( dir, 'readme.txt' );
+	const draftPath = join( dir, 'draft.md' );
+	const wordingPath = join( dir, 'wording.txt' );
+	writeFileSync( readmePath, README );
+	writeFileSync(
+		draftPath,
+		`Summary: ${ 'See more. '.repeat( 20 ).trim() }\n\n**Bug fixes**\n\n* Keep going.\n`
+	);
+	const r = spawnSync(
+		process.execPath,
+		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
+		{ cwd: dir, encoding: 'utf8', env: { ...process.env, WORDING_FILE: wordingPath } }
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( readFileSync( wordingPath, 'utf8' ).includes( 'readme.txt:' ) );
+} );
+
+test( 'apply --pro flags a Summary line with banned wording in WORDING_FILE', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-hype-summary-' ) );
+	const readmePath = join( dir, 'readme.txt' );
+	const draftPath = join( dir, 'draft.md' );
+	const wordingPath = join( dir, 'wording.txt' );
+	writeFileSync( readmePath, README );
+	writeFileSync(
+		draftPath,
+		'Summary: See more of this amazing plugin.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	const r = spawnSync(
+		process.execPath,
+		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
+		{ cwd: dir, encoding: 'utf8', env: { ...process.env, WORDING_FILE: wordingPath } }
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( readFileSync( wordingPath, 'utf8' ).includes( 'readme.txt:' ) );
+} );
+
+test( 'apply --pro does not flag a clean Summary line', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-clean-summary-' ) );
+	const readmePath = join( dir, 'readme.txt' );
+	const draftPath = join( dir, 'draft.md' );
+	const wordingPath = join( dir, 'wording.txt' );
+	writeFileSync( readmePath, README );
+	writeFileSync(
+		draftPath,
+		'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	const r = spawnSync(
+		process.execPath,
+		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
+		{ cwd: dir, encoding: 'utf8', env: { ...process.env, WORDING_FILE: wordingPath } }
+	);
+	assert.equal( r.status, 0, r.stderr );
+	let content = '';
+	try {
+		content = readFileSync( wordingPath, 'utf8' );
+	} catch ( e ) {
+		if ( e.code !== 'ENOENT' ) throw e;
+	}
+	assert.equal( content, '' );
+} );
+
 test( 'apply --pro leaves a readme that already has a NEXT_VERSION entry alone and exits 0', () => {
 	const existing = README.replace(
 		'= 2.4.0 =\n\n**New',

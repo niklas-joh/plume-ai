@@ -17,6 +17,7 @@ use Plume\PageMake\PageTools;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
+use Plume\Tools\ToolWireFormat;
 
 /**
  * Nothing is made until asked, one click makes one draft, and only for someone who may.
@@ -313,6 +314,22 @@ class PageMakeTest extends IntegrationTestCase {
 				static fn() => wp_set_current_user( self::$subscriber_user_id ),
 			],
 		];
+	}
+
+	/**
+	 * Strict, this schema is too complex for Claude to compile beside the other tools, and the
+	 * whole request is refused, so it goes as it is, on this plugin and on the Worker.
+	 *
+	 * @return void
+	 */
+	public function test_the_page_tool_is_never_sent_to_claude_as_strict(): void {
+		$strict = [];
+		foreach ( ToolWireFormat::claude( ( new ToolRegistry() )->get_available() ) as $tool ) {
+			$strict[ $tool['name'] ] = ! empty( $tool['strict'] );
+		}
+
+		$this->assertFalse( $strict['plan_page'] );
+		$this->assertTrue( $strict['plan_post'] );
 	}
 
 	/**

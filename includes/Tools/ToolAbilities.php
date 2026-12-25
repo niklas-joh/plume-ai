@@ -627,7 +627,6 @@ final class ToolAbilities {
 					'error'    => [ 'type' => 'string' ],
 				],
 			],
-			// Last on purpose: it is large, so it takes a strict place only after every other tool.
 			self::plan_page(),
 		];
 	}
@@ -690,7 +689,10 @@ final class ToolAbilities {
 				'properties' => [
 					'analysis' => $analysis,
 					'title'    => $title,
-					'sections' => SectionList::schema()['properties']['sections'],
+					// `title` takes this tool out of strict mode, here and on any Worker version (StrictSchema
+					// sends a schema with a keyword it does not know as it is). Do not remove it: with this
+					// schema strict, Claude refuses the whole request as too complex to compile, so no chat works.
+					'sections' => SectionList::schema()['properties']['sections'] + [ 'title' => 'Sections' ],
 					'to_check' => $check,
 				],
 				'required'   => [ 'analysis', 'title', 'sections' ],

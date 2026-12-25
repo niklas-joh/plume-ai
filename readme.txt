@@ -50,6 +50,7 @@ Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.
 = Bundled software =
 
 * [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
+* The coffee photo on the sample page is from the [WordPress Photo Directory](https://wordpress.org/photos/photo/4856abf5d4/), licensed CC0.
 
 == Installation ==
 

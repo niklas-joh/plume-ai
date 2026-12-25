@@ -84,6 +84,26 @@ class AdminMenu {
 	}
 
 	/**
+	 * Put "Open Plume" first on Plume's row of the Plugins screen.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int|string, string> $links The row's links.
+	 * @return array<int|string, string>
+	 */
+	public static function action_links( array $links ): array {
+		if ( ! current_user_can( 'edit_posts' ) ) {
+			return $links;
+		}
+		$open = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( admin_url( 'admin.php?page=plume' ) ),
+			esc_html__( 'Open Plume', 'plume' )
+		);
+
+		return array_merge( [ 'plume_open' => $open ], $links );
+	}
+
+	/**
 	 * Take the redirect-only addresses out of the menu.
 	 *
 	 * Here, at priority 1, because core builds its command palette from the menu at

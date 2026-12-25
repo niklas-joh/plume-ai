@@ -123,6 +123,69 @@ body:has(.plume-chat-screen) {
 	min-height: var(--plume-tap-target);
 }
 
+/* ── Sample page, the first screen of a new site ── */
+
+.plume-home-column.plume-sample {
+	max-width: 900px;
+	gap: var(--plume-space-4);
+}
+
+.plume-home-column .plume-sample__heading {
+	font-family: var(--plume-font-display);
+	color: var(--plume-brand-ink);
+}
+
+.plume-sample__card {
+	position: relative;
+	overflow: hidden;
+	border: 1px solid var(--plume-color-border-subtle);
+	border-radius: var(--plume-radius-lg);
+	background: #fff;
+}
+
+.plume-sample__scroll {
+	height: min(60vh, 560px);
+	overflow: hidden auto;
+}
+
+/* On the card, because the scaled frame paints over an outline on the box that scrolls. */
+.plume-sample__card:has(.plume-sample__scroll:focus-visible) {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+/* The scaled frame keeps its full size in the layout, so its box cuts it off. */
+.plume-sample__page {
+	overflow: hidden;
+}
+
+.plume-sample__page iframe {
+	display: block;
+	border: 0;
+	transform-origin: top left;
+	pointer-events: none;
+}
+
+.plume-sample__loading {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--plume-space-2);
+}
+
+.plume-sample__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-3) var(--plume-space-6);
+}
+
+.plume-sample__actions .components-button {
+	min-height: var(--plume-tap-target);
+}
+
 /* ── Chat screen ── */
 
 .plume-chat-screen {

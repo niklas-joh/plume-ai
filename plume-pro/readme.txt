@@ -71,10 +71,13 @@ The two plugins are released together, so they carry the same version number. Pl
 
 = NEXT_VERSION =
 
+Connect Claude through your WordPress AI connector, make your Pro credits go further in chat, and open your account from the Plume AI menu.
+
 **New features**
 
-* Get clear next steps whenever Plan my week cannot run, and discover what version 3.0 means for your Claude key or Ollama connection.
-* Choose how Plume connects on WordPress 7.0 or later, with your own Claude account in WordPress offered first, and go back to your saved key if you need to.
+* If Plan my week has no AI connection it can use, see clearly what to check in your Plume settings.
+* Find out what version 3.0 means for you if you use your own Claude key or Ollama.
+* You can now use your WordPress AI connector for Claude in Plume, instead of managing multiple keys for different plugins (WordPress 7.0 or later).
 * Stay in charge of where your text goes: Plume prompts an administrator to pick a new connection when your key or Ollama server is removed.
 * See clearly that your larger monthly allowance applies when Plume uses Plume credits, with Plan my week working whichever connection you choose.
 
@@ -91,6 +94,8 @@ The two plugins are released together, so they carry the same version number. Pl
 
 = 2.6.0 - 2026-12-23 =
 
+See your publishing month on a calendar, and let Plume plan your week ahead at the time you choose.
+
 **New features**
 
 * Bring your whole publishing month into view on a calendar, move any post to a new day, and review every draft Plume writes for you in one place.
@@ -102,6 +107,8 @@ The two plugins are released together, so they carry the same version number. Pl
 * Delete Plume Pro from a multisite network and its settings are removed from every site.
 
 = 2.5.0 =
+
+Let Plume draft a week of posts for your review, with your larger allowance linked to your licence.
 
 **New features**
 

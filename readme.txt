@@ -114,6 +114,8 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 = NEXT_VERSION =
 
+Connect Claude through your WordPress AI connector, get more chat for your Plume credits, and enjoy refinements across chat, SEO and settings.
+
 * **Chat**: *New*: Pick the Claude model that writes your new chats when you use your own Claude account in WordPress.
 * **Chat**: *New*: Get image descriptions written straight from the picture itself when you use your own Claude account connected in WordPress.
 * **Chat**: *New*: Bring your own Claude account to Plume and chat your way, keeping Plume credits as an option, and switch between them whenever you like.
@@ -132,7 +134,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 * **SEO**: *Fix*: Ask Chat to write your SEO titles, descriptions and featured image alt text on any plan, then save them to your post or review them before they go live.
 * **Dashboard**: *Fix*: See your monthly credits in the same clear bar on every screen.
 * **Settings**: *New*: Discover exactly what version 3.0 means for your Claude key or Ollama connection, and pick your new setup straight from the notice.
-* **Settings**: *New*: Choose how Plume connects on WordPress 7.0 or later, with your own Claude account in WordPress offered first, and go back to your saved key if you need to.
+* **Settings**: *New*: You can now use your WordPress AI connector for Claude in Plume, instead of managing multiple keys for different plugins (WordPress 7.0 or later).
 * **Settings**: *New*: Stay in charge of where your text goes: Plume prompts an administrator to pick a new connection when your key or Ollama server is removed.
 * **Settings**: *Fix*: Change several settings at once and save them all with one button.
 * **Settings**: *Fix*: Choose your features from a shorter, clearer list in Settings.
@@ -140,6 +142,8 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 * **General**: Start a chat for fewer Plume credits, even after a short break.
 
 = 2.6.0 - 2026-12-23 =
+
+Write whole posts from chat, which Plume now opens straight into, with free monthly credits and clearer reviews of every change.
 
 * **Chat**: *New*: Write a full post from chat with the AI provider you have already connected in WordPress, without spending a single Plume credit on the draft.
 * **Chat**: *New*: Find the post form right in chat, shape the tone and length to suit your site, and read through the draft before anything is saved, including from a day on your Calendar.
@@ -173,6 +177,8 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 = 2.5.0 =
 Release Date: Dec 18th, 2026
 
+Meet a new home screen and post calendar, decide what Plume may change, and write with the AI provider connected in WordPress.
+
 * **Chat**: *New*: Give every post a final read before it goes live: see it in full beside the chat, then adjust the title, text or publish date right there.
 * **Chat**: *New*: Pick how Plume handles SEO: tell it to ask before it writes titles and descriptions, then read and edit each one on a card before it goes live.
 * **Chat**: *Fix*: See the posts Plume writes in the review panel, with a clear message when a change needs another attempt.
@@ -195,6 +201,8 @@ Release Date: Dec 18th, 2026
 * **General**: *Fix*: See what Plume Pro adds on the Upgrade screen and in the setup wizard: a larger monthly allowance.
 
 = 2.4.0 =
+
+Schedule AI-written posts, edit text right in the block editor, style your images and watch Chat replies appear as they are written.
 
 **New features**
 
@@ -227,6 +235,8 @@ Release Date: Dec 18th, 2026
 
 = 2.3.0 =
 
+Get a clear next step after each result, and see your credits and monthly output at a glance.
+
 **New features**
 
 * Suggest next steps after Chat changes a post
@@ -250,6 +260,8 @@ Release Date: Dec 18th, 2026
 
 = 2.2.0 =
 
+Use Plume comfortably on your phone, with a smoother Chat and one layout across its screens.
+
 **New features**
 
 * Make Plume usable on phones
@@ -268,6 +280,8 @@ Release Date: Dec 18th, 2026
 * Apply the site voice saved in Settings
 
 = 2.1.0 =
+
+See only the AI providers that are currently available through the Plume managed service.
 
 **New features**
 

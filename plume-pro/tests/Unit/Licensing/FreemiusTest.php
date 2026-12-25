@@ -153,18 +153,18 @@ class FreemiusTest extends TestCase {
 	 * @preserveGlobalState disabled
 	 * @since NEXT_VERSION
 	 */
-	public function test_the_account_page_gets_a_parent_only_when_plume_did_not_load(): void {
-		$GLOBALS['plume_pro_loaded'] = 1;
-		$GLOBALS['plume_pro_pages']  = [];
-		eval( 'function did_action( $tag ) { return $GLOBALS["plume_pro_loaded"]; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the WordPress function.
+	public function test_the_account_page_gets_a_parent_only_when_plume_has_no_menu(): void {
+		$GLOBALS['plume_pro_pages'] = [];
 		eval( 'function add_submenu_page( $parent ) { $GLOBALS["plume_pro_pages"][] = $parent; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the WordPress function.
+		\Brain\Monkey\Functions\when( '__' )->returnArg();
+		$GLOBALS['submenu'] = [];
 
-		Freemius::keep_account_page_reachable();
-		$this->assertSame( [], $GLOBALS['plume_pro_pages'], 'With the Plume AI menu there, nothing is added.' );
-
-		$GLOBALS['plume_pro_loaded'] = 0;
 		Freemius::keep_account_page_reachable();
 		$this->assertSame( [ 'plume' ], $GLOBALS['plume_pro_pages'] );
+
+		$GLOBALS['submenu'] = [ 'plume' => [ [ 'Dashboard', 'manage_options', 'plume' ] ] ];
+		Freemius::keep_account_page_reachable();
+		$this->assertSame( [ 'plume' ], $GLOBALS['plume_pro_pages'], 'With the Plume AI menu there, nothing is added.' );
 	}
 
 	public function test_privacy_defaults_and_uninstall_are_applied_to_the_sdk(): void {

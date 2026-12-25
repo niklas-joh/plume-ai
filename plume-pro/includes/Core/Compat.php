@@ -102,20 +102,27 @@ final class Compat {
 	/**
 	 * Notice shown when Plume AI stopped because WordPress is too old for it.
 	 *
-	 * Links to the licence page, because the Plume menu is not there to lead to it.
+	 * Links to the licence page, because the Plume menu is not there to lead to it. Printed by
+	 * hand, because a WordPress this old may not have wp_admin_notice() (added in 6.4).
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public static function render_wordpress_notice(): void {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
 		$message = sprintf(
 			/* translators: %s: WordPress version number. */
 			__( 'Plume Pro needs WordPress %s. Update WordPress to go on.', 'plume-pro' ),
 			(string) constant( 'PLUME_MIN_WP_VERSION' )
 		);
-		$url  = Freemius::licence_page_url();
-		$link = '' === $url ? '' : sprintf( ' <a href="%s">%s</a>', esc_url( $url ), esc_html__( 'Open your licence page', 'plume-pro' ) );
-		self::render( $message, $link );
+		printf( '<div class="notice notice-error"><p>%s', esc_html( $message ) );
+		$url = Freemius::licence_page_url();
+		if ( '' !== $url ) {
+			printf( ' <a href="%s">%s</a>', esc_url( $url ), esc_html__( 'Open your licence page', 'plume-pro' ) );
+		}
+		echo '</p></div>';
 	}
 
 	/**
@@ -152,13 +159,12 @@ final class Compat {
 	 * Print an error notice for administrators.
 	 *
 	 * @param string $message Plain-text message.
-	 * @param string $link    Link to add after the message, already escaped.
 	 * @return void
 	 */
-	private static function render( string $message, string $link = '' ): void {
+	private static function render( string $message ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		wp_admin_notice( esc_html( $message ) . $link, [ 'type' => 'error' ] );
+		wp_admin_notice( esc_html( $message ), [ 'type' => 'error' ] );
 	}
 }

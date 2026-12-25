@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Licensing;
 
-use Plume\Pro\Core\Compat;
 use Plume\Pro\Core\Plugin;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -217,7 +216,8 @@ final class Freemius {
 			}
 		);
 		add_action( 'load-admin_page_plume-pro', [ self::class, 'set_activation_page_title' ] );
-		add_action( 'admin_menu', [ self::class, 'keep_account_page_reachable' ] );
+		// After Plume AI has built its menu, and before the SDK adds the Account page.
+		add_action( 'admin_menu', [ self::class, 'keep_account_page_reachable' ], 100 );
 		// Last, so the SDK has built its own pages (it does that at priority 999999999).
 		add_action( 'admin_menu', [ self::class, 'add_account_link' ], PHP_INT_MAX );
 	}
@@ -229,11 +229,14 @@ final class Freemius {
 	 * inactive or stopped on an old WordPress, there is none and WordPress would refuse the page.
 	 * The item added here is never shown, because it has no menu to show under.
 	 *
+	 * Looks at the menu itself, after Plume AI has had its turn: an older Plume AI has the menu
+	 * without announcing that it loaded, and an item added there would show in it.
+	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public static function keep_account_page_reachable(): void {
-		if ( ! did_action( Compat::LOADED_HOOK ) ) {
+		if ( empty( $GLOBALS['submenu'][ self::PARENT_MENU ] ) ) {
 			add_submenu_page( self::PARENT_MENU, __( 'Plume Pro', 'plume-pro' ), __( 'Plume Pro', 'plume-pro' ), 'manage_options', 'plume-pro-placeholder', '__return_null' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- this file ships only in Plume Pro.
 		}
 	}

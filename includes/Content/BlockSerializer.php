@@ -47,14 +47,13 @@ class BlockSerializer {
 			return '';
 		}
 
-		$dom = $this->parse_html( $html );
-
+		$dom    = $this->parse_html( $html );
+		$body   = $dom->getElementsByTagName( 'body' )->item( 0 );
+		$nodes  = null === $body ? [] : $body->childNodes; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 		$blocks = [];
 
-		// With LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD, no <body> wrapper
-		// is injected — top-level nodes are direct children of the document.
-		foreach ( $dom->childNodes as $node ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
-			// Skip the injected <meta charset> and XML processing instructions.
+		foreach ( $nodes as $node ) {
+			// Skip a meta tag or processing instruction written into the content.
 			if ( XML_PI_NODE === $node->nodeType ) { // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 				continue;
 			}
@@ -79,12 +78,14 @@ class BlockSerializer {
 	/**
 	 * Parses an HTML fragment into a DOMDocument using UTF-8 encoding.
 	 *
-	 * A charset meta and XML encoding declaration are prepended so that
-	 * DOMDocument treats the input as UTF-8 rather than Latin-1. libxml
-	 * warnings for valid HTML5 input (e.g. void elements, unknown attributes)
-	 * are suppressed because they are false positives.
+	 * The fragment is wrapped in a whole document, so its top-level elements are always the
+	 * children of body. Fragment mode (LIBXML_HTML_NOIMPLIED) must not be used: libxml2 2.11
+	 * and 2.12 put everything after a leading meta tag inside it, which lost the whole text.
+	 * libxml warnings for valid HTML5 input (e.g. void elements, unknown attributes) are
+	 * suppressed because they are false positives.
 	 *
 	 * @since 1.9.0
+	 * @since NEXT_VERSION Parses a whole document, not a fragment.
 	 * @param string $html Raw HTML fragment.
 	 * @return DOMDocument Parsed document.
 	 */
@@ -92,15 +93,9 @@ class BlockSerializer {
 		$dom                     = new DOMDocument( '1.0', 'UTF-8' );
 		$dom->substituteEntities = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 
-		// Force UTF-8 interpretation; LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
-		// keeps DOMDocument in fragment mode without injecting html/head/body wrappers
-		// when the fragment already has a body context via loadHTML.
-		$prefix = '<?xml encoding="utf-8"?><meta charset="utf-8">';
-
 		libxml_use_internal_errors( true );
 		$dom->loadHTML(
-			$prefix . $html,
-			LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD
+			'<!DOCTYPE html><html><head><meta http-equiv="Content-Type" content="text/html; charset=utf-8"></head><body>' . $html . '</body></html>'
 		);
 		libxml_clear_errors();
 

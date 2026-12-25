@@ -118,4 +118,14 @@ class BlockSerializerTest extends TestCase {
 		$this->assertStringContainsString( 'Fish &amp; chips', $out );
 		$this->assertStringContainsString( '&lt;tag&gt;', $out );
 	}
+
+	/**
+	 * libxml2 2.11 and 2.12 once lost every one of these; this fails there if that returns.
+	 */
+	public function test_every_top_level_element_is_kept_in_order(): void {
+		$out = $this->serializer->serialise( "<h2>Café £5 😀</h2>\n<p>Intro.</p>\n<ul>\n<li>Monday</li>\n</ul>" );
+
+		$this->assertMatchesRegularExpression( '/<h2 class="wp-block-heading">Café £5 😀<\/h2>.*<p>Intro\.<\/p>.*<li>Monday<\/li>/su', $out );
+		$this->assertSame( 3, substr_count( $out, '<!-- /wp:' ) );
+	}
 }

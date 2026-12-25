@@ -161,6 +161,7 @@ describe( 'the chat home', () => {
 		window.plumeData.canMakePage = '1';
 		await mount();
 		expect( intro() ).toContain( 'make new pages' );
+		expect( intro() ).toContain( 'but save SEO details straight away' );
 	} );
 
 	it( 'keeps the lists closed until asked, and opens one at a time', async () => {

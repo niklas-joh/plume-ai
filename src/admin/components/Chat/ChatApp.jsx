@@ -96,7 +96,7 @@ function Chat() {
 	} = window.plumeData ?? {};
 	// Tested for truth: wp_localize_script sends true as '1' and false as ''.
 	const canDraft = Boolean( canDraftPosts );
-	const canPage = Boolean( canMakePage );
+	const canWritePage = Boolean( canMakePage );
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const [ historyOpen, setHistoryOpen ] = useState( false );
 	const historyButtonRef = useRef( null );
@@ -135,9 +135,9 @@ function Chat() {
 			buildStarters( gapsData, {
 				seoEnabled,
 				canDraft,
-				canMakePage: canPage,
+				canMakePage: canWritePage,
 			} ),
-		[ gapsData, seoEnabled, canDraft, canPage ]
+		[ gapsData, seoEnabled, canDraft, canWritePage ]
 	);
 	const hasNoPosts = getContentGapsState( gapsData ) === 'no_posts';
 	const {
@@ -551,7 +551,7 @@ function Chat() {
 				onOpenChat={ selectConversation }
 				onShowHistory={ () => setHistoryOpen( true ) }
 				links={ links }
-				canMakePage={ canPage }
+				canMakePage={ canWritePage }
 				showOwnKeyLine={ connection.usesPlume && connection.hasOwnKey }
 				settingsUrl={ settingsUrl }
 			/>

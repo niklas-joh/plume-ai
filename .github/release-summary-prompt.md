@@ -61,7 +61,7 @@ New features should sound like Plume speaking to a proud site owner, not like a 
 More examples (note, then bullet):
 
 - "See Chat replies appear word by word" becomes "Enjoy Chat replies that appear word by word as Plume writes them, so you can start reading straight away."
-- "Schedule posts from the Post Generator" becomes "Plan ahead with Plume: choose exactly when your AI-written posts go live."
+- "Schedule posts from the Post Generator" becomes "Plan ahead with Plume: choose when your AI-written posts go live."
 
 ## The one line summary
 

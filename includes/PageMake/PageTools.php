@@ -144,9 +144,16 @@ final class PageTools {
 					continue 2;
 				}
 			}
-			$label                          = \sanitize_text_field( $inside );
+			$label = \sanitize_text_field( $inside );
+			$label = mb_strtoupper( mb_substr( $label, 0, 1 ) ) . mb_substr( $label, 1, self::LABEL_MAX - 1 );
+			// The model may list the same gap without its brackets: keep its label, once.
+			$bare = mb_strtolower( $inside );
+			if ( isset( $kept[ $bare ] ) ) {
+				$label = $kept[ $bare ]['label'];
+				unset( $kept[ $bare ] );
+			}
 			$kept[ mb_strtolower( $text ) ] = [
-				'label' => mb_strtoupper( mb_substr( $label, 0, 1 ) ) . mb_substr( $label, 1, self::LABEL_MAX - 1 ),
+				'label' => $label,
 				'text'  => $text,
 			];
 		}

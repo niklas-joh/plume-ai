@@ -78,6 +78,11 @@ class PageMakeTest extends IntegrationTestCase {
 					'text'  => 'Your Saturday hours',
 				],
 				[
+					// The page has this one in square brackets, which the model left off here.
+					'label' => 'Days to reply',
+					'text'  => 'number',
+				],
+				[
 					'label' => 'Not on the page',
 					'text'  => 'Your phone number',
 				],
@@ -131,6 +136,7 @@ class PageMakeTest extends IntegrationTestCase {
 			array_column( $list['to_check'], 'text' )
 		);
 		$this->assertSame( 'Opening hours', $list['to_check'][1]['label'] );
+		$this->assertSame( 'Days to reply', $list['to_check'][2]['label'] );
 	}
 
 	/**

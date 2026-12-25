@@ -72,7 +72,8 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 
 		$this->assertGreaterThanOrEqual( 8, count( $tools ), 'The whole tool list chat offers.' );
 		foreach ( $tools as $tool ) {
-			$this->assertTrue( $tool['strict'] ?? false, $tool['name'] . ' is strict.' );
+			// plan_page is sent plain: strict, its schema is too complex for the API to compile.
+			$this->assertSame( 'plan_page' !== $tool['name'], $tool['strict'] ?? false, $tool['name'] . ' is strict, or is plan_page.' );
 		}
 		return $tools;
 	}
@@ -105,13 +106,13 @@ class RealStrictToolsTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * The API accepts every Plume tool as strict, on every model Plume serves.
+	 * The API accepts Plume's whole tool list, as chat sends it, on every model Plume serves.
 	 *
 	 * @dataProvider models
 	 * @since NEXT_VERSION
 	 * @param string $model Model id.
 	 */
-	public function test_the_api_accepts_every_plume_tool_as_strict( string $model ): void {
+	public function test_the_api_accepts_the_whole_plume_tool_list( string $model ): void {
 		$reply = $this->messages(
 			[
 				'model'      => $model,

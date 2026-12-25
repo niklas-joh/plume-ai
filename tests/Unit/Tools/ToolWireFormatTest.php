@@ -25,6 +25,9 @@ class ToolWireFormatTest extends TestCase {
 		Monkey\setUp();
 		Functions\when( 'get_option' )->alias( static fn( string $key, $default = false ) => 'plume_enable_write_tools' === $key ? true : $default );
 		Functions\when( 'apply_filters' )->alias( static fn( string $tag, $value ) => $value );
+		// The page tools are offered only with the block editor, which tests/Integration covers.
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'use_block_editor_for_post_type' )->justReturn( false );
 		Functions\when( 'wp_json_encode' )->alias( static fn( $v ) => json_encode( $v ) );
 	}
 

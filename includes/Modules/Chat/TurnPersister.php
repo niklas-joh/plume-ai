@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageMake\PageList;
 use Plume\Providers\ModelLabels;
 use Plume\Tiers\CreditStatus;
 
@@ -59,7 +60,18 @@ final class TurnPersister {
 		];
 		// Capped once, in to_meta(), and the body below reads the same list, so a reload shows what was shown live.
 		$step_meta  = ChatSteps::to_meta( $result->steps );
-		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta ), $usage );
+		$page_meta  = null === $result->page_card ? [] : [ 'page_card' => $result->page_card ];
+		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta ), $usage );
+		// The tool knows neither the chat nor the message, and the kept page is dropped with its chat.
+		if ( null !== $result->page_card && $message_id > 0 ) {
+			PageList::update(
+				$result->page_card['id'],
+				[
+					'conversation' => $conv_id,
+					'message'      => $message_id,
+				]
+			);
+		}
 
 		// Remember which plan this conversation is currently awaiting approval on
 		// so a page reload (or another device) can re-open the review drawer. The
@@ -90,6 +102,9 @@ final class TurnPersister {
 			// Same shape as a reloaded message's steps (see get_messages()).
 			'steps'             => ChatSteps::hydrate( $step_meta[ ChatSteps::META_KEY ] ?? [] ),
 		];
+		if ( null !== $result->page_card ) {
+			$body['page_card'] = $result->page_card;
+		}
 		// The stored reply's id, so the browser can key it like a reloaded row; absent when the insert failed.
 		if ( $message_id > 0 ) {
 			$body['id'] = $message_id;

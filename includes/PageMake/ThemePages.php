@@ -1,0 +1,153 @@
+<?php
+/**
+ * How the active theme shows a page.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\PageMake;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Says whether the theme prints a page's title, and what to set on a new page so that it shows the
+ * design as intended. A fixed list: no setting name ever comes from a model.
+ *
+ * @since NEXT_VERSION
+ */
+final class ThemePages {
+
+	/**
+	 * Block themes whose `page-no-title` template hides the title.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const NO_TITLE_TEMPLATE = [ 'twentytwentyfive', 'twentytwentyfour', 'ipsum' ];
+
+	/**
+	 * Classic themes with a per page setting. `shows_title` is false when the settings hide it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const SETTINGS = [
+		'astra'         => [
+			'shows_title' => false,
+			'meta'        => [
+				'site-post-title'         => 'disabled',
+				'ast-site-content-layout' => 'full-width-container',
+				'site-sidebar-layout'     => 'no-sidebar',
+			],
+		],
+		'kadence'       => [
+			'shows_title' => false,
+			'meta'        => [
+				'_kad_post_title'            => 'hide',
+				'_kad_post_layout'           => 'fullwidth',
+				'_kad_post_content_style'    => 'unboxed',
+				'_kad_post_vertical_padding' => 'hide',
+			],
+		],
+		'generatepress' => [
+			'shows_title' => false,
+			'meta'        => [
+				'_generate-disable-headline'    => 'true',
+				'_generate-sidebar-layout-meta' => 'no-sidebar',
+				'_generate-full-width-content'  => 'true',
+			],
+		],
+		// OceanWP cannot hide one page's title without an extra plugin. Its "full screen" layout scrolls sideways.
+		'oceanwp'       => [
+			'shows_title' => true,
+			'meta'        => [ 'ocean_post_layout' => 'full-width' ],
+		],
+	];
+
+	/**
+	 * What to do for a new page on the active theme.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{shows_title: bool, template: string, meta: array<string, string>}
+	 */
+	public static function for_page(): array {
+		$theme  = \wp_get_theme();
+		$themes = [ $theme->get_stylesheet(), $theme->get_template() ];
+
+		if ( array_intersect( $themes, self::NO_TITLE_TEMPLATE )
+			&& \array_key_exists( 'page-no-title', $theme->get_page_templates( null, 'page' ) )
+		) {
+			return [
+				'shows_title' => false,
+				'template'    => 'page-no-title',
+				'meta'        => [],
+			];
+		}
+
+		foreach ( self::SETTINGS as $name => $settings ) {
+			if ( \in_array( $name, $themes, true ) ) {
+				return [
+					'shows_title' => $settings['shows_title'],
+					'template'    => '',
+					'meta'        => $settings['meta'],
+				];
+			}
+		}
+
+		return [
+			'shows_title' => ! \wp_is_block_theme() || self::template_prints_title( $theme->get_stylesheet() ),
+			'template'    => '',
+			'meta'        => [],
+		];
+	}
+
+	/**
+	 * Whether a block theme's page template holds the title block.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $stylesheet Theme.
+	 * @return bool True when it does, or when no template can be read: two headings are a smaller
+	 *              fault than none.
+	 */
+	private static function template_prints_title( string $stylesheet ): bool {
+		foreach ( [ 'page', 'singular', 'index' ] as $slug ) {
+			$template = \get_block_template( $stylesheet . '//' . $slug );
+			if ( null !== $template ) {
+				return self::holds_title( \parse_blocks( (string) $template->content ), 0 );
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Look for the title block, through patterns and template parts.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
+	 * @param int                              $depth  How many patterns and parts deep.
+	 * @return bool
+	 */
+	private static function holds_title( array $blocks, int $depth ): bool {
+		foreach ( $blocks as $block ) {
+			$name = $block['blockName'] ?? '';
+			if ( 'core/post-title' === $name ) {
+				return true;
+			}
+			$inside = $block['innerBlocks'] ?? [];
+			if ( $depth < 3 && 'core/pattern' === $name ) {
+				$pattern = \WP_Block_Patterns_Registry::get_instance()->get_registered( (string) ( $block['attrs']['slug'] ?? '' ) );
+				if ( $pattern && self::holds_title( \parse_blocks( (string) $pattern['content'] ), $depth + 1 ) ) {
+					return true;
+				}
+			}
+			if ( $inside && self::holds_title( $inside, $depth ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+}

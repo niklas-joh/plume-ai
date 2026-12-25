@@ -8,6 +8,8 @@
 declare( strict_types=1 );
 namespace Plume\Modules\Chat;
 
+use Plume\PageKit\ContactForms;
+use Plume\PageMake\PageCreation;
 use Plume\Tools\ToolRegistry;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -196,6 +198,11 @@ final class SiteBrief {
 		$page_count = (int) ( wp_count_posts( 'page' )->publish ?? 0 );
 		$lines[]    = sprintf( 'Content: %d published posts, %d pages.', $post_count, $page_count );
 
+		$forms = self::contact_forms();
+		if ( [] !== $forms ) {
+			$lines[] = 'Contact forms: ' . implode( ', ', $forms ) . '.';
+		}
+
 		$categories = self::categories();
 		if ( [] !== $categories ) {
 			$lines[] = 'Main categories: ' . implode( ', ', $categories ) . '.';
@@ -214,6 +221,26 @@ final class SiteBrief {
 		}
 
 		return $lines;
+	}
+
+	/**
+	 * The forms a new page can show, as "number name". Named only to someone who can make a page.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	private static function contact_forms(): array {
+		$forms = ContactForms::listed();
+		if ( [] === $forms || null !== PageCreation::refusal( get_current_user_id() ) ) {
+			return [];
+		}
+
+		$named = [];
+		foreach ( $forms as $id => $name ) {
+			$named[] = trim( $id . ' ' . self::clean( $name, self::CATEGORY_MAX ) );
+		}
+
+		return $named;
 	}
 
 	/**

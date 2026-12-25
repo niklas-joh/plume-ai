@@ -10,6 +10,7 @@ import {
 } from '../../admin/components/Chat/turnResult';
 import ReviewDrawer from '../../admin/components/Chat/ReviewDrawer';
 import SeoPlanCard from '../../admin/components/Chat/SeoPlanCard';
+import PageCard from '../../admin/components/Chat/PageCard';
 import ChatNextSteps from '../../admin/components/Chat/ChatNextSteps';
 import {
 	parseRevisionMessage,
@@ -45,7 +46,11 @@ function toThread( rows ) {
 				( row.role === 'user' || row.role === 'assistant' ) &&
 				typeof row.content === 'string'
 		)
-		.map( ( { role, content } ) => ( { role, content } ) );
+		.map( ( { role, content, page_card: card } ) => ( {
+			role,
+			content,
+			...( card ? { page_card: card } : {} ),
+		} ) );
 }
 
 /**
@@ -440,6 +445,7 @@ export default function MiniChat( { postId } ) {
 						( revision && renderRevision( revision ) ) || m.content
 					) }
 				</div>
+				{ m.page_card && <PageCard card={ m.page_card } /> }
 				{ m.showNextSteps && (
 					<ChatNextSteps
 						actions={ m.post_actions }

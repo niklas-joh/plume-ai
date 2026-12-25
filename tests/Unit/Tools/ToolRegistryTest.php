@@ -14,6 +14,9 @@ class ToolRegistryTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// The page tools are offered only with the block editor, which tests/Integration covers.
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'use_block_editor_for_post_type' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {
@@ -79,7 +82,7 @@ class ToolRegistryTest extends TestCase {
 		$registry = new ToolRegistry();
 
 		$registrations = ToolAbilities::registrations();
-		$this->assertCount( 9, $registrations );
+		$this->assertCount( 11, $registrations );
 		foreach ( $registrations as $name => $args ) {
 			$this->assertSame( $name, $registry->ability( $args['meta']['plume']['tool'] )?->get_name() );
 		}

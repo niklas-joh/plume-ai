@@ -27,6 +27,8 @@ class ToolAbilitiesTest extends TestCase {
 		'get_pages',
 		'get_site_info',
 		'generate_seo_meta',
+		'find_pictures',
+		'plan_page',
 	];
 
 	protected function setUp(): void {
@@ -59,7 +61,7 @@ class ToolAbilitiesTest extends TestCase {
 	public function test_no_tool_exists_only_to_reply(): void {
 		$registrations = ToolAbilities::registrations();
 
-		$this->assertCount( 9, $registrations );
+		$this->assertCount( 11, $registrations );
 		$this->assertArrayNotHasKey( 'plume/chat-response', $registrations );
 		$this->assertArrayNotHasKey( 'plume-chat', ToolAbilities::categories() );
 		foreach ( $registrations as $name => $args ) {
@@ -119,7 +121,7 @@ class ToolAbilitiesTest extends TestCase {
 
 		$writing = array_keys( array_filter( $meta ) );
 		sort( $writing );
-		$this->assertSame( [ 'generate_seo_meta', 'plan_post', 'plan_update', 'submit_post_content' ], $writing );
+		$this->assertSame( [ 'generate_seo_meta', 'plan_page', 'plan_post', 'plan_update', 'submit_post_content' ], $writing );
 	}
 
 	public function test_advisory_arguments_are_not_required_by_the_ability(): void {
@@ -204,6 +206,7 @@ class ToolAbilitiesTest extends TestCase {
 				'plan_update'         => 'update_post',
 				'submit_post_content' => 'update_post',
 				'generate_seo_meta'   => 'seo_meta',
+				'plan_page'           => 'create_post',
 			],
 			$actions
 		);

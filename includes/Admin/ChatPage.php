@@ -17,6 +17,7 @@ use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
 use Plume\Core\OwnKeyEnding;
 use Plume\Modules\Chat\StarterRunner;
+use Plume\PageMake\PageCreation;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\Connectors;
@@ -78,6 +79,7 @@ class ChatPage {
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
+	 * @since NEXT_VERSION Localises `canMakePage`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -134,6 +136,7 @@ class ChatPage {
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
+				'canMakePage'     => null === PageCreation::refusal( get_current_user_id() ),
 				// No price is stated for a draft that a provider connected in WordPress writes.
 				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
 			]

@@ -85,6 +85,8 @@ class ChatPageTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
 		Functions\when( 'set_transient' )->justReturn( true );
+		// Whether chat can write a page, which this screen offers as a starter.
+		Functions\when( 'use_block_editor_for_post_type' )->justReturn( false );
 		// publish_caps() is irrelevant here; no post types means no capability lookups.
 		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_allowed_post_types' === $hook ? [] : $value );
 		Functions\when( 'wp_localize_script' )->alias(

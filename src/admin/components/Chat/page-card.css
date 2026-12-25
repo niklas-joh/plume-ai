@@ -1,0 +1,47 @@
+/* The card for a page chat has written. Imported by PageCard.jsx, so the chat
+   screen and the block editor sidebar both get it. */
+
+.plume-page-card {
+	margin: var(--plume-space-3, 12px) 0 0;
+	border: 1px solid #dcdcde;
+	border-radius: var(--plume-radius, 8px);
+	background: #fff;
+	color: #1e1e1e;
+	overflow: hidden;
+}
+
+.plume-page-card__preview {
+	overflow: hidden;
+	border-bottom: 1px solid #dcdcde;
+}
+
+.plume-page-card__preview iframe {
+	display: block;
+	border: 0;
+	transform-origin: top left;
+}
+
+.plume-page-card__body {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--plume-space-2, 8px);
+	padding: var(--plume-space-3, 12px);
+}
+
+.plume-page-card__body p {
+	margin: 0;
+}
+
+.plume-page-card__title {
+	font-weight: 600;
+}
+
+.plume-page-card__note {
+	color: #50575e;
+	font-size: var(--plume-text-sm, 13px);
+}
+
+.plume-page-card__error {
+	color: #b32d2e;
+}

@@ -8,6 +8,8 @@
 		"plan_update",
 		"get_pages",
 		"get_site_info",
-		"generate_seo_meta"
+		"generate_seo_meta",
+		"find_pictures",
+		"plan_page"
 	]
 }

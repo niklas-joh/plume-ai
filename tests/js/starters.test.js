@@ -31,6 +31,14 @@ const seoRow = ( lists ) =>
 		.rows.find( ( row ) => row.id === 'seo' );
 
 describe( 'buildStarters', () => {
+	it( 'offers "Create a page" only where chat can make one', () => {
+		const rows = ( options ) =>
+			buildStarters( null, options )[ 0 ].rows.map( ( row ) => row.id );
+
+		expect( rows( { canMakePage: true } ) ).toContain( 'page' );
+		expect( rows( {} ) ).not.toContain( 'page' );
+	} );
+
 	it( 'has three lists of three starters, none naming images or pages', () => {
 		const lists = buildStarters( null );
 

@@ -16,6 +16,7 @@ use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
 use Plume\Core\PlainText;
 use Plume\Core\RestApi;
+use Plume\PageMake\PageCreation;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderInterface;
@@ -237,6 +238,20 @@ class ChatRestController {
 				[
 					'message' => __( 'Plume cannot draft a post for you on this site. Check your permissions and that Posts are allowed in Plume settings.', 'plume' ),
 					'code'    => 'post_type_not_allowed',
+				],
+				422
+			);
+		}
+
+		// A site that cannot take a page says so here, so asking for one costs nothing.
+		$no_page = Surface::EDITOR_BLOCK !== $surface && PageCreation::asks_for_a_page( (string) $content )
+			? PageCreation::refusal( $user_id )
+			: null;
+		if ( PageCreation::SWITCHED_OFF === $no_page || PageCreation::NO_BLOCK_EDITOR === $no_page ) {
+			return new \WP_REST_Response(
+				[
+					'message' => PageCreation::message( $no_page ),
+					'code'    => $no_page,
 				],
 				422
 			);

@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\LayoutGuard;
+use Plume\Content\SaveCheck;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
@@ -380,13 +381,9 @@ final class PageEditor {
 			$fields[ $field ] = (string) $post->$field;
 		}
 
-		foreach ( $fields as $field => $value ) {
-			if ( \wp_unslash( \sanitize_post_field( $field, \wp_slash( $value ), $post->ID, 'db' ) ) !== $value ) {
-				return $this->refuse( 'plume_page_would_alter', \__( 'Saving this page as you would also change parts you did not ask about, because it holds code your account may not save. Ask an administrator to make this change.', 'plume' ) );
-			}
-		}
-
-		return null;
+		return SaveCheck::would_alter( $fields, $post->ID )
+			? $this->refuse( 'plume_page_would_alter', \__( 'Saving this page as you would also change parts you did not ask about, because it holds code your account may not save. Ask an administrator to make this change.', 'plume' ) )
+			: null;
 	}
 
 	/**

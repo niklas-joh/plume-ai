@@ -93,11 +93,14 @@ final class TurnRunner {
 			? $this->tool_registry->get_available()
 			: [];
 
-		$max_iterations           = self::MAX_TOOL_ITERATIONS;
-		$iteration                = 0;
-		$final_response           = null;
-		$pending_plan             = null;
-		$applied_plan             = false;
+		$max_iterations = self::MAX_TOOL_ITERATIONS;
+		$iteration      = 0;
+		$final_response = null;
+		$pending_plan   = null;
+		$applied_plan   = false;
+		// A page written and waiting behind its card. Nothing is saved for it yet.
+		$page_card                = null;
+		$pictures_read            = false;
 		$not_saved                = [];
 		$pending_plan_message     = '';
 		$refused_plan_rounds      = 0;
@@ -233,14 +236,24 @@ final class TurnRunner {
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
-				if ( null !== $pending_plan && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
-					$plan_held_back = true;
-					$refusal        = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
-					// Shown as a step that did not work, so its announced row ends and the kept list matches tools_called.
-					$step = ChatSteps::entry( $tool_name, $tu['input'], $refusal );
-					$observer->on_step_start( $iteration, $tool_name );
-					$observer->on_step_end( $iteration, $tool_name, false, ChatSteps::label( $tool_name, $step['subject'] ) );
-					$steps[]                   = $step;
+				if ( ( null !== $pending_plan || null !== $page_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
+					$plan_held_back            = true;
+					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
+					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
+					$tool_results[ $tu['id'] ] = $refusal;
+					$tools_called[]            = $tool_name;
+					continue;
+				}
+				// Picture names are other people's words: once read, they may only lead to a new page.
+				$refusal = null;
+				if ( 'find_pictures' === $tool_name && $pictures_read ) {
+					$refusal = [ 'error' => __( 'Pictures were already looked up for this message. Use what was found.', 'plume' ) ];
+				} elseif ( $pictures_read && 'plan_page' !== $tool_name && $this->writes( $tool_name ) ) {
+					$change_failed = true;
+					$refusal       = [ 'error' => __( 'Pictures are only looked up for pages, so after looking for them only a page can be written in the same message. Ask for other changes on their own.', 'plume' ) ];
+				}
+				if ( null !== $refusal ) {
+					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
 					$tool_results[ $tu['id'] ] = $refusal;
 					$tools_called[]            = $tool_name;
 					continue;
@@ -257,8 +270,10 @@ final class TurnRunner {
 					$post_actions[] = $post_action;
 				}
 
-				$status = $result['status'] ?? '';
-				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && ! in_array( $status, [ 'pending_approval', 'applied' ], true ) ) {
+				$status        = $result['status'] ?? '';
+				$pictures_read = $pictures_read || ( 'find_pictures' === $tool_name && ! isset( $result['error'] ) );
+				// A page asked of the post tool is sent on to the page tool, which is not a failed attempt.
+				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && empty( $result['use_page_tool'] ) && ! in_array( $status, [ 'pending_approval', 'applied', 'page_ready' ], true ) ) {
 					$plan_refused  = true;
 					$change_failed = true;
 					if ( 0 === $refused_plan_rounds ) {
@@ -271,7 +286,13 @@ final class TurnRunner {
 				}
 				$tool_results[ $tu['id'] ] = $result;
 
-				if ( 'pending_approval' === $status ) {
+				if ( 'page_ready' === $status ) {
+					$page_card = [
+						'id'       => (string) $result['id'],
+						'title'    => (string) $result['title'],
+						'sections' => (int) $result['sections'],
+					];
+				} elseif ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
 				} elseif ( 'applied' === $status ) {
 					// The site's permission list let the assistant make this change itself:
@@ -282,7 +303,7 @@ final class TurnRunner {
 					}
 				}
 
-				if ( in_array( $status, [ 'pending_approval', 'applied' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
+				if ( in_array( $status, [ 'pending_approval', 'applied', 'page_ready' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
 					$pending_plan_message = \sanitize_textarea_field( $tu['input']['analysis'] );
 				}
 			}
@@ -292,8 +313,19 @@ final class TurnRunner {
 				? "\n\n" . __( 'Not every change could be made. Ask for anything missing on its own and I will tell you why.', 'plume' )
 				: '';
 
-			// A staged or applied change ends the turn. Its analysis is the reply, with a
-			// fixed line for a call that carried none.
+			// A staged or applied change, or a written page, ends the turn. Its analysis is the reply,
+			// with a fixed line for a call that carried none.
+			if ( null !== $page_card ) {
+				$message = '' !== $pending_plan_message
+					? $pending_plan_message
+					: __( 'Your page is ready. Open it to see it in the WordPress editor.', 'plume' );
+				if ( $plan_held_back ) {
+					$message .= "\n\n" . __( 'Only the page was prepared. Ask me for the rest once you have opened it.', 'plume' );
+				}
+				$final_response = $response->with_text( $message . $failed_line );
+				break;
+			}
+
 			if ( null !== $pending_plan ) {
 				$message = '' !== $pending_plan_message
 					? $pending_plan_message
@@ -353,7 +385,8 @@ final class TurnRunner {
 			$context,
 			$final_response,
 			$pending_plan,
-			$applied_plan,
+			// A page card is something done too, so the guard must not stage a post beside it.
+			$applied_plan || null !== $page_card,
 			$tools_called,
 			$tools_full,
 			$turn_status
@@ -362,7 +395,7 @@ final class TurnRunner {
 
 		// A model can end a turn with no words after a tool result. A fixed line that claims
 		// nothing replaces the empty bubble, without another paid call.
-		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && '' === trim( $final_response->content ) ) {
+		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && null === $page_card && '' === trim( $final_response->content ) ) {
 			$final_response = $final_response->with_text(
 				[] === $steps
 					? __( 'I had no answer for that. Please try asking in another way.', 'plume' )
@@ -389,7 +422,40 @@ final class TurnRunner {
 			cache_read_tokens:  $cache_read_total,
 			cache_write_tokens: $cache_write_total,
 			steps:              $steps,
+			page_card:          $page_card,
 		);
+	}
+
+	/**
+	 * Show a call that was not run, so its announced row ends and the kept list matches tools_called.
+	 *
+	 * @since NEXT_VERSION
+	 * @param TurnObserver         $observer  Receives the step.
+	 * @param int                  $iteration Loop iteration.
+	 * @param string               $tool_name Tool.
+	 * @param array<string, mixed> $input     Arguments the model sent.
+	 * @param array<string, mixed> $refusal   Result given to the model.
+	 * @return array{tool: string, ok: bool, subject: string}
+	 */
+	private function refused_step( TurnObserver $observer, int $iteration, string $tool_name, array $input, array $refusal ): array {
+		$step = ChatSteps::entry( $tool_name, $input, $refusal );
+		$observer->on_step_start( $iteration, $tool_name );
+		$observer->on_step_end( $iteration, $tool_name, false, ChatSteps::label( $tool_name, $step['subject'] ) );
+
+		return $step;
+	}
+
+	/**
+	 * Whether a tool changes something.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tool_name Tool.
+	 * @return bool
+	 */
+	private function writes( string $tool_name ): bool {
+		$ability = $this->tool_registry->ability( $tool_name );
+
+		return null !== $ability && ! empty( $ability->get_meta_item( 'plume' )['writes'] );
 	}
 
 	/**

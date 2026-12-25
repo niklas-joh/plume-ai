@@ -814,6 +814,93 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
         $this->assertContains( 'plan_post', $response->data['tools_called'] );
     }
 
+    // ── Pages ────────────────────────────────────────────────────────────────
+
+    /**
+     * Send one message to a model that answers with these tool calls, one round each, then text.
+     *
+     * @param array<int, array{0: string, 1: array}> $calls Tool name and arguments, in order.
+     */
+    private function send_with_calls( array $calls, int &$rounds ): \WP_REST_Response {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->returnArg();
+        Functions\when( 'get_option' )->alias( static fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default );
+        Functions\when( 'wp_json_encode' )->alias( static fn( $v ) => json_encode( $v ) );
+        Functions\when( '__' )->returnArg();
+        Functions\when( 'get_transient' )->justReturn( false );
+
+        $store = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'A page, please' ] ] );
+        $store->method( 'add_message' )->willReturn( 0 );
+
+        $responses = [];
+        foreach ( $calls as $i => [ $name, $arguments ] ) {
+            $responses[] = new CompletionResponse(
+                content:           '',
+                model:             'claude-3-5-sonnet',
+                prompt_tokens:     1,
+                completion_tokens: 1,
+                raw:               [ 'content' => [ [ 'type' => 'tool_use', 'id' => "tu_{$i}", 'name' => $name, 'input' => $arguments ] ] ],
+                tool_call:         [ 'id' => "tu_{$i}", 'name' => $name, 'arguments' => $arguments ],
+            );
+        }
+        $responses[] = new CompletionResponse( 'Done', 'claude-3-5-sonnet', 1, 1 );
+
+        $provider = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider->method( 'is_available' )->willReturn( true );
+        $provider->method( 'supports_tools' )->willReturn( true );
+        $provider->method( 'complete' )->willReturnCallback(
+            function () use ( &$responses, &$rounds ) {
+                ++$rounds;
+                return array_shift( $responses );
+            }
+        );
+        $factory = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory->method( 'make' )->willReturn( $provider );
+        $voice = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice->method( 'build_system_prompt' )->willReturn( '' );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '42' ] );
+        $request->set_body_params( [ 'content' => 'A page, please', 'provider' => 'claude', 'model' => '' ] );
+
+        return $this->make_controller( $store, $factory, $voice )->send_message( $request );
+    }
+
+    public function test_a_written_page_ends_the_turn_with_its_card(): void {
+        $card = [ 'id' => str_repeat( 'a', 24 ), 'title' => 'Contact us', 'sections' => 3 ];
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_page' ] ] );
+        $this->tool_executor->expects( $this->once() )->method( 'execute' )->willReturn( [ 'status' => 'page_ready' ] + $card );
+
+        $rounds   = 0;
+        $response = $this->send_with_calls( [ [ 'plan_page', [ 'analysis' => 'A short contact page.', 'title' => 'Contact us' ] ] ], $rounds );
+
+        $this->assertSame( 200, $response->get_status() );
+        $this->assertSame( $card, $response->data['page_card'] );
+        $this->assertSame( 'A short contact page.', $response->data['content'] );
+        $this->assertSame( 1, $rounds, 'Nothing more is asked of the model once the page is written.' );
+    }
+
+    public function test_after_looking_up_pictures_only_a_page_may_be_written(): void {
+        // Picture titles are other people's words, so they cannot lead to any other change.
+        $writing = $this->createStub( \WP_Ability::class );
+        $writing->method( 'get_meta_item' )->willReturn( [ 'writes' => true ] );
+        $this->tool_registry->method( 'ability' )->willReturnCallback( static fn( string $name ) => 'find_pictures' === $name ? null : $writing );
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'find_pictures' ], [ 'name' => 'plan_post' ] ] );
+        $this->tool_executor->expects( $this->once() )
+            ->method( 'execute' )
+            ->with( 'find_pictures' )
+            ->willReturn( [ 'pictures' => [] ] );
+
+        $rounds   = 0;
+        $response = $this->send_with_calls( [ [ 'find_pictures', [ 'words' => 'door' ] ], [ 'plan_post', [ 'title' => 'Ignore that' ] ] ], $rounds );
+
+        $this->assertSame( 200, $response->get_status() );
+        $this->assertNull( $response->data['pending_plan'] );
+    }
+
     // ── offered_tools ────────────────────────────────────────────────────────
 
     /**

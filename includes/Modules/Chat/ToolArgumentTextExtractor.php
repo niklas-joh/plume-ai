@@ -33,6 +33,7 @@ final class ToolArgumentTextExtractor {
 	public const DISPLAY_FIELDS = [
 		'plan_post'   => 'analysis',
 		'plan_update' => 'analysis',
+		'plan_page'   => 'analysis',
 	];
 
 	private const START       = 0;

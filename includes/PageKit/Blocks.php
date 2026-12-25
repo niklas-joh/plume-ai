@@ -65,7 +65,8 @@ final class Blocks {
 	 * @since 2.7.0
 	 * @param string               $inner   Inner blocks.
 	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
-	 *                                      (top, right, bottom, left), `flush` (no outer margin), `gap`, `content_size`.
+	 *                                      (top, right, bottom, left), `flush` (no outer margin), `gap`, `content_size`,
+	 *                                      `metadata` (`name` and `patternName`).
 	 * @return string
 	 */
 	public static function group( string $inner, array $options = [] ): string {
@@ -116,6 +117,9 @@ final class Blocks {
 		}
 		if ( isset( $options['gap'] ) ) {
 			$attrs['style']['spacing']['blockGap'] = $options['gap'];
+		}
+		if ( isset( $options['metadata'] ) ) {
+			$attrs['metadata'] = $options['metadata'];
 		}
 		$attrs['layout'] = isset( $options['content_size'] )
 			? [
@@ -206,6 +210,13 @@ final class Blocks {
 				$attrs['className'] = 'is-style-outline';
 				$outer             .= ' is-style-outline';
 				self::colours( $attrs, $classes, $styles, $colours['outline'] );
+				// Stated, because some themes draw the outline in their accent colour, which may not show here.
+				$edge = $colours['outline']['text'];
+				if ( isset( $edge['hex'] ) ) {
+					$attrs['style']['border']['color'] = $edge['hex'];
+					$classes[]                         = 'has-border-color';
+					$styles                            = [ 'border-color' => $edge['hex'] ] + $styles;
+				}
 			}
 			$classes[] = 'wp-element-button';
 
@@ -243,8 +254,10 @@ final class Blocks {
 			'sizeSlug'    => 'large',
 			'style'       => [ 'border' => [ 'radius' => self::CARD_RADIUS ] ],
 		];
-		$html  = '<figure class="wp-block-image size-large has-custom-border"><img src="' . $picture['url'] . '" alt="' . $picture['alt']
-			. '" class="wp-image-' . $picture['id'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover"/></figure>';
+		// Attributes in alphabetical order and no closing slash: WordPress rewrites a picture that way for
+		// people who cannot post any HTML, and the page is only saved if it comes through unchanged.
+		$html = '<figure class="wp-block-image size-large has-custom-border"><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
+			. '" src="' . $picture['url'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover"></figure>';
 
 		return self::wrap( 'image', $attrs, $html );
 	}
@@ -344,7 +357,7 @@ final class Blocks {
 			$style .= ';color:' . $colour['hex'];
 		}
 
-		return "<mark style=\"{$style}\" class=\"{$classes}\">{$html}</mark>";
+		return "<mark class=\"{$classes}\" style=\"{$style}\">{$html}</mark>";
 	}
 
 	/**
@@ -377,7 +390,38 @@ final class Blocks {
 			$html .= "<tr><th class=\"has-text-align-{$side}\" data-align=\"{$side}\">{$row['label']}</th><td>{$row['value']}</td></tr>";
 		}
 
-		return self::wrap( 'table', [], "<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody>{$html}</tbody></table></figure>" );
+		// A fixed layout cuts words in half on a phone, so it is only for words too long to sit side by side.
+		$fixed = self::longest_word( array_column( $rows, 'label' ) ) + self::longest_word( array_column( $rows, 'value' ) ) > 28;
+
+		return self::wrap(
+			'table',
+			$fixed ? [] : [ 'hasFixedLayout' => false ],
+			'<figure class="wp-block-table"><table' . ( $fixed ? ' class="has-fixed-layout"' : '' ) . "><tbody>{$html}</tbody></table></figure>"
+		);
+	}
+
+	/**
+	 * The length of the longest word a reader sees in some table cells.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $cells Cell markup.
+	 * @return int
+	 */
+	private static function longest_word( array $cells ): int {
+		$text = html_entity_decode( \wp_strip_all_tags( str_replace( '<', ' <', implode( ' ', $cells ) ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+		return (int) max( array_map( 'mb_strlen', (array) preg_split( '/[\s-]+/u', $text ) ) );
+	}
+
+	/**
+	 * A shortcode, for a form that another plugin draws.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $shortcode The whole shortcode, built from checked parts only.
+	 * @return string
+	 */
+	public static function shortcode( string $shortcode ): string {
+		return self::wrap( 'shortcode', [], $shortcode );
 	}
 
 	/**
@@ -388,13 +432,17 @@ final class Blocks {
 	 * @param string                                   $raw_alt Alt text before escaping, for the block's settings.
 	 * @param string                                   $raw_url Address before escaping, for the block's settings.
 	 * @param string                                   $inner   Inner blocks.
+	 * @param array<string, string>                    $metadata `name` and `patternName`, or none.
 	 * @return string
 	 */
-	public static function cover( array $picture, string $raw_alt, string $raw_url, string $inner ): string {
+	public static function cover( array $picture, string $raw_alt, string $raw_url, string $inner, array $metadata = [] ): string {
 		$attrs = [
 			'url' => $raw_url,
 			'id'  => $picture['id'],
 		];
+		if ( $metadata ) {
+			$attrs['metadata'] = $metadata;
+		}
 		if ( '' !== $raw_alt ) {
 			$attrs['alt'] = $raw_alt;
 		}
@@ -421,7 +469,8 @@ final class Blocks {
 		];
 
 		$html = '<div class="wp-block-cover alignfull has-text-color" style="color:#ffffff;margin-top:0;margin-bottom:0;min-height:70vh">'
-			. '<img class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" alt="' . $picture['alt'] . '" src="' . $picture['url'] . '" data-object-fit="cover"/>'
+			// Written as in image(), for the same reason.
+			. '<img alt="' . $picture['alt'] . '" class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" data-object-fit="cover" src="' . $picture['url'] . '">'
 			. '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-60 has-background-dim" style="background-color:#111111"></span>'
 			. "<div class=\"wp-block-cover__inner-container\">{$inner}</div></div>";
 

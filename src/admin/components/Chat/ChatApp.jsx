@@ -56,6 +56,8 @@ const NOT_RETRYABLE_CODES = new Set( [
 	'provider_key_missing',
 	'region_unsupported',
 	'post_type_not_allowed',
+	'page_creation_off',
+	'page_block_editor_off',
 ] );
 
 /**
@@ -89,6 +91,7 @@ function Chat() {
 		settingsUrl = '',
 		voice,
 		canDraftPosts,
+		canMakePage,
 		draftCredits,
 	} = window.plumeData ?? {};
 	// Tested for truth: wp_localize_script sends true as '1' and false as ''.
@@ -127,8 +130,14 @@ function Chat() {
 		} )
 	);
 	const starters = useMemo(
-		() => buildStarters( gapsData, { seoEnabled, canDraft } ),
-		[ gapsData, seoEnabled, canDraft ]
+		() =>
+			buildStarters( gapsData, {
+				seoEnabled,
+				canDraft,
+				// wp_localize_script sends true as '1' and false as ''.
+				canMakePage: Boolean( canMakePage ),
+			} ),
+		[ gapsData, seoEnabled, canDraft, canMakePage ]
 	);
 	const hasNoPosts = getContentGapsState( gapsData ) === 'no_posts';
 	const {

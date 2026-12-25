@@ -52,7 +52,14 @@ final class SectionKit {
 	private const MAIN_SIZE    = 'clamp(2.2rem, 5vw, 3.8rem)';
 	private const SECTION_SIZE = 'clamp(1.6rem, 3vw, 2.4rem)';
 	private const CLOSING_SIZE = 'clamp(1.8rem, 4vw, 2.8rem)';
-	private const ITEM_SIZE    = '1.25rem';
+	private const ITEM_SIZE    = 'clamp(1.2rem, 1.1rem + 0.4vw, 1.35rem)';
+
+	/**
+	 * Space between cards, the same as between their rows so that they sit evenly on a phone.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const CARD_GAP = '1.5rem';
 
 	/**
 	 * The theme's colours, read once.
@@ -241,6 +248,16 @@ final class SectionKit {
 				$inner = Blocks::join( [ $this->heading( $s['title'], $level, $ink, self::SECTION_SIZE ), $this->paragraphs( $s['text'] ) ] );
 				$width = self::NARROW;
 				break;
+			case 'form':
+				$inner = Blocks::join(
+					[
+						$this->heading( $s['title'], $level, $ink, self::SECTION_SIZE ),
+						$this->paragraphs( $s['text'] ),
+						Blocks::shortcode( ContactForms::shortcode( $s['form']['plugin'], $s['form']['id'] ) ),
+					]
+				);
+				$width = self::NARROW;
+				break;
 			default: // The call to action.
 				$inner = Blocks::join(
 					[
@@ -268,8 +285,42 @@ final class SectionKit {
 				'flush'        => true,
 				'gap'          => '1.5rem',
 				'content_size' => $width,
+				'metadata'     => self::name_of( $s['type'] ),
 			]
 		);
+	}
+
+	/**
+	 * The name the editor shows for a section, and the pattern name that keeps its layout.
+	 *
+	 * From WordPress 7.0 a block with a pattern name has its layout locked, while words, buttons
+	 * and tables stay editable. The name of the pattern does not have to be registered.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $type Section type.
+	 * @return array{name: string, patternName: string}
+	 */
+	private static function name_of( string $type ): array {
+		$names = [
+			'hero'           => \__( 'Opening', 'plume' ),
+			'cards'          => \__( 'Cards', 'plume' ),
+			'media'          => \__( 'Picture and words', 'plume' ),
+			'steps'          => \__( 'Steps', 'plume' ),
+			'stats'          => \__( 'Figures', 'plume' ),
+			'pricing'        => \__( 'Prices', 'plume' ),
+			'quotes'         => \__( 'Quotes', 'plume' ),
+			'questions'      => \__( 'Questions', 'plume' ),
+			'facts'          => \__( 'Details', 'plume' ),
+			'text'           => \__( 'Text', 'plume' ),
+			'call_to_action' => \__( 'Next step', 'plume' ),
+			'form'           => \__( 'Contact form', 'plume' ),
+		];
+
+		return [
+			// Without these characters no save filter changes the block's settings.
+			'name'        => str_replace( [ '<', '>', '&' ], '', $names[ $type ] ?? '' ),
+			'patternName' => 'plume/' . str_replace( '_', '-', $type ),
+		];
 	}
 
 	/**
@@ -354,7 +405,7 @@ final class SectionKit {
 			]
 		);
 
-		return Blocks::cover( $this->picture( $s['picture'] ), $s['picture']['alt'], \esc_url_raw( $s['picture']['url'] ), $inner );
+		return Blocks::cover( $this->picture( $s['picture'] ), $s['picture']['alt'], \esc_url_raw( $s['picture']['url'] ), $inner, self::name_of( $s['type'] ) );
 	}
 
 	/**
@@ -407,7 +458,7 @@ final class SectionKit {
 			$words    = Blocks::join(
 				[
 					$this->heading( $item['title'], $below, $pictured ? $ink : $card['text'], self::ITEM_SIZE ),
-					Blocks::paragraph( $item['text'] ),
+					'' === $item['text'] ? '' : Blocks::paragraph( $item['text'] ),
 				]
 			);
 			$cells[]  = $pictured
@@ -423,7 +474,7 @@ final class SectionKit {
 				);
 		}
 
-		return self::rows( $cells, $s['columns'] );
+		return self::rows( $cells, $s['columns'], self::CARD_GAP );
 	}
 
 	/**
@@ -577,7 +628,7 @@ final class SectionKit {
 		}
 		$count = count( $cells );
 
-		return self::rows( $cells, $count <= 3 ? $count : ( 4 === $count ? 2 : 3 ) );
+		return self::rows( $cells, $count <= 3 ? $count : ( 4 === $count ? 2 : 3 ), self::CARD_GAP );
 	}
 
 	/**
@@ -586,11 +637,12 @@ final class SectionKit {
 	 * @since 2.7.0
 	 * @param string[] $cells  Inner blocks of each column.
 	 * @param int      $across Columns in a row.
+	 * @param string   $gap    Space between columns.
 	 * @return string[]
 	 */
-	private static function rows( array $cells, int $across ): array {
+	private static function rows( array $cells, int $across, string $gap = '2rem' ): array {
 		return array_map(
-			static fn( array $row ): string => Blocks::columns( array_pad( $row, $across, '' ) ),
+			static fn( array $row ): string => Blocks::columns( array_pad( $row, $across, '' ), false, $gap ),
 			array_chunk( $cells, max( 1, $across ) )
 		);
 	}

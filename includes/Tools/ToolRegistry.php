@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageMake\PageCreation;
+
 /**
  * Registers all available tools; ToolWireFormat turns them into a provider's wire format.
  */
@@ -28,7 +30,7 @@ class ToolRegistry {
 	 * @since 1.11.0
 	 * @var string[]
 	 */
-	public const SINGLE_USE_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
+	public const SINGLE_USE_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content', 'plan_page' ];
 
 	/**
 	 * Tools the chat never offers the model, though they stay registered and runnable.
@@ -65,6 +67,14 @@ class ToolRegistry {
 	 * @var string
 	 */
 	public const UNAVAILABLE_PERMISSION_NEVER = 'permission_never';
+
+	/**
+	 * Reason code: a page tool, where this person cannot make pages from chat.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const UNAVAILABLE_PAGES = 'pages_unavailable';
 
 	/**
 	 * Arguments that are asked of the model but never required of it.
@@ -127,7 +137,9 @@ class ToolRegistry {
 				continue;
 			}
 
-			$input      = $ability->get_input_schema();
+			// A tool may show the model a fuller schema than the one its ability checks, so that
+			// detailed checking is left to the tool, which can say what to correct.
+			$input      = $ability->get_meta_item( 'plume' )['model_schema'] ?? $ability->get_input_schema();
 			$properties = (array) ( $input['properties'] ?? [] );
 			// The model is asked for the advisory arguments the ability does not require.
 			$advisory = array_values( array_intersect( self::ADVISORY_ARGUMENTS, array_keys( $properties ) ) );
@@ -183,16 +195,23 @@ class ToolRegistry {
 	 * @since 2.4.0
 	 * @since 2.7.0 Takes the tool's ability; the rule is ToolPermissions::tool_refusal().
 	 * @param \WP_Ability $ability The tool's ability.
-	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_PERMISSION_NEVER, UNAVAILABLE_MODULE_OFF, or null when available.
+	 * @param int|null    $user_id Who would use it, or null for the person making the request.
+	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_PERMISSION_NEVER, UNAVAILABLE_MODULE_OFF,
+	 *                     UNAVAILABLE_PAGES, or null when available.
 	 */
-	public function unavailable_reason( \WP_Ability $ability ): ?string {
+	public function unavailable_reason( \WP_Ability $ability, ?int $user_id = null ): ?string {
 		$plume = (array) $ability->get_meta_item( 'plume' );
 
-		return ToolPermissions::tool_refusal(
+		$reason = ToolPermissions::tool_refusal(
 			(bool) ( $plume['writes'] ?? false ),
 			\is_string( $plume['action'] ?? null ) ? $plume['action'] : null,
 			\is_string( $plume['module'] ?? null ) ? $plume['module'] : null
 		);
+		if ( null === $reason && ! empty( $plume['pages'] ) && null !== PageCreation::refusal( $user_id ?? \get_current_user_id() ) ) {
+			return self::UNAVAILABLE_PAGES;
+		}
+
+		return $reason;
 	}
 
 	/**

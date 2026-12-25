@@ -70,6 +70,8 @@ module.exports = {
 			children
 		);
 	} ),
+	ExternalLink: ( { href, children } ) =>
+		React.createElement( 'a', { href, target: '_blank' }, children ),
 	SearchControl: ( { label, placeholder, value, onChange } ) =>
 		React.createElement( 'input', {
 			type: 'search',

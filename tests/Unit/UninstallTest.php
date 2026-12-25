@@ -65,6 +65,7 @@ class UninstallTest extends TestCase {
 		$GLOBALS['wpdb'] = $this->db;
 
 		Functions\when( 'wp_clear_scheduled_hook' )->justReturn( 0 );
+		Functions\when( 'wp_unschedule_hook' )->justReturn( 0 );
 		Functions\when( 'delete_post_meta_by_key' )->justReturn( true );
 		Functions\when( 'delete_transient' )->justReturn( true );
 		// An error skips the image draft folder, so no file is touched.

@@ -66,7 +66,7 @@ final class SectionList {
 	 *
 	 * @since 2.7.0
 	 */
-	private const SECTION_FIELDS = [ 'type', 'tone', 'title', 'text', 'detail', 'items', 'buttons', 'points', 'picture', 'layout', 'columns' ];
+	private const SECTION_FIELDS = [ 'type', 'tone', 'title', 'text', 'detail', 'items', 'buttons', 'points', 'picture', 'layout', 'columns', 'form' ];
 	private const ITEM_FIELDS    = [ 'title', 'text', 'detail', 'points', 'buttons', 'picture', 'featured' ];
 
 	/**
@@ -162,6 +162,12 @@ final class SectionList {
 			'may'     => [ 'text' ],
 			'buttons' => [ 1, self::MAX_BUTTONS ],
 		],
+		'form'           => [
+			'need'  => [ 'title', 'form' ],
+			'may'   => [ 'text' ],
+			// A form plugin styles its own fields, which may not be readable on a dark section.
+			'tones' => [ 'plain', 'soft' ],
+		],
 	];
 
 	/**
@@ -243,6 +249,10 @@ final class SectionList {
 					'type' => 'integer',
 					'enum' => self::COLUMNS,
 				],
+				'form'    => [
+					'type'        => 'integer',
+					'description' => 'Number of a contact form on the "Contact forms" line. Never guess one.',
+				],
 			],
 			[ 'type', 'tone', 'title', 'text', 'detail', 'items', 'buttons' ]
 		);
@@ -272,12 +282,15 @@ Sections, with the fields each uses. Leave every other field as "" or [], or lea
 - facts: a small table, for example opening hours. title, text, items (title is the label, text the value).
 - text: title, text. A blank line starts a new paragraph.
 - call_to_action: the next step. title, text, 1 or 2 buttons.
+- form: a contact form the site already has. title, text, form (its number on the "Contact forms" line). Tone plain or soft. Only use it when that line lists a form.
 
 Tones: plain (page background), soft (light tint), strong (the reverse of the page), accent (brand colour). Vary tone and type from one section to the next, and use strong or accent at most twice on a page.
 
-Words: plain text. In text, points and answers you may use **bold**, *italic* and [words](address). Links start with https://, mailto:, tel: or /. Put a web address behind words, never alone. No HTML and no [shortcodes].
+Words: plain text. In text, points and answers you may use **bold**, *italic* and [words](address). Links start with https://, mailto:, tel: or /. Put a web address behind words, never alone. No HTML and no [shortcodes]. An address, on a button too, comes from the request or from a tool result (get_pages gives each page's). Never make one up: without one, use a section that needs no button.
 
-Never invent facts, figures, prices, names, reviews or quotes. Use quotes, stats and pricing only for what you were told. Use only picture IDs you were given, and describe each picture in alt. If something is missing, leave that section out and tell the person what you left out.
+Never invent facts, figures, prices, names, reviews, quotes, email addresses, phone numbers or street addresses. Use quotes, stats and pricing only for what you were told; if there is nothing to put in one, leave it out and say so. Use only picture IDs you were given, and describe each picture in alt.
+
+Keep every other section the person asked for. Where a detail is missing, write plain placeholder words such as "Your street and town" or "Your opening hours", never square brackets, and list each one in to_check. Add an email or phone button only when the address or number came from the request or the site; otherwise put the placeholder words in a text section.
 GUIDE;
 	}
 
@@ -374,7 +387,10 @@ GUIDE;
 		if ( ! in_array( $section['tone'] ?? null, self::TONES, true ) ) {
 			return self::refuse( $number, 'tone', \__( 'use plain, soft, strong or accent.', 'plume' ) );
 		}
-		$rules   = self::TYPES[ $type ];
+		$rules = self::TYPES[ $type ];
+		if ( isset( $rules['tones'] ) && ! in_array( $section['tone'], $rules['tones'], true ) ) {
+			return self::refuse( $number, 'tone', \__( 'use plain or soft for this type of section.', 'plume' ) );
+		}
 		$allowed = array_merge( [ 'type', 'tone' ], $rules['need'], $rules['may'] );
 		if ( isset( $rules['items'] ) ) {
 			$allowed[] = 'items';
@@ -405,6 +421,19 @@ GUIDE;
 			if ( \is_wp_error( $checked ) ) {
 				return $checked;
 			}
+		}
+
+		$form = null;
+		if ( 'form' === $type ) {
+			$id     = $section['form'];
+			$plugin = is_int( $id ) ? ContactForms::plugin_of( $id ) : null;
+			if ( null === $plugin ) {
+				return self::refuse( $number, 'form', \__( 'this is not a contact form on this site.', 'plume' ) );
+			}
+			$form = [
+				'id'     => $id,
+				'plugin' => $plugin,
+			];
 		}
 
 		$items = [];
@@ -446,6 +475,7 @@ GUIDE;
 			'layout'  => $layout,
 			'items'   => $items,
 			'columns' => $columns,
+			'form'    => $form,
 		];
 	}
 
@@ -484,8 +514,10 @@ GUIDE;
 			if ( $error ) {
 				return $error;
 			}
-			$item  = self::filled( $item );
-			$error = self::unused( $item, $allowed, $rules['need'], $number, $at );
+			$item = self::filled( $item );
+			// A card with a picture already looks finished without words under its title.
+			$need  = 'cards' === $type && isset( $item['picture'] ) ? [ 'title' ] : $rules['need'];
+			$error = self::unused( $item, $allowed, $need, $number, $at );
 			if ( $error ) {
 				return $error;
 			}
@@ -566,7 +598,17 @@ GUIDE;
 	 * @return array<string, mixed>
 	 */
 	private static function filled( array $value ): array {
-		return array_filter( $value, static fn( $given ): bool => '' !== $given && [] !== $given );
+		foreach ( $value as $field => $given ) {
+			// A number or picture nobody chose arrives as 0 from some models.
+			$blank = '' === $given || [] === $given
+				|| ( 0 === $given && in_array( $field, [ 'columns', 'form' ], true ) )
+				|| ( 'picture' === $field && is_array( $given ) && empty( $given['id'] ) );
+			if ( $blank ) {
+				unset( $value[ $field ] );
+			}
+		}
+
+		return $value;
 	}
 
 	/**
@@ -793,11 +835,8 @@ GUIDE;
 		// One message for every failure, so a refusal says nothing about a hidden attachment.
 		$missing = self::refuse( $number, $field . ', id', \__( 'this is not a picture you can use.', 'plume' ) );
 		$id      = $value['id'] ?? null;
-		if ( ! is_int( $id ) || $id <= 0 || ! \current_user_can( 'read_post', $id ) || ! \wp_attachment_is_image( $id ) ) {
-			return $missing;
-		}
-		$url = \wp_get_attachment_image_url( $id, 'large' );
-		if ( ! $url ) {
+		$url     = is_int( $id ) ? self::picture_address( $id ) : null;
+		if ( null === $url ) {
 			return $missing;
 		}
 
@@ -819,6 +858,22 @@ GUIDE;
 			'url' => $url,
 			'alt' => $alt,
 		];
+	}
+
+	/**
+	 * Where a picture is, when the current person may use it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $id Attachment ID.
+	 * @return string|null Null when the number is no picture this person may see.
+	 */
+	public static function picture_address( int $id ): ?string {
+		if ( $id <= 0 || ! \current_user_can( 'read_post', $id ) || ! \wp_attachment_is_image( $id ) ) {
+			return null;
+		}
+		$url = \wp_get_attachment_image_url( $id, 'large' );
+
+		return $url ? $url : null;
 	}
 
 	/**

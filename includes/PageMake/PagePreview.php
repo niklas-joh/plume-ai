@@ -28,16 +28,27 @@ final class PagePreview {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $lookup A list from PageList.
+	 * @param string               $look   One of SectionKit::LOOKS.
 	 * @return string|null
 	 */
-	public static function document( array $lookup ): ?string {
+	public static function document( array $lookup, string $look ): ?string {
 		[ $sections ] = PageMaker::still_usable( (array) $lookup['sections'] );
 		$theme        = ThemePages::for_page();
-		$content      = ( new SectionKit() )->page( [ 'sections' => $sections ], $theme['shows_title'] );
-		if ( \is_wp_error( $content ) ) {
-			return null;
-		}
+		$content      = SectionKit::for_look( $look )->page( [ 'sections' => $sections ], $theme['shows_title'] );
 
+		return \is_wp_error( $content ) ? null : self::of_content( $content, $theme['shows_title'], (string) $lookup['title'] );
+	}
+
+	/**
+	 * The document for content the kit built.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $content     Block markup.
+	 * @param bool   $shows_title Whether the theme prints the page title above it.
+	 * @param string $title       Page title.
+	 * @return string
+	 */
+	public static function of_content( string $content, bool $shows_title, string $title ): string {
 		// A form plugin's markup needs its own scripts, so a box stands in for it.
 		$content = (string) preg_replace(
 			'/\[(?:contact-form-7|wpforms) id="\d+"\]/',
@@ -45,8 +56,8 @@ final class PagePreview {
 			$content
 		);
 		$body    = \do_blocks( $content );
-		if ( $theme['shows_title'] ) {
-			$body = '<h1 style="text-align:center;padding:0 1.5rem">' . \esc_html( (string) $lookup['title'] ) . '</h1>' . $body;
+		if ( $shows_title ) {
+			$body = '<h1 style="text-align:center;padding:0 1.5rem">' . \esc_html( $title ) . '</h1>' . $body;
 		}
 
 		static $library_css = null;

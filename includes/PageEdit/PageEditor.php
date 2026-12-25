@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\LayoutGuard;
-use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
 /**
@@ -70,7 +69,7 @@ final class PageEditor {
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
 			return $this->refuse( 'plume_page_type', \__( 'Plume is not allowed to change this kind of content. You can allow it in the Plume settings.', 'plume' ) );
 		}
-		$refusal = $this->may_change( $post );
+		$refusal = PageWrites::may_change( $post );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -92,7 +91,7 @@ final class PageEditor {
 			return $this->refuse( 'plume_page_template', \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' ) );
 		}
 
-		return $this->locked_by_someone( $post ) ?? $post;
+		return PageWrites::locked_by_someone( $post ) ?? $post;
 	}
 
 	/**
@@ -104,52 +103,6 @@ final class PageEditor {
 	 */
 	public function can_change( int $post_id ): bool {
 		return ! \is_wp_error( $this->access( $post_id ) );
-	}
-
-	/**
-	 * Why the site does not let Plume change this page now.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post Page.
-	 * @return \WP_Error|null
-	 */
-	private function may_change( \WP_Post $post ): ?\WP_Error {
-		// The same actions as a rewrite from chat: a change to a live page is also publishing.
-		$actions = ToolPermissions::actions_for_plan(
-			[
-				'plan_type' => 'update',
-				'post_id'   => $post->ID,
-			]
-		);
-		if ( ! ToolPermissions::writes_are_on() || [] !== array_filter( $actions, [ ToolPermissions::class, 'is_off' ] ) ) {
-			return $this->refuse( 'plume_page_switched_off', \__( 'Changing this page is switched off in the Plume settings.', 'plume' ) );
-		}
-
-		return null;
-	}
-
-	/**
-	 * Refuse while another person has the page open in the editor.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post Page.
-	 * @return \WP_Error|null
-	 */
-	private function locked_by_someone( \WP_Post $post ): ?\WP_Error {
-		if ( ! function_exists( 'wp_check_post_lock' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/post.php';
-		}
-		$holder = \wp_check_post_lock( $post->ID );
-		if ( ! $holder ) {
-			return null;
-		}
-		$user = \get_userdata( $holder );
-
-		return $this->refuse(
-			'plume_page_locked',
-			/* translators: %s: a person's name. */
-			\sprintf( \__( '%s is editing this page at the moment. Try again when they have finished.', 'plume' ), $user ? $user->display_name : \__( 'Someone else', 'plume' ) )
-		);
 	}
 
 	/**

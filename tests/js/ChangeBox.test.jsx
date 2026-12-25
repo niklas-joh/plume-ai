@@ -7,6 +7,7 @@
  */
 import React from 'react';
 import { act } from 'react';
+import apiFetch from '@wordpress/api-fetch';
 import ChangeBox from '../../src/editor/page/ChangeBox';
 import ChangeWatcher from '../../src/editor/page/ChangeWatcher';
 import mountRoot from './helpers/mountRoot';
@@ -188,6 +189,28 @@ describe( 'ChangeBox', () => {
 		expect( container.textContent ).not.toContain( 'No credits left.' );
 	} );
 
+	it( 'shows what a failed request cost, with the reason', () => {
+		mockState = { ...IDLE, error: 'That did not work.', spent: 4 };
+		render( <ChangeBox postId={ 7 } /> );
+
+		expect( container.textContent ).toContain( 'That did not work.' );
+		expect( container.textContent ).toContain( 'Credits used: 4' );
+	} );
+
+	it( 'offers the saved earlier version and puts it back', async () => {
+		apiFetch.mockResolvedValueOnce( { content: 'as it was' } );
+		await act( async () => {
+			root.render( <ChangeBox postId={ 7 } /> );
+		} );
+
+		const earlier =
+			'Put back the page as it was before you last asked Plume';
+		act( () => button( earlier ).click() );
+
+		expect( mockActions.putBack ).toHaveBeenCalledWith( 'as it was' );
+		expect( button( earlier ) ).toBeUndefined();
+	} );
+
 	it( 'shows what changed, every address and the cost, with Undo', () => {
 		mockState.result = RESULT;
 		render( <ChangeBox postId={ 7 } /> );
@@ -259,13 +282,22 @@ describe( 'ChangeWatcher', () => {
 		);
 	} );
 
-	it( 'leaves the sidebar open when an address came or went', () => {
-		mockWide = false;
-		mockState.result = result( [ 'https://example.test/new/' ] );
-		render( <ChangeWatcher postId={ 7 } /> );
+	it.each( [
+		[ 'narrow', false ],
+		[ 'wide', true ],
+	] )(
+		'shows the list on a %s screen when an address came or went',
+		( name, wide ) => {
+			mockWide = wide;
+			mockState.result = result( [ 'https://example.test/new/' ] );
+			render( <ChangeWatcher postId={ 7 } /> );
 
-		expect( mockActions.closeGeneralSidebar ).not.toHaveBeenCalled();
-	} );
+			expect( mockActions.openGeneralSidebar ).toHaveBeenCalledWith(
+				'plume/plume-sidebar'
+			);
+			expect( mockActions.closeGeneralSidebar ).not.toHaveBeenCalled();
+		}
+	);
 
 	it( 'puts the words chat left for this page in the box, once', () => {
 		window.sessionStorage.setItem( 'plume_ask_7', 'New hours' );

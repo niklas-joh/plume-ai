@@ -237,6 +237,10 @@ final class InlineText {
 		if ( '' === $url || preg_match( '/[\x00-\x20\x7F"<>`\\\\\[\]{}^]/', $url ) ) {
 			return false;
 		}
+		// Invisible characters can make an address read differently from where it goes.
+		if ( 0 !== preg_match( '/\p{C}/u', $url ) ) {
+			return false;
+		}
 
 		if ( preg_match( '/^([a-z][a-z0-9+.-]*):(.*)$/i', $url, $parts ) ) {
 			$scheme = strtolower( $parts[1] );

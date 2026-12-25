@@ -276,9 +276,17 @@ class PageChangeRequestTest extends IntegrationTestCase {
 
 		$this->assertSame( [ 2 ], array_column( $data['changes'], 'part' ) );
 		$this->assertStringContainsString( 'Only the selected section', (string) wp_json_encode( $this->calls[1]['messages'] ) );
-		$shown = (string) $this->calls[0]['messages'][0]['content'];
-		$this->assertStringContainsString( '"words":"Opening hours"', $shown );
-		$this->assertStringNotContainsString( '"text":"Opening hours"', $shown );
+		// The other sections are only numbered and named.
+		$this->assertStringNotContainsString( 'Opening hours', (string) $this->calls[0]['messages'][0]['content'] );
+	}
+
+	public function test_a_long_excerpt_is_cut_before_it_is_sent(): void {
+		$id            = $this->page( [ self::WORDS ] );
+		$this->replies = [ $this->proposes( [ $this->words( 1, 'Daily.' ) ] ) ];
+
+		$this->ask( $id, [ self::WORDS ], [ 'excerpt' => str_repeat( 'x', 50000 ) ] );
+
+		$this->assertLessThan( 5000, strlen( (string) $this->calls[0]['messages'][0]['content'] ) );
 	}
 
 	public function test_a_section_the_editor_cannot_read_stays_and_its_words_are_not_sent(): void {
@@ -481,6 +489,11 @@ class PageChangeRequestTest extends IntegrationTestCase {
 
 		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
 		$this->assertEquals( $reply['edit_card'], end( $kept )['edit_card'] );
+
+		// A card kept in the history leads nowhere while the box would not be there.
+		add_filter( 'plume_page_editing_enabled', '__return_false' );
+		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
+		$this->assertSame( '', end( $kept )['edit_card']['edit_url'] );
 	}
 
 	/**

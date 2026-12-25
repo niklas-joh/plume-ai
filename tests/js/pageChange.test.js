@@ -258,6 +258,24 @@ describe( 'the change store', () => {
 		expect( state.request ).toBe( 'New hours' );
 	} );
 
+	it( 'keeps what a failed request had already cost', async () => {
+		apiFetch.mockRejectedValue( {
+			code: 'plume_page_bad_change',
+			message: 'Plume could not make that change.',
+			data: { status: 422, credits: 4 },
+		} );
+
+		await ask();
+
+		expect( state.spent ).toBe( 4 );
+	} );
+
+	it( 'puts an earlier version into the editor in place of the page', () => {
+		actions.putBack( 'WelcomeHours as beforeContact' )( thunk );
+
+		expect( serialize( replaced ) ).toBe( 'WelcomeHours as beforeContact' );
+	} );
+
 	it( 'keeps the request and notes running out of credits', async () => {
 		apiFetch.mockRejectedValue( {
 			code: 'rate_limit_exceeded',

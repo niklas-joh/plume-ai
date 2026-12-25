@@ -51,8 +51,8 @@ final class EditCard {
 	 * @since NEXT_VERSION
 	 * @param array<mixed> $card As stored.
 	 * @return array{id: int, title: string, request: string, edit_url: string}|null
-	 *         Null for a card that is not one. `edit_url` is empty once the person
-	 *         can no longer change the page.
+	 *         Null for a card that is not one. `edit_url` is empty while the change box
+	 *         would not be offered on the page.
 	 */
 	public static function for_reader( array $card ): ?array {
 		$post_id = (int) ( $card['id'] ?? 0 );
@@ -64,8 +64,8 @@ final class EditCard {
 			'id'       => $post_id,
 			'title'    => (string) ( $card['title'] ?? '' ),
 			'request'  => (string) ( $card['request'] ?? '' ),
-			// Null for a page that has gone or that this reader may not edit.
-			'edit_url' => 'trash' === \get_post_status( $post_id ) ? '' : (string) \get_edit_post_link( $post_id, 'raw' ),
+			// Without the box, the words waiting for it would be lost.
+			'edit_url' => PageEditing::offers( $post_id ) ? (string) \get_edit_post_link( $post_id, 'raw' ) : '',
 		];
 	}
 

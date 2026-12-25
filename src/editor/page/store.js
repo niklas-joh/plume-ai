@@ -20,6 +20,8 @@ const DEFAULT_STATE = {
 	controller: null,
 	cancelled: false,
 	error: null,
+	// What a request that failed had already cost.
+	spent: 0,
 	outOfCredits: false,
 	creditStatus: undefined,
 	// What the last answer did.
@@ -61,6 +63,7 @@ export function reducer( state = DEFAULT_STATE, action ) {
 				controller: action.controller,
 				cancelled: false,
 				error: null,
+				spent: 0,
 				outOfCredits: false,
 				result: null,
 			};
@@ -84,6 +87,7 @@ export function reducer( state = DEFAULT_STATE, action ) {
 				...state,
 				controller: null,
 				error: action.error,
+				spent: action.spent,
 				outOfCredits: action.outOfCredits,
 				creditStatus: action.creditStatus ?? state.creditStatus,
 			};
@@ -150,6 +154,7 @@ export const actions = {
 					dispatch( {
 						type: 'FAIL',
 						error: error.message,
+						spent: error.data?.credits ?? 0,
 						outOfCredits: isOutOfCreditsError( {
 							code: error.code,
 							status: error.data?.status,

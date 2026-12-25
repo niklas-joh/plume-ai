@@ -30,7 +30,8 @@ use Plume\Tiers\CreditStatus;
  * Save.
  *
  * The model is given two tools that only this class runs, neither of which can write. It
- * never names the page, and it is given no picture address and no words from a locked part.
+ * never names the page, and it is given no picture address and no words from a block Plume
+ * cannot touch.
  *
  * @since NEXT_VERSION
  */
@@ -63,6 +64,14 @@ final class PageChangeRequest {
 	 * @since NEXT_VERSION
 	 */
 	private const MAX_TOKENS = 4000;
+
+	/**
+	 * Most characters of the title and of the excerpt the model is shown, which are only context.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAX_TITLE_LENGTH   = 200;
+	private const MAX_EXCERPT_LENGTH = 1000;
 
 	/**
 	 * Longest picture title or description passed on, in characters.
@@ -453,7 +462,6 @@ final class PageChangeRequest {
 							'section' => true,
 							'name'    => \is_string( $name ) ? $name : '',
 							'locked'  => $closed ? PageParts::reason( 'unknown' ) : '',
-							'words'   => $closed ? '' : mb_substr( self::first_words( $page['content'], $part['node'] ), 0, 60 ),
 						]
 					);
 				}
@@ -470,8 +478,8 @@ final class PageChangeRequest {
 		}
 
 		$data = [
-			'title'   => $input['title'],
-			'excerpt' => $input['excerpt'],
+			'title'   => mb_substr( $input['title'], 0, self::MAX_TITLE_LENGTH ),
+			'excerpt' => mb_substr( $input['excerpt'], 0, self::MAX_EXCERPT_LENGTH ),
 			'parts'   => $shown,
 		];
 		if ( null !== $page['selected'] ) {
@@ -482,18 +490,6 @@ final class PageChangeRequest {
 		}
 
 		return $data;
-	}
-
-	/**
-	 * The first words of a block, to tell sections apart.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $content Page content.
-	 * @param array  $node    Block from BlockTree.
-	 * @return string
-	 */
-	private static function first_words( string $content, array $node ): string {
-		return trim( (string) preg_replace( '/\s+/', ' ', \wp_strip_all_tags( substr( $content, $node['start'], $node['end'] - $node['start'] ) ) ) );
 	}
 
 	/**

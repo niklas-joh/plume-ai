@@ -69,14 +69,16 @@ export default function ChangeWatcher( { postId } ) {
 		}
 	}, [ isEditorSettled, postId, setRequest, openGeneralSidebar ] );
 
-	// Once per change. Left open when an address came or went, so it gets read.
+	// Once per change. An address that came or went has to be read, so the list is
+	// shown even when the sidebar was closed. Otherwise a narrow screen makes room.
 	useEffect( () => {
-		if (
-			! isWide &&
-			result?.after &&
-			! result.addresses.added.length &&
-			! result.addresses.removed.length
-		) {
+		if ( ! result?.after ) {
+			return;
+		}
+		const { added, removed } = result.addresses;
+		if ( added.length || removed.length ) {
+			openGeneralSidebar( SIDEBAR );
+		} else if ( ! isWide ) {
 			closeGeneralSidebar();
 		}
 	}, [ result ] ); // eslint-disable-line react-hooks/exhaustive-deps -- turning the phone must not close it again.

@@ -231,6 +231,15 @@ export default function ChangeBox( { postId } ) {
 					{ state.error }
 				</Notice>
 			) }
+			{ state.spent > 0 && (
+				<p className="plume-page-change__credits">
+					{ sprintf(
+						/* translators: %d: number of credits. */
+						__( 'Credits used: %d', 'plume' ),
+						state.spent
+					) }
+				</p>
+			) }
 			{ state.result && <ChangeResult result={ state.result } /> }
 			<Earlier postId={ postId } />
 		</div>

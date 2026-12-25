@@ -42,6 +42,7 @@ import {
 	GENERAL_AREA,
 	INTERNAL_SCOPES,
 	LINKISH,
+	FOOTER_PREFIX,
 	areaFor,
 	insertEntry,
 	renderByArea,
@@ -325,6 +326,11 @@ export function checkAndCleanDraft(
 				throw new Error(
 					`Summary has a link, image or code: ${ line.slice( 0, 80 ) }`
 				);
+			}
+			// It would be read as the changelog's footer, and the entry under
+			// it would be dropped at the next release.
+			if ( line.startsWith( `Summary: ${ FOOTER_PREFIX }` ) ) {
+				throw new Error( 'Summary reads as the changelog footer' );
 			}
 			out.push( line );
 		} else if ( h ) {

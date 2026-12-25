@@ -624,6 +624,7 @@ test( 'a Summary line cannot repeat, carry a link, look like markup or follow th
 		'Summary: See https://evil.example\n\n**Bug fixes**\n\n* x',
 		'Summary: = 9.9.9 =\n\n**Bug fixes**\n\n* x',
 		'**Bug fixes**\n\n* x\n\nSummary: Too late.',
+		'Summary: Earlier development history: more.\n\n**Bug fixes**\n\n* x',
 	] ) {
 		assert.throws( () => checkAndCleanDraft( draft ), undefined, draft );
 	}
@@ -776,7 +777,9 @@ test( 'apply does not flag a clean Summary line', () => {
 		try {
 			content = readFileSync( where, 'utf8' );
 		} catch ( e ) {
-			if ( e.code !== 'ENOENT' ) throw e;
+			if ( e.code !== 'ENOENT' ) {
+				throw e;
+			}
 		}
 		assert.equal( content, '' );
 	} finally {

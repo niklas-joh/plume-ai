@@ -707,7 +707,11 @@ test( 'apply --pro flags a Summary line longer than 180 characters in WORDING_FI
 	const r = spawnSync(
 		process.execPath,
 		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
-		{ cwd: dir, encoding: 'utf8', env: { ...process.env, WORDING_FILE: wordingPath } }
+		{
+			cwd: dir,
+			encoding: 'utf8',
+			env: { ...process.env, WORDING_FILE: wordingPath },
+		}
 	);
 	assert.equal( r.status, 0, r.stderr );
 	assert.ok( readFileSync( wordingPath, 'utf8' ).includes( 'readme.txt:' ) );
@@ -726,7 +730,11 @@ test( 'apply --pro flags a Summary line with banned wording in WORDING_FILE', ()
 	const r = spawnSync(
 		process.execPath,
 		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
-		{ cwd: dir, encoding: 'utf8', env: { ...process.env, WORDING_FILE: wordingPath } }
+		{
+			cwd: dir,
+			encoding: 'utf8',
+			env: { ...process.env, WORDING_FILE: wordingPath },
+		}
 	);
 	assert.equal( r.status, 0, r.stderr );
 	assert.ok( readFileSync( wordingPath, 'utf8' ).includes( 'readme.txt:' ) );
@@ -745,14 +753,20 @@ test( 'apply --pro does not flag a clean Summary line', () => {
 	const r = spawnSync(
 		process.execPath,
 		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
-		{ cwd: dir, encoding: 'utf8', env: { ...process.env, WORDING_FILE: wordingPath } }
+		{
+			cwd: dir,
+			encoding: 'utf8',
+			env: { ...process.env, WORDING_FILE: wordingPath },
+		}
 	);
 	assert.equal( r.status, 0, r.stderr );
 	let content = '';
 	try {
 		content = readFileSync( wordingPath, 'utf8' );
 	} catch ( e ) {
-		if ( e.code !== 'ENOENT' ) throw e;
+		if ( e.code !== 'ENOENT' ) {
+			throw e;
+		}
 	}
 	assert.equal( content, '' );
 } );

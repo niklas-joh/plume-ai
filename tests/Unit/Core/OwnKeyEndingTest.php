@@ -137,7 +137,7 @@ class OwnKeyEndingTest extends TestCase {
 
 		$this->writes_with_claude();
 		$this->assertSame( 'claude-old-wp', OwnKeyEnding::notice_kind() );
-		$this->assertStringContainsString( 'Update WordPress to keep getting Plume updates', OwnKeyEnding::notice_text( 'claude-old-wp' ) );
+		$this->assertStringContainsString( 'Update WordPress before then to keep getting Plume updates', OwnKeyEnding::notice_text( 'claude-old-wp' ) );
 		$this->assertFalse( OwnKeyEnding::has_choice( 'claude-old-wp' ) );
 
 		$this->keys = [];
@@ -223,10 +223,16 @@ class OwnKeyEndingTest extends TestCase {
 		$this->assertSame( '', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
 	}
 
+	public function test_every_notice_says_version_three_is_still_to_come(): void {
+		foreach ( [ 'old-wp', 'claude-old-wp', 'ollama-old-wp', 'claude', 'claude-server', 'ollama' ] as $kind ) {
+			$this->assertStringContainsString( 'version 3.0, which is still to come', strtolower( OwnKeyEnding::notice_text( $kind ) ), $kind );
+		}
+	}
+
 	public function test_an_old_wordpress_is_told_the_version_beside_get_more_credits(): void {
 		$this->assertSame( '', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
 		$this->new_wordpress = false;
-		$this->assertStringContainsString( 'needs WordPress', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
+		$this->assertStringContainsString( 'will need WordPress', OwnKeyEnding::for_credit_actions()['needsUpdate'] );
 	}
 
 	public function test_settings_says_it_beside_every_saved_key_also_one_not_in_use(): void {
@@ -236,8 +242,8 @@ class OwnKeyEndingTest extends TestCase {
 		$this->writes_with_openai();
 		$this->keys['claude']              = 'stored';
 		$this->options['plume_ollama_url'] = 'http://box:11434';
-		$this->assertSame( 'From version 3.0, Plume stops using Claude keys saved in Plume.', OwnKeyEnding::settings_line( 'claude' ) );
-		$this->assertSame( 'From version 3.0, Plume no longer connects to Ollama.', OwnKeyEnding::settings_line( 'ollama' ) );
+		$this->assertSame( 'Claude keys saved in Plume keep working in this version, and stop only in version 3.0, which is still to come.', OwnKeyEnding::settings_line( 'claude' ) );
+		$this->assertSame( 'Ollama keeps working in this version, and stops only in version 3.0, which is still to come.', OwnKeyEnding::settings_line( 'ollama' ) );
 	}
 
 	public function test_a_dismissed_notice_stays_away_until_the_site_changes(): void {
@@ -277,7 +283,7 @@ class OwnKeyEndingTest extends TestCase {
 		};
 
 		$html = $render( 'plume-usage' );
-		$this->assertStringContainsString( 'stops using Claude keys saved in Plume', $html );
+		$this->assertStringContainsString( 'Claude keys saved in Plume keep working in this version', $html );
 		$this->assertStringContainsString( 'Choose in Settings', $html );
 		$this->assertStringContainsString( 'action=plume_dismiss_own_key_notice&kind=claude&_wpnonce=n', $html );
 		$this->assertStringNotContainsString( 'Choose in Settings', $render( 'plume-settings' ), 'already there' );

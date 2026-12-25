@@ -11,4 +11,5 @@ Save changes
 Status
 Stop
 Try again
+Undo
 Write a post

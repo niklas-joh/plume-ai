@@ -37,8 +37,8 @@ final class OwnKeyEnding {
 	public const VERSION = '3.0';
 
 	/**
-	 * The month that version is planned to go out at the end of, as `YYYY-MM`. It is the only
-	 * place to change if the date moves.
+	 * The month that version is planned to go out at the end of, as `YYYY-MM`. The notices read
+	 * it from here. Both readme files name the month too and must change with it.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -313,6 +313,7 @@ final class OwnKeyEnding {
 	 */
 	private static function planned_month(): string {
 		// Mid-month, so that no site time zone moves it into another month.
+		/* translators: PHP date format for a month and year, see https://www.php.net/date */
 		return (string) wp_date( __( 'F Y', 'plume' ), strtotime( self::PLANNED_MONTH . '-15 UTC' ) );
 	}
 

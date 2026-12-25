@@ -28,18 +28,20 @@ final class ToolWireFormat {
 	/**
 	 * Tools that are made strict first when a request is near Anthropic's limits.
 	 *
-	 * Plume's own plan tools, as ClaudeProvider::EAGER_INPUT_TOOLS. A constant and not a flag
-	 * on the ability, so no other plugin's tool can push a plan tool out of strict mode. The
-	 * Worker's list deliberately keeps `chat_response` as well, because released plugin
+	 * Plume's own plan tools, as ClaudeProvider::EAGER_INPUT_TOOLS. A flag on the ability would
+	 * let another plugin's tool push a plan tool out of strict mode; this method prevents that.
+	 * The Worker's list deliberately keeps `chat_response` as well, because released plugin
 	 * versions still send that tool.
 	 *
-	 * Kept to the tools that write a post: plan_page is large, so it takes a strict place only
-	 * when every other tool has had its turn.
+	 * Derived from ToolRegistry::SINGLE_USE_TOOLS excluding `plan_page`: plan_page is large,
+	 * so it takes a strict place only when every other tool has had its turn.
 	 *
 	 * @since 2.5.0
-	 * @var string[]
+	 * @return string[]
 	 */
-	private const PRIORITY_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
+	private static function priority_tools(): array {
+		return array_values( array_diff( ToolRegistry::SINGLE_USE_TOOLS, [ 'plan_page' ] ) );
+	}
 
 	/**
 	 * The JSON schema object for a tool's parameters.
@@ -117,7 +119,7 @@ final class ToolWireFormat {
 		$priority = [];
 		$rest     = [];
 		foreach ( $tools as $i => $tool ) {
-			if ( in_array( $tool['name'] ?? '', self::PRIORITY_TOOLS, true ) ) {
+			if ( in_array( $tool['name'] ?? '', self::priority_tools(), true ) ) {
 				$priority[] = $i;
 			} else {
 				$rest[] = $i;

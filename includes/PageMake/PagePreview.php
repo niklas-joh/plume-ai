@@ -49,9 +49,13 @@ final class PagePreview {
 			$body = '<h1 style="text-align:center;padding:0 1.5rem">' . \esc_html( (string) $lookup['title'] ) . '</h1>' . $body;
 		}
 
-		$library = ABSPATH . WPINC . '/css/dist/block-library/style.min.css';
-		$css     = 'body{margin:0}img{max-width:100%;height:auto}'
-			. ( is_readable( $library ) ? (string) file_get_contents( $library ) : '' ) // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		static $library_css = null;
+		if ( null === $library_css ) {
+			$library_path = ABSPATH . WPINC . '/css/dist/block-library/style.min.css';
+			$library_css  = is_readable( $library_path ) ? (string) file_get_contents( $library_path ) : ''; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		}
+		$css = 'body{margin:0}img{max-width:100%;height:auto}'
+			. $library_css
 			. \wp_get_global_stylesheet()
 			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' );
 

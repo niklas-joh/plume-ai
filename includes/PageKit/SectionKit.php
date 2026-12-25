@@ -318,7 +318,7 @@ final class SectionKit {
 
 		return [
 			// Without these characters no save filter changes the block's settings.
-			'name'        => str_replace( [ '<', '>', '&' ], '', $names[ $type ] ),
+			'name'        => str_replace( [ '<', '>', '&' ], '', $names[ $type ] ?? '' ),
 			'patternName' => 'plume/' . str_replace( '_', '-', $type ),
 		];
 	}

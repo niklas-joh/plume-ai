@@ -77,7 +77,8 @@ final class PagePreview {
 			. \wp_get_global_stylesheet()
 			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' );
 
-		$site = self::as_on_the_site( $title );
+		$meta = ThemePages::for_page()['meta'];
+		$site = self::as_on_the_site( $title, $meta );
 
 		// The card shows this in a frame that may not open windows, so a new window target leaves links dead.
 		// The theme's styles come last, to win over WordPress's as they do on the site.
@@ -96,13 +97,12 @@ final class PagePreview {
 	 * nowhere takes that place, with the settings a new page gets.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $title Page title.
+	 * @param string                $title Page title.
+	 * @param array<string, string> $meta  Page meta from ThemePages::for_page().
 	 * @return array{styles: string, classes: string[]} Both empty when the theme fails to give them.
 	 */
-	private static function as_on_the_site( string $title ): array {
+	private static function as_on_the_site( string $title, array $meta ): array {
 		global $wp_query, $post;
-
-		$meta     = ThemePages::for_page()['meta'];
 		$page     = new \WP_Post(
 			(object) [
 				'ID'          => self::STAND_IN_ID,

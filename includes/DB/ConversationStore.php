@@ -57,7 +57,7 @@ class ConversationStore {
 	 * @since 1.0.0
 	 * @since 2.3.0 Accepts `$meta`; retries without it when that insert fails.
 	 * @since 2.4.0 Accepts `$usage`, written only once the usage columns exist.
-	 * @since NEXT_VERSION The content is no longer passed through wp_kses_post().
+	 * @since 2.7.0 The content is no longer passed through wp_kses_post().
 	 * @param int    $conversation_id The conversation record ID.
 	 * @param string $role            Message author: 'user' or 'assistant'.
 	 * @param string $content         Message text, already sanitised where a person typed it.

@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, seo, content
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 Requires PHP: 8.1
 Requires Plugins: plume
 License: GPLv2 or later
@@ -45,7 +45,7 @@ It adds a calendar for your posts and Plan my week, and gives you a larger month
 
 = Can I use my own API key with Plume Pro? =
 
-Yes. Plume AI works with your own OpenAI or Google Gemini key, or with your own Claude account set up in WordPress 7.0 and later. A Claude key or Ollama server already saved in Plume keeps working until version 3.0 of Plume AI, which needs WordPress 7.0; new ones can be added only on WordPress 6.9. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
+Yes. Plume AI works with your own OpenAI or Google Gemini key, or with your own Claude account set up in WordPress 7.0 and later. A Claude key or Ollama server already saved in Plume keeps working in this version, and stops only in version 3.0 of Plume AI, which is still to come and will need WordPress 7.0. New ones can be added only on WordPress 6.9. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
 
 = How does my licence reach the managed service? =
 
@@ -69,7 +69,32 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Changelog ==
 
+= 2.7.0 - 2026-12-25 =
+
+Connect Claude through your WordPress AI connector, make your Pro credits go further in chat, and open your account from the Plume AI menu.
+
+**New features**
+
+* If Plan my week has no AI connection it can use, see clearly what to check in your Plume settings.
+* Keep using your own Claude key or Ollama for now, and see how to get ready for the upcoming version 3.0.
+* You can now use your WordPress AI connector for Claude in Plume, instead of managing multiple keys for different plugins (WordPress 7.0 or later).
+* Stay in charge of where your text goes: if you remove the key or Ollama server Plume writes with, it asks an administrator to pick the new connection.
+* See clearly that your larger monthly allowance applies when Plume uses Plume credits, with Plan my week working whichever connection you choose.
+
+**Bug fixes**
+
+* Open your Plume Pro account from the Plume AI menu and manage your licence, sites and renewals in one place.
+* Work comfortably in right-to-left languages, with mirrored screens and arrows that point the right way.
+* Switch between Month and List on the Calendar using clear view buttons.
+* Get more from your credits in longer chats, as reused text counts for half as much when you write with Claude Sonnet 5.5.
+
+**Performance**
+
+* Start a chat for fewer Plume credits, even after a short break.
+
 = 2.6.0 - 2026-12-23 =
+
+See your publishing month on a calendar, and let Plume plan your week ahead at the time you choose.
 
 **New features**
 
@@ -82,6 +107,8 @@ The two plugins are released together, so they carry the same version number. Pl
 * Delete Plume Pro from a multisite network and its settings are removed from every site.
 
 = 2.5.0 =
+
+Let Plume draft a week of posts for your review, with your larger allowance linked to your licence.
 
 **New features**
 

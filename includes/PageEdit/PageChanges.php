@@ -23,21 +23,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A change is an array with `op`, `part` (a number from PageParts) and, by operation:
  * `text`; `url`; `image_id` and optionally `alt`; `before` or `after` (a section number).
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class PageChanges {
 
 	/**
 	 * Maximum characters of words shown for a section.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const WORDS_MAX_LENGTH = 200;
 
 	/**
 	 * The new content and what each change does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Page content as stored.
 	 * @param array  $changes List of changes. Pictures are looked up as the current user.
 	 * @param bool   $locked  Whether the post type locks its whole template.
@@ -111,7 +111,7 @@ final class PageChanges {
 	/**
 	 * The edits one block needs for the changes to its fields.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Page content.
 	 * @param array  $part    Part from PageParts.
 	 * @param array  $wanted  Changes keyed by operation.
@@ -189,7 +189,7 @@ final class PageChanges {
 	 * What a piece of HTML says, whatever order its attributes are in and however its
 	 * characters are written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $html HTML.
 	 * @return array<int, array<int, mixed>>
 	 */
@@ -213,7 +213,7 @@ final class PageChanges {
 	/**
 	 * Replace the words of a part.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $node   Block.
 	 * @param array $chunks The block's own HTML, changed in place.
 	 * @param array $change Change.
@@ -245,7 +245,7 @@ final class PageChanges {
 	/**
 	 * Replace the address a button or picture links to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array  $chunks  The block's own HTML, changed in place.
 	 * @param string $current The address it links to now.
 	 * @param array  $change  Change.
@@ -292,7 +292,7 @@ final class PageChanges {
 	/**
 	 * Replace a picture, in the block's settings and its HTML together.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array     $node     Block.
 	 * @param array     $chunks   The block's own HTML, changed in place.
 	 * @param \stdClass $settings The block's settings, changed in place.
@@ -411,7 +411,7 @@ final class PageChanges {
 	 *
 	 * The space between sections stays where it was, so only the sections change places.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $original Content before any change, for the words to show.
 	 * @param string $content  Content with the field changes made.
 	 * @param array  $parts    Parts of the original.
@@ -508,7 +508,7 @@ final class PageChanges {
 	/**
 	 * The words of a whole section, to show which one is meant.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Page content.
 	 * @param array  $node    Block.
 	 * @return string
@@ -522,7 +522,7 @@ final class PageChanges {
 	/**
 	 * The refusal for a change that does not fit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $message Message.
 	 * @return \WP_Error
 	 */
@@ -533,7 +533,7 @@ final class PageChanges {
 	/**
 	 * The refusal for a list that changes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return \WP_Error
 	 */
 	private static function nothing(): \WP_Error {

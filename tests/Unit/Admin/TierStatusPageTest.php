@@ -337,13 +337,13 @@ class TierStatusPageTest extends TestCase {
 	public function test_an_old_wordpress_is_told_what_plume_pro_will_need_instead_of_being_sold_it(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true, 1000 );
-		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => false, 'needsUpdate' => 'Version 3.0 needs WordPress 7.0.' ] );
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => false, 'needsUpdate' => 'Version 3.0, which is still to come, will need WordPress 7.0.' ] );
 
 		ob_start();
 		TierStatusPage::render_sections();
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'From version 3.0, Plume Pro requires WordPress 7.0.', $output );
+		$this->assertStringContainsString( 'Plume Pro will require WordPress 7.0 from version 3.0, which is still to come.', $output );
 		$this->assertStringNotContainsString( 'plan=pro', $output );
 		$this->assertStringContainsString( 'Use your own API key', $output );
 	}

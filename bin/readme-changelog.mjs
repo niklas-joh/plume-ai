@@ -143,17 +143,19 @@ const LABELS = {
 };
 
 /**
- * Lays out one readme entry: version line, then the notes area by area,
- * one note per line, such as `**Chat**: *New*: Message`. The release date is
- * not written here: bin/stamp-changelog-heading.mjs puts it in the heading.
+ * Lays out one readme entry: version line, the one line overview when there is
+ * one, then the notes area by area, one note per line, such as
+ * `**Chat**: *New*: Message`. The release date is not written here:
+ * bin/stamp-changelog-heading.mjs puts it in the heading.
  * Areas follow AREA_LABELS (General last); within an area notes run New,
  * Fix, then improvements. A note with no known area goes under General.
  *
  * @param {string}                                         version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
  * @param {Object<string,Array<string|{note:string,area:?string}>>} sections Notes by readme heading (New features, Bug fixes, Performance); an area is optional.
+ * @param {string}                                         [summary] One line overview of the release.
  * @return {string} Entry text, or "" when there are no notes.
  */
-export function renderEntry( version, sections ) {
+export function renderEntry( version, sections, summary = '' ) {
 	const notes = Object.keys( LABELS ).flatMap( ( heading ) =>
 		( sections[ heading ] || [] ).map( ( n ) => {
 			const area = typeof n === 'string' ? null : n.area;
@@ -174,7 +176,8 @@ export function renderEntry( version, sections ) {
 				( n ) => `* **${ area }**: ${ LABELS[ n.heading ] }${ n.note }`
 			)
 	);
-	return `= ${ version } =\n\n${ bullets.join( '\n' ) }`;
+	const overview = summary ? `${ summary }\n\n` : '';
+	return `= ${ version } =\n\n${ overview }${ bullets.join( '\n' ) }`;
 }
 
 /** Headings of a Plume Pro entry, in display order. */
@@ -188,13 +191,17 @@ const PRO_HEADINGS = [ 'New features', 'Bug fixes', 'Performance' ];
  *
  * @param {string}                  version  Version text, e.g. "2.5.0" or "NEXT_VERSION".
  * @param {Object<string,string[]>} sections Notes (plain text, no bullet) by heading (New features, Bug fixes, Performance).
+ * @param {string}                  [summary] One line overview of the release.
  * @return {string} Entry text, or "" when there are no notes.
  */
-export function renderProEntry( version, sections ) {
+export function renderProEntry( version, sections, summary = '' ) {
 	const blocks = PRO_HEADINGS.filter( ( h ) => sections[ h ]?.length ).map(
 		( h ) =>
 			`**${ h }**\n\n${ sections[ h ].map( ( n ) => `* ${ n }` ).join( '\n' ) }`
 	);
+	if ( summary && blocks.length ) {
+		blocks.unshift( summary );
+	}
 	return blocks.length
 		? `= ${ version } =\n\n${ blocks.join( '\n\n' ) }`
 		: '';

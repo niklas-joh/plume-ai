@@ -759,7 +759,7 @@ class RunStore {
 	 *
 	 * A run holds its job id as `job` in its state, which is stored as JSON.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public function has_open_job(): bool {
@@ -907,7 +907,7 @@ class RunStore {
 	/**
 	 * A time as the tables store it, as an ISO 8601 string the browser can read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $utc UTC time from a table, or ''.
 	 * @return string '' when there is no time or it cannot be read.
 	 */

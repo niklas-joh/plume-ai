@@ -58,7 +58,7 @@ class Connectors {
 	/**
 	 * The only connector the connected route uses, for chat and one-shot text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @var string
 	 */
 	public const ROUTE_PROVIDER = 'anthropic';
@@ -142,7 +142,7 @@ class Connectors {
 	 * or the setting core saves it in. Nothing is requested, so a screen may call this before
 	 * anyone has pressed a button. It says nothing about whether the key works.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $id Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */
@@ -155,7 +155,7 @@ class Connectors {
 	/**
 	 * The connector ids that are ready to be asked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string[]
 	 */
 	private function ready_providers(): array {
@@ -185,7 +185,7 @@ class Connectors {
 	/**
 	 * Cached result of wp_get_connectors() for this instance's lifetime.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @var array<mixed>|null
 	 */
 	private ?array $connectors_cache = null;
@@ -197,7 +197,7 @@ class Connectors {
 	 * options once per connector when source() is called, so a single cache prevents the
 	 * list from being read several times within ready_providers() and connector_auth().
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array<mixed>
 	 */
 	protected function connectors(): array {
@@ -210,7 +210,7 @@ class Connectors {
 	/**
 	 * Whether the AI Client has a provider under this id. A seam for the tests.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $connector_id Core's connector id.
 	 * @return bool
 	 */

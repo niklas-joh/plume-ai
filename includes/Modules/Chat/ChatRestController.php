@@ -316,7 +316,7 @@ class ChatRestController {
 	/**
 	 * The Claude model that wrote the latest answer of a chat, or '' for a new chat.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<int, array<string, mixed>> $history Stored messages, oldest first.
 	 * @return string
 	 */

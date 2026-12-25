@@ -81,8 +81,8 @@ class UsageWidget {
 	 * @since 1.2.0
 	 * @since 2.3.0 Shows the reset date; the warning follows CreditStatus.
 	 * @since 2.4.0 Shows what this month produced on this site.
-	 * @since NEXT_VERSION Shows no credits while the site uses its WordPress AI provider.
-	 * @since NEXT_VERSION The low-credits warning follows OwnKeyEnding.
+	 * @since 2.7.0 Shows no credits while the site uses its WordPress AI provider.
+	 * @since 2.7.0 The low-credits warning follows OwnKeyEnding.
 	 * @return void
 	 */
 	public static function render(): void {

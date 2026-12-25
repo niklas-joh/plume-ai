@@ -22,7 +22,7 @@ use Plume\Tiers\TierManager;
  *
  * The factory methods are protected so that tests can replace what they return.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 trait ChatRestAccess {
 

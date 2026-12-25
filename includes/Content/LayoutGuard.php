@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * loses anything text cannot rebuild, and a page builder shows its own copy of the page,
  * so the rewrite would not even appear. Both are declined.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class LayoutGuard {
 
 	/**
 	 * Blocks that are text or one piece of media. Every other block declines.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const SIMPLE_BLOCKS = [
 		'core/audio',
@@ -57,7 +57,7 @@ final class LayoutGuard {
 	/**
 	 * Why a rewrite of a post's body is declined.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_Post|object $post The post (a WP_Post, or any object with ID and post_content).
 	 * @return string|null A sentence or two for the person, or null when the body may be rewritten.
 	 */
@@ -84,7 +84,7 @@ final class LayoutGuard {
 		 *
 		 * Return false to let chat rewrite this post as it would any other.
 		 *
-		 * @since NEXT_VERSION
+		 * @since 2.7.0
 		 * @param bool            $protect Whether to decline the rewrite. Default true.
 		 * @param \WP_Post|object $post    The post that would be rewritten.
 		 */
@@ -97,7 +97,7 @@ final class LayoutGuard {
 	 * A builder handed back to the WordPress editor changes or clears its marker, and the
 	 * post then counts as an ordinary one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param object $post The post.
 	 * @return string|null The builder's name, or null when none owns the post.
 	 */
@@ -127,7 +127,7 @@ final class LayoutGuard {
 	/**
 	 * Whether any block, at any depth, is more than text or one piece of media.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $blocks From parse_blocks().
 	 * @return bool
 	 */

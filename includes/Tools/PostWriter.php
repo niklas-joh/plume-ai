@@ -97,8 +97,13 @@ class PostWriter {
 			return [ 'error' => 'A post title is required.' ];
 		}
 
-		$content = $this->saver->content( (string) ( $args['content'] ?? '' ) );
-		$status  = \in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending', 'future' ], true )
+		$given   = (string) ( $args['content'] ?? '' );
+		$content = $this->saver->content( $given );
+		if ( self::lost_text( $given, $content ) ) {
+			return [ 'error' => self::lost_text_message() ];
+		}
+
+		$status = \in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending', 'future' ], true )
 			? ( $args['status'] ?? 'draft' )
 			: 'draft';
 
@@ -154,7 +159,7 @@ class PostWriter {
 	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @since 2.6.0 Refuses a post whose type the site does not allow.
-	 * @since NEXT_VERSION Saves a revision first, and refuses a new body for a designed page.
+	 * @since 2.7.0 Saves a revision first, and refuses a new body for a designed page.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
@@ -202,6 +207,10 @@ class PostWriter {
 			}
 
 			$update_data['post_content'] = $this->saver->content( (string) $args['content'] );
+			// The whole save is refused, so a title or status never changes without its text.
+			if ( self::lost_text( (string) $args['content'], $update_data['post_content'] ) ) {
+				return [ 'error' => self::lost_text_message() ];
+			}
 		}
 
 		if ( isset( $fields['post_status'] ) ) {
@@ -398,5 +407,30 @@ class PostWriter {
 		}
 
 		return $permitted;
+	}
+
+	/**
+	 * Whether turning the text into post content lost all of it.
+	 *
+	 * Checked before anything is written, because saving the empty result would create an
+	 * empty post or wipe the body of an existing one.
+	 *
+	 * @since 2.7.0
+	 * @param string $given  Text the caller asked to save.
+	 * @param string $stored Content about to be stored.
+	 * @return bool
+	 */
+	private static function lost_text( string $given, string $stored ): bool {
+		return '' !== trim( $given ) && '' === trim( $stored );
+	}
+
+	/**
+	 * The refusal shown when lost_text() is true.
+	 *
+	 * @since 2.7.0
+	 * @return string
+	 */
+	private static function lost_text_message(): string {
+		return \__( 'Nothing was saved, because Plume could not turn the text into WordPress content. Please try again, or copy the text into the WordPress editor yourself.', 'plume' );
 	}
 }

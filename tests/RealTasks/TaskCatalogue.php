@@ -203,6 +203,16 @@ final class TaskCatalogue {
 	}
 
 	/**
+	 * The release check: the first three tasks of the connected check, which run before every release.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{category:string, turns:string[], write:bool, judged:bool, rule:array<string,mixed>}>
+	 */
+	public static function release_check(): array {
+		return array_slice( self::connected_check(), 0, 3, true );
+	}
+
+	/**
 	 * One task.
 	 *
 	 * @param string              $category Report category.

@@ -1,7 +1,7 @@
 name: Connected check
 
-# Twelve tasks of tests/RealTasks, or alt text from one test picture, on Claude
-# connected in WordPress, inside a fixed budget. Every start, "Re-run jobs"
+# Twelve tasks of tests/RealTasks, the three questions asked before a release, or
+# alt text from one test picture, on Claude connected in WordPress, inside a fixed budget. Every start, "Re-run jobs"
 # included, spends API credit in full, so only a person can start it: no pull
 # request, push or schedule. It has a file of its own
 # because a manual start of PR Quality Checks would leave skipped checks on the
@@ -14,10 +14,11 @@ on:
         type: choice
         options:
           - tasks
+          - release
           - alt-text
         default: tasks
       model:
-        description: Chat model for the twelve tasks. The alt text check ignores it.
+        description: Chat model for the tasks and questions. The alt text check ignores it.
         type: choice
         options:
           - claude-sonnet-5-6

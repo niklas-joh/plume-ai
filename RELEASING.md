@@ -326,8 +326,9 @@ So the review comes first and the release follows it:
    (`bin/readme-changelog-draft.mjs`; a PR with no line is named in the run log and in the review PR),
    asks Claude to turn them into final copy by the rules in `.claude/CLAUDE.md`, and opens a PR
    that adds a `= NEXT_VERSION =` entry to `readme.txt` and, when there are notes for Plume Pro, to
-   `plume-pro/readme.txt`. It is labelled `release-pending`, `risk:t2` and `needs-owner`. Nothing is
-   drafted when nothing user-facing has merged.
+   `plume-pro/readme.txt`. Each entry opens with a one line summary of the release, above the detail.
+   It is labelled `release-pending`, `risk:t2` and `needs-owner`. Nothing is drafted when nothing
+   user-facing has merged.
 2. **While that PR is open, and after you merge it until the release runs**, the Merge Gate holds PRs
    whose title is `feat`, `fix`, `perf` or a breaking change (`shipsInRelease` in `merge-gate.mjs`), so
    the summary cannot go stale. Other PRs (docs, tests, CI, refactors) merge as usual. Held PRs show

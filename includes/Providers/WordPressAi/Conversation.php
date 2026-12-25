@@ -61,7 +61,7 @@ final class Conversation {
 	 * Most stored messages sent to a provider connected in WordPress, which bills the owner
 	 * for the whole history on every turn.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @var int
 	 */
 	private const HISTORY_LIMIT = 20;
@@ -69,7 +69,7 @@ final class Conversation {
 	/**
 	 * How many old messages are dropped at a time.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @var int
 	 */
 	private const HISTORY_STEP = 6;
@@ -78,7 +78,7 @@ final class Conversation {
 	 * The latest stored messages, at most HISTORY_LIMIT of them. Old ones are dropped in
 	 * steps, so the start stays the same for a few turns and the provider can reuse it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<int, mixed> $history Plume history items, oldest first.
 	 * @return array<int, mixed>
 	 */
@@ -92,7 +92,7 @@ final class Conversation {
 	 * A model config that asks Claude to store the request for reuse, or null when the SDK
 	 * cannot carry the option.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return ModelConfig|null
 	 */
 	public static function reuse_config(): ?ModelConfig {

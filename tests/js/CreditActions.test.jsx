@@ -101,13 +101,13 @@ describe( 'CreditActions', () => {
 			window.plumeData = {
 				ownKeyEnding: {
 					useConnector: false,
-					needsUpdate: 'Version 3.0 needs WordPress 7.0.',
+					needsUpdate: 'Version 3.0, which is still to come, will need WordPress 7.0.',
 				},
 			};
 			render( { settingsUrl: SETTINGS } );
 
 			expect( container.textContent ).toContain(
-				'Version 3.0 needs WordPress 7.0.'
+				'Version 3.0, which is still to come, will need WordPress 7.0.'
 			);
 			expect( container.textContent ).toContain(
 				'Use your own API key (free)'

@@ -92,7 +92,7 @@ class SiteRegistration {
 	 * token and plan stay, so switching back needs no new registration.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Empty while the route is `connected`, and while the site waits for a choice.
+	 * @since 2.7.0 Empty while the route is `connected`, and while the site waits for a choice.
 	 * @return string Stored site token, or empty string when not yet registered or not in use.
 	 */
 	public static function get_site_token(): string {
@@ -163,7 +163,7 @@ class SiteRegistration {
 	 *
 	 * @since 2.4.0
 	 * @since 2.6.0 Returns Connection::refusal() until Plume credits are chosen.
-	 * @since NEXT_VERSION On the `connected` route, the same code with a message about the allowance.
+	 * @since 2.7.0 On the `connected` route, the same code with a message about the allowance.
 	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
 	 */
 	public static function ensure_registered(): ?WP_Error {

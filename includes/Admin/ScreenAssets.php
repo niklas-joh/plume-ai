@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `$bundle` is always a literal in the calling code. It builds a `require` path,
  * so never pass request data to it.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class ScreenAssets {
 
 	/**
 	 * Enqueue a bundle's script in the footer, with its translations.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string   $bundle Bundle folder name, for example "settings".
 	 * @param string[] $deps   Dependencies the screen needs beyond the built ones.
 	 * @return void
@@ -55,7 +55,7 @@ final class ScreenAssets {
 	/**
 	 * Enqueue a bundle's stylesheet.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string   $bundle Bundle folder name.
 	 * @param string[] $deps   Stylesheets to load first.
 	 * @return void

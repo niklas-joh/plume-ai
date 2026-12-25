@@ -20,28 +20,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * resizes), so this works on the file's own structure. Only the parts needed to
  * draw the picture are kept: the pixels are not touched.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class ImageMetadata {
 
 	/**
 	 * PNG chunks needed to draw the picture, with its colours, transparency and animation.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const PNG_CHUNKS = [ 'IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'cHRM', 'gAMA', 'iCCP', 'sBIT', 'sRGB', 'cICP', 'bKGD', 'pHYs', 'acTL', 'fcTL', 'fdAT' ];
 
 	/**
 	 * WebP chunks needed to draw the picture.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const WEBP_CHUNKS = [ 'VP8 ', 'VP8L', 'VP8X', 'ALPH', 'ANIM', 'ANMF', 'ICCP' ];
 
 	/**
 	 * Copy an image without its hidden details.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $mime  MIME type of the image.
 	 * @param string $bytes Raw image bytes.
 	 * @return string|null Null when the bytes cannot be read as that type, so nothing unchecked is sent.
@@ -60,7 +60,7 @@ final class ImageMetadata {
 	 *
 	 * Anything after that marker (extra pictures, vendor trailers) is dropped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $bytes Raw JPEG bytes.
 	 * @return string|null
 	 */
@@ -117,7 +117,7 @@ final class ImageMetadata {
 	 * Of the application segments only the JFIF header, the colour profile and
 	 * Adobe's colour transform are needed. Comments are never needed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int    $marker  Marker byte.
 	 * @param string $segment Whole segment, marker included.
 	 * @return bool
@@ -135,7 +135,7 @@ final class ImageMetadata {
 	/**
 	 * A JFIF header can hold a small preview, which may show what was since cropped out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $segment Whole JFIF segment, marker included.
 	 * @return string The same header with an empty preview.
 	 */
@@ -147,7 +147,7 @@ final class ImageMetadata {
 	/**
 	 * Keep a PNG's picture chunks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $bytes Raw PNG bytes.
 	 * @return string|null
 	 */
@@ -182,7 +182,7 @@ final class ImageMetadata {
 	/**
 	 * Keep a WebP's picture chunks and rewrite the container around them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $bytes Raw WebP bytes.
 	 * @return string|null
 	 */

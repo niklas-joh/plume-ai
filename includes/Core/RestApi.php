@@ -40,7 +40,7 @@ final class RestApi {
 	 * any `permission_callback` already there. Named keys of a several-endpoint route, such as
 	 * `schema`, are left alone. A route open to everyone has to say so with `__return_true`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string   $route      Route below the namespace, e.g. '/settings'.
 	 * @param callable $permission Who may call the route, as core's `permission_callback`.
 	 * @param array    $args       Route arguments, as register_rest_route() takes them.
@@ -61,7 +61,7 @@ final class RestApi {
 	/**
 	 * A permission rule that lets through whoever holds a capability and answers 403 to everyone else.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $cap     Capability the person must hold.
 	 * @param string $message Translated refusal. Empty gives "Insufficient permissions.".
 	 * @return \Closure Returns true, or a WP_Error with status 403.

@@ -22,21 +22,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A colour is `[ 'hex' => '#rrggbb', 'slug' => 'name' ]`, where the slug is only there when the
  * colour may be written by its theme name. A surface is a set of them: `bg`, `text` and `link`.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class Blocks {
 
 	/**
 	 * Border radius applied to images and cards.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const CARD_RADIUS = '8px';
 
 	/**
 	 * A block with its comment delimiters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $name  Core block name without the namespace.
 	 * @param array<string, mixed> $attrs Block settings.
 	 * @param string               $html  Saved markup, inner blocks included.
@@ -51,7 +51,7 @@ final class Blocks {
 	/**
 	 * Blocks one after another.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string[] $blocks Block markup; empty strings are left out.
 	 * @return string
 	 */
@@ -62,7 +62,7 @@ final class Blocks {
 	/**
 	 * A group.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $inner   Inner blocks.
 	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
 	 *                                      (top, right, bottom, left), `flush` (no outer margin), `gap`, `content_size`.
@@ -130,7 +130,7 @@ final class Blocks {
 	/**
 	 * A heading.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $html    Escaped text.
 	 * @param int                  $level   Heading level, 1 to 3.
 	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `colour`.
@@ -159,7 +159,7 @@ final class Blocks {
 	/**
 	 * A paragraph.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $html    Escaped or converted text.
 	 * @param array<string, mixed> $options Optional `align` ('center'), `size`.
 	 * @return string
@@ -181,7 +181,7 @@ final class Blocks {
 	/**
 	 * A row of buttons. The first is filled, any other is outlined.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<int, array{label: string, link: string}>                                     $buttons Escaped label and link.
 	 * @param array{fill: array{bg: array, text: array}, outline: array{bg: array, text: array}} $colours Colours of each
 	 *        kind. The outlined one states its background too, because some themes would otherwise fill it with theirs.
@@ -230,7 +230,7 @@ final class Blocks {
 	/**
 	 * A picture from the media library.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
 	 * @param string                                   $ratio   Aspect ratio such as '4/3'.
 	 * @return string
@@ -252,7 +252,7 @@ final class Blocks {
 	/**
 	 * Columns side by side.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string[] $cells   Inner blocks of each column; an empty string makes an empty column.
 	 * @param bool     $centred Whether columns are centred against each other vertically.
 	 * @param string   $gap     Space between columns.
@@ -285,7 +285,7 @@ final class Blocks {
 	/**
 	 * A bulleted list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string[] $points Converted text of each point.
 	 * @return string Empty when there are no points.
 	 */
@@ -304,7 +304,7 @@ final class Blocks {
 	 * Some themes and styles colour quotes and names themselves, so the block states both its
 	 * colours and the name is given the text colour too.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $quote    Converted text.
 	 * @param string               $citation Escaped name, with their role if any.
 	 * @param array<string, mixed> $surface  `text`, `bg` and `link` colours.
@@ -330,7 +330,7 @@ final class Blocks {
 	/**
 	 * Text in a set colour, the way the editor's text colour tool saves it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string                $html   Escaped text.
 	 * @param array<string, string> $colour The colour.
 	 * @return string
@@ -350,7 +350,7 @@ final class Blocks {
 	/**
 	 * A question that opens to show its answer.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $question Escaped question.
 	 * @param string $answer   Converted answer.
 	 * @return string
@@ -366,7 +366,7 @@ final class Blocks {
 	/**
 	 * A two column table of labels and values.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<int, array{label: string, value: string}> $rows Escaped label and converted value.
 	 * @return string
 	 */
@@ -383,7 +383,7 @@ final class Blocks {
 	/**
 	 * A full width picture with content over it, dimmed so white text stays readable.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
 	 * @param string                                   $raw_alt Alt text before escaping, for the block's settings.
 	 * @param string                                   $raw_url Address before escaping, for the block's settings.
@@ -431,7 +431,7 @@ final class Blocks {
 	/**
 	 * Add text, background and link colours to a block.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed>                      $attrs   Block settings.
 	 * @param string[]                                  $classes Class names.
 	 * @param array<string, string>                     $styles  Inline styles.
@@ -475,7 +475,7 @@ final class Blocks {
 	 *
 	 * From 7.0 it is a typography setting; before that each block had a setting of its own.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $block     Full block name.
 	 * @param string               $old_name  The block's own setting before 7.0.
 	 * @param string               $align     'center', or '' for none.
@@ -499,7 +499,7 @@ final class Blocks {
 	/**
 	 * The class and style attributes of an element.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string[]              $classes Class names.
 	 * @param array<string, string> $styles  Inline styles.
 	 * @return string Starts with a space, or is empty.
@@ -512,7 +512,7 @@ final class Blocks {
 	/**
 	 * Inline styles as one string.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, string> $styles Property to value.
 	 * @return string
 	 */

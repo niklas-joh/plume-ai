@@ -24,14 +24,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `end`, `open` (position and length of the opening comment), `chunks` (position and
  * length of each piece of the block's own HTML) and `children`.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class BlockTree {
 
 	/**
 	 * Read content into its top-level nodes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Block content.
 	 * @return array<int, array<string, mixed>>|null Null when the markup is broken, so nothing may be spliced into it.
 	 */
@@ -96,7 +96,7 @@ final class BlockTree {
 	 *
 	 * Decoded as objects, so an empty object stays one when the settings are written back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $content Block content.
 	 * @param array<string, mixed> $node    A node from parse().
 	 * @return \stdClass
@@ -115,7 +115,7 @@ final class BlockTree {
 	/**
 	 * An opening comment with its settings replaced.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string    $delimiter The opening comment as it stands.
 	 * @param \stdClass $settings  New settings.
 	 * @return string
@@ -135,7 +135,7 @@ final class BlockTree {
 	/**
 	 * Attach a piece of HTML to the block it belongs to, or keep it as classic content.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Block content.
 	 * @param int    $start   Position of the piece.
 	 * @param int    $length  Its length.
@@ -168,7 +168,7 @@ final class BlockTree {
 	/**
 	 * Block names in document order.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $nodes Nodes.
 	 * @return string[]
 	 */
@@ -185,7 +185,7 @@ final class BlockTree {
 	/**
 	 * Block names in document order, as parse_blocks() sees them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $blocks From parse_blocks().
 	 * @return string[]
 	 */

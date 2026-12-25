@@ -52,7 +52,7 @@ Every live run spends API credit, so treat it as scarce.
 | Set | When it runs | What it holds |
 |---|---|---|
 | `core` | On a ready PR that changes providers, the proxy client, chat or tools, or has the `run-live-tests` label | The cheap checks |
-| `full` | Once before every release (`release.yml`) | `core` plus every model, the edit length cases and both thinking settings |
+| `full` | Once before every release (`release.yml`) | `core` plus every model, the edit length cases, both thinking settings and three questions on connected Claude |
 | `measure` | Manual dispatch only | `full` plus the chat usage and site brief measurements |
 
 - Never dispatch a `full` or `measure` run, or the real task set (`tests/RealTasks`), unless the

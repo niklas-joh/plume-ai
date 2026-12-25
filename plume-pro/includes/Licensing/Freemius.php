@@ -65,7 +65,7 @@ final class Freemius {
 	/**
 	 * Slug of the Account page the SDK adds once a licence is active.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const ACCOUNT_PAGE = 'plume-pro-account';
 
@@ -220,7 +220,7 @@ final class Freemius {
 	 * The SDK registers the page, but lists it only while it is already open, because Plume Pro
 	 * has no settings page of its own to hang it from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function add_account_link(): void {

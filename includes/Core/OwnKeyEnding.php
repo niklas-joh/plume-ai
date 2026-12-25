@@ -25,21 +25,21 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Reads options only, so nothing leaves the site.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class OwnKeyEnding {
 
 	/**
 	 * The version that stops using them. Every text reads it from here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const VERSION = '3.0';
 
 	/**
 	 * The WordPress version that version needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const MINIMUM_WP = '7.0';
 
@@ -49,21 +49,21 @@ final class OwnKeyEnding {
 	 * The rule that asks a site to choose when its key goes (Connection::must_choose()) has no
 	 * such switch: without it text could go where nobody chose.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const OPTION = 'plume_own_key_ending';
 
 	/**
 	 * User meta holding the kind of notice an administrator dismissed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const DISMISSED_META = 'plume_own_key_notice';
 
 	/**
 	 * Whether this WordPress is too old for the version that drops own keys.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public static function on_old_wordpress(): bool {
@@ -74,7 +74,7 @@ final class OwnKeyEnding {
 	 * Whether this site is past the point of adding a Claude key or Ollama: it can connect
 	 * Claude through WordPress instead, and nobody has switched the change off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public static function closes_new_keys(): bool {
@@ -87,7 +87,7 @@ final class OwnKeyEnding {
 	 * One that is already there can always be replaced. One that went while the site wrote
 	 * with it can be put back while the site waits for a choice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $slug 'claude' or 'ollama'.
 	 * @return bool
 	 */
@@ -113,7 +113,7 @@ final class OwnKeyEnding {
 	 *
 	 * Booleans and version numbers only, so editors may see it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array{useConnector: bool, needsUpdate: string} `needsUpdate` is the sentence to
 	 *         show on an old WordPress, else ''.
 	 */
@@ -123,7 +123,7 @@ final class OwnKeyEnding {
 			'needsUpdate'  => ! self::is_off() && self::on_old_wordpress()
 				? sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'Version %1$s needs WordPress %2$s.', 'plume' ),
+					__( 'Version %1$s, which is still to come, will need WordPress %2$s.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				)
@@ -137,7 +137,7 @@ final class OwnKeyEnding {
 	 * The value is stored when an administrator dismisses the notice, so a site whose
 	 * situation changes is told again.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string
 	 */
 	public static function notice_kind(): string {
@@ -167,7 +167,7 @@ final class OwnKeyEnding {
 	/**
 	 * The words of a notice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $kind A value of notice_kind().
 	 * @return string Translated text, or '' for no notice.
 	 */
@@ -178,21 +178,21 @@ final class OwnKeyEnding {
 			case 'old-wp':
 				return sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'From version %1$s, Plume needs WordPress %2$s. Until you update WordPress, this version keeps working.', 'plume' ),
+					__( 'This version keeps working. Version %1$s, which is still to come, will need WordPress %2$s.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				);
 			case 'claude-old-wp':
 				return sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'From version %1$s, Plume needs WordPress %2$s and stops using Claude keys saved in Plume. Update WordPress to keep getting Plume updates. Until you do, this version keeps working.', 'plume' ),
+					__( 'Claude keys saved in Plume keep working in this version. Version %1$s, which is still to come, stops using them and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				);
 			case 'ollama-old-wp':
 				return sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'From version %1$s, Plume needs WordPress %2$s and no longer connects to Ollama. Update WordPress to keep getting Plume updates. Until you do, this version keeps working.', 'plume' ),
+					__( 'Ollama keeps working in this version. Version %1$s, which is still to come, stops connecting to it and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				);
@@ -212,7 +212,7 @@ final class OwnKeyEnding {
 	/**
 	 * Whether a notice leaves something to choose in Settings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $kind A value of notice_kind().
 	 * @return bool
 	 */
@@ -223,7 +223,7 @@ final class OwnKeyEnding {
 	/**
 	 * The notice for the current administrator, unless they dismissed this one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array{kind: string, message: string, choose: bool}|null
 	 */
 	public static function notice_for_current_user(): ?array {
@@ -246,7 +246,7 @@ final class OwnKeyEnding {
 	/**
 	 * Remember that the current administrator dismissed a notice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $kind The kind that was on screen.
 	 * @return void
 	 */
@@ -258,7 +258,7 @@ final class OwnKeyEnding {
 	 * The line Settings shows beside a saved Claude key or Ollama address. Empty where there
 	 * is none. It cannot be dismissed, and also covers a key that writes nothing.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $slug 'claude' or 'ollama'.
 	 * @return string
 	 */
@@ -284,7 +284,7 @@ final class OwnKeyEnding {
 	}
 
 	/**
-	 * The sentence saying what version 3.0 stops doing for one connection.
+	 * The sentence saying that one connection works now and stops in version 3.0.
 	 *
 	 * @param string $slug 'claude' or 'ollama'.
 	 * @return string
@@ -292,9 +292,9 @@ final class OwnKeyEnding {
 	private static function ending_sentence( string $slug ): string {
 		return 'ollama' === $slug
 			/* translators: %s: Plume version, e.g. "3.0". */
-			? sprintf( __( 'From version %s, Plume no longer connects to Ollama.', 'plume' ), self::VERSION )
+			? sprintf( __( 'Ollama keeps working in this version, and stops only in version %s, which is still to come.', 'plume' ), self::VERSION )
 			/* translators: %s: Plume version, e.g. "3.0". */
-			: sprintf( __( 'From version %s, Plume stops using Claude keys saved in Plume.', 'plume' ), self::VERSION );
+			: sprintf( __( 'Claude keys saved in Plume keep working in this version, and stop only in version %s, which is still to come.', 'plume' ), self::VERSION );
 	}
 
 	/**

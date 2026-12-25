@@ -23,7 +23,7 @@ use Plume\Tiers\CreditStatus;
  * whole list of a type the person cannot edit: asking an Author's browser for
  * pages answers with an error, not with an empty list.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class ScreenData {
 
@@ -36,7 +36,7 @@ final class ScreenData {
 	 * `listTypes` is nested so it survives wp_localize_script(), which casts
 	 * top-level scalars to strings.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array{adminUrl: string, websiteUrl: string, settingsUrl: string, creditStatus: array<string, mixed>|null, ownKeyEnding: array{useConnector: bool, needsUpdate: string}, flowUrls: array<string, string>, writeUrl: string, listTypes: string[]}
 	 */
 	public static function for_lists(): array {

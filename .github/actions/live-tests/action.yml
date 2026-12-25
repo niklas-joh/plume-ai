@@ -1,7 +1,8 @@
 name: Run the Plume live tests
 description: >-
   Starts wp-env and runs tests/RealIntegration against the real API, or the
-  connected check in tests/RealTasks. Every run spends API credit. Shared by
+  connected check in tests/RealTasks. The 'full' and 'measure' sets also run
+  the three release questions of that check. Every run spends API credit. Shared by
   pr-checks.yml (core set), release.yml (full set) and connected-check.yml. The
   caller checks the repository out first.
 
@@ -11,7 +12,7 @@ inputs:
     required: false
     default: core
   connected-check:
-    description: "For the connected set: 'tasks' (the twelve tasks) or 'alt-text' (one test picture)."
+    description: "For the connected set: 'tasks' (the twelve tasks), 'release' (the three questions asked before a release) or 'alt-text' (one test picture)."
     required: false
     default: tasks
   connected-model:
@@ -73,20 +74,10 @@ runs:
       shell: bash
       run: composer install --prefer-dist --no-interaction --no-progress
 
-    # A pinned copy of the provider plugin, checked before it is unpacked,
-    # because it is the code that is handed the API key.
+    # The tests on Claude connected in WordPress load this copy beside Plume.
     - name: Get the Anthropic provider plugin
-      if: inputs.set == 'connected'
       shell: bash
-      run: |
-        set -euo pipefail
-        dir=.artifacts/connected-provider
-        mkdir -p "$dir"
-        curl --fail --silent --show-error --location --retry 3 \
-          --output "$dir/provider.zip" \
-          https://downloads.wordpress.org/plugin/ai-provider-for-anthropic.1.0.6.zip
-        echo "873819c19d994a88902dd0cb91384d6cf6d19ca1771fd6ff2ec64c2a490f24ff  $dir/provider.zip" | sha256sum --check
-        unzip -q "$dir/provider.zip" -d "$dir"
+      run: bash .github/actions/live-tests/get-anthropic-provider.sh
 
     - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
       shell: bash
@@ -123,6 +114,8 @@ runs:
       shell: bash
       env:
         CLAUDE_API_KEY: ${{ inputs.claude-api-key }}
+        # The same key under the name the provider plugin reads.
+        ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
         PLUME_CI_SITE_TOKEN: ${{ inputs.ci-site-token }}
         PLUME_PROXY_URL: ${{ inputs.proxy-url }}
         PLUME_LIVE_SET: ${{ inputs.set }}
@@ -131,11 +124,35 @@ runs:
         npx wp-env run tests-wordpress -- bash -c "
           cd /var/www/html/wp-content/plugins/plume-ai
           CLAUDE_API_KEY='${CLAUDE_API_KEY}' \
+          ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
+          PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
           PLUME_CI_SITE_TOKEN='${PLUME_CI_SITE_TOKEN}' \
           PLUME_PROXY_URL='${PLUME_PROXY_URL}' \
           PLUME_LIVE_SET='${PLUME_LIVE_SET}' \
           vendor/bin/phpunit \
             -c phpunit-real-integration.xml.dist \
+            --colors=always
+        "
+
+    # Three questions of the connected check, before a release: does chat still use
+    # its tools on Claude connected in WordPress? A wrong answer is reported and
+    # does not fail the step.
+    - name: Run the release questions on connected Claude
+      if: inputs.set == 'full' || inputs.set == 'measure'
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
+      run: |
+        npx wp-env run tests-wordpress -- bash -c "
+          cd /var/www/html/wp-content/plugins/plume-ai
+          ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
+          PLUME_REAL_TASKS_ROUTE=connected \
+          PLUME_REAL_TASKS_CHECK=release \
+          PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
+          vendor/bin/phpunit \
+            -c phpunit-real-tasks.xml.dist \
+            --filter RealTasksTest \
+            --fail-on-skipped \
             --colors=always
         "
 
@@ -149,7 +166,7 @@ runs:
         PLUME_CONNECTED_CHECK: ${{ inputs.connected-check }}
         PLUME_CONNECTED_MODEL: ${{ inputs.connected-model }}
       run: |
-        [[ "$PLUME_CONNECTED_CHECK" =~ ^(tasks|alt-text)$ ]] || { echo "::error::Unknown connected check."; exit 1; }
+        [[ "$PLUME_CONNECTED_CHECK" =~ ^(tasks|release|alt-text)$ ]] || { echo "::error::Unknown connected check."; exit 1; }
         [[ "$PLUME_CONNECTED_MODEL" =~ ^claude-(sonnet-5-6|haiku-5-5)$ ]] || { echo "::error::Unknown model."; exit 1; }
         test_class=RealTasksTest
         if [[ "$PLUME_CONNECTED_CHECK" == alt-text ]]; then test_class=AltTextCheckTest; fi

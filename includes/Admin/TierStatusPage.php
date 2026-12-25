@@ -58,7 +58,7 @@ class TierStatusPage {
 	 *
 	 * @since 1.2.0
 	 * @since 2.3.0 Matches the hook by page slug; enqueues the shared admin stylesheet.
-	 * @since NEXT_VERSION Enqueues the usage stylesheet instead.
+	 * @since 2.7.0 Enqueues the usage stylesheet instead.
 	 * @param string $hook Current admin page hook suffix.
 	 * @return void
 	 */
@@ -83,9 +83,9 @@ class TierStatusPage {
 	 * @since 2.4.0 Offers Plume Pro, through Freemius, in place of the two Pro Managed checkout buttons.
 	 * @since 2.5.0 Adds the "Already bought Plume Pro?" card.
 	 * @since 2.6.0 Renamed from render(); the upgrade card follows the plan and the connection is offered.
-	 * @since NEXT_VERSION On the WordPress AI provider route it says so and shows no credit rows,
+	 * @since 2.7.0 On the WordPress AI provider route it says so and shows no credit rows,
 	 *                     and a site waiting for a choice of connection is sent to make it.
-	 * @since NEXT_VERSION Offers Claude through WordPress in place of an own key where new keys are
+	 * @since 2.7.0 Offers Claude through WordPress in place of an own key where new keys are
 	 *                     not taken, and says Plume Pro will need a newer WordPress on an old one.
 	 * @return void
 	 */
@@ -138,10 +138,10 @@ class TierStatusPage {
 							<span>
 								<?php
 								printf(
-									/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-									esc_html__( 'From version %1$s, Plume Pro requires WordPress %2$s.', 'plume' ),
-									esc_html( OwnKeyEnding::VERSION ),
-									esc_html( OwnKeyEnding::MINIMUM_WP )
+									/* translators: 1: WordPress version, e.g. "7.0". 2: Plume version, e.g. "3.0". */
+									esc_html__( 'Plume Pro will require WordPress %1$s from version %2$s, which is still to come.', 'plume' ),
+									esc_html( OwnKeyEnding::MINIMUM_WP ),
+									esc_html( OwnKeyEnding::VERSION )
 								);
 								?>
 							</span>

@@ -344,7 +344,7 @@ final class Blocks {
 	 * @param string               $valign  'center', 'top', 'bottom' or ''.
 	 * @param array<string, mixed> $options See columns(). When `padding` is set, it must be a scalar (applied to
 	 *                                      all sides) or an indexed 4-element array (top, right, bottom, left);
-	 *                                      other shapes are silently incorrect.
+	 *                                      other shapes come out wrong.
 	 * @return string
 	 */
 	private static function column( string $inner, string $valign, array $options ): string {
@@ -372,7 +372,7 @@ final class Blocks {
 		}
 		self::colours( $attrs, $classes, $styles, $options['surface'] ?? [] );
 		if ( isset( $options['padding'] ) ) {
-			// Scalar: one value for every side. 4-element indexed array: top, right, bottom, left. Other counts are silent no-ops.
+			// One value for every side, or exactly four: top, right, bottom and left.
 			$sides = array_combine( [ 'top', 'right', 'bottom', 'left' ], (array) $options['padding'] + array_fill( 0, 4, $options['padding'] ) );
 			foreach ( $sides as $side => $space ) {
 				$attrs['style']['spacing']['padding'][ $side ] = $space;

@@ -100,6 +100,8 @@ final class PageRedraw {
 		if ( ! \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS ) ) {
 			return new \WP_Error( 'plume_page_busy', \__( 'This page is being changed. Give it a moment, then try again.', 'plume' ), [ 'status' => 409 ] );
 		}
+		// Read again under the lock: the page may have been saved since it was first asked about.
+		\clean_post_cache( $found['post']->ID );
 		try {
 			return $this->redraw_locked( $id, $user_id, $look );
 		} finally {

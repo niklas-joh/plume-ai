@@ -219,6 +219,25 @@ describe( 'PageCard', () => {
 		expect( button() ).toBeNull();
 	} );
 
+	it( 'offers no redraw in the editor to a page that turns out to be made', async () => {
+		apiFetch.mockResolvedValueOnce( {
+			...MADE,
+			preview: '<p>Clear</p>',
+			look: 'clear',
+			can_change: true,
+		} );
+
+		await act( async () => {
+			root.render( <PageCard card={ CARD } inEditor /> );
+		} );
+
+		expect( container.querySelector( 'button[aria-pressed]' ) ).toBeNull();
+		expect( container.querySelector( 'iframe' ) ).toBeNull();
+		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+			'/edit'
+		);
+	} );
+
 	it.each( [
 		[ true, 'making it again uses credits' ],
 		[ false, 'You can ask for it again in chat.' ],

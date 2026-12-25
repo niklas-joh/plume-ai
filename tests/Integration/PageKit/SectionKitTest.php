@@ -385,4 +385,32 @@ class SectionKitTest extends IntegrationTestCase {
 		$this->assertNotSame( $alone, $between );
 		$this->assertSame( self::words( $alone ), self::words( $between ) );
 	}
+
+	/**
+	 * Four cards with pictures sit two by two in Bold, so none is left on a row of its own.
+	 *
+	 * @return void
+	 */
+	public function test_four_pictured_cards_sit_two_by_two_in_bold(): void {
+		$picture = self::lists( 'every-section' )['all-plain']['sections'][0]['picture'];
+		$cards   = [
+			'type'  => 'cards',
+			'tone'  => 'plain',
+			'items' => array_map(
+				static fn( string $title ): array => [
+					'title'   => $title,
+					'text'    => 'Words.',
+					'picture' => $picture,
+				],
+				[ 'One', 'Two', 'Three', 'Four' ]
+			),
+		];
+
+		$rows = array_filter(
+			self::flatten( parse_blocks( SectionKit::for_look( 'bold' )->section( $cards ) ) ),
+			static fn( array $block ): bool => 'core/columns' === $block['blockName']
+		);
+
+		$this->assertSame( [ 2, 2 ], array_values( array_map( static fn( array $row ): int => count( $row['innerBlocks'] ), $rows ) ) );
+	}
 }

@@ -506,8 +506,29 @@ class PageMakeTest extends IntegrationTestCase {
 			$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
 
 			$this->assertStringContainsString( '--brand:#123456', $shown['preview'], "Time {$time}" );
+			$this->assertMatchesRegularExpression( '/class="[^"]*page-template-default/', $shown['preview'], "Time {$time}" );
 		}
 		$this->assertSame( $query, $GLOBALS['wp_query'] );
+	}
+
+	/**
+	 * Late block-variation styles added after the head appear in the preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_includes_late_block_variation_styles(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'block-style-variation-styles', false, [], false );
+					wp_add_inline_style( 'block-style-variation-styles', '.late-variation{color:red}' );
+				}
+			}
+		);
+		$id    = $this->planned();
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+		$this->assertStringContainsString( '.late-variation', $shown['preview'] );
 	}
 
 	/**

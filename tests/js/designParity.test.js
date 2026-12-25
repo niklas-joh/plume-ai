@@ -183,7 +183,7 @@ describe( 'PHP page header twin', () => {
 	} );
 
 	it( 'has the same fill colour and viewBox', () => {
-		const [ , colour ] = logo.match( /'currentColor' : '(#[0-9A-F]{6})'/ );
+		const [ , colour ] = logo.match( /'currentColor' : '(#[0-9A-Fa-f]{6})'/ );
 		expect( php ).toContain( `fill="${ colour }"` );
 		expect( php ).toContain( 'viewBox="0 0 866 866"' );
 		expect( logo ).toContain( 'viewBox="0 0 866 866"' );

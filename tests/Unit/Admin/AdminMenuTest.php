@@ -236,10 +236,10 @@ class AdminMenuTest extends TestCase {
 		);
 	}
 
-	public function test_only_the_redirect_addresses_go_before_the_palette_is_built(): void {
+	public function test_only_the_screens_reached_by_a_link_go_before_the_palette_is_built(): void {
 		$result = $this->visible_menu();
 
-		$this->assertSame( [ 'plume-chat', 'plume-generator', 'plume-upgrade' ], $result['removed_early'] );
+		$this->assertSame( [ 'plume-chat', 'plume-generator', 'plume-upgrade', 'plume-page-view' ], $result['removed_early'] );
 	}
 
 	/**

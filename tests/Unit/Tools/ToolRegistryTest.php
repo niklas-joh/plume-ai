@@ -79,7 +79,7 @@ class ToolRegistryTest extends TestCase {
 		$registry = new ToolRegistry();
 
 		$registrations = ToolAbilities::registrations();
-		$this->assertCount( 9, $registrations );
+		$this->assertCount( 12, $registrations );
 		foreach ( $registrations as $name => $args ) {
 			$this->assertSame( $name, $registry->ability( $args['meta']['plume']['tool'] )?->get_name() );
 		}

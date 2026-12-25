@@ -962,6 +962,34 @@ const CAPTURE = {
 		} );
 	},
 
+	// A change to a designed page waits on its own card until a person reviews it.
+	async 'chat-page-change'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: [
+				{
+					method: 'GET',
+					route: /^\/conversations\/\d+\/messages$/,
+					reply: json( 200, fx.PAGE_CHANGE_THREAD ),
+				},
+				{
+					method: 'GET',
+					route: /^\/conversations\/\d+\/pending-plan$/,
+					reply: json( 200, { pending_plan: fx.PAGE_CHANGE } ),
+				},
+				...chatHandlers( null ),
+			],
+		} );
+		await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
+		await expect(
+			page.getByRole( 'link', { name: 'Review and approve' } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, {
+			id: 'chat-page-change',
+			fullPage: false,
+		} );
+	},
+
 	async 'chat-error'( { page, baseURL, testInfo } ) {
 		// provider_error: retryable, and not one of the codes ChatApp retries
 		// silently (not_registered, auth_failed).
@@ -1310,6 +1338,77 @@ const CAPTURE = {
 		await captureProviders( args, 'settings-claude', {
 			connection: fx.CLAUDE_CONNECTION,
 			chosen: /My own Claude account/,
+		} );
+	},
+
+	// The review screen: the preview at laptop or phone width, what changes,
+	// and the earlier versions. Approve waits for the editor check to pass.
+	async 'page-review'( { page, baseURL, testInfo } ) {
+		const origin = new URL( baseURL ).origin;
+		const log = await prepare( page, {
+			baseURL,
+			handlers: [
+				{
+					method: 'GET',
+					route: /^\/page-edits\/[a-f0-9-]+$/,
+					reply: json( 200, fx.pageEdit( origin ) ),
+				},
+				{
+					method: 'GET',
+					route: /^\/pages\/\d+\/page-copies$/,
+					reply: json( 200, fx.pageCopies( origin ) ),
+				},
+			],
+		} );
+		// Registered after prepare(), so it answers before the default router.
+		await page.route( '**/plume-visual-page**', ( route ) =>
+			route.fulfill( {
+				status: 200,
+				contentType: 'text/html; charset=utf-8',
+				body: route.request().url().includes( 'version=after' )
+					? fx.PAGE_PREVIEW_AFTER
+					: fx.PAGE_PREVIEW_NOW,
+			} )
+		);
+		await page.goto(
+			`${ ADMIN }plume-page-view&post=${ fx.PAGE_CHANGE.post_id }&change=${ fx.PAGE_CHANGE.id }`
+		);
+		await expect(
+			page.getByRole( 'button', { name: 'Approve and save' } )
+		).toBeEnabled( { timeout: READY_TIMEOUT } );
+		await expect(
+			page
+				.frameLocator( '.plume-page-frame iframe' )
+				.getByRole( 'heading', { name: 'Autumn menu' } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		await shoot( page, testInfo, log, { id: 'page-review' } );
+	},
+
+	// The panel a designed page or post gets in the editor sidebar. A new post
+	// stands in, as a new page may open the pattern chooser at any moment.
+	async 'editor-page-changes'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, {
+			baseURL,
+			handlers: editorChatHandlers( { list: json( 200, [] ) } ),
+			plumeData: {
+				pageChanges: {
+					show: true,
+					ask: true,
+					url: `${ ADMIN }plume-page-view&post=42`,
+					latest: '',
+				},
+			},
+		} );
+		const sidebar = await openEditorSidebar( page );
+		const panel = sidebar.getByRole( 'link', {
+			name: 'See earlier versions',
+		} );
+		await expect( panel ).toBeVisible( { timeout: READY_TIMEOUT } );
+		await panel.scrollIntoViewIfNeeded();
+		await shoot( page, testInfo, log, {
+			id: 'editor-page-changes',
+			fullPage: false,
+			networkIdle: false,
 		} );
 	},
 

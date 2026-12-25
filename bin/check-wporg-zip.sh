@@ -22,7 +22,7 @@ FAILED=0
 # treated as proof the build ran. Some screens, like commands, emit no CSS, but where there is an
 # index.css there must be an index-rtl.css, which replaces it on right to left sites.
 ZIP_LIST=$(unzip -Z1 "$ZIP")
-for ENTRY in admin settings editor usage seo images commands; do
+for ENTRY in admin settings editor usage seo images commands pages; do
     for FILE in index.js index.asset.php; do
         REQUIRED="assets/${ENTRY}/${FILE}"
         PATTERN="^[^/]+/${REQUIRED//./\\.}\$"

@@ -49,6 +49,7 @@ export const EAGER_STREAM_TOOLS: readonly string[] = Object.freeze( [
 	'plan_post',
 	'plan_update',
 	'submit_post_content',
+	'propose_page_change',
 ] );
 
 /**

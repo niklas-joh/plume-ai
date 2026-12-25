@@ -74,6 +74,7 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		// An applied plan builds post actions, which prime the post cache before reading each post.
 		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->justReturn( null );
+		Functions\when( 'sanitize_key' )->returnArg();
 		Functions\when( 'get_transient' )->alias(
 			fn( $key ) => $this->transients[ (string) $key ] ?? false
 		);

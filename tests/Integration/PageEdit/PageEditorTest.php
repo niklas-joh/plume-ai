@@ -697,14 +697,17 @@ HTML;
 		$this->assertSame( 'gone.php', get_post_meta( $id, '_wp_page_template', true ) );
 	}
 
-	public function test_a_live_page_is_refused_while_publishing_is_switched_off(): void {
-		$live  = $this->page();
-		$draft = $this->page( self::PAGE, 'draft' );
-		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+	public function test_switching_updates_off_stops_page_changes_and_switching_publishing_off_does_not(): void {
+		$live   = $this->page();
 		$change = [ [ 'op' => 'text', 'part' => 2, 'text' => 'What we do' ] ];
 
-		$this->assertSame( 'plume_page_switched_off', $this->editor()->propose( $live, $change, $this->editor()->read( $live )['version'] )->get_error_code() );
-		$this->assertIsArray( $this->editor()->propose( $draft, $change, $this->editor()->read( $draft )['version'] ) );
+		// Editing a live page is an edit, not publishing, as for a rewrite from chat.
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+		$this->assertIsArray( $this->editor()->propose( $live, $change, $this->editor()->read( $live )['version'] ) );
+
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_NEVER );
+		$this->assertSame( 'plume_page_change_off', $this->editor()->propose( $live, $change, $this->editor()->read( $live )['version'] )->get_error_code() );
+		$this->assertFalse( $this->editor()->covers( $live ) );
 	}
 
 	public function test_a_page_someone_else_has_open_is_not_saved_over(): void {
@@ -758,6 +761,34 @@ HTML;
 
 	private function editor(): PageEditor {
 		return new PageEditor( new ToolRegistry() );
+	}
+
+	public function test_one_go_has_a_limit_on_how_much_it_changes(): void {
+		$id      = $this->page();
+		$version = $this->editor()->read( $id )['version'];
+		$word    = [
+			'op'   => 'text',
+			'part' => 2,
+			'text' => 'What we do',
+		];
+
+		$this->assertStringContainsString( '10 changes', $this->editor()->propose( $id, array_fill( 0, 11, $word ), $version )->get_error_message() );
+		$this->assertStringContainsString( '5000 characters', $this->editor()->propose( $id, [ [ 'text' => str_repeat( 'a', 5001 ) ] + $word ], $version )->get_error_message() );
+		$this->assertStringContainsString(
+			'300 characters',
+			$this->editor()->propose(
+				$id,
+				[
+					[
+						'op'   => 'picture',
+						'part' => 6,
+						'id'   => $this->new_image,
+						'alt'  => str_repeat( 'a', 301 ),
+					],
+				],
+				$version
+			)->get_error_message()
+		);
 	}
 
 	/**

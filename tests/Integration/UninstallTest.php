@@ -32,6 +32,10 @@ class UninstallTest extends IntegrationTestCase {
 			update_option( $name, 'stored' );
 			update_user_meta( self::$editor_user_id, $name, 'stored' );
 		}
+		// Earlier versions of a page changed from chat, and a change still waiting.
+		$page = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		add_post_meta( $page, '_plume_page_before', 'stored' );
+		set_transient( 'plume_page_edit_' . self::$editor_user_id . '_abc12345', 'waiting', HOUR_IN_SECONDS );
 
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 			define( 'WP_UNINSTALL_PLUGIN', 'plume/plume.php' );
@@ -44,6 +48,8 @@ class UninstallTest extends IntegrationTestCase {
 			$this->assertSame( 'stored', get_option( $name ), "Option {$name} must stay." );
 			$this->assertSame( 'stored', get_user_meta( self::$editor_user_id, $name, true ), "User meta {$name} must stay." );
 		}
+		$this->assertSame( '', get_post_meta( $page, '_plume_page_before', true ), 'Earlier page versions must go.' );
+		$this->assertFalse( get_transient( 'plume_page_edit_' . self::$editor_user_id . '_abc12345' ), 'Waiting page changes must go.' );
 		foreach ( $removed as $name ) {
 			$this->assertFalse( get_option( $name ), "Option {$name} must go." );
 			$this->assertSame( '', get_user_meta( self::$editor_user_id, $name, true ), "User meta {$name} must go." );

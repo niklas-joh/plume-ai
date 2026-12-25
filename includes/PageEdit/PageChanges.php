@@ -35,6 +35,27 @@ final class PageChanges {
 	private const WORDS_MAX_LENGTH = 200;
 
 	/**
+	 * Most changes taken in one go, so a person can still read through them.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_CHANGES = 10;
+
+	/**
+	 * Longest new words and longest address, in characters.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_TEXT_LENGTH = 5000;
+
+	/**
+	 * Longest new picture description, in characters.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_ALT_LENGTH = 300;
+
+	/**
 	 * The new content and what each change does.
 	 *
 	 * @since NEXT_VERSION
@@ -50,6 +71,10 @@ final class PageChanges {
 		}
 		if ( [] === $changes ) {
 			return self::nothing();
+		}
+		$too_much = self::too_much( $changes );
+		if ( null !== $too_much ) {
+			return $too_much;
 		}
 
 		$parts      = PageParts::of( $content, $tree, $locked );
@@ -106,6 +131,36 @@ final class PageChanges {
 			'content' => $result,
 			'changes' => $done,
 		];
+	}
+
+	/**
+	 * The refusal for more changes, or longer words, than one go takes.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $changes Changes.
+	 * @return \WP_Error|null Null when they are within the limits.
+	 */
+	private static function too_much( array $changes ): ?\WP_Error {
+		if ( \count( $changes ) > self::MAX_CHANGES ) {
+			/* translators: %d: the most changes taken in one go. */
+			return self::refuse( \sprintf( \__( 'That is more than %d changes in one go. Ask for the rest in a second change.', 'plume' ), self::MAX_CHANGES ) );
+		}
+
+		$limits = [
+			'text' => self::MAX_TEXT_LENGTH,
+			'url'  => self::MAX_TEXT_LENGTH,
+			'alt'  => self::MAX_ALT_LENGTH,
+		];
+		foreach ( $changes as $change ) {
+			foreach ( $limits as $field => $limit ) {
+				if ( \is_string( $change[ $field ] ?? null ) && mb_strlen( $change[ $field ] ) > $limit ) {
+					/* translators: %d: a number of characters. */
+					return self::refuse( \sprintf( \__( 'That is too long for one change. The most is %d characters.', 'plume' ), $limit ) );
+				}
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -468,7 +523,12 @@ final class PageChanges {
 				return self::refuse( \__( 'A section can only be moved before or after another section.', 'plume' ) );
 			}
 			array_splice( $order, 'before' === $side ? $to : $to + 1, 0, [ $section ] );
-			$done[] = $entry + [ $side => $target['part'] ];
+			// Kept apart from `before`, which holds the words of the section that moves.
+			$done[] = $entry + [
+				'side'         => $side,
+				'target'       => $target['part'],
+				'target_words' => self::words( $original, $target['node'] ),
+			];
 		}
 
 		if ( [] === $order ) {

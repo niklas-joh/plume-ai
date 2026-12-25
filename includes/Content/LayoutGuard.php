@@ -68,7 +68,7 @@ final class LayoutGuard {
 		if ( null !== $builder ) {
 			$reason = \sprintf(
 				/* translators: %1$s: name of a page builder, such as Elementor. */
-				\__( 'Chat cannot edit pages built with %1$s yet. For now it only works with the WordPress editor, so please edit this one in %1$s.', 'plume' ),
+				\__( 'Only pages made in the WordPress editor (Gutenberg) for now. This one is built with %1$s, so please edit it in %1$s.', 'plume' ),
 				$builder
 			);
 		} elseif ( self::has_designed_blocks( \parse_blocks( (string) $post->post_content ) ) ) {

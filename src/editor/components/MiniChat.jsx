@@ -28,6 +28,7 @@ import LowCreditsHint from '../../shared/LowCreditsHint';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { SURFACE_EDITOR_CHAT } from '../../shared/surfaces';
 import scrollToEnd from '../../shared/scrollToEnd';
+import PageReviewCard from '../../shared/PageReviewCard';
 
 /**
  * Turns stored message rows into sidebar bubbles.
@@ -296,6 +297,16 @@ export default function MiniChat( { postId } ) {
 		} ).catch( () => {} );
 	}
 
+	function dismissPageChange() {
+		const { id } = plan;
+		setPlan( null );
+		// Best effort: without it the change returns on reload until it expires.
+		apiFetch( {
+			path: `/plume/v1/page-edits/${ id }`,
+			method: 'DELETE',
+		} ).catch( () => {} );
+	}
+
 	function closeReview() {
 		setIsReviewing( false );
 		setPlan( null );
@@ -334,7 +345,8 @@ export default function MiniChat( { postId } ) {
 		plan?.plan_type === 'update'
 			? __( 'An update is ready to review', 'plume' )
 			: __( 'A new post is ready to review', 'plume' );
-	const isPostPlan = !! plan && plan.plan_type !== 'seo';
+	const isPagePlan = plan?.plan_type === 'page';
+	const isPostPlan = !! plan && plan.plan_type !== 'seo' && ! isPagePlan;
 	// In a post's own sidebar a change reads as a change to that post.
 	const otherPostNote =
 		plan?.post_id && ! isOpenPost( plan.post_id )
@@ -351,6 +363,19 @@ export default function MiniChat( { postId } ) {
 	function renderPlan() {
 		if ( ! plan ) {
 			return null;
+		}
+		if ( isPagePlan ) {
+			return (
+				<PageReviewCard
+					key={ plan.id }
+					plan={ plan }
+					onDismiss={ dismissPageChange }
+					// The review screen replaces the editor, so unsaved work would be lost.
+					blockedReason={
+						isDirty ? __( 'Save the page first.', 'plume' ) : null
+					}
+				/>
+			);
 		}
 		if ( ! isPostPlan ) {
 			return (

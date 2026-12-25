@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Core\ModuleRegistry;
 use Plume\Extension\Hooks;
+use Plume\PageEdit\PageViewScreen;
 
 /**
  * Registers the top-level Plume admin menu and all sub-menu pages.
@@ -80,11 +81,15 @@ class AdminMenu {
 		$upgrade = add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-upgrade', [ UsagePage::class, 'render' ] );
 		add_action( 'load-' . $upgrade, [ self::class, 'redirect_upgrade' ] );
 
+		// Reached from a link in chat or the editor, so it has no menu entry of its own.
+		$view = add_submenu_page( 'plume', __( 'Page change', 'plume' ), __( 'Page change', 'plume' ), 'edit_posts', PageViewScreen::SLUG, [ PageViewScreen::class, 'render' ] );
+		add_action( 'load-' . $view, [ PageViewScreen::class, 'load' ] );
+
 		add_action( 'admin_enqueue_scripts', [ self::class, 'hide_redirects' ], 1 );
 	}
 
 	/**
-	 * Take the redirect-only addresses out of the menu.
+	 * Take the screens that are only reached by a link out of the menu.
 	 *
 	 * Here, at priority 1, because core builds its command palette from the menu at
 	 * priority 10 of the same hook. Earlier (`admin_init`) makes the old addresses
@@ -94,7 +99,7 @@ class AdminMenu {
 	 * @return void
 	 */
 	public static function hide_redirects(): void {
-		foreach ( self::REDIRECTS as $slug ) {
+		foreach ( [ ...self::REDIRECTS, PageViewScreen::SLUG ] as $slug ) {
 			remove_submenu_page( 'plume', $slug );
 		}
 	}

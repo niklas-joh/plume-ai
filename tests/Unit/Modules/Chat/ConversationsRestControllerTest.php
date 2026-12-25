@@ -588,6 +588,7 @@ class ConversationsRestControllerTest extends ChatControllerTestCase {
 
     public function test_get_pending_plan_self_heals_stale_pointer(): void {
         Functions\when( 'get_current_user_id' )->justReturn( 5 );
+        Functions\when( 'sanitize_key' )->returnArg();
         // Pointer exists but the plan transient is gone (executed/dismissed/expired).
         Functions\when( 'get_transient' )->alias( static function ( string $key ) {
             return 'plume_conv_pending_plan_5_7' === $key ? 'abc12345' : false;

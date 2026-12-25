@@ -1,0 +1,137 @@
+@import "../../shared/shared.css";
+
+/* Layout only: the cards, buttons and notices are core parts. */
+
+.plume-page-view {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-items: start;
+	gap: var(--space-4);
+	margin-top: var(--space-4);
+}
+
+.plume-page-view__outcome:empty {
+	display: none;
+}
+
+.plume-page-view__side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-width: 0;
+}
+
+/* The list of changes sits beside the page once both have room, and under it before that. */
+@media (min-width: 1100px) {
+
+	.plume-page-view {
+		grid-template-columns: minmax(0, 1fr) 320px;
+	}
+}
+
+.plume-page-view__side h2 {
+	margin: 0;
+	font-size: var(--text-md);
+}
+
+.plume-page-view__toolbar,
+.plume-page-view__actions,
+.plume-page-choice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.plume-page-choice {
+	gap: var(--space-1);
+}
+
+.plume-page-view__toolbar {
+	gap: var(--space-4);
+	margin-bottom: var(--space-3);
+}
+
+.plume-page-view__actions {
+	margin-top: var(--space-3);
+}
+
+.plume-page-view__hint {
+	color: var(--color-text-secondary);
+}
+
+.plume-page-frame {
+	overflow: hidden;
+	border: 1px solid var(--color-border);
+	border-radius: var(--radius);
+	background: var(--color-surface);
+}
+
+.plume-page-frame iframe {
+	display: block;
+	border: 0;
+	background: var(--color-bg);
+	transform-origin: top left;
+}
+
+.plume-page-changes,
+.plume-page-copies {
+	margin: 0;
+}
+
+.plume-page-change__heading {
+	margin-top: 0;
+	font-weight: 600;
+}
+
+/* Page text and addresses can be long and unbroken. */
+.plume-page-change,
+.plume-page-copies li {
+	overflow-wrap: anywhere;
+}
+
+.plume-page-change + .plume-page-change {
+	border-top: 1px solid var(--color-border-subtle);
+	padding-top: var(--space-3);
+}
+
+.plume-page-change__values {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: var(--space-1) var(--space-2);
+	margin: 0;
+}
+
+.plume-page-change__values dt {
+	color: var(--color-text-secondary);
+}
+
+.plume-page-change__values dd {
+	margin: 0;
+	white-space: pre-wrap;
+}
+
+.plume-page-change__picture {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.plume-page-change__picture img {
+	max-width: 120px;
+	max-height: 90px;
+	object-fit: cover;
+	border-radius: var(--radius-sm);
+}
+
+.plume-page-change__warning {
+	color: var(--color-warning-text);
+}
+
+.plume-page-copies li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
+}

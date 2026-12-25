@@ -23,9 +23,9 @@ use Plume\Tools\ToolRegistry;
  *
  * Everything runs as the current user, because WordPress filters what is saved according
  * to who is saving. A change goes in two steps: propose() works it out and keeps it,
- * apply() saves exactly that, or refuses. Nothing calls this class yet; a screen or tool
- * that does must check the REST nonce and set the page from what the person picked,
- * never from an ID a model supplied.
+ * apply() saves exactly that, or refuses. Chat may only call read() and propose(), for the
+ * page the person picked, never one a model named. apply() and undo() come from a person's
+ * click, over REST with a nonce.
  *
  * @since NEXT_VERSION
  */
@@ -68,6 +68,16 @@ final class PageEditor {
 	public function __construct( private ToolRegistry $registry ) {}
 
 	/**
+	 * A new editor wired to the default tool registry.
+	 *
+	 * @since NEXT_VERSION
+	 * @return self
+	 */
+	public static function make(): self {
+		return new self( new ToolRegistry() );
+	}
+
+	/**
 	 * A page as numbered parts.
 	 *
 	 * @since NEXT_VERSION
@@ -87,7 +97,7 @@ final class PageEditor {
 
 		return [
 			'post_id' => $post->ID,
-			'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			'title'   => self::decode_title( $post->post_title ),
 			'version' => ToolExecutor::post_version( $post ),
 			'parts'   => array_values( array_map( [ PageParts::class, 'describe' ], PageParts::of( $post->post_content, $tree, $this->is_template_locked( $post ) ) ) ),
 		];
@@ -107,7 +117,7 @@ final class PageEditor {
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
-		$refusal = $this->may_change( $post );
+		$refusal = $this->may_change();
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -153,17 +163,58 @@ final class PageEditor {
 	 * @return array{post_id: int, copy_id: string}|\WP_Error `copy_id` is what undo() takes.
 	 */
 	public function apply( string $proposal_id ): array|\WP_Error {
-		$key      = $this->proposal_key( $proposal_id );
-		$proposal = \get_transient( $key );
+		$view = $this->view( $proposal_id );
+		if ( \is_wp_error( $view ) ) {
+			return $view;
+		}
+		$post    = $view['post'];
+		$refusal = $this->locked_by_someone( $post );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+
+		$copy = BeforeCopies::add( $post->ID, $post->post_content, $view['content'] );
+		if ( null === $copy ) {
+			return $this->refuse( 'plume_page_no_copy', \__( 'A copy of the page could not be kept, so nothing was changed.', 'plume' ) );
+		}
+
+		$saved = $this->save( $post, $view['content'] );
+		if ( \is_wp_error( $saved ) ) {
+			if ( 'plume_page_not_restored' === $saved->get_error_code() ) {
+				// The copy is now the only way back, so it must still match the page.
+				BeforeCopies::set_after( $post->ID, $copy, \get_post( $post->ID )->post_content );
+			} else {
+				BeforeCopies::delete( $post->ID, $copy );
+			}
+			return $saved;
+		}
+		BeforeCopies::prune( $post->ID );
+		\delete_transient( $this->proposal_key( $proposal_id ) );
+
+		return [
+			'post_id' => $post->ID,
+			'copy_id' => $copy['id'],
+		];
+	}
+
+	/**
+	 * A waiting proposal, worked out again from the page as it is now. Nothing is saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $proposal_id ID from propose(), made by the current user.
+	 * @return array{post: \WP_Post, content: string, changes: array}|\WP_Error `content` is the page as it would be.
+	 */
+	public function view( string $proposal_id ): array|\WP_Error {
+		$proposal = \get_transient( $this->proposal_key( $proposal_id ) );
 		if ( ! \is_array( $proposal ) ) {
-			return $this->refuse( 'plume_page_no_proposal', \__( 'That proposal has expired or has already been used. Please ask again.', 'plume' ) );
+			return $this->refuse( 'plume_page_no_proposal', \__( 'That proposal has expired or has already been used. Please ask again.', 'plume' ), 404 );
 		}
 
 		$post = $this->editable( (int) $proposal['post_id'] );
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
-		$refusal = $this->may_change( $post ) ?? $this->locked_by_someone( $post );
+		$refusal = $this->may_change();
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -184,28 +235,84 @@ final class PageEditor {
 			return $refusal;
 		}
 
-		$copy = BeforeCopies::add( $post->ID, $post->post_content, $result['content'] );
-		if ( null === $copy ) {
-			return $this->refuse( 'plume_page_no_copy', \__( 'A copy of the page could not be kept, so nothing was changed.', 'plume' ) );
-		}
-
-		$saved = $this->save( $post, $result['content'] );
-		if ( \is_wp_error( $saved ) ) {
-			if ( 'plume_page_not_restored' === $saved->get_error_code() ) {
-				// The copy is now the only way back, so it must still match the page.
-				BeforeCopies::set_after( $post->ID, $copy, \get_post( $post->ID )->post_content );
-			} else {
-				BeforeCopies::delete( $post->ID, $copy );
-			}
-			return $saved;
-		}
-		BeforeCopies::prune( $post->ID );
-		\delete_transient( $key );
-
 		return [
-			'post_id' => $post->ID,
-			'copy_id' => $copy['id'],
+			'post'    => $post,
+			'content' => $result['content'],
+			'changes' => $result['changes'],
 		];
+	}
+
+	/**
+	 * The card of a change that still waits, or null when it is gone.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $proposal_id ID from propose(), made by the current user.
+	 * @return array<string, mixed>|null
+	 */
+	public function pending( string $proposal_id ): ?array {
+		$proposal = \get_transient( $this->proposal_key( $proposal_id ) );
+		if ( ! \is_array( $proposal ) || ! \current_user_can( 'edit_post', (int) $proposal['post_id'] ) ) {
+			return null;
+		}
+
+		return $this->card( $proposal_id, (int) $proposal['post_id'], \count( $proposal['changes'] ) );
+	}
+
+	/**
+	 * What the chat shows for a waiting change.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $proposal_id Proposal.
+	 * @param int    $post_id     Page.
+	 * @param int    $changes     How many changes it holds.
+	 * @return array<string, mixed>
+	 */
+	public function card( string $proposal_id, int $post_id, int $changes ): array {
+		return [
+			'id'           => $proposal_id,
+			'status'       => 'pending_approval',
+			'plan_type'    => 'page',
+			'post_id'      => $post_id,
+			'title'        => self::decode_title( (string) \get_post( $post_id )?->post_title ),
+			'change_count' => $changes,
+		];
+	}
+
+	/**
+	 * Drop a proposal the person does not want.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $proposal_id ID from propose(), made by the current user.
+	 * @return void
+	 */
+	public function discard( string $proposal_id ): void {
+		\delete_transient( $this->proposal_key( $proposal_id ) );
+	}
+
+	/**
+	 * Whether a designed page is one that is changed part by part, by this person, now.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return bool
+	 */
+	public function covers( int $post_id ): bool {
+		$post = $this->editable( $post_id );
+
+		return ! \is_wp_error( $post ) && null === $this->may_change() && null !== LayoutGuard::refusal( $post );
+	}
+
+	/**
+	 * What stops a change to a page now, so it can be said before any work is done.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return \WP_Error|null Null when nothing does.
+	 */
+	public function barrier( int $post_id ): ?\WP_Error {
+		$post = $this->editable( $post_id );
+
+		return \is_wp_error( $post ) ? $post : $this->may_change();
 	}
 
 	/**
@@ -290,6 +397,9 @@ final class PageEditor {
 		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
 			return $this->forbidden();
 		}
+		if ( ! PageEditing::is_on() ) {
+			return $this->refuse( 'plume_page_switched_off', \__( 'Changing pages from chat is switched off on this site.', 'plume' ) );
+		}
 
 		$post = \get_post( $post_id );
 		if ( null === $post || 'revision' === $post->post_type || 'trash' === $post->post_status ) {
@@ -303,7 +413,7 @@ final class PageEditor {
 			return $this->refuse(
 				'plume_page_builder',
 				/* translators: %s: name of a page builder, such as Elementor. */
-				\sprintf( \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ), $builder )
+				\sprintf( \__( 'Only pages made in the WordPress editor (Gutenberg) for now. This one is built with %s, so please edit it there.', 'plume' ), $builder )
 			);
 		}
 		if ( ! \has_blocks( $post->post_content ) ) {
@@ -320,19 +430,13 @@ final class PageEditor {
 	 * Why the site does not let Plume change this page now.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \WP_Post $post Page.
 	 * @return \WP_Error|null
 	 */
-	private function may_change( \WP_Post $post ): ?\WP_Error {
-		// The same actions as a rewrite from chat: a change to a live page is also publishing.
-		$actions = ToolPermissions::actions_for_plan(
-			[
-				'plan_type' => 'update',
-				'post_id'   => $post->ID,
-			]
-		);
-		if ( ! ToolPermissions::writes_are_on() || [] !== array_filter( $actions, [ ToolPermissions::class, 'is_off' ] ) ) {
-			return $this->refuse( 'plume_page_switched_off', \__( 'Changing this page is switched off in the Plume settings.', 'plume' ) );
+	private function may_change(): ?\WP_Error {
+		// The same rule as a rewrite from chat: editing a live page is an edit, not publishing.
+		// Every page change waits for the person, so "Approve all" has nothing to skip here.
+		if ( ! ToolPermissions::writes_are_on() || ToolPermissions::is_off( ToolPermissions::UPDATE_POST ) ) {
+			return $this->refuse( 'plume_page_change_off', \__( 'Changing this page is switched off in the Plume settings.', 'plume' ) );
 		}
 
 		return null;
@@ -563,6 +667,17 @@ final class PageEditor {
 	 */
 	private function forbidden(): \WP_Error {
 		return $this->refuse( 'plume_page_forbidden', \__( 'You are not allowed to edit this page.', 'plume' ), 403 );
+	}
+
+	/**
+	 * A post title as plain text, with HTML entities decoded.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title Raw post title.
+	 * @return string
+	 */
+	private static function decode_title( string $title ): string {
+		return \html_entity_decode( $title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
 
 	/**

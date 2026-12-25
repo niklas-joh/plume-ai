@@ -60,6 +60,13 @@
 	color: var(--color-text-primary);
 }
 
+.plume-plan-card__note {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	color: var(--color-warning-text);
+}
+
 .plume-plan-card__outline {
 	font-size: var(--text-sm);
 	color: var(--color-text-secondary);

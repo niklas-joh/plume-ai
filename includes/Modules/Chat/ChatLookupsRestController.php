@@ -151,20 +151,38 @@ class ChatLookupsRestController {
 			return rest_ensure_response( [] );
 		}
 
-		$posts = $this->run_post_query(
+		$search = [
+			'post_type'      => $post_types,
+			's'              => $q,
+			'posts_per_page' => 10,
+			'orderby'        => 'relevance',
+		];
+		$posts  = $this->run_post_query( $search + [ 'post_status' => 'publish' ] );
+		$found  = array_column( $posts, 'ID' );
+
+		// Then what is not live yet, so a draft page can be picked too: only what this person can edit.
+		$whose       = current_user_can( 'edit_others_posts' ) || current_user_can( 'edit_others_pages' ) ? [] : [ 'author' => get_current_user_id() ];
+		$unpublished = $this->run_post_query(
 			[
-				'post_type'      => $post_types,
-				'post_status'    => 'publish',
-				's'              => $q,
-				'posts_per_page' => 10,
-				'orderby'        => 'relevance',
-			]
+				'post_status'    => [ 'draft', 'pending', 'future', 'private' ],
+				'perm'           => 'editable',
+				// Some found may not be theirs to edit, so more are asked for than are listed.
+				'posts_per_page' => 20,
+			] + $whose + $search
 		);
-		$data  = [];
+		$own   = array_filter( $unpublished, static fn( $post ): bool => ! in_array( $post->ID, $found, true ) && current_user_can( 'edit_post', $post->ID ) );
+		$posts = array_merge( $posts, array_slice( $own, 0, 5 ) );
+
+		$data = [];
 		foreach ( $posts as $post ) {
 			$type_obj   = get_post_type_object( $post->post_type );
 			$type_label = $type_obj ? $type_obj->labels->singular_name : $post->post_type;
-			$data[]     = [
+			$status     = in_array( $post->ID, $found, true ) ? null : get_post_status_object( (string) get_post_status( $post ) );
+			if ( null !== $status ) {
+				/* translators: 1: kind of content, for example Page. 2: its status, for example Draft. */
+				$type_label = sprintf( __( '%1$s, %2$s', 'plume' ), $type_label, $status->label );
+			}
+			$data[] = [
 				'id'         => $post->ID,
 				// The screen shows it as text, so HTML codes would be read out.
 				'title'      => html_entity_decode( wp_strip_all_tags( get_the_title( $post ) ), ENT_QUOTES, 'UTF-8' ),

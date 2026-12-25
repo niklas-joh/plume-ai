@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\PageEditor;
 use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
 use Plume\Core\PlainText;
@@ -291,10 +292,15 @@ class ChatRestController {
 			$context_post_id = 0;
 		}
 
+		$page_mode = '';
+		if ( $context_post_id > 0 && ( new PageEditor( $this->tool_registry ) )->covers( $context_post_id ) ) {
+			$page_mode = $provider->supports_tools() ? ChatSystemPrompt::PAGE_PARTS : ChatSystemPrompt::PAGE_NO_TOOLS;
+		}
+
 		$system = ( new ChatSystemPrompt(
 			$injector,
 			fn(): string => $this->site_brief( $provider->supports_tools() )
-		) )->build( $user_id, $surface, $context_post_id, $context_post );
+		) )->build( $user_id, $surface, $context_post_id, $context_post, $page_mode );
 
 		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
 
@@ -310,6 +316,7 @@ class ChatRestController {
 			system:          $system,
 			messages:        $messages,
 			plan_intent:     $plan_intent,
+			page_id:         $context_post_id,
 		);
 	}
 

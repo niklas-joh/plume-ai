@@ -25,6 +25,13 @@ use Plume\Providers\WordPressAi\Conversation;
 final class ToolExchange {
 
 	/**
+	 * JSON encoding flags: keep non-ASCII text and slashes readable.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const JSON_FLAGS = JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES;
+
+	/**
 	 * Extract every tool call from a provider response in a normalised shape.
 	 *
 	 * Claude exposes tool_use blocks in raw['content']; Gemini exposes functionCall
@@ -118,7 +125,7 @@ final class ToolExchange {
 		// Convenience: result for the primary (first) tool call.
 		$first_result        = reset( $tool_results );
 		$default_result      = $tool_results[ $tool_call['id'] ] ?? ( ! empty( $first_result ) ? $first_result : [] );
-		$default_result_json = \wp_json_encode( $default_result );
+		$default_result_json = self::encode( $default_result );
 
 		switch ( $provider_slug ) {
 			case 'claude':
@@ -186,7 +193,7 @@ final class ToolExchange {
 					$result_blocks[] = [
 						'type'        => 'tool_result',
 						'tool_use_id' => $tu_id,
-						'content'     => \wp_json_encode( $tu_result ),
+						'content'     => self::encode( $tu_result ),
 					];
 				}
 				// Fall back to the primary result if raw content had no tool_use blocks.
@@ -239,7 +246,7 @@ final class ToolExchange {
 					$messages[] = [
 						'role'         => 'tool',
 						'tool_call_id' => $tc_id,
-						'content'      => \wp_json_encode( $tc_result ),
+						'content'      => self::encode( $tc_result ),
 					];
 				}
 				break;
@@ -321,5 +328,17 @@ final class ToolExchange {
 		}
 
 		return $messages;
+	}
+
+	/**
+	 * A tool's result as the model reads it. Non-Latin text is kept as written, because
+	 * each escaped character would cost the person several times as much.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $result Result.
+	 * @return string
+	 */
+	private static function encode( mixed $result ): string {
+		return (string) \wp_json_encode( $result, self::JSON_FLAGS );
 	}
 }

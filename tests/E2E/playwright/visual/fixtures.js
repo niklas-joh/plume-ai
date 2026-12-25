@@ -845,3 +845,116 @@ Object.assign( module.exports, {
 		data: { status: 500 },
 	},
 } );
+
+// ── Changes to a designed page ────────────────────────────────────────────────
+// The chat card, the review screen and the editor panel. The preview frame is
+// filled with a fixed page, so the shot does not depend on the test site's theme.
+
+/**
+ * The stand-in for the page shown in the preview frame.
+ *
+ * @param {string} heading Main heading.
+ * @param {string} button  Words on the button.
+ * @return {string} A whole HTML document.
+ */
+const previewPage = ( heading, button ) =>
+	`<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Our menu</title><style>
+body{margin:0;font-family:Georgia,serif;color:#1f2a24;background:#fbf8f2}
+header{background:#24483a;color:#fff;padding:48px 24px;text-align:center}
+h1{margin:0 0 12px;font-size:40px;line-height:48px}
+main{max-width:720px;margin:0 auto;padding:32px 24px;font-size:18px;line-height:28px}
+h2{font-size:24px;line-height:32px}
+a.button{display:inline-block;background:#c2602f;color:#fff;padding:12px 24px;border-radius:4px;text-decoration:none}
+</style></head><body><header><h1>${ heading }</h1><p>Fresh from the kitchen, Tuesday to Sunday.</p></header><main><h2>This season</h2><p>Roast squash soup, wild mushroom tart and a pear and almond cake.</p><p><a class="button" href="#">${ button }</a></p></main></body></html>`;
+
+const PAGE_CHANGE = {
+	id: 'a1b2c3d4',
+	status: 'pending_approval',
+	plan_type: 'page',
+	post_id: 42,
+	title: 'Our menu',
+	change_count: 2,
+};
+
+/** One heading and one button, as the editor saves them. */
+const pageBlocks = ( heading, button, link ) =>
+	`<!-- wp:heading -->\n<h2 class="wp-block-heading">${ heading }</h2>\n<!-- /wp:heading -->\n\n<!-- wp:buttons -->\n<div class="wp-block-buttons"><!-- wp:button -->\n<div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="${ link }">${ button }</a></div>\n<!-- /wp:button --></div>\n<!-- /wp:buttons -->`;
+
+Object.assign( module.exports, {
+	PAGE_CHANGE,
+	PAGE_PREVIEW_NOW: previewPage( 'Summer menu', 'Book a table' ),
+	PAGE_PREVIEW_AFTER: previewPage( 'Autumn menu', 'Reserve your table' ),
+	PAGE_CHANGE_THREAD: [
+		{
+			id: 1,
+			conversation_id: 3,
+			role: 'user',
+			content:
+				'On our menu page, change the heading to Autumn menu and the button to Reserve your table.',
+			model: '',
+			tokens: 0,
+			created_at: UPDATED,
+		},
+		{
+			id: 2,
+			conversation_id: 3,
+			role: 'assistant',
+			content:
+				'I have prepared both changes. Have a look before anything is saved.',
+			model: '',
+			tokens: 0,
+			created_at: UPDATED,
+		},
+	],
+	/**
+	 * GET /pages/{post}/page-copies.
+	 *
+	 * @param {string} origin Site origin, for the two addresses.
+	 * @return {Object} Response body.
+	 */
+	pageCopies: ( origin ) => ( {
+		post_id: PAGE_CHANGE.post_id,
+		title: PAGE_CHANGE.title,
+		status: 'publish',
+		live: true,
+		view_url: `${ origin }/plume-visual-page?version=now`,
+		edit_url: `${ origin }/wp-admin/post.php?post=42&action=edit`,
+		enabled: true,
+		copies: [
+			{
+				id: '9f8e7d6c',
+				created: '12 January 2026 9:30 am',
+				by: 'Alex',
+				can_undo: true,
+			},
+		],
+	} ),
+	/**
+	 * GET /page-edits/{id}.
+	 *
+	 * @param {string} origin Site origin, for the preview address.
+	 * @return {Object} Response body.
+	 */
+	pageEdit: ( origin ) => ( {
+		id: PAGE_CHANGE.id,
+		post_id: PAGE_CHANGE.post_id,
+		changes: [
+			{
+				op: 'text',
+				type: 'heading',
+				before: 'Summer menu',
+				after: 'Autumn menu',
+			},
+			{
+				op: 'text',
+				type: 'button',
+				before: 'Book a table',
+				after: 'Reserve your table',
+			},
+		],
+		current: pageBlocks( 'Summer menu', 'Book a table', '/book' ),
+		proposed: pageBlocks( 'Autumn menu', 'Reserve your table', '/book' ),
+		preview_url: `${ origin }/plume-visual-page?version=after`,
+		open_in_editor: false,
+	} ),
+} );

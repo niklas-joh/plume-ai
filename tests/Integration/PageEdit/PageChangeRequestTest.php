@@ -125,6 +125,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	}
 
 	public function test_the_page_as_it_was_is_offered_once_the_change_is_saved(): void {
+		// The copy is Plume's own, so it must not depend on the site keeping revisions.
+		add_filter( 'wp_revisions_to_keep', '__return_zero' );
 		$id            = $this->page( [ self::HEADING, self::WORDS ] );
 		$before        = get_post( $id )->post_content;
 		$this->replies = [ $this->proposes( [ $this->words( 2, 'Every day.' ) ] ) ];
@@ -141,6 +143,14 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		);
 
 		$this->assertSame( $before, $this->rest_do( 'GET', "/plume/v1/page-changes/{$id}/earlier" )->get_data()['content'] );
+		wp_update_post(
+			[
+				'ID'         => $id,
+				'post_title' => 'Saved again',
+			]
+		);
+		$this->assertSame( $before, $this->rest_do( 'GET', "/plume/v1/page-changes/{$id}/earlier" )->get_data()['content'] );
+		$this->assertSame( [], wp_get_post_revisions( $id ) );
 
 		// A duplicated page carries the meta, which is not its own earlier version.
 		$other = $this->page( [ self::WORDS ] );
@@ -354,6 +364,12 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			case 'live pages off':
 				ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
 				break;
+			case 'updates off':
+				ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_NEVER );
+				break;
+			case 'writing off':
+				update_option( 'plume_enable_write_tools', 0 );
+				break;
 			case 'elementor':
 				update_post_meta( $id, '_elementor_edit_mode', 'builder' );
 				break;
@@ -378,6 +394,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			\WP_Upgrader::release_lock( 'plume_page_change_' . $this->editor );
 		}
 		delete_option( ToolPermissions::OPTION );
+		delete_option( 'plume_enable_write_tools' );
 		$this->assertSame( $code, $response->get_data()['code'] );
 		$this->assertSame( $status, $response->get_status() );
 		$this->assertSame( [], $this->calls );
@@ -391,6 +408,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			[ 'a post', 'plume_page_type', 409 ],
 			[ 'open elsewhere', 'plume_page_locked', 409 ],
 			[ 'live pages off', 'plume_page_switched_off', 409 ],
+			[ 'updates off', 'plume_page_switched_off', 409 ],
+			[ 'writing off', 'plume_page_switched_off', 409 ],
 			[ 'elementor', 'plume_page_builder', 409 ],
 			[ 'too large', 'plume_page_too_large', 413 ],
 			[ 'too long for one go', 'plume_page_select_section', 413 ],

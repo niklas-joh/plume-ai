@@ -45,7 +45,7 @@ It adds a calendar for your posts and Plan my week, and gives you a larger month
 
 = Can I use my own API key with Plume Pro? =
 
-Yes. Plume AI works with your own OpenAI or Google Gemini key, or with your own Claude account set up in WordPress 7.0 and later. A Claude key or Ollama server already saved in Plume keeps working until version 3.0 of Plume AI, which needs WordPress 7.0; new ones can be added only on WordPress 6.9. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
+Yes. Plume AI works with your own OpenAI or Google Gemini key, or with your own Claude account set up in WordPress 7.0 and later. A Claude key or Ollama server already saved in Plume keeps working in this version, and stops only in version 3.0 of Plume AI, which is still to come and will need WordPress 7.0. New ones can be added only on WordPress 6.9. Plume Pro is for sites that would rather not manage keys, provider accounts and separate bills, and let Plume look after that instead.
 
 = How does my licence reach the managed service? =
 
@@ -76,9 +76,9 @@ Connect Claude through your WordPress AI connector, make your Pro credits go fur
 **New features**
 
 * If Plan my week has no AI connection it can use, see clearly what to check in your Plume settings.
-* Find out what version 3.0 means for you if you use your own Claude key or Ollama.
+* Keep using your own Claude key or Ollama for now, and see how to get ready for the upcoming version 3.0.
 * You can now use your WordPress AI connector for Claude in Plume, instead of managing multiple keys for different plugins (WordPress 7.0 or later).
-* Stay in charge of where your text goes: Plume prompts an administrator to pick a new connection when your key or Ollama server is removed.
+* Stay in charge of where your text goes: if you remove the key or Ollama server Plume writes with, it asks an administrator to pick the new connection.
 * See clearly that your larger monthly allowance applies when Plume uses Plume credits, with Plan my week working whichever connection you choose.
 
 **Bug fixes**

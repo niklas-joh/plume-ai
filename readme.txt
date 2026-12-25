@@ -14,7 +14,7 @@ AI-powered writing, image generation, and content design tools for WordPress. Pl
 
 Plume AI brings an AI writing and design assistant into your WordPress dashboard and block editor. Draft posts, polish copy, write SEO metadata and create featured images without leaving WordPress or copying text between tabs.
 
-Chat, post drafts and AI SEO work with no API key: open Plume AI and choose Plume credits, or, on WordPress 7.0 and later, your own Claude (Anthropic) account set up under Settings → Connectors. Nothing is sent to Plume’s service until an administrator chooses Plume credits. You can also add your own OpenAI or Google Gemini API key. A Claude key or Ollama server already saved in Plume keeps working until version 3.0, and on WordPress 7.0 and later new ones cannot be added. AI images use your own OpenAI or Google Gemini key, or an AI provider connected in WordPress 7.0 and later.
+Chat, post drafts and AI SEO work with no API key: open Plume AI and choose Plume credits, or, on WordPress 7.0 and later, your own Claude (Anthropic) account set up under Settings → Connectors. Nothing is sent to Plume’s service until an administrator chooses Plume credits. You can also add your own OpenAI or Google Gemini API key. A Claude key or Ollama server already saved in Plume keeps working in this version. They stop working only in version 3.0, which is still to come. On WordPress 7.0 and later, new ones cannot be added. AI images use your own OpenAI or Google Gemini key, or an AI provider connected in WordPress 7.0 and later.
 
 By default, Plume writes drafts, chat replies, SEO details and image alt text in your site language, the one chosen under Settings → General.
 
@@ -36,7 +36,7 @@ Credits are the monthly allowance on the Plume managed service. Requests that go
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
 * **Your own Claude account** (free): on WordPress 7.0 and later, Plume writes through Claude (Anthropic) set up under Settings → Connectors, with no Plume credits. You pay Anthropic directly.
 * **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
-* **Your own API key** (free): add an OpenAI or Google Gemini key and requests go straight to your provider with no credit limit. You pay your provider directly. Claude keys and Ollama servers already saved in Plume keep working until version 3.0. New ones can be added only on WordPress 6.9.
+* **Your own API key** (free): add an OpenAI or Google Gemini key and requests go straight to your provider with no credit limit. You pay your provider directly. Claude keys and Ollama servers already saved in Plume keep working in this version, and stop only in version 3.0, which is still to come. New ones can be added only on WordPress 6.9.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
 
@@ -69,9 +69,9 @@ Not for Chat, post drafts or AI SEO. Open Plume AI and choose Plume credits or, 
 
 Yes, on WordPress 7.0 and later. Under Plume AI → Settings, choose Claude through WordPress or Plume credits. Until the new connection is ready, Plume keeps using your saved key or Ollama server, and afterwards both stay saved so that you can go back to them. If the key or Ollama address Plume writes with is removed before you have chosen, Plume does not pick another for you: it waits until an administrator chooses how it connects, or until you put the key or address back.
 
-= What happens to my own Claude key or Ollama in version 3.0? =
+= Will my saved Claude key or Ollama stop working with this update? =
 
-Plume 3.0 stops using Claude keys saved in Plume, no longer connects to Ollama and needs WordPress 7.0. Until then, a saved key or Ollama server keeps working. To keep using Claude with your own account, set it up under Settings → Connectors and choose it in Plume. On WordPress 7.0 and later, Plume already takes no new Claude keys or Ollama addresses, though a saved one can still be replaced. OpenAI and Gemini keys are not affected. On WordPress 6.9, update WordPress to keep getting Plume updates: until you do, your current version keeps working.
+No. A Claude key or Ollama server saved in Plume keeps working in this version. Version 3.0 is a later update that is still to come, and only from that version will Plume stop using saved Claude keys, stop connecting to Ollama and need WordPress 7.0. To get ready whenever it suits you, set up your Claude account under Settings → Connectors and choose it in Plume. On WordPress 7.0 and later, Plume already takes no new Claude keys or Ollama addresses, though a saved one can still be replaced. OpenAI and Gemini keys are not affected. On WordPress 6.9, update WordPress before version 3.0 arrives to keep getting Plume updates: if you do not, the version you have keeps working.
 
 = What is a credit? =
 
@@ -79,7 +79,7 @@ Each request to the managed service (a chat reply, a generated draft or an SEO s
 
 = Which AI providers are supported? =
 
-Anthropic Claude, OpenAI and Google Gemini. Ollama (self-hosted) works until version 3.0 on sites that already use it, and can be added on WordPress 6.9. You can configure several providers and switch between them in the settings.
+Anthropic Claude, OpenAI and Google Gemini. Ollama (self-hosted) works in this version on sites that already use it, and can be added on WordPress 6.9. Support ends only in version 3.0, which is still to come. You can configure several providers and switch between them in the settings.
 
 = Does Plume write in my language? =
 
@@ -134,9 +134,9 @@ Connect Claude through your WordPress AI connector, get more chat for your Plume
 * **SEO**: *Fix*: Improve your SEO and images from a phone, and give Authors the ability to work on their own posts.
 * **SEO**: *Fix*: Ask Chat to write your SEO titles, descriptions and featured image alt text on any plan, then save them to your post or review them before they go live.
 * **Dashboard**: *Fix*: See your monthly credits in the same clear bar on every screen.
-* **Settings**: *New*: Discover exactly what version 3.0 means for your Claude key or Ollama connection, and pick your new setup straight from the notice.
+* **Settings**: *New*: Keep using your saved Claude key or Ollama server for now, and get ready for the upcoming version 3.0 whenever it suits you, straight from the new notice.
 * **Settings**: *New*: You can now use your WordPress AI connector for Claude in Plume, instead of managing multiple keys for different plugins (WordPress 7.0 or later).
-* **Settings**: *New*: Stay in charge of where your text goes: Plume prompts an administrator to pick a new connection when your key or Ollama server is removed.
+* **Settings**: *New*: Stay in charge of where your text goes: if you remove the key or Ollama server Plume writes with, it asks an administrator to pick the new connection.
 * **Settings**: *Fix*: Change several settings at once and save them all with one button.
 * **Settings**: *Fix*: Choose your features from a shorter, clearer list in Settings.
 * **General**: *Fix*: Get more from your credits in longer chats, as reused text counts for half as much when you write with Claude Sonnet 5.5.

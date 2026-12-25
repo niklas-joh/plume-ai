@@ -2,7 +2,7 @@
 
 Twenty-five things a site owner asks chat for, each with a pass rule a machine checks, run through the production chat loop on the managed route. The set answers one question: how often does chat get real work right?
 
-It is not part of Real Integration and never runs on a pull request, because every run spends real credits. Run it on request: before and after a change to chat, before a release, or once a month.
+It is not part of Real Integration and never runs on a pull request, because every run spends real credits. Run it on request: before and after a change to chat, before a release, or once a month. Only the three questions of [the release check](#the-release-check) run by themselves, before every release.
 
 ## What a run does
 
@@ -100,9 +100,13 @@ A short check that the chat tools work live on Claude set up under Settings → 
 
 ### Starting it
 
-Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it. `check` picks the twelve tasks or the alt text check, and `model` the chat model of the twelve tasks, from the models a site owner can choose.
+Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it. `check` picks the twelve tasks, [the release check](#the-release-check) or the alt text check, and `model` the chat model for the tasks and questions, from the models a site owner can choose.
 
 **"Re-run jobs" spends again**, in full.
+
+### The release check
+
+Before every release the live tests also ask the first three questions, A1, C1 and E3, on Claude Sonnet 5.6 (`PLUME_REAL_TASKS_CHECK=release`, set by `.github/actions/live-tests` for the `full` and `measure` sets). The run has 150,000 units. It passes when all three ran without an error, each ended at least one tool call well, the answers came from the model asked for, no other host was asked for and the guard did not stop. A wrong answer is named in the log and does not hold the release.
 
 ### What stops it
 
@@ -117,7 +121,7 @@ Start the workflow `Connected check` by hand on the branch to test. No pull requ
 
 ### Passing
 
-A task records its result and does not fail by itself. The last test passes when all 12 ran without an error, every chat tool except `get_site_info` ended well at least once, no other host was asked for (WordPress's own calls to wordpress.org are refused and ignored), the answers came from the model asked for, and at least 10 tasks were right. The log adds the tools covered, the model, the requests, the token totals and the share of the budget used.
+A task records its result and does not fail by itself. In the twelve task check the last test passes when all 12 ran without an error, every chat tool except `get_site_info` ended well at least once, no other host was asked for (WordPress's own calls to wordpress.org are refused and ignored), the answers came from the model asked for, and at least 10 tasks were right. The log adds the tools covered, the model, the requests, the token totals and the share of the budget used.
 
 ### Running it elsewhere
 

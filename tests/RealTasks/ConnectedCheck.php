@@ -134,6 +134,63 @@ final class ConnectedCheck {
 		if ( [] !== $unused ) {
 			$problems[] = 'tools that never ended well: ' . implode( ', ', $unused );
 		}
+		$problems = array_merge( $problems, self::guard_problems( $run, $guard ) );
+		$passed = count( array_filter( $run, static fn( array $r ): bool => ! empty( $r['pass'] ) ) );
+		if ( $passed < self::PASSES_NEEDED ) {
+			$problems[] = $passed . ' tasks right, ' . self::PASSES_NEEDED . ' needed';
+		}
+
+		return [
+			'pass'     => [] === $problems,
+			'problems' => $problems,
+		];
+	}
+
+	/**
+	 * Whether the release check passed, and every reason it did not.
+	 *
+	 * Each task must have run without an error and ended at least one tool call well. A wrong
+	 * answer is reported in the log and does not hold the release.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, array<string,mixed>> $records All records.
+	 * @param array<string,mixed>                $guard   Guard state.
+	 * @return array{pass:bool, problems:string[]}
+	 */
+	public static function release_verdict( array $records, array $guard ): array {
+		$problems = [];
+		$expected = count( TaskCatalogue::release_check() );
+		$run      = array_filter( $records, static fn( array $r ): bool => ! isset( $r['not_run'] ) );
+
+		if ( count( $run ) < $expected ) {
+			$problems[] = count( $run ) . ' of ' . $expected . ' tasks ran';
+		}
+		$errors = array_keys( array_filter( $run, [ self::class, 'has_error' ] ) );
+		if ( [] !== $errors ) {
+			$problems[] = 'errors in ' . implode( ', ', $errors );
+		}
+		$no_tool = array_keys( array_filter( $run, static fn( array $r ): bool => [] === self::tools_ok( [ $r ] ) ) );
+		if ( [] !== $no_tool ) {
+			$problems[] = 'no successful tool call in ' . implode( ', ', $no_tool );
+		}
+		$problems = array_merge( $problems, self::guard_problems( $run, $guard ) );
+
+		return [
+			'pass'     => [] === $problems,
+			'problems' => $problems,
+		];
+	}
+
+	/**
+	 * What either verdict holds against a run besides its tasks: where requests went, which
+	 * model answered, a stopped guard and a question the guard never saw.
+	 *
+	 * @param array<string, array<string,mixed>> $run   Records of the tasks that ran.
+	 * @param array<string,mixed>                $guard Guard state.
+	 * @return string[]
+	 */
+	private static function guard_problems( array $run, array $guard ): array {
+		$problems = [];
 		// WordPress makes its own calls to wordpress.org; they are refused like any other, and do not count.
 		$others = array_filter(
 			$guard['hosts_refused'],
@@ -151,15 +208,7 @@ final class ConnectedCheck {
 		if ( [] !== array_filter( $run, static fn( array $r ): bool => ! empty( $r['unseen'] ) ) ) {
 			$problems[] = 'the spend guard saw no request for a question';
 		}
-		$passed = count( array_filter( $run, static fn( array $r ): bool => ! empty( $r['pass'] ) ) );
-		if ( $passed < self::PASSES_NEEDED ) {
-			$problems[] = $passed . ' tasks right, ' . self::PASSES_NEEDED . ' needed';
-		}
-
-		return [
-			'pass'     => [] === $problems,
-			'problems' => $problems,
-		];
+		return $problems;
 	}
 
 	/**

@@ -14,13 +14,17 @@
  * the credits. It never prints tokens, model text, the site token or the signing secret.
  *
  * This suite is not part of Real Integration and never runs on a pull request. Run it on
- * request: see tests/RealTasks/README.md. It needs PLUME_CI_SITE_TOKEN and PLUME_PROXY_URL;
+ * request: see tests/RealTasks/README.md. Only the release check, below, runs by itself.
+ * The managed route needs PLUME_CI_SITE_TOKEN and PLUME_PROXY_URL;
  * without them every task is skipped, and a skipped run proves nothing.
  *
  * With PLUME_REAL_TASKS_ROUTE=connected a check of twelve tasks runs on Claude connected in
  * WordPress instead, with PLUME_REAL_TASKS_MODEL as the chosen chat model (Sonnet 5.6 when unset). That uses the provider's own key and bills it, so no site token,
  * streaming check, allowance or credit figure applies. SpendGuard holds the run inside a
- * budget, a task records its result without failing, and one last test decides.
+ * budget, a task records its result without failing, and one last test decides. With
+ * PLUME_REAL_TASKS_CHECK=release only the first three of the twelve run, as they do before
+ * every release, on a smaller budget and with a verdict that reports a wrong answer without
+ * failing on it.
  *
  * @package Plume\Tests\RealTasks
  */
@@ -53,6 +57,11 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * No task starts after this many seconds, so the 30 minute job limit is never reached.
 	 */
 	private const DEADLINE_SECONDS = 1200;
+
+	/**
+	 * Units the release check may use: three questions.
+	 */
+	private const RELEASE_BUDGET = 150000;
 
 	/**
 	 * Credits kept back on the test site when its counter could not be set aside.
@@ -167,7 +176,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			// SEO text stays on its own model, so a cheaper chat model needs it beside it.
 			$seo         = ModelChoice::MODELS['claude'][0];
 			$chat        = self::chat_model();
-			self::$guard = new SpendGuard( [ $chat ], SpendGuard::BUDGET, $chat === $seo ? [] : [ $seo => self::SEO_PRICE_OVER_HAIKU ] );
+			self::$guard = new SpendGuard( [ $chat ], self::release_run() ? self::RELEASE_BUDGET : SpendGuard::BUDGET, $chat === $seo ? [] : [ $seo => self::SEO_PRICE_OVER_HAIKU ] );
 			self::$guard->register();
 		}
 
@@ -261,6 +270,15 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	private static function connected_route(): bool {
 		return Connection::CONNECTED === getenv( 'PLUME_REAL_TASKS_ROUTE' );
+	}
+
+	/**
+	 * Whether this is the short run that goes before every release.
+	 *
+	 * @return bool
+	 */
+	private static function release_run(): bool {
+		return 'release' === getenv( 'PLUME_REAL_TASKS_CHECK' );
 	}
 
 	/**
@@ -422,7 +440,10 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * @return array<string, array<string,mixed>>
 	 */
 	private static function route_tasks(): array {
-		return self::connected_route() ? TaskCatalogue::connected_check() : TaskCatalogue::tasks();
+		if ( ! self::connected_route() ) {
+			return TaskCatalogue::tasks();
+		}
+		return self::release_run() ? TaskCatalogue::release_check() : TaskCatalogue::connected_check();
 	}
 
 	/**
@@ -488,7 +509,13 @@ class RealTasksTest extends RealIntegrationTestCase {
 		}
 
 		$chat_tools = array_column( ( new ToolRegistry() )->get_available(), 'name' );
-		$verdict    = ConnectedCheck::verdict( self::$records, $chat_tools, self::$guard->state() );
+		$verdict    = self::release_run()
+			? ConnectedCheck::release_verdict( self::$records, self::$guard->state() )
+			: ConnectedCheck::verdict( self::$records, $chat_tools, self::$guard->state() );
+		if ( self::release_run() ) {
+			$wrong = array_keys( array_filter( self::$records, static fn( array $r ): bool => empty( $r['pass'] ) && ! isset( $r['not_run'] ) ) );
+			self::say( 'wrong answers (reported, they do not hold the release): ' . ( [] === $wrong ? 'none' : implode( ', ', $wrong ) ) );
+		}
 		$used       = ConnectedCheck::tools_ok( self::$records );
 
 		self::say(

@@ -13,10 +13,10 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\RealIntegration;
 
-use Plume\Tests\Integration\IntegrationTestCase;
-use Plume\Tiers\TierManager;
-use Plume\Proxy\SiteRegistration;
+use Plume\Core\Connection;
+use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
+use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
  * @since 1.8.0
@@ -32,6 +32,13 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	 * @since NEXT_VERSION
 	 */
 	protected const CHEAP_MODEL = 'claude-haiku-5-5';
+
+	/**
+	 * Provider key environment variables hidden for one test, to put back afterwards.
+	 *
+	 * @var array<string,string>
+	 */
+	private array $hidden_keys = [];
 
 	/**
 	 * Which live tests this run pays for, from the PLUME_LIVE_SET env var.
@@ -95,27 +102,90 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	}
 
 	/**
-	 * Configure the site and user for the Pro-BYOK tier with a real Anthropic API key.
+	 * Skip if the key that Claude connected in WordPress reads is absent.
 	 *
-	 * Sets the site-level tier option to pro_byok, removes the HMAC secret so
-	 * is_site_tier_verified() passes for this unregistered test install, stores
-	 * the CLAUDE_API_KEY env var via ProviderSettings so the Claude provider can
-	 * make live API calls, and applies the matching user-level tier meta so the
-	 * per-user tier resolution is consistent with activate_free_tier.
+	 * @since NEXT_VERSION
+	 */
+	protected static function skip_without_connected_key(): void {
+		if ( '' === ( getenv( 'ANTHROPIC_API_KEY' ) ?: '' ) ) {
+			self::markTestSkipped( 'ANTHROPIC_API_KEY not set, skipping the tests on Claude connected in WordPress.' );
+		}
+	}
+
+	/**
+	 * Put the site on Claude connected in WordPress, with no key of Plume's own.
 	 *
-	 * @since 1.8.0
+	 * The key is the one the provider plugin reads from ANTHROPIC_API_KEY. The test fails
+	 * here rather than run on any other route.
+	 *
+	 * @since NEXT_VERSION
 	 * @param int $user_id WordPress user ID.
 	 */
-	protected function activate_byok_tier( int $user_id ): void {
-		// set_user_tier() (base class) resets SITE_OPTION to 'free' — call it first
-		// so our update_option below is the last write and is not overwritten.
-		$this->set_user_tier( $user_id, 'pro_byok' );
-		// Now set the site-level option; is_site_tier_verified() returns true when
-		// no HMAC secret is registered, so deleting OPTION_SECRET is the unlock.
-		update_option( TierManager::SITE_OPTION, 'pro_byok', false );
-		delete_option( SiteRegistration::OPTION_SECRET );
-		// Store the real API key so the Claude provider can call the Anthropic API directly.
-		( new ProviderSettings() )->set_api_key( 'claude', getenv( 'CLAUDE_API_KEY' ) ?: '' );
+	protected function activate_connected_claude( int $user_id ): void {
+		$this->activate_free_tier( $user_id );
+
+		// A provider key in the environment counts as the site's own key, which would be used instead.
+		foreach ( [ 'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY' ] as $name ) {
+			$value = getenv( $name );
+			if ( false !== $value ) {
+				$this->hidden_keys[ $name ] = $value;
+				putenv( $name );
+			}
+		}
+
+		// The environment key was there when WordPress loaded, so the site was noted as writing
+		// with it, and would now wait for a choice. Choosing Claude in WordPress ends that.
+		Connection::stop_own_route();
+		Connection::set( Connection::CONNECTED );
+
+		$factory = new ProviderFactory( new ProviderSettings() );
+		$this->assertTrue(
+			$factory->uses_connected_provider() && $factory->check_connected_provider(),
+			'Claude, connected in WordPress, cannot write text here. PLUME_REAL_TASKS_PLUGIN must name the Anthropic provider plugin.'
+		);
+	}
+
+	/**
+	 * Give a post a small featured picture: a red circle on white.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post ID.
+	 * @return int Attachment ID.
+	 */
+	protected function give_post_a_picture( int $post_id ): int {
+		require_once ABSPATH . 'wp-admin/includes/image.php';
+
+		$canvas = imagecreatetruecolor( 600, 400 );
+		imagefill( $canvas, 0, 0, (int) imagecolorallocate( $canvas, 255, 255, 255 ) );
+		imagefilledellipse( $canvas, 300, 200, 260, 260, (int) imagecolorallocate( $canvas, 204, 24, 24 ) );
+		$file = wp_upload_dir()['path'] . '/live-test-picture.jpg';
+		imagejpeg( $canvas, $file, 80 );
+		imagedestroy( $canvas );
+
+		$picture_id = self::factory()->attachment->create(
+			[
+				'file'           => $file,
+				'post_mime_type' => 'image/jpeg',
+				'post_author'    => self::$editor_user_id,
+			]
+		);
+		wp_update_attachment_metadata( $picture_id, wp_generate_attachment_metadata( $picture_id, $file ) );
+		set_post_thumbnail( $post_id, $picture_id );
+
+		return $picture_id;
+	}
+
+	/**
+	 * Put back any key hidden for the test.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function tearDown(): void {
+		foreach ( $this->hidden_keys as $name => $value ) {
+			putenv( $name . '=' . $value );
+		}
+		$this->hidden_keys = [];
+		parent::tearDown();
 	}
 
 	/**

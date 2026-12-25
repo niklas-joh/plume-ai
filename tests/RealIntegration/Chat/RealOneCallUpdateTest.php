@@ -5,7 +5,8 @@
  * Proves, against the real Anthropic API, what the spike on #1403 could only work out by
  * arithmetic: that a model asked to edit a post makes one `plan_update` call carrying its
  * reply, the summary and the whole new body, and that the call is not cut off by the
- * output limit, for bodies of 500, 1,500 and 3,000 words.
+ * output limit, for a body of 1,500 words. Plume never forces a tool call, so neither
+ * does this test: it sends the API default (`auto`), as production does.
  *
  * The tool list is the one chat offers (ToolRegistry::get_available(), sent in its Claude
  * form), so the schema proven here is the schema that ships. `max_tokens` is 6,000, the cap
@@ -13,7 +14,7 @@
  *
  * A skipped run (no CLAUDE_API_KEY) proves nothing.
  *
- * Cost: about 50 cents per run (eight streamed calls of up to about 5,400 output tokens).
+ * Two streamed calls of up to about 2,500 output tokens.
  *
  * @package Plume\Tests\RealIntegration\Chat
  */
@@ -50,27 +51,16 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * Models, body lengths and tool choices to prove.
-	 *
-	 * Plume sends no tool choice and never forces a tool call, so the API default (`auto`) is the
-	 * case that matches production. The forced (`any`) cases stay as a raw API record on the two models that still
-	 * accept a forced choice. They send their own request body and never go through Plume's code.
+	 * Models and body lengths to prove.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array<string, array{0: string, 1: int, 2: string}>
+	 * @return array<string, array{0: string, 1: int}>
 	 */
 	public static function cases(): array {
-		$cases = [];
-		foreach ( [
-			'haiku 4.5'  => 'claude-haiku-4-5-20251001',
-			'sonnet 4.6' => 'claude-sonnet-4-6',
-		] as $label => $model ) {
-			foreach ( [ 500, 1500, 3000 ] as $words ) {
-				$cases[ "{$label}, {$words} words, forced" ] = [ $model, $words, 'any' ];
-			}
-			$cases[ "{$label}, 1500 words, auto" ] = [ $model, 1500, 'auto' ];
-		}
-		return $cases;
+		return [
+			'haiku 4.5, 1500 words'  => [ 'claude-haiku-4-5-20251001', 1500 ],
+			'sonnet 4.6, 1500 words' => [ 'claude-sonnet-4-6', 1500 ],
+		];
 	}
 
 	/**
@@ -203,18 +193,17 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 	 *
 	 * @dataProvider cases
 	 * @since NEXT_VERSION
-	 * @param string $model  Model id.
-	 * @param int    $words  Length of the post being edited, in words.
-	 * @param string $choice Tool choice type: any (forced) or auto.
+	 * @param string $model Model id.
+	 * @param int    $words Length of the post being edited, in words.
 	 */
-	public function test_an_edit_is_one_plan_update_call_that_is_not_cut_off( string $model, int $words, string $choice ): void {
+	public function test_an_edit_is_one_plan_update_call_that_is_not_cut_off( string $model, int $words ): void {
 		$reply = $this->stream(
 			[
 				'model'       => $model,
 				'max_tokens'  => self::FREE_CAP,
 				'stream'      => true,
 				'system'      => 'You are Plume, an assistant inside WordPress. When the user wants to edit or update a post, call get_post_content to read it, then call plan_update directly. Do not reply first to share your analysis or ask permission.',
-				'tool_choice' => [ 'type' => $choice ],
+				'tool_choice' => [ 'type' => 'auto' ],
 				'tools'       => $this->chat_tools(),
 				'messages'    => [
 					[
@@ -255,7 +244,7 @@ class RealOneCallUpdateTest extends RealIntegrationTestCase {
 			]
 		);
 
-		$detail = "{$model}, {$words} words, {$choice}: stop_reason {$reply['stop_reason']}, {$reply['output_tokens']} output tokens.";
+		$detail = "{$model}, {$words} words: stop_reason {$reply['stop_reason']}, {$reply['output_tokens']} output tokens.";
 		$this->assertSame( 200, $reply['status'], $reply['raw'] );
 
 		// Not cut off: the limit was not what ended the turn, and there is room left.

@@ -18,9 +18,7 @@ namespace Plume\Tests\RealTasks;
 use Plume\Core\Connection;
 use Plume\Modules\Seo\SeoImagePayload;
 use Plume\Modules\Seo\SeoModule;
-use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\ModelChoice;
-use Plume\Settings\ProviderSettings;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 
 /**
@@ -53,7 +51,9 @@ class AltTextCheckTest extends RealIntegrationTestCase {
 
 		try {
 			[ $post_id, $picture_id ] = $this->post_with_picture();
-			$this->connect_claude();
+			// The test database keeps no key of Plume's own, so this is the connected route or nothing.
+			$this->activate_connected_claude( self::$editor_user_id );
+			wp_set_current_user( self::$editor_user_id );
 
 			$picture = SeoImagePayload::for_attachment( $picture_id );
 			$this->assertNotNull( $picture, 'No copy of the picture could be made.' );
@@ -77,29 +77,11 @@ class AltTextCheckTest extends RealIntegrationTestCase {
 	}
 
 	/**
-	 * A post whose featured image is a red circle on white, with text that does not mention it.
+	 * A post with a picture and text that does not mention it.
 	 *
 	 * @return array{0:int, 1:int} Post id and picture id.
 	 */
 	private function post_with_picture(): array {
-		require_once ABSPATH . 'wp-admin/includes/image.php';
-
-		$canvas = imagecreatetruecolor( 600, 400 );
-		imagefill( $canvas, 0, 0, (int) imagecolorallocate( $canvas, 255, 255, 255 ) );
-		imagefilledellipse( $canvas, 300, 200, 260, 260, (int) imagecolorallocate( $canvas, 204, 24, 24 ) );
-		$file = wp_upload_dir()['path'] . '/alt-text-check.jpg';
-		imagejpeg( $canvas, $file, 80 );
-		imagedestroy( $canvas );
-
-		$picture_id = self::factory()->attachment->create(
-			[
-				'file'           => $file,
-				'post_mime_type' => 'image/jpeg',
-				'post_author'    => self::$editor_user_id,
-			]
-		);
-		wp_update_attachment_metadata( $picture_id, wp_generate_attachment_metadata( $picture_id, $file ) );
-
 		$post_id = self::factory()->post->create(
 			[
 				'post_status'  => 'publish',
@@ -108,29 +90,7 @@ class AltTextCheckTest extends RealIntegrationTestCase {
 				'post_author'  => self::$editor_user_id,
 			]
 		);
-		set_post_thumbnail( $post_id, $picture_id );
 
-		return [ $post_id, $picture_id ];
-	}
-
-	/**
-	 * Put the site on Claude connected in WordPress, with no key of its own.
-	 *
-	 * @return void
-	 */
-	private function connect_claude(): void {
-		$this->activate_free_tier( self::$editor_user_id );
-		wp_set_current_user( self::$editor_user_id );
-		foreach ( [ 'claude', 'openai', 'gemini' ] as $provider ) {
-			( new ProviderSettings() )->set_api_key( $provider, '' );
-		}
-		update_option( 'plume_default_provider', 'claude' );
-		Connection::set( Connection::CONNECTED );
-
-		$factory = new ProviderFactory( new ProviderSettings() );
-		$this->assertTrue(
-			$factory->uses_connected_provider() && $factory->check_connected_provider(),
-			'Claude, connected in WordPress, cannot write text here (see tests/RealTasks/README.md).'
-		);
+		return [ $post_id, $this->give_post_a_picture( $post_id ) ];
 	}
 }

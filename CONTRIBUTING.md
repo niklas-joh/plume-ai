@@ -295,6 +295,11 @@ Live tests spend API credit, so they come in three sets, chosen with `PLUME_LIVE
 run on pull requests that change providers, the proxy client, chat or tools, or carry the `run-live-tests`
 label), `full` (run once before every release) and `measure` (manual dispatch of **PR Quality Checks** only).
 
+The chat, SEO and browser tests run on Claude connected in WordPress, through a pinned copy of the Anthropic
+provider plugin (`.github/actions/live-tests/get-anthropic-provider.sh`), with no key saved in Plume. Before a
+release, the first three questions of the connected check also run (see `tests/RealTasks/README.md`). The other
+live tests call Anthropic or the Worker directly.
+
 For the real-integration job in `pr-checks.yml` to run live API calls, these must be set in the repo settings:
 
 | Secret | Description |

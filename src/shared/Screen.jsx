@@ -1,3 +1,4 @@
+import '../styles/brand.css';
 import './page-header.css';
 
 /**

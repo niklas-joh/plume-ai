@@ -39,6 +39,14 @@ for ENTRY in admin settings editor usage seo images commands; do
     fi
 done
 
+# The display font (its file name may carry a content hash) and its licence, which must travel with it.
+for PATTERN in '^[^/]+/assets/fonts/fraunces-latin-600(\.[a-f0-9]+)?\.woff2$' '^[^/]+/assets/fonts/OFL\.txt$'; do
+    if ! grep -qE "$PATTERN" <<< "$ZIP_LIST"; then
+        echo "check-wporg-zip: the display font or its licence is missing (assets/fonts/). Run 'npm run build' before packaging." >&2
+        FAILED=1
+    fi
+done
+
 # 1. Paths that must never be in the zip.
 FORBIDDEN_PATHS='(^|/)(plume-pro|freemius|includes/Pro)/'
 PATH_HITS=$(unzip -Z1 "$ZIP" | grep -E "$FORBIDDEN_PATHS" || true)

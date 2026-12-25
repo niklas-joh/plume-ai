@@ -17,6 +17,9 @@ setup() {
     printf '.a{}\n' > "$WORK/plume/assets/$entry/index.css"
     printf '.a{}\n' > "$WORK/plume/assets/$entry/index-rtl.css"
   done
+  mkdir -p "$WORK/plume/assets/fonts"
+  printf 'x' > "$WORK/plume/assets/fonts/fraunces-latin-600.0a1b2c3d.woff2"
+  printf 'x' > "$WORK/plume/assets/fonts/OFL.txt"
   printf '<?php\nnamespace Plume\\Proxy;\nclass SiteRegistration {}\n' > "$WORK/plume/includes/Proxy/SiteRegistration.php"
   printf '=== Plume ===\nBuy Plume Pro through Freemius at https://checkout.freemius.com/\n' > "$WORK/plume/readme.txt"
   printf '* feat(pro): add plume_pro_ options and Plume\\Pro classes\n' > "$WORK/plume/CHANGELOG.md"
@@ -159,6 +162,17 @@ make_zip() {
   run "$SCRIPT" "$WORK/plume.zip"
   [ "$status" -eq 1 ]
   [[ "$output" == *"index.asset.php is missing"* ]]
+}
+
+@test "fails when the display font or its licence is missing" {
+  for file in "$WORK"/plume/assets/fonts/fraunces-* "$WORK/plume/assets/fonts/OFL.txt"; do
+    mv "$file" "$WORK/held"
+    rm -f "$WORK/plume.zip"
+    make_zip
+    run "$SCRIPT" "$WORK/plume.zip"
+    [ "$status" -eq 1 ] || return 1
+    mv "$WORK/held" "$file"
+  done
 }
 
 @test "fails with a usage error when the zip is missing" {

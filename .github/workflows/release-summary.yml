@@ -229,7 +229,7 @@ jobs:
           Only the readme files change: `readme.txt` for Plume AI and, when it has notes, `plume-pro/readme.txt` for Plume Pro.
           The release renames each `= NEXT_VERSION =` to the real version and fills in the release date.
 
-          - **Approve:** merge this PR, then run the Release workflow (or wait for the Friday run).
+          - **Approve:** merge this PR, then run the Release workflow (or wait for the Friday release).
           - **Ask for changes:** edit the readme files on this branch, or comment `@claude` with what to change.
           - **Start again:** run the Release summary workflow with "redraft" ticked.
           - While this PR is open, PRs that ship in a release wait in the Merge Gate and the Release workflow does nothing.

@@ -97,7 +97,7 @@ final class SaveCheck {
 	 * What a piece of HTML says, whatever order its attributes are in and however its
 	 * characters are written.
 	 *
-	 * @since 2.7.0
+	 * @since NEXT_VERSION
 	 * @param string $html HTML.
 	 * @return array<int, array<int, mixed>>
 	 */

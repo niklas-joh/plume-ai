@@ -225,6 +225,31 @@ describe( 'ChangeBox', () => {
 		expect( mockActions.undo ).toHaveBeenCalled();
 	} );
 
+	it( 'renders picture and table changes with their formatted content', () => {
+		mockState.result = {
+			...RESULT,
+			changes: [
+				{
+					op: 'picture',
+					before: { alt: 'A photo of a cat' },
+					after: { alt: 'A dog on a bench' },
+				},
+				{
+					op: 'table',
+					before: [ [ 'Mon', 'Open' ], [ 'Sun', 'Closed' ] ],
+					after: [ [ 'Mon', 'Open' ], [ 'Sun', 'Open' ] ],
+				},
+			],
+		};
+		render( <ChangeBox postId={ 7 } /> );
+
+		const text = container.textContent;
+		expect( text ).toContain( 'A photo of a cat' );
+		expect( text ).toContain( 'A dog on a bench' );
+		expect( text ).toContain( 'Mon, Open; Sun, Closed' );
+		expect( text ).toContain( 'Mon, Open; Sun, Open' );
+	} );
+
 	it( 'does not let Undo take back something done since', () => {
 		mockState.result = RESULT;
 		mockContent = 'changed, then typed in';

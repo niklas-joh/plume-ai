@@ -32,6 +32,7 @@ import {
 	checkAndCleanDraft,
 	collectItems,
 	draftSections,
+	draftSummary,
 	flaggedNotes,
 	formatItems,
 	parseSubject,
@@ -598,6 +599,189 @@ test( 'apply accepts questionable wording and writes down where it is', () => {
 			readFileSync( readme, 'utf8' ).split( '\n' )[ at - 1 ],
 			/Post at a fixed price\./
 		);
+	} finally {
+		rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
+test( 'a Summary line opens the entry, above the notes', () => {
+	const clean = checkAndCleanDraft(
+		'Summary: Write more — and see it sooner.\n\n**Bug fixes**\n\n* Keep going\n'
+	);
+	assert.equal(
+		renderEntry(
+			'NEXT_VERSION',
+			draftSections( clean ),
+			draftSummary( clean )
+		),
+		'= NEXT_VERSION =\n\nWrite more, and see it sooner.\n\n* **General**: *Fix*: Keep going'
+	);
+} );
+
+test( 'a Summary line cannot repeat, carry a link, look like markup or follow the notes', () => {
+	for ( const draft of [
+		'Summary: One.\nSummary: Two.\n\n**Bug fixes**\n\n* x',
+		'Summary: See https://evil.example\n\n**Bug fixes**\n\n* x',
+		'Summary: = 9.9.9 =\n\n**Bug fixes**\n\n* x',
+		'**Bug fixes**\n\n* x\n\nSummary: Too late.',
+		'Summary: Earlier development history: more.\n\n**Bug fixes**\n\n* x',
+	] ) {
+		assert.throws( () => checkAndCleanDraft( draft ), undefined, draft );
+	}
+} );
+
+test( 'apply inserts the Summary line above the notes in the free readme', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-free-summary-' ) );
+	try {
+		const readme = join( dir, 'readme.txt' );
+		const draft = join( dir, 'draft.md' );
+		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
+		writeFileSync(
+			draft,
+			'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+		);
+		const r = spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(
+					new URL( './readme-changelog-draft.mjs', import.meta.url )
+				),
+				'apply',
+				draft,
+				readme,
+			],
+			{ encoding: 'utf8' }
+		);
+		assert.equal( r.status, 0, r.stderr );
+		assert.match(
+			readFileSync( readme, 'utf8' ),
+			/= NEXT_VERSION =\n\nSee more and do it faster\.\n\n\* \*\*General\*\*:/
+		);
+		assert.doesNotMatch( r.stderr, /no Summary line/ );
+	} finally {
+		rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
+test( 'apply warns when the free draft has no Summary line', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-free-nosummary-' ) );
+	try {
+		const readme = join( dir, 'readme.txt' );
+		const draft = join( dir, 'draft.md' );
+		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
+		writeFileSync( draft, '**Bug fixes**\n\n* Keep going.\n' );
+		const r = spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(
+					new URL( './readme-changelog-draft.mjs', import.meta.url )
+				),
+				'apply',
+				draft,
+				readme,
+			],
+			{ encoding: 'utf8' }
+		);
+		assert.equal( r.status, 0, r.stderr );
+		assert.match( r.stderr, /no Summary line/ );
+	} finally {
+		rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
+test( 'apply flags a Summary line longer than 180 characters in WORDING_FILE', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-long-summary-' ) );
+	try {
+		const readme = join( dir, 'readme.txt' );
+		const draft = join( dir, 'draft.md' );
+		const where = join( dir, 'wording.txt' );
+		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
+		writeFileSync(
+			draft,
+			`Summary: ${ 'See more. '.repeat( 20 ).trim() }\n\n**Bug fixes**\n\n* Keep going.\n`
+		);
+		const r = spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(
+					new URL( './readme-changelog-draft.mjs', import.meta.url )
+				),
+				'apply',
+				draft,
+				readme,
+			],
+			{ env: { ...process.env, WORDING_FILE: where } }
+		);
+		assert.equal( r.status, 0 );
+		assert.ok( readFileSync( where, 'utf8' ).includes( 'readme.txt:' ) );
+	} finally {
+		rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
+test( 'apply flags a Summary line with banned wording in WORDING_FILE', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-hype-summary-' ) );
+	try {
+		const readme = join( dir, 'readme.txt' );
+		const draft = join( dir, 'draft.md' );
+		const where = join( dir, 'wording.txt' );
+		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
+		writeFileSync(
+			draft,
+			'Summary: See more of this amazing plugin.\n\n**Bug fixes**\n\n* Keep going.\n'
+		);
+		const r = spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(
+					new URL( './readme-changelog-draft.mjs', import.meta.url )
+				),
+				'apply',
+				draft,
+				readme,
+			],
+			{ env: { ...process.env, WORDING_FILE: where } }
+		);
+		assert.equal( r.status, 0 );
+		assert.ok( readFileSync( where, 'utf8' ).includes( 'readme.txt:' ) );
+	} finally {
+		rmSync( dir, { recursive: true, force: true } );
+	}
+} );
+
+test( 'apply does not flag a clean Summary line', () => {
+	const dir = mkdtempSync( join( tmpdir(), 'apply-clean-summary-' ) );
+	try {
+		const readme = join( dir, 'readme.txt' );
+		const draft = join( dir, 'draft.md' );
+		const where = join( dir, 'wording.txt' );
+		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
+		writeFileSync(
+			draft,
+			'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+		);
+		const r = spawnSync(
+			process.execPath,
+			[
+				fileURLToPath(
+					new URL( './readme-changelog-draft.mjs', import.meta.url )
+				),
+				'apply',
+				draft,
+				readme,
+			],
+			{ env: { ...process.env, WORDING_FILE: where } }
+		);
+		assert.equal( r.status, 0 );
+		let content = '';
+		try {
+			content = readFileSync( where, 'utf8' );
+		} catch ( e ) {
+			if ( e.code !== 'ENOENT' ) {
+				throw e;
+			}
+		}
+		assert.equal( content, '' );
 	} finally {
 		rmSync( dir, { recursive: true, force: true } );
 	}

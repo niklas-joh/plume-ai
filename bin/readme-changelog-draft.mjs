@@ -42,6 +42,7 @@ import {
 	GENERAL_AREA,
 	INTERNAL_SCOPES,
 	LINKISH,
+	FOOTER_PREFIX,
 	areaFor,
 	insertEntry,
 	renderByArea,
@@ -216,6 +217,9 @@ const MAX_FLAGGED = 20;
 /** Longest bullet line, in characters, before it is pointed out. The summary prompt asks for 240; this gives the model a small buffer. */
 const MAX_BULLET_LENGTH = 260;
 
+/** Longest one line summary before it is pointed out. The summary prompt asks for 150. */
+const MAX_SUMMARY_LENGTH = 180;
+
 /**
  * Wording the writing rules advise against: exclamation marks, emoji, hype and
  * phrases that imply the plugin was poor before. A word list cannot judge tone
@@ -246,7 +250,8 @@ export function flaggedNotes( sections ) {
  * folded to commas, `&<>` encoded). Throws when the draft is not in the fixed layout.
  *
  * Plain text only: no links, images, code, line breaks other than "\n", or
- * anything that could pass for a readme heading.
+ * anything that could pass for a readme heading. One `Summary: ...` line, the
+ * entry's one line overview, may come before the first heading.
  *
  * @param {string} draft Text the model wrote.
  * @param {Object}  [options]
@@ -283,6 +288,7 @@ export function checkAndCleanDraft(
 	let flatBullets = 0;
 	let bulletsInHeading = 0;
 	let bullets = 0;
+	let summaries = 0;
 	const closeArea = () => {
 		if ( area && ! bulletsInArea ) {
 			throw new Error( `Area with no bullets: ${ area }` );
@@ -310,7 +316,24 @@ export function checkAndCleanDraft(
 			continue;
 		}
 		const h = line.match( /^\*\*(.+)\*\*$/ );
-		if ( h ) {
+		// It has to start with a letter or digit, so it can never read as a
+		// heading or a bullet once it is in the readme.
+		if ( ! heading && /^Summary: [\p{L}\p{N}]/u.test( line ) ) {
+			if ( summaries++ ) {
+				throw new Error( 'The draft has more than one Summary line' );
+			}
+			if ( LINKISH.test( line ) ) {
+				throw new Error(
+					`Summary has a link, image or code: ${ line.slice( 0, 80 ) }`
+				);
+			}
+			// It would be read as the changelog's footer, and the entry under
+			// it would be dropped at the next release.
+			if ( line.startsWith( `Summary: ${ FOOTER_PREFIX }` ) ) {
+				throw new Error( 'Summary reads as the changelog footer' );
+			}
+			out.push( line );
+		} else if ( h ) {
 			if ( ! allowed.has( h[ 1 ] ) || seen.has( h[ 1 ] ) ) {
 				throw new Error( `Unexpected or repeated heading: ${ line }` );
 			}
@@ -404,6 +427,16 @@ export function draftSections( clean ) {
 	return sections;
 }
 
+/**
+ * Reads the one line overview of the entry from a checked draft.
+ *
+ * @param {string} clean Output of checkAndCleanDraft().
+ * @return {string} The line without its `Summary:` mark, or "" when the draft has none.
+ */
+export function draftSummary( clean ) {
+	return clean.match( /^Summary: (.+)$/m )?.[ 1 ] ?? '';
+}
+
 function git( ...args ) {
 	return execFileSync( 'git', args, { encoding: 'utf8' } );
 }
@@ -438,8 +471,9 @@ export function listCommits( tag ) {
  * @param {string}                          readmePath Readme that was written.
  * @param {string}                          readme     Its new contents.
  * @param {Object<string,{note: string}[]>} sections   Output of draftSections().
+ * @param {string}                          summary    Output of draftSummary().
  */
-function pointOut( readmePath, readme, sections ) {
+function pointOut( readmePath, readme, sections, summary ) {
 	const total = Object.values( sections ).flat().length;
 	if ( total > MAX_BULLETS ) {
 		report(
@@ -450,7 +484,14 @@ function pointOut( readmePath, readme, sections ) {
 	const lines = readme.split( '\n' );
 	// Search from the new entry down, so an older line with the same ending is not picked.
 	const start = lines.indexOf( '= NEXT_VERSION =' );
-	for ( const note of flaggedNotes( sections ).slice( 0, MAX_FLAGGED ) ) {
+	const flagged = flaggedNotes( sections );
+	if (
+		summary.length > MAX_SUMMARY_LENGTH ||
+		( summary && WORDING.test( summary ) )
+	) {
+		flagged.unshift( summary );
+	}
+	for ( const note of flagged.slice( 0, MAX_FLAGGED ) ) {
 		const at =
 			lines.findIndex( ( l, i ) => i > start && l.endsWith( note ) ) + 1;
 		if ( ! at ) {
@@ -550,6 +591,14 @@ function main( argv ) {
 			areas: ! pro,
 		} );
 		const sections = draftSections( clean );
+		const summary = draftSummary( clean );
+		if ( ! summary ) {
+			// Advisory: a failed run would leave the release with no reviewed notes.
+			report(
+				'warning',
+				`The draft for ${ readmePath } has no Summary line, so the entry has no one line overview. Add it by hand or redraft.`
+			);
+		}
 		const entry = pro
 			? renderProEntry(
 					'NEXT_VERSION',
@@ -558,9 +607,10 @@ function main( argv ) {
 							h,
 							notes.map( ( n ) => n.note ),
 						] )
-					)
+					),
+					summary
 				)
-			: renderEntry( 'NEXT_VERSION', sections );
+			: renderEntry( 'NEXT_VERSION', sections, summary );
 		const updated = insertEntry( readme, entry, 'NEXT_VERSION' );
 		if ( updated === readme ) {
 			// Plume Pro's readme has had a hand-written entry here before, so leaving
@@ -575,7 +625,7 @@ function main( argv ) {
 			return 1;
 		}
 		writeFileSync( readmePath, updated );
-		pointOut( readmePath, updated, sections );
+		pointOut( readmePath, updated, sections, summary );
 		return 0;
 	}
 	console.error(

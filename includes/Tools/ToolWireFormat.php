@@ -28,15 +28,15 @@ final class ToolWireFormat {
 	/**
 	 * Tools that are made strict first when a request is near Anthropic's limits.
 	 *
-	 * Plume's own plan tools, as ClaudeProvider::EAGER_INPUT_TOOLS. A flag on the ability would
-	 * let another plugin's tool push a plan tool out of strict mode; this method prevents that.
-	 * The Worker's list deliberately keeps `chat_response` as well, because released plugin
-	 * versions still send that tool.
+	 * Plume's own plan tools, as ClaudeProvider::EAGER_INPUT_TOOLS. Taken from a fixed list and
+	 * not a flag on the ability, so no other plugin's tool can push a plan tool out of strict
+	 * mode. The Worker's list deliberately keeps `chat_response` as well, because released
+	 * plugin versions still send that tool.
 	 *
-	 * Derived from ToolRegistry::SINGLE_USE_TOOLS excluding `plan_page`: plan_page is large,
-	 * so it takes a strict place only when every other tool has had its turn.
+	 * `plan_page` is left out: it is large, so it takes a strict place only when every other
+	 * tool has had its turn.
 	 *
-	 * @since 2.5.0
+	 * @since NEXT_VERSION
 	 * @return string[]
 	 */
 	private static function priority_tools(): array {

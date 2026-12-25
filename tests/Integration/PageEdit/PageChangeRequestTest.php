@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageEdit;
 
+use Plume\DB\Schema;
 use Plume\PageEdit\BeforeCopies;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
@@ -46,6 +47,15 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	private array $made = [];
 
 	private int $editor;
+
+	/**
+	 * Real tables, made outside a test's transaction. Made inside one they are temporary, and the
+	 * commit in tearDown() would keep the record that they exist for the classes that follow.
+	 */
+	public static function setUpBeforeClass(): void {
+		parent::setUpBeforeClass();
+		Schema::create_tables();
+	}
 
 	public function setUp(): void {
 		parent::setUp();

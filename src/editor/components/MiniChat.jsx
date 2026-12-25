@@ -445,7 +445,7 @@ export default function MiniChat( { postId } ) {
 						( revision && renderRevision( revision ) ) || m.content
 					) }
 				</div>
-				{ m.page_card && <PageCard card={ m.page_card } /> }
+				{ m.page_card && <PageCard card={ m.page_card } inEditor /> }
 				{ m.showNextSteps && (
 					<ChatNextSteps
 						actions={ m.post_actions }

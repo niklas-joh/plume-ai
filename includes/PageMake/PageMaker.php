@@ -61,11 +61,12 @@ final class PageMaker {
 	 * Make the page, or say where it already is.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $id      List ID.
-	 * @param int    $user_id The person who clicked.
+	 * @param string      $id      List ID.
+	 * @param int         $user_id The person who clicked.
+	 * @param string|null $look    The look they picked, if any.
 	 * @return array{state: string, edit_url?: string}|\WP_Error
 	 */
-	public function make( string $id, int $user_id ): array|\WP_Error {
+	public function make( string $id, int $user_id, ?string $look = null ): array|\WP_Error {
 		$list = PageList::get( $id );
 		if ( null === $list || (int) $list['user'] !== $user_id ) {
 			return self::gone();
@@ -85,7 +86,7 @@ final class PageMaker {
 			return new \WP_Error( 'plume_page_busy', \__( 'This page is being made. Give it a moment, then try again.', 'plume' ), [ 'status' => 409 ] );
 		}
 		try {
-			return $this->make_locked( $id, $user_id );
+			return $this->make_locked( $id, $user_id, $look );
 		} finally {
 			\WP_Upgrader::release_lock( $lock );
 		}
@@ -224,11 +225,12 @@ final class PageMaker {
 	 * Make the page while holding the lock.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $id      List ID.
-	 * @param int    $user_id The person who clicked.
+	 * @param string      $id      List ID.
+	 * @param int         $user_id The person who clicked.
+	 * @param string|null $look    The look they picked, if any.
 	 * @return array{state: string, edit_url?: string}|\WP_Error
 	 */
-	private function make_locked( string $id, int $user_id ): array|\WP_Error {
+	private function make_locked( string $id, int $user_id, ?string $look ): array|\WP_Error {
 		// Read again: another request may have finished while this one waited.
 		\wp_cache_delete( 'plume_page_' . $id, 'options' );
 		$list = PageList::get( $id );
@@ -253,7 +255,8 @@ final class PageMaker {
 
 		[ $sections, $left_out ] = self::still_usable( (array) $list['sections'] );
 		$theme                   = ThemePages::for_page();
-		$content                 = ( new SectionKit() )->page( [ 'sections' => $sections ], $theme['shows_title'] );
+		$look                    = PageLooks::choose( $look );
+		$content                 = SectionKit::for_look( $look )->page( [ 'sections' => $sections ], $theme['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return new \WP_Error( $content->get_error_code(), \__( 'This page can no longer be built. Ask for it again in chat.', 'plume' ), [ 'status' => 422 ] );
 		}
@@ -290,7 +293,20 @@ final class PageMaker {
 			return self::not_saved();
 		}
 
-		$this->record( $id, $list, $post_id, $left_out );
+		// What redrawing the page in another look later checks and needs.
+		$this->record(
+			$id,
+			$list,
+			$post_id,
+			$left_out,
+			[
+				'look'        => $look,
+				'built'       => md5( $content ),
+				'sections'    => PageLooks::fingerprint( $sections ),
+				'shows_title' => $theme['shows_title'],
+			]
+		);
+		PageLooks::remember( $look );
 
 		return self::state_of( $post_id );
 	}
@@ -336,9 +352,10 @@ final class PageMaker {
 	 * @param array<string, mixed> $lookup   The list.
 	 * @param int                  $post_id  The page.
 	 * @param string[]             $left_out What was left out.
+	 * @param array<string, mixed> $built    How it was drawn, when this request drew it.
 	 * @return void
 	 */
-	private function record( string $id, array $lookup, int $post_id, array $left_out ): void {
+	private function record( string $id, array $lookup, int $post_id, array $left_out, array $built = [] ): void {
 		\update_post_meta(
 			$post_id,
 			self::META,
@@ -347,7 +364,7 @@ final class PageMaker {
 					'to_check'     => $lookup['to_check'],
 					'left_out'     => $left_out,
 					'conversation' => (int) $lookup['conversation'],
-				]
+				] + $built
 			)
 		);
 		PageList::update(

@@ -104,7 +104,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Screenshots ==
 
-1. Ask for a page and preview it in your theme's colours before anything is saved.
+1. Ask for a page and preview it before it is saved.
 2. The page opens in the WordPress editor, where Plume lists details to fill in and where each link goes.
 3. The home screen: ask for what you need, pick a starter or return to a recent chat.
 4. Ask for a blog post and review the full draft before it is saved.

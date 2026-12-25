@@ -599,7 +599,8 @@ without explicit user instruction.
 Worker deploys are part of the normal process (dev on merge to `main`, production in
 `release.yml`). Do not warn about them in PR descriptions or messages, and do not ask the
 owner to confirm them. Agents still never run a deploy command or dispatch a deploy workflow
-themselves.
+themselves. The one exception is the weekly release scheduled task described under "Agent rules" above,
+whose release run also deploys the production Worker.
 
 ### PR targets
 

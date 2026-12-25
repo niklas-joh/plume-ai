@@ -103,8 +103,8 @@ jobs:
     outputs:
       published: ${{ steps.outcome.outputs.published }}
       tag: ${{ steps.outcome.outputs.tag }}
-    # Skip the version-bump commit that semantic-release itself pushes back.
-    # Without this guard the workflow would trigger itself in an infinite loop.
+    # The [skip ci] check is defensive only: it reads a push event, and this workflow
+    # has no push trigger. Keep it in case one is ever added.
     if: "needs.hold.outputs.held != 'true' && !contains(github.event.head_commit.message, '[skip ci]')"
     
     permissions:

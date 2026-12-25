@@ -16,12 +16,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Works out the new content for a list of changes, without saving anything.
  *
- * The changes are a fixed set: `text`, `link` and `picture` on a part, `move` and
+ * The changes are a fixed set: `text`, `link`, `picture` and `table` on a part, `move` and
  * `remove` on a section. Only the bytes a change needs are replaced, so every block
  * nobody asked about stays exactly as it was.
  *
  * A change is an array with `op`, `part` (a number from PageParts) and, by operation:
- * `text`; `url`; `image_id` and optionally `alt`; `before` or `after` (a section number).
+ * `text`; `url`; `image_id` and optionally `alt`; `rows`; `before` or `after` (a section number).
  *
  * @since 2.7.0
  */
@@ -35,13 +35,39 @@ final class PageChanges {
 	private const WORDS_MAX_LENGTH = 200;
 
 	/**
+	 * Most changes taken in one go, so a person can still read through them.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_CHANGES = 10;
+
+	/**
+	 * Longest new words and longest address, in characters.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_TEXT_LENGTH = 5000;
+
+	/**
+	 * Longest new picture description, in characters.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_ALT_LENGTH = 300;
+
+	/**
 	 * The new content and what each change does.
+	 *
+	 * `addresses` lists every link and picture address that a change takes away or brings in,
+	 * worked out here so nothing is left to the description of the change. `sections` is the
+	 * new order of the top-level blocks: where each came from and, only for one that changed,
+	 * its new markup.
 	 *
 	 * @since 2.7.0
 	 * @param string $content Page content as stored.
 	 * @param array  $changes List of changes. Pictures are looked up as the current user.
 	 * @param bool   $locked  Whether the post type locks its whole template.
-	 * @return array{content: string, changes: array<int, array<string, mixed>>}|\WP_Error
+	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int, markup: string|null}>}|\WP_Error
 	 */
 	public static function apply( string $content, array $changes, bool $locked = false ): array|\WP_Error {
 		$tree = BlockTree::parse( $content );
@@ -51,6 +77,10 @@ final class PageChanges {
 		if ( [] === $changes ) {
 			return self::nothing();
 		}
+		$too_much = self::too_much( $changes );
+		if ( null !== $too_much ) {
+			return $too_much;
+		}
 
 		$parts      = PageParts::of( $content, $tree, $locked );
 		$fields     = [];
@@ -58,7 +88,7 @@ final class PageChanges {
 		foreach ( $changes as $change ) {
 			$op   = \is_array( $change ) ? ( $change['op'] ?? '' ) : '';
 			$part = \is_array( $change ) ? ( $parts[ (int) ( $change['part'] ?? 0 ) ] ?? null ) : null;
-			if ( null === $part || ! \in_array( $op, [ 'text', 'link', 'picture', 'move', 'remove' ], true ) ) {
+			if ( null === $part || ! \in_array( $op, [ 'text', 'link', 'picture', 'table', 'move', 'remove' ], true ) ) {
 				return self::refuse( \__( 'A change does not name a part of this page and something that can be done to it.', 'plume' ) );
 			}
 
@@ -72,8 +102,12 @@ final class PageChanges {
 			$fields[ $part['part'] ][ $op ] = $change;
 		}
 
-		$done  = [];
-		$edits = [];
+		$done      = [];
+		$edits     = [];
+		$addresses = [
+			'added'   => [],
+			'removed' => [],
+		];
 		foreach ( $fields as $number => $wanted ) {
 			$block = self::change_block( $content, $parts[ $number ], $wanted );
 			if ( \is_wp_error( $block ) ) {
@@ -81,6 +115,7 @@ final class PageChanges {
 			}
 			array_push( $edits, ...$block['edits'] );
 			array_push( $done, ...$block['changes'] );
+			self::compare_addresses( $block['before'], $block['after'], $addresses );
 		}
 
 		usort( $edits, static fn( array $a, array $b ): int => $b[0] <=> $a[0] );
@@ -89,13 +124,30 @@ final class PageChanges {
 			$result = substr_replace( $result, $replacement, $start, $length );
 		}
 
+		// A change to a block's own HTML or settings never adds or takes away a section.
+		$edited = BlockTree::parse( $result );
+		if ( null === $edited || \count( $edited ) !== \count( $tree ) ) {
+			return self::refuse( \__( 'The changes would leave the page broken.', 'plume' ) );
+		}
+		$order  = array_keys( $tree );
+		$bytes  = static fn( string $from, array $node ): string => substr( $from, $node['start'], $node['end'] - $node['start'] );
+		$markup = [];
+		foreach ( $tree as $index => $node ) {
+			$now              = $bytes( $result, $edited[ $index ] );
+			$markup[ $index ] = $now === $bytes( $content, $node ) ? null : $now;
+		}
+
 		if ( [] !== $structural ) {
-			$arranged = self::arrange( $content, $result, $parts, $structural, array_keys( $fields ) );
+			$arranged = self::arrange( $content, $result, $edited, $parts, $structural, array_keys( $fields ) );
 			if ( \is_wp_error( $arranged ) ) {
 				return $arranged;
 			}
 			$result = $arranged['content'];
+			$order  = $arranged['order'];
 			array_push( $done, ...$arranged['changes'] );
+			foreach ( array_diff( array_keys( $tree ), $order ) as $gone ) {
+				self::compare_addresses( self::addresses( $bytes( $content, $tree[ $gone ] ) ), [], $addresses );
+			}
 		}
 
 		if ( $result === $content ) {
@@ -103,9 +155,118 @@ final class PageChanges {
 		}
 
 		return [
-			'content' => $result,
-			'changes' => $done,
+			'content'   => $result,
+			'changes'   => $done,
+			'addresses' => [
+				'added'   => array_values( array_unique( $addresses['added'] ) ),
+				'removed' => array_values( array_unique( $addresses['removed'] ) ),
+			],
+			'sections'  => array_map(
+				static fn( int $from ): array => [
+					'from'   => $from,
+					'markup' => $markup[ $from ],
+				],
+				$order
+			),
 		];
+	}
+
+	/**
+	 * The refusal for more changes, or longer words, than one go takes.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $changes Changes.
+	 * @return \WP_Error|null Null when they are within the limits.
+	 */
+	private static function too_much( array $changes ): ?\WP_Error {
+		if ( \count( $changes ) > self::MAX_CHANGES ) {
+			/* translators: %d: the most changes taken in one go. */
+			return self::refuse( \sprintf( \__( 'That is more than %d changes in one go. Ask for the rest in a second change.', 'plume' ), self::MAX_CHANGES ) );
+		}
+
+		$limits = [
+			'text' => self::MAX_TEXT_LENGTH,
+			'url'  => self::MAX_TEXT_LENGTH,
+			'alt'  => self::MAX_ALT_LENGTH,
+		];
+		foreach ( $changes as $change ) {
+			foreach ( $limits as $field => $limit ) {
+				if ( \is_string( $change[ $field ] ?? null ) && mb_strlen( $change[ $field ] ) > $limit ) {
+					/* translators: %d: a number of characters. */
+					return self::refuse( \sprintf( \__( 'That is too long for one change. The most is %d characters.', 'plume' ), $limit ) );
+				}
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The link and picture addresses of a piece of HTML, in order.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $html HTML.
+	 * @return string[]
+	 */
+	private static function addresses( string $html ): array {
+		$processor = new \WP_HTML_Tag_Processor( $html );
+		$addresses = [];
+		while ( $processor->next_tag() ) {
+			$name    = $processor->get_tag();
+			$address = 'A' === $name ? $processor->get_attribute( 'href' ) : ( 'IMG' === $name ? $processor->get_attribute( 'src' ) : null );
+			if ( \is_string( $address ) ) {
+				$addresses[] = $address;
+			}
+		}
+
+		return $addresses;
+	}
+
+	/**
+	 * Note the addresses one block loses and gains.
+	 *
+	 * Block by block, so pointing a button at an address already used elsewhere, or swapping
+	 * two, still shows. With as many as before, each place that differs counts; otherwise what
+	 * is outside the longest run the two have in common, so a new order shows too.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $before    Addresses before.
+	 * @param string[] $after     Addresses after.
+	 * @param array    $addresses Lists so far, added to.
+	 * @return void
+	 */
+	private static function compare_addresses( array $before, array $after, array &$addresses ): void {
+		if ( \count( $before ) === \count( $after ) ) {
+			foreach ( $before as $index => $address ) {
+				if ( $address !== $after[ $index ] ) {
+					$addresses['removed'][] = $address;
+					$addresses['added'][]   = $after[ $index ];
+				}
+			}
+			return;
+		}
+
+		$old = \count( $before );
+		$new = \count( $after );
+		// Lengths of the longest common run of every pair of endings.
+		$common = array_fill( 0, $old + 1, array_fill( 0, $new + 1, 0 ) );
+		for ( $i = $old - 1; $i >= 0; $i-- ) {
+			for ( $j = $new - 1; $j >= 0; $j-- ) {
+				$common[ $i ][ $j ] = $before[ $i ] === $after[ $j ] ? $common[ $i + 1 ][ $j + 1 ] + 1 : max( $common[ $i + 1 ][ $j ], $common[ $i ][ $j + 1 ] );
+			}
+		}
+		$i = 0;
+		$j = 0;
+		while ( $i < $old || $j < $new ) {
+			if ( $i < $old && $j < $new && $before[ $i ] === $after[ $j ] ) {
+				++$i;
+				++$j;
+			} elseif ( $j >= $new || ( $i < $old && $common[ $i + 1 ][ $j ] >= $common[ $i ][ $j + 1 ] ) ) {
+				$addresses['removed'][] = $before[ $i++ ];
+			} else {
+				$addresses['added'][] = $after[ $j++ ];
+			}
+		}
 	}
 
 	/**
@@ -115,7 +276,7 @@ final class PageChanges {
 	 * @param string $content Page content.
 	 * @param array  $part    Part from PageParts.
 	 * @param array  $wanted  Changes keyed by operation.
-	 * @return array{edits: array, changes: array}|\WP_Error
+	 * @return array{edits: array, changes: array, before: string[], after: string[]}|\WP_Error `before` and `after` are the block's addresses.
 	 */
 	private static function change_block( string $content, array $part, array $wanted ): array|\WP_Error {
 		$node     = $part['node'];
@@ -126,7 +287,7 @@ final class PageChanges {
 		$done     = [];
 
 		// Text comes last, because a new picture or link can change the length of what sits around it.
-		foreach ( [ 'picture', 'link', 'text' ] as $op ) {
+		foreach ( [ 'table', 'picture', 'link', 'text' ] as $op ) {
 			if ( ! isset( $wanted[ $op ] ) ) {
 				continue;
 			}
@@ -143,6 +304,7 @@ final class PageChanges {
 			}
 
 			$result = match ( $op ) {
+				'table'   => self::change_table( $chunks, $wanted[ $op ] ),
 				'picture' => self::change_picture( $node, $chunks, $settings, $wanted[ $op ] ),
 				'link'    => self::change_link( $chunks, (string) $part['link'], $wanted[ $op ] ),
 				'text'    => self::change_text( $node, $chunks, $wanted[ $op ] ),
@@ -150,12 +312,13 @@ final class PageChanges {
 			if ( \is_wp_error( $result ) ) {
 				return $result;
 			}
-			$done[] = [
+			// A table change says which rows differ; the others replace their whole field.
+			$done[] = $result + [
 				'op'     => $op,
 				'part'   => $part['part'],
 				'type'   => $part['type'],
 				'before' => $part[ $op ],
-			] + $result;
+			];
 		}
 
 		$edits = [];
@@ -182,6 +345,29 @@ final class PageChanges {
 		return [
 			'edits'   => $edits,
 			'changes' => $done,
+			'before'  => self::addresses( implode( '', $original ) ),
+			'after'   => self::addresses( implode( '', $chunks ) ),
+		];
+	}
+
+	/**
+	 * Replace the rows of a table.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $chunks The block's own HTML, changed in place.
+	 * @param array $change Change.
+	 * @return array|\WP_Error The rows that differ.
+	 */
+	private static function change_table( array &$chunks, array $change ): array|\WP_Error {
+		$written = PageTable::write( $chunks[0], $change['rows'] ?? null );
+		if ( \is_wp_error( $written ) ) {
+			return $written;
+		}
+		$chunks[0] = $written['html'];
+
+		return [
+			'before' => $written['before'],
+			'after'  => $written['after'],
 		];
 	}
 
@@ -230,6 +416,10 @@ final class PageChanges {
 		$html = InlineText::to_html( $change['text'], $old );
 		if ( \is_wp_error( $html ) ) {
 			return $html;
+		}
+		// A link inside a question would be followed by the click that opens the answer.
+		if ( 'core/details' === $node['name'] && false !== stripos( $html, '<a ' ) ) {
+			return self::refuse( \__( 'A question cannot hold a link. Put it in the answer instead.', 'plume' ) );
 		}
 		$chunks[0] = substr_replace( $chunks[0], $html, $region[0], $region[1] );
 
@@ -414,17 +604,13 @@ final class PageChanges {
 	 * @since 2.7.0
 	 * @param string $original Content before any change, for the words to show.
 	 * @param string $content  Content with the field changes made.
+	 * @param array  $tree     BlockTree::parse() of that content.
 	 * @param array  $parts    Parts of the original.
 	 * @param array  $wanted   Pairs of part and change, in order.
 	 * @param int[]  $changed  Numbers of the parts whose fields changed.
-	 * @return array{content: string, changes: array}|\WP_Error
+	 * @return array{content: string, changes: array, order: int[]}|\WP_Error `order` is the sections that stay, by their first position.
 	 */
-	private static function arrange( string $original, string $content, array $parts, array $wanted, array $changed ): array|\WP_Error {
-		$tree = BlockTree::parse( $content );
-		if ( null === $tree ) {
-			return self::refuse( \__( 'The changes would leave the page broken.', 'plume' ) );
-		}
-
+	private static function arrange( string $original, string $content, array $tree, array $parts, array $wanted, array $changed ): array|\WP_Error {
 		$order   = array_keys( $tree );
 		$removed = [];
 		$done    = [];
@@ -468,7 +654,12 @@ final class PageChanges {
 				return self::refuse( \__( 'A section can only be moved before or after another section.', 'plume' ) );
 			}
 			array_splice( $order, 'before' === $side ? $to : $to + 1, 0, [ $section ] );
-			$done[] = $entry + [ $side => $target['part'] ];
+			// Kept apart from `before`, which holds the words of the section that moves.
+			$done[] = $entry + [
+				'side'         => $side,
+				'target'       => $target['part'],
+				'target_words' => self::words( $original, $target['node'] ),
+			];
 		}
 
 		if ( [] === $order ) {
@@ -502,6 +693,7 @@ final class PageChanges {
 		return [
 			'content' => $result,
 			'changes' => $done,
+			'order'   => $order,
 		];
 	}
 

@@ -151,7 +151,7 @@ class ConnectionRestControllerTest extends TestCase {
 	public function test_a_dismissed_notice_is_remembered_for_the_administrator(): void {
 		Functions\when( 'get_current_user_id' )->justReturn( 7 );
 		Functions\when( 'sanitize_key' )->returnArg();
-		Functions\expect( 'update_user_meta' )->once()->with( 7, 'plume_own_key_notice', 'claude' );
+		Functions\expect( 'update_user_meta' )->once()->with( 7, 'plume_own_key_notice', 'claude_2027-01' );
 		$request = new \WP_REST_Request();
 		$request->set_param( 'kind', 'claude' );
 

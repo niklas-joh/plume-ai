@@ -391,7 +391,7 @@ final class Blocks {
 		}
 
 		// A fixed layout cuts words in half on a phone, so it is only for words too long to sit side by side.
-		$fixed = self::longest_word( array_column( $rows, 'label' ) ) + self::longest_word( array_column( $rows, 'value' ) ) > 32;
+		$fixed = self::longest_word( array_column( $rows, 'label' ) ) + self::longest_word( array_column( $rows, 'value' ) ) > 28;
 
 		return self::wrap(
 			'table',

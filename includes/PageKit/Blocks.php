@@ -89,6 +89,7 @@ final class Blocks {
 			$attrs['style']['border']['radius'] = $options['radius'];
 			$styles['border-radius']            = $options['radius'];
 		}
+
 		self::colours( $attrs, $classes, $styles, $options['surface'] ?? [] );
 
 		if ( ! empty( $options['flush'] ) ) {

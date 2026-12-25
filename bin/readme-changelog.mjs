@@ -144,8 +144,9 @@ const LABELS = {
 
 /**
  * Lays out one readme entry: version line, the one line overview when there is
- * one, then the notes area by area, one note per line, such as `**Chat**: *New*: Message`. The release date is
- * not written here: bin/stamp-changelog-heading.mjs puts it in the heading.
+ * one, then the notes area by area, one note per line, such as
+ * `**Chat**: *New*: Message`. The release date is not written here:
+ * bin/stamp-changelog-heading.mjs puts it in the heading.
  * Areas follow AREA_LABELS (General last); within an area notes run New,
  * Fix, then improvements. A note with no known area goes under General.
  *

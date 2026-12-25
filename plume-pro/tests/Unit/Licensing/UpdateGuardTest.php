@@ -52,6 +52,29 @@ class UpdateGuardTest extends TestCase {
 		];
 	}
 
+	/**
+	 * Update list where the Plume Pro entry carries requires_platform_version instead of requires.
+	 *
+	 * @param string $requires WordPress version the Plume Pro release needs.
+	 * @return object
+	 */
+	private static function updates_via_platform_version( string $requires ): object {
+		return (object) [
+			'response' => [
+				'plume-pro/plume-pro.php' => (object) [ 'requires_platform_version' => $requires ],
+				'other/other.php'         => (object) [ 'requires' => '9.9' ],
+			],
+		];
+	}
+
+	public function test_an_update_blocked_by_requires_platform_version_is_not_offered(): void {
+		$updates = self::updates_via_platform_version( '7.0' );
+
+		$filtered = UpdateGuard::remove_unusable_update( $updates );
+
+		$this->assertSame( [ 'other/other.php' ], array_keys( $filtered->response ) );
+	}
+
 	public function test_an_update_this_wordpress_cannot_run_is_not_offered(): void {
 		$updates = self::updates( '7.0' );
 

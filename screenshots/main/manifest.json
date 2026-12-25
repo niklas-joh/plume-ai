@@ -1,11 +1,11 @@
 {
-  "sha": "839197b873d5e0de08645e994b372eba0d6b1958",
-  "capturedAt": "2026-12-25T22:09:10.844Z",
+  "sha": "b2f39f2c57e91ec63d61486d37f5d77dc3b17982",
+  "capturedAt": "2026-12-25T22:19:39.043Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "a5bece87c28e84bf"
+    "cpu": "f56edd1ddb32e983"
   },
   "files": {
     "desktop/connect.png": "58179d58ce7e5e150b48a5ac63fa07baef5c6c318279d0b723e5d4e84220be36",
@@ -19,7 +19,7 @@
     "desktop/home-out-of-credits.png": "b9975f1ff6bb788109827db8e022290c828f43fbd35d8a132eaca02f962640b3",
     "desktop/home-unreachable.png": "3e3e0f7cffd4c37b8834d0aa2ff8890252093ed6e532838ad96a84b493c1e305",
     "desktop/history.png": "e0531969709079c6c4d22ff036422b9e14d624ccb9eaea5ea327f7d6a42d538e",
-    "desktop/chat.png": "c1f867e70726ea1e629841eb526ff1054751f0de584bcb12ea8da2f13bf74672",
+    "desktop/chat.png": "3f02719430df69deb475c31a875d68cc428ce2b12965f94b10774bc623c97de5",
     "phone/chat.png": "c50db362caebf49a6e0782c26d452efadbf1a80eaf45a5e00e7e1d8657fdcc4c",
     "desktop/chat-reply.png": "3f7f56e21be9a0c030049b992e396e27750c887b23494d1802d3ca9faa293926",
     "phone/chat-reply.png": "39a8b76b496b72fa212291ce62707c97ec2f7396b8bab4ee9b3f3e2636d1fa7f",
@@ -29,7 +29,7 @@
     "desktop/chat-streaming.png": "8a68ba5b185b67148b485cfeb07e194b013ca2387f47545cd0348c0cad35e993",
     "desktop/chat-streaming-step.png": "d5d583710c57d5038b0c98080a07a98dae5ad6ca81240acceef929b768593b98",
     "desktop/chat-stopped.png": "516be67c32b49133f3ccba7d6dd00d4a9645bec535fd6d5381230a53eab857eb",
-    "desktop/chat-connection-lost.png": "b60559ec63d4218b0196a06596948b5485eb928696f46f209c2a3e47f9dbe394",
+    "desktop/chat-connection-lost.png": "1820bb7b488bb5e6d5a824b023139f1ffc9a08d8b95932d073bf822b2a81afda",
     "desktop/seo.png": "bc2d7e97cce5e10732aee6a4949545dc90f3cfc3f25a4fbb81dec8d2a6f6b55e",
     "phone/seo.png": "f07cc6a0194c5ff432de45e18e13d05cfb26d4ae82ae517473e119d645d5b303",
     "desktop/images.png": "69f73bdac8019fcfa9c6dfa2d09eef7f4ed9f0eba01db3d937bc3a26e826dd44",
@@ -41,9 +41,9 @@
     "desktop/calendar.png": "58ca5cbb321698ad12394bd440982736eb79f6fae0bdb7785cfb5c1644db6e06",
     "phone/calendar.png": "d6422ab3b402af75f5a55fa721bfece7d129710230e7017b310016b05c98233e",
     "desktop/calendar-proposals.png": "aa595a5386d4bf48287ec713dd842a2d15a75343b3c2edf101efb30421702b5e",
-    "desktop/activity-review.png": "a0495b37cc37fa4f836e571287011b4bf67a3d41d9687a459cd774de3cca9b74",
+    "desktop/activity-review.png": "dd2f7370bb9d4892e672fa2e31d59bbd380c5e4b4b45f5abbc8e6554fc5b38f1",
     "phone/activity-review.png": "9f3d22aa020c25319e7e56dd922db3d3ff7307337f1c0186630dd4b9d9593685",
-    "desktop/activity-upcoming.png": "96cde75f8af652253673d9d400f4df6c03ef939452d6e41881d5d670313928e2",
+    "desktop/activity-upcoming.png": "262315a9f2e7d8831ac4a3d00dca897bc6c1ffd6bf249e849e50f04d579a6c64",
     "desktop/activity-running.png": "365a155936620a22cc76bca0756b63a14c77a9a0b0b6f6219871cef8ae726539",
     "desktop/activity-history.png": "1f453d2f2b3b60172d262940fa01933afcbb19e02b7dafa54f879ea65ca13579",
     "desktop/usage.png": "c70d6da4983d6783af7c0a95c2692db3aa424dea9bcf7abff346eca21876387e",
@@ -74,7 +74,7 @@
     "desktop/editor-ask-plume-diff.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "phone/editor-ask-plume-diff.png": "c6f2aae45fb3c284e4a051b63d403240628cf297009ba7f7f26dd8f2650a32ec",
     "desktop/editor-ask-plume-diff-list.png": "d8dc4d3421b853bc4be2fe3c3421bdf00fda8376ab80d5ec05083bcb970b9007",
-    "desktop/editor-ask-plume-error.png": "2c127064fb8317bb39f5962875da8876e1fd6888d41f07f0465a3e63c9dd2a65",
+    "desktop/editor-ask-plume-error.png": "3a9829bd23253df695190da95ea891a63e0d09c1b9c47468dfc64126a5390bdb",
     "phone/editor-ask-plume-error.png": "0cc2550d10383356e97b16cd4795edf180163ad3922500245d97e18aae92212d",
     "desktop/editor-ask-plume-out-of-credits.png": "3688050958b59aad072da57fbba7dd866cba76a4514dd6c3287462ff011dd833",
     "desktop/editor-ask-plume-message.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",

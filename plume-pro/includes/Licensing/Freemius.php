@@ -234,7 +234,7 @@ final class Freemius {
 	 */
 	public static function keep_account_page_reachable(): void {
 		if ( ! did_action( Compat::LOADED_HOOK ) ) {
-			add_submenu_page( self::PARENT_MENU, 'Plume Pro', 'Plume Pro', 'manage_options', 'plume-pro-placeholder', '__return_null' );
+			add_submenu_page( self::PARENT_MENU, __( 'Plume Pro', 'plume-pro' ), __( 'Plume Pro', 'plume-pro' ), 'manage_options', 'plume-pro-placeholder', '__return_null' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- this file ships only in Plume Pro.
 		}
 	}
 

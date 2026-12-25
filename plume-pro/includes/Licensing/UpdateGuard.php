@@ -36,7 +36,7 @@ final class UpdateGuard {
 			return $updates;
 		}
 		$offered = $updates->response[ PLUME_PRO_BASENAME ];
-		if ( ! is_object( $offered ) || is_wp_version_compatible( (string) ( $offered->requires ?? '' ) ) ) {
+		if ( ! is_object( $offered ) || is_wp_version_compatible( (string) ( $offered->requires ?? $offered->requires_platform_version ?? '' ) ) ) {
 			return $updates;
 		}
 		$updates = clone $updates;

@@ -42,7 +42,7 @@ class PrivacyPolicyTest extends TestCase {
 
 		PrivacyPolicy::add_content();
 
-		$this->assertSame( 'Plume AI - Write and Design', $captured[0] );
+		$this->assertSame( 'Plume AI', $captured[0] );
 		$this->assertStringContainsString( "without this site's address", $captured[1] );
 		$this->assertStringContainsString( 'Google Cloud project in the EU', $captured[1] );
 		$this->assertStringContainsString( 'up to 2 years', $captured[1] );

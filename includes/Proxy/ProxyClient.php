@@ -731,7 +731,7 @@ class ProxyClient {
 			}
 			// This code is one of REGISTRATION_RETRY_CODES in src/admin/components/Chat/ChatApp.jsx,
 			// which silently retries the request instead of surfacing this to the user immediately.
-			return new WP_Error( 'auth_failed', __( 'Reconnecting this site to Plume AI - Write and Design. Please try sending your message again in a moment.', 'plume' ) );
+			return new WP_Error( 'auth_failed', __( 'Reconnecting this site to Plume AI. Please try sending your message again in a moment.', 'plume' ) );
 		}
 
 		// A provider refused the call because of where the site is hosted. The Worker charged
@@ -768,7 +768,7 @@ class ProxyClient {
 
 		if ( $code < 200 || $code >= 300 ) {
 			// translators: %d is the HTTP status code returned by the service.
-			return new WP_Error( 'service_error', $body['error'] ?? sprintf( __( 'Plume AI - Write and Design returned HTTP %d', 'plume' ), $code ) );
+			return new WP_Error( 'service_error', $body['error'] ?? sprintf( __( 'Plume AI returned HTTP %d', 'plume' ), $code ) );
 		}
 
 		return null;

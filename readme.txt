@@ -1,4 +1,4 @@
-=== Plume AI - Write and Design ===
+=== Plume AI - AI Writing, Pages and SEO ===
 Contributors: niklasjohansson
 Tags: ai, writing, content, images, chatbot
 Requires at least: 6.9

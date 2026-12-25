@@ -295,17 +295,17 @@ class SiteRegistration {
 	public static function permanent_failure_message( string $reason ): string {
 		switch ( $reason ) {
 			case 'network_error':
-				return __( 'Plume AI - Write and Design could not reach this site from the internet. This usually means the site is only available locally (e.g. localhost or a development environment) and has no public address.', 'plume' );
+				return __( 'Plume AI could not reach this site from the internet. This usually means the site is only available locally (e.g. localhost or a development environment) and has no public address.', 'plume' );
 			case 'tls_error':
-				return __( 'Plume AI - Write and Design could not verify this site\'s security certificate. Please check that the site has a valid, trusted SSL/TLS certificate.', 'plume' );
+				return __( 'Plume AI could not verify this site\'s security certificate. Please check that the site has a valid, trusted SSL/TLS certificate.', 'plume' );
 			case 'http_unauthorized':
-				return __( 'Plume AI - Write and Design could not reach this site because it is protected by a login wall (HTTP Basic Auth). Please allow public access to the verification endpoint, or remove the login wall.', 'plume' );
+				return __( 'Plume AI could not reach this site because it is protected by a login wall (HTTP Basic Auth). Please allow public access to the verification endpoint, or remove the login wall.', 'plume' );
 			case 'http_forbidden':
-				return __( 'Plume AI - Write and Design could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint.', 'plume' );
+				return __( 'Plume AI could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint.', 'plume' );
 			case 'site_blocked':
-				return __( 'Plume AI - Write and Design is not available for this site. If you think this is a mistake, please contact Plume support.', 'plume' );
+				return __( 'Plume AI is not available for this site. If you think this is a mistake, please contact Plume support.', 'plume' );
 			default:
-				return __( 'Plume AI - Write and Design could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own.', 'plume' );
+				return __( 'Plume AI could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own.', 'plume' );
 		}
 	}
 
@@ -367,7 +367,7 @@ class SiteRegistration {
 
 		// This code is one of REGISTRATION_RETRY_CODES in src/admin/components/Chat/ChatApp.jsx,
 		// which silently retries the request instead of surfacing this to the user immediately.
-		return new WP_Error( 'not_registered', __( 'Connecting this site to Plume AI - Write and Design. Please try sending your message again in a moment.', 'plume' ) );
+		return new WP_Error( 'not_registered', __( 'Connecting this site to Plume AI. Please try sending your message again in a moment.', 'plume' ) );
 	}
 
 	/**
@@ -426,7 +426,7 @@ class SiteRegistration {
 	public static function rotate_secret(): string|WP_Error {
 		$token = self::get_site_token();
 		if ( '' === $token ) {
-			return new WP_Error( 'not_registered', __( 'This site is not registered with Plume AI - Write and Design.', 'plume' ) );
+			return new WP_Error( 'not_registered', __( 'This site is not registered with Plume AI.', 'plume' ) );
 		}
 
 		$response = wp_remote_post(

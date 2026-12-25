@@ -48,7 +48,7 @@ final class PrivacyPolicy {
 		if ( ! function_exists( 'wp_add_privacy_policy_content' ) ) {
 			return;
 		}
-		wp_add_privacy_policy_content( 'Plume AI - Write and Design', wp_kses_post( wpautop( self::text(), false ) ) );
+		wp_add_privacy_policy_content( 'Plume AI', wp_kses_post( wpautop( self::text(), false ) ) );
 	}
 
 	/**

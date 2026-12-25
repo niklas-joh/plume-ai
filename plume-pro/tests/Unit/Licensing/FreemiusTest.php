@@ -146,6 +146,27 @@ class FreemiusTest extends TestCase {
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-pro-account', Freemius::licence_page_url() );
 	}
 
+	/**
+	 * In its own process, because it declares stand-ins for WordPress functions.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_account_page_gets_a_parent_only_when_plume_did_not_load(): void {
+		$GLOBALS['plume_pro_loaded'] = 1;
+		$GLOBALS['plume_pro_pages']  = [];
+		eval( 'function did_action( $tag ) { return $GLOBALS["plume_pro_loaded"]; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the WordPress function.
+		eval( 'function add_submenu_page( $parent ) { $GLOBALS["plume_pro_pages"][] = $parent; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the WordPress function.
+
+		Freemius::keep_account_page_reachable();
+		$this->assertSame( [], $GLOBALS['plume_pro_pages'], 'With the Plume AI menu there, nothing is added.' );
+
+		$GLOBALS['plume_pro_loaded'] = 0;
+		Freemius::keep_account_page_reachable();
+		$this->assertSame( [ 'plume' ], $GLOBALS['plume_pro_pages'] );
+	}
+
 	public function test_privacy_defaults_and_uninstall_are_applied_to_the_sdk(): void {
 		$fs = new class() {
 			/** @var array<string, mixed> */

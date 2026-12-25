@@ -24,6 +24,7 @@ use Plume\Providers\ProviderFactory;
 use Plume\Proxy\LicenceLink;
 use Plume\Proxy\SiteRegistration;
 use Plume\Settings\ProviderSettings;
+use Plume\Tests\Helpers\SavedKey;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\TierManager;
@@ -138,7 +139,7 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 	}
 
 	private function save_key( string $provider, string $key = 'not-a-real-key' ): void {
-		( new ProviderSettings() )->set_api_key( $provider, $key );
+		SavedKey::store( $provider, $key );
 	}
 
 	private function remove_key( string $provider ): void {
@@ -434,7 +435,8 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->page_load();
 		$this->choose( 'managed' );
 
-		$this->save_key( 'claude' );
+		// Saved as the settings screen saves it, which is what this test is about.
+		( new ProviderSettings() )->set_api_key( 'claude', 'not-a-real-key' );
 
 		$this->assertSame( '', Connection::unused_key() );
 		$this->assertTrue( ( new ProviderSettings() )->has_key( 'claude' ) );
@@ -446,7 +448,7 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->page_load();
 		$this->choose( 'managed' );
 
-		$this->save_key( 'claude', 'another-fake-key' );
+		( new ProviderSettings() )->set_api_key( 'claude', 'another-fake-key' );
 
 		$this->assertFalse( ( new ProviderSettings() )->has_key( 'claude' ) );
 	}

@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Core;
 
 use Plume\Extension\Api;
+use Plume\Pro\Licensing\Freemius;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -82,7 +83,7 @@ final class Compat {
 	}
 
 	/**
-	 * Show the "needs Plume AI" notice when Plume AI did not load.
+	 * Say why Plume AI did not load: WordPress is too old for it, or it is missing.
 	 *
 	 * Runs on `plugins_loaded` at priority 20, after Plume AI boots at 10.
 	 *
@@ -90,9 +91,31 @@ final class Compat {
 	 * @return void
 	 */
 	public static function maybe_notice(): void {
-		if ( ! did_action( self::LOADED_HOOK ) ) {
-			add_action( 'admin_notices', [ self::class, 'render_missing_notice' ] );
+		if ( did_action( self::LOADED_HOOK ) ) {
+			return;
 		}
+		// Plume AI sets this constant before it stops on an old WordPress.
+		$too_old = defined( 'PLUME_MIN_WP_VERSION' ) && ! is_wp_version_compatible( (string) constant( 'PLUME_MIN_WP_VERSION' ) );
+		add_action( 'admin_notices', [ self::class, $too_old ? 'render_wordpress_notice' : 'render_missing_notice' ] );
+	}
+
+	/**
+	 * Notice shown when Plume AI stopped because WordPress is too old for it.
+	 *
+	 * Links to the licence page, because the Plume menu is not there to lead to it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function render_wordpress_notice(): void {
+		$message = sprintf(
+			/* translators: %s: WordPress version number. */
+			__( 'Plume Pro needs WordPress %s. Update WordPress to go on.', 'plume-pro' ),
+			(string) constant( 'PLUME_MIN_WP_VERSION' )
+		);
+		$url  = Freemius::licence_page_url();
+		$link = '' === $url ? '' : sprintf( ' <a href="%s">%s</a>', esc_url( $url ), esc_html__( 'Open your licence page', 'plume-pro' ) );
+		self::render( $message, $link );
 	}
 
 	/**
@@ -129,12 +152,13 @@ final class Compat {
 	 * Print an error notice for administrators.
 	 *
 	 * @param string $message Plain-text message.
+	 * @param string $link    Link to add after the message, already escaped.
 	 * @return void
 	 */
-	private static function render( string $message ): void {
+	private static function render( string $message, string $link = '' ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		wp_admin_notice( esc_html( $message ), [ 'type' => 'error' ] );
+		wp_admin_notice( esc_html( $message ) . $link, [ 'type' => 'error' ] );
 	}
 }

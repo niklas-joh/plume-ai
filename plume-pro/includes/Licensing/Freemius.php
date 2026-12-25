@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Licensing;
 
+use Plume\Pro\Core\Compat;
 use Plume\Pro\Core\Plugin;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -209,9 +210,32 @@ final class Freemius {
 		// Without a bundled icon the SDK copies or downloads one into its own folder.
 		$fs->add_filter( 'plugin_icon', [ self::class, 'icon_path' ] );
 		$fs->add_action( 'after_uninstall', [ Plugin::class, 'uninstall' ] );
+		$fs->add_filter(
+			'templates/account.php',
+			static function ( $html ) use ( $fs ): string {
+				return UpdateGuard::explain( (string) $html, $fs->get_update( false, false ) );
+			}
+		);
 		add_action( 'load-admin_page_plume-pro', [ self::class, 'set_activation_page_title' ] );
+		add_action( 'admin_menu', [ self::class, 'keep_account_page_reachable' ] );
 		// Last, so the SDK has built its own pages (it does that at priority 999999999).
 		add_action( 'admin_menu', [ self::class, 'add_account_link' ], PHP_INT_MAX );
+	}
+
+	/**
+	 * Let the Account page open when Plume AI did not load.
+	 *
+	 * The SDK adds that page only under a parent menu that already has an item. Without Plume AI,
+	 * inactive or stopped on an old WordPress, there is none and WordPress would refuse the page.
+	 * The item added here is never shown, because it has no menu to show under.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function keep_account_page_reachable(): void {
+		if ( ! did_action( Compat::LOADED_HOOK ) ) {
+			add_submenu_page( self::PARENT_MENU, 'Plume Pro', 'Plume Pro', 'manage_options', 'plume-pro-placeholder', '__return_null' );
+		}
 	}
 
 	/**

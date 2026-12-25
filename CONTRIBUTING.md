@@ -304,8 +304,8 @@ For the real-integration job in `pr-checks.yml` to run live API calls, these mus
 
 | Secret | Description |
 |---|---|
-| `CLAUDE_API_KEY` | Anthropic API key for live API calls in the `real-integration` job |
-| `PLUME_CI_SITE_TOKEN` | Site token for proxy authentication in the `real-integration` job |
+| `CLAUDE_API_KEY` | Anthropic API key for the live tests that call Anthropic themselves, in the `real-integration` job. The tests that go through the plugin hide it, so it is never the test site's own key |
+| `PLUME_CI_SITE_TOKEN` | Token of the CI test site, which the live proxy tests use to write through the Worker on that site's credits |
 | `PLUME_PROXY_URL` | Proxy endpoint URL used by the `real-integration` job |
 
 ### Analytics export

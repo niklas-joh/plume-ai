@@ -83,6 +83,8 @@ Single function consolidating the four scattered gates (tier feature check, mont
 
 ### 1.4 Recognise `ANTHROPIC_API_KEY` alongside `CLAUDE_API_KEY`
 
+> Overtaken: from version 3.0 Plume takes no Claude key of its own, from its settings or from the environment, so `CLAUDE_API_KEY` is not a site's key. A site reaches Claude through WordPress (which reads `ANTHROPIC_API_KEY`) or with Plume credits. The same applies to the check for 1.4 under "Per-item verification".
+
 `ProviderSettings::ENV_VARS` (`includes/Settings/ProviderSettings.php:27-31`) maps `claude` → `CLAUDE_API_KEY`. Recognise both, with `ANTHROPIC_API_KEY` winning if both are present (it's the standard name and what WP 7.0's Connectors API expects).
 
 - **Files:** `includes/Settings/ProviderSettings.php:27-31, 61-67`

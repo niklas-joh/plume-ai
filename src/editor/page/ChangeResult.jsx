@@ -15,6 +15,17 @@ function plain( words ) {
 }
 
 /**
+ * Enough of a section's words to tell which one is meant.
+ *
+ * @param {string} words The section's words.
+ * @return {string}
+ */
+function start( words ) {
+	const all = String( words ?? '' );
+	return all.length > 40 ? `${ all.slice( 0, 40 ).trim() }…` : all;
+}
+
+/**
  * One side of a change, as plain text.
  *
  * @param {string}              op    Kind of change.
@@ -49,21 +60,21 @@ function Change( { change } ) {
 			what = sprintf(
 				/* translators: %s: the first words of a section. */
 				__( 'Removed the section “%s”', 'plume' ),
-				before
+				start( before )
 			);
 		} else if ( 'before' === change.side ) {
 			what = sprintf(
 				/* translators: 1 and 2: the first words of two sections. */
 				__( 'Moved “%1$s” above “%2$s”', 'plume' ),
-				before,
-				change.target_words
+				start( before ),
+				start( change.target_words )
 			);
 		} else {
 			what = sprintf(
 				/* translators: 1 and 2: the first words of two sections. */
 				__( 'Moved “%1$s” below “%2$s”', 'plume' ),
-				before,
-				change.target_words
+				start( before ),
+				start( change.target_words )
 			);
 		}
 		return <li>{ what }</li>;
@@ -119,11 +130,15 @@ export default function ChangeResult( { result } ) {
 		( select ) => select( 'core/editor' ).getEditedPostContent(),
 		[]
 	);
+	const isUnsaved = useSelect(
+		( select ) => select( 'core/editor' ).isEditedPostDirty(),
+		[]
+	);
 	const { undo } = useDispatch( 'core/editor' );
 
 	return (
 		<div className="plume-page-change__result">
-			<p role="status">{ answer }</p>
+			{ answer && <p role="status">{ answer }</p> }
 			{ changes.length > 0 && (
 				<>
 					<h3>{ __( 'What changed', 'plume' ) }</h3>
@@ -157,12 +172,14 @@ export default function ChangeResult( { result } ) {
 			) }
 			{ null !== after && (
 				<>
-					<p>
-						{ __(
-							'Nothing is live until you press Save.',
-							'plume'
-						) }
-					</p>
+					{ isUnsaved && (
+						<p>
+							{ __(
+								'Nothing is live until you press Save.',
+								'plume'
+							) }
+						</p>
+					) }
 					<Button
 						__next40pxDefaultSize
 						variant="secondary"

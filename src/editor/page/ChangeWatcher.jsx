@@ -31,6 +31,10 @@ export default function ChangeWatcher( { postId } ) {
 		( select ) => select( 'core/editor' ).getEditedPostContent(),
 		[]
 	);
+	const isUnsaved = useSelect(
+		( select ) => select( 'core/editor' ).isEditedPostDirty(),
+		[]
+	);
 	// The editor puts its own sidebar up as it loads, so ours waits for that.
 	const isEditorSettled = useSelect(
 		( select ) =>
@@ -77,7 +81,8 @@ export default function ChangeWatcher( { postId } ) {
 		}
 	}, [ result ] ); // eslint-disable-line react-hooks/exhaustive-deps -- turning the phone must not close it again.
 
-	const stands = null !== changed && content === changed;
+	// Gone once the change is saved, or the page has moved on from it.
+	const stands = isUnsaved && content === changed;
 	useEffect( () => {
 		if ( isWide || ! stands ) {
 			removeNotice( NOTICE_ID );

@@ -28,6 +28,7 @@
 }
 
 .plume-page-change__credits {
+	margin-top: var(--plume-space-2);
 	color: var(--plume-color-text-secondary);
 }
 
@@ -40,10 +41,16 @@
 .plume-page-change .plume-page-change__earlier.components-button {
 	height: auto;
 	text-align: left;
+	white-space: normal;
+	padding-inline: 0;
 }
 
 /* The check of a page Plume made, under the box in the Plume sidebar. */
 .plume-editor-panel .plume-page-check {
 	align-self: stretch;
 	padding: var(--plume-space-4) 0 0;
+}
+
+.plume-editor-panel .plume-page-change + .components-button {
+	margin-top: var(--plume-space-3);
 }

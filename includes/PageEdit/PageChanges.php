@@ -684,6 +684,8 @@ final class PageChanges {
 	 */
 	private static function words( string $content, array $node ): string {
 		$html = substr( $content, $node['start'], $node['end'] - $node['start'] );
+		// So that a heading and table cells do not run into each other.
+		$html = (string) preg_replace( '#</(?:h[1-6]|p|td|th|li|figcaption)>#', '$0 ', $html );
 
 		return mb_substr( trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $html ) ) ), 0, self::WORDS_MAX_LENGTH );
 	}

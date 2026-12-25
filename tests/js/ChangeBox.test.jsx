@@ -18,6 +18,7 @@ jest.mock( '@wordpress/element', () => ( {
 let mockState;
 let mockSelected;
 let mockContent;
+let mockUnsaved = true;
 let mockWide;
 const mockActions = {
 	setRequest: jest.fn(),
@@ -48,6 +49,7 @@ jest.mock(
 			selector( () => ( {
 				getState: () => mockState,
 				getEditedPostContent: () => mockContent,
+				isEditedPostDirty: () => mockUnsaved,
 				isSavingPost: () => false,
 				isAutosavingPost: () => false,
 				getActiveComplementaryArea: () => 'edit-post/document',
@@ -128,6 +130,7 @@ beforeEach( () => {
 	mockState = { ...IDLE };
 	mockSelected = null;
 	mockContent = 'changed';
+	mockUnsaved = true;
 	mockWide = true;
 	window.sessionStorage.clear();
 } );
@@ -207,6 +210,16 @@ describe( 'ChangeBox', () => {
 		act( () => button( 'Undo' ).click() );
 		expect( mockActions.undo ).not.toHaveBeenCalled();
 	} );
+
+	it( 'stops asking for Save once the page is saved', () => {
+		mockState.result = RESULT;
+		render( <ChangeBox postId={ 7 } /> );
+		expect( container.textContent ).toContain( 'until you press Save' );
+
+		mockUnsaved = false;
+		render( <ChangeBox postId={ 7 } /> );
+		expect( container.textContent ).not.toContain( 'until you press Save' );
+	} );
 } );
 
 describe( 'ChangeWatcher', () => {
@@ -231,6 +244,17 @@ describe( 'ChangeWatcher', () => {
 		mockContent = 'typed in since';
 		render( <ChangeWatcher postId={ 7 } /> );
 		expect( mockActions.removeNotice ).toHaveBeenLastCalledWith(
+			'plume-page-changed'
+		);
+	} );
+
+	it( 'takes its notice away once the change is saved', () => {
+		mockWide = false;
+		mockState.result = result();
+		mockUnsaved = false;
+		render( <ChangeWatcher postId={ 7 } /> );
+		expect( mockActions.createNotice ).not.toHaveBeenCalled();
+		expect( mockActions.removeNotice ).toHaveBeenCalledWith(
 			'plume-page-changed'
 		);
 	} );

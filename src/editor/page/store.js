@@ -191,7 +191,8 @@ export const actions = {
 				creditStatus: reply.credit_status,
 				turn: { asked, answered: reply.answer.slice( 0, 2000 ) },
 				result: {
-					answer: reply.answer,
+					// What it says it did would be untrue if nothing was applied.
+					answer: problem ? '' : reply.answer,
 					changes: problem ? [] : reply.changes,
 					addresses: problem
 						? { added: [], removed: [] }

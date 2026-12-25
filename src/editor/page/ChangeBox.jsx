@@ -62,8 +62,9 @@ function useSelectedSection() {
 			id: block.clientId,
 			index,
 			name:
-				block.attributes.metadata?.name ||
+				// The heading first: it is what the person sees on the page.
 				heading( block ) ||
+				block.attributes.metadata?.name ||
 				select( 'core/blocks' ).getBlockType( block.name )?.title ||
 				'',
 		};

@@ -236,7 +236,11 @@ describe( 'the change store', () => {
 		expect( replaced ).toBeNull();
 		expect( state.request ).toBe( 'New hours' );
 		expect( state.error ).toContain( 'uses credits' );
-		expect( state.result ).toMatchObject( { changes: [], after: null } );
+		expect( state.result ).toMatchObject( {
+			answer: '',
+			changes: [],
+			after: null,
+		} );
 		expect( state.history ).toEqual( [] );
 	} );
 

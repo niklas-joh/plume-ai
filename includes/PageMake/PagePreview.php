@@ -17,11 +17,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * A whole HTML document for a sandboxed frame: the kit's blocks with WordPress's block styles and the
- * theme's colours. Nothing is saved, no shortcode runs and no AI is called.
+ * styles the theme gives a page. Nothing is saved, no shortcode runs and no AI is called.
  *
  * @since NEXT_VERSION
  */
 final class PagePreview {
+
+	/**
+	 * ID of the page that stands in while the theme prints its styles, far above what a site reaches.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const STAND_IN_ID = 1999999999;
 
 	/**
 	 * The document, or null when the list can no longer be built.
@@ -59,8 +66,90 @@ final class PagePreview {
 			. \wp_get_global_stylesheet()
 			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' );
 
-		// The card shows this in a frame with nothing allowed, so a new window target leaves links dead.
+		$site = self::as_on_the_site( (string) $lookup['title'] );
+
+		// The card shows this in a frame that may not open windows, so a new window target leaves links dead.
+		// The theme's styles come last, to win over WordPress's as they do on the site.
 		return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>' . str_ireplace( '</style', '<\/style', $css )
-			. '</style></head><body><div class="wp-site-blocks">' . $body . '</div></body></html>';
+			. '</style>' . $site['styles'] . '</head><body class="' . \esc_attr( implode( ' ', $site['classes'] ) ) . '">'
+			// The wrappers classic themes hang a page's background, type and spacing rules on.
+			. '<div class="wp-site-blocks site"><div class="site-main"><article class="content-bg"><div class="inside-article">'
+			. '<div class="entry-content single-content">' . $body . '</div></div></article></div></div></body></html>';
+	}
+
+	/**
+	 * The style sheets, inline styles and body classes the theme gives a new page. Classic themes keep
+	 * colours and fonts in these, outside WordPress's global styles.
+	 *
+	 * A theme chooses them from the page being viewed, so for this one call a page that is saved
+	 * nowhere takes that place, with the settings a new page gets.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $title Page title.
+	 * @return array{styles: string, classes: string[]} Both empty when the theme fails to give them.
+	 */
+	private static function as_on_the_site( string $title ): array {
+		global $wp_query, $post;
+
+		$meta     = ThemePages::for_page()['meta'];
+		$page     = new \WP_Post(
+			(object) [
+				'ID'          => self::STAND_IN_ID,
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_title'  => $title,
+				'filter'      => 'raw',
+			]
+		);
+		$settings = static function ( $value, $object_id, $key, $single ) use ( $meta ) {
+			if ( self::STAND_IN_ID !== (int) $object_id ) {
+				return $value;
+			}
+			return $single || isset( $meta[ $key ] ) ? [ $meta[ $key ] ?? '' ] : [];
+		};
+
+		$before  = [ $wp_query, $post ];
+		$printed = \wp_styles()->done;
+
+		$wp_query                    = new \WP_Query(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back below.
+		$wp_query->is_page           = true;
+		$wp_query->is_singular       = true;
+		$wp_query->queried_object    = $page;
+		$wp_query->queried_object_id = $page->ID;
+		$wp_query->posts             = [ $page ];
+		$wp_query->post              = $page;
+		$wp_query->post_count        = 1;
+		$post                        = $page; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back below.
+		\wp_styles()->done           = [];
+		\wp_cache_set( $page->ID, $page, 'posts' );
+		\add_filter( 'get_post_metadata', $settings, 10, 4 );
+
+		$found = [
+			'styles'  => '',
+			'classes' => [],
+		];
+		$depth = ob_get_level();
+		ob_start();
+		try {
+			$found['classes'] = \get_body_class();
+			\do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own hook, run so the theme prints what a page gets.
+			preg_match_all( '#<style\b[^>]*>.*?</style>|<link\b[^>]*\brel=([\'"])stylesheet\\1[^>]*>#is', (string) ob_get_contents(), $tags );
+			// A classic theme's page prints an outlined button's styles after its head, so they are added here.
+			$late            = implode( '', (array) \wp_styles()->get_data( 'block-style-variation-styles', 'after' ) );
+			$found['styles'] = implode( '', $tags[0] ) . '<style>' . str_ireplace( '</style', '<\/style', $late ) . '</style>';
+		} catch ( \Throwable $error ) {
+			// The picture is then drawn with WordPress's own styles.
+			\do_action( 'plume_log', 'Page preview could not read the theme styles: ' . $error->getMessage(), 'warning' );
+		} finally {
+			while ( ob_get_level() > $depth ) {
+				ob_end_clean();
+			}
+			\remove_filter( 'get_post_metadata', $settings, 10 );
+			\wp_cache_delete( $page->ID, 'posts' );
+			\wp_styles()->done   = $printed;
+			[ $wp_query, $post ] = $before; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Put back.
+		}
+
+		return $found;
 	}
 }

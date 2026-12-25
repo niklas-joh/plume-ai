@@ -257,6 +257,54 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A theme that prints its colours only on a page prints them for the preview too, and the
+	 * request is left as it was.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_has_what_the_theme_prints_on_a_page(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'a-theme', false, [], '1' );
+					wp_enqueue_style( 'a-theme' );
+					wp_add_inline_style( 'a-theme', ':root{--brand:#123456}' );
+				}
+			}
+		);
+		$id    = $this->planned();
+		$query = $GLOBALS['wp_query'];
+
+		// Twice, because WordPress prints a style once in a request.
+		foreach ( [ 1, 2 ] as $time ) {
+			$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+
+			$this->assertStringContainsString( '--brand:#123456', $shown['preview'], "Time {$time}" );
+		}
+		$this->assertSame( $query, $GLOBALS['wp_query'] );
+	}
+
+	/**
+	 * A theme that fails while printing its styles still leaves a preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_survives_a_theme_that_fails(): void {
+		add_action(
+			'wp_head',
+			static function (): void {
+				throw new \Error( 'Only works on the front end.' );
+			}
+		);
+
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$this->planned()}" ) )->get_data();
+
+		$this->assertSame( 'ready', $shown['state'] );
+		$this->assertStringContainsString( 'We are happy to hear from you.', $shown['preview'] );
+	}
+
+	/**
 	 * A page moved to the bin or deleted says so, and is not made again.
 	 *
 	 * @return void

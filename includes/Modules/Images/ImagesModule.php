@@ -643,7 +643,7 @@ class ImagesModule {
 	 * @since 2.4.0
 	 * @since 2.5.0 The alt text is asked for in the resolved content language
 	 *                     (see ContentLanguage); the image prompt stays in English.
-	 * @since NEXT_VERSION A timeout is reported as 'request_timeout', and a missing own key
+	 * @since 2.7.0 A timeout is reported as 'request_timeout', and a missing own key
 	 *                     as 422 'provider_key_missing'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response {prompt, alt_text}, or an error body.

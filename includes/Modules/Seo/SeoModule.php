@@ -619,7 +619,7 @@ class SeoModule {
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since 2.4.0 Sends the featured image for alt text; the reply adds
 	 *                     `alt_text_source` and `has_featured_image`.
-	 * @since NEXT_VERSION A timeout is reported as 'request_timeout', and a missing own key
+	 * @since 2.7.0 A timeout is reported as 'request_timeout', and a missing own key
 	 *                     as 422 'provider_key_missing'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response

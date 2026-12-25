@@ -91,7 +91,7 @@ final class Client {
 	 * factory keeps the answer, and `generate_text()` asks again before any paid call.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Can ask about one provider.
+	 * @since 2.7.0 Can ask about one provider.
 	 * @param string $provider Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */
@@ -147,7 +147,7 @@ final class Client {
 	 *
 	 * A lookup in memory: unlike `provider_configured()` it never asks the provider anything.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $connector_id Core's connector id.
 	 * @return bool
 	 */
@@ -258,7 +258,7 @@ final class Client {
 	 * to core. No temperature is set, for the reason given in `generate_conversation()`.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Takes no temperature, prefers Plume's balanced models and can pin a provider.
+	 * @since 2.7.0 Takes no temperature, prefers Plume's balanced models and can pin a provider.
 	 * @param string $prompt     The user prompt.
 	 * @param string $system     System instruction, or ''.
 	 * @param int    $max_tokens Most tokens to write.
@@ -302,7 +302,7 @@ final class Client {
 	 * its start. If that option is refused, the prompt is sent once more without it.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Asks Claude to store a request that has tools.
+	 * @since 2.7.0 Asks Claude to store a request that has tools.
 	 * @param array<int, mixed>                  $messages   Plume history items (see Conversation).
 	 * @param array<int, array<string, mixed>>   $tools      Canonical tools.
 	 * @param string                             $system     System instruction, or ''.
@@ -372,7 +372,7 @@ final class Client {
 	 * Whether an answer is a refusal of the reuse option, by Claude or by a provider plugin
 	 * that already sets it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $result What core's builder returned.
 	 * @return bool
 	 */
@@ -387,7 +387,7 @@ final class Client {
 	/**
 	 * Keep a prompt with one provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $builder  Core's prompt builder.
 	 * @param string $provider Connector id, or '' to leave the choice to core.
 	 * @return mixed The builder.
@@ -403,7 +403,7 @@ final class Client {
 	 *
 	 * When none of them is available, core chooses, and the reply names the model.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $model    Requested model id, or ''.
 	 * @param string $provider Pinned connector id, or ''.
 	 * @return string[]

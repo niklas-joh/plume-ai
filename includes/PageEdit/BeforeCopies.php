@@ -20,28 +20,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * stores the bytes as they are, is deleted with the page, is not offered over REST and
  * is left out of exports. Nothing here checks permissions: PageEditor does.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class BeforeCopies {
 
 	/**
 	 * Meta key. The leading underscore makes it protected.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const META_KEY = '_plume_page_before';
 
 	/**
 	 * How many are kept for each page. A storage limit, the same for everyone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const KEEP = 5;
 
 	/**
 	 * Keep the copies out of export files.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function register_hooks(): void {
@@ -51,7 +51,7 @@ final class BeforeCopies {
 	/**
 	 * Filter callback: leave the copies out of an export.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $skip     Whether the meta is already left out, as an earlier filter left it.
 	 * @param string $meta_key Meta key.
 	 * @return bool
@@ -63,7 +63,7 @@ final class BeforeCopies {
 	/**
 	 * Store the content a page is about to lose.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int    $post_id Page.
 	 * @param string $before  Content as it is now.
 	 * @param string $after   Content that is about to be saved.
@@ -88,7 +88,7 @@ final class BeforeCopies {
 	/**
 	 * Drop the oldest copies beyond the limit, once a change has been saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int $post_id Page.
 	 * @return void
 	 */
@@ -102,7 +102,7 @@ final class BeforeCopies {
 	/**
 	 * The copies of a page, oldest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int $post_id Page.
 	 * @return array<int, array<string, mixed>>
 	 */
@@ -119,7 +119,7 @@ final class BeforeCopies {
 	/**
 	 * Say again what was saved after a copy, when it is not what was asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int    $post_id Page.
 	 * @param array  $copy    Stored copy.
 	 * @param string $after   Content the page holds now.
@@ -135,7 +135,7 @@ final class BeforeCopies {
 	/**
 	 * Remove one copy.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int   $post_id Page.
 	 * @param array $copy    Stored copy.
 	 * @return void

@@ -21,28 +21,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * theme offers, so a later change of style cannot leave words unreadable. The brand colour is
  * always written as a plain value, because styles and themes change it freely.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class ThemeColours {
 
 	/**
 	 * Contrast text must reach against its background.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const READABLE = 4.5;
 
 	/**
 	 * Contrast preferred where the theme offers it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const COMFORTABLE = 7.0;
 
 	/**
 	 * How many CSS variables may point at each other.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const MAX_VARIABLE_DEPTH = 6;
 
@@ -87,7 +87,7 @@ final class ThemeColours {
 	 * Each has a `bg`, `text` and `link` colour and a `button` pair. The plain tone is the page
 	 * itself: its `bg` is for cards that sit on a toned section.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array<string, array{bg: array, text: array, link: array, button: array{bg: array, text: array}}>
 	 */
 	public static function surfaces(): array {
@@ -97,7 +97,7 @@ final class ThemeColours {
 	/**
 	 * Contrast ratio between two `#rrggbb` colours, as WCAG defines it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $first  A colour.
 	 * @param string $second Another.
 	 * @return float 1 to 21.
@@ -112,7 +112,7 @@ final class ThemeColours {
 	/**
 	 * Read the theme and choose the colours.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array<string, array<string, array>>
 	 */
 	private function build(): array {
@@ -158,7 +158,7 @@ final class ThemeColours {
 	 * Astra, Kadence and GeneratePress keep their colours in their own settings and hand
 	 * WordPress only CSS variables. A reader that fails or returns something odd is ignored.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array{background: mixed, text: mixed} The theme's own page colours, when it has them.
 	 */
 	private function theme_values(): array {
@@ -212,7 +212,7 @@ final class ThemeColours {
 	 * The theme's and the site's own palette. A colour the site added wins over a theme colour
 	 * of the same name, as it does in the stylesheet. WordPress's default palette is left out.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	private function read_palette(): void {
@@ -249,7 +249,7 @@ final class ThemeColours {
 	/**
 	 * The colours each of the theme's style variations gives the palette names.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	private function read_styles(): void {
@@ -270,7 +270,7 @@ final class ThemeColours {
 	 * Whether two colours may be written by their theme names: both have one, and they stay
 	 * readable against each other whichever of the theme's styles is chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array{hex: string, slug?: string} $background A background.
 	 * @param array{hex: string, slug?: string} $text       Text on it.
 	 * @return bool
@@ -297,7 +297,7 @@ final class ThemeColours {
 	/**
 	 * A colour value as `#rrggbb`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $value A hex, rgb(), preset reference or CSS variable.
 	 * @param int   $depth How many variables have been followed.
 	 * @return string|null Null for anything else, anything see-through included.
@@ -335,7 +335,7 @@ final class ThemeColours {
 	/**
 	 * The first value that is a colour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed[] $values Values to try in order.
 	 * @return array{hex: string, slug?: string}|null
 	 */
@@ -362,7 +362,7 @@ final class ThemeColours {
 	/**
 	 * A colour, with its theme name when the palette has that exact shade.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $hex A colour.
 	 * @return array{hex: string, slug?: string}
 	 */
@@ -379,7 +379,7 @@ final class ThemeColours {
 	/**
 	 * A light tint of the page background.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array{hex: string, slug?: string}
 	 */
 	private function soft(): array {
@@ -399,7 +399,7 @@ final class ThemeColours {
 	/**
 	 * The reverse of the page: a dark band on a light site and the other way round.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array{hex: string, slug?: string}
 	 */
 	private function strong(): array {
@@ -424,7 +424,7 @@ final class ThemeColours {
 	/**
 	 * The brand colour: the most vivid one that stands out from the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array{hex: string, slug?: string} $strong The strong colour, which the accent should differ from.
 	 * @return array{hex: string, slug?: string}
 	 */
@@ -451,7 +451,7 @@ final class ThemeColours {
 	 * A text colour for a background: a theme colour that reaches 7 to 1, else the best theme
 	 * colour that reaches 4.5 to 1, else near black or white.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $background A colour.
 	 * @return array{hex: string, slug?: string}
 	 */
@@ -488,7 +488,7 @@ final class ThemeColours {
 	 * A named surface puts its links in the text colour, underlined by the theme: the brand
 	 * colour is not safe to rely on once names can change.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array{hex: string, slug?: string} $background The background.
 	 * @param array{hex: string}                $accent     The brand colour, used for links where it reads.
 	 * @return array{bg: array, text: array, link: array}
@@ -514,7 +514,7 @@ final class ThemeColours {
 	/**
 	 * A button's background and label, both by name or both as plain values.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array{hex: string, slug?: string} $background The button.
 	 * @param array{hex: string, slug?: string} $text       Its label.
 	 * @return array{bg: array, text: array}
@@ -534,7 +534,7 @@ final class ThemeColours {
 	/**
 	 * The red, green and blue of a colour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $hex A `#rrggbb` colour.
 	 * @return int[]
 	 */
@@ -545,7 +545,7 @@ final class ThemeColours {
 	/**
 	 * Relative luminance, as WCAG defines it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $hex A colour.
 	 * @return float 0 to 1.
 	 */
@@ -564,7 +564,7 @@ final class ThemeColours {
 	/**
 	 * Whether black text reads better than white on a colour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $hex A colour.
 	 * @return bool
 	 */
@@ -575,7 +575,7 @@ final class ThemeColours {
 	/**
 	 * How far a colour is from grey.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $hex A colour.
 	 * @return float 0 to 1.
 	 */
@@ -589,7 +589,7 @@ final class ThemeColours {
 	/**
 	 * Saturation weighted by brightness.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $hex A colour.
 	 * @return float
 	 */
@@ -600,7 +600,7 @@ final class ThemeColours {
 	/**
 	 * A colour part of the way from one to another.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $from  Starting colour.
 	 * @param string $to    Colour to move towards.
 	 * @param float  $share 0 to 1.

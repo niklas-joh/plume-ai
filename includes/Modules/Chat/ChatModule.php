@@ -27,7 +27,7 @@ class ChatModule {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Also registers the streaming routes (Stop and the streaming verdict).
-	 * @since NEXT_VERSION The conversation and lookup routes have controllers of their own.
+	 * @since 2.7.0 The conversation and lookup routes have controllers of their own.
 	 * @return void
 	 */
 	public static function register(): void {

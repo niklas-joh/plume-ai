@@ -75,7 +75,7 @@ final class ToolPermissions {
 	/**
 	 * Whether the site allows Plume's tools to write at all.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public static function writes_are_on(): bool {
@@ -177,7 +177,7 @@ final class ToolPermissions {
 	/**
 	 * Whether the site has switched an action off.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $action Action id.
 	 * @return bool True when the mode is never.
 	 */
@@ -188,7 +188,7 @@ final class ToolPermissions {
 	/**
 	 * Why the site does not allow a tool right now, or null when it does.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param bool        $writes Whether the tool needs the site's write tools to be on.
 	 * @param string|null $action Action in the permission list, or null when the tool has none.
 	 * @param string|null $module Module the tool belongs to, or null when it belongs to none.
@@ -215,7 +215,7 @@ final class ToolPermissions {
 	 * already live counts as publishing too, because the change is seen by visitors at once
 	 * and a rewrite can also take the post offline.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $plan Stored plan.
 	 * @return string One of MODES.
 	 */
@@ -263,7 +263,7 @@ final class ToolPermissions {
 	 * public or is made to a post that is already live. SEO details never involve publishing.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Looks up whether the post an update plan changes is live.
+	 * @since 2.7.0 Looks up whether the post an update plan changes is live.
 	 * @param array $plan Stored plan.
 	 * @return string[] Action ids.
 	 */
@@ -285,7 +285,7 @@ final class ToolPermissions {
 	/**
 	 * Whether a person may create a post of a type.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string   $post_type Post type slug.
 	 * @param int|null $user_id   The person, or null for the person making the request.
 	 * @return bool False for an unregistered post type.
@@ -299,7 +299,7 @@ final class ToolPermissions {
 	/**
 	 * Whether a person may make a post of a type public, now or later.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string   $post_type Post type slug.
 	 * @param int|null $user_id   The person, or null for the person making the request.
 	 * @return bool False for an unregistered post type.
@@ -312,7 +312,7 @@ final class ToolPermissions {
 	/**
 	 * Whether a person may change the permission list, and so use "Always allow" on a card.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int|null $user_id The person, or null for the person making the request.
 	 * @return bool
 	 */
@@ -323,7 +323,7 @@ final class ToolPermissions {
 	/**
 	 * A capability check for a named person or for the person making the request.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string   $cap     Capability.
 	 * @param int|null $user_id The person, or null for the person making the request.
 	 * @return bool

@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * sends the total with its replies; this class keeps the latest one for the screens.
  *
  * @since 1.2.0
- * @since NEXT_VERSION The per-user counter in user meta is no longer written or read.
+ * @since 2.7.0 The per-user counter in user meta is no longer written or read.
  */
 class UsageTracker {
 
@@ -59,7 +59,7 @@ class UsageTracker {
 	/**
 	 * The current month as the Worker names it: `YYYY-MM`, in UTC.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string
 	 */
 	public static function current_month(): string {
@@ -155,7 +155,7 @@ class UsageTracker {
 	 *                      Worker (#1107), since the Worker enforces the limit per site.
 	 * @since 2.6.0 used is that site-wide figure whenever there is one for this
 	 *                      month, even when the user's own counter is higher.
-	 * @since NEXT_VERSION used is that figure alone. The `$user_id` argument and the
+	 * @since 2.7.0 used is that figure alone. The `$user_id` argument and the
 	 *                      `can_use` key, always true, are gone.
 	 * @return array{tier: string, used: int, limit: int|null, remaining: int|null}
 	 */

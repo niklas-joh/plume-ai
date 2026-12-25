@@ -50,7 +50,7 @@ class ModuleRegistry {
 	 * Load saved module state from the database.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Ignores saved switches for modules that no longer exist.
+	 * @since 2.7.0 Ignores saved switches for modules that no longer exist.
 	 */
 	public function __construct() {
 		$saved       = get_option( self::OPTION_KEY, [] );

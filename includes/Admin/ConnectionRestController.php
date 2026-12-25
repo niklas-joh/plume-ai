@@ -90,7 +90,7 @@ class ConnectionRestController {
 	/**
 	 * Remember that this administrator dismissed the notice that own keys are ending.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return WP_REST_Response
 	 */
@@ -103,7 +103,7 @@ class ConnectionRestController {
 	 * How the site connects now, so a screen can follow a change without a page load.
 	 * Reads options only, so nothing leaves the site.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return WP_REST_Response ChatPage::connection_data().
 	 */
 	public static function read(): WP_REST_Response {
@@ -122,7 +122,7 @@ class ConnectionRestController {
 	 * because that key or Ollama has gone has nothing to protect, so its choice is kept at once.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Takes over from a Claude key or Ollama, and accepts `own_key` to go back.
+	 * @since 2.7.0 Takes over from a Claude key or Ollama, and accepts `own_key` to go back.
 	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return WP_REST_Response `route`, `status` (`ready`, `unreachable`, `retry` or `refused`) and `message`.
 	 */
@@ -202,7 +202,7 @@ class ConnectionRestController {
 	 * The order matters: text is kept off other connected providers before the own route is
 	 * forgotten, and the key is set aside before the default provider changes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	private static function leave_own_route(): void {
@@ -214,7 +214,7 @@ class ConnectionRestController {
 	/**
 	 * Put back the route stored before a choice that did not get ready.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $route Earlier route, or '' when none was stored.
 	 * @return void
 	 */
@@ -230,7 +230,7 @@ class ConnectionRestController {
 	 * Record the answer about usage statistics. Absent means the question was not shown, so
 	 * nothing is recorded.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return void
 	 */
@@ -245,7 +245,7 @@ class ConnectionRestController {
 	 * Go back to the key or Ollama a choice set aside, or keep it where nothing has been set
 	 * aside yet. Nothing is sent.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param WP_REST_Request $request Incoming REST request.
 	 * @return WP_REST_Response
 	 */
@@ -264,7 +264,7 @@ class ConnectionRestController {
 	/**
 	 * The response body.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $route   Route asked for.
 	 * @param string $status  Outcome.
 	 * @param string $message Translated explanation, or ''.

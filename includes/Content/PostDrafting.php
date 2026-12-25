@@ -91,7 +91,7 @@ final class PostDrafting {
 	 * Build the request that asks a provider for a post.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Takes a model.
+	 * @since 2.7.0 Takes a model.
 	 * @param string            $prompt   The user message.
 	 * @param int               $user_id  The person the post is for, whose voice settings apply.
 	 * @param ProviderInterface $provider The provider the request is for.

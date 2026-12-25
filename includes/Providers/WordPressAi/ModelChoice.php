@@ -18,14 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Without a preference a provider plugin may pick its dearest model.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class ModelChoice {
 
 	/**
 	 * Balanced models per Plume provider slug, newest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @var array<string, string[]>
 	 */
 	public const MODELS = [
@@ -38,7 +38,7 @@ final class ModelChoice {
 	 * The models a site owner can choose for chat on Claude connected in WordPress, the
 	 * recommended one first. Only a model that has passed the connected check belongs here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array<string, string> Model id => label.
 	 */
 	public static function offered(): array {
@@ -51,7 +51,7 @@ final class ModelChoice {
 	/**
 	 * Every Claude model Plume asks for by name: those to choose from and the balanced ones.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string[]
 	 */
 	public static function claude_models(): array {
@@ -61,7 +61,7 @@ final class ModelChoice {
 	/**
 	 * Every preferred model id, the site's default provider first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $default_slug The site's default provider slug.
 	 * @return string[]
 	 */

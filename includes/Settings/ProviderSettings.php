@@ -59,7 +59,7 @@ class ProviderSettings {
 	 * that would send with it follows from here. key_source() still reports it.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Empty for a Claude key that was set aside.
+	 * @since 2.7.0 Empty for a Claude key that was set aside.
 	 * @param string $provider Provider slug: 'claude', 'openai', 'gemini', or 'ollama'.
 	 * @return string Decrypted API key, or empty string if none is set or in use.
 	 */

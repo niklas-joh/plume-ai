@@ -38,7 +38,7 @@ final class CreditStatus {
 	 * The credit status shown to the current user, or null when the site has no credit limit.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Takes no user: the count is the site's.
+	 * @since 2.7.0 Takes no user: the count is the site's.
 	 * @return array{percent_used:int, is_low:bool, reset_at:string}|null Null when the site has no credit limit (pro_byok).
 	 */
 	public static function for_user(): ?array {
@@ -80,7 +80,7 @@ final class CreditStatus {
 	 * already true.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Not metered while the site runs on its WordPress AI provider.
+	 * @since 2.7.0 Not metered while the site runs on its WordPress AI provider.
 	 * @return bool False for an own-key or Ollama default, and while Claude connected in WordPress answers.
 	 */
 	private static function is_metered(): bool {

@@ -126,7 +126,7 @@ class ToolGate {
 	 * Validate and clean arguments against the tool's declared schema.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the tool's ability.
+	 * @since 2.7.0 Takes the tool's ability.
 	 * @param \WP_Ability         $ability The tool's ability.
 	 * @param array<string,mixed> $args    Arguments as sent by the AI provider.
 	 * @return array{args: array<string,mixed>}|array{error: string, code: string}
@@ -163,7 +163,7 @@ class ToolGate {
 	 * the object). `required` is always an array, or core would read each property's own flag.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the ability's input schema.
+	 * @since 2.7.0 Takes the ability's input schema.
 	 * @param array<string,mixed> $input The ability's input schema.
 	 * @return array{type: string, properties: array<string,mixed>, required: array<int,string>}
 	 */

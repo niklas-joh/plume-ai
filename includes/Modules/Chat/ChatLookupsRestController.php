@@ -27,7 +27,7 @@ use Plume\Tools\ToolRegistry;
  *
  * All routes require the edit_posts capability.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 class ChatLookupsRestController {
 
@@ -36,7 +36,7 @@ class ChatLookupsRestController {
 	/**
 	 * Register the lookup REST routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public function register_routes(): void {
@@ -78,7 +78,7 @@ class ChatLookupsRestController {
 	 *
 	 * @since 1.0.0
 	 * @since 2.1.0 Filtered by the Worker's managed catalogue.
-	 * @since NEXT_VERSION Lists the choosable Claude models on the connected route.
+	 * @since 2.7.0 Lists the choosable Claude models on the connected route.
 	 * @param \WP_REST_Request $request Incoming REST request (unused).
 	 * @return \WP_REST_Response
 	 */

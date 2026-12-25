@@ -28,7 +28,7 @@ final class ChatSystemPrompt {
 	/**
 	 * Maximum character length passed to SiteBrief::clean() for the context post title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const CONTEXT_TITLE_MAX_LENGTH = 200;
 

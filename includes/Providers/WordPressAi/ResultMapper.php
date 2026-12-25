@@ -285,7 +285,7 @@ final class ResultMapper {
 	/**
 	 * Whether a candidate stopped because it reached the output limit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param object $candidate A Candidate from the AI Client.
 	 * @return bool
 	 */

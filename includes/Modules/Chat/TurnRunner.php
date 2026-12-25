@@ -99,8 +99,7 @@ final class TurnRunner {
 		$final_response = null;
 		$pending_plan   = null;
 		$applied_plan   = false;
-		// A page written and waiting behind its card. Nothing is saved for it yet.
-		// A change that is made on the page itself, waiting behind its card.
+		// A new page, or a change made on the page itself, waiting behind its card. Nothing is saved yet.
 		$page_card                = null;
 		$edit_card                = null;
 		$pictures_read            = false;

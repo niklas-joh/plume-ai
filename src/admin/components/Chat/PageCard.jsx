@@ -96,7 +96,7 @@ function closedNote( { state, message, usesCredits } ) {
  *
  * @return {Array<{value: string, label: string}>} In the order offered.
  */
-const looks = () => [
+export const looks = () => [
 	{ value: 'clear', label: __( 'Clear', 'plume' ) },
 	{ value: 'editorial', label: __( 'Editorial', 'plume' ) },
 	{ value: 'bold', label: __( 'Bold', 'plume' ) },

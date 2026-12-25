@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\PageMake;
 
 use Plume\Admin\AdminMenu;
+use Plume\PageKit\SectionKit;
 use Plume\PageMake\SamplePage;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -43,11 +44,55 @@ class SamplePageTest extends IntegrationTestCase {
 		parent::tearDown();
 	}
 
-	public function test_a_new_site_is_offered_the_sample(): void {
-		$url = SamplePage::url( self::NEW_SITE );
+	public function test_a_new_site_is_offered_the_sample_in_each_look(): void {
+		$samples = SamplePage::urls( self::NEW_SITE );
 
-		$this->assertStringContainsString( 'plume_sample=1', $url );
-		$this->assertStringContainsString( '_wpnonce=', $url );
+		$this->assertSame( SectionKit::LOOKS, array_column( $samples, 'look' ) );
+		foreach ( $samples as $sample ) {
+			$this->assertStringContainsString( 'plume_sample=' . $sample['look'], $sample['url'] );
+			$this->assertStringContainsString( '_wpnonce=', $sample['url'] );
+		}
+	}
+
+	public function test_without_a_choice_of_looks_only_the_first_is_offered_and_drawn(): void {
+		$bold = SamplePage::urls( self::NEW_SITE )[2]['url'];
+		add_filter( 'plume_page_looks_enabled', '__return_false' );
+
+		$this->assertSame( [ SectionKit::LOOKS[0] ], array_column( SamplePage::urls( self::NEW_SITE ), 'look' ) );
+		$this->go_to( $bold );
+		$this->assertFalse( is_page() );
+	}
+
+	/**
+	 * @dataProvider looks
+	 *
+	 * @param string $look One of the page looks.
+	 */
+	public function test_each_look_is_drawn_as_the_section_kit_draws_it( string $look ): void {
+		$pages = [];
+		foreach ( SamplePage::urls( self::NEW_SITE ) as $sample ) {
+			$this->go_to( $sample['url'] );
+			// The picture's ID differs on every request.
+			$pages[ $sample['look'] ] = preg_replace( '/1[5-9]\d{8}/', 'ID', (string) get_post()->post_content );
+		}
+
+		$this->assertStringContainsString( 'Good coffee and fresh bakes, every morning', $pages[ $look ] );
+		$this->assertCount( count( SectionKit::LOOKS ), array_unique( $pages ) );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function looks(): array {
+		return array_combine( SectionKit::LOOKS, array_map( static fn( string $look ): array => [ $look ], SectionKit::LOOKS ) );
+	}
+
+	public function test_a_look_that_does_not_exist_gets_the_ordinary_site(): void {
+		$url = add_query_arg( SamplePage::QUERY, 'neon', SamplePage::urls( self::NEW_SITE )[0]['url'] );
+
+		$this->go_to( $url );
+
+		$this->assertFalse( is_page() );
 	}
 
 	/**
@@ -56,7 +101,7 @@ class SamplePageTest extends IntegrationTestCase {
 	 * @param array<string, mixed> $change What differs from a new site.
 	 */
 	public function test_a_site_that_is_not_new_goes_straight_to_the_card( array $change ): void {
-		$this->assertSame( '', SamplePage::url( array_merge( self::NEW_SITE, $change ) ) );
+		$this->assertSame( [], SamplePage::urls( array_merge( self::NEW_SITE, $change ) ) );
 	}
 
 	/**
@@ -75,42 +120,42 @@ class SamplePageTest extends IntegrationTestCase {
 	public function test_someone_who_came_to_connect_is_not_shown_the_sample(): void {
 		$_GET['connect'] = '1';
 
-		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
 	public function test_a_person_who_cannot_make_pages_is_not_shown_the_sample(): void {
 		wp_set_current_user( self::$subscriber_user_id );
 
-		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
 	public function test_the_filter_turns_the_sample_off(): void {
 		add_filter( 'plume_first_screen_sample_enabled', '__return_false' );
 
-		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
 	public function test_the_sample_is_not_offered_while_chat_is_off(): void {
 		update_option( 'plume_modules', [ 'chat' => false ] );
 
-		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
 	public function test_a_classic_theme_without_wide_sections_gets_the_card(): void {
 		$plain = static fn(): string => 'plume-plain-theme';
 		add_filter( 'pre_option_stylesheet', $plain );
 		add_filter( 'pre_option_template', $plain );
-		$with_wide = SamplePage::url( self::NEW_SITE );
+		$with_wide = SamplePage::urls( self::NEW_SITE );
 		remove_theme_support( 'align-wide' );
 
-		$this->assertNotSame( '', $with_wide );
-		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+		$this->assertNotSame( [], $with_wide );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
 	public function test_a_theme_with_a_narrow_column_gets_the_card(): void {
 		add_filter( 'pre_option_template', static fn(): string => 'twentytwentyone' );
 
-		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
 	public function test_a_front_end_on_another_address_gets_the_card(): void {
@@ -119,11 +164,11 @@ class SamplePageTest extends IntegrationTestCase {
 			static fn( string $url ): string => str_replace( home_url(), 'https://admin.example.net', $url )
 		);
 
-		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
 	public function test_nothing_of_the_sample_stays_in_the_object_cache(): void {
-		$url = SamplePage::url( self::NEW_SITE );
+		$url = SamplePage::urls( self::NEW_SITE )[0]['url'];
 		// Only the shutdown work that drawing the sample adds. WordPress restores the rest after the test.
 		remove_all_actions( 'shutdown' );
 
@@ -139,7 +184,7 @@ class SamplePageTest extends IntegrationTestCase {
 	}
 
 	public function test_the_link_draws_the_sample_with_its_words_and_picture(): void {
-		$this->go_to( SamplePage::url( self::NEW_SITE ) );
+		$this->go_to( SamplePage::urls( self::NEW_SITE )[0]['url'] );
 
 		$this->assertTrue( is_page() );
 		$this->assertTrue( have_posts() );
@@ -154,7 +199,7 @@ class SamplePageTest extends IntegrationTestCase {
 
 	public function test_drawing_the_sample_saves_and_sends_nothing(): void {
 		global $wpdb;
-		$url    = SamplePage::url( self::NEW_SITE );
+		$url    = SamplePage::urls( self::NEW_SITE )[2]['url'];
 		$writes = [];
 		$sent   = [];
 		add_filter(
@@ -198,7 +243,7 @@ class SamplePageTest extends IntegrationTestCase {
 	 */
 	public function test_anyone_else_gets_the_ordinary_site( string $role, bool $signed ): void {
 		wp_set_current_user( '' === $role ? 0 : self::factory()->user->create( [ 'role' => $role ] ) );
-		$url = home_url( '/?plume_sample=1' );
+		$url = home_url( '/?plume_sample=clear' );
 		if ( $signed ) {
 			$url = add_query_arg( '_wpnonce', wp_create_nonce( SamplePage::QUERY ), $url );
 		}

@@ -130,22 +130,77 @@ body:has(.plume-chat-screen) {
 	gap: var(--plume-space-4);
 }
 
+.plume-home-column.plume-sample--several {
+	max-width: 1120px;
+}
+
 .plume-home-column .plume-sample__heading {
 	font-family: var(--plume-font-display);
 	color: var(--plume-brand-ink);
 }
 
+.plume-sample__cards {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--plume-space-4);
+}
+
+/* Several looks: a row swiped sideways, the next card peeking in. */
+.plume-sample--several .plume-sample__cards {
+	display: flex;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scroll-snap-type: x mandatory;
+	scroll-padding-inline: 4px;
+
+	/* Room for a card's focus outline, which the row would otherwise clip. */
+	padding: 4px;
+}
+
 .plume-sample__card {
-	position: relative;
 	overflow: hidden;
 	border: 1px solid var(--plume-color-border-subtle);
 	border-radius: var(--plume-radius-lg);
 	background: #fff;
 }
 
+.plume-sample__view {
+	position: relative;
+}
+
 .plume-sample__scroll {
 	height: min(60vh, 560px);
 	overflow: hidden auto;
+}
+
+.plume-sample--several .plume-sample__scroll {
+	height: min(52vh, 460px);
+}
+
+.plume-home-column .plume-sample__name {
+	margin: 0;
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border-top: 1px solid var(--plume-color-border-subtle);
+	font-weight: 600;
+	color: var(--plume-brand-ink);
+}
+
+/* Three side by side once each is wide enough to tell the looks apart. */
+@media (min-width: 1100px) {
+
+	.plume-sample--several .plume-sample__cards {
+		display: grid;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+		grid-template-columns: none;
+		overflow: visible;
+		padding: 0;
+	}
+}
+
+.plume-sample--several .plume-sample__card {
+	flex: 0 0 85%;
+	scroll-snap-align: start;
 }
 
 /* On the card, because the scaled frame paints over an outline on the box that scrolls. */
@@ -172,7 +227,6 @@ body:has(.plume-chat-screen) {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	gap: var(--plume-space-2);
 }
 
 .plume-sample__actions {

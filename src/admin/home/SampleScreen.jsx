@@ -5,20 +5,21 @@ import {
 	useRef,
 	useState,
 } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { Button, Spinner } from '@wordpress/components';
 import Screen from '../../shared/Screen';
 import PlumeLogo from '../../shared/PlumeLogo';
 import { offersConnectionChoice } from '../../shared/ConnectionChoice';
+import { PHONE_LAYOUT_QUERY, useMediaQuery } from '../utils/useMediaQuery';
+import { looks } from '../components/Chat/PageCard';
 import { PROMPT_PARAM } from '../components/Chat/promptFromUrl';
 import { STARTER_PARAM, WRITE_POST } from '../components/Chat/starterFromUrl';
 import ConnectScreen from './ConnectScreen';
 
-// The widths the sample is laid out at, and the card width below which it is
-// shown as a phone sees it rather than shrunk until nothing can be read.
+// The widths the sample is laid out at. In a phone sized window it is shown as
+// a phone sees it, rather than shrunk until nothing can be read.
 const DESKTOP_WIDTH = 1200;
 const PHONE_WIDTH = 390;
-const NARROW_CARD = 600;
 // A page whose sections are as tall as their window grows with the frame.
 const MAX_HEIGHT = 4000;
 // Short enough that a longer page reports its own height.
@@ -79,33 +80,42 @@ export function isGoodSample( doc, width ) {
 }
 
 /**
- * The sample page, scaled to the card. The card scrolls; nothing in the page
- * can be clicked, takes focus or runs a script.
+ * The sample page in one look, scaled to its card. The card scrolls; nothing in
+ * the page can be clicked, takes focus or runs a script.
  *
  * @param {Object}   props
- * @param {string}   props.url    Address of the sample on the site's front end.
- * @param {Function} props.onFail Called when there is no good sample to show.
+ * @param {string}   props.look     Key of the look.
+ * @param {string}   props.url      Address of the sample on the site's front end.
+ * @param {string}   props.name     The look's name, empty where there is only one.
+ * @param {boolean}  props.isPhone  Whether the window is the size of a phone's.
+ * @param {Function} props.onLoaded Called with the look once it can be shown.
+ * @param {Function} props.onFail   Called with the look when there is no good sample to show.
  * @return {ReactElement} The card.
  */
-function SampleFrame( { url, onFail } ) {
+function SampleFrame( { look, url, name, isPhone, onLoaded, onFail } ) {
 	const boxRef = useRef( null );
 	const frameRef = useRef( null );
-	const [ boxWidth, setBoxWidth ] = useState( 0 );
+	const [ box, setBox ] = useState( { width: 0, height: 0 } );
 	const [ loaded, setLoaded ] = useState( false );
 	const [ height, setHeight ] = useState( MEASURE_HEIGHT );
-	const width =
-		boxWidth && boxWidth < NARROW_CARD ? PHONE_WIDTH : DESKTOP_WIDTH;
-	const scale = boxWidth ? boxWidth / width : 1;
+	const width = isPhone ? PHONE_WIDTH : DESKTOP_WIDTH;
+	const scale = box.width ? box.width / width : 1;
+	// Only a card with more to see is a stop for the keyboard.
+	const scrolls = loaded && height * scale > box.height + 1;
 
 	useLayoutEffect( () => {
-		const box = boxRef.current;
-		const measure = () => setBoxWidth( box.clientWidth );
+		const element = boxRef.current;
+		const measure = () =>
+			setBox( {
+				width: element.clientWidth,
+				height: element.clientHeight,
+			} );
 		measure();
 		if ( ! window.ResizeObserver ) {
 			return undefined;
 		}
 		const observer = new window.ResizeObserver( measure );
-		observer.observe( box );
+		observer.observe( element );
 		return () => observer.disconnect();
 	}, [] );
 
@@ -113,9 +123,9 @@ function SampleFrame( { url, onFail } ) {
 		if ( loaded ) {
 			return undefined;
 		}
-		const timer = window.setTimeout( onFail, LOAD_TIMEOUT );
+		const timer = window.setTimeout( () => onFail( look ), LOAD_TIMEOUT );
 		return () => window.clearTimeout( timer );
-	}, [ loaded, onFail ] );
+	}, [ loaded, look, onFail ] );
 
 	// Measured again when the layout width changes, as the page reflows.
 	useLayoutEffect( () => {
@@ -141,49 +151,81 @@ function SampleFrame( { url, onFail } ) {
 			// A frame the browser will not let us read is no sample.
 		}
 		if ( ! isGoodSample( doc, width ) ) {
-			onFail();
+			onFail( look );
 			return;
 		}
 		setLoaded( true );
+		onLoaded( look );
 	};
+
+	let title = __( 'Sample page', 'plume' );
+	let label = scrolls
+		? __( 'Sample page, scroll to see more', 'plume' )
+		: title;
+	if ( name ) {
+		title = sprintf(
+			/* translators: %s: name of a page look, such as Bold. */
+			__( 'Sample page in the %s look', 'plume' ),
+			name
+		);
+		label = scrolls
+			? sprintf(
+					/* translators: %s: name of a page look, such as Bold. */
+					__(
+						'Sample page in the %s look, scroll to see more',
+						'plume'
+					),
+					name
+				)
+			: title;
+	}
 
 	return (
 		<div className="plume-sample__card">
-			{ ! loaded && (
-				<p className="plume-sample__loading" role="status">
-					<Spinner />
-					{ __( 'Drawing your sample page…', 'plume' ) }
-				</p>
-			) }
-			<div
-				ref={ boxRef }
-				className="plume-sample__scroll"
-				role="region"
-				aria-label={ __( 'Sample page, scroll to see more', 'plume' ) }
-				tabIndex={ 0 }
-			>
+			<div className="plume-sample__view">
+				{ ! loaded && (
+					<div className="plume-sample__loading" aria-hidden="true">
+						<Spinner />
+					</div>
+				) }
 				<div
-					className="plume-sample__page"
-					style={ { height: height * scale } }
+					ref={ boxRef }
+					className="plume-sample__scroll"
+					role="region"
+					aria-label={ label }
+					tabIndex={ scrolls ? 0 : undefined }
+					// A card that is partly off the side of the row is brought in whole.
+					onFocus={ ( { currentTarget } ) =>
+						currentTarget.scrollIntoView?.( {
+							block: 'nearest',
+							inline: 'nearest',
+						} )
+					}
 				>
-					{ boxWidth > 0 && (
-						<iframe
-							ref={ frameRef }
-							title={ __( 'Sample page', 'plume' ) }
-							src={ url }
-							sandbox="allow-same-origin"
-							tabIndex={ -1 }
-							onLoad={ onLoad }
-							style={ {
-								width,
-								height,
-								transform: `scale(${ scale })`,
-								visibility: loaded ? 'visible' : 'hidden',
-							} }
-						/>
-					) }
+					<div
+						className="plume-sample__page"
+						style={ { height: height * scale } }
+					>
+						{ box.width > 0 && (
+							<iframe
+								ref={ frameRef }
+								title={ title }
+								src={ url }
+								sandbox="allow-same-origin"
+								tabIndex={ -1 }
+								onLoad={ onLoad }
+								style={ {
+									width,
+									height,
+									transform: `scale(${ scale })`,
+									visibility: loaded ? 'visible' : 'hidden',
+								} }
+							/>
+						) }
+					</div>
 				</div>
 			</div>
+			{ name && <p className="plume-sample__name">{ name }</p> }
 		</div>
 	);
 }
@@ -235,11 +277,12 @@ export function nextStep( connection ) {
 }
 
 /**
- * The first screen of a new site: a sample page in its own theme, before
- * anything is asked. Where no good sample can be shown, the connection card
- * takes its place. Sends and saves nothing.
+ * The first screen of a new site: a sample page in its own theme, in each page
+ * look, before anything is asked. A look that cannot be shown well is left out,
+ * and where none can, the connection card takes the screen's place. Sends and
+ * saves nothing.
  *
- * Reads `plumeData.sampleUrl` and `plumeData.connection`.
+ * Reads `plumeData.samples` and `plumeData.connection`.
  *
  * @return {ReactElement} The screen.
  *
@@ -247,14 +290,28 @@ export function nextStep( connection ) {
  * <SampleScreen />
  */
 export default function SampleScreen() {
-	const { sampleUrl, connection = {} } = window.plumeData ?? {};
-	const [ failed, setFailed ] = useState( false );
-	// Stable, so that the load timeout is not restarted by a render.
-	const fail = useCallback( () => setFailed( true ), [] );
+	const { samples = [], connection = {} } = window.plumeData ?? {};
+	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
+	const [ failed, setFailed ] = useState( [] );
+	const [ loaded, setLoaded ] = useState( [] );
+	// Stable, so that a load timeout is not restarted by a render.
+	const fail = useCallback(
+		( look ) => setFailed( ( before ) => [ ...before, look ] ),
+		[]
+	);
+	const done = useCallback(
+		( look ) => setLoaded( ( before ) => [ ...before, look ] ),
+		[]
+	);
+	const shown = samples.filter( ( { look } ) => ! failed.includes( look ) );
 
-	if ( failed ) {
+	if ( ! shown.length ) {
 		return <ConnectScreen />;
 	}
+
+	const several = shown.length > 1;
+	const names = looks();
+	const drawing = shown.some( ( { look } ) => ! loaded.includes( look ) );
 
 	return (
 		<Screen
@@ -267,7 +324,11 @@ export default function SampleScreen() {
 				</header>
 			}
 		>
-			<div className="plume-home-column plume-sample">
+			<div
+				className={ `plume-home-column plume-sample${
+					several ? ' plume-sample--several' : ''
+				}` }
+			>
 				<div className="plume-home-intro">
 					<h2 className="plume-home-heading plume-sample__heading">
 						{ __(
@@ -276,19 +337,57 @@ export default function SampleScreen() {
 						) }
 					</h2>
 					<p>
-						{ __(
-							'A sample home page, drawn in your own theme. Plume has sent nothing and saved nothing.',
-							'plume'
-						) }
+						{ several
+							? __(
+									'The same sample home page in different looks, drawn in your own theme. Plume has sent nothing and saved nothing.',
+									'plume'
+								)
+							: __(
+									'A sample home page, drawn in your own theme. Plume has sent nothing and saved nothing.',
+									'plume'
+								) }
 					</p>
 				</div>
 
-				<SampleFrame url={ sampleUrl } onFail={ fail } />
+				<p className="screen-reader-text" role="status">
+					{ drawing
+						? _n(
+								'Drawing your sample page…',
+								'Drawing your sample pages…',
+								shown.length,
+								'plume'
+							)
+						: '' }
+				</p>
+				<div className="plume-sample__cards">
+					{ shown.map( ( { look, url } ) => (
+						<SampleFrame
+							key={ look }
+							look={ look }
+							url={ url }
+							name={
+								several
+									? names.find(
+											( { value } ) => value === look
+										)?.label
+									: ''
+							}
+							isPhone={ isPhone }
+							onLoaded={ done }
+							onFail={ fail }
+						/>
+					) ) }
+				</div>
 				<p className="plume-home-muted">
-					{ __(
-						'The words and photo are examples. Your own pages can use pictures you have added to your media library.',
-						'plume'
-					) }
+					{ several
+						? __(
+								'The words and photo are examples. You can choose the look when Plume makes your page, and use pictures you have added to your media library.',
+								'plume'
+							)
+						: __(
+								'The words and photo are examples. Your own pages can use pictures you have added to your media library.',
+								'plume'
+							) }
 				</p>
 
 				<div className="plume-sample__actions">

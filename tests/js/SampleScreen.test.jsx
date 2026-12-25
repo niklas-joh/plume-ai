@@ -108,36 +108,54 @@ describe( 'isGoodSample', () => {
 } );
 
 describe( 'SampleScreen', () => {
+	const LOOKS = [ 'clear', 'editorial', 'bold' ];
+	const samplesFor = ( looks ) =>
+		looks.map( ( look ) => ( {
+			look,
+			url: `/?plume_sample=${ look }&_wpnonce=abc`,
+		} ) );
 	let container;
 	let root;
-	let width;
+	let sizes;
 	mountRoot( ( view ) => ( { container, root } = view ) );
 
-	beforeEach( () => {
-		width = jest
-			.spyOn( window.HTMLElement.prototype, 'clientWidth', 'get' )
-			.mockReturnValue( 900 );
+	const show = ( looks = LOOKS ) => {
 		window.plumeData = {
-			sampleUrl: '/?plume_sample=1&_wpnonce=abc',
+			samples: samplesFor( looks ),
 			connection: { canChoose: true, freeCredits: 100 },
 		};
 		act( () => {
 			root.render( <SampleScreen /> );
 		} );
+	};
+
+	beforeEach( () => {
+		sizes = [
+			jest
+				.spyOn( window.HTMLElement.prototype, 'clientWidth', 'get' )
+				.mockReturnValue( 300 ),
+			jest
+				.spyOn( window.HTMLElement.prototype, 'clientHeight', 'get' )
+				.mockReturnValue( 100 ),
+		];
 	} );
 
 	afterEach( () => {
-		width.mockRestore();
+		sizes.forEach( ( size ) => size.mockRestore() );
 		jest.useRealTimers();
 		delete window.plumeData;
 	} );
 
-	const frame = () => container.querySelector( 'iframe' );
-	const load = ( body ) => {
+	const frames = () => [ ...container.querySelectorAll( 'iframe' ) ];
+	const names = () =>
+		[ ...container.querySelectorAll( '.plume-sample__name' ) ].map(
+			( name ) => name.textContent
+		);
+	const load = ( frame, body = PAGE ) => {
 		const doc = framed( body );
-		Object.defineProperty( frame(), 'contentDocument', { value: doc } );
+		Object.defineProperty( frame, 'contentDocument', { value: doc } );
 		act( () => {
-			frame().dispatchEvent( new window.Event( 'load' ) );
+			frame.dispatchEvent( new window.Event( 'load' ) );
 		} );
 	};
 	const link = ( text ) =>
@@ -147,20 +165,68 @@ describe( 'SampleScreen', () => {
 			).href
 		).searchParams;
 
-	it( 'draws the sample in a frame that runs no script', () => {
-		load( PAGE );
+	it( 'draws the sample in each look, in frames that run no script', () => {
+		show();
+		frames().forEach( ( frame ) => load( frame ) );
 
-		expect( frame().getAttribute( 'src' ) ).toBe(
-			'/?plume_sample=1&_wpnonce=abc'
+		expect( names() ).toEqual( [ 'Clear', 'Editorial', 'Bold' ] );
+		expect( frames().map( ( frame ) => frame.title ) ).toEqual( [
+			'Sample page in the Clear look',
+			'Sample page in the Editorial look',
+			'Sample page in the Bold look',
+		] );
+		frames().forEach( ( frame ) =>
+			expect( frame.getAttribute( 'sandbox' ) ).toBe(
+				'allow-same-origin'
+			)
 		);
-		expect( frame().getAttribute( 'sandbox' ) ).toBe( 'allow-same-origin' );
 		expect( container.textContent ).toContain(
 			'Plume has sent nothing and saved nothing.'
 		);
-		expect( container.textContent ).not.toContain( 'connection card' );
+		expect( container.textContent ).toContain(
+			'You can choose the look when Plume makes your page'
+		);
+	} );
+
+	it( 'says it is drawing until every sample can be seen', () => {
+		show();
+		const status = () =>
+			container.querySelector( '[role="status"]' ).textContent;
+		const [ first, ...others ] = frames();
+		load( first );
+
+		expect( status() ).toBe( 'Drawing your sample pages…' );
+
+		others.forEach( ( frame ) => load( frame ) );
+
+		expect( status() ).toBe( '' );
+	} );
+
+	it( 'makes a card a stop for the keyboard only when there is more to see', () => {
+		show( [ 'clear' ] );
+		const region = () => container.querySelector( '[role="region"]' );
+
+		expect( region().hasAttribute( 'tabindex' ) ).toBe( false );
+
+		load( frames()[ 0 ] );
+
+		expect( region().getAttribute( 'tabindex' ) ).toBe( '0' );
+		expect( region().getAttribute( 'aria-label' ) ).toBe(
+			'Sample page, scroll to see more'
+		);
+	} );
+
+	it( 'shows one sample without a look name', () => {
+		show( [ 'clear' ] );
+		load( frames()[ 0 ] );
+
+		expect( names() ).toEqual( [] );
+		expect( container.textContent ).toContain( 'A sample home page' );
+		expect( container.textContent ).not.toContain( 'choose the look' );
 	} );
 
 	it( 'leads to the connection choice, keeping what the person wants to do', () => {
+		show();
 		const page = link( 'Make one about my business' );
 		const post = link( 'I want to write a post first' );
 
@@ -172,20 +238,37 @@ describe( 'SampleScreen', () => {
 		expect( post.get( 'plume_starter' ) ).toBe( 'write_post' );
 	} );
 
-	it( 'shows the connection card when the frame holds no good sample', () => {
-		load( '<p>Please log in.</p>' );
+	it( 'leaves out a look that cannot be shown', () => {
+		show();
+		load( frames()[ 1 ], '<p>Please log in.</p>' );
+
+		expect( names() ).toEqual( [ 'Clear', 'Bold' ] );
+		expect( container.textContent ).not.toContain( 'connection card' );
+	} );
+
+	it( 'shows the connection card when no frame holds a good sample', () => {
+		show();
+		frames().forEach( ( frame ) => load( frame, '<p>Please log in.</p>' ) );
 
 		expect( container.textContent ).toBe( 'connection card' );
 	} );
 
-	it( 'shows the connection card when the sample never arrives', () => {
-		act( () => {
-			root.render( null );
-		} );
+	it( 'keeps the samples that arrived and drops the ones that never do', () => {
 		jest.useFakeTimers();
+		show();
+		load( frames()[ 0 ] );
+
 		act( () => {
-			root.render( <SampleScreen /> );
+			jest.advanceTimersByTime( 20000 );
 		} );
+
+		expect( frames() ).toHaveLength( 1 );
+		expect( container.textContent ).not.toContain( 'connection card' );
+	} );
+
+	it( 'shows the connection card when no sample ever arrives', () => {
+		jest.useFakeTimers();
+		show();
 
 		act( () => {
 			jest.advanceTimersByTime( 20000 );

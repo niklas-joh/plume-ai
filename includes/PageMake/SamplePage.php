@@ -1,6 +1,6 @@
 <?php
 /**
- * The sample page shown before the site is connected.
+ * The sample pages shown before the site is connected.
  *
  * @package Plume
  */
@@ -19,13 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a fixed page through the site's own front end, so that it has the theme's header, fonts and
  * colours. The page exists for that one request: nothing is saved, nothing is sent and no AI is called.
+ * The first screen shows it once for each page look.
  *
  * @since NEXT_VERSION
  */
 final class SamplePage {
 
 	/**
-	 * Query argument that asks for the sample, and the action its nonce is for.
+	 * Query argument that asks for the sample in a look, and the action its nonce is for.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -74,23 +75,30 @@ final class SamplePage {
 	}
 
 	/**
-	 * Address of the sample for the first screen.
+	 * Addresses of the sample for the first screen, one for each look.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $connection Result of ChatPage::connection_data().
-	 * @return string '' where the connection card should show straight away.
+	 * @return array<int, array{look: string, url: string}> Empty where the connection card should show straight away.
 	 */
-	public static function url( array $connection ): string {
+	public static function urls( array $connection ): array {
 		if ( ! self::is_offered( $connection ) ) {
-			return '';
+			return [];
 		}
+		$nonce = wp_create_nonce( self::QUERY );
 
-		return add_query_arg(
-			[
-				self::QUERY => 1,
-				'_wpnonce'  => wp_create_nonce( self::QUERY ),
+		return array_map(
+			static fn( string $look ): array => [
+				'look' => $look,
+				'url'  => add_query_arg(
+					[
+						self::QUERY => $look,
+						'_wpnonce'  => $nonce,
+					],
+					home_url( '/' )
+				),
 			],
-			home_url( '/' )
+			self::looks()
 		);
 	}
 
@@ -111,7 +119,12 @@ final class SamplePage {
 			return;
 		}
 
-		$page = self::stand_in();
+		$look = sanitize_key( wp_unslash( $_GET[ self::QUERY ] ) );
+		if ( ! in_array( $look, self::looks(), true ) ) {
+			return;
+		}
+
+		$page = self::stand_in( $look );
 		if ( null === $page ) {
 			return;
 		}
@@ -147,6 +160,15 @@ final class SamplePage {
 	 */
 	public static function marker(): void {
 		echo '<meta name="plume-sample" content="1">' . "\n";
+	}
+
+	/**
+	 * The looks the sample is shown in: the first only, where the choice of looks is switched off.
+	 *
+	 * @return array<int, string> From SectionKit::LOOKS.
+	 */
+	private static function looks(): array {
+		return PageLooks::enabled() ? SectionKit::LOOKS : [ SectionKit::LOOKS[0] ];
 	}
 
 	/**
@@ -269,9 +291,10 @@ final class SamplePage {
 	 * They sit in the object cache so that the theme's own lookups find them, and their meta is
 	 * answered here. Nothing reaches the database, and writes to their meta are refused.
 	 *
+	 * @param string $look One of SectionKit::LOOKS.
 	 * @return \WP_Post|null The page, or null when the words cannot be built, as a translation might cause.
 	 */
-	private static function stand_in(): ?\WP_Post {
+	private static function stand_in( string $look ): ?\WP_Post {
 		// Different on every request, so that one request never removes another's posts.
 		$page_id    = wp_rand( self::ID_FLOOR, self::ID_FLOOR + self::ID_SPAN );
 		$picture_id = $page_id + 1;
@@ -325,7 +348,7 @@ final class SamplePage {
 				'post_mime_type' => 'image/webp',
 			]
 		);
-		$content = ( new SectionKit() )->page( [ 'sections' => self::sections( $picture->ID ) ], $theme['shows_title'] );
+		$content = SectionKit::for_look( $look )->page( [ 'sections' => self::sections( $picture->ID ) ], $theme['shows_title'] );
 		if ( is_wp_error( $content ) ) {
 			return null;
 		}

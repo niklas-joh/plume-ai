@@ -160,9 +160,9 @@ class UsageWidgetTest extends TestCase {
 	}
 
 	public function test_an_old_wordpress_hears_what_the_next_version_needs_beside_get_more_credits(): void {
-		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => false, 'needsUpdate' => 'Version 3.0 needs WordPress 7.0.' ] );
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => false, 'needsUpdate' => 'Version 3.0, which is still to come, will need WordPress 7.0.' ] );
 
-		$this->assertStringContainsString( 'or get more credits. Version 3.0 needs WordPress 7.0.', $this->render_with_used( 92 ) );
+		$this->assertStringContainsString( 'or get more credits. Version 3.0, which is still to come, will need WordPress 7.0.', $this->render_with_used( 92 ) );
 	}
 
 	/**

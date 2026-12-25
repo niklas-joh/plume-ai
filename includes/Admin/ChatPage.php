@@ -16,9 +16,9 @@ use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
 use Plume\Core\OwnKeyEnding;
+use Plume\Modules\Chat\AnsweringProvider;
 use Plume\Modules\Chat\StarterRunner;
 use Plume\PageMake\PageCreation;
-use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\Connectors;
 use Plume\Providers\WordPressAi\ModelChoice;
@@ -103,7 +103,7 @@ class ChatPage {
 				// here, as in send_message(), so the preselected provider is the one a
 				// chat really uses.
 				$default_slug = $factory->resolve_text_slug( $stored_slug, $tier );
-				$offered      = self::offered_models( $default_slug, $factory, $tier );
+				$offered      = AnsweringProvider::offered_models( $default_slug, $factory, $tier );
 			}
 
 			$chat_model = (string) get_option( 'plume_chat_model', '' );
@@ -171,34 +171,6 @@ class ChatPage {
 			: null;
 	}
 
-	/**
-	 * The models chat may ask a provider for, as `GET /providers` lists them.
-	 *
-	 * A saved model that is no longer on the list stays saved and is not sent.
-	 *
-	 * @since 2.6.0
-	 * @param string          $slug    Provider slug.
-	 * @param ProviderFactory $factory Provider factory.
-	 * @param string          $tier    Current site tier slug.
-	 * @return array<string, string> Model id => label.
-	 */
-	private static function offered_models( string $slug, ProviderFactory $factory, string $tier ): array {
-		if ( '' === (string) get_option( 'plume_chat_model', '' ) ) {
-			return [];
-		}
-
-		try {
-			$models = $factory->make( $slug )->get_models();
-			if ( ! $factory->is_managed_route( $slug, $tier ) ) {
-				return $models;
-			}
-			return ManagedCatalogue::is_enabled( $slug, $tier )
-				? ManagedCatalogue::labelled_models( $slug, $tier, $models )
-				: [];
-		} catch ( \Throwable $e ) {
-			return [];
-		}
-	}
 
 	/**
 	 * How the site reaches a model, for the first card, the notices on the home, Settings and

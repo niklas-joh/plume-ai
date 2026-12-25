@@ -1,6 +1,6 @@
 <?php
 /**
- * Reads, changes and restores a designed page, with every check in one place.
+ * Reads a designed page and says who may have it changed, with every check in one place.
  *
  * @package Plume
  */
@@ -14,37 +14,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\LayoutGuard;
-use Plume\Content\SaveCheck;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
 /**
- * Edits a block editor page in place.
+ * A block editor page, as far as Plume may change it by asking.
  *
- * Everything runs as the current user, because WordPress filters what is saved according
- * to who is saving. A change goes in two steps: propose() works it out and keeps it,
- * apply() saves exactly that, or refuses. Nothing calls this class yet; a screen or tool
- * that does must check the REST nonce and set the page from what the person picked,
- * never from an ID a model supplied.
+ * Everything runs as the current user. Nothing here saves: the block editor applies a
+ * change and the person presses Save. A caller must set the page from what the person
+ * has open, never from an ID a model supplied. Saving from the server, with a proposal
+ * approved first, is in the history up to commit 839197b, for changing many pages.
  *
  * @since 2.7.0
  */
 final class PageEditor {
-
-	/**
-	 * How long a proposal waits.
-	 *
-	 * @since 2.7.0
-	 */
-	private const PROPOSAL_TTL = HOUR_IN_SECONDS;
-
-	/**
-	 * Length of a proposal ID, taken from a UUID.
-	 *
-	 * @since 2.7.0
-	 */
-	private const PROPOSAL_ID_LENGTH = 8;
 
 	/**
 	 * Maximum template nesting depth to search for a content block.
@@ -52,13 +36,6 @@ final class PageEditor {
 	 * @since 2.7.0
 	 */
 	private const MAX_TEMPLATE_DEPTH = 5;
-
-	/**
-	 * Fields of a post, besides its body, that are filtered again on every save.
-	 *
-	 * @since 2.7.0
-	 */
-	private const RESAVED_FIELDS = [ 'post_title', 'post_excerpt', 'post_content_filtered' ];
 
 	/**
 	 * Inject the registry that says which post types are allowed.
@@ -95,189 +72,54 @@ final class PageEditor {
 	}
 
 	/**
-	 * Work out a change and keep it for the person to approve. Nothing is saved to the page.
+	 * Whether the current user may have this page changed by asking, and the page when so.
 	 *
-	 * @since 2.7.0
-	 * @param int    $post_id Page.
-	 * @param array  $changes Changes, as PageChanges takes them.
-	 * @param string $version Version the changes were worked out from, as read() gave it.
-	 * @return array{id: string, post_id: int, changes: array, content: string}|\WP_Error `content` is the page as it would be.
+	 * What the page holds is not looked at: the content to change is what the person has
+	 * open, which the caller checks.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return \WP_Post|\WP_Error
 	 */
-	public function propose( int $post_id, array $changes, string $version ): array|\WP_Error {
-		$post = $this->editable( $post_id );
-		if ( \is_wp_error( $post ) ) {
-			return $post;
+	public function access( int $post_id ): \WP_Post|\WP_Error {
+		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
+			return $this->forbidden();
+		}
+
+		$post = \get_post( $post_id );
+		if ( null === $post || 'trash' === $post->post_status ) {
+			return $this->refuse( 'plume_page_not_found', \__( 'That page no longer exists.', 'plume' ) );
+		}
+		// Posts keep the chat in the sidebar.
+		if ( 'page' !== $post->post_type ) {
+			return $this->refuse( 'plume_page_type', \__( 'Only pages can be changed this way.', 'plume' ) );
+		}
+		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
+			return $this->refuse( 'plume_page_type', \__( 'Plume is not allowed to change this kind of content. You can allow it in the Plume settings.', 'plume' ) );
 		}
 		$refusal = $this->may_change( $post );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
-		if ( ToolExecutor::post_version( $post ) !== $version ) {
-			return $this->changed_meanwhile();
+		if ( ! function_exists( 'use_block_editor_for_post' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/post.php';
+		}
+		if ( ! \use_block_editor_for_post( $post ) ) {
+			return $this->refuse( 'plume_page_classic', \__( 'Only pages made in the WordPress editor can be changed here.', 'plume' ) );
+		}
+		$builder = LayoutGuard::page_builder( $post );
+		if ( null !== $builder ) {
+			return $this->refuse(
+				'plume_page_builder',
+				/* translators: %s: name of a page builder, such as Elementor. */
+				\sprintf( \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ), $builder )
+			);
+		}
+		if ( $this->is_listing_page( $post->ID ) || ! $this->template_shows_content( $post ) ) {
+			return $this->refuse( 'plume_page_template', \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' ) );
 		}
 
-		$result = PageChanges::apply( $post->post_content, $changes, $this->is_template_locked( $post ) );
-		if ( \is_wp_error( $result ) ) {
-			return $result;
-		}
-		// Said now, so nobody reviews a change that could not be saved, or one they could not undo.
-		$refusal = $this->would_alter( $post, $post->post_content ) ?? $this->would_alter( $post, $result['content'] );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-
-		$id = \substr( \wp_generate_uuid4(), 0, self::PROPOSAL_ID_LENGTH );
-		\set_transient(
-			$this->proposal_key( $id ),
-			[
-				'post_id'     => $post->ID,
-				'version'     => $version,
-				'changes'     => $changes,
-				'result_hash' => md5( $result['content'] ),
-			],
-			self::PROPOSAL_TTL
-		);
-
-		return [
-			'id'      => $id,
-			'post_id' => $post->ID,
-			'changes' => $result['changes'],
-			'content' => $result['content'],
-		];
-	}
-
-	/**
-	 * Save a proposed change, after checking that nothing it was based on has moved.
-	 *
-	 * @since 2.7.0
-	 * @param string $proposal_id ID from propose(), made by the current user.
-	 * @return array{post_id: int, copy_id: string}|\WP_Error `copy_id` is what undo() takes.
-	 */
-	public function apply( string $proposal_id ): array|\WP_Error {
-		$key      = $this->proposal_key( $proposal_id );
-		$proposal = \get_transient( $key );
-		if ( ! \is_array( $proposal ) ) {
-			return $this->refuse( 'plume_page_no_proposal', \__( 'That proposal has expired or has already been used. Please ask again.', 'plume' ) );
-		}
-
-		$post = $this->editable( (int) $proposal['post_id'] );
-		if ( \is_wp_error( $post ) ) {
-			return $post;
-		}
-		$refusal = $this->may_change( $post ) ?? $this->locked_by_someone( $post );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-		if ( ToolExecutor::post_version( $post ) !== $proposal['version'] ) {
-			return $this->changed_meanwhile();
-		}
-
-		$result = PageChanges::apply( $post->post_content, $proposal['changes'], $this->is_template_locked( $post ) );
-		if ( \is_wp_error( $result ) ) {
-			return $result;
-		}
-		// A picture's file, say, may have changed since the person looked.
-		if ( md5( $result['content'] ) !== $proposal['result_hash'] ) {
-			return $this->changed_meanwhile();
-		}
-		$refusal = $this->would_alter( $post, $post->post_content ) ?? $this->would_alter( $post, $result['content'] );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-
-		$copy = BeforeCopies::add( $post->ID, $post->post_content, $result['content'] );
-		if ( null === $copy ) {
-			return $this->refuse( 'plume_page_no_copy', \__( 'A copy of the page could not be kept, so nothing was changed.', 'plume' ) );
-		}
-
-		$saved = $this->save( $post, $result['content'] );
-		if ( \is_wp_error( $saved ) ) {
-			if ( 'plume_page_not_restored' === $saved->get_error_code() ) {
-				// The copy is now the only way back, so it must still match the page.
-				BeforeCopies::set_after( $post->ID, $copy, \get_post( $post->ID )->post_content );
-			} else {
-				BeforeCopies::delete( $post->ID, $copy );
-			}
-			return $saved;
-		}
-		BeforeCopies::prune( $post->ID );
-		\delete_transient( $key );
-
-		return [
-			'post_id' => $post->ID,
-			'copy_id' => $copy['id'],
-		];
-	}
-
-	/**
-	 * The earlier versions that are kept for a page, newest first.
-	 *
-	 * @since 2.7.0
-	 * @param int $post_id Page.
-	 * @return array<int, array{id: string, user_id: int, created: int, can_undo: bool}>|\WP_Error
-	 */
-	public function copies( int $post_id ): array|\WP_Error {
-		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
-			return $this->forbidden();
-		}
-		$post = \get_post( $post_id );
-		$hash = null === $post ? '' : md5( $post->post_content );
-
-		return array_map(
-			static fn( array $copy ): array => [
-				'id'       => $copy['id'],
-				'user_id'  => $copy['user_id'],
-				'created'  => $copy['created'],
-				'can_undo' => $copy['after_hash'] === $hash,
-			],
-			array_reverse( BeforeCopies::all( $post_id ) )
-		);
-	}
-
-	/**
-	 * Put a page back as it was before a change.
-	 *
-	 * Refused when the page changed after that edit, so later work is never thrown away.
-	 * The settings that switch changes off do not stop it: it puts the person's own page back.
-	 *
-	 * @since 2.7.0
-	 * @param int    $post_id Page.
-	 * @param string $copy_id ID from apply() or copies().
-	 * @return array{post_id: int}|\WP_Error
-	 */
-	public function undo( int $post_id, string $copy_id ): array|\WP_Error {
-		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
-			return $this->forbidden();
-		}
-		$post = \get_post( $post_id );
-		if ( null === $post || 'trash' === $post->post_status ) {
-			return $this->refuse( 'plume_page_not_found', \__( 'That page no longer exists.', 'plume' ) );
-		}
-
-		$matches = array_filter( BeforeCopies::all( $post_id ), static fn( array $copy ): bool => $copy['id'] === $copy_id );
-		$copy    = reset( $matches );
-		if ( false === $copy ) {
-			return $this->refuse( 'plume_page_no_copy', \__( 'There is no earlier copy to go back to.', 'plume' ) );
-		}
-		if ( md5( $post->post_content ) !== $copy['after_hash'] ) {
-			return $this->refuse( 'plume_page_changed', \__( 'The page was changed after this edit, so undoing it would lose that later work. You can find earlier versions in the page\'s revisions.', 'plume' ) );
-		}
-
-		$refusal = $this->locked_by_someone( $post ) ?? $this->would_alter( $post, $copy['before'] );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-
-		$saved = $this->save( $post, $copy['before'] );
-		if ( \is_wp_error( $saved ) ) {
-			if ( 'plume_page_not_restored' === $saved->get_error_code() ) {
-				BeforeCopies::set_after( $post_id, $copy, \get_post( $post_id )->post_content );
-			}
-			return $saved;
-		}
-		BeforeCopies::delete( $post_id, $copy );
-
-		return [ 'post_id' => $post_id ];
+		return $this->locked_by_someone( $post ) ?? $post;
 	}
 
 	/**
@@ -360,78 +202,6 @@ final class PageEditor {
 			'plume_page_locked',
 			/* translators: %s: a person's name. */
 			\sprintf( \__( '%s is editing this page at the moment. Try again when they have finished.', 'plume' ), $user ? $user->display_name : \__( 'Someone else', 'plume' ) )
-		);
-	}
-
-	/**
-	 * Refuse when saving would change something nobody asked about.
-	 *
-	 * WordPress filters the whole body for people who may not post any HTML, and the title
-	 * and excerpt are saved again too. Its filters are run here without saving, and are
-	 * never removed.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post    Page.
-	 * @param string   $content Content about to be saved.
-	 * @return \WP_Error|null
-	 */
-	private function would_alter( \WP_Post $post, string $content ): ?\WP_Error {
-		$fields = [ 'post_content' => $content ];
-		foreach ( self::RESAVED_FIELDS as $field ) {
-			$fields[ $field ] = (string) $post->$field;
-		}
-
-		return SaveCheck::would_alter( $fields, $post->ID )
-			? $this->refuse( 'plume_page_would_alter', \__( 'Saving this page as you would also change parts you did not ask about, because it holds code your account may not save. Ask an administrator to make this change.', 'plume' ) )
-			: null;
-	}
-
-	/**
-	 * Save new content, and put the old back if something on the site altered it on the way in.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post    Page as it is now.
-	 * @param string   $content New content.
-	 * @return bool|\WP_Error True on success. `plume_page_not_restored` when the page is left altered.
-	 */
-	private function save( \WP_Post $post, string $content ): bool|\WP_Error {
-		\wp_save_post_revision( $post->ID );
-
-		$result = $this->write( $post->ID, $content );
-		if ( \is_wp_error( $result ) ) {
-			return $result;
-		}
-		if ( \get_post( $post->ID )->post_content === $content ) {
-			return true;
-		}
-
-		$this->write( $post->ID, $post->post_content );
-		if ( \get_post( $post->ID )->post_content === $post->post_content ) {
-			return $this->refuse( 'plume_page_altered', \__( 'Something on this site changes the page as it is saved, so it was left as it was.', 'plume' ) );
-		}
-
-		return $this->refuse( 'plume_page_not_restored', \__( 'Something on this site changed the page as it was saved, and it could not be put back. Please check the page and its revisions.', 'plume' ) );
-	}
-
-	/**
-	 * Save a page's content through WordPress.
-	 *
-	 * @since 2.7.0
-	 * @param int    $post_id Page.
-	 * @param string $content Content.
-	 * @return int|\WP_Error
-	 */
-	private function write( int $post_id, string $content ): int|\WP_Error {
-		return \wp_update_post(
-			\wp_slash(
-				[
-					'ID'            => $post_id,
-					'post_content'  => $content,
-					// Empty leaves the template as it is. Naming one the theme no longer has fails after the save.
-					'page_template' => '',
-				]
-			),
-			true
 		);
 	}
 
@@ -524,32 +294,12 @@ final class PageEditor {
 	 * Whether the post type locks the layout of everything of its kind.
 	 *
 	 * @since 2.7.0
+	 * @since NEXT_VERSION Public, for the request that changes a page.
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */
-	private function is_template_locked( \WP_Post $post ): bool {
+	public function is_template_locked( \WP_Post $post ): bool {
 		return ! empty( \get_post_type_object( $post->post_type )->template_lock );
-	}
-
-	/**
-	 * Transient key of a proposal. It holds the user, so nobody else can apply it.
-	 *
-	 * @since 2.7.0
-	 * @param string $id Proposal ID.
-	 * @return string
-	 */
-	private function proposal_key( string $id ): string {
-		return 'plume_page_edit_' . \get_current_user_id() . '_' . \sanitize_key( $id );
-	}
-
-	/**
-	 * The refusal for a page that moved on.
-	 *
-	 * @since 2.7.0
-	 * @return \WP_Error
-	 */
-	private function changed_meanwhile(): \WP_Error {
-		return $this->refuse( 'plume_page_changed', \__( 'The page changed since it was read. Please ask again, so the change is made to the latest version.', 'plume' ) );
 	}
 
 	/**

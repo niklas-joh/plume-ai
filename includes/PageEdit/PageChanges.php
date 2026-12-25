@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\SaveCheck;
+
 /**
  * Works out the new content for a list of changes, without saving anything.
  *
@@ -331,7 +333,7 @@ final class PageChanges {
 				// For people who may not post any HTML, WordPress writes a new tag its own way.
 				// Anything more than spelling, such as an address cut at a colon, is left to be refused.
 				$filtered = \wp_kses_post( $chunk );
-				if ( self::meaning( $filtered ) === self::meaning( $chunk ) ) {
+				if ( SaveCheck::meaning( $filtered ) === SaveCheck::meaning( $chunk ) ) {
 					$chunk = $filtered;
 				}
 			}
@@ -369,31 +371,6 @@ final class PageChanges {
 			'before' => $written['before'],
 			'after'  => $written['after'],
 		];
-	}
-
-	/**
-	 * What a piece of HTML says, whatever order its attributes are in and however its
-	 * characters are written.
-	 *
-	 * @since 2.7.0
-	 * @param string $html HTML.
-	 * @return array<int, array<int, mixed>>
-	 */
-	private static function meaning( string $html ): array {
-		$processor = new \WP_HTML_Tag_Processor( $html );
-		$tokens    = [];
-		while ( $processor->next_token() ) {
-			$attributes = [];
-			foreach ( (array) $processor->get_attribute_names_with_prefix( '' ) as $name ) {
-				$attributes[ $name ] = $processor->get_attribute( $name );
-			}
-			ksort( $attributes );
-			$tokens[] = [ $processor->get_token_name(), $processor->is_tag_closer(), $attributes, $processor->get_modifiable_text() ];
-		}
-		// Reading stops at a tag left unfinished, so losing one has to count as a difference.
-		$tokens[] = [ $processor->paused_at_incomplete_token() ];
-
-		return $tokens;
 	}
 
 	/**

@@ -591,7 +591,7 @@ without explicit user instruction.
 - **NEVER bump versions manually** (no `sed`, no `npm version`, no hand-editing version strings).
   `semantic-release` owns all version state.
 - **NEVER push `v*` tags directly.** Tags are created by `semantic-release` during the release.
-- **NEVER trigger `release.yml`** or any release workflow without explicit user instruction. The one exception is the weekly Claude scheduled task, which dispatches `release.yml` on Fridays.
+- **NEVER trigger `release.yml`** or any release workflow without explicit user instruction. The one exception is the weekly release scheduled task: on Fridays it dispatches `release.yml` once, on `ref=main`, never while a `release-pending` PR is open, and it never re-runs or repeats a run.
 - The `[skip ci]` commit that `semantic-release` pushes back must never be amended or force-pushed.
 
 ### Worker deploys

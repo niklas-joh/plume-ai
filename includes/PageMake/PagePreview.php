@@ -77,7 +77,7 @@ final class PagePreview {
 			. \wp_get_global_stylesheet()
 			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' );
 
-		$site = self::as_on_the_site( (string) $lookup['title'] );
+		$site = self::as_on_the_site( $title );
 
 		// The card shows this in a frame that may not open windows, so a new window target leaves links dead.
 		// The theme's styles come last, to win over WordPress's as they do on the site.

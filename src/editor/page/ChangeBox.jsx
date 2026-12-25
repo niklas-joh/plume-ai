@@ -43,7 +43,7 @@ function heading( block ) {
  * @return {{id: string, index: number, name: string}|null} Null with nothing selected.
  */
 function useSelectedSection() {
-	const found = useSelect( ( select ) => {
+	return useSelect( ( select ) => {
 		const blockEditor = select( 'core/block-editor' );
 		const start = blockEditor.getBlockSelectionStart();
 		if ( ! start ) {
@@ -69,7 +69,6 @@ function useSelectedSection() {
 				'',
 		};
 	}, [] );
-	return found;
 }
 
 /**

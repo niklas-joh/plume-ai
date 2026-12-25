@@ -1,6 +1,6 @@
 <?php
 /**
- * Reads a designed page and says who may have it changed, with every check in one place.
+ * Says who may have a designed page changed, with every check in one place.
  *
  * @package Plume
  */
@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\LayoutGuard;
-use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
@@ -44,32 +43,6 @@ final class PageEditor {
 	 * @param ToolRegistry $registry Tool registry.
 	 */
 	public function __construct( private ToolRegistry $registry ) {}
-
-	/**
-	 * A page as numbered parts.
-	 *
-	 * @since 2.7.0
-	 * @param int $post_id Page.
-	 * @return array{post_id: int, title: string, version: string, parts: array<int, array<string, mixed>>}|\WP_Error
-	 */
-	public function read( int $post_id ): array|\WP_Error {
-		$post = $this->editable( $post_id );
-		if ( \is_wp_error( $post ) ) {
-			return $post;
-		}
-
-		$tree = BlockTree::parse( $post->post_content );
-		if ( null === $tree ) {
-			return $this->refuse( 'plume_page_broken', \__( 'This page\'s blocks are not complete, so it cannot be changed safely. Open it in the block editor first.', 'plume' ) );
-		}
-
-		return [
-			'post_id' => $post->ID,
-			'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
-			'version' => ToolExecutor::post_version( $post ),
-			'parts'   => array_values( array_map( [ PageParts::class, 'describe' ], PageParts::of( $post->post_content, $tree, $this->is_template_locked( $post ) ) ) ),
-		];
-	}
 
 	/**
 	 * Whether the current user may have this page changed by asking, and the page when so.
@@ -131,43 +104,6 @@ final class PageEditor {
 	 */
 	public function can_change( int $post_id ): bool {
 		return ! \is_wp_error( $this->access( $post_id ) );
-	}
-
-	/**
-	 * The page, when the current user may have it edited in place.
-	 *
-	 * @since 2.7.0
-	 * @param int $post_id Page.
-	 * @return \WP_Post|\WP_Error
-	 */
-	private function editable( int $post_id ): \WP_Post|\WP_Error {
-		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
-			return $this->forbidden();
-		}
-
-		$post = \get_post( $post_id );
-		if ( null === $post || 'revision' === $post->post_type || 'trash' === $post->post_status ) {
-			return $this->refuse( 'plume_page_not_found', \__( 'That page no longer exists.', 'plume' ) );
-		}
-		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
-			return $this->refuse( 'plume_page_type', \__( 'Plume is not allowed to change this kind of content. You can allow it in the Plume settings.', 'plume' ) );
-		}
-		$builder = LayoutGuard::page_builder( $post );
-		if ( null !== $builder ) {
-			return $this->refuse(
-				'plume_page_builder',
-				/* translators: %s: name of a page builder, such as Elementor. */
-				\sprintf( \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ), $builder )
-			);
-		}
-		if ( ! \has_blocks( $post->post_content ) ) {
-			return $this->refuse( 'plume_page_no_blocks', \__( 'This page has no blocks to change one by one.', 'plume' ) );
-		}
-		if ( $this->is_listing_page( $post->ID ) || ! $this->template_shows_content( $post ) ) {
-			return $this->refuse( 'plume_page_template', \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' ) );
-		}
-
-		return $post;
 	}
 
 	/**

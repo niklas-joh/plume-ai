@@ -11,8 +11,10 @@ namespace Plume\Tests\Integration\PageEdit;
 
 use Plume\Content\SaveCheck;
 use Plume\PageEdit\BeforeCopies;
+use Plume\PageEdit\BlockTree;
 use Plume\PageEdit\PageChanges;
 use Plume\PageEdit\PageEditor;
+use Plume\PageEdit\PageParts;
 use Plume\PageEdit\PageVersions;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
@@ -81,7 +83,7 @@ HTML;
 	}
 
 	public function test_a_page_is_read_as_numbered_parts(): void {
-		$read  = $this->editor()->read( $this->page() );
+		$read  = $this->read( $this->page() );
 		$parts = array_column( $read['parts'], null, 'part' );
 
 		$this->assertSame( 'group', $parts[1]['type'] );
@@ -236,7 +238,7 @@ HTML;
 		$this->assertStringStartsWith( '<!-- wp:cover ', $moved );
 		$this->assertSame( strlen( $before ), strlen( $moved ) );
 
-		$columns = array_values( array_filter( $this->editor()->read( $id )['parts'], static fn( array $part ): bool => 'columns' === $part['type'] ) )[0]['part'];
+		$columns = array_values( array_filter( $this->read( $id )['parts'], static fn( array $part ): bool => 'columns' === $part['type'] ) )[0]['part'];
 		$result  = $this->change(
 			$id,
 			[
@@ -254,9 +256,7 @@ HTML;
 		$id = $this->page();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 
-		foreach ( [ $this->editor()->read( $id ), $this->editor()->access( $id ) ] as $result ) {
-			$this->assertSame( 'plume_page_forbidden', $result->get_error_code() );
-		}
+		$this->assertSame( 'plume_page_forbidden', $this->editor()->access( $id )->get_error_code() );
 	}
 
 	public function test_page_builder_pages_are_refused(): void {
@@ -265,12 +265,10 @@ HTML;
 		$divi = $this->page( '[et_pb_section][/et_pb_section]' );
 
 		foreach ( [ $elementor, $divi ] as $id ) {
-			foreach ( [ $this->editor()->read( $id ), $this->editor()->access( $id ) ] as $refused ) {
-				$this->assertContains( $refused->get_error_code(), [ 'plume_page_builder', 'plume_page_classic' ] );
-				$this->assertStringContainsString( 'WordPress editor', $refused->get_error_message() );
-			}
+			$refused = $this->editor()->access( $id );
+			$this->assertContains( $refused->get_error_code(), [ 'plume_page_builder', 'plume_page_classic' ] );
+			$this->assertStringContainsString( 'WordPress editor', $refused->get_error_message() );
 		}
-		$this->assertSame( 'plume_page_builder', $this->editor()->read( $elementor )->get_error_code() );
 	}
 
 	public function test_locked_and_unknown_parts_cannot_be_changed_or_removed(): void {
@@ -282,7 +280,7 @@ HTML;
 			. '<!-- wp:group -->' . "\n" . '<div class="wp-block-group"><!-- wp:heading -->' . "\n" . '<h2 class="wp-block-heading">A <mark style="background-color:red">bright</mark> idea</h2>' . "\n<!-- /wp:heading -->\n\n" . '<!-- wp:acme/form /--></div>' . "\n<!-- /wp:group -->\n\n"
 			. 'Classic words';
 		$id      = $this->page( $content );
-		$parts   = array_column( $this->editor()->read( $id )['parts'], null, 'part' );
+		$parts   = array_column( $this->read( $id )['parts'], null, 'part' );
 
 		foreach ( [ 1, 2, 3, 5, 6, 10 ] as $number ) {
 			$this->assertArrayHasKey( 'locked', $parts[ $number ], "Part {$number}" );
@@ -359,7 +357,7 @@ HTML;
 	 */
 	public function test_words_sent_back_unchanged_look_the_same_or_cannot_be_changed( string $html ): void {
 		$id   = $this->page( "<!-- wp:paragraph -->\n<p>{$html}</p>\n<!-- /wp:paragraph -->" );
-		$read = $this->editor()->read( $id );
+		$read = $this->read( $id );
 		$part = $read['parts'][0];
 
 		if ( ! isset( $part['text'] ) ) {
@@ -394,7 +392,7 @@ HTML;
 	public function test_bold_with_a_space_inside_can_still_be_reworded(): void {
 		$id = $this->page( "<!-- wp:paragraph -->\n<p><strong>Opening hours: </strong>Monday to Friday.</p>\n<!-- /wp:paragraph -->" );
 
-		$this->assertSame( '**Opening hours:** Monday to Friday.', $this->editor()->read( $id )['parts'][0]['text'] );
+		$this->assertSame( '**Opening hours:** Monday to Friday.', $this->read( $id )['parts'][0]['text'] );
 		$this->apply_text( $id, 1, '**Opening hours:** Monday to Saturday.' );
 		$this->assertStringContainsString( '<p><strong>Opening hours:</strong> Monday to Saturday.</p>', get_post( $id )->post_content );
 	}
@@ -409,7 +407,7 @@ HTML;
 			. '<figure class="wp-block-image"><img src="' . $old . '" alt="" title="Old bike" class="wp-image-' . $this->old_image . '"/>' . $caption . '</figure>' . "\n"
 			. '<!-- /wp:image -->';
 		$id      = $this->page( $content );
-		$this->assertArrayNotHasKey( 'link', $this->editor()->read( $id )['parts'][1] );
+		$this->assertArrayNotHasKey( 'link', $this->read( $id )['parts'][1] );
 
 		$this->change(
 			$id,
@@ -503,7 +501,7 @@ HTML;
 	public function test_a_shop_cart_checkout_or_account_keeps_what_is_inside(): void {
 		$id = $this->page( "<!-- wp:woocommerce/empty-cart-block -->\n<div class=\"wp-block-woocommerce-empty-cart-block\"><!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Your cart is empty</h2>\n<!-- /wp:heading --></div>\n<!-- /wp:woocommerce/empty-cart-block -->" );
 
-		$this->assertArrayHasKey( 'locked', $this->editor()->read( $id )['parts'][1] );
+		$this->assertArrayHasKey( 'locked', $this->read( $id )['parts'][1] );
 	}
 
 	public function test_html_in_new_words_is_shown_as_typed(): void {
@@ -538,7 +536,7 @@ HTML;
 	public function test_a_line_break_in_the_stored_markup_is_not_shown_as_a_break(): void {
 		$id = $this->page( "<!-- wp:paragraph -->\n<p>One\ntwo</p>\n<!-- /wp:paragraph -->" );
 
-		$this->assertSame( 'One two', $this->editor()->read( $id )['parts'][0]['text'] );
+		$this->assertSame( 'One two', $this->read( $id )['parts'][0]['text'] );
 	}
 
 	public function test_a_live_page_is_refused_while_publishing_is_switched_off(): void {
@@ -571,11 +569,10 @@ HTML;
 		);
 		wp_set_object_terms( $template, get_stylesheet(), 'wp_theme' );
 
-		$this->assertSame( 'plume_page_template', $this->editor()->read( $id )->get_error_code() );
 		$this->assertSame( 'plume_page_template', $this->editor()->access( $id )->get_error_code() );
 
 		wp_update_post( [ 'ID' => $template, 'post_content' => '<!-- wp:post-content /-->' ] );
-		$this->assertIsArray( $this->editor()->read( $id ) );
+		$this->assertInstanceOf( \WP_Post::class, $this->editor()->access( $id ) );
 		remove_theme_support( 'block-templates' );
 	}
 
@@ -602,6 +599,16 @@ HTML;
 		wp_delete_post( $id, true );
 		global $wpdb;
 		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", BeforeCopies::META_KEY ) ) );
+	}
+
+	/**
+	 * The page as numbered parts, as the request describes it.
+	 */
+	private function read( int $id ): array {
+		$post  = get_post( $id );
+		$parts = PageParts::of( $post->post_content, BlockTree::parse( $post->post_content ), $this->editor()->is_template_locked( $post ) );
+
+		return [ 'parts' => array_values( array_map( [ PageParts::class, 'describe' ], $parts ) ) ];
 	}
 
 	private function editor(): PageEditor {

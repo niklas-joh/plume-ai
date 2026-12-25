@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * The home draws the same notice itself, from ChatPage::connection_data().
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 class OwnKeyNotice {
 
@@ -30,14 +30,14 @@ class OwnKeyNotice {
 	/**
 	 * The admin-post action, and nonce action, of the Dismiss link.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const ACTION = 'plume_dismiss_own_key_notice';
 
 	/**
 	 * Register the notice and its dismissal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function register(): void {
@@ -48,7 +48,7 @@ class OwnKeyNotice {
 	/**
 	 * Render the notice on a Plume admin page other than the home.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function maybe_display(): void {
@@ -100,7 +100,7 @@ class OwnKeyNotice {
 	/**
 	 * Record a dismissal and go back to the screen it came from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function handle_dismiss(): void {

@@ -8,14 +8,14 @@
 .plume-btn--ghost {
 	min-height: var(--plume-tap-target);
 	background: transparent;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 	border: 1px solid transparent;
 	cursor: pointer;
 }
 
 .plume-btn--ghost:hover {
-	background: var(--color-surface-2);
-	color: var(--color-text-primary);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-btn--icon {
@@ -33,8 +33,8 @@
 	min-height: var(--plume-tap-target);
 	font-size: 0.75rem;
 	font-weight: 500;
-	padding: var(--space-1) var(--space-3);
-	border-radius: var(--radius-sm);
+	padding: var(--plume-space-1) var(--plume-space-3);
+	border-radius: var(--plume-radius-sm);
 	cursor: pointer;
 	font-family: inherit;
 	border: 1px solid #dcdcde;
@@ -45,7 +45,7 @@
 
 .plume-btn--secondary:hover {
 	border-color: #8c8f94;
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 }
 
 /* ── Button shared base ──
@@ -54,12 +54,12 @@
 	min-height: var(--plume-tap-target);
 	display: inline-flex;
 	align-items: center;
-	gap: var(--space-1);
-	font-size: var(--text-sm);
+	gap: var(--plume-space-1);
+	font-size: var(--plume-text-sm);
 	font-family: inherit;
 	font-weight: 500;
-	padding: var(--space-1) var(--space-3);
-	border-radius: var(--radius-sm);
+	padding: var(--plume-space-1) var(--plume-space-3);
+	border-radius: var(--plume-radius-sm);
 	border: 1px solid transparent;
 	cursor: pointer;
 	line-height: 1.4;
@@ -85,8 +85,8 @@
 }
 
 .plume-btn--sm {
-	font-size: var(--text-xs);
-	padding: 3px var(--space-2);
+	font-size: var(--plume-text-xs);
+	padding: 3px var(--plume-space-2);
 }
 
 /* `auto` is the initial value, so the desktop reset is exact. The phone bar's
@@ -112,10 +112,10 @@
 }
 
 .plume-btn--warning {
-	background: var(--color-warning);
+	background: var(--plume-color-warning);
 	color: #fff;
-	border: 1px solid var(--color-warning);
-	border-radius: var(--radius-sm);
+	border: 1px solid var(--plume-color-warning);
+	border-radius: var(--plume-radius-sm);
 	cursor: pointer;
 }
 
@@ -124,20 +124,20 @@
 }
 
 .plume-btn--danger {
-	color: var(--color-error);
-	border-color: var(--color-error);
+	color: var(--plume-color-error);
+	border-color: var(--plume-color-error);
 }
 
 /* ── Shared input ── */
 .plume-input {
 	width: 100%;
 	font-family: inherit;
-	font-size: var(--text-sm);
-	padding: var(--space-1) var(--space-2);
+	font-size: var(--plume-text-sm);
+	padding: var(--plume-space-1) var(--plume-space-2);
 	border: 1px solid #dcdcde;
-	border-radius: var(--radius-sm);
-	background: var(--color-bg);
-	color: var(--color-text-primary);
+	border-radius: var(--plume-radius-sm);
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-input:focus {

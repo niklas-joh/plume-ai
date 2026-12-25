@@ -15,14 +15,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The same bar as on the usage screen (UsageDashboard.jsx): one colour, red at the limit.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class CreditMeter {
 
 	/**
 	 * Print the bar.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int $used  Credits used this month.
 	 * @param int $limit Monthly credit limit.
 	 * @return void

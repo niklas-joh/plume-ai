@@ -139,7 +139,7 @@ final class SeoImagePayload {
 	 * Removing the tag would leave the picture the wrong way up, so such a file
 	 * is rotated by the image editor first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $path Absolute path of the image.
 	 * @param string $mime MIME type of the image.
 	 * @return bool

@@ -61,7 +61,7 @@ final class PrivacyPolicy {
 	 * @since 2.4.0 Usage statistics no longer include the site address. The IP sentence also mentions the network.
 	 * @since 2.4.0 Names the image route through the AI provider connected in WordPress.
 	 * @since 2.6.0 Background runs are described by Plume Pro, which now keeps them.
-	 * @since NEXT_VERSION Names chat through the AI provider connected in WordPress, and the
+	 * @since 2.7.0 Names chat through the AI provider connected in WordPress, and the
 	 *                     picture sent there for alt text. A saved key no longer keeps content off
 	 *                     the managed service once the site has switched to Plume credits.
 	 * @return string Paragraphs separated by blank lines.

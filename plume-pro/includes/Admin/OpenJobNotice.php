@@ -18,14 +18,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Tells an administrator, before they change how Plume connects, that an open job would be lost.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class OpenJobNotice {
 
 	/**
 	 * Print the warning. Plume AI calls this where the connection can be changed, for administrators only.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function render(): void {

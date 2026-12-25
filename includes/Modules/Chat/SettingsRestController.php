@@ -143,7 +143,7 @@ class SettingsRestController {
 	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
 	 * @since 2.4.0 Adds `api_key_sources` ('env', 'stored' or '' per provider).
-	 * @since NEXT_VERSION A key a choice of connection set aside still reads as set.
+	 * @since 2.7.0 A key a choice of connection set aside still reads as set.
 	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
@@ -210,8 +210,8 @@ class SettingsRestController {
 	 * @since 2.4.0 An empty `api_keys` entry removes that provider's stored key.
 	 * @since 2.4.0 Accepts telemetry_source 'dashboard'.
 	 * @since 2.6.0 Accepts `chat_model`; a new default provider clears it.
-	 * @since NEXT_VERSION Kept while chat stays on Claude connected in WordPress.
-	 * @since NEXT_VERSION Refuses a first Claude key or Ollama address with `own_key_closed`
+	 * @since 2.7.0 Kept while chat stays on Claude connected in WordPress.
+	 * @since 2.7.0 Refuses a first Claude key or Ollama address with `own_key_closed`
 	 *                     where WordPress can connect Claude, and saves nothing then.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
@@ -328,7 +328,7 @@ class SettingsRestController {
 	/**
 	 * The error for a request that would add a Claude key or Ollama where none is taken any more.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_Error|null Null when the request may be saved.
 	 */

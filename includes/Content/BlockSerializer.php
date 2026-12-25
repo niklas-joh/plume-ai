@@ -85,7 +85,7 @@ class BlockSerializer {
 	 * suppressed because they are false positives.
 	 *
 	 * @since 1.9.0
-	 * @since NEXT_VERSION Parses a whole document, not a fragment.
+	 * @since 2.7.0 Parses a whole document, not a fragment.
 	 * @param string $html Raw HTML fragment.
 	 * @return DOMDocument Parsed document.
 	 */
@@ -241,7 +241,7 @@ class BlockSerializer {
 	 * escapes code-block content with them, and decoding would re-introduce live tags that
 	 * wp_kses_post() then strips, silently losing any snippet that documents HTML or PHP.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param DOMNode     $node Node to serialise.
 	 * @param DOMDocument $dom  The owning document.
 	 * @return string HTML of the node.

@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * saved and nothing is sent anywhere. The caller must pass the markup through `wp_slash()`
  * before `wp_insert_post()` or `wp_update_post()`, or block settings are damaged.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class SectionKit {
 
 	/**
 	 * Space above and below a section, and half of it for one that touches the same tone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const SPACE        = [ 'clamp(3rem, 7vw, 6rem)', 'clamp(1.5rem, 3.5vw, 3rem)' ];
 	private const SPACE_STATS  = [ 'clamp(2.5rem, 5vw, 4rem)', 'clamp(1.25rem, 2.5vw, 2rem)' ];
@@ -37,7 +37,7 @@ final class SectionKit {
 	/**
 	 * Content widths.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const WIDE   = '1140px';
 	private const HERO   = '820px';
@@ -47,7 +47,7 @@ final class SectionKit {
 	/**
 	 * Heading sizes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const MAIN_SIZE    = 'clamp(2.2rem, 5vw, 3.8rem)';
 	private const SECTION_SIZE = 'clamp(1.6rem, 3vw, 2.4rem)';
@@ -71,7 +71,7 @@ final class SectionKit {
 	/**
 	 * A whole page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $input             What the model sent: `[ 'sections' => [ ... ] ]`. See SectionList::schema().
 	 * @param bool  $theme_shows_title Whether the theme prints the page title as the main heading. If it does
 	 *                                 not, the first section's title becomes the main heading.
@@ -102,7 +102,7 @@ final class SectionKit {
 	/**
 	 * One section, for adding to a page or replacing one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed                $input   What the model sent for one section.
 	 * @param array<string, mixed> $context Optional `level` (1 when this section's title is the page's main
 	 *                                      heading, otherwise 2), and `before` and `after`, the tones of the
@@ -125,7 +125,7 @@ final class SectionKit {
 	/**
 	 * Refusal for a main heading section with no title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return \WP_Error
 	 */
 	private function no_main_heading(): \WP_Error {
@@ -142,7 +142,7 @@ final class SectionKit {
 	/**
 	 * The tone a neighbour sees. A picture behind words has none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $section A checked section.
 	 * @return string|null
 	 */
@@ -153,7 +153,7 @@ final class SectionKit {
 	/**
 	 * Markup for one checked section.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s      A checked section.
 	 * @param int                  $level  Level of the section's own heading.
 	 * @param string|null          $before Tone of the section above.
@@ -328,7 +328,7 @@ final class SectionKit {
 	 *
 	 * Core lets words break inside a column, so a section that has such a word is put in one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s     Checked section.
 	 * @param string               $inner The section's blocks.
 	 * @return string
@@ -347,7 +347,7 @@ final class SectionKit {
 	/**
 	 * The words and buttons that open a page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed>       $s       Checked section.
 	 * @param int                        $level   Heading level.
 	 * @param array<string, string>|null $ink     Heading colour.
@@ -377,7 +377,7 @@ final class SectionKit {
 	/**
 	 * A picture behind the opening words, white on a dimmed picture.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s     Checked section.
 	 * @param int                  $level Heading level.
 	 * @return string
@@ -411,7 +411,7 @@ final class SectionKit {
 	/**
 	 * Words with a picture beside them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s     Checked section with a picture.
 	 * @param string               $words Inner blocks of the text column.
 	 * @param string               $ratio Picture shape.
@@ -426,7 +426,7 @@ final class SectionKit {
 	/**
 	 * The centred heading and line that introduce a set of items.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed>       $s     Checked section.
 	 * @param int                        $level Heading level.
 	 * @param array<string, string>|null $ink   Heading colour.
@@ -442,7 +442,7 @@ final class SectionKit {
 	/**
 	 * Cards in rows.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed>       $s     Checked section.
 	 * @param int                        $level Level of the section heading.
 	 * @param array<string, string>|null $ink   The section's text colour.
@@ -480,7 +480,7 @@ final class SectionKit {
 	/**
 	 * The colours of a card: a soft one on a plain section, the page's own on a toned one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $tone The section's tone.
 	 * @return array<string, array>
 	 */
@@ -494,7 +494,7 @@ final class SectionKit {
 	 * On a section written in plain values the card is too. A theme without the card's colour
 	 * names would otherwise drop them and leave its own dark headings on the section's colour.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string               $tone The section's tone.
 	 * @param array<string, mixed> $card The card's surface.
 	 * @return array<string, mixed>
@@ -516,7 +516,7 @@ final class SectionKit {
 	/**
 	 * Numbered steps side by side.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed>       $s     Checked section.
 	 * @param int                        $level Level of the section heading.
 	 * @param array<string, string>|null $ink   The section's text colour.
@@ -541,7 +541,7 @@ final class SectionKit {
 	/**
 	 * Large figures side by side.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s Checked section.
 	 * @return string
 	 */
@@ -568,7 +568,7 @@ final class SectionKit {
 	/**
 	 * Plans side by side. A featured one is set in the strong tone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s     Checked section.
 	 * @param int                  $level Level of the section heading.
 	 * @return string[] One block for each row.
@@ -613,7 +613,7 @@ final class SectionKit {
 	/**
 	 * Quotations, up to three in a row.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s Checked section.
 	 * @return string[]
 	 */
@@ -634,7 +634,7 @@ final class SectionKit {
 	/**
 	 * Cells in rows of equal columns, the last row padded so widths match.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string[] $cells  Inner blocks of each column.
 	 * @param int      $across Columns in a row.
 	 * @param string   $gap    Space between columns.
@@ -650,7 +650,7 @@ final class SectionKit {
 	/**
 	 * Heading level of the items: one below the section's, or 2 when it has none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $s     Checked section.
 	 * @param int                  $level Level of the section heading.
 	 * @return int
@@ -662,7 +662,7 @@ final class SectionKit {
 	/**
 	 * A heading, or nothing when there is no title.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string                     $title  Plain text.
 	 * @param int                        $level  Level.
 	 * @param array<string, string>|null $colour Colour, or null for the theme's.
@@ -685,7 +685,7 @@ final class SectionKit {
 	/**
 	 * Converted body text as paragraphs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string[] $paragraphs Converted text.
 	 * @param string   $align      'center', or '' for none.
 	 * @param string   $size       Font size, or '' for the theme's.
@@ -703,7 +703,7 @@ final class SectionKit {
 	/**
 	 * Buttons with label and link escaped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
 	 * @return array<int, array{label: string, link: string}>
 	 */
@@ -720,7 +720,7 @@ final class SectionKit {
 	/**
 	 * A picture with address and alt text escaped.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array{id: int, url: string, alt: string} $picture Checked picture.
 	 * @return array{id: int, url: string, alt: string}
 	 */
@@ -735,7 +735,7 @@ final class SectionKit {
 	/**
 	 * Escape text between tags the way the block editor writes it, so the block stays unchanged.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $text Plain text.
 	 * @return string
 	 */
@@ -746,7 +746,7 @@ final class SectionKit {
 	/**
 	 * Escape an attribute value in double quotes, the way the block editor writes it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $value Plain text.
 	 * @return string
 	 */

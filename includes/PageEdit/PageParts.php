@@ -19,28 +19,28 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A part has editable fields (`text`, `link`, `picture`) only for the blocks listed here.
  * A top-level part is also a section, which can be moved or removed.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class PageParts {
 
 	/**
 	 * Blocks whose words may be changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const TEXT_BLOCKS = [ 'core/paragraph', 'core/heading', 'core/list-item' ];
 
 	/**
 	 * Blocks whose picture may be changed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const PICTURE_BLOCKS = [ 'core/image', 'core/cover', 'core/media-text' ];
 
 	/**
 	 * Maximum characters of a preview.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const PREVIEW_MAX_LENGTH = 120;
 
@@ -50,7 +50,7 @@ final class PageParts {
 	 * Any block in none of the three lists is locked: it may be built from settings or by
 	 * code this class knows nothing about. Blocks inside it are judged on their own.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const OTHER_BLOCKS = [
 		'core/group',
@@ -78,7 +78,7 @@ final class PageParts {
 	/**
 	 * The parts of a page, keyed by number from 1.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Page content.
 	 * @param array  $tree    BlockTree::parse() of it.
 	 * @param bool   $locked  Whether the post type locks its whole template.
@@ -95,7 +95,7 @@ final class PageParts {
 	/**
 	 * A part without the positions, ready to show.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $part One entry of of().
 	 * @return array<string, mixed>
 	 */
@@ -122,7 +122,7 @@ final class PageParts {
 	/**
 	 * Why a part is locked, for the person.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $code Lock code.
 	 * @return string
 	 */
@@ -143,7 +143,7 @@ final class PageParts {
 	/**
 	 * Where the words sit in a block's own HTML.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $name     Block name.
 	 * @param string $html     The first piece of the block's own HTML.
 	 * @param bool   $is_alone Whether that is its only piece, so the closing tag is in it.
@@ -170,7 +170,7 @@ final class PageParts {
 	/**
 	 * Add one block and everything inside it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string   $content Page content.
 	 * @param array    $node    Block.
 	 * @param int      $depth   How deep it sits.
@@ -223,7 +223,7 @@ final class PageParts {
 	/**
 	 * Why nothing in a block may be changed, or null when something may.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $node   Block.
 	 * @param bool  $locked Whether a layout above it is locked.
 	 * @return string|null
@@ -246,7 +246,7 @@ final class PageParts {
 	/**
 	 * The fields of a block that is not locked.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Page content.
 	 * @param array  $node    Block.
 	 * @param string $own     The block's own HTML.
@@ -299,7 +299,7 @@ final class PageParts {
 	/**
 	 * The words of a paragraph, heading, list item or button, and a button's link.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $content Page content.
 	 * @param array  $node    Block.
 	 * @param string $own     The block's own HTML.

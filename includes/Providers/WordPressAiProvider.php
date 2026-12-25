@@ -65,7 +65,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	/**
 	 * Pin text and chat to one connector, or leave the choice to core. Images are not pinned.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $only_provider Connector id, or '' for any.
 	 */
 	public function __construct( private readonly string $only_provider = '' ) {}
@@ -132,7 +132,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * Another connected provider gets null, so no picture is sent to it: the format is not yet
 	 * checked there.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $text   Prompt text.
 	 * @param string $mime   Image MIME type.
 	 * @param string $base64 Base64-encoded image bytes.

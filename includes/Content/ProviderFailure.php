@@ -39,7 +39,7 @@ final class ProviderFailure {
 	 * and any other provider error.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION 'connection_not_chosen' keeps its code, as a 422.
+	 * @since 2.7.0 'connection_not_chosen' keeps its code, as a 422.
 	 * @param \Throwable $e What went wrong.
 	 * @return array{0: string, 1: string, 2: int} Message, error code and HTTP status.
 	 */

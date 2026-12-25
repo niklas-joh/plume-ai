@@ -75,7 +75,7 @@ final class CompletionResponse {
 	 * Gemini (whose tool replies nest the body under `data`), Ollama and the WordPress AI Client,
 	 * which ResultMapper marks as `cut_off`.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public function is_cut_off(): bool {

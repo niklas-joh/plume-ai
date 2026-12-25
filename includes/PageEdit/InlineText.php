@@ -22,14 +22,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * typed. Text the marks cannot give back looking the same is read only, so formatting is
  * never lost or turned into stray mark characters.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class InlineText {
 
 	/**
 	 * Tags the marks can carry, apart from links and line breaks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const TAG_MARKS = [
 		'strong' => '**',
@@ -42,14 +42,14 @@ final class InlineText {
 	/**
 	 * A whole HTML tag or comment, with any ">" inside a quoted value left alone.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const TAG_PATTERN = '/(<!--.*?-->|<\/?[a-zA-Z](?:[^>"\']|"[^"]*"|\'[^\']*\')*>)/s';
 
 	/**
 	 * The marks for stored rich text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $html Inner HTML of a paragraph, heading, list item or button.
 	 * @return string|null Null when it holds formatting the marks cannot carry.
 	 */
@@ -133,7 +133,7 @@ final class InlineText {
 	 * The closing bracket may come from somewhere else on the page, so the start is enough.
 	 * What follows the name is judged as it will read after WordPress has tidied the text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $text Text.
 	 * @return bool
 	 */
@@ -148,7 +148,7 @@ final class InlineText {
 	/**
 	 * What a reader sees: each character with the formatting on it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $html Rich text.
 	 * @return string[]
 	 */
@@ -193,7 +193,7 @@ final class InlineText {
 	/**
 	 * The HTML for new marks.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $marks    New text in the marks.
 	 * @param string $old_html The text it replaces, whose links keep their own tag when the address is unchanged.
 	 * @return string|\WP_Error
@@ -229,7 +229,7 @@ final class InlineText {
 	/**
 	 * Whether a new link address may be written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $url Address.
 	 * @return bool True for http, https, mailto, tel, and addresses on this site starting with /, # or ?.
 	 */
@@ -253,7 +253,7 @@ final class InlineText {
 	/**
 	 * What the old text had and the new one no longer has, for the person to see.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $old_html Old text.
 	 * @param string $new_html New text.
 	 * @return string[] Each a link address, or "bold", "italic" or "code".
@@ -278,7 +278,7 @@ final class InlineText {
 	/**
 	 * The opening tag of each link in a piece of HTML, keyed by address.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $html HTML.
 	 * @return array<string, string>
 	 */
@@ -297,7 +297,7 @@ final class InlineText {
 	/**
 	 * The address of one link tag.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $tag Opening tag.
 	 * @return string|null
 	 */
@@ -311,7 +311,7 @@ final class InlineText {
 	/**
 	 * Render marks, links first and then bold and italic within each stretch.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string                $marks Marks.
 	 * @param array<string, string> $links Opening tags to reuse, keyed by address.
 	 * @return string|\WP_Error
@@ -385,7 +385,7 @@ final class InlineText {
 	/**
 	 * A link starting at a position: its words, its address and where it ends.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $marks Marks.
 	 * @param int    $at    Position of the opening square bracket.
 	 * @return array{0: string, 1: string, 2: int}|null Null when this is just a bracket.
@@ -401,7 +401,7 @@ final class InlineText {
 	/**
 	 * Turn runs of asterisks into bold and italic. A run with no partner stays as typed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<int, array<int, mixed>> $tokens Rendered HTML and asterisk runs.
 	 * @return string
 	 */
@@ -446,7 +446,7 @@ final class InlineText {
 	/**
 	 * Escape text the way the block editor writes it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $text Text.
 	 * @return string
 	 */

@@ -159,7 +159,7 @@ class PostWriter {
 	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @since 2.6.0 Refuses a post whose type the site does not allow.
-	 * @since NEXT_VERSION Saves a revision first, and refuses a new body for a designed page.
+	 * @since 2.7.0 Saves a revision first, and refuses a new body for a designed page.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
@@ -415,7 +415,7 @@ class PostWriter {
 	 * Checked before anything is written, because saving the empty result would create an
 	 * empty post or wipe the body of an existing one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $given  Text the caller asked to save.
 	 * @param string $stored Content about to be stored.
 	 * @return bool
@@ -427,7 +427,7 @@ class PostWriter {
 	/**
 	 * The refusal shown when lost_text() is true.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string
 	 */
 	private static function lost_text_message(): string {

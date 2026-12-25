@@ -4,45 +4,45 @@
 
 /* Shell — structural only; width, gutter and header come from Screen. */
 .plume-settings-shell {
-	font-size: var(--text-base);
+	font-size: var(--plume-text-base);
 }
 
 .plume-settings-loading {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
-	color: var(--color-text-muted);
-	font-size: var(--text-sm);
+	gap: var(--plume-space-2);
+	color: var(--plume-color-text-muted);
+	font-size: var(--plume-text-sm);
 }
 
 /* Section — fills the Screen body, so it lines up with the tab bar above it. */
 .plume-settings-section {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
+	gap: var(--plume-space-4);
 	width: 100%;
-	margin-bottom: var(--space-8);
+	margin-bottom: var(--plume-space-8);
 }
 
 .plume-settings-section-header {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 }
 
 .plume-settings-section-title {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
-	font-size: var(--text-md);
+	gap: var(--plume-space-2);
+	font-size: var(--plume-text-md);
 	font-weight: 600;
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 	margin: 0;
 }
 
 .plume-settings-section-desc {
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 	margin: 0;
 	line-height: 1.5;
 }
@@ -51,39 +51,39 @@
 .plume-field-row {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 .plume-field-input-group {
 	display: flex;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 /* Result of saving an API key, shown under its field. */
 .plume-key-status {
-	margin: var(--space-1) 0 0;
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	margin: var(--plume-space-1) 0 0;
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-key-status--success {
-	color: var(--color-success);
+	color: var(--plume-color-success);
 }
 
 .plume-key-status--warning {
-	color: var(--color-warning);
+	color: var(--plume-color-warning);
 }
 
 .plume-key-status--error {
-	color: var(--color-error);
+	color: var(--plume-color-error);
 }
 
 /* Buttons at the foot of a confirmation Modal (e.g. removing an API key). */
 .plume-modal-actions {
 	display: flex;
 	justify-content: flex-end;
-	gap: var(--space-2);
-	margin-top: var(--space-4);
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-4);
 }
 
 /* The Voice and Features tabs. Core parts as they are: only layout and touch size. */
@@ -96,11 +96,11 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-3);
-	margin-bottom: var(--space-8);
-	padding-block: var(--space-3);
-	font-size: var(--text-sm);
-	color: var(--color-text-secondary);
+	gap: var(--plume-space-3);
+	margin-bottom: var(--plume-space-8);
+	padding-block: var(--plume-space-3);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
 }
 
 .plume-save-bar .components-notice {
@@ -109,11 +109,11 @@
 }
 
 .plume-save-bar--dirty {
-	--z-save-bar: 10;
+	--plume-z-save-bar: 10;
 	position: sticky;
 	bottom: 0;
-	z-index: var(--z-save-bar);
-	background: var(--color-surface-2);
+	z-index: var(--plume-z-save-bar);
+	background: var(--plume-color-surface-2);
 }
 
 /* Keeps a focused field clear of the bar while tabbing through. */
@@ -127,7 +127,7 @@
 	.plume-features-tab .components-checkbox-control__label {
 		display: flex;
 		align-items: center;
-		gap: var(--space-1);
+		gap: var(--plume-space-1);
 		min-height: var(--plume-tap-target);
 	}
 

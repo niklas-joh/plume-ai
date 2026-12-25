@@ -106,7 +106,7 @@ class ToolRegistry {
 	 *
 	 * @since 1.0.0
 	 * @since 2.5.0 Reads the abilities instead of holding the definitions itself.
-	 * @since NEXT_VERSION Keeps the abilities alone, one for each tool name.
+	 * @since 2.7.0 Keeps the abilities alone, one for each tool name.
 	 */
 	public function __construct() {
 		$this->load_abilities();
@@ -193,7 +193,7 @@ class ToolRegistry {
 	 * another plugin may call them) but chat never offers them.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the tool's ability; the rule is ToolPermissions::tool_refusal().
+	 * @since 2.7.0 Takes the tool's ability; the rule is ToolPermissions::tool_refusal().
 	 * @param \WP_Ability $ability The tool's ability.
 	 * @param int|null    $user_id Who would use it, or null for the person making the request.
 	 * @return string|null UNAVAILABLE_WRITE_TOOLS_OFF, UNAVAILABLE_PERMISSION_NEVER, UNAVAILABLE_MODULE_OFF,
@@ -226,7 +226,7 @@ class ToolRegistry {
 	/**
 	 * The same list, for code that has no registry: the site brief, the post picker and the chat prompt.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array
 	 */
 	public static function site_post_types(): array {

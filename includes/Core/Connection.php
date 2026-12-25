@@ -48,7 +48,7 @@ final class Connection {
 	 * A provider connected in WordPress. Chat runs through the AI Client and nothing
 	 * contacts the managed service; the provider bills the site owner.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const CONNECTED = 'connected';
 
@@ -56,21 +56,21 @@ final class Connection {
 	 * Every route that can be chosen.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Adds the `connected` route.
+	 * @since 2.7.0 Adds the `connected` route.
 	 */
 	public const ROUTES = [ self::MANAGED, self::CONNECTED ];
 
 	/**
 	 * Request value that goes back to the key or Ollama a choice set aside. Never stored as a route.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const OWN_KEY = 'own_key';
 
 	/**
 	 * Option set once the site is seen writing with its own key or Ollama. Only a choice clears it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const OWN_WRITER_OPTION = 'plume_own_writer';
 
@@ -78,7 +78,7 @@ final class Connection {
 	 * Option naming the provider that last wrote with its own route, so that only its key or
 	 * address can be put back while the site waits for a choice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const OWN_WRITER_SLUG_OPTION = 'plume_own_writer_slug';
 
@@ -86,14 +86,14 @@ final class Connection {
 	 * Option holding what a choice set aside: `claude` or `ollama`. Either value silences a saved
 	 * Claude key, and the key and the Ollama address stay saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const UNUSED_KEY_OPTION = 'plume_own_key_unused';
 
 	/**
 	 * Provider slugs that use their own route and are set aside by a choice.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const OWN_ROUTE_PROVIDERS = [ 'claude', 'ollama' ];
 
@@ -127,7 +127,7 @@ final class Connection {
 	 * Whether the site may contact the managed service.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Not while the site waits for a choice (see must_choose()).
+	 * @since 2.7.0 Not while the site waits for a choice (see must_choose()).
 	 * @return bool
 	 */
 	public static function allows_managed(): bool {
@@ -169,7 +169,7 @@ final class Connection {
 	/**
 	 * What a person is told when a call was not made because nothing is chosen.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string
 	 */
 	public static function refusal_message(): string {
@@ -204,7 +204,7 @@ final class Connection {
 	 * Whether the site writes with its own route now: Ollama with an address, or a default
 	 * provider with a key in use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public static function writes_own_route(): bool {
@@ -216,7 +216,7 @@ final class Connection {
 	 * Whether Ollama has somewhere to go. An address that was never saved means the local default,
 	 * an emptied one means none.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public static function has_ollama_address(): bool {
@@ -229,7 +229,7 @@ final class Connection {
 	 * Worked out each time and never stored, so putting the key back ends the wait, as does
 	 * picking another provider that has its own key. Until then nothing is sent to any AI service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public static function must_choose(): bool {
@@ -240,7 +240,7 @@ final class Connection {
 	 * The provider that last wrote with its own route. A site that was already waiting when
 	 * this was first recorded answers with its default provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string Provider slug.
 	 */
 	public static function own_writer_slug(): string {
@@ -251,7 +251,7 @@ final class Connection {
 	 * Note how the site writes, so that a key that later goes is asked about and not silently
 	 * replaced. Runs on `init`, after adopt_existing(), and after the settings are saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function remember_own_route(): void {
@@ -283,7 +283,7 @@ final class Connection {
 	/**
 	 * Stop one-shot text on Plume credits from moving to a provider connected in WordPress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function keep_text_off_connected_providers(): void {
@@ -298,7 +298,7 @@ final class Connection {
 	 * An Ollama with no address is nothing to go back to, but a Claude key set aside with it
 	 * stays unused until it is asked for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string 'claude', 'ollama' or ''.
 	 */
 	public static function unused_key(): string {
@@ -314,7 +314,7 @@ final class Connection {
 	 *
 	 * Call before stop_own_route(), which changes the default provider this reads.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function set_own_key_aside(): void {
@@ -330,7 +330,7 @@ final class Connection {
 	/**
 	 * Forget that the site wrote with its own route, because an administrator chose another.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public static function stop_own_route(): void {
@@ -341,7 +341,7 @@ final class Connection {
 	/**
 	 * Go back to the key or Ollama a choice set aside.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool False when there is nothing to go back to.
 	 */
 	public static function use_saved_key(): bool {
@@ -364,7 +364,7 @@ final class Connection {
 	/**
 	 * Change the default provider. A model belongs to one provider, so another starts from its own.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $slug Provider slug.
 	 * @return void
 	 */

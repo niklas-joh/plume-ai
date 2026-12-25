@@ -1,6 +1,10 @@
 {
 	"extends": [ "@wordpress/stylelint-config" ],
 	"rules": {
+		"custom-property-pattern": [
+			"^(plume|wp|diff|drawer)-",
+			{ "message": "Expected a prefixed custom property name (--plume-*, --wp-*, --diff-*, --drawer-*)" }
+		],
 		"selector-class-pattern": [
 			"^[a-z][a-z0-9]*(-[a-z0-9]+)*(__[a-z][a-z0-9]*(-[a-z0-9]+)*)?(--[a-z][a-z0-9]*(-[a-z0-9]+)*)?$",
 			{ "message": "Expected BEM-style class name (e.g. block__element--modifier)" }

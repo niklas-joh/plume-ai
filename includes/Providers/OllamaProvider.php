@@ -34,7 +34,7 @@ class OllamaProvider extends AbstractProvider {
 	/**
 	 * Default base URL used when no address is configured.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const DEFAULT_BASE_URL = 'http://localhost:11434';
 

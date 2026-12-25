@@ -212,8 +212,8 @@ class ChatPage {
 	 * only to the credits, or to a provider connected in WordPress where one is.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Adds the provider keys, and what became of a saved key.
-	 * @since NEXT_VERSION Adds `ownKeyNotice`, `ownKeyLines`, `newKeys` and `newKeysClosed`.
+	 * @since 2.7.0 Adds the provider keys, and what became of a saved key.
+	 * @since 2.7.0 Adds `ownKeyNotice`, `ownKeyLines`, `newKeys` and `newKeysClosed`.
 	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, textOnCredits: bool, textToProvider: bool, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
 	 */
 	public static function connection_data(): array {
@@ -288,7 +288,7 @@ class ChatPage {
 	/**
 	 * What a choice of connection keeps saved and unused, if anything can still be gone back to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param ProviderSettings $settings   Saved keys.
 	 * @return string 'claude', 'ollama' or ''.
 	 */

@@ -185,7 +185,7 @@ class ProviderFactory {
 	 * True on the `connected` route, unless the site has its own key for its default provider,
 	 * which wins, or that provider is Ollama, which never involves the service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public function uses_connected_provider(): bool {
@@ -196,7 +196,7 @@ class ProviderFactory {
 	 * Whether the site is on the `connected` route and holds no key for a provider that would
 	 * otherwise be served by the managed service.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $slug Provider slug.
 	 * @return bool
 	 */
@@ -213,7 +213,7 @@ class ProviderFactory {
 	 * provider. The answer is not kept: a "no" for Claude must not stop one-shot text on Plume
 	 * credits, which may run on another connected provider.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return bool
 	 */
 	public function check_connected_provider(): bool {
@@ -228,7 +228,7 @@ class ProviderFactory {
 	 * The AI Client provider for the connected route, for chat and one-shot text. Nothing else
 	 * stands in for it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable'.
 	 */
@@ -313,7 +313,7 @@ class ProviderFactory {
 	 * the `connected` route.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Null on the `connected` route, where only the chosen provider may answer.
+	 * @since 2.7.0 Null on the `connected` route, where only the chosen provider may answer.
 	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()),
 	 *                                or to make_connected_provider().
 	 */
@@ -688,7 +688,7 @@ class ProviderFactory {
 	 * Ask core, uncached, whether the AI Client can write text. See `probe_ai_client_image()`.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Can ask about one provider.
+	 * @since 2.7.0 Can ask about one provider.
 	 * @param string $provider Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */

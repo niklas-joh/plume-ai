@@ -32,7 +32,7 @@ use Plume\Providers\ModelLabels;
  * Sending a message is ChatRestController's route. All routes require the edit_posts
  * capability except delete, which also allows manage_options to delete any conversation.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 class ConversationsRestController {
 
@@ -41,7 +41,7 @@ class ConversationsRestController {
 	/**
 	 * Register the conversation REST routes.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return void
 	 */
 	public function register_routes(): void {

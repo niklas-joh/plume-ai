@@ -3,7 +3,7 @@ Contributors: niklasjohansson
 Tags: ai, writing, content, images, chatbot
 Requires at least: 6.9
 Tested up to: 7.2
-Stable tag: 2.6.0
+Stable tag: 2.7.0
 Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -113,7 +113,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Changelog ==
 
-= NEXT_VERSION =
+= 2.7.0 - 2026-12-25 =
 
 Connect Claude through your WordPress AI connector, get more chat for your Plume credits, and enjoy refinements across chat, SEO and settings.
 

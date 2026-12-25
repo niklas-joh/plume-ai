@@ -28,42 +28,42 @@ use Plume\Tools\ToolRegistry;
  * that does must check the REST nonce and set the page from what the person picked,
  * never from an ID a model supplied.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class PageEditor {
 
 	/**
 	 * How long a proposal waits.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const PROPOSAL_TTL = HOUR_IN_SECONDS;
 
 	/**
 	 * Length of a proposal ID, taken from a UUID.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const PROPOSAL_ID_LENGTH = 8;
 
 	/**
 	 * Maximum template nesting depth to search for a content block.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const MAX_TEMPLATE_DEPTH = 5;
 
 	/**
 	 * Fields of a post, besides its body, that are filtered again on every save.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const RESAVED_FIELDS = [ 'post_title', 'post_excerpt', 'post_content_filtered' ];
 
 	/**
 	 * Inject the registry that says which post types are allowed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param ToolRegistry $registry Tool registry.
 	 */
 	public function __construct( private ToolRegistry $registry ) {}
@@ -71,7 +71,7 @@ final class PageEditor {
 	/**
 	 * A page as numbered parts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int $post_id Page.
 	 * @return array{post_id: int, title: string, version: string, parts: array<int, array<string, mixed>>}|\WP_Error
 	 */
@@ -97,7 +97,7 @@ final class PageEditor {
 	/**
 	 * Work out a change and keep it for the person to approve. Nothing is saved to the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int    $post_id Page.
 	 * @param array  $changes Changes, as PageChanges takes them.
 	 * @param string $version Version the changes were worked out from, as read() gave it.
@@ -149,7 +149,7 @@ final class PageEditor {
 	/**
 	 * Save a proposed change, after checking that nothing it was based on has moved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $proposal_id ID from propose(), made by the current user.
 	 * @return array{post_id: int, copy_id: string}|\WP_Error `copy_id` is what undo() takes.
 	 */
@@ -212,7 +212,7 @@ final class PageEditor {
 	/**
 	 * The earlier versions that are kept for a page, newest first.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int $post_id Page.
 	 * @return array<int, array{id: string, user_id: int, created: int, can_undo: bool}>|\WP_Error
 	 */
@@ -240,7 +240,7 @@ final class PageEditor {
 	 * Refused when the page changed after that edit, so later work is never thrown away.
 	 * The settings that switch changes off do not stop it: it puts the person's own page back.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int    $post_id Page.
 	 * @param string $copy_id ID from apply() or copies().
 	 * @return array{post_id: int}|\WP_Error
@@ -283,7 +283,7 @@ final class PageEditor {
 	/**
 	 * The page, when the current user may have it edited in place.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int $post_id Page.
 	 * @return \WP_Post|\WP_Error
 	 */
@@ -320,7 +320,7 @@ final class PageEditor {
 	/**
 	 * Why the site does not let Plume change this page now.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_Post $post Page.
 	 * @return \WP_Error|null
 	 */
@@ -342,7 +342,7 @@ final class PageEditor {
 	/**
 	 * Refuse while another person has the page open in the editor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_Post $post Page.
 	 * @return \WP_Error|null
 	 */
@@ -370,7 +370,7 @@ final class PageEditor {
 	 * and excerpt are saved again too. Its filters are run here without saving, and are
 	 * never removed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_Post $post    Page.
 	 * @param string   $content Content about to be saved.
 	 * @return \WP_Error|null
@@ -389,7 +389,7 @@ final class PageEditor {
 	/**
 	 * Save new content, and put the old back if something on the site altered it on the way in.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_Post $post    Page as it is now.
 	 * @param string   $content New content.
 	 * @return bool|\WP_Error True on success. `plume_page_not_restored` when the page is left altered.
@@ -416,7 +416,7 @@ final class PageEditor {
 	/**
 	 * Save a page's content through WordPress.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int    $post_id Page.
 	 * @param string $content Content.
 	 * @return int|\WP_Error
@@ -438,7 +438,7 @@ final class PageEditor {
 	/**
 	 * Whether the page only holds the place for a list, such as the posts or shop page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int $post_id Page.
 	 * @return bool
 	 */
@@ -456,7 +456,7 @@ final class PageEditor {
 	 * A block theme's home page, say, can be built entirely in the template. A classic
 	 * theme's PHP templates cannot be looked into.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */
@@ -491,7 +491,7 @@ final class PageEditor {
 	/**
 	 * Whether blocks, or the template parts and patterns they use, include the page's content.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array $blocks Parsed blocks.
 	 * @param int   $depth  How many parts and patterns deep this is.
 	 * @return bool
@@ -523,7 +523,7 @@ final class PageEditor {
 	/**
 	 * Whether the post type locks the layout of everything of its kind.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param \WP_Post $post Page.
 	 * @return bool
 	 */
@@ -534,7 +534,7 @@ final class PageEditor {
 	/**
 	 * Transient key of a proposal. It holds the user, so nobody else can apply it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $id Proposal ID.
 	 * @return string
 	 */
@@ -545,7 +545,7 @@ final class PageEditor {
 	/**
 	 * The refusal for a page that moved on.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return \WP_Error
 	 */
 	private function changed_meanwhile(): \WP_Error {
@@ -555,7 +555,7 @@ final class PageEditor {
 	/**
 	 * The refusal for a person who may not edit the page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return \WP_Error
 	 */
 	private function forbidden(): \WP_Error {
@@ -565,7 +565,7 @@ final class PageEditor {
 	/**
 	 * Build a refusal.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $code    Stable code.
 	 * @param string $message Message for the person.
 	 * @param int    $status  HTTP status for a caller that answers over REST.

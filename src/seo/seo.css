@@ -6,8 +6,8 @@
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
 	align-items: start;
-	gap: var(--space-4);
-	margin-block: var(--space-4) var(--space-2);
+	gap: var(--plume-space-4);
+	margin-block: var(--plume-space-4) var(--plume-space-2);
 }
 
 /* Two columns once a field has room for a useful amount of text. */

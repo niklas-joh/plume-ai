@@ -23,35 +23,35 @@ if ( ! defined( 'ABSPATH' ) ) {
  * and nothing is shortened or dropped. A refusal names the section and field so that the
  * model can correct it, and never repeats the value.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class SectionList {
 
 	/**
 	 * Tones a section may have.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const TONES = [ 'plain', 'soft', 'strong', 'accent' ];
 
 	/**
 	 * Where a section's picture may go.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const LAYOUTS = [ 'picture_left', 'picture_right', 'picture_behind', 'no_picture' ];
 
 	/**
 	 * Column counts a model may ask for.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const COLUMNS = [ 2, 3, 4 ];
 
 	/**
 	 * Size limits. Technical ones, the same for everybody.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const MAX_BYTES    = 40000;
 	private const MAX_SECTIONS = 20;
@@ -64,7 +64,7 @@ final class SectionList {
 	/**
 	 * Fields of a section and of an item. Anything else is refused.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const SECTION_FIELDS = [ 'type', 'tone', 'title', 'text', 'detail', 'items', 'buttons', 'points', 'picture', 'layout', 'columns', 'form' ];
 	private const ITEM_FIELDS    = [ 'title', 'text', 'detail', 'points', 'buttons', 'picture', 'featured' ];
@@ -73,7 +73,7 @@ final class SectionList {
 	 * What each type of section uses. `need` must be filled, `may` can be.
 	 * `items` and `buttons` give the fewest and most allowed.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	private const TYPES = [
 		'hero'           => [
@@ -173,7 +173,7 @@ final class SectionList {
 	/**
 	 * The tool parameters for a whole page. Passes StrictSchema.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return array<string, mixed>
 	 */
 	public static function schema(): array {
@@ -263,7 +263,7 @@ final class SectionList {
 	/**
 	 * How to choose and fill sections, for the model that writes the list.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string
 	 */
 	public static function guide(): string {
@@ -297,7 +297,7 @@ GUIDE;
 	/**
 	 * Check a whole page.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $input What the model sent: `[ 'sections' => [ ... ] ]`.
 	 * @return array<int, array<string, mixed>>|\WP_Error The sections in the shape SectionKit builds from.
 	 */
@@ -336,7 +336,7 @@ GUIDE;
 	/**
 	 * Check one section on its own, for adding or swapping one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $section What the model sent for one section.
 	 * @param int   $number  Its place on the page, for the refusal message.
 	 * @return array<string, mixed>|\WP_Error
@@ -348,7 +348,7 @@ GUIDE;
 	/**
 	 * Refuse an input that is too big, before anything else is done with it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $input Anything.
 	 * @return \WP_Error|null
 	 */
@@ -369,7 +369,7 @@ GUIDE;
 	/**
 	 * Check one section's fields against its type.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $section The section as sent.
 	 * @param int   $number  Its place on the page.
 	 * @return array<string, mixed>|\WP_Error
@@ -482,7 +482,7 @@ GUIDE;
 	/**
 	 * Check the items of a section.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $items  The list as sent.
 	 * @param string $type   Section type.
 	 * @param int    $number Section number.
@@ -570,7 +570,7 @@ GUIDE;
 	/**
 	 * Refuse anything that is not an object, or that has a field that does not exist.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed    $value  A section, item, button or picture.
 	 * @param string[] $fields The fields it may have.
 	 * @param int      $number Section number.
@@ -593,7 +593,7 @@ GUIDE;
 	/**
 	 * Leave out the fields sent empty, which the design guide allows for any field not in use.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $value A section or item.
 	 * @return array<string, mixed>
 	 */
@@ -614,7 +614,7 @@ GUIDE;
 	/**
 	 * Refuse a filled field the type would leave off the page, and an empty one it needs.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param array<string, mixed> $value   A section or item.
 	 * @param string[]             $allowed Fields its type uses.
 	 * @param string[]             $needed  Fields its type must have.
@@ -640,7 +640,7 @@ GUIDE;
 	/**
 	 * A heading, label, price, name or alt text: one line of plain text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $value  The value as sent.
 	 * @param int    $number Section number.
 	 * @param string $field  Field name.
@@ -662,7 +662,7 @@ GUIDE;
 	/**
 	 * Body text, converted to the HTML that goes inside a block.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $value  The value as sent.
 	 * @param int    $number Section number.
 	 * @param string $field  Field name.
@@ -701,7 +701,7 @@ GUIDE;
 	/**
 	 * Body text split into paragraphs at blank lines.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $value  The value as sent.
 	 * @param int    $number Section number.
 	 * @param string $field  Field name.
@@ -730,7 +730,7 @@ GUIDE;
 	/**
 	 * A list of short body texts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $value  The value as sent.
 	 * @param int    $number Section number.
 	 * @param string $field  Field name.
@@ -760,7 +760,7 @@ GUIDE;
 	/**
 	 * Buttons, each a label and a link.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $value  The value as sent.
 	 * @param int[]  $range  Fewest and most.
 	 * @param int    $number Section number.
@@ -816,7 +816,7 @@ GUIDE;
 	/**
 	 * A picture from the media library that this person may see.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $value  The value as sent: `[ 'id' => 12, 'alt' => '...' ]`.
 	 * @param int    $number Section number.
 	 * @param string $field  Field name.
@@ -879,7 +879,7 @@ GUIDE;
 	/**
 	 * The checks every string goes through, wherever it came from.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed  $value   The value.
 	 * @param int    $number  Section number.
 	 * @param string $field   Field name.
@@ -911,7 +911,7 @@ GUIDE;
 	 * Whether WordPress would cut a link when someone without `unfiltered_html` saves it: it
 	 * reads whatever is before a colon in a relative address as an unknown protocol.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $link An allowed address.
 	 * @return bool
 	 */
@@ -922,7 +922,7 @@ GUIDE;
 	/**
 	 * Why a relative link with a colon is refused.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string
 	 */
 	private static function colon_reason(): string {
@@ -932,7 +932,7 @@ GUIDE;
 	/**
 	 * Why a shortcode is refused.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @return string
 	 */
 	private static function shortcode_reason(): string {
@@ -942,7 +942,7 @@ GUIDE;
 	/**
 	 * Why body text was refused, without repeating it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $code Error code from InlineText.
 	 * @return string
 	 */
@@ -958,7 +958,7 @@ GUIDE;
 	/**
 	 * A refusal that says where the fault is.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param int    $number Section number, or 0 for the whole list.
 	 * @param string $field  Field name.
 	 * @param string $reason What is wrong.

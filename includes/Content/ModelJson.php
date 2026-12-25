@@ -16,14 +16,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Decodes a model's reply that should be a JSON object.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class ModelJson {
 
 	/**
 	 * Decode the reply. Models often wrap JSON in a Markdown code fence even when told not to.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param string $reply Text the model returned.
 	 * @return array<mixed>|null The decoded value, or null when the reply is not a JSON object or array.
 	 */

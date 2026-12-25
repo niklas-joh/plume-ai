@@ -50,7 +50,7 @@ final class Hooks {
 	 * An add-on prints a notice here when the change would affect work of its own that is
 	 * under way. No arguments. Capability: 'connection.choice'.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const CONNECTION_CHOICE = 'plume_connection_choice';
 

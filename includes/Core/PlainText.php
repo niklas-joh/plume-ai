@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * treated as the start of a tag ("x<y && z" comes back encoded), and "%" followed by two
  * hex digits is removed.
  *
- * @since NEXT_VERSION
+ * @since 2.7.0
  */
 final class PlainText {
 
@@ -38,7 +38,7 @@ final class PlainText {
 	/**
 	 * Sanitise text that may run over several lines.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $value Raw value.
 	 * @return string
 	 */
@@ -49,7 +49,7 @@ final class PlainText {
 	/**
 	 * Sanitise a single line of text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 * @param mixed $value Raw value.
 	 * @return string
 	 */

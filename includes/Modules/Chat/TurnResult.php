@@ -42,7 +42,7 @@ final class TurnResult {
 	/**
 	 * The model reached its output limit, so the reply or its last step is unfinished.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.7.0
 	 */
 	public const CUT_OFF = 'cut_off';
 

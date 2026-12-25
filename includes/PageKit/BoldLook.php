@@ -316,7 +316,8 @@ final class BoldLook extends SectionKit {
 			];
 		}
 
-		return self::panel_rows( $cells, $surfaces, min( $s['columns'], 3 ) );
+		// Four sit two by two, so that none is left on a row of its own.
+		return self::panel_rows( $cells, $surfaces, 4 === $count ? 2 : min( $s['columns'], 3 ) );
 	}
 
 	/**

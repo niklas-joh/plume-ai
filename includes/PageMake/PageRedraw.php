@@ -89,6 +89,11 @@ final class PageRedraw {
 	 * @return true|\WP_Error
 	 */
 	public function redraw( string $id, int $user_id, string $look ): bool|\WP_Error {
+		// Asked before the lock too, so that nothing is written for a list that is not this person's.
+		$found = self::check( $id, $user_id );
+		if ( \is_wp_error( $found ) ) {
+			return $found;
+		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		// The same lock as making, so that two clicks never write at once.
 		$lock = 'plume_make_' . $id;

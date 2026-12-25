@@ -189,6 +189,27 @@ describe( 'PageCard', () => {
 		expect( container.textContent ).not.toContain( 'no longer kept' );
 	} );
 
+	it( 'keeps the link to a made page whose kept list has gone', async () => {
+		apiFetch
+			.mockResolvedValueOnce( {
+				...MADE,
+				preview: '<p>Clear</p>',
+				look: 'clear',
+				can_change: true,
+			} )
+			.mockRejectedValueOnce( { code: 'plume_page_gone' } );
+		await render( MADE );
+
+		await press( 'Bold' );
+
+		expect( container.textContent ).toContain( 'can no longer be changed' );
+		expect( container.textContent ).not.toContain( 'no longer kept' );
+		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+			'/edit'
+		);
+		expect( container.querySelector( 'button[aria-pressed]' ) ).toBeNull();
+	} );
+
 	it( 'does not offer to redraw a made page from inside the editor', async () => {
 		await act( async () => {
 			root.render( <PageCard card={ MADE } inEditor /> );

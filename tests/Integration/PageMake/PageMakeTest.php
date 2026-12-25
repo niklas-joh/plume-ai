@@ -348,6 +348,9 @@ class PageMakeTest extends IntegrationTestCase {
 					wp_set_current_user( $mine );
 				},
 			],
+			'run by a page builder' => [
+				static fn( int $post_id ) => update_post_meta( $post_id, '_elementor_edit_mode', 'builder' ),
+			],
 			'not to be changed'    => [
 				static fn() => update_option( 'plume_tool_permissions', [ 'update_post' => 'never' ] ),
 			],
@@ -374,6 +377,37 @@ class PageMakeTest extends IntegrationTestCase {
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( $content, get_post( $post_id )->post_content );
 		$this->assertArrayNotHasKey( 'can_change', self::ask( 'GET', $id )->get_data() );
+	}
+
+	/**
+	 * A redraw would drop a picture that has since been deleted, so the page stays as it is.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_that_lost_a_picture_keeps_its_look(): void {
+		$picture = self::factory()->post->create(
+			[
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			]
+		);
+		update_post_meta( $picture, '_wp_attached_file', '2026/12/door.jpg' );
+		$page                           = self::contact_page();
+		$page['sections'][0]['picture'] = [
+			'id'  => $picture,
+			'alt' => 'The door',
+		];
+		$id = ( new PageTools() )->plan( $page, self::$editor_user_id )['id'];
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+		$content = get_post( $post_id )->post_content;
+		$this->assertStringContainsString( 'door.jpg', $content );
+
+		wp_delete_post( $picture, true );
+
+		$this->assertSame( 409, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
+		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 
 	/**
@@ -409,6 +443,16 @@ class PageMakeTest extends IntegrationTestCase {
 			$response = rest_get_server()->dispatch( new \WP_REST_Request( $method, "/plume/v1/pages/{$id}" ) );
 			$this->assertSame( 404, $response->get_status(), $method );
 		}
+
+		// Nor redraw it once the owner has made it.
+		wp_set_current_user( self::$editor_user_id );
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+		$content = get_post( $post_id )->post_content;
+		wp_set_current_user( $other );
+
+		$this->assertSame( 404, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
+		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 
 	/**

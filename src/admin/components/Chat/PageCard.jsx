@@ -256,11 +256,23 @@ export default function PageCard( { card, inEditor = false } ) {
 			// A slower answer never replaces a newer choice.
 			if ( request === asked.current ) {
 				setInfo( answer );
+				setPicked( null );
 			}
 		} catch ( e ) {
 			if ( request === asked.current ) {
 				setPicked( null );
-				fail( e );
+				if ( saves && 'plume_page_gone' === e?.code ) {
+					// The page is still there, only the list it was drawn from has gone.
+					setInfo( ( made ) => ( { ...made, can_change: false } ) );
+					setError(
+						__(
+							'The look of this page can no longer be changed.',
+							'plume'
+						)
+					);
+				} else {
+					fail( e );
+				}
 			}
 		} finally {
 			if ( request === asked.current ) {
@@ -271,12 +283,15 @@ export default function PageCard( { card, inEditor = false } ) {
 
 	const state = info?.state;
 	const look = picked ?? info?.look;
-	const canChoose =
-		info?.look && ( 'ready' === state || info.can_change === true );
+	// The editor holds its own copy of the page, so a redraw is not offered beside it.
+	const canRedraw = ! inEditor && info?.can_change === true;
+	const canChoose = info?.look && ( 'ready' === state || canRedraw );
 
 	return (
 		<div className="plume-page-card" ref={ cardRef }>
-			{ info?.preview && <Preview html={ info.preview } /> }
+			{ info?.preview && ( 'ready' === state || canRedraw ) && (
+				<Preview html={ info.preview } />
+			) }
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
 				<p className="plume-page-card__note">

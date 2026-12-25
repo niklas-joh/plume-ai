@@ -1,0 +1,240 @@
+import { useEffect, useRef, useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { Button } from '@wordpress/components';
+import apiFetch from '@wordpress/api-fetch';
+import { getErrorMessage } from '../../../shared/errors';
+import scrollToEnd from '../../../shared/scrollToEnd';
+import './page-card.css';
+
+// The width the preview is laid out at before it is scaled to the card.
+const PREVIEW_WIDTH = 1200;
+const PREVIEW_HEIGHT = 280;
+
+/**
+ * The top of the page as it will look, scaled down. It scrolls, but nothing in
+ * it runs or opens.
+ *
+ * @param {Object} props
+ * @param {string} props.html A whole HTML document from the server.
+ * @return {ReactElement}
+ */
+function Preview( { html } ) {
+	const boxRef = useRef( null );
+	const [ scale, setScale ] = useState( 0.25 );
+
+	useEffect( () => {
+		const box = boxRef.current;
+		const measure = () => {
+			if ( box.clientWidth ) {
+				setScale( box.clientWidth / PREVIEW_WIDTH );
+			}
+		};
+		measure();
+		if ( ! window.ResizeObserver ) {
+			return undefined;
+		}
+		const observer = new window.ResizeObserver( measure );
+		observer.observe( box );
+		return () => observer.disconnect();
+	}, [] );
+
+	return (
+		<div
+			ref={ boxRef }
+			className="plume-page-card__preview"
+			style={ { height: PREVIEW_HEIGHT } }
+		>
+			<iframe
+				title={ __( 'Preview of the page', 'plume' ) }
+				sandbox=""
+				srcDoc={ html }
+				style={ {
+					width: PREVIEW_WIDTH,
+					height: PREVIEW_HEIGHT / scale,
+					transform: `scale(${ scale })`,
+				} }
+			/>
+		</div>
+	);
+}
+
+/**
+ * What a card says for a page that cannot be opened.
+ *
+ * @param {Object}  info               What the server said.
+ * @param {string}  info.state         binned, deleted, expired or unavailable.
+ * @param {string}  [info.message]     The server's reason, for unavailable.
+ * @param {boolean} [info.usesCredits] Whether asking again would use credits.
+ * @return {string} One sentence or two.
+ */
+function closedNote( { state, message, usesCredits } ) {
+	if ( 'binned' === state ) {
+		return __(
+			'This page is in the bin. Restore it under Pages to carry on with it.',
+			'plume'
+		);
+	}
+	if ( 'deleted' === state ) {
+		return __( 'This page has been deleted.', 'plume' );
+	}
+	if ( 'expired' === state ) {
+		return usesCredits
+			? __(
+					'This page is no longer kept. You can ask for it again in chat, and making it again uses credits.',
+					'plume'
+				)
+			: __(
+					'This page is no longer kept. You can ask for it again in chat.',
+					'plume'
+				);
+	}
+	return message ?? '';
+}
+
+/**
+ * The card for a page chat has written: a preview, and one button that saves it
+ * as a draft and opens it in the WordPress editor. Nothing is made until that
+ * button is pressed.
+ *
+ * @example
+ * <PageCard card={ message.page_card } />
+ *
+ * @param {Object} props
+ * @param {Object} props.card            The reply's `page_card`.
+ * @param {string} props.card.id         Kept page ID.
+ * @param {string} props.card.title      Page title.
+ * @param {number} props.card.sections   How many sections it has.
+ * @param {string} [props.card.state]    Known once the page was made.
+ * @param {string} [props.card.edit_url] Editor address of a made page.
+ * @return {ReactElement}
+ */
+export default function PageCard( { card } ) {
+	const [ info, setInfo ] = useState( card.state ? card : null );
+	const [ error, setError ] = useState( '' );
+	const [ isOpening, setIsOpening ] = useState( false );
+	const cardRef = useRef( null );
+	const path = `/plume/v1/pages/${ card.id }`;
+
+	function fail( e ) {
+		if ( 'plume_page_gone' === e?.code ) {
+			setInfo( {
+				state: 'expired',
+				usesCredits: Boolean( e.data?.uses_credits ),
+			} );
+			return;
+		}
+		setError(
+			getErrorMessage(
+				e,
+				__( 'Something went wrong. Please try again.', 'plume' )
+			)
+		);
+	}
+
+	useEffect( () => {
+		if ( card.state ) {
+			return;
+		}
+		apiFetch( { path } ).then( setInfo ).catch( fail );
+		// Asked once for each card.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ card.id ] );
+
+	// The preview arrives after the chat has scrolled to the reply, which
+	// would leave the button below the fold.
+	useEffect( () => {
+		const list = cardRef.current?.closest( '.plume-messages' );
+		if (
+			'ready' === info?.state &&
+			list &&
+			list.scrollHeight - list.scrollTop - list.clientHeight <
+				PREVIEW_HEIGHT * 2
+		) {
+			scrollToEnd( list );
+		}
+	}, [ info?.state ] );
+
+	async function open() {
+		setIsOpening( true );
+		setError( '' );
+		try {
+			const made = await apiFetch( { path, method: 'POST' } );
+			setInfo( made );
+			if ( made.edit_url ) {
+				window.location.assign( made.edit_url );
+			}
+		} catch ( e ) {
+			fail( e );
+		} finally {
+			setIsOpening( false );
+		}
+	}
+
+	const state = info?.state;
+
+	return (
+		<div className="plume-page-card" ref={ cardRef }>
+			{ 'ready' === state && info.preview && (
+				<Preview html={ info.preview } />
+			) }
+			<div className="plume-page-card__body">
+				<p className="plume-page-card__title">{ card.title }</p>
+				<p className="plume-page-card__note">
+					{ sprintf(
+						/* translators: %d: number of sections on the page. */
+						_n(
+							'%d section',
+							'%d sections',
+							card.sections,
+							'plume'
+						),
+						card.sections
+					) }
+				</p>
+				{ ! info && ! error && (
+					<p className="plume-page-card__note">
+						{ __( 'Loading the page…', 'plume' ) }
+					</p>
+				) }
+				{ 'ready' === state && (
+					<>
+						<p className="plume-page-card__note">
+							{ __(
+								'Saved as a draft when you open it. Kept here for 7 days.',
+								'plume'
+							) }
+						</p>
+						<Button
+							__next40pxDefaultSize
+							variant="primary"
+							isBusy={ isOpening }
+							disabled={ isOpening }
+							onClick={ open }
+						>
+							{ __( 'Open the page', 'plume' ) }
+						</Button>
+					</>
+				) }
+				{ 'made' === state && info.edit_url && (
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						href={ info.edit_url }
+					>
+						{ __( 'Open the page', 'plume' ) }
+					</Button>
+				) }
+				{ info && 'ready' !== state && 'made' !== state && (
+					<p className="plume-page-card__note">
+						{ closedNote( info ) }
+					</p>
+				) }
+				{ error && (
+					<p className="plume-page-card__error" role="alert">
+						{ error }
+					</p>
+				) }
+			</div>
+		</div>
+	);
+}

@@ -239,6 +239,28 @@ class SectionListTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A strict tool call sends every field, so a picture numbered 0 is no picture.
+	 *
+	 * @return void
+	 */
+	public function test_a_picture_numbered_zero_is_no_picture(): void {
+		$result = SectionList::check_section(
+			self::section(
+				[
+					'type'    => 'hero',
+					'picture' => [
+						'id'  => 0,
+						'alt' => '',
+					],
+				]
+			)
+		);
+
+		$this->assertNotWPError( $result );
+		$this->assertEmpty( $result['picture'] ?? null );
+	}
+
+	/**
 	 * Every picture that cannot be used is refused in the same words, so that a refusal
 	 * says nothing about an attachment the person may not see.
 	 *
@@ -263,7 +285,7 @@ class SectionListTest extends IntegrationTestCase {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
 
 		$messages = [];
-		foreach ( [ 999999, $hidden, $paper, (string) $paper, 0, -1 ] as $id ) {
+		foreach ( [ 999999, $hidden, $paper, (string) $paper, -1 ] as $id ) {
 			$result = SectionList::check_section(
 				self::section(
 					[

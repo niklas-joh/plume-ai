@@ -33,10 +33,13 @@ final class ToolWireFormat {
 	 * Worker's list deliberately keeps `chat_response` as well, because released plugin
 	 * versions still send that tool.
 	 *
+	 * Kept to the tools that write a post: plan_page is large, so it takes a strict place only
+	 * when every other tool has had its turn.
+	 *
 	 * @since 2.5.0
 	 * @var string[]
 	 */
-	private const PRIORITY_TOOLS = ToolRegistry::SINGLE_USE_TOOLS;
+	private const PRIORITY_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
 
 	/**
 	 * The JSON schema object for a tool's parameters.

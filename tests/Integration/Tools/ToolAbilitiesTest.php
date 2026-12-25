@@ -64,21 +64,36 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The registry offers exactly the nine tools the abilities carry.
+	 * The registry offers exactly the tools the abilities carry.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_the_registry_lists_the_nine_tools(): void {
+	public function test_the_registry_lists_every_tool(): void {
 		$registry = new ToolRegistry();
 		$names    = $this->tool_names();
 
-		$this->assertCount( 9, $names );
+		$this->assertCount( 11, $names );
 		$this->assertContains( 'get_recent_posts', $names );
 		$this->assertContains( 'generate_seo_meta', $names );
 		foreach ( $names as $name ) {
 			$this->assertSame( ToolAbilities::ability_name( $name ), $registry->ability( $name )?->get_name() );
 		}
+	}
+
+	/**
+	 * The Worker keeps the tool list warm only up to MAX_LIST_CHARS (plume-proxy/src/toolListKeeper.ts),
+	 * so the full list an editor is offered has to stay under it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_tool_list_stays_short_enough_to_be_kept(): void {
+		wp_set_current_user( self::$editor_user_id );
+
+		$sent = \Plume\Tools\ToolWireFormat::claude( ( new ToolRegistry() )->get_available() );
+
+		$this->assertLessThan( 16384, strlen( (string) wp_json_encode( $sent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) );
 	}
 
 	/**

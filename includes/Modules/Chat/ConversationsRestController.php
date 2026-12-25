@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageMake\PageList;
+use Plume\PageMake\PageMaker;
 use Plume\Core\PlainText;
 use Plume\Core\RestApi;
 use Plume\Providers\ModelLabels;
@@ -209,6 +211,10 @@ class ConversationsRestController {
 						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id );
 						// Labels are built now, in the reader's language; only tool, outcome and subject are stored.
 						$message['steps'] = ChatSteps::hydrate( ChatSteps::from_meta( $message['meta'] ) );
+						$page_card        = PageMaker::card_from_meta( $message['meta'] );
+						if ( null !== $page_card ) {
+							$message['page_card'] = $page_card;
+						}
 					}
 					unset( $message['meta'] );
 				}
@@ -305,6 +311,7 @@ class ConversationsRestController {
 		}
 
 		$store->delete( $conv_id );
+		PageList::drop_conversation( (int) $conv['user_id'], $conv_id );
 		return rest_ensure_response( [ 'deleted' => true ] );
 	}
 }

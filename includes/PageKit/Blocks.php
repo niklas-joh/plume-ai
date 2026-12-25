@@ -65,7 +65,8 @@ final class Blocks {
 	 * @since NEXT_VERSION
 	 * @param string               $inner   Inner blocks.
 	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
-	 *                                      (top, right, bottom, left), `flush` (no outer margin), `gap`, `content_size`.
+	 *                                      (top, right, bottom, left), `flush` (no outer margin), `gap`, `content_size`,
+	 *                                      `metadata` (`name` and `patternName`).
 	 * @return string
 	 */
 	public static function group( string $inner, array $options = [] ): string {
@@ -116,6 +117,9 @@ final class Blocks {
 		}
 		if ( isset( $options['gap'] ) ) {
 			$attrs['style']['spacing']['blockGap'] = $options['gap'];
+		}
+		if ( isset( $options['metadata'] ) ) {
+			$attrs['metadata'] = $options['metadata'];
 		}
 		$attrs['layout'] = isset( $options['content_size'] )
 			? [
@@ -206,6 +210,13 @@ final class Blocks {
 				$attrs['className'] = 'is-style-outline';
 				$outer             .= ' is-style-outline';
 				self::colours( $attrs, $classes, $styles, $colours['outline'] );
+				// Stated, because some themes draw the outline in their accent colour, which may not show here.
+				$edge = $colours['outline']['text'];
+				if ( isset( $edge['hex'] ) ) {
+					$attrs['style']['border']['color'] = $edge['hex'];
+					$classes[]                         = 'has-border-color';
+					$styles                            = [ 'border-color' => $edge['hex'] ] + $styles;
+				}
 			}
 			$classes[] = 'wp-element-button';
 
@@ -244,7 +255,7 @@ final class Blocks {
 			'style'       => [ 'border' => [ 'radius' => self::CARD_RADIUS ] ],
 		];
 		$html  = '<figure class="wp-block-image size-large has-custom-border"><img src="' . $picture['url'] . '" alt="' . $picture['alt']
-			. '" class="wp-image-' . $picture['id'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover"/></figure>';
+			. '" class="wp-image-' . $picture['id'] . '" style="border-radius:' . self::CARD_RADIUS . ';aspect-ratio:' . $ratio . ';object-fit:cover" /></figure>';
 
 		return self::wrap( 'image', $attrs, $html );
 	}
@@ -377,7 +388,19 @@ final class Blocks {
 			$html .= "<tr><th class=\"has-text-align-{$side}\" data-align=\"{$side}\">{$row['label']}</th><td>{$row['value']}</td></tr>";
 		}
 
-		return self::wrap( 'table', [], "<figure class=\"wp-block-table\"><table class=\"has-fixed-layout\"><tbody>{$html}</tbody></table></figure>" );
+		// Not a fixed layout: on a phone it would cut long words in the first column in half.
+		return self::wrap( 'table', [ 'hasFixedLayout' => false ], "<figure class=\"wp-block-table\"><table><tbody>{$html}</tbody></table></figure>" );
+	}
+
+	/**
+	 * A shortcode, for a form that another plugin draws.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $shortcode The whole shortcode, built from checked parts only.
+	 * @return string
+	 */
+	public static function shortcode( string $shortcode ): string {
+		return self::wrap( 'shortcode', [], $shortcode );
 	}
 
 	/**
@@ -388,13 +411,17 @@ final class Blocks {
 	 * @param string                                   $raw_alt Alt text before escaping, for the block's settings.
 	 * @param string                                   $raw_url Address before escaping, for the block's settings.
 	 * @param string                                   $inner   Inner blocks.
+	 * @param array<string, string>                    $metadata `name` and `patternName`, or none.
 	 * @return string
 	 */
-	public static function cover( array $picture, string $raw_alt, string $raw_url, string $inner ): string {
+	public static function cover( array $picture, string $raw_alt, string $raw_url, string $inner, array $metadata = [] ): string {
 		$attrs = [
 			'url' => $raw_url,
 			'id'  => $picture['id'],
 		];
+		if ( $metadata ) {
+			$attrs['metadata'] = $metadata;
+		}
 		if ( '' !== $raw_alt ) {
 			$attrs['alt'] = $raw_alt;
 		}
@@ -421,7 +448,7 @@ final class Blocks {
 		];
 
 		$html = '<div class="wp-block-cover alignfull has-text-color" style="color:#ffffff;margin-top:0;margin-bottom:0;min-height:70vh">'
-			. '<img class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" alt="' . $picture['alt'] . '" src="' . $picture['url'] . '" data-object-fit="cover"/>'
+			. '<img class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" alt="' . $picture['alt'] . '" src="' . $picture['url'] . '" data-object-fit="cover" />'
 			. '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-60 has-background-dim" style="background-color:#111111"></span>'
 			. "<div class=\"wp-block-cover__inner-container\">{$inner}</div></div>";
 

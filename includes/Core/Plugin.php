@@ -139,6 +139,8 @@ class Plugin {
 		// Before core first reads the Abilities API registry.
 		\Plume\Tools\ToolAbilities::register_hooks();
 		\Plume\PageEdit\BeforeCopies::register_hooks();
+		// Outside the chat module, so that kept pages still expire while chat is off.
+		\Plume\PageMake\PageList::register_hooks();
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();
@@ -293,6 +295,7 @@ class Plugin {
 		wp_clear_scheduled_hook( 'plume_trial_check' );
 		wp_clear_scheduled_hook( ImageDrafts::CRON_HOOK );
 		wp_clear_scheduled_hook( 'plume_runs_housekeeping' );
+		wp_unschedule_hook( \Plume\PageMake\PageList::EXPIRY_HOOK );
 		Telemetry::on_deactivate();
 		flush_rewrite_rules();
 	}

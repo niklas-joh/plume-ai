@@ -49,6 +49,7 @@ export function toUserMessage( content ) {
  * @param {number}   [body.id]             Stored reply id; absent when it was not stored.
  * @param {Array}    [body.steps]          Tool calls of the turn, `{tool, label, ok}` (ChatSteps::hydrate()).
  * @param {Array}    [body.post_actions]   Posts the turn changed (ChatPostActions::hydrate()).
+ * @param {Object}   [body.page_card]      A page the turn wrote, `{id, title, sections}`.
  * @return {Object} Message for the conversation state.
  */
 export function toAssistantMessage( body ) {
@@ -70,6 +71,7 @@ export function toAssistantMessage( body ) {
 		post_actions: Array.isArray( body.post_actions )
 			? body.post_actions
 			: [],
+		...( body.page_card ? { page_card: body.page_card } : {} ),
 	};
 }
 

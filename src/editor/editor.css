@@ -178,6 +178,11 @@
 	margin: 0;
 }
 
+.plume-editor-mini-chat .plume-page-card {
+	flex-shrink: 0;
+	margin: 0;
+}
+
 .plume-editor-mini-chat .plume-plan-card__actions {
 	flex-wrap: wrap;
 }

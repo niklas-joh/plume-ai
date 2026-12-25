@@ -72,6 +72,7 @@ final class ChatSteps {
 				$subject = is_string( $input['query'] ?? null ) ? $input['query'] : '';
 				break;
 			case 'plan_post':
+			case 'plan_page':
 				$subject = is_string( $input['title'] ?? null ) ? $input['title'] : '';
 				break;
 			case 'plan_update':
@@ -127,6 +128,11 @@ final class ChatSteps {
 			case 'generate_seo_meta':
 				/* translators: %s: title of the post the SEO details are for. */
 				return $has ? sprintf( __( 'Writing SEO details for “%s”', 'plume' ), $subject ) : __( 'Writing SEO details', 'plume' );
+			case 'find_pictures':
+				return __( 'Looking through your pictures', 'plume' );
+			case 'plan_page':
+				/* translators: %s: name of the new page. */
+				return $has ? sprintf( __( 'Writing the “%s” page', 'plume' ), $subject ) : __( 'Writing a new page', 'plume' );
 			default:
 				return __( 'Working on your request', 'plume' );
 		}

@@ -80,3 +80,14 @@ describe( 'toAssistantMessage tokens', () => {
 		);
 	} );
 } );
+
+it( 'keeps the page a reply wrote, so its card is shown', () => {
+	const card = { id: 'abc', title: 'Contact us', sections: 3 };
+
+	expect(
+		toAssistantMessage( { content: 'Ready', page_card: card } ).page_card
+	).toEqual( card );
+	expect( toAssistantMessage( { content: 'Hi' } ) ).not.toHaveProperty(
+		'page_card'
+	);
+} );

@@ -16,6 +16,9 @@ use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
 use Plume\Core\OwnKeyEnding;
+use Plume\DB\ConversationStore;
+use Plume\PageMake\PageLinks;
+use Plume\PageMake\PageMaker;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -63,9 +66,47 @@ class EditorModule {
 				'creditStatus'  => CreditStatus::for_user(),
 				'ownKeyEnding'  => OwnKeyEnding::for_credit_actions(),
 				'inlineRewrite' => $inline_rewrite,
+				'pageCheck'     => self::page_check(),
 			]
 		);
 
 		ScreenAssets::enqueue_style( 'editor', [ 'wp-components' ] );
+	}
+
+	/**
+	 * What to check on a page chat made, when it is opened from its card.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{details: array, leftOut: array, links: array, chatUrl: string, binUrl: string}|null
+	 *         Null for every other editor screen.
+	 */
+	private static function page_check(): ?array {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only chooses what to show about a post the person may edit.
+		$post_id = isset( $_GET['plume_page'], $_GET['post'] ) ? \absint( $_GET['post'] ) : 0;
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		if ( 0 === $post_id || ! \current_user_can( 'edit_post', $post_id ) ) {
+			return null;
+		}
+		$check = \get_post_meta( $post_id, PageMaker::META, true );
+		$post  = \get_post( $post_id );
+		if ( ! is_array( $check ) || null === $post ) {
+			return null;
+		}
+
+		$chat         = \admin_url( 'admin.php?page=plume' );
+		$conversation = (int) ( $check['conversation'] ?? 0 );
+		$owner        = $conversation > 0 ? ( new ConversationStore() )->get_conversation( $conversation ) : null;
+		if ( $owner && \get_current_user_id() === (int) $owner['user_id'] ) {
+			$chat = \add_query_arg( 'chat', $conversation, $chat );
+		}
+
+		return [
+			'details' => array_values( (array) ( $check['to_check'] ?? [] ) ),
+			'leftOut' => array_values( (array) ( $check['left_out'] ?? [] ) ),
+			'links'   => PageLinks::in( (string) $post->post_content ),
+			'chatUrl' => $chat,
+			// Core escapes this for HTML; the script sets it as a plain address.
+			'binUrl'  => \html_entity_decode( (string) \get_delete_post_link( $post_id ), ENT_QUOTES ),
+		];
 	}
 }

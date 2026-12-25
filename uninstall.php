@@ -42,6 +42,11 @@ $plume_uninstall_site = static function (): void {
 	// The plume_% LIKE delete below does not match _transient_plume_* rows.
 	wp_clear_scheduled_hook( 'plume_purge_image_drafts' );
 	delete_post_meta_by_key( '_plume_image_alt_brief' );
+
+	// Kept pages made from chat (literal names: the plugin autoloader is not loaded here). Their
+	// options go with the plume_% delete below.
+	wp_unschedule_hook( 'plume_page_list_expired' );
+	delete_post_meta_by_key( '_plume_page_check' );
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_img_draft_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_img_draft_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$plume_uploads = wp_upload_dir( null, false );
 	if ( empty( $plume_uploads['error'] ) ) {

@@ -1,0 +1,62 @@
+<?php
+/**
+ * A picture of a page that has not been made yet.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\PageMake;
+
+use Plume\PageKit\SectionKit;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * A whole HTML document for a sandboxed frame: the kit's blocks with WordPress's block styles and the
+ * theme's colours. Nothing is saved, no shortcode runs and no AI is called.
+ *
+ * @since NEXT_VERSION
+ */
+final class PagePreview {
+
+	/**
+	 * The document, or null when the list can no longer be built.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $lookup A list from PageList.
+	 * @return string|null
+	 */
+	public static function document( array $lookup ): ?string {
+		[ $sections ] = PageMaker::still_usable( (array) $lookup['sections'] );
+		$theme        = ThemePages::for_page();
+		$content      = ( new SectionKit() )->page( [ 'sections' => $sections ], $theme['shows_title'] );
+		if ( \is_wp_error( $content ) ) {
+			return null;
+		}
+
+		// A form plugin's markup needs its own scripts, so a box stands in for it.
+		$content = (string) preg_replace(
+			'/\[(?:contact-form-7|wpforms) id="\d+"\]/',
+			'<p style="border:1px dashed currentColor;border-radius:8px;padding:2.5rem;text-align:center">' . \esc_html__( 'Contact form', 'plume' ) . '</p>',
+			$content
+		);
+		$body    = \do_blocks( $content );
+		if ( $theme['shows_title'] ) {
+			$body = '<h1 style="text-align:center;padding:0 1.5rem">' . \esc_html( (string) $lookup['title'] ) . '</h1>' . $body;
+		}
+
+		$library = ABSPATH . WPINC . '/css/dist/block-library/style.min.css';
+		$css     = 'body{margin:0}img{max-width:100%;height:auto}'
+			. ( is_readable( $library ) ? (string) file_get_contents( $library ) : '' ) // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			. \wp_get_global_stylesheet()
+			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' );
+
+		// The card shows this in a frame with nothing allowed, so a new window target leaves links dead.
+		return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>' . str_ireplace( '</style', '<\/style', $css )
+			. '</style></head><body><div class="wp-site-blocks">' . $body . '</div></body></html>';
+	}
+}

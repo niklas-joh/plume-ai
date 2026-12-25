@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Tools;
 
+use Plume\PageMake\PageCreation;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -101,7 +103,11 @@ class ToolGate {
 			);
 		}
 
-		$unavailable = $this->registry->unavailable_reason( $ability );
+		$unavailable = $this->registry->unavailable_reason( $ability, $user_id );
+		// Someone who may not make pages is refused as for any other tool, not told the site cannot.
+		if ( ToolRegistry::UNAVAILABLE_PAGES === $unavailable && PageCreation::NOT_PERMITTED === PageCreation::refusal( $user_id ) ) {
+			return $this->refuse( self::CODE_FORBIDDEN, \__( 'Insufficient permissions.', 'plume' ) );
+		}
 		if ( null !== $unavailable ) {
 			return $this->refuse(
 				self::CODE_TOOL_UNAVAILABLE,
@@ -109,6 +115,7 @@ class ToolGate {
 					ToolRegistry::UNAVAILABLE_WRITE_TOOLS_OFF  => \__( 'Writing is switched off on this site, so this tool is not available.', 'plume' ),
 					ToolRegistry::UNAVAILABLE_MODULE_OFF       => \__( 'This tool is switched off on this site.', 'plume' ),
 					ToolRegistry::UNAVAILABLE_PERMISSION_NEVER => \__( 'The site owner has switched this action off in the Plume settings, so it is not available. Tell the user and do not try again.', 'plume' ),
+					ToolRegistry::UNAVAILABLE_PAGES            => \__( 'Pages cannot be made from chat here, so this tool is not available. Tell the user and do not try again.', 'plume' ),
 					default                                    => throw new \UnexpectedValueException( 'Unknown unavailable reason: ' . \esc_html( $unavailable ) ),
 				}
 			);

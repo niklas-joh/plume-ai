@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageMake\PageCreation;
+use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;
 
 /**
@@ -124,6 +126,8 @@ class ToolExecutor {
 			'plan_post'           => [ $this, 'plan_post' ],
 			'plan_update'         => [ $this, 'plan_update' ],
 			'submit_post_content' => [ $this, 'submit_post_content' ],
+			'plan_page'           => [ new PageTools(), 'plan' ],
+			'find_pictures'       => [ new PageTools(), 'pictures' ],
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {
@@ -401,6 +405,17 @@ class ToolExecutor {
 
 		if ( null === \get_post_type_object( $post_type ) ) {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
+		// Pages are designed, not written as one body of text, so chat makes them with plan_page.
+		if ( 'page' === $post_type ) {
+			$refusal = PageCreation::refusal( $user_id );
+			return [
+				'error'         => null === $refusal
+					? 'This tool does not make pages. Call plan_page instead.'
+					: PageCreation::message( $refusal ),
+				'use_page_tool' => true,
+			];
 		}
 
 		if ( ! ToolPermissions::may_create( $post_type, $user_id ) ) {

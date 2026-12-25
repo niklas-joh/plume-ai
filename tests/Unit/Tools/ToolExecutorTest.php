@@ -963,12 +963,10 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( 'publish', $stored['post_status'] );
 	}
 
-	public function test_plan_post_refuses_a_page_without_the_page_capability(): void {
-		$this->grant_capabilities( [ 'edit_posts', 'publish_posts' ] );
-		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => $v );
-		Functions\when( 'sanitize_key' )->alias( static fn( $v ) => $v );
-		Functions\when( 'sanitize_textarea_field' )->alias( static fn( $v ) => $v );
-		Functions\when( 'wp_kses_post' )->alias( static fn( $v ) => $v );
+	public function test_plan_post_never_makes_a_page(): void {
+		$this->stub_plan_helpers();
+		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => $value );
+		Functions\when( 'use_block_editor_for_post_type' )->justReturn( false );
 		Functions\expect( 'set_transient' )->never();
 
 		$result = $this->make_executor()->execute(
@@ -977,8 +975,9 @@ class ToolExecutorTest extends TestCase {
 			1
 		);
 
-		$this->assertArrayHasKey( 'error', $result );
-		$this->assertStringContainsString( 'permissions', strtolower( $result['error'] ) );
+		$this->assertTrue( $result['use_page_tool'] );
+		$this->assertStringContainsString( 'block editor', $result['error'] );
+		$this->assertNull( $this->make_executor()->stage_prose_post( 'About', 'Full body.', 'page', 1 ) );
 	}
 
 	// -------------------------------------------------------------------------
@@ -1042,8 +1041,6 @@ class ToolExecutorTest extends TestCase {
 		return [
 			'post with edit_posts only'  => [ 'post', [ 'edit_posts' ], true ],
 			'post with edit_pages only'  => [ 'post', [ 'edit_pages' ], false ],
-			'page with edit_pages only'  => [ 'page', [ 'edit_pages' ], true ],
-			'page with edit_posts only'  => [ 'page', [ 'edit_posts' ], false ],
 		];
 	}
 

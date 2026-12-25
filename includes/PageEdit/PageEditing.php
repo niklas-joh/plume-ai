@@ -54,7 +54,14 @@ final class PageEditing {
 	 * @return bool
 	 */
 	public static function offers( int $post_id ): bool {
-		return $post_id > 0 && self::is_on() && ( new PageEditor( new ToolRegistry() ) )->can_change( $post_id ) && \has_blocks( $post_id );
+		if ( $post_id <= 0 || ! self::is_on() || ! ( new PageEditor( new ToolRegistry() ) )->can_change( $post_id ) || ! \has_blocks( $post_id ) ) {
+			return false;
+		}
+		$factory = new ProviderFactory( new ProviderSettings() );
+		$choice  = AnsweringProvider::choose( $factory, TierManager::get_user_tier(), '', '' );
+
+		// A service that is not set up yet gets the box all the same, and the request says what is missing.
+		return \is_wp_error( $choice ) || $choice[0]->supports_tools();
 	}
 
 	/**
@@ -66,12 +73,6 @@ final class PageEditing {
 	 */
 	public static function editor_data( int $post_id ): ?array {
 		if ( ! self::offers( $post_id ) ) {
-			return null;
-		}
-		$factory = new ProviderFactory( new ProviderSettings() );
-		$choice  = AnsweringProvider::choose( $factory, TierManager::get_user_tier(), '', '' );
-		// A service that is not set up yet gets the box all the same, and the request says what is missing.
-		if ( ! \is_wp_error( $choice ) && ! $choice[0]->supports_tools() ) {
 			return null;
 		}
 

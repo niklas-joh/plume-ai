@@ -41,7 +41,7 @@ export default function EditPageCard( { card } ) {
 						// A new tab gets a copy of what is kept here.
 						onAuxClick={ keepRequest }
 					>
-						{ __( 'Open the page', 'plume' ) }
+						{ __( 'Open the page to change it', 'plume' ) }
 					</Button>
 				) : (
 					<p className="plume-page-card__note">

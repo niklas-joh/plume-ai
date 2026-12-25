@@ -90,6 +90,54 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
 	}
 
+	public function test_the_sample_is_not_offered_while_chat_is_off(): void {
+		update_option( 'plume_modules', [ 'chat' => false ] );
+
+		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+	}
+
+	public function test_a_classic_theme_without_wide_sections_gets_the_card(): void {
+		$plain = static fn(): string => 'plume-plain-theme';
+		add_filter( 'pre_option_stylesheet', $plain );
+		add_filter( 'pre_option_template', $plain );
+		$with_wide = SamplePage::url( self::NEW_SITE );
+		remove_theme_support( 'align-wide' );
+
+		$this->assertNotSame( '', $with_wide );
+		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+	}
+
+	public function test_a_theme_with_a_narrow_column_gets_the_card(): void {
+		add_filter( 'pre_option_template', static fn(): string => 'twentytwentyone' );
+
+		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+	}
+
+	public function test_a_front_end_on_another_address_gets_the_card(): void {
+		add_filter(
+			'admin_url',
+			static fn( string $url ): string => str_replace( home_url(), 'https://admin.example.net', $url )
+		);
+
+		$this->assertSame( '', SamplePage::url( self::NEW_SITE ) );
+	}
+
+	public function test_nothing_of_the_sample_stays_in_the_object_cache(): void {
+		$url = SamplePage::url( self::NEW_SITE );
+		// Only the shutdown work that drawing the sample adds. WordPress restores the rest after the test.
+		remove_all_actions( 'shutdown' );
+
+		$this->go_to( $url );
+		$id     = get_queried_object_id();
+		$during = wp_cache_get( $id, 'posts' );
+		do_action( 'shutdown' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+		$this->assertInstanceOf( \WP_Post::class, $during );
+		$this->assertFalse( wp_cache_get( $id, 'posts' ) );
+		$this->assertFalse( wp_cache_get( $id, 'post_meta' ) );
+		$this->assertFalse( wp_cache_get( $id + 1, 'posts' ) );
+	}
+
 	public function test_the_link_draws_the_sample_with_its_words_and_picture(): void {
 		$this->go_to( SamplePage::url( self::NEW_SITE ) );
 
@@ -100,6 +148,7 @@ class SamplePageTest extends IntegrationTestCase {
 
 		$this->assertStringContainsString( 'Good coffee and fresh bakes, every morning', $content );
 		$this->assertStringContainsString( SamplePage::PICTURE, $content );
+		$this->assertEmpty( get_edit_post_link() );
 		$this->assertSame( 10, has_action( 'wp_head', [ SamplePage::class, 'marker' ] ) );
 	}
 

@@ -24,6 +24,14 @@ const MAX_HEIGHT = 4000;
 // Short enough that a longer page reports its own height.
 const MEASURE_HEIGHT = 600;
 const LOAD_TIMEOUT = 20000;
+// The sample's first heading, inside the wrappers that themes put around content.
+const CONTENT_HEADING = [
+	'.wp-block-post-content',
+	'.entry-content',
+	'.page-content',
+]
+	.map( ( wrapper ) => `${ wrapper } .wp-block-heading` )
+	.join();
 
 /**
  * Whether an element and everything around it can be seen. Some themes hide
@@ -59,7 +67,10 @@ export function isGoodSample( doc, width ) {
 	if ( ! doc?.querySelector( 'meta[name="plume-sample"]' ) ) {
 		return false;
 	}
-	const heading = doc.querySelector( '.wp-block-heading' );
+	// The page's own heading first, as a theme's header can hold headings too.
+	const heading =
+		doc.querySelector( CONTENT_HEADING ) ??
+		doc.querySelector( '.wp-block-heading' );
 	return (
 		doc.documentElement.scrollWidth <= width + 1 &&
 		Boolean( heading ) &&
@@ -275,7 +286,7 @@ export default function SampleScreen() {
 				<SampleFrame url={ sampleUrl } onFail={ fail } />
 				<p className="plume-home-muted">
 					{ __(
-						'The words and photo are examples. Your own pages use pictures from your media library.',
+						'The words and photo are examples. Your own pages can use pictures you have added to your media library.',
 						'plume'
 					) }
 				</p>

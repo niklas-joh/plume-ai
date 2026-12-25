@@ -63,6 +63,15 @@ describe( 'isGoodSample', () => {
 		expect( isGoodSample( framed( PAGE, 1300 ), 1200 ) ).toBe( false );
 	} );
 
+	it( 'judges the words of the page, not a heading in the theme header', () => {
+		const header = '<h2 class="wp-block-heading">Harbour Lane</h2>';
+		const doc = framed(
+			`${ header }<div class="entry-content" style="opacity:0">${ PAGE }</div>`
+		);
+
+		expect( isGoodSample( doc, 1200 ) ).toBe( false );
+	} );
+
 	it.each( [
 		'display:none',
 		'visibility:hidden',

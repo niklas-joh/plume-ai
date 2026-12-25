@@ -45,6 +45,11 @@ final class SamplePage {
 	private const ID_FLOOR = 1500000000;
 
 	/**
+	 * Themes that draw the sections in a column too narrow to make a fair first picture.
+	 */
+	private const NARROW_THEMES = [ 'twentytwentyone' ];
+
+	/**
 	 * Arguments of the admin address that mean the person came to do something else.
 	 */
 	private const OTHER_ERRANDS = [ 'connect', 'plume_prompt', 'plume_starter', 'schedule_at' ];
@@ -111,6 +116,8 @@ final class SamplePage {
 		}
 
 		add_filter( 'show_admin_bar', '__return_false' );
+		// Themes print an "Edit" link for a signed in person, and this page cannot be edited.
+		add_filter( 'get_edit_post_link', '__return_empty_string' );
 		remove_action( 'template_redirect', 'redirect_canonical' );
 		add_action( 'wp_head', [ self::class, 'marker' ] );
 		add_filter(
@@ -217,8 +224,9 @@ final class SamplePage {
 			return false;
 		}
 
-		// A classic theme that cannot show full width sections would make a poor first picture.
-		$theme_fits = wp_is_block_theme() || current_theme_supports( 'align-wide' ) || [] !== ThemePages::for_page()['meta'];
+		// A theme that cannot show wide sections well would make a poor first picture.
+		$theme_fits = ! in_array( get_template(), self::NARROW_THEMES, true )
+			&& ( wp_is_block_theme() || current_theme_supports( 'align-wide' ) || [] !== ThemePages::for_page()['meta'] );
 
 		/**
 		 * Filters whether the first screen shows a sample page.

@@ -94,7 +94,7 @@ class BlockSerializer {
 		$dom->substituteEntities = false; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 
 		// A </body> in the text would end the document there and drop whatever follows it.
-		$html = (string) preg_replace( '~</?(?:html|head|body)(?=[\s/>])[^>]*>~i', '', $html );
+		$html = (string) preg_replace( '~</?(?:html|head|body)(?=[\s/>])[^<>]*(?<!--)>~i', '', $html );
 
 		libxml_use_internal_errors( true );
 		$dom->loadHTML(

@@ -137,6 +137,13 @@ class BlockSerializerTest extends TestCase {
 		$this->assertStringContainsString( '<header>Top</header>', $out );
 	}
 
+	public function test_a_page_tag_inside_a_comment_does_not_take_the_rest_with_it(): void {
+		$out = $this->serializer->serialise( "<p>Intro <!-- <body --> more</p>\n<h2>End</h2>" );
+
+		$this->assertStringContainsString( 'more', $out );
+		$this->assertStringContainsString( '>End</h2>', $out );
+	}
+
 	public function test_written_out_tags_in_loose_text_stay_text(): void {
 		$out = $this->serializer->serialise( "<div>a</div>\n&lt;!-- wp:latest-posts /--&gt; café" );
 

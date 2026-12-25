@@ -238,6 +238,22 @@ describe( 'SampleScreen', () => {
 		expect( post.get( 'plume_starter' ) ).toBe( 'write_post' );
 	} );
 
+	it( "lays the samples out as a phone sees them in a phone's window", () => {
+		window.matchMedia = () => ( {
+			matches: true,
+			addEventListener() {},
+			removeEventListener() {},
+		} );
+		show();
+
+		expect( frames().map( ( frame ) => frame.style.width ) ).toEqual( [
+			'390px',
+			'390px',
+			'390px',
+		] );
+		delete window.matchMedia;
+	} );
+
 	it( 'leaves out a look that cannot be shown', () => {
 		show();
 		load( frames()[ 1 ], '<p>Please log in.</p>' );

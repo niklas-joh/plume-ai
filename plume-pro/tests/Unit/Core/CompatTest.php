@@ -109,6 +109,26 @@ class CompatTest extends TestCase {
 		Compat::render_wordpress_notice();
 	}
 
+	/**
+	 * In its own process, because it defines the constant Plume AI sets.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_no_link_in_wordpress_notice_when_licence_url_is_empty(): void {
+		define( 'PLUME_MIN_WP_VERSION', '7.0' );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		\Patchwork\redefine( Freemius::class . '::licence_page_url', static fn(): string => '' );
+		Functions\expect( 'wp_admin_notice' )
+			->once()
+			->with(
+				'Plume Pro needs WordPress 7.0. Update WordPress to go on.',
+				[ 'type' => 'error' ]
+			);
+
+		Compat::render_wordpress_notice();
+	}
+
 	public function test_notice_is_shown_to_administrators_only(): void {
 		Functions\when( 'current_user_can' )->justReturn( false );
 		Functions\expect( 'wp_admin_notice' )->never();

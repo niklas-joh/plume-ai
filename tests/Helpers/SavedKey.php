@@ -30,6 +30,8 @@ final class SavedKey {
 	 * @return void
 	 */
 	public static function store( string $provider, string $key ): void {
+		// tests/InstallCheck/probe.php carries its own copy of this logic because that file runs
+		// inside the installed plugin where this class is not autoloaded.
 		$encrypt           = new \ReflectionMethod( ProviderSettings::class, 'encrypt' );
 		$keys              = get_option( 'plume_provider_keys', [] );
 		$keys              = is_array( $keys ) ? $keys : [];

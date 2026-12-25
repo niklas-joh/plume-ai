@@ -120,6 +120,7 @@ Connect Claude through your WordPress AI connector, get more chat for your Plume
 * **Chat**: *New*: Get image descriptions written straight from the picture itself when you use your own Claude account connected in WordPress.
 * **Chat**: *New*: Bring your own Claude account to Plume and chat your way, keeping Plume credits as an option, and switch between them whenever you like.
 * **Chat**: *New*: Create posts and SEO details using newer AI models through the provider you connect in WordPress, billed at that provider's own rates.
+* **Chat**: *Fix*: Keep all of your text when you create or change posts and pages from chat.
 * **Chat**: *Fix*: See when a reply stops early because it reached the length limit, with clear guidance on what to ask next.
 * **Chat**: *Fix*: Choose what Chat can read under Post Type Access, including media and products, and have its searches, summaries and post picker follow your choice.
 * **Chat**: *Fix*: See post titles exactly as you wrote them when you add a post to Chat.

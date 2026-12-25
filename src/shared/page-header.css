@@ -57,15 +57,17 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--plume-space-3);
-	padding-bottom: var(--plume-space-4);
-	border-bottom: 1px solid var(--plume-color-border-subtle);
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-brand-paper);
 }
 
 /* The header is a full-bleed bar in the app layout, so it brings its own padding. */
 .plume-screen--app > .plume-page-header {
 	flex: none;
 	padding: var(--plume-space-2) var(--plume-screen-gutter);
-	background: var(--plume-color-surface, #fff);
+	border-bottom: 1px solid var(--plume-color-border-subtle);
+	border-radius: 0;
 }
 
 .plume-logo {
@@ -100,6 +102,7 @@
 .plume-page-header__title {
 	margin: 0;
 	padding: 0;
+	font-family: var(--plume-font-display);
 	font-size: var(--plume-text-xl);
 	font-weight: 600;
 	line-height: 26px; /* 20px × 1.3, kept whole-pixel (#1120). */

@@ -176,44 +176,15 @@ describe( 'PHP page header twin', () => {
 	const logo = read( 'src/shared/PlumeLogo.jsx' );
 	const header = read( 'src/shared/PageHeader.jsx' );
 
-	// The colour variant only: everything after the mono early return.
-	const colourLogo = logo.slice( logo.indexOf( '<defs>' ) );
-
-	it.each( [ 'BODY_PATH', 'FACET_PATH' ] )(
-		'copies %s byte for byte',
-		( name ) => {
-			const match = paths.match(
-				new RegExp( `export const ${ name } =\\s*'([^']+)'` )
-			);
-			expect( match ).not.toBeNull();
-			expect( php ).toContain( `const ${ name } = '${ match[ 1 ] }';` );
-		}
-	);
-
-	it( 'has the same gradient stops, in the same order', () => {
-		const phpStops = [
-			...php.matchAll(
-				/<stop offset="([^"]+)" stop-color="([^"]+)"(?: stop-opacity="([^"]+)")? \/>/g
-			),
-		].map( ( m ) => [ m[ 1 ], m[ 2 ], m[ 3 ] ?? null ] );
-		const jsxStops = [
-			...colourLogo.matchAll(
-				/<stop offset="([^"]+)" stopColor="([^"]+)"(?: stopOpacity="([^"]+)")? \/>/g
-			),
-		].map( ( m ) => [ m[ 1 ], m[ 2 ], m[ 3 ] ?? null ] );
-		expect( jsxStops ).toHaveLength( 7 );
-		expect( phpStops ).toEqual( jsxStops );
+	it( 'copies MONO_PATH byte for byte', () => {
+		const match = paths.match( /export const MONO_PATH =\s*'([^']+)'/ );
+		expect( match ).not.toBeNull();
+		expect( php ).toContain( `const MONO_PATH = '${ match[ 1 ] }';` );
 	} );
 
-	it( 'has the same gradient geometry and viewBox', () => {
-		const coords = ( src ) =>
-			[
-				...src.matchAll(
-					/gradientUnits="([^"]+)"\s+x1="([^"]+)"\s+y1="([^"]+)"\s+x2="([^"]+)"\s+y2="([^"]+)"/g
-				),
-			].map( ( m ) => m.slice( 1 ) );
-		expect( coords( colourLogo ) ).toHaveLength( 2 );
-		expect( coords( php ) ).toEqual( coords( colourLogo ) );
+	it( 'has the same fill colour and viewBox', () => {
+		const [ , colour ] = logo.match( /'currentColor' : '(#[0-9A-F]{6})'/ );
+		expect( php ).toContain( `fill="${ colour }"` );
 		expect( php ).toContain( 'viewBox="0 0 866 866"' );
 		expect( logo ).toContain( 'viewBox="0 0 866 866"' );
 	} );

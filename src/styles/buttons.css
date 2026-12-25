@@ -78,9 +78,15 @@
 	border-color: var(--wp-admin-theme-color, #2271b1);
 }
 
+/* The offset keeps the ring apart from a button of the same colour. */
+.plume-btn--primary:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color, #2271b1);
+	outline-offset: 2px;
+}
+
 .plume-btn--primary:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--wp-admin-theme-color, #2271b1) 85%, #000);
-	border-color: color-mix(in srgb, var(--wp-admin-theme-color, #2271b1) 85%, #000);
+	background: var(--wp-admin-theme-color-darker-10, #135e96);
+	border-color: var(--wp-admin-theme-color-darker-10, #135e96);
 	color: #fff;
 }
 

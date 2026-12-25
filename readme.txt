@@ -104,12 +104,12 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Screenshots ==
 
-1. Ask for a page and see it in your theme's look before anything is saved.
+1. Ask for a page and preview it in your theme's colours before anything is saved.
 2. The page opens in the WordPress editor, with a check of the details still to fill in and where each link goes.
 3. The home screen: ask for what you need, pick a starter or return to a recent chat.
 4. Ask for a blog post and review the full draft before it is saved.
 5. Ask Plume to rewrite a paragraph and compare before and after in the editor.
-6. AI SEO: see which posts are missing details and write them in one place.
+6. AI SEO: see which posts are missing details, then write them on the same screen.
 
 == Changelog ==
 

@@ -343,7 +343,7 @@ class SettingsRestController {
 				'own_key_closed',
 				sprintf(
 					/* translators: %s: Plume version, e.g. "3.0". */
-					__( 'Plume takes no new Claude keys, because version %s stops using Claude keys saved in Plume. Connect Claude in WordPress instead.', 'plume' ),
+					__( 'Plume takes no new Claude keys, because saved ones stop working in version %s, which is still to come. Connect Claude in WordPress instead.', 'plume' ),
 					OwnKeyEnding::VERSION
 				),
 				[ 'status' => 400 ]
@@ -359,7 +359,7 @@ class SettingsRestController {
 				'own_key_closed',
 				sprintf(
 					/* translators: %s: Plume version, e.g. "3.0". */
-					__( 'Plume takes no new Ollama addresses, because version %s no longer connects to Ollama.', 'plume' ),
+					__( 'Plume takes no new Ollama addresses, because Ollama stops working in version %s, which is still to come.', 'plume' ),
 					OwnKeyEnding::VERSION
 				),
 				[ 'status' => 400 ]

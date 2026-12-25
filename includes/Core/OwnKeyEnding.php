@@ -123,7 +123,7 @@ final class OwnKeyEnding {
 			'needsUpdate'  => ! self::is_off() && self::on_old_wordpress()
 				? sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'Version %1$s needs WordPress %2$s.', 'plume' ),
+					__( 'Version %1$s, which is still to come, will need WordPress %2$s.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				)
@@ -178,21 +178,21 @@ final class OwnKeyEnding {
 			case 'old-wp':
 				return sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'From version %1$s, Plume needs WordPress %2$s. Until you update WordPress, this version keeps working.', 'plume' ),
+					__( 'This version keeps working. Version %1$s, which is still to come, will need WordPress %2$s.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				);
 			case 'claude-old-wp':
 				return sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'From version %1$s, Plume needs WordPress %2$s and stops using Claude keys saved in Plume. Update WordPress to keep getting Plume updates. Until you do, this version keeps working.', 'plume' ),
+					__( 'Claude keys saved in Plume keep working in this version. Version %1$s, which is still to come, stops using them and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				);
 			case 'ollama-old-wp':
 				return sprintf(
 					/* translators: 1: Plume version, e.g. "3.0". 2: WordPress version, e.g. "7.0". */
-					__( 'From version %1$s, Plume needs WordPress %2$s and no longer connects to Ollama. Update WordPress to keep getting Plume updates. Until you do, this version keeps working.', 'plume' ),
+					__( 'Ollama keeps working in this version. Version %1$s, which is still to come, stops connecting to it and needs WordPress %2$s. Update WordPress before then to keep getting Plume updates.', 'plume' ),
 					self::VERSION,
 					self::MINIMUM_WP
 				);
@@ -284,7 +284,7 @@ final class OwnKeyEnding {
 	}
 
 	/**
-	 * The sentence saying what version 3.0 stops doing for one connection.
+	 * The sentence saying that one connection works now and stops in version 3.0.
 	 *
 	 * @param string $slug 'claude' or 'ollama'.
 	 * @return string
@@ -292,9 +292,9 @@ final class OwnKeyEnding {
 	private static function ending_sentence( string $slug ): string {
 		return 'ollama' === $slug
 			/* translators: %s: Plume version, e.g. "3.0". */
-			? sprintf( __( 'From version %s, Plume no longer connects to Ollama.', 'plume' ), self::VERSION )
+			? sprintf( __( 'Ollama keeps working in this version, and stops only in version %s, which is still to come.', 'plume' ), self::VERSION )
 			/* translators: %s: Plume version, e.g. "3.0". */
-			: sprintf( __( 'From version %s, Plume stops using Claude keys saved in Plume.', 'plume' ), self::VERSION );
+			: sprintf( __( 'Claude keys saved in Plume keep working in this version, and stop only in version %s, which is still to come.', 'plume' ), self::VERSION );
 	}
 
 	/**

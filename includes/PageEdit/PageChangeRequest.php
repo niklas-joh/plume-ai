@@ -52,11 +52,12 @@ final class PageChangeRequest {
 	public const MAX_PARTS_LENGTH = 20000;
 
 	/**
-	 * Most tokens of one answer.
+	 * Most tokens of one answer. It is a ceiling: a connected model's thinking counts against it too,
+	 * and a whole new section has to fit after that. The managed service applies its own lower limit.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const MAX_TOKENS = 4000;
+	private const MAX_TOKENS = 8192;
 
 	/**
 	 * Most characters of the title and of the excerpt the model is shown, which are only context.

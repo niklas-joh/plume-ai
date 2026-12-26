@@ -15,7 +15,8 @@ use Plume\PageMake\SamplePage;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
- * An administrator sees a page in the theme before connecting, and seeing it changes nothing.
+ * Where a site switches it on, an administrator sees a page in the theme before connecting, and
+ * seeing it changes nothing.
  */
 class SamplePageTest extends IntegrationTestCase {
 
@@ -35,6 +36,7 @@ class SamplePageTest extends IntegrationTestCase {
 	public function setUp(): void {
 		parent::setUp();
 		add_theme_support( 'align-wide' );
+		add_filter( 'plume_first_screen_sample_enabled', '__return_true' );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 	}
 
@@ -129,8 +131,8 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
-	public function test_the_filter_turns_the_sample_off(): void {
-		add_filter( 'plume_first_screen_sample_enabled', '__return_false' );
+	public function test_the_sample_is_off_unless_the_site_switches_it_on(): void {
+		remove_filter( 'plume_first_screen_sample_enabled', '__return_true' );
 
 		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}

@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a fixed page through the site's own front end, so that it has the theme's header, fonts and
  * colours. The page exists for that one request: nothing is saved, nothing is sent and no AI is called.
- * The first screen shows it once for each page look.
+ * Where a site switches it on, the first screen shows it once for each page look.
  *
  * @since NEXT_VERSION
  */
@@ -262,12 +262,13 @@ final class SamplePage {
 		/**
 		 * Filters whether the first screen shows a sample page.
 		 *
-		 * Return false to show the connection card straight away.
+		 * Off by default, so a new site starts on the connection card. Return true to show the
+		 * sample first.
 		 *
 		 * @since NEXT_VERSION
-		 * @param bool $enabled Default true.
+		 * @param bool $enabled Default false.
 		 */
-		return $theme_fits && self::same_origin() && (bool) apply_filters( 'plume_first_screen_sample_enabled', true );
+		return $theme_fits && self::same_origin() && (bool) apply_filters( 'plume_first_screen_sample_enabled', false );
 	}
 
 	/**

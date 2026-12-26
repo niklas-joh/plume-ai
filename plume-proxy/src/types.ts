@@ -111,6 +111,11 @@ export interface Env {
 	/** Present only in non-production environments; gates /dev/* endpoints to return 404 in production. */
 	DEV_ENDPOINTS_ENABLED?: string;
 	/**
+	 * Comma-separated hosts (each with its subdomains) whose sites may use the /dev/*
+	 * routes. Absent or empty, none may.
+	 */
+	DEV_ENDPOINTS_SITES?: string;
+	/**
 	 * Freemius product (plugin) id of Plume Pro. Webhooks for any other product are
 	 * refused. Absent means the Freemius route answers 503 (not configured).
 	 *

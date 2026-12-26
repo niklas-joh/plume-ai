@@ -845,6 +845,8 @@ can cost (less when the shared settings are already held):
 | `POST /rotate-secret` | 2 reads, 0 writes (3 reads when the secret has its own key). The first call for a site with no secret: 3 reads, 1 write. Over its limit: 2 reads, 0 writes. |
 
 The signed `/dev/*` routes make one more read when the secret has its own key.
+They answer 403 to a site unless its registered host is listed in `DEV_ENDPOINTS_SITES`
+(`wrangler.toml`; each entry includes its subdomains, and an empty list refuses every site).
 
 **Tier sync secret.** The Worker signs tier updates to a site with a secret the site also
 holds. It is made at registration and kept in the site record. A site registered before that

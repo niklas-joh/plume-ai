@@ -262,12 +262,13 @@ final class SamplePage {
 		/**
 		 * Filters whether the first screen shows a sample page.
 		 *
-		 * Return false to show the connection card straight away.
+		 * Off by default, so a new site starts on the connection card. Return true to show the
+		 * sample first.
 		 *
 		 * @since NEXT_VERSION
-		 * @param bool $enabled Default true.
+		 * @param bool $enabled Default false.
 		 */
-		return $theme_fits && self::same_origin() && (bool) apply_filters( 'plume_first_screen_sample_enabled', true );
+		return $theme_fits && self::same_origin() && (bool) apply_filters( 'plume_first_screen_sample_enabled', false );
 	}
 
 	/**

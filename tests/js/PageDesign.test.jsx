@@ -86,11 +86,15 @@ jest.mock(
 	} ),
 	{ virtual: true }
 );
-jest.mock( '@wordpress/components', () => ( {
-	Button: ( { children, onClick } ) => (
-		<button onClick={ onClick }>{ children }</button>
-	),
-} ), { virtual: true } );
+jest.mock(
+	'@wordpress/components',
+	() => ( {
+		Button: ( { children, onClick } ) => (
+			<button onClick={ onClick }>{ children }</button>
+		),
+	} ),
+	{ virtual: true }
+);
 jest.mock(
 	'../../src/admin/components/Design/DesignerModal',
 	() =>
@@ -173,6 +177,30 @@ describe( 'the design of the open page', () => {
 
 		expect( container.textContent ).toContain( 'Design:Clear' );
 		expect( container.textContent ).not.toContain( 'Changed to' );
+	} );
+
+	it( 'lists each section it left, also where two share a heading', async () => {
+		const complaint = jest.spyOn( console, 'error' );
+		mockEditor.blocks = [
+			block( 'a', 'first cards', 'What we bake' ),
+			block( 'b', 'more cards', 'What we bake' ),
+		];
+		apiFetch.mockResolvedValue( {
+			sections: null,
+			left: [ 0, 1 ],
+			message: 'The page stays as it is.',
+		} );
+		render();
+		await change();
+
+		expect(
+			[ ...container.querySelectorAll( 'li' ) ].map(
+				( item ) => item.textContent
+			)
+		).toEqual( [ 'What we bake', 'What we bake' ] );
+		// React complains where two items of a list cannot be told apart.
+		expect( complaint ).not.toHaveBeenCalled();
+		complaint.mockRestore();
 	} );
 
 	it( 'says why nothing changed and leaves the page, also after a change', async () => {

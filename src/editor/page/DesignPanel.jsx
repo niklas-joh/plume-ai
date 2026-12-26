@@ -26,7 +26,8 @@ function Left( { names } ) {
 			</p>
 			<ul className="plume-page-design__left">
 				{ names.map( ( name, i ) => (
-					<li key={ name }>{ name }</li>
+					// Two sections can have the same name, so it cannot be the key.
+					<li key={ i }>{ name }</li>
 				) ) }
 			</ul>
 		</>

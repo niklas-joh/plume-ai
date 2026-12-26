@@ -49,7 +49,7 @@ Yes. Plume AI works with your own OpenAI or Google Gemini key, or with your own 
 
 = How does my licence reach the managed service? =
 
-When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance that comes with it. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
+When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance that comes with it. Plume Pro checks again when an administrator changes the licence, and when an administrator opens a Plume screen: at most once a day after a check that applied the larger allowance, and at most once an hour otherwise. A change of licence or AI connection ends that wait. The details are under External services below.
 
 = How does Plan my week work? =
 
@@ -134,7 +134,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 `api.freemius.com`, `wp.freemius.com`
 
 * **Used for:** Activating your Plume Pro licence and delivering updates. This lets you manage where the licence is used and makes sure updates only go to sites you authorise.
-* **Sent, and when:** When you activate a licence, the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards, whether Plume Pro is active, deactivated or uninstalled. Diagnostic info (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters.
+* **Sent, and when:** When you activate a licence, the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards, whether Plume Pro is active, deactivated or uninstalled. About once a day, the Freemius software in Plume Pro also checks your licence, using WordPress's scheduled tasks, and sends your site address, the site identifier and the Plume Pro and Freemius software versions again. It also looks for updates when WordPress checks for plugin updates. Diagnostic info (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters.
 * **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 
 = Plume managed service =
@@ -142,7 +142,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 `plume-proxy.plumewp.workers.dev`
 
 * **Used for:** Confirming your licence and applying the Pro allowance.
-* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again once a day and whenever the licence changes. If the site is not yet registered, it is registered first (see the Plume AI readme). While Plume uses Claude through WordPress, nothing is sent.
+* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again when an administrator changes the licence, and when an administrator opens a Plume screen: at most once a day after a check that applied the Pro allowance, and at most once an hour otherwise. A change of licence or AI connection ends that wait. If the site is not yet registered, it is registered first (see the Plume AI readme). While Plume uses Claude through WordPress, nothing is sent.
 * **Links:** [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
 
 = Your text provider =

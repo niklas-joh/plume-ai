@@ -71,6 +71,35 @@ final class SetupStore {
 	}
 
 	/**
+	 * The set-up, for a change the signed-in person asked for. Call only inside locked().
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $version Version of the set-up the person saw.
+	 * @return array<string, mixed>|WP_Error `plume_setup_none`, `plume_setup_other` or `plume_setup_stale`.
+	 */
+	public static function read_for_change( int $version ): array|WP_Error {
+		$setup = self::read();
+		if ( null === $setup ) {
+			return new WP_Error( 'plume_setup_none', \__( 'There is no set-up under way.', 'plume-pro' ), [ 'status' => 404 ] );
+		}
+		if ( \get_current_user_id() !== (int) $setup['user'] ) {
+			return new WP_Error( 'plume_setup_other', \__( 'Somebody else is setting up this site.', 'plume-pro' ), [ 'status' => 403 ] );
+		}
+
+		return (int) $setup['version'] === $version ? $setup : self::stale();
+	}
+
+	/**
+	 * The error for a change made from an old view.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error
+	 */
+	public static function stale(): WP_Error {
+		return new WP_Error( 'plume_setup_stale', \__( 'Your set-up has changed since this screen showed it. Here it is as it is now.', 'plume-pro' ), [ 'status' => 409 ] );
+	}
+
+	/**
 	 * Keep the set-up. Call only inside locked().
 	 *
 	 * @since NEXT_VERSION
@@ -120,6 +149,8 @@ final class SetupStore {
 			'menu'            => null,
 			'front'           => null,
 			'sample_page'     => null,
+			// What the drafts were drawn from.
+			'drawn'           => '',
 		];
 	}
 

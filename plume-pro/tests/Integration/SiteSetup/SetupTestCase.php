@@ -175,4 +175,45 @@ abstract class SetupTestCase extends \WP_UnitTestCase {
 
 		return $setup;
 	}
+
+	/**
+	 * A stored set-up whose three pages are written, each with a button to Contact and to About.
+	 *
+	 * @param array<string, mixed> $change Fields to change.
+	 */
+	protected function written_setup( array $change = [] ): array {
+		$setup = $this->stored();
+		foreach ( $setup['pages'] as $name => $page ) {
+			$setup['pages'][ $name ]['state']    = 'written';
+			$setup['pages'][ $name ]['sections'] = [
+				[
+					'type'    => 'call_to_action',
+					'tone'    => 'soft',
+					'title'   => 'Words of ' . $page['title'],
+					'text'    => 'We bake every morning.',
+					'buttons' => [
+						[
+							'label' => 'Get in touch',
+							'link'  => '/plume-page-p3/',
+						],
+						[
+							'label' => 'About us',
+							'link'  => '/plume-page-p2/',
+						],
+					],
+				],
+			];
+		}
+		$setup = array_replace(
+			$setup,
+			[
+				'step'   => 'pages',
+				'design' => 'clear',
+			],
+			$change
+		);
+		SetupStore::save( $setup );
+
+		return $setup;
+	}
 }

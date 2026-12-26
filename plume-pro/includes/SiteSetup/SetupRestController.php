@@ -114,6 +114,16 @@ final class SetupRestController {
 		);
 		\register_rest_route(
 			self::API_NAMESPACE,
+			self::ROUTE . '/drafts',
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'drafts' ],
+				'permission_callback' => $own,
+				'args'                => [ 'version' => $version ],
+			]
+		);
+		\register_rest_route(
+			self::API_NAMESPACE,
 			self::ROUTE . '/choices',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -249,6 +259,17 @@ final class SetupRestController {
 	}
 
 	/**
+	 * POST /site-setup/drafts: make the drafts, or draw them again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request `version`.
+	 * @return WP_REST_Response|WP_Error The state.
+	 */
+	public static function drafts( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return self::after( Drafts::make( (int) $request->get_param( 'version' ) ) );
+	}
+
+	/**
 	 * POST /site-setup/choices.
 	 *
 	 * `asked: true` is Write my pages and keeps the names ticked at that moment. `asked: false`
@@ -314,7 +335,7 @@ final class SetupRestController {
 					return self::someone_else();
 				}
 				if ( (int) $request->get_param( 'version' ) !== (int) $setup['version'] ) {
-					return self::stale();
+					return SetupStore::stale();
 				}
 				$drafts = $request->get_param( 'trash' ) ? self::trash( $setup ) : [
 					'trashed' => [],
@@ -453,15 +474,9 @@ final class SetupRestController {
 	private static function change( WP_REST_Request $request, callable $work ): WP_REST_Response|WP_Error {
 		$got = SetupStore::locked(
 			static function () use ( $request, $work ): ?WP_Error {
-				$setup = SetupStore::read();
-				if ( null === $setup ) {
-					return self::gone();
-				}
-				if ( \get_current_user_id() !== (int) $setup['user'] ) {
-					return self::someone_else();
-				}
-				if ( (int) $request->get_param( 'version' ) !== (int) $setup['version'] ) {
-					return self::stale();
+				$setup = SetupStore::read_for_change( (int) $request->get_param( 'version' ) );
+				if ( \is_wp_error( $setup ) ) {
+					return $setup;
 				}
 				$error = $work( $setup );
 				if ( null === $error ) {
@@ -524,14 +539,5 @@ final class SetupRestController {
 	 */
 	private static function someone_else(): WP_Error {
 		return new WP_Error( 'plume_setup_other', \__( 'Somebody else is setting up this site.', 'plume-pro' ), [ 'status' => 403 ] );
-	}
-
-	/**
-	 * The error for a change made from an old view.
-	 *
-	 * @return WP_Error
-	 */
-	private static function stale(): WP_Error {
-		return new WP_Error( 'plume_setup_stale', \__( 'Your set-up has changed since this screen showed it. Here it is as it is now.', 'plume-pro' ), [ 'status' => 409 ] );
 	}
 }

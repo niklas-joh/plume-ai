@@ -112,6 +112,20 @@ final class SeoPlugins {
 	}
 
 	/**
+	 * The keys an earlier save may have used that this site no longer reads.
+	 *
+	 * Plume used to save to Yoast SEO and Rank Math only, so the SEO screen offers what is
+	 * there for saving again. Nothing is printed from them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $field 'meta_title' or 'og_description'.
+	 * @return string[]
+	 */
+	public static function earlier_keys( string $field ): array {
+		return array_values( array_diff( [ self::KEYS['yoast'][ $field ], self::KEYS['rank-math'][ $field ] ], self::read_keys( $field ) ) );
+	}
+
+	/**
 	 * The keys to save a field to.
 	 *
 	 * Yoast SEO and Rank Math always, so the value is there if either is installed later,
@@ -174,7 +188,7 @@ final class SeoPlugins {
 	 */
 	public static function save_to_aioseo( int $post_id, array $fields ): void {
 		$model = 'AIOSEO\\Plugin\\Common\\Models\\Post';
-		if ( [] === $fields || ! defined( 'AIOSEO_VERSION' ) || ! is_callable( [ $model, 'getPost' ] ) ) {
+		if ( [] === $fields || ! is_callable( [ $model, 'getPost' ] ) ) {
 			return;
 		}
 

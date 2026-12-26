@@ -895,21 +895,23 @@ class SeoModule {
 							'meta_title'     => [
 								'type'       => 'object',
 								'properties' => [
-									'status' => [
+									'status'  => [
 										'type' => 'string',
 										'enum' => [ 'filled', 'empty' ],
 									],
-									'value'  => [ 'type' => 'string' ],
+									'value'   => [ 'type' => 'string' ],
+									'earlier' => [ 'type' => 'string' ],
 								],
 							],
 							'og_description' => [
 								'type'       => 'object',
 								'properties' => [
-									'status' => [
+									'status'  => [
 										'type' => 'string',
 										'enum' => [ 'filled', 'empty' ],
 									],
-									'value'  => [ 'type' => 'string' ],
+									'value'   => [ 'type' => 'string' ],
+									'earlier' => [ 'type' => 'string' ],
 								],
 							],
 							'excerpt'        => [
@@ -945,6 +947,8 @@ class SeoModule {
 	 * Each entry in the returned array is an associative array with:
 	 * - 'status' (string): 'filled' when a non-empty value exists, 'empty' otherwise.
 	 * - 'value'  (string): the raw stored value (empty string when none is saved).
+	 * - 'earlier' (string): title and description only, and only while empty: text saved
+	 *   before that the page does not show, offered for saving again.
 	 *
 	 * Returning the value alongside the status allows JS consumers to pre-populate
 	 * edit fields on row expand without triggering an additional REST request.
@@ -952,7 +956,7 @@ class SeoModule {
 	 * @since 1.0.0
 	 * @since 2.6.0 Reads the excerpt from the post, so it is right whatever fields were requested.
 	 * @param array<string, mixed> $post_data Associative REST post data array.
-	 * @return array<string, array{status: string, value: string}> Map of field names to status/value pairs.
+	 * @return array<string, array{status: string, value: string, earlier?: string}> Map of field names to status/value pairs.
 	 */
 	public static function get_seo_status( array $post_data ): array {
 		$post_id = $post_data['id'];
@@ -977,14 +981,8 @@ class SeoModule {
 		$excerpt = (string) \get_post_field( 'post_excerpt', $post_id, 'raw' );
 
 		return [
-			'meta_title'     => [
-				'status' => $meta_title ? 'filled' : 'empty',
-				'value'  => $meta_title,
-			],
-			'og_description' => [
-				'status' => $og_description ? 'filled' : 'empty',
-				'value'  => $og_description,
-			],
+			'meta_title'     => self::text_status( $post_id, 'meta_title', $meta_title ),
+			'og_description' => self::text_status( $post_id, 'og_description', $og_description ),
 			'excerpt'        => [
 				'status' => $excerpt ? 'filled' : 'empty',
 				'value'  => $excerpt,
@@ -994,6 +992,30 @@ class SeoModule {
 				'value'  => $alt_text,
 			],
 		];
+	}
+
+	/**
+	 * The status of the SEO title or description.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post ID.
+	 * @param string $field   'meta_title' or 'og_description'.
+	 * @param string $value   What the page shows, empty when nothing.
+	 * @return array{status: string, value: string, earlier?: string}
+	 */
+	private static function text_status( int $post_id, string $field, string $value ): array {
+		$status = [
+			'status' => $value ? 'filled' : 'empty',
+			'value'  => $value,
+		];
+
+		$earlier = $value ? '' : self::first_meta( $post_id, SeoPlugins::earlier_keys( $field ) );
+		// Another plugin's placeholders (%title%, %%sitename%%) would be printed as they stand.
+		if ( '' !== $earlier && ! preg_match( '/%%?[a-z0-9_()-]+%%?/i', $earlier ) ) {
+			$status['earlier'] = $earlier;
+		}
+
+		return $status;
 	}
 
 	/**

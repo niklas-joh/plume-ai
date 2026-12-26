@@ -104,4 +104,47 @@ class SeoTagsTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( 'cake', wp_get_document_title() );
 		$this->assertSame( '', $this->description_tag() );
 	}
+
+	/**
+	 * The page set to list the posts has its own saved details.
+	 *
+	 * @return void
+	 */
+	public function test_the_posts_page_shows_its_own_details(): void {
+		$front = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$blog  = $this->post_with_details( [ 'post_type' => 'page' ] );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		update_option( 'page_for_posts', $blog );
+		$this->go_to( get_permalink( $blog ) );
+
+		$this->assertStringContainsString( 'cake', wp_get_document_title() );
+		$this->assertStringContainsString( 'daily', $this->description_tag() );
+	}
+
+	/**
+	 * Text saved only for a plugin that is gone is offered for saving, and not printed.
+	 *
+	 * @return void
+	 */
+	public function test_earlier_text_is_offered_and_not_printed(): void {
+		wp_set_current_user( self::$editor_user_id );
+		$post_id = self::factory()->post->create( [ 'post_author' => self::$editor_user_id ] );
+		update_post_meta( $post_id, '_yoast_wpseo_title', 'Saved before' );
+		update_post_meta( $post_id, 'rank_math_description', '%excerpt% by %%sitename%%' );
+
+		$status = SeoModule::get_seo_status( [ 'id' => $post_id ] );
+		$this->go_to( get_permalink( $post_id ) );
+
+		$this->assertSame(
+			[
+				'status'  => 'empty',
+				'value'   => '',
+				'earlier' => 'Saved before',
+			],
+			$status['meta_title']
+		);
+		$this->assertArrayNotHasKey( 'earlier', $status['og_description'] );
+		$this->assertStringNotContainsString( 'Saved before', wp_get_document_title() );
+	}
 }

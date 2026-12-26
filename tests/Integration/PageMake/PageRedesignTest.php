@@ -11,6 +11,8 @@ namespace Plume\Tests\Integration\PageMake;
 
 use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageLooks;
+use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageRedesign;
 use Plume\PageMake\PageSource;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -57,7 +59,6 @@ class PageRedesignTest extends IntegrationTestCase {
 			[ 'Warm bread & buns', 'Order today', 'https://example.org/today', 'Two days, <strong>slowly</strong>.', 'We open at six every weekday morning.' ],
 			$content
 		);
-		$own              = "<!-- wp:paragraph -->\n<p>My own note.</p>\n<!-- /wp:paragraph -->";
 		$sections         = $this->sections( $edited );
 
 		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
@@ -92,13 +93,97 @@ class PageRedesignTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Our story', (string) $answer['sections'][3]['markup'] );
 	}
 
-	public function test_a_section_renamed_in_another_language_is_still_recognised(): void {
+	public function test_a_section_keeps_the_name_it_has_in_the_editor(): void {
 		[ $id, $content ] = $this->page();
-		$sections         = $this->sections( str_replace( '"name":"Opening"', '"name":"Einstieg"', $content ) );
+		// Renamed by the person, or named in another language.
+		$sections = $this->sections( str_replace( '"name":"Text"', '"name":"Unsere Geschichte"', $content ) );
 
 		$answer = $this->redesign( $id, 'bold', $sections )->get_data();
 
 		$this->assertSame( [], $answer['left'] );
+		$this->assertStringContainsString( '"name":"Unsere Geschichte"', (string) $answer['sections'][1]['markup'] );
+	}
+
+	public function test_a_section_with_a_card_added_is_left(): void {
+		[ $id, $content ] = $this->page();
+		$sections         = $this->sections( $content );
+		$cards            = parse_blocks( $sections[2] )[0];
+		foreach ( $cards['innerBlocks'] as &$inner ) {
+			if ( 'core/columns' === $inner['blockName'] ) {
+				$inner['innerBlocks'][] = $inner['innerBlocks'][0];
+				array_splice( $inner['innerContent'], -1, 0, [ null ] );
+			}
+		}
+		unset( $inner );
+		$sections[2] = serialize_block( $cards );
+
+		$answer = $this->redesign( $id, 'bold', $sections )->get_data();
+
+		$this->assertSame( [ 2 ], $answer['left'] );
+		$this->assertNull( $answer['sections'][2]['markup'] );
+	}
+
+	public function test_a_page_still_changes_after_the_themes_colours_do(): void {
+		[ $id, $content ] = $this->page();
+		$theme            = static fn( $data ) => $data->update_with(
+			[
+				'version'  => 3,
+				'settings' => [
+					'color' => [
+						'palette' => [
+							[
+								'slug'  => 'base',
+								'name'  => 'Base',
+								'color' => '#101010',
+							],
+							[
+								'slug'  => 'contrast',
+								'name'  => 'Contrast',
+								'color' => '#f5f5f5',
+							],
+							[
+								'slug'  => 'accent-1',
+								'name'  => 'Accent',
+								'color' => '#ffcc00',
+							],
+						],
+					],
+				],
+			]
+		);
+		add_filter( 'wp_theme_json_data_theme', $theme );
+		wp_clean_theme_json_cache();
+
+		$answer = $this->redesign( $id, 'bold', $this->sections( $content ) )->get_data();
+		remove_filter( 'wp_theme_json_data_theme', $theme );
+		wp_clean_theme_json_cache();
+
+		$this->assertSame( [], $answer['left'] );
+	}
+
+	public function test_the_editor_offers_a_design_only_to_someone_who_may_change_the_page(): void {
+		[ $id ] = $this->page();
+		$this->assertSame( 'clear', PageRedesign::editor_data( $id )['design'] );
+
+		delete_post_meta( $id, PageSource::META_KEY );
+		update_post_meta( $id, PageMaker::META, [ 'built' => 'x' ] );
+		$this->assertSame(
+			[
+				'postId' => $id,
+				'kept'   => false,
+			],
+			PageRedesign::editor_data( $id )
+		);
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+		$this->assertNull( PageRedesign::editor_data( $id ) );
+	}
+
+	public function test_a_page_plume_did_not_make_has_no_design_in_the_editor(): void {
+		$id           = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		$this->made[] = $id;
+
+		$this->assertNull( PageRedesign::editor_data( $id ) );
 	}
 
 	public function test_a_person_whose_saves_are_filtered_can_change_the_design_and_save_it(): void {

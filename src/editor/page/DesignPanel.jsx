@@ -20,7 +20,7 @@ function Left( { names } ) {
 		<>
 			<p>
 				{ __(
-					'Left as they were, because their layout was changed:',
+					'Left as they were, because Plume could not redraw them without losing something:',
 					'plume'
 				) }
 			</p>

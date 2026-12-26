@@ -30,9 +30,18 @@ if ( ! defined( 'ABSPATH' ) ) {
  * colour picked by hand, is left as it is, so nothing of the person's is lost. Nothing is saved
  * here and no AI is called.
  *
+ * Matching draws with the kit as it is today, so a change to the markup the kit writes stops
+ * pages made before it from matching.
+ *
  * @since NEXT_VERSION
  */
 final class PageRedesign {
+
+	/**
+	 * Most sections of one page that are matched. Kit pages have about a dozen, and matching
+	 * one takes many drawings, so any further ones are left as they are.
+	 */
+	private const MAX_MATCHED = 60;
 
 	/**
 	 * A marker, as a regular expression with the marker captured. A link's marker is a whole address.
@@ -144,13 +153,14 @@ final class PageRedesign {
 		$tones    = [];
 		$left     = [];
 		$plume    = 0;
+		$drawings = [];
 
 		foreach ( $sections as $index => $markup ) {
 			$block = self::single_block( $markup );
 			$type  = null === $block ? null : self::type_of( $block );
 			if ( null !== $type ) {
 				++$plume;
-				$match = self::match( $block, $type, (array) $record['sections'], $drawn );
+				$match = $plume > self::MAX_MATCHED ? null : self::match( $block, $type, (array) $record['sections'], $drawn, $drawings );
 				if ( null === $match ) {
 					$left[] = $index;
 				} else {
@@ -208,10 +218,15 @@ final class PageRedesign {
 		if ( 1 === \count( $drawn ) ) {
 			return $drawn[0]['design'];
 		}
-		$found = [];
+		$found    = [];
+		$drawings = [];
+		$plume    = 0;
 		foreach ( \parse_blocks( $content ) as $block ) {
-			$type  = self::type_of( $block );
-			$match = null === $type ? null : self::match( $block, $type, (array) $record['sections'], $drawn );
+			$type = self::type_of( $block );
+			if ( null === $type || ++$plume > self::MAX_MATCHED ) {
+				continue;
+			}
+			$match = self::match( $block, $type, (array) $record['sections'], $drawn, $drawings );
 			if ( null !== $match ) {
 				$found[] = $match['drawn'];
 			}
@@ -260,10 +275,12 @@ final class PageRedesign {
 	 * @param array<string, mixed>             $block Parsed section.
 	 * @param string                           $type  Its type.
 	 * @param array<int, mixed>                $kept  Kept sections.
-	 * @param array<int, array<string, mixed>> $drawn Designs the page has been drawn in.
+	 * @param array<int, array<string, mixed>> $drawn    Designs the page has been drawn in.
+	 * @param array<string, array|false>       $drawings Drawings made so far, so that sections
+	 *                                                   alike do not each draw them again.
 	 * @return array<string, mixed>|null
 	 */
-	private static function match( array $block, string $type, array $kept, array $drawn ): ?array {
+	private static function match( array $block, string $type, array $kept, array $drawn, array &$drawings ): ?array {
 		$pictures = self::pictures( $block );
 		$markup   = \serialize_block( $block );
 		$parts    = self::parts( [ $block ] );
@@ -289,21 +306,26 @@ final class PageRedesign {
 					// Space above and below depends on the neighbours the section had when it was last drawn.
 					foreach ( $around as $before ) {
 						foreach ( $around as $after ) {
-							$template = $kit->section(
-								$marked,
-								[
-									'level'  => $level,
-									'before' => $before,
-									'after'  => $after,
-								]
-							);
-							if ( \is_wp_error( $template ) ) {
+							$key = (string) \wp_json_encode( [ $marked, $number, $level, $before, $after ] );
+							if ( ! isset( $drawings[ $key ] ) ) {
+								$template         = $kit->section(
+									$marked,
+									[
+										'level'  => $level,
+										'before' => $before,
+										'after'  => $after,
+									]
+								);
+								$drawings[ $key ] = \is_wp_error( $template ) ? false : self::parts( \parse_blocks( $template ) );
+							}
+							if ( false === $drawings[ $key ] ) {
 								continue 3;
 							}
-							$values = self::read( $parts, self::parts( \parse_blocks( $template ) ) );
+							$values = self::read( $parts, $drawings[ $key ] );
 							if ( null !== $values ) {
 								return [
 									'markup'   => $markup,
+									'name'     => $block['attrs']['metadata']['name'] ?? null,
 									'marked'   => $marked,
 									'values'   => $values,
 									'pictures' => $pictures,
@@ -343,11 +365,21 @@ final class PageRedesign {
 			return null;
 		}
 		$markup = self::fill( $template, $from['values'] );
-		if ( null === $markup || [] === $from['pictures'] ) {
-			return $markup;
+		if ( null === $markup ) {
+			return null;
 		}
 		$blocks = \parse_blocks( $markup );
-		$queue  = [];
+		// The section's name in the editor is the page's, as translated or renamed there.
+		$renamed = ( $blocks[0]['attrs']['metadata']['name'] ?? null ) !== $from['name'];
+		if ( [] === $from['pictures'] && ! $renamed ) {
+			return $markup;
+		}
+		if ( null === $from['name'] ) {
+			unset( $blocks[0]['attrs']['metadata']['name'] );
+		} else {
+			$blocks[0]['attrs']['metadata']['name'] = $from['name'];
+		}
+		$queue = [];
 		foreach ( $from['pictures'] as $picture ) {
 			$queue[ $picture['id'] ][] = $picture;
 		}
@@ -426,8 +458,9 @@ final class PageRedesign {
 
 	/**
 	 * Blocks as a flat list, without what the editor writes its own way: the order of settings
-	 * and attributes, the slash of an empty tag, and a section's editor name, which is translated.
-	 * Which file and size a picture uses is kept apart, see pictures().
+	 * and attributes, the slash of an empty tag, and a section's editor name, which is translated
+	 * or changed by the person and is carried over. Which file and size a picture uses is kept
+	 * apart, see pictures().
 	 *
 	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
 	 * @param string                           $path   Where they sit.
@@ -442,7 +475,10 @@ final class PageRedesign {
 			}
 			$name  = $block['blockName'];
 			$attrs = $block['attrs'];
-			unset( $attrs['metadata']['name'] );
+			// Only a section itself is named by the kit, so a name given to a block inside counts.
+			if ( '' === $path ) {
+				unset( $attrs['metadata']['name'] );
+			}
 			$html = implode( "\0", array_map( 'strval', $block['innerContent'] ) );
 			if ( 'core/table' === $name ) {
 				// Whether the columns are of equal width follows from the length of the words.

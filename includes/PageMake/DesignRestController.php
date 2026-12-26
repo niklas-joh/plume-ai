@@ -199,7 +199,7 @@ final class DesignRestController {
 			return \__( 'None of the sections Plume made are on this page, so there is nothing to change.', 'plume' );
 		}
 		if ( \count( $result['left'] ) === $result['plume'] ) {
-			return \__( 'The layout of every section Plume made has been changed, so the page stays as it is.', 'plume' );
+			return \__( 'Plume could not redraw any of its sections without losing something, so the page stays as it is.', 'plume' );
 		}
 
 		return \__( 'The page is already in this design.', 'plume' );

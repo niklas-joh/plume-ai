@@ -152,7 +152,7 @@ class ImagesModule {
 	/**
 	 * Lock that lets one request at a time read and write the hourly image counters.
 	 *
-	 * Core stores it as an option named after it, which `uninstall.php` removes with the
+	 * Core stores it as an option under the key `plume_wp_ai_images.lock`, which `uninstall.php` removes with the
 	 * other `plume_` options.
 	 *
 	 * @since NEXT_VERSION

@@ -15,9 +15,7 @@ export const IMAGES_THROTTLED_CODE = 'ai_client_images_throttled';
  * apiFetch rejects with the parsed REST body only, so the minutes left come from
  * `retry_after` (seconds) in the body, not from the Retry-After header.
  *
- * @param {{code?: string, retry_after?: number, scope?: string}|Error|null|undefined} error apiFetch rejection value;
- *                                                                                           `scope` is 'site' when
- *                                                                                           the site's limit refused.
+ * @param {{code?: string, retry_after?: number, scope?: string}|Error|null|undefined} error apiFetch rejection value; `scope` is 'site' when the site's limit refused.
  * @return {string|null} Translated sentence, or null when the error is not the hourly limit.
  *
  * @example

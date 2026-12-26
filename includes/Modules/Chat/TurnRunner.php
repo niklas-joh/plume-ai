@@ -178,7 +178,7 @@ final class TurnRunner {
 				}
 				// Post actions exist only for changes really saved. Failing the turn would delete the
 				// question and offer Retry, which pays for those changes a second time.
-				if ( [] !== $post_actions && null !== $last_successful_response ) {
+				if ( [] !== $post_actions ) {
 					$observer->on_text_reset();
 					$final_response = $last_successful_response->with_text( ChatPostActions::saved_line( $post_actions ) );
 					$turn_status    = TurnResult::INTERRUPTED;

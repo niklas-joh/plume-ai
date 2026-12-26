@@ -81,6 +81,7 @@ class LanguageNamesTest extends TestCase {
 		$this->assertSame( 'de_DE', LanguageNames::normalise( 'de-DE' ) );
 		$this->assertSame( 'de_DE', LanguageNames::normalise( ' DE_de ' ) );
 		$this->assertSame( 'de_DE_formal', LanguageNames::normalise( 'de-DE-FORMAL' ) );
+		$this->assertSame( 'de_formal', LanguageNames::normalise( 'de-FORMAL' ) );
 		$this->assertSame( 'ckb', LanguageNames::normalise( 'ckb' ) );
 		$this->assertSame( '', LanguageNames::normalise( 'not a locale at all' ) );
 	}

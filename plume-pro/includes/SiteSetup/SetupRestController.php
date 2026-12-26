@@ -154,6 +154,25 @@ final class SetupRestController {
 		);
 		\register_rest_route(
 			self::API_NAMESPACE,
+			self::ROUTE . '/undo',
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'undo' ],
+				'permission_callback' => [ self::class, 'may_undo' ],
+				'args'                => [ 'version' => [ 'type' => 'integer' ] ],
+			]
+		);
+		\register_rest_route(
+			self::API_NAMESPACE,
+			self::ROUTE . '/hide',
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'hide' ],
+				'permission_callback' => [ self::class, 'may_undo' ],
+			]
+		);
+		\register_rest_route(
+			self::API_NAMESPACE,
 			self::ROUTE . '/choices',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -199,6 +218,25 @@ final class SetupRestController {
 		$setup = SetupStore::read();
 
 		return null === $setup || \get_current_user_id() === (int) $setup['user'] ? true : self::someone_else();
+	}
+
+	/**
+	 * Whether the person may put the published pages back: every right the record needs, whoever
+	 * published them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return true|WP_Error
+	 */
+	public static function may_undo(): bool|WP_Error {
+		$allowed = self::may_read();
+		if ( true !== $allowed ) {
+			return $allowed;
+		}
+		$record = SetupStore::read_record();
+
+		return null === $record || Publisher::may_undo( $record )
+			? true
+			: new WP_Error( 'rest_forbidden', \__( 'An administrator can put everything back.', 'plume-pro' ), [ 'status' => \rest_authorization_required_code() ] );
 	}
 
 	/**
@@ -350,6 +388,41 @@ final class SetupRestController {
 				]
 			)
 		);
+	}
+
+	/**
+	 * POST /site-setup/undo: put everything back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request `version`, where there is a set-up.
+	 * @return WP_REST_Response|WP_Error The state, with `left`: what could not be put back.
+	 */
+	public static function undo( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$version = $request->get_param( 'version' );
+		$got     = Publisher::undo( null === $version ? null : (int) $version );
+
+		return \is_wp_error( $got )
+			? self::with_state( $got )
+			: new WP_REST_Response( SetupState::build( SetupStore::read() ) + [ 'left' => $got['left'] ] );
+	}
+
+	/**
+	 * POST /site-setup/hide: "Don't show this again" about the published site. Putting back stays.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_REST_Response|WP_Error The state.
+	 */
+	public static function hide(): WP_REST_Response|WP_Error {
+		$got = SetupStore::locked(
+			static function (): void {
+				$record = SetupStore::read_record();
+				if ( $record ) {
+					SetupStore::save_record( [ 'hidden' => true ] + $record );
+				}
+			}
+		);
+
+		return \is_wp_error( $got ) ? self::with_state( $got ) : self::state();
 	}
 
 	/**

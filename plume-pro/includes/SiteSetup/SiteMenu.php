@@ -126,7 +126,8 @@ final class SiteMenu {
 	 * @return void
 	 */
 	public static function order_items( array $item_ids ): void {
-		$places = array_map( static fn( int $id ): int => (int) \get_post_field( 'menu_order', $id ), $item_ids );
+		$item_ids = array_values( array_filter( $item_ids, static fn( int $id ): bool => null !== \get_post( $id ) ) );
+		$places   = array_map( static fn( int $id ): int => (int) \get_post_field( 'menu_order', $id ), $item_ids );
 		sort( $places );
 		foreach ( array_values( $item_ids ) as $index => $id ) {
 			if ( (int) \get_post_field( 'menu_order', $id ) !== $places[ $index ] ) {

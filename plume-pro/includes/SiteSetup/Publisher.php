@@ -18,6 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Publishes the pages together, sets the front page and the menu, and takes Sample Page offline.
+ * Puts it all back, where nobody has changed it since.
  *
  * Each change is written to the put back record before it is made and marked when done. A second
  * press goes on where a failed or killed one stopped: it skips what is done and never overwrites an
@@ -56,6 +57,9 @@ final class Publisher {
 					return [ 'refusal' => SiteSetup::blocked() ];
 				}
 				$record = SetupStore::publishing( $setup ) ? SetupStore::read_record() : null;
+				if ( $record && ! empty( $record['undoing'] ) ) {
+					return new WP_Error( 'plume_setup_undoing', \__( 'These pages are being put back. Finish that, or start again.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
 				if ( $record && $record['done'] ) {
 					return [ 'refusal' => null ];
 				}
@@ -95,6 +99,98 @@ final class Publisher {
 				}
 
 				return [ 'refusal' => null === $refusal ? null : SiteSetup::with_url( $refusal ) ];
+			}
+		);
+	}
+
+	/**
+	 * Whether the person holds every right needed to put back what the record holds. Half a put
+	 * back is worse than none: a front page left pointing at a draft shows visitors an error.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $record Put back record.
+	 * @return bool
+	 */
+	public static function may_undo( array $record ): bool {
+		if ( ! SiteSetup::may_use()
+			|| ( null !== $record['front']['before'] && ! \current_user_can( 'manage_options' ) )
+			|| ( $record['menus'] && ! \current_user_can( 'edit_theme_options' ) )
+		) {
+			return false;
+		}
+		$posts = array_column( $record['pages'], 'id' );
+		if ( $record['sample']['done'] ) {
+			$posts[] = $record['sample']['id'];
+		}
+		foreach ( $posts as $id ) {
+			if ( \get_post( $id ) && ! \current_user_can( 'edit_post', $id ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Put back what publishing changed: the front page first, then the menu, Sample Page and the
+	 * pages, which become drafts again and are never deleted. What somebody has changed since is
+	 * left as it is and named. Can be pressed again, also after it stopped halfway.
+	 *
+	 * The record goes when nothing is left to put back, and a finished set-up with it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int|null $version Version of the set-up the person saw, null where there is none.
+	 * @return array{refusal: null, left: array<int, array{title: string, reason: string, url: string}>}|WP_Error
+	 *         A WP_Error (`plume_setup_none`, `plume_setup_forbidden`, `plume_setup_stale`,
+	 *         `plume_setup_busy`) means nothing was changed.
+	 */
+	public static function undo( ?int $version = null ): array|WP_Error {
+		return SetupStore::locked(
+			static function () use ( $version ): array|WP_Error {
+				$record = SetupStore::read_record();
+				if ( null === $record ) {
+					return new WP_Error( 'plume_setup_none', \__( 'There is nothing to put back.', 'plume-pro' ), [ 'status' => 404 ] );
+				}
+				if ( ! self::may_undo( $record ) ) {
+					return new WP_Error( 'plume_setup_forbidden', \__( 'An administrator can put everything back.', 'plume-pro' ), [ 'status' => 403 ] );
+				}
+				$setup = SetupStore::read();
+				$ours  = null !== $setup && $setup['id'] === $record['setup'];
+				if ( null !== $setup && null !== $version && (int) $setup['version'] !== $version ) {
+					return SetupStore::stale();
+				}
+				PageWriter::cancel();
+				// Links WordPress added by itself may not be noted yet, where publishing stopped halfway.
+				foreach ( SiteMenu::auto_menus() as $menu ) {
+					self::classic_links( $record, $menu, false );
+				}
+				// From here on publishing cannot go on where it stopped.
+				$record['undoing'] = true;
+				SetupStore::save_record( $record );
+
+				$left = array_merge(
+					self::undo_front( $record ),
+					self::undo_menus( $record ),
+					self::undo_sample( $record ),
+					self::undo_pages( $record )
+				);
+
+				if ( ! $record['pages'] && ! $record['menus'] && null === $record['front']['before'] && ! $record['sample']['id'] ) {
+					SetupStore::delete_record();
+					if ( $ours && 'live' === $setup['step'] ) {
+						SetupStore::delete();
+						$ours = false;
+					}
+				}
+				if ( $ours ) {
+					++$setup['version'];
+					SetupStore::save( $setup );
+				}
+
+				return [
+					'refusal' => null,
+					'left'    => $left,
+				];
 			}
 		);
 	}
@@ -396,6 +492,15 @@ final class Publisher {
 		$key   = 'classic:' . $menu;
 		$items = [];
 		foreach ( $record['order'] as $name ) {
+			if ( ! isset( $record['pages'][ $name ] ) ) {
+				continue;
+			}
+			// A link already noted keeps what was noted, so that a change to it still shows.
+			$noted = $record['menus'][ $key ]['items'][ $name ]['item'] ?? 0;
+			if ( $noted ) {
+				$items[] = $noted;
+				continue;
+			}
 			$page = $record['pages'][ $name ]['id'];
 			$item = SiteMenu::item_for( $menu, $page );
 			// Their own "Home" link leads to the front page, so a second one is not wanted.
@@ -445,15 +550,196 @@ final class Publisher {
 			return null;
 		}
 		if ( 'publish' === \get_post_status( $sample['id'] ) ) {
+			$record['sample']['hash']   = md5( (string) \get_post_field( 'post_content', $sample['id'], 'raw' ) );
+			$record['sample']['moving'] = true;
+			SetupStore::save_record( $record );
 			$got = Pages::set_status( $sample['id'], 'draft' );
 			if ( isset( $got['code'] ) ) {
 				return self::named( $got, (string) \get_post_field( 'post_title', $sample['id'], 'raw' ) );
 			}
+			// Plume noted on the page that it took it offline.
+			$record['sample']['marked'] = true;
 		}
 		$record['sample']['done'] = true;
 		SetupStore::save_record( $record );
 
 		return null;
+	}
+
+	/**
+	 * Give the front page its earlier setting.
+	 *
+	 * @param array<string, mixed> $record Record.
+	 * @return array<int, array{title: string, reason: string, url: string}> What was left.
+	 */
+	private static function undo_front( array &$record ): array {
+		$before = $record['front']['before'];
+		if ( null === $before ) {
+			return [];
+		}
+		$left = [];
+		$home = $record['pages'][ $record['home'] ]['id'] ?? 0;
+		if ( (int) \get_option( 'page_on_front' ) === $home ) {
+			// This one last, so that a second press still knows the setting is ours.
+			\update_option( 'show_on_front', $before['show_on_front'] );
+			\update_option( 'page_on_front', $before['page_on_front'] );
+		} elseif ( (int) \get_option( 'page_on_front' ) !== $before['page_on_front'] || \get_option( 'show_on_front' ) !== $before['show_on_front'] ) {
+			$left[] = self::left(
+				\__( 'Front page', 'plume-pro' ),
+				\__( 'It has been changed since, so it was left as it is.', 'plume-pro' ),
+				\admin_url( 'options-reading.php' )
+			);
+		}
+		$record['front'] = [
+			'before' => null,
+			'done'   => false,
+			'do'     => false,
+		];
+		SetupStore::save_record( $record );
+
+		return $left;
+	}
+
+	/**
+	 * Take the added links out of the menus.
+	 *
+	 * @param array<string, mixed> $record Record.
+	 * @return array<int, array{title: string, reason: string, url: string}> What was left.
+	 */
+	private static function undo_menus( array &$record ): array {
+		$left   = [];
+		$reason = \__( 'Its menu link has been changed since, so it was left in the menu.', 'plume-pro' );
+		foreach ( $record['menus'] as $key => $menu ) {
+			$items = $menu['items'];
+			if ( 'classic' === $menu['type'] ) {
+				foreach ( $items as $name => $item ) {
+					// A link noted and never made has no ID.
+					$id        = $item['item'] ? $item['item'] : SiteMenu::item_for( $menu['id'], $item['page'] );
+					$unchanged = $id ? SiteMenu::item_unchanged( $menu['id'], $id, $item['page'], $item['title'] ) : null;
+					if ( false === $unchanged ) {
+						$left[] = self::left( (string) \get_post_field( 'post_title', $item['page'], 'raw' ), $reason, \admin_url( 'nav-menus.php' ) );
+						continue;
+					}
+					if ( $unchanged ) {
+						\wp_delete_post( $id, true );
+					}
+					unset( $items[ $name ] );
+				}
+			} else {
+				$nav = \get_post( $menu['id'] );
+				if ( null === $nav || 'wp_navigation' !== $nav->post_type ) {
+					$items = [];
+				} else {
+					$without = md5( $nav->post_content ) === $menu['after']
+						? [
+							'content' => $menu['before'],
+							'left'    => [],
+						]
+						: SiteMenu::without_links( $nav->post_content, $items );
+					$saved   = SiteMenu::save_block( $nav->ID, $without['content'] );
+					$items   = $saved ? array_intersect_key( $items, array_flip( $without['left'] ) ) : $items;
+					foreach ( $items as $item ) {
+						$left[] = self::left( $item['label'], $saved ? $reason : \__( 'The menu could not be saved.', 'plume-pro' ), \admin_url( 'site-editor.php?postType=wp_navigation' ) );
+					}
+				}
+			}
+			if ( $items ) {
+				$record['menus'][ $key ]['items'] = $items;
+			} else {
+				unset( $record['menus'][ $key ] );
+			}
+			SetupStore::save_record( $record );
+		}
+
+		return $left;
+	}
+
+	/**
+	 * Publish Sample Page again, if publishing took it offline.
+	 *
+	 * @param array<string, mixed> $record Record.
+	 * @return array<int, array{title: string, reason: string, url: string}> What was left.
+	 */
+	private static function undo_sample( array &$record ): array {
+		$id = $record['sample']['id'];
+		if ( ! $id ) {
+			return [];
+		}
+		$sample = $record['sample'];
+		// Only where publishing got as far as taking it offline.
+		if ( ! empty( $sample['moving'] ) && 'draft' === \get_post_status( $id ) ) {
+			$menus = [];
+			foreach ( SiteMenu::auto_menus() as $menu ) {
+				$menus[ $menu ] = SiteMenu::item_for( $menu, $id );
+			}
+			$got = Pages::set_status( $id, 'publish' );
+			// Publishing died before Plume could mark the page as one it took offline.
+			if ( 'not_put_aside' === ( $got['code'] ?? '' ) && empty( $sample['marked'] ) && md5( (string) \get_post_field( 'post_content', $id, 'raw' ) ) === $sample['hash'] ) {
+				$got = Pages::publish( $id );
+			}
+			// WordPress adds a page to such a menu as it goes live, and this one was not in it before.
+			foreach ( $menus as $menu => $had ) {
+				$added = $had ? 0 : SiteMenu::item_for( $menu, $id );
+				if ( $added ) {
+					\wp_delete_post( $added, true );
+				}
+			}
+			if ( isset( $got['code'] ) ) {
+				return [ self::left( \get_the_title( $id ), $got['message'], (string) \get_edit_post_link( $id, 'raw' ) ) ];
+			}
+		}
+		$record['sample'] = [
+			'id'   => 0,
+			'done' => false,
+			'do'   => false,
+		];
+		SetupStore::save_record( $record );
+
+		return [];
+	}
+
+	/**
+	 * Make the published pages drafts again.
+	 *
+	 * @param array<string, mixed> $record Record.
+	 * @return array<int, array{title: string, reason: string, url: string}> What was left.
+	 */
+	private static function undo_pages( array &$record ): array {
+		$left = [];
+		foreach ( $record['pages'] as $name => $page ) {
+			$post = \get_post( $page['id'] );
+			if ( $post && 'publish' === $post->post_status ) {
+				$reason = \__( 'You have changed this page since, so it stays published.', 'plume-pro' );
+				if ( md5( $post->post_content ) === $page['hash'] ) {
+					$got    = Pages::set_status( $post->ID, 'draft' );
+					$reason = $got['message'] ?? '';
+				}
+				if ( '' !== $reason ) {
+					$left[] = self::left( $page['title'], $reason, (string) \get_edit_post_link( $post->ID, 'raw' ) );
+					continue;
+				}
+			}
+			unset( $record['pages'][ $name ] );
+			SetupStore::save_record( $record );
+		}
+
+		return $left;
+	}
+
+	/**
+	 * One thing that could not be put back.
+	 *
+	 * @param string $title  What.
+	 * @param string $reason Why.
+	 * @param string $url    Where to see to it.
+	 * @return array{title: string, reason: string, url: string}
+	 */
+	private static function left( string $title, string $reason, string $url ): array {
+		return [
+			'title'  => $title,
+			'reason' => $reason,
+			'url'    => $url,
+		];
 	}
 
 	/**

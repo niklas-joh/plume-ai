@@ -1,6 +1,6 @@
 === Plume AI - Write and Design ===
 Contributors: niklasjohansson
-Tags: ai, writing, content, images, chatbot
+Tags: ai, ai writer, content generator, seo, gutenberg
 Requires at least: 6.9
 Tested up to: 7.2
 Stable tag: 2.7.0
@@ -8,7 +8,7 @@ Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default.
+AI writer for WordPress: ask for a page in your theme's look or a blog post, review it before it is saved, and write SEO titles and descriptions.
 
 == Description ==
 
@@ -105,12 +105,12 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Screenshots ==
 
-1. The home: ask for what you need, pick a starter and return to recent chats.
-2. A chat with the assistant, with your saved voice and language.
-3. Write a post from chat: describe it, then review the full draft before anything is saved.
-4. AI SEO: see which posts are missing metadata and generate it in one click.
-5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key, or an AI provider connected in WordPress.
-6. Settings: choose your default AI and image providers, or add your own API keys.
+1. Ask for a page and preview it before it is saved.
+2. The page opens in the WordPress editor, where Plume lists details to fill in and where each link goes.
+3. The home screen: ask for what you need, pick a starter or return to a recent chat.
+4. Ask for a blog post and review the full draft before it is saved.
+5. Ask Plume to rewrite a paragraph and compare before and after in the editor.
+6. AI SEO: see which posts are missing details, then write them on the same screen.
 
 == Changelog ==
 

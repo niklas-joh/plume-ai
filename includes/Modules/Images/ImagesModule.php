@@ -1195,6 +1195,10 @@ class ImagesModule {
 			$site_default
 		);
 
+		if ( $user_limit < 1 && $site_limit < 1 ) {
+			return null;
+		}
+
 		if ( ! class_exists( '\WP_Upgrader' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		}

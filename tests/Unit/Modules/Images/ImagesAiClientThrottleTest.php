@@ -116,17 +116,18 @@ class ImagesAiClientThrottleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_the_count_is_written_under_a_lock_that_is_released(): void {
-		$held = [];
-		Functions\when( 'set_transient' )->alias(
-			static function () use ( &$held ): bool {
-				$held[] = ! empty( \WP_Upgrader::$held['plume_wp_ai_images'] );
-				return true;
-			}
-		);
+		$held   = [];
+		$record = static function () use ( &$held ): bool {
+			$held[] = ! empty( \WP_Upgrader::$held['plume_wp_ai_images'] );
+			return false;
+		};
+		Functions\when( 'get_transient' )->alias( $record );
+		Functions\when( 'set_transient' )->alias( $record );
 
 		$this->assertNull( $this->reserve( 1 ) );
 
-		$this->assertSame( [ true, true ], $held );
+		// Both reads and both writes: a count read outside the lock is the one a batch loses.
+		$this->assertSame( [ true, true, true, true ], $held );
 		$this->assertSame( [], \WP_Upgrader::$held );
 	}
 

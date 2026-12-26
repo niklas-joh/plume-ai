@@ -12,22 +12,61 @@ import { SURFACE_ADMIN_SEO } from '../shared/surfaces';
 const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
 	window.plumeData ?? {};
 
-const EMPTY_FIELDS = {
-	meta_title: '',
-	og_description: '',
-	excerpt: '',
-	alt_text: '',
-};
+/**
+ * The four SEO fields, in screen order, with what each is called in its own
+ * buttons. The sentences are whole so they can be translated as they are.
+ */
+const FIELDS = [
+	{
+		key: 'meta_title',
+		label: __( 'Meta title', 'plume' ),
+		limit: 60,
+		singleLine: true,
+		generateLabel: __( 'Generate meta title', 'plume' ),
+		acceptLabel: __( 'Accept meta title', 'plume' ),
+		declineLabel: __( 'Decline meta title', 'plume' ),
+		savedMessage: __( 'Meta title saved.', 'plume' ),
+	},
+	{
+		key: 'og_description',
+		label: __( 'OG description', 'plume' ),
+		limit: 160,
+		singleLine: true,
+		generateLabel: __( 'Generate OG description', 'plume' ),
+		acceptLabel: __( 'Accept OG description', 'plume' ),
+		declineLabel: __( 'Decline OG description', 'plume' ),
+		savedMessage: __( 'OG description saved.', 'plume' ),
+	},
+	{
+		key: 'excerpt',
+		label: __( 'Excerpt', 'plume' ),
+		full: true,
+		generateLabel: __( 'Generate excerpt', 'plume' ),
+		acceptLabel: __( 'Accept excerpt', 'plume' ),
+		declineLabel: __( 'Decline excerpt', 'plume' ),
+		savedMessage: __( 'Excerpt saved.', 'plume' ),
+	},
+	{
+		key: 'alt_text',
+		label: __( 'Featured image alt text', 'plume' ),
+		full: true,
+		singleLine: true,
+		generateLabel: __( 'Generate alt text', 'plume' ),
+		acceptLabel: __( 'Accept alt text', 'plume' ),
+		declineLabel: __( 'Decline alt text', 'plume' ),
+		savedMessage: __( 'Alt text saved.', 'plume' ),
+	},
+];
 
 /**
  * The values saved on the site for a post's SEO fields, empty where there are none.
  *
  * @param {Object} post Post with `plume_seo_status`.
- * @return {Object} Field values keyed as EMPTY_FIELDS.
+ * @return {Object} Field values keyed by field name.
  */
 function savedFields( post ) {
 	return Object.fromEntries(
-		Object.keys( EMPTY_FIELDS ).map( ( key ) => [
+		FIELDS.map( ( { key } ) => [
 			key,
 			post.plume_seo_status?.[ key ]?.value ?? '',
 		] )
@@ -97,9 +136,9 @@ function skippedMessage( field, code ) {
  * @param {Function} props.onChange     Called with the new string value.
  * @param {number}   [props.limit]      Recommended length; shows a count when set.
  * @param {boolean}  [props.singleLine] Keep the value on one line.
- * @param {boolean}  [props.full]       Span both columns of the grid.
  * @param {string}   [props.hint]       Short note about the value.
  * @param {string}   [props.before]     Value saved on the site that the field would replace; omit when there is none.
+ * @param {boolean}  [props.readOnly]   Set while the field is being written.
  * @return {ReactElement}
  */
 function SeoField( {
@@ -108,9 +147,9 @@ function SeoField( {
 	onChange,
 	limit,
 	singleLine = false,
-	full = false,
 	hint,
 	before,
+	readOnly = false,
 } ) {
 	const ref = useRef( null );
 
@@ -170,10 +209,11 @@ function SeoField( {
 		<TextareaControl
 			__nextHasNoMarginBottom
 			ref={ ref }
-			className={ `plume-field${ full ? ' plume-field--full' : '' }` }
+			className="plume-field"
 			label={ label }
 			rows={ singleLine ? 1 : 3 }
 			value={ value }
+			readOnly={ readOnly }
 			help={ help.length > 0 ? help : undefined }
 			onChange={ ( next ) =>
 				onChange( singleLine ? next.replace( /\r?\n/g, ' ' ) : next )
@@ -189,14 +229,18 @@ function SeoField( {
 }
 
 /**
- * Work area for generating and applying SEO metadata to a post.
+ * Work area for generating and saving SEO metadata for a post.
  *
- * Generates meta title, OG description, excerpt, and alt text in one request.
- * The fields start with what is saved on the site. Generating over saved values
- * or an earlier suggestion asks first. After a generation, each field that had a
- * saved value shows it under the suggestion, so the change can be judged before
- * applying. On apply, the list row is patched with updated `plume_seo_status`
- * values and the list shows next steps (or closes the row when it offers none).
+ * "Generate SEO" writes all four fields in one request, and each field can also
+ * be written on its own. The fields start with what is saved on the site, and a
+ * field that differs from a saved value shows it underneath. Such a field can be
+ * accepted (saved on its own, straight away) or declined (put back), and "Apply
+ * all" saves every field that differs. Writing over saved values or over text
+ * the person typed asks first.
+ *
+ * Saved rows are patched with updated `plume_seo_status` values. After "Apply
+ * all", or "Done" once single fields have been saved, the list shows next steps
+ * (or closes the row when it offers none).
  *
  * The starting values are read once, so the list gives each post its own
  * instance (`key={ post.id }`).
@@ -204,99 +248,191 @@ function SeoField( {
  * @param {Object}   props
  * @param {Object}   props.post     WordPress post object; must include `plume_seo_status`.
  * @param {Function} props.onClose  Called when the work area should be dismissed.
- * @param {Function} props.onUpdate Called with a partial post patch after SEO fields are applied.
- * @param {Function} [props.onDone] Called after a successful apply; falls back to `onClose`.
+ * @param {Function} props.onUpdate Called with a partial post patch after SEO fields are saved.
+ * @param {Function} [props.onDone] Called when the person has finished; falls back to `onClose`.
  * @return {ReactElement}
  */
 export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
-	const initial = savedFields( post );
-	const [ fields, setFields ] = useState( initial );
-	// Whether there is something to apply: a saved value or a suggestion.
-	const [ hasValues, setHasValues ] = useState( () =>
-		Object.values( initial ).some( Boolean )
-	);
-	// True once Generate has returned a suggestion, so saved values are not
-	// shown twice before then.
-	const [ generationReturned, setGenerationReturned ] = useState( false );
-	const [ confirmReplace, setConfirmReplace ] = useState( false );
-	const [ generating, setGenerating ] = useState( false );
-	const [ applying, setApplying ] = useState( false );
+	const [ fields, setFields ] = useState( () => savedFields( post ) );
+	// The last text Plume wrote per field, to tell it from what the person typed.
+	const [ suggestions, setSuggestions ] = useState( {} );
+	// The request in flight: '', 'all', 'apply', 'generate:<key>' or 'accept:<key>'.
+	const [ busy, setBusy ] = useState( '' );
+	// What is being asked about before it is written over: '', 'all' or a field key.
+	const [ confirm, setConfirm ] = useState( '' );
 	const { error, outOfCredits, setError, handle, clear } = useActionError();
+	// The field the error or out-of-credits notice belongs under; '' for the whole area.
+	const [ problemAt, setProblemAt ] = useState( '' );
 	const [ notSaved, setNotSaved ] = useState( [] );
+	const [ justSaved, setJustSaved ] = useState( {} );
+	const [ savedSome, setSavedSome ] = useState( false );
+	const [ announcement, setAnnouncement ] = useState( '' );
 	// What Generate said about the alt text: where it came from, and the suggestion itself.
 	const [ altOrigin, setAltOrigin ] = useState( null );
+	const rows = useRef( {} );
 
-	const setField = ( key ) => ( value ) =>
+	const saved = savedFields( post );
+	const differs = ( key ) => fields[ key ] !== saved[ key ];
+	// What can be saved. The server never clears a field, so an emptied one is not offered.
+	const pending = FIELDS.map( ( { key } ) => key ).filter(
+		( key ) => differs( key ) && fields[ key ] !== ''
+	);
+	const done = onDone ?? onClose;
+
+	const setField = ( key ) => ( value ) => {
 		setFields( ( f ) => ( { ...f, [ key ]: value } ) );
-
-	// The value saved on the site, not the field's earlier text, so an unsaved
-	// edit made before Generate is never shown as the original. Hidden when there
-	// is no saved value, and once the field matches it (the AI returned the same
-	// text, or "Apply all" saved it and the post prop was patched).
-	const beforeFor = ( key ) => {
-		const saved = post.plume_seo_status?.[ key ]?.value ?? '';
-		return generationReturned && saved && saved !== fields[ key ]
-			? saved
-			: undefined;
+		setJustSaved( ( j ) => ( { ...j, [ key ]: false } ) );
 	};
 
-	const generate = async () => {
-		setConfirmReplace( false );
-		setGenerating( true );
+	const start = ( what, field = '' ) => {
+		setConfirm( '' );
+		setBusy( what );
+		setProblemAt( field );
+		setNotSaved( [] );
+		setAnnouncement( '' );
 		clear();
+	};
+
+	// The button that was pressed goes away, so focus moves to the one that stays.
+	const focusRow = ( key ) =>
+		rows.current[ key ]
+			?.querySelector( '.plume-seo-field__generate' )
+			?.focus();
+
+	/**
+	 * Ask Plume to write all four fields, or one of them.
+	 *
+	 * @param {string} [field] Field key; omit for all four.
+	 */
+	const generate = async ( field = '' ) => {
+		start( field ? `generate:${ field }` : 'all', field );
 		try {
 			const data = await apiFetch( {
 				path: '/plume/v1/seo/generate',
 				method: 'POST',
-				data: { post_id: post.id, surface: SURFACE_ADMIN_SEO },
+				data: {
+					post_id: post.id,
+					surface: SURFACE_ADMIN_SEO,
+					...( field && { field } ),
+				},
 			} );
-			setFields( {
-				meta_title: data.meta_title ?? '',
-				og_description: data.og_description ?? '',
-				excerpt: data.excerpt ?? '',
-				alt_text: data.alt_text ?? '',
-			} );
-			setAltOrigin( {
-				source: data.alt_text_source,
-				hasImage: Boolean( data.has_featured_image ),
-				suggestion: data.alt_text ?? '',
-			} );
-			setHasValues( true );
-			// After the request succeeded, so a failed one leaves the preview off.
-			setGenerationReturned( true );
+			const written = Object.fromEntries(
+				( field ? [ field ] : FIELDS.map( ( { key } ) => key ) ).map(
+					( key ) => [ key, data[ key ] ?? '' ]
+				)
+			);
+			setFields( ( f ) => ( { ...f, ...written } ) );
+			setSuggestions( ( s ) => ( { ...s, ...written } ) );
+			setJustSaved( ( j ) =>
+				Object.fromEntries(
+					Object.entries( j ).filter(
+						( [ key ] ) => ! ( key in written )
+					)
+				)
+			);
+			if ( 'alt_text' in written ) {
+				setAltOrigin( {
+					source: data.alt_text_source,
+					hasImage: Boolean( data.has_featured_image ),
+					suggestion: written.alt_text,
+				} );
+			}
 		} catch ( e ) {
 			handle( e, __( 'Generation failed.', 'plume' ) );
 		} finally {
-			setGenerating( false );
+			setBusy( '' );
 		}
 	};
 
-	const handleApply = async () => {
-		setApplying( true );
-		setError( null );
-		setNotSaved( [] );
+	// Writing over saved values, or over what the person typed, asks first.
+	const askToGenerate = () =>
+		Object.values( fields ).some( Boolean )
+			? setConfirm( 'all' )
+			: generate();
+
+	const askToGenerateField = ( key ) => {
+		const typed =
+			differs( key ) &&
+			fields[ key ] !== '' &&
+			fields[ key ] !== suggestions[ key ];
+		if ( typed ) {
+			setConfirm( key );
+		} else {
+			generate( key );
+		}
+	};
+
+	/**
+	 * Save some fields and patch the list row with what the server says it saved.
+	 *
+	 * @param {string[]} keys Field keys to send.
+	 * @return {Promise<{updated: string[], skipped: Array<string[]>}>} Saved keys, and `[ key, reason ]` pairs.
+	 */
+	const save = async ( keys ) => {
+		const sent = Object.fromEntries(
+			keys.map( ( key ) => [ key, fields[ key ] ] )
+		);
+		const reply = await apiFetch( {
+			path: '/plume/v1/seo/apply',
+			method: 'POST',
+			data: { post_id: post.id, ...sent },
+		} );
+		const updated = (
+			Array.isArray( reply?.updated ) ? reply.updated : []
+		).filter( ( key ) => key in sent );
+
+		// The server cleans what it saves (tags go, for one), so show what it kept.
+		for ( const key of updated ) {
+			sent[ key ] = reply.values?.[ key ] ?? sent[ key ];
+		}
+		setFields( ( f ) => ( {
+			...f,
+			...Object.fromEntries(
+				updated.map( ( key ) => [ key, sent[ key ] ] )
+			),
+		} ) );
+
+		// The server never clears a field, so everything else keeps the status it had.
+		const status = { ...( post.plume_seo_status ?? {} ) };
+		for ( const key of updated ) {
+			status[ key ] = { status: 'filled', value: sent[ key ] };
+		}
+		onUpdate( { id: post.id, plume_seo_status: status } );
+
+		if ( updated.length > 0 ) {
+			setSavedSome( true );
+		}
+		// An older server sends [] for "nothing skipped"; Object.entries() reads both shapes.
+		return { updated, skipped: Object.entries( reply?.skipped ?? {} ) };
+	};
+
+	const accept = async ( { key, savedMessage } ) => {
+		start( `accept:${ key }`, key );
 		try {
-			const reply = await apiFetch( {
-				path: '/plume/v1/seo/apply',
-				method: 'POST',
-				data: { post_id: post.id, ...fields },
-			} );
-			const updated = Array.isArray( reply?.updated )
-				? reply.updated
-				: [];
-			// An older server sends [] for "nothing skipped"; Object.entries() reads both shapes.
-			const skipped = Object.entries( reply?.skipped ?? {} );
-
-			// Only what the server says it saved changes. The server never clears a
-			// field, so everything else keeps the status it had.
-			const status = { ...( post.plume_seo_status ?? {} ) };
-			for ( const key of updated ) {
-				if ( key in fields ) {
-					status[ key ] = { status: 'filled', value: fields[ key ] };
-				}
+			const { updated, skipped } = await save( [ key ] );
+			if ( updated.includes( key ) ) {
+				setJustSaved( ( j ) => ( { ...j, [ key ]: true } ) );
+				setAnnouncement( savedMessage );
+				focusRow( key );
+			} else {
+				setError( skippedMessage( key, skipped[ 0 ]?.[ 1 ] ) );
 			}
-			onUpdate( { id: post.id, plume_seo_status: status } );
+		} catch ( e ) {
+			setError( getErrorMessage( e, __( 'Apply failed.', 'plume' ) ) );
+		} finally {
+			setBusy( '' );
+		}
+	};
 
+	const decline = ( key ) => {
+		setField( key )( saved[ key ] );
+		focusRow( key );
+	};
+
+	const applyAll = async () => {
+		start( 'apply' );
+		try {
+			const { skipped } = await save( pending );
 			if ( skipped.length > 0 ) {
 				setNotSaved(
 					skipped.map( ( [ field, code ] ) =>
@@ -305,11 +441,11 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 				);
 				return;
 			}
-			( onDone ?? onClose )();
+			done();
 		} catch ( e ) {
 			setError( getErrorMessage( e, __( 'Apply failed.', 'plume' ) ) );
 		} finally {
-			setApplying( false );
+			setBusy( '' );
 		}
 	};
 
@@ -319,80 +455,8 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 		altOrigin.source === 'post' &&
 		fields.alt_text === altOrigin.suggestion;
 
-	return (
-		<div className="plume-work-area">
-			{ /* Primary until there is something to apply; then "Apply all" is. */ }
-			<Button
-				variant={ hasValues ? 'secondary' : 'primary' }
-				size="compact"
-				isBusy={ generating }
-				disabled={ generating }
-				accessibleWhenDisabled
-				onClick={ () =>
-					hasValues ? setConfirmReplace( true ) : generate()
-				}
-			>
-				{ generating
-					? __( 'Generating…', 'plume' )
-					: __( 'Generate SEO', 'plume' ) }
-			</Button>
-
-			{ confirmReplace && (
-				<ConfirmModal
-					title={ __( 'Write new suggestions?', 'plume' ) }
-					confirmLabel={ __( 'Write new', 'plume' ) }
-					onConfirm={ generate }
-					onCancel={ () => setConfirmReplace( false ) }
-				>
-					{ __(
-						'Plume writes all four fields again. Your site keeps what is saved until you choose Apply all.',
-						'plume'
-					) }
-				</ConfirmModal>
-			) }
-
-			<div className="plume-seo-fields-grid">
-				<SeoField
-					label={ __( 'Meta title', 'plume' ) }
-					limit={ 60 }
-					singleLine
-					value={ fields.meta_title }
-					onChange={ setField( 'meta_title' ) }
-					before={ beforeFor( 'meta_title' ) }
-				/>
-				<SeoField
-					label={ __( 'OG description', 'plume' ) }
-					limit={ 160 }
-					singleLine
-					value={ fields.og_description }
-					onChange={ setField( 'og_description' ) }
-					before={ beforeFor( 'og_description' ) }
-				/>
-				<SeoField
-					label={ __( 'Excerpt', 'plume' ) }
-					full
-					value={ fields.excerpt }
-					onChange={ setField( 'excerpt' ) }
-					before={ beforeFor( 'excerpt' ) }
-				/>
-				<SeoField
-					label={ __( 'Featured image alt text', 'plume' ) }
-					full
-					singleLine
-					value={ fields.alt_text }
-					onChange={ setField( 'alt_text' ) }
-					before={ beforeFor( 'alt_text' ) }
-					hint={
-						showAltNote
-							? __(
-									'Suggested from the post, not the image. Check it matches the picture.',
-									'plume'
-								)
-							: undefined
-					}
-				/>
-			</div>
-
+	const problem = (
+		<>
 			{ outOfCredits && (
 				<OutOfCreditsNotice
 					websiteUrl={ websiteUrl }
@@ -405,7 +469,156 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 					{ error }
 				</Notice>
 			) }
+		</>
+	);
+
+	const saving = busy === 'apply' || busy.startsWith( 'accept:' );
+	let leave = { label: __( 'Close', 'plume' ), onClick: onClose };
+	if ( pending.length > 0 ) {
+		leave = { label: __( 'Discard', 'plume' ), onClick: onClose };
+	} else if ( savedSome ) {
+		leave = { label: __( 'Done', 'plume' ), onClick: done };
+	}
+
+	return (
+		<div className="plume-work-area">
+			{ /* Primary until there is something to apply; then "Apply all" is. */ }
+			<Button
+				variant={ pending.length > 0 ? 'secondary' : 'primary' }
+				size="compact"
+				isBusy={ busy === 'all' }
+				disabled={ busy !== '' }
+				accessibleWhenDisabled
+				onClick={ askToGenerate }
+			>
+				{ busy === 'all'
+					? __( 'Generating…', 'plume' )
+					: __( 'Generate SEO', 'plume' ) }
+			</Button>
+
+			{ confirm === 'all' && (
+				<ConfirmModal
+					title={ __( 'Write new suggestions?', 'plume' ) }
+					confirmLabel={ __( 'Write new', 'plume' ) }
+					onConfirm={ () => generate() }
+					onCancel={ () => setConfirm( '' ) }
+				>
+					{ __(
+						'Plume writes all four fields again. Your site keeps what is saved until you accept a field or choose Apply all.',
+						'plume'
+					) }
+				</ConfirmModal>
+			) }
+			{ confirm !== '' && confirm !== 'all' && (
+				<ConfirmModal
+					title={ __( 'Write over your text?', 'plume' ) }
+					confirmLabel={ __( 'Write new', 'plume' ) }
+					onConfirm={ () => generate( confirm ) }
+					onCancel={ () => setConfirm( '' ) }
+				>
+					{ __(
+						'Plume writes this field again. Your site keeps what is saved until you accept it.',
+						'plume'
+					) }
+				</ConfirmModal>
+			) }
+
+			<div className="plume-seo-fields-grid">
+				{ FIELDS.map( ( field ) => {
+					const { key, full } = field;
+					const writing = busy === `generate:${ key }`;
+					return (
+						<div
+							key={ key }
+							ref={ ( el ) => ( rows.current[ key ] = el ) }
+							className={ `plume-seo-field${
+								full ? ' plume-seo-field--full' : ''
+							}` }
+						>
+							<SeoField
+								label={ field.label }
+								limit={ field.limit }
+								singleLine={ field.singleLine }
+								value={ fields[ key ] }
+								onChange={ setField( key ) }
+								readOnly={ writing }
+								// The value saved on the site, not the field's earlier text,
+								// so an unsaved edit is never shown as the original.
+								before={
+									saved[ key ] && differs( key )
+										? saved[ key ]
+										: undefined
+								}
+								hint={
+									key === 'alt_text' && showAltNote
+										? __(
+												'Suggested from the post, not the image. Check it matches the picture.',
+												'plume'
+											)
+										: undefined
+								}
+							/>
+							<div className="plume-seo-field__actions">
+								<Button
+									variant="tertiary"
+									size="compact"
+									className="plume-seo-field__generate"
+									label={ field.generateLabel }
+									isBusy={ writing }
+									disabled={ busy !== '' }
+									accessibleWhenDisabled
+									onClick={ () => askToGenerateField( key ) }
+								>
+									{ writing
+										? __( 'Generating…', 'plume' )
+										: __( 'Generate', 'plume' ) }
+								</Button>
+								{ pending.includes( key ) && (
+									<Button
+										variant="secondary"
+										size="compact"
+										label={ field.acceptLabel }
+										isBusy={ busy === `accept:${ key }` }
+										disabled={ busy !== '' }
+										accessibleWhenDisabled
+										onClick={ () => accept( field ) }
+									>
+										{ __( 'Accept', 'plume' ) }
+									</Button>
+								) }
+								{ differs( key ) && (
+									<Button
+										variant="tertiary"
+										size="compact"
+										label={ field.declineLabel }
+										disabled={ busy !== '' }
+										accessibleWhenDisabled
+										onClick={ () => decline( key ) }
+									>
+										{ __( 'Decline', 'plume' ) }
+									</Button>
+								) }
+								{ justSaved[ key ] && ! differs( key ) && (
+									<span className="plume-seo-field__saved">
+										{ __( 'Saved.', 'plume' ) }
+									</span>
+								) }
+							</div>
+							{ problemAt === key && problem }
+						</div>
+					);
+				} ) }
+			</div>
+
+			{ problemAt === '' && problem }
 			{ /* Always mounted: screen readers often skip a live region inserted already filled. */ }
+			<div
+				className="screen-reader-text"
+				role="status"
+				aria-live="polite"
+			>
+				{ announcement }
+			</div>
 			<div
 				className="plume-seo-not-saved"
 				role="status"
@@ -429,21 +642,21 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 				<Button
 					variant="tertiary"
 					size="compact"
-					onClick={ onClose }
-					disabled={ applying }
+					onClick={ leave.onClick }
+					disabled={ saving }
 					accessibleWhenDisabled
 				>
-					{ __( 'Discard', 'plume' ) }
+					{ leave.label }
 				</Button>
 				<Button
-					variant={ hasValues ? 'primary' : 'secondary' }
+					variant={ pending.length > 0 ? 'primary' : 'secondary' }
 					size="compact"
-					isBusy={ applying }
-					disabled={ applying || ! hasValues }
+					isBusy={ busy === 'apply' }
+					disabled={ busy !== '' || pending.length === 0 }
 					accessibleWhenDisabled
-					onClick={ handleApply }
+					onClick={ applyAll }
 				>
-					{ applying
+					{ busy === 'apply'
 						? __( 'Applying…', 'plume' )
 						: __( 'Apply all', 'plume' ) }
 				</Button>

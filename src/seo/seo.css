@@ -18,12 +18,29 @@
 	}
 }
 
-.plume-field {
+/* A field and its own buttons. */
+.plume-seo-field {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-2);
 	min-width: 0;
 }
 
-.plume-field--full {
+.plume-seo-field--full {
 	grid-column: 1 / -1;
+}
+
+/* Kept together on the left, so they read as this field's and not its neighbour's. */
+.plume-seo-field__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2);
+}
+
+.plume-seo-field__saved {
+	color: var(--plume-color-text-secondary);
+	font-size: 12px;
 }
 
 /* One line each in the help under a field. */

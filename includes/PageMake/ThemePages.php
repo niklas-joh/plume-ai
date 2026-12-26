@@ -59,6 +59,44 @@ final class ThemePages {
 				'_generate-full-width-content'  => 'true',
 			],
 		],
+		// Blocksy keeps all of a page's settings in one value.
+		'blocksy'       => [
+			'shows_title' => false,
+			'meta'        => [
+				'blocksy_post_meta_options' => [
+					'has_hero_section'        => 'disabled',
+					'page_structure_type'     => 'type-4',
+					'content_style_source'    => 'custom',
+					'content_style'           => 'wide',
+					'vertical_spacing_source' => 'custom',
+					'content_area_spacing'    => 'none',
+				],
+			],
+		],
+		'neve'          => [
+			'shows_title' => false,
+			'meta'        => [
+				'neve_meta_disable_title' => 'on',
+				'neve_meta_container'     => 'full-width',
+				'neve_meta_sidebar'       => 'full-width',
+			],
+		],
+		'sydney'        => [
+			'shows_title' => false,
+			'meta'        => [
+				'_sydney_page_disable_title'   => '1',
+				'_sydney_page_disable_sidebar' => '1',
+			],
+		],
+		'zakra'         => [
+			'shows_title' => false,
+			'meta'        => [
+				// A yes or no setting, where Zakra stores "no" as an empty value.
+				'zakra_page_header'           => '',
+				'zakra_sidebar_layout'        => 'stretched',
+				'zakra_remove_content_margin' => '1',
+			],
+		],
 		// OceanWP cannot hide one page's title without an extra plugin. Its "full screen" layout scrolls sideways.
 		'oceanwp'       => [
 			'shows_title' => true,
@@ -70,7 +108,7 @@ final class ThemePages {
 	 * What to do for a new page on the active theme.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{shows_title: bool, template: string, meta: array<string, string>}
+	 * @return array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}
 	 */
 	public static function for_page(): array {
 		$theme  = \wp_get_theme();

@@ -332,10 +332,10 @@ final class PageMaker {
 	 * Set what the theme needs, and check that the page was stored as built.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int                                                                     $post_id The new draft.
-	 * @param string                                                                  $content Content as built.
-	 * @param string                                                                  $title   Title as it should be stored.
-	 * @param array{shows_title: bool, template: string, meta: array<string, string>} $theme   From ThemePages.
+	 * @param int                                                                                           $post_id The new draft.
+	 * @param string                                                                                        $content Content as built.
+	 * @param string                                                                                        $title   Title as it should be stored.
+	 * @param array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>} $theme   From ThemePages.
 	 * @return bool
 	 */
 	private function finish( int $post_id, string $content, string $title, array $theme ): bool {

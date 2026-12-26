@@ -296,10 +296,7 @@ final class PlanMyWeekPage {
 	 * @return bool|null
 	 */
 	private static function uses_allowance(): ?bool {
-		if ( ! Api::supports( 'background.allowance' ) || ! method_exists( BackgroundText::class, 'uses_allowance' ) ) {
-			return null;
-		}
-		return BackgroundText::uses_allowance();
+		return Api::supports( 'background.allowance' ) ? BackgroundText::uses_allowance() : null;
 	}
 
 	/**

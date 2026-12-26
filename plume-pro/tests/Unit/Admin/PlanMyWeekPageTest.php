@@ -13,7 +13,6 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
-use Plume\Extension\BackgroundText;
 use Plume\Pro\Admin\PlanMyWeekPage;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\Inbox;
@@ -176,9 +175,8 @@ class PlanMyWeekPageTest extends TestCase {
 				return 'background.allowance' !== $capability || null !== $uses;
 			}
 		);
-		if ( method_exists( BackgroundText::class, 'uses_allowance' ) ) {
-			\Patchwork\redefine( BackgroundText::class . '::uses_allowance', static function () use ( &$uses ) { return $uses; } );
-		}
+		// Set on the page itself, because the released Plume AI this suite also runs against may not have the method yet.
+		\Patchwork\redefine( PlanMyWeekPage::class . '::uses_allowance', static function () use ( &$uses ) { return $uses ?? \Patchwork\relay(); } );
 	}
 
 	protected function tearDown(): void {

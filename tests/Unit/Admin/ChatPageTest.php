@@ -192,6 +192,18 @@ class ChatPageTest extends TestCase {
 	}
 
 	/**
+	 * The review counts a rewrite in the unit of the site language.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_localises_the_word_count_type(): void {
+		Functions\when( 'wp_get_word_count_type' )->justReturn( 'characters_excluding_spaces' );
+		$this->connected_site( 'free' );
+
+		$this->assertSame( 'characters_excluding_spaces', $this->localised['wordCountType'] );
+	}
+
+	/**
 	 * Chat localises the SEO and Images screen URLs for its next-step links.
 	 *
 	 * @since NEXT_VERSION

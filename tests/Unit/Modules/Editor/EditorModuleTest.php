@@ -62,7 +62,7 @@ class EditorModuleTest extends TestCase {
                 'rest_url'                   => 'http://example.test/wp-json/plume/v1',
                 'esc_url_raw'                => null,
                 'get_bloginfo'               => 'Test site',
-                'wp_get_word_count_type'     => 'words',
+                'wp_get_word_count_type'     => 'characters_excluding_spaces',
                 'wp_get_abilities'           => [],
                 'get_current_user_id'        => 1,
                 'get_user_meta'              => '10',
@@ -139,6 +139,17 @@ class EditorModuleTest extends TestCase {
             ],
             $data['publishCaps']
         );
+    }
+
+    /**
+     * The review in the sidebar counts a rewrite in the unit of the site language.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_localises_the_word_count_type(): void {
+        $data = $this->localised_data();
+
+        self::assertSame( 'characters_excluding_spaces', $data['wordCountType'] );
     }
 
     /**

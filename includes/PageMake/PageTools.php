@@ -37,6 +37,31 @@ final class PageTools {
 	private const DETAIL_MAX = 200;
 
 	/**
+	 * JSON Schema for one `to_check` item — `{label, text}` — shared across the page-change and
+	 * new-version tools and `plan_page` so the shape cannot drift between them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	public static function check_item_schema(): array {
+		return [
+			'type'                 => 'object',
+			'properties'           => [
+				'label' => [
+					'type'        => 'string',
+					'description' => 'What is missing, in a few words.',
+				],
+				'text'  => [
+					'type'        => 'string',
+					'description' => 'The placeholder words exactly as written on the page.',
+				],
+			],
+			'required'             => [ 'label', 'text' ],
+			'additionalProperties' => false,
+		];
+	}
+
+	/**
 	 * Check a page the model wrote, and keep it for the card.
 	 *
 	 * @since NEXT_VERSION

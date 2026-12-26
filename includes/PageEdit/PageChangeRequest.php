@@ -796,15 +796,7 @@ final class PageChangeRequest {
 			$tools[0]['parameters']['properties']['to_check'] = [
 				'type'        => 'array',
 				'description' => 'Details the person still has to fill in.',
-				'items'       => [
-					'type'                 => 'object',
-					'properties'           => [
-						'label' => $string,
-						'text'  => $string,
-					],
-					'required'             => [ 'label', 'text' ],
-					'additionalProperties' => false,
-				],
+				'items'       => PageTools::check_item_schema(),
 			];
 		}
 		if ( $may_look ) {

@@ -227,15 +227,7 @@ final class NewVersion {
 					'to_check' => [
 						'type'        => 'array',
 						'description' => 'Up to 8 details the person still has to fill in.',
-						'items'       => [
-							'type'                 => 'object',
-							'properties'           => [
-								'label' => $string,
-								'text'  => $string,
-							],
-							'required'             => [ 'label', 'text' ],
-							'additionalProperties' => false,
-						],
+						'items'       => PageTools::check_item_schema(),
 					],
 				],
 				'required'             => [ 'sections' ],

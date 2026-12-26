@@ -12,6 +12,7 @@ namespace Plume\Tools;
 use Plume\PageEdit\PageEditing;
 use Plume\PageKit\SectionList;
 use Plume\PageMake\PageCreation;
+use Plume\PageMake\PageTools;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -653,21 +654,7 @@ final class ToolAbilities {
 		$check    = [
 			'type'        => 'array',
 			'description' => 'Up to 8 details the user still has to fill in.',
-			'items'       => [
-				'type'                 => 'object',
-				'properties'           => [
-					'label' => [
-						'type'        => 'string',
-						'description' => 'What is missing, in a few words.',
-					],
-					'text'  => [
-						'type'        => 'string',
-						'description' => 'The placeholder words exactly as written on the page.',
-					],
-				],
-				'required'             => [ 'label', 'text' ],
-				'additionalProperties' => false,
-			],
+			'items'       => PageTools::check_item_schema(),
 		];
 		$outline  = [
 			'type'  => 'array',

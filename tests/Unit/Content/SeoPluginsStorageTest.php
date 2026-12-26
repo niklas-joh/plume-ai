@@ -32,9 +32,11 @@ class SeoPluginsStorageTest extends TestCase {
 		\Patchwork\redefine( 'Plume\Content\SeoPlugins::active', static fn() => $plugins );
 	}
 
-	public function test_jetpack_counts_only_while_its_seo_tools_print(): void {
+	public function test_active_is_empty_without_known_seo_plugins(): void {
 		$this->assertSame( [], SeoPlugins::active() );
+	}
 
+	public function test_jetpack_counts_only_while_its_seo_tools_print(): void {
 		class_alias( get_class( new class() {} ), 'Jetpack_SEO' );
 
 		$this->assertSame( [ 'jetpack' ], SeoPlugins::active() );
@@ -46,7 +48,7 @@ class SeoPluginsStorageTest extends TestCase {
 		$this->assertSame( [ SeoPlugins::OTHER ], SeoPlugins::active() );
 	}
 
-	public function test_squirrly_counts_only_with_its_seo_metas_on(): void {
+	public function test_squirrly_does_not_count_without_its_seo_metas(): void {
 		$options = new class() {
 			public static int $metas = 0;
 
@@ -58,7 +60,19 @@ class SeoPluginsStorageTest extends TestCase {
 		define( 'SQ_VERSION', '14.2.20' );
 
 		$this->assertSame( [], SeoPlugins::active() );
-		$options::$metas = 1;
+	}
+
+	public function test_squirrly_counts_only_with_its_seo_metas_on(): void {
+		$options = new class() {
+			public static int $metas = 1;
+
+			public static function getOption( string $name ): int {
+				return 'sq_auto_metas' === $name ? self::$metas : 0;
+			}
+		};
+		class_alias( get_class( $options ), 'SQ_Classes_Helpers_Tools' );
+		define( 'SQ_VERSION', '14.2.20' );
+
 		$this->assertSame( [ 'squirrly' ], SeoPlugins::active() );
 	}
 

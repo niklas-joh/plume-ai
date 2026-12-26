@@ -19,13 +19,6 @@
 	margin: 0;
 }
 
-/* A phone has no room to say what the dialog is for beside what it shows. */
-.plume-designer .plume-designer__intro {
-	display: none;
-	margin-bottom: var(--plume-space-4, 16px);
-	color: var(--plume-color-text-secondary, #50575e);
-}
-
 .plume-designer__loading {
 	display: flex;
 	flex: 1;
@@ -121,11 +114,6 @@
 	font-weight: 600;
 	line-height: 1.6;
 	text-transform: uppercase;
-}
-
-.plume-designer__empty {
-	grid-column: 1 / -1;
-	color: var(--plume-color-text-secondary, #50575e);
 }
 
 /* The designs are one row on a phone, which has no place for headings. */
@@ -357,10 +345,6 @@
 
 /* Just above WordPress's own phone breakpoint, as PHONE_LAYOUT_QUERY. */
 @media (min-width: 783px) {
-
-	.plume-designer .plume-designer__intro {
-		display: block;
-	}
 
 	.plume-designer__body {
 		gap: var(--plume-space-4, 16px);

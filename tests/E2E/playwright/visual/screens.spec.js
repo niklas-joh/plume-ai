@@ -138,9 +138,9 @@ async function captureProviders(
 	} );
 	await expect( page.locator( '.plume-settings-loading' ) ).toHaveCount( 0 );
 	// The connectors answer arrives after the rest of the screen; wait for
-	// the line it adds so the shot never catches it half-loaded.
+	// the link it adds so the shot never catches it half-loaded.
 	await expect(
-		page.getByText( 'WordPress checks a key when you save it' )
+		page.getByRole( 'link', { name: 'Open Connectors' } )
 	).toBeVisible( { timeout: READY_TIMEOUT } );
 	if ( chosen ) {
 		await expect( page.getByRole( 'radio', { name: chosen } ) ).toBeChecked(

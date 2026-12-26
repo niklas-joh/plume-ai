@@ -43,12 +43,10 @@ function framed( body, scrollWidth = 0 ) {
 }
 
 describe( 'nextStep', () => {
-	it( 'says to choose when the plan has paid credits or refuses managed credits', () => {
-		expect( nextStep( { paidPlan: true, freeCredits: 50 } ) ).toBe(
-			'Next, you choose how Plume connects.'
-		);
+	it( 'says nothing about free credits when the plan has paid ones or refuses them', () => {
+		expect( nextStep( { paidPlan: true, freeCredits: 50 } ) ).toBe( '' );
 		expect( nextStep( { creditsRefused: true, freeCredits: 50 } ) ).toBe(
-			'Next, you choose how Plume connects.'
+			''
 		);
 	} );
 
@@ -178,12 +176,6 @@ describe( 'SampleScreen', () => {
 				'allow-same-origin'
 			)
 		);
-		expect( container.textContent ).toContain(
-			'Plume has sent nothing and saved nothing.'
-		);
-		expect( container.textContent ).toContain(
-			'You can choose the design when Plume makes your page'
-		);
 	} );
 
 	it( 'says it is drawing until every sample can be seen', () => {
@@ -219,8 +211,6 @@ describe( 'SampleScreen', () => {
 		load( frames()[ 0 ] );
 
 		expect( names() ).toEqual( [] );
-		expect( container.textContent ).toContain( 'A sample home page' );
-		expect( container.textContent ).not.toContain( 'choose the design' );
 	} );
 
 	it( 'leads to the connection choice, keeping what the person wants to do', () => {

@@ -47,6 +47,30 @@ export default function Check( {
 	const pages = framed( state );
 	const rows = state.pages.filter( ( page ) => page.wanted );
 	const drawing = busy.drafts;
+	const current = pages.find( ( page ) => page.name === shown ) ?? pages[ 0 ];
+	const written = rows.filter( ( page ) => 'written' === page.state );
+	// One row for each detail, with the pages that miss it.
+	const details = new Map();
+	written.forEach( ( page ) =>
+		page.to_check.forEach( ( { label } ) =>
+			details.set(
+				label,
+				( details.get( label ) ?? new Set() ).add( page )
+			)
+		)
+	);
+	// The editor is offered once, beside the page the frame shows.
+	const openAt = [ ...details.keys() ].find( ( label ) =>
+		[ ...details.get( label ) ].some(
+			( page ) => page.name === current?.name
+		)
+	);
+	const open = ( page ) =>
+		page?.edit_url && (
+			<Button variant="link" href={ page.edit_url } target="_blank">
+				{ __( 'Open page', 'plume-pro' ) }
+			</Button>
+		);
 
 	return (
 		<>
@@ -55,74 +79,70 @@ export default function Check( {
 					{ __( 'Walk through your site', 'plume-pro' ) }
 				</h1>
 				<ul className="plume-setup-rows">
-					{ rows.flatMap( ( page ) => {
-						const open = page.edit_url && (
-							<Button
-								variant="link"
-								href={ page.edit_url }
-								target="_blank"
-							>
-								{ __( 'Open page', 'plume-pro' ) }
-							</Button>
-						);
-						if ( 'written' !== page.state ) {
-							return (
-								<li key={ page.name }>
-									<span className="plume-setup-rows__text">
-										<b>{ page.title }</b>
-										<small>
-											{ __(
-												'Not written, so it is not published',
-												'plume-pro'
-											) }
-										</small>
-									</span>
-								</li>
-							);
-						}
-						const gaps = page.to_check.map( ( gap, index ) => (
-							<li key={ page.name + index }>
-								<span
-									className="plume-setup-tick"
-									aria-hidden="true"
-								/>
-								<span className="plume-setup-rows__text">
-									<b>{ gap.label }</b>
-									<small>{ page.title }</small>
+					{ [ ...details ].map( ( [ label, missing ] ) => (
+						<li key={ label }>
+							<span className="plume-setup-rows__text">
+								<b>{ label }</b>
+								<span className="plume-setup-rows__pages">
+									{ [ ...missing ].map( ( page ) => (
+										<Button
+											key={ page.name }
+											variant="link"
+											aria-current={
+												page.name === current?.name
+													? 'page'
+													: undefined
+											}
+											onClick={ () =>
+												setShown( page.name )
+											}
+										>
+											{ page.title }
+										</Button>
+									) ) }
 								</span>
-								<Button
-									variant="link"
-									onClick={ () => setShown( page.name ) }
-								>
-									{ __( 'Show', 'plume-pro' ) }
-								</Button>
-								{ open }
+							</span>
+							{ label === openAt &&
+								open(
+									written.find(
+										( page ) => page.name === current.name
+									)
+								) }
+						</li>
+					) ) }
+					{ rows
+						.filter( ( page ) => 'written' !== page.state )
+						.map( ( page ) => (
+							<li key={ page.name }>
+								<span className="plume-setup-rows__text">
+									<b>{ page.title }</b>
+									<small>
+										{ __(
+											'Not written, so it is not published',
+											'plume-pro'
+										) }
+									</small>
+								</span>
 							</li>
-						) );
-						if ( page.edited ) {
-							gaps.unshift(
-								<li key={ page.name + '-edited' }>
-									<span className="plume-setup-rows__text">
-										<b>{ page.title }</b>
-										<small>
-											{ __(
-												'Changed by you, so it is left as it is',
-												'plume-pro'
-											) }
-										</small>
-									</span>
-									{ open }
-								</li>
-							);
-						}
-						return gaps;
-					} ) }
+						) ) }
+					{ written
+						.filter( ( page ) => page.edited )
+						.map( ( page ) => (
+							<li key={ page.name }>
+								<span className="plume-setup-rows__text">
+									<b>{ page.title }</b>
+									<small>
+										{ __(
+											'Changed by you, so it is left as it is',
+											'plume-pro'
+										) }
+									</small>
+								</span>
+								{ open( page ) }
+							</li>
+						) ) }
 					{ state.footer_examples && footerUrl && (
 						<li>
-							<span
-								className="plume-setup-tick"
-								aria-hidden="true"
-							/>
 							<span className="plume-setup-rows__text">
 								<b>
 									{ __( 'Look at your footer', 'plume-pro' ) }
@@ -182,7 +202,7 @@ export default function Check( {
 			{ pages.length ? (
 				<SiteStage
 					pages={ pages }
-					shown={ shown }
+					shown={ current.name }
 					onShow={ setShown }
 					sameOrigin={ state.frame_same_origin }
 				/>

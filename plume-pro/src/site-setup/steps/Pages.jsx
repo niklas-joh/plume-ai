@@ -37,6 +37,25 @@ export default function Pages( {
 		writing.current === page.name || state.writing.includes( page.name );
 	const active = writing.queue.length > 0 && ! writing.halt;
 	const design = state.designs.find( ( one ) => one.id === state.design );
+	const [ stopped, setStopped ] = useState( false );
+	// Before anything has stopped or failed, writing what is ticked comes first.
+	const halted =
+		stopped ||
+		!! writing.halt ||
+		wanted.some( ( page ) => 'failed' === page.state ) ||
+		( ! state.asked.length &&
+			wanted.some(
+				( page ) =>
+					page !== state.pages[ 0 ] && 'written' === page.state
+			) );
+	const canCheck =
+		! active &&
+		wanted.some( ( page ) => 'written' === page.state ) &&
+		( ! unwritten.length || halted );
+	const estimated =
+		! active &&
+		unwritten.length > 0 &&
+		( ! state.uses_credits || !! state.estimate );
 
 	const start = async () => {
 		const got = await choose( { asked: true } );
@@ -57,7 +76,7 @@ export default function Pages( {
 		if ( 'failed' === page.state ) {
 			return sprintf(
 				/* translators: %s: page title. */
-				__( '%s could not be written.', 'plume-pro' ),
+				__( '%s could not be written. Try again.', 'plume-pro' ),
 				page.title
 			);
 		}
@@ -190,35 +209,38 @@ export default function Pages( {
 					error={ error }
 				/>
 				<div className="plume-setup__foot">
-					{ ! active && unwritten.length > 0 && (
+					{ estimated ? (
 						<Cost state={ state } estimate={ state.estimate } />
+					) : (
+						<Spent state={ state } />
 					) }
-					<Spent state={ state } />
 					{ go }
 					{ active && (
 						<Button
 							__next40pxDefaultSize
 							variant="primary"
-							onClick={ () => choose( { asked: false }, true ) }
+							onClick={ () => {
+								setStopped( true );
+								choose( { asked: false }, true );
+							} }
 						>
 							{ __( 'Stop here', 'plume-pro' ) }
 						</Button>
 					) }
-					{ ! active &&
-						wanted.some( ( page ) => 'written' === page.state ) && (
-							<Button
-								__next40pxDefaultSize
-								variant={
-									unwritten.length ? 'tertiary' : 'primary'
-								}
-								isBusy={ busy.drafts }
-								onClick={ onCheck }
-							>
-								{ busy.drafts
-									? __( 'Drawing your pages…', 'plume-pro' )
-									: __( 'Check my pages', 'plume-pro' ) }
-							</Button>
-						) }
+					{ canCheck && (
+						<Button
+							__next40pxDefaultSize
+							variant={
+								unwritten.length ? 'tertiary' : 'primary'
+							}
+							isBusy={ busy.drafts }
+							onClick={ onCheck }
+						>
+							{ busy.drafts
+								? __( 'Drawing your pages…', 'plume-pro' )
+								: __( 'Check my pages', 'plume-pro' ) }
+						</Button>
+					) }
 					{ ! active && (
 						<Button
 							__next40pxDefaultSize

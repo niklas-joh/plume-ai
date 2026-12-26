@@ -23,13 +23,19 @@ jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 // The shared stub has no menu button.
 jest.mock( '@wordpress/components', () => ( {
 	...jest.requireActual( '@wordpress/components' ),
-	DropdownMenu: () => null,
+	DropdownMenu: ( { controls } ) =>
+		controls.map( ( control ) => (
+			<button key={ control.title } onClick={ control.onClick }>
+				{ control.title }
+			</button>
+		) ),
 } ) );
 jest.mock( '../../src/site-setup/SiteFrame', () => ( {
 	__esModule: true,
 	default: () => null,
 	DESKTOP: 1280,
 	PHONE: 390,
+	useWidth: () => 0,
 } ) );
 jest.mock( '../../src/site-setup/PageThumb', () => () => null );
 
@@ -279,14 +285,127 @@ test( 'putting everything back asks once first', async () => {
 			step: 'live',
 			sentence: 'We sell plants.',
 			pages: [ page( 'p1', 'Home', { state: 'written' } ) ],
-			record: { done: true, pages: [] },
+			record: {
+				done: true,
+				pages: [],
+				front: true,
+				menu: false,
+				sample: true,
+			},
 		} )
 	);
 
 	await press( button( 'Put everything back' ) );
 
 	expect( apiFetch ).toHaveBeenCalledTimes( 1 );
-	expect( document.body.textContent ).toContain( 'nothing is deleted' );
+	expect( document.body.textContent ).toContain(
+		'Your new pages become drafts. Your front page goes back to how it was. Sample Page comes back.'
+	);
+} );
+
+test( 'the published site is left for the chat, and can be hidden from it', async () => {
+	await open(
+		setup( {
+			step: 'live',
+			record: { done: true, pages: [] },
+		} )
+	);
+
+	expect( button( 'Back to chat' ) ).toBeDefined();
+	apiFetch.mockRejectedValueOnce( { message: 'No.' } );
+	await press( button( 'Hide this from chat' ) );
+	expect( sent()[ 1 ].path ).toBe( '/plume-pro/v1/site-setup/hide' );
+} );
+
+const gap = { label: 'Add your email address', text: '[email address]' };
+const twoPages = {
+	...written,
+	pages: [
+		page( 'p1', 'Home', {
+			state: 'written',
+			hash: 'a',
+			frame_url: '/?frame=1',
+			path: '/home/',
+			to_check: [ gap ],
+			edit_url: '/edit/1',
+			links: [ { words: 'Services', url: '/services/' } ],
+		} ),
+		page( 'p2', 'Services', {
+			state: 'written',
+			hash: 'b',
+			frame_url: '/?frame=2',
+			path: '/services/',
+			to_check: [ gap ],
+			edit_url: '/edit/2',
+			links: [
+				{ words: 'Home', url: '/plume-page-p1/' },
+				{ words: 'Our map', url: 'https://example.net/map' },
+			],
+			contacts: [ { words: 'Ring us', url: 'tel:0123' } ],
+		} ),
+	],
+};
+
+test( 'a detail that several pages miss has one row, with the editor beside the page shown', async () => {
+	await open( twoPages );
+
+	const rows = container.querySelectorAll( '.plume-setup-rows li' );
+	expect( rows ).toHaveLength( 1 );
+	const opens = () =>
+		[ ...rows[ 0 ].querySelectorAll( '[href]' ) ].map( ( a ) =>
+			a.getAttribute( 'href' )
+		);
+	expect( opens() ).toEqual( [ '/edit/1' ] );
+
+	await press( button( 'Services' ) );
+	expect( opens() ).toEqual( [ '/edit/2' ] );
+} );
+
+test( 'before publishing only the links that leave the new pages are listed', async () => {
+	await open( twoPages );
+	await press( button( 'Get ready to publish' ) );
+
+	const links = container.querySelector( '.plume-setup-links' ).textContent;
+	expect( links ).toContain( 'https://example.net/map' );
+	expect( links ).toContain( 'tel:0123' );
+	expect( links ).not.toContain( '/services/' );
+	expect( links ).not.toContain( 'plume-page-' );
+} );
+
+test( 'the check is offered beside unwritten pages only once writing has stopped', async () => {
+	const fresh = setup( {
+		step: 'pages',
+		sentence: 'We sell plants.',
+		pages: [
+			page( 'p1', 'Home', { state: 'written' } ),
+			page( 'p2', 'Services' ),
+		],
+	} );
+	await open( fresh );
+	expect( button( 'Check my pages' ) ).toBeUndefined();
+	expect( container.textContent ).toContain( 'About 2 credits.' );
+
+	apiFetch.mockResolvedValueOnce( {
+		...fresh,
+		asked: [ 'p2' ],
+		pages: [ fresh.pages[ 0 ], page( 'p2', 'Services' ) ],
+	} );
+	apiFetch.mockResolvedValueOnce( {
+		...fresh,
+		version: 2,
+		asked: [ 'p2' ],
+		pages: [
+			fresh.pages[ 0 ],
+			page( 'p2', 'Services', { state: 'failed' } ),
+		],
+	} );
+	await press( button( 'Write 1 page' ) );
+	await flush();
+
+	expect( button( 'Check my pages' ) ).toBeDefined();
+	expect( container.textContent ).toContain(
+		'Services could not be written. Try again.'
+	);
 } );
 
 test.each( [

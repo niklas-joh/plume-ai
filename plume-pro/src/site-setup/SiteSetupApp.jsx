@@ -28,6 +28,34 @@ const STEPS = [
 ];
 
 /**
+ * What putting everything back changes on this site.
+ *
+ * @param {Object} record `{ front, menu, sample }`, whether publishing changed each.
+ * @return {string} Plain sentences.
+ */
+const putBack = ( record ) => {
+	const said = [ __( 'Your new pages become drafts.', 'plume-pro' ) ];
+	if ( record.front && record.menu ) {
+		said.push(
+			__(
+				'Your front page and menu go back to how they were.',
+				'plume-pro'
+			)
+		);
+	} else if ( record.front ) {
+		said.push(
+			__( 'Your front page goes back to how it was.', 'plume-pro' )
+		);
+	} else if ( record.menu ) {
+		said.push( __( 'Your menu goes back to how it was.', 'plume-pro' ) );
+	}
+	if ( record.sample ) {
+		said.push( __( 'Sample Page comes back.', 'plume-pro' ) );
+	}
+	return said.join( ' ' );
+};
+
+/**
  * The guided set-up of a new site. What it shows comes from the server's state.
  *
  * @example
@@ -87,6 +115,37 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 		);
 		written.current = new Set( now.map( ( page ) => page.name ) );
 	}, [ state?.pages ] );
+
+	// The screen fills what is left of the window below the admin bar and any
+	// notices, which come and go.
+	const shownState = !! state;
+	useEffect( () => {
+		const element = root.current;
+		if ( ! shownState || ! element ) {
+			return undefined;
+		}
+		const fit = () => {
+			const top = element.getBoundingClientRect().top + window.scrollY;
+			element.style.setProperty(
+				'--plume-setup-top',
+				`${ Math.round( top ) }px`
+			);
+		};
+		fit();
+		window.addEventListener( 'resize', fit );
+		const around = element.closest( '#wpbody-content' ) ?? document.body;
+		const sizes = window.ResizeObserver
+			? new window.ResizeObserver( fit )
+			: null;
+		sizes?.observe( around );
+		const notices = new window.MutationObserver( fit );
+		notices.observe( around, { childList: true, subtree: true } );
+		return () => {
+			window.removeEventListener( 'resize', fit );
+			sizes?.disconnect();
+			notices.disconnect();
+		};
+	}, [ shownState ] );
 
 	const choose = ( data, alone = false ) =>
 		send( alone ? 'stop' : 'choose', {
@@ -245,12 +304,6 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 				left={ left }
 				chatUrl={ chatUrl }
 				onUndo={ () => setModal( 'undo' ) }
-				onHide={ async () => {
-					const got = await send( 'hide', { path: '/hide' } );
-					if ( got?.answer ) {
-						window.location.assign( chatUrl );
-					}
-				} }
 			/>
 		),
 	};
@@ -259,10 +312,32 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 		( [ id ] ) => id === ( 'publish' === shownView ? 'check' : shownView )
 	);
 	const reached = STEPS.findIndex( ( [ id ] ) => id === state.step );
+	const menu = [];
+	if ( state.mine && state.sentence && state.can.restart && ! state.record ) {
+		menu.push( {
+			title: __( 'Start again', 'plume-pro' ),
+			onClick: () => setModal( 'restart' ),
+		} );
+	}
+	if ( 'live' === shownView && state.record?.done && state.can.undo ) {
+		menu.push( {
+			title: __( 'Hide this from chat', 'plume-pro' ),
+			onClick: async () => {
+				const got = await send( 'hide', { path: '/hide' } );
+				if ( got?.answer ) {
+					window.location.assign( chatUrl );
+				}
+			},
+		} );
+	}
 
 	return (
 		<div className="plume-setup" ref={ root }>
-			<header className="plume-setup__header">
+			<header
+				className={ `plume-setup__header${
+					at >= 0 ? ' has-step' : ''
+				}` }
+			>
 				<strong>{ __( 'Set up my site', 'plume-pro' ) }</strong>
 				{ at >= 0 && (
 					<ol>
@@ -296,23 +371,17 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 				) }
 				<div className="plume-setup__header-end">
 					<Button variant="tertiary" href={ chatUrl }>
-						{ __( 'Save and leave', 'plume-pro' ) }
+						{ 'live' === shownView
+							? __( 'Back to chat', 'plume-pro' )
+							: __( 'Save and leave', 'plume-pro' ) }
 					</Button>
-					{ state.mine &&
-						state.sentence &&
-						state.can.restart &&
-						! state.record && (
-							<DropdownMenu
-								icon="ellipsis"
-								label={ __( 'More', 'plume-pro' ) }
-								controls={ [
-									{
-										title: __( 'Start again', 'plume-pro' ),
-										onClick: () => setModal( 'restart' ),
-									},
-								] }
-							/>
-						) }
+					{ menu.length > 0 && (
+						<DropdownMenu
+							icon="ellipsis"
+							label={ __( 'More', 'plume-pro' ) }
+							controls={ menu }
+						/>
+					) }
 				</div>
 			</header>
 			{ kept.length > 0 && (
@@ -387,15 +456,11 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 			) }
 			{ 'undo' === modal && (
 				<Modal
+					className="plume-setup-modal"
 					title={ __( 'Put everything back?', 'plume-pro' ) }
 					onRequestClose={ () => setModal( '' ) }
 				>
-					<p>
-						{ __(
-							'Your new pages become drafts, so nothing is deleted.',
-							'plume-pro'
-						) }
-					</p>
+					<p>{ putBack( state.record ) }</p>
 					<div className="plume-setup__foot">
 						<Button
 							__next40pxDefaultSize
@@ -428,6 +493,7 @@ function StartAgain( { onClose, onConfirm } ) {
 	const [ trash, setTrash ] = useState( false );
 	return (
 		<Modal
+			className="plume-setup-modal"
 			title={ __( 'Start again?', 'plume-pro' ) }
 			onRequestClose={ onClose }
 		>

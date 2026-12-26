@@ -58,6 +58,18 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 						) ) }
 					</div>
 				) }
+				{ ! written && ! pending && 'failed' === home.state && (
+					<p>
+						{ sprintf(
+							/* translators: %s: page title. */
+							__(
+								'%s could not be written. Try again.',
+								'plume-pro'
+							),
+							home.title
+						) }
+					</p>
+				) }
 				<Why
 					refusal={ writing.halt ?? state.refusal }
 					error={ error }
@@ -127,7 +139,15 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 			) : (
 				<section className="plume-setup__stage">
 					<div className="plume-setup__view">
-						<Shape busy={ pending } />
+						<Shape
+							busy={ pending }
+							text={ __(
+								'Your homepage takes shape here',
+								'plume-pro'
+							) }
+							sample={ state.sample }
+							sameOrigin={ state.frame_same_origin }
+						/>
 					</div>
 				</section>
 			) }

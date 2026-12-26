@@ -13,18 +13,9 @@ import { Shape, SiteStage, Why } from '../parts';
  * @param {?Array}   props.left    What could not be put back, null before trying.
  * @param {string}   props.chatUrl The Plume home.
  * @param {Function} props.onUndo  Opens "Put everything back".
- * @param {Function} props.onHide  "Don't show this again".
  * @return {ReactElement} Both sides.
  */
-export default function Live( {
-	state,
-	busy,
-	error,
-	left,
-	chatUrl,
-	onUndo,
-	onHide,
-} ) {
+export default function Live( { state, busy, error, left, chatUrl, onUndo } ) {
 	const [ shown, setShown ] = useState( '' );
 	const { record } = state;
 	const pages = ( record?.pages ?? [] )
@@ -90,18 +81,6 @@ export default function Live( {
 									onClick={ onUndo }
 								>
 									{ __( 'Put everything back', 'plume-pro' ) }
-								</Button>
-							) }
-							{ record.done && state.can.undo && (
-								<Button
-									__next40pxDefaultSize
-									variant="tertiary"
-									onClick={ onHide }
-								>
-									{ __(
-										'Don’t show this again',
-										'plume-pro'
-									) }
 								</Button>
 							) }
 						</>

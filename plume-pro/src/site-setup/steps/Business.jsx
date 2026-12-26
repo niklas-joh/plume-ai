@@ -32,7 +32,8 @@ export default function Business( {
 } ) {
 	return (
 		<>
-			<section className="plume-setup__panel">
+			{ /* A short question keeps its buttons right below the answer. */ }
+			<section className="plume-setup__panel is-asking">
 				{ state.pages.length ? (
 					<Questions
 						state={ state }
@@ -53,6 +54,8 @@ export default function Business( {
 			<Stage label={ __( 'Your homepage', 'plume-pro' ) }>
 				<Shape
 					text={ __( 'Your homepage takes shape here', 'plume-pro' ) }
+					sample={ state.sample }
+					sameOrigin={ state.frame_same_origin }
 				/>
 			</Stage>
 		</>

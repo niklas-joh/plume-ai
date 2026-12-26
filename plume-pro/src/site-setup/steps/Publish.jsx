@@ -34,19 +34,34 @@ export default function Publish( {
 		( page ) => page.wanted && 'written' === page.state
 	);
 	const gaps = pages.filter( ( page ) => page.to_check.length );
-	const linked = pages.filter(
-		( page ) => page.links.length || page.contacts.length
+	const missing = new Map();
+	gaps.forEach( ( page ) =>
+		page.to_check.forEach( ( { label } ) =>
+			missing.set(
+				label,
+				( missing.get( label ) ?? new Set() ).add( page.title )
+			)
+		)
 	);
+	// Links between the new pages are Plume's own. Any other address, and every
+	// email address and phone number, is for the person to read.
+	const own = state.pages
+		.filter( ( page ) => page.path )
+		.map( ( page ) => new URL( page.path, window.location.href ).href );
+	const inSet = ( url ) =>
+		/^\/plume-page-[^/]+\/$/.test( url ) ||
+		own.includes( new URL( url, window.location.href ).href );
+	const linked = pages
+		.map( ( page ) => ( {
+			...page,
+			shown: [
+				...page.contacts,
+				...page.links.filter( ( link ) => ! inSet( link.url ) ),
+			],
+		} ) )
+		.filter( ( page ) => page.shown.length );
 	const live = state.record?.pages.filter( ( page ) => page.live ) ?? [];
 	const titles = pages.map( ( page ) => page.title ).join( ', ' );
-	// A link to another page of the set reads better as its title than as its address.
-	const where = ( url ) =>
-		state.pages.find(
-			( page ) =>
-				page.path &&
-				new URL( url, window.location.href ).href ===
-					new URL( page.path, window.location.href ).href
-		)?.title ?? url;
 	const menuNote =
 		'adds' === state.menu?.status
 			? ! state.can.menu &&
@@ -177,21 +192,16 @@ export default function Publish( {
 							{ linked.map( ( page ) => (
 								<li key={ page.name }>
 									<b>{ page.title }</b>
-									{ [ ...page.contacts, ...page.links ].map(
-										( link, index ) => (
-											<span key={ index }>
-												{ sprintf(
-													/* translators: 1: words of a link, 2: where it goes. */
-													__(
-														'%1$s: %2$s',
-														'plume-pro'
-													),
-													link.words,
-													where( link.url )
-												) }
-											</span>
-										)
-									) }
+									{ page.shown.map( ( link, index ) => (
+										<span key={ index }>
+											{ sprintf(
+												/* translators: 1: words of a link, 2: where it goes. */
+												__( '%1$s: %2$s', 'plume-pro' ),
+												link.words,
+												link.url
+											) }
+										</span>
+									) ) }
 								</li>
 							) ) }
 						</ul>
@@ -201,12 +211,10 @@ export default function Publish( {
 					<>
 						<h2>{ __( 'Still to fill in', 'plume-pro' ) }</h2>
 						<ul className="plume-setup-links">
-							{ gaps.map( ( page ) => (
-								<li key={ page.name }>
-									<b>{ page.title }</b>
-									{ page.to_check.map( ( gap, index ) => (
-										<span key={ index }>{ gap.text }</span>
-									) ) }
+							{ [ ...missing ].map( ( [ label, on ] ) => (
+								<li key={ label }>
+									<b>{ label }</b>
+									<span>{ [ ...on ].join( ', ' ) }</span>
 								</li>
 							) ) }
 						</ul>

@@ -16,10 +16,18 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 .plume-setup {
 	display: flex;
 	flex-direction: column;
-	height: var(--plume-app-viewport);
+	height: calc(100vh - var(--plume-setup-top, 32px));
+	min-height: 480px;
 	background: var(--plume-color-bg);
 	color: var(--plume-color-text-primary);
 	font-size: 15px;
+}
+
+@supports (height: 100dvh) {
+
+	.plume-setup {
+		height: calc(100dvh - var(--plume-setup-top, 32px));
+	}
 }
 
 .plume-setup.is-loading {
@@ -33,7 +41,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--plume-space-2) var(--plume-space-3);
-	padding: var(--plume-space-2) var(--plume-space-3);
+	padding: 2px var(--plume-space-3);
 }
 
 .plume-setup__header strong,
@@ -47,9 +55,13 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	font-size: 19px;
 }
 
-/* A phone has no room for the steps beside the buttons; the heading says where one is. */
-.plume-setup__header ol {
+/* A phone has room for one of the two on its line: the step, or the screen's name. */
+.plume-setup__header.has-step strong {
 	display: none;
+}
+
+.plume-setup__header ol {
+	display: flex;
 	align-items: center;
 	gap: var(--plume-space-5);
 	margin: 0;
@@ -58,10 +70,12 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 .plume-setup__header li {
+	display: none;
 	margin: 0;
 }
 
 .plume-setup__header li[aria-current] {
+	display: block;
 	color: var(--plume-color-text-primary);
 	font-weight: 600;
 }
@@ -80,9 +94,14 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 .plume-setup__panel {
+	position: relative;
+	z-index: 1;
 	display: flex;
 	flex: 0 1 auto;
 	flex-direction: column;
+	margin-top: calc(-1 * var(--plume-radius-lg));
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+	background: var(--plume-color-bg);
 	max-height: 62%;
 	overflow-y: auto;
 	padding: var(--plume-space-4);
@@ -135,6 +154,14 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	margin-bottom: calc(-1 * var(--plume-space-4));
 	padding-block: var(--plume-space-4);
 	background: var(--plume-color-bg);
+}
+
+.plume-setup__panel.is-asking > form {
+	flex-grow: 0;
+}
+
+.plume-setup__panel.is-asking .plume-setup__foot {
+	margin-top: 0;
 }
 
 .plume-setup__seen {
@@ -200,8 +227,9 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	margin-inline-start: auto;
 }
 
-.plume-setup-bar .components-button {
-	border-radius: 22px;
+/* Without that choice a bar can be empty on a phone. */
+.plume-setup-bar:has(> .plume-setup-bar__end:only-child) {
+	display: none;
 }
 
 .plume-setup-bar .components-button.is-pressed,
@@ -255,6 +283,12 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 /* stylelint-enable no-descending-specificity */
 
+/* One family of corners, the chat home's: buttons, chips and fields. */
+.plume-setup .components-button:not(.is-link),
+.plume-setup-modal .components-button:not(.is-link) {
+	border-radius: var(--plume-radius-lg);
+}
+
 .plume-setup-looks {
 	display: grid;
 	grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -292,7 +326,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 .plume-setup-rows li {
 	display: flex;
 	flex-wrap: wrap;
-	align-items: center;
+	align-items: flex-start;
 	gap: var(--plume-space-3);
 	margin: 0;
 	padding: var(--plume-space-2) 0;
@@ -316,6 +350,24 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 .plume-setup-rows__text .components-checkbox-control__label {
+	font-size: inherit;
+	font-weight: 600;
+	line-height: inherit;
+}
+
+/* A tick and a box take the same room, so that every row's words start on one line. */
+.plume-setup-rows .components-checkbox-control__input-container {
+	width: 24px;
+	margin-inline-end: var(--plume-space-3);
+}
+
+.plume-setup-rows__pages {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--plume-space-3);
+}
+
+.plume-setup-rows__pages .components-button[aria-current] {
 	font-weight: 600;
 }
 
@@ -323,8 +375,8 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	display: grid;
 	flex: none;
 	place-items: center;
-	width: 22px;
-	height: 22px;
+	width: 24px;
+	height: 24px;
 	border-radius: 50%;
 	background: var(--plume-color-surface-2);
 	color: #fff;
@@ -447,21 +499,64 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	color: var(--plume-color-text-secondary);
 }
 
-/* Grey lines where the homepage will be. */
+/* Where the homepage will be: an example page, blurred, or else grey lines. */
 .plume-setup-shape {
-	min-height: 100%;
+	position: relative;
+	height: 100%;
+	overflow: hidden;
 	padding: var(--plume-space-8);
 	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
 	background: #fff;
-	color: var(--plume-color-text-secondary);
 }
 
-.plume-setup-shape p {
-	margin: 0 0 var(--plume-space-6);
+.plume-setup-shape__page {
+	position: absolute;
+	top: 0;
+	left: 0;
+	border: 0;
+	transform-origin: top left;
+	filter: blur(6px);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.3s;
+}
+
+.plume-setup-shape.is-sample .plume-setup-shape__page {
+	opacity: 0.45;
+}
+
+.plume-setup-shape__over {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	margin-bottom: var(--plume-space-6);
+	color: var(--plume-color-text-secondary);
 	text-align: center;
 }
 
-.plume-setup-shape span {
+.plume-setup-shape__over p {
+	margin: 0;
+}
+
+/* Over the picture the words need their own ground to be read on. */
+.plume-setup-shape.is-sample .plume-setup-shape__over {
+	position: absolute;
+	inset: 0;
+	justify-content: center;
+	margin: 0;
+	color: var(--plume-color-text-primary);
+}
+
+.plume-setup-shape.is-sample .plume-setup-shape__over p {
+	max-width: 90%;
+	padding: var(--plume-space-3) var(--plume-space-5);
+	border-radius: var(--plume-radius-lg);
+	background: #fff;
+	font-weight: 600;
+}
+
+.plume-setup-shape > span {
 	display: block;
 	height: 18px;
 	width: 55%;
@@ -470,12 +565,12 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	background: var(--plume-color-surface-2);
 }
 
-.plume-setup-shape span:first-of-type {
+.plume-setup-shape > span:first-of-type {
 	height: 220px;
 	width: 100%;
 }
 
-.plume-setup-shape span:last-of-type {
+.plume-setup-shape > span:last-of-type {
 	width: 35%;
 }
 
@@ -483,14 +578,20 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 
 	.plume-setup__header {
 		column-gap: var(--plume-space-6);
+		padding-block: var(--plume-space-2);
 		padding-inline: var(--plume-space-6);
 	}
 
-	.plume-setup__header ol {
-		display: flex;
+	.plume-setup__header.has-step strong {
+		display: inline;
 	}
 
-	.plume-setup-bar__end {
+	.plume-setup__header li {
+		display: block;
+	}
+
+	.plume-setup-bar__end,
+	.plume-setup-bar:has(> .plume-setup-bar__end:only-child) {
 		display: flex;
 	}
 
@@ -502,6 +603,8 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 
 	.plume-setup__panel {
 		max-height: none;
+		margin-top: 0;
+		border-radius: 0;
 		padding: var(--plume-space-6) var(--plume-space-8) var(--plume-space-4);
 	}
 

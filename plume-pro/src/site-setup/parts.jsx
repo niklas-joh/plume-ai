@@ -1,7 +1,9 @@
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf, _n } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
-import SiteFrame, { DESKTOP, PHONE } from './SiteFrame';
+import { isGoodSample } from '../../../src/admin/components/Design/SampleFrame';
+import { documentOf, frameSrc } from './frames';
+import SiteFrame, { DESKTOP, PHONE, useWidth } from './SiteFrame';
 
 /**
  * What a button that spends is likely to cost.
@@ -112,6 +114,10 @@ export function Why( { refusal, error } ) {
 	);
 }
 
+// The width a page is laid out at first, as the person sees it on this device.
+const deviceWidth = () =>
+	window.matchMedia?.( '(max-width: 860px)' ).matches ? PHONE : DESKTOP;
+
 /**
  * Computer or phone.
  *
@@ -143,7 +149,7 @@ export function Device( { width, onChange } ) {
  * The right hand side: a bar over what the site looks like.
  *
  * @param {Object}  props
- * @param {Element} [props.bar]       Buttons above.
+ * @param {Element} [props.bar]       Buttons above, none without them.
  * @param {string}  props.label       Names the scrolling area.
  * @param {string}  [props.className] Of the area.
  * @param {Element} props.children    What is shown.
@@ -152,7 +158,7 @@ export function Device( { width, onChange } ) {
 export function Stage( { bar, label, className = '', children } ) {
 	return (
 		<section className="plume-setup__stage">
-			<div className="plume-setup-bar">{ bar }</div>
+			{ bar && <div className="plume-setup-bar">{ bar }</div> }
 			{ /* A scrolling area has to take focus to be scrolled by keyboard. */ }
 			<div
 				className={ `plume-setup__view ${ className }` }
@@ -179,9 +185,7 @@ export function Stage( { bar, label, className = '', children } ) {
  * @return {ReactElement} The side.
  */
 export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
-	const [ width, setWidth ] = useState( () =>
-		window.matchMedia?.( '(max-width: 860px)' ).matches ? PHONE : DESKTOP
-	);
+	const [ width, setWidth ] = useState( deviceWidth );
 	const page = pages.find( ( one ) => one.name === shown ) ?? pages[ 0 ];
 
 	const follow = ( href, full ) => {
@@ -223,12 +227,12 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 					<Device width={ width } onChange={ setWidth } />
 					{ page?.openUrl && (
 						<Button
+							icon="external"
+							label={ __( 'Open in a new tab', 'plume-pro' ) }
 							href={ page.openUrl }
 							target="_blank"
 							rel="noopener"
-						>
-							{ __( 'Open in a new tab', 'plume-pro' ) }
-						</Button>
+						/>
 					) }
 				</>
 			}
@@ -250,26 +254,74 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 }
 
 /**
- * A grey shape of a page, before there is one.
+ * Where a page will be, before there is one: an example page in the person's
+ * design on their own site, blurred so that nobody reads it as theirs. Grey
+ * lines where there is no example to show.
+ *
+ * @example
+ * <Shape sample={ state.sample } sameOrigin text="Your homepage takes shape here" />
  *
  * @param {Object}  props
- * @param {string}  [props.text] Said over it.
- * @param {boolean} [props.busy] Whether the page is being written.
- * @return {ReactElement} The shape.
+ * @param {string}  [props.text]       Said over it.
+ * @param {boolean} [props.busy]       Whether the page is being written.
+ * @param {string}  [props.sample]     Address of the example page.
+ * @param {boolean} [props.sameOrigin] Whether the screen may read a frame of the site.
+ * @return {ReactElement} The picture.
  */
-export function Shape( { text, busy } ) {
+export function Shape( { text, busy, sample, sameOrigin } ) {
+	const ref = useRef( null );
+	const room = useWidth( ref );
+	const [ device ] = useState( deviceWidth );
+	// The address that could not be read, or has loaded.
+	const [ failed, setFailed ] = useState( '' );
+	const [ loaded, setLoaded ] = useState( '' );
+	const wanted = sample && sameOrigin && failed !== sample;
+	const ready = wanted && loaded === sample;
+	const scale = room ? room / device : 0;
+
 	return (
-		<div className="plume-setup-shape">
-			{ text && <p>{ text }</p> }
-			{ busy && (
-				<p>
-					<Spinner />
-				</p>
+		<div
+			ref={ ref }
+			className={ `plume-setup-shape${ ready ? ' is-sample' : '' }` }
+		>
+			{ wanted && scale > 0 && (
+				<iframe
+					key={ sample }
+					className="plume-setup-shape__page"
+					title={ __( 'Example page', 'plume-pro' ) }
+					aria-hidden="true"
+					src={ frameSrc( sample, device ) }
+					// Never add allow-scripts: together the two undo the sandbox.
+					sandbox="allow-same-origin"
+					tabIndex={ -1 }
+					onLoad={ ( { currentTarget } ) => {
+						if (
+							isGoodSample( documentOf( currentTarget ), device )
+						) {
+							setLoaded( sample );
+						} else {
+							setFailed( sample );
+						}
+					} }
+					style={ {
+						width: device,
+						height: ref.current.clientHeight / scale,
+						transform: `scale(${ scale })`,
+					} }
+				/>
 			) }
-			<span />
-			<span />
-			<span />
-			<span />
+			<div className="plume-setup-shape__over">
+				{ text && <p>{ text }</p> }
+				{ busy && <Spinner /> }
+			</div>
+			{ ! ready && (
+				<>
+					<span />
+					<span />
+					<span />
+					<span />
+				</>
+			) }
 		</div>
 	);
 }

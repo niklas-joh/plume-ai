@@ -112,6 +112,19 @@ final class Publisher {
 	}
 
 	/**
+	 * Whether the person may take Sample Page offline. Where a classic menu links to it, the link
+	 * has to go too, or visitors would meet an error, and that takes the right to change menus.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $page_id Sample Page.
+	 * @return bool
+	 */
+	public static function may_take_offline( int $page_id ): bool {
+		return \current_user_can( 'edit_post', $page_id )
+			&& ( \current_user_can( 'edit_theme_options' ) || ! SiteMenu::links_to( $page_id ) );
+	}
+
+	/**
 	 * Whether the person holds every right needed to put back what the record holds. Half a put
 	 * back is worse than none: a front page left pointing at a draft shows visitors an error.
 	 *
@@ -122,7 +135,7 @@ final class Publisher {
 	public static function may_undo( array $record ): bool {
 		if ( ! SiteSetup::may_use()
 			|| ( null !== $record['front']['before'] && ! \current_user_can( 'manage_options' ) )
-			|| ( $record['menus'] && ! \current_user_can( 'edit_theme_options' ) )
+			|| ( ( $record['menus'] || ! empty( $record['sample']['items'] ) ) && ! \current_user_can( 'edit_theme_options' ) )
 		) {
 			return false;
 		}
@@ -367,8 +380,9 @@ final class Publisher {
 				],
 				'menus'  => [],
 				'sample' => [
-					'id'   => SiteSetup::sample_page_id(),
-					'done' => false,
+					'id'    => SiteSetup::sample_page_id(),
+					'done'  => false,
+					'items' => [],
 				],
 			];
 			foreach ( $names as $name ) {
@@ -581,7 +595,7 @@ final class Publisher {
 	 */
 	private static function put_sample_aside( array &$record ): ?array {
 		$sample = $record['sample'];
-		if ( ! $sample['do'] || $sample['done'] || ! $sample['id'] || ! \current_user_can( 'edit_post', $sample['id'] ) ) {
+		if ( ! $sample['do'] || $sample['done'] || ! $sample['id'] || ! self::may_take_offline( $sample['id'] ) ) {
 			return null;
 		}
 		if ( 'publish' === \get_post_status( $sample['id'] ) ) {
@@ -591,6 +605,11 @@ final class Publisher {
 			}
 			$record['sample']['hash']   = md5( (string) \get_post_field( 'post_content', $sample['id'], 'raw' ) );
 			$record['sample']['moving'] = true;
+			// Putting back restores these, so that it counts as never changed again.
+			$record['sample']['dates'] = [
+				'post_modified'     => (string) \get_post_field( 'post_modified', $sample['id'], 'raw' ),
+				'post_modified_gmt' => (string) \get_post_field( 'post_modified_gmt', $sample['id'], 'raw' ),
+			];
 			SetupStore::save_record( $record );
 			$got = Pages::set_status( $sample['id'], 'draft' );
 			if ( isset( $got['code'] ) ) {
@@ -598,6 +617,18 @@ final class Publisher {
 			}
 			// Plume noted on the page that it took it offline.
 			$record['sample']['marked'] = true;
+		}
+		// Its links in classic menus would lead to an error now. A block menu hides them itself.
+		$items                     = array_values( array_unique( array_merge( $record['sample']['items'] ?? [], SiteMenu::links_to( $sample['id'] ) ) ) );
+		$record['sample']['items'] = $items;
+		SetupStore::save_record( $record );
+		foreach ( $items as $item ) {
+			\wp_update_post(
+				[
+					'ID'          => $item,
+					'post_status' => 'draft',
+				]
+			);
 		}
 		$record['sample']['done'] = true;
 		SetupStore::save_record( $record );
@@ -727,6 +758,9 @@ final class Publisher {
 				return [ self::left( \get_the_title( $id ), $got['message'], (string) \get_edit_post_link( $id, 'raw' ) ) ];
 			}
 		}
+		if ( 'publish' === \get_post_status( $id ) ) {
+			self::restore_sample( $record['sample'] );
+		}
 		$record['sample'] = [
 			'id'   => 0,
 			'done' => false,
@@ -735,6 +769,27 @@ final class Publisher {
 		SetupStore::save_record( $record );
 
 		return [];
+	}
+
+	/**
+	 * Give Sample Page its links in classic menus and its earlier dates again.
+	 *
+	 * @param array<string, mixed> $sample What the record holds of it.
+	 * @return void
+	 */
+	private static function restore_sample( array $sample ): void {
+		global $wpdb;
+		foreach ( $sample['items'] ?? [] as $item ) {
+			if ( 'draft' === \get_post_status( $item ) ) {
+				\wp_publish_post( $item );
+			}
+		}
+		// Not where somebody has written in it since. WordPress sets these dates itself on any save.
+		if ( ! empty( $sample['dates'] ) && md5( (string) \get_post_field( 'post_content', $sample['id'], 'raw' ) ) === $sample['hash'] ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- No function writes a modified date.
+			$wpdb->update( $wpdb->posts, $sample['dates'], [ 'ID' => $sample['id'] ] );
+			\clean_post_cache( $sample['id'] );
+		}
 	}
 
 	/**

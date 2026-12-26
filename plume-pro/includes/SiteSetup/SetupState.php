@@ -95,7 +95,8 @@ final class SetupState {
 				'edit_url'  => $post ? (string) \get_edit_post_link( $post->ID, 'raw' ) : '',
 			] + self::links( $post );
 		}
-		$sample  = SiteSetup::sample_page_id() > 0;
+		$sample  = SiteSetup::sample_page_id();
+		$sample  = $sample && Publisher::may_take_offline( $sample );
 		$chosen  = $setup['design'] ? $setup['design'] : (string) ( $designs['current'] ?? '' );
 		$example = array_column( $designs['designs'] ?? [], 'sample', 'id' )[ $chosen ] ?? '';
 
@@ -202,7 +203,7 @@ final class SetupState {
 			'at'     => (int) $record['at'],
 			// What putting back changes besides the pages.
 			'front'  => null !== $record['front']['before'],
-			'menu'   => (bool) $record['menus'],
+			'menu'   => $record['menus'] || ! empty( $record['sample']['items'] ),
 			'sample' => (bool) $record['sample']['done'],
 			'pages'  => $pages,
 		];

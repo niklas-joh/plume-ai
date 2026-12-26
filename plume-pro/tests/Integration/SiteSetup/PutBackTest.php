@@ -9,6 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Pro\SiteSetup\SiteSetup;
+use Plume\Pro\SiteSetup\SetupState;
+use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\SiteSetup\SetupStore;
 use Plume\Pro\SiteSetup\SiteMenu;
@@ -267,5 +270,87 @@ class PutBackTest extends SetupTestCase {
 
 		$this->assertSame( [ 'About' ], array_column( $left, 'title' ) );
 		$this->assertNotNull( get_post( $about ) );
+	}
+
+	public function test_putting_back_leaves_the_site_ready_to_be_set_up_again(): void {
+		$sample = self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'sample-page',
+				'post_date' => '2020-01-01 00:00:00',
+			]
+		);
+		update_option( 'show_on_front', 'posts' );
+		$dates = [ get_post( $sample )->post_modified, get_post( $sample )->post_modified_gmt ];
+		$this->use_block_theme();
+		Publisher::publish( $this->checked_setup() );
+
+		Publisher::undo();
+
+		$this->assertSame( $dates, [ get_post( $sample )->post_modified, get_post( $sample )->post_modified_gmt ] );
+		$this->assertSame( $sample, SiteSetup::sample_page_id() );
+		$this->assertNull( SiteSetup::start_refusal() );
+		$this->assertSame( 'Set up my new site', SiteSetup::card()['title'] );
+	}
+
+	public function test_classic_menu_links_to_sample_page_go_offline_with_it_and_return_to_their_places(): void {
+		$sample = self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'sample-page',
+			]
+		);
+		update_option( 'show_on_front', 'posts' );
+		$this->use_classic_theme( [ 'primary', 'footer' ] );
+		$menu = wp_create_nav_menu( 'Footer' );
+		$item = static fn( array $data ): int => (int) wp_update_nav_menu_item( $menu, 0, $data + [ 'menu-item-status' => 'publish' ] );
+		$item(
+			[
+				'menu-item-object-id' => $sample,
+				'menu-item-object'    => 'page',
+				'menu-item-type'      => 'post_type',
+			]
+		);
+		$item(
+			[
+				'menu-item-title' => 'Elsewhere',
+				'menu-item-url'   => 'https://example.net/',
+			]
+		);
+		set_theme_mod( 'nav_menu_locations', [ 'footer' => $menu ] );
+		$titles = static fn(): array => array_column( (array) wp_get_nav_menu_items( $menu ), 'title' );
+		$before = $titles();
+		Publisher::publish( $this->checked_setup() );
+		$this->assertSame( [ 'Elsewhere' ], $titles() );
+
+		Publisher::undo();
+
+		$this->assertSame( $before, $titles() );
+	}
+
+	public function test_sample_page_in_a_menu_stays_online_for_someone_who_cannot_change_menus(): void {
+		$sample = self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'sample-page',
+			]
+		);
+		$menu   = wp_create_nav_menu( 'Footer' );
+		wp_update_nav_menu_item(
+			$menu,
+			0,
+			[
+				'menu-item-object-id' => $sample,
+				'menu-item-object'    => 'page',
+				'menu-item-type'      => 'post_type',
+				'menu-item-status'    => 'publish',
+			]
+		);
+		$this->written_setup();
+		Drafts::make( 0 );
+
+		$this->assertFalse( SetupState::build( SetupStore::read() )['sample_page']['offer'] );
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( [ 'sample_page' => true ] + $this->publish_request() ) );
+		$this->assertSame( 'publish', get_post_status( $sample ) );
 	}
 }

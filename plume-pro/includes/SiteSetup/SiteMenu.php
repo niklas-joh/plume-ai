@@ -101,6 +101,30 @@ final class SiteMenu {
 	}
 
 	/**
+	 * The published links to a page in every classic menu.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $page_id Page.
+	 * @return int[] Item IDs.
+	 */
+	public static function links_to( int $page_id ): array {
+		$url   = \untrailingslashit( (string) \get_permalink( $page_id ) );
+		$found = [];
+		foreach ( \wp_get_nav_menus() as $menu ) {
+			foreach ( self::items( (int) $menu->term_id ) as $item ) {
+				$links = 'post_type' === $item->type
+					? (int) $item->object_id === $page_id
+					: 'custom' === $item->type && \untrailingslashit( (string) $item->url ) === $url;
+				if ( $links && 'publish' === $item->post_status ) {
+					$found[] = (int) $item->ID;
+				}
+			}
+		}
+
+		return $found;
+	}
+
+	/**
 	 * Whether a classic menu holds a link of the person's own to the site's address.
 	 *
 	 * @since NEXT_VERSION

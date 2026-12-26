@@ -67,7 +67,7 @@ class UsesOnlyManifestTest extends TestCase {
 	 *
 	 * @var string[]
 	 */
-	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php' ];
+	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php', 'includes/Admin/SiteSetupPage.php' ];
 
 	public function test_references_only_pro_and_extension_namespaces(): void {
 		foreach ( self::sources() as $path => $source ) {

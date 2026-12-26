@@ -9,9 +9,11 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Admin;
 
+use Plume\Extension\Api;
 use Plume\Extension\Hooks;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\Inbox;
+use Plume\Pro\SiteSetup\SiteSetup;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -36,6 +38,7 @@ final class Menu {
 		'plume-activity'       => 'plume-calendar',
 		PlanMyWeekPage::SLUG   => 'plume-calendar',
 		Freemius::ACCOUNT_PAGE => 'plume-settings',
+		SiteSetupPage::SLUG    => 'plume',
 	];
 
 	/**
@@ -89,15 +92,21 @@ final class Menu {
 	}
 
 	/**
-	 * Add the Calendar and Activity links, and say how many changes wait.
+	 * Add the Calendar and Activity links, say how many changes wait, and offer the set-up of a new site.
 	 *
 	 * @since 2.6.0
-	 * @param mixed $home `[ 'links' => [], 'notice' => null ]`, as Plume AI passes it.
+	 * @param mixed $home `[ 'links' => [], 'notice' => null, 'card' => null ]`, as Plume AI passes it.
 	 * @return array<string,mixed>
 	 */
 	public static function home_links( $home ): array {
 		$home          = is_array( $home ) ? $home : [];
 		$home['links'] = (array) ( $home['links'] ?? [] );
+
+		$card = Api::supports( 'pages.make' ) ? SiteSetup::card() : null;
+		if ( null !== $card ) {
+			$home['card'] = $card + [ 'url' => SiteSetupPage::url() ];
+		}
+
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			return $home;
 		}

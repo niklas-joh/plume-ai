@@ -12,6 +12,7 @@ namespace Plume\Pro\Tests\Integration\SiteSetup;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\SiteSetup\SetupStore;
+use Plume\Pro\SiteSetup\SiteSetup;
 
 /**
  * In Twenty Twenty-Five with a menu, and in a classic theme, from WordPress's fresh install.
@@ -120,6 +121,22 @@ class PublisherTest extends SetupTestCase {
 		$this->assertSame( 'draft', get_post_status( $this->page_id( 'p1' ) ) );
 		$this->assertNull( SetupStore::read_record() );
 		$this->assertSame( [ 'refusal' => null ], Publisher::publish( [ 'gaps_seen' => true ] + $this->publish_request() ) );
+	}
+
+	public function test_a_page_whose_address_changed_is_linked_at_its_new_one_also_with_a_lapsed_licence(): void {
+		$this->checked_setup();
+		wp_update_post(
+			[
+				'ID'        => $this->page_id( 'p3' ),
+				'post_name' => 'say-hello',
+			]
+		);
+		$this->set_permalink_structure( '/%postname%/' );
+		SiteSetup::check_licence_with( static fn(): bool => false );
+
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+
+		$this->assertStringContainsString( 'say-hello', (string) get_post( $this->page_id( 'p1' ) )->post_content );
 	}
 
 	public function test_drafts_behind_the_choices_are_not_published(): void {

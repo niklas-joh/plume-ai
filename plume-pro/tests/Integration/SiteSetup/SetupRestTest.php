@@ -139,6 +139,15 @@ class SetupRestTest extends SetupTestCase {
 			],
 			[ 'POST', '/pages/p1', [] ],
 			[ 'POST', '/choices', [ 'asked' => false ] ],
+			[ 'POST', '/drafts', [ 'version' => $state['version'] ] ],
+			[
+				'POST',
+				'/publish',
+				[
+					'version' => $state['version'],
+					'hashes'  => [ 'p1' => '' ],
+				],
+			],
 		];
 
 		foreach ( [ 0, $author ] as $user ) {

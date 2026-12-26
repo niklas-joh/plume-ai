@@ -86,7 +86,7 @@ describe( 'LookStrip', () => {
 		delete window.plumeData;
 	} );
 
-	it( 'invites a choice when no Look is set', async () => {
+	it( 'says No Look when none is set', async () => {
 		await mount();
 
 		expect(

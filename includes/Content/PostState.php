@@ -89,7 +89,7 @@ class PostState {
 
 		// The SEO and Images screens list posts and pages only.
 		if ( in_array( $post->post_type, ContentGaps::POST_TYPES, true ) ) {
-			if ( ! $this->has_meta( $post->ID, ContentGaps::TITLE_KEYS ) || ! $this->has_meta( $post->ID, ContentGaps::DESC_KEYS ) ) {
+			if ( ! $this->has_meta( $post->ID, SeoPlugins::read_keys( 'meta_title' ) ) || ! $this->has_meta( $post->ID, SeoPlugins::read_keys( 'og_description' ) ) ) {
 				$needs[] = 'seo';
 			}
 			if ( $this->lacks_image( $post ) ) {

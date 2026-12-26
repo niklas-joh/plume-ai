@@ -604,4 +604,3 @@ class SeoGenerateTest extends IntegrationTestCase {
 		$this->assertSame( [ 'meta_title' => 'A bold title' ], (array) $response->get_data()['values'] );
 	}
 }
-

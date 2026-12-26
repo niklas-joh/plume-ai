@@ -349,6 +349,8 @@ final class SamplePage {
 		if ( '' !== $theme['template'] ) {
 			$meta[ $page_id ]['_wp_page_template'] = $theme['template'];
 		}
+		// As on a made page, for themes whose title is turned off while the page is shown.
+		$meta[ $page_id ][ PageMaker::META ] = [ 'shows_title' => $theme['shows_title'] ];
 
 		add_filter(
 			'get_post_metadata',

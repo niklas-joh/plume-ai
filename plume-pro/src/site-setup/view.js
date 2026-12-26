@@ -7,8 +7,9 @@
  * @return {string} 'other', 'live', 'closed', 'business', 'design', 'pages', 'check' or 'publish'.
  */
 export function viewOf( state, override ) {
+	// A finished site is shown as live to anyone who may set one up.
 	if ( ! state.mine ) {
-		return 'other';
+		return 'live' === state.step && state.record ? 'live' : 'other';
 	}
 	if ( state.record && ( 'live' === state.step || ! state.sentence ) ) {
 		return 'live';

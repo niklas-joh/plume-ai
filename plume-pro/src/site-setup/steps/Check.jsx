@@ -1,5 +1,5 @@
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { Button, Spinner } from '@wordpress/components';
 import { Shape, SiteStage, Why } from '../parts';
 
@@ -67,7 +67,16 @@ export default function Check( {
 	);
 	const open = ( page ) =>
 		page?.edit_url && (
-			<Button variant="link" href={ page.edit_url } target="_blank">
+			<Button
+				variant="link"
+				href={ page.edit_url }
+				target="_blank"
+				aria-label={ sprintf(
+					/* translators: %s: page title. */
+					__( 'Open page: %s', 'plume-pro' ),
+					page.title
+				) }
+			>
 				{ __( 'Open page', 'plume-pro' ) }
 			</Button>
 		);

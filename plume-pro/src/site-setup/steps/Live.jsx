@@ -1,10 +1,11 @@
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import { Shape, SiteStage, Why } from '../parts';
+import { SiteStage, Why } from '../parts';
 
 /**
- * The published site, or what was just put back.
+ * The published site, or what was just put back. Without a published page to
+ * show there is no preview.
  *
  * @param {Object}   props
  * @param {Object}   props.state   The set-up.
@@ -36,80 +37,95 @@ export default function Live( { state, busy, error, left, chatUrl, onUndo } ) {
 		heading = __( 'Not everything is back yet', 'plume-pro' );
 	}
 
-	return (
+	const body = (
 		<>
-			<section className="plume-setup__panel">
-				<h1 tabIndex={ -1 }>{ heading }</h1>
-				{ left?.length > 0 && (
-					<ul className="plume-setup-rows">
-						{ left.map( ( item ) => (
-							<li key={ item.title + item.reason }>
-								<span className="plume-setup-rows__text">
-									<b>{ item.title }</b>
-									<small>{ item.reason }</small>
-								</span>
-								{ item.url && (
-									<Button
-										variant="link"
-										href={ item.url }
-										target="_blank"
-									>
-										{ __( 'Open', 'plume-pro' ) }
-									</Button>
-								) }
-							</li>
-						) ) }
-					</ul>
-				) }
-				<Why error={ error } />
-				<div className="plume-setup__foot">
-					{ record ? (
-						<>
-							<Button
-								__next40pxDefaultSize
-								variant="primary"
-								href={ state.view_url }
-								target="_blank"
-							>
-								{ __( 'View my site', 'plume-pro' ) }
-							</Button>
-							{ state.can.undo && (
+			<h1 tabIndex={ -1 }>{ heading }</h1>
+			{ ! record && (
+				<p>
+					{ __( 'Your new pages are drafts again.', 'plume-pro' ) }{ ' ' }
+					<a href={ state.drafts_url }>
+						{ __( 'See your drafts', 'plume-pro' ) }
+					</a>
+				</p>
+			) }
+			{ left?.length > 0 && (
+				<ul className="plume-setup-rows">
+					{ left.map( ( item ) => (
+						<li key={ item.title + item.reason }>
+							<span className="plume-setup-rows__text">
+								<b>{ item.title }</b>
+								<small>{ item.reason }</small>
+							</span>
+							{ item.url && (
 								<Button
-									__next40pxDefaultSize
-									variant="tertiary"
-									isBusy={ busy.undo }
-									onClick={ onUndo }
+									variant="link"
+									href={ item.url }
+									target="_blank"
+									aria-label={ sprintf(
+										/* translators: %s: page title. */
+										__( 'Open: %s', 'plume-pro' ),
+										item.title
+									) }
 								>
-									{ __( 'Put everything back', 'plume-pro' ) }
+									{ __( 'Open', 'plume-pro' ) }
 								</Button>
 							) }
-						</>
-					) : (
+						</li>
+					) ) }
+				</ul>
+			) }
+			<Why error={ error } />
+			<div className="plume-setup__foot">
+				{ record ? (
+					<>
 						<Button
 							__next40pxDefaultSize
 							variant="primary"
-							href={ chatUrl }
+							href={ state.view_url }
+							target="_blank"
 						>
-							{ __( 'Back to chat', 'plume-pro' ) }
+							{ __( 'View my site', 'plume-pro' ) }
 						</Button>
-					) }
-				</div>
-			</section>
-			{ pages.length ? (
-				<SiteStage
-					pages={ pages }
-					shown={ shown }
-					onShow={ setShown }
-					sameOrigin={ state.frame_same_origin }
-					plain
-				/>
-			) : (
-				<section className="plume-setup__stage">
-					<div className="plume-setup__view">
-						<Shape />
-					</div>
-				</section>
-			) }
+						{ state.can.undo && (
+							<Button
+								__next40pxDefaultSize
+								variant="tertiary"
+								isBusy={ busy.undo }
+								onClick={ onUndo }
+							>
+								{ __( 'Put everything back', 'plume-pro' ) }
+							</Button>
+						) }
+					</>
+				) : (
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						href={ chatUrl }
+					>
+						{ __( 'Back to chat', 'plume-pro' ) }
+					</Button>
+				) }
+			</div>
+		</>
+	);
+
+	if ( ! pages.length ) {
+		return (
+			<section className="plume-setup__panel is-alone">{ body }</section>
+		);
+	}
+
+	return (
+		<>
+			<section className="plume-setup__panel">{ body }</section>
+			<SiteStage
+				pages={ pages }
+				shown={ shown }
+				onShow={ setShown }
+				sameOrigin={ state.frame_same_origin }
+				plain
+			/>
 		</>
 	);
 }

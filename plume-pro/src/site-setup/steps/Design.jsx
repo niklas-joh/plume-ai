@@ -2,7 +2,7 @@ import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import PageThumb from '../PageThumb';
-import { Shape, SiteStage, Spent, Why } from '../parts';
+import { Cost, Shape, SiteStage, Spent, Why } from '../parts';
 
 /**
  * The designs as pictures of the person's own homepage.
@@ -75,7 +75,14 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 					error={ error }
 				/>
 				<div className="plume-setup__foot">
-					<Spent state={ state } />
+					{ ! written && ! pending && state.can.write ? (
+						<Cost
+							state={ state }
+							estimate={ state.page_estimate }
+						/>
+					) : (
+						<Spent state={ state } />
+					) }
 					{ written && (
 						<Button
 							__next40pxDefaultSize
@@ -108,7 +115,7 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 							{ __( 'Adjust', 'plume-pro' ) }
 						</Button>
 					) }
-					{ ! written && ! pending && (
+					{ ! written && ! pending && state.can.write && (
 						<Button
 							__next40pxDefaultSize
 							variant="primary"

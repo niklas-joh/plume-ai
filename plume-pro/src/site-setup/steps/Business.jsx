@@ -271,7 +271,7 @@ function Question( { question, given, busy, state, onAnswer, children } ) {
 				/>
 			) }
 			<div className="plume-setup__foot">
-				{ boxes && (
+				{ boxes && state.can.write && (
 					<Cost state={ state } estimate={ state.page_estimate } />
 				) }
 				<Button

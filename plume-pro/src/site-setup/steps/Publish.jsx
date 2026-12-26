@@ -1,7 +1,7 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, CheckboxControl } from '@wordpress/components';
-import { SiteStage, Why } from '../parts';
+import { address, SiteStage, Why } from '../parts';
 import { framed } from './Check';
 
 /**
@@ -47,10 +47,10 @@ export default function Publish( {
 	// email address and phone number, is for the person to read.
 	const own = state.pages
 		.filter( ( page ) => page.path )
-		.map( ( page ) => new URL( page.path, window.location.href ).href );
+		.map( ( page ) => address( page.path )?.href );
 	const inSet = ( url ) =>
 		/^\/plume-page-[^/]+\/$/.test( url ) ||
-		own.includes( new URL( url, window.location.href ).href );
+		own.includes( address( url )?.href ?? url );
 	const linked = pages
 		.map( ( page ) => ( {
 			...page,
@@ -60,8 +60,19 @@ export default function Publish( {
 			],
 		} ) )
 		.filter( ( page ) => page.shown.length );
-	const live = state.record?.pages.filter( ( page ) => page.live ) ?? [];
-	const titles = pages.map( ( page ) => page.title ).join( ', ' );
+	// Published by an earlier press, or by the person in WordPress.
+	const live = [
+		...new Set(
+			[
+				...( state.record?.pages ?? [] ).filter( ( one ) => one.live ),
+				...pages.filter( ( one ) => one.live ),
+			].map( ( one ) => one.title )
+		),
+	];
+	const titles = pages
+		.filter( ( page ) => ! live.includes( page.title ) )
+		.map( ( page ) => page.title )
+		.join( ', ' );
 	const menuNote =
 		'adds' === state.menu?.status
 			? ! state.can.menu &&
@@ -89,22 +100,20 @@ export default function Publish( {
 					{ __( 'What changes when you publish', 'plume-pro' ) }
 				</h1>
 				<ul className="plume-setup-rows">
-					<li>
-						<span className="plume-setup-rows__text">
-							<b>{ titles }</b>
-							<small>
-								{ __( 'These pages go live', 'plume-pro' ) }
-							</small>
-						</span>
-					</li>
+					{ titles && (
+						<li>
+							<span className="plume-setup-rows__text">
+								<b>{ titles }</b>
+								<small>
+									{ __( 'These pages go live', 'plume-pro' ) }
+								</small>
+							</span>
+						</li>
+					) }
 					{ live.length > 0 && (
 						<li>
 							<span className="plume-setup-rows__text">
-								<b>
-									{ live
-										.map( ( page ) => page.title )
-										.join( ', ' ) }
-								</b>
+								<b>{ live.join( ', ' ) }</b>
 								<small>
 									{ __( 'Already live', 'plume-pro' ) }
 								</small>
@@ -263,7 +272,7 @@ export default function Publish( {
 					>
 						{ __( 'Back', 'plume-pro' ) }
 					</Button>
-					{ live.length > 0 && state.can.undo && (
+					{ state.record && state.can.undo && (
 						<Button
 							__next40pxDefaultSize
 							variant="tertiary"

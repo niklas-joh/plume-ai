@@ -11,9 +11,10 @@ import SiteFrame, { DESKTOP, PHONE, useWidth } from './SiteFrame';
  * @param {Object}  props
  * @param {Object}  props.state    The set-up.
  * @param {?Object} props.estimate `{ low, high }`.
+ * @param {boolean} [props.each]   Said of one page, under several buttons that write one.
  * @return {ReactElement} The line.
  */
-export function Cost( { state, estimate } ) {
+export function Cost( { state, estimate, each } ) {
 	if ( ! state.uses_credits ) {
 		return (
 			<p className="plume-setup__cost">
@@ -28,6 +29,18 @@ export function Cost( { state, estimate } ) {
 		return null;
 	}
 	const { low, high } = estimate;
+	if ( each ) {
+		return (
+			<p className="plume-setup__cost">
+				{ sprintf(
+					/* translators: 1: fewest credits, 2: most credits. */
+					__( 'About %1$d to %2$d credits a page.', 'plume-pro' ),
+					low,
+					high
+				) }
+			</p>
+		);
+	}
 	const parts = [
 		low === high
 			? sprintf(
@@ -85,6 +98,21 @@ export function Spent( { state } ) {
 			{ sprintf( sentence, state.spent ) }
 		</p>
 	);
+}
+
+/**
+ * An address as the browser reads it, or null for one it cannot, such as a
+ * half typed one somebody left on a page.
+ *
+ * @param {string} url Address, whole or from the site's root.
+ * @return {?URL} It.
+ */
+export function address( url ) {
+	try {
+		return new URL( url, window.location.href );
+	} catch {
+		return null;
+	}
 }
 
 /**
@@ -189,7 +217,10 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 	const page = pages.find( ( one ) => one.name === shown ) ?? pages[ 0 ];
 
 	const follow = ( href, full ) => {
-		const to = new URL( full, window.location.href );
+		const to = address( full );
+		if ( ! to ) {
+			return;
+		}
 		const target = pages.find(
 			( one ) =>
 				href === `/plume-page-${ one.name }/` ||

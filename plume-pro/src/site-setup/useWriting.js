@@ -38,7 +38,8 @@ export function useWriting( state, send, refresh ) {
 	const [ lost, setLost ] = useState( false );
 	const tried = useRef( new Set() );
 	const [ again, setAgain ] = useState( [] );
-	const queue = state?.asked ? pending( state, again ) : [];
+	const queue =
+		state?.asked && state.can?.write ? pending( state, again ) : [];
 
 	// A request was given up on while the server may still be at work.
 	const recover = useCallback(

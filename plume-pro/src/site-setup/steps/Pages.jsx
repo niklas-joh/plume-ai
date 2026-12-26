@@ -40,6 +40,7 @@ export default function Pages( {
 	// Before anything has stopped or failed, writing what is ticked comes first.
 	const halted =
 		stopped ||
+		! state.can.write ||
 		!! writing.halt ||
 		wanted.some( ( page ) => 'failed' === page.state ) ||
 		( ! state.asked.length &&
@@ -53,6 +54,7 @@ export default function Pages( {
 		( ! unwritten.length || halted );
 	const estimated =
 		! active &&
+		state.can.write &&
 		unwritten.length > 0 &&
 		( ! state.uses_credits || !! state.estimate );
 
@@ -81,8 +83,22 @@ export default function Pages( {
 		return '';
 	};
 
+	const mayRetry = ( page ) =>
+		state.can.write &&
+		page.wanted &&
+		'failed' === page.state &&
+		! isWriting( page );
+	const mayRewrite = ( page ) =>
+		state.can.write &&
+		! active &&
+		page.wanted &&
+		'written' === page.state &&
+		! page.edited &&
+		! page.live &&
+		! isWriting( page );
+
 	let go = null;
-	if ( ! active && unwritten.length ) {
+	if ( ! active && state.can.write && unwritten.length ) {
 		let label = sprintf(
 			/* translators: %d: number of pages. */
 			_n(
@@ -117,64 +133,71 @@ export default function Pages( {
 						: __( 'Your pages', 'plume-pro' ) }
 				</h1>
 				<ul className="plume-setup-rows">
-					{ state.pages.map( ( page, index ) => (
-						<li key={ page.name }>
-							{ 0 === index ||
-							'written' === page.state ||
-							active ? (
-								<span
-									className={ `plume-setup-tick${
-										'written' === page.state ? ' is-on' : ''
-									}` }
-									{ ...( 'written' === page.state
-										? {
-												role: 'img',
-												'aria-label': __(
-													'Written',
-													'plume-pro'
-												),
-											}
-										: { 'aria-hidden': true } ) }
-								>
-									{ isWriting( page ) && <Spinner /> }
-									{ 'written' === page.state && '✓' }
-								</span>
-							) : null }
-							{ 0 === index ||
-							'written' === page.state ||
-							active ? (
-								<span className="plume-setup-rows__text">
-									<b>{ page.title }</b>
-									{ status( page ) && (
-										<small>{ status( page ) }</small>
-									) }
-								</span>
-							) : (
-								<CheckboxControl
-									__nextHasNoMarginBottom
-									className="plume-setup-rows__text"
-									label={ page.title }
-									help={
-										'failed' === page.state
-											? status( page )
-											: page.purpose
-									}
-									checked={ page.wanted }
-									onChange={ ( ticked ) =>
-										choose( {
-											pages: { [ page.name ]: ticked },
-										} )
-									}
-								/>
-							) }
-							{ page.wanted &&
-								'failed' === page.state &&
-								! isWriting( page ) && (
+					{ state.pages.map( ( page, index ) => {
+						// The homepage stays. While pages are written no tick moves.
+						const fixed = 0 === index || active;
+						const done = 'written' === page.state;
+						const said =
+							'failed' === page.state || done
+								? status( page )
+								: page.purpose;
+						return (
+							<li key={ page.name }>
+								{ fixed ? (
+									<>
+										<span
+											className={ `plume-setup-tick${
+												done ? ' is-on' : ''
+											}` }
+											{ ...( done
+												? {
+														role: 'img',
+														'aria-label': __(
+															'Written',
+															'plume-pro'
+														),
+													}
+												: { 'aria-hidden': true } ) }
+										>
+											{ isWriting( page ) && <Spinner /> }
+											{ done && '✓' }
+										</span>
+										<span className="plume-setup-rows__text">
+											<b>{ page.title }</b>
+											{ status( page ) && (
+												<small>
+													{ status( page ) }
+												</small>
+											) }
+										</span>
+									</>
+								) : (
+									<CheckboxControl
+										__nextHasNoMarginBottom
+										className="plume-setup-rows__text"
+										label={ page.title }
+										help={ said || undefined }
+										checked={ page.wanted }
+										onChange={ ( ticked ) =>
+											choose( {
+												pages: {
+													[ page.name ]: ticked,
+												},
+											} )
+										}
+									/>
+								) }
+								{ mayRetry( page ) && (
 									<Button
 										variant="link"
 										// A click while another page is being written would be lost.
 										disabled={ !! writing.current }
 										accessibleWhenDisabled
+										aria-label={ sprintf(
+											/* translators: %s: page title. */
+											__( 'Try again: %s', 'plume-pro' ),
+											page.title
+										) }
 										onClick={ () =>
 											writing.write( page.name )
 										}
@@ -182,10 +205,7 @@ export default function Pages( {
 										{ __( 'Try again', 'plume-pro' ) }
 									</Button>
 								) }
-							{ ! active &&
-								'written' === page.state &&
-								! page.edited &&
-								! isWriting( page ) && (
+								{ mayRewrite( page ) && (
 									<Button
 										variant="link"
 										disabled={ !! writing.current }
@@ -202,18 +222,34 @@ export default function Pages( {
 										{ __( 'Write again', 'plume-pro' ) }
 									</Button>
 								) }
-							{ page.edited && page.edit_url && (
-								<Button
-									variant="link"
-									href={ page.edit_url }
-									target="_blank"
-								>
-									{ __( 'Open page', 'plume-pro' ) }
-								</Button>
-							) }
-						</li>
-					) ) }
+								{ page.edited && page.edit_url && (
+									<Button
+										variant="link"
+										href={ page.edit_url }
+										target="_blank"
+										aria-label={ sprintf(
+											/* translators: %s: page title. */
+											__( 'Open page: %s', 'plume-pro' ),
+											page.title
+										) }
+									>
+										{ __( 'Open page', 'plume-pro' ) }
+									</Button>
+								) }
+							</li>
+						);
+					} ) }
 				</ul>
+				{ state.uses_credits &&
+					state.pages.some(
+						( page ) => mayRetry( page ) || mayRewrite( page )
+					) && (
+						<Cost
+							state={ state }
+							estimate={ state.page_estimate }
+							each
+						/>
+					) }
 				{ ! active && (
 					<AddPage choose={ choose } busy={ busy.choose } />
 				) }

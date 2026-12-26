@@ -468,3 +468,182 @@ test.each( [
 
 	expect( heading() ).toBe( expected );
 } );
+
+const labelled = ( label ) =>
+	document.querySelector( `[aria-label="${ label }"]` );
+const pagesStep = ( more = {} ) =>
+	setup( {
+		step: 'pages',
+		sentence: 'x',
+		pages: [
+			page( 'p1', 'Home', { state: 'written' } ),
+			page( 'p2', 'About', { state: 'written' } ),
+		],
+		...more,
+	} );
+
+test( 'a written page other than the homepage can be left out', async () => {
+	const state = pagesStep();
+	await open( state );
+	const boxes = container.querySelectorAll( 'input[type="checkbox"]' );
+	expect( boxes ).toHaveLength( 1 );
+
+	apiFetch.mockResolvedValueOnce( state );
+	await press( boxes[ 0 ] );
+
+	expect( sent()[ 1 ].data ).toEqual( { version: 1, pages: { p2: false } } );
+} );
+
+test( 'each button that writes has its estimate beside it', async () => {
+	await open( pagesStep() );
+
+	expect( labelled( 'Write About again' ) ).not.toBeNull();
+	expect( container.textContent ).toContain( 'About 5 to 9 credits a page.' );
+} );
+
+test( 'a row button names its page', async () => {
+	await open(
+		pagesStep( {
+			pages: [
+				page( 'p1', 'Home', { state: 'failed' } ),
+				page( 'p2', 'About', {
+					state: 'written',
+					edited: true,
+					edit_url: '/edit/2',
+				} ),
+			],
+		} )
+	);
+
+	expect( labelled( 'Try again: Home' ) ).not.toBeNull();
+	expect( labelled( 'Open page: About' ) ).not.toBeNull();
+} );
+
+test( 'nothing is offered to write while writing is not possible', async () => {
+	await open(
+		pagesStep( {
+			asked: [ 'p2' ],
+			pages: [
+				page( 'p1', 'Home', { state: 'written' } ),
+				page( 'p2', 'About' ),
+			],
+			can: { write: false, restart: true },
+			refusal: { code: 'writes_off', message: 'Switched off.', url: '/s' },
+		} )
+	);
+
+	expect( heading() ).toBe( 'Your pages' );
+	expect( button( 'Write 1 page' ) ).toBeUndefined();
+	expect( button( 'Check my pages' ) ).toBeDefined();
+	expect( button( 'Put it right' ) ).toBeDefined();
+	expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+} );
+
+test( 'why publishing went back to the check is shown there', async () => {
+	await open( written );
+	await press( button( 'Get ready to publish' ) );
+	await press( container.querySelector( 'input[type="checkbox"]' ) );
+	const stale = { ...written, drafts_stale: true };
+	apiFetch.mockRejectedValueOnce( {
+		code: 'plume_setup_redraw',
+		message: 'Look at them again.',
+		data: { status: 409, state: stale },
+	} );
+	apiFetch.mockResolvedValueOnce( { ...written, version: 5 } );
+	await press( button( 'Publish my site' ) );
+	await flush();
+
+	expect( heading() ).toBe( 'Walk through your site' );
+	expect( container.textContent ).toContain( 'Look at them again.' );
+} );
+
+test( 'a redraw that is refused is not tried again by itself', async () => {
+	const stale = { ...written, drafts_stale: true };
+	apiFetch.mockResolvedValueOnce( stale );
+	apiFetch.mockResolvedValue( {
+		...stale,
+		version: 5,
+		refusal: { code: 'locked', message: 'Somebody has it open.', url: '' },
+	} );
+	await open();
+	await flush();
+
+	expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+	expect( container.textContent ).toContain( 'Somebody has it open.' );
+	expect( button( 'Draw my pages' ) ).toBeDefined();
+} );
+
+test( 'a half published set-up with nothing live can be put back and carried on', async () => {
+	const half = {
+		...written,
+		record: { done: false, pages: [] },
+	};
+	await open( half );
+	await press( button( 'Get ready to publish' ) );
+	expect( button( 'Start again' ) ).toBeDefined();
+	await press( button( 'Put everything back' ) );
+	apiFetch.mockResolvedValueOnce( { ...written, version: 6, left: [] } );
+	await press(
+		[ ...document.querySelectorAll( 'button' ) ]
+			.filter( ( el ) => el.textContent === 'Put everything back' )
+			.pop()
+	);
+
+	expect( heading() ).toBe( 'Walk through your site' );
+} );
+
+test( 'another person sees a finished site as live', async () => {
+	await open(
+		setup( {
+			mine: false,
+			owner_name: 'Robin',
+			step: 'live',
+			record: { done: true, pages: [] },
+		} )
+	);
+
+	expect( heading() ).toBe( 'Your site is live' );
+	expect( button( 'View my site' ) ).toBeDefined();
+	expect( button( 'Put everything back' ) ).toBeDefined();
+} );
+
+test( 'after putting back, the drafts that are left are linked and no preview stays', async () => {
+	await open(
+		setup( {
+			step: 'live',
+			sentence: 'x',
+			record: { done: true, pages: [], sample: true },
+		} )
+	);
+	await press( button( 'Put everything back' ) );
+	apiFetch.mockResolvedValueOnce(
+		setup( { drafts_url: '/drafts', left: [] } )
+	);
+	await press(
+		[ ...document.querySelectorAll( 'button' ) ]
+			.filter( ( el ) => el.textContent === 'Put everything back' )
+			.pop()
+	);
+
+	expect( heading() ).toBe( 'Your site is back as it was' );
+	expect( button( 'See your drafts' ).getAttribute( 'href' ) ).toBe(
+		'/drafts'
+	);
+	expect( container.querySelector( '.plume-setup__stage' ) ).toBeNull();
+} );
+
+test( 'a mistyped address on a draft does not break the screen', async () => {
+	await open( {
+		...written,
+		pages: [
+			{
+				...written.pages[ 0 ],
+				to_check: [],
+				links: [ { words: 'Broken', url: 'http://' } ],
+			},
+		],
+	} );
+	await press( button( 'Get ready to publish' ) );
+
+	expect( container.textContent ).toContain( 'Broken: http://' );
+} );

@@ -9,6 +9,7 @@ import {
 	Notice,
 	Spinner,
 } from '@wordpress/components';
+import { getErrorMessage } from '../../../src/shared/errors';
 import { useSetup } from './useSetup';
 import { useWriting } from './useWriting';
 import { viewOf } from './view';
@@ -72,7 +73,9 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 	const [ override, setOverride ] = useState( '' );
 	const [ modal, setModal ] = useState( '' );
 	const [ left, setLeft ] = useState( null );
-	const [ kept, setKept ] = useState( [] );
+	const [ note, setNote ] = useState( '' );
+	// Why publishing went back to the check, until the person does something.
+	const [ sentBack, setSentBack ] = useState( '' );
 	const root = useRef( null );
 	const step = state?.step;
 	const view = state ? viewOf( state, override ) : '';
@@ -81,6 +84,11 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 	// A change of step on the server is where the person is now.
 	useEffect( () => setOverride( '' ), [ step ] );
 	useEffect( () => clearError(), [ shownView, clearError ] );
+	useEffect( () => {
+		if ( 'check' !== shownView ) {
+			setSentBack( '' );
+		}
+	}, [ shownView ] );
 
 	// Focus goes to each new heading, a step's or a question's, but not on arriving.
 	const heading = useRef( '' );
@@ -161,16 +169,14 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 		}
 	};
 
-	// Drafts behind the choices are drawn on entering the check.
-	const drawnFor = useRef( 0 );
+	// Drafts behind the choices are drawn on entering the check. A drawing that
+	// is refused leaves them behind, and only the person tries that again.
+	const tried = useRef( false );
 	useEffect( () => {
-		if (
-			'check' === view &&
-			state.drafts_stale &&
-			drawnFor.current !== state.version &&
-			! busy.drafts
-		) {
-			drawnFor.current = state.version;
+		if ( 'check' !== view || ! state.drafts_stale ) {
+			tried.current = false;
+		} else if ( ! tried.current && ! busy.drafts ) {
+			tried.current = true;
 			draw();
 		}
 	} );
@@ -212,8 +218,29 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 			data: state.sentence ? { version: state.version } : {},
 			replace: true,
 		} );
-		if ( got?.answer ) {
-			setLeft( got.answer.left );
+		if ( ! got?.answer ) {
+			return;
+		}
+		const { left: not, sentence, step: now } = got.answer;
+		if ( sentence && 'live' !== now ) {
+			// The set-up is still under way, so the person goes on with it.
+			setOverride( '' );
+			setNote(
+				not.length
+					? not
+							.map( ( item ) =>
+								sprintf(
+									/* translators: 1: what was not put back, 2: why. */
+									__( '%1$s: %2$s', 'plume-pro' ),
+									item.title,
+									item.reason
+								)
+							)
+							.join( ' ' )
+					: ''
+			);
+		} else {
+			setLeft( not );
 		}
 	};
 	const startAgain = async ( trash ) => {
@@ -224,7 +251,19 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 			replace: true,
 		} );
 		if ( got?.answer ) {
-			setKept( got.answer.kept ?? [] );
+			const kept = got.answer.kept ?? [];
+			setNote(
+				kept.length
+					? sprintf(
+							/* translators: %s: page titles. */
+							__(
+								'These pages were not moved to the bin: %s',
+								'plume-pro'
+							),
+							kept.join( ', ' )
+						)
+					: ''
+			);
 			setOverride( '' );
 			setLeft( null );
 			writing.resume();
@@ -270,10 +309,14 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 		check: () => (
 			<Check
 				{ ...shared }
+				error={ error || ( state.refusal ? '' : sentBack ) }
 				footerUrl={ footerUrl }
 				onNext={ () => setOverride( 'publish' ) }
 				onDesign={ () => setOverride( 'design' ) }
-				onRedraw={ draw }
+				onRedraw={ () => {
+					setSentBack( '' );
+					draw();
+				} }
 			/>
 		),
 		publish: () => (
@@ -293,6 +336,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 							'plume_setup_changed',
 						].includes( got?.error?.code )
 					) {
+						setSentBack( getErrorMessage( got.error ) );
 						setOverride( '' );
 					}
 				} }
@@ -313,7 +357,13 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 	);
 	const reached = STEPS.findIndex( ( [ id ] ) => id === state.step );
 	const menu = [];
-	if ( state.mine && state.sentence && state.can.restart && ! state.record ) {
+	// Also beside a publishing that stopped halfway: there must be a way on.
+	if (
+		state.mine &&
+		state.sentence &&
+		state.can.restart &&
+		! state.record?.done
+	) {
 		menu.push( {
 			title: __( 'Start again', 'plume-pro' ),
 			onClick: () => setModal( 'restart' ),
@@ -384,16 +434,9 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 					) }
 				</div>
 			</header>
-			{ kept.length > 0 && (
-				<Notice status="info" onRemove={ () => setKept( [] ) }>
-					{ sprintf(
-						/* translators: %s: page titles. */
-						__(
-							'These pages were not moved to the bin: %s',
-							'plume-pro'
-						),
-						kept.join( ', ' )
-					) }
+			{ note && (
+				<Notice status="info" onRemove={ () => setNote( '' ) }>
+					{ note }
 				</Notice>
 			) }
 			<main className="plume-setup__main">
@@ -450,6 +493,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 			</main>
 			{ 'restart' === modal && (
 				<StartAgain
+					mine={ state.mine }
 					onClose={ () => setModal( '' ) }
 					onConfirm={ startAgain }
 				/>
@@ -489,7 +533,7 @@ function Closed( { children } ) {
 	);
 }
 
-function StartAgain( { onClose, onConfirm } ) {
+function StartAgain( { mine, onClose, onConfirm } ) {
 	const [ trash, setTrash ] = useState( false );
 	return (
 		<Modal
@@ -497,12 +541,16 @@ function StartAgain( { onClose, onConfirm } ) {
 			title={ __( 'Start again?', 'plume-pro' ) }
 			onRequestClose={ onClose }
 		>
-			<CheckboxControl
-				__nextHasNoMarginBottom
-				label={ __( 'Move the drafts to the bin', 'plume-pro' ) }
-				checked={ trash }
-				onChange={ setTrash }
-			/>
+			{ mine ? (
+				<CheckboxControl
+					__nextHasNoMarginBottom
+					label={ __( 'Move the drafts to the bin', 'plume-pro' ) }
+					checked={ trash }
+					onChange={ setTrash }
+				/>
+			) : (
+				<p>{ __( 'Their drafts stay.', 'plume-pro' ) }</p>
+			) }
 			<div className="plume-setup__foot">
 				<Button
 					__next40pxDefaultSize

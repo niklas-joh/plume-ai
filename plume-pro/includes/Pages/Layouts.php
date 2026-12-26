@@ -80,7 +80,7 @@ final class Layouts {
 
 		return $c->stack(
 			[
-				$c->picture( '2/1' ),
+				$c->picture( '2/1', 'below' ),
 				$c->columns(
 					[
 						$c->stack( [ $c->eyebrow(), $c->title() ] ),
@@ -109,7 +109,7 @@ final class Layouts {
 				$c->title( 'center' ),
 				$c->words( 'center' ),
 				$c->buttons( 'center' ),
-				$c->picture( '16/9' ),
+				$c->picture( '16/9', 'above' ),
 			]
 		);
 	}
@@ -148,7 +148,7 @@ final class Layouts {
 
 		return $c->stack(
 			[
-				$c->picture( '2/1' ),
+				$c->picture( '2/1', 'below' ),
 				$c->columns(
 					[
 						$c->title(),
@@ -207,8 +207,9 @@ final class Layouts {
 			return '';
 		}
 		$c->narrow();
-		$rows = [ $c->title(), $c->words() ];
-		for ( $i = 0; $i < $c->item_count(); $i++ ) {
+		$rows  = [ $c->title(), $c->words() ];
+		$count = $c->item_count();
+		for ( $i = 0; $i < $count; $i++ ) {
 			$rows[] = $c->columns(
 				[
 					$c->item_picture( $i, '4/3' ),
@@ -253,7 +254,8 @@ final class Layouts {
 			return '';
 		}
 		$cells = [];
-		for ( $i = 0; $i < $c->item_count(); $i++ ) {
+		$count = $c->item_count();
+		for ( $i = 0; $i < $count; $i++ ) {
 			$cells[] = $c->stack( [ $c->item_title( $i, 'center' ), $c->item_words( $i, 'center' ) ] );
 		}
 
@@ -318,7 +320,8 @@ final class Layouts {
 	private static function pricing_stacked( SectionCanvas $c ): string {
 		$featured = $c->featured();
 		$cards    = [];
-		for ( $i = 0; $i < $c->item_count(); $i++ ) {
+		$count    = $c->item_count();
+		for ( $i = 0; $i < $count; $i++ ) {
 			$cards[] = $c->card( self::plan( $c, $i ), $i === $featured );
 		}
 
@@ -381,8 +384,9 @@ final class Layouts {
 	 * @return string
 	 */
 	private static function quotes_grid( SectionCanvas $c ): string {
-		$rows = [];
-		for ( $i = 0; $i < $c->item_count(); $i += 2 ) {
+		$rows  = [];
+		$count = $c->item_count();
+		for ( $i = 0; $i < $count; $i += 2 ) {
 			$rows[] = $c->columns( [ $c->quote( $i ), $c->quote( $i + 1 ) ] );
 		}
 

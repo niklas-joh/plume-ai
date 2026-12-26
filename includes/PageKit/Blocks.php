@@ -255,9 +255,10 @@ final class Blocks {
 	 * @param string                                   $ratio   Aspect ratio such as '4/3'.
 	 * @param string                                   $radius  Corner radius, or '' for square corners.
 	 * @param bool                                     $fill    Stretch to the full width, also a picture smaller than that.
+	 * @param array<string, string>                    $margin  Room around it, side ('top' or 'bottom') => space.
 	 * @return string
 	 */
-	public static function image( array $picture, string $ratio, string $radius = self::CARD_RADIUS, bool $fill = false ): string {
+	public static function image( array $picture, string $ratio, string $radius = self::CARD_RADIUS, bool $fill = false, array $margin = [] ): string {
 		$attrs   = [
 			'id'          => $picture['id'],
 			'aspectRatio' => $ratio,
@@ -277,6 +278,12 @@ final class Blocks {
 			$classes                           .= ' has-custom-border';
 			$styles['border-radius']            = $radius;
 		}
+		// The editor puts a margin on the figure and everything else here on the picture.
+		$outer = [];
+		foreach ( $margin as $side => $space ) {
+			$attrs['style']['spacing']['margin'][ $side ] = $space;
+			$outer[ 'margin-' . $side ]                   = $space;
+		}
 		$styles['aspect-ratio'] = $ratio;
 		$styles['object-fit']   = 'cover';
 		if ( $fill ) {
@@ -285,7 +292,7 @@ final class Blocks {
 		}
 		// Attributes in alphabetical order and no closing slash: WordPress rewrites a picture that way for
 		// people who cannot post any HTML, and the page is only saved if it comes through unchanged.
-		$html = '<figure class="' . $classes . '"><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
+		$html = '<figure class="' . $classes . '"' . ( $outer ? ' style="' . self::css( $outer ) . '"' : '' ) . '><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
 			. '" src="' . $picture['url'] . '" style="' . self::css( $styles ) . '"></figure>';
 
 		return self::wrap( 'image', $attrs, $html );

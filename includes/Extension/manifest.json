@@ -125,7 +125,7 @@
 					"item_title": "item_title(int $index, string $align = ''): string",
 					"item_words": "item_words(int $index, string $align = ''): string",
 					"narrow": "narrow(): void",
-					"picture": "picture(string $ratio): string",
+					"picture": "picture(string $ratio, string $room = ''): string",
 					"point": "point(int $index): string",
 					"point_count": "point_count(): int",
 					"points": "points(): string",

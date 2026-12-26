@@ -130,9 +130,11 @@ interface SectionCanvas {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $ratio Shape, such as '16/9' or '1'.
+	 * @param string $room  'above' or 'below' to keep room between the picture and what is stacked
+	 *                      there, which some themes would otherwise leave touching. '' for none.
 	 * @return string
 	 */
-	public function picture( string $ratio ): string;
+	public function picture( string $ratio, string $room = '' ): string;
 
 	/**
 	 * An item's picture, as wide as its place.

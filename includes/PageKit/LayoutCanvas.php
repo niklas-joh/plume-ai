@@ -158,8 +158,18 @@ final class LayoutCanvas implements SectionCanvas {
 	}
 
 	/** {@inheritDoc} */
-	public function picture( string $ratio ): string {
-		return $this->image( $this->section['picture'], $ratio );
+	public function picture( string $ratio, string $room = '' ): string {
+		$side = [
+			'above' => 'top',
+			'below' => 'bottom',
+		][ $room ] ?? null;
+
+		// A margin, not a spacer block: block themes fold it into their own spacing.
+		return $this->image(
+			$this->section['picture'],
+			$ratio,
+			null === $side ? [] : [ $side => $this->kit->space( '1.5rem' ) ]
+		);
 	}
 
 	/** {@inheritDoc} */
@@ -299,9 +309,10 @@ final class LayoutCanvas implements SectionCanvas {
 	 *
 	 * @param array<string, mixed>|null $picture Checked picture.
 	 * @param string                    $ratio   Shape.
+	 * @param array<string, string>     $margin  Room around it, side => space.
 	 * @return string
 	 */
-	private function image( ?array $picture, string $ratio ): string {
+	private function image( ?array $picture, string $ratio, array $margin = [] ): string {
 		if ( null === $picture ) {
 			return '';
 		}
@@ -310,7 +321,8 @@ final class LayoutCanvas implements SectionCanvas {
 			$this->kit->picture( $picture ),
 			1 === preg_match( '#^\d+(/\d+)?$#D', $ratio ) ? $ratio : '4/3',
 			$this->style['picture_radius'],
-			true
+			true,
+			$margin
 		);
 	}
 

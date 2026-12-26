@@ -384,7 +384,8 @@ class SectionKit {
 	 * @return array{options: array<string, mixed>, surface: array<string, mixed>, ink: array<string, string>|null}
 	 */
 	public function layout_card( string $tone, bool $featured ): array {
-		$surface = $featured ? $this->on_section( $tone, $this->surfaces()['strong'] ) : $this->card_surface( $tone );
+		// The strong colour would not stand out on a section of the same colour.
+		$surface = $featured ? $this->on_section( $tone, $this->surfaces()[ 'strong' === $tone ? 'accent' : 'strong' ] ) : $this->card_surface( $tone );
 
 		return [
 			'options' => [

@@ -44,7 +44,7 @@ class OpenAIProvider extends AbstractProvider {
 	 * @since 2.4.0
 	 * @var string[]
 	 */
-	private const ALLOWED_IMAGE_SIZES = [ '1024x1024', '1536x1024', '1024x1536', '1536x864', '1216x912', '864x1536' ];
+	private const ALLOWED_IMAGE_SIZES = [ '1024x1024', '1536x864', '1216x912', '864x1536' ];
 
 	/**
 	 * Models offered in the selector.

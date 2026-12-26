@@ -536,7 +536,7 @@ class OpenAIProviderTest extends TestCase {
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 		Functions\expect( 'media_handle_sideload' )->never();
 
-		$image = ( new OpenAIProvider( 'sk-test' ) )->generate_image( 'a cat', [ 'size' => '1536x1024' ] );
+		$image = ( new OpenAIProvider( 'sk-test' ) )->generate_image( 'a cat', [ 'size' => '1536x864' ] );
 
 		$body = json_decode( $captured['args']['body'], true );
 		$this->assertSame( 'image/png', $image->mime );
@@ -544,7 +544,7 @@ class OpenAIProviderTest extends TestCase {
 		$this->assertStringEndsWith( '/images/generations', $captured['url'] );
 		$this->assertSame( 'gpt-image-2.6-sunburst', $body['model'] );
 		$this->assertSame( 'medium', $body['quality'] );
-		$this->assertSame( '1536x1024', $body['size'] );
+		$this->assertSame( '1536x864', $body['size'] );
 		$this->assertArrayNotHasKey( 'response_format', $body );
 		$this->assertSame( 120, $captured['args']['timeout'] );
 	}

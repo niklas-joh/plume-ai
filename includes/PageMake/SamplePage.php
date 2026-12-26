@@ -357,7 +357,8 @@ final class SamplePage {
 					return $value;
 				}
 				if ( '' === $key ) {
-					return array_map( static fn( string $stored ): array => [ $stored ], $meta[ $id ] );
+					// Every value of a post is read back as stored, so an array comes serialised.
+					return array_map( static fn( string|array $stored ): array => [ maybe_serialize( $stored ) ], $meta[ $id ] );
 				}
 				if ( ! isset( $meta[ $id ][ $key ] ) ) {
 					return $single ? '' : [];

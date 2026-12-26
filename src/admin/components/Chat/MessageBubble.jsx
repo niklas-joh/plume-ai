@@ -62,7 +62,7 @@ function MessageBubble( {
 	// The post whose SEO details were approved on this bubble's card.
 	const [ savedSeo, setSavedSeo ] = useState( null );
 	const onSeoApplied = ( response ) => {
-		if ( response.post_action && response.updated?.length !== 0 ) {
+		if ( response.post_action && ( response.updated?.length ?? 0 ) > 0 ) {
 			setSavedSeo( response.post_action );
 		}
 		onPostChanged?.();

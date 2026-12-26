@@ -109,7 +109,7 @@ final class TurnPersister {
 			ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id );
 		}
 
-		$body  = [
+		$body = [
 			'content'           => $final_response->content,
 			'model'             => $final_response->model,
 			'model_label'       => ModelLabels::for_id( (string) $final_response->model ),
@@ -125,7 +125,7 @@ final class TurnPersister {
 			// Same shape as a reloaded message's steps (see get_messages()).
 			'steps'             => ChatSteps::hydrate( $step_meta[ ChatSteps::META_KEY ] ?? [] ),
 		];
-		$body += $unfinished;
+		$body = array_merge( $body, $unfinished );
 		if ( null !== $result->page_card ) {
 			$body['page_card'] = $result->page_card;
 		}

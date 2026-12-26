@@ -40,14 +40,14 @@ class PostState {
 	 *
 	 * @var bool|null
 	 */
-	private ?bool $chat_updates = null;
+	private ?bool $can_update_posts = null;
 
 	/**
 	 * Whether an AI that makes pictures is set up, once asked.
 	 *
 	 * @var bool|null
 	 */
-	private ?bool $pictures = null;
+	private ?bool $has_image_provider = null;
 
 	/**
 	 * Read posts as one user.
@@ -141,8 +141,8 @@ class PostState {
 			return false;
 		}
 		// Reads settings only, so no AI service is asked.
-		$this->pictures ??= ( new ProviderFactory( new ProviderSettings() ) )->image_set_up();
-		return $this->pictures;
+		$this->has_image_provider ??= ( new ProviderFactory( new ProviderSettings() ) )->image_set_up();
+		return $this->has_image_provider;
 	}
 
 	/**
@@ -151,8 +151,8 @@ class PostState {
 	 * @return bool
 	 */
 	private function chat_updates(): bool {
-		$this->chat_updates ??= ( new ToolRegistry() )->is_available( 'plan_update' );
-		return $this->chat_updates;
+		$this->can_update_posts ??= ( new ToolRegistry() )->is_available( 'plan_update' );
+		return $this->can_update_posts;
 	}
 
 	/**

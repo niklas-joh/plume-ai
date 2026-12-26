@@ -68,9 +68,13 @@ final class PageRedraw {
 
 		// A picture or form lost since the page was made must not vanish from it unnoticed.
 		[ $sections ] = PageMaker::still_usable( (array) $list['sections'] );
-		// Nor may a layout be swapped for another because what drew it has gone.
-		if ( PageLooks::fingerprint( $sections ) !== $meta['sections'] || ! SectionKit::can_draw( $sections ) ) {
+		if ( PageLooks::fingerprint( $sections ) !== $meta['sections'] ) {
 			return self::kept();
+		}
+
+		// Nor may a layout be swapped for another because what drew it has gone.
+		if ( ! SectionKit::can_draw( $sections ) ) {
+			return new \WP_Error( 'plume_page_look_kept', \__( 'This page uses a layout that is no longer available, so its design stays as it is.', 'plume' ), [ 'status' => 409 ] );
 		}
 
 		return [

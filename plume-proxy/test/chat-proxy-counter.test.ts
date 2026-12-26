@@ -14,6 +14,7 @@ import {
 } from './helpers/free-claude-weight';
 import { MONTHLY_CREDIT_LIMITS } from '../src/credits';
 import { recentMonthKeys, usageKey } from '../src/usageBreakdown';
+import { MAX_CALLS_AT_ONCE } from '../src/usageCounter';
 import type { Env, SiteRecord } from '../src/types';
 
 afterEach( () => {
@@ -124,14 +125,17 @@ describe( 'chat with the Durable Object counter', () => {
 		// A weight that is not exact in binary makes 40 * each differ from the
 		// running sum in the last digits, so add one call at a time, the way the
 		// counter does, and the comparison stays exact whatever the weight. A lost
-		// call (0.525 credits at Sonnet 5.5's weight of 2.1) still shows.
+		// call (0.525 credits at Sonnet 5.5's weight of 2.1) still shows. The burst is as
+		// large as one site may run.
 		let expectedTotal = 0;
-		for ( let i = 0; i < 40; i++ ) {
+		for ( let i = 0; i < MAX_CALLS_AT_ONCE; i++ ) {
 			expectedTotal += rawFreeClaudeUnits( 500 );
 		}
 
 		const responses = await Promise.all(
-			Array.from( { length: 40 }, () => worker.fetch( chat(), env, makeCtx().ctx ) )
+			Array.from( { length: MAX_CALLS_AT_ONCE }, () =>
+				worker.fetch( chat(), env, makeCtx().ctx )
+			)
 		);
 		const bodies = ( await Promise.all(
 			responses.map( ( r ) => r.json() )
@@ -250,12 +254,14 @@ describe( 'carrying over the totals KV holds', () => {
 		stubClaude( 500 );
 		const seed = vi.spyOn( env.USAGE_KV, 'getWithMetadata' );
 		let expectedTotal = 10;
-		for ( let i = 0; i < 40; i++ ) {
+		for ( let i = 0; i < MAX_CALLS_AT_ONCE; i++ ) {
 			expectedTotal += rawFreeClaudeUnits( 500 );
 		}
 
 		const responses = await Promise.all(
-			Array.from( { length: 40 }, () => worker.fetch( chat(), env, makeCtx().ctx ) )
+			Array.from( { length: MAX_CALLS_AT_ONCE }, () =>
+				worker.fetch( chat(), env, makeCtx().ctx )
+			)
 		);
 		const bodies = ( await Promise.all(
 			responses.map( ( r ) => r.json() )

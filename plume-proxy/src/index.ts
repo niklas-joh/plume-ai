@@ -103,7 +103,7 @@ import {
 	monthKeyFor,
 } from './usageBreakdown';
 import { counterFor } from './usageStore';
-import type { UnchargedHold } from './usageCounter';
+import { HOLD_LAPSE_MS, type UnchargedHold } from './usageCounter';
 
 // The Durable Object class must be exported from the entry module (#1121).
 export { UsageCounter } from './usageCounter';
@@ -132,11 +132,11 @@ const RETIRED_PROVIDERS: readonly string[] = [ 'openai', 'gemini' ];
 const PLUGIN_UPDATE_CODE = 'plugin_update_required';
 
 /**
- * What the person is told when the requests already running may use what is left
- * of the allowance. The plugin shows this text as it is.
+ * What the person is told when a request has to wait for those already running.
+ * The plugin shows this text as it is.
  */
 const CREDITS_BUSY_TEXT =
-	'Other requests from this site are still running and may use the rest of this month\'s credits. Please try again in a moment. Nothing was charged.';
+	'Other requests from this site are still running, so this one has to wait. Please try again in a few minutes. This request was not charged.';
 
 /**
  * Shown as it is by the plugin versions that reach it, so it has to read well on
@@ -1091,6 +1091,33 @@ async function readChatBody(
 }
 
 /**
+ * Whether chat content holds anything but what is sent in the request itself:
+ * a document block, or a source that points somewhere else. The size of a
+ * request is what its cost is estimated from.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} content Messages, or a block's own content.
+ * @return {boolean} True when such a block is found.
+ */
+function hasUnsupportedContent( content: unknown ): boolean {
+	if ( ! Array.isArray( content ) ) {
+		return false;
+	}
+	return content.some( ( item ) => {
+		const block = item as {
+			type?: unknown;
+			source?: { type?: unknown };
+			content?: unknown;
+		} | null;
+		return (
+			block?.type === 'document' ||
+			( block?.source !== undefined && block.source?.type !== 'base64' ) ||
+			hasUnsupportedContent( block?.content )
+		);
+	} );
+}
+
+/**
  * Check the provider, the plan and the feature, noting what was asked for on the
  * metric. Nothing is read, held or charged here.
  *
@@ -1134,6 +1161,17 @@ function refuseRequest(
 		);
 	}
 	metric.feature = parsed.feature;
+
+	// The other features are rebuilt by limitFlatRequest(), which keeps only what
+	// they send.
+	if ( parsed.feature === 'chat' && hasUnsupportedContent( parsed.messages ) ) {
+		metric.errorCode = 'unsupported_content';
+		return refusal(
+			400,
+			'unsupported_content',
+			'This kind of attachment is not supported.'
+		);
+	}
 	return null;
 }
 
@@ -2020,6 +2058,13 @@ function openUpstreamStream(
 	);
 }
 
+/**
+ * Longest a stream is kept open. It is then ended and billed for what it wrote,
+ * before its hold can lapse, so a reply that is read very slowly stays counted
+ * until it is charged.
+ */
+const STREAM_MAX_MS = HOLD_LAPSE_MS - 60_000;
+
 /** Minimum gap between two `credits` events. */
 const CREDITS_EVENT_INTERVAL_MS = 1000;
 
@@ -2126,6 +2171,10 @@ function buildSseResponse(
 	// (measured: about a fifth of a streamed reply's CPU). The behaviour is the
 	// same: a cancel from the client cancels `events`, which settles the bill.
 	const eventReader = up.events.getReader();
+	const deadline = setTimeout( () => {
+		void eventReader.cancel().catch( () => undefined );
+	}, STREAM_MAX_MS );
+	void settlement.finally( () => clearTimeout( deadline ) );
 	let clientGone = false;
 	const body = new ReadableStream< Uint8Array >(
 		{

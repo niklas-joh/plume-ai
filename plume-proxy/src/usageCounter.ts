@@ -57,10 +57,19 @@ import {
 export const HOLD_LAPSE_MS = 10 * 60 * 1000;
 
 /**
+ * Direct calls one site may have running at once, whatever they are estimated
+ * to cost. An estimate made from a request's size can be too low, so it is not
+ * the only limit.
+ *
+ * @since NEXT_VERSION
+ */
+export const MAX_CALLS_AT_ONCE = 10;
+
+/**
  * Answer of `reserve()`. A pass carries the token that ends the hold, unless the
  * hold could not be stored. A refusal says whether the charged total alone has
- * reached the limit or only the calls still running take it there. `used` is the
- * charged total.
+ * reached the limit, or the call has to wait for those still running. `used` is
+ * the charged total.
  *
  * @since NEXT_VERSION
  */
@@ -250,7 +259,7 @@ export class UsageCounter extends DurableObject< Env > {
 				token TEXT PRIMARY KEY,
 				units REAL NOT NULL,
 				at INTEGER NOT NULL
-			)`
+			) WITHOUT ROWID`
 		);
 		// Fees not charged for replies with no text (see flatFeatures.ts).
 		ctx.storage.sql.exec(
@@ -294,6 +303,7 @@ export class UsageCounter extends DurableObject< Env > {
 	 * limit takes calls still running into account. Refused once
 	 * the charged total plus what is already set aside has reached the limit, so
 	 * one call can always start while anything is left and nothing else runs.
+	 * Also refused while `MAX_CALLS_AT_ONCE` calls are running.
 	 * A hold that cannot be stored lets the call through: chat must not stop
 	 * because a write failed. A hold nobody ends lapses after `HOLD_LAPSE_MS`.
 	 *
@@ -319,14 +329,16 @@ export class UsageCounter extends DurableObject< Env > {
 		}
 		const sql = this.ctx.storage.sql;
 		const now = Date.now();
-		const held =
-			sql
-				.exec< { units: number } >(
-					'SELECT COALESCE( SUM( units ), 0 ) AS units FROM credit_holds WHERE at >= ?',
-					now - HOLD_LAPSE_MS
-				)
-				.toArray()[ 0 ]?.units ?? 0;
-		if ( used + held >= limit ) {
+		const running = sql
+			.exec< { calls: number; units: number } >(
+				'SELECT COUNT(*) AS calls, COALESCE( SUM( units ), 0 ) AS units FROM credit_holds WHERE at >= ?',
+				now - HOLD_LAPSE_MS
+			)
+			.toArray()[ 0 ] ?? { calls: 0, units: 0 };
+		if (
+			running.calls >= MAX_CALLS_AT_ONCE ||
+			used + running.units >= limit
+		) {
 			return { ok: false, reached: false, used };
 		}
 		const token = crypto.randomUUID();

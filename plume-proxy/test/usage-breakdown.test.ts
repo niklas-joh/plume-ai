@@ -239,7 +239,7 @@ describe( 'usageBreakdown helpers', () => {
 			).toEqual( [ '2026-01', '2025-12', '2025-11' ] );
 		} );
 
-		it( 'checkRateLimit() and the write use the UTC month key', async () => {
+		it( 'the allowance check and the write use the UTC month key', async () => {
 			process.env.TZ = 'Pacific/Auckland';
 			vi.useFakeTimers( { toFake: [ 'Date' ] } );
 			vi.setSystemTime( new Date( Date.UTC( 2026, 10, 30, 23, 59 ) ) );

@@ -14,7 +14,11 @@ import {
 	FLAT_FEATURE_CREDITS,
 } from '../src/credits';
 import { counterFor } from '../src/usageStore';
-import { HOLD_LAPSE_MS, UsageCounter } from '../src/usageCounter';
+import {
+	HOLD_LAPSE_MS,
+	MAX_CALLS_AT_ONCE,
+	UsageCounter,
+} from '../src/usageCounter';
 import type { Env, SiteRecord } from '../src/types';
 import { makeEnv } from './helpers/kv-mock';
 import { makeSqlStorage } from './helpers/sql-storage';
@@ -122,7 +126,67 @@ describe( 'requests running at the same time', () => {
 
 		// Each may write 6,000 tokens, which alone is more than five credits.
 		expect( upstream.mock.calls.length ).toBeGreaterThan( 1 );
-		expect( upstream.mock.calls.length ).toBeLessThanOrEqual( 20 );
+		expect( upstream.mock.calls.length ).toBeLessThanOrEqual( MAX_CALLS_AT_ONCE );
+	} );
+
+	it( 'runs no more than ten of a site\'s calls at once, however small', async () => {
+		const env = await siteEnv();
+		const upstream = stubUpstream();
+
+		await Promise.all(
+			Array.from( { length: 30 }, () => send( env, { max_tokens: 1 } ) )
+		);
+
+		expect( upstream ).toHaveBeenCalledTimes( MAX_CALLS_AT_ONCE );
+	} );
+
+	it.each( [
+		[ 'an image by address', { type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } } ],
+		[ 'a document', { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AA==' } } ],
+		[ 'an address inside a tool result', { type: 'tool_result', tool_use_id: 't', content: [ { type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } } ] } ],
+	] )( 'refuses %s in chat, without calling the provider', async ( _name, block ) => {
+		const env = await siteEnv();
+		const upstream = stubUpstream();
+
+		const { response } = await send( env, {
+			messages: [ { role: 'user', content: [ block ] } ],
+		} );
+
+		expect( response.status ).toBe( 400 );
+		expect( await response.json() ).toMatchObject( { code: 'unsupported_content' } );
+		expect( upstream ).not.toHaveBeenCalled();
+	} );
+
+	it( 'accepts an image sent inside the request', async () => {
+		const env = await siteEnv();
+		stubUpstream();
+
+		const { response } = await send( env, {
+			messages: [ { role: 'user', content: [ { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } } ] } ],
+		} );
+
+		expect( response.status ).toBe( 200 );
+	} );
+
+	it( 'ends and charges a stream nobody reads before its hold can lapse', async () => {
+		vi.useFakeTimers( { toFake: [ 'setTimeout', 'clearTimeout', 'Date' ] } );
+		const env = await siteEnv();
+		vi.spyOn( console, 'log' ).mockImplementation( () => {} );
+		vi.stubGlobal(
+			'fetch',
+			vi.fn( async ( _url: string, init: RequestInit ) =>
+				sseResponse( sseText( claudeSseMessages( FIXTURES.plain ) ), {
+					hang: true,
+					signal: init.signal,
+				} )
+			)
+		);
+		const { flushWaitUntil } = await send( env, { stream: true } );
+
+		await vi.advanceTimersByTimeAsync( HOLD_LAPSE_MS - 30_000 );
+		await flushWaitUntil();
+
+		expect( ( await readUsage( env, TOKEN ) ).total ).toBeGreaterThan( 0 );
 	} );
 
 	it( 'lets one call through while anything is left, however large it is', async () => {

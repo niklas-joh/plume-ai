@@ -758,12 +758,15 @@ to KV.
 - **Running calls are set aside.** A direct call reserves its estimated cost before the
   provider is called: the fee for a fixed price feature, and for chat the request's size
   (three bytes a token) plus the most the reply may be, at the model's weight. A call starts
-  while the charged total plus what is reserved is under the limit. Otherwise it gets
-  `429 rate_limit_exceeded` when the charged total alone has reached it, or
-  `403 requests_busy` when only running calls take it there. The charge ends the
-  reservation in the same step, and a call that is not charged releases it. One nobody ends
-  lapses after ten minutes. The estimate only limits what runs side by side: the site is
-  charged what the call used, and the last call admitted can still pass the limit.
+  while the charged total plus what is reserved is under the limit and fewer than ten of the
+  site's direct calls are running. Otherwise it gets `429 rate_limit_exceeded` when the
+  charged total alone has reached the limit, or `403 requests_busy` when it has to wait. The
+  charge ends the reservation in the same step, and a call that is not charged releases it.
+  One nobody ends lapses after ten minutes, and a stream still open after nine is ended and
+  billed for what it wrote. Chat content has to be in the request itself: a `document` block,
+  or a `source` that is not `base64`, is `400 unsupported_content`. The estimate only limits
+  what runs side by side: the site is charged what the call used, and the last call admitted
+  can still pass the limit.
 - **The breakdown is display-only.** Nothing enforces or bills against it.
 - **A failed charge** still delivers the reply and logs `usage_write_failed`. It is not
   retried, because a retry could charge twice.
@@ -802,9 +805,11 @@ affected.
 #### Workers Free limits
 
 A billed chat call makes 1 to 3 KV reads (one more on a site's first call of a month) and 2
-Durable Object requests (the pre-call read and the charge). KV reads run out first: 100,000 a day is at least 33,000 billed calls. The Durable
-Object limits are 100,000 requests, 5 million rows read and 100,000 rows written a day, shared
-by every object class and by the dev Worker. Check Cloudflare's current limits.
+Durable Object requests (the reservation and the charge). KV allows at least 33,000 billed
+calls a day (100,000 reads). The Durable Object limits are 100,000 requests, 5 million rows
+read and 100,000 rows written a day, shared by every object class and by the dev Worker.
+Each billed call also writes and deletes a reservation row, so rows written can run out
+before KV reads do. Check Cloudflare's current limits.
 
 - If an object request limit is exceeded, the check before the call fails, so chat answers a
   5xx and no provider call is made until 00:00 UTC.

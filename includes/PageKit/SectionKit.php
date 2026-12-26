@@ -205,14 +205,7 @@ class SectionKit {
 		$tone    = $s['tone'];
 		$surface = $this->surfaces[ $tone ];
 		// A plain section keeps the theme's own colours.
-		$ink     = 'plain' === $tone ? null : $surface['text'];
-		$buttons = [
-			'fill'    => $surface['button'],
-			'outline' => [
-				'bg'   => $surface['bg'],
-				'text' => $surface['text'],
-			],
-		];
+		$ink = 'plain' === $tone ? null : $surface['text'];
 
 		if ( 'hero' === $s['type'] && 'picture_behind' === $s['layout'] ) {
 			return $this->cover( $s, $level );
@@ -223,11 +216,11 @@ class SectionKit {
 		switch ( $s['type'] ) {
 			case 'hero':
 				if ( 'no_picture' === $s['layout'] ) {
-					$inner = $this->opening( $s, $level, $ink, $buttons, 'center' );
+					$inner = $this->opening( $s, $level, $ink, $surface, 'center' );
 					$space = self::SPACE_CENTRE;
 					$width = self::HERO;
 				} else {
-					$inner = $this->beside( $s, $this->opening( $s, $level, $ink, $buttons, '' ), '4/3' );
+					$inner = $this->beside( $s, $this->opening( $s, $level, $ink, $surface, '' ), '4/3' );
 				}
 				break;
 			case 'media':
@@ -236,7 +229,7 @@ class SectionKit {
 						$this->heading( $s['title'], $level, $ink, self::SECTION_SIZE ),
 						$this->paragraphs( $s['text'] ),
 						Blocks::list_of( $s['points'] ),
-						Blocks::buttons( $this->escaped( $s['buttons'] ), $buttons ),
+						$this->actions( $s['buttons'], $surface ),
 					]
 				);
 				if ( null === $s['picture'] ) {
@@ -291,7 +284,7 @@ class SectionKit {
 					[
 						$this->heading( $s['title'], $level, $ink, self::CLOSING_SIZE, 'center' ),
 						$this->paragraphs( $s['text'], 'center', '1.1rem' ),
-						Blocks::buttons( $this->escaped( $s['buttons'] ), $buttons, true ),
+						$this->actions( $s['buttons'], $surface, true ),
 					]
 				);
 				$width = self::NARROW;
@@ -379,11 +372,11 @@ class SectionKit {
 	 * @param array<string, mixed>       $s       Checked section.
 	 * @param int                        $level   Heading level.
 	 * @param array<string, string>|null $ink     Heading colour.
-	 * @param array<string, mixed>       $buttons Button colours.
+	 * @param array<string, mixed>       $surface Colours behind the buttons.
 	 * @param string                     $align   'center', or '' for none.
 	 * @return string
 	 */
-	private function opening( array $s, int $level, ?array $ink, array $buttons, string $align ): string {
+	private function opening( array $s, int $level, ?array $ink, array $surface, string $align ): string {
 		$eyebrow = '' === $s['detail'] ? '' : Blocks::paragraph(
 			'<strong>' . self::text( $s['detail'] ) . '</strong>',
 			[
@@ -397,7 +390,7 @@ class SectionKit {
 				$eyebrow,
 				$this->heading( $s['title'], $level, $ink, self::MAIN_SIZE, $align ),
 				$this->paragraphs( $s['text'], $align, '1.2rem' ),
-				Blocks::buttons( $this->escaped( $s['buttons'] ), $buttons, 'center' === $align ),
+				$this->actions( $s['buttons'], $surface, 'center' === $align ),
 			]
 		);
 	}
@@ -411,19 +404,19 @@ class SectionKit {
 	 * @return string
 	 */
 	private function cover( array $s, int $level ): string {
-		$white   = [ 'hex' => '#ffffff' ];
-		$buttons = [
-			'fill'    => [
+		$white = [ 'hex' => '#ffffff' ];
+		$dark  = [ 'hex' => '#111111' ];
+		// What the buttons sit on: a dimmed picture.
+		$behind = [
+			'bg'     => $dark,
+			'text'   => $white,
+			'button' => [
 				'bg'   => $white,
-				'text' => [ 'hex' => '#111111' ],
-			],
-			'outline' => [
-				'bg'   => [ 'hex' => '#111111' ],
-				'text' => $white,
+				'text' => $dark,
 			],
 		];
-		$inner   = Blocks::group(
-			self::wrapping( $s, $this->opening( $s, $level, $white, $buttons, 'center' ) ),
+		$inner  = Blocks::group(
+			self::wrapping( $s, $this->opening( $s, $level, $white, $behind, 'center' ) ),
 			[
 				'surface' => [
 					'text' => $white,
@@ -449,6 +442,29 @@ class SectionKit {
 		$picture = Blocks::image( $this->picture( $s['picture'] ), $ratio );
 
 		return Blocks::columns( 'picture_left' === $s['layout'] ? [ $picture, $words ] : [ $words, $picture ], true, '3rem' );
+	}
+
+	/**
+	 * A picture and words in columns of set widths, the picture on the side the section asks for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s       Checked section.
+	 * @param string               $picture The picture block.
+	 * @param string               $words   Inner blocks of the text column.
+	 * @param string               $valign  Vertical alignment.
+	 * @param string               $gap     Gap between the columns.
+	 * @param int                  $share   Width of the picture column, in percent.
+	 * @return string
+	 */
+	protected static function picture_beside( array $s, string $picture, string $words, string $valign, string $gap, int $share ): string {
+		$cells = [ $picture, $words ];
+		$each  = [ [ 'width' => $share . '%' ], [ 'width' => ( 100 - $share ) . '%' ] ];
+		if ( 'picture_left' !== $s['layout'] ) {
+			$cells = array_reverse( $cells );
+			$each  = array_reverse( $each );
+		}
+
+		return Blocks::columns( $cells, $valign, $gap, $each );
 	}
 
 	/**
@@ -613,16 +629,7 @@ class SectionKit {
 						Blocks::paragraph( '<strong>' . self::text( $item['detail'] ) . '</strong>', [ 'size' => '2.2rem' ] ),
 						'' === $item['text'] ? '' : Blocks::paragraph( $item['text'] ),
 						Blocks::list_of( $item['points'] ),
-						Blocks::buttons(
-							$this->escaped( $item['buttons'] ),
-							[
-								'fill'    => $card['button'],
-								'outline' => [
-									'bg'   => $card['bg'],
-									'text' => $card['text'],
-								],
-							]
-						),
+						$this->actions( $item['buttons'], $card ),
 					]
 				),
 				[

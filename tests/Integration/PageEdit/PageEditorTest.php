@@ -609,10 +609,13 @@ HTML;
 	}
 
 	public function test_a_revision_limit_means_the_copy_is_kept_in_full(): void {
-		add_filter( 'wp_revisions_to_keep', static fn(): int => 3 );
+		$filter = static fn(): int => 3;
+		add_filter( 'wp_revisions_to_keep', $filter );
 		$id = $this->page();
 
 		$copy = PageVersions::keep( get_post( $id ) );
+
+		remove_filter( 'wp_revisions_to_keep', $filter );
 
 		$this->assertSame( get_post( $id )->post_content, $copy['before'] );
 		$this->assertArrayNotHasKey( 'revision', $copy );

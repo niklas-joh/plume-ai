@@ -1,0 +1,458 @@
+import { useEffect, useRef, useState } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import { speak } from '@wordpress/a11y';
+import {
+	Button,
+	CheckboxControl,
+	DropdownMenu,
+	Modal,
+	Notice,
+	Spinner,
+} from '@wordpress/components';
+import { useSetup } from './useSetup';
+import { useWriting } from './useWriting';
+import { viewOf } from './view';
+import Business from './steps/Business';
+import Design from './steps/Design';
+import Pages from './steps/Pages';
+import Check from './steps/Check';
+import Publish from './steps/Publish';
+import Live from './steps/Live';
+import { Why } from './parts';
+
+const STEPS = [
+	[ 'business', () => __( 'Your business', 'plume-pro' ) ],
+	[ 'design', () => __( 'Design', 'plume-pro' ) ],
+	[ 'pages', () => __( 'Pages', 'plume-pro' ) ],
+	[ 'check', () => __( 'Check', 'plume-pro' ) ],
+];
+
+/**
+ * The guided set-up of a new site. What it shows comes from the server's state.
+ *
+ * @example
+ * <SiteSetupApp chatUrl={ chatUrl } footerUrl={ footerUrl } />
+ *
+ * @param {Object} props
+ * @param {string} props.chatUrl   The Plume home.
+ * @param {string} props.footerUrl WordPress's editor for the footer, '' without the right.
+ * @return {ReactElement} The screen.
+ */
+export default function SiteSetupApp( { chatUrl, footerUrl } ) {
+	const { state, busy, error, send, refresh, clearError } = useSetup();
+	const writing = useWriting( state, send, refresh );
+	const [ override, setOverride ] = useState( '' );
+	const [ modal, setModal ] = useState( '' );
+	const [ left, setLeft ] = useState( null );
+	const [ kept, setKept ] = useState( [] );
+	const root = useRef( null );
+	const step = state?.step;
+	const view = state ? viewOf( state, override ) : '';
+	const shownView = null !== left ? 'live' : view;
+
+	// A change of step on the server is where the person is now.
+	useEffect( () => setOverride( '' ), [ step ] );
+	useEffect( () => clearError(), [ shownView, clearError ] );
+
+	// Focus goes to each new heading, a step's or a question's, but not on arriving.
+	const heading = useRef( '' );
+	useEffect( () => {
+		const title = root.current?.querySelector( '.plume-setup__panel h1' );
+		if ( ! title ) {
+			return;
+		}
+		if ( heading.current && title.textContent !== heading.current ) {
+			title.focus();
+		}
+		heading.current = title.textContent;
+	} );
+
+	// Each page that arrives is said aloud.
+	const written = useRef( null );
+	useEffect( () => {
+		if ( ! state?.pages ) {
+			return;
+		}
+		const now = state.pages.filter( ( page ) => 'written' === page.state );
+		now.filter(
+			( page ) => written.current && ! written.current.has( page.name )
+		).forEach( ( page ) =>
+			speak(
+				sprintf(
+					/* translators: %s: page title. */
+					__( '%s is ready.', 'plume-pro' ),
+					page.title
+				)
+			)
+		);
+		written.current = new Set( now.map( ( page ) => page.name ) );
+	}, [ state?.pages ] );
+
+	const choose = ( data, alone = false ) =>
+		send( alone ? 'stop' : 'choose', {
+			path: '/choices',
+			data: alone ? data : { version: state.version, ...data },
+		} );
+	const draw = () =>
+		send( 'drafts', { path: '/drafts', data: { version: state.version } } );
+	const check = async () => {
+		const got = await draw();
+		if ( got?.answer ) {
+			setOverride( '' );
+		}
+	};
+
+	// Drafts behind the choices are drawn on entering the check.
+	const drawnFor = useRef( 0 );
+	useEffect( () => {
+		if (
+			'check' === view &&
+			state.drafts_stale &&
+			drawnFor.current !== state.version &&
+			! busy.drafts
+		) {
+			drawnFor.current = state.version;
+			draw();
+		}
+	} );
+
+	// Once the pages asked for are written, on to the check.
+	const wasWriting = useRef( false );
+	useEffect( () => {
+		if ( ! state || 'pages' !== view ) {
+			wasWriting.current = false;
+			return;
+		}
+		if ( writing.queue.length ) {
+			wasWriting.current = true;
+		} else if (
+			wasWriting.current &&
+			! writing.current &&
+			state.asked.length &&
+			state.pages.every(
+				( page ) => ! page.wanted || 'written' === page.state
+			)
+		) {
+			wasWriting.current = false;
+			check();
+		}
+	} );
+
+	if ( ! state ) {
+		return (
+			<div className="plume-setup is-loading">
+				{ error ? <Why error={ error } /> : <Spinner /> }
+			</div>
+		);
+	}
+
+	const undo = async () => {
+		setModal( '' );
+		const got = await send( 'undo', {
+			path: '/undo',
+			data: state.sentence ? { version: state.version } : {},
+			replace: true,
+		} );
+		if ( got?.answer ) {
+			setLeft( got.answer.left );
+		}
+	};
+	const startAgain = async ( trash ) => {
+		setModal( '' );
+		const got = await send( 'restart', {
+			method: 'DELETE',
+			path: `?version=${ state.version }${ trash ? '&trash=true' : '' }`,
+			replace: true,
+		} );
+		if ( got?.answer ) {
+			setKept( got.answer.kept ?? [] );
+			setOverride( '' );
+			setLeft( null );
+			writing.resume();
+		}
+	};
+
+	const shared = { state, busy, error };
+	const screens = {
+		business: () => (
+			<Business
+				{ ...shared }
+				send={ send }
+				onLost={ writing.recover }
+				onDone={ ( answered ) => {
+					const home = answered.pages[ 0 ];
+					if ( home && 'planned' === home.state ) {
+						writing.write( home.name );
+					}
+				} }
+			/>
+		),
+		design: () => (
+			<Design
+				{ ...shared }
+				writing={ writing }
+				onUse={ async ( design ) => {
+					const got = await choose( { design } );
+					if ( got?.answer ) {
+						setOverride( 'design' === override ? '' : override );
+					}
+				} }
+			/>
+		),
+		pages: () => (
+			<Pages
+				{ ...shared }
+				writing={ writing }
+				choose={ choose }
+				onBack={ () => setOverride( 'design' ) }
+				onCheck={ check }
+			/>
+		),
+		check: () => (
+			<Check
+				{ ...shared }
+				footerUrl={ footerUrl }
+				onNext={ () => setOverride( 'publish' ) }
+				onDesign={ () => setOverride( 'design' ) }
+				onRedraw={ draw }
+			/>
+		),
+		publish: () => (
+			<Publish
+				{ ...shared }
+				onBack={ () => setOverride( '' ) }
+				onUndo={ () => setModal( 'undo' ) }
+				onPublish={ async ( data ) => {
+					const got = await send( 'publish', {
+						path: '/publish',
+						data: { version: state.version, ...data },
+					} );
+					// A page changed since goes back to the check first.
+					if (
+						[
+							'plume_setup_redraw',
+							'plume_setup_changed',
+						].includes( got?.error?.code )
+					) {
+						setOverride( '' );
+					}
+				} }
+			/>
+		),
+		live: () => (
+			<Live
+				{ ...shared }
+				left={ left }
+				chatUrl={ chatUrl }
+				onUndo={ () => setModal( 'undo' ) }
+				onHide={ async () => {
+					const got = await send( 'hide', { path: '/hide' } );
+					if ( got?.answer ) {
+						window.location.assign( chatUrl );
+					}
+				} }
+			/>
+		),
+	};
+
+	const at = STEPS.findIndex(
+		( [ id ] ) => id === ( 'publish' === shownView ? 'check' : shownView )
+	);
+	const reached = STEPS.findIndex( ( [ id ] ) => id === state.step );
+
+	return (
+		<div className="plume-setup" ref={ root }>
+			<header className="plume-setup__header">
+				<strong>{ __( 'Set up my site', 'plume-pro' ) }</strong>
+				{ at >= 0 && (
+					<ol>
+						{ STEPS.map( ( [ id, label ], index ) => (
+							<li
+								key={ id }
+								aria-current={
+									index === at ? 'step' : undefined
+								}
+							>
+								{ index > 0 &&
+								index < reached &&
+								index !== at &&
+								'live' !== state.step ? (
+									<Button
+										variant="link"
+										onClick={ () =>
+											setOverride(
+												id === state.step ? '' : id
+											)
+										}
+									>
+										{ label() }
+									</Button>
+								) : (
+									label()
+								) }
+							</li>
+						) ) }
+					</ol>
+				) }
+				<div className="plume-setup__header-end">
+					<Button variant="tertiary" href={ chatUrl }>
+						{ __( 'Save and leave', 'plume-pro' ) }
+					</Button>
+					{ state.mine &&
+						state.sentence &&
+						state.can.restart &&
+						! state.record && (
+							<DropdownMenu
+								icon="ellipsis"
+								label={ __( 'More', 'plume-pro' ) }
+								controls={ [
+									{
+										title: __( 'Start again', 'plume-pro' ),
+										onClick: () => setModal( 'restart' ),
+									},
+								] }
+							/>
+						) }
+				</div>
+			</header>
+			{ kept.length > 0 && (
+				<Notice status="info" onRemove={ () => setKept( [] ) }>
+					{ sprintf(
+						/* translators: %s: page titles. */
+						__(
+							'These pages were not moved to the bin: %s',
+							'plume-pro'
+						),
+						kept.join( ', ' )
+					) }
+				</Notice>
+			) }
+			<main className="plume-setup__main">
+				{ screens[ shownView ]?.() }
+				{ 'closed' === shownView && (
+					<Closed>
+						<h1 tabIndex={ -1 }>{ state.refusal.message }</h1>
+						{ state.refusal.url && (
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								href={ state.refusal.url }
+							>
+								{ 'not_empty' === state.refusal.code
+									? __( 'Open chat', 'plume-pro' )
+									: __( 'Put it right', 'plume-pro' ) }
+							</Button>
+						) }
+					</Closed>
+				) }
+				{ 'other' === shownView && (
+					<Closed>
+						<h1 tabIndex={ -1 }>
+							{ sprintf(
+								/* translators: %s: a person's name. */
+								__(
+									'%s is setting up this site.',
+									'plume-pro'
+								),
+								state.owner_name
+							) }
+						</h1>
+						<Why error={ error } />
+						{ state.can.restart && (
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								onClick={ () => setModal( 'restart' ) }
+							>
+								{ __( 'Start again', 'plume-pro' ) }
+							</Button>
+						) }
+						{ state.can.undo && state.record && (
+							<Button
+								__next40pxDefaultSize
+								variant="tertiary"
+								onClick={ () => setModal( 'undo' ) }
+							>
+								{ __( 'Put everything back', 'plume-pro' ) }
+							</Button>
+						) }
+					</Closed>
+				) }
+			</main>
+			{ 'restart' === modal && (
+				<StartAgain
+					onClose={ () => setModal( '' ) }
+					onConfirm={ startAgain }
+				/>
+			) }
+			{ 'undo' === modal && (
+				<Modal
+					title={ __( 'Put everything back?', 'plume-pro' ) }
+					onRequestClose={ () => setModal( '' ) }
+				>
+					<p>
+						{ __(
+							'Your new pages become drafts, so nothing is deleted.',
+							'plume-pro'
+						) }
+					</p>
+					<div className="plume-setup__foot">
+						<Button
+							__next40pxDefaultSize
+							variant="primary"
+							onClick={ undo }
+						>
+							{ __( 'Put everything back', 'plume-pro' ) }
+						</Button>
+						<Button
+							__next40pxDefaultSize
+							variant="tertiary"
+							onClick={ () => setModal( '' ) }
+						>
+							{ __( 'Cancel', 'plume-pro' ) }
+						</Button>
+					</div>
+				</Modal>
+			) }
+		</div>
+	);
+}
+
+function Closed( { children } ) {
+	return (
+		<section className="plume-setup__panel is-alone">{ children }</section>
+	);
+}
+
+function StartAgain( { onClose, onConfirm } ) {
+	const [ trash, setTrash ] = useState( false );
+	return (
+		<Modal
+			title={ __( 'Start again?', 'plume-pro' ) }
+			onRequestClose={ onClose }
+		>
+			<CheckboxControl
+				__nextHasNoMarginBottom
+				label={ __( 'Move the drafts to the bin', 'plume-pro' ) }
+				checked={ trash }
+				onChange={ setTrash }
+			/>
+			<div className="plume-setup__foot">
+				<Button
+					__next40pxDefaultSize
+					variant="primary"
+					onClick={ () => onConfirm( trash ) }
+				>
+					{ __( 'Start again', 'plume-pro' ) }
+				</Button>
+				<Button
+					__next40pxDefaultSize
+					variant="tertiary"
+					onClick={ onClose }
+				>
+					{ __( 'Cancel', 'plume-pro' ) }
+				</Button>
+			</div>
+		</Modal>
+	);
+}

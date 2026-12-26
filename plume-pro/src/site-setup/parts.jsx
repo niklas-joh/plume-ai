@@ -1,0 +1,275 @@
+import { useState } from '@wordpress/element';
+import { __, sprintf, _n } from '@wordpress/i18n';
+import { Button, Notice, Spinner } from '@wordpress/components';
+import SiteFrame, { DESKTOP, PHONE } from './SiteFrame';
+
+/**
+ * What a button that spends is likely to cost.
+ *
+ * @param {Object}  props
+ * @param {Object}  props.state    The set-up.
+ * @param {?Object} props.estimate `{ low, high }`.
+ * @return {ReactElement} The line.
+ */
+export function Cost( { state, estimate } ) {
+	if ( ! state.uses_credits ) {
+		return (
+			<p className="plume-setup__cost">
+				{ __(
+					'Uses your own AI account, no Plume credits',
+					'plume-pro'
+				) }
+			</p>
+		);
+	}
+	if ( ! estimate ) {
+		return null;
+	}
+	const { low, high } = estimate;
+	const parts = [
+		low === high
+			? sprintf(
+					/* translators: %d: number of credits. */
+					_n(
+						'About %d credit.',
+						'About %d credits.',
+						low,
+						'plume-pro'
+					),
+					low
+				)
+			: sprintf(
+					/* translators: 1: fewest credits, 2: most credits. */
+					__( 'About %1$d to %2$d credits.', 'plume-pro' ),
+					low,
+					high
+				),
+	];
+	if ( null !== state.credits_left ) {
+		parts.push(
+			sprintf(
+				/* translators: %d: number of credits. */
+				__( 'You have %d left this month.', 'plume-pro' ),
+				state.credits_left
+			)
+		);
+		if ( state.credits_left < high ) {
+			parts.push(
+				__( 'This may not be enough for all your pages.', 'plume-pro' )
+			);
+		}
+	}
+	return <p className="plume-setup__cost">{ parts.join( ' ' ) }</p>;
+}
+
+/**
+ * What has been spent so far.
+ *
+ * @param {Object} props
+ * @param {Object} props.state The set-up.
+ * @return {?ReactElement} The line, where credits are used.
+ */
+export function Spent( { state } ) {
+	if ( ! state.uses_credits || ! state.spent ) {
+		return null;
+	}
+	const sentence = state.spent_at_least
+		? /* translators: %d: number of credits. */
+			__( 'At least %d credits used so far.', 'plume-pro' )
+		: /* translators: %d: number of credits. */
+			__( '%d credits used so far.', 'plume-pro' );
+	return (
+		<p className="plume-setup__cost">
+			{ sprintf( sentence, state.spent ) }
+		</p>
+	);
+}
+
+/**
+ * Why something did not go through.
+ *
+ * @param {Object}  props
+ * @param {?Object} props.refusal `{ code, message, url }`.
+ * @param {string}  [props.error] A request's own message.
+ * @return {?ReactElement} The notice.
+ */
+export function Why( { refusal, error } ) {
+	const message = error || refusal?.message;
+	if ( ! message ) {
+		return null;
+	}
+	const url = ! error && refusal?.url;
+	return (
+		<Notice status="warning" isDismissible={ false }>
+			{ message }
+			{ url && (
+				<>
+					{ ' ' }
+					<a href={ url }>{ __( 'Put it right', 'plume-pro' ) }</a>
+				</>
+			) }
+		</Notice>
+	);
+}
+
+/**
+ * Computer or phone.
+ *
+ * @param {Object}   props
+ * @param {number}   props.width    Chosen width.
+ * @param {Function} props.onChange Called with a width.
+ * @return {ReactElement} Two buttons.
+ */
+export function Device( { width, onChange } ) {
+	return (
+		<span className="plume-setup-bar__end">
+			<Button
+				isPressed={ DESKTOP === width }
+				onClick={ () => onChange( DESKTOP ) }
+			>
+				{ __( 'Computer', 'plume-pro' ) }
+			</Button>
+			<Button
+				isPressed={ PHONE === width }
+				onClick={ () => onChange( PHONE ) }
+			>
+				{ __( 'Phone', 'plume-pro' ) }
+			</Button>
+		</span>
+	);
+}
+
+/**
+ * The right hand side: a bar over what the site looks like.
+ *
+ * @param {Object}  props
+ * @param {Element} [props.bar]       Buttons above.
+ * @param {string}  props.label       Names the scrolling area.
+ * @param {string}  [props.className] Of the area.
+ * @param {Element} props.children    What is shown.
+ * @return {ReactElement} The side.
+ */
+export function Stage( { bar, label, className = '', children } ) {
+	return (
+		<section className="plume-setup__stage">
+			<div className="plume-setup-bar">{ bar }</div>
+			{ /* A scrolling area has to take focus to be scrolled by keyboard. */ }
+			<div
+				className={ `plume-setup__view ${ className }` }
+				role="region"
+				aria-label={ label }
+				tabIndex={ 0 }
+			>
+				{ children }
+			</div>
+		</section>
+	);
+}
+
+/**
+ * The pages of the set, one at a time in a frame, with a button for each. A link
+ * to another of them switches to it, and any other opens in a new tab.
+ *
+ * @param {Object}   props
+ * @param {Array}    props.pages      `{ name, title, url, openUrl, path, hash }` of each.
+ * @param {string}   props.shown      Name of the page shown.
+ * @param {Function} props.onShow     Called with a name.
+ * @param {boolean}  props.sameOrigin Whether a frame of the site can be read.
+ * @param {boolean}  [props.plain]    Published pages, shown as they are.
+ * @return {ReactElement} The side.
+ */
+export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
+	const [ width, setWidth ] = useState( () =>
+		window.matchMedia?.( '(max-width: 860px)' ).matches ? PHONE : DESKTOP
+	);
+	const page = pages.find( ( one ) => one.name === shown ) ?? pages[ 0 ];
+
+	const follow = ( href, full ) => {
+		const to = new URL( full, window.location.href );
+		const target = pages.find(
+			( one ) =>
+				href === `/plume-page-${ one.name }/` ||
+				( one.path &&
+					to.pathname + to.search ===
+						new URL( one.path, window.location.href ).pathname +
+							new URL( one.path, window.location.href ).search )
+		);
+		if ( target ) {
+			onShow( target.name );
+		} else if (
+			[ 'http:', 'https:' ].includes( to.protocol ) &&
+			! href.startsWith( '#' )
+		) {
+			window.open( to.href, '_blank', 'noopener' );
+		}
+	};
+
+	return (
+		<Stage
+			label={ __( 'Your site', 'plume-pro' ) }
+			className={ PHONE === width ? 'is-phone' : '' }
+			bar={
+				<>
+					{ pages.length > 1 &&
+						pages.map( ( one ) => (
+							<Button
+								key={ one.name }
+								isPressed={ one.name === page?.name }
+								onClick={ () => onShow( one.name ) }
+							>
+								{ one.title }
+							</Button>
+						) ) }
+					<Device width={ width } onChange={ setWidth } />
+					{ page?.openUrl && (
+						<Button
+							href={ page.openUrl }
+							target="_blank"
+							rel="noopener"
+						>
+							{ __( 'Open in a new tab', 'plume-pro' ) }
+						</Button>
+					) }
+				</>
+			}
+		>
+			{ page && (
+				<SiteFrame
+					key={ page.url + page.hash }
+					url={ page.url }
+					name={ page.name }
+					title={ page.title }
+					width={ width }
+					sameOrigin={ sameOrigin }
+					plain={ plain }
+					onLink={ follow }
+				/>
+			) }
+		</Stage>
+	);
+}
+
+/**
+ * A grey shape of a page, before there is one.
+ *
+ * @param {Object}  props
+ * @param {string}  [props.text] Said over it.
+ * @param {boolean} [props.busy] Whether the page is being written.
+ * @return {ReactElement} The shape.
+ */
+export function Shape( { text, busy } ) {
+	return (
+		<div className="plume-setup-shape">
+			{ text && <p>{ text }</p> }
+			{ busy && (
+				<p>
+					<Spinner />
+				</p>
+			) }
+			<span />
+			<span />
+			<span />
+			<span />
+		</div>
+	);
+}

@@ -1,0 +1,560 @@
+/* The guided set-up: talk on the left, the site on the right. Grey fills and
+   space tell the parts apart, so there are no borders and no boxes in boxes. */
+
+body.wp-admin[class*="_page_plume-site-setup"] #wpcontent {
+	padding-inline-start: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-setup"] #wpbody-content {
+	padding-bottom: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
+	display: none;
+}
+
+.plume-setup {
+	display: flex;
+	flex-direction: column;
+	height: var(--plume-app-viewport);
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-size: 15px;
+}
+
+.plume-setup.is-loading {
+	align-items: center;
+	justify-content: center;
+}
+
+.plume-setup__header {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2) var(--plume-space-3);
+	padding: var(--plume-space-2) var(--plume-space-3);
+}
+
+.plume-setup__header strong,
+.plume-setup h1 {
+	font-family: var(--plume-font-display);
+	font-weight: 600;
+	color: var(--plume-brand-ink);
+}
+
+.plume-setup__header strong {
+	font-size: 19px;
+}
+
+/* A phone has no room for the steps beside the buttons; the heading says where one is. */
+.plume-setup__header ol {
+	display: none;
+	align-items: center;
+	gap: var(--plume-space-5);
+	margin: 0;
+	color: var(--plume-color-text-secondary);
+	list-style: none;
+}
+
+.plume-setup__header li {
+	margin: 0;
+}
+
+.plume-setup__header li[aria-current] {
+	color: var(--plume-color-text-primary);
+	font-weight: 600;
+}
+
+.plume-setup__header-end {
+	display: flex;
+	margin-inline-start: auto;
+}
+
+/* The site on top, the talk below, as on a phone. */
+.plume-setup__main {
+	display: flex;
+	flex: 1;
+	flex-direction: column-reverse;
+	min-height: 0;
+}
+
+.plume-setup__panel {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	max-height: 62%;
+	overflow-y: auto;
+	padding: var(--plume-space-4);
+}
+
+.plume-setup__panel.is-alone {
+	max-height: none;
+	margin: auto;
+	align-items: center;
+	gap: var(--plume-space-3);
+	text-align: center;
+}
+
+.plume-setup__panel > form {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+.plume-setup h1 {
+	margin: 0 0 var(--plume-space-4);
+	padding: 0;
+	font-size: 23px;
+	line-height: 1.2;
+	text-wrap: balance;
+}
+
+.plume-setup h1:focus {
+	outline: none;
+}
+
+.plume-setup h2 {
+	margin: var(--plume-space-5) 0 var(--plume-space-2);
+	font-size: var(--plume-text-base);
+}
+
+.plume-setup__count {
+	margin: 0 0 var(--plume-space-1);
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-setup__foot {
+	position: sticky;
+	bottom: calc(-1 * var(--plume-space-4));
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2) var(--plume-space-4);
+	margin-top: auto;
+	margin-bottom: calc(-1 * var(--plume-space-4));
+	padding-block: var(--plume-space-4);
+	background: var(--plume-color-bg);
+}
+
+.plume-setup__seen {
+	flex-basis: 100%;
+}
+
+.plume-setup__cost {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+.plume-setup .components-button {
+	min-height: var(--plume-tap-target);
+}
+
+.plume-setup .components-button.is-link {
+	min-height: 32px;
+}
+
+/* Fields are grey fills, not outlines. */
+.plume-setup-field {
+	margin-bottom: var(--plume-space-3);
+}
+
+.plume-setup .plume-setup-field textarea,
+.plume-setup .plume-setup-field input[type="text"] {
+	width: 100%;
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border: 0;
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-surface-2);
+	font-size: var(--plume-touch-font-size);
+}
+
+.plume-setup .plume-setup-field textarea:focus,
+.plume-setup .plume-setup-field input[type="text"]:focus {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 0;
+	box-shadow: none;
+}
+
+.plume-setup-bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--plume-space-1);
+	min-height: 44px;
+	margin-bottom: var(--plume-space-2);
+	overflow-x: auto;
+	color: var(--plume-color-text-secondary);
+	scrollbar-width: none;
+}
+
+.plume-setup-bar > * {
+	flex: none;
+}
+
+/* A phone already shows the phone's layout, so it has no choice to make. */
+.plume-setup-bar__end {
+	display: none;
+	margin-inline-start: auto;
+}
+
+.plume-setup-bar .components-button {
+	border-radius: 22px;
+}
+
+.plume-setup-bar .components-button.is-pressed,
+.plume-setup-bar .components-button.is-pressed:hover:not(:disabled) {
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-weight: 600;
+}
+
+.plume-setup-thumb {
+	position: relative;
+	display: block;
+	height: 130px;
+	overflow: hidden;
+	border-radius: var(--plume-radius-md);
+	background: #fff;
+}
+
+/* Grey lines for a page that is not written yet. */
+.plume-setup-thumb.is-todo {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background:
+		linear-gradient(var(--plume-color-surface-2) 0 0) 50% 12% / 80% 30% no-repeat,
+		linear-gradient(var(--plume-color-surface-2) 0 0) 20% 56% / 55% 6% no-repeat,
+		linear-gradient(var(--plume-color-surface-2) 0 0) 20% 70% / 40% 6% no-repeat,
+		#fff;
+}
+
+.plume-setup-chips {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-2);
+}
+
+.plume-setup-chips .components-button {
+	justify-content: flex-start;
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
+}
+
+/* Another container than the bar, so no order between them. */
+/* stylelint-disable no-descending-specificity */
+.plume-setup-chips .components-button:hover,
+.plume-setup-chips .components-button.is-pressed {
+	background: var(--plume-color-border-subtle);
+	color: var(--plume-color-text-primary);
+}
+/* stylelint-enable no-descending-specificity */
+
+.plume-setup-looks {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--plume-space-2);
+}
+
+.plume-setup-looks .plume-setup-look {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--plume-space-2);
+	height: auto;
+	padding: var(--plume-space-2);
+	border-radius: var(--plume-radius-lg);
+	background: transparent;
+	color: var(--plume-color-text-primary);
+	font-weight: 600;
+	text-align: center;
+}
+
+.plume-setup-looks .plume-setup-look.is-pressed {
+	background: var(--plume-color-surface-2);
+}
+
+.plume-setup-look .plume-setup-thumb {
+	height: 60px;
+}
+
+.plume-setup-rows {
+	margin: 0 0 var(--plume-space-2);
+	padding: 0;
+	list-style: none;
+}
+
+.plume-setup-rows li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-3);
+	margin: 0;
+	padding: var(--plume-space-2) 0;
+}
+
+.plume-setup-rows__text {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.plume-setup-rows__text b,
+.plume-setup-rows__text small {
+	display: block;
+}
+
+.plume-setup-rows__text small,
+.plume-setup-rows__text .components-base-control__help {
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+.plume-setup-rows__text .components-checkbox-control__label {
+	font-weight: 600;
+}
+
+.plume-setup-tick {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--plume-color-surface-2);
+	color: #fff;
+	font-size: 13px;
+}
+
+.plume-setup-tick.is-on {
+	background: var(--plume-color-success-text);
+}
+
+.plume-setup-tick .components-spinner {
+	margin: 0;
+}
+
+.plume-setup-links {
+	margin: 0 0 var(--plume-space-3);
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.plume-setup-links b,
+.plume-setup-links span {
+	display: block;
+}
+
+.plume-setup-links span {
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+.plume-setup__stage {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	padding: var(--plume-space-2) var(--plume-space-3) 0;
+	background: var(--plume-color-surface-2);
+}
+
+.plume-setup__view {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden auto;
+}
+
+.plume-setup__view.is-phone {
+	align-self: center;
+	width: 390px;
+	max-width: 100%;
+}
+
+.plume-setup-frame {
+	min-height: 100%;
+	overflow: hidden;
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+	background: #fff;
+}
+
+.plume-setup-frame__note {
+	margin: 0;
+	padding: var(--plume-space-2) var(--plume-space-4);
+	background: var(--plume-color-surface);
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-setup-frame__loading {
+	display: flex;
+	justify-content: center;
+	padding: var(--plume-space-8);
+}
+
+.plume-setup-frame__page {
+	position: relative;
+	margin: 0 auto;
+	overflow: hidden;
+}
+
+.plume-setup-frame__page iframe,
+.plume-setup-thumb iframe {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: block;
+	border: 0;
+	transform-origin: top left;
+	pointer-events: none;
+}
+
+.plume-setup-frame__layer {
+	position: absolute;
+	inset: 0;
+}
+
+.plume-setup-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	gap: var(--plume-space-3);
+	margin: 0;
+	padding: 0 0 var(--plume-space-4);
+	list-style: none;
+}
+
+.plume-setup-tiles li {
+	min-width: 0;
+	margin: 0;
+}
+
+.plume-setup-tiles b,
+.plume-setup-tiles small {
+	display: block;
+}
+
+.plume-setup-tiles b {
+	margin-top: var(--plume-space-1);
+}
+
+.plume-setup-tiles small {
+	color: var(--plume-color-text-secondary);
+}
+
+/* Grey lines where the homepage will be. */
+.plume-setup-shape {
+	min-height: 100%;
+	padding: var(--plume-space-8);
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+	background: #fff;
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-setup-shape p {
+	margin: 0 0 var(--plume-space-6);
+	text-align: center;
+}
+
+.plume-setup-shape span {
+	display: block;
+	height: 18px;
+	width: 55%;
+	margin-bottom: var(--plume-space-4);
+	border-radius: var(--plume-radius);
+	background: var(--plume-color-surface-2);
+}
+
+.plume-setup-shape span:first-of-type {
+	height: 220px;
+	width: 100%;
+}
+
+.plume-setup-shape span:last-of-type {
+	width: 35%;
+}
+
+@media (min-width: 861px) {
+
+	.plume-setup__header {
+		column-gap: var(--plume-space-6);
+		padding-inline: var(--plume-space-6);
+	}
+
+	.plume-setup__header ol {
+		display: flex;
+	}
+
+	.plume-setup-bar__end {
+		display: flex;
+	}
+
+	.plume-setup__main {
+		display: grid;
+		grid-template-columns: 410px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+	}
+
+	.plume-setup__panel {
+		max-height: none;
+		padding: var(--plume-space-6) var(--plume-space-8) var(--plume-space-4);
+	}
+
+	.plume-setup__panel.is-alone {
+		grid-column: 1 / -1;
+		justify-content: center;
+		margin: 0 auto;
+		max-width: 680px;
+	}
+
+	.plume-setup h1 {
+		font-size: 28px;
+	}
+
+	.plume-setup__foot {
+		bottom: calc(-1 * var(--plume-space-4));
+	}
+
+	.plume-setup-thumb {
+		height: 260px;
+	}
+
+	.plume-setup-looks {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.plume-setup-looks .plume-setup-look {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--plume-space-3);
+		text-align: start;
+	}
+
+	.plume-setup-look .plume-setup-thumb {
+		width: 104px;
+		height: 76px;
+		flex: none;
+	}
+
+	.plume-setup__stage {
+		padding: var(--plume-space-4) var(--plume-space-6) 0;
+	}
+
+	.plume-setup-tiles {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--plume-space-5);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.plume-setup * {
+		transition: none !important;
+		animation: none !important;
+	}
+}

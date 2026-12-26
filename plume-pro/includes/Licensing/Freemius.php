@@ -67,7 +67,7 @@ final class Freemius {
 	 *
 	 * @since 2.7.0
 	 */
-	private const ACCOUNT_PAGE = 'plume-pro-account';
+	public const ACCOUNT_PAGE = 'plume-pro-account';
 
 	/**
 	 * The started SDK instance.
@@ -218,8 +218,7 @@ final class Freemius {
 		add_action( 'load-admin_page_plume-pro', [ self::class, 'set_activation_page_title' ] );
 		// After Plume AI has built its menu, and before the SDK adds the Account page.
 		add_action( 'admin_menu', [ self::class, 'keep_account_page_reachable' ], 100 );
-		// Last, so the SDK has built its own pages (it does that at priority 999999999).
-		add_action( 'admin_menu', [ self::class, 'add_account_link' ], PHP_INT_MAX );
+		$fs->add_filter( 'templates/account.php', [ self::class, 'account_page' ] );
 	}
 
 	/**
@@ -242,27 +241,27 @@ final class Freemius {
 	}
 
 	/**
-	 * List the Account page in the Plume AI menu.
+	 * Put a way back to Plume AI's settings above the SDK's Account page.
 	 *
-	 * The SDK registers the page, but lists it only while it is already open, because Plume Pro
-	 * has no settings page of its own to hang it from.
+	 * The page is opened from a button there and has no menu entry of its own. The old address
+	 * of Plan and usage is used because it works in every version of Plume AI.
 	 *
-	 * @since 2.7.0
-	 * @return void
+	 * @since NEXT_VERSION
+	 * @param mixed $html The SDK's page.
+	 * @return string
 	 */
-	public static function add_account_link(): void {
-		global $submenu;
-		// Empty while there is no Account page (no active licence) or this person may not open it.
-		if ( '' === menu_page_url( self::ACCOUNT_PAGE, false ) ) {
-			return;
+	public static function account_page( $html ): string {
+		$html = is_string( $html ) ? $html : '';
+		// Nowhere to go back to while Plume AI is inactive or stopped on an old WordPress.
+		if ( '' === menu_page_url( 'plume-usage', false ) ) {
+			return $html;
 		}
-		// On the Account page itself the SDK lists its own item.
-		if ( in_array( self::ACCOUNT_PAGE, array_column( $submenu[ self::PARENT_MENU ] ?? [], 2 ), true ) ) {
-			return;
-		}
-		$title = __( 'Account', 'plume-pro' );
-		// The SDK registers the Account page under manage_options, with no filter to change it.
-		add_submenu_page( self::PARENT_MENU, $title, $title, 'manage_options', 'admin.php?page=' . self::ACCOUNT_PAGE );
+		return sprintf(
+			'<p><a href="%1$s">%2$s</a></p>%3$s',
+			esc_url( admin_url( 'admin.php?page=plume-usage' ) ),
+			esc_html__( 'Back to Plan and usage', 'plume-pro' ),
+			$html
+		);
 	}
 
 	/**

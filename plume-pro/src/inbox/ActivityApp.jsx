@@ -1,8 +1,6 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { TabPanel } from '@wordpress/components';
-import Screen from '../../../src/shared/Screen';
-import PageHeader from '../../../src/shared/PageHeader';
 import InboxApp from './InboxApp';
 import RunsTab from './RunsTab';
 import { useInbox } from './useInbox';
@@ -26,13 +24,13 @@ function tabFromUrl() {
 }
 
 /**
- * The Activity screen: what Plume has for you to review, what is coming up, what is running and what it has finished.
+ * The Activity tab of the Calendar: what Plume has for you to review, what is coming up, what is running and what it has finished.
  *
  * Owns the review inbox's state so the first tab's title can carry the number waiting. The run tabs
  * ask for their own data, and only the tab on screen does: a tab that is not selected is told it is
  * not active, so it sends nothing and polls nothing.
  *
- * @return {ReactElement} The screen.
+ * @return {ReactElement} The tab's body.
  */
 export default function ActivityApp() {
 	const inbox = useInbox();
@@ -57,36 +55,23 @@ export default function ActivityApp() {
 	];
 
 	return (
-		<Screen
-			className="plume-screen--inbox"
-			header={
-				<PageHeader
-					title={ __( 'Activity', 'plume-pro' ) }
-					description={ __(
-						'What Plume is doing for you: changes to review, work coming up, work in progress and what it has finished.',
-						'plume-pro'
-					) }
-				/>
-			}
+		<TabPanel
+			tabs={ tabs }
+			className="plume-activity-tabs"
+			initialTabName={ initial }
+			onSelect={ setCurrent }
 		>
-			<TabPanel
-				tabs={ tabs }
-				className="plume-activity-tabs"
-				initialTabName={ initial }
-				onSelect={ setCurrent }
-			>
-				{ ( tab ) =>
-					'review' === tab.name ? (
-						<InboxApp inbox={ inbox } />
-					) : (
-						<RunsTab
-							key={ tab.name }
-							view={ tab.name }
-							active={ current === tab.name }
-						/>
-					)
-				}
-			</TabPanel>
-		</Screen>
+			{ ( tab ) =>
+				'review' === tab.name ? (
+					<InboxApp inbox={ inbox } />
+				) : (
+					<RunsTab
+						key={ tab.name }
+						view={ tab.name }
+						active={ current === tab.name }
+					/>
+				)
+			}
+		</TabPanel>
 	);
 }

@@ -83,6 +83,7 @@ final class ConnectedProviderResultDouble {
 		private string $text,
 		private int $in = 50,
 		private int $out = 100,
+		private string $finish = 'stop',
 	) {}
 
 	public function toText(): string {
@@ -90,10 +91,14 @@ final class ConnectedProviderResultDouble {
 	}
 
 	public function getCandidates(): array {
-		$text = $this->text;
+		$text   = $this->text;
+		$finish = $this->finish;
 		return [
-			new class ( $text ) {
-				public function __construct( private string $text ) {}
+			new class ( $text, $finish ) {
+				public function __construct( private string $text, private string $finish ) {}
+				public function getFinishReason(): object {
+					return (object) [ 'value' => $this->finish ];
+				}
 				public function getMessage(): object {
 					$text = $this->text;
 					return new class ( $text ) {
@@ -280,6 +285,20 @@ class SeoConnectedProviderTest extends TestCase {
 				return new ConnectedProviderBuilderDouble( $prompt );
 			}
 		);
+	}
+
+	/** A reply that hit the limit says so, so it is not mistaken for a model that ignored the format. */
+	public function test_a_reply_cut_off_at_the_limit_says_so(): void {
+		$this->stub_connected_site(
+			[ new ConnectedProviderResultDouble( '{"meta_title":"Half a', 50, 100, 'length' ) ],
+			$request_prompts
+		);
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'invalid_json', $result->get_error_code() );
+		$this->assertStringContainsString( 'cut short', $result->get_error_message() );
 	}
 
 	/**

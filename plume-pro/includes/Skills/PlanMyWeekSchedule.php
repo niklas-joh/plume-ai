@@ -46,14 +46,6 @@ final class PlanMyWeekSchedule {
 	public const RETRY_DELAY = 1800;
 
 	/**
-	 * How long the "this run is a person's own" and "this run is the retry" flags stay valid, in seconds.
-	 * Long enough for the run to start, short enough that a flag a run never read cannot colour a later one.
-	 *
-	 * @since 2.5.0
-	 */
-	public const FLAG_LIFETIME = 7200;
-
-	/**
 	 * Hook the event and the repair.
 	 *
 	 * @since 2.5.0
@@ -151,12 +143,12 @@ final class PlanMyWeekSchedule {
 	/**
 	 * Start a run now.
 	 *
-	 * Checks, in order: it is on, the person it acts as may manage the site and publish posts, and this Plume AI offers
-	 * everything the skill uses. A scheduled run also stands down while planning is paused. The licence is
+	 * Checks, in order: this Plume AI offers everything the skill uses, and the person it acts as may manage the site
+	 * and publish posts. A scheduled run also stands down while the weekly plan is off or paused. The licence is
 	 * checked by the run's first step, so a lapsed site sees why in Activity.
 	 *
 	 * @since 2.5.0
-	 * @param bool     $manual  True when a person pressed the button, which ends a pause.
+	 * @param bool     $manual  True when a person pressed the button. They have seen why planning was paused, so it ends the pause.
 	 * @param int|null $user_id The person the run acts as. The person who switched Plan my week on when omitted.
 	 *                          The caller chooses it and never takes it from a request.
 	 * @param bool     $sync    True when the person chose Plan now: every request is made straight away, at full
@@ -164,7 +156,7 @@ final class PlanMyWeekSchedule {
 	 * @return int|WP_Error The run id, or why no run was started.
 	 */
 	public static function start_run( bool $manual, ?int $user_id = null, bool $sync = false ) {
-		if ( ! PlanMyWeekSettings::enabled() ) {
+		if ( ! $manual && ! PlanMyWeekSettings::enabled() ) {
 			return new WP_Error( 'plan_week_off', __( 'Plan my week is switched off.', 'plume-pro' ) );
 		}
 		if ( ! $manual && '' !== PlanMyWeekSettings::paused() ) {
@@ -182,12 +174,13 @@ final class PlanMyWeekSchedule {
 			return new WP_Error( 'plan_week_forbidden', __( 'Only someone who can manage the site and publish posts can plan the week.', 'plume-pro' ) );
 		}
 
+		$started = '';
 		if ( $manual ) {
-			set_transient( PlanMyWeek::MANUAL, $sync ? 'now' : '1', self::FLAG_LIFETIME );
+			$started = $sync ? PlanMyWeek::STARTED_NOW : PlanMyWeek::STARTED_BY_HAND;
 		}
-		$run = ( new RunEngine() )->start( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET );
-		if ( is_wp_error( $run ) ) {
-			delete_transient( PlanMyWeek::MANUAL );
+		$run = ( new RunEngine() )->start( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET, 'now', $started );
+		if ( $manual && ! is_wp_error( $run ) ) {
+			PlanMyWeekSettings::set_paused( '' );
 		}
 
 		return $run;
@@ -205,14 +198,9 @@ final class PlanMyWeekSchedule {
 			return false;
 		}
 
-		set_transient( PlanMyWeek::RETRY, '1', self::FLAG_LIFETIME );
-		$run = ( new RunEngine() )->start( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET, 'now', '', self::RETRY_DELAY );
-		if ( is_wp_error( $run ) ) {
-			delete_transient( PlanMyWeek::RETRY );
-			return false;
-		}
+		$run = ( new RunEngine() )->start( PlanMyWeek::SLUG, $user_id, PlanMyWeek::RUN_BUDGET, 'now', PlanMyWeek::STARTED_AS_RETRY, self::RETRY_DELAY );
 
-		return true;
+		return ! is_wp_error( $run );
 	}
 
 	/**

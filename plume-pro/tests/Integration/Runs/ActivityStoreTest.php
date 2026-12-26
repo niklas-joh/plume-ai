@@ -118,6 +118,26 @@ class ActivityStoreTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Only a queued or working run of the same skill is under way.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_run_is_live_from_when_it_is_queued_until_it_ends(): void {
+		$this->assertFalse( $this->store->has_live_run( 'sk' ), 'No run was ever stored.' );
+
+		$id = $this->make_run( self::$editor_user_id, 'queued' );
+		$this->assertTrue( $this->store->has_live_run( 'sk' ) );
+		$this->assertFalse( $this->store->has_live_run( 'other' ) );
+
+		$this->store->update( $id, [ 'status' => 'running' ] );
+		$this->assertTrue( $this->store->has_live_run( 'sk' ) );
+
+		$this->store->update( $id, [ 'status' => 'done' ] );
+		$this->assertFalse( $this->store->has_live_run( 'sk' ) );
+	}
+
+	/**
 	 * Every run is in exactly one tab, by its status, steps and trigger.
 	 *
 	 * @since NEXT_VERSION

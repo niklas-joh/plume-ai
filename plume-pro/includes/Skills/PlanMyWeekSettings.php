@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads and writes the six options Plan my week keeps. Every option starts with `plume_pro_`, so
+ * Reads and writes the seven options Plan my week keeps. Every option starts with `plume_pro_`, so
  * uninstalling Plume Pro removes them with the rest of its data.
  *
  * @since 2.5.0
@@ -29,7 +29,7 @@ final class PlanMyWeekSettings {
 	public const ENABLED = 'plume_pro_plan_week_enabled';
 
 	/**
-	 * Option: how many posts a week to plan, 1 to 4.
+	 * Option: how many posts a plan drafts, 1 to 4.
 	 *
 	 * @since 2.5.0
 	 */
@@ -48,6 +48,14 @@ final class PlanMyWeekSettings {
 	 * @since 2.5.0
 	 */
 	public const PAUSED = 'plume_pro_plan_week_paused';
+
+	/**
+	 * Option: '1' after a route that should cost Plume nothing reported a charge, until a person who saw the
+	 * warning plans again.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CHARGED = 'plume_pro_plan_week_charged';
 
 	/**
 	 * Option: the day of the week the run starts on, 0 (Sunday) to 6 (Saturday), on the site's clock.
@@ -210,6 +218,27 @@ final class PlanMyWeekSettings {
 	 */
 	public static function set_paused( string $reason ): void {
 		update_option( self::PAUSED, $reason, false );
+	}
+
+	/**
+	 * Whether a warning about an unexpected charge is waiting for a person.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function charged(): bool {
+		return '1' === (string) get_option( self::CHARGED, '0' );
+	}
+
+	/**
+	 * Raise or clear the warning about an unexpected charge.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $charged Whether the warning waits.
+	 * @return void
+	 */
+	public static function set_charged( bool $charged ): void {
+		update_option( self::CHARGED, $charged ? '1' : '0', false );
 	}
 
 	/**

@@ -135,7 +135,7 @@ const PLUME_DATA = {
 	},
 	credits: { left: 3760, limit: 5000 },
 	links: {
-		usage: '/wp-admin/admin.php?page=plume-usage',
+		usage: '/wp-admin/admin.php?page=plume-settings&tab=usage',
 		// What Plume Pro adds: its links, and the line for work that waits.
 		extra: [
 			{

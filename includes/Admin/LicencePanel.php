@@ -1,6 +1,6 @@
 <?php
 /**
- * The "Already bought Plume Pro?" card on the Plan and usage screen.
+ * The "Already bought Plume Pro?" card on the Plan and usage tab of Settings.
  *
  * @package Plume
  */
@@ -43,9 +43,20 @@ final class LicencePanel {
 	private const RECOVERY_URL = 'https://dashboard.freemius.com/license-recovery/47394/plume-pro/';
 
 	/**
+	 * The Account page of Plume Pro (its Licensing\Freemius::ACCOUNT_PAGE), which only opens once a licence is active.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PRO_ACCOUNT_SLUG = 'plume-pro-account';
+
+	/**
 	 * Print the card.
 	 *
+	 * Before Plume Pro has a licence its address is the screen that asks for the key. After
+	 * that it is the account page, where the licence is renewed or changed.
+	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION The button says which of the two pages it opens.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -57,7 +68,13 @@ final class LicencePanel {
 				<p><?php esc_html_e( 'Plume Pro is active on this site.', 'plume' ); ?></p>
 				<div class="plume-upgrade-actions">
 					<a href="<?php echo esc_url( $account_url ); ?>" class="button">
-						<?php esc_html_e( 'Enter or change your licence key', 'plume' ); ?>
+						<?php
+						echo esc_html(
+							str_contains( $account_url, 'page=' . self::PRO_ACCOUNT_SLUG )
+								? __( 'Manage your licence and renewal', 'plume' )
+								: __( 'Enter your licence key', 'plume' )
+						);
+						?>
 					</a>
 				</div>
 			<?php else : ?>
@@ -100,7 +117,7 @@ final class LicencePanel {
 	 * @return string
 	 */
 	private static function account_url(): string {
-		$url = apply_filters( Hooks::LICENCE_ACCOUNT_URL, '' );
+		$url = apply_filters( Hooks::LICENCE_ACCOUNT_URL, '' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It is 'plume_licence_account_url'.
 		if ( ! is_string( $url ) || '' === $url ) {
 			return '';
 		}

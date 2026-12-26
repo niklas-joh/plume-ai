@@ -347,7 +347,8 @@ test( 'a check still skipped once everything has finished is reported', () => {
 test( 'a Markdown-only PR does not wait for PR Quality Checks', () => {
 	const v = run( {
 		labels: [ 'risk:t0' ],
-		files: [ 'readme.txt.md', 'docs/guide.md' ],
+		// One sits in a folder whose code has its own job, which never starts here.
+		files: [ 'readme.txt.md', 'docs/guide.md', 'plume-proxy/README.md' ],
 		checks: { CodeQL: 'success', 'Merge gate': 'pending' },
 	} );
 	assert.equal( v.state, 'success' );
@@ -672,6 +673,20 @@ test( 'a renamed file is judged by its old and new names', () => {
 	const v = run( { files: changedPaths( rows ) } );
 	assert.equal( v.state, 'failure' );
 	assert.match( v.description, /T2 required: plume-proxy\/src\/credits\.ts/ );
+} );
+
+test( 'code renamed into a docs name still expects the checks of its folder', () => {
+	const checks = Object.fromEntries(
+		REQUIRED_CHECKS.map( ( c ) => [ c, 'success' ] )
+	);
+	for ( const to of [ 'includes/A.md', 'docs/A.php' ] ) {
+		const v = run( {
+			files: [ to, 'includes/A.php' ],
+			currentFiles: [ to ],
+			checks,
+		} );
+		assert.equal( v.state, 'pending', to );
+	}
 } );
 
 test( 'a rename into ignored paths does not wait for PR Quality Checks', () => {

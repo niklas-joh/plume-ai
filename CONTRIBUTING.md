@@ -101,7 +101,7 @@ Rules for Pro code:
 
 - Pro uses only the free plugin's Extension API (`Plume\Extension\Api`, `Plume\Extension\Hooks` and `includes/Extension/manifest.json`), never other free classes. `plume-pro/tests/Contract/UsesOnlyManifestTest.php` enforces this.
 - Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; changing a signature or removing a method needs a new `Api::VERSION_MAJOR`. A capability can be withdrawn without one: an add-on asks `Api::supports()` before it uses anything behind a capability, while released add-ons compare the major exactly and would switch off everything if it changed. A method that goes with a withdrawn capability stays as a stub for two releases. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
-- What Pro builds on, each behind its own capability: `Plume\Extension\BackgroundText` (`background.text`) writes text outside a page view on the route the site uses, and owns the prices and limits. `Plume\Extension\ScheduledPosts` (`posts.schedule`) checks and creates a scheduled post. `Hooks::HOME_LINKS` (`home.links`) puts links on the chat home. The rules for callers are in each class's docblock. The run engine, the Calendar and the Activity screen are Pro's own code in `plume-pro/includes/Runs` and `plume-pro/src`.
+- What Pro builds on, each behind its own capability: `Plume\Extension\BackgroundText` (`background.text`) writes text outside a page view on the route the site uses, and owns the prices and limits. Its `uses_allowance()` (`background.allowance`) says whether that text would use the allowance that comes with Plume. `Plume\Extension\ScheduledPosts` (`posts.schedule`) checks and creates a scheduled post. `Hooks::HOME_LINKS` (`home.links`) puts links on the chat home. The rules for callers are in each class's docblock. The run engine, the Calendar and the Activity screen are Pro's own code in `plume-pro/includes/Runs` and `plume-pro/src`.
 - Pro has its own text domain (`plume-pro`), prefixes (`plume_pro`, `Plume\Pro`, `PLUME_PRO`) and PHPCS ruleset: run `cd plume-pro && ../vendor/bin/phpcs`.
 - Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code. The free plugin may only link to `checkout.freemius.com` (checkout), `customers.freemius.com` (customer portal) and `dashboard.freemius.com` (licence recovery), and the guard allows those links. Each is disclosed in `readme.txt` under External services. The free plugin finds out whether Pro is active only through the `plume_licence_account_url` filter.
 
@@ -120,7 +120,7 @@ Without these settings, Plume Pro still boots next to Plume AI but does not star
 
 ### PHP linting (PHPCS)
 ```bash
-composer run phpcs
+./vendor/bin/phpcs --standard=phpcs.xml.dist
 # Auto-fix safe issues:
 ./vendor/bin/phpcbf --standard=phpcs.xml.dist
 ```
@@ -264,7 +264,7 @@ Hooks are installed automatically by `npm install`:
 
 ## CI Checks on PRs
 
-When you open a PR against `main`, three workflows run:
+When you open a PR against `main`, these three workflows run the checks (the Claude review, the Merge Gate and, when shipped files change, `release-checks.yml` run beside them):
 
 **`ci.yml`** (existing):
 - PHPCS coding standards
@@ -275,7 +275,7 @@ When you open a PR against `main`, three workflows run:
 
 **`pr-title.yml`**: conventional commit lint of the PR title. It re-runs when the title or description is edited, and nothing else does.
 
-**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits). WP Plugin Check and Lighthouse report on every PR, but only do their work when a file that ships in the free plugin, or their own set-up, has changed (the `payload` filter):
+**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, because they spend real credits). WP Plugin Check and Lighthouse report on every PR, but only do their work when a file that ships in the free plugin, or their own set-up, has changed (the `payload` filter):
 - PHPStan static analysis
 - PHP compatibility matrix (8.1, 8.2, 8.3)
 - Security audit (Composer + npm)

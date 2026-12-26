@@ -56,6 +56,15 @@ jest.mock(
 	{ virtual: true }
 );
 
+jest.mock( '@wordpress/components', () => ( {
+	Button: ( { href, children } ) => <a href={ href }>{ children }</a>,
+} ), { virtual: true } );
+jest.mock( '../../src/editor/page/ChangeBox', () => () => (
+	<div className="stub-change-box" />
+) );
+jest.mock( '../../src/editor/page/PagePanel', () => ( {
+	PageCheck: () => <div className="stub-page-check" />,
+} ) );
 jest.mock( '../../src/editor/components/MiniChat', () => {
 	const { useEffect } = jest.requireActual( 'react' );
 	return function StubMiniChat( { postId } ) {
@@ -145,6 +154,43 @@ describe( 'EditorSidebar', () => {
 				expect( text ).not.toContain( needle );
 			}
 		);
+	} );
+
+	it.each( [
+		[ 'a page that may be changed', 1, true ],
+		[ 'another post opened since', 2, false ],
+	] )(
+		'shows the change box in place of chat only on %s',
+		( _, postId, hasBox ) => {
+			window.plumeData = { pageEdit: { postId: 1, chatUrl: '/chat' } };
+			mockEditor.postId = postId;
+			const Sidebar = mockPlugin.render;
+			act( () => {
+				root.render( <Sidebar /> );
+			} );
+
+			expect( !! container.querySelector( '.stub-change-box' ) ).toBe(
+				hasBox
+			);
+			expect( !! container.querySelector( '.stub-mini-chat' ) ).toBe(
+				! hasBox
+			);
+			expect( !! container.querySelector( 'a[href="/chat"]' ) ).toBe(
+				hasBox
+			);
+			delete window.plumeData;
+		}
+	);
+
+	it( 'shows the check of a page Plume made under the box', () => {
+		window.plumeData = { pageEdit: { postId: 1 }, pageCheck: {} };
+		const Sidebar = mockPlugin.render;
+		act( () => {
+			root.render( <Sidebar /> );
+		} );
+
+		expect( container.querySelector( '.stub-page-check' ) ).not.toBeNull();
+		delete window.plumeData;
 	} );
 
 	it( 'gives each post a fresh chat', () => {

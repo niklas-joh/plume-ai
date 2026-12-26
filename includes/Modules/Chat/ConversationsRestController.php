@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\EditCard;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageMaker;
 use Plume\Core\PlainText;
@@ -214,6 +215,10 @@ class ConversationsRestController {
 						$page_card        = PageMaker::card_from_meta( $message['meta'] );
 						if ( null !== $page_card ) {
 							$message['page_card'] = $page_card;
+						}
+						$edit_card = EditCard::from_meta( $message['meta'] );
+						if ( null !== $edit_card ) {
+							$message['edit_card'] = $edit_card;
 						}
 					}
 					unset( $message['meta'] );

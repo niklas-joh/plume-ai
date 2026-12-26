@@ -60,13 +60,6 @@
 	color: var(--plume-color-text-primary);
 }
 
-.plume-plan-card__outline {
-	font-size: var(--plume-text-sm);
-	color: var(--plume-color-text-secondary);
-	margin: 0;
-	line-height: 1.5;
-}
-
 .plume-plan-card__status-badge {
 	display: inline-block;
 	font-size: 10px;
@@ -85,16 +78,6 @@
 	font-size: var(--plume-text-xs);
 	font-weight: 500;
 	color: var(--plume-color-text-secondary);
-}
-
-.plume-plan-card__field--inline {
-	flex-direction: row;
-	align-items: center;
-}
-
-.plume-plan-card__field--inline .plume-input {
-	width: auto;
-	flex: 1;
 }
 
 .plume-plan-card__error {
@@ -250,10 +233,6 @@
 .plume-review-drawer__subtitle--warning {
 	color: var(--plume-color-warning);
 	font-weight: 600;
-}
-
-.plume-review-drawer__subtitle--revised {
-	color: var(--wp-admin-theme-color, #3858e9);
 }
 
 .plume-review-drawer__close {

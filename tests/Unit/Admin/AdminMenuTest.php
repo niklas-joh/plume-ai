@@ -7,7 +7,6 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Admin\AdminMenu;
-use Plume\Admin\UsagePage;
 
 class AdminMenuTest extends TestCase {
 
@@ -127,68 +126,30 @@ class AdminMenuTest extends TestCase {
 		$this->assertSame( 'manage_options', $settings_capability );
 	}
 
-	// ── register() — Usage submenu ────────────────────────────────────────────
+	// ── register() — old addresses ────────────────────────────────────────────
 
 	/**
-	 * The Usage screen is registered under the Plume menu with manage_options,
-	 * matching its REST endpoint, so the dashboard link to it can be opened.
+	 * The old Upgrade and usage addresses are registered on every plan and with the Usage
+	 * module off, for administrators only, so that they redirect.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_register_adds_usage_submenu_with_manage_options_capability(): void {
-		$usage = null;
-
-		$this->stub_free_tier();
-		Functions\when( 'add_menu_page' )->justReturn( '' );
-		Functions\when( 'add_submenu_page' )->alias(
-			function ( $parent_slug, $page_title, $menu_title, $capability, $menu_slug, $callback = null ) use ( &$usage ): void {
-				if ( 'plume-usage' === $menu_slug ) {
-					$usage = [ $parent_slug, $capability, $callback ];
-				}
-			}
-		);
-
-		AdminMenu::register();
-
-		$this->assertSame( [ 'plume', 'manage_options', [ UsagePage::class, 'render' ] ], $usage );
-	}
-
-	/**
-	 * Plan and usage is where a site is connected and a licence linked, so it stays
-	 * while the Usage module is off.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_register_keeps_plan_and_usage_when_the_usage_module_is_disabled(): void {
-		$slugs = $this->submenu_slugs_with_modules( [ 'usage' => false ] );
-
-		$this->assertContains( 'plume-usage', $slugs );
-	}
-
-	/**
-	 * The old Upgrade address is registered on every plan, so it redirects on a paid site too.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_register_keeps_the_old_upgrade_address_on_every_plan(): void {
+	public function test_register_keeps_the_old_plan_addresses_on_every_plan(): void {
 		foreach ( [ 'stub_free_tier', 'stub_pro_managed_tier', 'stub_pro_byok_tier' ] as $tier ) {
-			$capability = null;
+			$capabilities = [];
 			$this->$tier();
 			Functions\when( 'add_menu_page' )->justReturn( '' );
 			Functions\when( 'add_submenu_page' )->alias(
-				function ( $parent_slug, $page_title, $menu_title, $cap, $menu_slug ) use ( &$capability ): void {
-					if ( 'plume-upgrade' === $menu_slug ) {
-						$capability = $cap;
-					}
+				function ( $parent_slug, $page_title, $menu_title, $cap, $menu_slug ) use ( &$capabilities ): void {
+					$capabilities[ $menu_slug ] = $cap;
 				}
 			);
 
 			AdminMenu::register();
 
-			$this->assertSame( 'manage_options', $capability, $tier );
+			$this->assertSame( 'manage_options', $capabilities['plume-usage'], $tier );
+			$this->assertSame( 'manage_options', $capabilities['plume-upgrade'], $tier );
 		}
 	}
 
@@ -226,10 +187,10 @@ class AdminMenuTest extends TestCase {
 		];
 	}
 
-	public function test_an_administrator_sees_five_entries_and_an_editor_three(): void {
+	public function test_an_administrator_sees_four_entries_and_an_editor_three(): void {
 		$menu = $this->visible_menu()['menu'];
 
-		$this->assertSame( [ 'plume', 'plume-seo', 'plume-images', 'plume-settings', 'plume-usage' ], array_keys( $menu ) );
+		$this->assertSame( [ 'plume', 'plume-seo', 'plume-images', 'plume-settings' ], array_keys( $menu ) );
 		$this->assertSame(
 			[ 'plume', 'plume-seo', 'plume-images' ],
 			array_keys( array_filter( $menu, static fn( string $cap ): bool => 'edit_posts' === $cap ) )
@@ -239,7 +200,7 @@ class AdminMenuTest extends TestCase {
 	public function test_only_the_redirect_addresses_go_before_the_palette_is_built(): void {
 		$result = $this->visible_menu();
 
-		$this->assertSame( [ 'plume-chat', 'plume-generator', 'plume-upgrade' ], $result['removed_early'] );
+		$this->assertSame( [ 'plume-chat', 'plume-generator', 'plume-usage', 'plume-upgrade' ], $result['removed_early'] );
 	}
 
 	/**
@@ -330,7 +291,27 @@ class AdminMenuTest extends TestCase {
 
 	public function test_the_old_addresses_redirect(): void {
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume', $this->redirect_target( [ AdminMenu::class, 'redirect_chat' ] ) );
-		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-usage#plume-plan', $this->redirect_target( [ AdminMenu::class, 'redirect_upgrade' ] ) );
+		$plan = 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage';
+		$this->assertSame( $plan, $this->redirect_target( [ AdminMenu::class, 'redirect_usage' ] ) );
+		$this->assertSame( $plan . '#plume-plan', $this->redirect_target( [ AdminMenu::class, 'redirect_upgrade' ] ) );
+	}
+
+	public function test_the_old_usage_address_keeps_only_a_known_retry_result(): void {
+		$plan = 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage';
+
+		foreach (
+			[
+				'success'         => $plan . '&plume_retry_verification=success',
+				'fail'            => $plan . '&plume_retry_verification=fail',
+				'fail&page=other' => $plan,
+			] as $result => $expected
+		) {
+			$_GET['plume_retry_verification'] = $result;
+			$target                           = $this->redirect_target( [ AdminMenu::class, 'redirect_usage' ] );
+			unset( $_GET['plume_retry_verification'] );
+
+			$this->assertSame( $expected, $target );
+		}
 	}
 
 	// ── register() — SEO and Images submenus ──────────────────────────────────
@@ -518,7 +499,7 @@ class AdminMenuTest extends TestCase {
 	public function test_the_home_links_to_plumes_own_screens_only_when_no_add_on_offers_more(): void {
 		$this->assertSame(
 			[
-				'usage'  => 'https://example.test/wp-admin/admin.php?page=plume-usage',
+				'usage'  => 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage',
 				'extra'  => [],
 				'notice' => null,
 			],

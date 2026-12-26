@@ -1,11 +1,5 @@
 @import "../../../src/styles/tokens.css";
 
-/* Full width: the calendar needs more than the standard screen column. */
-.plume-screen.plume-screen--calendar {
-	max-width: none;
-	margin-inline: 0;
-}
-
 .plume-calendar__nav {
 	display: flex;
 	flex-wrap: wrap;
@@ -17,6 +11,11 @@
 .plume-calendar__nav h2 {
 	margin: 0 var(--plume-space-2);
 	font-size: var(--plume-text-lg);
+}
+
+/* Month or List, at the end of the row. */
+.plume-calendar__nav .plume-list-tabs {
+	margin-inline-start: auto;
 }
 
 .plume-calendar__scroll {

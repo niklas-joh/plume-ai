@@ -36,7 +36,7 @@ describe( 'PageCard', () => {
 		await render();
 
 		const frame = container.querySelector( 'iframe' );
-		expect( frame.getAttribute( 'sandbox' ) ).toBe( '' );
+		expect( frame.getAttribute( 'sandbox' ) ).toBe( 'allow-same-origin' );
 		expect( frame.getAttribute( 'srcdoc' ) ).toBe( '<p>Hello</p>' );
 		expect( container.textContent ).toContain( '3 sections' );
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );

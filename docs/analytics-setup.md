@@ -199,7 +199,7 @@ Notes:
    | `CLOUDFLARE_ACCOUNT_ID` | Variable | The Cloudflare account ID |
    | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Variable | From step 7 |
    | `GCP_SERVICE_ACCOUNT` | Variable | From step 7 |
-   | `ANALYTICS_EARLIEST_DATE` | Variable (**required**) | `YYYY-MM-DD`: the publication date of the plugin release that contains the "linked statistics, kept for up to 2 years" readme text. Days before it are never copied, so statistics collected under the older "up to 90 days" wording are not kept long term. Still valid: plugin events from releases after NEXT_VERSION carry no site address. |
+   | `ANALYTICS_EARLIEST_DATE` | Variable (**required**) | `YYYY-MM-DD`: the publication date of the plugin release that contains the "linked statistics, kept for up to 2 years" readme text. Days before it are never copied, so statistics collected under the older "up to 90 days" wording are not kept long term. Still valid: plugin events from 2.4.0 on carry no site address. |
    | `ANALYTICS_AE_TIME_BOUNDS` | Variable (optional) | `string` only if section 3 step 8 showed that the integer form fails |
 
    The provider and service account are variables, not secrets: they are not credentials
@@ -295,7 +295,7 @@ Then run the workflow with `date` = that day and `backfill_days` = `1`.
 | View | Grain | Notes |
 |---|---|---|
 | `events_unique` | event | Plugin events with resent batches removed. All other plugin views read this. |
-| `install_sites` | install | Deprecated and empty (0 rows, typed columns kept): plugin events carry no site address since NEXT_VERSION, so no install is linked to a site. To be dropped once the daily report no longer reads it. |
+| `install_sites` | install | Deprecated and empty (0 rows, typed columns kept): plugin events carry no site address since 2.4.0, so no install is linked to a site. To be dropped once the daily report no longer reads it. |
 | `funnel_daily` | first seen day, onboarding route | Distinct installs per stage. |
 | `feature_usage` | day, feature, provider, route, model, version, surface | Weighted request, token and latency figures. `surface` is the plugin screen (NULL for older plugins); editor use is `surface` starting with `editor_`. |
 | `byok_failures` | day, route, provider, model, outcome, error | All own-key and Ollama requests, so rates have a denominator. |
@@ -327,7 +327,7 @@ DELETE FROM `gen-lang-client-0450123411.plume_product.proxy_requests` WHERE site
 
 This removes every install that ever reported that site key, with all its events, and
 all managed-service rows of the site. The heartbeat lookup only finds plugin rows from
-before NEXT_VERSION: newer plugin events carry no site address and can only be found by
+before 2.4.0: newer plugin events carry no site address and can only be found by
 install ID (for example when the site owner sends it), then deleted with
 `WHERE install_id = '<id>'`.
 
@@ -342,7 +342,7 @@ Caveats:
 - Deleted rows stay recoverable in BigQuery for the time travel window (48 hours on this
   dataset, set in step 2) plus 7 days of fail-safe, then they are gone for good.
 - Anyone given access to `plume_product` sees site addresses. These now come only from
-  `proxy_requests` (and plugin rows from before NEXT_VERSION). If the dataset is ever
+  `proxy_requests` (and plugin rows from before 2.4.0). If the dataset is ever
   shared, share only aggregate views through authorised views.
 
 ## 9. Stopping

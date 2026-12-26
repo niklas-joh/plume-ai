@@ -1,7 +1,7 @@
 # WordPress 7.0 — stilus Augmentation Plan
 ## Phased Implementation Roadmap
 
-> **Purpose.** Reference document for the WP 7.0 (GA 2026-05-20) augmentation work. Each phase is independently shippable; only Phase 3 depends on WP 7.0 actually being released. Companion to `WP_AI_MIND_ARCHITECTURE.md`.
+> **Purpose.** Reference document for the WP 7.0 (GA 2026-05-20) augmentation work. Each phase is independently shippable; only Phase 3 depends on WP 7.0 actually being released.
 >
 > **Status.** Plan approved 2026-05-10 after dialogue. Ready for staged implementation through `wordpress-planner` → `wordpress-standards-validator` → human approval → `wordpress-coder` → `wordpress-reviewer` pipeline.
 
@@ -318,7 +318,6 @@ On a WP 7.0 staging site with stilus installed and an Anthropic key configured v
 
 ## References
 
-- [`docs/WP_AI_MIND_ARCHITECTURE.md`](./WP_AI_MIND_ARCHITECTURE.md) — current architecture spec
 - [Issue #497](https://github.com/niklas-joh/plume-ai/issues/497) — Tier-sync webhook gap (out of plan)
 - WP 7.0 dev-notes:
   - AI Client SDK (2026-03-18)

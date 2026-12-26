@@ -11,13 +11,11 @@ import {
 	USAGE_ROUTE,
 	BYOK_TIER,
 } from '../../shared/constants';
-import PageHeader from '../../shared/PageHeader';
-import Screen from '../../shared/Screen';
 import { formatProducedLine } from '../../shared/usageBreakdown';
 import UsageBreakdown from './UsageBreakdown';
 
 /**
- * Admin page showing monthly credit usage stats fetched from the REST API.
+ * Monthly credit usage stats fetched from the REST API.
  *
  * Displays used, remaining, and monthly limit counts with a proportional
  * progress bar. When no limit applies (unlimited tier), the bar is hidden
@@ -25,22 +23,16 @@ import UsageBreakdown from './UsageBreakdown';
  * The quota card shows the reset date and, when credits are low or used up,
  * the ways forward. Below it, the site-wide breakdown by feature.
  *
- * When chat runs on the AI provider connected in WordPress there are no credits
- * to show: the screen says so, links to the choice and requests nothing.
- *
+ * @param {Object}   props
+ * @param {Function} [props.onReady] Called once the figures, or a message in their place, are shown.
  * @return {ReactElement}
  */
-export default function UsageDashboard() {
-	// Truthiness: the page data may send booleans as '1' and ''.
-	const usesConnected = !! window.plumeData?.connection?.usesConnected;
+export default function UsageDashboard( { onReady } ) {
 	const [ data, setData ] = useState( null );
-	const [ isLoading, setIsLoading ] = useState( ! usesConnected );
+	const [ isLoading, setIsLoading ] = useState( true );
 	const [ error, setError ] = useState( null );
 
 	useEffect( () => {
-		if ( usesConnected ) {
-			return;
-		}
 		apiFetch( { path: USAGE_ROUTE } )
 			.then( setData )
 			.catch( ( e ) =>
@@ -52,74 +44,25 @@ export default function UsageDashboard() {
 				)
 			)
 			.finally( () => setIsLoading( false ) );
-	}, [ usesConnected ] );
+	}, [] );
 
-	// The address may name the plan section below, which what loads here pushes down.
 	useEffect( () => {
-		if ( ! isLoading && '#plume-plan' === window.location.hash ) {
-			document.getElementById( 'plume-plan' )?.scrollIntoView();
+		if ( ! isLoading ) {
+			onReady?.();
 		}
-	}, [ isLoading ] );
-
-	const header = (
-		<PageHeader
-			title={ __( 'Plan and usage', 'plume' ) }
-			description={
-				usesConnected
-					? undefined
-					: __(
-							'Credits used on the Plume service this month.',
-							'plume'
-						)
-			}
-			actions={
-				data?.tier_label ? (
-					<span className="plume-usage__period">
-						{ data.tier_label }
-					</span>
-				) : null
-			}
-		/>
-	);
-
-	if ( usesConnected ) {
-		const settingsUrl = window.plumeData?.settingsUrl;
-		return (
-			<Screen header={ header }>
-				<p className="plume-usage__connected">
-					{ __(
-						'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.',
-						'plume'
-					) }
-				</p>
-				{ settingsUrl && (
-					<p className="plume-usage__connected">
-						<a href={ settingsUrl }>
-							{ __( 'Choose how Plume connects', 'plume' ) }
-						</a>
-					</p>
-				) }
-			</Screen>
-		);
-	}
+	}, [ isLoading, onReady ] );
 
 	if ( isLoading ) {
 		return (
-			<Screen header={ header }>
-				<p className="plume-usage__loading" role="status">
-					<Loader2 size={ 20 } className="plume-spin" />{ ' ' }
-					{ __( 'Loading usage…', 'plume' ) }
-				</p>
-			</Screen>
+			<p className="plume-usage__loading" role="status">
+				<Loader2 size={ 20 } className="plume-spin" />{ ' ' }
+				{ __( 'Loading usage…', 'plume' ) }
+			</p>
 		);
 	}
 
 	if ( error ) {
-		return (
-			<Screen header={ header }>
-				<div className="plume-usage__empty">{ error }</div>
-			</Screen>
-		);
+		return <div className="plume-usage__empty">{ error }</div>;
 	}
 
 	const {
@@ -137,7 +80,7 @@ export default function UsageDashboard() {
 		: 0;
 
 	return (
-		<Screen header={ header }>
+		<>
 			<div className="plume-usage__stats">
 				<div className="plume-usage__stat-card">
 					<Zap size={ 20 } className="plume-usage__stat-icon" />
@@ -182,7 +125,7 @@ export default function UsageDashboard() {
 				breakdown={ breakdown }
 				isByok={ BYOK_TIER === data.tier }
 			/>
-		</Screen>
+		</>
 	);
 }
 

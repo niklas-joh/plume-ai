@@ -53,14 +53,6 @@ class UsageModuleTest extends TestCase {
 		);
 	}
 
-	public function test_register_hooks_admin_enqueue_scripts(): void {
-		UsageModule::register();
-		self::assertSame(
-			10,
-			has_action( 'admin_enqueue_scripts', [ UsageModule::class, 'enqueue_assets' ] )
-		);
-	}
-
 	public function test_register_hooks_rest_api_init(): void {
 		UsageModule::register();
 		self::assertSame(
@@ -254,43 +246,5 @@ class UsageModuleTest extends TestCase {
 		self::assertNull( $data['limit'] );
 		self::assertFalse( $data['is_low'] );
 		self::assertSame( \Plume\Tiers\UsageTracker::get_reset_at_iso(), $data['reset_at'] );
-	}
-
-	/**
-	 * The Usage screen reads the status from GET /usage, so only the links are localised.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_enqueue_localises_links_but_no_credit_status(): void {
-		$_GET['page'] = 'plume-usage';
-		$captured     = null;
-		Functions\stubs(
-			[
-				'wp_enqueue_script'          => null,
-				'wp_enqueue_style'           => null,
-				'wp_style_add_data'          => null,
-				'wp_set_script_translations' => true,
-				'wp_create_nonce'            => 'nonce',
-				'rest_url'                   => 'http://example.test/wp-json/plume/v1',
-				'esc_url_raw'                => null,
-				'get_bloginfo'               => 'Test site',
-				'current_user_can'           => true,
-				'get_transient'              => false,
-				'wp_get_environment_type'    => 'production',
-			]
-		);
-		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );
-		Functions\when( 'wp_localize_script' )->alias(
-			function ( $handle, $name, $data ) use ( &$captured ) {
-				$captured = $data;
-			}
-		);
-
-		UsageModule::enqueue_assets( 'plume_page_plume-usage' );
-
-		self::assertIsArray( $captured );
-		self::assertSame( PLUME_WEBSITE_URL, $captured['websiteUrl'] );
-		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-settings', $captured['settingsUrl'] );
-		self::assertArrayNotHasKey( 'creditStatus', $captured );
 	}
 }

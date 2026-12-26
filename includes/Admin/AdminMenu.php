@@ -46,7 +46,7 @@ class AdminMenu {
 		$modules = new ModuleRegistry();
 
 		add_menu_page(
-			__( 'Plume AI — Write and Design', 'plume' ),
+			__( 'Plume AI', 'plume' ),
 			__( 'Plume AI', 'plume' ),
 			'edit_posts',
 			'plume',

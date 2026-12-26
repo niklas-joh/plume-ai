@@ -138,7 +138,7 @@ class SiteUnreachableNotice {
 		?>
 		<div class="notice notice-error">
 			<p>
-			<strong><?php \esc_html_e( 'Plume AI - Write and Design — This site could not be connected', 'plume' ); ?></strong>
+			<strong><?php \esc_html_e( 'Plume AI: This site could not be connected', 'plume' ); ?></strong>
 			</p>
 			<p><?php echo \esc_html( $failure['message'] ); ?></p>
 			<div class="nj-backfill-form-wrap">
@@ -179,7 +179,7 @@ class SiteUnreachableNotice {
 			?>
 			<div class="notice notice-success is-dismissible">
 				<p>
-				<?php \esc_html_e( 'Plume AI - Write and Design — This site is now connected.', 'plume' ); ?>
+				<?php \esc_html_e( 'Plume AI: This site is now connected.', 'plume' ); ?>
 				</p>
 			</div>
 			<?php
@@ -196,7 +196,7 @@ class SiteUnreachableNotice {
 			?>
 			<div class="notice notice-error is-dismissible">
 				<p>
-				<?php \esc_html_e( 'Plume AI - Write and Design — Verification failed again. See the message below for details.', 'plume' ); ?>
+				<?php \esc_html_e( 'Plume AI: Verification failed again. See the message below for details.', 'plume' ); ?>
 				</p>
 			</div>
 			<?php
@@ -205,7 +205,7 @@ class SiteUnreachableNotice {
 		?>
 		<div class="notice notice-error is-dismissible">
 			<p>
-			<?php \esc_html_e( 'Plume AI - Write and Design — Verification failed again. Please try again later.', 'plume' ); ?>
+			<?php \esc_html_e( 'Plume AI: Verification failed again. Please try again later.', 'plume' ); ?>
 			</p>
 		</div>
 		<?php

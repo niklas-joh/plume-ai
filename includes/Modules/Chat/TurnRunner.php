@@ -360,7 +360,7 @@ final class TurnRunner {
 						$message = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
 					} elseif ( '' !== $prepared['change'] ) {
 						// The model's own words stay on the card: they never become part of the chat.
-						$message = __( 'That page is changed in the page editor, and nothing has been changed yet. The card below says why. Open the page to ask again, which uses credits.', 'plume' );
+						$message = __( 'That page is changed in the page editor, and nothing has been changed yet. Open the page below to ask again, which uses credits.', 'plume' );
 					} elseif ( $prepared['credits'] > 0 ) {
 						$message = __( 'That change could not be prepared here. Open the page below, where your request will be waiting in the box. Sending it uses credits again.', 'plume' );
 					}

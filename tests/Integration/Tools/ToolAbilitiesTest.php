@@ -265,8 +265,27 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 		$this->assertSame( 'Draft page', $unpublished[ $draft ]['title'] );
 		$this->assertArrayNotHasKey( 'permalink', $unpublished[ $draft ] );
 
-		$subscriber = $tools->execute( 'get_pages', [ 'count' => 20 ], self::$subscriber_user_id );
-		$this->assertNotContains( $draft, array_column( $subscriber['unpublished'] ?? [], 'id' ) );
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$own    = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_author' => $author,
+			]
+		);
+		$secret = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'private',
+				'post_author' => self::$editor_user_id,
+			]
+		);
+		\wp_set_current_user( $author );
+		$theirs = array_column( $tools->execute( 'get_pages', [], $author )['unpublished'], 'id' );
+
+		$this->assertContains( $own, $theirs );
+		$this->assertNotContains( $draft, $theirs );
+		$this->assertNotContains( $secret, $theirs );
 	}
 
 	/**

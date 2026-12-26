@@ -873,25 +873,35 @@ final class PageChanges {
 			return 'picture_behind' === ( $section['layout'] ?? '' ) ? null : (string) ( $section['tone'] ?? '' );
 		};
 
+		// Added sections get their tones first, so that each is drawn knowing its neighbours'.
+		// A swap keeps the tone asked for, as it may be what the person wanted changed.
+		foreach ( $order as $position => $key ) {
+			if ( $key >= 0 || null !== $fresh[ $key ]['swapped'] ) {
+				continue;
+			}
+			$below   = $order[ $position + 1 ] ?? null;
+			$settled = null === $below || $below >= 0 || null !== $fresh[ $below ]['swapped'];
+
+			$fresh[ $key ]['change']['section'] = SectionChange::set_apart(
+				$fresh[ $key ]['change']['section'],
+				$tone( $order[ $position - 1 ] ?? null ),
+				$settled ? $tone( $below ) : null
+			);
+		}
+
 		foreach ( $order as $position => $key ) {
 			if ( $key >= 0 ) {
 				continue;
 			}
 			[ 'change' => $change, 'done' => $at, 'swapped' => $swapped ] = $fresh[ $key ];
 
-			$level   = null !== $swapped && SectionChange::holds_main_heading( $swapped['node'] ) ? 1 : 2;
-			$before  = $tone( $order[ $position - 1 ] ?? null );
-			$after   = $tone( $order[ $position + 1 ] ?? null );
-			$section = SectionChange::set_apart( $change['section'], $before, $after );
-			// The next new section looks at the tone this one was given.
-			$fresh[ $key ]['change']['section'] = $section;
-
+			$level = null !== $swapped && SectionChange::holds_main_heading( $swapped['node'] ) ? 1 : 2;
 			$built = $kit->section(
-				$section,
+				$change['section'],
 				[
 					'level'  => $level,
-					'before' => $before,
-					'after'  => $after,
+					'before' => $tone( $order[ $position - 1 ] ?? null ),
+					'after'  => $tone( $order[ $position + 1 ] ?? null ),
 				]
 			);
 			if ( \is_wp_error( $built ) ) {

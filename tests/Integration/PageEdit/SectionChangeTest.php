@@ -128,7 +128,7 @@ class SectionChangeTest extends IntegrationTestCase {
 		);
 	}
 
-	public function test_a_new_section_does_not_run_into_a_neighbour_of_the_same_background(): void {
+	public function test_an_added_section_does_not_run_into_a_neighbour_and_a_swap_keeps_the_tone_asked_for(): void {
 		$page    = self::page();
 		$swapped = PageChanges::apply(
 			$page,
@@ -156,13 +156,15 @@ class SectionChangeTest extends IntegrationTestCase {
 			]
 		);
 
-		$this->assertSame( [ 'plain', 'soft', 'plain' ], self::tones( $swapped['content'] ) );
+		$this->assertSame( [ 'plain', 'soft', 'soft' ], self::tones( $swapped['content'] ) );
 		$this->assertSame( [ 'plain', 'soft', 'plain', 'soft', 'plain' ], self::tones( $added['content'] ) );
 	}
 
 	public function test_a_section_between_both_backgrounds_keeps_the_one_asked_for(): void {
 		$this->assertSame( 'soft', SectionChange::set_apart( [ 'tone' => 'soft' ], 'soft', 'plain' )['tone'] );
 		$this->assertSame( 'accent', SectionChange::set_apart( [ 'tone' => 'accent' ], 'accent', null )['tone'] );
+		// What is not a tone is left for the section check to refuse.
+		$this->assertSame( [ 'soft' ], SectionChange::set_apart( [ 'tone' => [ 'soft' ] ], 'plain', null )['tone'] );
 	}
 
 	public function test_swapping_lists_what_the_new_section_no_longer_holds(): void {

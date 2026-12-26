@@ -540,7 +540,7 @@ final class ToolAbilities {
 				'category'        => 'plume-content',
 				'writes'          => false,
 				'reversible'      => true,
-				'personal_data'   => false,
+				'personal_data'   => true,
 				'untrusted_input' => true,
 				'output'          => [
 					'pages'       => [ 'type' => 'array' ],

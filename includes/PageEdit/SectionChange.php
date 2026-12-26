@@ -114,10 +114,10 @@ final class SectionChange {
 	}
 
 	/**
-	 * Keep a new section from running into a neighbour of the same background.
+	 * Keep an added section from running into a neighbour of the same background.
 	 *
-	 * The model is not shown the backgrounds, so a plain or soft section takes the other of the
-	 * two when that one matches neither neighbour.
+	 * A plain or soft section takes the other of the two when that one matches neither
+	 * neighbour. The model is asked to do this, and does not always.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array       $section The section the model described.
@@ -126,11 +126,12 @@ final class SectionChange {
 	 * @return array The section, with its tone changed where needed.
 	 */
 	public static function set_apart( array $section, ?string $before, ?string $after ): array {
+		// Not yet checked, so it may be anything the model sent.
 		$tone  = $section['tone'] ?? null;
 		$other = [
 			'plain' => 'soft',
 			'soft'  => 'plain',
-		][ $tone ] ?? null;
+		][ \is_string( $tone ) ? $tone : '' ] ?? null;
 
 		if ( null !== $other && ( $tone === $before || $tone === $after ) && $other !== $before && $other !== $after ) {
 			$section['tone'] = $other;

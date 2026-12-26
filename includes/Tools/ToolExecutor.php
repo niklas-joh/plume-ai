@@ -339,15 +339,16 @@ class ToolExecutor {
 				'permalink' => \get_permalink( $post->ID ),
 			];
 		}
-		// A draft has no address to give out, so it is listed on its own for finding it by name.
+		// A draft has no address to give out, so it is listed on its own for finding it by name:
+		// the 20 changed last, whatever number of published pages was asked for.
 		$query = new \WP_Query(
 			[
 				'post_type'      => 'page',
-				'posts_per_page' => $count,
+				'posts_per_page' => 20,
 				'post_status'    => [ 'draft', 'pending', 'future', 'private' ],
 				'orderby'        => 'modified',
 				'no_found_rows'  => true,
-			]
+			] + ( \user_can( $user_id, 'edit_others_pages' ) ? [] : [ 'author' => $user_id ] )
 		);
 
 		$unpublished = [];

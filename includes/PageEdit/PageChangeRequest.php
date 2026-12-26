@@ -17,6 +17,7 @@ use Plume\Content\SaveCheck;
 use Plume\PageKit\ContactForms;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
+use Plume\PageKit\ThemeColours;
 use Plume\PageMake\PageLooks;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageTools;
@@ -612,7 +613,10 @@ final class PageChangeRequest {
 	 */
 	private static function page_data( array $parts, array $page, array $input ): array {
 		$shown = [];
+		// Backgrounds, so that a new or swapped section can be chosen to fit.
+		$surfaces = $page['template'] ? [] : ThemeColours::surfaces();
 		foreach ( $parts as $number => $part ) {
+			$tone    = [] !== $surfaces && null !== $part['section'] ? SectionChange::tone( $part['node'], $surfaces ) : null;
 			$section = $page['section'][ $number ];
 			$outside = null !== $page['selected'] && $section !== $page['selected'];
 			$closed  = \in_array( $section, $page['locked'], true );
@@ -625,6 +629,7 @@ final class PageChangeRequest {
 							'type'    => $part['type'],
 							'section' => true,
 							'name'    => \is_string( $name ) ? $name : '',
+							'tone'    => (string) $tone,
 							'locked'  => $closed ? PageParts::reason( 'unknown' ) : '',
 						]
 					);
@@ -633,6 +638,9 @@ final class PageChangeRequest {
 			}
 
 			$entry = PageParts::describe( $part );
+			if ( null !== $tone ) {
+				$entry['tone'] = $tone;
+			}
 			// The model picks pictures by number, never by address.
 			unset( $entry['picture']['url'] );
 			if ( isset( $entry['locked'] ) ) {
@@ -706,6 +714,7 @@ final class PageChangeRequest {
 			'- On a legal page, such as a privacy policy or terms, use the person\'s own words and add nothing.',
 			'- Words may use only these marks: **bold**, *italic*, `code` and [words](address).',
 			'- A part with "section": true is a section. Only sections can be moved or removed.',
+			'- You change this page itself. If they ask for a new or separate version of it, do what they asked here, and say in your reply that this changed the page itself and that Plume\'s chat can write a separate new version as a draft.',
 		];
 		if ( $sections ) {
 			array_push(
@@ -713,7 +722,7 @@ final class PageChangeRequest {
 				'- To add a section, use add_section with before or after (the part number of a section) and section. To give a section another layout, use swap_section with its part number and section. Keep all its facts, links and pictures in the new section, and say in your reply if anything had to be left out.',
 				'- In a new section use only **bold**, *italic* and [words](address), with links that start with https://, mailto:, tel: or /. List each gap you wrote for a missing detail in to_check.',
 				'- A contact form goes in a form section, with its number from contact_forms. With none listed, say that Contact Form 7 or WPForms can add one.',
-				'- You change this page itself. If they ask for a new or separate version of it, do what they asked here, and say in your reply that this changed the page itself and that Plume\'s chat can write a separate new version as a draft.',
+				'- The tone of a section is its background. When you swap a section, keep its tone unless they ask for another. Give an added section a tone that the sections beside it do not have, where you can.',
 				'',
 				SectionList::section_types(),
 				SectionList::no_inventing()

@@ -29,25 +29,6 @@
 	justify-content: center;
 }
 
-.plume-btn--secondary {
-	min-height: var(--plume-tap-target);
-	font-size: 0.75rem;
-	font-weight: 500;
-	padding: var(--plume-space-1) var(--plume-space-3);
-	border-radius: var(--plume-radius-sm);
-	cursor: pointer;
-	font-family: inherit;
-	border: 1px solid #dcdcde;
-	background: #f8f9fa;
-	color: #50575e;
-	transition: border-color 0.12s, color 0.12s;
-}
-
-.plume-btn--secondary:hover {
-	border-color: #8c8f94;
-	color: var(--plume-color-text-primary);
-}
-
 /* ── Button shared base ──
    Phone first: 44px tap targets, reset to desktop density from 783px. */
 .plume-btn {
@@ -100,8 +81,7 @@
 @media (min-width: 783px) {
 
 	.plume-btn,
-	.plume-btn--ghost,
-	.plume-btn--secondary {
+	.plume-btn--ghost {
 		min-height: auto;
 	}
 

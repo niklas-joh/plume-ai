@@ -265,12 +265,12 @@ final class Publisher {
 				continue;
 			}
 			if ( null === $post || md5( $post->post_content ) !== ( $hashes[ $name ] ?? '' ) ) {
-				$changed[] = $page['title'];
+				$changed[] = Drafts::title( $page );
 				continue;
 			}
 			$pending[ $name ] = $page;
 			if ( self::gaps( $page ) ) {
-				$gaps[] = $page['title'];
+				$gaps[] = Drafts::title( $page );
 			}
 		}
 		if ( $changed ) {
@@ -297,7 +297,7 @@ final class Publisher {
 		foreach ( $pending as $page ) {
 			$refusal = Pages::may_publish( $page['post_id'] );
 			if ( null !== $refusal ) {
-				return self::named( $refusal, $page['title'] );
+				return self::named( $refusal, Drafts::title( $page ) );
 			}
 		}
 
@@ -359,7 +359,7 @@ final class Publisher {
 				$page                     = $setup['pages'][ $name ];
 				$record['pages'][ $name ] = [
 					'id'        => (int) $page['post_id'],
-					'title'     => $page['title'],
+					'title'     => Drafts::title( $page ),
 					'hash'      => '',
 					'published' => false,
 				];

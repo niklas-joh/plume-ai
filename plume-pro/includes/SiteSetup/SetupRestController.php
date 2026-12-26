@@ -563,9 +563,23 @@ final class SetupRestController {
 
 		foreach ( (array) $request->get_param( 'pages' ) as $name => $ticked ) {
 			$ticked = \rest_sanitize_boolean( $ticked );
-			if ( isset( $setup['pages'][ $name ] ) && $setup['pages'][ $name ]['wanted'] !== $ticked ) {
-				$setup['pages'][ $name ]['ticked'] = $ticked;
+			$page   = $setup['pages'][ $name ] ?? null;
+			if ( null === $page || Drafts::wanted( $setup, $page ) === $ticked ) {
+				continue;
 			}
+			// Ticked again after its draft was thrown away: it gets a new one from its kept words.
+			if ( Drafts::thrown_away( $setup, $page ) ) {
+				$setup['pages'][ $name ] = array_replace(
+					$page,
+					[
+						'post_id' => 0,
+						'path'    => '',
+						'linked'  => [],
+						'hash'    => '',
+					]
+				);
+			}
+			$setup['pages'][ $name ]['ticked'] = $ticked;
 		}
 
 		$added = $request->get_param( 'added' );
@@ -620,7 +634,7 @@ final class SetupRestController {
 			// With the bin switched off WordPress would delete the page at once.
 			$may                                 = EMPTY_TRASH_DAYS && ! PageWriter::hand_edited( $page )
 				&& \current_user_can( 'delete_post', $post->ID ) && \wp_trash_post( $post->ID );
-			$done[ $may ? 'trashed' : 'kept' ][] = $page['title'];
+			$done[ $may ? 'trashed' : 'kept' ][] = Drafts::title( $page );
 		}
 
 		return $done;

@@ -134,7 +134,7 @@ final class FrameView {
 		}
 
 		return [
-			'title'    => $page['title'],
+			'title'    => Drafts::title( $page ),
 			'sections' => $page['sections'],
 			'links'    => self::links( $setup ),
 			'design'   => $design ? $design : Drafts::design( $setup ),
@@ -151,7 +151,7 @@ final class FrameView {
 	public static function links( array $setup ): array {
 		$links = [];
 		foreach ( $setup['pages'] as $name => $page ) {
-			if ( $page['wanted'] ) {
+			if ( Drafts::wanted( $setup, $page ) ) {
 				$links[ $name ] = $page['path'] ? $page['path'] : "/plume-page-{$name}/";
 			}
 		}

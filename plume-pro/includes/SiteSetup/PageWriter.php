@@ -291,7 +291,8 @@ final class PageWriter {
 	 */
 	public static function hand_edited( array $page ): bool {
 		$post = $page['post_id'] ? \get_post( $page['post_id'] ) : null;
-		if ( null === $post ) {
+		// A binned page is thrown away, not changed.
+		if ( null === $post || 'trash' === $post->post_status ) {
 			return false;
 		}
 		if ( 'draft' !== $post->post_status ) {

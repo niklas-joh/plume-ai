@@ -10,6 +10,8 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use Plume\Pro\SiteSetup\Drafts;
+use Plume\Pro\SiteSetup\SetupRestController;
+use Plume\Pro\SiteSetup\SetupState;
 use Plume\Pro\SiteSetup\SetupStore;
 
 /**
@@ -85,7 +87,7 @@ class DraftsTest extends SetupTestCase {
 		$this->assertSame( 'check', SetupStore::read()['step'] );
 	}
 
-	public function test_a_page_changed_by_hand_is_left_and_a_deleted_one_is_made_again(): void {
+	public function test_a_page_changed_by_hand_is_left_as_it_is(): void {
 		$this->written_setup();
 		$this->make();
 		$setup = SetupStore::read();
@@ -95,12 +97,10 @@ class DraftsTest extends SetupTestCase {
 				'post_content' => 'My own words.',
 			]
 		);
-		wp_delete_post( $setup['pages']['p3']['post_id'], true );
 
 		$this->assertSame( [ 'refusal' => null ], $this->make() );
 
 		$this->assertSame( 'My own words.', $this->content( 'p2' ) );
-		$this->assertNotSame( $setup['pages']['p3']['post_id'], SetupStore::read()['pages']['p3']['post_id'] );
 	}
 
 	public function test_links_to_a_page_no_longer_ticked_go_and_its_draft_stays(): void {
@@ -160,5 +160,82 @@ class DraftsTest extends SetupTestCase {
 		$this->make();
 
 		$this->assertSame( md5( $this->content( 'p2' ) ), SetupStore::read()['pages']['p2']['hash'] );
+	}
+
+	public function test_a_draft_thrown_away_by_hand_counts_as_unticked(): void {
+		$this->written_setup();
+		$this->make();
+		$before = SetupStore::read();
+		wp_trash_post( $before['pages']['p3']['post_id'] );
+
+		$this->assertSame( [ 'p1', 'p2' ], Drafts::names( $before ) );
+		$this->assertNotSame( $before['drawn'], Drafts::fingerprint( $before ) );
+		$this->assertFalse( array_column( SetupState::build( $before )['pages'], 'wanted', 'name' )['p3'] );
+		$this->assertSame( [ 'refusal' => null ], $this->make() );
+		$this->assertSame( 'trash', get_post_status( $before['pages']['p3']['post_id'] ) );
+		$this->assertStringNotContainsString( $before['pages']['p3']['path'] . '"', $this->content( 'p1' ) );
+	}
+
+	public function test_ticking_a_thrown_away_page_again_gives_it_a_new_draft(): void {
+		$this->written_setup();
+		$this->make();
+		$old = SetupStore::read()['pages']['p3']['post_id'];
+		wp_delete_post( $old, true );
+		$request = new \WP_REST_Request( 'POST', '/plume-pro/v1/site-setup/choices' );
+		$request->set_param( 'version', SetupStore::read()['version'] );
+		$request->set_param( 'pages', [ 'p3' => true ] );
+
+		SetupRestController::choices( $request );
+		$this->make();
+
+		$new = SetupStore::read()['pages']['p3']['post_id'];
+		$this->assertNotSame( $old, $new );
+		$this->assertStringContainsString( 'Words of Contact', $this->content( 'p3' ) );
+	}
+
+	public function test_a_thrown_away_homepage_gets_a_new_draft(): void {
+		$this->written_setup();
+		$this->make();
+		$before = SetupStore::read();
+		wp_trash_post( $before['pages']['p1']['post_id'] );
+
+		$this->assertNotSame( $before['drawn'], Drafts::fingerprint( $before ) );
+		$this->make();
+
+		$home = SetupStore::read()['pages']['p1']['post_id'];
+		$this->assertNotSame( $before['pages']['p1']['post_id'], $home );
+		$this->assertSame( 'draft', get_post_status( $home ) );
+	}
+
+	public function test_a_page_renamed_in_wordpress_goes_by_that_name(): void {
+		$this->written_setup();
+		$this->make();
+		wp_update_post(
+			[
+				'ID'         => SetupStore::read()['pages']['p2']['post_id'],
+				'post_title' => 'Our story & us',
+			]
+		);
+
+		$this->assertSame( 'Our story & us', array_column( SetupState::build( SetupStore::read() )['pages'], 'title', 'name' )['p2'] );
+	}
+
+	public function test_a_change_of_theme_leaves_the_drafts_behind(): void {
+		$this->written_setup();
+		$this->make();
+		$setup = SetupStore::read();
+		$this->assertSame( $setup['drawn'], Drafts::fingerprint( $setup ) );
+
+		$this->use_classic_theme( [ 'primary' ] );
+
+		$this->assertNotSame( $setup['drawn'], Drafts::fingerprint( $setup ) );
+	}
+
+	public function test_a_page_the_person_published_by_hand_does_not_stop_the_drawing(): void {
+		$this->written_setup();
+		$this->make();
+		wp_publish_post( SetupStore::read()['pages']['p2']['post_id'] );
+
+		$this->assertSame( [ 'refusal' => null ], $this->make() );
 	}
 }

@@ -424,6 +424,7 @@ class SetupRestTest extends SetupTestCase {
 				[
 					'post_type'    => 'page',
 					'post_status'  => 'draft',
+					'post_title'   => $setup['pages'][ $name ]['title'],
 					'post_content' => 'As built.',
 				]
 			);

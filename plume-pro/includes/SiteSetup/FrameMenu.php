@@ -157,7 +157,7 @@ final class FrameMenu {
 			if ( isset( $links[ $name ] ) ) {
 				$pages[] = [
 					'id'    => (int) $page['post_id'],
-					'title' => $page['title'],
+					'title' => Drafts::title( $page ),
 					'url'   => $links[ $name ],
 					'home'  => 'home' === $page['kind'],
 				];

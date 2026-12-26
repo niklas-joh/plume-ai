@@ -70,6 +70,46 @@ final class Drafts {
 	}
 
 	/**
+	 * Whether a page's draft was binned or deleted by hand. Such a page counts as unticked, so that
+	 * what somebody threw away never goes live. Not the homepage, which gets a new draft instead,
+	 * and not once publishing has begun, when no draft can be made again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @param array<string, mixed> $page  Page of the set-up.
+	 * @return bool
+	 */
+	public static function thrown_away( array $setup, array $page ): bool {
+		return 'home' !== $page['kind'] && 0 < $page['post_id'] && null === self::post( $page ) && ! SetupStore::publishing( $setup );
+	}
+
+	/**
+	 * Whether a page is to be part of the site: ticked, and its draft not thrown away.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @param array<string, mixed> $page  Page of the set-up.
+	 * @return bool
+	 */
+	public static function wanted( array $setup, array $page ): bool {
+		return $page['wanted'] && ! self::thrown_away( $setup, $page );
+	}
+
+	/**
+	 * A page's title: the one WordPress has, once it has a draft, as somebody may have renamed it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $page Page of the set-up.
+	 * @return string Plain text.
+	 */
+	public static function title( array $page ): string {
+		$post  = self::post( $page );
+		$title = null === $post ? '' : trim( html_entity_decode( \wp_strip_all_tags( $post->post_title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+
+		return '' === $title ? $page['title'] : $title;
+	}
+
+	/**
 	 * The pages that get a draft and can be published: ticked and written.
 	 *
 	 * @since NEXT_VERSION
@@ -78,7 +118,7 @@ final class Drafts {
 	 */
 	public static function names( array $setup ): array {
 		return array_keys(
-			array_filter( SitePlan::ordered( $setup['pages'] ), static fn( array $page ): bool => $page['wanted'] && PageWriter::written( $page ) )
+			array_filter( SitePlan::ordered( $setup['pages'] ), static fn( array $page ): bool => self::wanted( $setup, $page ) && PageWriter::written( $page ) )
 		);
 	}
 
@@ -90,9 +130,11 @@ final class Drafts {
 	 * @return string
 	 */
 	public static function fingerprint( array $setup ): string {
-		$from = [ self::design( $setup ), self::design_settings( self::design( $setup ) ) ];
+		// The theme too: a page drawn for one can be unreadable in another.
+		$from = [ \get_stylesheet(), self::design( $setup ), self::design_settings( self::design( $setup ) ) ];
 		foreach ( self::names( $setup ) as $name ) {
-			$from[] = [ $name, $setup['pages'][ $name ]['title'], $setup['pages'][ $name ]['sections'] ];
+			$page   = $setup['pages'][ $name ];
+			$from[] = [ $name, $page['title'], $page['sections'], (bool) self::post( $page ) ];
 		}
 
 		return md5( (string) \wp_json_encode( $from ) );
@@ -282,7 +324,7 @@ final class Drafts {
 	 */
 	private static function named( array $refusal, array $page ): array {
 		/* translators: 1: page title, 2: what went wrong. */
-		$refusal['message'] = \sprintf( \__( '%1$s: %2$s', 'plume-pro' ), $page['title'], $refusal['message'] );
+		$refusal['message'] = \sprintf( \__( '%1$s: %2$s', 'plume-pro' ), self::title( $page ), $refusal['message'] );
 
 		return $refusal;
 	}

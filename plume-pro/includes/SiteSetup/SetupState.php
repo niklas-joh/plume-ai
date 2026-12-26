@@ -78,10 +78,10 @@ final class SetupState {
 			$live        = null !== $post && 'publish' === $post->post_status;
 			$pages[]     = [
 				'name'      => $name,
-				'title'     => $page['title'],
+				'title'     => Drafts::title( $page ),
 				'purpose'   => $page['purpose'],
 				'added'     => $page['added'],
-				'wanted'    => $page['wanted'],
+				'wanted'    => Drafts::wanted( $setup, $page ),
 				'state'     => PageWriter::written( $page ) ? 'written' : ( $interrupted ? 'failed' : $page['state'] ),
 				'note'      => $interrupted ? self::interrupted() : '',
 				'credits'   => $page['credits'],
@@ -137,7 +137,8 @@ final class SetupState {
 			'page_estimate'     => $metered ? self::pages_estimate( 1 ) : null,
 			'previews'          => (object) $previews,
 			'frame_same_origin' => FrameView::same_origin(),
-			'drafts_stale'      => $checking && Drafts::fingerprint( $setup ) !== $setup['drawn'],
+			// Once publishing has begun no draft can be drawn again.
+			'drafts_stale'      => $checking && ! SetupStore::publishing( $setup ) && Drafts::fingerprint( $setup ) !== $setup['drawn'],
 			'footer_examples'   => $checking && SiteMenu::footer_has_examples(),
 			'front'             => $checking ? Publisher::front( $setup ) : null,
 			'menu'              => $menu ? [
@@ -184,7 +185,12 @@ final class SetupState {
 			}
 			$live    = 'publish' === $post->post_status;
 			$pages[] = [
-				'title'    => $page['title'],
+				'title'    => Drafts::title(
+					[
+						'post_id' => $post->ID,
+						'title'   => $page['title'],
+					]
+				),
 				'live'     => $live,
 				'url'      => $live ? (string) \get_permalink( $post ) : '',
 				'edit_url' => (string) \get_edit_post_link( $post->ID, 'raw' ),

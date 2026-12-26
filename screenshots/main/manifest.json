@@ -1,11 +1,11 @@
 {
-  "sha": "c88668caee2ebeb8e4e73a8ad5d021aa9e7ebb46",
-  "capturedAt": "2026-12-26T06:26:33.830Z",
+  "sha": "9b4fe64b7cbfe4ad87fbc28a0e70e7c15946f91b",
+  "capturedAt": "2026-12-26T06:31:29.063Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "5cc632cfbd586b37"
+    "cpu": "2b06f5b6d725893d"
   },
   "files": {
     "desktop/connect.png": "3d189d4283de19e1aa05305b9f186c22d94598dfb684105d13517c6ca47b4b3c",
@@ -43,7 +43,7 @@
     "desktop/calendar-proposals.png": "2b4365a9d367d63125a7f0022f284798f62bb52867df9223d63790cd48893666",
     "desktop/activity-review.png": "e1d6801b304f0dce923ee31819aefb0b1d1ec9d0c4c04a1baf52fb695b1e20d8",
     "phone/activity-review.png": "cd76b0a42380d413d81ebf41b4787879d07a13f86bbab0e58b99b345cb20242e",
-    "desktop/activity-upcoming.png": "9e4024eab68591bace3c1eef771c27f416bfd504c71cd98616339ddfb72ecc5f",
+    "desktop/activity-upcoming.png": "b8d309107da798d697273ed8f45b03ccff7e2ef52138637e98c0d7fd110c37d7",
     "desktop/activity-running.png": "0788cb95858d8436fc3b37c009a05edcb377e7cd62fa10dab72940b43f57da8e",
     "desktop/activity-history.png": "c96c2bd341303e1fb302e573e06b4ae5a2f19b49b7db2083d9b651f2bb17310b",
     "desktop/usage.png": "e95a1059ea13d99891561b27306805cde962236d074f076a7ccba889dfd09c06",
@@ -73,7 +73,7 @@
     "desktop/editor-ask-plume-loading.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "desktop/editor-ask-plume-diff.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "phone/editor-ask-plume-diff.png": "c6f2aae45fb3c284e4a051b63d403240628cf297009ba7f7f26dd8f2650a32ec",
-    "desktop/editor-ask-plume-diff-list.png": "d8dc4d3421b853bc4be2fe3c3421bdf00fda8376ab80d5ec05083bcb970b9007",
+    "desktop/editor-ask-plume-diff-list.png": "cc254b97992a3bbf145c53dfe513d34f5c468d5fc2220d5147f8cfee804ba26b",
     "desktop/editor-ask-plume-error.png": "2c127064fb8317bb39f5962875da8876e1fd6888d41f07f0465a3e63c9dd2a65",
     "phone/editor-ask-plume-error.png": "0cc2550d10383356e97b16cd4795edf180163ad3922500245d97e18aae92212d",
     "desktop/editor-ask-plume-out-of-credits.png": "3688050958b59aad072da57fbba7dd866cba76a4514dd6c3287462ff011dd833",

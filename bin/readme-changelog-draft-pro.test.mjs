@@ -20,6 +20,7 @@ import {
 	report,
 	TITLE_TAG,
 } from './readme-changelog-draft.mjs';
+import { DRAFT_SCRIPT, runApply } from './readme-changelog-test-helpers.mjs';
 
 const PRO_FILES = [ 'plume-pro/includes/Licensing/Freemius.php' ];
 const FREE_FILES = [ 'includes/Chat/Handler.php' ];
@@ -502,10 +503,6 @@ if ( list && files[ list[ 1 ] ] ) {
 	return { dir, bin };
 }
 
-const DRAFT_SCRIPT = fileURLToPath(
-	new URL( './readme-changelog-draft.mjs', import.meta.url )
-);
-
 function runDraft( { dir, bin }, args, extraEnv = {} ) {
 	return spawnSync( process.execPath, [ DRAFT_SCRIPT, ...args ], {
 		cwd: dir,
@@ -639,24 +636,8 @@ Stable tag: 2.4.0
 Text.
 `;
 
-function applyPro( readme, draft, extra = [] ) {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-' ) );
-	writeFileSync( join( dir, 'readme.txt' ), readme );
-	writeFileSync( join( dir, 'draft.md' ), draft );
-	const r = spawnSync(
-		process.execPath,
-		[
-			DRAFT_SCRIPT,
-			'apply',
-			'--pro',
-			...extra,
-			join( dir, 'draft.md' ),
-			join( dir, 'readme.txt' ),
-		],
-		{ cwd: dir, encoding: 'utf8' }
-	);
-	return { r, readme: readFileSync( join( dir, 'readme.txt' ), 'utf8' ) };
-}
+const applyPro = ( readme, draft, extra = [] ) =>
+	runApply( readme, draft, [ '--pro', ...extra ] );
 
 test( 'apply --pro inserts a flat NEXT_VERSION entry with no date and no labels', () => {
 	const { r, readme } = applyPro(
@@ -695,80 +676,30 @@ test( 'apply without a Summary line still succeeds and says one is missing', () 
 } );
 
 test( 'apply --pro flags a Summary line longer than 180 characters in WORDING_FILE', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-long-summary-' ) );
-	const readmePath = join( dir, 'readme.txt' );
-	const draftPath = join( dir, 'draft.md' );
-	const wordingPath = join( dir, 'wording.txt' );
-	writeFileSync( readmePath, README );
-	writeFileSync(
-		draftPath,
+	const { r, wording } = applyPro(
+		README,
 		`Summary: ${ 'See more. '.repeat( 20 ).trim() }\n\n**Bug fixes**\n\n* Keep going.\n`
 	);
-	const r = spawnSync(
-		process.execPath,
-		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
-		{
-			cwd: dir,
-			encoding: 'utf8',
-			env: { ...process.env, WORDING_FILE: wordingPath },
-		}
-	);
 	assert.equal( r.status, 0, r.stderr );
-	assert.ok( readFileSync( wordingPath, 'utf8' ).includes( 'readme.txt:' ) );
+	assert.ok( wording.includes( 'readme.txt:' ) );
 } );
 
 test( 'apply --pro flags a Summary line with banned wording in WORDING_FILE', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-hype-summary-' ) );
-	const readmePath = join( dir, 'readme.txt' );
-	const draftPath = join( dir, 'draft.md' );
-	const wordingPath = join( dir, 'wording.txt' );
-	writeFileSync( readmePath, README );
-	writeFileSync(
-		draftPath,
+	const { r, wording } = applyPro(
+		README,
 		'Summary: See more of this amazing plugin.\n\n**Bug fixes**\n\n* Keep going.\n'
 	);
-	const r = spawnSync(
-		process.execPath,
-		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
-		{
-			cwd: dir,
-			encoding: 'utf8',
-			env: { ...process.env, WORDING_FILE: wordingPath },
-		}
-	);
 	assert.equal( r.status, 0, r.stderr );
-	assert.ok( readFileSync( wordingPath, 'utf8' ).includes( 'readme.txt:' ) );
+	assert.ok( wording.includes( 'readme.txt:' ) );
 } );
 
 test( 'apply --pro does not flag a clean Summary line', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-clean-summary-' ) );
-	const readmePath = join( dir, 'readme.txt' );
-	const draftPath = join( dir, 'draft.md' );
-	const wordingPath = join( dir, 'wording.txt' );
-	writeFileSync( readmePath, README );
-	writeFileSync(
-		draftPath,
+	const { r, wording } = applyPro(
+		README,
 		'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
 	);
-	const r = spawnSync(
-		process.execPath,
-		[ DRAFT_SCRIPT, 'apply', '--pro', draftPath, readmePath ],
-		{
-			cwd: dir,
-			encoding: 'utf8',
-			env: { ...process.env, WORDING_FILE: wordingPath },
-		}
-	);
 	assert.equal( r.status, 0, r.stderr );
-	let content = '';
-	try {
-		content = readFileSync( wordingPath, 'utf8' );
-	} catch ( e ) {
-		if ( e.code !== 'ENOENT' ) {
-			throw e;
-		}
-	}
-	assert.equal( content, '' );
+	assert.equal( wording, '' );
 } );
 
 test( 'apply --pro leaves a readme that already has a NEXT_VERSION entry alone and exits 0', () => {
@@ -802,28 +733,16 @@ test( 'apply --pro rejects area lines and anything outside the layout, and chang
 } );
 
 test( 'apply still fails on a Plume AI readme that already has an entry, as before', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-free-' ) );
 	const existing = README.replace(
 		'= 2.4.0 =\n\n**New',
 		'= NEXT_VERSION =\n\n* **General**: *New*: x\n\n= 2.4.0 =\n\n**New'
 	);
-	writeFileSync( join( dir, 'readme.txt' ), existing );
-	writeFileSync(
-		join( dir, 'draft.md' ),
+	const { r, readme } = runApply(
+		existing,
 		'**New features**\n\n* A new note.\n'
 	);
-	const r = spawnSync(
-		process.execPath,
-		[
-			DRAFT_SCRIPT,
-			'apply',
-			join( dir, 'draft.md' ),
-			join( dir, 'readme.txt' ),
-		],
-		{ cwd: dir, encoding: 'utf8' }
-	);
 	assert.equal( r.status, 1 );
-	assert.equal( readFileSync( join( dir, 'readme.txt' ), 'utf8' ), existing );
+	assert.equal( readme, existing );
 } );
 
 // The workflow, the prompt and the script have to agree on the file names, or a

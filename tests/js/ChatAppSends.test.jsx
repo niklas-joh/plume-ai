@@ -171,6 +171,21 @@ describe( 'ChatApp — sending', () => {
 		);
 	} );
 
+	it.each( [ 'page_creation_off', 'page_block_editor_off' ] )(
+		'offers no second try for a page this site cannot make (%s)',
+		async ( code ) => {
+			routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>
+				Promise.reject( { code, message: 'No pages here' } );
+			await mount();
+			await openChat( 'First chat' );
+
+			await submit( 'Make me a contact page' );
+
+			expect( container.textContent ).toContain( 'No pages here' );
+			expect( tryAgain() ).toBeUndefined();
+		}
+	);
+
 	it( 'shows a failure to create the chat, with the text ready to send again', async () => {
 		let creates = 0;
 		routes[ 'POST /plume/v1/conversations' ] = () => {

@@ -449,6 +449,7 @@ class SectionKitTest extends IntegrationTestCase {
 			'title'   => 'Our workshop',
 			'text'    => 'Words here.',
 			'picture' => self::lists( 'every-section' )['all-plain']['sections'][0]['picture'],
+			// points and buttons default to [] via SectionList::check_section().
 		];
 
 		foreach ( [ 'picture_left', 'picture_right' ] as $layout ) {
@@ -457,6 +458,8 @@ class SectionKitTest extends IntegrationTestCase {
 				$this->fail( $markup->get_error_message() );
 			}
 
+			$this->assertNotFalse( strpos( $markup, '<img' ), "$layout: image missing from markup" );
+			$this->assertNotFalse( strpos( $markup, 'Words here.' ), "$layout: text missing from markup" );
 			$this->assertSame(
 				'picture_left' === $layout,
 				strpos( $markup, '<img' ) < strpos( $markup, 'Words here.' ),

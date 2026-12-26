@@ -870,7 +870,10 @@ final class PageChanges {
 			}
 			$section = $fresh[ $key ]['change']['section'];
 
-			return 'picture_behind' === ( $section['layout'] ?? '' ) ? null : (string) ( $section['tone'] ?? '' );
+			// A new section may not have been checked yet, so its tone may be anything.
+			$tone = $section['tone'] ?? null;
+
+			return 'picture_behind' === ( $section['layout'] ?? '' ) || ! \is_string( $tone ) ? null : $tone;
 		};
 
 		// Added sections get their tones first, so that each is drawn knowing its neighbours'.

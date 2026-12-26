@@ -269,7 +269,7 @@ final class SectionList {
 	public static function guide(): string {
 		$intro = 'You choose the sections, their order, their tone and the words. Plume builds the page in the theme\'s colours and fonts.';
 		$links = <<<'GUIDE'
- An address, on a button too, comes from the request or from a tool result (get_pages gives each page's). Never make one up: without one, use a section that needs no button.
+ An address, on a button too, comes from the request or from a tool result (get_pages gives each published page's). Never make one up: without one, use a section that needs no button.
 GUIDE;
 		$last  = <<<'GUIDE'
 Keep every other section the person asked for. Where a detail is missing, write plain placeholder words such as "Your street and town" or "Your opening hours", never square brackets, and list each one in to_check. Add an email or phone button only when the address or number came from the request or the site; otherwise put the placeholder words in a text section.

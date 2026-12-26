@@ -273,6 +273,15 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 				'post_author' => $author,
 			]
 		);
+		// Their own, but behind a password, which an author may not open on a page.
+		$locked = self::factory()->post->create(
+			[
+				'post_type'     => 'page',
+				'post_status'   => 'draft',
+				'post_author'   => $author,
+				'post_password' => 'door',
+			]
+		);
 		$secret = self::factory()->post->create(
 			[
 				'post_type'   => 'page',
@@ -286,6 +295,7 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 		$this->assertContains( $own, $theirs );
 		$this->assertNotContains( $draft, $theirs );
 		$this->assertNotContains( $secret, $theirs );
+		$this->assertNotContains( $locked, $theirs );
 	}
 
 	/**

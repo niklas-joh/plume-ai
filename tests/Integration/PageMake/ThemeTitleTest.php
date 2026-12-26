@@ -136,6 +136,28 @@ class ThemeTitleTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Storefront shows no title area on a full width front page, so none of it is put back.
+	 *
+	 * @return void
+	 */
+	public function test_a_full_width_storefront_front_page_gets_no_featured_image(): void {
+		$this->use_theme( 'storefront' );
+		$id = $this->made();
+		update_post_meta( $id, '_wp_page_template', 'template-fullwidth.php' );
+		update_post_meta( $id, '_thumbnail_id', self::factory()->attachment->create() );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $id );
+		add_filter( 'post_thumbnail_html', static fn(): string => 'THE PICTURE' );
+
+		$this->show( $id );
+		the_post();
+		ob_start();
+		do_action( 'storefront_page' );
+
+		$this->assertSame( '', ob_get_clean() );
+	}
+
+	/**
 	 * The designer's sample is drawn as a made page would be.
 	 *
 	 * @dataProvider themes

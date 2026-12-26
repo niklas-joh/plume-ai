@@ -145,6 +145,7 @@ final class ThemePages {
 			return;
 		}
 		$made = \get_post_meta( $page->ID, PageMaker::META, true );
+		// Only a page recorded as built without a theme title. No record of it either way keeps the title.
 		if ( ! \is_array( $made ) || false !== ( $made['shows_title'] ?? null )
 			|| ! ( new \WP_HTML_Tag_Processor( $page->post_content ) )->next_tag( [ 'tag_name' => 'H1' ] )
 		) {
@@ -156,8 +157,10 @@ final class ThemePages {
 		\add_filter( 'theme_mod_colormag_enable_page_header', '__return_false' );
 		// Storefront's "Homepage" template prints the title through its own hook.
 		\remove_action( 'storefront_homepage', 'storefront_homepage_header' );
-		if ( \remove_action( 'storefront_page', 'storefront_page_header' ) ) {
-			// The header held the featured image too.
+		// The header held the featured image too, except on a full width front page.
+		if ( \remove_action( 'storefront_page', 'storefront_page_header' )
+			&& ! ( \is_front_page() && \is_page_template( 'template-fullwidth.php' ) )
+		) {
 			\add_action(
 				'storefront_page',
 				static function (): void {

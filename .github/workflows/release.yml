@@ -213,6 +213,17 @@ jobs:
             [[ "$t" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
             if git merge-base --is-ancestor "refs/tags/${t}" HEAD 2>/dev/null; then stranded="$t"; break; fi
           done < <(gh api "repos/${GITHUB_REPOSITORY}/releases?per_page=30" --jq '.[] | select(.draft) | .tag_name')
+          # A draft is only finished if it is newer than every published release. An older one would
+          # put an older version back on the download pages.
+          older=""
+          if [[ -n "$stranded" && "$after" == "$BEFORE" ]]; then
+            published=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" --jq '.[] | select((.draft | not) and (.tag_name | test("^v[0-9]+[.][0-9]+[.][0-9]+$"))) | .tag_name')
+            newest=$(printf '%s\n%s\n' "$published" "$stranded" | sort -V | tail -n 1)
+            if [[ "$newest" != "$stranded" ]]; then older="$stranded"; stranded=""; fi
+          fi
+          if [[ -n "$older" ]]; then
+            echo "::warning::${older} is an older draft than ${newest}, so it is not published. Delete it by hand."
+          fi
           if [[ "$after" == "$BEFORE" && -n "$stranded" ]]; then
             echo "::warning::Finishing ${stranded}: an earlier run made it as a draft and did not publish it."
             [[ "$RELEASE_OUTCOME" == "success" ]] || echo "::warning::semantic-release itself failed in this run. Check the Release step log."

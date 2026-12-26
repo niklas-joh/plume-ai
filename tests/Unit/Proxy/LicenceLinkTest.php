@@ -55,6 +55,16 @@ class LicenceLinkTest extends TestCase {
 		];
 	}
 
+	public function test_a_refused_token_is_dropped_and_the_site_registers_again_later(): void {
+		Functions\when( 'wp_remote_post' )->justReturn( self::reply( 401, [ 'error' => 'Unauthorised' ] ) );
+		Functions\expect( 'delete_option' )->once()->with( SiteRegistration::OPTION_TOKEN );
+
+		$result = LicenceLink::link( '777' );
+
+		$this->assertSame( 'link_failed', $result->get_error_code() );
+		$this->assertNotFalse( has_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] ) );
+	}
+
 	public function test_posts_the_ids_to_the_worker_with_the_site_token(): void {
 		Functions\expect( 'wp_remote_post' )
 			->once()
@@ -172,6 +182,8 @@ class LicenceLinkTest extends TestCase {
 	 */
 	public function test_maps_worker_failures_to_known_codes( int $status, array $body, string $expected ): void {
 		Functions\when( 'wp_remote_post' )->justReturn( self::reply( $status, $body ) );
+		// A refused token is dropped.
+		Functions\when( 'delete_option' )->justReturn( true );
 
 		$result = LicenceLink::link( '777' );
 

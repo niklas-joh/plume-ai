@@ -186,3 +186,169 @@ test( 'a session without a usable result fails the review', () => {
 		assert.notEqual( status, 0, JSON.stringify( messages ) );
 	}
 } );
+
+/**
+ * The shell script of one workflow step, so the real text can be run against stand-ins.
+ *
+ * @param {string} workflow Workflow file name.
+ * @param {string} id       The step's `id`.
+ * @return {string} The script.
+ */
+function stepScript( workflow, id ) {
+	const text = read( workflow );
+	const from = text.indexOf( `\n        id: ${ id }\n` );
+	const start = text.indexOf( '\n        run: |\n', from ) + 1;
+	assert.ok( from > 0 && start > 0, `step ${ id } not found` );
+	const lines = [];
+	for ( const line of text.slice( start ).split( '\n' ).slice( 1 ) ) {
+		if ( line !== '' && ! line.startsWith( '          ' ) ) {
+			break;
+		}
+		lines.push( line.slice( 10 ) );
+	}
+	return lines.join( '\n' );
+}
+
+// Answers `gh api <url> ... --jq <filter>` from one JSON file per URL, through real jq.
+const GH_STUB = `#!/usr/bin/env bash
+url='' filter='.'
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+		repos/*) url="$1" ;;
+		--jq) filter="$2"; shift ;;
+	esac
+	shift
+done
+case "$url" in
+	*/releases\\?*) file=releases.json ;;
+	*/pulls/*) file=commits.json ;;
+	*/check-runs) sha="\${url%/check-runs}"; file="\${sha##*/}.json" ;;
+esac
+jq -r "$filter" "$STUB_DIR/$file"
+`;
+
+/**
+ * Run a step script with a stand-in `gh`, and return the outputs it set.
+ *
+ * @param {string}                  script Shell script.
+ * @param {string}                  dir    Working directory.
+ * @param {Object<string, unknown>} files  JSON answers, by file name.
+ * @param {Object<string, string>}  env    Extra environment.
+ * @return {Object<string, string>} Step outputs.
+ */
+function runStep( script, dir, files, env ) {
+	for ( const [ name, value ] of Object.entries( files ) ) {
+		fs.writeFileSync( path.join( dir, name ), JSON.stringify( value ) );
+	}
+	fs.writeFileSync( path.join( dir, 'gh' ), GH_STUB, { mode: 0o755 } );
+	const output = path.join( dir, 'output' );
+	fs.writeFileSync( output, '' );
+	const run = spawnSync( 'bash', [ '-e', '-c', script ], {
+		cwd: dir,
+		encoding: 'utf8',
+		env: {
+			...process.env,
+			...env,
+			PATH: `${ dir }:${ process.env.PATH }`,
+			STUB_DIR: dir,
+			GITHUB_OUTPUT: output,
+			GITHUB_REPOSITORY: 'owner/repo',
+		},
+	} );
+	assert.equal( run.status, 0, run.stdout + run.stderr );
+	return Object.fromEntries(
+		fs
+			.readFileSync( output, 'utf8' )
+			.split( '\n' )
+			.filter( Boolean )
+			.map( ( line ) => line.split( '=' ) )
+	);
+}
+
+/**
+ * What release.yml decides when semantic-release made nothing new.
+ *
+ * @param {Array<[string, boolean]>} releases Tag and draft flag, newest first.
+ * @return {Object<string, string>} Step outputs.
+ */
+function releaseOutcome( releases ) {
+	const dir = fs.mkdtempSync( path.join( os.tmpdir(), 'release-' ) );
+	const git = ( ...args ) =>
+		assert.equal(
+			spawnSync(
+				'git',
+				[ '-c', 'user.name=t', '-c', 'user.email=t@t', ...args ],
+				{ cwd: dir }
+			).status,
+			0
+		);
+	git( 'init', '-q' );
+	git( 'commit', '-q', '--allow-empty', '-m', 'x' );
+	for ( const [ tag ] of releases ) {
+		git( 'tag', tag );
+	}
+	fs.mkdirSync( path.join( dir, '.github/scripts' ), { recursive: true } );
+	fs.copyFileSync(
+		new URL( './latest-release.sh', import.meta.url ),
+		path.join( dir, '.github/scripts/latest-release.sh' )
+	);
+	return runStep(
+		stepScript( 'release.yml', 'outcome' ),
+		dir,
+		{
+			'releases.json': releases.map( ( [ tag, draft ] ) => ( {
+				tag_name: tag,
+				draft,
+			} ) ),
+		},
+		{ BEFORE: releases[ 0 ][ 0 ], RELEASE_OUTCOME: 'success' }
+	);
+}
+
+test( 'a draft left by a failed release is finished by the next run', () => {
+	assert.deepEqual(
+		releaseOutcome( [
+			[ 'v2.10.0', true ],
+			[ 'v2.9.0', false ],
+		] ),
+		{ published: 'true', tag: 'v2.10.0' }
+	);
+} );
+
+test( 'a draft older than a published release is never published', () => {
+	assert.deepEqual(
+		releaseOutcome( [
+			[ 'v2.10.0', false ],
+			[ 'v2.9.0', true ],
+		] ),
+		{ published: 'false' }
+	);
+} );
+
+/**
+ * Whether a push needs a new live test run.
+ *
+ * @param {Array<Array<string|null>>} commits Live test conclusions of each commit, oldest first.
+ * @return {string} 'true' or 'false'.
+ */
+function liveRunNeeded( commits ) {
+	const files = { 'commits.json': commits.map( ( _, i ) => ( { sha: `c${ i }` } ) ) };
+	commits.forEach( ( runs, i ) => {
+		files[ `c${ i }.json` ] = {
+			check_runs: runs.map( ( conclusion ) => ( { conclusion } ) ),
+		};
+	} );
+	return runStep(
+		stepScript( 'pr-checks.yml', 'look' ),
+		fs.mkdtempSync( path.join( os.tmpdir(), 'live-' ) ),
+		files,
+		{ PR_NUMBER: '1', CHECK_NAME: 'Live', REPO: 'owner/repo' }
+	).needed;
+}
+
+test( 'an earlier live test pass counts only while nothing newer finished otherwise', () => {
+	assert.equal( liveRunNeeded( [ [ 'success' ], [ 'skipped' ], [] ] ), 'false' );
+	for ( const newest of [ 'failure', 'timed_out', 'cancelled' ] ) {
+		assert.equal( liveRunNeeded( [ [ 'success' ], [ newest ] ] ), 'true', newest );
+	}
+} );

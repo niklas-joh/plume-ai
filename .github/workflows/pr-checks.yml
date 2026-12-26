@@ -120,6 +120,9 @@ jobs:
               - '.github/scripts/review-publish*'
               # workflow-limits.test.mjs reads these.
               - '.github/scripts/workflow-limits*'
+              - '.github/workflows/release.yml'
+              - '.github/scripts/latest-release.sh'
+              - '.github/workflows/pr-checks.yml'
               - '.github/workflows/claude-code-review.yml'
               - '.github/workflows/batch-auto-fix.yml'
               - '.github/workflows/auto-fix-*.yml'
@@ -961,13 +964,13 @@ jobs:
         run: |
           set -euo pipefail
           needed=true
-          # Newest commit first, the last 40 commits at most. A skipped or
-          # cancelled run does not count. Only the newest finished run matters: a
-          # pass means no new run, a fail means run again, so a push after a red
-          # run can never slip past the Merge Gate on a skip.
+          # Newest commit first, the last 40 commits at most. A skipped run does
+          # not count. Only the newest finished run matters: a pass means no new
+          # run, anything else (failed, timed out, cancelled) means run again, so
+          # a push after such a run can never slip past the Merge Gate on a skip.
           for sha in $(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/commits?per_page=100" --jq '.[].sha' | tac | head -n 40); do
             result=$(gh api -X GET "repos/${REPO}/commits/${sha}/check-runs" -f check_name="${CHECK_NAME}" -f filter=latest \
-              --jq '[.check_runs[] | select(.conclusion == "success" or .conclusion == "failure")] | .[0].conclusion // ""')
+              --jq '[.check_runs[] | select(.conclusion != null and .conclusion != "skipped")] | .[0].conclusion // ""')
             if [[ -z "$result" ]]; then continue; fi
             echo "Finished run on ${sha}: ${result}"
             if [[ "$result" == "success" ]]; then needed=false; fi

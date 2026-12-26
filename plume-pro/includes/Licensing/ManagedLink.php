@@ -120,6 +120,26 @@ final class ManagedLink {
 		if ( false !== get_transient( self::TRANSIENT ) || false !== get_transient( self::FAILURE_TRANSIENT ) ) {
 			return;
 		}
+		// Linking can register the site and waits on the service, so it is left until the end of
+		// the request. Late, because it closes the response: anything printed afterwards is lost.
+		add_action( 'shutdown', [ self::class, 'check_after_screen' ], 100 );
+	}
+
+	/**
+	 * The screen load check, run at shutdown.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function check_after_screen(): void {
+		// Without this the browser can wait for the check before it has the whole page. Servers
+		// that offer neither call keep the connection open until the check ends.
+		foreach ( [ 'fastcgi_finish_request', 'litespeed_finish_request' ] as $finish ) {
+			if ( function_exists( $finish ) ) {
+				$finish();
+				break;
+			}
+		}
 		self::run();
 	}
 

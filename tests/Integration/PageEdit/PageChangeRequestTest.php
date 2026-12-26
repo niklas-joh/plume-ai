@@ -716,6 +716,46 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertSame( 'bold', $kept['look'] );
 	}
 
+	public function test_a_new_section_on_a_hand_made_page_is_drawn_as_the_page(): void {
+		$width = static fn( $data ) => $data->update_with(
+			[
+				'version'  => 3,
+				'settings' => [ 'layout' => [ 'contentSize' => '640px' ] ],
+			]
+		);
+		add_filter( 'wp_theme_json_data_theme', $width );
+		wp_clean_theme_json_cache();
+		$id = $this->page( [ self::WORDS ] );
+		// What a change leaves on a page Plume did not make: details to check, and no look.
+		update_post_meta( $id, PageMaker::META, [ 'to_check' => [] ] );
+		$this->replies = [
+			$this->proposes(
+				[
+					[
+						'op'      => 'add_section',
+						'after'   => 1,
+						'section' => [
+							'type'  => 'text',
+							'tone'  => 'plain',
+							'title' => 'Prices',
+							'text'  => 'Ask at the counter.',
+						],
+					],
+				]
+			),
+		];
+
+		$response = $this->ask( $id, [ self::WORDS ] );
+		remove_filter( 'wp_theme_json_data_theme', $width );
+		wp_clean_theme_json_cache();
+
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$markup = $response->get_data()['sections'][1]['markup'];
+		$this->assertStringContainsString( 'Prices', $markup );
+		$this->assertStringNotContainsString( 'contentSize', $markup );
+		$this->assertStringNotContainsString( 'font-size', $markup );
+	}
+
 	/**
 	 * An editor who may not post any HTML, as on a multisite.
 	 */

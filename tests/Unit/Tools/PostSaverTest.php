@@ -137,4 +137,20 @@ class PostSaverTest extends TestCase {
 		$this->assertSame( addslashes( 'C:\new' ), $this->inserted[0]['post_content'] );
 		$this->assertSame( 3, $this->inserted[0]['post_author'] );
 	}
+
+	public function test_valid_text_is_returned_unchanged(): void {
+		$this->assertSame( 'Hello', PostSaver::validate_draft_text( 'Hello' ) );
+	}
+
+	public function test_non_string_is_refused(): void {
+		$result = PostSaver::validate_draft_text( [ 'a' ] );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'plume_invalid_content', $result->get_error_code() );
+	}
+
+	public function test_invalid_utf8_bytes_are_refused(): void {
+		$result = PostSaver::validate_draft_text( "broken \xC3 bytes" );
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'plume_invalid_content', $result->get_error_code() );
+	}
 }

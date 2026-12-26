@@ -55,6 +55,15 @@ class BlockSerializerTest extends TestCase {
 		$this->assertStringContainsString( '<code>', $out );
 	}
 
+	/**
+	 * The editor calls a code block broken when its code tag carries a class.
+	 */
+	public function test_a_fenced_block_is_a_code_block_the_editor_accepts(): void {
+		$out = $this->serializer->serialise( '<pre><code class="language-js">let a = 1;</code></pre>' );
+
+		$this->assertStringContainsString( '<pre class="wp-block-code"><code>let a = 1;</code></pre>', $out );
+	}
+
 	public function test_blockquote(): void {
 		$out = $this->serializer->serialise( '<blockquote><p>Wise words.</p></blockquote>' );
 		$this->assertStringContainsString( '<!-- wp:quote -->', $out );

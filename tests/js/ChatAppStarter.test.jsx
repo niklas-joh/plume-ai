@@ -68,6 +68,14 @@ describe( 'ChatApp, the Write a post starter', () => {
 				}
 				return Promise.resolve( { id: 3, title: 'New conversation' } );
 			}
+			if ( options.path.includes( '/preview' ) ) {
+				return Promise.resolve( {
+					post: null,
+					proposed: '',
+					changes: [],
+					skipped: [],
+				} );
+			}
 			return Promise.resolve( [] );
 		} );
 		container = document.createElement( 'div' );
@@ -96,9 +104,9 @@ describe( 'ChatApp, the Write a post starter', () => {
 	};
 
 	const button = ( text ) =>
-		[
-			...container.querySelectorAll( 'button, [role="menuitem"]' ),
-		].find( ( el ) => el.textContent.trim() === text );
+		[ ...container.querySelectorAll( 'button, [role="menuitem"]' ) ].find(
+			( el ) => el.textContent.trim() === text
+		);
 
 	const choose = async ( label ) => {
 		if ( ! button( label ) ) {
@@ -204,7 +212,9 @@ describe( 'ChatApp, the Write a post starter', () => {
 		);
 		expect( button( 'Try again' ) ).toBeDefined();
 		expect( container.textContent ).toContain( '40' );
-		expect( container.querySelector( '.plume-out-of-credits-banner' ) ).toBeNull();
+		expect(
+			container.querySelector( '.plume-out-of-credits-banner' )
+		).toBeNull();
 	} );
 
 	it( 'sends an ordinary message once the pill is removed', async () => {
@@ -309,7 +319,9 @@ describe( 'ChatApp, the Write a post starter', () => {
 			await mount();
 
 			expect( pill() ).not.toBeNull();
-			expect( container.querySelector( 'textarea' ).value ).not.toBe( '' );
+			expect( container.querySelector( 'textarea' ).value ).not.toBe(
+				''
+			);
 			expect( posted ).toHaveLength( 0 );
 
 			await send();
@@ -331,7 +343,10 @@ describe( 'ChatApp, the Write a post starter', () => {
 			replies.push( () =>
 				Promise.resolve(
 					sseResponse( [
-						frame( 'run.open', { run_id: 'r', user_message_id: 5 } ),
+						frame( 'run.open', {
+							run_id: 'r',
+							user_message_id: 5,
+						} ),
 					] )
 				)
 			);

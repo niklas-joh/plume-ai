@@ -25,6 +25,7 @@ export const ERROR_CODES = [
 	'model_unavailable',
 	'rate_limit_exceeded',
 	'requests_busy',
+	'unsupported_content',
 	'empty_answer_limit',
 	'empty_answer',
 	'region_unsupported',

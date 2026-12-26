@@ -67,6 +67,7 @@ import {
 	type BackgroundLimits,
 	FLAT_FEATURE_CREDITS,
 	BATCH_CREDIT_FACTOR,
+	estimatedCreditUnits,
 } from './credits';
 import {
 	FLAT_LIMITS,
@@ -102,7 +103,7 @@ import {
 	monthKeyFor,
 } from './usageBreakdown';
 import { counterFor } from './usageStore';
-import type { UnchargedHold } from './usageCounter';
+import { HOLD_LAPSE_MS, type UnchargedHold } from './usageCounter';
 
 // The Durable Object class must be exported from the entry module (#1121).
 export { UsageCounter } from './usageCounter';
@@ -129,6 +130,13 @@ const RETIRED_PROVIDERS: readonly string[] = [ 'openai', 'gemini' ];
 
 /** Error code of the refusal a RETIRED_PROVIDERS request gets. */
 const PLUGIN_UPDATE_CODE = 'plugin_update_required';
+
+/**
+ * What the person is told when a request has to wait for those already running.
+ * The plugin shows this text as it is.
+ */
+const CREDITS_BUSY_TEXT =
+	'Other requests from this site are still running, so this one has to wait. Please try again in a few minutes. This request was not charged.';
 
 /**
  * Shown as it is by the plugin versions that reach it, so it has to read well on
@@ -905,6 +913,8 @@ interface PreparedChat {
 	background?: BackgroundMark;
 	/** Token of the fee set aside for a seo or generator call (`unchargedHold()`). */
 	hold?: string;
+	/** Token of the credits set aside for an interactive call (`reserve()`). */
+	reservation?: string;
 	body: ProxyRequest;
 	feature: ProxyRequest[ 'feature' ];
 	siteToken: string;
@@ -1031,6 +1041,7 @@ async function handleChatProxyInner(
 	} catch ( error ) {
 		if ( marked ) {
 			await releaseBackground( env, marked );
+			await releaseReservation( env, marked );
 			await releaseHold( env, marked.siteToken, marked.hold );
 		}
 		return {
@@ -1046,12 +1057,12 @@ async function handleChatProxyInner(
  * @since NEXT_VERSION
  * @param {Request}          request  Incoming request.
  * @param {BackgroundLimits} [limits] The background lane's limits; unset on a direct call.
- * @return {Promise<string|Response>} The body text, or the refusal.
+ * @return {Promise<{text: string, bytes: number}|Response>} The body and its size, or the refusal.
  */
 async function readChatBody(
 	request: Request,
 	limits?: BackgroundLimits
-): Promise< string | Response > {
+): Promise< { text: string; bytes: number } | Response > {
 	const maxBodyBytes = limits?.maxBodyBytes ?? MAX_BODY_BYTES;
 	const rawLength = request.headers.get( 'Content-Length' );
 	// A header that is not a plain count cannot be trusted to bound the read, so
@@ -1071,13 +1082,32 @@ async function readChatBody(
 		: await request.text();
 	// TextDecoder may replace invalid bytes with U+FFFD, expanding the byte count beyond the
 	// limit that readBodyLimited() already enforced; the re-encode catches that edge case.
-	if (
-		bodyText === null ||
-		new TextEncoder().encode( bodyText ).length > maxBodyBytes
-	) {
+	const bytes =
+		bodyText === null ? 0 : new TextEncoder().encode( bodyText ).length;
+	if ( bodyText === null || bytes > maxBodyBytes ) {
 		return refusal( 413, 'request_too_large', 'Request too large' );
 	}
-	return bodyText;
+	return { text: bodyText, bytes };
+}
+
+/**
+ * Whether chat content carries an image, a document or anything else with a
+ * `source`. The size of a request is what its cost is estimated from, and an
+ * attachment's size does not say what it costs. Chat sends none.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} content Messages, a block, or a block's own content.
+ * @return {boolean} True when an attachment is found.
+ */
+function hasAttachment( content: unknown ): boolean {
+	if ( Array.isArray( content ) ) {
+		return content.some( hasAttachment );
+	}
+	if ( typeof content !== 'object' || content === null ) {
+		return false;
+	}
+	const block = content as { source?: unknown; content?: unknown };
+	return block.source !== undefined || hasAttachment( block.content );
 }
 
 /**
@@ -1124,41 +1154,75 @@ function refuseRequest(
 		);
 	}
 	metric.feature = parsed.feature;
+
+	// The other features are rebuilt by limitFlatRequest(), which keeps only what
+	// they send.
+	if ( parsed.feature === 'chat' && hasAttachment( parsed.messages ) ) {
+		metric.errorCode = 'unsupported_content';
+		return refusal(
+			400,
+			'unsupported_content',
+			'This kind of attachment is not supported.'
+		);
+	}
 	return null;
 }
 
 /**
- * Admit a direct call against the monthly allowance. The background lane never
- * comes here: it has its own pool and `openBackgroundGate()`.
+ * Admit a direct call against the monthly allowance and set its estimated cost
+ * aside until it ends. The background lane never comes here: it has its own pool
+ * and `openBackgroundGate()`.
  *
  * @since NEXT_VERSION
  * @param {string}     siteToken Authenticated site token.
  * @param {ProxyTier}  tier      The site's plan.
+ * @param {number}     units     Estimated credit units of the call.
  * @param {Env}        env       Worker environment.
  * @param {ChatMetric} metric    Metric receiving the allowance figures.
- * @return {Promise<RateLimitCheck|Response>} The read, or the refusal when it is used up.
+ * @return {Promise<{rateLimitCheck: RateLimitCheck, reservation?: string}|Response>} The read and the hold, or the refusal.
  */
 async function admitInteractive(
 	siteToken: string,
 	tier: ProxyTier,
+	units: number,
 	env: Env,
 	metric: ChatMetric
-): Promise< RateLimitCheck | Response > {
-	const rateLimitCheck = await checkRateLimit( siteToken, tier, env );
-	metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
-	metric.creditLimit = rateLimitCheck.limit;
-	if ( ! rateLimitCheck.allowed ) {
-		return refusal( 429, 'rate_limit_exceeded', 'Rate limit exceeded', {
-			// used is the raw (unrounded) running total internally; round up
-			// for display so this doesn't surface a fractional credit count.
-			used: Math.ceil( rateLimitCheck.used ),
-			limit: rateLimitCheck.limit,
-			// The month `used` belongs to, so the plugin can store it as the
-			// site-wide figure without guessing (#1107).
-			credits_month: rateLimitCheck.month,
-		} );
+): Promise<
+	{ rateLimitCheck: RateLimitCheck; reservation?: string } | Response
+> {
+	const limit = MONTHLY_CREDIT_LIMITS[ tier ];
+	const month = getCurrentMonth();
+	// Stored (and read here) as a float, not a rounded integer: each call is billed
+	// the difference between the whole-credit roundings either side of it (#927).
+	const answer = await counterFor( env, siteToken ).reserve(
+		siteToken,
+		month,
+		units,
+		limit
+	);
+	metric.creditsUsedAfter = Math.ceil( answer.used );
+	metric.creditLimit = limit;
+	if ( answer.ok ) {
+		return {
+			rateLimitCheck: { used: answer.used, limit, month },
+			reservation: answer.token,
+		};
 	}
-	return rateLimitCheck;
+	if ( ! answer.reached ) {
+		// 403, as in takeHold(): a 429 is worded by the plugin as the monthly
+		// credit limit, and credits are left.
+		metric.errorCode = UNCHARGED_BUSY_CODE;
+		return refusal( 403, UNCHARGED_BUSY_CODE, CREDITS_BUSY_TEXT );
+	}
+	return refusal( 429, 'rate_limit_exceeded', 'Rate limit exceeded', {
+		// used is the raw (unrounded) running total internally; round up
+		// for display so this doesn't surface a fractional credit count.
+		used: Math.ceil( answer.used ),
+		limit,
+		// The month `used` belongs to, so the plugin can store it as the
+		// site-wide figure without guessing (#1107).
+		credits_month: month,
+	} );
 }
 
 /**
@@ -1286,7 +1350,6 @@ async function openBackgroundGate(
 	return {
 		mark: { month, run, token: gate.token, ...( job ? { job } : {} ) },
 		rateLimitCheck: {
-			allowed: true,
 			used: gate.poolUsed,
 			limit: limits.monthlyCredits,
 			month,
@@ -1329,12 +1392,12 @@ async function prepareChat(
 
 	// Set only on the background lane.
 	const limits = background ? getBackgroundLimits( auth.tier ) : undefined;
-	const bodyText = await readChatBody( request, limits );
-	if ( bodyText instanceof Response ) {
-		return bodyText;
+	const read = await readChatBody( request, limits );
+	if ( read instanceof Response ) {
+		return read;
 	}
 
-	const parsed = JSON.parse( bodyText ) as ProxyRequest;
+	const parsed = JSON.parse( read.text ) as ProxyRequest;
 	const refused = refuseRequest( parsed, auth.tier, metric );
 	if ( refused ) {
 		return refused;
@@ -1348,8 +1411,6 @@ async function prepareChat(
 
 	const effectiveTier = tier as ProxyTier;
 
-	// The lane never reads the interactive allowance: its own gate runs last.
-	let rateLimitCheck: RateLimitCheck;
 	if ( limits ) {
 		// A plan with no background pool (free) never reaches the lane.
 		if ( limits.monthlyCredits <= 0 ) {
@@ -1359,19 +1420,6 @@ async function prepareChat(
 		if ( denied ) {
 			return backgroundRefusal( metric, denied );
 		}
-		// The gate replaces these with what it reads.
-		rateLimitCheck = {
-			allowed: true,
-			used: 0,
-			limit: limits.monthlyCredits,
-			month: '',
-		};
-	} else {
-		const admitted = await admitInteractive( siteToken, effectiveTier, env, metric );
-		if ( admitted instanceof Response ) {
-			return admitted;
-		}
-		rateLimitCheck = admitted;
 	}
 
 	const cfg = await getModelConfig( env );
@@ -1384,20 +1432,62 @@ async function prepareChat(
 		feature
 	);
 	metric.model = servedModel;
+	// Anything but a positive number gets the plan's default: it decides how much
+	// is set aside below, as well as what Anthropic is asked for.
+	const askedTokens =
+		typeof maxTokens === 'number' && maxTokens >= 1 ? maxTokens : undefined;
 	const clampedMaxTokens = Math.min(
-		maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
+		askedTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
 		MAX_TOKENS[ effectiveTier ],
 		limits?.maxTokens ?? Infinity,
 		feature === 'chat' ? Infinity : FLAT_LIMITS[ feature ].maxTokens
 	);
 
 	const upstreamBody = withStrictTools( body, cfg );
+	// Worked out here because nothing after the allowance check below may throw:
+	// what that sets aside is only ended once the call is handed back.
+	const keepTools =
+		! background &&
+		feature === 'chat' &&
+		cfg.keepToolsReady &&
+		// A cheaper model's cold start costs too little to be worth keeping, and a
+		// dearer one's would use up the keeper's budget.
+		Object.values( DEFAULT_MODEL_BY_TIER[ MANAGED_PROVIDER ] ).includes( servedModel ) &&
+		isKeepableToolList( upstreamBody.tools );
+
+	// The lane never reads the interactive allowance: its own gate runs last,
+	// and replaces these figures with what it reads.
+	let rateLimitCheck: RateLimitCheck = {
+		used: 0,
+		limit: limits?.monthlyCredits ?? 0,
+		month: '',
+	};
+	let reservation: string | undefined;
+	if ( ! limits ) {
+		const admitted = await admitInteractive(
+			siteToken,
+			effectiveTier,
+			estimatedCreditUnits(
+				feature,
+				read.bytes,
+				clampedMaxTokens,
+				cfg.tokenWeights[ servedModel ] ?? 1
+			),
+			env,
+			metric
+		);
+		if ( admitted instanceof Response ) {
+			return admitted;
+		}
+		( { rateLimitCheck, reservation } = admitted );
+	}
 
 	// Before the background gate, so a refusal leaves nothing marked in flight.
 	const hold = job
 		? undefined
 		: await takeHold( env, siteToken, feature, metric, background );
 	if ( hold instanceof Response ) {
+		await releaseReservation( env, { siteToken, reservation } );
 		return hold;
 	}
 
@@ -1441,14 +1531,8 @@ async function prepareChat(
 		model: servedModel,
 		clampedMaxTokens,
 		upstreamBody,
-		keepTools:
-			! background &&
-			feature === 'chat' &&
-			cfg.keepToolsReady &&
-			// A cheaper model's cold start costs too little to be worth keeping, and a
-			// dearer one's would use up the keeper's budget.
-			Object.values( DEFAULT_MODEL_BY_TIER[ MANAGED_PROVIDER ] ).includes( servedModel ) &&
-			isKeepableToolList( upstreamBody.tools ),
+		keepTools,
+		reservation,
 	};
 }
 
@@ -1495,6 +1579,33 @@ async function releaseBackground(
 	} catch ( error ) {
 		// eslint-disable-next-line no-console
 		console.error( 'background: release failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
+}
+
+/**
+ * End the hold on an interactive call that is not charged. A charged call's hold
+ * is ended by `charge()`. Never throws, and logs the error name only: a hold
+ * that cannot be ended lapses by itself.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}                                            env  Worker environment.
+ * @param {{siteToken: string, reservation: (string|undefined)}} prep The call.
+ * @return {Promise<void>}
+ */
+async function releaseReservation(
+	env: Env,
+	prep: Pick< PreparedChat, 'siteToken' | 'reservation' >
+): Promise< void > {
+	if ( ! prep.reservation ) {
+		return;
+	}
+	try {
+		await counterFor( env, prep.siteToken ).release( prep.reservation );
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'usage: release failed', {
 			name: ( error as { name?: unknown } )?.name,
 		} );
 	}
@@ -1659,6 +1770,7 @@ async function markEmptyAnswer(
 		output_tokens: normalized.usage.output_tokens,
 		input_tokens: normalized.usage.input_tokens,
 	} );
+	await releaseReservation( env, prep );
 	if ( countsWhenEmpty( prep.feature ) ) {
 		await releaseHold(
 			env,
@@ -1674,10 +1786,11 @@ async function markEmptyAnswer(
  * The single billing path for both JSON and streamed replies, so a completed
  * stream is charged exactly what the same JSON request would be.
  *
- * The rate-limit read happened before the call and the write happens here. The
+ * The allowance was checked before the call and the write happens here. The
  * write is atomic and the charge is worked out from the stored total, so
  * concurrent calls neither lose an increment nor share a stale starting total.
- * Calls already in flight when the limit is reached still finish and are charged (#665).
+ * Calls admitted before the limit is reached still finish and are charged (#665);
+ * reserve() bounds how many those can be.
  *
  * @since NEXT_VERSION
  * @param {PreparedChat}          prep            Prepared call.
@@ -1738,14 +1851,21 @@ async function settleCharge(
 			( { creditsCharged, total: totalAfter } = await counterFor(
 				env,
 				siteToken
-			).charge( siteToken, getCurrentMonth(), rawContribution, {
-				feature,
-				isAction: countsAsAction( feature, body.messages ),
-			} ) );
+			).charge(
+				siteToken,
+				getCurrentMonth(),
+				rawContribution,
+				{
+					feature,
+					isAction: countsAsAction( feature, body.messages ),
+				},
+				prep.reservation
+			) );
 		}
 	} catch ( error ) {
 		usageSaved = false;
 		await releaseBackground( env, prep );
+		await releaseReservation( env, prep );
 		metric.errorCode = 'usage_write_failed';
 		// eslint-disable-next-line no-console
 		console.error( 'usage: write failed', {
@@ -1931,6 +2051,13 @@ function openUpstreamStream(
 	);
 }
 
+/**
+ * Longest a stream is kept open. It is then ended and billed for what it wrote,
+ * before its hold can lapse, so a reply that is read very slowly stays counted
+ * until it is charged.
+ */
+const STREAM_MAX_MS = HOLD_LAPSE_MS - 60_000;
+
 /** Minimum gap between two `credits` events. */
 const CREDITS_EVENT_INTERVAL_MS = 1000;
 
@@ -1978,6 +2105,7 @@ function buildSseResponse(
 					code: metric.errorCode,
 					name: ( o.error as { name?: unknown } )?.name,
 				} );
+				await releaseReservation( env, prep );
 				await releaseHold( env, prep.siteToken, prep.hold );
 				recordOnce( o.code === 'upstream_stream' ? 503 : 500 );
 				return { kind: 'error' };
@@ -2008,6 +2136,7 @@ function buildSseResponse(
 			return { kind: o.kind, body };
 		} )
 		.catch( async ( error: unknown ): Promise< Settlement > => {
+			await releaseReservation( env, prep );
 			await releaseHold( env, prep.siteToken, prep.hold );
 			metric.errorCode ||= errorCodeFromThrown( error );
 			// eslint-disable-next-line no-console
@@ -2035,6 +2164,12 @@ function buildSseResponse(
 	// (measured: about a fifth of a streamed reply's CPU). The behaviour is the
 	// same: a cancel from the client cancels `events`, which settles the bill.
 	const eventReader = up.events.getReader();
+	let timedOut = false;
+	const deadline = setTimeout( () => {
+		timedOut = true;
+		void eventReader.cancel().catch( () => undefined );
+	}, Math.max( 0, upstreamStart + STREAM_MAX_MS - Date.now() ) );
+	void settlement.finally( () => clearTimeout( deadline ) );
 	let clientGone = false;
 	const body = new ReadableStream< Uint8Array >(
 		{
@@ -2089,7 +2224,11 @@ function buildSseResponse(
 								error: EMPTY_ANSWER_TEXT,
 							} )
 						);
-					} else if ( closing ) {
+					} else if (
+						closing &&
+						// A reply cut off by the deadline has no text to close with.
+						! ( timedOut && kind === 'cancelled' )
+					) {
 						controller.enqueue( encode( 'done', closing ) );
 					} else {
 						controller.enqueue(
@@ -2132,25 +2271,11 @@ const MAX_TOKENS: Record< ProxyTier, number > = {
 	pro_managed: 8_000,
 };
 
-/** Result of the pre-call rate-limit read. @since NEXT_VERSION */
+/** Result of the pre-call allowance check. @since NEXT_VERSION */
 interface RateLimitCheck {
-	allowed: boolean;
 	used: number;
 	limit: number;
 	month: string;
-}
-
-async function checkRateLimit(
-	siteToken: string,
-	tier: ProxyTier,
-	env: Env
-): Promise< RateLimitCheck > {
-	const limit = MONTHLY_CREDIT_LIMITS[ tier ];
-	const month = getCurrentMonth();
-	// Stored (and read here) as a float, not a rounded integer: each call is billed
-	// the difference between the whole-credit roundings either side of it (#927).
-	const used = await counterFor( env, siteToken ).read( siteToken, month );
-	return { allowed: used < limit, used, limit, month };
 }
 
 export function getModelForTier(

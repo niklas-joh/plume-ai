@@ -30,9 +30,36 @@ sanitiser.addHook( 'uponSanitizeAttribute', ( node, data ) => {
 	}
 } );
 
-// Other schemes are kept because WordPress saves them. A style element could
-// hide the review's own notes.
-const SANITISE = { ALLOW_UNKNOWN_PROTOCOLS: true, FORBID_TAGS: [ 'style' ] };
+// Other schemes are kept because WordPress saves them. A style element or attribute,
+// or a drawing, could hide text or cover the review's own notes, and form fields,
+// dialogs and popovers could pose as part of wp-admin. The text comes from a model,
+// so none of them is shown. SVG is left out altogether, and so are attributes that
+// paint over or load things the review's notes would not name. MathML stays, for
+// formulas.
+const SANITISE = {
+	USE_PROFILES: { html: true, mathMl: true },
+	ALLOW_UNKNOWN_PROTOCOLS: true,
+	FORBID_TAGS: [
+		'style',
+		'form',
+		'input',
+		'select',
+		'textarea',
+		'option',
+		'button',
+		'dialog',
+	],
+	FORBID_ATTR: [
+		'style',
+		'popover',
+		'popovertarget',
+		'background',
+		'srcset',
+		'mathbackground',
+		'mathcolor',
+		'xlink:href',
+	],
+};
 
 /**
  * The proposed content as HTML, read the way saving reads it: block markup is

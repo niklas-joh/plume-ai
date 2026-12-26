@@ -528,15 +528,21 @@ describe( 'replies with no text', () => {
 		quiet();
 		const env = await makeSite();
 		const mock = stubClaude( '' );
-		const room = UNCHARGED_LIMIT / GENERATOR_CREDITS;
+		// Room for half as many calls as the allowance would let run.
+		const room = UNCHARGED_LIMIT / GENERATOR_CREDITS / 2;
+		await counterFor( env, TOKEN ).unchargedSettle(
+			'',
+			MONTH,
+			UNCHARGED_LIMIT - room * GENERATOR_CREDITS
+		);
 
 		const replies = await Promise.all(
-			Array.from( { length: room * 3 }, () => send( env, post( {} ) ) )
+			Array.from( { length: room * 2 }, () => send( env, post( {} ) ) )
 		);
 
 		expect( mock ).toHaveBeenCalledTimes( room );
 		const refused = replies.filter( ( reply ) => reply.status === 403 );
-		expect( refused ).toHaveLength( room * 2 );
+		expect( refused ).toHaveLength( room );
 		for ( const { json } of refused ) {
 			expect( json.code ).toBe( 'requests_busy' );
 			expect( json.error ).toContain( 'Nothing was charged' );

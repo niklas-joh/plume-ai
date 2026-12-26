@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\PageEdit;
 
+use Plume\PageKit\ThemeColours;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -56,6 +58,13 @@ final class SectionChange {
 	private const MAX_GONE = 10;
 
 	/**
+	 * Contrast with the page below which a background cannot be told from it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const SAME_AS_PAGE = 1.03;
+
+	/**
 	 * Whether everything in a section can be read, and carried into another layout.
 	 *
 	 * @since NEXT_VERSION
@@ -85,10 +94,13 @@ final class SectionChange {
 	/**
 	 * The tone of a section, as a new neighbour sees it.
 	 *
+	 * A background that is none of the tones, such as a theme's see-through grey on a page
+	 * made by hand, counts as the tone it looks like.
+	 *
 	 * @since NEXT_VERSION
 	 * @param array $node     Top-level block from BlockTree.
 	 * @param array $surfaces ThemeColours::surfaces().
-	 * @return string|null Null for a picture behind words, a gradient or a colour that is none of the tones.
+	 * @return string|null Null for a picture behind words, a gradient or a colour that looks like neither page nor tint.
 	 */
 	public static function tone( array $node, array $surfaces ): ?string {
 		$attrs = $node['attrs'];
@@ -110,7 +122,17 @@ final class SectionChange {
 			}
 		}
 
-		return null;
+		$page = (string) $surfaces['plain']['bg']['hex'];
+		$seen = ThemeColours::seen( \is_string( $slug ) ? $slug : null, $hex, $page );
+		if ( null === $seen ) {
+			return null;
+		}
+		$apart = ThemeColours::contrast( $seen, $page );
+		if ( $apart < self::SAME_AS_PAGE ) {
+			return 'plain';
+		}
+
+		return $apart < ThemeColours::TINT ? 'soft' : null;
 	}
 
 	/**

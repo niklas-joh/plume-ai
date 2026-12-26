@@ -65,7 +65,8 @@ final class Blocks {
 	 * @since 2.7.0
 	 * @param string               $inner   Inner blocks.
 	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
-	 *                                      (top, right, bottom, left), `flush` (no outer margin), `gap`, `content_size`,
+	 *                                      (top, right, bottom, left, null to write none), `flush` (no outer
+	 *                                      margin), `gap`, `content_size` (empty for the theme's own width),
 	 *                                      `metadata` (`name` and `patternName`).
 	 * @return string
 	 */
@@ -101,19 +102,15 @@ final class Blocks {
 			$styles['margin-bottom']             = '0';
 		}
 		if ( isset( $options['padding'] ) ) {
-			[ $top, $right, $bottom, $left ] = $options['padding'];
+			$sides = array_filter(
+				array_combine( [ 'top', 'right', 'bottom', 'left' ], $options['padding'] ),
+				static fn( ?string $space ): bool => null !== $space
+			);
 
-			$attrs['style']['spacing']['padding'] = [
-				'top'    => $top,
-				'right'  => $right,
-				'bottom' => $bottom,
-				'left'   => $left,
-			];
-
-			$styles['padding-top']    = $top;
-			$styles['padding-right']  = $right;
-			$styles['padding-bottom'] = $bottom;
-			$styles['padding-left']   = $left;
+			$attrs['style']['spacing']['padding'] = $sides;
+			foreach ( $sides as $side => $space ) {
+				$styles[ 'padding-' . $side ] = $space;
+			}
 		}
 		if ( isset( $options['gap'] ) ) {
 			$attrs['style']['spacing']['blockGap'] = $options['gap'];
@@ -121,12 +118,11 @@ final class Blocks {
 		if ( isset( $options['metadata'] ) ) {
 			$attrs['metadata'] = $options['metadata'];
 		}
-		$attrs['layout'] = isset( $options['content_size'] )
-			? [
-				'type'        => 'constrained',
-				'contentSize' => $options['content_size'],
-			]
-			: [ 'type' => 'default' ];
+		$attrs['layout'] = [ 'type' => isset( $options['content_size'] ) ? 'constrained' : 'default' ];
+		// An empty width leaves a constrained group to the theme's.
+		if ( '' !== ( $options['content_size'] ?? '' ) ) {
+			$attrs['layout']['contentSize'] = $options['content_size'];
+		}
 
 		return self::wrap( 'group', $attrs, '<div' . self::class_and_style( $classes, $styles ) . ">{$inner}</div>" );
 	}

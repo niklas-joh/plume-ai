@@ -73,7 +73,7 @@ final class PageChanges {
 	 * @param string $content Page content as stored.
 	 * @param array  $changes List of changes. Pictures are looked up as the current user.
 	 * @param bool   $locked  Whether the post type locks its whole template.
-	 * @param string $look    The look new sections are drawn in, one of SectionKit::LOOKS.
+	 * @param string $look    The look new sections are drawn in, one of SectionKit::LOOKS or SectionKit::AS_PAGE.
 	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int|null, markup: string|null}>}|\WP_Error
 	 */
 	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear' ): array|\WP_Error {

@@ -17,6 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Says whether the theme prints a page's title, and what to set on a new page so that it shows the
  * design as intended. A fixed list: no setting name ever comes from a model.
  *
+ * Themes with no per page setting have their title turned off while a made page is shown.
+ *
  * @since NEXT_VERSION
  */
 final class ThemePages {
@@ -29,12 +31,13 @@ final class ThemePages {
 	private const NO_TITLE_TEMPLATE = [ 'twentytwentyfive', 'twentytwentyfour', 'ipsum' ];
 
 	/**
-	 * Classic themes with a per page setting. `shows_title` is false when the settings hide it.
+	 * Classic themes. `shows_title` is false when the settings, or `hide_title()`, take the theme's
+	 * title away.
 	 *
 	 * @since NEXT_VERSION
 	 */
 	private const SETTINGS = [
-		'astra'         => [
+		'astra'           => [
 			'shows_title' => false,
 			'meta'        => [
 				'site-post-title'         => 'disabled',
@@ -42,7 +45,7 @@ final class ThemePages {
 				'site-sidebar-layout'     => 'no-sidebar',
 			],
 		],
-		'kadence'       => [
+		'kadence'         => [
 			'shows_title' => false,
 			'meta'        => [
 				'_kad_post_title'            => 'hide',
@@ -51,7 +54,7 @@ final class ThemePages {
 				'_kad_post_vertical_padding' => 'hide',
 			],
 		],
-		'generatepress' => [
+		'generatepress'   => [
 			'shows_title' => false,
 			'meta'        => [
 				'_generate-disable-headline'    => 'true',
@@ -60,7 +63,7 @@ final class ThemePages {
 			],
 		],
 		// Blocksy keeps all of a page's settings in one value.
-		'blocksy'       => [
+		'blocksy'         => [
 			'shows_title' => false,
 			'meta'        => [
 				'blocksy_post_meta_options' => [
@@ -73,7 +76,7 @@ final class ThemePages {
 				],
 			],
 		],
-		'neve'          => [
+		'neve'            => [
 			'shows_title' => false,
 			'meta'        => [
 				'neve_meta_disable_title' => 'on',
@@ -81,14 +84,14 @@ final class ThemePages {
 				'neve_meta_sidebar'       => 'full-width',
 			],
 		],
-		'sydney'        => [
+		'sydney'          => [
 			'shows_title' => false,
 			'meta'        => [
 				'_sydney_page_disable_title'   => '1',
 				'_sydney_page_disable_sidebar' => '1',
 			],
 		],
-		'zakra'         => [
+		'zakra'           => [
 			'shows_title' => false,
 			'meta'        => [
 				// A yes or no setting, where Zakra stores "no" as an empty value.
@@ -97,12 +100,72 @@ final class ThemePages {
 				'zakra_remove_content_margin' => '1',
 			],
 		],
-		// OceanWP cannot hide one page's title without an extra plugin. Its "full screen" layout scrolls sideways.
-		'oceanwp'       => [
-			'shows_title' => true,
+		// OceanWP's "full screen" layout scrolls sideways.
+		'oceanwp'         => [
+			'shows_title' => false,
 			'meta'        => [ 'ocean_post_layout' => 'full-width' ],
 		],
+		// These have no per page setting for the title: see hide_title().
+		'hello-elementor' => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
+		'storefront'      => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
+		'colormag'        => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
 	];
+
+	/**
+	 * Listen for made pages being shown.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function register_hooks(): void {
+		\add_action( 'template_redirect', [ self::class, 'hide_title' ] );
+	}
+
+	/**
+	 * Turn the theme's title off on a made page whose first heading is its title. Only while the page
+	 * still holds a main heading, so that removing it brings the theme's title back.
+	 *
+	 * Each hook belongs to one theme and does nothing on the others.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function hide_title(): void {
+		$page = \is_page() ? \get_queried_object() : null;
+		if ( ! $page instanceof \WP_Post || \post_password_required( $page ) ) {
+			return;
+		}
+		$made = \get_post_meta( $page->ID, PageMaker::META, true );
+		if ( ! \is_array( $made ) || false !== ( $made['shows_title'] ?? null )
+			|| ! ( new \WP_HTML_Tag_Processor( $page->post_content ) )->next_tag( [ 'tag_name' => 'H1' ] )
+		) {
+			return;
+		}
+
+		\add_filter( 'hello_elementor_page_title', '__return_false' );
+		\add_filter( 'ocean_display_page_header', '__return_false' );
+		\add_filter( 'theme_mod_colormag_enable_page_header', '__return_false' );
+		// Storefront's "Homepage" template prints the title through its own hook.
+		\remove_action( 'storefront_homepage', 'storefront_homepage_header' );
+		if ( \remove_action( 'storefront_page', 'storefront_page_header' ) ) {
+			// The header held the featured image too.
+			\add_action(
+				'storefront_page',
+				static function (): void {
+					\the_post_thumbnail( 'full' );
+				}
+			);
+		}
+	}
 
 	/**
 	 * What to do for a new page on the active theme.

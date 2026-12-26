@@ -111,13 +111,16 @@ test( 'drops commits that touch gate files and keeps the others', () => {
 		'.claude/rules/r.md',
 		'.claude/hooks/h.sh',
 		'.mcp.json',
+		'.claude/skills/plume-verify/try-site/site.sh',
+		'tests/FeatureTry/x.js',
+		'tests/RealTasks/SpendGuard.php',
 	] ) {
 		commit( s.session, file, 'changed\n', `fix: ${ file } (closes #9)` );
 	}
 	commit( s.session, 'a.txt', 'two\n', 'fix: a (closes #1)' );
 	const r = s.apply();
 	assert.equal( r.published.length, 1 );
-	assert.equal( r.rejected.length, 6 );
+	assert.equal( r.rejected.length, 9 );
 	assert.ok( r.rejected.every( ( c ) => c.reason === GATE_REASON ) );
 	assert.equal(
 		git( s.repo, 'diff', '--name-only', s.start, 'HEAD' ),

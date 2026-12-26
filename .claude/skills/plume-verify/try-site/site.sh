@@ -24,6 +24,11 @@ GUARD="$REPO/tests/RealTasks/SpendGuard.php"
 PROVIDER="$REPO/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php"
 # The most one real AI run can spend, in the guard's units.
 BUDGET=150000
+# A real AI site holds the key, so what runs beside it is a pinned and checked copy.
+WP_PIN=7.2
+WP_SHA=1c2cc8b25bf47aedc0bf5efcdd3188280cadab326ef40f2f90f84940517889a7
+SQLITE_PIN=3.2.1
+SQLITE_SHA=931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798
 
 get() { # url file
 	[[ -s "$2" ]] || { curl -fsSL -m 180 -o "$2.part" "$1" && mv "$2.part" "$2"; }
@@ -34,11 +39,23 @@ stop() {
 	rm -f "$DIR/server.pid"
 }
 
+zip_names() { # real
+	WP_ZIP="$DIR/cache/wordpress.zip" SQLITE_ZIP="$DIR/cache/sqlite.zip"
+	[[ "$1" != real ]] || WP_ZIP="$DIR/cache/wordpress-$WP_PIN.zip" SQLITE_ZIP="$DIR/cache/sqlite-$SQLITE_PIN.zip"
+}
+
 prepare() {
 	local real="${1:-}"
 	mkdir -p "$DIR/cache"
-	get https://wordpress.org/latest.zip "$DIR/cache/wordpress.zip"
-	get https://downloads.wordpress.org/plugin/sqlite-database-integration.zip "$DIR/cache/sqlite.zip"
+	zip_names "$real"
+	if [[ "$real" == real ]]; then
+		get "https://wordpress.org/wordpress-$WP_PIN.zip" "$WP_ZIP"
+		get "https://downloads.wordpress.org/plugin/sqlite-database-integration.$SQLITE_PIN.zip" "$SQLITE_ZIP"
+		printf '%s  %s\n' "$WP_SHA" "$WP_ZIP" "$SQLITE_SHA" "$SQLITE_ZIP" | sha256sum --check --quiet
+	else
+		get https://wordpress.org/latest.zip "$WP_ZIP"
+		get https://downloads.wordpress.org/plugin/sqlite-database-integration.zip "$SQLITE_ZIP"
+	fi
 
 	# The plugin needs its one runtime library. Composer often cannot download here, so fall
 	# back to the copy inside the released plugin.
@@ -103,8 +120,9 @@ start() {
 	mkdir -p "$DIR/cache" "$DIR/site" "$RELAY"
 
 	[[ -n "$prepared" ]] || prepare "$real"
-	unzip -q "$DIR/cache/wordpress.zip" -d "$DIR/site"
-	unzip -q "$DIR/cache/sqlite.zip" -d "$WP/wp-content/plugins"
+	zip_names "$real"
+	unzip -q "$WP_ZIP" -d "$DIR/site"
+	unzip -q "$SQLITE_ZIP" -d "$WP/wp-content/plugins"
 	cp "$WP/wp-content/plugins/sqlite-database-integration/db.copy" "$WP/wp-content/db.php"
 	sed -i "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$WP/wp-content/plugins/sqlite-database-integration#; s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#" "$WP/wp-content/db.php"
 

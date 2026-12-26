@@ -178,7 +178,8 @@ changed AI feature is also tried once with the real AI: a change to what the AI 
 prompt, tools, models) or to what Plume does with its answer. Other changes do not get one.
 
 1. Finish the stand-in try and fix what it found first, because there is only one real try.
-2. Add `tests/FeatureTry/<feature>.js`, which does what the owner would do, in their words. It
+2. Add `tests/FeatureTry/<feature>.js`, or change the one this feature already has, since only an
+   added or changed scenario starts a try. It does what the owner would do, in their words. It
    exports `async ( { page, url, ask, shot } ) => {}`: `ask( text )` sends a chat message and waits
    for the reply, and `shot( name )` takes laptop and phone screenshots. Follow the feature to the
    end (approve, apply, then open the page), and use page titles rather than ID numbers. See the
@@ -186,6 +187,8 @@ prompt, tools, models) or to what Plume does with its answer. Other changes do n
 3. Push it while the PR is still a draft. The `Feature try (real AI)` check runs it on a site on
    Claude connected in WordPress, inside a fixed budget. It is not run again after a pass. After two
    runs that asked the AI and did not pass, it fails without spending; label the PR `agent:blocked`.
+   Read a failed run before you push anything else: the next push asks again, the auto-fix bot's
+   included, and that is the last try.
 4. Download what it saw, look at every screenshot as in "Use it like the owner", and read the
    requests and replies:
    `gh api "repos/niklas-joh/plume-ai/actions/runs/<run id>/artifacts" --jq '.artifacts[].id'`,
@@ -197,7 +200,8 @@ prompt, tools, models) or to what Plume does with its answer. Other changes do n
 To check a scenario or the harness for free, a `--real-ai` site can be started with a made-up key
 and a throwaway must-use plugin that answers `api.anthropic.com`.
 
-The try does not cover features that run only on Plume credits, images, streaming or the Worker.
+The try does not cover Plume Pro features, features that run only on Plume credits, images,
+streaming or the Worker.
 
 ### Paid calls
 

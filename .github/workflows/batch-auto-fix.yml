@@ -196,7 +196,9 @@ jobs:
               who may merge to `main`, which the Merge Gate enforces; a fix on the head
               branch is reviewed by the owner before any merge. Apply the fix as for any other file.
             - EXCEPTION: never edit `.github/workflows/`, `.github/actions/`, `.github/scripts/`,
-              `.claude/settings.json`, `.claude/rules/` or `.claude/personas/`. A commit that
+              `.claude/settings.json`, `.claude/rules/`, `.claude/personas/`,
+              `.claude/skills/plume-verify/try-site/`, `tests/FeatureTry/` or
+              `tests/RealTasks/SpendGuard.php`. A commit that
               does is thrown away. For an issue that needs one of those, do not commit, and
               record the reason "gate or CI file, owner applies it" in the unfixed file.
 

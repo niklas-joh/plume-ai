@@ -73,7 +73,9 @@ jobs:
             - PHPUnit: fix the code under test, not the tests themselves, unless the test assertion is clearly wrong.
             - Do NOT bump version numbers, modify composer.lock, or change package-lock.json.
             - EXCEPTION: never edit `.github/workflows/`, `.github/actions/`, `.github/scripts/`,
-              `.claude/settings.json`, `.claude/rules/` or `.claude/personas/`. A commit that
+              `.claude/settings.json`, `.claude/rules/`, `.claude/personas/`,
+              `.claude/skills/plume-verify/try-site/`, `tests/FeatureTry/` or
+              `tests/RealTasks/SpendGuard.php`. A commit that
               does is thrown away. If the failure is in one of those, change nothing and say so.
 
           # Keep the single quotes: the action reads this like a shell command line.

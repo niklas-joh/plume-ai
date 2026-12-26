@@ -57,8 +57,9 @@ Every live run spends API credit, so treat it as scarce.
 | `full` | Once before every release (`release.yml`) | `core` plus every model, the edit length cases, both thinking settings and three questions on connected Claude |
 | `measure` | Manual dispatch only | `full` plus the chat usage and site brief measurements |
 
-- Every new or changed AI feature gets the one `try` run, as `plume-verify` section 5 says. Do not
-  add a scenario for anything else, or a second one to try the same feature again.
+- Every new or changed AI feature gets the one `try` run, as `plume-verify` section 5 says, which
+  also lists what the run cannot reach. Do not add a scenario for anything else, or a second one
+  to try the same feature again.
 - Never dispatch a `full` or `measure` run, or the real task set (`tests/RealTasks`), unless the
   person you are working for has agreed to that run in the thread.
 - Never re-run a red live job before reading its log. If the log says the credit balance is too
@@ -633,7 +634,9 @@ while open review issues remain.
   owner before the merge, so auto-fix works on `risk:t2` and `needs-owner` branches as on any
   other. The one exception is the files that make up the gates themselves:
   `.github/workflows/`, `.github/actions/`, `.github/scripts/`, `.claude/settings.json`,
-  `.claude/rules/` and `.claude/personas/`. Auto-fix never edits those, because a pushed
+  `.claude/rules/` and `.claude/personas/`, and what limits the spend of a real-AI try
+  (`.claude/skills/plume-verify/try-site/`, `tests/FeatureTry/`, `tests/RealTasks/SpendGuard.php`).
+  Auto-fix never edits those, because a pushed
   workflow runs with repository secrets before the owner reads it. It leaves such an issue
   open with the reason "gate or CI file, owner applies it". The bot also never changes a
   PR's risk or `needs-owner` labels, approves, or merges. `FORBIDDEN_PATHS` in

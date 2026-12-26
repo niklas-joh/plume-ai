@@ -109,7 +109,7 @@ require_once PLUME_TRY_GUARD;
  *
  * The guard is kept in a file. The lock is held from a billed request until its answer, so one
  * AI call runs at a time and each answer settles its own reservation. A request that gets no
- * answer keeps its reservation, and its lock ends with the PHP process.
+ * answer keeps its reservation, and its lock ends with the web request.
  *
  * @param callable $step Takes the guard, returns whether to let the lock go.
  * @return void

@@ -1,16 +1,16 @@
 {
-  "sha": "9b4fe64b7cbfe4ad87fbc28a0e70e7c15946f91b",
-  "capturedAt": "2026-12-26T06:31:29.063Z",
+  "sha": "91303523f447523393af01c5a7a5eb8e05c8c6c1",
+  "capturedAt": "2026-12-26T06:42:45.799Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "2b06f5b6d725893d"
+    "cpu": "ed67f17dbd29a658"
   },
   "files": {
-    "desktop/connect.png": "3d189d4283de19e1aa05305b9f186c22d94598dfb684105d13517c6ca47b4b3c",
-    "phone/connect.png": "8d73e20f555c6c92e0b4bbfb1a817592688070f9574f1d5cca9cd71f65aad086",
-    "desktop/connect-not-admin.png": "f313644a0ae270e9bdc642c898b6a0be79f8f38c4cde861d48a83724fdcddeab",
+    "desktop/connect.png": "604906d05128998403fed092904b8e4cb41bde150dce5569fd17c91fe97a6b6a",
+    "phone/connect.png": "b6fb879481a25686c9a02181daaded5aa2fed73c6ac1f177e7dd7463de26b230",
+    "desktop/connect-not-admin.png": "91f0f1a81d255c68a72aee6953a92b97656a214a380afd32ad457e01a1279241",
     "desktop/home.png": "4fd2ac8db1df90c731e3810f985a118aaefbbb07f793e6df290be3ed502d977d",
     "phone/home.png": "26779110f28d9f58c288730ba515058c406766f8b465f51ba0c60da771f3eafe",
     "desktop/home-write-open.png": "b299dea09afc5d62e616b7b0d937c5de73e0f68909d2e56dba2c30c79f9e978a",
@@ -19,7 +19,7 @@
     "desktop/home-out-of-credits.png": "1004a5540c8597115638bc2de5432fef42f75e697b23f3a53e39c2cb59e08476",
     "desktop/home-unreachable.png": "13497f615d8589d1e2245c4ef834fa560eb5002149e67c40182977005f0e4cb1",
     "desktop/history.png": "5fee442c0e2aca0e8b2251b36a015c7708997606f26e0d9b4ac0a8dec6028f3e",
-    "desktop/chat.png": "f14f16fc6cf37720e857fdc910a73554adb562a9632629cb136c06ca6b1d6afc",
+    "desktop/chat.png": "a7a578f13ff8984eaae4ea4071ef6b583294e714a9c0ee34a4cdc76dfcb0f640",
     "phone/chat.png": "c50db362caebf49a6e0782c26d452efadbf1a80eaf45a5e00e7e1d8657fdcc4c",
     "desktop/chat-reply.png": "a9f71bf1c82274d3f7ce2d126d830ce402ea6d3473f76f192fe4a4fdf76a33e0",
     "phone/chat-reply.png": "39a8b76b496b72fa212291ce62707c97ec2f7396b8bab4ee9b3f3e2636d1fa7f",
@@ -73,7 +73,7 @@
     "desktop/editor-ask-plume-loading.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "desktop/editor-ask-plume-diff.png": "89a9949690c76d4673ad1faf712600760f3df8653d1761d7df07a365c3d7b2b1",
     "phone/editor-ask-plume-diff.png": "c6f2aae45fb3c284e4a051b63d403240628cf297009ba7f7f26dd8f2650a32ec",
-    "desktop/editor-ask-plume-diff-list.png": "cc254b97992a3bbf145c53dfe513d34f5c468d5fc2220d5147f8cfee804ba26b",
+    "desktop/editor-ask-plume-diff-list.png": "d8dc4d3421b853bc4be2fe3c3421bdf00fda8376ab80d5ec05083bcb970b9007",
     "desktop/editor-ask-plume-error.png": "2c127064fb8317bb39f5962875da8876e1fd6888d41f07f0465a3e63c9dd2a65",
     "phone/editor-ask-plume-error.png": "0cc2550d10383356e97b16cd4795edf180163ad3922500245d97e18aae92212d",
     "desktop/editor-ask-plume-out-of-credits.png": "3688050958b59aad072da57fbba7dd866cba76a4514dd6c3287462ff011dd833",

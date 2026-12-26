@@ -329,8 +329,8 @@ final class ProposalApplier {
 			return $this->error( $refusal );
 		}
 
-		$post_id  = $result['post_id'];
-		$edit_url = $result['edit_url'];
+		$post_id  = (int) ( $result['post_id'] ?? 0 );
+		$edit_url = (string) ( $result['edit_url'] ?? '' );
 		$this->store->finish_proposal(
 			$proposal_id,
 			RunStore::PROPOSAL_APPLIED,

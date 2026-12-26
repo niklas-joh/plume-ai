@@ -35,7 +35,8 @@ final class Utm {
 	public static function tag( string $url, string $medium, string $content = '' ): string {
 		$site_host = wp_parse_url( PLUME_WEBSITE_URL, PHP_URL_HOST );
 		$link_host = wp_parse_url( $url, PHP_URL_HOST );
-		if ( ! is_string( $link_host ) || strtolower( $site_host ) !== strtolower( $link_host ) ) {
+		// @phpstan-ignore function.alreadyNarrowedType (wp-config.php can define the website address first.)
+		if ( ! is_string( $site_host ) || ! is_string( $link_host ) || strtolower( $site_host ) !== strtolower( $link_host ) ) {
 			return $url;
 		}
 		$args = [

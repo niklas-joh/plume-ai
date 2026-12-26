@@ -37,6 +37,11 @@ parameters:
             message: '#assets/build/[^/]+/index\.asset\.php#'
             path: plume-pro/includes/Admin/*Page.php
             reportUnmatched: false
+        # Plume Pro runs against whichever Plume AI is installed, so it keeps its defaults for the returned keys.
+        -
+            identifier: nullCoalesce.offset
+            path: plume-pro/includes/Runs/ProposalApplier.php
+            count: 2
         # PHPStan 2.4.1 false positive: after `if ( $flag ) {} elseif () {}`, a flag set by ! empty() on a union of
         # array shapes is read as false. Reported as unmatched once PHPStan fixes it, so remove it then.
         -

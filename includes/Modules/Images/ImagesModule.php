@@ -436,13 +436,14 @@ class ImagesModule {
 		$post_id      = (int) $request->get_param( 'post_id' );
 		$user_id      = \get_current_user_id();
 
-		// OpenAI only takes square, 3:2 and 2:3 sizes, so wide ratios map to the closest
-		// one; Gemini uses aspect_ratio directly and ignores size.
+		// OpenAI takes a pixel size, so each shape maps to one with exactly its ratio. None has
+		// more pixels than 1536x1024, and 4:3 is kept small because a squarer picture is estimated
+		// to use more output tokens per pixel. Gemini uses aspect_ratio directly and ignores size.
 		$size_map = [
 			'1:1'  => '1024x1024',
-			'16:9' => '1536x1024',
-			'4:3'  => '1536x1024',
-			'9:16' => '1024x1536',
+			'16:9' => '1536x864',
+			'4:3'  => '1216x912',
+			'9:16' => '864x1536',
 		];
 		$options  = [
 			'aspect_ratio' => $aspect_ratio,

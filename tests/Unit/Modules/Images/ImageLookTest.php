@@ -103,6 +103,24 @@ class ImageLookTest extends TestCase {
 		$this->assertStringContainsString( 'Colours: Lean the colour grading towards Navy (#1e3a5f), Sand (#e9dcc3).', $out );
 	}
 
+	/**
+	 * A Look that allows only a few colours, or no fills, must not be offered a full palette.
+	 *
+	 * @dataProvider limited_colour_looks
+	 */
+	public function test_limited_colour_looks_ask_for_no_more_colours_than_they_allow( string $preset, string $expected ): void {
+		$out = ImageLook::compose( 'x', [ 'preset' => $preset, 'use_palette' => true ], self::PALETTE );
+		$this->assertStringContainsString( "\nColours: {$expected}\nNo text", $out );
+	}
+
+	public static function limited_colour_looks(): array {
+		return [
+			'risograph' => [ 'risograph', 'Choose the two or three ink colours from Navy (#1e3a5f), Sand (#e9dcc3).' ],
+			'line art'  => [ 'line-art', 'Colour the ink lines with one or two of the darker colours from Navy (#1e3a5f), Sand (#e9dcc3).' ],
+			'duotone'   => [ 'duotone', 'Base the two colours, one dark and one light, on Navy (#1e3a5f), Sand (#e9dcc3).' ],
+		];
+	}
+
 	public function test_empty_palette_skips_the_colours_line(): void {
 		$this->assertStringNotContainsString( 'Colours:', ImageLook::compose( 'x', [ 'preset' => 'duotone', 'use_palette' => true ], [] ) );
 	}
@@ -279,7 +297,7 @@ class ImageLookTest extends TestCase {
 
 		$out = ImageLook::compose_for_site( 'x' );
 
-		$this->assertStringContainsString( 'Colours: Use a palette led by Navy (#1e3a5f).', $out );
+		$this->assertStringContainsString( 'Colours: Base the two colours, one dark and one light, on Navy (#1e3a5f).', $out );
 	}
 
 	public function test_compose_for_site_leaves_a_prompt_alone_without_a_look(): void {

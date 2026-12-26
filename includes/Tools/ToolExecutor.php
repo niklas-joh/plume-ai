@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;
+use Plume\PageEdit\PageEditing;
 
 /**
  * Executes tool calls on behalf of an authenticated user.
@@ -232,10 +233,25 @@ class ToolExecutor {
 		$refusal = \user_can( $user_id, 'edit_post', $post->ID ) ? LayoutGuard::refusal( $post ) : null;
 		if ( null !== $refusal ) {
 			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
-			$result['editing_note'] = 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
+			$result['editing_note'] = $this->opens_in_editor( $post, $user_id )
+				// Empty content, so no page is written only to be thrown away.
+				? 'This page is changed in the page editor, not here. If the user asks for a change to it, call plan_update for it with a short description in changes and content set to an empty string: they are then offered a way to make the change there. Do not write out a new version.'
+				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether a change to this page can be offered in the page editor instead.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post    Page.
+	 * @param int      $user_id WordPress user ID performing the call.
+	 * @return bool
+	 */
+	private function opens_in_editor( \WP_Post $post, int $user_id ): bool {
+		return \get_current_user_id() === $user_id && PageEditing::offers( $post->ID );
 	}
 
 	/**
@@ -552,7 +568,14 @@ class ToolExecutor {
 		// The new body would replace a designed one. No card appears, so nothing can be approved.
 		$layout_refusal = LayoutGuard::refusal( $post );
 		if ( null !== $layout_refusal ) {
-			return [ 'error' => $layout_refusal ];
+			// Still a refusal for any other caller. Chat reads the status and offers the page's own box.
+			return [ 'error' => $layout_refusal ] + ( $this->opens_in_editor( $post, $user_id )
+				? [
+					'status'  => 'open_page',
+					'post_id' => $post->ID,
+					'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				]
+				: [] );
 		}
 
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );

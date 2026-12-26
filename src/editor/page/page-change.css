@@ -1,0 +1,56 @@
+.plume-page-change {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--plume-space-2);
+}
+
+.plume-page-change .components-base-control,
+.plume-page-change .components-notice,
+.plume-page-change__result,
+.plume-page-change .plume-low-credits,
+.plume-page-change .plume-out-of-credits-banner {
+	align-self: stretch;
+}
+
+.plume-page-change .components-notice {
+	margin: 0;
+}
+
+.plume-page-change__waiting {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-2);
+}
+
+.plume-page-change__before {
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-page-change__credits {
+	margin-top: var(--plume-space-2);
+	color: var(--plume-color-text-secondary);
+}
+
+/* Long addresses wrap in the narrow sidebar. */
+.plume-page-change__result {
+	overflow-wrap: anywhere;
+}
+
+/* A long label wraps onto two lines instead of overflowing. */
+.plume-page-change .plume-page-change__earlier.components-button {
+	height: auto;
+	text-align: left;
+	white-space: normal;
+	padding-inline: 0;
+}
+
+/* The check of a page Plume made, under the box in the Plume sidebar. */
+.plume-editor-panel .plume-page-check {
+	align-self: stretch;
+	padding: var(--plume-space-4) 0 0;
+}
+
+.plume-editor-panel .plume-page-change + .components-button {
+	margin-top: var(--plume-space-3);
+}

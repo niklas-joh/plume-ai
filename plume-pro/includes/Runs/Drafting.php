@@ -124,6 +124,10 @@ class Drafting {
 	public function draft( int $user_id, int $run_id, string $title, string $angle, int $remaining ): array {
 		$written = BackgroundText::write( $this->draft_task( $title, $angle ), $user_id, $run_id, $remaining );
 		if ( isset( $written['error'] ) ) {
+			if ( ! $written['managed'] && $written['credits'] > 0 ) {
+				// Nothing to save, and charged on a route that was meant to cost Plume nothing.
+				return $this->failed( 'unexpected_charge', 0, false );
+			}
 			return $this->refused( $written, 'post_empty' );
 		}
 
@@ -296,15 +300,15 @@ class Drafting {
 	 *
 	 * @since 2.6.0
 	 * @param array<string,mixed> $answer Plume AI's answer, with `error`.
-	 * @param string              $empty  The code for a reply with nothing in it.
+	 * @param string              $when_empty The code for a reply with nothing in it.
 	 * @return array<string,mixed>
 	 */
-	private function refused( array $answer, string $empty ): array {
+	private function refused( array $answer, string $when_empty ): array {
 		$code     = (string) $answer['error'];
 		$sentence = $code;
 		if ( 'empty_answer' === $code ) {
-			$code     = $empty;
-			$sentence = $empty;
+			$code     = $when_empty;
+			$sentence = $when_empty;
 		} elseif ( \in_array( $code, [ 'background_no_provider', 'background_service_unavailable' ], true ) ) {
 			// Both end the run the same way; the sentence says which it was.
 			$code = 'background_unavailable';

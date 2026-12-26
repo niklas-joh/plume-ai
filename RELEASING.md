@@ -108,7 +108,7 @@ Commit messages (and PR titles, which become the squash-merge commit) control ve
 | `feat!:` or `BREAKING CHANGE:` | `feat!: remove legacy endpoint` | major `1.0.0` |
 | `chore:` / `docs:` / `refactor:` / `test:` | `chore(deps): update composer` | no release |
 
-The scope is required (enforced by commitlint in CI).
+The scope is recommended: CI warns when it is missing.
 
 ---
 
@@ -173,13 +173,6 @@ no zip, and the job is skipped.
   tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it. You can also
   give `run_id` to take the zip from an earlier Release run.
 - **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.
-
----
-
-## Hotfixes
-
-Branch off `main` directly as `fix/short-description`. PR to `main` with a `fix(scope):` title.
-Semantic-release will cut a patch release automatically on merge.
 
 ---
 
@@ -415,19 +408,30 @@ on a temporary copy of a readme.
 
 ## Workflows in use
 
+All files are in `.github/workflows/`.
+
 | File | Trigger | Purpose |
 |---|---|---|
-| `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint |
+| `ci.yml` | PR to `main`, or by hand | PHPCS, PHPUnit and JS/CSS lint for both plugins |
+| `pr-checks.yml` | PR to `main` (not Markdown or docs only), or by hand | PHPStan, compatibility, audit, Semgrep, Plugin Check, Lighthouse, E2E, integration and live tests |
 | `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title, and a check of where the PR's Changelog line goes (Plume AI, Plume Pro or both) |
-| `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
+| `release-checks.yml` | PR that changes shipped files, called by `release.yml`, or by hand | Installs and upgrades the built plugins |
+| `merge-gate.yml` | PR changes, finished checks, issue changes and a schedule | Sets `gate/merge` and merges what it may |
+| `pr-screenshots.yml` | Push to `main`, PR closed, or by hand | Keeps the baseline screenshots and prunes old ones |
+| `claude-code-review.yml` | PR opened, or by hand | Automated code review |
+| `batch-auto-fix.yml` | Dispatched after a review | Fixes review issues |
+| `auto-fix-ci.yml` | `CI` fails | Fixes lint and test failures |
+| `auto-fix-review-issue.yml` | Issue labelled | Queues one review issue for the batch fix |
+| `claude.yml` | Comment, review or issue that mentions the agent | Claude Code agent tasks |
+| `connected-check.yml` | By hand | Live tests on Claude connected in WordPress (spends API credit) |
+| `deploy-proxy.yml` | Push to `main` that changes the Worker, or by hand | Deploys the dev Worker |
+| `release-summary.yml` | Weekly (Thu 15:00 UTC), or by hand | Drafts the plugin page changelog as a PR for the owner |
 | `release.yml` | `workflow_dispatch` (by hand, or the Friday Claude scheduled task) | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
-| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or `workflow_dispatch` by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
-| `wporg-deploy.yml` | Stable release published | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
+| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
+| `wporg-deploy.yml` | Stable release published, or by hand | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
 | `release-alert.yml` | Release, WordPress.org Deploy or Pro upload finishes | Opens or closes a `release-failure` issue; optional Slack post |
-| `claude-code-review.yml` | PR opened/updated | Automated code review |
-| `auto-fix-ci.yml` | CI failure | Auto-fix lint issues |
-| `auto-fix-review-issue.yml` | Issue labelled | Auto-fix code review issues |
-| `claude.yml` | Manual / comment | Claude Code agent tasks |
+| `analytics-export.yml` | Daily, or by hand | Copies usage statistics to the warehouse |
+| `mirror-wp-env-images.yml` | Daily, when the image list changes, or by hand | Keeps the wp-env Docker images in GitHub's registry |
 
 ## Deleted workflows (no longer needed)
 

@@ -79,6 +79,7 @@ class UsesOnlyManifestTest extends TestCase {
 
 	public function test_contract_class_methods_and_constants_used_are_in_the_manifest(): void {
 		$manifest = self::manifest();
+		$later    = [ 'uses_allowance' => 'background.allowance' ];
 
 		foreach ( self::CONTRACT_CLASSES as $name => $capability ) {
 			if ( null === $manifest || ! in_array( $capability, $manifest['capabilities'], true ) ) {
@@ -88,6 +89,10 @@ class UsesOnlyManifestTest extends TestCase {
 			foreach ( self::sources() as $path => $source ) {
 				preg_match_all( '/\b' . $name . '::(?!class\b)([A-Za-z_]+)\s*(\()?/', $source, $uses, PREG_SET_ORDER );
 				foreach ( $uses as $use ) {
+					// Arrived with a later capability, and Pro asks for that before each use.
+					if ( isset( $later[ $use[1] ] ) && ! in_array( $later[ $use[1] ], $manifest['capabilities'], true ) ) {
+						continue;
+					}
 					$allowed = '(' === ( $use[2] ?? '' ) ? array_keys( $listed['methods'] ) : $listed['constants'];
 					$this->assertContains( $use[1], $allowed, "{$path} uses {$name}::{$use[1]}, which is not in the manifest." );
 				}

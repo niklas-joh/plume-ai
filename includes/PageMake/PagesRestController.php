@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\PageMake;
 
 use Plume\Core\RestApi;
+use Plume\PageKit\SectionKit;
 use Plume\Tiers\CreditStatus;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -17,8 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reading a card never makes anything. Making the page is a POST from the person's own click,
- * which carries only the list's ID.
+ * Reading a card never makes or changes anything. Making a page and changing its look are POSTs
+ * from the person's own click, which carry only the list's ID and the look they picked.
  *
  * @since NEXT_VERSION
  */
@@ -31,6 +32,11 @@ final class PagesRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
+		$look = [
+			'type' => 'string',
+			'enum' => SectionKit::LOOKS,
+		];
+
 		RestApi::register(
 			'/pages/(?P<id>[a-z0-9]{24})',
 			RestApi::require_cap( 'edit_pages' ),
@@ -38,11 +44,22 @@ final class PagesRestController {
 				[
 					'methods'  => \WP_REST_Server::READABLE,
 					'callback' => [ $this, 'show' ],
+					'args'     => [ 'look' => $look ],
 				],
 				[
 					'methods'  => \WP_REST_Server::CREATABLE,
 					'callback' => [ $this, 'make' ],
+					'args'     => [ 'look' => $look ],
 				],
+			]
+		);
+		RestApi::register(
+			'/pages/(?P<id>[a-z0-9]{24})/look',
+			RestApi::require_cap( 'edit_pages' ),
+			[
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'redraw' ],
+				'args'     => [ 'look' => [ 'required' => true ] + $look ],
 			]
 		);
 	}
@@ -69,18 +86,14 @@ final class PagesRestController {
 			return $gone;
 		}
 
-		$card = [
-			'id'       => $id,
-			'title'    => (string) $list['title'],
-			'sections' => count( (array) $list['sections'] ),
-		];
 		if ( $list['made'] ) {
-			$state = PageMaker::state_of( (int) $list['post_id'] );
-			return \is_wp_error( $state ) ? $state : new \WP_REST_Response( $card + $state );
+			return $this->made_card( $id, $list );
 		}
 
+		$card    = self::card( $id, $list );
 		$refusal = PageCreation::refusal( \get_current_user_id() );
-		$preview = null === $refusal ? PagePreview::document( $list ) : null;
+		$look    = PageLooks::choose( $request['look'] );
+		$preview = null === $refusal ? PagePreview::document( $list, $look ) : null;
 
 		return new \WP_REST_Response(
 			$card + ( null === $preview
@@ -91,7 +104,7 @@ final class PagesRestController {
 				: [
 					'state'   => 'ready',
 					'preview' => $preview,
-				] )
+				] + ( PageLooks::enabled() ? [ 'look' => $look ] : [] ) )
 		);
 	}
 
@@ -103,8 +116,66 @@ final class PagesRestController {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function make( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
-		$made = ( new PageMaker() )->make( (string) $request['id'], \get_current_user_id() );
+		$made = ( new PageMaker() )->make( (string) $request['id'], \get_current_user_id(), $request['look'] );
 
 		return \is_wp_error( $made ) ? $made : new \WP_REST_Response( $made );
+	}
+
+	/**
+	 * Draw a made page in another look.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function redraw( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		if ( ! PageLooks::enabled() ) {
+			return new \WP_Error( 'rest_no_route', \__( 'Choosing a look is switched off on this site.', 'plume' ), [ 'status' => 404 ] );
+		}
+		$id    = (string) $request['id'];
+		$drawn = ( new PageRedraw() )->redraw( $id, \get_current_user_id(), (string) $request['look'] );
+
+		return \is_wp_error( $drawn ) ? $drawn : $this->made_card( $id, (array) PageList::get( $id ) );
+	}
+
+	/**
+	 * What every answer about a kept page starts with.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $id     List ID.
+	 * @param array<string, mixed> $lookup The list.
+	 * @return array{id: string, title: string, sections: int}
+	 */
+	private static function card( string $id, array $lookup ): array {
+		return [
+			'id'       => $id,
+			'title'    => (string) $lookup['title'],
+			'sections' => count( (array) $lookup['sections'] ),
+		];
+	}
+
+	/**
+	 * The card of a page already made, with its look while that can still be changed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $id     List ID.
+	 * @param array<string, mixed> $lookup The list.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	private function made_card( string $id, array $lookup ): \WP_REST_Response|\WP_Error {
+		$state = PageMaker::state_of( (int) $lookup['post_id'] );
+		if ( \is_wp_error( $state ) ) {
+			return $state;
+		}
+
+		$card  = self::card( $id, $lookup ) + $state;
+		$found = 'made' === $state['state'] && PageLooks::enabled() ? PageRedraw::check( $id, \get_current_user_id() ) : null;
+		if ( \is_array( $found ) ) {
+			$card['can_change'] = true;
+			$card['look']       = $found['meta']['look'];
+			$card['preview']    = PagePreview::of_content( $found['post']->post_content, (bool) $found['meta']['shows_title'], $found['post']->post_title );
+		}
+
+		return new \WP_REST_Response( $card );
 	}
 }

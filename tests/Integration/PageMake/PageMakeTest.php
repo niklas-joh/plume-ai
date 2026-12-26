@@ -10,6 +10,8 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\PageMake;
 
 use Plume\DB\ConversationStore;
+use Plume\DB\Schema;
+use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageMaker;
@@ -197,22 +199,236 @@ class PageMakeTest extends IntegrationTestCase {
 				}
 			);
 
-			$result = ( new PageTools() )->plan(
-				[
-					'title'    => "Everything, {$name}",
-					'sections' => $sections,
-					'to_check' => [],
-				],
-				self::$editor_user_id
-			);
-			$this->assertSame( 'page_ready', $result['status'] ?? $result['error'], $name );
+			foreach ( SectionKit::LOOKS as $look ) {
+				$result = ( new PageTools() )->plan(
+					[
+						'title'    => "Everything, {$name}, {$look}",
+						'sections' => $sections,
+						'to_check' => [],
+					],
+					self::$editor_user_id
+				);
+				$this->assertSame( 'page_ready', $result['status'] ?? $result['error'], $name );
 
-			$made = ( new PageMaker() )->make( $result['id'], self::$editor_user_id );
+				$made = ( new PageMaker() )->make( $result['id'], self::$editor_user_id, $look );
 
-			$this->assertNotWPError( $made, $name );
-			$this->assertSame( 'made', $made['state'], $name );
+				$this->assertNotWPError( $made, "{$look}: {$name}" );
+				$this->assertSame( 'made', $made['state'], "{$look}: {$name}" );
+			}
 		}
 		kses_remove_filters();
+	}
+
+	/**
+	 * Ask a page route something.
+	 *
+	 * @param string                $method HTTP method.
+	 * @param string                $path   What follows the page's address.
+	 * @param array<string, string> $params Query or body parameters.
+	 * @return \WP_REST_Response
+	 */
+	private static function ask( string $method, string $path, array $params = [] ): \WP_REST_Response {
+		$request = new \WP_REST_Request( $method, "/plume/v1/pages/{$path}" );
+		if ( 'GET' === $method ) {
+			$request->set_query_params( $params );
+		} else {
+			$request->set_body_params( $params );
+		}
+
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * A page is made in the look picked, the next one starts in it, and an unknown look is refused.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_is_made_in_the_look_picked_and_that_look_is_kept(): void {
+		$id = $this->planned();
+
+		$this->assertSame( 'clear', self::ask( 'GET', $id )->get_data()['look'] );
+		$this->assertSame( 400, self::ask( 'GET', $id, [ 'look' => 'neon' ] )->get_status() );
+		$previewed = self::ask( 'GET', $id, [ 'look' => 'bold' ] )->get_data();
+		$this->assertSame( 'bold', $previewed['look'] );
+		$this->assertNotSame( md5( self::ask( 'GET', $id )->get_data()['preview'] ), md5( $previewed['preview'] ) );
+
+		self::ask( 'POST', $id, [ 'look' => 'bold' ] );
+
+		// '28px' mirrors BoldLook::RADIUS; update both together if the constant changes.
+		$this->assertStringContainsString( 'border-radius:28px', get_post( (int) PageList::get( $id )['post_id'] )->post_content );
+		$this->assertSame( 'bold', self::ask( 'GET', $this->planned() )->get_data()['look'] );
+	}
+
+	/**
+	 * Another look replaces the draft's content and nothing else, and calls nobody.
+	 *
+	 * @return void
+	 */
+	public function test_an_untouched_page_can_be_drawn_in_another_look(): void {
+		$id = $this->planned();
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id  = (int) PageList::get( $id )['post_id'];
+		$before   = get_post( $post_id );
+		$check    = get_post_meta( $post_id, PageMaker::META, true );
+		$requests = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $answer ) use ( &$requests ) {
+				++$requests;
+				return $answer;
+			}
+		);
+		$this->assertTrue( self::ask( 'GET', $id )->get_data()['can_change'] );
+
+		$response = self::ask( 'POST', "{$id}/look", [ 'look' => 'editorial' ] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'editorial', $response->get_data()['look'] );
+		$this->assertTrue( $response->get_data()['can_change'] );
+		$after = get_post( $post_id );
+		$this->assertNotSame( md5( $before->post_content ), md5( $after->post_content ) );
+		foreach ( [ 'post_title', 'post_name', 'post_status', 'post_author', 'post_excerpt' ] as $field ) {
+			$this->assertSame( $before->$field, $after->$field, $field );
+		}
+		$now = get_post_meta( $post_id, PageMaker::META, true );
+		$this->assertSame( $check['to_check'], $now['to_check'] );
+		$this->assertSame( 'editorial', $now['look'] );
+		$this->assertContains( $before->post_content, array_column( array_values( wp_get_post_revisions( $post_id ) ), 'post_content' ) );
+		$this->assertSame( 0, $requests );
+	}
+
+	/**
+	 * Things that happen to a page after which its look stays as it is.
+	 *
+	 * @return array<string, array{0: callable}>
+	 */
+	public static function touched(): array {
+		return [
+			'edited'               => [
+				static fn( int $post_id ) => wp_update_post(
+					[
+						'ID'           => $post_id,
+						'post_content' => get_post( $post_id )->post_content . '<!-- wp:paragraph --><p>Mine.</p><!-- /wp:paragraph -->',
+					]
+				),
+			],
+			'published'            => [
+				static function ( int $post_id ): void {
+					wp_update_post(
+						[
+							'ID'          => $post_id,
+							'post_status' => 'publish',
+						]
+					);
+				},
+			],
+			'holding unsaved work' => [
+				static function ( int $post_id ): void {
+					require_once ABSPATH . 'wp-admin/includes/post.php';
+					wp_update_post( [ 'ID' => $post_id ] );
+					$autosave = wp_insert_post(
+						[
+							'post_type'    => 'revision',
+							'post_status'  => 'inherit',
+							'post_parent'  => $post_id,
+							'post_name'    => "{$post_id}-autosave-v1",
+							'post_content' => 'Half typed.',
+							'post_date'    => gmdate( 'Y-m-d H:i:s', time() + MINUTE_IN_SECONDS ),
+						]
+					);
+					global $wpdb;
+					$wpdb->update( $wpdb->posts, [ 'post_modified_gmt' => gmdate( 'Y-m-d H:i:s', time() + MINUTE_IN_SECONDS ) ], [ 'ID' => $autosave ] );
+					clean_post_cache( $autosave );
+				},
+			],
+			'open by someone else' => [
+				static function ( int $post_id ): void {
+					require_once ABSPATH . 'wp-admin/includes/post.php';
+					$mine = get_current_user_id();
+					wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+					wp_set_post_lock( $post_id );
+					wp_set_current_user( $mine );
+				},
+			],
+			'run by a page builder' => [
+				static fn( int $post_id ) => update_post_meta( $post_id, '_elementor_edit_mode', 'builder' ),
+			],
+			'not to be changed'    => [
+				static fn() => update_option( 'plume_tool_permissions', [ 'update_post' => 'never' ] ),
+			],
+		];
+	}
+
+	/**
+	 * A page somebody has touched is never written over, and its card stops offering looks.
+	 *
+	 * @dataProvider touched
+	 *
+	 * @param callable $touch Does it.
+	 * @return void
+	 */
+	public function test_a_touched_page_keeps_its_look( callable $touch ): void {
+		$id = $this->planned();
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+		$touch( $post_id );
+		$content = get_post( $post_id )->post_content;
+
+		$response = self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( $content, get_post( $post_id )->post_content );
+		$this->assertArrayNotHasKey( 'can_change', self::ask( 'GET', $id )->get_data() );
+	}
+
+	/**
+	 * A redraw would drop a picture that has since been deleted, so the page stays as it is.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_that_lost_a_picture_keeps_its_look(): void {
+		$picture = self::factory()->post->create(
+			[
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			]
+		);
+		update_post_meta( $picture, '_wp_attached_file', '2026/12/door.jpg' );
+		$page                           = self::contact_page();
+		$page['sections'][0]['picture'] = [
+			'id'  => $picture,
+			'alt' => 'The door',
+		];
+		$id = ( new PageTools() )->plan( $page, self::$editor_user_id )['id'];
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+		$content = get_post( $post_id )->post_content;
+		$this->assertStringContainsString( 'door.jpg', $content );
+
+		wp_delete_post( $picture, true );
+
+		$this->assertSame( 409, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
+		$this->assertSame( $content, get_post( $post_id )->post_content );
+	}
+
+	/**
+	 * With the choice switched off, every page is drawn the first way and nothing is offered.
+	 *
+	 * @return void
+	 */
+	public function test_looks_can_be_switched_off(): void {
+		update_option( 'plume_page_look', 'bold' );
+		add_filter( 'plume_page_looks_enabled', '__return_false' );
+		$id = $this->planned();
+
+		$this->assertArrayNotHasKey( 'look', self::ask( 'GET', $id )->get_data() );
+		self::ask( 'POST', $id, [ 'look' => 'bold' ] );
+
+		$content = get_post( (int) PageList::get( $id )['post_id'] )->post_content;
+		$this->assertStringNotContainsString( 'border-radius:28px', $content );
+		$this->assertArrayNotHasKey( 'can_change', self::ask( 'GET', $id )->get_data() );
+		$this->assertSame( 404, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
 	}
 
 	/**
@@ -229,6 +445,16 @@ class PageMakeTest extends IntegrationTestCase {
 			$response = rest_get_server()->dispatch( new \WP_REST_Request( $method, "/plume/v1/pages/{$id}" ) );
 			$this->assertSame( 404, $response->get_status(), $method );
 		}
+
+		// Nor redraw it once the owner has made it.
+		wp_set_current_user( self::$editor_user_id );
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+		$content = get_post( $post_id )->post_content;
+		wp_set_current_user( $other );
+
+		$this->assertSame( 404, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
+		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 
 	/**
@@ -254,6 +480,92 @@ class PageMakeTest extends IntegrationTestCase {
 		$gone = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) );
 		$this->assertSame( 404, $gone->get_status() );
 		$this->assertFalse( get_option( "plume_page_{$id}" ) );
+	}
+
+	/**
+	 * A theme that prints its colours only on a page prints them for the preview too, and the
+	 * request is left as it was.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_has_what_the_theme_prints_on_a_page(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'a-theme', false, [], '1' );
+					wp_enqueue_style( 'a-theme' );
+					wp_add_inline_style( 'a-theme', ':root{--brand:#123456}' );
+				}
+			}
+		);
+		// A style written inside a script is not one of the page's styles.
+		add_action(
+			'wp_head',
+			static function (): void {
+				echo '<script>var rule = "<style>.from-a-script{}</style>";</script>';
+				// A plugin that opens a buffer and leaves it open.
+				ob_start();
+			}
+		);
+		$id    = $this->planned();
+		$query = $GLOBALS['wp_query'];
+		$post  = $GLOBALS['post'] ?? null;
+		$done  = wp_styles()->done;
+		$level = ob_get_level();
+
+		// Twice, because WordPress prints a style once in a request.
+		foreach ( [ 1, 2 ] as $time ) {
+			$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+
+			$this->assertStringContainsString( '--brand:#123456', $shown['preview'], "Time {$time}" );
+			$this->assertMatchesRegularExpression( '/class="[^"]*page-template-default/', $shown['preview'], "Time {$time}" );
+		}
+		$this->assertStringNotContainsString( 'from-a-script', $shown['preview'] );
+		$this->assertSame( $query, $GLOBALS['wp_query'] );
+		$this->assertSame( $post, $GLOBALS['post'] ?? null );
+		$this->assertSame( $done, wp_styles()->done );
+		$this->assertSame( $level, ob_get_level() );
+		$this->assertNull( get_post( 1999999999 ) );
+	}
+
+	/**
+	 * Late block-variation styles added after the head appear in the preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_includes_late_block_variation_styles(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'block-style-variation-styles', false, [], false );
+					wp_add_inline_style( 'block-style-variation-styles', '.late-variation{color:red}' );
+				}
+			}
+		);
+		$id    = $this->planned();
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+		$this->assertStringContainsString( '.late-variation', $shown['preview'] );
+	}
+
+	/**
+	 * A theme that fails while printing its styles still leaves a preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_survives_a_theme_that_fails(): void {
+		add_action(
+			'wp_head',
+			static function (): void {
+				throw new \Error( 'Only works on the front end.' );
+			}
+		);
+
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$this->planned()}" ) )->get_data();
+
+		$this->assertSame( 'ready', $shown['state'] );
+		$this->assertStringContainsString( 'We are happy to hear from you.', $shown['preview'] );
 	}
 
 	/**
@@ -404,6 +716,43 @@ class PageMakeTest extends IntegrationTestCase {
 	 */
 	public function test_only_a_plain_request_counts_as_asking_for_a_page( string $message, bool $asks ): void {
 		$this->assertSame( $asks, PageCreation::asks_for_a_page( $message ) );
+	}
+
+	/**
+	 * A list planned in a chat goes when that chat is deleted, and other lists stay.
+	 *
+	 * @return void
+	 */
+	public function test_deleting_a_chat_drops_the_pages_planned_in_it(): void {
+		Schema::create_tables();
+		$conversation = ( new ConversationStore() )->create( 'A page' );
+		$in_the_chat  = $this->planned();
+		$elsewhere    = $this->planned();
+		PageList::update( $in_the_chat, [ 'conversation' => $conversation ] );
+
+		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'DELETE', "/plume/v1/conversations/{$conversation}" ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNull( PageList::get( $in_the_chat ) );
+		$this->assertNotNull( PageList::get( $elsewhere ) );
+	}
+
+	/**
+	 * One person's lists do not pile up: the oldest goes once there are more than thirty.
+	 *
+	 * @return void
+	 */
+	public function test_only_the_newest_thirty_lists_are_kept_for_a_person(): void {
+		wp_set_current_user( self::$editor_user_id );
+		$user = get_current_user_id();
+		$ids  = [];
+		for ( $i = 0; $i < 31; $i++ ) {
+			$ids[] = PageList::add( $user, "Page {$i}", [], [] );
+		}
+
+		$this->assertNull( PageList::get( $ids[0] ) );
+		$this->assertNotNull( PageList::get( $ids[1] ) );
+		$this->assertNotNull( PageList::get( $ids[30] ) );
 	}
 
 	/**

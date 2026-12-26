@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\EditCard;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
@@ -98,8 +99,9 @@ final class TurnRunner {
 		$final_response = null;
 		$pending_plan   = null;
 		$applied_plan   = false;
-		// A page written and waiting behind its card. Nothing is saved for it yet.
+		// A new page, or a change made on the page itself, waiting behind its card. Nothing is saved yet.
 		$page_card                = null;
+		$edit_card                = null;
 		$pictures_read            = false;
 		$not_saved                = [];
 		$pending_plan_message     = '';
@@ -236,7 +238,7 @@ final class TurnRunner {
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
-				if ( ( null !== $pending_plan || null !== $page_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
+				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
 					$plan_held_back            = true;
 					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
 					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
@@ -261,7 +263,7 @@ final class TurnRunner {
 				$observer->on_step_start( $iteration, $tool_name );
 				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
 				$step   = ChatSteps::entry( $tool_name, $tu['input'], $result );
-				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $tool_name, $step['subject'] ) );
+				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $step['tool'], $step['subject'] ) );
 				$steps[] = $step;
 				// Refused plans are listed too: the terminal guard must see that a plan tool was called.
 				$tools_called[] = $tool_name;
@@ -273,7 +275,7 @@ final class TurnRunner {
 				$status        = $result['status'] ?? '';
 				$pictures_read = $pictures_read || ( 'find_pictures' === $tool_name && ! isset( $result['error'] ) );
 				// A page asked of the post tool is sent on to the page tool, which is not a failed attempt.
-				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && empty( $result['use_page_tool'] ) && ! in_array( $status, [ 'pending_approval', 'applied', 'page_ready' ], true ) ) {
+				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && empty( $result['use_page_tool'] ) && ! in_array( $status, [ 'pending_approval', 'applied', 'page_ready', 'open_page' ], true ) ) {
 					$plan_refused  = true;
 					$change_failed = true;
 					if ( 0 === $refused_plan_rounds ) {
@@ -286,7 +288,9 @@ final class TurnRunner {
 				}
 				$tool_results[ $tu['id'] ] = $result;
 
-				if ( 'page_ready' === $status ) {
+				if ( 'open_page' === $status ) {
+					$edit_card = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
+				} elseif ( 'page_ready' === $status ) {
 					$page_card = [
 						'id'       => (string) $result['id'],
 						'title'    => (string) $result['title'],
@@ -315,6 +319,17 @@ final class TurnRunner {
 
 			// A staged or applied change, or a written page, ends the turn. Its analysis is the reply,
 			// with a fixed line for a call that carried none.
+			if ( null !== $edit_card ) {
+				// Whatever was said while asking for the change is dropped for the fixed line.
+				$observer->on_text_reset();
+				$message = __( 'That page is changed in the page editor. Open it below, where your request will be waiting in the box for you to send.', 'plume' );
+				if ( $plan_held_back ) {
+					$message .= "\n\n" . __( 'Only one change can be prepared at a time. Ask me for the rest once you have made this one.', 'plume' );
+				}
+				$final_response = $response->with_text( $message . $failed_line );
+				break;
+			}
+
 			if ( null !== $page_card ) {
 				$message = '' !== $pending_plan_message
 					? $pending_plan_message
@@ -385,8 +400,8 @@ final class TurnRunner {
 			$context,
 			$final_response,
 			$pending_plan,
-			// A page card is something done too, so the guard must not stage a post beside it.
-			$applied_plan || null !== $page_card,
+			// A card is something done too, so the guard must not stage a post beside it.
+			$applied_plan || null !== $page_card || null !== $edit_card,
 			$tools_called,
 			$tools_full,
 			$turn_status
@@ -395,7 +410,7 @@ final class TurnRunner {
 
 		// A model can end a turn with no words after a tool result. A fixed line that claims
 		// nothing replaces the empty bubble, without another paid call.
-		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && null === $page_card && '' === trim( $final_response->content ) ) {
+		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && null === $page_card && null === $edit_card && '' === trim( $final_response->content ) ) {
 			$final_response = $final_response->with_text(
 				[] === $steps
 					? __( 'I had no answer for that. Please try asking in another way.', 'plume' )
@@ -423,7 +438,24 @@ final class TurnRunner {
 			cache_write_tokens: $cache_write_total,
 			steps:              $steps,
 			page_card:          $page_card,
+			edit_card:          $edit_card,
 		);
+	}
+
+	/**
+	 * What the person typed to start this turn.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{role: string, content: string}> $messages History, the new message last.
+	 * @return string
+	 */
+	private static function latest_request( array $messages ): string {
+		foreach ( array_reverse( $messages ) as $message ) {
+			if ( 'user' === $message['role'] ) {
+				return (string) $message['content'];
+			}
+		}
+		return '';
 	}
 
 	/**

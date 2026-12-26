@@ -71,6 +71,8 @@ class EditorModuleTest extends TestCase {
         );
         // A user who may publish posts but not pages.
         Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'publish_pages' !== $cap );
+        // No such page, so no change box is offered.
+        Functions\when( 'get_post' )->justReturn( null );
         Functions\when( 'get_post_type_object' )->alias(
             static fn( string $type ): object => (object) [
                 'cap' => (object) [

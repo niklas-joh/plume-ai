@@ -112,6 +112,18 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertSame( 0, $this->site->count( 'free_days' ) );
 	}
 
+	public function test_a_person_can_plan_with_the_weekly_plan_switched_off_but_a_late_retry_cannot(): void {
+		PlanMyWeekSettings::set_enabled( false, 0 );
+		$this->site->free_days = [ '2026-12-21' ];
+
+		$this->site->trigger_ref = PlanMyWeek::STARTED_AS_RETRY;
+		$this->assertSame( StepResult::DONE, $this->step( $this->skill() )->kind );
+
+		$this->site->trigger_ref = PlanMyWeek::STARTED_BY_HAND;
+		$this->assertSame( StepResult::NEXT, $this->step( $this->skill() )->kind );
+		$this->assertFalse( PlanMyWeekSettings::enabled(), 'Planning once does not switch the weekly plan on.' );
+	}
+
 	public function test_gather_stops_when_paused_unless_a_person_pressed_the_button(): void {
 		PlanMyWeekSettings::set_paused( 'Planning is paused.' );
 
@@ -120,12 +132,11 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertSame( 'Planning is paused.', $scheduled->text );
 		$this->assertSame( 0, $this->site->count( 'free_days' ) );
 
-		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->site->trigger_ref = PlanMyWeek::STARTED_BY_HAND;
 		$this->site->free_days                        = [ '2026-12-21' ];
 		$manual                                       = $this->step( $this->skill() );
 		$this->assertSame( StepResult::NEXT, $manual->kind );
 		$this->assertTrue( $manual->state['manual'] );
-		$this->assertSame( '', PlanMyWeekSettings::paused() );
 	}
 
 	public function test_gather_declines_without_a_paid_licence_before_any_call(): void {
@@ -169,7 +180,7 @@ class PlanMyWeekTest extends TestCase {
 	public function test_gather_asks_for_the_saved_number_of_days_and_keeps_the_flags(): void {
 		PlanMyWeekSettings::set_per_week( 2 );
 		$this->site->free_days                        = [ '2026-12-21', '2026-12-23' ];
-		$this->site->transients[ PlanMyWeek::RETRY ] = '1';
+		$this->site->trigger_ref = PlanMyWeek::STARTED_AS_RETRY;
 
 		$result = $this->step( $this->skill() );
 
@@ -180,7 +191,6 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertTrue( $result->state['retried'] );
 		$this->assertFalse( $result->state['manual'] );
 		$this->assertStringStartsWith( 'token123:', $this->site->options[ PlanMyWeek::LOCK ] );
-		$this->assertArrayNotHasKey( PlanMyWeek::RETRY, $this->site->transients, 'A flag is read once.' );
 	}
 
 	public function test_ideas_become_the_posts_to_write(): void {
@@ -229,17 +239,16 @@ class PlanMyWeekTest extends TestCase {
 		\Patchwork\redefine(
 			RunEngine::class . '::start',
 			function ( string $skill, int $user, int $budget, string $trigger = 'now', string $ref = '', int $delay = 0 ) use ( &$started ) {
-				$started[] = [ $skill, $user, $budget, $delay ];
+				$started[] = [ $skill, $user, $budget, $ref, $delay ];
 				return 55;
 			}
 		);
 
 		$result = $this->step( $this->skill(), [ 'stage' => 'ideas', 'token' => 'token123', 'days' => [ '2026-12-21' ], 'manual' => false, 'retried' => false ] );
 
-		$this->assertSame( [ [ 'plan-my-week', 7, PlanMyWeek::RUN_BUDGET, 1800 ] ], $started );
+		$this->assertSame( [ [ 'plan-my-week', 7, PlanMyWeek::RUN_BUDGET, PlanMyWeek::STARTED_AS_RETRY, 1800 ] ], $started );
 		$this->assertSame( StepResult::DONE, $result->kind );
 		$this->assertStringContainsString( 'try again in 30 minutes', $result->text );
-		$this->assertSame( '1', $this->site->transients[ PlanMyWeek::RETRY ] );
 	}
 
 	/**
@@ -274,7 +283,6 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), [ 'stage' => 'ideas', 'token' => 'token123', 'days' => [ '2026-12-21' ], 'manual' => false, 'retried' => false ] );
 
 		$this->assertSame( 'No posts were planned. Busy.', $result->text );
-		$this->assertArrayNotHasKey( PlanMyWeek::RETRY, $this->site->transients );
 	}
 
 	public function test_a_charge_reported_by_the_ideas_call_switches_planning_off(): void {
@@ -283,7 +291,8 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), [ 'stage' => 'ideas', 'token' => 'token123', 'days' => [ '2026-12-21' ] ] );
 
 		$this->assertFalse( PlanMyWeekSettings::enabled() );
-		$this->assertStringContainsString( 'switched off because your AI provider reported a cost Plume did not expect', $result->text );
+		$this->assertTrue( PlanMyWeekSettings::charged(), 'The page warns until a person has seen it.' );
+		$this->assertStringContainsString( 'reported a cost Plume did not expect', $result->text );
 	}
 
 	public function test_write_saves_a_dated_proposal_and_moves_on(): void {
@@ -378,7 +387,8 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertSame( 1, $this->site->count( 'propose_post' ), 'The post that was paid for is saved.' );
 		$this->assertSame( StepResult::DONE, $result->kind );
 		$this->assertFalse( PlanMyWeekSettings::enabled() );
-		$this->assertStringContainsString( 'switched off because your AI provider reported a cost Plume did not expect', $result->text );
+		$this->assertTrue( PlanMyWeekSettings::charged(), 'The page warns until a person has seen it.' );
+		$this->assertStringContainsString( 'reported a cost Plume did not expect', $result->text );
 	}
 
 	public function test_a_lock_that_belongs_to_another_run_is_never_released(): void {
@@ -486,7 +496,7 @@ class PlanMyWeekTest extends TestCase {
 
 	public function test_gather_remembers_a_plan_now_press(): void {
 		$this->site->free_days                       = [ '2026-12-21' ];
-		$this->site->transients[ PlanMyWeek::MANUAL ] = 'now';
+		$this->site->trigger_ref = PlanMyWeek::STARTED_NOW;
 
 		$result = $this->step( $this->skill() );
 
@@ -496,7 +506,7 @@ class PlanMyWeekTest extends TestCase {
 
 	public function test_the_overnight_press_and_the_schedule_are_not_sync_runs(): void {
 		$this->site->free_days                       = [ '2026-12-21' ];
-		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->site->trigger_ref = PlanMyWeek::STARTED_BY_HAND;
 
 		$this->assertFalse( $this->step( $this->skill() )->state['sync'] );
 	}
@@ -676,40 +686,39 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertSame( 0, $this->site->count( 'ideas' ) );
 	}
 
-	public function test_a_run_that_ends_leaves_a_note_unless_the_person_chose_plan_now(): void {
-		$this->site->ideas                       = [ 'ideas' => [] ];
-		$this->site->options[ PlanMyWeek::LOCK ] = 'token123:' . time();
-		$this->step( $this->skill(), $this->ideating() );
-		$this->assertSame( 'No post ideas could be read, so no posts were planned.', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
-
-		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
-		$this->step( $this->skill(), $this->ideating( [ 'sync' => true ] ) );
-		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options );
+	public function test_every_run_that_ends_leaves_a_note(): void {
+		$this->site->ideas = [ 'ideas' => [] ];
+		foreach ( [ false, true ] as $sync ) {
+			unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
+			$this->site->options[ PlanMyWeek::LOCK ] = 'token123:' . time();
+			$this->step( $this->skill(), $this->ideating( [ 'sync' => $sync ] ) );
+			$this->assertSame( 'No post ideas could be read, so no posts were planned.', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+		}
 	}
 
-	public function test_a_full_calendar_leaves_a_note_for_a_person_who_pressed_plan_overnight_only(): void {
+	public function test_a_full_calendar_leaves_a_note_for_a_person_who_asked_for_a_plan_only(): void {
 		$this->site->free_days = [];
 
-		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
-		$this->step( $this->skill() );
-		$this->assertStringContainsString( 'calendar is full', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+		foreach ( [ PlanMyWeek::STARTED_BY_HAND, PlanMyWeek::STARTED_NOW ] as $started ) {
+			unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
+			$this->site->trigger_ref = $started;
+			$this->step( $this->skill() );
+			$this->assertStringContainsString( 'calendar is full', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
+		}
 
 		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
-		$this->site->transients[ PlanMyWeek::MANUAL ] = 'now';
+		$this->site->trigger_ref = '';
 		$this->step( $this->skill() );
-		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options, 'Plan now waits for its answer.' );
-
-		$this->step( $this->skill() );
-		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options, 'The Sunday run does not nag when the calendar is full.' );
+		$this->assertArrayNotHasKey( \Plume\Pro\Admin\PlanMyWeekNotice::OPTION, $this->site->options, 'The weekly run does not nag when the calendar is full.' );
 	}
 
 	public function test_every_early_end_of_a_plan_overnight_press_leaves_a_note(): void {
-		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->site->trigger_ref = PlanMyWeek::STARTED_BY_HAND;
 		$this->step( $this->skill( false ) );
 		$this->assertStringContainsString( 'licence is not active', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );
 
 		unset( $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ] );
-		$this->site->transients[ PlanMyWeek::MANUAL ] = '1';
+		$this->site->trigger_ref = PlanMyWeek::STARTED_BY_HAND;
 		$this->site->options[ PlanMyWeek::LOCK ]      = 'other:' . time();
 		$this->step( $this->skill() );
 		$this->assertStringContainsString( 'already going', $this->site->options[ \Plume\Pro\Admin\PlanMyWeekNotice::OPTION ]['text'] );

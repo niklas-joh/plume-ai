@@ -36,7 +36,7 @@ describe( 'PageCard', () => {
 		await render();
 
 		const frame = container.querySelector( 'iframe' );
-		expect( frame.getAttribute( 'sandbox' ) ).toBe( '' );
+		expect( frame.getAttribute( 'sandbox' ) ).toBe( 'allow-same-origin' );
 		expect( frame.getAttribute( 'srcdoc' ) ).toBe( '<p>Hello</p>' );
 		expect( container.textContent ).toContain( '3 sections' );
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
@@ -57,13 +57,185 @@ describe( 'PageCard', () => {
 		} );
 	} );
 
-	it( 'links a page already made to the editor without asking again', async () => {
-		await render( { ...CARD, state: 'made', edit_url: '/edit' } );
+	const press = ( label ) =>
+		act( async () =>
+			[ ...container.querySelectorAll( 'button' ) ]
+				.find( ( found ) => label === found.textContent )
+				.click()
+		);
+
+	const pressed = () =>
+		container.querySelector( 'button[aria-pressed="true"]' )?.textContent;
+
+	const READY = { state: 'ready', preview: '<p>Clear</p>', look: 'clear' };
+	const MADE = { ...CARD, state: 'made', edit_url: '/edit' };
+
+	it( 'shows the look picked and makes the page in it', async () => {
+		apiFetch
+			.mockResolvedValueOnce( READY )
+			.mockResolvedValueOnce( {
+				...READY,
+				preview: '<p>Bold</p>',
+				look: 'bold',
+			} )
+			.mockResolvedValueOnce( { state: 'made' } );
+		await render();
+		expect( pressed() ).toBe( 'Clear' );
+
+		await press( 'Bold' );
+
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/plume/v1/pages/abc?look=bold',
+		} );
+		expect( pressed() ).toBe( 'Bold' );
+		expect(
+			container.querySelector( 'iframe' ).getAttribute( 'srcdoc' )
+		).toBe( '<p>Bold</p>' );
+
+		await press( 'Open the page' );
+
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/plume/v1/pages/abc',
+			method: 'POST',
+			data: { look: 'bold' },
+		} );
+	} );
+
+	it( 'keeps the newest choice when an older preview arrives late', async () => {
+		let late;
+		apiFetch
+			.mockResolvedValueOnce( READY )
+			.mockReturnValueOnce(
+				new Promise( ( resolve ) => ( late = resolve ) )
+			)
+			.mockResolvedValueOnce( {
+				...READY,
+				preview: '<p>Editorial</p>',
+				look: 'editorial',
+			} );
+		await render();
+
+		await press( 'Bold' );
+		await press( 'Editorial' );
+		await act( async () =>
+			late( { ...READY, preview: '<p>Bold</p>', look: 'bold' } )
+		);
+
+		expect( pressed() ).toBe( 'Editorial' );
+		expect(
+			container.querySelector( 'iframe' ).getAttribute( 'srcdoc' )
+		).toBe( '<p>Editorial</p>' );
+	} );
+
+	it( 'gives a made page another look while it is untouched', async () => {
+		const answer = {
+			...MADE,
+			preview: '<p>Clear</p>',
+			look: 'clear',
+			can_change: true,
+		};
+		apiFetch
+			.mockResolvedValueOnce( answer )
+			.mockResolvedValueOnce( { ...answer, look: 'editorial' } );
+		await render( MADE );
+
+		await press( 'Editorial' );
+
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/plume/v1/pages/abc/look',
+			method: 'POST',
+			data: { look: 'editorial' },
+		} );
+		expect( pressed() ).toBe( 'Editorial' );
+	} );
+
+	it( 'says why and keeps the old look when a redraw is refused', async () => {
+		apiFetch
+			.mockResolvedValueOnce( {
+				...MADE,
+				preview: '',
+				look: 'clear',
+				can_change: true,
+			} )
+			.mockRejectedValueOnce( {
+				code: 'plume_page_look_kept',
+				message: 'This page has been changed.',
+			} );
+		await render( MADE );
+
+		await press( 'Bold' );
+
+		expect( container.textContent ).toContain(
+			'This page has been changed.'
+		);
+		expect( pressed() ).toBe( 'Clear' );
+	} );
+
+	it.each( [
+		[ 'the page was changed', () => Promise.resolve( MADE ) ],
+		[
+			'the page is no longer kept',
+			() => Promise.reject( { code: 'plume_page_gone' } ),
+		],
+	] )( 'only links a made page when %s', async ( when, reply ) => {
+		apiFetch.mockImplementation( reply );
+
+		await render( MADE );
 
 		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
 			'/edit'
 		);
+		expect( button() ).toBeNull();
+		expect( container.textContent ).not.toContain( 'no longer kept' );
+	} );
+
+	it( 'keeps the link to a made page whose kept list has gone', async () => {
+		apiFetch
+			.mockResolvedValueOnce( {
+				...MADE,
+				preview: '<p>Clear</p>',
+				look: 'clear',
+				can_change: true,
+			} )
+			.mockRejectedValueOnce( { code: 'plume_page_gone' } );
+		await render( MADE );
+
+		await press( 'Bold' );
+
+		expect( container.textContent ).toContain( 'can no longer be changed' );
+		expect( container.textContent ).not.toContain( 'no longer kept' );
+		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+			'/edit'
+		);
+		expect( container.querySelector( 'button[aria-pressed]' ) ).toBeNull();
+	} );
+
+	it( 'does not offer to redraw a made page from inside the editor', async () => {
+		await act( async () => {
+			root.render( <PageCard card={ MADE } inEditor /> );
+		} );
+
 		expect( apiFetch ).not.toHaveBeenCalled();
+		expect( button() ).toBeNull();
+	} );
+
+	it( 'offers no redraw in the editor to a page that turns out to be made', async () => {
+		apiFetch.mockResolvedValueOnce( {
+			...MADE,
+			preview: '<p>Clear</p>',
+			look: 'clear',
+			can_change: true,
+		} );
+
+		await act( async () => {
+			root.render( <PageCard card={ CARD } inEditor /> );
+		} );
+
+		expect( container.querySelector( 'button[aria-pressed]' ) ).toBeNull();
+		expect( container.querySelector( 'iframe' ) ).toBeNull();
+		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+			'/edit'
+		);
 	} );
 
 	it.each( [

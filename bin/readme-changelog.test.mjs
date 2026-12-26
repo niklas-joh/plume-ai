@@ -6,7 +6,6 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
-	rmSync,
 	writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -38,6 +37,7 @@ import {
 	parseSubject,
 	TITLE_TAG,
 } from './readme-changelog-draft.mjs';
+import { runApply } from './readme-changelog-test-helpers.mjs';
 
 // Stands in for git when a test is not about commit messages.
 const noMessage = () => null;
@@ -571,37 +571,13 @@ test( 'checkAndCleanDraft rejects anything outside the layout', () => {
 } );
 
 test( 'apply accepts questionable wording and writes down where it is', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'plume-wording-' ) );
-	try {
-		const readme = join( dir, 'readme.txt' );
-		const draft = join( dir, 'draft.md' );
-		const where = join( dir, 'wording.txt' );
-		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
-		writeFileSync(
-			draft,
-			'**New features**\n\n* See more.\n* Post at a fixed price.\n'
-		);
-		const applied = spawnSync(
-			process.execPath,
-			[
-				fileURLToPath(
-					new URL( './readme-changelog-draft.mjs', import.meta.url )
-				),
-				'apply',
-				draft,
-				readme,
-			],
-			{ env: { ...process.env, WORDING_FILE: where } }
-		);
-		assert.equal( applied.status, 0 );
-		const at = readFileSync( where, 'utf8' ).trim().split( ':' ).pop();
-		assert.match(
-			readFileSync( readme, 'utf8' ).split( '\n' )[ at - 1 ],
-			/Post at a fixed price\./
-		);
-	} finally {
-		rmSync( dir, { recursive: true, force: true } );
-	}
+	const { r, readme, wording } = runApply(
+		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n',
+		'**New features**\n\n* See more.\n* Post at a fixed price.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	const at = wording.trim().split( ':' ).pop();
+	assert.match( readme.split( '\n' )[ at - 1 ], /Post at a fixed price\./ );
 } );
 
 test( 'a Summary line opens the entry, above the notes', () => {
@@ -630,161 +606,53 @@ test( 'a Summary line cannot repeat, carry a link, look like markup or follow th
 	}
 } );
 
+// The readme the apply tests start from.
+const APPLY_README = '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n';
+
 test( 'apply inserts the Summary line above the notes in the free readme', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-free-summary-' ) );
-	try {
-		const readme = join( dir, 'readme.txt' );
-		const draft = join( dir, 'draft.md' );
-		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
-		writeFileSync(
-			draft,
-			'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
-		);
-		const r = spawnSync(
-			process.execPath,
-			[
-				fileURLToPath(
-					new URL( './readme-changelog-draft.mjs', import.meta.url )
-				),
-				'apply',
-				draft,
-				readme,
-			],
-			{ encoding: 'utf8' }
-		);
-		assert.equal( r.status, 0, r.stderr );
-		assert.match(
-			readFileSync( readme, 'utf8' ),
-			/= NEXT_VERSION =\n\nSee more and do it faster\.\n\n\* \*\*General\*\*:/
-		);
-		assert.doesNotMatch( r.stderr, /no Summary line/ );
-	} finally {
-		rmSync( dir, { recursive: true, force: true } );
-	}
+	const { r, readme } = runApply(
+		APPLY_README,
+		'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.match(
+		readme,
+		/= NEXT_VERSION =\n\nSee more and do it faster\.\n\n\* \*\*General\*\*:/
+	);
+	assert.doesNotMatch( r.stderr, /no Summary line/ );
 } );
 
 test( 'apply warns when the free draft has no Summary line', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-free-nosummary-' ) );
-	try {
-		const readme = join( dir, 'readme.txt' );
-		const draft = join( dir, 'draft.md' );
-		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
-		writeFileSync( draft, '**Bug fixes**\n\n* Keep going.\n' );
-		const r = spawnSync(
-			process.execPath,
-			[
-				fileURLToPath(
-					new URL( './readme-changelog-draft.mjs', import.meta.url )
-				),
-				'apply',
-				draft,
-				readme,
-			],
-			{ encoding: 'utf8' }
-		);
-		assert.equal( r.status, 0, r.stderr );
-		assert.match( r.stderr, /no Summary line/ );
-	} finally {
-		rmSync( dir, { recursive: true, force: true } );
-	}
+	const { r } = runApply( APPLY_README, '**Bug fixes**\n\n* Keep going.\n' );
+	assert.equal( r.status, 0, r.stderr );
+	assert.match( r.stderr, /no Summary line/ );
 } );
 
 test( 'apply flags a Summary line longer than 180 characters in WORDING_FILE', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-long-summary-' ) );
-	try {
-		const readme = join( dir, 'readme.txt' );
-		const draft = join( dir, 'draft.md' );
-		const where = join( dir, 'wording.txt' );
-		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
-		writeFileSync(
-			draft,
-			`Summary: ${ 'See more. '.repeat( 20 ).trim() }\n\n**Bug fixes**\n\n* Keep going.\n`
-		);
-		const r = spawnSync(
-			process.execPath,
-			[
-				fileURLToPath(
-					new URL( './readme-changelog-draft.mjs', import.meta.url )
-				),
-				'apply',
-				draft,
-				readme,
-			],
-			{ env: { ...process.env, WORDING_FILE: where } }
-		);
-		assert.equal( r.status, 0 );
-		assert.ok( readFileSync( where, 'utf8' ).includes( 'readme.txt:' ) );
-	} finally {
-		rmSync( dir, { recursive: true, force: true } );
-	}
+	const { r, wording } = runApply(
+		APPLY_README,
+		`Summary: ${ 'See more. '.repeat( 20 ).trim() }\n\n**Bug fixes**\n\n* Keep going.\n`
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( wording.includes( 'readme.txt:' ) );
 } );
 
 test( 'apply flags a Summary line with banned wording in WORDING_FILE', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-hype-summary-' ) );
-	try {
-		const readme = join( dir, 'readme.txt' );
-		const draft = join( dir, 'draft.md' );
-		const where = join( dir, 'wording.txt' );
-		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
-		writeFileSync(
-			draft,
-			'Summary: See more of this amazing plugin.\n\n**Bug fixes**\n\n* Keep going.\n'
-		);
-		const r = spawnSync(
-			process.execPath,
-			[
-				fileURLToPath(
-					new URL( './readme-changelog-draft.mjs', import.meta.url )
-				),
-				'apply',
-				draft,
-				readme,
-			],
-			{ env: { ...process.env, WORDING_FILE: where } }
-		);
-		assert.equal( r.status, 0 );
-		assert.ok( readFileSync( where, 'utf8' ).includes( 'readme.txt:' ) );
-	} finally {
-		rmSync( dir, { recursive: true, force: true } );
-	}
+	const { r, wording } = runApply(
+		APPLY_README,
+		'Summary: See more of this amazing plugin.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( wording.includes( 'readme.txt:' ) );
 } );
 
 test( 'apply does not flag a clean Summary line', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-clean-summary-' ) );
-	try {
-		const readme = join( dir, 'readme.txt' );
-		const draft = join( dir, 'draft.md' );
-		const where = join( dir, 'wording.txt' );
-		writeFileSync( readme, '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n' );
-		writeFileSync(
-			draft,
-			'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
-		);
-		const r = spawnSync(
-			process.execPath,
-			[
-				fileURLToPath(
-					new URL( './readme-changelog-draft.mjs', import.meta.url )
-				),
-				'apply',
-				draft,
-				readme,
-			],
-			{ env: { ...process.env, WORDING_FILE: where } }
-		);
-		assert.equal( r.status, 0 );
-		let content = '';
-		try {
-			content = readFileSync( where, 'utf8' );
-		} catch ( e ) {
-			if ( e.code !== 'ENOENT' ) {
-				throw e;
-			}
-		}
-		assert.equal( content, '' );
-	} finally {
-		rmSync( dir, { recursive: true, force: true } );
-	}
+	const { r, wording } = runApply(
+		APPLY_README,
+		'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.equal( wording, '' );
 } );
 
 test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves alone', () => {

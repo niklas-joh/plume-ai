@@ -123,4 +123,22 @@ describe( 'PagePanel', () => {
 			'2 details to fill in before you publish.'
 		);
 	} );
+
+	it( 'shows no sidebar of its own on a page that may be changed, and points to Plume’s', () => {
+		mockWide = false;
+		mockContent = '<p>All done</p>';
+		act( () => {
+			root.render( <PagePanel check={ CHECK } embedded /> );
+		} );
+
+		expect( container.querySelector( '.plume-page-check' ) ).toBeNull();
+		const [ , , options ] = mockActions.createNotice.mock.calls[ 0 ];
+		expect( options.actions[ 0 ].label ).toBe(
+			'Ask Plume to change this page'
+		);
+		options.actions[ 0 ].onClick();
+		expect( mockActions.openGeneralSidebar ).toHaveBeenCalledWith(
+			'plume/plume-sidebar'
+		);
+	} );
 } );

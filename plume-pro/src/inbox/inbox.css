@@ -1,11 +1,5 @@
 @import "../../../src/styles/tokens.css";
 
-/* Full width: the list and the review panel sit side by side. */
-.plume-screen.plume-screen--inbox {
-	max-width: none;
-	margin-inline: 0;
-}
-
 .plume-inbox h2 {
 	display: flex;
 	align-items: center;

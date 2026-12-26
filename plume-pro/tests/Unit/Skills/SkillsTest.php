@@ -57,7 +57,6 @@ class SkillsTest extends TestCase {
 		$this->assertNotFalse( has_action( 'init', [ PlanMyWeekSchedule::class, 'heal' ] ) );
 		$this->assertNotFalse( has_action( 'admin_menu', [ PlanMyWeekPage::class, 'add_menu' ] ) );
 		$this->assertNotFalse( has_action( 'admin_post_' . PlanMyWeekPage::ACTION_SAVE, [ PlanMyWeekPage::class, 'handle_save' ] ) );
-		$this->assertNotFalse( has_action( 'admin_post_' . PlanMyWeekPage::ACTION_NOW, [ PlanMyWeekPage::class, 'handle_now' ] ) );
 	}
 
 	/**

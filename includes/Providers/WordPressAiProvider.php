@@ -55,6 +55,18 @@ final class WordPressAiProvider extends AbstractProvider {
 	private const REPORTED_MODEL_PATTERN = '/^(?:gemini-\d+(?:\.\d+)*-(?:flash|pro)(?:-(?:lite|preview|image|generation|exp|\d{2,3}))*|imagen-\d+(?:\.\d+)*-(?:fast-|ultra-)?generate-\d{3}|gpt-image-\d+(?:\.\d+)*(?:-mini)?|dall-e-[23])$/';
 
 	/**
+	 * Fewest output tokens asked for when writing text or chatting.
+	 *
+	 * A connected model thinks before it answers, and the thinking counts against the same
+	 * limit, so a limit sized for a short reply runs out first and the reply arrives cut off.
+	 * It is a ceiling: the prompt decides how long the reply is.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const MIN_OUTPUT_TOKENS = 4096;
+
+	/**
 	 * The model core reported for the last image, for `telemetry_image_model()`, which
 	 * the parent calls after `do_generate_image()` has returned or thrown.
 	 *
@@ -194,18 +206,19 @@ final class WordPressAiProvider extends AbstractProvider {
 	 *                           The request is never re-sent to another provider.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
-		$message  = $request->messages[0] ?? null;
-		$one_shot = [] === $request->tools
+		$message    = $request->messages[0] ?? null;
+		$one_shot   = [] === $request->tools
 			&& 1 === count( $request->messages )
 			&& is_array( $message )
 			&& 'user' === ( $message['role'] ?? '' )
 			&& is_string( $message['content'] ?? null );
-		$timeout  = HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT );
+		$timeout    = HttpTimeout::resolve( $request->timeout, PLUME_HTTP_TIMEOUT );
+		$max_tokens = max( self::MIN_OUTPUT_TOKENS, $request->max_tokens );
 
 		try {
 			$result = $one_shot
-				? Client::generate_text( $message['content'], $request->system, $request->max_tokens, $timeout, $request->model, $this->only_provider )
-				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $request->max_tokens, $timeout, $this->preferred_model( $request ), $this->only_provider );
+				? Client::generate_text( $message['content'], $request->system, $max_tokens, $timeout, $request->model, $this->only_provider )
+				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $max_tokens, $timeout, $this->preferred_model( $request ), $this->only_provider );
 		} catch ( ProviderException $e ) {
 			// The connection has gone or its key was refused, so the kept "yes" is wrong. Clearing
 			// it makes the next request ask again, or on the credits route go to the managed service,

@@ -33,6 +33,10 @@
     }
   },
   "scripts": {
+    "phpcs": [
+      "phpcs --standard=phpcs.xml.dist --warning-severity=0",
+      "cd plume-pro && phpcs --standard=phpcs.xml.dist --warning-severity=0"
+    ],
     "phpstan": "phpstan analyse --memory-limit=2G",
     "phpstan:baseline": "phpstan analyse --memory-limit=2G --generate-baseline phpstan-baseline.neon"
   },

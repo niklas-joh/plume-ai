@@ -246,7 +246,7 @@ class SiteUnreachableNotice {
 		if ( ! $referer ) {
 			// Fall back to a Plume page that shows notices, so the page-guard in
 			// maybe_display_result() doesn't suppress the outcome.
-			$referer = \admin_url( 'admin.php?page=plume-usage' );
+			$referer = AdminMenu::plan_url();
 		}
 
 		$redirect = \add_query_arg( 'plume_retry_verification', $status, $referer );

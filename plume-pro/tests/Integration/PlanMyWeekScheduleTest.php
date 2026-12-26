@@ -102,11 +102,12 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		PlanMyWeekSettings::set_day( 3 );
 		PlanMyWeekSettings::set_hour( 7 );
 		PlanMyWeekSettings::set_paused( 'Paused.' );
+		PlanMyWeekSettings::set_charged( true );
 		PlanMyWeekSchedule::arm();
 
 		Plugin::uninstall();
 
-		foreach ( [ PlanMyWeekSettings::ENABLED, PlanMyWeekSettings::PER_WEEK, PlanMyWeekSettings::DAY, PlanMyWeekSettings::HOUR, PlanMyWeekSettings::USER, PlanMyWeekSettings::PAUSED ] as $name ) {
+		foreach ( [ PlanMyWeekSettings::ENABLED, PlanMyWeekSettings::PER_WEEK, PlanMyWeekSettings::DAY, PlanMyWeekSettings::HOUR, PlanMyWeekSettings::USER, PlanMyWeekSettings::PAUSED, PlanMyWeekSettings::CHARGED ] as $name ) {
 			$this->assertFalse( get_option( $name, false ), "{$name} should be gone." );
 		}
 		$this->assertFalse( as_has_scheduled_action( PlanMyWeekSchedule::HOOK ) );

@@ -10,6 +10,7 @@ import {
 } from '../../admin/components/Chat/turnResult';
 import ReviewDrawer from '../../admin/components/Chat/ReviewDrawer';
 import SeoPlanCard from '../../admin/components/Chat/SeoPlanCard';
+import EditPageCard from '../../admin/components/Chat/EditPageCard';
 import PageCard from '../../admin/components/Chat/PageCard';
 import ChatNextSteps from '../../admin/components/Chat/ChatNextSteps';
 import {
@@ -46,10 +47,11 @@ function toThread( rows ) {
 				( row.role === 'user' || row.role === 'assistant' ) &&
 				typeof row.content === 'string'
 		)
-		.map( ( { role, content, page_card: card } ) => ( {
+		.map( ( { role, content, page_card: card, edit_card: edit } ) => ( {
 			role,
 			content,
 			...( card ? { page_card: card } : {} ),
+			...( edit ? { edit_card: edit } : {} ),
 		} ) );
 }
 
@@ -445,7 +447,8 @@ export default function MiniChat( { postId } ) {
 						( revision && renderRevision( revision ) ) || m.content
 					) }
 				</div>
-				{ m.page_card && <PageCard card={ m.page_card } /> }
+				{ m.page_card && <PageCard card={ m.page_card } inEditor /> }
+				{ m.edit_card && <EditPageCard card={ m.edit_card } /> }
 				{ m.showNextSteps && (
 					<ChatNextSteps
 						actions={ m.post_actions }

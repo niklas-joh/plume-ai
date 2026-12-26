@@ -61,6 +61,14 @@ final class ChatSteps {
 	 * @return array{tool: string, ok: bool, subject: string}
 	 */
 	public static function entry( string $tool, array $input, array $result ): array {
+		// A change sent on to the page editor is not a failure, and nothing was revised.
+		if ( 'open_page' === ( $result['status'] ?? '' ) ) {
+			return [
+				'tool'    => 'open_page',
+				'ok'      => true,
+				'subject' => self::clean_subject( (string) ( $result['title'] ?? '' ) ),
+			];
+		}
 		$ok      = ! isset( $result['error'] );
 		$subject = '';
 
@@ -128,6 +136,9 @@ final class ChatSteps {
 			case 'generate_seo_meta':
 				/* translators: %s: title of the post the SEO details are for. */
 				return $has ? sprintf( __( 'Writing SEO details for “%s”', 'plume' ), $subject ) : __( 'Writing SEO details', 'plume' );
+			case 'open_page':
+				/* translators: %s: name of a page. */
+				return $has ? sprintf( __( 'Finding the “%s” page', 'plume' ), $subject ) : __( 'Finding your page', 'plume' );
 			case 'find_pictures':
 				return __( 'Looking through your pictures', 'plume' );
 			case 'plan_page':

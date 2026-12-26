@@ -14,11 +14,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Keeps the last few versions of a page that was changed, so the change can be undone.
+ * Keeps the last few versions of a page as it was before Plume was asked to change it.
  *
  * They are private post meta, not revisions, which a site can switch off or trim. Meta
  * stores the bytes as they are, is deleted with the page, is not offered over REST and
- * is left out of exports. Nothing here checks permissions: PageEditor does.
+ * is left out of exports. Nothing here checks permissions: the caller does.
  *
  * @since 2.7.0
  */
@@ -46,6 +46,19 @@ final class BeforeCopies {
 	 */
 	public static function register_hooks(): void {
 		\add_filter( 'wxr_export_skip_postmeta', [ self::class, 'skip_export' ], 10, 2 );
+		// The copies belong to one page. A translation must not start with them.
+		\add_filter( 'pll_copy_post_metas', [ self::class, 'keep_off_translations' ] );
+	}
+
+	/**
+	 * Filter callback: leave the copies out of what Polylang copies or keeps in step between languages.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $keys Meta keys Polylang means to copy.
+	 * @return mixed The keys without Plume's.
+	 */
+	public static function keep_off_translations( mixed $keys ): mixed {
+		return \is_array( $keys ) ? array_values( array_diff( $keys, [ self::META_KEY ] ) ) : $keys;
 	}
 
 	/**
@@ -66,17 +79,15 @@ final class BeforeCopies {
 	 * @since 2.7.0
 	 * @param int    $post_id Page.
 	 * @param string $before  Content as it is now.
-	 * @param string $after   Content that is about to be saved.
 	 * @return array|null The stored copy, or null when it could not be stored.
 	 */
-	public static function add( int $post_id, string $before, string $after ): ?array {
+	public static function add( int $post_id, string $before ): ?array {
 		$copy = [
-			'id'         => \wp_generate_uuid4(),
-			'post_id'    => $post_id,
-			'user_id'    => \get_current_user_id(),
-			'created'    => time(),
-			'before'     => $before,
-			'after_hash' => md5( $after ),
+			'id'      => \wp_generate_uuid4(),
+			'post_id' => $post_id,
+			'user_id' => \get_current_user_id(),
+			'created' => time(),
+			'before'  => $before,
 		];
 		if ( ! \add_post_meta( $post_id, self::META_KEY, \wp_slash( $copy ) ) ) {
 			return null;
@@ -114,22 +125,6 @@ final class BeforeCopies {
 				static fn( $copy ): bool => \is_array( $copy ) && ( $copy['post_id'] ?? 0 ) === $post_id
 			)
 		);
-	}
-
-	/**
-	 * Say again what was saved after a copy, when it is not what was asked for.
-	 *
-	 * @since 2.7.0
-	 * @param int    $post_id Page.
-	 * @param array  $copy    Stored copy.
-	 * @param string $after   Content the page holds now.
-	 * @return void
-	 */
-	public static function set_after( int $post_id, array $copy, string $after ): void {
-		$updated               = $copy;
-		$updated['after_hash'] = md5( $after );
-		// Core unslashes the new value here but not the old one it has to match.
-		\update_post_meta( $post_id, self::META_KEY, \wp_slash( $updated ), $copy );
 	}
 
 	/**

@@ -122,7 +122,7 @@ final class PageWriter {
 				if ( SetupStore::is_live( $page['claim'], (int) $page['claimed_at'] ) ) {
 					return new WP_Error( 'plume_setup_writing', \__( 'This page is still being written.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
-				if ( 'written' === $page['state'] && ! $again ) {
+				if ( self::written( $page ) && ! $again ) {
 					return null;
 				}
 				if ( self::hand_edited( $page ) ) {
@@ -196,7 +196,11 @@ final class PageWriter {
 			}
 			SiteSetup::allow_time();
 			$written = self::write( $setup_id, self::left( $setup )[0], false, true );
-			$setup   = SetupStore::read();
+			// Busy or changed just now: the action booked above tries again.
+			if ( \is_wp_error( $written ) ) {
+				return;
+			}
+			$setup = SetupStore::read();
 			if ( null === $setup || ! self::left( $setup )
 				|| \in_array( $written['refusal']['code'] ?? '', [ 'out_of_credits', 'no_connection', 'no_tools', 'writes_off', 'not_allowed' ], true )
 			) {
@@ -240,17 +244,31 @@ final class PageWriter {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $setup Set-up.
-	 * @return string[] Names asked for, still ticked, not written, with tries left.
+	 * @return string[] Names asked for, still ticked, not written, not changed by hand, with tries left.
 	 */
 	public static function left( array $setup ): array {
 		$left = array_filter(
 			SitePlan::ordered( $setup['pages'] ),
-			static fn( array $page, string $name ): bool => $page['wanted'] && 'written' !== $page['state']
-				&& $page['tries'] < self::MAX_TRIES && \in_array( $name, $setup['asked'], true ),
+			static fn( array $page, string $name ): bool => $page['wanted'] && ! self::written( $page )
+				&& $page['tries'] < self::MAX_TRIES && \in_array( $name, $setup['asked'], true ) && ! self::hand_edited( $page ),
 			ARRAY_FILTER_USE_BOTH
 		);
 
 		return array_keys( $left );
+	}
+
+	/**
+	 * Whether a page has its words and is not to be paid for again.
+	 *
+	 * That includes a page whose second writing was cut off: it still holds the first.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $page Page of the set-up.
+	 * @return bool
+	 */
+	public static function written( array $page ): bool {
+		return 'written' === $page['state']
+			|| ( '' !== $page['claim'] && $page['sections'] && ! SetupStore::is_live( $page['claim'], (int) $page['claimed_at'] ) );
 	}
 
 	/**

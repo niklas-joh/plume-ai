@@ -81,6 +81,11 @@ class WrittenWordsTest extends TestCase {
 			'prices with spaced dashes'      => [ 'From 1 000 - 2 000 or 500 - 1500 each, 100 000 - 200 000 kr.' ],
 			'typed site before Japanese'     => [ '詳しくはhttps://mine.exampleをご覧ください' ],
 			'typed site before marks'        => [ 'https://mine.example。 https://mine.example” https://mine.example» https://mine.example— https://mine.example،' ],
+			'hours before words in brackets'  => [ 'Open 09.00 - 17.00 (24 hour line).' ],
+			'two sets of hours'               => [ 'Open 08.00 - 12.00 13.00 - 17.00.' ],
+			'hours before a date'             => [ 'Tue 08.00 - 17.00 2 April.' ],
+			'hours before a year'             => [ '0900 - 1700 (2025)' ],
+			'short forms with a title'        => [ 'By Dr.med. Berg, m.fl. and t.ex. bread.' ],
 			// Letters of scripts without spaces are never read as part of a domain, so this passes typed or not.
 			'a domain in such a script'      => [ '詳しくは例え.jpへ' ],
 		];
@@ -128,6 +133,12 @@ class WrittenWordsTest extends TestCase {
 			'a spaced dash after a prefix'    => [ 'Ring 0701 - 234567', 'Ring [phone number]' ],
 			'spaced dashes between pairs'     => [ 'Ring 01 - 23 - 45 - 67 - 89.', 'Ring [phone number].' ],
 			'a spaced dash and spaces'        => [ 'Ring 070 - 123 45 67 today', 'Ring [phone number] today' ],
+			'a number after hours'            => [ 'Open 09.00 - 17.00 070 123 45 67', 'Open 09.00 - 17.00 [phone number]' ],
+			'a mobile prefix like a time'     => [ 'Ring 0730 - 12 34 56', 'Ring [phone number]' ],
+			'a British domain'                => [ 'See evil.co.uk now', 'See [web address] now' ],
+			'a New Zealand domain'            => [ 'See evil.co.nz now', 'See [web address] now' ],
+			'a South African domain'          => [ 'See www2.evil.co.za now', 'See [web address] now' ],
+			'a chat link without a path'      => [ 'Write on wa.me or T.me today', 'Write on [web address] or [web address] today' ],
 		];
 	}
 

@@ -264,6 +264,31 @@ class PageWriterTest extends SetupTestCase {
 		$this->assertSame( 0, self::booked() );
 	}
 
+	public function test_a_busy_set_up_leaves_carrying_on_to_the_next_action(): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1' ] ] );
+		update_option( SetupStore::LOCK . '.lock', time(), false );
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertSame( [], $this->calls );
+		$this->assertSame( 1, self::booked() );
+		delete_option( SetupStore::LOCK . '.lock' );
+	}
+
+	public function test_a_page_changed_by_hand_before_it_was_written_is_not_left_to_write(): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1', 'p2' ] ] );
+
+		$setup['pages']['p1']['post_id'] = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => 'draft',
+				'post_content' => 'My own words.',
+			]
+		);
+
+		$this->assertSame( [ 'p2' ], PageWriter::left( $setup ) );
+	}
+
 	public function test_a_draft_the_person_changed_is_not_written_over(): void {
 		$setup = $this->stored();
 		$post  = self::factory()->post->create(

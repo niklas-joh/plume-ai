@@ -78,7 +78,7 @@ final class Drafts {
 	 */
 	public static function names( array $setup ): array {
 		return array_keys(
-			array_filter( SitePlan::ordered( $setup['pages'] ), static fn( array $page ): bool => $page['wanted'] && 'written' === $page['state'] )
+			array_filter( SitePlan::ordered( $setup['pages'] ), static fn( array $page ): bool => $page['wanted'] && PageWriter::written( $page ) )
 		);
 	}
 

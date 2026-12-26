@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\SiteSetup;
 
 use Plume\Extension\Pages;
+use Plume\Pro\Admin\SiteSetupPage;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Skills\PlanMyWeek;
 
@@ -35,7 +36,7 @@ final class SiteSetup {
 	private static $licence_check = null;
 
 	/**
-	 * Hook the routes, the frame and the carrying on. Call once Plume AI has loaded and offers 'pages.make'.
+	 * Hook the routes, the frame, the screen and the carrying on. Call once Plume AI has loaded and offers 'pages.make'.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -44,6 +45,7 @@ final class SiteSetup {
 		\add_action( 'rest_api_init', [ SetupRestController::class, 'register_routes' ] );
 		\add_action( PageWriter::HOOK, [ PageWriter::class, 'carry_on' ] );
 		\add_action( 'parse_request', [ FrameView::class, 'serve' ] );
+		SiteSetupPage::register();
 	}
 
 	/**

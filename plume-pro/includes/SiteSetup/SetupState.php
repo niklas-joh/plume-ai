@@ -82,7 +82,7 @@ final class SetupState {
 				'purpose'   => $page['purpose'],
 				'added'     => $page['added'],
 				'wanted'    => $page['wanted'],
-				'state'     => $interrupted ? 'failed' : $page['state'],
+				'state'     => PageWriter::written( $page ) ? 'written' : ( $interrupted ? 'failed' : $page['state'] ),
 				'note'      => $interrupted ? self::interrupted() : '',
 				'credits'   => $page['credits'],
 				'path'      => $page['path'],
@@ -277,7 +277,7 @@ final class SetupState {
 		if ( 'business' === $setup['step'] ) {
 			return self::pages_estimate( 1 );
 		}
-		$unwritten = array_filter( $setup['pages'], static fn( array $page ): bool => $page['wanted'] && 'written' !== $page['state'] );
+		$unwritten = array_filter( $setup['pages'], static fn( array $page ): bool => $page['wanted'] && ! PageWriter::written( $page ) );
 
 		return self::pages_estimate( \count( $unwritten ) );
 	}

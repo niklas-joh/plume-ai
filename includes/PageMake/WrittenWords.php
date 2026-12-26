@@ -84,6 +84,15 @@ final class WrittenWords {
 
 	private const FIRST_DIGIT = '(?:\+|\(\+?)?\p{Nd}';
 
+	private const TIME = '(?:(?:[01]?\d|2[0-4])[.:h][0-5]\d|(?:[01]\d|2[0-4])(?:00|15|30|45))';
+
+	/**
+	 * From one time to another. Passed over before numbers are looked for, so that one is not read
+	 * as running into the figures after the hours, nor a number after them as part of them. A time
+	 * with no mark in it must be on a quarter, which keeps most numbers to dial out.
+	 */
+	private const HOURS = '(?<![\p{Nd}.:])' . self::TIME . '\p{Zs}?' . self::DASH . '\p{Zs}?' . self::TIME . '(?![.:]?\p{Nd})';
+
 	/**
 	 * Something dialled, of 7 to 15 digits. Only one that starts like a number to dial may hold a
 	 * dash with a space on each side, so that two prices or years are not read as one number.
@@ -93,12 +102,17 @@ final class WrittenWords {
 		. '|' . self::FIRST_DIGIT . '(?:' . self::GAP . '\p{Nd}){6,14}'
 		. ')(?!' . self::CHAR . ')';
 
-	private const ADDRESS = '~(?<email>' . self::EMAIL . ')|(?<web>' . self::WEB . ')|(?<phone>' . self::PHONE . ')~u';
+	private const ADDRESS = '~(?<email>' . self::EMAIL . ')|(?<web>' . self::WEB . ')|(?<hours>' . self::HOURS . ')|(?<phone>' . self::PHONE . ')~u';
 
 	/**
 	 * Endings of file names, which dots make look like domains.
 	 */
 	private const FILE_ENDINGS = [ 'js', 'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'webp', 'zip', 'html', 'php', 'txt' ];
+
+	/**
+	 * Addresses as short as a short form, which send a visitor to a chat.
+	 */
+	private const SHORT_SITES = [ 'wa.me', 't.me' ];
 
 	/**
 	 * What is wrong with a section list, said so that the model can correct it.
@@ -291,7 +305,7 @@ final class WrittenWords {
 			static function ( array $found ) use ( $text, &$state, &$made ): string {
 				[ $token, $at ]  = $found[0];
 				[ $kind, $core ] = self::kind( $found );
-				if ( 'web' === $kind && self::is_word( $core ) ) {
+				if ( 'hours' === $kind || ( 'web' === $kind && self::is_word( $core ) ) ) {
 					return $token;
 				}
 				if ( 'phone' === $kind && self::is_figure( $core, substr( $text, 0, $at ), substr( $text, $at + strlen( $token ) ) ) ) {
@@ -329,10 +343,10 @@ final class WrittenWords {
 	 * What was found, without the punctuation that ends the sentence around it.
 	 *
 	 * @param array<int|string, mixed> $found A match of ADDRESS, with or without offsets.
-	 * @return array{0: string, 1: string} Kind, and the address itself.
+	 * @return array{0: string, 1: string} Kind, which may be `hours`, and what was found.
 	 */
 	private static function kind( array $found ): array {
-		foreach ( [ 'email', 'web', 'phone' ] as $kind ) {
+		foreach ( [ 'email', 'web', 'hours', 'phone' ] as $kind ) {
 			$value = \is_array( $found[ $kind ] ?? null ) ? $found[ $kind ][0] : ( $found[ $kind ] ?? '' );
 			if ( '' !== (string) $value ) {
 				break;
@@ -382,8 +396,10 @@ final class WrittenWords {
 		];
 		preg_match_all( self::ADDRESS, $known, $matches, PREG_SET_ORDER );
 		foreach ( $matches as $match ) {
-			[ $kind, $core ]                                   = self::kind( $match );
-			$found[ $kind ][ self::same_form( $kind, $core ) ] = true;
+			[ $kind, $core ] = self::kind( $match );
+			if ( 'hours' !== $kind ) {
+				$found[ $kind ][ self::same_form( $kind, $core ) ] = true;
+			}
 		}
 
 		return $found;
@@ -425,14 +441,18 @@ final class WrittenWords {
 	 * @return bool
 	 */
 	private static function is_word( string $address ): bool {
-		if ( 1 === preg_match( '~^(?:https?://|www\.)|[/?#]~i', $address ) ) {
+		if ( 1 === preg_match( '~^(?:https?://|www\.)|[/?#]~i', $address ) || \in_array( strtolower( $address ), self::SHORT_SITES, true ) ) {
 			return false;
 		}
 		$labels = explode( '.', $address );
 		$ending = strtolower( (string) array_pop( $labels ) );
 
-		return \in_array( $ending, self::FILE_ENDINGS, true )
-			|| ( mb_strlen( (string) end( $labels ) ) < 3 && ! \in_array( $ending, [ 'com', 'net', 'org' ], true ) );
+		if ( \in_array( $ending, self::FILE_ENDINGS, true ) ) {
+			return true;
+		}
+
+		// Every name before the ending, or "evil.co.uk" would pass for its "co".
+		return ! \in_array( $ending, [ 'com', 'net', 'org' ], true ) && [] === array_filter( $labels, static fn( string $label ): bool => mb_strlen( $label ) >= 3 );
 	}
 
 	/**

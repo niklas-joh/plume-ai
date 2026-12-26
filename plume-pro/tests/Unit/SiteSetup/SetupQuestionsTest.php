@@ -24,7 +24,8 @@ class SetupQuestionsTest extends TestCase {
 		parent::setUp();
 		Monkey\setUp();
 		Functions\stubTranslationFunctions();
-		Functions\when( 'sanitize_textarea_field' )->alias( static fn( string $text ): string => trim( $text ) );
+		Functions\when( 'wp_check_invalid_utf8' )->returnArg();
+		Functions\when( 'wp_strip_all_tags' )->alias( static fn( string $text ): string => trim( $text ) );
 	}
 
 	protected function tearDown(): void {

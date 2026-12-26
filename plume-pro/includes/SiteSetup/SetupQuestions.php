@@ -423,13 +423,29 @@ final class SetupQuestions {
 	}
 
 	/**
+	 * What the person typed, as plain text with its line breaks.
+	 *
+	 * Not sanitize_textarea_field(), which takes percent codes out of an address they typed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $value What was sent.
+	 * @return string
+	 */
+	public static function plain( string $value ): string {
+		// A space, or "under <200" and all that follows would be taken for a tag.
+		$value = (string) preg_replace( '/<(?=\p{N})/u', '< ', \wp_check_invalid_utf8( $value ) );
+
+		return \wp_strip_all_tags( $value );
+	}
+
+	/**
 	 * What was typed in a box, cleaned.
 	 *
 	 * @param mixed $value Sent value.
 	 * @return string
 	 */
 	private static function text( mixed $value ): string {
-		return \is_string( $value ) ? \mb_substr( \sanitize_textarea_field( $value ), 0, self::BOX_LIMIT ) : '';
+		return \is_string( $value ) ? \mb_substr( self::plain( $value ), 0, self::BOX_LIMIT ) : '';
 	}
 
 	/**

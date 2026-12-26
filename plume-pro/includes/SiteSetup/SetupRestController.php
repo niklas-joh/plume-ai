@@ -267,7 +267,7 @@ final class SetupRestController {
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
 	public static function start( WP_REST_Request $request ): WP_REST_Response|WP_Error {
-		$sentence = \sanitize_textarea_field( (string) $request->get_param( 'sentence' ) );
+		$sentence = SetupQuestions::plain( (string) $request->get_param( 'sentence' ) );
 		$length   = \mb_strlen( $sentence );
 		if ( $length < 10 || $length > 600 ) {
 			return new WP_Error( 'plume_setup_sentence', \__( 'Write one or two sentences about your business, between 10 and 600 characters.', 'plume-pro' ), [ 'status' => 400 ] );
@@ -473,8 +473,10 @@ final class SetupRestController {
 	/**
 	 * DELETE /site-setup: start again.
 	 *
-	 * With `trash`, drafts still as they were built go to the bin. Nothing is deleted for good, so
-	 * where the bin is switched off they stay. The answer names both.
+	 * With `trash`, the owner's drafts still as they were built go to the bin. Nothing is deleted
+	 * for good, so where the bin is switched off they stay. The answer names both. Someone else
+	 * starting again leaves every draft. Refused while the AI is being waited for, so that a paid
+	 * answer is not lost.
 	 *
 	 * @since NEXT_VERSION
 	 * @param WP_REST_Request $request `version`, `trash`.
@@ -493,7 +495,11 @@ final class SetupRestController {
 				if ( (int) $request->get_param( 'version' ) !== (int) $setup['version'] ) {
 					return SetupStore::stale();
 				}
-				$drafts = $request->get_param( 'trash' ) ? self::trash( $setup ) : [
+				if ( PageWriter::writing( $setup ) || SetupStore::is_live( $setup['plan_claim'], (int) $setup['plan_claimed_at'] ) ) {
+					return new WP_Error( 'plume_setup_writing', \__( 'The AI is still writing. Start again once it has finished.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
+				$own    = \get_current_user_id() === (int) $setup['user'];
+				$drafts = $own && $request->get_param( 'trash' ) ? self::trash( $setup ) : [
 					'trashed' => [],
 					'kept'    => [],
 				];
@@ -584,7 +590,7 @@ final class SetupRestController {
 		if ( null !== $asked ) {
 			$setup['asked'] = [];
 			foreach ( $asked ? SitePlan::ordered( $setup['pages'] ) : [] as $name => $page ) {
-				if ( $page['wanted'] && 'written' !== $page['state'] ) {
+				if ( $page['wanted'] && ! PageWriter::written( $page ) ) {
 					$setup['asked'][] = $name;
 					// The person is asking again.
 					$setup['pages'][ $name ]['tries'] = 0;

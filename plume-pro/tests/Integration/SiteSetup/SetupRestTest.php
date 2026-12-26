@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use Plume\Extension\Pages;
+use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupStore;
 use Plume\Pro\SiteSetup\SiteSetup;
@@ -318,6 +319,102 @@ class SetupRestTest extends SetupTestCase {
 		$this->assertNotSame( '', $state['pages'][0]['note'] );
 		$this->assertSame( [], $state['writing'] );
 		$this->assertTrue( $state['spent_at_least'] );
+	}
+
+	public function test_a_rewrite_that_was_cut_off_is_not_paid_for_again(): void {
+		$setup = $this->written_setup();
+
+		$setup['pages']['p1'] = array_replace(
+			$setup['pages']['p1'],
+			[
+				'state'      => 'writing',
+				'claim'      => 'gone',
+				'claimed_at' => time() - SetupStore::CLAIM_LIFE - 1,
+			]
+		);
+		SetupStore::save( $setup );
+
+		$state = self::call( 'GET' )[1];
+
+		$this->assertSame( 'written', $state['pages'][0]['state'] );
+		$this->assertNotSame( '', $state['pages'][0]['note'] );
+		$this->assertSame( 0, $state['estimate']['high'] );
+		$this->assertContains( 'p1', Drafts::names( $setup ) );
+
+		$state = self::call(
+			'POST',
+			'/choices',
+			[
+				'version' => 0,
+				'asked'   => true,
+			]
+		)[1];
+		self::call( 'POST', '/pages/p1' );
+
+		$this->assertSame( [], $state['asked'] );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_nothing_is_thrown_away_while_an_answer_is_on_its_way(): void {
+		$planning = null;
+		$this->replies[] = function () use ( &$planning ): array {
+			$planning = self::call( 'DELETE', '', [ 'version' => SetupStore::read()['version'] ] );
+
+			return self::planned();
+		};
+		self::call( 'POST', '', [ 'sentence' => self::SENTENCE ] );
+
+		$writing         = null;
+		$this->replies[] = function () use ( &$writing ): array {
+			$writing = self::call( 'DELETE', '', [ 'version' => SetupStore::read()['version'] ] );
+
+			return self::written();
+		};
+		self::call( 'POST', '/pages/p1' );
+
+		foreach ( [ $planning, $writing ] as [ $status, $body ] ) {
+			$this->assertSame( 409, $status );
+			$this->assertSame( 'plume_setup_writing', $body['code'] );
+		}
+		$this->assertSame( 'written', SetupStore::read()['pages']['p1']['state'] );
+	}
+
+	public function test_another_administrator_starting_again_leaves_the_drafts(): void {
+		$setup = $this->written_setup();
+		Drafts::make( 0 );
+		$post = SetupStore::read()['pages']['p1']['post_id'];
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$state = self::call(
+			'DELETE',
+			'',
+			[
+				'version' => SetupStore::read()['version'],
+				'trash'   => true,
+			]
+		)[1];
+
+		$this->assertSame( [], $state['trashed'] );
+		$this->assertSame( 'draft', get_post_status( $post ) );
+		$this->assertNull( SetupStore::read() );
+	}
+
+	public function test_addresses_the_person_typed_are_kept_as_typed(): void {
+		$typed           = "We bake bread, under <200 kr.\nSee https://mine.example/caf%C3%A9";
+		$this->replies[] = self::planned();
+
+		$state = self::call( 'POST', '', [ 'sentence' => $typed . ' <b>today</b>' ] )[1];
+		self::call(
+			'POST',
+			'/answers',
+			[
+				'version' => $state['version'],
+				'answers' => [ 'offer' => 'Bread, https://mine.example/a%20b' ],
+			]
+		);
+
+		$this->assertSame( "We bake bread, under < 200 kr.\nSee https://mine.example/caf%C3%A9 today", SetupStore::read()['sentence'] );
+		$this->assertSame( 'Bread, https://mine.example/a%20b', SetupStore::read()['answers']['offer']['value'] );
 	}
 
 	public function test_starting_again_bins_only_drafts_still_as_they_were_built(): void {

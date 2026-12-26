@@ -57,7 +57,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - `no_connection`: no way to reach an AI has been chosen or set up.
  * - `no_tools`: the AI in use cannot write a page.
  * - `out_of_credits`: the monthly credits are used up.
- * - `connection_failed`: the AI could not be reached. The same request may be tried again.
+ * - `connection_failed`: the request to the AI did not go through, and `message` says why. Some
+ *   causes pass. Others, such as a refused key or a blocked hosting location, stay until the site
+ *   owner puts them right, so do not keep repeating the request on your own.
  * - `no_answer`: the AI gave nothing that could be used.
  * - `edited`: somebody has changed the page since it was built.
  * - `published`: the page is live, or will be on its date.
@@ -136,10 +138,11 @@ final class Pages {
 	 * Credits left this month.
 	 *
 	 * @since NEXT_VERSION
-	 * @return int|null Null when pages spend no credits, or the site has no limit.
+	 * @return int|null Null when pages spend no credits, the site has no limit, or the person may not
+	 *         edit pages.
 	 */
 	public static function credits_left(): ?int {
-		return CreditStatus::is_metered() ? ( CreditStatus::left()['left'] ?? null ) : null;
+		return \current_user_can( 'edit_pages' ) && CreditStatus::is_metered() ? ( CreditStatus::left()['left'] ?? null ) : null;
 	}
 
 	/**
@@ -228,8 +231,12 @@ final class Pages {
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
-		$check = $question['check'];
-		$sent  = self::send(
+		$check = $question['check'] ?? null;
+		if ( ! \is_callable( $check ) ) {
+			\_doing_it_wrong( __METHOD__, 'A question needs a callable `check`.', \esc_html( PLUME_VERSION ) );
+			return self::no( 'no_answer', self::no_answer() );
+		}
+		$sent = self::send(
 			(string) $question['task'],
 			(array) $question['data'],
 			'Answer by calling answer once.',
@@ -436,7 +443,10 @@ final class Pages {
 			return self::no( 'would_alter', $saved->get_error_message() );
 		}
 		if ( ! PageBuilder::finish( $post_id, $content, $post->post_title, $theme ) ) {
-			return self::no( 'would_alter', \__( 'The page could not be saved as designed.', 'plume' ) );
+			// Content with no record of it being built would count as edited from now on.
+			$restored = PageWrites::save( \get_post( $post_id ), $post->post_content );
+
+			return self::no( 'would_alter', \is_wp_error( $restored ) ? self::not_restored() : \__( 'The page could not be saved as designed.', 'plume' ) );
 		}
 
 		\update_post_meta(
@@ -748,8 +758,23 @@ final class Pages {
 				'post_content' => $post->post_content,
 			]
 		);
+		$back = \get_post( $post->ID );
 
-		return self::no( 'would_alter', \__( 'Something on this site changes the page as it is saved, so it was left as it was.', 'plume' ) );
+		return self::no(
+			'would_alter',
+			$back->post_status === $post->post_status && $back->post_content === $post->post_content
+				? \__( 'Something on this site changes the page as it is saved, so it was left as it was.', 'plume' )
+				: self::not_restored()
+		);
+	}
+
+	/**
+	 * What a person is told when a page was changed by a save and stayed changed.
+	 *
+	 * @return string
+	 */
+	private static function not_restored(): string {
+		return \__( 'Something on this site changed the page as it was saved, and it could not be put back. Please check the page and its revisions.', 'plume' );
 	}
 
 	/**

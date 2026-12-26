@@ -9,10 +9,13 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\Extension;
 
+use Plume\Core\Connection;
 use Plume\Extension\Pages;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageSource;
+use Plume\Proxy\SiteRegistration;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tiers\UsageTracker;
 use Plume\Tools\ToolPermissions;
 
 /**
@@ -172,6 +175,81 @@ class PagesTest extends IntegrationTestCase {
 			$this->assertSame( [], $request->query_vars );
 		}
 		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_credits_are_told_only_to_someone_who_makes_pages(): void {
+		update_option( Connection::OPTION, Connection::MANAGED );
+		UsageTracker::record_site_used( 7, gmdate( 'Y-m' ) );
+		$limit = UsageTracker::get_usage()['limit'];
+
+		$this->assertTrue( Pages::uses_credits() );
+		$this->assertSame( $limit - 7, Pages::credits_left() );
+		foreach ( [ 0, self::$subscriber_user_id ] as $user ) {
+			wp_set_current_user( $user );
+			$this->assertNull( Pages::credits_left() );
+		}
+	}
+
+	public function test_an_ai_without_tools_cannot_write_and_spends_no_credits(): void {
+		update_option( 'plume_default_provider', 'ollama' );
+		update_option( 'plume_ollama_url', 'http://ollama.invalid:11434' );
+
+		$this->assertSame( 'no_tools', Pages::writing_refusal()['code'] );
+		$this->assertSame( 'no_tools', Pages::write( [] )['code'] );
+		$this->assertFalse( Pages::uses_credits() );
+		$this->assertNull( Pages::credits_left() );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_nothing_is_written_before_a_connection_is_chosen(): void {
+		delete_option( Connection::OPTION );
+		delete_option( SiteRegistration::OPTION_TOKEN );
+		// The site wrote with a key once, and has none now.
+		update_option( Connection::OWN_WRITER_OPTION, 1 );
+
+		$this->assertTrue( Connection::must_choose() );
+		$this->assertSame( 'no_connection', Pages::writing_refusal()['code'] );
+		$this->assertSame( 'no_connection', Pages::write( [] )['code'] );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_a_question_without_a_check_is_refused_before_anything_is_spent(): void {
+		$this->setExpectedIncorrectUsage( 'Plume\Extension\Pages::ask' );
+
+		$this->assertSame( 'no_answer', Pages::ask( [ 'task' => 'Answer.' ] )['code'] );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_a_page_that_cannot_be_finished_can_be_filled_again(): void {
+		$page = Pages::reserve( 'Home' )['post_id'];
+		add_filter( 'use_block_editor_for_post', '__return_false' );
+		$this->assertSame( 'would_alter', Pages::fill( $page, self::sections(), 'clear', [], [] )['code'] );
+		remove_filter( 'use_block_editor_for_post', '__return_false' );
+
+		$this->assertSame( '', get_post( $page )->post_content );
+		$this->assertArrayHasKey( 'hash', Pages::fill( $page, self::sections(), 'clear', [], [] ) );
+
+		$before = get_post( $page )->post_content;
+		add_filter( 'use_block_editor_for_post', '__return_false' );
+		Pages::fill( $page, self::sections( 'Other words.' ), 'bold', [], [] );
+		remove_filter( 'use_block_editor_for_post', '__return_false' );
+
+		$this->assertSame( $before, get_post( $page )->post_content );
+		$this->assertArrayHasKey( 'hash', Pages::fill( $page, self::sections(), 'clear', [], [] ) );
+	}
+
+	public function test_a_status_change_that_cannot_be_put_back_says_so(): void {
+		[ $page ] = $this->filled();
+		$spoil    = static function ( array $data ): array {
+			$data['post_content'] .= 'x';
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $spoil );
+		$got = Pages::publish( $page );
+		remove_filter( 'wp_insert_post_data', $spoil );
+
+		$this->assertSame( 'would_alter', $got['code'] );
+		$this->assertStringContainsString( 'could not be put back', $got['message'] );
 	}
 
 	public function test_nothing_is_made_or_written_where_changes_are_switched_off(): void {

@@ -65,7 +65,7 @@ class ContentGapsRestControllerTest extends TestCase {
 			'gaps'        => array_merge( ContentGaps::parse_row( null )['gaps'], $gaps ),
 			'computed_at' => $computed_at,
 		];
-		$key   = md5( (string) json_encode( [ ContentGaps::build_scope( 1 ), [ '_yoast_wpseo_title', 'rank_math_title' ] ] ) );
+		$key   = md5( (string) json_encode( [ ContentGaps::build_scope( 1 ), [ 'yoast', 'rank-math' ] ] ) );
 		Functions\when( 'get_transient' )->justReturn( [ $key => $entry ] );
 	}
 

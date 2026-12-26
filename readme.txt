@@ -106,7 +106,7 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Screenshots ==
 
-1. Chat: ask in plain words and see what Plume plans before anything changes.
+1. Chat: ask in plain words. Plume shows you a post or page before saving it.
 2. SEO, written for you: see which posts are missing titles and descriptions, then write them on the same screen.
 3. AI that knows your site: Plume reads your site's topics and latest posts and pages before it answers.
 4. Create a page: ask for a page and preview it in your theme's look before it is saved.

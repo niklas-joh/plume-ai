@@ -29,6 +29,9 @@ class ThemeTitleTest extends IntegrationTestCase {
 	public function setUp(): void {
 		parent::setUp();
 		wp_set_current_user( self::$editor_user_id );
+		// Styles stay queued between tests.
+		wp_dequeue_style( 'plume-made-page' );
+		wp_deregister_style( 'plume-made-page' );
 		add_action( 'storefront_page', 'storefront_page_header', 10 );
 		add_action( 'storefront_homepage', 'storefront_homepage_header', 10 );
 	}
@@ -44,6 +47,8 @@ class ThemeTitleTest extends IntegrationTestCase {
 			'OceanWP'         => [ 'oceanwp' ],
 			'Storefront'      => [ 'storefront' ],
 			'ColorMag'        => [ 'colormag' ],
+			'Lightning'       => [ 'lightning' ],
+			'Kubio'           => [ 'kubio' ],
 		];
 	}
 
@@ -182,6 +187,265 @@ class ThemeTitleTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Hestia prints the title in its banner, or above the content once the banner has none, so
+	 * each place is told something different.
+	 *
+	 * @return void
+	 */
+	public function test_hestia_prints_the_title_in_neither_place(): void {
+		$this->use_theme( 'hestia' );
+		$id = $this->made();
+		$this->show( $id );
+		$above_content = '';
+		add_action(
+			'hestia_before_page_content',
+			static function () use ( &$above_content ): void {
+				$above_content = apply_filters( 'hestia_header_layout', 'classic-blog' );
+			}
+		);
+
+		do_action( 'hestia_before_page_content' );
+
+		$this->assertSame( 'default', $above_content );
+		$this->assertSame( 'no-content', apply_filters( 'hestia_header_layout', 'classic-blog' ) );
+	}
+
+	/**
+	 * Themes that print the title with no hook of its own.
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function themes_without_a_title_hook(): array {
+		return [
+			'Twenty Seventeen'  => [ 'twentyseventeen' ],
+			'Twenty Twenty-One' => [ 'twentytwentyone' ],
+		];
+	}
+
+	/**
+	 * The page's heading is left empty once. Menus and the browser tab keep the title.
+	 *
+	 * @dataProvider themes_without_a_title_hook
+	 *
+	 * @param string $theme Theme folder.
+	 * @return void
+	 */
+	public function test_only_the_page_heading_loses_the_title( string $theme ): void {
+		$this->use_theme( $theme );
+		$id = $this->made();
+		$this->show( $id );
+
+		$this->assertSame( 'Contact us', get_the_title( $id ) );
+		the_post();
+		get_post_class( '', $id );
+
+		$this->assertSame( '', get_the_title( $id ) );
+		$this->assertSame( 'Contact us', get_the_title( $id ) );
+	}
+
+	/**
+	 * A second post_class call while in the loop does not re-arm the title filter.
+	 *
+	 * @dataProvider themes_without_a_title_hook
+	 *
+	 * @param string $theme Theme folder.
+	 * @return void
+	 */
+	public function test_post_class_firing_twice_does_not_re_blank_the_title( string $theme ): void {
+		$this->use_theme( $theme );
+		$id = $this->made();
+		$this->show( $id );
+
+		the_post();
+		get_post_class( '', $id );
+		$this->assertSame( '', get_the_title( $id ) );
+		get_post_class( '', $id );
+
+		$this->assertSame( 'Contact us', get_the_title( $id ) );
+	}
+
+	/**
+	 * Twenty Seventeen is told to use a one-column layout on a made page.
+	 *
+	 * @return void
+	 */
+	public function test_twenty_seventeen_made_page_uses_one_column_layout(): void {
+		$this->use_theme( 'twentyseventeen' );
+		$id = $this->made();
+		$this->show( $id );
+		ThemePages::fit_page();
+
+		$this->assertSame( 'one-column', get_theme_mod( 'page_layout' ) );
+	}
+
+	/**
+	 * A made page keeps Twenty Twenty-One's title when it was built to sit under it, and still
+	 * gets wide columns.
+	 *
+	 * @return void
+	 */
+	public function test_a_made_page_under_the_theme_title_still_gets_room(): void {
+		$this->use_theme( 'twentytwentyone' );
+		$id = $this->made();
+		update_post_meta( $id, PageMaker::META, [ 'shows_title' => true ] );
+
+		$this->show( $id );
+		ThemePages::fit_page();
+		do_action( 'wp_enqueue_scripts' );
+
+		$this->assertStringContainsString( '.wp-block-columns', self::made_page_css() );
+		the_post();
+		get_post_class( '', $id );
+		$this->assertSame( 'Contact us', get_the_title( $id ) );
+	}
+
+	/**
+	 * Only made pages are refitted.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_plume_did_not_make_is_not_refitted(): void {
+		$this->use_theme( 'twentytwentyone' );
+		$id = self::factory()->post->create( [ 'post_type' => 'page' ] );
+
+		$this->show( $id );
+		ThemePages::fit_page();
+		do_action( 'wp_enqueue_scripts' );
+
+		$this->assertFalse( wp_style_is( 'plume-made-page' ) );
+	}
+
+	/**
+	 * A change asked for in chat notes what is left to check, which does not make the page ours.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_changed_by_asking_is_not_refitted(): void {
+		$this->use_theme( 'twentytwentyone' );
+		$id = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		update_post_meta( $id, PageMaker::META, [ 'to_check' => [] ] );
+
+		$this->show( $id );
+		ThemePages::fit_page();
+		do_action( 'wp_enqueue_scripts' );
+
+		$this->assertFalse( wp_style_is( 'plume-made-page' ) );
+	}
+
+	/**
+	 * The card other sites embed keeps the page's title.
+	 *
+	 * @return void
+	 */
+	public function test_an_embedded_card_keeps_the_title(): void {
+		$this->use_theme( 'twentyseventeen' );
+		$id = $this->made();
+		wp_publish_post( $id );
+
+		$this->go_to( get_post_embed_url( $id ) );
+		$this->assertTrue( is_embed() );
+		ThemePages::hide_title();
+		the_post();
+		get_post_class( '', $id );
+
+		$this->assertSame( 'Contact us', get_the_title( $id ) );
+	}
+
+	/**
+	 * Twenty Twenty-One prints no title on a front page, so the next place to use it keeps it.
+	 *
+	 * @return void
+	 */
+	public function test_a_twenty_twenty_one_front_page_keeps_the_title_elsewhere(): void {
+		$this->use_theme( 'twentytwentyone' );
+		$id = $this->made();
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $id );
+
+		$this->show( $id );
+		$this->assertTrue( is_front_page() );
+		the_post();
+		get_post_class( '', $id );
+
+		$this->assertSame( 'Contact us', get_the_title( $id ) );
+	}
+
+	/**
+	 * Contact Form 7's fields are held to the width of a made page's section.
+	 *
+	 * @return void
+	 */
+	public function test_form_fields_on_a_made_page_stay_inside_the_screen(): void {
+		$id = $this->made();
+
+		$this->show( $id );
+		ThemePages::fit_page();
+		do_action( 'wp_enqueue_scripts' );
+
+		$this->assertStringContainsString( '.wpcf7', self::made_page_css() );
+		$this->assertTrue( wp_style_is( 'plume-made-page' ) );
+	}
+
+	/**
+	 * What is set on a new page, for themes that have a setting.
+	 *
+	 * @return array<string, array{string, array<string, mixed>}>
+	 */
+	public static function page_settings(): array {
+		return [
+			'Go'         => [ 'go', [ 'hide_page_title' => 'enabled' ] ],
+			'Lightning'  => [ 'lightning', [ '_lightning_design_setting' => [ 'layout' => 'col-one-no-subsection' ] ] ],
+			'Storefront' => [ 'storefront', [ '_wp_page_template' => 'template-fullwidth.php' ] ],
+		];
+	}
+
+	/**
+	 * A new page takes the theme's own setting for no title or no sidebar.
+	 *
+	 * @dataProvider page_settings
+	 *
+	 * @param string               $theme Theme folder.
+	 * @param array<string, mixed> $meta  Expected settings.
+	 * @return void
+	 */
+	public function test_a_new_page_takes_the_theme_settings( string $theme, array $meta ): void {
+		$this->use_theme( $theme );
+		$id = $this->made();
+
+		foreach ( $meta as $key => $value ) {
+			$this->assertSame( $value, get_post_meta( $id, $key, true ) );
+		}
+	}
+
+	/**
+	 * Extendable gives a new page a template with a title unless one is set.
+	 *
+	 * @return void
+	 */
+	public function test_a_new_page_on_extendable_takes_its_template_without_a_title(): void {
+		$this->use_theme( 'extendable' );
+		add_filter( 'theme_page_templates', static fn( array $templates ): array => $templates + [ 'no-title' => 'No title' ] );
+
+		$this->assertSame(
+			[
+				'shows_title' => false,
+				'template'    => 'no-title',
+				'meta'        => [],
+			],
+			ThemePages::for_page()
+		);
+	}
+
+	/**
+	 * The rules printed for the made page being viewed.
+	 *
+	 * @return string
+	 */
+	private static function made_page_css(): string {
+		return implode( '', (array) wp_styles()->get_data( 'plume-made-page', 'after' ) );
+	}
+
+	/**
 	 * Whether every theme's title output has been turned off.
 	 *
 	 * @return bool
@@ -190,6 +454,8 @@ class ThemeTitleTest extends IntegrationTestCase {
 		return false === apply_filters( 'hello_elementor_page_title', true )
 			&& false === apply_filters( 'ocean_display_page_header', true )
 			&& false === get_theme_mod( 'colormag_enable_page_header', true )
+			&& false === apply_filters( 'lightning_is_page_header', true )
+			&& false === get_theme_mod( 'header.title.show', true )
 			&& false === has_action( 'storefront_page', 'storefront_page_header' )
 			&& false === has_action( 'storefront_homepage', 'storefront_homepage_header' );
 	}

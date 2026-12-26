@@ -588,7 +588,7 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true );
 
 		$this->assertStringContainsString(
-			'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance. Plume AI stays free either way, and your own API key has no credit limit.',
+			'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, a guided set-up for a new site, which writes your main pages together in one design, and a larger monthly allowance. Plume AI stays free either way, and your own API key has no credit limit.',
 			$this->sections()
 		);
 	}

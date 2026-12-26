@@ -30,8 +30,8 @@ use Plume\Voice\SiteVoice;
 use Plume\Voice\VoiceInjector;
 
 /**
- * Writes text outside a page view, on the route the site uses: the managed service, an own key, Ollama or a
- * provider connected in WordPress (capability 'background.text').
+ * Writes text outside a page view, on the route the site uses: the managed service, an own key, Ollama or
+ * Claude connected in WordPress (capability 'background.text').
  *
  * What the caller must check: these methods check that the user may edit posts and that a run id is given,
  * not who is asking. An add-on calls them only from a request that already passed its own permission check,

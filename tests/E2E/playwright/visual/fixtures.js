@@ -362,7 +362,6 @@ const CLAUDE_READY = {
 	usesPlume: false,
 	hasAiClient: true,
 	providerReady: true,
-	anyProviderReady: true,
 	mustChoose: false,
 	keySetAside: '',
 	ownWriter: '',

@@ -36,19 +36,11 @@ class ConnectionRestControllerTest extends TestCase {
 	 */
 	private array $calls = [];
 
-	/**
-	 * Option names written or deleted, in order.
-	 *
-	 * @var string[]
-	 */
-	private array $written = [];
-
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
 		$this->options = [];
 		$this->calls   = [];
-		$this->written = [];
 		\Patchwork\redefine( 'Plume\Tiers\TierManager::get_user_tier', fn() => $this->options['tier_under_test'] ?? 'free' );
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
@@ -56,14 +48,12 @@ class ConnectionRestControllerTest extends TestCase {
 		Functions\when( 'update_option' )->alias(
 			function ( $key, $value ) {
 				$this->options[ $key ] = $value;
-				$this->written[]       = $key;
 				return true;
 			}
 		);
 		Functions\when( 'delete_option' )->alias(
 			function ( $key ) {
 				unset( $this->options[ $key ] );
-				$this->written[] = $key;
 				return true;
 			}
 		);
@@ -209,15 +199,6 @@ class ConnectionRestControllerTest extends TestCase {
 		$this->assertContains( [ 'event', 'onboarding_done', [ 'route' => 'connected' ] ], $this->calls );
 	}
 
-	public function test_changing_the_route_drops_the_answer_kept_for_the_other_one(): void {
-		$this->options['plume_wp_ai_text_available'] = [ 'at' => time(), 'ok' => false ];
-		$this->registration_answers( 'tok' );
-
-		$this->save( [ 'route' => 'managed' ] );
-
-		$this->assertArrayNotHasKey( 'plume_wp_ai_text_available', $this->options );
-	}
-
 	public function test_a_connected_provider_that_is_not_ready_is_refused_and_nothing_is_stored(): void {
 		$this->connected_provider_answers( false );
 		Actions\expectDone( 'plume_connection_chosen' )->never();
@@ -300,7 +281,6 @@ class ConnectionRestControllerTest extends TestCase {
 
 		$this->assertSame( 'ready', $data['status'] );
 		$this->assertSame( 'claude', $this->options['plume_own_key_unused'] );
-		$this->assertSame( 'native', $this->options['plume_text_route'] );
 		$this->assertArrayNotHasKey( 'plume_own_writer', $this->options );
 		$this->assertFalse( Connection::must_choose() );
 	}
@@ -360,22 +340,6 @@ class ConnectionRestControllerTest extends TestCase {
 		$this->assertSame( 'http://box:11434', $this->options['plume_ollama_url'] );
 	}
 
-	/**
-	 * Text must never be free to move to another connected provider in between.
-	 */
-	public function test_text_is_kept_off_connected_providers_before_the_own_route_is_dropped(): void {
-		$this->writes_with_claude_key();
-		$this->registration_answers( 'tok' );
-
-		$this->save( [ 'route' => 'managed' ] );
-
-		$native = array_search( 'plume_text_route', $this->written, true );
-		$writer = array_search( 'plume_own_writer', $this->written, true );
-		$this->assertIsInt( $native );
-		$this->assertIsInt( $writer );
-		$this->assertLessThan( $writer, $native );
-	}
-
 	public function test_a_waiting_site_sets_a_spare_claude_key_aside(): void {
 		$this->waits_with_a_spare_claude_key();
 		$this->registration_answers( 'tok' );
@@ -384,7 +348,6 @@ class ConnectionRestControllerTest extends TestCase {
 
 		$this->assertSame( 'claude', $this->options['plume_own_key_unused'] );
 		$this->assertSame( 'claude', $this->options['plume_default_provider'] );
-		$this->assertSame( 'native', $this->options['plume_text_route'] );
 		$this->assertArrayNotHasKey( 'plume_own_writer', $this->options );
 	}
 
@@ -416,25 +379,15 @@ class ConnectionRestControllerTest extends TestCase {
 
 		$this->assertSame( 'openai', $this->options['plume_default_provider'] );
 		$this->assertSame( 1, $this->options['plume_own_writer'] );
-		$this->assertSame( 'native', $this->options['plume_text_route'] );
 	}
 
-	public function test_a_key_for_images_only_keeps_text_on_plume_credits(): void {
+	public function test_a_key_for_images_only_is_not_set_aside_by_choosing_plume_credits(): void {
 		putenv( 'OPENAI_API_KEY=k' );
 		$this->registration_answers( 'tok' );
 
 		$this->save( [ 'route' => 'managed' ] );
 
-		$this->assertSame( 'native', $this->options['plume_text_route'] );
 		$this->assertArrayNotHasKey( 'plume_own_key_unused', $this->options );
-	}
-
-	public function test_a_site_without_any_key_still_lets_a_connected_provider_write_text(): void {
-		$this->registration_answers( 'tok' );
-
-		$this->save( [ 'route' => 'managed' ] );
-
-		$this->assertArrayNotHasKey( 'plume_text_route', $this->options );
 	}
 
 	public function test_the_saved_key_comes_back_without_contacting_anyone(): void {

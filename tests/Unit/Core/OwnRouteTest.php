@@ -125,16 +125,6 @@ class OwnRouteTest extends TestCase {
 		Connection::remember_own_route();
 
 		$this->assertArrayNotHasKey( 'plume_own_writer', $this->options );
-		// Text stays on Plume credits, even once that key is gone.
-		$this->assertSame( 'native', $this->options['plume_text_route'] );
-	}
-
-	public function test_a_credits_site_without_any_key_keeps_using_a_connected_provider_for_text(): void {
-		$this->options['plume_connection'] = 'managed';
-
-		Connection::remember_own_route();
-
-		$this->assertArrayNotHasKey( 'plume_text_route', $this->options );
 	}
 
 	public function test_the_site_waits_when_the_writing_key_goes_and_stops_when_it_is_back(): void {
@@ -182,7 +172,6 @@ class OwnRouteTest extends TestCase {
 		$factory                           = new ProviderFactory( new ProviderSettings() );
 
 		$this->assertFalse( $factory->uses_connected_provider() );
-		$this->assertNull( $factory->connected_text_provider() );
 		try {
 			$factory->make_default();
 			$this->fail( 'A waiting site must not be given a provider.' );

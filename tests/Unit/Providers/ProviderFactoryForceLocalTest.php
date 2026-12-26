@@ -148,12 +148,12 @@ class ProviderFactoryForceLocalTest extends TestCase {
 	}
 
 	/**
-	 * FL5: the constant keeps text native too, beating availability.
+	 * FL5: the constant keeps text off the AI Client too, even on the connected route.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_force_local_keeps_text_native_even_when_the_ai_client_is_available(): void {
+	public function test_force_local_keeps_text_off_the_ai_client_on_the_connected_route(): void {
 		// Built first: make_factory() stubs get_option for the image tests, and the stub below must win.
 		$factory = $this->make_factory( false );
 
@@ -162,11 +162,13 @@ class ProviderFactoryForceLocalTest extends TestCase {
 			fn( $k, $d = null ) => match ( $k ) {
 				'plume_default_provider' => 'claude',
 				'plume_site_tier'        => 'pro_byok',
-				'plume_text_route'       => 'auto',
+				'plume_connection'       => 'connected',
 				default                  => ( is_array( $d ) ? $d : '' ),
 			}
 		);
+		Functions\when( 'delete_option' )->justReturn( true );
 
-		$this->assertNotInstanceOf( \Plume\Providers\WordPressAiProvider::class, $factory->make_default() );
+		$this->expectException( \Plume\Providers\ProviderException::class );
+		$factory->make_default();
 	}
 }

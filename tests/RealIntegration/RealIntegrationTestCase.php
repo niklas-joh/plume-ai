@@ -120,10 +120,6 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	 */
 	protected function activate_plume_credits( int $user_id ): void {
 		$this->use_no_own_key( $user_id, Connection::MANAGED );
-
-		// With no own key, one-shot text would otherwise go to the provider plugin that the live
-		// run loads for the connected tests, not to the Worker.
-		update_option( ProviderFactory::TEXT_ROUTE_OPTION, 'native' );
 	}
 
 	/**

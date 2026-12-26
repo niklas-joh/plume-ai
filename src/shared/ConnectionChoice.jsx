@@ -97,10 +97,8 @@ export default function ConnectionChoice( {
 } ) {
 	const {
 		providerReady,
-		anyProviderReady,
 		connectorsUrl,
 		isPro,
-		textToProvider,
 		creditsRefused,
 		mustChoose,
 		ownWriter,
@@ -157,14 +155,6 @@ export default function ConnectionChoice( {
 			description: (
 				<>
 					{ allowanceLine( connection ) }
-					{ anyProviderReady && textToProvider && ! bypassed && (
-						<span className="plume-connection-choice__line">
-							{ __(
-								'Post drafts and SEO details still use your connected provider, which bills you for them.',
-								'plume'
-							) }
-						</span>
-					) }
 					{ savedKey && (
 						<span className="plume-connection-choice__line">
 							{ __(

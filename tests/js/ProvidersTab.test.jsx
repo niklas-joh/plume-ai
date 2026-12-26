@@ -821,10 +821,10 @@ describe( 'ProvidersTab', () => {
 			} );
 			const text = lines().join( '\n' );
 			expect( text ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. When your site has no API key of its own, Plume also writes SEO text through it, and posts started with "Write a post about a topic" or "Turn my notes into a post" in chat, so those do not use your Plume credits. Everything else you ask in chat, including changes to a draft, still uses your Plume credits and is not sent through this connection.'
+				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic.'
 			);
 			expect( text ).toContain(
-				'Google Gemini is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. When your site has no API key of its own, Plume also writes SEO text through it, and posts started with "Write a post about a topic" or "Turn my notes into a post" in chat, so those do not use your Plume credits. Everything else you ask in chat, including changes to a draft, still uses your Plume credits and is not sent through this connection. Its key is set by the server.'
+				'Google Gemini is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic. Its key is set by the server.'
 			);
 			expect( text ).not.toContain( 'Claude (Anthropic) is also' );
 			expect( text ).toContain(
@@ -847,7 +847,7 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'Claude (Anthropic) is also connected in WordPress. When your site has no API key of its own, Plume writes SEO text through it, and posts started with "Write a post about a topic" or "Turn my notes into a post" in chat, so those do not use your Plume credits. Everything else you ask in chat, including changes to a draft, still uses your Plume credits, and images do not use this connection.'
+				'Claude (Anthropic) is also connected in WordPress. Plume does not use this connection now.'
 			);
 		} );
 
@@ -863,7 +863,7 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. When your site has no API key of its own, Plume also writes SEO text through it, and posts started with "Write a post about a topic" or "Turn my notes into a post" in chat, so those do not use your Plume credits. Everything else you ask in chat, including changes to a draft, still uses your Plume credits and is not sent through this connection. Its key is set by the server.'
+				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic. Its key is set by the server.'
 			);
 		} );
 
@@ -1072,14 +1072,11 @@ describe( 'ProvidersTab', () => {
 			hasAiClient: true,
 			hasOwnKey: false,
 			providerReady: true,
-			anyProviderReady: true,
 			connectorsUrl: '/wp-admin/options-connectors.php',
 			usesConnected: false,
 			ownWriter: '',
 			mustChoose: false,
 			keySetAside: '',
-			textOnCredits: false,
-			textToProvider: true,
 			creditsRefused: false,
 			freeCredits: 100,
 			isPro: false,
@@ -1088,7 +1085,6 @@ describe( 'ProvidersTab', () => {
 		const ON_A_CLAUDE_KEY = {
 			ownWriter: 'claude',
 			hasOwnKey: true,
-			textToProvider: false,
 		};
 		const radios = () => [
 			...container.querySelectorAll( 'input[type="radio"]' ),
@@ -1231,7 +1227,7 @@ describe( 'ProvidersTab', () => {
 		);
 
 		it( 'selects neither while the site waits for a choice', async () => {
-			connectionIs( { mustChoose: true, textToProvider: false } );
+			connectionIs( { mustChoose: true } );
 			await renderTab( SETTINGS );
 
 			expect( values() ).toEqual( [ 'connected', 'managed' ] );
@@ -1274,9 +1270,6 @@ describe( 'ProvidersTab', () => {
 			expect( container.textContent ).toContain(
 				'All your text then goes there, drafts and SEO details included.'
 			);
-			expect( container.textContent ).not.toContain(
-				'still use your connected provider'
-			);
 		} );
 
 		it.each( [
@@ -1293,7 +1286,7 @@ describe( 'ProvidersTab', () => {
 		] )(
 			'offers the way back to a %s setup that was set aside',
 			async ( kept, words, label ) => {
-				connectionIs( { keySetAside: kept, textOnCredits: true } );
+				connectionIs( { keySetAside: kept } );
 				await renderTab( SETTINGS );
 				expect( container.textContent ).toContain( words );
 				serverAnswers(
@@ -1329,7 +1322,7 @@ describe( 'ProvidersTab', () => {
 		} );
 
 		it( 'says a Claude key saved beside a set aside Ollama is not used', async () => {
-			connectionIs( { keySetAside: 'ollama', textOnCredits: true } );
+			connectionIs( { keySetAside: 'ollama' } );
 			await renderTab( {
 				...SETTINGS,
 				default_provider: 'openai',
@@ -1348,7 +1341,7 @@ describe( 'ProvidersTab', () => {
 		} );
 
 		it( 'announces going back and keeps the focus on the tab', async () => {
-			connectionIs( { keySetAside: 'claude', textOnCredits: true } );
+			connectionIs( { keySetAside: 'claude' } );
 			await renderTab( SETTINGS );
 			serverAnswers(
 				{ status: 'ready' },
@@ -1368,11 +1361,11 @@ describe( 'ProvidersTab', () => {
 		} );
 
 		it( 'does not say the saved key is writing where another key does', async () => {
-			connectionIs( { keySetAside: 'claude', textOnCredits: true } );
+			connectionIs( { keySetAside: 'claude' } );
 			await renderTab( SETTINGS );
 			serverAnswers(
 				{ status: 'ready' },
-				{ keySetAside: '', textOnCredits: false, ownWriter: 'openai' }
+				{ keySetAside: '', ownWriter: 'openai' }
 			);
 
 			await act( async () => {
@@ -1455,22 +1448,25 @@ describe( 'ProvidersTab', () => {
 			);
 		} );
 
-		it.each( [
-			[ 'managed', 'Plan my week uses your connected provider' ],
-			[ 'connected', 'Plan my week uses Claude through WordPress' ],
-		] )(
-			'says who pays for Plan my week only with Plume Pro, on the %s route',
-			async ( name, words ) => {
-				connectionIs( { route: name, isPro: true } );
-				await renderTab( SETTINGS );
-				expect( container.textContent ).toContain( words );
+		it( 'says Plan my week uses Claude only with Plume Pro on the provider route', async () => {
+			connectionIs( { route: 'connected', isPro: true } );
+			await renderTab( SETTINGS );
+			expect( container.textContent ).toContain(
+				'Plan my week uses Claude through WordPress'
+			);
 
-				await act( async () => root.render( null ) );
-				window.plumeData.connection.isPro = '';
-				await renderTab( SETTINGS );
-				expect( container.textContent ).not.toContain( 'Plan my week' );
-			}
-		);
+			await act( async () => root.render( null ) );
+			window.plumeData.connection.isPro = '';
+			await renderTab( SETTINGS );
+			expect( container.textContent ).not.toContain( 'Plan my week' );
+		} );
+
+		it( 'says nothing about who writes Plan my week on Plume credits', async () => {
+			connectionIs( { route: 'managed', isPro: true } );
+			await renderTab( SETTINGS );
+
+			expect( container.textContent ).not.toContain( 'Plan my week' );
+		} );
 
 		it( 'stays while chat runs on the provider, whatever other keys there are', async () => {
 			connectionIs( {
@@ -1557,21 +1553,22 @@ describe( 'ProvidersTab', () => {
 		} );
 
 		it.each( [
+			[ '', 'claude', 'Plume does not use this connection now.' ],
 			[
-				'managed',
-				'claude',
-				'Everything else you ask in chat, including changes to a draft, still uses your Plume credits',
+				'',
+				'openai',
+				'Plume uses this connection only for images, when the Image Provider is Automatic.',
 			],
 			[ 'connected', 'claude', 'Chat, posts and SEO text run on it' ],
 			[
-				'credits_only',
+				'credits',
 				'claude',
 				'Plume does not use this connection now. Your text uses Plume credits.',
 			],
 			[
-				'credits_only',
+				'credits',
 				'openai',
-				'Plume uses this connection for images only. Your text uses Plume credits.',
+				'Plume uses this connection only for images, when the Image Provider is Automatic. Your text uses Plume credits.',
 			],
 		] )( 'describes the %s connection of %s', ( route, slug, words ) => {
 			expect(

@@ -98,7 +98,7 @@ final class RegionRefusal {
 	public static function message(): string {
 		$message = __( 'The managed service is not available in the region this site is hosted in. You can still use Plume with your own API key: add one under Plume, Settings, Providers.', 'plume' );
 		if ( self::has_connectors() ) {
-			$message .= ' ' . __( 'On WordPress 7 you can also connect a provider under Settings, Connectors.', 'plume' );
+			$message .= ' ' . __( 'On WordPress 7 you can also try Claude: connect it under Settings, Connectors, then choose it in Plume.', 'plume' );
 		}
 		return $message;
 	}

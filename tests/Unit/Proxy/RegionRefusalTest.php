@@ -162,9 +162,10 @@ class RegionRefusalTest extends TestCase {
 		}
 	}
 
-	public function test_the_message_names_no_provider_country_or_site(): void {
+	public function test_the_message_names_no_country_or_provider_beyond_the_one_connectors_offers(): void {
 		$message = RegionRefusal::message();
-		foreach ( [ 'Anthropic', 'OpenAI', 'Google', 'Claude', 'Iran', 'Russia' ] as $word ) {
+		// Claude is the one provider Plume writes through WordPress with, so it has to be named there.
+		foreach ( [ 'Anthropic', 'OpenAI', 'Google', 'Iran', 'Russia' ] as $word ) {
 			$this->assertStringNotContainsString( $word, $message );
 		}
 	}

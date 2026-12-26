@@ -26,7 +26,7 @@ use Plume\Tiers\TierManager;
  * Decides the route for one background text request, every time, so a change of route between two
  * steps is noticed.
  *
- * - Own route: a provider connected in WordPress, Ollama, or a provider the site has a key for.
+ * - Own route: Claude connected in WordPress, Ollama, or a provider the site has a key for.
  *   Plume is not paid.
  * - Managed route: Claude through the Plume service, which needs the Worker's background lane to be on.
  * - Anything else is skipped with a code: no provider, a site with its own keys and none for this
@@ -111,7 +111,7 @@ class BackgroundRoute {
 	 *
 	 * True only on the managed Claude route, and only when `/v1/config` says batch is on (and the lane too,
 	 * which ManagedCatalogue::batch() requires). The route decides where text goes and drafting decides what
-	 * it says, so this is the one place the two meet. Own key, Ollama and a provider connected in WordPress
+	 * it says, so this is the one place the two meet. Own key, Ollama and Claude connected in WordPress
 	 * are never batched.
 	 *
 	 * @since 2.6.0

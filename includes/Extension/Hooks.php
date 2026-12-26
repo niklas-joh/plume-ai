@@ -37,7 +37,7 @@ final class Hooks {
 	 *
 	 * Fired in the REST request that stores the choice, after the site has tried to
 	 * register. Argument: `string $route`, 'managed' or, since NEXT_VERSION,
-	 * 'connected' (a provider connected in WordPress).
+	 * 'connected' (Claude connected in WordPress).
 	 * Capability: 'connection.chosen'.
 	 *
 	 * @since 2.6.0

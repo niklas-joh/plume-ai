@@ -22,11 +22,11 @@ use Plume\Providers\WordPressAi\ResultMapper;
  * Writes text, holds conversations with tools and generates images through core's AI Client,
  * with credentials that belong to core.
  *
- * `ProviderFactory::make_ai_client_provider()` and `make_connected_provider()` are the ways in, and they
- * refuse unless the AI Client can serve the capability asked for. `make()` can never return this
- * class: chat's own messages reach it only on the `connected` route, and the "Write a post" starter
- * asks for it by name. A request is sent again only after a rate limit, because any other failure
- * may follow a charge on the owner's own bill. Images are never retried.
+ * `ProviderFactory::make_ai_client_provider()` (images) and `make_connected_provider()` (text) are
+ * the ways in, and they refuse unless the AI Client can serve the capability asked for. `make()` can
+ * never return this class: text reaches it only on the `connected` route, pinned to Claude. A
+ * request is sent again only after a rate limit, because any other failure may follow a charge on
+ * the owner's own bill. Images are never retried.
  *
  * @since 2.4.0
  */
@@ -221,8 +221,8 @@ final class WordPressAiProvider extends AbstractProvider {
 				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $max_tokens, $timeout, $this->preferred_model( $request ), $this->only_provider );
 		} catch ( ProviderException $e ) {
 			// The connection has gone or its key was refused, so the kept "yes" is wrong. Clearing
-			// it makes the next request ask again, or on the credits route go to the managed service,
-			// instead of failing for up to five minutes. This request is not re-sent anywhere: see use_ai_client_for_text().
+			// it makes the next request ask again instead of trusting it for up to five minutes.
+			// This request is never re-sent to another destination.
 			if ( 'ai_client_unavailable' === $e->get_error_code() || in_array( $e->get_http_status(), [ 401, 403 ], true ) ) {
 				delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 			}

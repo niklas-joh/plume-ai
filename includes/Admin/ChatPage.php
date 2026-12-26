@@ -182,13 +182,11 @@ class ChatPage {
 	 *
 	 * `ownWriter` is the default provider where its own key or Ollama writes, else ''.
 	 * `keySetAside` is 'claude' or 'ollama' where a choice keeps it saved and unused.
-	 * `textOnCredits` and `textToProvider` say where one-shot text on Plume credits goes:
-	 * only to the credits, or to a provider connected in WordPress where one is.
 	 *
 	 * @since 2.6.0
 	 * @since 2.7.0 Adds the provider keys, and what became of a saved key.
 	 * @since 2.7.0 Adds `ownKeyNotice`, `ownKeyLines`, `newKeys` and `newKeysClosed`.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, textOnCredits: bool, textToProvider: bool, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, anyProviderReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
 	 */
 	public static function connection_data(): array {
 		$settings   = new ProviderSettings();
@@ -203,8 +201,6 @@ class ChatPage {
 		$waiting    = Connection::must_choose();
 		$uses_plume = ! $connected && ! $waiting && $factory->is_managed_route( $slug, $tier );
 		$own_writer = Connection::writes_own_route() ? $slug : '';
-		$has_key    = $settings->has_any_key();
-		$auto_text  = 'auto' === get_option( ProviderFactory::TEXT_ROUTE_OPTION, 'auto' );
 
 		$failure = ( $uses_plume && ! SiteRegistration::is_registered() ) ? SiteRegistration::get_permanent_failure() : null;
 
@@ -212,50 +208,46 @@ class ChatPage {
 		$connectors     = new Connectors( $factory );
 
 		return [
-			'route'            => $route,
-			'showCard'         => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
-			'canChoose'        => $can_choose,
-			'usesPlume'        => $uses_plume,
-			'ownWriter'        => $own_writer,
-			'mustChoose'       => $waiting,
-			'keySetAside'      => self::key_set_aside( $settings ),
-			'textOnCredits'    => Connection::MANAGED === $route && '' === $own_writer && ! $waiting && ! $auto_text,
-			'textToProvider'   => $auto_text && ! $has_key && ! $waiting,
+			'route'          => $route,
+			'showCard'       => Connection::needs_choice() || ( '' === $route && $can_choose && $asked ),
+			'canChoose'      => $can_choose,
+			'usesPlume'      => $uses_plume,
+			'ownWriter'      => $own_writer,
+			'mustChoose'     => $waiting,
+			'keySetAside'    => self::key_set_aside( $settings ),
 			// The Worker refuses this plan on Plume credits.
-			'creditsRefused'   => 'pro_byok' === $tier,
+			'creditsRefused' => 'pro_byok' === $tier,
 			// Pro can be active before its licence is linked, and the site still gets the free allowance.
-			'paidPlan'         => 'free' !== $tier,
-			'hasOwnKey'        => $has_key,
-			'hasAiClient'      => $factory->ai_client_present(),
-			'askUsage'         => Telemetry::is_available() && Consent::UNSET === Consent::get(),
+			'paidPlan'       => 'free' !== $tier,
+			'hasOwnKey'      => $settings->has_any_key(),
+			'hasAiClient'    => $factory->ai_client_present(),
+			'askUsage'       => Telemetry::is_available() && Consent::UNSET === Consent::get(),
 			// known(), never get(): this card is shown before consent, when nothing may be contacted.
-			'freeCredits'      => WorkerConfig::known( 'free' )['credit_limit'],
-			'problem'          => null === $failure ? '' : (string) $failure['message'],
-			'regionBlocked'    => $region_blocked,
-			'regionMessage'    => $region_blocked ? RegionRefusal::message() : '',
+			'freeCredits'    => WorkerConfig::known( 'free' )['credit_limit'],
+			'problem'        => null === $failure ? '' : (string) $failure['message'],
+			'regionBlocked'  => $region_blocked,
+			'regionMessage'  => $region_blocked ? RegionRefusal::message() : '',
 			// Whether Claude is ready, which draws the second choice.
-			'providerReady'    => $connectors->has_ready_provider( Connectors::ROUTE_PROVIDER ),
-			// Whether any provider is, which one-shot text on Plume credits uses.
-			'anyProviderReady' => $connectors->has_ready_provider(),
-			'connectorsUrl'    => $factory->ai_client_present() && ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && current_user_can( ProviderPrompt::CONNECTORS_CAP )
+			'providerReady'  => $connectors->has_ready_provider( Connectors::ROUTE_PROVIDER ),
+			'connectorsUrl'  => $factory->ai_client_present() && ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && current_user_can( ProviderPrompt::CONNECTORS_CAP )
 				? admin_url( ProviderPrompt::CONNECTORS_PAGE )
 				: '',
-			'usesConnected'    => $connected,
-			'usesOllama'       => 'ollama' === $slug,
-			'isPro'            => LicencePanel::pro_is_active(),
+			'usesConnected'  => $connected,
+			'usesOllama'     => 'ollama' === $slug,
+			'isPro'          => LicencePanel::pro_is_active(),
 			// Null for anyone but an administrator, and once they dismissed it.
-			'ownKeyNotice'     => OwnKeyEnding::notice_for_current_user(),
-			'ownKeyLines'      => [
+			'ownKeyNotice'   => OwnKeyEnding::notice_for_current_user(),
+			'ownKeyLines'    => [
 				'claude' => OwnKeyEnding::settings_line( 'claude' ),
 				'ollama' => OwnKeyEnding::settings_line( 'ollama' ),
 			],
 			// Only Settings reads these, and it is for administrators: others are told nothing
 			// about which keys are saved.
-			'newKeys'          => [
+			'newKeys'        => [
 				'claude' => ! $can_choose || OwnKeyEnding::accepts( 'claude' ),
 				'ollama' => ! $can_choose || OwnKeyEnding::accepts( 'ollama' ),
 			],
-			'newKeysClosed'    => OwnKeyEnding::closes_new_keys(),
+			'newKeysClosed'  => OwnKeyEnding::closes_new_keys(),
 		];
 	}
 

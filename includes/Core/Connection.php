@@ -273,23 +273,6 @@ final class Connection {
 				delete_option( self::UNUSED_KEY_OPTION );
 			}
 		}
-
-		// A site on credits with a key of its own keeps its text there, also once the key is gone.
-		if ( self::MANAGED === self::get() && ( new ProviderSettings() )->has_any_key() && ! self::must_choose() ) {
-			self::keep_text_off_connected_providers();
-		}
-	}
-
-	/**
-	 * Stop one-shot text on Plume credits from moving to a provider connected in WordPress.
-	 *
-	 * @since 2.7.0
-	 * @return void
-	 */
-	public static function keep_text_off_connected_providers(): void {
-		if ( 'auto' === get_option( ProviderFactory::TEXT_ROUTE_OPTION, 'auto' ) ) {
-			update_option( ProviderFactory::TEXT_ROUTE_OPTION, 'native' );
-		}
 	}
 
 	/**

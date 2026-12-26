@@ -69,7 +69,7 @@ class ProviderFactory {
 	private const AI_CLIENT_IMAGE_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
-	 * How long the text availability answer is kept, in seconds.
+	 * How long the answer to "can Claude write through WordPress" is kept, in seconds.
 	 *
 	 * @since 2.5.0
 	 * @var int
@@ -77,19 +77,8 @@ class ProviderFactory {
 	private const AI_CLIENT_TEXT_TTL = 5 * MINUTE_IN_SECONDS;
 
 	/**
-	 * How old a kept text availability answer may be when a screen tells a person about it, in seconds.
-	 *
-	 * Longer than `AI_CLIENT_TEXT_TTL` on purpose: a request asks again after five minutes, but a
-	 * screen never does. One day keeps the home screen right for someone who writes every day, and
-	 * it bounds how long a disconnected provider can still read as free (see text_route()).
-	 *
-	 * @since 2.5.0
-	 * @var int
-	 */
-	private const AI_CLIENT_TEXT_DISPLAY_TTL = DAY_IN_SECONDS;
-
-	/**
-	 * Option holding whether the AI Client can write text: `at` (Unix time) and `ok` (bool).
+	 * Option holding whether Claude can write text through WordPress: `at` (Unix time) and
+	 * `ok` (bool).
 	 *
 	 * An option and not a transient on purpose. `uninstall.php` removes `plume_%` options but not
 	 * `_transient_plume_*` rows, and that file is on the Merge Gate's sensitive list, so a new
@@ -99,17 +88,6 @@ class ProviderFactory {
 	 * @var string
 	 */
 	public const AI_CLIENT_TEXT_OPTION = 'plume_wp_ai_text_available';
-
-	/**
-	 * Option that switches the text route off. `auto` (also what an unset option means) lets a
-	 * site with no Plume key or plan write through a provider connected in WordPress. Any other
-	 * value, `native` by convention, keeps text on Plume's own providers. There is no screen for
-	 * it: it is the kill switch, set with `wp option update plume_text_route native`.
-	 *
-	 * @since 2.5.0
-	 * @var string
-	 */
-	public const TEXT_ROUTE_OPTION = 'plume_text_route';
 
 	/**
 	 * Provider slugs this factory can build natively, and the intended source of
@@ -210,8 +188,7 @@ class ProviderFactory {
 	 * Ask, once and afresh, whether Claude can write text through WordPress.
 	 *
 	 * For the moment an administrator chooses the connected route. It may cost a request to the
-	 * provider. The answer is not kept: a "no" for Claude must not stop one-shot text on Plume
-	 * credits, which may run on another connected provider.
+	 * provider. The kept answer is dropped first, so the next request on that route asks again.
 	 *
 	 * @since 2.7.0
 	 * @return bool
@@ -263,7 +240,9 @@ class ProviderFactory {
 	 *
 	 * @since 1.0.0
 	 * @since 2.1.0 Resolves a managed-disabled default at runtime.
-	 * @since 2.5.0 Can return the WordPress AI Client provider (see use_ai_client_for_text()).
+	 * @since 2.5.0 Can return the WordPress AI Client provider.
+	 * @since NEXT_VERSION Only on the `connected` route, so no other provider connected in
+	 *                     WordPress ever writes.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'provider_key_missing' when the site has its own
 	 *                           key for some provider but none for the stored default,
@@ -284,13 +263,6 @@ class ProviderFactory {
 			return $this->make_connected_provider();
 		}
 
-		// Before the missing-key throw below, which fires first on exactly the keyless sites
-		// this route is for.
-		$connected = $this->connected_text_provider();
-		if ( null !== $connected ) {
-			return $connected;
-		}
-
 		if ( $this->missing_key_for( $requested, $tier ) ) {
 			// The message is plain translated text, surfaced through JSON REST responses, not HTML.
 			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
@@ -309,109 +281,22 @@ class ProviderFactory {
 	}
 
 	/**
-	 * The provider connected in WordPress, when it should write the text of a site that is not on
-	 * the `connected` route.
-	 *
-	 * @since 2.6.0
-	 * @since 2.7.0 Null on the `connected` route, where only the chosen provider may answer.
-	 * @return ProviderInterface|null Null when text goes to Plume's own providers (see use_ai_client_for_text()),
-	 *                                or to make_connected_provider().
-	 */
-	public function connected_text_provider(): ?ProviderInterface {
-		// This one may pick any connected provider; the route promises one.
-		if ( $this->uses_connected_provider() || ! $this->use_ai_client_for_text( self::default_slug() ) ) {
-			return null;
-		}
-
-		try {
-			return $this->make_ai_client_provider( 'text' );
-		} catch ( ProviderException $e ) {
-			// It asks again, and the kept answer can run out in between. Same outcome as a "no" above.
-			return null;
-		}
-	}
-
-	/**
-	 * Whether this text request should be written through the WordPress AI Client.
-	 *
-	 * **A provider connected in WordPress comes first, for every tier** (owner decision, 16 Dec),
-	 * so a site that has one does not spend its monthly credits on text. Only an own API key
-	 * outranks it. First match wins:
-	 *
-	 * 1. `PLUME_FORCE_LOCAL_KEY_STORAGE` is defined: native, as for images.
-	 * 2. The text route option is not `auto`: native. This is the kill switch.
-	 * 3. The requested slug is not claude, openai or gemini: native. An allow-list, so Ollama and
-	 *    any stored garbage stay on `make()`, where an unknown slug still throws.
-	 * 4. The site has an own key for any provider: native. Not only for the requested one, because
-	 *    `resolve_text_slug()` documents that an own-key site is told which key is missing and is
-	 *    never silently given another provider, and prompts must not change destination either.
-	 * 5. The AI Client cannot write text right now: native, which for a keyless site is the
-	 *    managed service, exactly as before.
-	 *
-	 * **What a failure does.** Once a request is routed here it is never re-sent to the managed
-	 * service. A fallback would send the prompt to a second destination and spend credits the
-	 * owner chose not to spend. A failure is shown to the person, and a connection that has gone
-	 * (no longer configured, or its key rejected) also clears the kept availability answer, so the
-	 * very next request is answered by the managed service instead of failing for five minutes.
-	 * On the `connected` route nothing here is asked: see make_connected_provider().
-	 *
-	 * Chat's own messages never ask either: they follow the chosen route only. The "Write a post"
-	 * starter does, through `connected_text_provider()`.
-	 *
-	 * @since 2.5.0
-	 * @param string $requested Requested provider slug, never empty.
-	 * @return bool
-	 */
-	protected function use_ai_client_for_text( string $requested ): bool {
-		return $this->text_route_allowed( $requested )
-			&& $this->ai_client_available( 'text' );
-	}
-
-	/**
-	 * The rules for a text request being written through the AI Client, before asking whether it can.
-	 *
-	 * Steps 1 to 4 of `use_ai_client_for_text()`, kept in one place so the screens that tell the
-	 * person what a request costs (`text_route()`) and the request itself cannot drift apart.
-	 *
-	 * @since 2.5.0
-	 * @param string $requested Requested provider slug, never empty.
-	 * @return bool
-	 */
-	private function text_route_allowed( string $requested ): bool {
-		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
-			&& ! Connection::must_choose()
-			&& 'auto' === get_option( self::TEXT_ROUTE_OPTION, 'auto' )
-			&& in_array( $requested, self::PROXY_CAPABLE, true )
-			&& ! $this->settings->has_any_key();
-	}
-
-	/**
 	 * Where a one-shot text request for the default provider would be paid for, for a screen to say so.
 	 *
-	 * One-shot text is a drafted post, SEO text and image prompt ideas. A chat message is not,
-	 * apart from the "Write a post" starter: chat follows the chosen route only (see
-	 * uses_connected_provider()).
+	 * One-shot text is a drafted post, SEO text and image prompt ideas. It is written only by what
+	 * an administrator chose: a provider that is merely connected in WordPress is never used.
 	 *
-	 * - `connected`: the request would be written through a provider connected in WordPress, so it
-	 *   spends no Plume credits.
+	 * - `connected`: the `connected` route, written by Claude through WordPress, so it spends no
+	 *   Plume credits.
 	 * - `managed`: the request would go through the metered Plume service. This is the answer
-	 *   whenever `is_managed_route()` is true and the request would not be routed to the AI Client,
-	 *   including a site that has a key for another provider but not for this one.
+	 *   whenever `is_managed_route()` is true, including a site that has a key for another provider
+	 *   but not for this one.
 	 * - `own`: the request goes straight to the provider with the site's own key (or Ollama).
 	 *
-	 * **A display read: it never asks core.** Whether the AI Client can write text can cost a round
-	 * trip to the provider, and the screens that call this load on every admin page. So `connected`
-	 * rests on the answer a real request last kept (`AI_CLIENT_TEXT_OPTION`), and only while that
-	 * answer is under `AI_CLIENT_TEXT_DISPLAY_TTL` old. A missing, refused or older answer is not
-	 * `connected`, so the screen keeps saying `managed`.
-	 *
-	 * **It can be wrong in both directions for up to that long.** A site that has just connected a
-	 * provider reads `managed` until its first request has asked. A provider disconnected within the
-	 * last day can still read `connected` until the next request asks again (after five minutes) and
-	 * sends that request to the managed service. Only the wording and the low credits hint lag. The
-	 * credit limit and the real route are decided per request and are not affected.
+	 * A display read: it reads options only and never asks core.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION No longer answers `connected` for a site that has not chosen that route.
 	 * @param string $slug Provider slug, never empty.
 	 * @param string $tier Site tier slug.
 	 * @return string 'connected', 'managed' or 'own'.
@@ -421,31 +306,11 @@ class ProviderFactory {
 			return 'connected';
 		}
 
-		if ( $this->text_route_allowed( $slug ) && $this->ai_client_present() && $this->text_answer_is_recent_yes() ) {
-			return 'connected';
-		}
-
 		return $this->is_managed_route( $slug, $tier ) ? 'managed' : 'own';
 	}
 
 	/**
-	 * Whether the kept text availability answer is a yes that is recent enough to tell a person.
-	 *
-	 * Reads the option only. Never writes it and never asks core.
-	 *
-	 * @since 2.5.0
-	 * @return bool
-	 */
-	private function text_answer_is_recent_yes(): bool {
-		return true === $this->read_kept_text_answer( self::AI_CLIENT_TEXT_DISPLAY_TTL );
-	}
-
-	/**
 	 * Read the stored text availability answer when its shape is valid and within $ttl seconds old.
-	 *
-	 * Both `text_answer_is_recent_yes()` and `text_available_cached()` guard the same
-	 * option shape (`is_array` + `isset(at, ok)` + `is_int(at)` + `at <= now`), differing
-	 * only in the TTL constant used. This helper keeps the two readers in step.
 	 *
 	 * @since 2.5.0
 	 * @param int $ttl Maximum age in seconds for the answer to be accepted.
@@ -578,9 +443,9 @@ class ProviderFactory {
 	 * Whether the WordPress AI Client can serve a given capability on this site.
 	 *
 	 * `'image'` and `'text'` can be served, anything else answers `false`. This is the one switch
-	 * for each route. `resolve_image_slug()` and `use_ai_client_for_text()` ask it to decide what
-	 * they mean, and `make_ai_client_provider()` asks it again before building the provider, so a
-	 * stored `wp_ai` cannot bypass it.
+	 * for each route. `resolve_image_slug()` and `make_connected_provider()` ask it to decide what
+	 * they mean, and `make_ai_client_provider()` asks it again before building the image provider,
+	 * so a stored `wp_ai` cannot bypass it. The text answer is about Claude only.
 	 *
 	 * **Each answer is kept for five minutes, and that is the point of it.** The check ends in
 	 * core's model directory, which for an API based provider sends a model-list request to the
@@ -622,11 +487,11 @@ class ProviderFactory {
 	}
 
 	/**
-	 * The kept answer to "can the AI Client write text", asking core when it is missing or old.
+	 * The kept answer to "can Claude write through WordPress", asking core when it is missing or old.
 	 *
 	 * Answers `false` without asking when core has no AI Client, so a 6.9 site never writes the
 	 * option. The answer is site-wide, not per user: if a filter refuses prompts for one role,
-	 * everyone is sent the native route for up to five minutes. That fails closed, and
+	 * everyone is refused for up to five minutes. That fails closed, and
 	 * `Client::generate_text()` asks again before any paid call.
 	 *
 	 * @since 2.5.0
@@ -642,7 +507,7 @@ class ProviderFactory {
 			return $answer;
 		}
 
-		$available = $this->probe_ai_client_text( Connection::CONNECTED === Connection::get() ? Connectors::ROUTE_PROVIDER : '' );
+		$available = $this->probe_ai_client_text( Connectors::ROUTE_PROVIDER );
 
 		update_option(
 			self::AI_CLIENT_TEXT_OPTION,
@@ -689,23 +554,21 @@ class ProviderFactory {
 	 *
 	 * @since 2.5.0
 	 * @since 2.7.0 Can ask about one provider.
-	 * @param string $provider Connector id to ask about, or '' for any provider.
+	 * @since NEXT_VERSION The provider is always named.
+	 * @param string $provider Connector id to ask about.
 	 * @return bool
 	 */
-	protected function probe_ai_client_text( string $provider = '' ): bool {
+	protected function probe_ai_client_text( string $provider ): bool {
 		return Client::is_text_available( $provider );
 	}
 
 	/**
-	 * Build the provider backed by the WordPress AI Client.
+	 * Build the image provider backed by the WordPress AI Client.
 	 *
-	 * Called only from `make_image_provider()` and `make_default()`, never from `make()`, so
-	 * the factory stays closed against the slug.
+	 * Called only from `make_image_provider()`, never from `make()`, so the factory stays closed
+	 * against the slug. Text goes through make_connected_provider(), which pins Claude.
 	 *
-	 * **It asks `ai_client_available()` for the capability itself and keeps refusing while that
-	 * is false.** Text and image are separate questions: a site whose only provider writes text
-	 * and makes no images must still be given the provider for text.
-	 *
+	 * **It asks `ai_client_available()` itself and keeps refusing while that is false.**
 	 * `resolve_image_slug()` returns a stored `wp_ai` unchanged, and one can be stored
 	 * today (issue #1272), so without this guard a site with a provider plugin installed
 	 * would make live, billed calls through here as soon as the class existed.
@@ -718,14 +581,12 @@ class ProviderFactory {
 	 * convenience.
 	 *
 	 * @since 2.4.0
-	 * @since 2.5.0 Takes the capability.
-	 * @param string $capability 'image' or 'text'.
 	 * @return ProviderInterface
 	 * @throws ProviderException With code 'ai_client_unavailable' while the AI Client
-	 *                           cannot serve the capability.
+	 *                           cannot make images.
 	 */
-	protected function make_ai_client_provider( string $capability = 'image' ): ProviderInterface {
-		if ( $this->ai_client_available( $capability ) ) {
+	protected function make_ai_client_provider(): ProviderInterface {
+		if ( $this->ai_client_available( 'image' ) ) {
 			return new WordPressAiProvider();
 		}
 

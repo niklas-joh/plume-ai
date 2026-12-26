@@ -181,6 +181,33 @@ class ChatRestControllerTurnTest extends TestCase {
 		$this->assertSame( [], $this->observer->events );
 	}
 
+	public function test_a_message_the_chat_already_holds_is_not_stored_or_run_again(): void {
+		$store = $this->createMock( ConversationStore::class );
+		$store->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+		$store->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'Hi', 'meta' => '{"request_id":"abc12345-x"}' ] ] );
+		$store->expects( $this->never() )->method( 'add_message' );
+		$provider = $this->provider( [] );
+		$provider->expects( $this->never() )->method( 'complete' );
+
+		$request = new \WP_REST_Request( 'POST' );
+		$request->set_url_params( [ 'id' => '10' ] );
+		$request->set_body_params( [ 'content' => 'Hi', 'provider' => 'claude', 'model' => '', 'request_id' => 'abc12345-x' ] );
+		$response = $this->controller( $store, $provider )->send_message( $request );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'message_already_received', $response->data['code'] );
+		$this->assertSame( [], $this->observer->events );
+	}
+
+	public function test_a_turn_that_crashes_leaves_no_question_behind_so_it_can_be_sent_again(): void {
+		$store = $this->store();
+		$store->expects( $this->once() )->method( 'delete_message' )->with( 10, 1 );
+		$provider = $this->provider( [ new \RuntimeException( 'boom' ) ] );
+
+		$this->expectException( \RuntimeException::class );
+		$this->send( $this->controller( $store, $provider ) );
+	}
+
 	public function test_a_direct_reply_opens_then_finishes_with_the_response_body(): void {
 		$response = $this->send( $this->controller( $this->store(), $this->provider( [ $this->text( 'Hi there' ) ] ) ) );
 

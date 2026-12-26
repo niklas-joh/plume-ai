@@ -185,6 +185,7 @@ class ConversationsRestController {
 	 * @since 2.3.0 Assistant rows carry post_actions, rebuilt from the stored meta for
 	 *                     the current user; the raw meta column is never returned.
 	 * @since 2.6.0 Assistant rows carry steps (tool calls with labels), rebuilt from the stored meta.
+	 * @since NEXT_VERSION User rows carry the request_id they were sent with, if any.
 	 * @param \WP_REST_Request $request Incoming REST request; must contain 'id' route parameter.
 	 * @return \WP_REST_Response 200 with the conversation's messages; 403 if the conversation
 	 *                           is not owned by the caller.
@@ -207,6 +208,11 @@ class ConversationsRestController {
 					$message['model_label'] = ModelLabels::for_id( (string) $message['model'] );
 				}
 				if ( array_key_exists( 'meta', $message ) ) {
+					// Lets a browser that lost its connection find what it sent.
+					$request_id = ChatRestController::request_id_of( $message );
+					if ( 'user' === ( $message['role'] ?? '' ) && '' !== $request_id ) {
+						$message['request_id'] = $request_id;
+					}
 					// Stored as {action, post_id} only: links and titles are rebuilt for this reader.
 					if ( 'assistant' === ( $message['role'] ?? '' ) ) {
 						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id );

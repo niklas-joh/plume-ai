@@ -139,7 +139,7 @@ export function shouldStream( streaming ) {
  *         tool call of the run in order, each running, done or error; `run.stepLabel`
  *         is the label of the newest started step (it changes only on `step.start`,
  *         so the status region announces each step once). `start()` resolves with
- *         `{ status: 'done', body }`, `{ status: 'lost', userMessageId }` or
+ *         `{ status: 'done', body }`, `{ status: 'lost' }` or
  *         `{ status: 'aborted' }`, and rejects with the REST error.
  *
  * @example
@@ -179,7 +179,6 @@ export function useStreamingRun() {
 			const state = {
 				controller: new AbortController(),
 				runId: null,
-				userMessageId: null,
 				stopRequested: false,
 				stopTimer: null,
 				flushTimer: null,
@@ -210,8 +209,6 @@ export function useStreamingRun() {
 					switch ( event.type ) {
 						case 'run.open':
 							state.runId = event.data?.run_id ?? null;
-							state.userMessageId =
-								event.data?.user_message_id ?? null;
 							state.openAt = performance.now();
 							setRun( ( prev ) => ( {
 								...prev,
@@ -265,20 +262,17 @@ export function useStreamingRun() {
 							return { status: 'done', body: event.data };
 						}
 						case 'lost':
-							return {
-								status: 'lost',
-								userMessageId: state.userMessageId,
-							};
+							return { status: 'lost' };
 						default:
 							break;
 					}
 				}
-				return { status: 'lost', userMessageId: state.userMessageId };
+				return { status: 'lost' };
 			} catch ( error ) {
 				if ( error?.name === 'AbortError' ) {
 					// Stop timed out without `done`: the run may still store its reply.
 					return state.stopRequested && current.current === state
-						? { status: 'lost', userMessageId: state.userMessageId }
+						? { status: 'lost' }
 						: { status: 'aborted' };
 				}
 				throw error;

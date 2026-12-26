@@ -241,7 +241,7 @@ describe( 'useStreamingRun', () => {
 			outcome = await pending;
 		} );
 		expect( streamSignal.aborted ).toBe( true );
-		expect( outcome ).toEqual( { status: 'lost', userMessageId: 7 } );
+		expect( outcome ).toEqual( { status: 'lost' } );
 	} );
 
 	it( 'queues a Stop pressed before run.open and sends it once the id arrives', async () => {

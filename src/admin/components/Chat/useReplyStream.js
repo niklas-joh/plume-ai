@@ -5,7 +5,7 @@ import {
 	shouldStream,
 	useStreamingRun,
 } from '../../../shared/stream/useStreamingRun';
-import { findStoredReply } from './chatMessages';
+import { findStoredSend } from './chatMessages';
 
 const REPLY_READY = __( 'Reply ready', 'plume' );
 const STOPPED_NOTE = __( 'Stopped', 'plume' );
@@ -19,9 +19,12 @@ const LOST_GAVE_UP = __(
 );
 
 // After a lost connection the run keeps going on the server (it is never
-// aborted by a drop), so the stored reply is fetched a few times.
-const LOST_POLLS = 3;
+// aborted by a drop), so the stored reply is fetched until it is there. Writing
+// a post can take two minutes.
+const LOST_POLLS = 24;
 const LOST_POLL_DELAY_MS = 5000;
+// Reads in a row without the question before it counts as not received.
+const LOST_MISSES = 3;
 
 /**
  * The streamed side of a send: whether to stream, the run on screen, the note
@@ -109,20 +112,27 @@ export default function useReplyStream( activeConvRef ) {
 	 *
 	 * @param {Object}   lost
 	 * @param {number}   lost.convId        Conversation the message was sent to.
-	 * @param {?number}  lost.userMessageId Stored user message, from `run.open`; null when it never arrived.
-	 * @param {number}   lost.storedBefore  Stored rows before the send.
+	 * @param {string}   lost.requestId     Id the message was sent with.
 	 * @param {Function} lost.onReply       Shows the stored reply once it is found.
 	 * @param {Function} lost.onReplyShown  Runs after that, to ask for a plan that waits.
+	 * @param {Function} lost.onNotReceived Offers the message again: the server
+	 *                                      does not have it, or could not be asked.
 	 */
 	async function recoverLostReply( {
 		convId,
-		userMessageId,
-		storedBefore,
+		requestId,
 		onReply,
 		onReplyShown,
+		onNotReceived,
 	} ) {
 		const token = pollTokenRef.current;
-		for ( let attempt = 0; attempt < LOST_POLLS; attempt++ ) {
+		let stored = false;
+		let misses = 0;
+		for (
+			let attempt = 0;
+			attempt < LOST_POLLS && misses < LOST_MISSES;
+			attempt++
+		) {
 			await new Promise( ( resolve ) =>
 				setTimeout( resolve, LOST_POLL_DELAY_MS )
 			);
@@ -140,7 +150,7 @@ export default function useReplyStream( activeConvRef ) {
 			if ( token !== pollTokenRef.current || ! Array.isArray( rows ) ) {
 				return;
 			}
-			const reply = findStoredReply( rows, userMessageId, storedBefore );
+			const { asked, reply } = findStoredSend( rows, requestId );
 			if ( reply ) {
 				onReply( reply );
 				setStreamNote( null );
@@ -150,12 +160,22 @@ export default function useReplyStream( activeConvRef ) {
 				onReplyShown();
 				return;
 			}
+			stored = asked;
+			misses = asked ? 0 : misses + 1;
 		}
-		if ( token === pollTokenRef.current ) {
-			setStreamNote( { kind: 'lost', text: LOST_GAVE_UP, convId } );
-			if ( activeConvRef.current === convId ) {
-				setAnnouncement( LOST_GAVE_UP );
-			}
+		if ( token !== pollTokenRef.current ) {
+			return;
+		}
+		if ( ! stored ) {
+			setStreamNote( null );
+			setAnnouncement( null );
+			onNotReceived();
+			return;
+		}
+		// Still being written, so sending it again is not offered.
+		setStreamNote( { kind: 'lost', text: LOST_GAVE_UP, convId } );
+		if ( activeConvRef.current === convId ) {
+			setAnnouncement( LOST_GAVE_UP );
 		}
 	}
 

@@ -1011,7 +1011,7 @@ class SeoModule {
 
 		$earlier = $value ? '' : self::first_meta( $post_id, SeoPlugins::earlier_keys( $field ) );
 		// Another plugin's placeholders (%title%, %%sitename%%) would be printed as they stand.
-		if ( '' !== $earlier && ! preg_match( '/%%?[a-z0-9_()-]+%%?/i', $earlier ) ) {
+		if ( '' !== $earlier && ! preg_match( '/%%?[a-z][a-z0-9_()-]*%%?/i', $earlier ) ) {
 			$status['earlier'] = $earlier;
 		}
 

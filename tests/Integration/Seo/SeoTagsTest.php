@@ -130,7 +130,7 @@ class SeoTagsTest extends IntegrationTestCase {
 	public function test_earlier_text_is_offered_and_not_printed(): void {
 		wp_set_current_user( self::$editor_user_id );
 		$post_id = self::factory()->post->create( [ 'post_author' => self::$editor_user_id ] );
-		update_post_meta( $post_id, '_yoast_wpseo_title', 'Saved before' );
+		update_post_meta( $post_id, '_yoast_wpseo_title', 'Saved before, 10%-20% off' );
 		update_post_meta( $post_id, 'rank_math_description', '%excerpt% by %%sitename%%' );
 
 		$status = SeoModule::get_seo_status( [ 'id' => $post_id ] );
@@ -140,7 +140,7 @@ class SeoTagsTest extends IntegrationTestCase {
 			[
 				'status'  => 'empty',
 				'value'   => '',
-				'earlier' => 'Saved before',
+				'earlier' => 'Saved before, 10%-20% off',
 			],
 			$status['meta_title']
 		);

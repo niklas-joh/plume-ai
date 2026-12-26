@@ -93,6 +93,7 @@ export default function SampleScreen() {
 	const several = shown.length > 1;
 	const names = designs();
 	const drawing = shown.some( ( { look } ) => ! loaded.includes( look ) );
+	const step = nextStep( connection );
 
 	return (
 		<Screen
@@ -169,9 +170,9 @@ export default function SampleScreen() {
 						{ __( 'I want to write a post first', 'plume' ) }
 					</Button>
 				</div>
-				{ nextStep( connection ) && (
+				{ step && (
 					<p className="plume-home-muted">
-						{ nextStep( connection ) }
+						{ step }
 					</p>
 				) }
 			</div>

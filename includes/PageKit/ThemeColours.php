@@ -121,11 +121,7 @@ final class ThemeColours {
 	 * @return array<string, array{bg: array, text: array, link: array, button: array{bg: array, text: array}}>
 	 */
 	public static function surfaces( string $colour = '' ): array {
-		static $cache = [];
-		if ( ! array_key_exists( $colour, $cache ) ) {
-			$cache[ $colour ] = ( new self() )->build( $colour );
-		}
-		return $cache[ $colour ];
+		return ( new self() )->build( $colour );
 	}
 
 	/**

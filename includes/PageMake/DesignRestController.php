@@ -256,18 +256,22 @@ final class DesignRestController {
 	 */
 	private static function designs(): array {
 		$designs = [];
+		// Working out a colour reads the theme's styles, so each is done once for the list.
+		$swatches = [];
 		foreach ( PageDesigns::all() as $id => $design ) {
+			$swatches[ $design['colour'] ] ??= PageLooks::swatch( $design['colour'] );
+
 			$designs[] = [
 				'id'    => $id,
 				'saved' => true,
-			] + $design + [ 'swatch' => PageLooks::swatch( $design['colour'] ) ];
+			] + $design + [ 'swatch' => $swatches[ $design['colour'] ] ];
 		}
 		foreach ( PageLooks::built_in_names() as $id => $name ) {
 			$designs[] = [
 				'id'    => $id,
 				'saved' => false,
 				'name'  => $name,
-			] + PageLooks::settings( $id ) + [ 'swatch' => PageLooks::swatch() ];
+			] + PageLooks::settings( $id ) + [ 'swatch' => $swatches[''] ??= PageLooks::swatch() ];
 		}
 
 		return [ 'designs' => $designs ];

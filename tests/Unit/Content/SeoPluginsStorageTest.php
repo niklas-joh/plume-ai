@@ -188,6 +188,55 @@ class SeoPluginsStorageTest extends TestCase {
 		);
 	}
 
+	public function test_has_value_sql_with_slim_seo_uses_like_patterns_and_args_match_placeholders(): void {
+		$this->site_runs( 'slim-seo' );
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
+		$this->fake_wpdb();
+
+		[ $sql, $args ] = SeoPlugins::has_value_sql( 'meta_title' );
+
+		$this->assertStringContainsString( 'LIKE', $sql );
+		$this->assertContains( 'slim_seo', $args );
+		$this->assertSame( $this->placeholder_count( $sql ), count( $args ) );
+	}
+
+	public function test_has_value_sql_with_squirrly_uses_qss_table_and_args_match_placeholders(): void {
+		$this->site_runs( 'squirrly' );
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
+		$this->fake_wpdb();
+
+		[ $sql, $args ] = SeoPlugins::has_value_sql( 'meta_title' );
+
+		$this->assertStringContainsString( 'MD5( p.ID )', $sql );
+		$this->assertNotEmpty( array_filter( $args, static fn( $a ) => is_string( $a ) && str_contains( $a, 'qss' ) ) );
+		$this->assertSame( $this->placeholder_count( $sql ), count( $args ) );
+	}
+
+	public function test_has_value_sql_with_slim_seo_and_squirrly_includes_both_branches(): void {
+		$this->site_runs( 'slim-seo', 'squirrly' );
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
+		$this->fake_wpdb();
+
+		[ $sql, $args ] = SeoPlugins::has_value_sql( 'meta_title' );
+
+		$this->assertStringContainsString( 'LIKE', $sql );
+		$this->assertStringContainsString( 'MD5( p.ID )', $sql );
+		$this->assertSame( $this->placeholder_count( $sql ), count( $args ) );
+	}
+
+	public function test_has_value_sql_with_standard_plugin_uses_only_meta_exists_branch(): void {
+		$this->site_runs( 'smartcrawl' );
+		Functions\when( 'get_current_blog_id' )->justReturn( 1 );
+		$this->fake_wpdb();
+
+		[ $sql, $args ] = SeoPlugins::has_value_sql( 'meta_title' );
+
+		$this->assertStringContainsString( 'meta_key IN', $sql );
+		$this->assertStringNotContainsString( 'LIKE', $sql );
+		$this->assertStringNotContainsString( 'MD5', $sql );
+		$this->assertSame( $this->placeholder_count( $sql ), count( $args ) );
+	}
+
 	private function squirrly_offers( object $service ): void {
 		$controller = new class() {
 			public static object $service;
@@ -198,6 +247,17 @@ class SeoPluginsStorageTest extends TestCase {
 		};
 		$controller::$service = $service;
 		class_alias( get_class( $controller ), 'SQ_Classes_ObjController' );
+	}
+
+	private function fake_wpdb(): void {
+		$db           = new \stdClass();
+		$db->postmeta = 'wp_postmeta';
+		$db->prefix   = 'wp_';
+		$GLOBALS['wpdb'] = $db; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+	}
+
+	private function placeholder_count( string $sql ): int {
+		return substr_count( $sql, '%s' ) + substr_count( $sql, '%i' ) + substr_count( $sql, '%d' );
 	}
 
 	/**

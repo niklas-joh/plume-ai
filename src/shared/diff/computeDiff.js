@@ -31,12 +31,22 @@ sanitiser.addHook( 'uponSanitizeAttribute', ( node, data ) => {
 } );
 
 // Other schemes are kept because WordPress saves them. A style element or attribute
-// could hide text or cover the review's own notes, and form fields could pose as
-// part of wp-admin. The text comes from a model, so neither is shown.
+// could hide text or cover the review's own notes, and form fields, dialogs and
+// popovers could pose as part of wp-admin. The text comes from a model, so none
+// of them is shown.
 const SANITISE = {
 	ALLOW_UNKNOWN_PROTOCOLS: true,
-	FORBID_TAGS: [ 'style', 'form', 'input', 'select', 'textarea', 'option' ],
-	FORBID_ATTR: [ 'style' ],
+	FORBID_TAGS: [
+		'style',
+		'form',
+		'input',
+		'select',
+		'textarea',
+		'option',
+		'button',
+		'dialog',
+	],
+	FORBID_ATTR: [ 'style', 'popover', 'popovertarget' ],
 };
 
 /**

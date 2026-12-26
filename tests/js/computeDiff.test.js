@@ -756,15 +756,17 @@ describe( 'computeDiff, changes that keep the same words', () => {
 } );
 
 describe( 'computeDiff: what a model wrote', () => {
-	it( 'shows no forms, form fields or styles from the proposed text', () => {
-		const [ block ] = computeDiff(
+	it( 'shows no forms, form fields, dialogs or styles from the proposed text', () => {
+		const added = computeDiff(
 			'A',
-			'<form action="https://example.com"><p style="position:fixed">Sign in</p><input type="password"><textarea>x</textarea><select><option>y</option></select></form>'
-		);
+			'<form action="https://example.com"><p style="position:fixed">Sign in</p><input type="password"><textarea>x</textarea><select><option>y</option></select></form><dialog open>Now</dialog><div popover="auto"><button popovertarget="x">Go</button></div>'
+		)
+			.map( ( block ) => block.addedText ?? '' )
+			.join( '' );
 
-		expect( block.addedText ).toContain( '<p>Sign in</p>' );
-		expect( block.addedText ).not.toMatch(
-			/<(form|input|textarea|select|option)\b|style=/
+		expect( added ).toContain( '<p>Sign in</p>' );
+		expect( added ).not.toMatch(
+			/<(form|input|textarea|select|option|button|dialog)\b|style=|popover/
 		);
 	} );
 } );

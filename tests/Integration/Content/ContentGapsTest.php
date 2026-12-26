@@ -96,25 +96,24 @@ class ContentGapsTest extends IntegrationTestCase {
 			'A' => $this->make(
 				[ 'post_date' => '2026-01-03 10:00:00' ],
 				[
-					'_yoast_wpseo_title'    => 'Title',
-					'_yoast_wpseo_metadesc' => 'Description',
+					'_plume_seo_title'    => 'Title',
+					'_plume_seo_description' => 'Description',
 					'_thumbnail_id'         => (string) $thumb,
 				]
 			),
-			'C' => $this->make( [ 'post_date' => '2026-01-04 10:00:00' ], [ '_yoast_wpseo_metadesc' => '0' ] ),
+			'C' => $this->make( [ 'post_date' => '2026-01-04 10:00:00' ], [ '_plume_seo_description' => '0' ] ),
 			'B' => $this->make(
 				[ 'post_date' => '2026-01-05 10:00:00' ],
 				[
-					'rank_math_title' => 'Rank Math title',
+					'_plume_seo_title' => 'Another title',
 					'_thumbnail_id'   => (string) $thumb,
 				]
 			),
 			'D' => $this->make(
 				[ 'post_date' => '2026-01-06 10:00:00' ],
 				[
-					'_yoast_wpseo_title'    => '',
-					'rank_math_title'       => 'X',
-					'rank_math_description' => 'Y',
+					'_plume_seo_title'       => 'X',
+					'_plume_seo_description' => 'Y',
 				]
 			),
 		];
@@ -255,7 +254,7 @@ class ContentGapsTest extends IntegrationTestCase {
 	 */
 	public function test_invalidation_end_to_end(): void {
 		$editor = self::$editor_user_id;
-		$a      = $this->make( [], [ '_yoast_wpseo_title' => 'T', '_yoast_wpseo_metadesc' => 'D' ] );
+		$a      = $this->make( [], [ '_plume_seo_title' => 'T', '_plume_seo_description' => 'D' ] );
 		$b      = $this->make( [] );
 		$c      = $this->make( [] );
 		$image  = $this->make_image();
@@ -268,7 +267,7 @@ class ContentGapsTest extends IntegrationTestCase {
 		update_post_meta( $a, '_edit_last', '1' );
 		$this->assertNotFalse( get_transient( ContentGaps::TRANSIENT ), '_edit_lock and _edit_last must not clear the cache.' );
 
-		update_post_meta( $c, '_yoast_wpseo_metadesc', 'Real' );
+		update_post_meta( $c, '_plume_seo_description', 'Real' );
 		$this->assertSame( 1, ContentGaps::get_for_user( $editor )['gaps']['meta_description']['count'] );
 
 		$this->assertNotFalse( set_post_thumbnail( $c, $image ), 'Fixture attachment must be accepted as a thumbnail.' );
@@ -308,7 +307,7 @@ class ContentGapsTest extends IntegrationTestCase {
 			$wpdb->postmeta,
 			[
 				'post_id'    => $id,
-				'meta_key'   => '_yoast_wpseo_metadesc', // phpcs:ignore WordPress.DB.SlowDBQuery
+				'meta_key'   => '_plume_seo_description', // phpcs:ignore WordPress.DB.SlowDBQuery
 				'meta_value' => 'Written directly', // phpcs:ignore WordPress.DB.SlowDBQuery
 			]
 		);
@@ -373,8 +372,8 @@ class ContentGapsTest extends IntegrationTestCase {
 	 */
 	public function test_parity_with_seo_module(): void {
 		$ids   = $this->seed_definitions();
-		$ids[] = $this->make( [], [ 'rank_math_title' => '0.0' ] );
-		$ids[] = $this->make( [], [ '_yoast_wpseo_metadesc' => '', 'rank_math_description' => 'RM' ] );
+		$ids[] = $this->make( [], [ '_plume_seo_title' => '0.0' ] );
+		$ids[] = $this->make( [], [ '_plume_seo_description' => 'RM' ] );
 
 		wp_set_current_user( self::$editor_user_id );
 

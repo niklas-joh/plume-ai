@@ -15,6 +15,8 @@ class SeoModuleTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// These tests are about a site running Yoast SEO and Rank Math.
+		\Patchwork\redefine( 'Plume\Content\SeoPlugins::active', static fn() => [ 'yoast', 'rank-math' ] );
 		\Plume\Tiers\WorkerConfig::reset_memo();
 		WorkerAnswers::unreachable();
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
@@ -562,7 +564,7 @@ class SeoModuleTest extends TestCase {
 	 * @param string   $skipped Field that is left out because of it.
 	 * @param string[] $written Keys that are still written.
 	 */
-	public function test_apply_for_post_writes_neither_key_of_a_field_when_one_is_refused( string $refused, string $skipped, array $written ): void {
+	public function test_apply_for_post_writes_no_key_of_a_field_when_one_is_refused( string $refused, string $skipped, array $written ): void {
 		$checks = [];
 		$saved  = [];
 		$this->stub_field_permissions( [ $refused ], $checks, $saved );
@@ -583,8 +585,8 @@ class SeoModuleTest extends TestCase {
 	}
 
 	public static function seo_keys(): array {
-		$title       = [ '_yoast_wpseo_title', 'rank_math_title' ];
-		$description = [ '_yoast_wpseo_metadesc', 'rank_math_description' ];
+		$title       = [ '_yoast_wpseo_title', 'rank_math_title', '_plume_seo_title' ];
+		$description = [ '_yoast_wpseo_metadesc', 'rank_math_description', '_plume_seo_description' ];
 		return [
 			'Yoast title'           => [ '_yoast_wpseo_title', 'meta_title', $description ],
 			'Rank Math title'       => [ 'rank_math_title', 'meta_title', $description ],
@@ -604,6 +606,7 @@ class SeoModuleTest extends TestCase {
 			[
 				[ 5, 1, '_yoast_wpseo_title' ],
 				[ 5, 1, 'rank_math_title' ],
+				[ 5, 1, '_plume_seo_title' ],
 			],
 			$checks
 		);
@@ -639,7 +642,7 @@ class SeoModuleTest extends TestCase {
 
 		$this->assertSame( [ 'og_description' ], $response->data['updated'] );
 		$this->assertSame( [ 'meta_title' => 'cannot_edit_field' ], (array) $response->data['skipped'] );
-		$this->assertSame( [ '_yoast_wpseo_metadesc', 'rank_math_description' ], $saved );
+		$this->assertSame( [ '_yoast_wpseo_metadesc', 'rank_math_description', '_plume_seo_description' ], $saved );
 	}
 
 	// ── credit exhaustion ─────────────────────────────────────────────────────

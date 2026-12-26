@@ -13,6 +13,8 @@ class SeoStatusFieldTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// These tests are about a site running Yoast SEO and Rank Math.
+		\Patchwork\redefine( 'Plume\Content\SeoPlugins::active', static fn() => [ 'yoast', 'rank-math' ] );
 		Functions\when( 'current_user_can' )->justReturn( true );
 		Functions\when( 'get_post_field' )->justReturn( '' );
 	}

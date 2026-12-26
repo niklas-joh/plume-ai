@@ -10,13 +10,12 @@ import sectionName from './sectionName';
  * Which blocks the page is made of now.
  *
  * @param {Object} blockEditor The block editor's selectors.
- * @return {string} Their ids, in order.
+ * @return {string[]} Their ids, in order.
  */
 const pageIds = ( blockEditor ) =>
 	blockEditor
 		.getBlocks( pageRoot( blockEditor ) )
-		.map( ( { clientId } ) => clientId )
-		.join();
+		.map( ( { clientId } ) => clientId );
 
 /**
  * Gives the open page another design, and remembers each change made so that the
@@ -42,15 +41,18 @@ export default function useChangeDesign( data ) {
 			}
 			const blockEditor = select( 'core/block-editor' );
 			const ids = pageIds( blockEditor );
-			// An undo brings the earlier blocks back, and with them the earlier change.
+			// The newest change still on the page, whatever has been added or moved
+			// around it since. An undo takes its sections away again.
 			const found = [ ...changes ]
 				.reverse()
-				.find( ( change ) => change.ids === ids );
+				.find( ( change ) =>
+					change.added.some( ( id ) => ids.includes( id ) )
+				);
 			const editor = select( 'core/editor' );
 			return {
 				current: found,
 				// Why the last choice changed nothing, while the page is as it was then.
-				stayed: unchanged?.ids === ids ? unchanged : null,
+				stayed: unchanged?.ids === ids.join() ? unchanged : null,
 				isDirty: editor.isEditedPostDirty(),
 				canUndo: found?.after === editor.getEditedPostContent(),
 			};
@@ -84,19 +86,18 @@ export default function useChangeDesign( data ) {
 		);
 		if ( ! reply.sections ) {
 			setUnchanged( {
-				ids: pageIds( blockEditor ),
+				ids: pageIds( blockEditor ).join(),
 				message: reply.message,
 				left,
 			} );
 			return;
 		}
 
-		const outcome = applySections(
-			sent,
-			blockEditor.getBlocks( root ),
-			reply.sections,
-			{ parse, serialize }
-		);
+		const held = blockEditor.getBlocks( root );
+		const outcome = applySections( sent, held, reply.sections, {
+			parse,
+			serialize,
+		} );
 		if ( outcome.problem ) {
 			throw new Error(
 				'invalid' === outcome.problem
@@ -114,7 +115,10 @@ export default function useChangeDesign( data ) {
 			.dispatch( 'core/block-editor' )
 			.replaceInnerBlocks( root, outcome.blocks, false );
 		const change = {
-			ids: outcome.blocks.map( ( { clientId } ) => clientId ).join(),
+			// The sections drawn anew, by which the page is known to show this change.
+			added: outcome.blocks
+				.filter( ( block ) => ! held.includes( block ) )
+				.map( ( { clientId } ) => clientId ),
 			after: registry.select( 'core/editor' ).getEditedPostContent(),
 			design: reply.design,
 			name: reply.name,

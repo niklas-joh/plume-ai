@@ -161,6 +161,15 @@ class PageRedesignTest extends IntegrationTestCase {
 		$this->assertSame( [], $answer['left'] );
 	}
 
+	public function test_a_change_of_design_that_was_not_saved_leaves_the_page_named_as_it_was(): void {
+		[ $id, $content ] = $this->page();
+
+		$this->redesign( $id, 'bold', $this->sections( $content ) );
+
+		$this->assertCount( 2, PageSource::of( $id )['designs'] );
+		$this->assertSame( 'clear', PageRedesign::editor_data( $id )['design'] );
+	}
+
 	public function test_the_editor_offers_a_design_only_to_someone_who_may_change_the_page(): void {
 		[ $id ] = $this->page();
 		$this->assertSame( 'clear', PageRedesign::editor_data( $id )['design'] );

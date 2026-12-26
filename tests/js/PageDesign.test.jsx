@@ -179,6 +179,33 @@ describe( 'the design of the open page', () => {
 		expect( container.textContent ).not.toContain( 'Changed to' );
 	} );
 
+	it( 'still names the new design after the person adds or moves blocks', async () => {
+		apiFetch.mockResolvedValue( {
+			sections: [
+				{ from: 0, markup: 'bold opening' },
+				{ from: 1, markup: null },
+			],
+			left: [],
+			design: 'bold',
+			name: 'Bold',
+			swatch: '#222',
+		} );
+		render();
+		await change();
+
+		const [ redrawn, kept ] = mockEditor.blocks;
+		act( () =>
+			mockEditor.set(
+				[ block( 'c', 'mine', 'My note' ), kept, redrawn ],
+				true
+			)
+		);
+
+		expect( container.textContent ).toContain( 'Design:Bold' );
+		expect( container.textContent ).toContain( 'Changed to Bold' );
+		expect( container.textContent ).not.toContain( 'Undo' );
+	} );
+
 	it( 'lists each section it left, also where two share a heading', async () => {
 		const complaint = jest.spyOn( console, 'error' );
 		mockEditor.blocks = [

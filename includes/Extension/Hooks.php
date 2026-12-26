@@ -76,4 +76,27 @@ final class Hooks {
 	 * @since 2.6.0
 	 */
 	public const HOME_LINKS = 'plume_home_links';
+
+	/**
+	 * Filter that lets an add-on choose a layout for each section of a new page, once, when
+	 * the page's list is kept.
+	 *
+	 * Arguments: `array $sections` as the model sent them, and `string $title`. An add-on sets
+	 * `variant`, a name of lower case letters, numbers and hyphens, on a section and returns
+	 * the list in the same order. Nothing else it changes is kept. Capability: 'pages.layouts'.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PAGE_LAYOUT_CHOICE = 'plume_page_section_layouts';
+
+	/**
+	 * Filter that draws a section in a layout an add-on chose.
+	 *
+	 * Arguments: `string $inner` (starts as ''), `string $variant` and `SectionCanvas $canvas`.
+	 * Return the section's blocks, made from the canvas's parts, or '' for Plume's own layout.
+	 * A variant must draw the same blocks for as long as pages use it. Capability: 'pages.layouts'.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PAGE_LAYOUT = 'plume_page_section';
 }

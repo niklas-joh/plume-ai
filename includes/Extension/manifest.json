@@ -8,6 +8,7 @@
 		"home.links",
 		"licence.account",
 		"licence.link",
+		"pages.layouts",
 		"posts.schedule",
 		"registration.ensure",
 		"tier.sync"
@@ -53,6 +54,23 @@
 					"string $url"
 				]
 			},
+			"PAGE_LAYOUT": {
+				"name": "plume_page_section",
+				"type": "filter",
+				"args": [
+					"string $inner",
+					"string $variant",
+					"SectionCanvas $canvas"
+				]
+			},
+			"PAGE_LAYOUT_CHOICE": {
+				"name": "plume_page_section_layouts",
+				"type": "filter",
+				"args": [
+					"array $sections",
+					"string $title"
+				]
+			},
 			"LOADED": {
 				"name": "plume_loaded",
 				"type": "action",
@@ -84,6 +102,37 @@
 					"create": "create(array $post, string $date, int $user_id): array",
 					"date": "date(mixed $raw): array",
 					"write_url": "write_url(): string"
+				}
+			},
+			"Plume\\Extension\\SectionCanvas": {
+				"kind": "interface",
+				"constants": [],
+				"methods": {
+					"beside": "beside(string $picture, string $words, int $share): string",
+					"buttons": "buttons(string $align = ''): string",
+					"card": "card(callable $draw, bool $featured = false): string",
+					"cards": "cards(array $draws, int $across, array $featured = []): string",
+					"columns": "columns(array $cells, array $widths = [], string $valign = 'top'): string",
+					"eyebrow": "eyebrow(string $align = ''): string",
+					"featured": "featured(): ?int",
+					"has": "has(string $field): bool",
+					"item_buttons": "item_buttons(int $index, string $align = ''): string",
+					"item_count": "item_count(): int",
+					"item_has": "item_has(int $index, string $field): bool",
+					"item_picture": "item_picture(int $index, string $ratio): string",
+					"item_points": "item_points(int $index): string",
+					"item_price": "item_price(int $index, string $align = ''): string",
+					"item_title": "item_title(int $index, string $align = ''): string",
+					"item_words": "item_words(int $index, string $align = ''): string",
+					"narrow": "narrow(): void",
+					"picture": "picture(string $ratio): string",
+					"point": "point(int $index): string",
+					"point_count": "point_count(): int",
+					"points": "points(): string",
+					"quote": "quote(int $index, string $align = '', bool $large = false): string",
+					"stack": "stack(array $blocks): string",
+					"title": "title(string $align = ''): string",
+					"words": "words(string $align = ''): string"
 				}
 			}
 		}

@@ -9,6 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\Extension\Hooks;
+use Plume\PageKit\SectionList;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -63,7 +66,8 @@ final class PageList {
 	 * @return string The list's ID.
 	 */
 	public static function add( int $user_id, string $title, array $sections, array $to_check ): string {
-		$id = \strtolower( \wp_generate_password( 24, false ) );
+		$sections = self::with_layouts( $sections, $title );
+		$id       = \strtolower( \wp_generate_password( 24, false ) );
 		\add_option(
 			self::PREFIX . $id,
 			[
@@ -93,6 +97,46 @@ final class PageList {
 		\update_option( self::INDEX_PREFIX . $user_id, $index, false );
 
 		return $id;
+	}
+
+	/**
+	 * The sections with the layouts an add-on chooses for them. The choice is kept with the list,
+	 * so that the page is drawn the same way every time.
+	 *
+	 * @param array<int, mixed> $sections Sections as the model sent them.
+	 * @param string            $title    Page title.
+	 * @return array<int, mixed>
+	 */
+	private static function with_layouts( array $sections, string $title ): array {
+		// Only an add-on may name a layout.
+		foreach ( $sections as &$section ) {
+			if ( \is_array( $section ) ) {
+				unset( $section['variant'] );
+			}
+		}
+		unset( $section );
+
+		/**
+		 * Choose a layout for each section of a new page.
+		 *
+		 * @since NEXT_VERSION
+		 * @param array<int, mixed> $sections Sections as the model sent them.
+		 * @param string            $title    Page title.
+		 */
+		$chosen = \apply_filters( Hooks::PAGE_LAYOUT_CHOICE, $sections, $title ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hooks::PAGE_LAYOUT_CHOICE is 'plume_page_section_layouts'.
+
+		foreach ( $sections as $index => $section ) {
+			$theirs = $chosen[ $index ] ?? null;
+			if ( \is_array( $section )
+				&& \is_array( $theirs )
+				&& ( $theirs['type'] ?? null ) === ( $section['type'] ?? null )
+				&& SectionList::is_variant( $theirs['variant'] ?? null )
+			) {
+				$sections[ $index ]['variant'] = $theirs['variant'];
+			}
+		}
+
+		return $sections;
 	}
 
 	/**

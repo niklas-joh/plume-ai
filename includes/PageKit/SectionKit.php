@@ -9,6 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\PageKit;
 
+use Plume\Extension\Hooks;
+use Plume\Extension\SectionCanvas;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -141,7 +144,7 @@ class SectionKit {
 	 * @since NEXT_VERSION
 	 * @return array<string, array<string, array>>
 	 */
-	protected function surfaces(): array {
+	public function surfaces(): array {
 		return $this->surfaces ??= ThemeColours::surfaces( $this->design['colour'] );
 	}
 
@@ -152,7 +155,7 @@ class SectionKit {
 	 * @param string $size The look's own space.
 	 * @return string
 	 */
-	protected function space( string $size ): string {
+	public function space( string $size ): string {
 		return self::scaled(
 			$size,
 			[
@@ -169,7 +172,7 @@ class SectionKit {
 	 * @param string $own The look's own radius, or '' for none.
 	 * @return string '' for square corners.
 	 */
-	protected function radius( string $own ): string {
+	public function radius( string $own ): string {
 		return match ( $this->design['corners'] ) {
 			'square' => '',
 			'soft'   => '8px',
@@ -287,9 +290,127 @@ class SectionKit {
 	 */
 	private function draw( array $s, int $level, ?string $before, ?string $after ): string {
 		// `self` is this class's own drawing, whichever look is asking.
-		return 'hero' === $s['type'] && 'picture_behind' === $s['layout']
-			? self::build( $s, $level, $before, $after )
-			: $this->build( $s, $level, $before, $after );
+		if ( 'hero' === $s['type'] && 'picture_behind' === $s['layout'] ) {
+			return self::build( $s, $level, $before, $after );
+		}
+		if ( '' !== $s['variant'] ) {
+			$canvas = new LayoutCanvas( $this, $s, $level );
+			$inner  = self::arranged( $s['variant'], $canvas );
+			if ( '' !== $inner ) {
+				return $this->layout_shell( $s, $inner, $before, $after, $canvas->is_narrow() );
+			}
+		}
+
+		return $this->build( $s, $level, $before, $after );
+	}
+
+	/**
+	 * A section's blocks as an add-on arranges them, or '' when nothing draws that layout.
+	 *
+	 * @param string       $variant Name of the layout.
+	 * @param LayoutCanvas $canvas  The section's parts.
+	 * @return string
+	 */
+	private static function arranged( string $variant, LayoutCanvas $canvas ): string {
+		/**
+		 * The blocks of a section in a layout of an add-on's own.
+		 *
+		 * @since NEXT_VERSION
+		 * @param mixed         $inner   '' for Plume's own layout.
+		 * @param string        $variant Name of the layout.
+		 * @param SectionCanvas $canvas  The section's parts, drawn in the page's design.
+		 */
+		$inner = \apply_filters( Hooks::PAGE_LAYOUT, '', $variant, $canvas ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hooks::PAGE_LAYOUT is 'plume_page_section'.
+
+		return is_string( $inner ) ? $inner : '';
+	}
+
+	/**
+	 * Whether every section that names a layout can still be drawn in it. Not so once the
+	 * add-on that drew it has gone.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, mixed> $sections Sections as they are kept.
+	 * @return bool
+	 */
+	public static function can_draw( array $sections ): bool {
+		foreach ( $sections as $section ) {
+			$checked = SectionList::check_section( $section );
+			if ( ! \is_wp_error( $checked ) && '' !== $checked['variant'] && '' === self::arranged( $checked['variant'], new LayoutCanvas( new self(), $checked, 2 ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * What a layout draws with in this look: heading and text sizes, the colours of the
+	 * section, and its shapes.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param string $tone The section's tone.
+	 * @return array<string, mixed>
+	 */
+	public function layout_style( string $tone ): array {
+		$surface = $this->surfaces()[ $tone ];
+
+		return [
+			'sizes'          => [
+				'main'    => self::MAIN_SIZE,
+				'section' => self::SECTION_SIZE,
+				'item'    => self::ITEM_SIZE,
+				'price'   => '2.2rem',
+				'lead'    => '1.2rem',
+			],
+			'surface'        => $surface,
+			'ink'            => 'plain' === $tone ? null : $surface['text'],
+			'picture_radius' => $this->radius( Blocks::CARD_RADIUS ),
+			'quote_radius'   => $this->radius( '' ),
+			'gap'            => self::CARD_GAP,
+			'intro'          => $this->width( self::INTRO ),
+			'centres'        => true,
+		];
+	}
+
+	/**
+	 * A card of this look inside a layout.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param string $tone     The section's tone.
+	 * @param bool   $featured Whether it stands out.
+	 * @return array{options: array<string, mixed>, surface: array<string, mixed>, ink: array<string, string>|null}
+	 */
+	public function layout_card( string $tone, bool $featured ): array {
+		$surface = $featured ? $this->on_section( $tone, $this->surfaces()['strong'] ) : $this->card_surface( $tone );
+
+		return [
+			'options' => [
+				'surface' => $surface,
+				'radius'  => $this->radius( Blocks::CARD_RADIUS ),
+				'padding' => '1.75rem',
+			],
+			'surface' => $surface,
+			'ink'     => $surface['text'],
+		];
+	}
+
+	/**
+	 * The section block around a layout.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s      A checked section.
+	 * @param string               $inner  The layout's blocks.
+	 * @param string|null          $before Tone of the section above.
+	 * @param string|null          $after  Tone of the section below.
+	 * @param bool                 $narrow Whether the layout asks for a narrow column.
+	 * @return string
+	 */
+	public function layout_shell( array $s, string $inner, ?string $before, ?string $after, bool $narrow ): string {
+		return $this->section_group( $s, $this->wrapping( $s, $inner ), self::SPACE, $narrow ? self::NARROW : self::WIDE, $before, $after );
 	}
 
 	/**
@@ -396,13 +517,29 @@ class SectionKit {
 			$inner = $this->wrapping( $s, $inner );
 		}
 
+		return $this->section_group( $s, $inner, $space, $width, $before, $after );
+	}
+
+	/**
+	 * The full width block of a section.
+	 *
+	 * @param array<string, mixed> $s      A checked section.
+	 * @param string               $inner  Its blocks.
+	 * @param string[]             $space  Space above and below, and half of it.
+	 * @param string               $width  Content width.
+	 * @param string|null          $before Tone of the section above.
+	 * @param string|null          $after  Tone of the section below.
+	 * @return string
+	 */
+	private function section_group( array $s, string $inner, array $space, string $width, ?string $before, ?string $after ): string {
+		$tone            = $s['tone'];
 		[ $full, $half ] = array_map( [ $this, 'space' ], $space );
 
 		return Blocks::group(
 			$inner,
 			[
 				'full'         => true,
-				'surface'      => 'plain' === $tone ? [] : $surface,
+				'surface'      => 'plain' === $tone ? [] : $this->surfaces()[ $tone ],
 				'padding'      => [ $before === $tone ? $half : $full, $this->side(), $after === $tone ? $half : $full, $this->side() ],
 				'flush'        => true,
 				'gap'          => '1.5rem',
@@ -487,7 +624,7 @@ class SectionKit {
 	 * @param string               $inner The section's blocks.
 	 * @return string
 	 */
-	protected function wrapping( array $s, string $inner ): string {
+	public function wrapping( array $s, string $inner ): string {
 		$words = array_merge( [ $s['title'], $s['detail'] ], $s['text'], $s['points'], array_column( $s['buttons'], 'label' ) );
 		// Items sit in columns or a table, which break words themselves. Questions do not.
 		if ( 'questions' === $s['type'] ) {
@@ -592,7 +729,7 @@ class SectionKit {
 	 * @param int                  $share   Width of the picture column, in percent.
 	 * @return string
 	 */
-	protected static function picture_beside( array $s, string $picture, string $words, string $valign, string $gap, int $share ): string {
+	public static function picture_beside( array $s, string $picture, string $words, string $valign, string $gap, int $share ): string {
 		$cells = [ $picture, $words ];
 		$each  = [ [ 'width' => $share . '%' ], [ 'width' => ( 100 - $share ) . '%' ] ];
 		if ( 'picture_left' !== $s['layout'] ) {
@@ -811,7 +948,7 @@ class SectionKit {
 	 * @param string   $gap    Space between columns.
 	 * @return string[]
 	 */
-	protected static function rows( array $cells, int $across, string $gap = '2rem' ): array {
+	public static function rows( array $cells, int $across, string $gap = '2rem' ): array {
 		return array_map(
 			static fn( array $row ): string => Blocks::columns( array_pad( $row, $across, '' ), false, $gap ),
 			array_chunk( $cells, max( 1, $across ) )
@@ -826,7 +963,7 @@ class SectionKit {
 	 * @param int                  $level Level of the section heading.
 	 * @return int
 	 */
-	protected static function item_level( array $s, int $level ): int {
+	public static function item_level( array $s, int $level ): int {
 		return '' === $s['title'] ? 2 : $level + 1;
 	}
 
@@ -841,7 +978,7 @@ class SectionKit {
 	 * @param string                     $align  'center', or '' for none.
 	 * @return string
 	 */
-	protected function heading( string $title, int $level, ?array $colour, string $size, string $align = '' ): string {
+	public function heading( string $title, int $level, ?array $colour, string $size, string $align = '' ): string {
 		// On a page made by hand, only the main heading of an opening keeps a size of its own.
 		$theme_size = $this->as_page && self::MAIN_SIZE !== $size;
 
@@ -865,7 +1002,7 @@ class SectionKit {
 	 * @param string   $size       Font size, or '' for the theme's.
 	 * @return string
 	 */
-	protected function paragraphs( array $paragraphs, string $align = '', string $size = '' ): string {
+	public function paragraphs( array $paragraphs, string $align = '', string $size = '' ): string {
 		$options = [ 'align' => $align ];
 		// On a page made by hand the words are the size of the rest of the page.
 		if ( '' !== $size && ! $this->as_page ) {
@@ -899,7 +1036,7 @@ class SectionKit {
 	 * @param array{id: int, url: string, alt: string} $picture Checked picture.
 	 * @return array{id: int, url: string, alt: string}
 	 */
-	protected function picture( array $picture ): array {
+	public function picture( array $picture ): array {
 		return [
 			'id'  => $picture['id'],
 			'url' => self::attribute( \esc_url_raw( $picture['url'] ) ),
@@ -949,7 +1086,7 @@ class SectionKit {
 	 * @param bool                                           $centred Whether the row is centred.
 	 * @return string
 	 */
-	protected function actions( array $buttons, array $surface, bool $centred = false ): string {
+	public function actions( array $buttons, array $surface, bool $centred = false ): string {
 		return Blocks::buttons(
 			$this->escaped( $buttons ),
 			[
@@ -975,7 +1112,7 @@ class SectionKit {
 	 * @param string $text Plain text.
 	 * @return string
 	 */
-	protected static function text( string $text ): string {
+	public static function text( string $text ): string {
 		return htmlspecialchars( $text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8' );
 	}
 

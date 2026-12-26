@@ -31,13 +31,13 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 
 = Plans =
 
-Plume AI is free to install and use. Chat, post drafts, AI SEO and AI images are included, and you can use your own AI account at no charge. Plume Pro is an optional paid add-on that adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service.
+Plume AI is free to install and use. Chat, post drafts, AI SEO and AI images are included, and you can use your own AI account at no charge. Plume Pro is an optional paid add-on that adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, a wider mix of layouts for the pages Plume makes, and a larger monthly allowance on the Plume managed service.
 
 Credits are the monthly allowance on the Plume managed service. Requests that go straight to your own provider, with your own API key or with Claude through WordPress 7.0 and later when you choose it, do not use credits. AI images use your own OpenAI or Gemini key, or an AI provider connected in WordPress 7.0 and later, and Plume does not meter them. If you use Plume credits and ask Plume to write the image description from a post, that writing uses credits.
 
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
 * **Your own Claude account** (free): on WordPress 7.0 and later, Plume writes through Claude (Anthropic) set up under Settings → Connectors, with no Plume credits. You pay Anthropic directly.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Settings, Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Settings, Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, a wider mix of layouts for the pages Plume makes, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 * **Your own API key** (free): add an OpenAI or Google Gemini key and requests go straight to your provider with no credit limit. You pay your provider directly. Claude keys and Ollama servers already saved in Plume keep working in this version, and stop only in version 3.0, which is still to come and planned for the end of January 2027. New ones can be added only on WordPress 6.9.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).

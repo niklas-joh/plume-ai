@@ -59,6 +59,7 @@ final class Api {
 		'home.links',
 		'licence.account',
 		'licence.link',
+		'pages.layouts',
 		'posts.schedule',
 		'registration.ensure',
 		'tier.sync',

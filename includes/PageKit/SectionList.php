@@ -424,6 +424,13 @@ GUIDE;
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	private static function section( mixed $section, int $number ): array|\WP_Error {
+		// An add-on's choice of layout, kept with the list. The model is never asked for it.
+		$variant = '';
+		if ( is_array( $section ) && array_key_exists( 'variant', $section ) ) {
+			$variant = self::is_variant( $section['variant'] ) ? $section['variant'] : '';
+			unset( $section['variant'] );
+		}
+
 		$unknown = self::fields( $section, self::SECTION_FIELDS, $number, '' );
 		if ( $unknown ) {
 			return $unknown;
@@ -525,7 +532,19 @@ GUIDE;
 			'items'   => $items,
 			'columns' => $columns,
 			'form'    => $form,
+			'variant' => $variant,
 		];
+	}
+
+	/**
+	 * Whether a value can name a section layout.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $value Anything.
+	 * @return bool
+	 */
+	public static function is_variant( mixed $value ): bool {
+		return is_string( $value ) && 1 === preg_match( '/^[a-z0-9-]{1,40}$/D', $value );
 	}
 
 	/**

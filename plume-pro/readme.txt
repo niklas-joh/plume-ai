@@ -9,11 +9,11 @@ Requires Plugins: plume
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A content calendar, Plan my week and a larger monthly allowance for Plume AI. Needs Plume AI to be installed and active.
+A content calendar, Plan my week, more page section layouts and a larger monthly allowance for Plume AI. Needs Plume AI to be installed and active.
 
 == Description ==
 
-Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later.
+Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, a wider mix of layouts for the pages Plume makes, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
@@ -23,6 +23,7 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 * **One place to review**: the posts Plume drafts for you wait under Calendar, Activity until you approve or reject them.
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
 * **Plan my week**: press a button and Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, up to four each time. Or let it plan every week by itself, on the day and at the time you choose (Sunday at 6 pm unless you change it), or soon after. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
+* **More layouts for your pages**: when you ask Plume for a page, its openings, picture sections, cards, prices and quotes come in a wider mix of layouts, chosen to suit your words and pictures and drawn in the design you picked. It uses no extra credits, and pages you have made keep their layout if your licence ends.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
@@ -41,7 +42,7 @@ No. Plume Pro adds to Plume AI and needs it to be installed and active.
 
 = What does Plume Pro change? =
 
-It adds a calendar for your posts and Plan my week, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+It adds a calendar for your posts, Plan my week and a wider mix of layouts for the pages Plume makes, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 
 = Can I use my own API key with Plume Pro? =
 

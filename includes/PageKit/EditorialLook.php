@@ -94,6 +94,81 @@ final class EditorialLook extends SectionKit {
 	}
 
 	/**
+	 * Editorial's own sizes, on the page's colours, and everything left aligned.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param string $tone The section's tone, which this look does not use.
+	 * @return array<string, mixed>
+	 */
+	public function layout_style( string $tone ): array {
+		return [
+			'sizes'          => [
+				'main'    => self::HERO_SIZE,
+				'section' => self::SIDE_SIZE,
+				'item'    => self::ITEM_SIZE,
+				'price'   => 'clamp(2rem, 4vw, 3rem)',
+				'lead'    => '1.25rem',
+			],
+			'surface'        => $this->surfaces()['plain'],
+			'ink'            => null,
+			'picture_radius' => $this->radius( '' ),
+			'quote_radius'   => $this->radius( '' ),
+			'gap'            => '2rem',
+			'intro'          => self::INTRO,
+			'centres'        => false,
+		];
+	}
+
+	/**
+	 * A line above instead of a card, and colour for the one that stands out.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param string $tone     The section's tone, which this look does not use.
+	 * @param bool   $featured Whether it stands out.
+	 * @return array{options: array<string, mixed>, surface: array<string, mixed>, ink: array<string, string>|null}
+	 */
+	public function layout_card( string $tone, bool $featured ): array {
+		$surface = $this->surfaces()[ $featured ? 'strong' : 'plain' ];
+
+		return [
+			'options' => $featured
+				? [
+					'surface' => $surface,
+					'radius'  => $this->radius( '' ),
+					'padding' => '2rem',
+				]
+				: [
+					'rule'    => self::ITEM_RULE,
+					'padding' => [ '1.1rem', '0', '0', '0' ],
+				],
+			'surface' => $surface,
+			'ink'     => $featured ? $surface['text'] : null,
+		];
+	}
+
+	/**
+	 * A layout under a line across the page. An opening has no line.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s      A checked section.
+	 * @param string               $inner  The layout's blocks.
+	 * @param string|null          $before Tone of the section above, which this look does not use.
+	 * @param string|null          $after  Tone of the section below, which this look does not use.
+	 * @param bool                 $narrow Whether the layout asks for a narrow column.
+	 * @return string
+	 */
+	public function layout_shell( array $s, string $inner, ?string $before, ?string $after, bool $narrow ): string {
+		$width = $narrow ? self::NARROW : self::WIDE;
+
+		return 'hero' === $s['type']
+			? $this->shell( $s, $inner, 'clamp(2rem, 5vw, 4rem)', [], $width )
+			: $this->shell( $s, $this->ruled( $inner ), 'clamp(1.5rem, 3.5vw, 2.75rem)', [], $width );
+	}
+
+	/**
 	 * The full width block of a section.
 	 *
 	 * @since NEXT_VERSION
@@ -101,9 +176,10 @@ final class EditorialLook extends SectionKit {
 	 * @param string               $inner   Its blocks.
 	 * @param string               $space   Space above and below.
 	 * @param array<string, mixed> $surface Colours, or none for the theme's own.
+	 * @param string               $width   Content width.
 	 * @return string
 	 */
-	private function shell( array $s, string $inner, string $space, array $surface = [] ): string {
+	private function shell( array $s, string $inner, string $space, array $surface = [], string $width = self::WIDE ): string {
 		return Blocks::group(
 			$this->wrapping( $s, $inner ),
 			[
@@ -112,7 +188,7 @@ final class EditorialLook extends SectionKit {
 				'padding'      => [ $this->space( $space ), self::SIDE, $this->space( $space ), self::SIDE ],
 				'flush'        => true,
 				'gap'          => '1.5rem',
-				'content_size' => self::WIDE,
+				'content_size' => $width,
 				'metadata'     => self::name_of( $s['type'] ),
 			]
 		);

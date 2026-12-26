@@ -68,7 +68,8 @@ final class PageRedraw {
 
 		// A picture or form lost since the page was made must not vanish from it unnoticed.
 		[ $sections ] = PageMaker::still_usable( (array) $list['sections'] );
-		if ( PageLooks::fingerprint( $sections ) !== $meta['sections'] ) {
+		// Nor may a layout be swapped for another because what drew it has gone.
+		if ( PageLooks::fingerprint( $sections ) !== $meta['sections'] || ! SectionKit::can_draw( $sections ) ) {
 			return self::kept();
 		}
 

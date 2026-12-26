@@ -59,6 +59,7 @@ class UsesOnlyManifestTest extends TestCase {
 	private const CONTRACT_CLASSES = [
 		'BackgroundText' => 'background.text',
 		'ScheduledPosts' => 'posts.schedule',
+		'SectionCanvas'  => 'pages.layouts',
 	];
 
 	/**
@@ -83,7 +84,8 @@ class UsesOnlyManifestTest extends TestCase {
 
 		foreach ( self::CONTRACT_CLASSES as $name => $capability ) {
 			if ( null === $manifest || ! in_array( $capability, $manifest['capabilities'], true ) ) {
-				$this->markTestSkipped( 'This copy of Plume AI predates the background capabilities.' );
+				// An older Plume AI, and Pro asks for the capability before it uses the class.
+				continue;
 			}
 			$listed = $manifest['php']['contract_classes'][ 'Plume\\Extension\\' . $name ];
 			foreach ( self::sources() as $path => $source ) {
@@ -97,6 +99,23 @@ class UsesOnlyManifestTest extends TestCase {
 					$this->assertContains( $use[1], $allowed, "{$path} uses {$name}::{$use[1]}, which is not in the manifest." );
 				}
 			}
+		}
+	}
+
+	/**
+	 * Pro holds the canvas as a parameter rather than calling it by the class name.
+	 */
+	public function test_canvas_methods_used_are_in_the_manifest(): void {
+		$manifest = self::manifest();
+		if ( null === $manifest || ! in_array( 'pages.layouts', $manifest['capabilities'], true ) ) {
+			$this->markTestSkipped( 'This copy of Plume AI predates page layouts.' );
+		}
+		$listed = array_keys( $manifest['php']['contract_classes']['Plume\\Extension\\SectionCanvas']['methods'] );
+
+		preg_match_all( '/\$c(?:anvas)?->([a-z_]+)\(/', self::sources()['includes/Pages/Layouts.php'], $uses );
+		$this->assertNotEmpty( $uses[1] );
+		foreach ( array_unique( $uses[1] ) as $method ) {
+			$this->assertContains( $method, $listed, "Layouts uses SectionCanvas::{$method}(), which is not in the manifest." );
 		}
 	}
 
@@ -131,7 +150,9 @@ class UsesOnlyManifestTest extends TestCase {
 		// Symbols that arrived with a later capability. An older copy of Plume AI (the "Pro against released free"
 		// job) does not list them, and Pro only uses them when that capability is offered.
 		$later = [
-			'HOME_LINKS' => 'home.links',
+			'HOME_LINKS'         => 'home.links',
+			'PAGE_LAYOUT'        => 'pages.layouts',
+			'PAGE_LAYOUT_CHOICE' => 'pages.layouts',
 		];
 		$has   = static fn( string $symbol ): bool => ! isset( $later[ $symbol ] ) || in_array( $later[ $symbol ], $manifest['capabilities'], true );
 

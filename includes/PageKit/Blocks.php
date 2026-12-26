@@ -416,9 +416,11 @@ final class Blocks {
 	 * @param string               $citation Escaped name, with their role if any.
 	 * @param array<string, mixed> $surface  `text`, `bg` and `link` colours.
 	 * @param string               $radius   Corner radius, or '' for square corners.
+	 * @param string               $size     Font size of the quotation.
+	 * @param string               $align    'center', or '' for none.
 	 * @return string
 	 */
-	public static function quote( string $quote, string $citation, array $surface, string $radius = '' ): string {
+	public static function quote( string $quote, string $citation, array $surface, string $radius = '', string $size = '1.15rem', string $align = '' ): string {
 		$attrs   = [];
 		$classes = [ 'wp-block-quote' ];
 		$styles  = [];
@@ -427,13 +429,20 @@ final class Blocks {
 			$styles['border-radius']            = $radius;
 		}
 
+		self::align( 'core/quote', 'textAlign', $align, $attrs, $classes );
 		self::colours( $attrs, $classes, $styles, $surface );
 		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
 			$attrs['style']['spacing']['padding'][ $side ] = '1.5rem';
 			$styles[ 'padding-' . $side ]                  = '1.5rem';
 		}
 
-		$inner = self::paragraph( $quote, [ 'size' => '1.15rem' ] );
+		$inner = self::paragraph(
+			$quote,
+			[
+				'align' => $align,
+				'size'  => $size,
+			]
+		);
 		$cite  = '' === $citation ? '' : '<cite>' . self::inked( $citation, $surface['text'] ) . '</cite>';
 
 		return self::wrap( 'quote', $attrs, '<blockquote' . self::class_and_style( $classes, $styles ) . ">{$inner}{$cite}</blockquote>" );

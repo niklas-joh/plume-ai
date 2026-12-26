@@ -181,7 +181,8 @@ final class SiteSetup {
 		foreach ( [ \get_page_by_path( 'sample-page' ), \get_post( 2 ) ] as $page ) {
 			// Installed as page 2, under a translated name, and never saved since.
 			if ( null !== $page && 'page' === $page->post_type && 'publish' === $page->post_status && $page->post_modified_gmt === $page->post_date_gmt
-				&& ( 'sample-page' === $page->post_name || 2 === $page->ID )
+				// Under another name only its words tell it apart: in every language they link to the dashboard.
+				&& ( 'sample-page' === $page->post_name || ( 2 === $page->ID && \str_contains( $page->post_content, '/wp-admin/' ) ) )
 			) {
 				return (int) $page->ID;
 			}

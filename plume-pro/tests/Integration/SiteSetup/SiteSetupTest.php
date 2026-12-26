@@ -100,6 +100,30 @@ class SiteSetupTest extends \WP_UnitTestCase {
 		$this->assertFalse( SiteSetup::site_is_empty() );
 	}
 
+	public function test_page_two_counts_as_sample_page_only_with_a_link_to_the_admin(): void {
+		$own = self::page(
+			[
+				'import_id'    => 2,
+				'post_name'    => 'our-story',
+				'post_content' => 'How we began.',
+			]
+		);
+		$this->assertSame( 2, $own );
+		$this->assertSame( 0, SiteSetup::sample_page_id() );
+		$this->assertFalse( SiteSetup::site_is_empty() );
+
+		// WordPress's own words, in every language, send the reader to the dashboard.
+		wp_delete_post( $own, true );
+		self::page(
+			[
+				'import_id'    => 2,
+				'post_name'    => 'exempelsida',
+				'post_content' => '<a href="' . admin_url() . '">Panel</a>',
+			]
+		);
+		$this->assertSame( 2, SiteSetup::sample_page_id() );
+	}
+
 	public function test_the_card_offers_the_set_up_to_those_who_may_on_an_empty_site(): void {
 		$this->assertSame( 'Set up my new site', SiteSetup::card()['title'] );
 

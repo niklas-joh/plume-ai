@@ -184,8 +184,7 @@ class ProviderSettings {
 	 * environment-variable keys, like has_key().
 	 *
 	 * Used to tell a keyless site (served by Claude) from an own-key site (told which
-	 * key is missing). ProviderFactory::use_ai_client_for_text() also calls it, to keep
-	 * an own-key site's prompts off the WordPress AI Client.
+	 * key is missing).
 	 *
 	 * @since 2.1.0
 	 * @return bool True if any of claude, openai or gemini has a key.

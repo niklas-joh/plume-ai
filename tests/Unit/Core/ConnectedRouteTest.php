@@ -12,6 +12,7 @@ namespace Plume\Tests\Unit\Core;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Core\Connection;
 use Plume\DB\ConversationStore;
 use Plume\Modules\Chat\ChatRestController;
@@ -125,11 +126,12 @@ class ConnectedRouteTest extends TestCase {
 		$this->assertSame( [ 'anthropic' ], $this->probed );
 		$this->assertArrayNotHasKey( ProviderFactory::AI_CLIENT_TEXT_OPTION, $this->options, 'a no for Claude is not kept' );
 
-		$this->options[ Connection::OPTION ] = Connection::MANAGED;
-		$this->probed                        = [];
+		$this->options[ Connection::OPTION ]   = Connection::MANAGED;
+		$this->options['plume_worker_config'] = WorkerAnswers::remembered( 'free', [], [ 'enabled_providers' => [ 'claude' ] ] );
+		$this->probed                          = [];
 
-		$this->assertInstanceOf( WordPressAiProvider::class, $this->factory( true, [ 'openai' ] )->make_default() );
-		$this->assertSame( [ '' ], $this->probed );
+		$this->assertNotInstanceOf( WordPressAiProvider::class, $this->factory( true, [ 'openai' ] )->make_default() );
+		$this->assertSame( [], $this->probed, 'a provider nobody chose is never asked' );
 	}
 
 	public function test_the_connected_route_asks_about_claude_only(): void {
@@ -257,7 +259,6 @@ class ConnectedRouteTest extends TestCase {
 
 		$connectors = $this->connectors_double( [ 'acme' => [ 'type' => $type, 'authentication' => $authentication ] ], $registered );
 
-		$this->assertSame( $expected, $connectors->has_ready_provider() );
 		$this->assertSame( $expected, $connectors->has_ready_provider( 'acme' ) );
 		$this->assertFalse( $connectors->has_ready_provider( Connectors::ROUTE_PROVIDER ) );
 	}

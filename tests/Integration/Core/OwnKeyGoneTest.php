@@ -60,7 +60,6 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		Connection::OPTION,
 		Connection::OWN_WRITER_OPTION,
 		Connection::UNUSED_KEY_OPTION,
-		ProviderFactory::TEXT_ROUTE_OPTION,
 		'plume_provider_keys',
 		'plume_default_provider',
 		'plume_chat_model',
@@ -275,15 +274,12 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->assertSame( 'claude', $on_key['ownWriter'] );
 		$this->assertFalse( $on_key['mustChoose'] );
 		$this->assertSame( '', $on_key['keySetAside'] );
-		$this->assertFalse( $on_key['textOnCredits'] );
 
 		$this->choose( 'managed' );
 		$on_credits = $this->screen();
 		$this->assertSame( '', $on_credits['ownWriter'] );
 		$this->assertSame( 'claude', $on_credits['keySetAside'] );
 		$this->assertTrue( $on_credits['usesPlume'] );
-		$this->assertTrue( $on_credits['textOnCredits'] );
-		$this->assertFalse( $on_credits['textToProvider'] );
 
 		$this->choose( 'own_key' );
 		$this->assertSame( 'claude', $this->screen()['ownWriter'] );
@@ -300,19 +296,6 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->assertTrue( $data['showCard'] );
 		$this->assertFalse( $data['usesPlume'] );
 		$this->assertSame( '', $data['ownWriter'] );
-		$this->assertFalse( $data['textOnCredits'] );
-		$this->assertFalse( $data['textToProvider'] );
-	}
-
-	public function test_a_site_without_keys_is_told_that_a_connected_provider_may_write_its_text(): void {
-		update_option( 'plume_connection', 'managed' );
-		$this->page_load();
-
-		$data = $this->screen();
-
-		$this->assertTrue( $data['textToProvider'] );
-		$this->assertFalse( $data['textOnCredits'] );
-		$this->assertFalse( $data['creditsRefused'] );
 	}
 
 	// ── Each kind of site ──────────────────────────────────────────────────────
@@ -325,7 +308,6 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->remove_key( 'claude' );
 
 		$this->assert_waits();
-		$this->assertNull( ( new ProviderFactory( new ProviderSettings() ) )->connected_text_provider() );
 	}
 
 	public function test_a_claude_key_site_with_an_openai_image_key_waits_whichever_goes_first(): void {
@@ -382,7 +364,6 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->page_load();
 
 		$this->assertFalse( Connection::must_choose() );
-		$this->assertSame( 'native', get_option( 'plume_text_route' ) );
 		$this->assertSame( 'claude', $this->text_provider() );
 	}
 
@@ -413,7 +394,6 @@ class OwnKeyGoneTest extends IntegrationTestCase {
 		$this->assertFalse( Connection::must_choose() );
 		$this->assertSame( 'claude', $this->text_provider() );
 		$this->assertFalse( ( new ProviderSettings() )->has_key( 'claude' ) );
-		$this->assertSame( 'native', get_option( 'plume_text_route' ) );
 		// The saved key is not the one text goes with now.
 		$this->assertTrue( ( new ProviderFactory( new ProviderSettings() ) )->is_managed_route( 'claude', 'free' ) );
 	}

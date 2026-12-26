@@ -273,7 +273,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_one_shot_prompt_is_written_through_the_ai_client(): void {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Hello.', 'claude-sonnet-4', 12, 34 );
 
-		$response = ( new WordPressAiProvider() )->complete( $this->one_shot() );
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() );
 
 		$this->assertSame( 'Hello.', $response->content );
 		$this->assertSame( 'claude-sonnet-4', $response->model );
@@ -283,7 +283,7 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 'Write a post.', ProviderBuilderDouble::$text_calls['prompt'] );
 		$this->assertSame( 'You are an editor.', ProviderBuilderDouble::$text_calls['system'] );
 		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
-		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::preferences( 'claude' ), ProviderBuilderDouble::$text_calls['model'], "Plume's balanced models are preferred" );
+		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'], ProviderBuilderDouble::$text_calls['model'], "Plume's balanced models are preferred" );
 	}
 
 	/**
@@ -296,7 +296,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_connected_model_is_given_room_to_think_before_it_answers( int $wanted, int $sent ): void {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Hello.', 'claude-sonnet-4', 12, 34 );
 
-		( new WordPressAiProvider() )->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Write a title.' ] ], '', '', 0.4, $wanted ) );
+		( new WordPressAiProvider( 'anthropic' ) )->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Write a title.' ] ], '', '', 0.4, $wanted ) );
 
 		$this->assertSame( $sent, ProviderBuilderDouble::$text_calls['max_tokens'] );
 	}
@@ -380,15 +380,15 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'], ProviderBuilderDouble::$text_calls['model'] );
 	}
 
-	/** Without a pin nothing changes: a site with only OpenAI keeps writing through it. */
-	public function test_text_without_a_pin_names_no_provider(): void {
-		ProviderBuilderDouble::$connected   = [ 'openai' ];
-		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'ok' );
+	/** An unpinned instance is for pictures: asked for text, it never leaves core to pick a provider. */
+	public function test_text_without_a_pin_is_refused_before_core_is_asked(): void {
+		ProviderBuilderDouble::$connected = [ 'openai' ];
 
-		( new WordPressAiProvider() )->complete( $this->one_shot() );
+		$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
 
-		$this->assertSame( [ '' ], ProviderBuilderDouble::$checked );
-		$this->assertArrayNotHasKey( 'provider', ProviderBuilderDouble::$text_calls );
+		$this->assertNotEmpty( $refusal['code'] );
+		$this->assertSame( [], ProviderBuilderDouble::$checked );
+		$this->assertSame( [], ProviderBuilderDouble::$text_calls );
 	}
 
 	/** With Claude gone the pinned request is refused before a prompt is run, naming Claude. */
@@ -406,7 +406,7 @@ class WordPressAiProviderTest extends TestCase {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Whole.' );
 		$events                             = [];
 
-		$response = ( new WordPressAiProvider() )->stream(
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->stream(
 			$this->one_shot( 'Hi', '' ),
 			static function ( $event ) use ( &$events ): void {
 				$events[] = $event;
@@ -436,7 +436,7 @@ class WordPressAiProviderTest extends TestCase {
 			}
 		);
 
-		( new WordPressAiProvider() )->complete( $this->one_shot( 'Write a post.', 'Sys', 90 ) );
+		( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot( 'Write a post.', 'Sys', 90 ) );
 
 		$this->assertCount( 1, $added );
 		$this->assertSame( 'wp_ai_client_default_request_timeout', $added[0][0] );
@@ -465,7 +465,7 @@ class WordPressAiProviderTest extends TestCase {
 		// A one-shot ideas call: one user message, the site voice as system, no model, 0.7, a timeout, feature chat.
 		$request = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Ideas please' ] ], 'Voice', '', 0.7, 3000, [ 'feature' => 'chat' ], [], 0 );
 
-		$response = ( new WordPressAiProvider() )->complete( $request );
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $request );
 
 		$this->assertSame( '{"ideas":[]}', $response->content );
 		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
@@ -485,7 +485,7 @@ class WordPressAiProviderTest extends TestCase {
 		];
 
 		foreach ( $cases as $name => $request ) {
-			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $request ) );
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $request ) );
 
 			$this->assertSame( 'ai_client_unsupported', $refusal['code'], $name );
 			$this->assertSame( 422, $refusal['status'], $name );
@@ -522,7 +522,7 @@ class WordPressAiProviderTest extends TestCase {
 			'ignored'
 		);
 
-		$response = ( new WordPressAiProvider() )->complete( $request );
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $request );
 
 		$this->assertSame( 'Done.', $response->content );
 		$this->assertSame( 'google', ProviderBuilderDouble::$text_calls['provider'] );
@@ -544,7 +544,7 @@ class WordPressAiProviderTest extends TestCase {
 			]
 		);
 
-		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider() )->complete( $request ) );
+		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $request ) );
 
 		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
 		$this->assertSame( 0, ProviderBuilderDouble::$text_prompts );
@@ -556,7 +556,7 @@ class WordPressAiProviderTest extends TestCase {
 			ProviderBuilderDouble::$text_prompts = 0;
 			ProviderBuilderDouble::$text_answer  = new \WP_Error( 'prompt_upstream_server_error', 'x', [ 'status' => $status ] );
 
-			$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+			$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 
 			// One builder for the support check and one for the request.
 			$this->assertSame( 2, ProviderBuilderDouble::$text_prompts, (string) $status );
@@ -574,7 +574,7 @@ class WordPressAiProviderTest extends TestCase {
 			}
 		);
 
-		$this->assertSame( 'ok', ( new WordPressAiProvider() )->complete( $this->one_shot() )->content );
+		$this->assertSame( 'ok', ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() )->content );
 		$this->assertSame( 4, ProviderBuilderDouble::$text_prompts );
 	}
 
@@ -582,7 +582,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_text_is_refused_when_core_cannot_write_it(): void {
 		ProviderBuilderDouble::$text_supported = false;
 
-		$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 
 		$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
 		$this->assertSame( 422, $refusal['status'] );
@@ -602,20 +602,20 @@ class WordPressAiProviderTest extends TestCase {
 		);
 
 		ProviderBuilderDouble::$text_supported = false;
-		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		$this->assertSame( 1, $cleared, 'not configured any more' );
 
 		ProviderBuilderDouble::$text_supported = true;
 		foreach ( [ 401, 403 ] as $status ) {
 			ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_client_error', 'x', [ 'status' => $status ] );
-			$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+			$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		}
 		$this->assertSame( 3, $cleared, 'key refused' );
 
 		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_network_error', 'x', [ 'status' => 503 ] );
-		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_client_error', 'x', [ 'status' => 400 ] );
-		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		$this->assertSame( 3, $cleared, 'a slow or bad request leaves the connection alone' );
 	}
 
@@ -632,7 +632,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( $cases as $name => [ $core_code, $core_status, $code, $status, $retryable, $message ] ) {
 			ProviderBuilderDouble::$text_answer = new \WP_Error( $core_code, 'Model gpt-x at https://internal.example said: <prompt text>', [ 'status' => $core_status ] );
 
-			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 
 			$this->assertSame( $code, $refusal['code'], $name );
 			$this->assertSame( $status, $refusal['status'], $name );
@@ -654,7 +654,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( $answers as $name => $answer ) {
 			ProviderBuilderDouble::$text_answer = $answer;
 
-			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 
 			$this->assertSame( 'invalid_response', $refusal['code'], $name );
 			$this->assertSame( 0, $refusal['status'], $name );
@@ -667,7 +667,7 @@ class WordPressAiProviderTest extends TestCase {
 		$html = '<script>alert(1)</script>{"prompt": "x", broken';
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( $html, 'acme prod/<b>', -5, 7 );
 
-		$response = ( new WordPressAiProvider() )->complete( $this->one_shot() );
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() );
 
 		$this->assertSame( $html, $response->content );
 		$this->assertSame( '', $response->model );

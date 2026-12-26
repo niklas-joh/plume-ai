@@ -22,11 +22,11 @@ use Plume\Providers\WordPressAi\ResultMapper;
  * Writes text, holds conversations with tools and generates images through core's AI Client,
  * with credentials that belong to core.
  *
- * `ProviderFactory::make_ai_client_provider()` and `make_connected_provider()` are the ways in, and they
- * refuse unless the AI Client can serve the capability asked for. `make()` can never return this
- * class: chat's own messages reach it only on the `connected` route, and the "Write a post" starter
- * asks for it by name. A request is sent again only after a rate limit, because any other failure
- * may follow a charge on the owner's own bill. Images are never retried.
+ * `ProviderFactory::make_ai_client_provider()` (images) and `make_connected_provider()` (text) are
+ * the ways in, and they refuse unless the AI Client can serve the capability asked for. `make()` can
+ * never return this class: text reaches it only on the `connected` route, pinned to Claude. A
+ * request is sent again only after a rate limit, because any other failure may follow a charge on
+ * the owner's own bill. Images are never retried.
  *
  * @since 2.4.0
  */
@@ -75,10 +75,12 @@ final class WordPressAiProvider extends AbstractProvider {
 	private string $image_model = '';
 
 	/**
-	 * Pin text and chat to one connector, or leave the choice to core. Images are not pinned.
+	 * Pin text and chat to Claude, the one provider a site can choose. Images are not pinned, and
+	 * an unpinned instance refuses text.
 	 *
 	 * @since 2.7.0
-	 * @param string $only_provider Connector id, or '' for any.
+	 * @since NEXT_VERSION Text needs the pin.
+	 * @param string $only_provider Connector id, or '' for pictures.
 	 */
 	public function __construct( private readonly string $only_provider = '' ) {}
 
@@ -193,6 +195,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	// Plume's own translated sentences, going out as JSON, so nothing to escape.
 	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
+	// phpcs:disable Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- Conversation::unsupported() returns ProviderException; PHPCS follows the class name, not the return type.
 	/**
 	 * Write text, or continue a conversation, through the AI Client.
 	 *
@@ -206,6 +209,13 @@ final class WordPressAiProvider extends AbstractProvider {
 	 *                           The request is never re-sent to another provider.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
+		// phpcs:enable Squiz.Commenting.FunctionCommentThrowTag.WrongNumber
+		// Text is only ever written by Claude, the one provider a site can choose in WordPress. An
+		// unpinned instance is for pictures, so it must never leave core to pick who reads a prompt.
+		if ( Connectors::ROUTE_PROVIDER !== $this->only_provider ) {
+			throw Conversation::unsupported();
+		}
+
 		$message    = $request->messages[0] ?? null;
 		$one_shot   = [] === $request->tools
 			&& 1 === count( $request->messages )
@@ -221,8 +231,8 @@ final class WordPressAiProvider extends AbstractProvider {
 				: Client::generate_conversation( $request->messages, $request->tools, $request->system, $max_tokens, $timeout, $this->preferred_model( $request ), $this->only_provider );
 		} catch ( ProviderException $e ) {
 			// The connection has gone or its key was refused, so the kept "yes" is wrong. Clearing
-			// it makes the next request ask again, or on the credits route go to the managed service,
-			// instead of failing for up to five minutes. This request is not re-sent anywhere: see use_ai_client_for_text().
+			// it makes the next request ask again instead of trusting it for up to five minutes.
+			// This request is never re-sent to another destination.
 			if ( 'ai_client_unavailable' === $e->get_error_code() || in_array( $e->get_http_status(), [ 401, 403 ], true ) ) {
 				delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 			}

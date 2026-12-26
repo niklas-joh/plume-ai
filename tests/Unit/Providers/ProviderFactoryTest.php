@@ -813,26 +813,25 @@ class ProviderFactoryTest extends TestCase {
      * Every routing row runs as in production. The kept answer is an option store the test can
      * read back, and the real option writer is stubbed to record the autoload flag.
      *
-     * @param string[]             $keys    Providers the site has its own key for.
-     * @param string               $tier    Site tier.
-     * @param string               $default Stored plume_default_provider.
-     * @param array<string, mixed> &$store  Options written during the test.
-     * @param bool                 $text    What core says about text.
-     * @param bool                 $image   What core says about images.
-     * @param string               $route   Stored plume_text_route.
-     * @param bool                 $present Whether core has an AI Client at all.
+     * @param string[]             $keys       Providers the site has its own key for.
+     * @param string               $tier       Site tier.
+     * @param string               $default    Stored plume_default_provider.
+     * @param array<string, mixed> &$store     Options written during the test.
+     * @param string               $connection Stored plume_connection: the route an administrator chose.
+     * @param bool                 $text       What core says about text.
+     * @param bool                 $present    Whether core has an AI Client at all.
      * @return ProviderFactory&object{probes: int}
      */
-    private function make_text_factory( array $keys, string $tier, string $default, array &$store, bool $text = true, bool $image = false, string $route = 'auto', bool $present = true ): ProviderFactory {
+    private function make_text_factory( array $keys, string $tier, string $default, array &$store, string $connection = '', bool $text = true, bool $present = true ): ProviderFactory {
         Functions\when( '__' )->returnArg();
         $stored = WorkerAnswers::remembered( 'pro_managed' === $tier ? $tier : 'free', [], [ 'enabled_providers' => [ 'claude', 'openai', 'gemini' ], 'models' => [] ] );
         Functions\when( 'get_option' )->alias(
-            static function ( string $k, $d = null ) use ( $tier, $default, $route, &$store, $stored ) {
+            static function ( string $k, $d = null ) use ( $tier, $default, $connection, &$store, $stored ) {
                 return match ( $k ) {
                     'plume_worker_config'    => $stored,
                     'plume_default_provider' => $default,
                     'plume_site_tier'        => $tier,
-                    'plume_text_route'       => $route,
+                    'plume_connection'       => $connection,
                     default                  => $store[ $k ]['value'] ?? ( is_array( $d ) ? $d : '' ),
                 };
             }
@@ -846,11 +845,17 @@ class ProviderFactoryTest extends TestCase {
                 return true;
             }
         );
+        Functions\when( 'delete_option' )->alias(
+            static function ( string $k ) use ( &$store ): bool {
+                unset( $store[ $k ] );
+                return true;
+            }
+        );
         Functions\when( 'get_transient' )->justReturn( false );
 
-        return new class( $this->make_settings_double( $keys ), $text, $image, $present ) extends ProviderFactory {
+        return new class( $this->make_settings_double( $keys ), $text, $present ) extends ProviderFactory {
             public int $probes = 0;
-            public function __construct( ProviderSettings $settings, private bool $text, private bool $image, private bool $present ) {
+            public function __construct( ProviderSettings $settings, private bool $text, private bool $present ) {
                 parent::__construct( $settings );
             }
             public function ai_client_present(): bool {
@@ -860,72 +865,62 @@ class ProviderFactoryTest extends TestCase {
                 ++$this->probes;
                 return $this->text;
             }
-            protected function probe_ai_client_image(): bool {
-                return $this->image;
-            }
         };
     }
 
-    /** TX1: a site with nothing of Plume's and a text-capable AI Client writes through it, even when images are not served. */
-    public function test_text_takes_the_ai_client_when_the_site_has_nothing_of_plumes(): void {
-        $store    = [];
-        $provider = $this->make_text_factory( [], 'pro_byok', 'claude', $store )->make_default();
-
-        $this->assertInstanceOf( WordPressAiProvider::class, $provider );
-    }
-
-    /** TX2: the kill switch, and any value that is not exactly `auto`, keeps text native. */
-    public function test_text_stays_native_unless_the_route_is_auto(): void {
-        foreach ( [ 'native', 'off', '' ] as $route ) {
-            $store = [];
-            $this->assertInstanceOf(
-                ClaudeProvider::class,
-                $this->make_text_factory( [], 'pro_byok', 'claude', $store, true, false, $route )->make_default(),
-                "route '{$route}'"
-            );
+    /**
+     * Whether make_default() refuses because Claude is not available through WordPress.
+     */
+    private function assert_connection_unavailable( ProviderFactory $factory, string $message = '' ): void {
+        try {
+            $factory->make_default();
+            $this->fail( 'Expected the connected route to refuse. ' . $message );
+        } catch ( ProviderException $e ) {
+            $this->assertSame( 'ai_client_unavailable', $e->get_error_code(), $message );
         }
     }
 
-    /** TX3: a connected provider outranks the managed credits, on every tier, and a site without one stays on the managed service. */
-    public function test_text_on_a_managed_site_takes_the_connected_provider_first(): void {
+    /** TX1: a connected provider is not used until an administrator chooses it, on every tier. */
+    public function test_text_never_goes_to_a_provider_nobody_chose(): void {
+        foreach ( [ '', 'managed' ] as $connection ) {
+            foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
+                foreach ( [ 'claude', 'openai', 'gemini' ] as $default ) {
+                    $store   = [];
+                    $factory = $this->make_text_factory( [], $tier, $default, $store, $connection );
+                    $case    = "{$default} on {$tier}, route '{$connection}'";
+
+                    $this->assertNotInstanceOf( WordPressAiProvider::class, $factory->make_default(), $case );
+                    $this->assertSame( 0, $factory->probes, $case );
+                }
+            }
+        }
+    }
+
+    /** TX2: the connected route writes through Claude in WordPress and nothing else stands in for it. */
+    public function test_text_on_the_connected_route_is_written_through_wordpress(): void {
         foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
             $store = [];
             $this->assertInstanceOf(
                 WordPressAiProvider::class,
-                $this->make_text_factory( [], $tier, 'claude', $store )->make_default(),
+                $this->make_text_factory( [], $tier, 'claude', $store, 'connected' )->make_default(),
                 $tier
             );
 
-            $store   = [];
-            $factory = $this->make_text_factory( [], $tier, 'claude', $store, false );
-            $this->assertInstanceOf( ClaudeProvider::class, $factory->make_default(), "{$tier} with no connection" );
-        }
-    }
-
-    /** A provider connected in WordPress writes posts and SEO text whatever is stored, so nothing reaches the Worker. */
-    public function test_text_with_openai_or_gemini_stored_takes_the_connected_provider(): void {
-        foreach ( [ 'openai', 'gemini' ] as $stored ) {
-            foreach ( [ 'free', 'pro_managed' ] as $tier ) {
-                $store = [];
-                $this->assertInstanceOf(
-                    WordPressAiProvider::class,
-                    $this->make_text_factory( [], $tier, $stored, $store )->make_default(),
-                    "{$stored} on {$tier}"
-                );
-            }
+            $store = [];
+            $this->assert_connection_unavailable( $this->make_text_factory( [], $tier, 'claude', $store, 'connected', false ), $tier );
         }
     }
 
     /** TX4: an own key for the requested provider wins. */
     public function test_text_with_an_own_key_stays_native(): void {
         $store = [];
-        $this->assertInstanceOf( ClaudeProvider::class, $this->make_text_factory( [ 'claude' ], 'pro_byok', 'claude', $store )->make_default() );
+        $this->assertInstanceOf( ClaudeProvider::class, $this->make_text_factory( [ 'claude' ], 'pro_byok', 'claude', $store, 'connected' )->make_default() );
     }
 
     /** TX5: an own key for a different provider still keeps prompts off the AI Client. */
     public function test_text_with_an_own_key_for_another_provider_stays_native(): void {
         $store   = [];
-        $factory = $this->make_text_factory( [ 'openai' ], 'pro_byok', 'claude', $store );
+        $factory = $this->make_text_factory( [ 'openai' ], 'pro_byok', 'openai', $store, 'managed' );
 
         $this->assertNotInstanceOf( WordPressAiProvider::class, $factory->make_default() );
         $this->assertSame( 0, $factory->probes );
@@ -934,22 +929,16 @@ class ProviderFactoryTest extends TestCase {
     /** TX6: Ollama stays native, and an unknown slug still fails closed in make(). */
     public function test_text_for_ollama_and_unknown_slugs_never_reaches_the_ai_client(): void {
         $store = [];
-        $this->assertInstanceOf( OllamaProvider::class, $this->make_text_factory( [], 'pro_byok', 'ollama', $store )->make_default() );
+        $this->assertInstanceOf( OllamaProvider::class, $this->make_text_factory( [], 'pro_byok', 'ollama', $store, 'connected' )->make_default() );
 
         $this->expectException( \InvalidArgumentException::class );
-        $this->make_text_factory( [], 'pro_byok', 'banana', $store )->make_default();
-    }
-
-    /** TX7: when the AI Client cannot write text, the site keeps today's behaviour. */
-    public function test_text_stays_native_when_the_ai_client_cannot_write_text(): void {
-        $store = [];
-        $this->assertNotInstanceOf( WordPressAiProvider::class, $this->make_text_factory( [], 'pro_byok', 'claude', $store, false, true )->make_default() );
+        $this->make_text_factory( [], 'pro_byok', 'banana', $store, 'connected' )->make_default();
     }
 
     /** TX8: the answer is kept for five minutes, without autoload, and a 6.9 site never asks or writes. */
     public function test_the_text_answer_is_kept_and_a_site_without_the_ai_client_never_asks(): void {
         $store   = [];
-        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store );
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, 'connected' );
         $factory->make_default();
         $factory->make_default();
 
@@ -958,19 +947,19 @@ class ProviderFactoryTest extends TestCase {
         $this->assertFalse( $store['plume_wp_ai_text_available']['autoload'] );
 
         $store   = [ 'plume_wp_ai_text_available' => [ 'value' => [ 'at' => time() - 301, 'ok' => true ] ] ];
-        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, false );
-        $factory->make_default();
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, 'connected', false );
+        $this->assert_connection_unavailable( $factory );
         $this->assertSame( 1, $factory->probes, 'an answer older than five minutes is asked again' );
         $this->assertFalse( $store['plume_wp_ai_text_available']['value']['ok'] );
 
         $store   = [ 'plume_wp_ai_text_available' => [ 'value' => [ 'at' => time() + 3600, 'ok' => true ] ] ];
-        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, false );
-        $factory->make_default();
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, 'connected', false );
+        $this->assert_connection_unavailable( $factory );
         $this->assertSame( 1, $factory->probes, 'an answer from the future is not believed' );
 
         $store   = [];
-        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, true, true, 'auto', false );
-        $factory->make_default();
+        $factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store, 'connected', true, false );
+        $this->assert_connection_unavailable( $factory );
         $this->assertSame( 0, $factory->probes );
         $this->assertSame( [], $store );
     }
@@ -982,68 +971,39 @@ class ProviderFactoryTest extends TestCase {
         $this->make_text_factory( [], 'pro_byok', 'claude', $store )->make( ProviderFactory::AI_CLIENT_SLUG );
     }
 
-	/**
-	 * A kept text availability answer, as `text_available_cached()` writes it.
-	 *
-	 * @param int  $age Seconds ago it was kept.
-	 * @param bool $ok  What it said.
-	 * @return array<string, array{value: array{at: int, ok: bool}}>
-	 */
-	private function kept_text_answer( int $age, bool $ok = true ): array {
-		return [ 'plume_wp_ai_text_available' => [ 'value' => [ 'at' => time() - $age, 'ok' => $ok ] ] ];
-	}
-
-	/** TR1: a recent yes means the screen says connected, and reading it asks nobody and writes nothing. */
-	public function test_text_route_is_connected_on_a_recent_kept_yes_without_asking_core(): void {
+	/** TR1: the screen says connected only on the chosen route, and reading it asks nobody and writes nothing. */
+	public function test_text_route_is_connected_only_on_the_connected_route(): void {
 		foreach ( [ 'free', 'pro_managed', 'pro_byok' ] as $tier ) {
-			$store   = $this->kept_text_answer( 3600 );
-			$before  = $store;
-			$factory = $this->make_text_factory( [], $tier, 'claude', $store, false );
+			$store   = [];
+			$factory = $this->make_text_factory( [], $tier, 'claude', $store, 'connected' );
 
 			$this->assertSame( 'connected', $factory->text_route( 'claude', $tier ), $tier );
 			$this->assertSame( 0, $factory->probes, "{$tier}: no probe" );
-			$this->assertSame( $before, $store, "{$tier}: nothing written" );
+			$this->assertSame( [], $store, "{$tier}: nothing written" );
+		}
+
+		foreach ( [ '', 'managed' ] as $connection ) {
+			$store   = [ 'plume_wp_ai_text_available' => [ 'value' => [ 'at' => time() - 60, 'ok' => true ] ] ];
+			$factory = $this->make_text_factory( [], 'free', 'claude', $store, $connection );
+
+			$this->assertSame( 'managed', $factory->text_route( 'claude', 'free' ), "route '{$connection}'" );
 		}
 	}
 
-	/** TR2: no answer, a no, a stale yes and an old core all read as the status quo, never as free text. */
-	public function test_text_route_is_managed_unless_a_recent_yes_is_kept(): void {
-		$cases = [
-			'nothing kept'          => [ [], true ],
-			'a kept no'             => [ $this->kept_text_answer( 60, false ), true ],
-			'a yes over a day old'  => [ $this->kept_text_answer( 2 * DAY_IN_SECONDS ), true ],
-			'a yes from the future' => [ $this->kept_text_answer( -3600 ), true ],
-			'core without a client' => [ $this->kept_text_answer( 60 ), false ],
-		];
-		foreach ( $cases as $name => [ $store, $present ] ) {
-			$factory = $this->make_text_factory( [], 'free', 'claude', $store, true, false, 'auto', $present );
-
-			$this->assertSame( 'managed', $factory->text_route( 'claude', 'free' ), $name );
-			$this->assertSame( 0, $factory->probes, "{$name}: no probe" );
-		}
-	}
-
-	/** TR3: the kill switch, a key of any kind and Ollama keep the answer they had before. */
+	/** TR2: a key of any kind and Ollama keep the answer they had before. */
 	public function test_text_route_follows_the_same_rules_as_the_request(): void {
-		$store   = $this->kept_text_answer( 60 );
-		$factory = $this->make_text_factory( [], 'free', 'claude', $store, true, false, 'native' );
-		$this->assertSame( 'managed', $factory->text_route( 'claude', 'free' ), 'kill switch' );
-
 		// A key for another provider still spends credits for this one, so it is managed and not own.
-		$store   = $this->kept_text_answer( 60 );
-		$factory = $this->make_text_factory( [ 'openai' ], 'free', 'claude', $store );
+		$store   = [];
+		$factory = $this->make_text_factory( [ 'openai' ], 'free', 'claude', $store, 'managed' );
 		$this->assertSame( 'managed', $factory->text_route( 'claude', 'free' ), 'key for another provider' );
 
-		$store   = $this->kept_text_answer( 60 );
-		$factory = $this->make_text_factory( [ 'claude' ], 'free', 'claude', $store );
+		$factory = $this->make_text_factory( [ 'claude' ], 'free', 'claude', $store, 'connected' );
 		$this->assertSame( 'own', $factory->text_route( 'claude', 'free' ), 'own key for this provider' );
 
-		$store   = $this->kept_text_answer( 60 );
-		$factory = $this->make_text_factory( [], 'free', 'ollama', $store );
+		$factory = $this->make_text_factory( [], 'free', 'ollama', $store, 'connected' );
 		$this->assertSame( 'own', $factory->text_route( 'ollama', 'free' ), 'Ollama' );
 
-		$store   = [];
 		$factory = $this->make_text_factory( [], 'pro_byok', 'claude', $store );
-		$this->assertSame( 'own', $factory->text_route( 'claude', 'pro_byok' ), 'keyless pro_byok with nothing connected' );
+		$this->assertSame( 'own', $factory->text_route( 'claude', 'pro_byok' ), 'keyless pro_byok that chose nothing' );
 	}
 }

@@ -155,8 +155,6 @@ class ConnectionRestController {
 
 		$previous = Connection::get();
 		Connection::set( $route );
-		// The kept answer was about the other route: Claude alone there, any provider on Plume credits.
-		delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 
 		self::record_share_answer( $request );
 
@@ -183,7 +181,6 @@ class ConnectionRestController {
 			}
 			self::leave_own_route();
 		} elseif ( ! $waiting && ( Connection::writes_own_route() || ( new ProviderSettings() )->has_any_key() ) ) {
-			Connection::keep_text_off_connected_providers();
 			Connection::set_own_key_aside();
 		}
 
@@ -199,14 +196,12 @@ class ConnectionRestController {
 	/**
 	 * Stop writing with the site's own route.
 	 *
-	 * The order matters: text is kept off other connected providers before the own route is
-	 * forgotten, and the key is set aside before the default provider changes.
+	 * The order matters: the key is set aside before the default provider changes.
 	 *
 	 * @since 2.7.0
 	 * @return void
 	 */
 	private static function leave_own_route(): void {
-		Connection::keep_text_off_connected_providers();
 		Connection::set_own_key_aside();
 		Connection::stop_own_route();
 	}
@@ -255,7 +250,6 @@ class ConnectionRestController {
 			return self::answer( Connection::OWN_KEY, 'refused', __( 'There is no saved key to use.', 'plume' ) );
 		}
 		self::record_share_answer( $request );
-		delete_option( ProviderFactory::AI_CLIENT_TEXT_OPTION );
 		Telemetry::record( 'onboarding_done', [ 'route' => Connection::OWN_KEY ] );
 
 		return self::answer( Connection::OWN_KEY, 'ready', '' );

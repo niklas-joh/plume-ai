@@ -143,13 +143,11 @@ class Connectors {
 	 * anyone has pressed a button. It says nothing about whether the key works.
 	 *
 	 * @since 2.7.0
-	 * @param string $id Connector id to ask about, or '' for any provider.
+	 * @param string $id Connector id to ask about.
 	 * @return bool
 	 */
-	public function has_ready_provider( string $id = '' ): bool {
-		$ready = $this->ready_providers();
-
-		return '' === $id ? [] !== $ready : in_array( $id, $ready, true );
+	public function has_ready_provider( string $id ): bool {
+		return in_array( $id, $this->ready_providers(), true );
 	}
 
 	/**

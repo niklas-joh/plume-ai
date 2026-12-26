@@ -770,6 +770,12 @@
 
 /* What applying changes besides the text: status, title and extra fields, one
    row each. */
+.plume-review-drawer__length {
+	margin: 0 0 var(--plume-space-3);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
+}
+
 .plume-plan-changes {
 	margin-bottom: var(--plume-space-3);
 	font-size: var(--plume-text-sm);

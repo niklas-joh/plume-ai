@@ -62,6 +62,7 @@ class EditorModuleTest extends TestCase {
                 'rest_url'                   => 'http://example.test/wp-json/plume/v1',
                 'esc_url_raw'                => null,
                 'get_bloginfo'               => 'Test site',
+                'wp_get_word_count_type'     => 'words',
                 'wp_get_abilities'           => [],
                 'get_current_user_id'        => 1,
                 'get_user_meta'              => '10',

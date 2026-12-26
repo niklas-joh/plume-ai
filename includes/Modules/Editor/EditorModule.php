@@ -62,6 +62,7 @@ class EditorModule {
 				'isPaid'        => TierManager::is_paid(),
 				// Which statuses the plan review in the sidebar may offer.
 				'publishCaps'   => ChatPage::publish_caps(),
+				'wordCountType' => \wp_get_word_count_type(),
 				'siteTitle'     => \get_bloginfo( 'name' ),
 				// For the out-of-credits notice in the sidebar chat.
 				'websiteUrl'    => PLUME_WEBSITE_URL,

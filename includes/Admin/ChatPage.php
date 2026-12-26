@@ -133,6 +133,7 @@ class ChatPage {
 				'defaultProvider' => $default_slug,
 				'chatModel'       => $chat_model,
 				'publishCaps'     => self::publish_caps(),
+				'wordCountType'   => wp_get_word_count_type(),
 				'websiteUrl'      => PLUME_WEBSITE_URL,
 				'settingsUrl'     => AdminMenu::settings_url(),
 				'creditStatus'    => CreditStatus::for_user(),

@@ -44,9 +44,11 @@ function Preview( { html } ) {
 			className="plume-page-card__preview"
 			style={ { height: PREVIEW_HEIGHT } }
 		>
+			{ /* Same origin so the theme's own fonts load. Never add
+			     allow-scripts: together the two undo the sandbox. */ }
 			<iframe
 				title={ __( 'Preview of the page', 'plume' ) }
-				sandbox=""
+				sandbox="allow-same-origin"
 				srcDoc={ html }
 				style={ {
 					width: PREVIEW_WIDTH,

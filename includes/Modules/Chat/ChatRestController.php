@@ -13,7 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\PostDrafting;
-use Plume\Core\Connection;
 use Plume\Core\PlainText;
 use Plume\Core\RestApi;
 use Plume\PageMake\PageCreation;
@@ -361,131 +360,18 @@ class ChatRestController {
 	 *         and the model to ask for, or the rejection to return as is.
 	 */
 	private function chat_provider( string $provider_param, string $model ): array|\WP_REST_Response {
-		// Asked before anything else, so that a site waiting for a choice is told so and not
-		// that a key or a registration is missing.
-		if ( Connection::must_choose() ) {
-			return new \WP_REST_Response(
-				[
-					'message' => Connection::refusal_message(),
-					'code'    => 'connection_not_chosen',
-				],
-				422
-			);
+		$answering = AnsweringProvider::choose( $this->make_provider_factory(), $this->current_tier(), $provider_param, $model );
+		if ( ! \is_wp_error( $answering ) ) {
+			return $answering;
 		}
 
-		$factory = $this->make_provider_factory();
-		$tier    = $this->current_tier();
-
-		$requested_slug = '' !== $provider_param ? $provider_param : (string) \get_option( 'plume_default_provider', 'claude' );
-
-		// A tab opened before Ollama was set aside still names it, with one of its models.
-		if ( 'ollama' === $requested_slug && 'ollama' === Connection::unused_key() && 'ollama' !== ProviderFactory::default_slug() ) {
-			$requested_slug = ProviderFactory::default_slug();
-			$model          = '';
+		$code = (string) $answering->get_error_code();
+		$body = [ 'message' => $answering->get_error_message() ];
+		if ( AnsweringProvider::NO_KEY !== $code ) {
+			$body['code'] = $code;
 		}
 
-		// On the connected route the chosen provider means nothing: Claude, connected in WordPress,
-		// answers. Nothing below that concerns the service runs.
-		$connected = $factory->uses_connected_provider();
-		if ( $connected ) {
-			$provider_slug = ProviderFactory::AI_CLIENT_SLUG;
-			// A model saved for another route stays saved and is not sent.
-			$wanted = '' !== $model ? $model : (string) \get_option( 'plume_chat_model', '' );
-			$model  = isset( ModelChoice::offered()[ $wanted ] ) ? $wanted : '';
-			try {
-				$provider = $factory->make_connected_provider();
-			} catch ( ProviderException $e ) {
-				return new \WP_REST_Response(
-					[
-						'message' => $e->getMessage(),
-						'code'    => $e->get_error_code(),
-					],
-					422
-				);
-			}
-		} else {
-			// Checked before persisting the user turn, like the availability check below:
-			// an own-key site asking for a provider it has no key for (and the managed
-			// service no longer serves) is told so instead of being switched silently.
-			if ( $factory->missing_key_for( $requested_slug, $tier ) ) {
-				return new \WP_REST_Response(
-					[
-						'message' => $factory->missing_key_message( $requested_slug ),
-						'code'    => 'provider_key_missing',
-					],
-					422
-				);
-			}
-
-			$provider_slug = $factory->resolve_text_slug( $requested_slug, $tier );
-			if ( $provider_slug !== $requested_slug ) {
-				// A model id of the requested provider means nothing to the one that answers
-				// (for example gpt-6-sol sent to Claude), so use its default
-				// (CompletionRequest treats an empty model as "provider default").
-				$model = '';
-			}
-
-			$provider = $factory->make( $provider_slug );
-		}
-
-		// Checked before persisting the user turn: a client-side retry (e.g. while site
-		// registration is still completing in the background) re-sends the same content,
-		// and persisting unconditionally here would duplicate the user message on every
-		// such retry rather than only once the provider actually completes it.
-		// The connected provider was checked when it was built.
-		if ( ! $connected && ! $provider->is_available() ) {
-			// Proxy-capable providers are only unavailable when the site has
-			// neither an API key nor a proxy registration, so scheduling a
-			// registration is the fix; Ollama has no proxy path and needs a URL.
-			$proxy_capable = in_array( $provider_slug, ProviderFactory::PROXY_CAPABLE, true );
-
-			if ( $proxy_capable ) {
-				// Site token absent — schedule re-registration so the next page load succeeds.
-				// Guard against double-scheduling: add_action does not deduplicate identical callbacks on the same hook.
-				if ( ! has_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] ) ) {
-					add_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] );
-				}
-
-				// Routed through SiteRegistration so a permanent verification failure on
-				// record wins over the generic "still connecting" message. 422 (not 503)
-				// for site_unreachable: 503 conventionally implies "temporary, retry
-				// later" — the opposite of what a permanent failure represents. 'code' is
-				// load-bearing: ChatApp.jsx's REGISTRATION_RETRY_CODES matches on it, and
-				// deliberately excludes 'site_unreachable' so it surfaces immediately
-				// instead of being silently retried.
-				$error = SiteRegistration::get_unavailable_error();
-				if ( 'site_unreachable' === $error->get_error_code() ) {
-					return new \WP_REST_Response(
-						[
-							'message' => $error->get_error_message(),
-							'code'    => 'site_unreachable',
-						],
-						422
-					);
-				}
-
-				return new \WP_REST_Response(
-					[
-						'message' => $error->get_error_message(),
-						'code'    => 'not_registered',
-					],
-					503
-				);
-			}
-
-			return new \WP_REST_Response(
-				[
-					'message' => sprintf(
-						/* translators: %s: provider slug */
-						__( 'No API key configured for "%s". Please add one in Plume → Settings.', 'plume' ),
-						$provider_slug
-					),
-				],
-				422
-			);
-		}
-
-		return [ $provider, $provider_slug, $model ];
+		return new \WP_REST_Response( $body, (int) ( $answering->get_error_data()['status'] ?? 500 ) );
 	}
 
 	/**

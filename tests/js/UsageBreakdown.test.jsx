@@ -1,11 +1,11 @@
 /**
  * Unit tests for the Usage screen's breakdown by feature.
  *
- * @see src/usage/components/UsageBreakdown.jsx
+ * @see src/admin/settings/UsageBreakdown.jsx
  */
 import React from 'react';
 import { act } from 'react';
-import UsageBreakdown from '../../src/usage/components/UsageBreakdown';
+import UsageBreakdown from '../../src/admin/settings/UsageBreakdown';
 import mountRoot from './helpers/mountRoot';
 
 /**

@@ -171,7 +171,7 @@ describe( 'mobile tap targets', () => {
 } );
 
 describe( 'PHP page header twin', () => {
-	const php = read( 'includes/Admin/PageHeader.php' );
+	const php = read( 'plume-pro/includes/Admin/CalendarScreen.php' );
 	const paths = read( 'src/shared/plume-logo-paths.js' );
 	const logo = read( 'src/shared/PlumeLogo.jsx' );
 	const header = read( 'src/shared/PageHeader.jsx' );
@@ -190,9 +190,10 @@ describe( 'PHP page header twin', () => {
 	} );
 
 	it( 'prints only class names the React header and logo use', () => {
-		const phpClasses = [ ...php.matchAll( /class="([^"]+)"/g ) ].flatMap(
-			( m ) => m[ 1 ].split( /\s+/ )
-		);
+		const [ phpHeader ] = php.match( /<header[\s\S]*<\/header>/ );
+		const phpClasses = [
+			...phpHeader.matchAll( /class="([^"]+)"/g ),
+		].flatMap( ( m ) => m[ 1 ].split( /\s+/ ) );
 		const reactClasses = new Set(
 			[ ...( header + logo ).matchAll( /plume-[a-z0-9_-]+/g ) ].map(
 				( m ) => m[ 0 ]

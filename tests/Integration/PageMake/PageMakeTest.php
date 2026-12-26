@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\PageMake;
 
 use Plume\DB\ConversationStore;
+use Plume\DB\Schema;
 use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageList;
@@ -482,6 +483,92 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A theme that prints its colours only on a page prints them for the preview too, and the
+	 * request is left as it was.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_has_what_the_theme_prints_on_a_page(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'a-theme', false, [], '1' );
+					wp_enqueue_style( 'a-theme' );
+					wp_add_inline_style( 'a-theme', ':root{--brand:#123456}' );
+				}
+			}
+		);
+		// A style written inside a script is not one of the page's styles.
+		add_action(
+			'wp_head',
+			static function (): void {
+				echo '<script>var rule = "<style>.from-a-script{}</style>";</script>';
+				// A plugin that opens a buffer and leaves it open.
+				ob_start();
+			}
+		);
+		$id    = $this->planned();
+		$query = $GLOBALS['wp_query'];
+		$post  = $GLOBALS['post'] ?? null;
+		$done  = wp_styles()->done;
+		$level = ob_get_level();
+
+		// Twice, because WordPress prints a style once in a request.
+		foreach ( [ 1, 2 ] as $time ) {
+			$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+
+			$this->assertStringContainsString( '--brand:#123456', $shown['preview'], "Time {$time}" );
+			$this->assertMatchesRegularExpression( '/class="[^"]*page-template-default/', $shown['preview'], "Time {$time}" );
+		}
+		$this->assertStringNotContainsString( 'from-a-script', $shown['preview'] );
+		$this->assertSame( $query, $GLOBALS['wp_query'] );
+		$this->assertSame( $post, $GLOBALS['post'] ?? null );
+		$this->assertSame( $done, wp_styles()->done );
+		$this->assertSame( $level, ob_get_level() );
+		$this->assertNull( get_post( 1999999999 ) );
+	}
+
+	/**
+	 * Late block-variation styles added after the head appear in the preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_includes_late_block_variation_styles(): void {
+		add_action(
+			'wp_enqueue_scripts',
+			static function (): void {
+				if ( is_page() ) {
+					wp_register_style( 'block-style-variation-styles', false, [], false );
+					wp_add_inline_style( 'block-style-variation-styles', '.late-variation{color:red}' );
+				}
+			}
+		);
+		$id    = $this->planned();
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$id}" ) )->get_data();
+		$this->assertStringContainsString( '.late-variation', $shown['preview'] );
+	}
+
+	/**
+	 * A theme that fails while printing its styles still leaves a preview.
+	 *
+	 * @return void
+	 */
+	public function test_the_preview_survives_a_theme_that_fails(): void {
+		add_action(
+			'wp_head',
+			static function (): void {
+				throw new \Error( 'Only works on the front end.' );
+			}
+		);
+
+		$shown = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', "/plume/v1/pages/{$this->planned()}" ) )->get_data();
+
+		$this->assertSame( 'ready', $shown['state'] );
+		$this->assertStringContainsString( 'We are happy to hear from you.', $shown['preview'] );
+	}
+
+	/**
 	 * A page moved to the bin or deleted says so, and is not made again.
 	 *
 	 * @return void
@@ -629,6 +716,43 @@ class PageMakeTest extends IntegrationTestCase {
 	 */
 	public function test_only_a_plain_request_counts_as_asking_for_a_page( string $message, bool $asks ): void {
 		$this->assertSame( $asks, PageCreation::asks_for_a_page( $message ) );
+	}
+
+	/**
+	 * A list planned in a chat goes when that chat is deleted, and other lists stay.
+	 *
+	 * @return void
+	 */
+	public function test_deleting_a_chat_drops_the_pages_planned_in_it(): void {
+		Schema::create_tables();
+		$conversation = ( new ConversationStore() )->create( 'A page' );
+		$in_the_chat  = $this->planned();
+		$elsewhere    = $this->planned();
+		PageList::update( $in_the_chat, [ 'conversation' => $conversation ] );
+
+		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'DELETE', "/plume/v1/conversations/{$conversation}" ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNull( PageList::get( $in_the_chat ) );
+		$this->assertNotNull( PageList::get( $elsewhere ) );
+	}
+
+	/**
+	 * One person's lists do not pile up: the oldest goes once there are more than thirty.
+	 *
+	 * @return void
+	 */
+	public function test_only_the_newest_thirty_lists_are_kept_for_a_person(): void {
+		wp_set_current_user( self::$editor_user_id );
+		$user = get_current_user_id();
+		$ids  = [];
+		for ( $i = 0; $i < 31; $i++ ) {
+			$ids[] = PageList::add( $user, "Page {$i}", [], [] );
+		}
+
+		$this->assertNull( PageList::get( $ids[0] ) );
+		$this->assertNotNull( PageList::get( $ids[1] ) );
+		$this->assertNotNull( PageList::get( $ids[30] ) );
 	}
 
 	/**

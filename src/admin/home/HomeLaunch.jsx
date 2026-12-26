@@ -65,6 +65,7 @@ export function AlsoInPlume( { links = {} } ) {
  * @param {Function}  props.onOpenChat       Called with a chat ID.
  * @param {Function}  props.onShowHistory    Opens the history.
  * @param {Object}    [props.links]          `plumeData.links`.
+ * @param {boolean}   [props.canMakePage]    Whether chat may write a page here.
  * @param {boolean}   [props.showOwnKeyLine] Chat spends Plume credits although the site has a key.
  * @param {string}    [props.settingsUrl]    Settings screen, or '' when the person cannot open it.
  * @return {ReactElement} The home.
@@ -81,6 +82,7 @@ export default function HomeLaunch( {
 	onOpenChat,
 	onShowHistory,
 	links = {},
+	canMakePage = false,
 	showOwnKeyLine = false,
 	settingsUrl = '',
 } ) {
@@ -106,8 +108,18 @@ export default function HomeLaunch( {
 						) }
 					</h2>
 					<p className="plume-home-muted">
+						{ canMakePage
+							? __(
+									'I write, improve and check your posts and make new pages, showing each step.',
+									'plume'
+								)
+							: __(
+									'I write, improve and check your posts, and show each step.',
+									'plume'
+								) }{ ' ' }
+						{ /* SEO details default to being written without a card, so "anything" would not be true. */ }
 						{ __(
-							'I write, improve and check your posts, show each step, and ask before anything changes.',
+							"Unless Plume's settings say otherwise, I ask before saving posts and pages, but save SEO details straight away.",
 							'plume'
 						) }
 					</p>

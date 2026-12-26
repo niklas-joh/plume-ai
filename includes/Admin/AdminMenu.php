@@ -18,15 +18,15 @@ use Plume\Extension\Hooks;
 /**
  * Registers the top-level Plume admin menu and all sub-menu pages.
  *
- * Five entries at most: Chat, SEO, Images, Settings and Plan and usage. Old
- * addresses still work, and lead to one of them.
+ * Four entries at most: Chat, SEO, Images and Settings. Old addresses still work,
+ * and lead to one of them.
  */
 class AdminMenu {
 
 	/**
 	 * Old addresses that now redirect to another screen.
 	 */
-	private const REDIRECTS = [ 'plume-chat', 'plume-generator', 'plume-upgrade' ];
+	private const REDIRECTS = [ 'plume-chat', 'plume-generator', 'plume-usage', 'plume-upgrade' ];
 
 	/**
 	 * Most links an add-on may put on the chat home.
@@ -39,6 +39,7 @@ class AdminMenu {
 	 * @since 1.0.0
 	 * @since 2.3.0 Upgrade needs `manage_options`; SEO and Images are listed only while enabled.
 	 * @since 2.6.0 Chat is the top-level screen; Dashboard is gone; Usage and Upgrade are one page.
+	 * @since NEXT_VERSION Plan and usage is a tab of Settings.
 	 * @return void
 	 */
 	public static function register(): void {
@@ -67,17 +68,15 @@ class AdminMenu {
 		}
 		add_submenu_page( 'plume', __( 'Settings', 'plume' ), __( 'Settings', 'plume' ), 'manage_options', 'plume-settings', [ SettingsPage::class, 'render' ] );
 
-		// Plan, credits and licence. Always listed for administrators, also while the Usage
-		// module is off, because it is where the site is connected and a licence is linked.
-		add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-usage', [ UsagePage::class, 'render' ] );
-
 		// Old addresses. Their `load-` hook redirects before anything is printed; the
 		// hook name is the one WordPress returns, because it holds the translated menu title.
 		$chat = add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-chat', [ ChatPage::class, 'render' ] );
 		add_action( 'load-' . $chat, [ self::class, 'redirect_chat' ] );
 		$write = add_submenu_page( 'plume', __( 'Chat', 'plume' ), __( 'Chat', 'plume' ), 'edit_posts', 'plume-generator', [ ChatPage::class, 'render' ] );
 		add_action( 'load-' . $write, [ self::class, 'redirect_write_post' ] );
-		$upgrade = add_submenu_page( 'plume', __( 'Plan and usage', 'plume' ), __( 'Plan and usage', 'plume' ), 'manage_options', 'plume-upgrade', [ UsagePage::class, 'render' ] );
+		$usage = add_submenu_page( 'plume', __( 'Settings', 'plume' ), __( 'Settings', 'plume' ), 'manage_options', 'plume-usage', [ SettingsPage::class, 'render' ] );
+		add_action( 'load-' . $usage, [ self::class, 'redirect_usage' ] );
+		$upgrade = add_submenu_page( 'plume', __( 'Settings', 'plume' ), __( 'Settings', 'plume' ), 'manage_options', 'plume-upgrade', [ SettingsPage::class, 'render' ] );
 		add_action( 'load-' . $upgrade, [ self::class, 'redirect_upgrade' ] );
 
 		add_action( 'admin_enqueue_scripts', [ self::class, 'hide_redirects' ], 1 );
@@ -160,14 +159,42 @@ class AdminMenu {
 	}
 
 	/**
+	 * Send the old Plan and usage address to its tab in Settings, keeping the result
+	 * of a connection retry that was started there.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function redirect_usage(): void {
+		$url = self::plan_url();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended,WordPress.Security.ValidatedSanitizedInput.InputNotSanitized,WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- read only, and used only when it is exactly one of two words.
+		$retry = $_GET['plume_retry_verification'] ?? '';
+		if ( in_array( $retry, [ 'success', 'fail' ], true ) ) {
+			$url .= '&plume_retry_verification=' . $retry;
+		}
+		wp_safe_redirect( $url );
+		exit;
+	}
+
+	/**
 	 * Send the old Upgrade address to the plan section of Plan and usage.
 	 *
 	 * @since 2.6.0
 	 * @return void
 	 */
 	public static function redirect_upgrade(): void {
-		wp_safe_redirect( admin_url( 'admin.php?page=plume-usage#plume-plan' ) );
+		wp_safe_redirect( self::plan_url() . '#plume-plan' );
 		exit;
+	}
+
+	/**
+	 * Address of the Plan and usage tab in Settings. Only administrators can open it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function plan_url(): string {
+		return admin_url( 'admin.php?page=plume-settings&tab=' . SettingsPage::PLAN_TAB );
 	}
 
 	/**
@@ -221,7 +248,7 @@ class AdminMenu {
 		}
 
 		return [
-			'usage'  => current_user_can( 'manage_options' ) ? esc_url_raw( admin_url( 'admin.php?page=plume-usage' ) ) : '',
+			'usage'  => current_user_can( 'manage_options' ) ? esc_url_raw( self::plan_url() ) : '',
 			'extra'  => $extra,
 			'notice' => self::home_link( $added['notice'] ?? null, 'text' ),
 		];

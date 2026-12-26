@@ -20,7 +20,7 @@ jest.mock(
 	() => new Proxy( {}, { get: () => () => <span /> } )
 );
 
-const USAGE = '/wp-admin/admin.php?page=plume-usage';
+const USAGE = '/wp-admin/admin.php?page=plume-settings&tab=usage';
 const GAPS = {
 	scope: 'site',
 	total: 5,
@@ -147,6 +147,22 @@ describe( 'the chat home', () => {
 		jest.useRealTimers();
 		await click( container.querySelector( '.plume-context-picker__item' ) );
 	};
+
+	it( 'says SEO details are saved straight away, and names pages only where one can be made', async () => {
+		const intro = () =>
+			container.querySelector( '.plume-home-intro p' ).textContent;
+
+		await mount();
+		expect( intro() ).toContain( 'but save SEO details straight away' );
+		expect( intro() ).not.toContain( 'make new pages' );
+
+		act( () => root.unmount() );
+		root = createRoot( container );
+		window.plumeData.canMakePage = '1';
+		await mount();
+		expect( intro() ).toContain( 'make new pages' );
+		expect( intro() ).toContain( 'but save SEO details straight away' );
+	} );
 
 	it( 'keeps the lists closed until asked, and opens one at a time', async () => {
 		await mount();

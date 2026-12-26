@@ -30,7 +30,16 @@ const usageHandler = ( body = fx.USAGE_WITH_BREAKDOWN ) => ( {
 } );
 
 /**
- * Captures the Usage screen with the given GET /usage body.
+ * GET /settings mock. The Settings screen reads it whichever tab is open.
+ */
+const settingsHandler = {
+	method: 'GET',
+	route: /^\/settings$/,
+	reply: json( 200, fx.SETTINGS ),
+};
+
+/**
+ * Captures Settings, Plan and usage with the given GET /usage body.
  *
  * @param {Object}                                    args
  * @param {import('@playwright/test').Page}           args.page
@@ -42,12 +51,11 @@ const usageHandler = ( body = fx.USAGE_WITH_BREAKDOWN ) => ( {
  * @return {Promise<void>}
  */
 async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
-	// UsageDashboard fetches only GET /usage; it has no other REST calls.
 	const log = await prepare( page, {
 		baseURL,
-		handlers: [ usageHandler( body ) ],
+		handlers: [ settingsHandler, usageHandler( body ) ],
 	} );
-	await page.goto( `${ ADMIN }plume-usage` );
+	await page.goto( `${ ADMIN }plume-settings&tab=usage` );
 	await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
 		timeout: READY_TIMEOUT,
 	} );
@@ -71,13 +79,7 @@ async function captureSettingsTab(
 ) {
 	const log = await prepare( page, {
 		baseURL,
-		handlers: [
-			{
-				method: 'GET',
-				route: /^\/settings$/,
-				reply: json( 200, fx.SETTINGS ),
-			},
-		],
+		handlers: [ settingsHandler ],
 	} );
 	await page.goto( `${ ADMIN }plume-settings&tab=${ tab }` );
 	await expect( page.getByText( readyOnScreen ) ).toBeVisible( {
@@ -151,7 +153,7 @@ async function captureProviders(
 /**
  * Captures "Plan and usage" in a state pinned server-side by the visual-state
  * mu-plugin (the screen id is the state name). The plan and connection are
- * printed in PHP; the usage screen above them reads GET /usage.
+ * printed in PHP; the credits above them come from GET /usage.
  *
  * @param {Object}                                    args
  * @param {import('@playwright/test').Page}           args.page
@@ -171,9 +173,9 @@ async function captureUpgrade(
 	const log = await prepare( page, {
 		baseURL,
 		serverState: id,
-		handlers: [ usageHandler( usage ) ],
+		handlers: [ settingsHandler, usageHandler( usage ) ],
 	} );
-	await page.goto( `${ ADMIN }plume-usage` );
+	await page.goto( `${ ADMIN }plume-settings&tab=usage` );
 	await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
 		timeout: READY_TIMEOUT,
 	} );
@@ -181,7 +183,7 @@ async function captureUpgrade(
 	// upgrade card), and a locator that matches several fails in strict mode.
 	// Waiting for the first one is enough: `ready()` checks the rest.
 	await expect(
-		page.locator( '#plume-upgrade .plume-upgrade-card' ).first()
+		page.locator( '#plume-plan .plume-upgrade-card' ).first()
 	).toBeVisible( { timeout: READY_TIMEOUT } );
 	await ready( page );
 	await shoot( page, testInfo, log, { id } );
@@ -1258,7 +1260,7 @@ const CAPTURE = {
 			'upgrade',
 			{ ...fx.USAGE_WITH_BREAKDOWN, tier: 'free', tier_label: 'Free' },
 			async ( page ) => {
-				const plan = page.locator( '#plume-upgrade' );
+				const plan = page.locator( '#plume-plan' );
 				await expect( plan ).toContainText( 'Free' );
 				await expect(
 					plan

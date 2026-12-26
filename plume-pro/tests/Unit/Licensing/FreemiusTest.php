@@ -174,7 +174,21 @@ class FreemiusTest extends TestCase {
 		$this->assertSame( '__return_false', $fs->filters['show_deactivation_feedback_form'] );
 		$this->assertSame( [ Freemius::class, 'icon_path' ], $fs->filters['plugin_icon'] );
 		$this->assertFileExists( Freemius::icon_path() );
+		$this->assertSame( [ Freemius::class, 'account_page' ], $fs->filters['templates/account.php'] );
 		$this->assertSame( [ \Plume\Pro\Core\Plugin::class, 'uninstall' ], $fs->actions['after_uninstall'] );
+	}
+
+	public function test_the_account_page_starts_with_a_way_back_to_the_plan(): void {
+		\Brain\Monkey\setUp();
+		\Brain\Monkey\Functions\stubTranslationFunctions();
+		\Brain\Monkey\Functions\stubEscapeFunctions();
+		\Brain\Monkey\Functions\when( 'admin_url' )->alias( static fn( string $path ) => 'https://example.test/wp-admin/' . $path );
+
+		$html = Freemius::account_page( '<div>The SDK page</div>' );
+		\Brain\Monkey\tearDown();
+
+		$this->assertStringContainsString( 'href="https://example.test/wp-admin/admin.php?page=plume-usage"', $html );
+		$this->assertStringEndsWith( '<div>The SDK page</div>', $html );
 	}
 
 	/**

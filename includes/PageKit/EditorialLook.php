@@ -269,14 +269,8 @@ final class EditorialLook extends SectionKit {
 
 		$words   = Blocks::join( array_merge( [ $this->heading( $s['title'], $level, null, 'clamp(1.8rem, 3.6vw, 3rem)' ) ], $words ) );
 		$picture = Blocks::image( $this->picture( $s['picture'] ), '3/4', '', true );
-		$left    = 'picture_left' === $s['layout'];
 
-		return Blocks::columns(
-			$left ? [ $picture, $words ] : [ $words, $picture ],
-			'bottom',
-			'3.5rem',
-			$left ? [ [ 'width' => '41%' ], [ 'width' => '59%' ] ] : [ [ 'width' => '59%' ], [ 'width' => '41%' ] ]
-		);
+		return self::picture_beside( $s, $picture, $words, 'bottom', '3.5rem', 41 );
 	}
 
 	/**

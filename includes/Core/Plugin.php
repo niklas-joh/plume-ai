@@ -144,7 +144,6 @@ class Plugin {
 		\Plume\PageMake\SamplePage::register_hooks();
 		add_filter( 'plugin_action_links_' . PLUME_BASENAME, [ \Plume\Admin\AdminMenu::class, 'action_links' ] );
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
-		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();
@@ -164,6 +163,7 @@ class Plugin {
 		if ( $this->modules->is_enabled( 'chat' ) ) {
 			add_action( 'plugins_loaded', [ \Plume\Modules\Chat\ChatModule::class, 'register' ], 20 );
 			\Plume\Modules\Editor\EditorModule::register();
+			\Plume\PageEdit\PageEditing::register_hooks();
 		}
 		if ( $this->modules->is_enabled( 'usage' ) ) {
 			\Plume\Modules\Usage\UsageModule::register();

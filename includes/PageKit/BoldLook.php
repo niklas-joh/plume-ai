@@ -269,14 +269,8 @@ final class BoldLook extends SectionKit {
 			return $words;
 		}
 		$picture = Blocks::image( $this->picture( $s['picture'] ), '4/5', self::RADIUS, true );
-		$left    = 'picture_left' === $s['layout'];
 
-		return Blocks::columns(
-			$left ? [ $picture, $words ] : [ $words, $picture ],
-			'center',
-			self::GAP,
-			$left ? [ [ 'width' => '40%' ], [ 'width' => '60%' ] ] : [ [ 'width' => '60%' ], [ 'width' => '40%' ] ]
-		);
+		return self::picture_beside( $s, $picture, $words, 'center', self::GAP, 40 );
 	}
 
 	/**
@@ -374,14 +368,8 @@ final class BoldLook extends SectionKit {
 			return $words;
 		}
 		$picture = Blocks::image( $this->picture( $s['picture'] ), '1', self::RADIUS, true );
-		$left    = 'picture_left' === $s['layout'];
 
-		return Blocks::columns(
-			$left ? [ $picture, $words ] : [ $words, $picture ],
-			'center',
-			self::GAP,
-			$left ? [ [ 'width' => '45%' ], [ 'width' => '55%' ] ] : [ [ 'width' => '55%' ], [ 'width' => '45%' ] ]
-		);
+		return self::picture_beside( $s, $picture, $words, 'center', self::GAP, 45 );
 	}
 
 	/**

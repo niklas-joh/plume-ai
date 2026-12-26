@@ -22,7 +22,7 @@ FS_CLASS_FILE="includes/Licensing/Freemius.php"
 FS_SDK_FILE="${PLUGIN_SLUG}/vendor/freemius/wordpress-sdk/start.php"
 # The bundles of plume-pro/webpack.config.js. They are build output, so a zip made without
 # `npm run build` would ship admin screens that load nothing.
-PRO_BUNDLES=(calendar inbox)
+PRO_BUNDLES=(calendar inbox plan-week)
 VERSION=""
 SKIP_BUILD=false
 

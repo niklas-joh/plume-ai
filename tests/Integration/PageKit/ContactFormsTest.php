@@ -9,7 +9,11 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageKit;
 
+use Plume\Modules\Chat\SiteBrief;
 use Plume\PageKit\ContactForms;
+use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
+use Plume\PageMake\PageMaker;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -72,5 +76,42 @@ class ContactFormsTest extends IntegrationTestCase {
 	public function test_shortcode_formats_cf7_and_wpforms(): void {
 		$this->assertSame( '[contact-form-7 id="42"]', ContactForms::shortcode( 'cf7', 42 ) );
 		$this->assertSame( '[wpforms id="7"]', ContactForms::shortcode( 'wpforms', 7 ) );
+	}
+
+	/**
+	 * A published form of an active plugin is named to the model and drawn in every look, and its
+	 * section is left out once the form has gone.
+	 *
+	 * @return void
+	 */
+	public function test_a_published_form_is_offered_and_drawn_until_it_goes(): void {
+		// There is no undefining it: from here on the process has Contact Form 7, but no forms of it.
+		if ( ! defined( 'WPCF7_VERSION' ) ) {
+			define( 'WPCF7_VERSION', 'test' );
+		}
+		wp_set_current_user( self::$editor_user_id );
+		$id      = self::factory()->post->create(
+			[
+				'post_type'  => 'wpcf7_contact_form',
+				'post_title' => 'Say hello',
+			]
+		);
+		$section = [
+			'type'  => 'form',
+			'tone'  => 'plain',
+			'title' => 'Write to us',
+			'form'  => $id,
+		];
+
+		$this->assertStringContainsString( "Contact forms: {$id} Say hello.", SiteBrief::content() );
+		foreach ( SectionKit::LOOKS as $look ) {
+			$this->assertStringContainsString( "[contact-form-7 id=\"{$id}\"]", SectionKit::for_look( $look )->section( $section ), $look );
+		}
+
+		wp_trash_post( $id );
+		$this->assertWPError( SectionList::check_section( $section ) );
+		[ $kept, $notes ] = PageMaker::still_usable( [ $section ] );
+		$this->assertSame( [], $kept );
+		$this->assertCount( 1, $notes );
 	}
 }

@@ -1,6 +1,6 @@
 === Plume AI - Write and Design ===
 Contributors: niklasjohansson
-Tags: ai, writing, content, images, chatbot
+Tags: ai, ai writer, content generator, seo, gutenberg
 Requires at least: 6.9
 Tested up to: 7.2
 Stable tag: 2.7.0
@@ -8,7 +8,7 @@ Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default.
+AI writer for WordPress: ask for a page in your theme's look or a blog post, review it before it is saved, and write SEO titles and descriptions.
 
 == Description ==
 
@@ -23,10 +23,11 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 * **Chat assistant**: brainstorm, research and rewrite in a conversation that can read your posts and search your content.
 * **Write a post from chat**: start from "Write a post about a topic" or "Turn my notes into a post", get a full draft and review it before anything is saved. A draft has one fixed price in Plume credits, and uses none with your own API key or an AI provider connected in WordPress 7.0 and later.
 * **Ask for a page**: say what it is for and Plume lays it out in your theme's look, ready in the WordPress editor. Change anything by hand, then publish when you are happy. For pages made in the WordPress editor (Gutenberg), not Elementor or Divi. Works with Plume credits, with your own API key, or with Claude connected in WordPress 7.0 and later.
+* **Change a page by asking**: new wording, opening hours, a different button or a new order, for the whole page or one section. Undo takes it back, and a live page stays as it is until you press Save. For pages made in the WordPress editor (Gutenberg), not Elementor or Divi. Works with Plume credits, with your own API key, or with Claude connected in WordPress 7.0 and later.
 * **Editor sidebar and block toolbar**: chat about the post you are editing, check a quick SEO checklist, and ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, with a before-and-after preview to accept or reject.
 * **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
 * **AI images**: create a featured image from a text prompt and set it in one click (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).
-* **Plan and usage**: see how many credits you have used this month.
+* **Plan and usage**, a tab in Settings: see how many credits you have used this month.
 
 = Plans =
 
@@ -36,7 +37,7 @@ Credits are the monthly allowance on the Plume managed service. Requests that go
 
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
 * **Your own Claude account** (free): on WordPress 7.0 and later, Plume writes through Claude (Anthropic) set up under Settings → Connectors, with no Plume credits. You pay Anthropic directly.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Settings, Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 * **Your own API key** (free): add an OpenAI or Google Gemini key and requests go straight to your provider with no credit limit. You pay your provider directly. Claude keys and Ollama servers already saved in Plume keep working in this version, and stop only in version 3.0, which is still to come and planned for the end of January 2027. New ones can be added only on WordPress 6.9.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
@@ -105,12 +106,12 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Screenshots ==
 
-1. The home: ask for what you need, pick a starter and return to recent chats.
-2. A chat with the assistant, with your saved voice and language.
-3. Write a post from chat: describe it, then review the full draft before anything is saved.
-4. AI SEO: see which posts are missing metadata and generate it in one click.
-5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key, or an AI provider connected in WordPress.
-6. Settings: choose your default AI and image providers, or add your own API keys.
+1. Ask for a page and preview it before it is saved.
+2. The page opens in the WordPress editor, where Plume lists details to fill in and where each link goes.
+3. The home screen: ask for what you need, pick a starter or return to a recent chat.
+4. Ask for a blog post and review the full draft before it is saved.
+5. Ask Plume to rewrite a paragraph and compare before and after in the editor.
+6. AI SEO: see which posts are missing details, then write them on the same screen.
 
 == Changelog ==
 
@@ -314,7 +315,7 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 `plume-proxy.plumewp.workers.dev`
 
 * **Used for:** Chat, post drafts and AI SEO when you have chosen Plume credits and do not write with an API key or Ollama of your own. If an AI provider is connected in WordPress 7.0 or later, AI SEO and drafts started with the two post starters in chat may use that instead (see below). While Plume waits for an administrator to choose a connection, because the key or Ollama address it wrote with has been removed, nothing is sent here. While Plume is set to use Claude through WordPress, none of the three are sent here, including on a site that used Plume credits before. While Plume uses Plume credits, add-ons that run background tasks, such as Plume Pro, use it from a separate monthly allowance when the site does not write with an API key or Ollama of its own and that text does not go to a provider connected in WordPress.
-* **Sent, and when:** Not until an administrator chooses Plume credits. Then, when that choice is made or the first time you use it, your site URL, to register the site and assign its plan. With each request, your prompt and the content you send, including a small copy of the featured image when AI SEO writes alt text. In chat, each request also carries your site's name, tagline and address, and the titles of your latest published posts and pages, so answers fit your site. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. The service passes this to the AI provider for the model used and does not keep message content beyond the request. Background tasks add a number that identifies the run and nothing else. To apply the monthly background allowance, the service keeps a monthly total for your site and, for three months, a short list of those run numbers with what each used, plus a short marker while a request runs. It keeps no prompt, response or post content for this.
+* **Sent, and when:** Not until an administrator chooses Plume credits. Then, when that choice is made or the first time you use it, your site URL, to register the site and assign its plan. With each request, your prompt and the content you send, including a small copy of the featured image when AI SEO writes alt text. In chat, each request also carries your site's name, tagline and address, and the titles of your latest published posts and pages, so answers fit your site. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When you ask to change a page in the editor, the text of that page or of the selected section, your request and up to two earlier ones are sent, and the titles and descriptions of matching pictures in your media library may be sent too. The service passes this to the AI provider for the model used and does not keep message content beyond the request. Background tasks add a number that identifies the run and nothing else. To apply the monthly background allowance, the service keeps a monthly total for your site and, for three months, a short list of those run numbers with what each used, plus a short marker while a request runs. It keeps no prompt, response or post content for this.
 * **Recorded:** For each request and registration attempt, your site's domain (including any path in the site URL; recorded only for successful registrations and for requests from registered sites), the two-letter country Cloudflare reports for your server (never the IP address), plan, feature, screen, AI provider and model, token counts, credits used, response time and whether it worked. A failed verification or a declined registration records no domain, only a short hashed reference (`site_ref`, the first 12 characters of the SHA-256 hash of the site URL) and the reason. Other failed attempts record neither. Never prompts, responses, API keys or user details. The statistics are used to operate and bill the service (credit limits), monitor reliability and speed, and improve the product. Background requests are marked as such.
 * **Kept:** With Cloudflare for up to 90 days, then copied daily to Plume's Google Cloud project in the EU, where they are kept for up to 2 years. Site records needed to run the service are kept while the site stays registered. Cloudflare processes your IP address, and the network it belongs to, to deliver requests and limit abuse, and it may appear in Cloudflare's short-lived request logs, but it is not recorded in the statistics.
 * **Your choice:** Turn off "Share managed-service request statistics" under Plume AI → Settings → Features. It applies from the moment you turn it off, and statistics already recorded (for example from the site's first registration) are kept. Credit counting continues, because your plan's limits need it.
@@ -333,25 +334,25 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 = Anthropic (Claude) =
 
 * **Used for:** Writing with a Claude model, directly with your own key, through the managed service or through the connection set up in WordPress.
-* **Sent, and when:** Your prompts and content when you use a Claude model. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When Claude is your default AI provider, or you have chosen Claude through WordPress for Plume, AI SEO also sends a small copy of the featured image so the alt text describes it.
+* **Sent, and when:** Your prompts and content when you use a Claude model. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When you ask to change a page in the editor, the text of that page or of the selected section, your request and up to two earlier ones are sent, and the titles and descriptions of matching pictures in your media library may be sent too. When Claude is your default AI provider, or you have chosen Claude through WordPress for Plume, AI SEO also sends a small copy of the featured image so the alt text describes it.
 * **Links:** [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy).
 
 = OpenAI =
 
 * **Used for:** Writing with an OpenAI model, and creating images when OpenAI is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
+* **Sent, and when:** Your prompts and content when you use an OpenAI model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When you ask to change a page in the editor, the text of that page or of the selected section, your request and up to two earlier ones are sent, and the titles and descriptions of matching pictures in your media library may be sent too. When OpenAI is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
 * **Links:** [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy).
 
 = Google Gemini =
 
 * **Used for:** Writing with a Gemini model, and creating images when Gemini is your image provider (images are sent directly with your own key).
-* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
+* **Sent, and when:** Your prompts and content when you use a Gemini model, and your image prompts when it makes images. In chat, that includes your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When you ask to change a page in the editor, the text of that page or of the selected section, your request and up to two earlier ones are sent, and the titles and descriptions of matching pictures in your media library may be sent too. When Gemini is your default AI provider or image provider, AI SEO also sends a small copy of the featured image so the alt text describes it, directly with your own key.
 * **Links:** [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy).
 
 = The AI provider connected in WordPress =
 
 * **Used for:** Images when you choose Automatic as the image provider, and, if your site has no API key of its own and has not switched from one (or from Ollama) to Plume credits, the text Plume writes for you (posts, SEO text and image prompt ideas). In chat, only drafts started with "Write a post about a topic" or "Turn my notes into a post" use it, unless you choose Claude for Plume: then all of chat and that text use Claude (Anthropic) only. It needs WordPress 7.0 or later with a provider set up under Settings → Connectors.
-* **Sent, and when:** Your prompt goes to WordPress, which sends it to that provider with the credentials WordPress holds. In chat, that includes your recent messages, the site content the reply needs, your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When you have chosen Claude for Plume, AI SEO also sends a small copy of the featured image so the alt text describes it. Plume only checks that a credential is set, and never copies or shows it, the request does not go through the managed service, and it does not use Plume credits. To check that a provider can do the job, Plume asks WordPress, which may ask the provider for its list of models. None of your content is part of that, and Plume keeps the answer for five minutes. While Plume uses Plume credits, your developer can set the option `plume_text_route` to `native` to turn off text routing.
+* **Sent, and when:** Your prompt goes to WordPress, which sends it to that provider with the credentials WordPress holds. In chat, that includes your recent messages, the site content the reply needs, your site's name, tagline and address and the titles of your latest published posts and pages. Chat may also send the names of up to five of your contact forms and, when making a page, the titles, descriptions and file names of matching pictures in your media library. When you ask to change a page in the editor, the text of that page or of the selected section, your request and up to two earlier ones are sent, and the titles and descriptions of matching pictures in your media library may be sent too. When you have chosen Claude for Plume, AI SEO also sends a small copy of the featured image so the alt text describes it. Plume only checks that a credential is set, and never copies or shows it, the request does not go through the managed service, and it does not use Plume credits. To check that a provider can do the job, Plume asks WordPress, which may ask the provider for its list of models. None of your content is part of that, and Plume keeps the answer for five minutes. While Plume uses Plume credits, your developer can set the option `plume_text_route` to `native` to turn off text routing.
 * **Links:** The provider you connected sets its own terms and privacy policy. Plume installs no plugin and adds no provider.
 
 = Freemius (checkout and customer portal) =
@@ -359,7 +360,7 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 `checkout.freemius.com`, `customers.freemius.com`, `dashboard.freemius.com`
 
 * **Used for:** Checkout, the customer portal and licence recovery for the separate Plume Pro add-on. Payment is handled by Freemius, and the plugin never stores payment details.
-* **Sent, and when:** Only if you follow a link on Plan and usage (Get Plume Pro, or manage your subscription, downloads and invoices, or get your licence key by email). Plume sends nothing about your site or account with these links.
+* **Sent, and when:** Only if you follow a link in Settings, Plan and usage (Get Plume Pro, or manage your subscription, downloads and invoices, or get your licence key by email). Plume sends nothing about your site or account with these links.
 * **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 
 = Ollama =

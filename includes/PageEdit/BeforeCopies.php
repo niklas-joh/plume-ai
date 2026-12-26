@@ -1,6 +1,6 @@
 <?php
 /**
- * The private copy of a page as it was before a change.
+ * The record of a page as it was before a change.
  *
  * @package Plume
  */
@@ -16,9 +16,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Keeps the last few versions of a page as it was before Plume was asked to change it.
  *
- * They are private post meta, not revisions, which a site can switch off or trim. Meta
- * stores the bytes as they are, is deleted with the page, is not offered over REST and
- * is left out of exports. Nothing here checks permissions: the caller does.
+ * Each one is private post meta. Where the site keeps every revision, it only points at
+ * the WordPress revision holding the page, so the content is stored once. Where revisions
+ * are off or limited, or one could not hold the page byte for byte, the meta holds the
+ * content itself. The meta is deleted with the page, is not offered over REST and is left
+ * out of exports. Nothing here checks permissions: the caller does.
  *
  * @since 2.7.0
  */
@@ -82,18 +84,46 @@ final class BeforeCopies {
 	 * @return array|null The stored copy, or null when it could not be stored.
 	 */
 	public static function add( int $post_id, string $before ): ?array {
-		$copy = [
+		$revision = self::revision_holding( $post_id, $before );
+		$copy     = [
 			'id'      => \wp_generate_uuid4(),
 			'post_id' => $post_id,
 			'user_id' => \get_current_user_id(),
 			'created' => time(),
-			'before'  => $before,
-		];
+		] + (
+			$revision
+				? [
+					'revision' => $revision,
+					'hash'     => md5( $before ),
+				]
+				: [ 'before' => $before ]
+		);
 		if ( ! \add_post_meta( $post_id, self::META_KEY, \wp_slash( $copy ) ) ) {
 			return null;
 		}
 
 		return $copy;
+	}
+
+	/**
+	 * The page content a stored copy stands for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $copy Stored copy.
+	 * @return string|null Null when the revision it points at is gone or no longer holds it.
+	 */
+	public static function content( array $copy ): ?string {
+		if ( ! isset( $copy['revision'] ) ) {
+			return isset( $copy['before'] ) ? (string) $copy['before'] : null;
+		}
+
+		$id = (int) $copy['revision'];
+		if ( \wp_is_post_revision( $id ) !== (int) $copy['post_id'] ) {
+			return null;
+		}
+		$content = (string) \get_post_field( 'post_content', $id, 'raw' );
+
+		return md5( $content ) === ( $copy['hash'] ?? '' ) ? $content : null;
 	}
 
 	/**
@@ -137,5 +167,40 @@ final class BeforeCopies {
 	 */
 	public static function delete( int $post_id, array $copy ): void {
 		\delete_post_meta( $post_id, self::META_KEY, \wp_slash( $copy ) );
+	}
+
+	/**
+	 * The revision that holds this content byte for byte, made now if there is none.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Page.
+	 * @param string $content Content as it is now.
+	 * @return int Revision ID, or 0 when the content has to be kept in full.
+	 */
+	private static function revision_holding( int $post_id, string $content ): int {
+		$post = \get_post( $post_id );
+		// Anything less than every revision and the one wanted can be trimmed away.
+		if ( ! $post instanceof \WP_Post || -1 !== \wp_revisions_to_keep( $post ) ) {
+			return 0;
+		}
+
+		foreach ( \wp_get_post_revisions( $post_id, [ 'posts_per_page' => 5 ] ) as $revision ) {
+			// An autosave is overwritten by the next one.
+			if ( ! \wp_is_post_autosave( $revision ) && $revision->post_content === $content ) {
+				return $revision->ID;
+			}
+		}
+
+		$made = \wp_save_post_revision( $post_id );
+		if ( ! \is_int( $made ) || $made <= 0 ) {
+			return 0;
+		}
+		if ( \get_post_field( 'post_content', $made, 'raw' ) === $content ) {
+			return $made;
+		}
+		// A filter altered it on the way in, so it is not the page and must not be left to restore.
+		\wp_delete_post_revision( $made );
+
+		return 0;
 	}
 }

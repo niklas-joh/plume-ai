@@ -576,6 +576,66 @@ HTML;
 		remove_theme_support( 'block-templates' );
 	}
 
+	public function test_a_site_that_keeps_revisions_stores_the_page_once(): void {
+		$id     = $this->page();
+		$before = get_post( $id )->post_content;
+
+		$copy = PageVersions::keep( get_post( $id ) );
+
+		$this->assertIsArray( $copy );
+		$this->assertArrayNotHasKey( 'before', BeforeCopies::all( $id )[0] );
+		$this->assertSame( $before, get_post( $copy['revision'] )->post_content );
+		wp_update_post( wp_slash( [ 'ID' => $id, 'post_content' => '<!-- wp:paragraph --><p>New</p><!-- /wp:paragraph -->' ] ) );
+		$this->assertSame( $before, PageVersions::earlier( get_post( $id ) ) );
+
+		// The revision the site already has is used again, not doubled.
+		$count = count( wp_get_post_revisions( $id ) );
+		$this->assertIsArray( PageVersions::keep( get_post( $id ) ) );
+		$this->assertCount( $count, wp_get_post_revisions( $id ) );
+	}
+
+	public function test_a_revision_changed_or_removed_since_is_not_offered(): void {
+		global $wpdb;
+		$id   = $this->page();
+		$copy = PageVersions::keep( get_post( $id ) );
+		wp_update_post( wp_slash( [ 'ID' => $id, 'post_content' => '<!-- wp:paragraph --><p>New</p><!-- /wp:paragraph -->' ] ) );
+
+		$wpdb->update( $wpdb->posts, [ 'post_content' => 'Other' ], [ 'ID' => $copy['revision'] ] );
+		clean_post_cache( $copy['revision'] );
+		$this->assertNull( PageVersions::earlier( get_post( $id ) ) );
+
+		wp_delete_post_revision( $copy['revision'] );
+		$this->assertNull( PageVersions::earlier( get_post( $id ) ) );
+	}
+
+	public function test_a_revision_limit_means_the_copy_is_kept_in_full(): void {
+		add_filter( 'wp_revisions_to_keep', static fn(): int => 3 );
+		$id = $this->page();
+
+		$copy = PageVersions::keep( get_post( $id ) );
+
+		$this->assertSame( get_post( $id )->post_content, $copy['before'] );
+		$this->assertArrayNotHasKey( 'revision', $copy );
+	}
+
+	public function test_a_revision_that_would_be_filtered_is_removed_and_the_copy_kept_in_full(): void {
+		$id = $this->page( '<!-- wp:html --><iframe src="https://example.org/map"></iframe><!-- /wp:html -->' );
+		kses_init_filters();
+
+		$copy = PageVersions::keep( get_post( $id ) );
+		kses_remove_filters();
+
+		$this->assertSame( get_post( $id )->post_content, $copy['before'] );
+		$this->assertSame( [], wp_get_post_revisions( $id ) );
+	}
+
+	public function test_a_copy_stored_in_full_by_an_earlier_version_is_still_offered(): void {
+		$id = $this->page();
+		add_post_meta( $id, BeforeCopies::META_KEY, wp_slash( [ 'id' => 'old', 'post_id' => $id, 'user_id' => 1, 'created' => 1, 'before' => 'As it was <b>\\</b>' ] ) );
+
+		$this->assertSame( 'As it was <b>\\</b>', PageVersions::earlier( get_post( $id ) ) );
+	}
+
 	public function test_only_the_newest_copies_are_kept_privately_and_go_with_the_page(): void {
 		$id = $this->page();
 		// A site with revisions switched off keeps its copies all the same.

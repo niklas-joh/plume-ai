@@ -290,8 +290,8 @@ export class UsageCounter extends DurableObject< Env > {
 	}
 
 	/**
-	 * Admit an interactive call and set its estimated cost aside, so that calls
-	 * running at the same time cannot all pass the limit together. Refused once
+	 * Admit an interactive call and set its estimated cost aside, so that the
+	 * limit takes calls still running into account. Refused once
 	 * the charged total plus what is already set aside has reached the limit, so
 	 * one call can always start while anything is left and nothing else runs.
 	 * A hold that cannot be stored lets the call through: chat must not stop

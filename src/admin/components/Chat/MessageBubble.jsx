@@ -59,6 +59,14 @@ function MessageBubble( {
 	onPrompt,
 	onPostChanged,
 } ) {
+	// The post whose SEO details were approved on this bubble's card.
+	const [ savedSeo, setSavedSeo ] = useState( null );
+	const onSeoApplied = ( response ) => {
+		if ( response.post_action && response.updated?.length !== 0 ) {
+			setSavedSeo( response.post_action );
+		}
+		onPostChanged?.();
+	};
 	const isAI = message.role === 'assistant';
 	const usesConnected = !! window.plumeData?.connection?.usesConnected;
 	const [ copied, setCopied ] = useState( false );
@@ -265,7 +273,7 @@ function MessageBubble( {
 				<SeoPlanCard
 					plan={ plan }
 					onDismiss={ dismissPlan }
-					onApplied={ onPostChanged }
+					onApplied={ onSeoApplied }
 				/>
 			) }
 			{ isAI && ! message.isError && (
@@ -273,7 +281,17 @@ function MessageBubble( {
 					actions={ message.post_actions }
 					followUps={
 						followUp
-							? followUpsForReply( message, followUp )
+							? followUpsForReply(
+									// An approved card no longer holds the follow-ups back.
+									savedSeo
+										? {
+												...message,
+												pending_plan: null,
+												post_actions: [ savedSeo ],
+											}
+										: message,
+									followUp
+								)
 							: undefined
 					}
 					isNewest={ isNewest }

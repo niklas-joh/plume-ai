@@ -115,11 +115,13 @@ function Chat() {
 		settingsUrl = '',
 		voice,
 		canDraftPosts,
+		canWriteSeo: seoWritable,
 		canMakePage,
 		draftCredits,
 	} = window.plumeData ?? {};
 	// Tested for truth: wp_localize_script sends true as '1' and false as ''.
 	const canDraft = Boolean( canDraftPosts );
+	const canWriteSeo = Boolean( seoWritable );
 	const canWritePage = Boolean( canMakePage );
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const [ historyOpen, setHistoryOpen ] = useState( false );
@@ -178,7 +180,8 @@ function Chat() {
 	// they fill. Both stay the same between renders, so bubbles stay memoised.
 	const isPostAttached = Boolean( attachedPost );
 	const followUp = useMemo( () => {
-		const post = seoEnabled ? gapFirstPost : null;
+		// Not offered where chat may not write them: it would cost and save nothing.
+		const post = seoEnabled && canWriteSeo ? gapFirstPost : null;
 		return {
 			canDraft,
 			isPostAttached,
@@ -191,7 +194,7 @@ function Chat() {
 					}
 				: null,
 		};
-	}, [ canDraft, isPostAttached, seoEnabled, gapFirstPost ] );
+	}, [ canDraft, isPostAttached, seoEnabled, canWriteSeo, gapFirstPost ] );
 	const chooseStarterRef = useRef( chooseStarter );
 	chooseStarterRef.current = chooseStarter;
 	const fillPrompt = useCallback(

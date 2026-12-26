@@ -27,6 +27,25 @@ use Plume\Tiers\CreditStatus;
 final class TurnPersister {
 
 	/**
+	 * Key in a message's meta, and in the reply, for a turn that did not complete.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const UNFINISHED_KEY = 'unfinished';
+
+	/**
+	 * Whether a stored reply was marked as stopped short.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $meta Raw column value (JSON string or null).
+	 * @return bool
+	 */
+	public static function is_unfinished( mixed $meta ): bool {
+		$decoded = is_string( $meta ) ? json_decode( $meta, true ) : null;
+		return ! empty( $decoded[ self::UNFINISHED_KEY ] );
+	}
+
+	/**
 	 * Store the reply and report the turn's credits.
 	 *
 	 * The returned array is the JSON body of send_message() and, unchanged, the
@@ -60,10 +79,12 @@ final class TurnPersister {
 			'credits_charged'    => $credits_accumulated,
 		];
 		// Capped once, in to_meta(), and the body below reads the same list, so a reload shows what was shown live.
-		$step_meta  = ChatSteps::to_meta( $result->steps );
-		$page_meta  = null === $result->page_card ? [] : [ 'page_card' => $result->page_card ];
-		$edit_meta  = null === $result->edit_card ? [] : [ EditCard::META_KEY => $result->edit_card ];
-		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta ), $usage );
+		$step_meta = ChatSteps::to_meta( $result->steps );
+		$page_meta = null === $result->page_card ? [] : [ 'page_card' => $result->page_card ];
+		$edit_meta = null === $result->edit_card ? [] : [ EditCard::META_KEY => $result->edit_card ];
+		// A reply that stopped short is marked, so nothing is offered as if it were whole.
+		$unfinished = TurnResult::COMPLETE === $result->turn_status ? [] : [ self::UNFINISHED_KEY => true ];
+		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta, $unfinished ), $usage );
 		// The tool knows neither the chat nor the message, and the kept page is dropped with its chat.
 		if ( null !== $result->page_card && $message_id > 0 ) {
 			PageList::update(
@@ -88,7 +109,7 @@ final class TurnPersister {
 			ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id );
 		}
 
-		$body = [
+		$body  = [
 			'content'           => $final_response->content,
 			'model'             => $final_response->model,
 			'model_label'       => ModelLabels::for_id( (string) $final_response->model ),
@@ -104,6 +125,7 @@ final class TurnPersister {
 			// Same shape as a reloaded message's steps (see get_messages()).
 			'steps'             => ChatSteps::hydrate( $step_meta[ ChatSteps::META_KEY ] ?? [] ),
 		];
+		$body += $unfinished;
 		if ( null !== $result->page_card ) {
 			$body['page_card'] = $result->page_card;
 		}

@@ -15,6 +15,7 @@
  * | SEO fields saved (newest reply)  | SEO details for the next post without them         |
  * | Plain answer (newest reply only) | Turn it into a post, SEO details for the next post |
  * | A card or review is waiting      | Nothing: that is the next step                     |
+ * | The reply stopped short          | No follow-ups                                      |
  *
  * A link opens a screen. A step with a `prompt` only fills the message box, so
  * nothing is sent, and nothing is charged, until the person presses Send.
@@ -245,6 +246,7 @@ export function followUpsForReply(
 	if (
 		message?.role !== 'assistant' ||
 		message.isError ||
+		message.unfinished ||
 		message.outOfCredits ||
 		message.pending_plan ||
 		message.page_card ||

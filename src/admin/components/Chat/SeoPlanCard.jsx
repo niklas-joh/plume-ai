@@ -50,7 +50,7 @@ const SKIPPED_REASONS = {
  * @param {string}   [props.surface]               Screen reported with a next-step click.
  * @param {?string}  [props.blockedReason]         Why the plan cannot be applied yet. Turns the apply buttons off and is shown.
  * @param {?string}  [props.note]                  Extra line shown under the post title.
- * @param {Function} [props.onApplied]             Called after the details are saved.
+ * @param {Function} [props.onApplied]             Called with the reply after the details are saved.
  * @return {ReactElement}
  *
  * @example
@@ -89,7 +89,7 @@ export default function SeoPlanCard( {
 				always_allow: alwaysAllow || undefined,
 			} );
 			setResult( response );
-			onApplied?.();
+			onApplied?.( response );
 			// Only say so when the server confirms it changed the list.
 			setAllowedAlways( alwaysAllow && !! response.permissions );
 		} catch ( err ) {

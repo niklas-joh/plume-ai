@@ -72,6 +72,7 @@ export function toAssistantMessage( body ) {
 		post_actions: Array.isArray( body.post_actions )
 			? body.post_actions
 			: [],
+		...( body.unfinished ? { unfinished: true } : {} ),
 		...( body.page_card ? { page_card: body.page_card } : {} ),
 		...( body.edit_card ? { edit_card: body.edit_card } : {} ),
 	};

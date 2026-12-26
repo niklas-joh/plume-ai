@@ -269,6 +269,7 @@ describe( 'followUpsForReply', () => {
 		[ 'a page change is waiting', { ...long, edit_card: {} }, {} ],
 		[ 'the reply is an error', { ...long, isError: true }, {} ],
 		[ 'credits ran out', { ...long, outOfCredits: true }, {} ],
+		[ 'the reply stopped short', { ...long, unfinished: true }, {} ],
 		[ 'the person spoke last', { ...long, role: 'user' }, {} ],
 	] )( 'offers nothing when %s', ( _label, message, extra ) => {
 		expect( keysFor( message, extra ) ).toEqual( [] );

@@ -220,7 +220,10 @@ class ConversationsRestController {
 						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id, $state );
 						// Labels are built now, in the reader's language; only tool, outcome and subject are stored.
 						$message['steps'] = ChatSteps::hydrate( ChatSteps::from_meta( $message['meta'] ) );
-						$page_card        = PageMaker::card_from_meta( $message['meta'] );
+						if ( TurnPersister::is_unfinished( $message['meta'] ) ) {
+							$message[ TurnPersister::UNFINISHED_KEY ] = true;
+						}
+						$page_card = PageMaker::card_from_meta( $message['meta'] );
 						if ( null !== $page_card ) {
 							$message['page_card'] = $page_card;
 						}

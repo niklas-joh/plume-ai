@@ -117,6 +117,30 @@ class TurnPersisterTest extends TestCase {
 		$this->assertArrayHasKey( 'steps', $body );
 	}
 
+	public function test_only_a_reply_that_stopped_short_is_marked_unfinished(): void {
+		$whole = TurnPersister::finish_turn( $this->context( $this->store() ), $this->turn_result() );
+		$this->assertArrayNotHasKey( 'unfinished', $whole );
+
+		$store = $this->createMock( ConversationStore::class );
+		$store->expects( $this->once() )->method( 'add_message' )
+			->with( 42, 'assistant', 'Reply text', 'claude-sonnet', 15, [ 'unfinished' => true ] )
+			->willReturn( 5 );
+		$cut = new TurnResult(
+			final_response:    $this->response(),
+			pending_plan:      null,
+			tools_called:      [],
+			post_actions:      [],
+			credits:           3,
+			prompt_tokens:     10,
+			completion_tokens: 5,
+			turn_status:       TurnResult::CUT_OFF,
+		);
+
+		$this->assertTrue( TurnPersister::finish_turn( $this->context( $store ), $cut )['unfinished'] );
+		$this->assertTrue( TurnPersister::is_unfinished( '{"unfinished":true}' ) );
+		$this->assertFalse( TurnPersister::is_unfinished( null ) );
+	}
+
 	public function test_happy_path_id_is_included_when_insert_succeeds(): void {
 		$body = TurnPersister::finish_turn( $this->context( $this->store( 5 ) ), $this->turn_result() );
 

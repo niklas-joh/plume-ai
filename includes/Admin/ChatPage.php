@@ -81,6 +81,7 @@ class ChatPage {
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
+	 * @since NEXT_VERSION Localises `canWriteSeo`.
 	 * @since NEXT_VERSION Localises `canMakePage`, `samples` and `pageDesign`.
 	 * @return void
 	 */
@@ -147,6 +148,7 @@ class ChatPage {
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
+				'canWriteSeo'     => ( new ToolRegistry() )->is_available( 'generate_seo_meta' ),
 				'canMakePage'     => $can_make_page,
 				'pageDesign'      => $chosen_design,
 				// No price is stated for a draft that Claude connected in WordPress writes.

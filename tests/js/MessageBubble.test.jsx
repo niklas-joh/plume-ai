@@ -272,6 +272,44 @@ describe( 'MessageBubble post plan', () => {
 		expect( container.textContent ).not.toContain( 'New post' );
 	} );
 
+	it( 'offers the next post once the SEO card is approved', async () => {
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			updated: [ 'meta_title' ],
+			post_action: { action: 'seo_applied', post_id: 7 },
+		} );
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'Here are the details.',
+						steps: [ { tool: 'generate_seo_meta', ok: true } ],
+						pending_plan: createPlan,
+					} }
+					isNewest
+					followUp={ {
+						nextSeoPost: { id: 9, title: 'Winter plan' },
+					} }
+					onPrompt={ () => {} }
+				/>
+			);
+		} );
+		const chip = () =>
+			Array.from(
+				container.querySelectorAll( '.plume-next-step-chip' )
+			).find( ( el ) => el.textContent.includes( 'Winter plan' ) );
+		expect( chip() ).toBeUndefined();
+
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'button' ) )
+				.find( ( el ) => /Apply/.test( el.textContent ) )
+				.click();
+		} );
+
+		expect( chip() ).toBeDefined();
+	} );
+
 	it( 'still hides a dismissed plan when the server call fails', async () => {
 		apiFetch.mockRejectedValue( { message: 'offline' } );
 		act( () => {

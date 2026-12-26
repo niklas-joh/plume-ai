@@ -64,7 +64,10 @@ class PostState {
 	 *
 	 * `needs` holds, in the order they are offered: `seo` (no SEO title or meta
 	 * description), `image` (no featured image, and one can be made here) and
-	 * `links` (no link to another page of this site, and chat can add one).
+	 * `links` (no link at all, another published post to link to, and chat can add one).
+	 *
+	 * `rewritable` is false for a body that holds more than text. Chat reads a post as
+	 * plain text, so a rewrite could lose its links, pictures, embeds or shortcodes.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP_Post $post The post.
@@ -92,9 +95,11 @@ class PostState {
 			if ( $this->lacks_image( $post ) ) {
 				$needs[] = 'image';
 			}
-			$rewritable = $this->chat_updates() && null === LayoutGuard::refusal( $post );
+			$rewritable = $this->chat_updates()
+				&& ! $this->holds_more_than_text( (string) $post->post_content )
+				&& null === LayoutGuard::refusal( $post );
 			// Pages are placed by menus, so only posts are asked to link to each other.
-			if ( $rewritable && 'post' === $post->post_type && ! $this->links_to_site( (string) $post->post_content ) && $this->has_other_post( $post ) ) {
+			if ( $rewritable && 'post' === $post->post_type && $this->has_other_post( $post ) ) {
 				$needs[] = 'links';
 			}
 		}
@@ -151,35 +156,16 @@ class PostState {
 	}
 
 	/**
-	 * Whether the body links to another page of this site. Files in uploads and
-	 * anchors within the page do not count.
+	 * Whether the body holds anything that reading it as plain text would drop.
 	 *
 	 * @param string $content Post content.
 	 * @return bool
 	 */
-	private function links_to_site( string $content ): bool {
-		if ( ! preg_match_all( '/<a\s[^>]*href=(["\'])(.*?)\1/i', $content, $found ) ) {
-			return false;
+	private function holds_more_than_text( string $content ): bool {
+		if ( preg_match( '/<(?:a|img|iframe|video|audio|table|figure)\b|<!-- wp:(?:embed|gallery|file|image)\b/i', $content ) ) {
+			return true;
 		}
-		$site = (string) \wp_parse_url( \home_url(), PHP_URL_HOST );
-		foreach ( $found[2] as $href ) {
-			$href  = trim( html_entity_decode( $href, ENT_QUOTES, 'UTF-8' ) );
-			$parts = \wp_parse_url( $href );
-			if ( ! is_array( $parts ) || str_contains( $parts['path'] ?? '', '/uploads/' ) ) {
-				continue;
-			}
-			if ( isset( $parts['scheme'] ) && ! in_array( strtolower( $parts['scheme'] ), [ 'http', 'https' ], true ) ) {
-				continue;
-			}
-			$ours = isset( $parts['host'] )
-				? 0 === strcasecmp( $parts['host'], $site )
-				// "/about" and "?p=2", but not "#section".
-				: str_starts_with( $href, '/' ) || str_starts_with( $href, '?' );
-			if ( $ours ) {
-				return true;
-			}
-		}
-		return false;
+		return str_contains( $content, '[' ) && 1 === preg_match( '/' . \get_shortcode_regex() . '/', $content );
 	}
 
 	/**

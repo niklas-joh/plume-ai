@@ -17,7 +17,7 @@ class PlansRestControllerTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
-		// The reply's post_action is left out here: it has its own tests.
+		// No post to read back unless a test provides one, so the reply has no post_action.
 		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->justReturn( null );
 		$this->post_writer = $this->createMock( PostWriter::class );
@@ -150,9 +150,21 @@ class PlansRestControllerTest extends TestCase {
 			}
 		};
 
+		$post              = new \WP_Post();
+		$post->ID          = 99;
+		$post->post_type   = 'post';
+		$post->post_status = 'draft';
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'get_the_title' )->justReturn( 'New Post' );
+		Functions\when( 'wp_strip_all_tags' )->returnArg();
+		\Patchwork\redefine( 'Plume\\Content\\PostState::of', fn() => [ 'needs' => [ 'seo' ] ] );
+
 		$response = $controller->execute_plan( $this->make_request( 'abc12345' ) );
 
 		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'post_created', $response->data['post_action']['action'] );
+		$this->assertSame( [ 'seo' ], $response->data['post_action']['needs'] );
 	}
 
 	// ── execute_plan: update happy path ──────────────────────────────────────

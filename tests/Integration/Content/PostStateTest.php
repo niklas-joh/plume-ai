@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Content;
 
 use Plume\Content\PostState;
+use Plume\Settings\ProviderSettings;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -85,37 +86,44 @@ class PostStateTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Only a link to another page of this site counts.
+	 * A body that holds more than text is not offered a rewrite, which could lose it.
 	 *
-	 * @dataProvider links
+	 * @dataProvider more_than_text
 	 *
-	 * @param string $href  Link target; %s is the site address.
-	 * @param bool   $lacks Whether the post still lacks a link to the site.
+	 * @param string $content Post content.
 	 * @return void
 	 */
-	public function test_links_to_this_site( string $href, bool $lacks ): void {
+	public function test_no_rewrite_is_offered_for_more_than_text( string $content ): void {
 		self::factory()->post->create();
 
-		$state = $this->state( [ 'post_content' => sprintf( '<p><a href="%s">Read</a></p>', sprintf( $href, home_url() ) ) ] );
+		$state = $this->state( [ 'post_content' => $content ] );
 
-		$this->assertSame( $lacks, in_array( 'links', $state['needs'], true ) );
+		$this->assertFalse( $state['rewritable'] );
+		$this->assertNotContains( 'links', $state['needs'] );
 	}
 
 	/**
-	 * Link targets and whether they leave the post lacking one.
+	 * Bodies a plain-text read would lose something from.
 	 *
-	 * @return array<string, array{0:string,1:bool}>
+	 * @return array<string, array{0:string}>
 	 */
-	public static function links(): array {
+	public static function more_than_text(): array {
 		return [
-			'full address'    => [ '%s/about/', false ],
-			'root relative'   => [ '/about/', false ],
-			'query only'      => [ '?p=2', false ],
-			'another site'    => [ 'https://elsewhere.example/about/', true ],
-			'an anchor'       => [ '#section', true ],
-			'an upload'       => [ '%s/wp-content/uploads/file.pdf', true ],
-			'an email'        => [ 'mailto:hello@example.org', true ],
+			'a link'      => [ '<p><a href="https://elsewhere.example/">Read</a></p>' ],
+			'a picture'   => [ '<p><img src="https://elsewhere.example/a.jpg" alt=""></p>' ],
+			'a table'     => [ '<table><tbody><tr><td>One</td></tr></tbody></table>' ],
+			'an embed'    => [ '<!-- wp:embed {"url":"https://elsewhere.example/v"} /-->' ],
+			'a shortcode' => [ '<p>[gallery ids="1,2"]</p>' ],
 		];
+	}
+
+	/**
+	 * Square brackets that are not a shortcode are ordinary words.
+	 *
+	 * @return void
+	 */
+	public function test_square_brackets_in_text_are_not_a_shortcode(): void {
+		$this->assertTrue( $this->state( [ 'post_content' => '<p>Bake [about] ten.</p>' ] )['rewritable'] );
 	}
 
 	/**
@@ -128,11 +136,15 @@ class PostStateTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A featured image is asked for only where the theme and post type show one.
+	 * A featured image is asked for once one can be made, and only where it would show.
 	 *
 	 * @return void
 	 */
-	public function test_a_featured_image_needs_somewhere_to_show(): void {
+	public function test_a_featured_image_needs_a_picture_ai_and_somewhere_to_show(): void {
+		( new ProviderSettings() )->set_api_key( 'gemini', 'test-key' );
+
+		$this->assertContains( 'image', $this->state()['needs'] );
+
 		remove_theme_support( 'post-thumbnails' );
 
 		$this->assertNotContains( 'image', $this->state()['needs'] );

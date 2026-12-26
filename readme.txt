@@ -106,12 +106,12 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Screenshots ==
 
-1. Ask for a page and preview it before it is saved.
-2. The page opens in the WordPress editor, where Plume lists details to fill in and where each link goes.
-3. The home screen: ask for what you need, pick a starter or return to a recent chat.
-4. Ask for a blog post and review the full draft before it is saved.
-5. Ask Plume to rewrite a paragraph and compare before and after in the editor.
-6. AI SEO: see which posts are missing details, then write them on the same screen.
+1. Chat: ask in plain words and see what Plume plans before anything changes.
+2. SEO, written for you: see which posts are missing titles and descriptions, then write them on the same screen.
+3. AI that knows your site: Plume reads your site's topics and latest posts and pages before it answers.
+4. Create stunning pages: ask for a page and preview it in your theme's look before it is saved.
+5. Use leading AI providers: choose Claude, OpenAI or Google Gemini.
+6. Edit right in WordPress: ask Plume to rewrite a paragraph and compare before and after in the editor.
 
 == Changelog ==
 

@@ -39,6 +39,12 @@ for ENTRY in admin settings editor seo images commands; do
     fi
 done
 
+# The photo on the first screen's sample page, which is not built but must travel with the plugin.
+if ! grep -qE '^[^/]+/assets/samples/cafe\.webp$' <<< "$ZIP_LIST"; then
+    echo "check-wporg-zip: assets/samples/cafe.webp is missing." >&2
+    FAILED=1
+fi
+
 # The display font (its file name may carry a content hash) and its licence, which must travel with it.
 for PATTERN in '^[^/]+/assets/fonts/fraunces-latin-600(\.[a-f0-9]+)?\.woff2$' '^[^/]+/assets/fonts/OFL\.txt$'; do
     if ! grep -qE "$PATTERN" <<< "$ZIP_LIST"; then

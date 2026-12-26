@@ -1013,12 +1013,21 @@ class ImagesModule {
 		$choice  = $factory->image_choice();
 		$ready   = $factory->image_ready();
 
+		$others = $ready || Connection::must_choose() ? [] : ( new Connectors( $factory ) )->picture_ais();
+		// Google and OpenAI go by the names Settings gives them, not their connector's.
+		foreach ( [ 'gemini', 'openai' ] as $slug ) {
+			$id = Connectors::PROVIDERS[ $slug ];
+			if ( isset( $others[ $id ] ) ) {
+				$others[ $id ] = $factory->label( $slug );
+			}
+		}
+
 		return [
 			'label'          => $factory->image_label(),
 			'ready'          => $ready,
 			'viaWordPress'   => ProviderFactory::AI_CLIENT_SLUG === $factory->resolve_image_slug(),
 			'recommended'    => 'gemini' === $choice,
-			'others'         => $ready || Connection::must_choose() ? [] : array_values( ( new Connectors( $factory ) )->picture_ais() ),
+			'others'         => array_values( $others ),
 			'providerPrompt' => ProviderPrompt::data( $factory ),
 		];
 	}

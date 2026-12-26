@@ -48,8 +48,8 @@ final class ProviderPrompt {
 	 *
 	 * `show` says whether to offer the link: the site has the AI Client, the person can open
 	 * the Connectors screen, and the chosen image AI has neither a key nor a connection.
-	 *
-	 * Cheap by construction: nothing here asks an AI provider anything.
+	 * With none chosen and a picture AI already connected, the person only has to choose
+	 * one, so there is no link.
 	 *
 	 * @since 2.4.0
 	 * @since NEXT_VERSION `automatic` is gone with the Automatic choice.
@@ -60,7 +60,8 @@ final class ProviderPrompt {
 		$show = $factory->ai_client_present()
 			&& ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
 			&& current_user_can( self::CONNECTORS_CAP )
-			&& ! $factory->image_set_up();
+			&& ! $factory->image_set_up()
+			&& ( '' !== $factory->image_choice() || ! $factory->has_connected_picture_ai() );
 
 		return [
 			'show' => $show,

@@ -43,15 +43,31 @@ class ProviderPromptTest extends TestCase {
 	 * A factory that answers the two questions the prompt asks, and counts the second.
 	 *
 	 * @param bool $present Whether the site has the AI Client.
-	 * @param bool $set_up  Whether the chosen image AI has a key or a connection.
+	 * @param bool   $set_up    Whether the chosen image AI has a key or a connection.
+	 * @param string $choice    The chosen image AI, '' for none.
+	 * @param bool   $connected Whether a picture AI is connected in WordPress.
 	 * @return ProviderFactory
 	 */
-	private function factory( bool $present, bool $set_up ): ProviderFactory {
-		return new class( new ProviderSettings(), $present, $set_up ) extends ProviderFactory {
+	private function factory( bool $present, bool $set_up, string $choice = 'gemini', bool $connected = false ): ProviderFactory {
+		return new class( new ProviderSettings(), $present, $set_up, $choice, $connected ) extends ProviderFactory {
 			public int $asked = 0;
 
-			public function __construct( ProviderSettings $settings, private readonly bool $present, private readonly bool $set_up ) {
+			public function __construct(
+				ProviderSettings $settings,
+				private readonly bool $present,
+				private readonly bool $set_up,
+				private readonly string $choice,
+				private readonly bool $connected
+			) {
 				parent::__construct( $settings );
+			}
+
+			public function image_choice(): string {
+				return $this->choice;
+			}
+
+			public function has_connected_picture_ai(): bool {
+				return $this->connected;
 			}
 
 			public function ai_client_present(): bool {
@@ -110,6 +126,17 @@ class ProviderPromptTest extends TestCase {
 			],
 			ProviderPrompt::data( $this->factory( true, true ) )
 		);
+	}
+
+	/**
+	 * With nothing chosen and a picture AI connected, there is only a choice to make.
+	 */
+	public function test_no_link_while_a_connected_ai_only_needs_choosing(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+
+		$this->assertFalse( ProviderPrompt::data( $this->factory( true, false, '', true ) )['show'] );
+		$this->assertTrue( ProviderPrompt::data( $this->factory( true, false, '', false ) )['show'] );
+		$this->assertTrue( ProviderPrompt::data( $this->factory( true, false, 'openai', true ) )['show'] );
 	}
 
 	/**

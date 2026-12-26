@@ -540,6 +540,16 @@ class ProviderFactory {
 	}
 
 	/**
+	 * Whether any AI connected in WordPress makes pictures. It may ask each one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function has_connected_picture_ai(): bool {
+		return [] !== ( new Connectors( $this ) )->picture_ais();
+	}
+
+	/**
 	 * Whether a connected AI is set up and makes pictures.
 	 *
 	 * The answer about pictures is kept for five minutes, because asking may send a

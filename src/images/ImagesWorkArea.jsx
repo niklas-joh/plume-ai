@@ -324,22 +324,26 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 			</div>
 
 			<div className="plume-images-generate-row">
-				{ imageProvider?.ready && (
-					<p className="plume-images-look">
-						{ imageProvider.viaWordPress
-							? sprintf(
-									/* translators: %s: AI provider name, e.g. "OpenAI". */
-									__( 'AI: %s, through WordPress', 'plume' ),
-									imageProvider.label
-								)
-							: sprintf(
-									/* translators: %s: AI provider name, e.g. "OpenAI". */
-									__( 'AI: %s', 'plume' ),
-									imageProvider.label
-								) }
-					</p>
-				) }
 				<p className="plume-images-look">
+					{ imageProvider?.ready && (
+						<>
+							{ imageProvider.viaWordPress
+								? sprintf(
+										/* translators: %s: AI provider name, e.g. "OpenAI". */
+										__(
+											'AI: %s, through WordPress',
+											'plume'
+										),
+										imageProvider.label
+									)
+								: sprintf(
+										/* translators: %s: AI provider name, e.g. "OpenAI". */
+										__( 'AI: %s', 'plume' ),
+										imageProvider.label
+									) }
+							<br />
+						</>
+					) }
 					{ sprintf(
 						/* translators: %s: Look name, e.g. "Editorial illustration". */
 						__( 'Look: %s', 'plume' ),

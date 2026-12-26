@@ -81,6 +81,14 @@ zip_file() {
   [ "$status" -eq 1 ]
 }
 
+@test "ships the committed pictures in assets/img" {
+  mkdir -p "$WORK/plume-pro/assets/img"
+  cp "$REPO_ROOT/plume-pro/assets/img/site-setup-card.webp" "$WORK/plume-pro/assets/img/"
+  build
+  [ "$status" -eq 0 ]
+  unzip -l "$(zip_file)" | grep -qF "plume-pro/assets/img/site-setup-card.webp"
+}
+
 @test "the build log prints the product id but not the public key" {
   build
   [ "$status" -eq 0 ]

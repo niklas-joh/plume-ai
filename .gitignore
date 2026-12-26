@@ -12,9 +12,10 @@ dist-pro/
 !/assets/fonts/
 /assets/fonts/*
 !/assets/fonts/OFL.txt
-# The photo on the first screen's sample page.
+# The photo on the first screen's sample page, and the picture on the Plan and usage card.
 !/assets/samples/
 !/assets/samples/cafe.webp
+!/assets/samples/site-setup.webp
 # Plume Pro's compiled bundles (npm run build:pro). plume-pro/assets/img/ is committed.
 /plume-pro/assets/build/
 freemius/

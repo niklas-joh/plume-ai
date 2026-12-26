@@ -19,6 +19,7 @@ setup() {
   done
   mkdir -p "$WORK/plume/assets/samples"
   printf 'x' > "$WORK/plume/assets/samples/cafe.webp"
+  printf 'x' > "$WORK/plume/assets/samples/site-setup.webp"
   mkdir -p "$WORK/plume/assets/fonts"
   printf 'x' > "$WORK/plume/assets/fonts/fraunces-latin-600.0a1b2c3d.woff2"
   printf 'x' > "$WORK/plume/assets/fonts/OFL.txt"
@@ -72,6 +73,14 @@ make_zip() {
   run "$SCRIPT" "$WORK/plume.zip"
   [ "$status" -eq 1 ]
   [[ "$output" == *"assets/samples/cafe.webp is missing"* ]]
+}
+
+@test "fails when the Plan and usage card's picture is missing" {
+  rm "$WORK/plume/assets/samples/site-setup.webp"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/samples/site-setup.webp is missing"* ]]
 }
 
 @test "fails when the zip contains the Freemius SDK folder" {

@@ -24,6 +24,7 @@ class SiteSetupPageTest extends SetupTestCase {
 
 		$this->assertSame( 'Set up my new site', $card['title'] );
 		$this->assertSame( SiteSetupPage::url(), $card['url'] );
+		$this->assertStringEndsWith( '/assets/img/site-setup-card.webp', $card['image'] );
 	}
 
 	public function test_no_card_without_the_right_to_publish_pages(): void {

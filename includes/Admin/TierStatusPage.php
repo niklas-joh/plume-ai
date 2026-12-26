@@ -51,6 +51,7 @@ class TierStatusPage {
 	 * @since 2.7.0 Offers Claude through WordPress in place of an own key where new keys are
 	 *                     not taken, and says Plume Pro will need a newer WordPress on an old one.
 	 * @since NEXT_VERSION Part of Settings, so without a header and the link to the API keys.
+	 * @since NEXT_VERSION The upgrade card shows the set-up of a new site, with a picture.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -87,6 +88,10 @@ class TierStatusPage {
 				<?php if ( '' !== $allowance_note ) : ?>
 				<p><?php echo esc_html( $allowance_note ); ?></p>
 				<?php endif; ?>
+				<div class="plume-upgrade-feature">
+					<img src="<?php echo esc_url( PLUME_URL . 'assets/samples/site-setup.webp' ); ?>" alt="<?php echo esc_attr__( 'One homepage in three designs', 'plume' ); ?>" width="560" height="315">
+					<p><?php esc_html_e( 'Starting a new site? Answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. For sites without pages of their own yet, in the WordPress editor (Gutenberg), not Elementor or Divi. It does not work with an Ollama server.', 'plume' ); ?></p>
+				</div>
 				<div class="plume-upgrade-actions">
 					<?php if ( '' !== $ending['needsUpdate'] ) : ?>
 					<span>

@@ -46,6 +46,14 @@
 	margin-top: 16px;
 }
 
+.plume-upgrade-feature img {
+	display: block;
+	width: 100%;
+	max-width: 360px;
+	height: auto;
+	border-radius: var(--plume-radius-md);
+}
+
 .plume-upgrade-actions {
 	display: flex;
 	flex-wrap: wrap;

@@ -104,7 +104,10 @@ final class Menu {
 
 		$card = Api::supports( 'pages.make' ) ? SiteSetup::card() : null;
 		if ( null !== $card ) {
-			$home['card'] = $card + [ 'url' => SiteSetupPage::url() ];
+			$home['card'] = $card + [
+				'url'   => SiteSetupPage::url(),
+				'image' => plugins_url( 'assets/img/site-setup-card.webp', PLUME_PRO_FILE ),
+			];
 		}
 
 		if ( ! current_user_can( 'edit_posts' ) ) {

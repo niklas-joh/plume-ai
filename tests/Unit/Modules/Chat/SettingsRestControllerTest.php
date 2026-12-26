@@ -49,22 +49,10 @@ class SettingsRestControllerTest extends TestCase {
     }
 
     /**
-     * T38: the POST entry restricts image_provider to the values it can actually route.
-     *
-     * The enum is asserted against ProviderFactory::image_provider_choices() rather
-     * than a literal list, so that method stays the single source of truth. This is the
-     * widening the previous slice recorded as permitted: it asserted
-     * NATIVE_PROVIDERS while 'auto' was unroutable, and admits 'auto' now that both
-     * resolvers handle it.
-     *
-     * The absence of a `default` key is asserted too. save_settings() guards on
-     * null !== $image_provider, so a default would make the parameter always present
-     * and overwrite plume_image_provider on every unrelated save.
-     *
-     * @since NEXT_VERSION
-     * @return void
+     * Only an AI Plume can make pictures with is saved. No `default`, because save_settings()
+     * guards on null, so a default would rewrite the option on every unrelated save.
      */
-    public function test_settings_post_route_restricts_image_provider_to_routable_values(): void {
+    public function test_only_a_usable_image_ai_is_accepted_by_the_settings_route(): void {
         $args = null;
         Functions\when( 'register_rest_route' )->alias(
             function( $ns, $route, $options ) use ( &$args ) {
@@ -81,27 +69,13 @@ class SettingsRestControllerTest extends TestCase {
 
         ( new SettingsRestController() )->register_routes();
 
-        $this->assertIsArray( $args, 'The POST /settings entry must declare args.' );
-        $this->assertSame( 'string', $args['image_provider']['type'] ?? null );
-        $this->assertSame(
-            \Plume\Providers\ProviderFactory::image_provider_choices(),
-            $args['image_provider']['enum'] ?? null
-        );
-        $this->assertContains(
-            'auto',
-            $args['image_provider']['enum'] ?? [],
-            "Automatic must be selectable, or resolve_image_slug()'s 'auto' row is unreachable."
-        );
-        $this->assertArrayNotHasKey(
-            'default',
-            $args['image_provider'],
-            'A default would overwrite plume_image_provider on every unrelated save.'
-        );
-        $this->assertArrayNotHasKey(
-            'sanitize_callback',
-            $args['image_provider'],
-            'A sanitize_callback would silently disable the enum: core injects rest_parse_request_arg only when one is absent.'
-        );
+        $this->assertArrayNotHasKey( 'default', $args['image_provider'] );
+        $validate = $args['image_provider']['validate_callback'];
+        $this->assertTrue( $validate( 'gemini' ) );
+        $this->assertTrue( $validate( 'openai' ) );
+        foreach ( [ 'banana', '', 'wp:google', 123, [ 'gemini' ] ] as $bad ) {
+            $this->assertInstanceOf( \WP_Error::class, $validate( $bad ) );
+        }
     }
 
     // ── GET /settings — masked keys ───────────────────────────────────────────
@@ -189,9 +163,8 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( '', $data['api_keys']['openai'] );
         $this->assertSame( '', $data['api_keys']['gemini'] );
 
-        // An unset image provider means Gemini (ProviderFactory::make_image_provider());
-        // the Settings select must show that, not fall back to its first entry.
-        $this->assertSame( 'gemini', $response->data['image_provider'] );
+        // With nothing saved and no Gemini key, nothing is chosen and the select must say so.
+        $this->assertSame( '', $response->data['image_provider'] );
     }
 
     // ── GET /settings — enabled_modules ───────────────────────────────────────
@@ -257,8 +230,8 @@ class SettingsRestControllerTest extends TestCase {
     // ── GET /settings — image_route field ─────────────────────────────────────
 
     /**
-     * The Settings screen decides on Automatic and the Connectors link from `image_route`.
-     * Without the AI Client nothing is on offer, and the stored choice is not asked about.
+     * The Settings screen decides on the Connectors link from `image_route`.
+     * Without the AI Client nothing is on offer.
      *
      * @since NEXT_VERSION
      */
@@ -272,8 +245,7 @@ class SettingsRestControllerTest extends TestCase {
 
         $route = $controller->get_settings( new \WP_REST_Request() )->data['image_route'];
 
-        $this->assertSame( [ 'automatic', 'show', 'url' ], array_keys( $route ) );
-        $this->assertFalse( $route['automatic'] ); // wp_ai_client_prompt is not defined in the Brain Monkey test environment
+        $this->assertSame( [ 'show', 'url' ], array_keys( $route ) );
         $this->assertFalse( $route['show'] );
         $this->assertSame( '', $route['url'] );
     }
@@ -458,6 +430,13 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'get_user_meta' )->alias( fn( $uid, $key, $single ) => $key === 'plume_tier' ? 'pro_byok' : null );
         Functions\when( '__' )->returnArg();
+        $deleted = [];
+        Functions\when( 'delete_transient' )->alias(
+            static function ( string $key ) use ( &$deleted ): bool {
+                $deleted[] = $key;
+                return true;
+            }
+        );
 
         $api_key_calls = [];
         $controller = new class( $api_key_calls ) extends SettingsRestController {
@@ -500,6 +479,8 @@ class SettingsRestControllerTest extends TestCase {
         // Options updated.
         $this->assertSame( 'claude',                     $stored['plume_default_provider'] );
         $this->assertSame( 'gemini',                     $stored['plume_image_provider'] );
+        // Saving the choice drops the kept answer about which AIs make pictures.
+        $this->assertContains( 'plume_wp_ai_image_available', $deleted );
         $this->assertSame( [ 'extra' => 'professional' ], $stored['plume_site_voice'] );
         $this->assertArrayHasKey( 'plume_modules', $stored );
         $modules_map = $stored['plume_modules'];
@@ -744,6 +725,7 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( '__' )->returnArg();
+        Functions\when( 'delete_transient' )->justReturn( true );
 
         $api_key_calls = [];
         $controller = new class( $api_key_calls ) extends SettingsRestController {

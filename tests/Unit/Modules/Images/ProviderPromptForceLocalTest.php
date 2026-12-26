@@ -18,8 +18,8 @@ use Plume\Settings\ProviderSettings;
 
 /**
  * A constant cannot be undefined, so this is its own class and every test runs in a
- * separate process. With the constant set, Automatic always resolves to Gemini, so
- * offering it, or a link to set up a provider it would never use, would mislead.
+ * separate process. With the constant set, pictures never go through a connection, so a
+ * link to set one up would mislead.
  *
  * @since NEXT_VERSION
  * @runTestsInSeparateProcesses
@@ -39,7 +39,7 @@ class ProviderPromptForceLocalTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_automatic_and_the_link_are_withheld_when_image_keys_are_pinned_local(): void {
+	public function test_the_link_is_withheld_when_image_keys_are_pinned_local(): void {
 		Functions\expect( 'current_user_can' )->never();
 		Functions\expect( 'admin_url' )->never();
 
@@ -51,9 +51,8 @@ class ProviderPromptForceLocalTest extends TestCase {
 
 		$this->assertSame(
 			[
-				'automatic' => false,
-				'show'      => false,
-				'url'       => '',
+				'show' => false,
+				'url'  => '',
 			],
 			ProviderPrompt::data( $factory )
 		);

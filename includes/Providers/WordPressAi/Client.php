@@ -12,6 +12,8 @@ namespace Plume\Providers\WordPressAi;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use WordPress\AiClient\AiClient;
+use WordPress\AiClient\Providers\Models\DTO\ModelRequirements;
+use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -77,6 +79,52 @@ final class Client {
 			// else escapes. Core does the same try/catch around the same call in
 			// connectors.php. An availability check must answer, never raise.
 			return false;
+		}
+	}
+
+	/**
+	 * Which of some shapes one connected AI can be asked to make a picture in.
+	 *
+	 * Asked of the registry, one provider at a time, because the prompt builder's own support
+	 * check ignores `using_provider()` and answers for every provider at once. It may cost a
+	 * model-list request to that provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $connector_id Core's connector id.
+	 * @param string[] $wanted       Shapes such as `16:9`, best first.
+	 * @return string|null The first shape one of its picture models takes, '' for none of
+	 *                     them, or null when it makes no pictures.
+	 */
+	public static function image_ratio( string $connector_id, array $wanted ): ?string {
+		if (
+			! function_exists( 'wp_ai_client_prompt' )
+			|| ! class_exists( AiClient::class )
+			// @phpstan-ignore function.alreadyNarrowedType (Older copies of the SDK may lack it; the stubs declare the newest.)
+			|| ! method_exists( AiClient::class, 'defaultRegistry' )
+		) {
+			return null;
+		}
+
+		try {
+			$models = AiClient::defaultRegistry()->findProviderModelsMetadataForSupport(
+				$connector_id,
+				new ModelRequirements( [ CapabilityEnum::imageGeneration() ], [] )
+			);
+
+			foreach ( $wanted as $ratio ) {
+				foreach ( $models as $model ) {
+					foreach ( $model->getSupportedOptions() as $option ) {
+						if ( $option->getName()->isOutputMediaAspectRatio() && $option->isSupportedValue( $ratio ) ) {
+							return $ratio;
+						}
+					}
+				}
+			}
+
+			return [] === $models ? null : '';
+		} catch ( \Throwable ) {
+			// An availability check must answer, never raise.
+			return null;
 		}
 	}
 
@@ -191,12 +239,15 @@ final class Client {
 	 * provider does today.
 	 *
 	 * @since 2.4.0
-	 * @param string $prompt The image prompt.
-	 * @param string $model  Preferred model id, or '' to let core choose.
+	 * @since NEXT_VERSION Takes the connector that must make the picture, and its shape.
+	 * @param string $prompt       The image prompt.
+	 * @param string $model        Preferred model id, or '' to let core choose.
+	 * @param string $connector_id Connector that must make it, or '' for any.
+	 * @param string $ratio        Shape to ask for, from image_ratio(), or '' for none.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
-	public static function generate_image( string $prompt, string $model = '' ): object {
+	public static function generate_image( string $prompt, string $model = '', string $connector_id = '', string $ratio = '' ): object {
 		// Checked here as well as by the factory that routes here: an in-process
 		// registry lookup, and it buys a clear 422 rather than whatever a prompt
 		// against an unconfigured site happens to produce.
@@ -209,10 +260,14 @@ final class Client {
 		}
 
 		try {
-			$builder = wp_ai_client_prompt( $prompt );
+			$builder = self::pinned( wp_ai_client_prompt( $prompt ), $connector_id );
 
 			if ( '' !== $model ) {
 				$builder = $builder->using_model_preference( $model );
+			}
+
+			if ( '' !== $ratio ) {
+				$builder = $builder->as_output_media_aspect_ratio( $ratio );
 			}
 
 			$result = $builder->generate_image_result();

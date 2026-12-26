@@ -265,6 +265,13 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $this->reported( $provider, 'telemetry_route' ) );
 	}
 
+	/** An unpinned instance would leave core to pick who makes, and bills, the picture. */
+	public function test_a_picture_needs_a_pinned_provider(): void {
+		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider() )->generate_image( 'A lighthouse' ) );
+
+		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
+	}
+
 	private function one_shot( string $content = 'Write a post.', string $system = 'You are an editor.', int $timeout = 90 ): CompletionRequest {
 		return new CompletionRequest( [ [ 'role' => 'user', 'content' => $content ] ], $system, '', 0.4, 1500, [ 'feature' => 'generator' ], [], $timeout );
 	}
@@ -678,7 +685,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_an_image_is_generated_and_the_model_that_ran_is_reported(): void {
 		$this->answer( 'gemini-2.5-flash-image' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 
 		$this->assertSame( 'image/png', $provider->generate_image( 'a cat' )->mime );
 		$this->assertSame( 'gemini-2.5-flash-image', $this->reported( $provider, 'telemetry_image_model' ) );
@@ -687,7 +694,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_model_id_without_the_shape_of_one_is_reported_as_custom(): void {
 		$this->answer( 'acme image (site 42)' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 		$provider->generate_image( 'a cat' );
 
 		$this->assertSame( 'custom', $this->reported( $provider, 'telemetry_image_model' ) );
@@ -699,7 +706,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( [ 'acme-corp-finetune', 'stable-diffusion-xl', 'ft:gpt-image-1:acme', 'GEMINI-x', 'gpt-image-acme-prod', 'gemini-2.5-flash-acme', 'dall-e-3-acme', 'gemini-acme' ] as $id ) {
 			$this->answer( $id );
 
-			$provider = new WordPressAiProvider();
+			$provider = new WordPressAiProvider( 'google' );
 			$provider->generate_image( 'a cat' );
 
 			$this->assertSame( 'custom', $this->reported( $provider, 'telemetry_image_model' ), $id );
@@ -710,7 +717,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( [ 'gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation', 'gemini-3-pro-image-preview', 'imagen-4.0-generate-001', 'imagen-4.0-fast-generate-001', 'gpt-image-1', 'gpt-image-1-mini', 'gpt-image-1.5', 'dall-e-3' ] as $id ) {
 			$this->answer( $id );
 
-			$provider = new WordPressAiProvider();
+			$provider = new WordPressAiProvider( 'google' );
 			$provider->generate_image( 'a cat' );
 
 			$this->assertSame( $id, $this->reported( $provider, 'telemetry_image_model' ) );
@@ -721,7 +728,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_failed_image_does_not_report_an_earlier_model(): void {
 		$this->answer( 'gemini-2.5-flash-image' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 		$provider->generate_image( 'a cat' );
 
 		ProviderBuilderDouble::$supported = false;
@@ -738,7 +745,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( [ new \RuntimeException( 'key sk-abc123' ), new \TypeError( 'key sk-abc123' ) ] as $raised ) {
 			$this->answer( 'gemini-2.5-flash-image', TestImages::PNG_B64, $raised );
 
-			$provider = new WordPressAiProvider();
+			$provider = new WordPressAiProvider( 'google' );
 			$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
 
 			$this->assertSame( 'invalid_response', $refusal['code'] );
@@ -753,7 +760,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_mapper_refusal_keeps_its_code(): void {
 		$this->answer( 'gemini-2.5-flash-image', '!!!!' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 		$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
 
 		$this->assertSame( 'invalid_response', $refusal['code'] );

@@ -26,8 +26,8 @@ const {
 	imageProvider,
 } = window.plumeData ?? {};
 
-// Images need the site's own provider key; ImagesApp explains this in a notice.
-const IMAGE_KEY_MISSING = imageProvider?.hasKey === false;
+// Images need the chosen AI to be set up; ImagesApp explains this in a notice.
+const IMAGE_AI_NOT_READY = imageProvider?.ready === false;
 
 const ASPECT_RATIOS = [ '16:9', '1:1', '4:3', '9:16' ];
 
@@ -325,6 +325,25 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 			<div className="plume-images-generate-row">
 				<p className="plume-images-look">
+					{ imageProvider?.ready && (
+						<>
+							{ imageProvider.viaWordPress
+								? sprintf(
+										/* translators: %s: AI provider name, e.g. "OpenAI". */
+										__(
+											'AI: %s, through WordPress',
+											'plume'
+										),
+										imageProvider.label
+									)
+								: sprintf(
+										/* translators: %s: AI provider name, e.g. "OpenAI". */
+										__( 'AI: %s', 'plume' ),
+										imageProvider.label
+									) }
+							<br />
+						</>
+					) }
 					{ sprintf(
 						/* translators: %s: Look name, e.g. "Editorial illustration". */
 						__( 'Look: %s', 'plume' ),
@@ -336,7 +355,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					variant={ hasImages ? 'secondary' : 'primary' }
 					size="compact"
 					isBusy={ generating }
-					disabled={ busy || ! prompt.trim() || IMAGE_KEY_MISSING }
+					disabled={ busy || ! prompt.trim() || IMAGE_AI_NOT_READY }
 					accessibleWhenDisabled
 					onClick={ handleGenerate }
 				>

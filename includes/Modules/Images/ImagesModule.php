@@ -22,6 +22,9 @@ use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
+use Plume\Providers\ProviderInterface;
+use Plume\Providers\WordPressAi\Connectors;
+use Plume\Providers\WordPressAiProvider;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Surface;
@@ -102,7 +105,7 @@ class ImagesModule {
 	 * @since 2.4.0
 	 * @var string[]
 	 */
-	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable' ];
+	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable', 'image_ai_not_chosen' ];
 
 	/**
 	 * Images one user may generate per hour through the WordPress AI Client.
@@ -439,6 +442,7 @@ class ImagesModule {
 		// OpenAI takes a pixel size, so each shape maps to one with exactly its ratio. None has
 		// more pixels than 1536x1024, and 4:3 is kept small because a squarer picture is estimated
 		// to use more output tokens per pixel. Gemini uses aspect_ratio directly and ignores size.
+		// Every size here must also be in OpenAIProvider::ALLOWED_IMAGE_SIZES.
 		$size_map = [
 			'1:1'  => '1024x1024',
 			'16:9' => '1536x864',
@@ -461,11 +465,8 @@ class ImagesModule {
 		// make_image_provider() can refuse to build a provider, and this call sits
 		// above the key gate below and outside the try that wraps the provider calls,
 		// so an uncaught refusal here is a 500 on a route whose honest answer is
-		// "that provider is not usable on this site". Two cases reach it. First, a
-		// stored slug make() does not recognise: the settings route validates against
-		// image_provider_choices(), but the option can hold a value written by an earlier
-		// version or by other code. Second, the WordPress AI Client on a site where it
-		// is not available, which a later slice makes reachable.
+		// "that AI is not usable on this site". That covers no choice yet, a connected
+		// AI that cannot make pictures, and a stored slug make() does not recognise.
 		try {
 			$provider = $factory->make_image_provider();
 		} catch ( ProviderException $e ) {
@@ -480,16 +481,20 @@ class ImagesModule {
 			return self::error_response( __( 'An unexpected error occurred. Please try again later.', 'plume' ), 'unexpected_error', 500 );
 		}
 
-		$details = self::image_provider_details( $settings, $factory, $provider->get_slug() );
+		$slug  = $provider->get_slug();
+		$label = $factory->image_label();
 
 		// Images never go through the managed service, so without the site's own key
-		// the provider call can only fail. Say what is missing instead.
-		if ( ! $details['hasKey'] ) {
+		// or a WordPress connection the provider call can only fail. Say what is missing.
+		if ( ProviderFactory::AI_CLIENT_SLUG !== $slug && ! $settings->has_key( $slug ) ) {
 			return self::error_response(
 				sprintf(
-					/* translators: %s: AI provider name, e.g. "OpenAI". */
-					__( 'AI images use your own API key. Add a %s API key in Plume AI → Settings, then try again.', 'plume' ),
-					$details['label']
+					$factory->ai_client_present()
+						/* translators: %s: AI provider name, e.g. "OpenAI". */
+						? __( '%s is not set up for pictures yet. Add its API key in Plume AI → Settings, or connect it in WordPress under Settings → Connectors.', 'plume' )
+						/* translators: %s: AI provider name, e.g. "OpenAI". */
+						: __( '%s is not set up for pictures yet. Add its API key in Plume AI → Settings.', 'plume' ),
+					$label
 				),
 				'image_key_missing',
 				422
@@ -502,7 +507,7 @@ class ImagesModule {
 		// loop in the browser quietly spending the owner's allowance. Only this route:
 		// the native providers run on a key the owner pasted into Plume for this
 		// purpose, and enforce their own limits against it.
-		if ( ProviderFactory::AI_CLIENT_SLUG === $details['slug'] ) {
+		if ( ProviderFactory::AI_CLIENT_SLUG === $slug ) {
 			$retry_after = self::reserve_ai_client_images( $user_id, $count );
 
 			if ( null !== $retry_after ) {
@@ -533,7 +538,7 @@ class ImagesModule {
 					'url'      => \esc_url_raw( $draft['url'] ),
 				];
 			} catch ( \Exception $e ) {
-				$message = self::friendly_provider_message( $e, $details['label'] );
+				$message = self::friendly_provider_message( $e, $label, ProviderFactory::AI_CLIENT_SLUG === $slug );
 				if ( '' !== $message && empty( $errors ) ) {
 					$first_is_policy = true;
 				}
@@ -573,7 +578,7 @@ class ImagesModule {
 			'count'    => count( $images ),
 		];
 
-		$notice = self::aspect_ratio_notice( $details['slug'], (string) $aspect_ratio );
+		$notice = self::aspect_ratio_notice( $provider, $label, (string) $aspect_ratio );
 		if ( null !== $notice ) {
 			$body['notice'] = $notice;
 		}
@@ -582,26 +587,40 @@ class ImagesModule {
 	}
 
 	/**
-	 * A note for the owner when the AI Client route cannot honour the shape they asked for.
-	 *
-	 * The route is not given the ratio yet: passing it makes it a required option, and a
-	 * site whose connected provider lacks that ratio would then get no image at all. So a
-	 * wide request may come back square, and this says so rather than leave it unsaid.
+	 * A note for the owner when a connected AI was not asked for the shape they chose.
 	 *
 	 * @since 2.4.0
-	 * @param string $slug         Image provider slug in use.
-	 * @param string $aspect_ratio Ratio the request asked for, for example "16:9".
+	 * @since NEXT_VERSION Says which shape was asked for.
+	 * @param ProviderInterface $provider     Provider that made the images.
+	 * @param string            $label        Name of the AI.
+	 * @param string            $aspect_ratio Ratio the request asked for, for example "16:9".
 	 * @return string|null The note, or null when there is nothing to say.
 	 */
-	private static function aspect_ratio_notice( string $slug, string $aspect_ratio ): ?string {
-		if ( ProviderFactory::AI_CLIENT_SLUG !== $slug || '1:1' === $aspect_ratio ) {
+	private static function aspect_ratio_notice( ProviderInterface $provider, string $label, string $aspect_ratio ): ?string {
+		if ( ! $provider instanceof WordPressAiProvider ) {
 			return null;
 		}
 
+		$sent = $provider->sent_image_ratio();
+		if ( $sent === $aspect_ratio ) {
+			return null;
+		}
+
+		if ( '' === $sent ) {
+			return sprintf(
+				/* translators: 1: AI provider name. 2: the image shape the owner asked for, for example "16:9". */
+				__( '%1$s chooses its own image shape, so this image may not be %2$s.', 'plume' ),
+				$label,
+				$aspect_ratio
+			);
+		}
+
 		return sprintf(
-			/* translators: %s: the image shape the owner asked for, for example "16:9". */
-			__( 'The AI provider connected in WordPress chooses its own image shape, so this image may not be %s.', 'plume' ),
-			$aspect_ratio
+			/* translators: 1: AI provider name. 2: the shape the owner asked for. 3: the shape asked of the AI. */
+			__( '%1$s cannot make %2$s pictures through WordPress, so Plume asked it for %3$s.', 'plume' ),
+			$label,
+			$aspect_ratio,
+			$sent
 		);
 	}
 
@@ -817,9 +836,10 @@ class ImagesModule {
 	 * @since 2.4.0
 	 * @param \Throwable $e              Error thrown while generating an image.
 	 * @param string     $provider_label Brand name of the image provider, e.g. "OpenAI".
+	 * @param bool       $connected      Whether the request went through WordPress.
 	 * @return string The message, or '' when the raw message should be shown.
 	 */
-	private static function friendly_provider_message( \Throwable $e, string $provider_label ): string {
+	private static function friendly_provider_message( \Throwable $e, string $provider_label, bool $connected = false ): string {
 		$code = ErrorCodes::normalise( $e );
 
 		if ( 'quota_exceeded' === $code || 'rate_limited' === $code ) {
@@ -840,8 +860,11 @@ class ImagesModule {
 
 		if ( 'auth_invalid' === $code ) {
 			return sprintf(
-				/* translators: %s: AI provider name, e.g. "OpenAI". */
-				__( '%s rejected the API key. Check it in Plume AI → Settings.', 'plume' ),
+				$connected
+					/* translators: %s: AI provider name, e.g. "OpenAI". */
+					? __( '%s rejected the API key. Check it in WordPress under Settings → Connectors.', 'plume' )
+					/* translators: %s: AI provider name, e.g. "OpenAI". */
+					: __( '%s rejected the API key. Check it in Plume AI → Settings.', 'plume' ),
 				$provider_label
 			);
 		}
@@ -977,29 +1000,38 @@ class ImagesModule {
 	}
 
 	/**
-	 * Describe the configured image provider for the Images screen.
+	 * Describe the chosen image AI for the Images screen.
 	 *
 	 * @since 2.2.0
 	 * @since 2.4.0 Adds `providerPrompt`, what the screen needs to offer a link to
 	 *                     WordPress's Connectors screen.
-	 * @return array{label: string, hasKey: bool, providerPrompt: array{automatic: bool, show: bool, url: string}}
-	 *         Brand name of the image provider, whether the site has its own key for it, and
-	 *         whether to offer setting up an AI provider in WordPress.
+	 * @since NEXT_VERSION `hasKey` became `ready`; adds `viaWordPress`, `recommended` and `others`.
+	 * @return array{label: string, ready: bool, viaWordPress: bool, recommended: bool, others: string[], providerPrompt: array{show: bool, url: string}}
+	 *         Name of the chosen AI ('' for none), whether it can make pictures now, whether it
+	 *         does so through WordPress, whether it is the recommended one, the connected AIs
+	 *         that could be chosen while it cannot, and whether to offer setting one up.
 	 */
 	private static function image_provider_status(): array {
-		$settings = new ProviderSettings();
-		$factory  = new ProviderFactory( $settings );
-		// resolve_image_slug() rather than make_image_provider()->get_slug(): this runs
-		// at enqueue time, where a refusal to build the provider is a fatal on the
-		// Images screen rather than a REST error. The slug is all this method needs,
-		// and every provider's get_slug() returns the slug make() was given, so the
-		// value is unchanged for every configuration that builds today.
-		$slug    = $factory->resolve_image_slug();
-		$details = self::image_provider_details( $settings, $factory, $slug );
+		$factory = new ProviderFactory( new ProviderSettings() );
+		$choice  = $factory->image_choice();
+		$ready   = $factory->image_ready();
+
+		// Only someone who can choose one is told which are connected.
+		$others = $ready || Connection::must_choose() || ! current_user_can( 'manage_options' ) ? [] : ( new Connectors( $factory ) )->picture_ais();
+		// Google and OpenAI go by the names Settings gives them, not their connector's.
+		foreach ( [ 'gemini', 'openai' ] as $slug ) {
+			$id = Connectors::PROVIDERS[ $slug ];
+			if ( isset( $others[ $id ] ) ) {
+				$others[ $id ] = $factory->label( $slug );
+			}
+		}
 
 		return [
-			'label'          => $details['label'],
-			'hasKey'         => $details['hasKey'],
+			'label'          => $factory->image_label(),
+			'ready'          => $ready,
+			'viaWordPress'   => ProviderFactory::AI_CLIENT_SLUG === $factory->resolve_image_slug(),
+			'recommended'    => 'gemini' === $choice,
+			'others'         => array_values( $others ),
 			'providerPrompt' => ProviderPrompt::data( $factory ),
 		];
 	}
@@ -1139,31 +1171,5 @@ class ImagesModule {
 		);
 
 		return null;
-	}
-
-	/**
-	 * Resolve the image provider's slug, brand label and key presence in one place.
-	 *
-	 * Both the enqueue-time status and the generate-time key check need the same
-	 * slug → label → has_key derivation; sharing it keeps the two in step.
-	 *
-	 * @since 2.2.0
-	 * @param ProviderSettings $settings Provider settings used to check for a saved key.
-	 * @param ProviderFactory  $factory  Factory used to resolve the provider brand label.
-	 * @param string           $slug     Image provider slug.
-	 * @return array{slug: string, label: string, hasKey: bool}
-	 */
-	private static function image_provider_details( ProviderSettings $settings, ProviderFactory $factory, string $slug ): array {
-		return [
-			'slug'   => $slug,
-			'label'  => $factory->label( $slug ),
-			// The WordPress AI Client authenticates through core's own Connectors, so
-			// Plume never holds a key for it and has_key() is permanently false. Without
-			// this arm the gate below would tell a site to "add a WordPress AI API key",
-			// which does not exist, and would block the one route that needs no key.
-			'hasKey' => ProviderFactory::AI_CLIENT_SLUG === $slug
-				? true
-				: $settings->has_key( $slug ),
-		];
 	}
 }

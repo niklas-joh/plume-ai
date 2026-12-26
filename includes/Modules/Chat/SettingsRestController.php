@@ -62,27 +62,14 @@ class SettingsRestController {
 					'methods'  => \WP_REST_Server::CREATABLE,
 					'callback' => [ $this, 'save_settings' ],
 					'args'     => [
-						// `type` and `enum` only, and no callbacks on purpose. Core enforces
-						// an `enum` through the `rest_parse_request_arg` default that
-						// sanitize_params() injects only when `sanitize_callback` is absent,
-						// and has_valid_params() runs a `validate_callback` only when one is
-						// non-empty, with no fallback. So adding a `sanitize_callback` here
-						// would silently disable the enum; if one is ever genuinely needed it
-						// must be paired with 'validate_callback' => 'rest_validate_request_arg'.
-						// No `default` either: save_settings() guards on null, so a default
-						// would rewrite the option on every unrelated save.
-						//
-						// The set is image_provider_choices(), not NATIVE_PROVIDERS, so it
-						// admits 'auto'. The previous slice recorded this as the one
-						// assertion it was permitted to change, rather than a test written
-						// and then inverted. It is paired with the 'auto' rows in
-						// resolve_image_slug() and resolve_vision_slug(): widening the enum
-						// without them would lose alt text on a site that selects Automatic,
-						// and adding them without the enum would only convert an
-						// unreachable throw into a billed call.
+						// The choices include whichever AIs are connected in WordPress, so this is a
+						// callback and not an `enum`. No `default`: save_settings() guards on null,
+						// so a default would rewrite the option on every unrelated save.
 						'image_provider'   => [
-							'type' => 'string',
-							'enum' => ProviderFactory::image_provider_choices(),
+							'type'              => 'string',
+							'validate_callback' => static fn( $value ) => is_string( $value ) && ProviderFactory::is_image_choice( $value )
+								? true
+								: new \WP_Error( 'rest_invalid_param', __( 'That AI cannot be chosen for pictures.', 'plume' ), [ 'status' => 400 ] ),
 						],
 						// What the assistant may do without asking, per action. The same schema
 						// rules as above: a nested `enum` and no callbacks, so core refuses an
@@ -147,6 +134,8 @@ class SettingsRestController {
 	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
+	 * @since NEXT_VERSION `image_route` is (`show`, `url`), and `image_provider` is '' when
+	 *                     nothing is chosen.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -154,7 +143,7 @@ class SettingsRestController {
 		$provider_settings = $this->make_provider_settings();
 		$tier              = TierManager::get_user_tier();
 
-		$image_provider = sanitize_text_field( (string) get_option( 'plume_image_provider', '' ) );
+		$image_factory = new ProviderFactory( $provider_settings );
 
 		$api_keys        = [];
 		$api_key_sources = [];
@@ -170,11 +159,10 @@ class SettingsRestController {
 			'default_provider'     => sanitize_text_field( (string) get_option( 'plume_default_provider', 'claude' ) ),
 			// The model chat asks the default provider for; '' is that provider's default.
 			'chat_model'           => sanitize_text_field( (string) get_option( 'plume_chat_model', '' ) ),
-			// An unset option means Gemini (ProviderFactory::make_image_provider()). Report
-			// that, so the Settings select shows the provider that is really used instead
-			// of falling back to its first entry.
-			'image_provider'       => '' !== $image_provider ? $image_provider : 'gemini',
-			'image_route'          => ProviderPrompt::data( new ProviderFactory( $provider_settings ) ),
+			// The choice that is really used, so the Settings select never shows another.
+			'image_provider'       => sanitize_text_field( $image_factory->image_choice() ),
+			'image_provider_label' => $image_factory->image_label(),
+			'image_route'          => ProviderPrompt::data( $image_factory ),
 			'site_voice'           => sanitize_textarea_field( SiteVoice::get_free_text() ),
 			// From the registry, so modules never saved report their default state.
 			'enabled_modules'      => array_keys( array_filter( ( new \Plume\Core\ModuleRegistry() )->get_all() ) ),
@@ -250,6 +238,8 @@ class SettingsRestController {
 		$image_provider = $request->get_param( 'image_provider' );
 		if ( null !== $image_provider ) {
 			update_option( 'plume_image_provider', sanitize_text_field( (string) $image_provider ) );
+			// Someone who has just connected an AI must not wait out a kept "no".
+			ProviderFactory::forget_image_support();
 		}
 
 		$site_voice = $request->get_param( 'site_voice' );

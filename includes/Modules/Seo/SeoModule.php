@@ -15,9 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\ScreenAssets;
 use Plume\Admin\ScreenData;
-use Plume\Content\ContentGaps;
 use Plume\Content\ModelJson;
 use Plume\Content\ProviderFailure;
+use Plume\Content\SeoPlugins;
 use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ManagedCatalogue;
@@ -59,16 +59,6 @@ class SeoModule {
 	private const DESCRIPTION_MAX = 160;
 
 	/**
-	 * The meta keys each SEO field is saved to, one for Yoast SEO and one for Rank Math.
-	 *
-	 * @since 2.6.0
-	 */
-	private const SEO_META_KEYS = [
-		'meta_title'     => ContentGaps::TITLE_KEYS,
-		'og_description' => ContentGaps::DESC_KEYS,
-	];
-
-	/**
 	 * What the prompt asks for under each SEO field's key. The alt text line
 	 * depends on whether the image is sent, so the caller fills it in.
 	 *
@@ -91,6 +81,7 @@ class SeoModule {
 		\add_action( 'admin_enqueue_scripts', [ self::class, 'enqueue_assets' ] );
 		\add_action( 'rest_api_init', [ self::class, 'register_routes' ] );
 		\add_action( 'rest_api_init', [ self::class, 'register_seo_status_field' ] );
+		SeoTags::register();
 	}
 
 	/**
@@ -735,9 +726,9 @@ class SeoModule {
 	 * an attachment), 'cannot_edit_image' and 'save_failed' (the value read back after
 	 * saving differs, for example because another plugin changed it in a hook).
 	 *
-	 * The meta title and description are each saved to a Yoast SEO key and a Rank Math
-	 * key, or to neither: when the user may not edit one of the two, the field is skipped
-	 * as 'cannot_edit_field'.
+	 * The meta title and description are each saved to every key SeoPlugins::write_keys()
+	 * names, and to All in One SEO's own record, or to none: when the user may not edit one
+	 * of them, the field is skipped as 'cannot_edit_field'.
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
@@ -745,6 +736,8 @@ class SeoModule {
 	 * @since 2.4.0 Returns a 'skipped' map of field => reason code; alt text is read back after saving.
 	 * @since 2.6.0 Each meta key is checked against the user before it is written.
 	 * @since 2.6.0 Takes unslashed values and keeps their backslashes.
+	 * @since NEXT_VERSION The title and description also reach All in One SEO, SEOPress,
+	 *                     The SEO Framework and sites with no SEO plugin.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -775,12 +768,18 @@ class SeoModule {
 			$updated[] = 'excerpt';
 		}
 
-		foreach ( self::SEO_META_KEYS as $field => $keys ) {
+		$for_aioseo = [];
+		foreach ( array_keys( SeoPlugins::OWN_KEYS ) as $field ) {
 			$value = $fields[ $field ] ?? null;
 			if ( null === $value || '' === $value ) {
 				continue;
 			}
-			// Both are checked before either is written, so the two plugins never disagree.
+			if ( ! SeoPlugins::aioseo_allows() ) {
+				$skipped[ $field ] = 'cannot_edit_field';
+				continue;
+			}
+			$keys = SeoPlugins::write_keys( $field );
+			// All are checked before any is written, so the plugins never disagree.
 			foreach ( $keys as $key ) {
 				if ( ! MetaAccess::may_edit( $user_id, $post_id, $key ) ) {
 					$skipped[ $field ] = 'cannot_edit_field';
@@ -790,8 +789,10 @@ class SeoModule {
 			foreach ( $keys as $key ) {
 				\update_post_meta( $post_id, $key, \wp_slash( $value ) );
 			}
-			$updated[] = $field;
+			$for_aioseo[ $field ] = $value;
+			$updated[]            = $field;
 		}
+		SeoPlugins::save_to_aioseo( $post_id, $for_aioseo );
 
 		$alt_text = $fields['alt_text'] ?? null;
 		if ( null !== $alt_text && '' !== $alt_text ) {
@@ -894,21 +895,23 @@ class SeoModule {
 							'meta_title'     => [
 								'type'       => 'object',
 								'properties' => [
-									'status' => [
+									'status'  => [
 										'type' => 'string',
 										'enum' => [ 'filled', 'empty' ],
 									],
-									'value'  => [ 'type' => 'string' ],
+									'value'   => [ 'type' => 'string' ],
+									'earlier' => [ 'type' => 'string' ],
 								],
 							],
 							'og_description' => [
 								'type'       => 'object',
 								'properties' => [
-									'status' => [
+									'status'  => [
 										'type' => 'string',
 										'enum' => [ 'filled', 'empty' ],
 									],
-									'value'  => [ 'type' => 'string' ],
+									'value'   => [ 'type' => 'string' ],
+									'earlier' => [ 'type' => 'string' ],
 								],
 							],
 							'excerpt'        => [
@@ -944,6 +947,8 @@ class SeoModule {
 	 * Each entry in the returned array is an associative array with:
 	 * - 'status' (string): 'filled' when a non-empty value exists, 'empty' otherwise.
 	 * - 'value'  (string): the raw stored value (empty string when none is saved).
+	 * - 'earlier' (string): title and description only, and only while empty: text saved
+	 *   before that the page does not show, offered for saving again.
 	 *
 	 * Returning the value alongside the status allows JS consumers to pre-populate
 	 * edit fields on row expand without triggering an additional REST request.
@@ -951,7 +956,7 @@ class SeoModule {
 	 * @since 1.0.0
 	 * @since 2.6.0 Reads the excerpt from the post, so it is right whatever fields were requested.
 	 * @param array<string, mixed> $post_data Associative REST post data array.
-	 * @return array<string, array{status: string, value: string}> Map of field names to status/value pairs.
+	 * @return array<string, array{status: string, value: string, earlier?: string}> Map of field names to status/value pairs.
 	 */
 	public static function get_seo_status( array $post_data ): array {
 		$post_id = $post_data['id'];
@@ -963,8 +968,8 @@ class SeoModule {
 		// Read meta directly: core's post_meta object cache already caches these values,
 		// primes them for REST collections and invalidates them on every meta add/update/delete.
 		// A separate plugin cache only served stale values under persistent object caches (#1105).
-		$meta_title     = self::first_meta( $post_id, ...ContentGaps::TITLE_KEYS );
-		$og_description = self::first_meta( $post_id, ...ContentGaps::DESC_KEYS );
+		$meta_title     = self::first_meta( $post_id, SeoPlugins::read_keys( 'meta_title' ) );
+		$og_description = self::first_meta( $post_id, SeoPlugins::read_keys( 'og_description' ) );
 
 		$thumb_id = \get_post_thumbnail_id( $post_id );
 		$alt_text = (string) ( $thumb_id
@@ -976,14 +981,8 @@ class SeoModule {
 		$excerpt = (string) \get_post_field( 'post_excerpt', $post_id, 'raw' );
 
 		return [
-			'meta_title'     => [
-				'status' => $meta_title ? 'filled' : 'empty',
-				'value'  => $meta_title,
-			],
-			'og_description' => [
-				'status' => $og_description ? 'filled' : 'empty',
-				'value'  => $og_description,
-			],
+			'meta_title'     => self::text_status( $post_id, 'meta_title', $meta_title ),
+			'og_description' => self::text_status( $post_id, 'og_description', $og_description ),
 			'excerpt'        => [
 				'status' => $excerpt ? 'filled' : 'empty',
 				'value'  => $excerpt,
@@ -996,19 +995,46 @@ class SeoModule {
 	}
 
 	/**
-	 * Return the first non-empty meta value from the Yoast key, falling back to Rank Math.
+	 * The status of the SEO title or description.
 	 *
-	 * Keeps the two-provider fallback in one place so title and description stay in sync.
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post ID.
+	 * @param string $field   'meta_title' or 'og_description'.
+	 * @param string $value   What the page shows, empty when nothing.
+	 * @return array{status: string, value: string, earlier?: string}
+	 */
+	private static function text_status( int $post_id, string $field, string $value ): array {
+		$status = [
+			'status' => $value ? 'filled' : 'empty',
+			'value'  => $value,
+		];
+
+		$earlier = $value ? '' : self::first_meta( $post_id, SeoPlugins::earlier_keys( $field ) );
+		// Another plugin's placeholders (%title%, %%sitename%%) would be printed as they stand.
+		if ( '' !== $earlier && ! preg_match( '/%%?[a-z][a-z0-9_()-]*%%?/i', $earlier ) ) {
+			$status['earlier'] = $earlier;
+		}
+
+		return $status;
+	}
+
+	/**
+	 * Return the first non-empty meta value among the keys.
 	 *
 	 * @since 2.3.0
-	 * @param int    $post_id       Post whose meta is read.
-	 * @param string $yoast_key     Yoast SEO meta key, tried first.
-	 * @param string $rank_math_key Rank Math meta key, used when the Yoast value is empty.
-	 * @return string The resolved meta value, or an empty string when neither is set.
+	 * @since NEXT_VERSION Takes the list of keys.
+	 * @param int      $post_id Post whose meta is read.
+	 * @param string[] $keys    Meta keys, tried in order.
+	 * @return string The first value found, or an empty string when none is set.
 	 */
-	private static function first_meta( int $post_id, string $yoast_key, string $rank_math_key ): string {
-		$yoast = \get_post_meta( $post_id, $yoast_key, true );
+	private static function first_meta( int $post_id, array $keys ): string {
+		foreach ( $keys as $key ) {
+			$value = (string) \get_post_meta( $post_id, $key, true );
+			if ( '' !== $value && '0' !== $value ) {
+				return $value;
+			}
+		}
 
-		return (string) ( $yoast ? $yoast : \get_post_meta( $post_id, $rank_math_key, true ) );
+		return '';
 	}
 }

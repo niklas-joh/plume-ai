@@ -73,6 +73,22 @@ function savedFields( post ) {
 	);
 }
 
+/**
+ * What the fields hold when the area opens: the saved values, and where there is
+ * none, text saved earlier that the site no longer shows, ready to apply again.
+ *
+ * @param {Object} post Post with `plume_seo_status`.
+ * @return {Object} Field values keyed by field name.
+ */
+function startingFields( post ) {
+	return Object.fromEntries(
+		Object.entries( savedFields( post ) ).map( ( [ key, value ] ) => [
+			key,
+			value || ( post.plume_seo_status?.[ key ]?.earlier ?? '' ),
+		] )
+	);
+}
+
 /** Messages for an SEO field the person is not allowed to edit, by field key. */
 const REFUSED_FIELD_MESSAGES = {
 	meta_title: __(
@@ -232,7 +248,8 @@ function SeoField( {
  * Work area for generating and saving SEO metadata for a post.
  *
  * "Generate SEO" writes all four fields in one request, and each field can also
- * be written on its own. The fields start with what is saved on the site, and a
+ * be written on its own. The fields start with what is saved on the site (or was
+ * saved earlier and is no longer shown), and a
  * field that differs from a saved value shows it underneath. Such a field can be
  * accepted (saved on its own, straight away) or declined (put back), and "Apply
  * all" saves every field that differs. Writing over saved values or over text
@@ -253,7 +270,7 @@ function SeoField( {
  * @return {ReactElement}
  */
 export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
-	const [ fields, setFields ] = useState( () => savedFields( post ) );
+	const [ fields, setFields ] = useState( () => startingFields( post ) );
 	// The last text Plume wrote per field, to tell it from what the person typed.
 	const [ suggestions, setSuggestions ] = useState( {} );
 	// The request in flight: '', 'all', 'apply', 'generate:<key>' or 'accept:<key>'.

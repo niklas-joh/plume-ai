@@ -20,6 +20,8 @@ use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageRedesign;
+use Plume\PageMake\PageSource;
 use Plume\PageMake\PageTools;
 use Plume\Providers\ProviderFactory;
 use Plume\Telemetry\Telemetry;
@@ -181,7 +183,8 @@ final class PageChangeRequest {
 				if ( \is_wp_error( $result ) ) {
 					return $result;
 				}
-				unset( $result['list'] );
+				self::keep_drawn( $post->ID, $prepared['page']['design'], $result['drawn'] ?? [] );
+				unset( $result['list'], $result['drawn'] );
 				self::note_checks( $post->ID, $result['to_check'] );
 
 				return $result + [
@@ -237,7 +240,12 @@ final class PageChangeRequest {
 				$page['proposed'] = true;
 				$result           = self::ask( $choice, $data, $request, $page, $metadata + [ 'post_id' => $page['post_id'] ] );
 
-				return \is_wp_error( $result ) ? $result : $result + [ 'shape' => self::shape( $prepared ) ];
+				if ( \is_wp_error( $result ) ) {
+					return $result;
+				}
+				unset( $result['drawn'] );
+
+				return $result + [ 'shape' => self::shape( $prepared ) ];
 			}
 		);
 	}
@@ -285,10 +293,27 @@ final class PageChangeRequest {
 			return self::no_copy();
 		}
 		// Nothing was asked of the model here, so there are no credits to report.
-		unset( $result['list'], $result['credits'] );
+		self::keep_drawn( $post->ID, $current['page']['design'], $result['drawn'] );
+		unset( $result['list'], $result['credits'], $result['drawn'] );
 		self::note_checks( $post->ID, $kept['to_check'] );
 
 		return [ 'to_check' => $kept['to_check'] ] + $result + [ 'earlier' => null !== PageVersions::earlier( $post ) ];
+	}
+
+	/**
+	 * Keep what new sections were drawn from with a page Plume made, so that they can take
+	 * another design like the rest of it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                   $post_id  Page.
+	 * @param array<string, string> $design   The design they were drawn in.
+	 * @param array<int, mixed>     $sections Sections as drawn.
+	 * @return void
+	 */
+	private static function keep_drawn( int $post_id, array $design, array $sections ): void {
+		if ( [] !== $sections ) {
+			PageSource::add( $post_id, $design, $sections );
+		}
 	}
 
 	/**
@@ -383,6 +408,9 @@ final class PageChangeRequest {
 		$check           = \get_post_meta( $post->ID, PageMaker::META, true );
 		// A page Plume made keeps its design's settings. One made before designs had any keeps only a look.
 		$design = \is_array( $check ) && \is_array( $check['design'] ?? null ) ? DesignSettings::clean( $check['design'] ) : [];
+		// The design may have been changed in the editor since, so the page itself is asked first.
+		$record = PageSource::of( $post->ID );
+		$design = null === $record ? $design : ( PageRedesign::design_of( $content, $record ) ?? $design );
 		$look   = $design['style'] ?? ( \is_array( $check ) ? ( $check['look'] ?? null ) : null );
 
 		return [
@@ -545,6 +573,7 @@ final class PageChangeRequest {
 			'answer'    => self::plain( $answer ),
 			'changes'   => $result['changes'],
 			'sections'  => $result['sections'],
+			'drawn'     => $result['drawn'],
 			'addresses' => $result['addresses'],
 			'to_check'  => '' === $written ? [] : PageTools::checks( $input['to_check'] ?? [], $written ),
 			'list'      => $changes,

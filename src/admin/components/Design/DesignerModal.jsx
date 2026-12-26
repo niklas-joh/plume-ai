@@ -74,6 +74,9 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * one picked. Which design is used is kept only when the main button is
  * pressed. No AI is called.
  *
+ * Given a `page`, it changes the design of that page instead, and leaves the
+ * person's own design for new pages as it was.
+ *
  * @example
  * <DesignerModal onUsed={ remember } onClose={ close } />
  *
@@ -81,7 +84,8 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {string}   [props.selected]     Design picked on opening; the person's own when not given.
  * @param {string}   [props.pageId]       Kept page the designer was opened from.
  * @param {boolean}  [props.changesDraft] Whether choosing redraws a saved draft.
- * @param {Function} props.onUsed         Called once kept with the design and `{ name, swatch }`.
+ * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
+ * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
  * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
  * @param {Function} props.onClose        Called when the dialog is closed.
  * @return {ReactElement}
@@ -90,6 +94,7 @@ export default function DesignerModal( {
 	selected: initial,
 	pageId,
 	changesDraft = false,
+	page,
 	onUsed,
 	onChanged = () => {},
 	onClose,
@@ -295,26 +300,43 @@ export default function DesignerModal( {
 		setIsSaving( true );
 		setSaveError( '' );
 		try {
-			const answer = await apiFetch( {
-				path: PATH,
-				method: 'POST',
-				data: { design: id, ...( pageId && { page: pageId } ) },
-			} );
-			onUsed( id, { name: answer.name, swatch: answer.swatch } );
+			if ( page ) {
+				await page.apply( id );
+			} else {
+				const answer = await apiFetch( {
+					path: PATH,
+					method: 'POST',
+					data: { design: id, ...( pageId && { page: pageId } ) },
+				} );
+				onUsed( id, { name: answer.name, swatch: answer.swatch } );
+			}
 			onClose();
 		} catch ( e ) {
 			fail(
 				e,
-				__(
-					'Your choice could not be saved. Please try again.',
-					'plume'
-				)
+				page
+					? __(
+							'The design could not be changed. Please try again.',
+							'plume'
+						)
+					: __(
+							'Your choice could not be saved. Please try again.',
+							'plume'
+						)
 			);
 		}
 	}
 
 	let action = __( 'Use this design', 'plume' );
-	if ( isChanged ) {
+	if ( page && design ) {
+		action = isChanged
+			? __( 'Save and change the page', 'plume' )
+			: sprintf(
+					/* translators: %s: name of a page design, such as Bold. */
+					__( 'Change to %s', 'plume' ),
+					design.name
+				);
+	} else if ( isChanged ) {
 		action = design.saved
 			? __( 'Save changes and use', 'plume' )
 			: __( 'Save and use', 'plume' );

@@ -1,0 +1,25 @@
+/* The design of the open page, in the Plume sidebar. */
+.plume-page-design {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--plume-space-2);
+}
+
+.plume-page-design p {
+	margin: 0;
+}
+
+.plume-page-design .plume-design-button.components-button {
+	border: 1px solid var(--plume-color-border);
+}
+
+.plume-page-design__note {
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-page-design__left {
+	margin: 4px 0 0 18px;
+	list-style: disc;
+	overflow-wrap: anywhere;
+}

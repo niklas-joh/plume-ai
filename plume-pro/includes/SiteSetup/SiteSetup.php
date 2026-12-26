@@ -1,0 +1,236 @@
+<?php
+/**
+ * Setting up a new site: who may, when, and why not.
+ *
+ * @package Plume\Pro
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Pro\SiteSetup;
+
+use Plume\Extension\Pages;
+use Plume\Pro\Licensing\Freemius;
+use Plume\Pro\Skills\PlanMyWeek;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The rules of the guided set-up of an empty site.
+ *
+ * A reason against is `{code, message, url}`. The codes are those of Plume's Pages, and besides
+ * them `licence`, `switched_off` and `not_empty`. `url` is where the person can put it right, or ''.
+ *
+ * @since NEXT_VERSION
+ */
+final class SiteSetup {
+
+	/**
+	 * The licence check in place of Freemius's, for tests.
+	 *
+	 * @var callable|null
+	 */
+	private static $licence_check = null;
+
+	/**
+	 * Replace the licence check. For tests only.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param callable|null $check Returns whether the licence is paid and active. Null restores Freemius's.
+	 * @return void
+	 */
+	public static function check_licence_with( ?callable $check ): void {
+		self::$licence_check = $check;
+	}
+
+	/**
+	 * Whether the feature is switched on.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function enabled(): bool {
+		/**
+		 * Filters whether a new site can be set up from a few questions.
+		 *
+		 * Return false to switch off the card, planning, writing and publishing. Putting a published
+		 * set of pages back stays.
+		 *
+		 * @since NEXT_VERSION
+		 * @param bool $enabled Default true.
+		 */
+		return (bool) \apply_filters( 'plume_pro_site_setup_enabled', true );
+	}
+
+	/**
+	 * Whether the Plume Pro licence is paid and active.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function licensed(): bool {
+		return null !== self::$licence_check ? (bool) ( self::$licence_check )() : PlanMyWeek::has_licence();
+	}
+
+	/**
+	 * Whether this person may set up the site's pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function may_use(): bool {
+		return \current_user_can( 'edit_pages' ) && \current_user_can( 'publish_pages' );
+	}
+
+	/**
+	 * Why nothing can be planned or written now. A set-up already made stays reachable all the same.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{code: string, message: string, url: string}|null Null when it can.
+	 */
+	public static function blocked(): ?array {
+		if ( ! self::enabled() ) {
+			return self::reason( 'switched_off', \__( 'Setting up a new site is switched off on this site.', 'plume-pro' ) );
+		}
+		if ( ! self::licensed() ) {
+			return self::reason( 'licence', \__( 'Your Plume Pro licence has ended. You can finish and publish the pages you have.', 'plume-pro' ), Freemius::licence_page_url() );
+		}
+		$refusal = Pages::refusal() ?? Pages::writing_refusal();
+
+		return null === $refusal ? null : self::with_url( $refusal );
+	}
+
+	/**
+	 * Why a new set-up cannot be started on this site.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{code: string, message: string, url: string}|null Null when it can.
+	 */
+	public static function start_refusal(): ?array {
+		if ( ! self::site_is_empty() ) {
+			return self::reason( 'not_empty', \__( 'For now this sets up sites that have no pages of their own yet.', 'plume-pro' ), \admin_url( 'admin.php?page=plume' ) );
+		}
+
+		return self::blocked();
+	}
+
+	/**
+	 * A refusal from Plume, with the address where the person can put it right.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $refusal As Pages returns it.
+	 * @return array{code: string, message: string, url: string}
+	 */
+	public static function with_url( array $refusal ): array {
+		$settings = \in_array( $refusal['code'], [ 'no_connection', 'no_tools' ], true ) && \current_user_can( 'manage_options' );
+
+		return self::reason( (string) $refusal['code'], (string) $refusal['message'], $settings ? \admin_url( 'admin.php?page=plume-settings' ) : '' );
+	}
+
+	/**
+	 * Whether the site has no published page of its own. WordPress's Sample Page, the privacy policy
+	 * page and WooCommerce's own pages do not count. A front page or posts page somebody chose does.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function site_is_empty(): bool {
+		if ( 'page' === \get_option( 'show_on_front' ) && ( \get_option( 'page_on_front' ) || \get_option( 'page_for_posts' ) ) ) {
+			return false;
+		}
+		$not_counted = [ self::sample_page_id(), (int) \get_option( 'wp_page_for_privacy_policy' ) ];
+		foreach ( [ 'shop', 'cart', 'checkout', 'myaccount', 'terms', 'refund_returns' ] as $page ) {
+			$not_counted[] = (int) \get_option( "woocommerce_{$page}_page_id" );
+		}
+
+		return [] === \get_posts(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'numberposts' => 1,
+				'fields'      => 'ids',
+				'exclude'     => array_filter( $not_counted ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- A handful of IDs, for one page.
+			]
+		);
+	}
+
+	/**
+	 * WordPress's own Sample Page, still published and never changed.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int Its ID, or 0.
+	 */
+	public static function sample_page_id(): int {
+		foreach ( [ \get_page_by_path( 'sample-page' ), \get_post( 2 ) ] as $page ) {
+			// Installed as page 2, under a translated name, and never saved since.
+			if ( null !== $page && 'page' === $page->post_type && 'publish' === $page->post_status && $page->post_modified_gmt === $page->post_date_gmt
+				&& ( 'sample-page' === $page->post_name || 2 === $page->ID )
+			) {
+				return (int) $page->ID;
+			}
+		}
+
+		return 0;
+	}
+
+	/**
+	 * The card for the chat home and elsewhere, as this person should see it now.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{title: string, text: string}|null Null for no card.
+	 */
+	public static function card(): ?array {
+		if ( ! self::may_use() ) {
+			return null;
+		}
+		$setup = SetupStore::read();
+		if ( null !== $setup ) {
+			return \get_current_user_id() === (int) $setup['user']
+				? [
+					'title' => \__( 'Finish setting up your site', 'plume-pro' ),
+					'text'  => \__( 'Your pages are waiting where you left them.', 'plume-pro' ),
+				]
+				: null;
+		}
+
+		return null === self::start_refusal()
+			? [
+				'title' => \__( 'Set up my new site', 'plume-pro' ),
+				'text'  => \__( 'Answer a few questions and get your main pages in one design.', 'plume-pro' ),
+			]
+			: null;
+	}
+
+	/**
+	 * Let a request wait for the AI: up to three calls of two minutes, then a wait for the lock. The
+	 * work is finished even if the browser goes away, because the person has paid for it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function allow_time(): void {
+		\ignore_user_abort( true );
+		if ( \function_exists( 'set_time_limit' ) ) {
+			\set_time_limit( 720 ); // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged -- One AI request outlasts the usual limit.
+		}
+	}
+
+	/**
+	 * A reason against.
+	 *
+	 * @param string $code    Code.
+	 * @param string $message Plain sentence.
+	 * @param string $url     Where to put it right.
+	 * @return array{code: string, message: string, url: string}
+	 */
+	private static function reason( string $code, string $message, string $url = '' ): array {
+		return [
+			'code'    => $code,
+			'message' => $message,
+			'url'     => $url,
+		];
+	}
+}

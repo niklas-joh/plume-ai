@@ -281,6 +281,30 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( 'Opening hours', (string) $this->calls[0]['messages'][0]['content'] );
 	}
 
+	public function test_with_a_section_selected_a_new_one_goes_only_beside_it(): void {
+		$id            = $this->page( [ self::HEADING, self::WORDS ] );
+		$add           = fn( int $after ) => $this->proposes(
+			[
+				[
+					'op'      => 'add_section',
+					'after'   => $after,
+					'section' => [
+						'type'  => 'text',
+						'tone'  => 'plain',
+						'title' => 'Parking',
+						'text'  => 'Parking is free.',
+					],
+				],
+			]
+		);
+		$this->replies = [ $add( 1 ), $add( 2 ) ];
+
+		$data = $this->ask( $id, [ self::HEADING, self::WORDS ], [ 'section' => 1 ] )->get_data();
+
+		$this->assertSame( [ 0, 1, null ], array_column( $data['sections'], 'from' ) );
+		$this->assertStringContainsString( 'Only the selected section', (string) wp_json_encode( $this->calls[1]['messages'] ) );
+	}
+
 	public function test_a_long_excerpt_is_cut_before_it_is_sent(): void {
 		$id            = $this->page( [ self::WORDS ] );
 		$this->replies = [ $this->proposes( [ $this->words( 1, 'Daily.' ) ] ) ];
@@ -527,12 +551,35 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$moved = $apply( self::columns( 'Weekends only.' ) );
 		$this->assertSame( 'plume_page_moved_on', $moved->get_data()['code'] );
 
+		// Kept for an hour, and not applied while someone else has the page open.
+		$this->assertEqualsWithDelta( time() + HOUR_IN_SECONDS, (int) get_option( '_transient_timeout_plume_kept_change_' . $card['change'] ), 60 );
+		update_post_meta( $id, '_edit_lock', time() . ':' . $other );
+		$this->assertSame( 'plume_page_locked', $apply( self::columns( 'Monday to Friday.' ) )->get_data()['code'] );
+		delete_post_meta( $id, '_edit_lock' );
+
 		$applied = $apply( self::columns( 'Monday to Friday.' ) );
 		$this->assertSame( 200, $applied->get_status(), (string) wp_json_encode( $applied->get_data() ) );
 		$this->assertStringContainsString( 'Every day.', $applied->get_data()['sections'][0]['markup'] );
 		$this->assertSame( 410, $apply( self::columns( 'Monday to Friday.' ) )->get_status() );
 		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
 		$this->assertArrayNotHasKey( 'change', end( $kept )['edit_card'] );
+	}
+
+	public function test_one_change_is_worked_out_however_many_pages_chat_names(): void {
+		$first  = $this->page( [ self::columns( 'Weekdays.' ) ], [ 'post_title' => 'Visit us' ] );
+		$second = $this->page( [ self::columns( 'Weekdays.' ) ], [ 'post_title' => 'About us' ] );
+		$both   = $this->revises( $first );
+
+		$both['tool_calls'][] = [
+			'id' => 'call_1b',
+		] + $this->revises( $second )['tool_calls'][0];
+
+		$this->replies = [ $both, $this->proposes( [ $this->words( 3, 'Every day.' ) ] ), $this->proposes( [ $this->words( 3, 'Daily.' ) ] ) ];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
+
+		$this->rest_do( 'POST', "/plume/v1/conversations/{$conversation}/messages", [ 'content' => 'Say we open every day.' ] );
+
+		$this->assertCount( 2, $this->calls );
 	}
 
 	public function test_details_a_new_section_leaves_open_are_listed_with_those_the_page_has(): void {

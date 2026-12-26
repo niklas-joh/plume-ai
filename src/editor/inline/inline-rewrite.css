@@ -1,7 +1,6 @@
 /*
- * Ask Plume popover in the block toolbar. The popover renders outside
- * .plume-editor-sidebar, the only place editor tokens are declared, so every
- * token carries a fallback. Mobile first: the default is the narrow layout.
+ * Ask Plume popover in the block toolbar. Mobile first: the default is the
+ * narrow layout.
  */
 .plume-inline-rewrite .components-popover__content {
 	width: min(90vw, 360px);
@@ -12,8 +11,8 @@
 .plume-inline-rewrite__content {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3, 12px);
-	padding: var(--space-3, 12px);
+	gap: var(--plume-space-3, 12px);
+	padding: var(--plume-space-3, 12px);
 }
 
 .plume-inline-rewrite__compose,
@@ -21,7 +20,7 @@
 .plume-inline-rewrite__error {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-3, 12px);
+	gap: var(--plume-space-3, 12px);
 }
 
 .plume-inline-rewrite__actions,
@@ -29,20 +28,22 @@
 .plume-inline-rewrite__form {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2, 8px);
+	gap: var(--plume-space-2, 8px);
 }
 
 .plume-inline-rewrite__loading {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
-	gap: var(--space-2, 8px);
+	gap: var(--plume-space-2, 8px);
 }
 
 .plume-inline-rewrite__note {
 	margin: 0;
-	font-size: var(--text-xs, 12px);
-	color: var(--color-text-secondary, #50575e);
+
+	/* sm and not xs: the popover keeps the 12px it has always shown. */
+	font-size: var(--plume-text-sm, 12px);
+	color: var(--plume-color-text-secondary, #50575e);
 }
 
 .plume-inline-rewrite .components-button {
@@ -100,13 +101,13 @@
 .plume-inline-rewrite__working {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2, 8px);
+	gap: var(--plume-space-2, 8px);
 }
 
 .plume-inline-rewrite__message {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2, 8px);
+	gap: var(--plume-space-2, 8px);
 }
 
 .plume-inline-rewrite__response {
@@ -124,7 +125,7 @@
 .plume-inline-rewrite__refine {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-2, 8px);
+	gap: var(--plume-space-2, 8px);
 	justify-items: stretch;
 }
 
@@ -150,7 +151,7 @@
 /* Message replies are rendered Markdown: tidy paragraph and list spacing. */
 .plume-inline-rewrite__message-text > *,
 .plume-inline-rewrite__response > div > * {
-	margin: 0 0 var(--space-2, 8px);
+	margin: 0 0 var(--plume-space-2, 8px);
 }
 
 .plume-inline-rewrite__message-text > :last-child,
@@ -162,5 +163,7 @@
 .plume-inline-rewrite__message-text ul,
 .plume-inline-rewrite__response ol,
 .plume-inline-rewrite__response ul {
-	padding-inline-start: var(--space-4, 20px);
+
+	/* space-5 and not space-4: the popover keeps its 20px indent. */
+	padding-inline-start: var(--plume-space-5, 20px);
 }

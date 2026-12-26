@@ -1,5 +1,5 @@
 import { memo, useState, useEffect, useRef } from '@wordpress/element';
-import { __, _n } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
 import { Copy, Check, RotateCcw } from 'lucide-react';
 import MarkdownContent from '../../../shared/MarkdownContent';
@@ -7,6 +7,8 @@ import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
 import ChatNextSteps from './ChatNextSteps';
 import StepList from './StepList';
+import EditPageCard from './EditPageCard';
+import PageCard from './PageCard';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
 
@@ -27,11 +29,16 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {string}   props.message.role           Either 'user' or 'assistant'.
  * @param {string}   props.message.content        Message text (Markdown for AI, plain text for user).
  * @param {number}   [props.message.credits] Credit cost displayed in the meta line for AI messages.
+ * @param {string}   [props.message.model_label]  Model name, shown beside the tokens only.
+ * @param {number|string} [props.message.tokens]  Tokens used, shown in place of credits when chat runs on
+ *                                           the provider connected in WordPress.
  * @param {boolean}  [props.message.isError]      When true, applies the error modifier class.
  * @param {boolean}  [props.message.outOfCredits] When true, renders the out-of-credits notice instead of the error text.
  * @param {Object}   [props.message.pending_plan] Pending plan data; a plan of SEO details renders a SeoPlanCard.
  * @param {Array}    [props.message.steps]        Tool calls of the turn, `{tool, label, ok}`; shown as a folded step list.
  * @param {Array}    [props.message.post_actions] Posts the reply changed; renders next steps for each (see ChatNextSteps).
+ * @param {Object}   [props.message.page_card]    A page the reply wrote; renders a PageCard.
+ * @param {Object}   [props.message.edit_card]    A change to make on a page; renders an EditPageCard.
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
  * @param {boolean}  [props.isLoading]           Disables "Try again" while a reply is on its way.
  * @param {Function} [props.onPlanDismiss]       Called with the plan id after the user dismisses its card.
@@ -44,6 +51,7 @@ function MessageBubble( {
 	onPlanDismiss,
 } ) {
 	const isAI = message.role === 'assistant';
+	const usesConnected = !! window.plumeData?.connection?.usesConnected;
 	const [ copied, setCopied ] = useState( false );
 	const copiedTimerRef = useRef( null );
 	useEffect( () => () => clearTimeout( copiedTimerRef.current ), [] );
@@ -97,6 +105,10 @@ function MessageBubble( {
 		}
 	}
 	const revision = isAI ? null : parseRevisionMessage( message.content );
+	// Truthiness: the page data may send booleans as '1' and ''.
+	// A stored reply carries its token count as text, a live one as a number.
+	const tokens = Number( message.tokens ) || 0;
+	const showTokens = usesConnected && tokens > 0;
 
 	if ( message.outOfCredits ) {
 		const { websiteUrl = DEFAULT_WEBSITE_URL, settingsUrl = '' } =
@@ -184,11 +196,31 @@ function MessageBubble( {
 					</button>
 				</div>
 			) }
-			{ isAI && message.credits > 0 && (
+			{ isAI && ( showTokens || message.credits > 0 ) && (
 				<div className="plume-bubble__meta">
 					<span>
-						{ message.credits }{ ' ' }
-						{ _n( 'credit', 'credits', message.credits, 'plume' ) }
+						{ showTokens
+							? [
+									message.model_label,
+									sprintf(
+										/* translators: %s: number of AI tokens used. */
+										_n(
+											'%s token',
+											'%s tokens',
+											tokens,
+											'plume'
+										),
+										tokens.toLocaleString()
+									),
+								]
+									.filter( Boolean )
+									.join( ', ' )
+							: `${ message.credits } ${ _n(
+									'credit',
+									'credits',
+									message.credits,
+									'plume'
+								) }` }
 					</span>
 				</div>
 			) }
@@ -213,6 +245,12 @@ function MessageBubble( {
 						</span>
 					</button>
 				</div>
+			) }
+			{ isAI && message.page_card && (
+				<PageCard card={ message.page_card } />
+			) }
+			{ isAI && message.edit_card && (
+				<EditPageCard card={ message.edit_card } />
 			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
 				<SeoPlanCard plan={ plan } onDismiss={ dismissPlan } />

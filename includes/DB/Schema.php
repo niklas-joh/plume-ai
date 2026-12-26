@@ -31,6 +31,8 @@ class Schema {
 	 * 4: the background run tables, plume_runs and plume_proposals.
 	 * 5: proposals record who decided and what came of it (context, result, decided_by, decided_at, error_code), plus the keys retention reads.
 	 *
+	 * The run tables of versions 4 and 5 now belong to Plume Pro. Existing ones are left as they are.
+	 *
 	 * @since 2.3.0
 	 * @since 2.4.0 Version 3 adds the messages usage columns.
 	 * @since 2.5.0 Version 4 adds the background run tables.
@@ -88,15 +90,13 @@ class Schema {
 	private const TABLES = [
 		'conversations' => 'conversations',
 		'messages'      => 'messages',
-		'runs'          => 'runs',
-		'proposals'     => 'proposals',
 	];
 
 	/**
 	 * Resolve a logical table name to its fully-qualified database table name.
 	 *
 	 * @since 1.0.0
-	 * @param string $name Logical name: 'conversations', 'messages', 'runs' or 'proposals'.
+	 * @param string $name Logical name: 'conversations' or 'messages'.
 	 * @throws \InvalidArgumentException If $name is not a known table identifier.
 	 * @return string Fully-qualified table name including WordPress and plugin prefixes.
 	 */
@@ -157,74 +157,10 @@ class Schema {
         ) {$charset};"
 		);
 
-		// A background run: one execution of a skill for a named user, with a credit budget. Not a
-		// chat streaming turn (Rest\RunControl). Statuses are VARCHAR so a new one needs no migration.
-		$runs = self::table( 'runs' );
-		dbDelta(
-			"CREATE TABLE {$runs} (
-            id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            skill        VARCHAR(64)     NOT NULL,
-            trigger_type VARCHAR(20)     NOT NULL DEFAULT 'now',
-            trigger_ref  VARCHAR(100)    NOT NULL DEFAULT '',
-            user_id      BIGINT UNSIGNED NOT NULL,
-            status       VARCHAR(20)     NOT NULL DEFAULT 'queued',
-            tainted      TINYINT(1)      NOT NULL DEFAULT 0,
-            budget       INT UNSIGNED    NOT NULL DEFAULT 0,
-            spent        INT UNSIGNED    NOT NULL DEFAULT 0,
-            steps        INT UNSIGNED    NOT NULL DEFAULT 0,
-            state        LONGTEXT                 NULL,
-            error_code   VARCHAR(40)     NOT NULL DEFAULT '',
-            summary      TEXT                     NULL,
-            created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            started_at   DATETIME                 NULL DEFAULT NULL,
-            finished_at  DATETIME                 NULL DEFAULT NULL,
-            PRIMARY KEY  (id),
-            KEY status (status),
-            KEY user_id (user_id),
-            KEY finished_at (finished_at)
-        ) {$charset};"
-		);
-
-		// A change a run wants to make. It waits here until a person decides; nothing in this
-		// table has been applied to the site.
-		$proposals = self::table( 'proposals' );
-		dbDelta(
-			"CREATE TABLE {$proposals} (
-            id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            run_id     BIGINT UNSIGNED NOT NULL,
-            tool       VARCHAR(64)     NOT NULL,
-            args       LONGTEXT        NOT NULL,
-            summary    TEXT                     NULL,
-            context    LONGTEXT                 NULL,
-            status     VARCHAR(20)     NOT NULL DEFAULT 'waiting',
-            result     TEXT                     NULL,
-            error_code VARCHAR(40)     NOT NULL DEFAULT '',
-            decided_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-            decided_at DATETIME                 NULL DEFAULT NULL,
-            created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY  (id),
-            KEY run_id (run_id),
-            KEY status_created (status, created_at),
-            KEY decided_at (decided_at)
-        ) {$charset};"
-		);
-
 		// dbDelta reports no failure (e.g. no ALTER privilege). Recording the version without
 		// the columns would stop every retry, so maybe_upgrade() tries again next time.
 		foreach ( [ 'meta', ...self::USAGE_COLUMNS ] as $column ) {
 			if ( ! self::has_column( 'messages', $column ) ) {
-				return false;
-			}
-		}
-		// The same for the run tables: one column each shows the table was created.
-		foreach ( [ 'runs', 'proposals' ] as $table ) {
-			if ( ! self::has_column( $table, 'status' ) ) {
-				return false;
-			}
-		}
-		// Version 5 adds columns to a table that already exists, which dbDelta can fail to alter.
-		foreach ( [ 'context', 'result', 'error_code', 'decided_by', 'decided_at' ] as $column ) {
-			if ( ! self::has_column( 'proposals', $column ) ) {
 				return false;
 			}
 		}

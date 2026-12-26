@@ -2,6 +2,7 @@
 <!--
   The real tasks for chat (tests/RealTasks). Live calls through the Worker, so this
   suite never runs on a pull request: run it on request, see tests/RealTasks/README.md.
+  Only the release check, three of its questions, runs by itself before every release.
 -->
 <phpunit
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

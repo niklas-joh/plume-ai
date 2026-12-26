@@ -10,13 +10,18 @@ import './out-of-credits.css';
  * `manage_options`) are asked to have their administrator add a key instead of
  * being sent to a "not allowed" page. Everyone gets the pricing link.
  *
+ * `plumeData.ownKeyEnding` changes the words. Where new Claude keys are no
+ * longer taken (`useConnector`), the free way is the site's own Claude account
+ * through WordPress. On a WordPress too old for the next major version,
+ * `needsUpdate` is shown beside the pricing link.
+ *
  * The pricing link carries UTM tags naming the screen. A click records an
  * opt-in `upgrade_click` event only when `placement` is set, because the
  * placement values are a fixed list mirrored in the Worker's event schema.
  *
  * @param {Object}      props
  * @param {string}      props.websiteUrl    Marketing-site base URL (no trailing slash).
- * @param {string}      props.screen        `'chat'`, `'editor'`, `'images'`, `'generator'`, `'seo'`, `'usage'` or `'dashboard'` (UTM medium).
+ * @param {string}      props.screen        `'chat'`, `'editor'`, `'images'`, `'seo'`, `'usage'` or `'dashboard'` (UTM medium).
  * @param {string}      [props.settingsUrl] Non-empty only for `manage_options`; empty shows "ask your administrator".
  * @param {string|null} [props.placement]   Telemetry placement for `upgrade_click`; null tags UTMs only and records no event.
  * @param {string}      [props.utmContent]  UTM content (default `'out_of_credits'`).
@@ -39,6 +44,8 @@ export default function CreditActions( {
 	utmContent = 'out_of_credits',
 	compact = false,
 } ) {
+	const { useConnector, needsUpdate } = window.plumeData?.ownKeyEnding ?? {};
+
 	return (
 		<span
 			className={ `plume-credit-actions${
@@ -50,14 +57,24 @@ export default function CreditActions( {
 					href={ settingsUrl }
 					className="plume-credit-actions__own-key"
 				>
-					{ __( 'Use your own API key (free)', 'plume' ) }
+					{ useConnector
+						? __(
+								'Use your own Claude account through WordPress (no Plume credits, Anthropic bills you)',
+								'plume'
+							)
+						: __( 'Use your own API key (free)', 'plume' ) }
 				</a>
 			) : (
 				<span className="plume-credit-actions__ask">
-					{ __(
-						'Ask your site administrator to add an API key.',
-						'plume'
-					) }
+					{ useConnector
+						? __(
+								'Ask your site administrator to connect Claude in WordPress.',
+								'plume'
+							)
+						: __(
+								'Ask your site administrator to add an API key.',
+								'plume'
+							) }
 				</span>
 			) }
 			<a
@@ -81,6 +98,11 @@ export default function CreditActions( {
 					? __( 'Get more credits', 'plume' )
 					: __( 'Get more credits →', 'plume' ) }
 			</a>
+			{ needsUpdate && (
+				<span className="plume-credit-actions__update">
+					{ needsUpdate }
+				</span>
+			) }
 		</span>
 	);
 }

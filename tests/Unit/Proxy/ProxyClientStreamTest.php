@@ -12,15 +12,11 @@ use Plume\Providers\StreamEvent;
 use Plume\Proxy\ProxyClient;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tests\Helpers\StreamingHttpFake;
-use Plume\Tests\Helpers\WpdbStubFactory;
 
 /**
  * ProxyClient::chat_stream(): the request it sends, the errors it maps, and how it ends.
  */
 class ProxyClientStreamTest extends TestCase {
-
-	/** @var int Number of $wpdb->query() calls (UsageTracker::log_usage()). */
-	private int $queries = 0;
 
 	/** @var array<int, array{string, mixed}> update_option() calls. */
 	private array $updated = [];
@@ -28,9 +24,9 @@ class ProxyClientStreamTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
 		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
 		Functions\when( 'get_transient' )->justReturn( false );
-		$this->queries = 0;
 		$this->updated = [];
 		$test          = $this;
 		Functions\when( 'get_option' )->alias(
@@ -44,30 +40,11 @@ class ProxyClientStreamTest extends TestCase {
 				return true;
 			}
 		);
-		global $wpdb;
-		$wpdb = new class( $this ) extends \stdClass { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-			public string $usermeta      = 'wp_usermeta';
-			public int $rows_affected    = 1;
-			public function __construct( private ProxyClientStreamTest $test ) {}
-			public function prepare( string $sql, ...$args ): string { return $sql; }
-			public function query( string $sql ): int { $this->test->count_query(); return 1; }
-		};
 	}
 
 	protected function tearDown(): void {
-		global $wpdb;
-		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
 		Monkey\tearDown();
 		parent::tearDown();
-	}
-
-	/**
-	 * Called by the $wpdb stub.
-	 *
-	 * @return void
-	 */
-	public function count_query(): void {
-		++$this->queries;
 	}
 
 	/**
@@ -290,7 +267,6 @@ class ProxyClientStreamTest extends TestCase {
 			[ StreamEvent::USAGE, StreamEvent::TEXT_DELTA, StreamEvent::TEXT_DELTA, StreamEvent::TOOL_START, StreamEvent::TOOL_ARGS_DELTA ],
 			array_map( static fn( StreamEvent $e ) => $e->kind, $events )
 		);
-		$this->assertSame( 0, $this->queries, 'Chat credits are logged once by ChatRestController.' );
 		$this->assertSame( 40, $this->updated[0][1]['used'], 'The site-wide figure is kept current.' );
 	}
 
@@ -314,14 +290,6 @@ class ProxyClientStreamTest extends TestCase {
 		$this->assertSame( $turn, $result['assistant_content'] );
 	}
 
-	public function test_a_non_chat_feature_logs_its_credits_once(): void {
-		StreamingHttpFake::install( self::sse( [ [ 'done', self::done_body() ] ] ) );
-
-		$this->stream( 'generator' );
-
-		$this->assertSame( 1, $this->queries );
-	}
-
 	public function test_unknown_events_are_ignored(): void {
 		StreamingHttpFake::install( self::sse( [ [ 'ping', [ 'x' => 1 ] ], [ 'text', [ 'delta' => 'a' ] ], [ 'done', self::done_body() ] ] ) );
 		$events = [];
@@ -343,7 +311,7 @@ class ProxyClientStreamTest extends TestCase {
 		$this->assertSame( $body, $result );
 		$this->assertSame( [], $events );
 		$this->assertSame( 0, $commits );
-		$this->assertSame( 1, $this->queries, 'It is recorded as chat() would record it.' );
+		$this->assertSame( 40, $this->updated[0][1]['used'], 'It is recorded as chat() would record it.' );
 	}
 
 	// ── Errors inside the stream ──────────────────────────────────────────────
@@ -366,7 +334,7 @@ class ProxyClientStreamTest extends TestCase {
 		$this->assertSame( $expected, $result->get_error_code() );
 		$this->assertStringNotContainsString( 'Raw developer text', $result->get_error_message() );
 		$this->assertSame( 1, $commits );
-		$this->assertSame( 0, $this->queries, 'An errored stream is unbilled.' );
+		$this->assertSame( [], $this->updated, 'An errored stream reports no figure.' );
 	}
 
 	/**
@@ -458,7 +426,6 @@ class ProxyClientStreamTest extends TestCase {
 		$this->assertSame( 12, $result['usage']['input_tokens'] );
 		$this->assertSame( 4, $result['usage']['cache_read_input_tokens'] );
 		$this->assertSame( [ [ 'id' => 'a', 'name' => 'complete_tool', 'arguments' => [ 'x' => 1 ] ] ], $result['tool_calls'], 'A cut-off call is dropped, never repaired.' );
-		$this->assertSame( 0, $this->queries );
 		$this->assertSame( [], $this->updated );
 	}
 

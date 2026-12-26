@@ -13,6 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
+use Plume\Core\OwnKeyEnding;
+use Plume\Core\RestApi;
 use Plume\Modules\Images\ProviderPrompt;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
@@ -38,8 +41,6 @@ use Plume\Voice\SiteVoice;
  */
 class SettingsRestController {
 
-	private const NAMESPACE = 'plume/v1';
-
 	/**
 	 * Register the /settings REST routes.
 	 *
@@ -47,41 +48,28 @@ class SettingsRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
-		register_rest_route(
-			self::NAMESPACE,
+		$can_manage = RestApi::require_cap( 'manage_options' );
+
+		RestApi::register(
 			'/settings',
+			$can_manage,
 			[
 				[
-					'methods'             => \WP_REST_Server::READABLE,
-					'callback'            => [ $this, 'get_settings' ],
-					'permission_callback' => [ $this, 'check_permission' ],
+					'methods'  => \WP_REST_Server::READABLE,
+					'callback' => [ $this, 'get_settings' ],
 				],
 				[
-					'methods'             => \WP_REST_Server::CREATABLE,
-					'callback'            => [ $this, 'save_settings' ],
-					'permission_callback' => [ $this, 'check_permission' ],
-					'args'                => [
-						// `type` and `enum` only, and no callbacks on purpose. Core enforces
-						// an `enum` through the `rest_parse_request_arg` default that
-						// sanitize_params() injects only when `sanitize_callback` is absent,
-						// and has_valid_params() runs a `validate_callback` only when one is
-						// non-empty, with no fallback. So adding a `sanitize_callback` here
-						// would silently disable the enum; if one is ever genuinely needed it
-						// must be paired with 'validate_callback' => 'rest_validate_request_arg'.
-						// No `default` either: save_settings() guards on null, so a default
-						// would rewrite the option on every unrelated save.
-						//
-						// The set is image_provider_choices(), not NATIVE_PROVIDERS, so it
-						// admits 'auto'. The previous slice recorded this as the one
-						// assertion it was permitted to change, rather than a test written
-						// and then inverted. It is paired with the 'auto' rows in
-						// resolve_image_slug() and resolve_vision_slug(): widening the enum
-						// without them would lose alt text on a site that selects Automatic,
-						// and adding them without the enum would only convert an
-						// unreachable throw into a billed call.
+					'methods'  => \WP_REST_Server::CREATABLE,
+					'callback' => [ $this, 'save_settings' ],
+					'args'     => [
+						// The choices include whichever AIs are connected in WordPress, so this is a
+						// callback and not an `enum`. No `default`: save_settings() guards on null,
+						// so a default would rewrite the option on every unrelated save.
 						'image_provider'   => [
-							'type' => 'string',
-							'enum' => ProviderFactory::image_provider_choices(),
+							'type'              => 'string',
+							'validate_callback' => static fn( $value ) => is_string( $value ) && ProviderFactory::is_image_choice( $value )
+								? true
+								: new \WP_Error( 'rest_invalid_param', __( 'That AI cannot be chosen for pictures.', 'plume' ), [ 'status' => 400 ] ),
 						],
 						// What the assistant may do without asking, per action. The same schema
 						// rules as above: a nested `enum` and no callbacks, so core refuses an
@@ -102,13 +90,12 @@ class SettingsRestController {
 			]
 		);
 
-		register_rest_route(
-			self::NAMESPACE,
+		RestApi::register(
 			'/settings/connectors',
+			$can_manage,
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'get_connectors' ],
-				'permission_callback' => [ $this, 'check_permission' ],
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ $this, 'get_connectors' ],
 			]
 		);
 	}
@@ -143,9 +130,12 @@ class SettingsRestController {
 	 * @since 2.3.0 Adds `telemetry_consent` and `telemetry_available`; `enabled_modules`
 	 *                     includes modules enabled by default.
 	 * @since 2.4.0 Adds `api_key_sources` ('env', 'stored' or '' per provider).
+	 * @since 2.7.0 A key a choice of connection set aside still reads as set.
 	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
+	 * @since NEXT_VERSION `image_route` is (`show`, `url`), and `image_provider` is '' when
+	 *                     nothing is chosen.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -153,13 +143,15 @@ class SettingsRestController {
 		$provider_settings = $this->make_provider_settings();
 		$tier              = TierManager::get_user_tier();
 
-		$image_provider = sanitize_text_field( (string) get_option( 'plume_image_provider', '' ) );
+		$image_factory = new ProviderFactory( $provider_settings );
 
 		$api_keys        = [];
 		$api_key_sources = [];
 		foreach ( ProviderFactory::PROXY_CAPABLE as $p ) {
-			$api_keys[ $p ]        = $this->mask_key( $provider_settings->has_key( $p ) );
+			// key_source(), so that a saved key the site no longer writes with can still be
+			// replaced or removed.
 			$api_key_sources[ $p ] = $provider_settings->key_source( $p );
+			$api_keys[ $p ]        = $this->mask_key( '' !== $api_key_sources[ $p ] );
 		}
 		$api_keys['ollama_url'] = sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) );
 
@@ -167,11 +159,10 @@ class SettingsRestController {
 			'default_provider'     => sanitize_text_field( (string) get_option( 'plume_default_provider', 'claude' ) ),
 			// The model chat asks the default provider for; '' is that provider's default.
 			'chat_model'           => sanitize_text_field( (string) get_option( 'plume_chat_model', '' ) ),
-			// An unset option means Gemini (ProviderFactory::make_image_provider()). Report
-			// that, so the Settings select shows the provider that is really used instead
-			// of falling back to its first entry.
-			'image_provider'       => '' !== $image_provider ? $image_provider : 'gemini',
-			'image_route'          => ProviderPrompt::data( new ProviderFactory( $provider_settings ) ),
+			// The choice that is really used, so the Settings select never shows another.
+			'image_provider'       => sanitize_text_field( $image_factory->image_choice() ),
+			'image_provider_label' => $image_factory->image_label(),
+			'image_route'          => ProviderPrompt::data( $image_factory ),
 			'site_voice'           => sanitize_textarea_field( SiteVoice::get_free_text() ),
 			// From the registry, so modules never saved report their default state.
 			'enabled_modules'      => array_keys( array_filter( ( new \Plume\Core\ModuleRegistry() )->get_all() ) ),
@@ -206,7 +197,10 @@ class SettingsRestController {
 	 * @since 2.3.0 Accepts `telemetry_consent` ('yes' or 'no') and `telemetry_source`.
 	 * @since 2.4.0 An empty `api_keys` entry removes that provider's stored key.
 	 * @since 2.4.0 Accepts telemetry_source 'dashboard'.
-	 * @since NEXT_VERSION Accepts `chat_model`; a new default provider clears it.
+	 * @since 2.6.0 Accepts `chat_model`; a new default provider clears it.
+	 * @since 2.7.0 Kept while chat stays on Claude connected in WordPress.
+	 * @since 2.7.0 Refuses a first Claude key or Ollama address with `own_key_closed`
+	 *                     where WordPress can connect Claude, and saves nothing then.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -215,17 +209,25 @@ class SettingsRestController {
 		$json_params       = $request->get_json_params();
 		$params            = ! empty( $json_params ) ? $json_params : [];
 
+		// Before anything is written, so that a refused request changes nothing.
+		$refusal = $this->refuse_new_own_key( $request );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+
 		// Scalar options. Provider/model choice and API keys are deliberately
 		// not tier-gated (WP.org Guideline 5) — the managed proxy enforces which
 		// models each plan may use, service-side.
 		$default_provider = $request->get_param( 'default_provider' );
 		if ( null !== $default_provider ) {
 			$default_provider = sanitize_text_field( (string) $default_provider );
-			// A model belongs to one provider, so another provider starts from its default.
-			if ( (string) get_option( 'plume_default_provider', 'claude' ) !== $default_provider ) {
+			$changed          = (string) get_option( 'plume_default_provider', 'claude' ) !== $default_provider;
+			update_option( 'plume_default_provider', $default_provider );
+			// A model belongs to one provider, so another provider starts from its default. On a
+			// connected Claude account Claude still answers, so the choice stays.
+			if ( $changed && ! ( new ProviderFactory( $provider_settings ) )->uses_connected_provider() ) {
 				update_option( 'plume_chat_model', '' );
 			}
-			update_option( 'plume_default_provider', $default_provider );
 		}
 
 		$chat_model = $request->get_param( 'chat_model' );
@@ -236,6 +238,8 @@ class SettingsRestController {
 		$image_provider = $request->get_param( 'image_provider' );
 		if ( null !== $image_provider ) {
 			update_option( 'plume_image_provider', sanitize_text_field( (string) $image_provider ) );
+			// Someone who has just connected an AI must not wait out a kept "no".
+			ProviderFactory::forget_image_support();
 		}
 
 		$site_voice = $request->get_param( 'site_voice' );
@@ -305,7 +309,54 @@ class SettingsRestController {
 
 		$this->save_telemetry_consent( $request );
 
+		// Note a new key or server at once, so that losing it is asked about.
+		Connection::remember_own_route();
+
 		return rest_ensure_response( [ 'saved' => true ] );
+	}
+
+	/**
+	 * The error for a request that would add a Claude key or Ollama where none is taken any more.
+	 *
+	 * @since 2.7.0
+	 * @param \WP_REST_Request $request Incoming REST request.
+	 * @return \WP_Error|null Null when the request may be saved.
+	 */
+	private function refuse_new_own_key( \WP_REST_Request $request ): ?\WP_Error {
+		$api_keys = $request->get_param( 'api_keys' );
+		$api_keys = is_array( $api_keys ) ? $api_keys : [];
+
+		$claude = isset( $api_keys['claude'] ) && '••••••' !== $api_keys['claude']
+			&& '' !== sanitize_text_field( (string) $api_keys['claude'] );
+		if ( $claude && ! OwnKeyEnding::accepts( 'claude' ) ) {
+			return new \WP_Error(
+				'own_key_closed',
+				sprintf(
+					/* translators: %s: Plume version, e.g. "3.0". */
+					__( 'Plume takes no new Claude keys, because saved ones stop working in version %s, which is still to come. Connect Claude in WordPress instead.', 'plume' ),
+					OwnKeyEnding::VERSION
+				),
+				[ 'status' => 400 ]
+			);
+		}
+
+		// Choosing Ollama without an address would start using its default one.
+		$ollama = 'ollama' === sanitize_text_field( (string) $request->get_param( 'default_provider' ) )
+			|| ( isset( $api_keys['ollama_url'] ) && '••••••' !== $api_keys['ollama_url']
+				&& '' !== esc_url_raw( (string) $api_keys['ollama_url'] ) );
+		if ( $ollama && ! OwnKeyEnding::accepts( 'ollama' ) ) {
+			return new \WP_Error(
+				'own_key_closed',
+				sprintf(
+					/* translators: %s: Plume version, e.g. "3.0". */
+					__( 'Plume takes no new Ollama addresses, because Ollama stops working in version %s, which is still to come.', 'plume' ),
+					OwnKeyEnding::VERSION
+				),
+				[ 'status' => 400 ]
+			);
+		}
+
+		return null;
 	}
 
 	/**
@@ -352,23 +403,6 @@ class SettingsRestController {
 			];
 		}
 		return $rows;
-	}
-
-	/**
-	 * Checks that the current user has the `manage_options` capability.
-	 *
-	 * @since 1.8.0
-	 * @return bool|\WP_Error True on success; WP_Error with 403 status on failure.
-	 */
-	public function check_permission(): bool|\WP_Error {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				__( 'Insufficient permissions.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-		return true;
 	}
 
 	// ── Helpers ───────────────────────────────────────────────────────────────

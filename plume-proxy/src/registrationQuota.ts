@@ -15,7 +15,7 @@
  * and writing a row, so concurrent registrations cannot both take the last slot.
  * Rows for earlier hours and days are deleted on write, so no alarm is needed.
  *
- * The IP key is an HMAC of the client IP (or its IPv6 /64), so the raw address
+ * The IP key is an HMAC of the client IP (or its IPv6 /48), so the raw address
  * is never stored, and an IPv4 address cannot be recovered without the secret.
  *
  * @since NEXT_VERSION
@@ -23,10 +23,10 @@
 
 import { DurableObject } from 'cloudflare:workers';
 import { IPV4 } from './blocklist';
-import { hmacSha256, toHex } from './challenge';
+import { hmacSha256, toHex } from './signature';
 import type { Env } from './types';
 
-/** New sites one client IP (or IPv6 /64) may register in a UTC hour. @since NEXT_VERSION */
+/** New sites one client IP (or IPv6 /48) may register in a UTC hour. @since NEXT_VERSION */
 export const NEW_SITES_PER_IP_HOUR = 5;
 
 /** Default for `REGISTRATION_DAILY_NEW_SITE_LIMIT`. @since NEXT_VERSION */
@@ -64,8 +64,8 @@ export function dailyNewSiteLimit( raw: string | undefined ): number {
 }
 
 /**
- * The part of a client IP the caps count: the full address for IPv4, the /64
- * prefix for IPv6 (one subscriber usually holds a whole /64). An IPv4-mapped
+ * The part of a client IP the caps count: the full address for IPv4, the /48
+ * prefix for IPv6 (one customer can be given a whole /48). An IPv4-mapped
  * IPv6 address counts as its IPv4 address.
  *
  * @since NEXT_VERSION
@@ -94,9 +94,9 @@ export function ipBucket( ip: string ): string {
 	}
 	return (
 		hextets
-			.slice( 0, 4 )
+			.slice( 0, 3 )
 			.map( ( h ) => h.toString( 16 ) )
-			.join( ':' ) + '::/64'
+			.join( ':' ) + '::/48'
 	);
 }
 

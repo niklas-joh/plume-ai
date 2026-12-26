@@ -30,7 +30,7 @@ final class ProseDraft {
 	 * `tests/fixtures/chat-terminal-guard/`). Topic ideas and clarifying questions held 53 to 80
 	 * prose words, real posts 313 to 382. Measured on one model, so a value for that model, not a proof.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MIN_PROSE_WORDS = 150;
 
@@ -40,21 +40,21 @@ final class ProseDraft {
 	 * Set from the same measurements: real posts held 8 and 9, topic ideas 1 to 3 (which the
 	 * word count already rejects).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MIN_PROSE_PARAGRAPHS = 3;
 
 	/**
 	 * Fewest words a run of prose lines needs to count as a paragraph.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MIN_PARAGRAPH_WORDS = 15;
 
 	/**
 	 * Longest reply read, in characters. A longer reply is judged on its first part, which keeps the work bounded.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const MAX_INPUT_CHARS = 60000;
 
@@ -238,7 +238,7 @@ final class ProseDraft {
 	/**
 	 * Whether a line is a heading, rule, table row, blockquote or indented code.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $line One line.
 	 * @return bool
 	 */

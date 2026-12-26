@@ -12,7 +12,7 @@ describe( 'getErrorMessage', () => {
 		);
 	} );
 
-	it( 'returns the `error` field used by the Generator, SEO and Images routes', () => {
+	it( 'returns the `error` field used by the SEO and Images routes', () => {
 		expect(
 			getErrorMessage( { error: 'Post not found.' }, 'Fallback' )
 		).toBe( 'Post not found.' );

@@ -63,6 +63,21 @@ final class ImageLook {
 	public const PROMPT_NO_TEXT_INSTRUCTION = 'No text, letters, logos or watermarks.';
 
 	/**
+	 * How the theme colours are offered to a preset that needs its own wording, such as one
+	 * whose colour rule leaves no room for a palette of up to five colours. Every other preset
+	 * is offered the whole palette.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, string>
+	 */
+	private const PALETTE_SENTENCES = [
+		'photo'     => 'Lean the colour grading towards %s.',
+		'risograph' => 'Choose the two or three ink colours from %s.',
+		'line-art'  => 'Colour the ink lines with one or two of the darker colours from %s.',
+		'duotone'   => 'Base the two colours, one dark and one light, on %s.',
+	];
+
+	/**
 	 * Untranslated preset parts, in display order.
 	 *
 	 * Labels are added in presets() so each stays extractable for translation.
@@ -195,9 +210,7 @@ final class ImageLook {
 					$palette
 				)
 			);
-			$out    .= 'photo' === $preset
-				? 'Colours: Lean the colour grading towards ' . $colours . ".\n"
-				: 'Colours: Use a palette led by ' . $colours . ".\n";
+			$out    .= 'Colours: ' . sprintf( self::PALETTE_SENTENCES[ $preset ] ?? 'Use a palette led by %s.', $colours ) . "\n";
 		}
 
 		return $out . self::PROMPT_NO_TEXT_INSTRUCTION;

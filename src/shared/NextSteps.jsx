@@ -1,3 +1,4 @@
+import { Button } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import './next-steps.css';
 
@@ -9,14 +10,17 @@ import './next-steps.css';
  * disappears instead of rendering as a dead button.
  *
  * Purely visual: it is not a live region. A message that must be announced
- * goes through a status region that is already mounted (see PostListTable),
+ * goes through a status region that is already mounted (see PostList),
  * because a live region inserted together with its text is often not read.
  *
  * @param {Object} props
  * @param {string} [props.message]          Short visible status line (no role).
  * @param {Array}  props.steps              `[{ key, label, href?, onClick?, primary?, newTab? }]`.
- * @param {string} [props.buttonClassName]  Class for non-primary steps. Default 'button'.
- * @param {string} [props.primaryClassName] Class for the primary step. Default 'button button-primary'.
+ * @param {string} [props.buttonClassName]  Class for non-primary steps.
+ * @param {string} [props.primaryClassName] Class for the primary step. With neither
+ *                                          class the steps are WordPress `Button`s;
+ *                                          with either one they are plain links and
+ *                                          buttons with these classes.
  * @param {string} [props.className]        Extra wrapper class.
  * @param {Function} [props.onStepClick]    Called with the step object on click (and
  *                                          on middle-click for links). For button steps
@@ -46,12 +50,15 @@ import './next-steps.css';
 export default function NextSteps( {
 	message,
 	steps,
-	buttonClassName = 'button',
-	primaryClassName = 'button button-primary',
+	buttonClassName,
+	primaryClassName,
 	className = '',
 	onStepClick,
 } ) {
 	const shown = steps.filter( ( step ) => step.href || step.onClick );
+	// A core Button adds classes of its own, which would change the Chat rows
+	// that pass theirs in.
+	const useCoreButtons = ! buttonClassName && ! primaryClassName;
 
 	const report = ( step ) => {
 		try {
@@ -77,14 +84,25 @@ export default function NextSteps( {
 			{ shown.length > 0 && (
 				<div className="plume-next-steps__actions">
 					{ shown.map( ( step ) => {
-						const stepClass = step.primary
-							? primaryClassName
-							: buttonClassName;
+						const look = useCoreButtons
+							? {
+									variant: step.primary
+										? 'primary'
+										: 'secondary',
+									size: 'compact',
+								}
+							: {
+									className: step.primary
+										? ( primaryClassName ??
+											'button button-primary' )
+										: ( buttonClassName ?? 'button' ),
+								};
 						if ( step.href ) {
+							const Link = useCoreButtons ? Button : 'a';
 							return (
-								<a
+								<Link
 									key={ step.key }
-									className={ stepClass }
+									{ ...look }
 									href={ step.href }
 									{ ...( onStepClick
 										? {
@@ -114,14 +132,15 @@ export default function NextSteps( {
 											) }
 										</span>
 									) }
-								</a>
+								</Link>
 							);
 						}
+						const Action = useCoreButtons ? Button : 'button';
 						return (
-							<button
+							<Action
 								key={ step.key }
 								type="button"
-								className={ stepClass }
+								{ ...look }
 								onClick={
 									onStepClick
 										? ( event ) => {
@@ -132,7 +151,7 @@ export default function NextSteps( {
 								}
 							>
 								{ step.label }
-							</button>
+							</Action>
 						);
 					} ) }
 				</div>

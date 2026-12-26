@@ -1,6 +1,6 @@
 /**
  * URL helpers for the "next step" links that hand a post from one Plume screen
- * to another (Generator, Chat, SEO, Images).
+ * to another (Chat, SEO, Images).
  *
  * Screen base URLs come from PHP (`AdminMenu::flow_urls()`, localised as
  * `plumeData.flowUrls`), so page slugs are not repeated here.
@@ -12,7 +12,7 @@ export const FLOW_POST_PARAM = 'post';
 /** Screen keys, matching AdminMenu::flow_urls(). */
 export const FLOW_SCREENS = Object.freeze( { SEO: 'seo', IMAGES: 'images' } );
 
-/** Post types the SEO/Images lists show (PostListTable fetches posts and pages only). */
+/** Post types the SEO/Images lists show (PostList fetches posts and pages only). */
 export const FLOW_POST_TYPES = Object.freeze( [ 'post', 'page' ] );
 
 /**

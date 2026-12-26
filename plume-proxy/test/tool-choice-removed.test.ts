@@ -9,12 +9,11 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
-import { makeCtx, readSse, sseResponse } from './helpers/stream';
+import { makeCtx, readSse, sseResponse, sseText } from './helpers/stream';
 import {
 	FIXTURES,
-	nativeJson,
-	nativeSse,
-	type FixtureProvider,
+	claudeJson,
+	claudeSseMessages,
 } from './fixtures/provider-usage';
 import type { SiteRecord, ToolParam } from '../src/types';
 
@@ -57,27 +56,23 @@ function request( body: Record< string, unknown > ) {
 }
 
 /**
- * Stub the upstream provider and capture the body the Worker sent it.
+ * Stub Claude and capture the body the Worker sent it.
  *
- * @param {FixtureProvider} provider Provider the stub answers as.
  * @return {{ sent: () => Record<string, unknown> }} Accessor for the captured body.
  */
-function stubUpstream( provider: FixtureProvider ) {
+function stubUpstream() {
 	let captured: Record< string, unknown > | null = null;
 	vi.stubGlobal(
 		'fetch',
-		vi.fn( async ( url: string, init: RequestInit ) => {
+		vi.fn( async ( _url: string, init: RequestInit ) => {
 			captured = JSON.parse( init.body as string );
-			const streaming =
-				captured?.stream === true ||
-				String( url ).includes( ':streamGenerateContent' );
-			return streaming
-				? sseResponse( nativeSse( provider, FIXTURES.plain ), {
+			return captured?.stream === true
+				? sseResponse( sseText( claudeSseMessages( FIXTURES.plain ) ), {
 						chunkBytes: 7,
 						signal: init.signal,
 				  } )
 				: new Response(
-						JSON.stringify( nativeJson( provider, FIXTURES.plain ) ),
+						JSON.stringify( claudeJson( FIXTURES.plain ) ),
 						{ status: 200 }
 				  );
 		} )
@@ -94,9 +89,6 @@ function stubUpstream( provider: FixtureProvider ) {
 const OMIT = Symbol( 'omit' );
 
 interface SendOptions {
-	provider?: FixtureProvider;
-	/** Provider the stub answers as; defaults to `provider`. */
-	servedBy?: FixtureProvider;
 	stream?: boolean;
 	kv?: Record< string, unknown >;
 	tools?: ToolParam[] | typeof OMIT;
@@ -104,8 +96,6 @@ interface SendOptions {
 }
 
 async function send( {
-	provider = 'claude',
-	servedBy,
 	stream = false,
 	kv,
 	tools = [ TOOL ],
@@ -113,10 +103,10 @@ async function send( {
 }: SendOptions = {} ) {
 	vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
 	const env = await makeSiteEnv( kv );
-	const upstream = stubUpstream( servedBy ?? provider );
+	const upstream = stubUpstream();
 	const payload: Record< string, unknown > = {
 		messages: [ { role: 'user', content: 'Improve this post' } ],
-		provider,
+		provider: 'claude',
 		feature: 'chat',
 	};
 	if ( tools !== OMIT ) {
@@ -142,32 +132,17 @@ async function send( {
 
 const LEFTOVER_KV = {
 	force_tool_choice: true,
-	enabled_providers: [ 'claude', 'openai', 'gemini' ],
-	tool_choice_models: [
-		'claude-sonnet-4-6',
-		'claude-haiku-4-5-20251001',
-		'gpt-6-luna',
-		'gemini-3.1-flash-lite',
-	],
+	tool_choice_models: [ 'claude-sonnet-4-6', 'claude-haiku-4-5-20251001' ],
 };
 
 describe( 'tool calls are never forced upstream', () => {
 	describe.each( [ false, true ] )( 'stream: %s', ( stream ) => {
-		it.each( [ 'claude', 'openai', 'gemini' ] as const )(
-			'%s: an older plugin asking for tool_choice any, with the old KV switches on, sends no forcing field',
-			async ( provider ) => {
-				const sent = await send( {
-					provider,
-					stream,
-					kv: LEFTOVER_KV,
-				} );
-				expect( sent ).not.toHaveProperty( 'tool_choice' );
-				expect( sent ).not.toHaveProperty( 'toolChoice' );
-				expect( sent ).not.toHaveProperty( 'toolConfig' );
-				// The tools themselves still go through.
-				expect( sent ).toHaveProperty( 'tools' );
-			}
-		);
+		it( 'an older plugin asking for tool_choice any, with the old KV switches on, sends no forcing field', async () => {
+			const sent = await send( { stream, kv: LEFTOVER_KV } );
+			expect( sent ).not.toHaveProperty( 'tool_choice' );
+			// The tools themselves still go through.
+			expect( sent ).toHaveProperty( 'tools' );
+		} );
 
 		it( 'Claude: no forcing field by default, with no KV config at all', async () => {
 			const sent = await send( { stream } );
@@ -179,14 +154,5 @@ describe( 'tool calls are never forced upstream', () => {
 			expect( sent ).not.toHaveProperty( 'tool_choice' );
 		} );
 
-		it( 'a substituted route (OpenAI disabled, served by Claude) sends no forcing field', async () => {
-			const sent = await send( {
-				provider: 'openai',
-				servedBy: 'claude',
-				stream,
-				kv: { ...LEFTOVER_KV, enabled_providers: [ 'claude' ] },
-			} );
-			expect( sent ).not.toHaveProperty( 'tool_choice' );
-		} );
 	} );
 } );

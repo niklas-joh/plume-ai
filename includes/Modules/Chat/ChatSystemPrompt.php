@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Telemetry\Surface;
+use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
 
 /**
@@ -20,9 +21,16 @@ use Plume\Voice\VoiceInjector;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class ChatSystemPrompt {
+
+	/**
+	 * Maximum character length passed to SiteBrief::clean() for the context post title.
+	 *
+	 * @since 2.7.0
+	 */
+	private const CONTEXT_TITLE_MAX_LENGTH = 200;
 
 	/**
 	 * Keep the injector and the way to build the site brief.
@@ -30,7 +38,7 @@ final class ChatSystemPrompt {
 	 * The brief is a closure so that it is built only when the prompt needs it, after
 	 * the voice prompt, and a subclass of the controller can still replace it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param VoiceInjector $injector   Builds the voice part of the prompt.
 	 * @param \Closure      $site_brief Returns the site brief; called only when the prompt needs it.
 	 * @phpstan-param \Closure(): string $site_brief
@@ -43,7 +51,7 @@ final class ChatSystemPrompt {
 	 * Ask Plume (editor_block) gets a text-editor instruction and no site brief. The
 	 * caller has already checked that the user may read the context post.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int           $user_id         User whose voice settings apply.
 	 * @param string        $surface         Plugin screen the request came from.
 	 * @param int           $context_post_id Post in context, 0 for none.
@@ -70,9 +78,12 @@ final class ChatSystemPrompt {
 			}
 		}
 
-		if ( $context_post instanceof \WP_Post ) {
+		if ( $context_post instanceof \WP_Post && ! in_array( $context_post->post_type, ToolRegistry::site_post_types(), true ) ) {
+			$system .= "\n\nCurrent context: The user has a post open whose type you are not allowed to read. If they ask about it, say so, and that it can be allowed in Plume Settings, under What Plume can work on.";
+		} elseif ( $context_post instanceof \WP_Post ) {
+			// Plain text, so cleaned like the site brief's titles: no HTML entities, and no quote to end the title early.
 			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
-				. esc_attr( $context_post->post_title )
+				. str_replace( "'", "\u{2019}", SiteBrief::clean( $context_post->post_title, self::CONTEXT_TITLE_MAX_LENGTH ) )
 				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
 		}
 

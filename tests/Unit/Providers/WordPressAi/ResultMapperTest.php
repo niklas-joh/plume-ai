@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Providers\ProviderException;
 use Plume\Providers\WordPressAi\ResultMapper;
+use Plume\Tests\Helpers\SdkMessageDouble;
 use Plume\Tests\Helpers\TestImages;
 
 /**
@@ -350,5 +351,226 @@ class ResultMapperTest extends TestCase {
 		foreach ( $unreadable as $label => $result ) {
 			$this->assertSame( '', ResultMapper::model_id( $result ), $label );
 		}
+	}
+
+	/**
+	 * A candidate that stopped at the output limit marks the reply as unfinished.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_reply_stopped_at_the_output_limit_is_marked_cut_off(): void {
+		$parts = [ [ self::text_part( 'Half a sen' ) ] ];
+
+		$this->assertTrue( ResultMapper::conversation_response( $this->conversation_result( $parts, 'length' ) )->is_cut_off() );
+		$this->assertFalse( ResultMapper::conversation_response( $this->conversation_result( $parts, 'stop' ) )->is_cut_off() );
+		$this->assertFalse( ResultMapper::conversation_response( $this->conversation_result( $parts ) )->is_cut_off() );
+	}
+
+	/**
+	 * A one-off request, as the post starter makes, is marked the same way.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_single_answer_stopped_at_the_output_limit_is_marked_cut_off(): void {
+		$result = new class() {
+			public function toText(): string {
+				return 'Half a sen';
+			}
+
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getFinishReason(): object {
+							return (object) [ 'value' => 'length' ];
+						}
+					},
+				];
+			}
+		};
+
+		$this->assertTrue( ResultMapper::text_response( $result )->is_cut_off() );
+	}
+
+	/**
+	 * A provider plugin that fails may answer with its own error sentence as the reply. That is a
+	 * failure, not text, and its words are not passed on.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_answer_that_ended_in_an_error_is_never_taken_as_text(): void {
+		$parts = [ [ self::text_part( 'Failed to generate authentication token.' ) ] ];
+
+		// No text to read at all, as when the SDK's toText() would throw.
+		$one_off = new class() {
+			public function toText(): string {
+				throw new \RuntimeException( 'No text content found in first candidate' );
+			}
+
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getFinishReason(): object {
+							return (object) [ 'value' => 'error' ];
+						}
+					},
+				];
+			}
+		};
+
+		$image = new class() {
+			public function toFiles(): array {
+				return [];
+			}
+
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getFinishReason(): object {
+							return (object) [ 'value' => 'error' ];
+						}
+					},
+				];
+			}
+		};
+
+		$reads = [
+			'one-off'              => fn() => ResultMapper::text_response( $one_off ),
+			'conversation'         => fn() => ResultMapper::conversation_response( $this->conversation_result( $parts, 'error' ) ),
+			'conversation, empty'  => fn() => ResultMapper::conversation_response( $this->conversation_result( [ [] ], 'error' ) ),
+			'conversation, mixed finish' => function () {
+				$result = new class() {
+					public function getCandidates(): array {
+						return [
+							new class() {
+								public function getFinishReason(): object {
+									return (object) [ 'value' => 'stop' ];
+								}
+							},
+							new class() {
+								public function getFinishReason(): object {
+									return (object) [ 'value' => 'error' ];
+								}
+							},
+						];
+					}
+				};
+				return ResultMapper::conversation_response( $result );
+			},
+			'image with no files'  => fn() => ResultMapper::first_image( $image ),
+		];
+
+		foreach ( $reads as $label => $read ) {
+			try {
+				$read();
+				$this->fail( "Expected a ProviderException: $label" );
+			} catch ( ProviderException $e ) {
+				$this->assertSame( 'provider_unavailable', $e->get_error_code(), $label );
+				$this->assertSame( 0, $e->get_http_status(), $label );
+				$this->assertStringContainsString( 'reported an error instead of answering', $e->getMessage(), $label );
+				$this->assertStringNotContainsString( 'authentication token', $e->getMessage(), $label );
+				$this->assertSame( 'wp_ai', $e->get_provider(), $label );
+			}
+		}
+	}
+
+	/**
+	 * A result with one candidate per list of parts.
+	 *
+	 * @param array<int, array<int, array<string, mixed>>> $messages Parts of each model message.
+	 * @param string                                       $finish   Each candidate's finish reason, or '' for a candidate that reports none.
+	 * @return object
+	 */
+	private function conversation_result( array $messages, string $finish = '' ): object {
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+
+		return new class( $messages, $finish ) {
+			public function __construct( private array $messages, private string $finish ) {}
+
+			public function getCandidates(): array {
+				$finish = $this->finish;
+				return array_map(
+					static fn( array $parts ) => new class( $parts, $finish ) {
+						public function __construct( private array $parts, private string $finish ) {}
+
+						// As Candidate::getFinishReason(): an enum read through its value.
+						public function getFinishReason(): object {
+							return (object) [ 'value' => '' === $this->finish ? 'stop' : $this->finish ];
+						}
+
+						public function getMessage(): object {
+							return new SdkMessageDouble(
+								[
+									'role'  => 'model',
+									'parts' => $this->parts,
+								]
+							);
+						}
+					},
+					$this->messages
+				);
+			}
+
+			public function getProviderMetadata(): object {
+				return new ModelMetadataDouble( 'openai' );
+			}
+
+			public function getModelMetadata(): object {
+				return new ModelMetadataDouble( 'gpt-x' );
+			}
+		};
+	}
+
+	private static function text_part( string $text, string $channel = 'content' ): array {
+		return [ 'channel' => $channel, 'type' => 'text', 'text' => $text ];
+	}
+
+	private static function call_part( array $call ): array {
+		return [ 'channel' => 'content', 'type' => 'functionCall', 'functionCall' => $call ];
+	}
+
+	public function test_a_conversation_answer_carries_text_calls_messages_and_the_model(): void {
+		$thought  = self::text_part( 'secret reasoning', 'thought' ) + [ 'thoughtSignature' => 'sig' ];
+		$response = ResultMapper::conversation_response(
+			$this->conversation_result(
+				[
+					[ $thought, self::text_part( 'Looking.' ) ],
+					[ self::call_part( [ 'name' => 'one' ] ) ],
+					[ self::call_part( [ 'id' => 'b', 'name' => 'two', 'args' => [ 'n' => 1 ] ] ) ],
+					[],
+				]
+			)
+		);
+
+		$calls = [
+			[ 'id' => 'wp_ai_call_0', 'name' => 'one', 'arguments' => [] ],
+			[ 'id' => 'b', 'name' => 'two', 'arguments' => [ 'n' => 1 ] ],
+		];
+		$this->assertSame( 'Looking.', $response->content );
+		$this->assertSame( 'gpt-x', $response->model );
+		$this->assertSame( $calls, $response->raw['tool_calls'] );
+		$this->assertSame( $calls[0], $response->tool_call );
+		$this->assertSame( [ 'openai', 'gpt-x' ], $response->raw['wp_ai_model'] );
+		$this->assertCount( 3, $response->raw['wp_ai_messages'], 'a message with no parts is not replayed' );
+		$this->assertSame( $thought, $response->raw['wp_ai_messages'][0]['parts'][0] );
+		$this->assertArrayNotHasKey( 'id', $response->raw['wp_ai_messages'][1]['parts'][0]['functionCall'] );
+	}
+
+	/** @dataProvider unusable_conversations */
+	public function test_an_unusable_conversation_answer_is_final( array $messages ): void {
+		try {
+			ResultMapper::conversation_response( $this->conversation_result( $messages ) );
+			$this->fail( 'Expected a ProviderException' );
+		} catch ( ProviderException $e ) {
+			$this->assertSame( 'invalid_response', $e->get_error_code() );
+			$this->assertSame( 0, $e->get_http_status() );
+		}
+	}
+
+	public static function unusable_conversations(): array {
+		return [
+			'only thinking' => [ [ [ [ 'channel' => 'thought', 'type' => 'text', 'text' => 'hm' ] ] ] ],
+			'no parts'      => [ [ [] ] ],
+			'too large'     => [ [ [ [ 'channel' => 'thought', 'type' => 'text', 'text' => str_repeat( 'a', ResultMapper::MAX_TEXT_BYTES ) ], [ 'channel' => 'content', 'type' => 'text', 'text' => 'x' ] ] ] ],
+		];
 	}
 }

@@ -5,8 +5,8 @@ import { createHmac } from 'crypto';
 import worker from '../src/index';
 import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
-import { nativeSse, FIXTURES } from './fixtures/provider-usage';
-import { makeCtx, readSse, readThenCancel, sseResponse } from './helpers/stream';
+import { claudeSseMessages, FIXTURES } from './fixtures/provider-usage';
+import { makeCtx, readSse, readThenCancel, sseResponse, sseText } from './helpers/stream';
 import { failCounterCharge, readUsage, seedUsage } from './helpers/usage';
 import {
 	freeClaudeTokensFor,
@@ -14,6 +14,7 @@ import {
 } from './helpers/free-claude-weight';
 import { MONTHLY_CREDIT_LIMITS } from '../src/credits';
 import { recentMonthKeys, usageKey } from '../src/usageBreakdown';
+import { MAX_CALLS_AT_ONCE } from '../src/usageCounter';
 import type { Env, SiteRecord } from '../src/types';
 
 afterEach( () => {
@@ -124,14 +125,17 @@ describe( 'chat with the Durable Object counter', () => {
 		// A weight that is not exact in binary makes 40 * each differ from the
 		// running sum in the last digits, so add one call at a time, the way the
 		// counter does, and the comparison stays exact whatever the weight. A lost
-		// call (0.525 credits at Sonnet 5.5's weight of 2.1) still shows.
+		// call (0.525 credits at Sonnet 5.5's weight of 2.1) still shows. The burst is as
+		// large as one site may run.
 		let expectedTotal = 0;
-		for ( let i = 0; i < 40; i++ ) {
+		for ( let i = 0; i < MAX_CALLS_AT_ONCE; i++ ) {
 			expectedTotal += rawFreeClaudeUnits( 500 );
 		}
 
 		const responses = await Promise.all(
-			Array.from( { length: 40 }, () => worker.fetch( chat(), env, makeCtx().ctx ) )
+			Array.from( { length: MAX_CALLS_AT_ONCE }, () =>
+				worker.fetch( chat(), env, makeCtx().ctx )
+			)
 		);
 		const bodies = ( await Promise.all(
 			responses.map( ( r ) => r.json() )
@@ -250,12 +254,14 @@ describe( 'carrying over the totals KV holds', () => {
 		stubClaude( 500 );
 		const seed = vi.spyOn( env.USAGE_KV, 'getWithMetadata' );
 		let expectedTotal = 10;
-		for ( let i = 0; i < 40; i++ ) {
+		for ( let i = 0; i < MAX_CALLS_AT_ONCE; i++ ) {
 			expectedTotal += rawFreeClaudeUnits( 500 );
 		}
 
 		const responses = await Promise.all(
-			Array.from( { length: 40 }, () => worker.fetch( chat(), env, makeCtx().ctx ) )
+			Array.from( { length: MAX_CALLS_AT_ONCE }, () =>
+				worker.fetch( chat(), env, makeCtx().ctx )
+			)
 		);
 		const bodies = ( await Promise.all(
 			responses.map( ( r ) => r.json() )
@@ -368,7 +374,7 @@ describe( 'no path writes a usage key to KV', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn( async () =>
-				sseResponse( nativeSse( 'claude', FIXTURES.plain ) )
+				sseResponse( sseText( claudeSseMessages( FIXTURES.plain ) ) )
 			)
 		);
 		const streamed = makeCtx();
@@ -383,7 +389,7 @@ describe( 'no path writes a usage key to KV', () => {
 		vi.stubGlobal(
 			'fetch',
 			vi.fn( async ( _url: string, init: RequestInit ) =>
-				sseResponse( nativeSse( 'claude', FIXTURES.plain ), {
+				sseResponse( sseText( claudeSseMessages( FIXTURES.plain ) ), {
 					hang: true,
 					signal: init.signal,
 				} )

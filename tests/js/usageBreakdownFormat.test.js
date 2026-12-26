@@ -77,7 +77,7 @@ describe( 'usageBreakdown', () => {
 		} );
 
 		it( 'labels each feature', () => {
-			expect( featureLabel( 'generator' ) ).toBe( 'Generator' );
+			expect( featureLabel( 'generator' ) ).toBe( 'Post drafts' );
 			expect( featureLabel( 'seo' ) ).toBe( 'SEO' );
 			expect( featureLabel( 'chat' ) ).toBe( 'Chat' );
 			expect( featureLabel( 'unknown' ) ).toBe( '' );

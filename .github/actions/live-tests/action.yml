@@ -1,23 +1,33 @@
 name: Run the Plume live tests
 description: >-
-  Starts wp-env and runs tests/RealIntegration against the real API. Every run
-  spends API credit. Shared by pr-checks.yml (core set) and release.yml (full
-  set). The caller checks the repository out first.
+  Starts wp-env and runs tests/RealIntegration against the real API, or the
+  connected check in tests/RealTasks. The 'full' and 'measure' sets also run
+  the three release questions of that check. Every run spends API credit. Shared by
+  pr-checks.yml (core set), release.yml (full set) and connected-check.yml. The
+  caller checks the repository out first.
 
 inputs:
   set:
-    description: "'core' (small and cheap), 'full' (before a release) or 'measure' (full plus the measurements)."
+    description: "'core' (small and cheap), 'full' (before a release), 'measure' (full plus the measurements) or 'connected' (the check on Claude connected in WordPress)."
     required: false
     default: core
+  connected-check:
+    description: "For the connected set: 'tasks' (the twelve tasks), 'release' (the three questions asked before a release) or 'alt-text' (one test picture)."
+    required: false
+    default: tasks
+  connected-model:
+    description: "For the connected set: the chat model of the twelve tasks."
+    required: false
+    default: claude-sonnet-5-6
   claude-api-key:
     description: Anthropic API key.
     required: true
   ci-site-token:
-    description: Site token for the proxy tests.
-    required: true
+    description: Site token for the proxy tests. Not used by the connected set.
+    required: false
   proxy-url:
-    description: Address of the Worker the proxy tests call.
-    required: true
+    description: Address of the Worker the proxy tests call. Not used by the connected set.
+    required: false
 
 runs:
   using: composite
@@ -29,8 +39,9 @@ runs:
       env:
         CLAUDE_API_KEY: ${{ inputs.claude-api-key }}
         PLUME_CI_SITE_TOKEN: ${{ inputs.ci-site-token }}
+        PLUME_LIVE_SET: ${{ inputs.set }}
       run: |
-        if [[ -z "$CLAUDE_API_KEY" || -z "$PLUME_CI_SITE_TOKEN" ]]; then
+        if [[ -z "$CLAUDE_API_KEY" || ( "$PLUME_LIVE_SET" != connected && -z "$PLUME_CI_SITE_TOKEN" ) ]]; then
           echo "::error::The live test secrets are missing, so no live test can run."
           exit 1
         fi
@@ -63,6 +74,11 @@ runs:
       shell: bash
       run: composer install --prefer-dist --no-interaction --no-progress
 
+    # The tests on Claude connected in WordPress load this copy beside Plume.
+    - name: Get the Anthropic provider plugin
+      shell: bash
+      run: bash .github/actions/live-tests/get-anthropic-provider.sh
+
     - name: Get the Docker images (ghcr.io first, Docker Hub with retries)
       shell: bash
       run: bash .github/scripts/wp-env-images.sh pull
@@ -94,9 +110,12 @@ runs:
     # 'wp-env run -- bash -c' bypasses wp-env's automatic CWD-setting, so we cd
     # to the plugin directory explicitly before running phpunit.
     - name: Run real integration tests
+      if: inputs.set != 'connected'
       shell: bash
       env:
         CLAUDE_API_KEY: ${{ inputs.claude-api-key }}
+        # The same key under the name the provider plugin reads.
+        ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
         PLUME_CI_SITE_TOKEN: ${{ inputs.ci-site-token }}
         PLUME_PROXY_URL: ${{ inputs.proxy-url }}
         PLUME_LIVE_SET: ${{ inputs.set }}
@@ -105,11 +124,63 @@ runs:
         npx wp-env run tests-wordpress -- bash -c "
           cd /var/www/html/wp-content/plugins/plume-ai
           CLAUDE_API_KEY='${CLAUDE_API_KEY}' \
+          ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
+          PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
           PLUME_CI_SITE_TOKEN='${PLUME_CI_SITE_TOKEN}' \
           PLUME_PROXY_URL='${PLUME_PROXY_URL}' \
           PLUME_LIVE_SET='${PLUME_LIVE_SET}' \
           vendor/bin/phpunit \
             -c phpunit-real-integration.xml.dist \
+            --colors=always
+        "
+
+    # Three questions of the connected check, before a release: does chat still use
+    # its tools on Claude connected in WordPress? A wrong answer is reported and
+    # does not fail the step.
+    - name: Run the release questions on connected Claude
+      if: inputs.set == 'full' || inputs.set == 'measure'
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
+      run: |
+        npx wp-env run tests-wordpress -- bash -c "
+          cd /var/www/html/wp-content/plugins/plume-ai
+          ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
+          PLUME_REAL_TASKS_ROUTE=connected \
+          PLUME_REAL_TASKS_CHECK=release \
+          PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
+          vendor/bin/phpunit \
+            -c phpunit-real-tasks.xml.dist \
+            --filter RealTasksTest \
+            --fail-on-skipped \
+            --colors=always
+        "
+
+    # No site token and no Worker address: this route must not reach the Worker.
+    # A skipped test fails the step, because a run that skipped has proved nothing.
+    - name: Run the connected check
+      if: inputs.set == 'connected'
+      shell: bash
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
+        PLUME_CONNECTED_CHECK: ${{ inputs.connected-check }}
+        PLUME_CONNECTED_MODEL: ${{ inputs.connected-model }}
+      run: |
+        [[ "$PLUME_CONNECTED_CHECK" =~ ^(tasks|release|alt-text)$ ]] || { echo "::error::Unknown connected check."; exit 1; }
+        [[ "$PLUME_CONNECTED_MODEL" =~ ^claude-(sonnet-5-6|haiku-5-5)$ ]] || { echo "::error::Unknown model."; exit 1; }
+        test_class=RealTasksTest
+        if [[ "$PLUME_CONNECTED_CHECK" == alt-text ]]; then test_class=AltTextCheckTest; fi
+        npx wp-env run tests-wordpress -- bash -c "
+          cd /var/www/html/wp-content/plugins/plume-ai
+          ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
+          PLUME_REAL_TASKS_ROUTE=connected \
+          PLUME_REAL_TASKS_CHECK='${PLUME_CONNECTED_CHECK}' \
+          PLUME_REAL_TASKS_MODEL='${PLUME_CONNECTED_MODEL}' \
+          PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \
+          vendor/bin/phpunit \
+            -c phpunit-real-tasks.xml.dist \
+            --filter ${test_class} \
+            --fail-on-skipped \
             --colors=always
         "
 

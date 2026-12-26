@@ -1,5 +1,6 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { Pencil, TrendingUp, Search } from 'lucide-react';
+import { WRITE_POST } from '../components/Chat/starterFromUrl';
 
 /**
  * The three lists of starters on the chat home. A row fills the box and never
@@ -11,13 +12,19 @@ import { Pencil, TrendingUp, Search } from 'lucide-react';
  * @param {?Object} gapsData             useContentGaps() `data`, or null while unknown.
  * @param {Object}  [options]
  * @param {boolean} [options.seoEnabled] Whether SEO details are available on this site.
+ * @param {boolean} [options.canDraft]   Whether the person may have a post drafted. Without it the
+ *                                       rows that write a whole post are left out.
+ * @param {boolean} [options.canMakePage] Whether chat may write a page here; adds that starter.
  * @return {Array<{id: string, label: string, icon: Function, rows: Array<Object>}>} Lists in display order.
  *
  * @example
  * const [ write ] = buildStarters( null );
  * write.rows[ 0 ].label; // 'Write a post about a topic'
  */
-export function buildStarters( gapsData, { seoEnabled = false } = {} ) {
+export function buildStarters(
+	gapsData,
+	{ seoEnabled = false, canDraft = true, canMakePage = false } = {}
+) {
 	const gap = gapsData?.gaps?.seo_fields;
 	const first =
 		seoEnabled && gap?.count > 0 && gap.firstPost?.title
@@ -60,6 +67,7 @@ export function buildStarters( gapsData, { seoEnabled = false } = {} ) {
 					label: __( 'Write a post about a topic', 'plume' ),
 					// The space is where the person types on.
 					text: `${ __( 'Write a post about', 'plume' ) } `,
+					starter: WRITE_POST,
 				},
 				{
 					id: 'outline',
@@ -70,8 +78,25 @@ export function buildStarters( gapsData, { seoEnabled = false } = {} ) {
 					id: 'notes',
 					label: __( 'Turn my notes into a post', 'plume' ),
 					text: `${ __( 'Turn these notes into a post:', 'plume' ) }\n`,
+					starter: WRITE_POST,
 				},
-			],
+				{
+					id: 'page',
+					label: __( 'Create a page', 'plume' ),
+					text: `${ __( 'Create a page about', 'plume' ) } `,
+					page: true,
+				},
+				{
+					id: 'change-page',
+					label: __( 'Change a page', 'plume' ),
+					text: `${ __( 'Change my page called', 'plume' ) } `,
+					page: true,
+				},
+			].filter(
+				( row ) =>
+					( canDraft || ! row.starter ) &&
+					( canMakePage || ! row.page )
+			),
 		},
 		{
 			id: 'improve',

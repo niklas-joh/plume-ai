@@ -1,0 +1,163 @@
+/* ════════════════════════════════════════════════
+   Settings UI
+   ════════════════════════════════════════════════ */
+
+/* Shell — structural only; width, gutter and header come from Screen. */
+.plume-settings-shell {
+	font-size: var(--plume-text-base);
+}
+
+/* On a narrow phone the tabs scroll sideways rather than break a name over two lines. */
+.plume-settings-tabpanel > .components-tab-panel__tabs {
+	overflow-x: auto;
+}
+
+.plume-settings-tabpanel > .components-tab-panel__tabs > button {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.plume-settings-loading {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-2);
+	color: var(--plume-color-text-muted);
+	font-size: var(--plume-text-sm);
+}
+
+/* Section — fills the Screen body, so it lines up with the tab bar above it. */
+.plume-settings-section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-4);
+	width: 100%;
+	margin-bottom: var(--plume-space-8);
+}
+
+.plume-settings-section-header {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-1);
+}
+
+.plume-settings-section-title {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-2);
+	font-size: var(--plume-text-md);
+	font-weight: 600;
+	color: var(--plume-color-text-primary);
+	margin: 0;
+}
+
+.plume-settings-section-desc {
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
+	margin: 0;
+	line-height: 1.5;
+}
+
+/* Field rows */
+.plume-field-row {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-2);
+}
+
+.plume-field-input-group {
+	display: flex;
+	gap: var(--plume-space-2);
+}
+
+/* Result of saving an API key, shown under its field. */
+.plume-key-status {
+	margin: var(--plume-space-1) 0 0;
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-key-status--success {
+	color: var(--plume-color-success);
+}
+
+.plume-key-status--warning {
+	color: var(--plume-color-warning);
+}
+
+.plume-key-status--error {
+	color: var(--plume-color-error);
+}
+
+/* Buttons at the foot of a confirmation Modal (e.g. removing an API key). */
+.plume-modal-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-4);
+}
+
+/* The Voice and Features tabs. Core parts as they are: only layout and touch size. */
+.plume-permission-list .components-base-control {
+	max-width: 32rem;
+}
+
+/* The foot of a tab. It stays in view while there is something to save. */
+.plume-save-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-3);
+	margin-bottom: var(--plume-space-8);
+	padding-block: var(--plume-space-3);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-save-bar .components-notice {
+	flex-basis: 100%;
+	margin: 0;
+}
+
+.plume-save-bar--dirty {
+	--plume-z-save-bar: 10;
+	position: sticky;
+	bottom: 0;
+	z-index: var(--plume-z-save-bar);
+	background: var(--plume-color-surface-2);
+}
+
+/* Keeps a focused field clear of the bar while tabbing through. */
+.plume-save-scope :is(input, textarea, select) {
+	scroll-margin-bottom: calc(2 * var(--plume-tap-target));
+}
+
+@media (pointer: coarse) {
+
+	.plume-features-tab .components-toggle-control__label,
+	.plume-features-tab .components-checkbox-control__label {
+		display: flex;
+		align-items: center;
+		gap: var(--plume-space-1);
+		min-height: var(--plume-tap-target);
+	}
+
+	/* Four classes, to outrank the three that the core field styles itself with. */
+	.plume-features-tab .components-base-control.components-select-control .components-select-control__input,
+	.plume-voice-tab .components-base-control .components-textarea-control__input.components-textarea-control__input {
+		min-height: var(--plume-tap-target);
+		font-size: var(--plume-touch-font-size);
+	}
+}
+
+/* ════════════════════════════════════════════════
+   @wordpress/components overrides
+   ════════════════════════════════════════════════ */
+
+/* ProvidersTab — TextControl + Button side-by-side alignment */
+.plume-field-input-group .components-base-control {
+	flex: 1;
+
+	/* Lets the field shrink on a phone so its Save button stays on screen. */
+	min-width: 0;
+	margin-bottom: 0;
+}

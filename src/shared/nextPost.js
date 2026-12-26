@@ -4,7 +4,7 @@
  * Scans the full, already-sorted list rather than the visible page, so "next"
  * keeps working when the current post has just left the active filter.
  *
- * @param {Array}    posts     Sorted post objects (PostListTable order: modified desc).
+ * @param {Array}    posts     Sorted post objects (PostList order: modified desc).
  * @param {number}   currentId Post just finished.
  * @param {Function} predicate `( post ) => boolean`.
  * @return {?Object} Next matching post, never the current one; null when none.

@@ -1,0 +1,226 @@
+<?php
+/**
+ * Choosing a page's design: kept for each person, and recorded with the page it drew.
+ *
+ * @package Plume\Tests\Integration
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Integration\PageMake;
+
+use Plume\PageKit\SectionKit;
+use Plume\PageMake\PageList;
+use Plume\PageMake\PageLooks;
+use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageRedraw;
+use Plume\PageMake\PageSource;
+use Plume\PageMake\PageTools;
+use Plume\Tests\Integration\IntegrationTestCase;
+
+/**
+ * Only someone who may make pages can choose, their choice affects nobody else, and a made page
+ * keeps what it was drawn from.
+ */
+class DesignTest extends IntegrationTestCase {
+
+	public function setUp(): void {
+		parent::setUp();
+		add_theme_support( 'align-wide' );
+		wp_set_current_user( self::$editor_user_id );
+	}
+
+	public function tearDown(): void {
+		remove_theme_support( 'align-wide' );
+		parent::tearDown();
+	}
+
+	/**
+	 * Keep a two section page as the chat tool does.
+	 *
+	 * @return string List ID.
+	 */
+	private function planned(): string {
+		$result = ( new PageTools() )->plan(
+			[
+				'title'    => 'Opening hours',
+				'analysis' => 'A page.',
+				'sections' => [
+					[
+						'type'  => 'hero',
+						'tone'  => 'plain',
+						'title' => 'Come and see us',
+						'text'  => 'We are open every weekday.',
+					],
+					[
+						'type'  => 'text',
+						'tone'  => 'plain',
+						'title' => 'What to expect',
+						'text'  => 'A warm welcome.',
+					],
+				],
+				'to_check' => [],
+			],
+			get_current_user_id()
+		);
+
+		return $result['id'];
+	}
+
+	/**
+	 * Ask the design route.
+	 *
+	 * @param string               $method HTTP method.
+	 * @param array<string, mixed> $params Body parameters.
+	 * @return \WP_REST_Response
+	 */
+	private function ask( string $method, array $params = [] ): \WP_REST_Response {
+		return $this->rest_do( $method, '/plume/v1/design-choice', $params );
+	}
+
+	public function test_a_persons_choice_is_theirs_alone_and_beats_the_old_site_setting(): void {
+		// Answered by a filter, as a saved option would outlast this test: the table upgrade commits it.
+		add_filter( 'pre_option_plume_page_look', static fn(): string => 'editorial' );
+		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$this->assertSame( 'editorial', PageLooks::choose() );
+
+		$this->assertSame( 200, $this->ask( 'POST', [ 'design' => 'bold' ] )->get_status() );
+
+		$this->assertSame( 'bold', $this->ask( 'GET' )->get_data()['design'] );
+		$this->assertSame( 'editorial', PageLooks::choose( null, $other ) );
+		$this->assertSame( 'clear', PageLooks::choose( 'clear' ) );
+	}
+
+	public function test_only_someone_who_may_make_pages_can_choose(): void {
+		foreach ( [ 0, self::$subscriber_user_id, self::factory()->user->create( [ 'role' => 'author' ] ) ] as $user_id ) {
+			wp_set_current_user( $user_id );
+			foreach ( [ 'GET', 'POST' ] as $method ) {
+				$status = $this->ask( $method, [ 'design' => 'bold' ] )->get_status();
+				$this->assertContains( $status, [ 401, 403 ], "User {$user_id}, {$method}" );
+			}
+			$this->assertEmpty( get_user_meta( $user_id, PageLooks::USER_META, true ) );
+		}
+	}
+
+	public function test_the_choice_comes_with_a_preview_of_each_design(): void {
+		$data = $this->ask( 'GET' )->get_data();
+
+		$this->assertSame( SectionKit::LOOKS, array_keys( (array) $data['previews'] ) );
+		$this->assertMatchesRegularExpression( '/^#[0-9a-f]{3,8}$/i', $data['swatch'] );
+	}
+
+	public function test_there_are_no_previews_where_a_theme_draws_sections_narrow(): void {
+		add_filter( 'pre_option_template', static fn(): string => 'twentytwentyone' );
+
+		$this->assertSame( '{}', wp_json_encode( $this->ask( 'GET' )->get_data()['previews'] ) );
+	}
+
+	public function test_an_unknown_design_is_refused_and_the_switch_turns_the_route_off(): void {
+		$this->assertSame( 400, $this->ask( 'POST', [ 'design' => 'neon' ] )->get_status() );
+
+		add_filter( 'plume_page_looks_enabled', '__return_false' );
+
+		$this->assertSame( 404, $this->ask( 'GET' )->get_status() );
+		$this->assertSame( 404, $this->ask( 'POST', [ 'design' => 'bold' ] )->get_status() );
+		$this->assertSame( '', get_user_meta( self::$editor_user_id, PageLooks::USER_META, true ) );
+	}
+
+	public function test_a_design_picked_on_a_card_stays_on_that_card(): void {
+		$mine = $this->planned();
+
+		$this->ask(
+			'POST',
+			[
+				'design' => 'bold',
+				'page'   => $mine,
+			]
+		);
+		PageLooks::remember( 'editorial' );
+
+		$this->assertSame( 'bold', $this->rest_do( 'GET', "/plume/v1/pages/{$mine}" )->get_data()['look'] );
+		( new PageMaker() )->make( $mine, self::$editor_user_id );
+		$this->assertSame( 'bold', PageSource::of( (int) PageList::get( $mine )['post_id'] )['design']['style'] );
+	}
+
+	public function test_nobody_can_change_the_design_on_another_persons_card(): void {
+		$theirs = $this->planned();
+		$before = PageList::get( $theirs );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$this->ask(
+			'POST',
+			[
+				'design' => 'bold',
+				'page'   => $theirs,
+			]
+		);
+
+		$this->assertSame( $before, PageList::get( $theirs ) );
+	}
+
+	public function test_opening_an_older_card_leaves_the_persons_later_choice_alone(): void {
+		$id = $this->planned();
+		PageLooks::remember( 'bold' );
+
+		// The card still shows, and so sends, the design it was written in.
+		( new PageMaker() )->make( $id, self::$editor_user_id, 'clear' );
+
+		$this->assertSame( 'bold', PageLooks::choose() );
+	}
+
+	public function test_a_design_picked_late_or_with_a_padded_id_leaves_the_list_alone(): void {
+		$id     = $this->planned();
+		$before = PageList::get( $id );
+		$this->ask(
+			'POST',
+			[
+				'design' => 'bold',
+				'page'   => $id . "\n",
+			]
+		);
+		$this->assertSame( $before, PageList::get( $id ) );
+
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$made = PageList::get( $id );
+		$this->ask(
+			'POST',
+			[
+				'design' => 'editorial',
+				'page'   => $id,
+			]
+		);
+		$this->assertSame( $made, PageList::get( $id ) );
+	}
+
+	public function test_a_made_page_keeps_what_it_was_drawn_from_and_the_design(): void {
+		$id = $this->planned();
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+
+		$source = PageSource::of( $post_id );
+		$this->assertSame( [ 'hero', 'text' ], array_column( $source['sections'], 'type' ) );
+		$this->assertSame( 'clear', $source['design']['style'] );
+		$this->assertSame( PLUME_VERSION, $source['kit'] );
+
+		( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'bold' );
+
+		$this->assertSame( 'bold', PageSource::of( $post_id )['design']['style'] );
+		$this->assertSame( $source['sections'], PageSource::of( $post_id )['sections'] );
+	}
+
+	public function test_what_a_page_was_drawn_from_stays_private_to_the_page(): void {
+		$id = $this->planned();
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+		$copy    = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		update_post_meta( $copy, PageSource::META_KEY, get_post_meta( $post_id, PageSource::META_KEY, true ) );
+
+		// A copy of the page made by another plugin is not taken for the page it drew.
+		$this->assertNull( PageSource::of( $copy ) );
+		$this->assertTrue( apply_filters( 'wxr_export_skip_postmeta', false, PageSource::META_KEY ) );
+		$this->assertArrayNotHasKey(
+			PageSource::META_KEY,
+			(array) $this->rest_do( 'GET', "/wp/v2/pages/{$post_id}" )->get_data()['meta']
+		);
+	}
+}

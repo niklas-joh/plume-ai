@@ -31,6 +31,17 @@ const seoRow = ( lists ) =>
 		.rows.find( ( row ) => row.id === 'seo' );
 
 describe( 'buildStarters', () => {
+	it( 'offers the page starters only where chat can make pages', () => {
+		const rows = ( options ) =>
+			buildStarters( null, options )[ 0 ].rows.map( ( row ) => row.id );
+
+		expect( rows( { canMakePage: true } ) ).toEqual(
+			expect.arrayContaining( [ 'page', 'change-page' ] )
+		);
+		expect( rows( {} ) ).not.toContain( 'page' );
+		expect( rows( {} ) ).not.toContain( 'change-page' );
+	} );
+
 	it( 'has three lists of three starters, none naming images or pages', () => {
 		const lists = buildStarters( null );
 
@@ -55,6 +66,24 @@ describe( 'buildStarters', () => {
 		for ( const list of others ) {
 			expect( list.rows.every( ( row ) => row.needsPost ) ).toBe( true );
 		}
+	} );
+
+	it( 'marks the two rows that write a whole post', () => {
+		const [ write ] = buildStarters( null );
+
+		expect(
+			write.rows.map( ( row ) => [ row.id, row.starter ] )
+		).toEqual( [
+			[ 'topic', 'write_post' ],
+			[ 'outline', undefined ],
+			[ 'notes', 'write_post' ],
+		] );
+	} );
+
+	it( 'offers neither when a post may not be drafted', () => {
+		const [ write ] = buildStarters( null, { canDraft: false } );
+
+		expect( write.rows.map( ( row ) => row.id ) ).toEqual( [ 'outline' ] );
 	} );
 
 	it( 'names the post that lacks SEO details and brings it along', () => {

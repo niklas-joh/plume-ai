@@ -6,8 +6,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import MarkdownContent from '../../src/shared/MarkdownContent';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -29,16 +29,7 @@ describe( 'MarkdownContent', () => {
 		return container.firstElementChild;
 	};
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'renders the phone clarification reply as a list with bold text', async () => {
 		const el = await render( { content: PHONE_REPLY, allowedTags: TAGS } );

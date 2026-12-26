@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads and writes the six options Plan my week keeps. Every option starts with `plume_pro_`, so
+ * Reads and writes the seven options Plan my week keeps. Every option starts with `plume_pro_`, so
  * uninstalling Plume Pro removes them with the rest of its data.
  *
  * @since 2.5.0
@@ -29,7 +29,7 @@ final class PlanMyWeekSettings {
 	public const ENABLED = 'plume_pro_plan_week_enabled';
 
 	/**
-	 * Option: how many posts a week to plan, 1 to 4.
+	 * Option: how many posts a plan drafts, 1 to 4.
 	 *
 	 * @since 2.5.0
 	 */
@@ -50,30 +50,38 @@ final class PlanMyWeekSettings {
 	public const PAUSED = 'plume_pro_plan_week_paused';
 
 	/**
-	 * Option: the day of the week the run starts on, 0 (Sunday) to 6 (Saturday), on the site's clock.
+	 * Option: '1' after a route that should cost Plume nothing reported a charge, until a person who saw the
+	 * warning plans again.
 	 *
 	 * @since NEXT_VERSION
+	 */
+	public const CHARGED = 'plume_pro_plan_week_charged';
+
+	/**
+	 * Option: the day of the week the run starts on, 0 (Sunday) to 6 (Saturday), on the site's clock.
+	 *
+	 * @since 2.6.0
 	 */
 	public const DAY = 'plume_pro_plan_week_day';
 
 	/**
 	 * Option: the hour of the day the run starts at, 0 to 23, on the site's clock.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const HOUR = 'plume_pro_plan_week_hour';
 
 	/**
 	 * Day of the week when nothing is saved: Sunday, as PHP counts it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const DEFAULT_DAY = 0;
 
 	/**
 	 * Hour of the day when nothing is saved: 18:00, the evening before the planned week starts.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const DEFAULT_HOUR = 18;
 
@@ -116,7 +124,7 @@ final class PlanMyWeekSettings {
 	 * The day of the week the run starts on, 0 (Sunday) to 6 (Saturday). A value that is not a whole
 	 * number reads as Sunday, and one out of range is brought into it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return int
 	 */
 	public static function day(): int {
@@ -127,7 +135,7 @@ final class PlanMyWeekSettings {
 	 * The hour of the day the run starts at, 0 to 23. A value that is not a whole number reads as 18,
 	 * and one out of range is brought into it.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return int
 	 */
 	public static function hour(): int {
@@ -182,7 +190,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Save the day the run starts on, brought into 0 (Sunday) to 6 (Saturday).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $day Requested day.
 	 * @return void
 	 */
@@ -193,7 +201,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Save the hour the run starts at, brought into 0 to 23.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int $hour Requested hour.
 	 * @return void
 	 */
@@ -213,6 +221,27 @@ final class PlanMyWeekSettings {
 	}
 
 	/**
+	 * Whether a warning about an unexpected charge is waiting for a person.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function charged(): bool {
+		return '1' === (string) get_option( self::CHARGED, '0' );
+	}
+
+	/**
+	 * Raise or clear the warning about an unexpected charge.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $charged Whether the warning waits.
+	 * @return void
+	 */
+	public static function set_charged( bool $charged ): void {
+		update_option( self::CHARGED, $charged ? '1' : '0', false );
+	}
+
+	/**
 	 * Clamp a number of posts to what is allowed.
 	 *
 	 * @since 2.5.0
@@ -226,7 +255,7 @@ final class PlanMyWeekSettings {
 	/**
 	 * Read a stored value as a whole number between 0 and a top, or use a default when it is not one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $value    What the database holds.
 	 * @param int   $fallback Used when the value is not a whole number.
 	 * @param int   $top      Largest allowed value.

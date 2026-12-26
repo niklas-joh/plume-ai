@@ -27,7 +27,7 @@ class ReadVersionTest extends IntegrationTestCase {
 	 * @since NEXT_VERSION
 	 * @var string
 	 */
-	private const KEPT = "<!-- wp:gallery -->\n<figure class=\"wp-block-gallery\"><!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.test/a.jpg\" alt=\"A\"/></figure>\n<!-- /wp:image --></figure>\n<!-- /wp:gallery -->\n\n<!-- wp:paragraph -->\n<p>Read our <a href=\"https://example.test/guide/\">guide</a>.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:html -->\n<iframe src=\"https://maps.example.test/embed\"></iframe>\n<!-- /wp:html -->\n\n<!-- wp:group {\"metadata\":{\"name\":\"a \\u002d\\u002d \\u0022b\\u0022\"}} -->\n<div class=\"wp-block-group\"></div>\n<!-- /wp:group -->";
+	private const KEPT = "<!-- wp:gallery -->\n<figure class=\"wp-block-gallery\"><!-- wp:image -->\n<figure class=\"wp-block-image\"><img src=\"https://example.test/a.jpg\" alt=\"A\"/></figure>\n<!-- /wp:image --></figure>\n<!-- /wp:gallery -->\n\n<!-- wp:paragraph -->\n<p>Read our <a href=\"https://example.test/guide/\">guide</a>.</p>\n<!-- /wp:paragraph -->\n\n<iframe src=\"https://maps.example.test/embed\"></iframe>\n\n<!-- wp:paragraph {\"metadata\":{\"name\":\"a \\u002d\\u002d \\u0022b\\u0022\"}} -->\n<p>Find us.</p>\n<!-- /wp:paragraph -->";
 
 	/**
 	 * The paragraph the edits change.
@@ -273,7 +273,7 @@ class ReadVersionTest extends IntegrationTestCase {
 			]
 		);
 
-		$this->assertStringContainsString( 'base_version', $missing['error'] );
+		$this->assertStringContainsString( 'for_edit true', $missing['error'] );
 		$this->assertStringContainsString( 'for_edit true', $this->plan( $post_id, '' )['error'] );
 		$this->assertStringContainsString( 'for_edit true', $this->plan( $post_id, 'deadbeef' )['error'] );
 	}
@@ -302,6 +302,23 @@ class ReadVersionTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'base_version', $plain );
 		$this->assertStringNotContainsString( '<!--', $plain['content'] );
 		$this->assertStringContainsString( 'Read our guide.', $plain['content'] );
+	}
+
+	/**
+	 * The review is drawn from what approval will store, kept blocks included.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_review_shows_what_approval_stores(): void {
+		$post_id = $this->create_post();
+		$plan    = $this->plan( $post_id, $this->read( $post_id )['base_version'] );
+
+		$proposed = $this->review( $plan )->get_data()['proposed'];
+		$this->assertSame( 200, $this->approve( $plan )->get_status() );
+
+		$this->assertStringContainsString( '<iframe src="https://maps.example.test/embed">', $proposed );
+		$this->assertSame( $this->stored( $post_id ), $proposed );
 	}
 
 	/**

@@ -5,8 +5,8 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
+import mountRoot from './helpers/mountRoot';
 
 // ImagesWorkArea reads plumeData once, when the module loads, so it is set before
 // the module is required (an import would be hoisted above this assignment).
@@ -18,14 +18,6 @@ global.window.plumeData = {
 };
 const ImagesWorkArea = require( '../../src/images/ImagesWorkArea' ).default;
 const { ImageLookContext } = require( '../../src/images/lookContext' );
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
-
-jest.mock( 'dompurify', () => ( {
-	sanitize: ( html ) => html,
-} ) );
 
 const POST = {
 	id: 5,
@@ -42,19 +34,14 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	const errorText = () =>
+		container.querySelector( '[data-status="error"]' ).textContent;
 
 	it( 'renders OutOfCreditsNotice when generation fails with a rate_limit_exceeded error', async () => {
 		apiFetch.mockRejectedValue( {
@@ -72,7 +59,7 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 			);
 		} );
 
-		const textarea = container.querySelector( '.plume-prompt-input' );
+		const textarea = container.querySelector( 'textarea' );
 		const nativeTextareaSetter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
 			'value'
@@ -125,7 +112,7 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 			);
 		} );
 
-		const textarea = container.querySelector( '.plume-prompt-input' );
+		const textarea = container.querySelector( 'textarea' );
 		const nativeTextareaSetter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
 			'value'
@@ -146,9 +133,7 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 		expect(
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).toBeNull();
-		expect( container.querySelector( '.plume-work-error' ).textContent ).toBe(
-			'Network error.'
-		);
+		expect( errorText() ).toBe( 'Network error.' );
 	} );
 
 	it( 'shows the server text sent in the `error` field', async () => {
@@ -167,7 +152,7 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 			);
 		} );
 
-		const textarea = container.querySelector( '.plume-prompt-input' );
+		const textarea = container.querySelector( 'textarea' );
 		const nativeTextareaSetter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
 			'value'
@@ -185,9 +170,7 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 			generateButton.click();
 		} );
 
-		expect( container.querySelector( '.plume-work-error' ).textContent ).toBe(
-			'All image generation requests failed.'
-		);
+		expect( errorText() ).toBe( 'All image generation requests failed.' );
 	} );
 
 	/** Types a prompt and presses Generate, as the person would. */
@@ -201,7 +184,7 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 				/>
 			);
 		} );
-		const textarea = container.querySelector( '.plume-prompt-input' );
+		const textarea = container.querySelector( 'textarea' );
 		const setter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
 			'value'
@@ -210,9 +193,9 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 			setter.call( textarea, 'A sunset over mountains' );
 			textarea.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 		} );
-		const button = Array.from( container.querySelectorAll( 'button' ) ).find(
-			( b ) => b.textContent.includes( 'Generate' )
-		);
+		const button = Array.from(
+			container.querySelectorAll( 'button' )
+		).find( ( b ) => b.textContent.includes( 'Generate' ) );
 		await act( async () => {
 			button.click();
 		} );
@@ -223,7 +206,8 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 		// there is no top-level `status` for isOutOfCreditsError() to read.
 		apiFetch.mockRejectedValue( {
 			error: 'You have reached your hourly limit for AI images. Please try again later.',
-			message: 'You have reached your hourly limit for AI images. Please try again later.',
+			message:
+				'You have reached your hourly limit for AI images. Please try again later.',
 			code: 'ai_client_images_throttled',
 			retry_after: 1380,
 		} );
@@ -233,20 +217,27 @@ describe( 'ImagesWorkArea — out-of-credits handling', () => {
 		expect(
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).toBeNull();
-		expect( container.querySelector( '.plume-work-error' ).textContent ).toBe(
+		expect( errorText() ).toBe(
 			'You have reached the hourly limit for AI images. This does not use your Plume credits. You can make more images in about 23 minutes.'
 		);
 	} );
 
 	it( 'shows the server note about the image shape beside the images', async () => {
 		apiFetch.mockResolvedValue( {
-			images: [ { draft_id: 'a'.repeat( 32 ), url: 'http://example.test/a.png' } ],
+			images: [
+				{
+					draft_id: 'a'.repeat( 32 ),
+					url: 'http://example.test/a.png',
+				},
+			],
 			notice: 'The AI provider connected in WordPress chooses its own image shape, so this image may not be 16:9.',
 		} );
 
 		await generate();
 
-		expect( container.querySelector( '.plume-images-note' ).textContent ).toBe(
+		expect(
+			container.querySelector( '[data-status="info"]' ).textContent
+		).toBe(
 			'The AI provider connected in WordPress chooses its own image shape, so this image may not be 16:9.'
 		);
 	} );
@@ -260,17 +251,24 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 	let root;
 	let nextDraft;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		nextDraft = [ DRAFT_A, DRAFT_B ];
-		apiFetch.mockImplementation( ( { url } ) => {
-			if ( url.endsWith( '/images/generate' ) ) {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '/images/generate' ) ) {
 				const id = nextDraft.shift();
 				return Promise.resolve( {
-					images: [ { draft_id: id, url: `http://example.test/${ id }.png` } ],
+					images: [
+						{
+							draft_id: id,
+							url: `http://example.test/${ id }.png`,
+						},
+					],
 				} );
 			}
-			if ( url.endsWith( '/images/apply' ) ) {
+			if ( path.endsWith( '/images/apply' ) ) {
 				return Promise.resolve( {
 					attachment_id: 42,
 					url: 'http://example.test/lake.png',
@@ -278,7 +276,7 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 					alt_text: 'A calm lake',
 				} );
 			}
-			if ( url.endsWith( '/images/prompt' ) ) {
+			if ( path.endsWith( '/images/prompt' ) ) {
 				return Promise.resolve( {
 					prompt: 'A cabin by a lake at sunrise.',
 					alt_text: 'Cabin by a lake',
@@ -286,26 +284,17 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 			}
 			return Promise.resolve( {} );
 		} );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	const buttonByText = ( text ) =>
 		Array.from( container.querySelectorAll( 'button' ) ).find( ( b ) =>
 			b.textContent.includes( text )
 		);
+	const choices = () => container.querySelectorAll( 'input[type="radio"]' );
 	const callsTo = ( path ) =>
 		apiFetch.mock.calls
 			.map( ( [ arg ] ) => arg )
-			.filter( ( arg ) => arg.url.endsWith( path ) );
+			.filter( ( arg ) => arg.path.endsWith( path ) );
 
 	const render = async ( props, post = POST ) => {
 		await act( async () => {
@@ -314,7 +303,7 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 	};
 
 	const generate = async () => {
-		const textarea = container.querySelector( '.plume-prompt-input' );
+		const textarea = container.querySelector( 'textarea' );
 		const setter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
 			'value'
@@ -342,9 +331,88 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 			} )
 		);
 		expect( calls[ 0 ].data.turn_id ).toBe( calls[ 1 ].data.turn_id );
-		expect( container.querySelectorAll( '.plume-image-card' ) ).toHaveLength(
-			2
+		expect( choices() ).toHaveLength( 2 );
+	} );
+
+	it( 'offers each draft as a named choice, with its full size link outside it', async () => {
+		await render( { onClose: jest.fn(), onUpdate: jest.fn() } );
+		await generate();
+
+		const labels = Array.from( choices() ).map( ( radio ) =>
+			radio
+				.closest( 'label' )
+				.querySelector( 'img' )
+				.getAttribute( 'alt' )
 		);
+		expect( labels ).toEqual( [ 'Image 1', 'Image 2' ] );
+		expect(
+			buttonByText( 'Set as featured image' ).getAttribute(
+				'aria-disabled'
+			)
+		).toBe( 'true' );
+
+		const link = container.querySelector( `a[href$="${ DRAFT_B }.png"]` );
+		expect( link.textContent ).toBe( 'View full size' );
+		expect( link.closest( 'label' ) ).toBeNull();
+		await act( async () => {
+			link.click();
+		} );
+		expect(
+			Array.from( choices() ).some( ( radio ) => radio.checked )
+		).toBe( false );
+	} );
+
+	it( 'keeps one primary button: Generate, then "Set as featured image"', async () => {
+		await render( { onClose: jest.fn(), onUpdate: jest.fn() } );
+		const primaries = () =>
+			Array.from(
+				container.querySelectorAll( '[data-variant="primary"]' )
+			).map( ( button ) => button.textContent );
+
+		expect( primaries() ).toEqual( [ 'Generate' ] );
+		await generate();
+		expect( primaries() ).toEqual( [ 'Set as featured image' ] );
+	} );
+
+	it( 'shows one tile for each image on its way', async () => {
+		apiFetch.mockImplementation( () => new Promise( () => {} ) );
+		await render( { onClose: jest.fn(), onUpdate: jest.fn() } );
+		await generate();
+
+		const tiles = container.querySelectorAll( '.plume-image-pending' );
+		expect( Array.from( tiles ).map( ( t ) => t.textContent ) ).toEqual( [
+			'Generating image…',
+			'Generating image…',
+		] );
+	} );
+
+	it( 'warns when one image fails, and the warning can be dismissed', async () => {
+		let failed = false;
+		apiFetch.mockImplementation( () => {
+			if ( ! failed ) {
+				failed = true;
+				return Promise.reject( { message: 'No.' } );
+			}
+			return Promise.resolve( {
+				images: [
+					{ draft_id: DRAFT_B, url: 'http://example.test/b.png' },
+				],
+			} );
+		} );
+		await render( { onClose: jest.fn(), onUpdate: jest.fn() } );
+		await generate();
+
+		const warning = () =>
+			container.querySelector( '[data-status="warning"]' );
+		expect( warning().textContent ).toBe(
+			'1 of 2 images failed to generate.'
+		);
+		expect( choices() ).toHaveLength( 1 );
+
+		await act( async () => {
+			warning().querySelector( 'button[aria-label="Close"]' ).click();
+		} );
+		expect( warning() ).toBeNull();
 	} );
 
 	it( '"Write from post" fills the prompt and the alt text', async () => {
@@ -357,7 +425,7 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 		expect( callsTo( '/images/prompt' )[ 0 ].data ).toEqual(
 			expect.objectContaining( { post_id: 5, source: 'post' } )
 		);
-		expect( container.querySelector( '.plume-prompt-input' ).value ).toBe(
+		expect( container.querySelector( 'textarea' ).value ).toBe(
 			'A cabin by a lake at sunrise.'
 		);
 		expect( buttonByText( 'Use alt text' ) ).toBeUndefined();
@@ -381,14 +449,15 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 		const onClose = jest.fn();
 		await render( {
 			onClose,
-			onUpdate: ( patch ) => calls.push( [ 'update', patch.featured_media ] ),
+			onUpdate: ( patch ) =>
+				calls.push( [ 'update', patch.featured_media ] ),
 			onDone: () => calls.push( 'done' ),
 		} );
 		await generate();
 		await act( async () => {
-			container.querySelector( '.plume-image-card' ).click();
+			choices()[ 0 ].click();
 		} );
-		const alt = container.querySelector( '.plume-images-alt input' );
+		const alt = container.querySelector( 'input[aria-label="Alt text"]' );
 		const setter = Object.getOwnPropertyDescriptor(
 			window.HTMLInputElement.prototype,
 			'value'
@@ -416,7 +485,7 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 		await render( { onClose, onUpdate: jest.fn() } );
 		await generate();
 		await act( async () => {
-			container.querySelector( '.plume-image-card' ).click();
+			choices()[ 0 ].click();
 		} );
 		await act( async () => {
 			buttonByText( 'Set as featured image' ).click();
@@ -434,9 +503,9 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 			buttonByText( 'Discard' ).click();
 		} );
 
-		expect( callsTo( '/images/discard' )[ 0 ].data.draft_ids.sort() ).toEqual(
-			[ DRAFT_A, DRAFT_B ]
-		);
+		expect(
+			callsTo( '/images/discard' )[ 0 ].data.draft_ids.sort()
+		).toEqual( [ DRAFT_A, DRAFT_B ] );
 		expect( onClose ).toHaveBeenCalledTimes( 1 );
 	} );
 } );
@@ -450,10 +519,12 @@ describe( 'ImagesWorkArea studio layout', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockImplementation( ( { url } ) => {
-			if ( url.endsWith( '/images/generate' ) ) {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '/images/generate' ) ) {
 				return Promise.resolve( {
 					images: [
 						{
@@ -465,16 +536,9 @@ describe( 'ImagesWorkArea studio layout', () => {
 			}
 			return Promise.resolve( {} );
 		} );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.plumeData.promptMaxLength;
 	} );
 
@@ -498,7 +562,7 @@ describe( 'ImagesWorkArea studio layout', () => {
 	};
 
 	const type = async ( text ) => {
-		const textarea = container.querySelector( '.plume-prompt-input' );
+		const textarea = container.querySelector( 'textarea' );
 		const setter = Object.getOwnPropertyDescriptor(
 			window.HTMLTextAreaElement.prototype,
 			'value'
@@ -528,49 +592,55 @@ describe( 'ImagesWorkArea studio layout', () => {
 
 	it( 'labels the prompt box', async () => {
 		await render();
-		const textarea = container.querySelector( '.plume-prompt-input' );
-		const label = container.querySelector( `label[for="${ textarea.id }"]` );
+		const textarea = container.querySelector( 'textarea' );
+		const label = container.querySelector(
+			`label[for="${ textarea.id }"]`
+		);
 		expect( label.textContent ).toBe( 'What should the image show?' );
 	} );
 
-	it( 'keeps Advanced closed by default and still controls count and ratio', async () => {
-		await render();
-		const details = container.querySelector( 'details.plume-images-advanced' );
-		expect( details.open ).toBe( false );
-		expect( details.querySelector( 'summary' ).textContent ).toBe( 'Advanced' );
+	const generateCalls = () =>
+		apiFetch.mock.calls
+			.map( ( [ arg ] ) => arg )
+			.filter( ( arg ) => arg.path.endsWith( '/images/generate' ) );
 
+	const pick = async ( label, value ) => {
+		const select = container.querySelector(
+			`select[aria-label="${ label }"]`
+		);
 		await act( async () => {
-			Array.from( details.querySelectorAll( '.plume-pill' ) )
-				.find( ( b ) => '3' === b.textContent )
-				.click();
-		} );
-		const select = details.querySelector( 'select' );
-		await act( async () => {
-			select.value = '1:1';
+			select.value = value;
 			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 		} );
-		await type( 'A sunset over mountains' );
-		await act( async () => {
-			buttonByText( 'Generate' ).click();
-		} );
+	};
 
-		const calls = apiFetch.mock.calls
-			.map( ( [ arg ] ) => arg )
-			.filter( ( arg ) => arg.url.endsWith( '/images/generate' ) );
-		expect( calls ).toHaveLength( 3 );
-		expect( calls.every( ( c ) => '1:1' === c.data.aspect_ratio ) ).toBe( true );
-	} );
-
-	it( 'labels each result tile as Generated', async () => {
+	it( 'asks for two 16:9 images unless told otherwise', async () => {
 		await render();
 		await type( 'A sunset over mountains' );
 		await act( async () => {
 			buttonByText( 'Generate' ).click();
 		} );
 
-		const labels = container.querySelectorAll( '.plume-image-source' );
-		expect( labels ).toHaveLength( 2 );
-		expect( labels[ 0 ].textContent ).toBe( 'Generated' );
+		expect( generateCalls().map( ( c ) => c.data.aspect_ratio ) ).toEqual( [
+			'16:9',
+			'16:9',
+		] );
+	} );
+
+	it( 'asks for the shape and number chosen', async () => {
+		await render();
+		await pick( 'Number of images', '3' );
+		await pick( 'Shape', '1:1' );
+		await type( 'A sunset over mountains' );
+		await act( async () => {
+			buttonByText( 'Generate' ).click();
+		} );
+
+		expect( generateCalls().map( ( c ) => c.data.aspect_ratio ) ).toEqual( [
+			'1:1',
+			'1:1',
+			'1:1',
+		] );
 	} );
 
 	it( 'explains that nothing is saved until an image is chosen', async () => {
@@ -588,21 +658,19 @@ describe( 'ImagesWorkArea studio layout', () => {
 	it( 'caps the prompt at plumeData.promptMaxLength', async () => {
 		window.plumeData.promptMaxLength = 3400;
 		await render();
-		expect( container.querySelector( '.plume-prompt-input' ).maxLength ).toBe(
-			3400
-		);
+		expect( container.querySelector( 'textarea' ).maxLength ).toBe( 3400 );
 	} );
 
 	it( 'leaves the prompt uncapped when the server sends no limit', async () => {
 		await render();
-		expect( container.querySelector( '.plume-prompt-input' ).maxLength ).toBe(
-			-1
-		);
+		expect( container.querySelector( 'textarea' ).maxLength ).toBe( -1 );
 	} );
 
 	it( 'shows no prices', async () => {
 		await render();
-		expect( container.textContent ).not.toMatch( /[$€£]|\bprice\b|\bcost\b/i );
+		expect( container.textContent ).not.toMatch(
+			/[$€£]|\bprice\b|\bcost\b/i
+		);
 	} );
 
 	it( 'previews the selected draft', async () => {
@@ -615,8 +683,8 @@ describe( 'ImagesWorkArea studio layout', () => {
 			},
 		];
 		let drafts = [ 'c', 'd' ];
-		apiFetch.mockImplementation( ( { url } ) => {
-			if ( url.endsWith( '/images/generate' ) ) {
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path.endsWith( '/images/generate' ) ) {
 				const id = drafts.shift();
 				return Promise.resolve( {
 					images: [
@@ -637,7 +705,7 @@ describe( 'ImagesWorkArea studio layout', () => {
 			buttonByText( 'Generate' ).click();
 		} );
 		await act( async () => {
-			container.querySelectorAll( '.plume-image-card' )[ 1 ].click();
+			container.querySelectorAll( 'input[type="radio"]' )[ 1 ].click();
 		} );
 
 		const imgs = container.querySelectorAll( '.plume-image-previews img' );

@@ -14,6 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
+use Plume\Admin\ScreenAssets;
+use Plume\Core\OwnKeyEnding;
+use Plume\DB\ConversationStore;
+use Plume\PageEdit\PageEditing;
+use Plume\PageMake\PageLinks;
+use Plume\PageMake\PageMaker;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -33,23 +39,7 @@ class EditorModule {
 	 * Enqueue the editor script and stylesheet.
 	 */
 	public static function enqueue_assets(): void {
-		$asset_file = PLUME_DIR . 'assets/editor/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		wp_enqueue_script(
-			'plume-editor',
-			PLUME_URL . 'assets/editor/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-plugins', 'wp-editor', 'wp-i18n', 'wp-api-fetch', 'wp-data', 'wp-block-editor' ] ),
-			$asset['version'],
-			true
-		);
-
-		wp_set_script_translations( 'plume-editor', 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'editor', [ 'wp-plugins', 'wp-editor', 'wp-data', 'wp-block-editor' ] );
 
 		/**
 		 * Filters whether Ask Plume appears in the block toolbar.
@@ -59,6 +49,8 @@ class EditorModule {
 		 * @param bool $enabled Whether the toolbar button is shown. Default true.
 		 */
 		$inline_rewrite = (bool) apply_filters( 'plume_inline_rewrite', true );
+		// Set on a page that may be changed by asking.
+		$page_edit = PageEditing::editor_data( isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0 );
 
 		wp_localize_script(
 			'plume-editor',
@@ -75,15 +67,62 @@ class EditorModule {
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'creditStatus'  => CreditStatus::for_user(),
+				'ownKeyEnding'  => OwnKeyEnding::for_credit_actions(),
 				'inlineRewrite' => $inline_rewrite,
+				'pageCheck'     => self::page_check( $page_edit['postId'] ?? 0 ),
+				'pageEdit'      => $page_edit,
 			]
 		);
 
-		wp_enqueue_style(
-			'plume-editor',
-			PLUME_URL . 'assets/editor/index.css',
-			[ 'wp-components' ],
-			$asset['version']
-		);
+		ScreenAssets::enqueue_style( 'editor', [ 'wp-components' ] );
+	}
+
+	/**
+	 * What to check on a page before publishing it: the details to fill in and, on a page
+	 * chat made that is opened from its card, its links, what was left out and the way back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $changeable The page open in the editor when it may be changed by asking, else 0.
+	 * @return array{opened: bool, details: array, leftOut?: array, links?: array, chatUrl?: string, binUrl?: string}|null
+	 *         Null for every other editor screen.
+	 */
+	private static function page_check( int $changeable ): ?array {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Only chooses what to show about a post the person may edit.
+		$card = isset( $_GET['plume_page'], $_GET['post'] ) ? \absint( $_GET['post'] ) : 0;
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$post_id = $card > 0 ? $card : $changeable;
+		if ( 0 === $post_id || ! \current_user_can( 'edit_post', $post_id ) ) {
+			return null;
+		}
+		$check = \get_post_meta( $post_id, PageMaker::META, true );
+		$check = \is_array( $check ) ? $check : null;
+		$post  = \get_post( $post_id );
+		if ( null === $post || ( null === $check && $changeable !== $post_id ) ) {
+			return null;
+		}
+		$details = array_values( (array) ( $check['to_check'] ?? [] ) );
+		if ( 0 === $card || null === $check ) {
+			return [
+				'opened'  => false,
+				'details' => $details,
+			];
+		}
+
+		$chat         = \admin_url( 'admin.php?page=plume' );
+		$conversation = (int) ( $check['conversation'] ?? 0 );
+		$owner        = $conversation > 0 ? ( new ConversationStore() )->get_conversation( $conversation ) : null;
+		if ( $owner && \get_current_user_id() === (int) $owner['user_id'] ) {
+			$chat = \add_query_arg( 'chat', $conversation, $chat );
+		}
+
+		return [
+			'opened'  => true,
+			'details' => $details,
+			'leftOut' => array_values( (array) ( $check['left_out'] ?? [] ) ),
+			'links'   => PageLinks::in( (string) $post->post_content ),
+			'chatUrl' => $chat,
+			// Core escapes this for HTML; the script sets it as a plain address.
+			'binUrl'  => \html_entity_decode( (string) \get_delete_post_link( $post_id ), ENT_QUOTES ),
+		];
 	}
 }

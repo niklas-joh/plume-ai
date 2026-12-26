@@ -82,7 +82,7 @@ final class PlanApplier {
 	 * compares the result with the post. A plan for a new post reports only its extra
 	 * fields, because its title, body and status are on screen and editable already.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array $plan    Stored plan.
 	 * @param int   $user_id WordPress user ID who is reviewing it.
 	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], plus 'seen_state' for an update,
@@ -129,14 +129,17 @@ final class PlanApplier {
 		$meta = $this->post_writer->resolve_meta( $args, $post_type, $user_id, $is_update ? (int) $post->ID : 0 );
 
 		$preview = [
-			'post'    => $is_update
+			'post'     => $is_update
 				? [
 					'type'    => $post->post_type,
 					'content' => $post->post_content,
 				]
 				: null,
-			'changes' => PlanChanges::describe( $post, $fields, $meta['write'] ),
-			'skipped' => PlanChanges::skipped( $meta['skipped'] ),
+			// The draft as it would be saved. A review drawn from the draft itself can
+			// hide a tag's text or link that saving keeps.
+			'proposed' => $this->post_writer->saved_content( (string) ( $args['content'] ?? '' ), $is_update ? (string) $post->post_content : null ),
+			'changes'  => PlanChanges::describe( $post, $fields, $meta['write'] ),
+			'skipped'  => PlanChanges::skipped( $meta['skipped'] ),
 		];
 		if ( $is_update ) {
 			$preview['seen_state'] = self::fingerprint( (int) $post->ID, (string) $post->post_status, array_keys( $meta['write'] ) );
@@ -200,11 +203,7 @@ final class PlanApplier {
 			];
 		}
 
-		if (
-			ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META )
-			|| ! $registry->write_tools_enabled()
-			|| ! ( new \Plume\Core\ModuleRegistry() )->is_enabled( 'seo' )
-		) {
+		if ( null !== ToolPermissions::tool_refusal( true, ToolPermissions::SEO_META, 'seo' ) ) {
 			return [
 				'error' => \__( 'Changing SEO details is switched off on this site.', 'plume' ),
 				'code'  => self::CODE_FAILED,
@@ -326,7 +325,7 @@ final class PlanApplier {
 	/**
 	 * The refusal for a plan whose post no longer exists.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @return array{error: string, code: string}
 	 */
 	private function post_gone_error(): array {

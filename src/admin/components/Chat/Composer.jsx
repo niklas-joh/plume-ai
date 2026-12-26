@@ -1,7 +1,15 @@
 import { useState, useEffect, useRef } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import { ArrowUp, Loader2, Plus, FileText, Square, X } from 'lucide-react';
+import {
+	ArrowUp,
+	Loader2,
+	Plus,
+	FileText,
+	Square,
+	PenLine,
+	X,
+} from 'lucide-react';
 import ContextPicker from './ContextPicker';
 
 /**
@@ -38,6 +46,10 @@ import ContextPicker from './ContextPicker';
  * @param {boolean}       [props.focusOnMount]   Put the cursor in the box when it appears. Defaults to true.
  * @param {string}        [props.placeholder]    Hint shown in the empty box.
  * @param {boolean}       [props.hasNoPosts]     The site has no posts, so the picker says so.
+ * @param {boolean}       [props.draftsPost]     The next message is drafted into a post: shows its pill.
+ * @param {Function}      [props.onRemoveDraft]  Called when that pill's remove button is pressed.
+ * @param {?number}       [props.draftCredits]   Price to state under the box, or null to state none.
+ * @param {?ReactElement} [props.designControl]  The design button, where the person can make pages.
  * @return {ReactElement}
  *
  * @example
@@ -62,6 +74,10 @@ export default function Composer( {
 		'plume'
 	),
 	hasNoPosts = false,
+	draftsPost = false,
+	onRemoveDraft,
+	draftCredits = null,
+	designControl = null,
 } ) {
 	const [ value, setValue ] = useState( initialValue );
 	const [ showPicker, setShowPicker ] = useState( false );
@@ -211,6 +227,29 @@ export default function Composer( {
 						</span>
 					</div>
 				) }
+				{ draftsPost && (
+					<div className="plume-composer__attachment">
+						<span className="plume-composer__attachment-pill plume-composer__starter-pill">
+							<PenLine size={ 11 } strokeWidth={ 1.5 } />
+							{ __( 'Write a post', 'plume' ) }
+							<button
+								className="plume-composer__attachment-dismiss plume-composer__starter-dismiss"
+								onClick={ () => {
+									onRemoveDraft();
+									inputRef.current?.focus();
+								} }
+								title={ __( 'Remove Write a post', 'plume' ) }
+								aria-label={ __(
+									'Remove Write a post',
+									'plume'
+								) }
+								type="button"
+							>
+								<X size={ 10 } strokeWidth={ 2 } />
+							</button>
+						</span>
+					</div>
+				) }
 				<textarea
 					ref={ inputRef }
 					className="plume-composer__input"
@@ -222,19 +261,24 @@ export default function Composer( {
 					onKeyDown={ handleKeyDown }
 				/>
 				<div className="plume-composer__row">
-					<Button
-						ref={ addRef }
-						className="plume-composer__add"
-						onClick={ () => setShowPicker( ( prev ) => ! prev ) }
-						aria-expanded={ showPicker }
-					>
-						<Plus
-							size={ 16 }
-							strokeWidth={ 1.75 }
-							aria-hidden="true"
-						/>
-						{ __( 'Add a post', 'plume' ) }
-					</Button>
+					<div className="plume-composer__tools">
+						<Button
+							ref={ addRef }
+							className="plume-composer__add"
+							onClick={ () =>
+								setShowPicker( ( prev ) => ! prev )
+							}
+							aria-expanded={ showPicker }
+						>
+							<Plus
+								size={ 16 }
+								strokeWidth={ 1.75 }
+								aria-hidden="true"
+							/>
+							{ __( 'Add a post', 'plume' ) }
+						</Button>
+						{ designControl }
+					</div>
 					{ isRunning ? (
 						<Button
 							variant="secondary"
@@ -265,6 +309,20 @@ export default function Composer( {
 					) }
 				</div>
 			</div>
+			{ draftsPost && draftCredits > 0 && (
+				<p className="plume-composer__price">
+					{ sprintf(
+						/* translators: %d: number of credits. */
+						_n(
+							'Fixed price, %d credit for the draft.',
+							'Fixed price, %d credits for the draft.',
+							draftCredits,
+							'plume'
+						),
+						draftCredits
+					) }
+				</p>
+			) }
 		</div>
 	);
 }

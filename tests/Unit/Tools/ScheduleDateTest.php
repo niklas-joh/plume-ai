@@ -57,10 +57,6 @@ class ScheduleDateTest extends TestCase {
 		$this->assertArrayNotHasKey( 'error', ScheduleDate::parse( '2026-12-10T13:05', self::NOW ) );
 	}
 
-	public function test_a_shorter_lead_can_be_asked_for(): void {
-		$this->assertArrayNotHasKey( 'error', ScheduleDate::parse( '2026-12-10T13:02', self::NOW, 60 ) );
-	}
-
 	public function test_refuses_a_date_that_does_not_exist(): void {
 		$this->assertArrayHasKey( 'error', ScheduleDate::parse( '2027-02-31T09:30', self::NOW ) );
 	}

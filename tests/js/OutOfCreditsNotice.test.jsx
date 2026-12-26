@@ -5,33 +5,21 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import OutOfCreditsNotice from '../../src/shared/OutOfCreditsNotice';
 import { resetUsageBreakdownCache } from '../../src/shared/useUsageBreakdown';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
-
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => <span /> } )
-);
 
 describe( 'OutOfCreditsNotice', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		resetUsageBreakdownCache();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	it( 'renders the out-of-credits message', async () => {

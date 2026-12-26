@@ -34,7 +34,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
 	AREA_LABELS,
@@ -42,6 +42,7 @@ import {
 	GENERAL_AREA,
 	INTERNAL_SCOPES,
 	LINKISH,
+	FOOTER_PREFIX,
 	areaFor,
 	insertEntry,
 	renderByArea,
@@ -207,26 +208,50 @@ export function formatItems( groups, { flat = false } = {} ) {
 		.join( '\n\n' );
 }
 
-/** Most bullets a release page entry may carry; a runaway draft is rejected. */
+/** Most bullets a release page entry should carry; more is pointed out. */
 const MAX_BULLETS = 40;
 
-/** Longest bullet line, in characters, a draft may carry. The summary prompt asks for 240; this limit gives the model a small buffer. */
+/** Most flagged lines listed per readme, so the review PR description stays small. */
+const MAX_FLAGGED = 20;
+
+/** Longest bullet line, in characters, before it is pointed out. The summary prompt asks for 240; this gives the model a small buffer. */
 const MAX_BULLET_LENGTH = 260;
 
+/** Longest one line summary before it is pointed out. The summary prompt asks for 150. */
+const MAX_SUMMARY_LENGTH = 180;
+
 /**
- * Wording the owner's brief rules out: exclamation marks, emoji, and phrases
- * that imply the plugin was poor before. The prompt asks for the same; this
- * makes the rule a check, so a draft that breaks it fails instead of shipping.
+ * Wording the writing rules advise against: exclamation marks, emoji, hype and
+ * phrases that imply the plugin was poor before. A word list cannot judge tone
+ * ("a fixed price" is fine), so a match is only shown to the owner, who reviews
+ * the draft anyway. It never fails the run.
  */
-const BANNED =
+const WORDING =
 	/!|\p{Extended_Pictographic}|\b(?:fixed|finally|no[\s\p{Pd}]+longer|properly|amazing|incredible|stunning|revolutionary|game[\s\p{Pd}]+chang\w*|powerful|supercharge\w*|unleash\w*|ultimate|seamless\w*|effortless\w*)\b/iu;
+
+/**
+ * Notes the owner should read twice: questionable wording or an overlong line.
+ *
+ * @param {Object<string,{note: string}[]>} sections Output of draftSections().
+ * @return {string[]} Those notes, in draft order.
+ */
+export function flaggedNotes( sections ) {
+	return Object.values( sections )
+		.flat()
+		.map( ( n ) => n.note )
+		.filter(
+			( note ) =>
+				note.length + 2 > MAX_BULLET_LENGTH || WORDING.test( note )
+		);
+}
 
 /**
  * Checks the model's draft and returns the cleaned readme entry body (dashes
  * folded to commas, `&<>` encoded). Throws when the draft is not in the fixed layout.
  *
  * Plain text only: no links, images, code, line breaks other than "\n", or
- * anything that could pass for a readme heading.
+ * anything that could pass for a readme heading. One `Summary: ...` line, the
+ * entry's one line overview, may come before the first heading.
  *
  * @param {string} draft Text the model wrote.
  * @param {Object}  [options]
@@ -263,6 +288,7 @@ export function checkAndCleanDraft(
 	let flatBullets = 0;
 	let bulletsInHeading = 0;
 	let bullets = 0;
+	let summaries = 0;
 	const closeArea = () => {
 		if ( area && ! bulletsInArea ) {
 			throw new Error( `Area with no bullets: ${ area }` );
@@ -290,7 +316,24 @@ export function checkAndCleanDraft(
 			continue;
 		}
 		const h = line.match( /^\*\*(.+)\*\*$/ );
-		if ( h ) {
+		// It has to start with a letter or digit, so it can never read as a
+		// heading or a bullet once it is in the readme.
+		if ( ! heading && /^Summary: [\p{L}\p{N}]/u.test( line ) ) {
+			if ( summaries++ ) {
+				throw new Error( 'The draft has more than one Summary line' );
+			}
+			if ( LINKISH.test( line ) ) {
+				throw new Error(
+					`Summary has a link, image or code: ${ line.slice( 0, 80 ) }`
+				);
+			}
+			// It would be read as the changelog's footer, and the entry under
+			// it would be dropped at the next release.
+			if ( line.startsWith( `Summary: ${ FOOTER_PREFIX }` ) ) {
+				throw new Error( 'Summary reads as the changelog footer' );
+			}
+			out.push( line );
+		} else if ( h ) {
 			if ( ! allowed.has( h[ 1 ] ) || seen.has( h[ 1 ] ) ) {
 				throw new Error( `Unexpected or repeated heading: ${ line }` );
 			}
@@ -319,20 +362,15 @@ export function checkAndCleanDraft(
 			bulletsInArea = 0;
 			out.push( line );
 		} else if ( heading && /^\* \S/.test( line ) ) {
-			if ( line.length > MAX_BULLET_LENGTH ) {
-				throw new Error(
-					`Bullet is longer than ${ MAX_BULLET_LENGTH } characters, shorten it: ${ line.slice( 0, 80 ) }`
-				);
-			}
 			// The script adds these labels, so a draft that carries its own is wrong.
 			if ( /^\* (?:New|Fix):/i.test( line ) ) {
 				throw new Error(
 					`Bullet carries its own New: or Fix: label: ${ line.slice( 0, 80 ) }`
 				);
 			}
-			if ( LINKISH.test( line ) || BANNED.test( line ) ) {
+			if ( LINKISH.test( line ) ) {
 				throw new Error(
-					`Bullet breaks the writing rules: ${ line.slice( 0, 80 ) }`
+					`Bullet has a link, image or code: ${ line.slice( 0, 80 ) }`
 				);
 			}
 			bullets++;
@@ -349,10 +387,8 @@ export function checkAndCleanDraft(
 		}
 	}
 	closeHeading();
-	if ( ! bullets || bullets > MAX_BULLETS ) {
-		throw new Error(
-			`The draft has ${ bullets } bullets; expected 1 to ${ MAX_BULLETS }`
-		);
+	if ( ! bullets ) {
+		throw new Error( 'The draft has 0 bullets; expected at least 1' );
 	}
 	return out
 		.join( '\n' )
@@ -391,6 +427,16 @@ export function draftSections( clean ) {
 	return sections;
 }
 
+/**
+ * Reads the one line overview of the entry from a checked draft.
+ *
+ * @param {string} clean Output of checkAndCleanDraft().
+ * @return {string} The line without its `Summary:` mark, or "" when the draft has none.
+ */
+export function draftSummary( clean ) {
+	return clean.match( /^Summary: (.+)$/m )?.[ 1 ] ?? '';
+}
+
 function git( ...args ) {
 	return execFileSync( 'git', args, { encoding: 'utf8' } );
 }
@@ -415,6 +461,53 @@ export function listCommits( tag ) {
 			const [ sha, subject = '' ] = c.split( '\x1f' );
 			return { sha, subject };
 		} );
+}
+
+/**
+ * Names the lines of a written readme that the owner should read twice, in the
+ * log and, as `path:line`, in WORDING_FILE for the review PR. Only paths and
+ * line numbers go there, so nothing written in a PR can reach its description.
+ *
+ * @param {string}                          readmePath Readme that was written.
+ * @param {string}                          readme     Its new contents.
+ * @param {Object<string,{note: string}[]>} sections   Output of draftSections().
+ * @param {string}                          summary    Output of draftSummary().
+ */
+function pointOut( readmePath, readme, sections, summary ) {
+	const total = Object.values( sections ).flat().length;
+	if ( total > MAX_BULLETS ) {
+		report(
+			'warning',
+			`${ readmePath } has ${ total } new bullets, more than ${ MAX_BULLETS }.`
+		);
+	}
+	const lines = readme.split( '\n' );
+	// Search from the new entry down, so an older line with the same ending is not picked.
+	const start = lines.indexOf( '= NEXT_VERSION =' );
+	const flagged = flaggedNotes( sections );
+	if (
+		summary.length > MAX_SUMMARY_LENGTH ||
+		( summary && WORDING.test( summary ) )
+	) {
+		flagged.unshift( summary );
+	}
+	for ( const note of flagged.slice( 0, MAX_FLAGGED ) ) {
+		const at =
+			lines.findIndex( ( l, i ) => i > start && l.endsWith( note ) ) + 1;
+		if ( ! at ) {
+			continue;
+		}
+		report(
+			'warning',
+			`Check the wording or length of ${ readmePath } line ${ at }.`
+		);
+		if ( process.env.WORDING_FILE ) {
+			appendFileSync(
+				process.env.WORDING_FILE,
+				`${ readmePath }:${ at }\n`
+			);
+		}
+	}
 }
 
 /**
@@ -498,6 +591,14 @@ function main( argv ) {
 			areas: ! pro,
 		} );
 		const sections = draftSections( clean );
+		const summary = draftSummary( clean );
+		if ( ! summary ) {
+			// Advisory: a failed run would leave the release with no reviewed notes.
+			report(
+				'warning',
+				`The draft for ${ readmePath } has no Summary line, so the entry has no one line overview. Add it by hand or redraft.`
+			);
+		}
 		const entry = pro
 			? renderProEntry(
 					'NEXT_VERSION',
@@ -506,9 +607,10 @@ function main( argv ) {
 							h,
 							notes.map( ( n ) => n.note ),
 						] )
-					)
+					),
+					summary
 				)
-			: renderEntry( 'NEXT_VERSION', sections );
+			: renderEntry( 'NEXT_VERSION', sections, summary );
 		const updated = insertEntry( readme, entry, 'NEXT_VERSION' );
 		if ( updated === readme ) {
 			// Plume Pro's readme has had a hand-written entry here before, so leaving
@@ -523,6 +625,7 @@ function main( argv ) {
 			return 1;
 		}
 		writeFileSync( readmePath, updated );
+		pointOut( readmePath, updated, sections, summary );
 		return 0;
 	}
 	console.error(

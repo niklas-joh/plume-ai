@@ -16,7 +16,7 @@ msgstr ""
 
 #. Plugin Name of the plugin
 #: plume.php
-msgid "Plume AI - Write and Design"
+msgid "Plume AI - AI Writing, Pages and SEO"
 msgstr ""
 
 #. Plugin URI of the plugin
@@ -26,7 +26,7 @@ msgstr ""
 
 #. Description of the plugin
 #: plume.php
-msgid "AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default."
+msgid "AI writer for WordPress: ask for a page in your theme's look or a blog post, review it before it is saved, and write SEO titles and descriptions."
 msgstr ""
 
 #. Author of the plugin
@@ -39,23 +39,12 @@ msgstr ""
 msgid "https://github.com/niklas-joh"
 msgstr ""
 
-#: includes/Admin/ActivationNotice.php:74
-msgid "Plume AI - Write and Design — External Services & Privacy Notice"
-msgstr ""
-
-#: includes/Admin/ActivationNotice.php:78
-msgid "This plugin connects to Plume AI - Write and Design and to third-party AI providers (Anthropic Claude, OpenAI, Google Gemini). Nothing is transmitted until you first use an AI feature — at that point your site address is shared once to connect to the service, and the content you submit is forwarded to the AI provider on your behalf."
-msgstr ""
-
 #: includes/Admin/ActivationNotice.php:88
 #: assets/admin/index.js:14
 msgid "Learn more"
 msgstr ""
 
 #: includes/Admin/AdminMenu.php:31
-msgid "Plume AI — Write and Design"
-msgstr ""
-
 #: includes/Admin/AdminMenu.php:32
 #: assets/editor/index.js:5
 msgid "Plume AI"
@@ -122,7 +111,7 @@ msgid "You do not have permission to manage plugin settings."
 msgstr ""
 
 #: includes/Admin/SiteUnreachableNotice.php:136
-msgid "Plume AI - Write and Design — This site could not be connected"
+msgid "Plume AI: This site could not be connected"
 msgstr ""
 
 #: includes/Admin/SiteUnreachableNotice.php:144
@@ -130,15 +119,15 @@ msgid "Retry verification now"
 msgstr ""
 
 #: includes/Admin/SiteUnreachableNotice.php:177
-msgid "Plume AI - Write and Design — This site is now connected."
+msgid "Plume AI: This site is now connected."
 msgstr ""
 
 #: includes/Admin/SiteUnreachableNotice.php:194
-msgid "Plume AI - Write and Design — Verification failed again. See the message below for details."
+msgid "Plume AI: Verification failed again. See the message below for details."
 msgstr ""
 
 #: includes/Admin/SiteUnreachableNotice.php:203
-msgid "Plume AI - Write and Design — Verification failed again. Please try again later."
+msgid "Plume AI: Verification failed again. Please try again later."
 msgstr ""
 
 #: includes/Admin/SiteUnreachableNotice.php:225
@@ -228,11 +217,11 @@ msgid "Manage your API keys →"
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:142
-msgid "Plume AI - Write and Design — Plan sync setup required"
+msgid "Plume AI: Plan sync setup required"
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:146
-msgid "Your site is connected to Plume AI - Write and Design, but the connection has not been fully set up yet. Without this step, plan upgrades and cancellations will not take effect automatically. Click the button below to complete the one-time setup."
+msgid "Your site is connected to Plume AI, but the connection has not been fully set up yet. Without this step, plan upgrades and cancellations will not take effect automatically. Click the button below to complete the one-time setup."
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:157
@@ -240,11 +229,11 @@ msgid "Complete setup"
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:193
-msgid "Plume AI - Write and Design — Plan verification required"
+msgid "Plume AI: Plan verification required"
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:197
-msgid "Your site shows a paid plan in the database, but the plan integrity signature is missing or does not match. This can happen after a direct database edit or a migration. Until re-verified, the plugin will treat your site as free. Click below to re-sync your plan with Plume AI - Write and Design."
+msgid "Your site shows a paid plan in the database, but the plan integrity signature is missing or does not match. This can happen after a direct database edit or a migration. Until re-verified, the plugin will treat your site as free. Click below to re-sync your plan with Plume AI."
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:208
@@ -252,11 +241,11 @@ msgid "Re-sync plan now"
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:241
-msgid "Plume AI - Write and Design — Plan sync is now active. Your site will automatically receive plan updates."
+msgid "Plume AI: Plan sync is now active. Your site will automatically receive plan updates."
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:257
-msgid "Plume AI - Write and Design — Setup failed."
+msgid "Plume AI: Setup failed."
 msgstr ""
 
 #: includes/Admin/TierSyncBackfillNotice.php:265
@@ -445,7 +434,7 @@ msgid "Monthly usage limit reached."
 msgstr ""
 
 #: includes/Proxy/ProxyClient.php:132
-msgid "Reconnecting this site to Plume AI - Write and Design. Please try sending your message again in a moment."
+msgid "Reconnecting this site to Plume AI. Please try sending your message again in a moment."
 msgstr ""
 
 #: includes/Proxy/ProxyClient.php:142
@@ -459,39 +448,39 @@ msgstr ""
 #. translators: %d is the HTTP status code returned by the service.
 #: includes/Proxy/ProxyClient.php:147
 #, php-format
-msgid "Plume AI - Write and Design returned HTTP %d"
+msgid "Plume AI returned HTTP %d"
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:249
-msgid "Plume AI - Write and Design could not reach this site from the internet. This usually means the site is only available locally (e.g. localhost or a development environment) and has no public address."
+msgid "Plume AI could not reach this site from the internet. This usually means the site is only available locally (e.g. localhost or a development environment) and has no public address."
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:251
-msgid "Plume AI - Write and Design could not verify this site's security certificate. Please check that the site has a valid, trusted SSL/TLS certificate."
+msgid "Plume AI could not verify this site's security certificate. Please check that the site has a valid, trusted SSL/TLS certificate."
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:253
-msgid "Plume AI - Write and Design could not reach this site because it is protected by a login wall (HTTP Basic Auth). Please allow public access to the verification endpoint, or remove the login wall."
+msgid "Plume AI could not reach this site because it is protected by a login wall (HTTP Basic Auth). Please allow public access to the verification endpoint, or remove the login wall."
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:255
-msgid "Plume AI - Write and Design could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint."
+msgid "Plume AI could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint."
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:290
-msgid "Plume AI - Write and Design is not available for this site. If you think this is a mistake, please contact Plume support."
+msgid "Plume AI is not available for this site. If you think this is a mistake, please contact Plume support."
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:257
-msgid "Plume AI - Write and Design could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own."
+msgid "Plume AI could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own."
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:313
-msgid "Connecting this site to Plume AI - Write and Design. Please try sending your message again in a moment."
+msgid "Connecting this site to Plume AI. Please try sending your message again in a moment."
 msgstr ""
 
 #: includes/Proxy/SiteRegistration.php:371
-msgid "This site is not registered with Plume AI - Write and Design."
+msgid "This site is not registered with Plume AI."
 msgstr ""
 
 #: includes/Tiers/TierConfig.php:84
@@ -1418,10 +1407,6 @@ msgid "A larger monthly allowance on the Plume managed service."
 msgstr ""
 
 #: assets/admin/index.js:18
-msgid "Welcome to Plume - Write and Design"
-msgstr ""
-
-#: assets/admin/index.js:18
 msgid "How would you like to connect? You can change this anytime in Settings."
 msgstr ""
 
@@ -1503,10 +1488,6 @@ msgstr ""
 
 #: assets/admin/index.js:18
 msgid "You're all set"
-msgstr ""
-
-#: assets/admin/index.js:18
-msgid "Plume - Write and Design is ready to use."
 msgstr ""
 
 #: assets/admin/index.js:18

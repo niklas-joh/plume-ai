@@ -125,7 +125,7 @@ export function featureLabel( feature ) {
 		case 'chat':
 			return __( 'Chat', 'plume' );
 		case 'generator':
-			return __( 'Generator', 'plume' );
+			return __( 'Post drafts', 'plume' );
 		case 'seo':
 			return __( 'SEO', 'plume' );
 		case 'images':
@@ -152,7 +152,7 @@ export function formatActions( feature, count ) {
 	switch ( feature ) {
 		case 'generator':
 			return sprintf(
-				/* translators: %s: number of drafts the post generator wrote. */
+				/* translators: %s: number of post drafts written. */
 				_n( '%s draft', '%s drafts', raw, 'plume' ),
 				formatted
 			);

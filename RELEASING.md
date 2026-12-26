@@ -72,10 +72,14 @@ Releases are **not triggered automatically on every merge to `main`**. Instead:
 
 | Trigger | When | How |
 |---|---|---|
-| Scheduled | Every Friday at 10:00 UTC | Automatic — bundles the week's merged PRs |
+| Weekly | Fridays at 11:00 Europe/Luxembourg | A Claude scheduled task starts **Run workflow**, bundling the week's merged PRs |
 | Manual | Any time | Actions tab → **Release** → **Run workflow** |
 
-The scheduled run exits cleanly if there are no releasable commits since the last tag —
+The workflow has no GitHub schedule, because GitHub starts scheduled runs hours late. The weekly task
+lives outside this repository. If it does not run, start the release by hand. It does not start the
+workflow while a release summary PR is open.
+
+A run exits cleanly if there are no releasable commits since the last tag —
 no release is created and no version is bumped.
 
 Before releasing, the workflow runs the full live test set against the real API, which spends
@@ -104,7 +108,7 @@ Commit messages (and PR titles, which become the squash-merge commit) control ve
 | `feat!:` or `BREAKING CHANGE:` | `feat!: remove legacy endpoint` | major `1.0.0` |
 | `chore:` / `docs:` / `refactor:` / `test:` | `chore(deps): update composer` | no release |
 
-The scope is required (enforced by commitlint in CI).
+The scope is recommended: CI warns when it is missing.
 
 ---
 
@@ -172,13 +176,6 @@ no zip, and the job is skipped.
 
 ---
 
-## Hotfixes
-
-Branch off `main` directly as `fix/short-description`. PR to `main` with a `fix(scope):` title.
-Semantic-release will cut a patch release automatically on merge.
-
----
-
 ## WP.org SVN submission
 
 Stable release deployment to WordPress.org is automated via `wporg-deploy.yml`.
@@ -206,7 +203,7 @@ Add these two repository secrets (Settings → Secrets and variables → Actions
 2. Merge the launch PR. Its squash commit must start with `feat(wporg)!:` (the `!`
    marks a breaking change, which bumps 1.x to 2.0.0). Check the commit message
    in GitHub's merge dialog before confirming.
-3. Run **Actions → Release → Run workflow** (or wait for the Friday run).
+3. Run **Actions → Release → Run workflow** (or wait for the Friday release).
 4. The `v2.0.0` GitHub Release triggers **WordPress.org Deploy**, which commits
    the zip to `trunk/`, copies it to `tags/2.0.0/` and uploads `wp-org-assets/`
    to SVN `assets/`.
@@ -326,26 +323,28 @@ So the review comes first and the release follows it:
    (`bin/readme-changelog-draft.mjs`; a PR with no line is named in the run log and in the review PR),
    asks Claude to turn them into final copy by the rules in `.claude/CLAUDE.md`, and opens a PR
    that adds a `= NEXT_VERSION =` entry to `readme.txt` and, when there are notes for Plume Pro, to
-   `plume-pro/readme.txt`. It is labelled `release-pending`, `risk:t2` and `needs-owner`. Nothing is
-   drafted when nothing user-facing has merged.
+   `plume-pro/readme.txt`. Each entry opens with a one line summary of the release, above the detail.
+   It is labelled `release-pending`, `risk:t2` and `needs-owner`. Nothing is drafted when nothing
+   user-facing has merged.
 2. **While that PR is open, and after you merge it until the release runs**, the Merge Gate holds PRs
    whose title is `feat`, `fix`, `perf` or a breaking change (`shipsInRelease` in `merge-gate.mjs`), so
    the summary cannot go stale. Other PRs (docs, tests, CI, refactors) merge as usual. Held PRs show
-   `Held: release summary ...` and merge within about ten minutes of the hold lifting. `release.yml`
+   `Held: release summary ...` and merge the next time the gate runs after the hold lifts (when a
+   workflow it listens to finishes, or at the scheduled re-check, which can take hours). `release.yml`
    does nothing, and skips the Worker deploy, while the PR is open (it only leaves a warning in the run).
 3. **You approve** by merging the PR, or **ask for changes** by editing `readme.txt` on its
    branch or commenting `@claude` on it. To start over, run the workflow with "redraft" ticked.
    To drop the summary and release with the generated notes, close the PR.
 4. **Finish the release** with **Run workflow** on Release straight after you merge, or wait for the
-   next Friday run. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames its heading
+   next Friday release. The release finds your `= NEXT_VERSION =` entry, leaves it alone and renames its heading
    to the version and date, which lifts the hold. If you must release without it, delete that entry from
    `readme.txt` on `main`. This is also the way out if the release finds nothing to release after you
    merged the summary.
 
 Good to know:
 
-- If the summary run itself fails (GitHub could not be read, or the draft broke the writing rules),
-  no summary PR is opened, so nothing holds Friday's 10:00 UTC release: it then goes out with the
+- If the summary run itself fails (GitHub could not be read, or a draft had a link or the wrong layout),
+  no summary PR is opened, so nothing holds Friday's release: it then goes out with the
   notes generated from the PR titles, unreviewed. Run **Release summary** again before Friday.
   Commits that belong to no PR (a push straight to `main`) are left out of the summary with a warning,
   whereas the release itself still uses their titles.
@@ -355,9 +354,10 @@ Good to know:
   `!` is not detected either.
 - The Merge Gate stops re-checking a PR after 14 days without an update; a held PR then waits
   for a push or a label change.
-- The draft is checked before it reaches `readme.txt`: plain text only, no links, and none of the
-  wording the writing rules rule out. A draft that fails the check fails the workflow run, and
-  nothing is opened. Run the workflow again to try once more.
+- The draft is checked before it reaches `readme.txt`: plain text only, no links, and the fixed
+  layout. A draft that fails the check fails the workflow run, and nothing is opened. Run the
+  workflow again to try once more. Questionable wording and overlong lines never fail the run:
+  the review PR names them by file and line for the owner to judge.
 
 Two drafts, one review PR. The script writes two input files, and the model writes a draft for each one that
 exists:
@@ -373,7 +373,7 @@ PR whose notes are all for the other page is left out of this one. A PR that cha
 with no Plan and no tag, is drafted for Plume AI only, with a warning. A PR with no line is named in the log
 and in the review PR, whichever readme its title is drafted for. Notes that look like a link or address never reach
 either input: the PR title stands in for them (for the model to reword), or they are left out, with a warning.
-Both drafts pass the same checks (size limit, secret scan, fixed layout, wording rules); `apply --pro` also
+Both drafts pass the same checks (size limit, secret scan, fixed layout); `apply --pro` also
 refuses area lines. The Plume Pro input is skipped while `plume-pro/readme.txt` on `main` already holds a
 `= NEXT_VERSION =` entry, because the release would leave a new one alone. A week with notes for only one
 readme drafts only that one, and the review PR changes only the files that have a draft.
@@ -408,19 +408,30 @@ on a temporary copy of a readme.
 
 ## Workflows in use
 
+All files are in `.github/workflows/`.
+
 | File | Trigger | Purpose |
 |---|---|---|
-| `ci.yml` | PR to `main` | PHPCS, PHPUnit, JS lint |
+| `ci.yml` | PR to `main`, or by hand | PHPCS, PHPUnit and JS/CSS lint for both plugins |
+| `pr-checks.yml` | PR to `main` (not Markdown or docs only), or by hand | PHPStan, compatibility, audit, Semgrep, Plugin Check, Lighthouse, E2E, integration and live tests |
 | `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title, and a check of where the PR's Changelog line goes (Plume AI, Plume Pro or both) |
-| `release-summary.yml` | Weekly schedule (Thu 15:00 UTC) or `workflow_dispatch` | Drafts the plugin page changelog as a PR for the owner |
-| `release.yml` | Weekly schedule (Fri 10:00 UTC) or `workflow_dispatch` | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
-| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or `workflow_dispatch` by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
-| `wporg-deploy.yml` | Stable release published | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
+| `release-checks.yml` | PR that changes shipped files, called by `release.yml`, or by hand | Installs and upgrades the built plugins |
+| `merge-gate.yml` | PR changes, finished checks, issue changes and a schedule | Sets `gate/merge` and merges what it may |
+| `pr-screenshots.yml` | Push to `main`, PR closed, or by hand | Keeps the baseline screenshots and prunes old ones |
+| `claude-code-review.yml` | PR opened, or by hand | Automated code review |
+| `batch-auto-fix.yml` | Dispatched after a review | Fixes review issues |
+| `auto-fix-ci.yml` | `CI` fails | Fixes lint and test failures |
+| `auto-fix-review-issue.yml` | Issue labelled | Queues one review issue for the batch fix |
+| `claude.yml` | Comment, review or issue that mentions the agent | Claude Code agent tasks |
+| `connected-check.yml` | By hand | Live tests on Claude connected in WordPress (spends API credit) |
+| `deploy-proxy.yml` | Push to `main` that changes the Worker, or by hand | Deploys the dev Worker |
+| `release-summary.yml` | Weekly (Thu 15:00 UTC), or by hand | Drafts the plugin page changelog as a PR for the owner |
+| `release.yml` | `workflow_dispatch` (by hand, or the Friday Claude scheduled task) | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
+| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
+| `wporg-deploy.yml` | Stable release published, or by hand | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
 | `release-alert.yml` | Release, WordPress.org Deploy or Pro upload finishes | Opens or closes a `release-failure` issue; optional Slack post |
-| `claude-code-review.yml` | PR opened/updated | Automated code review |
-| `auto-fix-ci.yml` | CI failure | Auto-fix lint issues |
-| `auto-fix-review-issue.yml` | Issue labelled | Auto-fix code review issues |
-| `claude.yml` | Manual / comment | Claude Code agent tasks |
+| `analytics-export.yml` | Daily, or by hand | Copies usage statistics to the warehouse |
+| `mirror-wp-env-images.yml` | Daily, when the image list changes, or by hand | Keeps the wp-env Docker images in GitHub's registry |
 
 ## Deleted workflows (no longer needed)
 

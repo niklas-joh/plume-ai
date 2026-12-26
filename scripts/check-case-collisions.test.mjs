@@ -171,7 +171,7 @@ test( '8. same stem in different directories is not flagged', () => {
 	assert.deepEqual(
 		findCaseCollisions( [
 			'src/shared/usageBreakdown.js',
-			'src/usage/components/UsageBreakdown.jsx',
+			'src/admin/settings/UsageBreakdown.jsx',
 		] ),
 		[]
 	);

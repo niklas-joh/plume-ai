@@ -23,7 +23,7 @@ class PostWriterTest extends TestCase {
 			static fn( string $post_type ): ?object => self::post_type_object( $post_type )
 		);
 		Functions\when( 'get_post' )->alias(
-			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post' ]
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_content' => '' ]
 		);
 		Functions\when( 'get_post_type' )->justReturn( 'post' );
 		// Mirrors core: keys prefixed with an underscore are protected. The second
@@ -69,6 +69,44 @@ class PostWriterTest extends TestCase {
 		$registry = $this->createMock( ToolRegistry::class );
 		$registry->method( 'allowed_post_types' )->willReturn( $allowed_post_types );
 		return new PostWriter( $registry );
+	}
+
+	// -------------------------------------------------------------------------
+	// Text that turns into nothing
+	// -------------------------------------------------------------------------
+
+	/**
+	 * Stubs for a write whose text converts to nothing: a lone comment stands for any
+	 * reason the conversion could lose everything, such as a faulty library on the server.
+	 */
+	private function stub_text_that_converts_to_nothing(): void {
+		$this->grant_capabilities( [ 'edit_posts', 'edit_post' ] );
+		Functions\when( 'has_blocks' )->justReturn( false );
+		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => $value );
+		Functions\when( 'wp_kses_post' )->returnArg();
+		Functions\when( 'sanitize_key' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( '__' )->returnArg();
+		Functions\expect( 'wp_insert_post' )->never();
+		Functions\expect( 'wp_update_post' )->never();
+		Functions\expect( 'wp_save_post_revision' )->never();
+		Functions\expect( 'update_post_meta' )->never();
+	}
+
+	public function test_create_saves_nothing_when_the_text_would_be_lost(): void {
+		$this->stub_text_that_converts_to_nothing();
+
+		$result = $this->make_writer()->create( [ 'title' => 'Contact Us', 'content' => '<!-- note -->' ], 5 );
+
+		$this->assertStringContainsString( 'Nothing was saved', $result['error'] );
+	}
+
+	public function test_update_keeps_the_post_as_it_was_when_the_new_text_would_be_lost(): void {
+		$this->stub_text_that_converts_to_nothing();
+
+		$result = $this->make_writer()->update( [ 'post_id' => 7, 'title' => 'New title', 'content' => '<!-- note -->' ], 5 );
+
+		$this->assertStringContainsString( 'Nothing was saved', $result['error'] );
 	}
 
 	// -------------------------------------------------------------------------
@@ -390,7 +428,7 @@ class PostWriterTest extends TestCase {
 
 		$result = $this->make_writer()->update( [ 'post_id' => 9, 'meta_fields' => [ 'subtitle' => 'New' ] ], 1 );
 
-		$this->assertSame( 'Post type not permitted.', $result['error'] );
+		$this->assertSame( 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.', $result['error'] );
 	}
 
 	public function test_update_returns_error_when_write_tools_disabled(): void {
@@ -1000,7 +1038,7 @@ class PostWriterTest extends TestCase {
 			5
 		);
 
-		$this->assertSame( [ 'error' => 'Post type not permitted.' ], $result );
+		$this->assertSame( [ 'error' => 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.' ], $result );
 	}
 
 	public function test_update_passes_slashed_data_to_core_functions(): void {

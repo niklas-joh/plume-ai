@@ -1,0 +1,384 @@
+import { useContext, useEffect, useRef, useState } from '@wordpress/element';
+import { __, _n, sprintf } from '@wordpress/i18n';
+import { Button } from '@wordpress/components';
+import apiFetch from '@wordpress/api-fetch';
+import { getErrorMessage } from '../../../shared/errors';
+import scrollToEnd from '../../../shared/scrollToEnd';
+import DesignButton from '../Design/DesignButton';
+import DesignerModal from '../Design/DesignerModal';
+import { designs } from '../Design/designs';
+import PageDesignContext from '../Design/PageDesignContext';
+import './page-card.css';
+
+// The width the preview is laid out at before it is scaled to the card.
+const PREVIEW_WIDTH = 1200;
+const PREVIEW_HEIGHT = 280;
+
+/**
+ * The top of the page as it will look, scaled down. It scrolls, but nothing in
+ * it runs or opens.
+ *
+ * @param {Object} props
+ * @param {string} props.html A whole HTML document from the server.
+ * @return {ReactElement}
+ */
+function Preview( { html } ) {
+	const boxRef = useRef( null );
+	const [ scale, setScale ] = useState( 0.25 );
+
+	useEffect( () => {
+		const box = boxRef.current;
+		const measure = () => {
+			if ( box.clientWidth ) {
+				setScale( box.clientWidth / PREVIEW_WIDTH );
+			}
+		};
+		measure();
+		if ( ! window.ResizeObserver ) {
+			return undefined;
+		}
+		const observer = new window.ResizeObserver( measure );
+		observer.observe( box );
+		return () => observer.disconnect();
+	}, [] );
+
+	return (
+		<div
+			ref={ boxRef }
+			className="plume-page-card__preview"
+			style={ { height: PREVIEW_HEIGHT } }
+		>
+			{ /* Same origin so the theme's own fonts load. Never add
+			     allow-scripts: together the two undo the sandbox. */ }
+			<iframe
+				title={ __( 'Preview of the page', 'plume' ) }
+				sandbox="allow-same-origin"
+				srcDoc={ html }
+				style={ {
+					width: PREVIEW_WIDTH,
+					height: PREVIEW_HEIGHT / scale,
+					transform: `scale(${ scale })`,
+				} }
+			/>
+		</div>
+	);
+}
+
+/**
+ * What a card says for a page that cannot be opened.
+ *
+ * @param {Object}  info               What the server said.
+ * @param {string}  info.state         binned, deleted, expired or unavailable.
+ * @param {string}  [info.message]     The server's reason, for unavailable.
+ * @param {boolean} [info.usesCredits] Whether asking again would use credits.
+ * @return {string} One sentence or two.
+ */
+function closedNote( { state, message, usesCredits } ) {
+	if ( 'binned' === state ) {
+		return __(
+			'This page is in the bin. Restore it under Pages to carry on with it.',
+			'plume'
+		);
+	}
+	if ( 'deleted' === state ) {
+		return __( 'This page has been deleted.', 'plume' );
+	}
+	if ( 'expired' === state ) {
+		return usesCredits
+			? __(
+					'This page is no longer kept. You can ask for it again in chat, and making it again uses credits.',
+					'plume'
+				)
+			: __(
+					'This page is no longer kept. You can ask for it again in chat.',
+					'plume'
+				);
+	}
+	return message ?? '';
+}
+
+/**
+ * The card for a page chat has written: a preview, the design button, and one
+ * button that saves it as a draft and opens it in the WordPress editor. Nothing
+ * is made until that button is pressed. A page already made can be given another
+ * design for as long as nobody has changed it.
+ *
+ * @example
+ * <PageCard card={ message.page_card } />
+ *
+ * @param {Object} props
+ * @param {Object} props.card            The reply's `page_card`.
+ * @param {string} props.card.id         Kept page ID.
+ * @param {string} props.card.title      Page title.
+ * @param {number} props.card.sections   How many sections it has.
+ * @param {string} [props.card.state]    Known once the page was made.
+ * @param {string} [props.card.edit_url] Editor address of a made page.
+ * @param {boolean} [props.inEditor]     Shown beside the block editor, where
+ *                                       redrawing a made page would be undone
+ *                                       by the next save.
+ * @return {ReactElement}
+ */
+export default function PageCard( { card, inEditor = false } ) {
+	const [ info, setInfo ] = useState( card.state ? card : null );
+	const [ error, setError ] = useState( '' );
+	const [ isOpening, setIsOpening ] = useState( false );
+	// The design picked, as `{ look, name, swatch }`, before the server has
+	// answered.
+	const [ picked, setPicked ] = useState( null );
+	const [ isRedrawing, setIsRedrawing ] = useState( false );
+	const [ isChoosing, setIsChoosing ] = useState( false );
+	const designUsed = useContext( PageDesignContext );
+	const asked = useRef( 0 );
+	const cardRef = useRef( null );
+	const path = `/plume/v1/pages/${ card.id }`;
+
+	function fail( e ) {
+		if ( 'plume_page_gone' === e?.code ) {
+			setInfo( {
+				state: 'expired',
+				usesCredits: Boolean( e.data?.uses_credits ),
+			} );
+			return;
+		}
+		setError(
+			getErrorMessage(
+				e,
+				__( 'Something went wrong. Please try again.', 'plume' )
+			)
+		);
+	}
+
+	useEffect( () => {
+		if ( ! card.state ) {
+			apiFetch( { path } ).then( setInfo ).catch( fail );
+		} else if ( 'made' === card.state && ! inEditor ) {
+			// Only asks whether its design can still be changed. The link to
+			// the page stays as it is whatever the answer.
+			apiFetch( { path } )
+				.then( ( made ) => made?.can_change && setInfo( made ) )
+				.catch( () => {} );
+		}
+		// Asked once for each card.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ card.id ] );
+
+	// The preview arrives after the chat has scrolled to the reply, which
+	// would leave the button below the fold.
+	const hasPreview = Boolean( info?.preview );
+	useEffect( () => {
+		const list = cardRef.current?.closest( '.plume-messages' );
+		if (
+			hasPreview &&
+			list &&
+			list.scrollHeight - list.scrollTop - list.clientHeight <
+				PREVIEW_HEIGHT * 2
+		) {
+			scrollToEnd( list );
+		}
+	}, [ hasPreview ] );
+
+	async function open() {
+		setIsOpening( true );
+		setError( '' );
+		try {
+			const made = await apiFetch( {
+				path,
+				method: 'POST',
+				...( look && { data: { look } } ),
+			} );
+			setInfo( made );
+			if ( made.edit_url ) {
+				window.location.assign( made.edit_url );
+			}
+		} catch ( e ) {
+			fail( e );
+		} finally {
+			setIsOpening( false );
+		}
+	}
+
+	async function chooseLook( design ) {
+		const next = design.look;
+		const request = ++asked.current;
+		const saves = 'made' === info.state;
+		setPicked( design );
+		setIsRedrawing( saves );
+		setError( '' );
+		try {
+			const answer = await apiFetch(
+				saves
+					? {
+							path: `${ path }/look`,
+							method: 'POST',
+							data: { look: next },
+						}
+					: { path: `${ path }?look=${ next }` }
+			);
+			// A slower answer never replaces a newer choice.
+			if ( request === asked.current ) {
+				setInfo( answer );
+				setPicked( null );
+			}
+		} catch ( e ) {
+			if ( request === asked.current ) {
+				setPicked( null );
+				if ( saves && 'plume_page_gone' === e?.code ) {
+					// The page is still there, only the list it was drawn from has gone.
+					setInfo( ( made ) => ( { ...made, can_change: false } ) );
+					setError(
+						__(
+							'The design of this page can no longer be changed.',
+							'plume'
+						)
+					);
+				} else {
+					fail( e );
+				}
+			}
+		} finally {
+			if ( request === asked.current ) {
+				setIsRedrawing( false );
+			}
+		}
+	}
+
+	const state = info?.state;
+	const shownDesign = picked ?? info;
+	const look = shownDesign?.look;
+	// The editor holds its own copy of the page, so a redraw is not offered beside it.
+	const canRedraw = ! inEditor && info?.can_change === true;
+	const canChoose = info?.look && ( 'ready' === state || canRedraw );
+
+	const designButton = canChoose && (
+		<DesignButton
+			name={ shownDesign.name }
+			swatch={ shownDesign.swatch }
+			disabled={ isRedrawing || isOpening }
+			onClick={ () => setIsChoosing( true ) }
+		/>
+	);
+
+	return (
+		<div className="plume-page-card" ref={ cardRef }>
+			{ info?.preview && ( 'ready' === state || canRedraw ) && (
+				<Preview html={ info.preview } />
+			) }
+			<div className="plume-page-card__body">
+				<p className="plume-page-card__title">{ card.title }</p>
+				{ card.from && (
+					<p className="plume-page-card__note">
+						{ sprintf(
+							/* translators: %s: title of the page it was written from. */
+							__(
+								'A new version of “%s”. The original stays as it is.',
+								'plume'
+							),
+							card.from
+						) }
+					</p>
+				) }
+				<p className="plume-page-card__note">
+					{ sprintf(
+						/* translators: %d: number of sections on the page. */
+						_n(
+							'%d section',
+							'%d sections',
+							card.sections,
+							'plume'
+						),
+						card.sections
+					) }
+				</p>
+				{ ! info && ! error && (
+					<p className="plume-page-card__note">
+						{ __( 'Loading the page…', 'plume' ) }
+					</p>
+				) }
+				{ canChoose && 'made' === state && (
+					<p className="plume-page-card__note" aria-live="polite">
+						{ isRedrawing
+							? __( 'Saving the new design…', 'plume' )
+							: __(
+									'Choosing a design changes the saved draft.',
+									'plume'
+								) }
+					</p>
+				) }
+				{ 'ready' === state && (
+					<p className="plume-page-card__note">
+						{ __(
+							'Saved as a draft when you open it. Kept here for 7 days.',
+							'plume'
+						) }
+					</p>
+				) }
+				{ ( 'ready' === state ||
+					( 'made' === state && info.edit_url ) ) && (
+					<div className="plume-page-card__actions">
+						{ 'ready' === state ? (
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								isBusy={ isOpening }
+								disabled={ isOpening }
+								onClick={ open }
+							>
+								{ __( 'Open the page', 'plume' ) }
+							</Button>
+						) : (
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								href={ info.edit_url }
+							>
+								{ __( 'Open the page', 'plume' ) }
+							</Button>
+						) }
+						{ designButton }
+					</div>
+				) }
+				{ info && 'ready' !== state && 'made' !== state && (
+					<p className="plume-page-card__note">
+						{ closedNote( info ) }
+					</p>
+				) }
+				{ error && (
+					<p className="plume-page-card__error" role="alert">
+						{ error }
+					</p>
+				) }
+			</div>
+			{ isChoosing && (
+				<DesignerModal
+					selected={ look }
+					pageId={ card.id }
+					changesDraft={ 'made' === state }
+					onUsed={ ( next, label ) => {
+						designUsed( next, label );
+						// One of Plume's own designs, kept, needs nothing. A
+						// saved one may have changed since the card was drawn.
+						const builtIn = designs().some(
+							( { value } ) => value === next
+						);
+						if (
+							next !== look ||
+							! builtIn ||
+							'ready' === info.state
+						) {
+							chooseLook( { look: next, ...label } );
+						}
+					} }
+					onChanged={ ( own, label ) => {
+						designUsed( own, label );
+						// A preview follows a saved design's changes; a saved
+						// draft changes only when a design is chosen.
+						if ( 'ready' === info.state ) {
+							chooseLook( { ...shownDesign } );
+						}
+					} }
+					onClose={ () => setIsChoosing( false ) }
+				/>
+			) }
+		</div>
+	);
+}

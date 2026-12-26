@@ -7,29 +7,18 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import fs from 'fs';
 import path from 'path';
 import PageHeader from '../../src/shared/PageHeader';
 import PlumeLogo from '../../src/shared/PlumeLogo';
 import Screen from '../../src/shared/Screen';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'shared screen shell', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	/**
 	 * Renders an element into the test container.
@@ -146,36 +135,21 @@ describe( 'shared screen shell', () => {
 	} );
 
 	describe( 'PlumeLogo', () => {
-		it( 'mono variant is flat: one path, no gradients, currentColor', async () => {
+		it( 'mono variant takes currentColor', async () => {
 			await render( <PlumeLogo mono /> );
 
 			const svg = container.querySelector( 'svg' );
-			expect( svg.querySelectorAll( 'linearGradient' ) ).toHaveLength(
-				0
-			);
 			expect( svg.querySelectorAll( 'path' ) ).toHaveLength( 1 );
 			expect( svg.getAttribute( 'fill' ) ).toBe( 'currentColor' );
 			expect( svg.getAttribute( 'aria-hidden' ) ).toBe( 'true' );
 		} );
 
-		it( 'colour variant gives every instance unique gradient ids', async () => {
-			await render(
-				<>
-					<PlumeLogo />
-					<PlumeLogo />
-				</>
-			);
+		it( 'colour variant is the flat amber feather', async () => {
+			await render( <PlumeLogo /> );
 
-			const ids = Array.from(
-				container.querySelectorAll( 'linearGradient' )
-			).map( ( g ) => g.getAttribute( 'id' ) );
-			expect( ids ).toHaveLength( 4 );
-			expect( new Set( ids ).size ).toBe( 4 );
-			// Every fill url(#id) must point at an id that exists.
-			container.querySelectorAll( 'path' ).forEach( ( p ) => {
-				const ref = p.getAttribute( 'fill' ).match( /#([^)]+)/ )[ 1 ];
-				expect( ids ).toContain( ref );
-			} );
+			const svg = container.querySelector( 'svg' );
+			expect( svg.querySelectorAll( 'path' ) ).toHaveLength( 1 );
+			expect( svg.getAttribute( 'fill' ) ).toBe( '#E8704A' );
 		} );
 	} );
 

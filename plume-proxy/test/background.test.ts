@@ -2,9 +2,11 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { BLOB, DOUBLE } from '../src/metrics';
+import { UNCHARGED_LIMIT } from '../src/flatFeatures';
+import { counterFor } from '../src/usageStore';
 import {
 	BACKGROUND_MAX_BODY_BYTES,
 	BACKGROUND_MAX_TOKENS,
@@ -454,13 +456,12 @@ describe( 'model, size, feature and stream rules', () => {
 		}
 	);
 
-	it( 'refuses a provider other than Claude with 503 and no upstream call', async () => {
+	it( 'refuses a provider other than Claude with no upstream call', async () => {
 		const { env } = await setup();
-		await enableAllProviders( env );
 		const fetchMock = stubClaude();
 		const res = await send( env, lane( laneBody( { provider: 'openai' } ) ) );
-		expect( res.status ).toBe( 503 );
-		expect( res.json.code ).toBe( 'background_unavailable' );
+		expect( res.status ).toBe( 400 );
+		expect( res.json.code ).toBe( 'plugin_update_required' );
 		expect( fetchMock ).not.toHaveBeenCalled();
 		expect( await counterOf( env ).backgroundRead( MONTH, 'run-1' ) ).toEqual( {
 			pool: 0,
@@ -999,6 +1000,7 @@ describe( 'GET /v1/config background block', () => {
 				batch: on,
 				monthly_credits: monthly,
 				run_credits: run,
+				poll_seconds: 180,
 			} );
 		}
 	);
@@ -1046,5 +1048,31 @@ describe( 'dev endpoints', () => {
 			( await send( env, devPost( '/dev/reset-usage', '{}' ) ) ).status
 		).toBe( 200 );
 		expect( await peek( env, MONTH, 'run-1' ) ).toEqual( before );
+	} );
+} );
+
+describe( 'which refusal answers on the lane', () => {
+	it( 'says the lane is unavailable to a site without a pool, whatever else is wrong', async () => {
+		const { env } = await setup( { tier: 'free' } );
+		const res = await send( env, lane( laneBody( { run_id: '' } ) ) );
+
+		expect( res.status ).toBe( 503 );
+		expect( res.json.code ).toBe( 'background_unavailable' );
+	} );
+
+	it.each( [
+		[ 'a missing run id', { run_id: '' }, 'background_run_required', '' ],
+		[ 'the flat fee limit', { feature: 'generator' }, 'background_unbilled_limit', SONNET_5_5 ],
+	] )( 'records no pool figures for %s, refused before the gate', async ( _name, extra, code, model ) => {
+		const { env, points } = await setup();
+		stubClaude();
+		await counterFor( env, TOKEN ).unchargedSettle( '', MONTH, UNCHARGED_LIMIT );
+		const res = await send( env, lane( laneBody( extra ) ) );
+
+		expect( res.json.code ).toBe( code );
+		const point = points.at( -1 )!;
+		expect( point.blobs?.[ BLOB.MODEL ] ).toBe( model );
+		expect( point.doubles?.[ DOUBLE.CREDITS_USED_AFTER ] ).toBe( 0 );
+		expect( point.doubles?.[ DOUBLE.CREDIT_LIMIT ] ).toBe( 0 );
 	} );
 } );

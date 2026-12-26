@@ -5,7 +5,6 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 
 jest.mock( '@wordpress/hooks', () => ( { addFilter: jest.fn() } ), {
 	virtual: true,
@@ -22,6 +21,7 @@ jest.mock( '../../src/editor/inline/InlineRewrite', () => ( { blockProps } ) => 
 
 import { addFilter } from '@wordpress/hooks';
 import { withInlineRewrite } from '../../src/editor/inline';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'withInlineRewrite', () => {
 	let container;
@@ -34,16 +34,10 @@ describe( 'withInlineRewrite', () => {
 		} );
 	};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		delete window.plumeData;
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 	} );
 
 	it( 'registers on editor.BlockEdit', () => {

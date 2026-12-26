@@ -36,6 +36,12 @@ tests_add_filter(
 	'muplugins_loaded',
 	static function () {
 		require_once dirname( __DIR__ ) . '/plume.php';
+
+		// A connected run of tests/RealTasks needs a provider plugin beside Plume.
+		$provider_plugin = (string) getenv( 'PLUME_REAL_TASKS_PLUGIN' );
+		if ( '' !== $provider_plugin ) {
+			require_once $provider_plugin;
+		}
 	}
 );
 

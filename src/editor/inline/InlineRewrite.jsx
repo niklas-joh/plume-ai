@@ -502,6 +502,11 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 					anchor={ anchor }
 					className="plume-inline-rewrite"
 					placement="bottom-start"
+					// Keeps the popover on screen where the toolbar button sits
+					// too far along a narrow screen to open beside it. `resize`
+					// stays on (core advises against the pair): without it a long
+					// preview covers the toolbar button on a short screen.
+					shift
 					focusOnMount="firstElement"
 					onClose={ () => close( true ) }
 					onFocusOutside={ ( event ) => {

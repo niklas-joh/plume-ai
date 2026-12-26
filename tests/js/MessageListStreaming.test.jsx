@@ -4,31 +4,23 @@
  * @see src/admin/components/Chat/MessageList.jsx
  */
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import MessageList from '../../src/admin/components/Chat/MessageList';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
-
 describe( 'MessageList — streaming', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		jest.useFakeTimers();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		jest.useRealTimers();
 	} );
 

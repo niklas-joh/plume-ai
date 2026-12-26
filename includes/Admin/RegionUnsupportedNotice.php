@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Admin;
 
 use Plume\Admin\Concerns\DetectsPlumeAdminPage;
+use Plume\Core\Connection;
 use Plume\Proxy\RegionRefusal;
 use Plume\Settings\ProviderSettings;
 
@@ -47,22 +48,21 @@ class RegionUnsupportedNotice {
 	 * Not on the home, which shows the same message above the chat box.
 	 *
 	 * @since 2.5.0
-	 * @since NEXT_VERSION Left off the home.
+	 * @since 2.6.0 Left off the home.
 	 * @return void
 	 */
 	public static function maybe_display(): void {
 		if ( ! \current_user_can( 'manage_options' ) || ! self::is_plume_admin_page() || self::is_plume_home() ) {
 			return;
 		}
-		if ( ! RegionRefusal::is_flagged() ) {
+		// On the WordPress AI provider route the service's regions do not matter.
+		if ( ! RegionRefusal::is_flagged() || Connection::CONNECTED === Connection::get() ) {
 			return;
 		}
 		// The person has done what the notice asks.
 		if ( ( new ProviderSettings() )->has_any_key() ) {
 			return;
 		}
-
-		$connectors = RegionRefusal::connectors_url();
 		?>
 		<div class="notice notice-warning">
 			<p>
@@ -73,11 +73,6 @@ class RegionUnsupportedNotice {
 				<a class="button button-primary" href="<?php echo \esc_url( RegionRefusal::settings_url() ); ?>">
 					<?php \esc_html_e( 'Add your own API key', 'plume' ); ?>
 				</a>
-				<?php if ( '' !== $connectors ) : ?>
-					<a class="button" href="<?php echo \esc_url( $connectors ); ?>">
-						<?php \esc_html_e( 'Open Connectors', 'plume' ); ?>
-					</a>
-				<?php endif; ?>
 			</p>
 		</div>
 		<?php

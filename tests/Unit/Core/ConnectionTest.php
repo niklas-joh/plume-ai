@@ -61,7 +61,7 @@ class ConnectionTest extends TestCase {
 		if ( ! defined( 'SECURE_AUTH_KEY' ) ) {
 			define( 'SECURE_AUTH_KEY', 'test-secure-auth-key' );
 		}
-		( new \Plume\Settings\ProviderSettings() )->set_api_key( $provider, 'sk-test-123456' );
+		\Plume\Tests\Helpers\SavedKey::store( $provider, 'sk-test-123456' );
 	}
 
 	public function test_get_is_empty_when_nothing_is_chosen(): void {

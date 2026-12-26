@@ -1,7 +1,7 @@
 // src/freemius/link.ts
 
 import type { Env, SiteRecord } from '../types';
-import { authenticateRequest } from '../auth';
+import { authenticateRequest, getSiteRecord, putSiteRecord } from '../auth';
 import { jsonResponse } from '../http';
 import { allowed } from '../rateLimit';
 import { readTierSyncSecret } from '../tierSync';
@@ -291,7 +291,6 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 	const reason = verdict.reason;
 	const linked = reason === null;
 
-	const key = `site:${ auth.site_token }`;
 	let current = auth.record;
 	if ( linked ) {
 		// Only a free site, or one this check raised, takes the install. Another tier gains nothing.
@@ -310,7 +309,7 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 	// was at auth, so a tier change that landed meanwhile is not undone. KV has no
 	// compare-and-set and a read can come from the edge cache for up to a minute, so an upgrade
 	// from another location can still be missed: the route is a second writer of this record.
-	current = ( await env.USAGE_KV.get< SiteRecord >( key, 'json' ) ) ?? current;
+	current = ( await getSiteRecord( env, auth.site_token ) ) ?? current;
 	const { tier, raised } = decideTier( current, linked );
 	// The account has few KV writes a day, so an unchanged answer is written once a month (which
 	// keeps `checked_at` fresh for claimInstall) rather than on every check.
@@ -323,7 +322,7 @@ export async function handleLicenceLink( request: Request, env: Env ): Promise< 
 			tier,
 			freemius: { install_id: installId, license_id: licenceId, linked, raised, checked_at: now },
 		};
-		await env.USAGE_KV.put( key, JSON.stringify( updated ) );
+		await putSiteRecord( env, auth.site_token, updated );
 	}
 
 	console.log( 'freemius_link', { outcome: linked ? 'linked' : reason, tier } );
@@ -373,20 +372,17 @@ async function claimInstall(
 	if ( holder === token ) {
 		return 'ok';
 	}
-	const previous = holder ? await env.USAGE_KV.get< SiteRecord >( `site:${ holder }`, 'json' ) : null;
-	if ( previous?.freemius?.install_id === installId && previous.freemius.raised ) {
+	const previous = holder ? await getSiteRecord( env, holder ) : null;
+	if ( holder && previous?.freemius?.install_id === installId && previous.freemius.raised ) {
 		const sameAddress = comparableSite( previous.site_url ) === siteKey;
 		if ( sameAddress && previous.freemius.checked_at >= monthStart( now ) ) {
 			return 'held';
 		}
-		await env.USAGE_KV.put(
-			`site:${ holder }`,
-			JSON.stringify( {
-				...previous,
-				tier: previous.tier === 'pro_managed' ? 'free' : previous.tier,
-				freemius: { ...previous.freemius, linked: false, raised: false },
-			} )
-		);
+		await putSiteRecord( env, holder, {
+			...previous,
+			tier: previous.tier === 'pro_managed' ? 'free' : previous.tier,
+			freemius: { ...previous.freemius, linked: false, raised: false },
+		} );
 	}
 	await env.USAGE_KV.put( installKey, token );
 	return 'ok';
@@ -482,13 +478,13 @@ export async function readLicenceIndex( env: Env, licenceId: string ): Promise< 
  * could make Freemius back off from the whole endpoint. Any other failure (a storage error or
  * limit) is rethrown, so the event is answered 502 and retried.
  *
- * @param {Env}    env Worker env.
- * @param {string} key KV key of the site record.
+ * @param {Env}    env   Worker env.
+ * @param {string} token Site token whose record to read.
  * @return {Promise<SiteRecord|null>} The record, or null when absent or unreadable.
  */
-async function readSiteRecord( env: Env, key: string ): Promise< SiteRecord | null > {
+async function readSiteRecord( env: Env, token: string ): Promise< SiteRecord | null > {
 	try {
-		return await env.USAGE_KV.get< SiteRecord >( key, 'json' );
+		return await getSiteRecord( env, token );
 	} catch ( error ) {
 		if ( ! ( error instanceof SyntaxError ) ) {
 			throw error;
@@ -537,8 +533,7 @@ export async function reconcileInstall(
 	if ( ! productId || ! holder ) {
 		return { status: 'no_site' };
 	}
-	const key = `site:${ holder }`;
-	const record = await readSiteRecord( env, key );
+	const record = await readSiteRecord( env, holder );
 	if ( ! record || record.freemius?.install_id !== installId ) {
 		return { status: 'no_site' };
 	}
@@ -573,7 +568,7 @@ export async function reconcileInstall(
 	const linked = reason === null;
 
 	// Decide from the record as it is now: the Freemius reads took a while.
-	const current = ( await readSiteRecord( env, key ) ) ?? record;
+	const current = ( await readSiteRecord( env, holder ) ) ?? record;
 	const { tier, raised } = decideTier( current, linked );
 	if ( freemiusUnchanged( current, installId, licenceId, linked, raised, tier ) ) {
 		return { status: 'unchanged', reason, push: null };
@@ -596,7 +591,7 @@ export async function reconcileInstall(
 		tier,
 		freemius: { install_id: installId, license_id: licenceId, linked, raised, checked_at: now },
 	};
-	await env.USAGE_KV.put( key, JSON.stringify( updated ) );
+	await putSiteRecord( env, holder, updated );
 
 	return {
 		status: ! changed ? 'unchanged' : linked ? 'raised' : 'lowered',

@@ -106,7 +106,7 @@ function sseFrame( event, data, id = 1 ) {
  * Prepares a fresh page for a deterministic, offline-safe capture.
  *
  * Default-deny is the safety guarantee: any cross-origin request is aborted,
- * and any `plume/v1` request without a matching fixture gets a 599 and is
+ * and any `plume/v1` or `plume-pro/v1` request without a matching fixture gets a 599 and is
  * recorded, which makes `shoot()` fail with a named message. No Plume REST
  * call ever reaches PHP, so the capture cannot trigger an AI provider or
  * Worker call server-side.
@@ -115,12 +115,14 @@ function sseFrame( event, data, id = 1 ) {
  * @param {Object}  opts
  * @param {string}  opts.baseURL      Site origin; every other origin is aborted.
  * @param {Array<{method: string, route: RegExp, reply: ?Object}>} [opts.handlers] Plume
- *        mocks; `route` is matched against the part after `/plume/v1`. A `null`
+ *        mocks; `route` is matched against the part after `/plume/v1` or `/plume-pro/v1`. A `null`
  *        reply never answers, for loading states (shoot with networkIdle: false).
  *        A handler may carry `replies: []` instead of `reply`: they are served
  *        in order, one per request (the last repeats), and a `null` entry stays
  *        pending. The counter lives inside this prepare() call, so screens do
- *        not leak state into each other.
+ *        not leak state into each other. A reply may carry `after`, a promise
+ *        it waits for before being sent, so that requests made together can be
+ *        answered in a set order.
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
  * @param {?string} [opts.serverState] State name pinned server-side by the
@@ -314,9 +316,11 @@ async function prepare(
 			request.headers()[ 'x-http-method-override' ] || request.method()
 		).toUpperCase();
 
-		if ( rest.startsWith( '/plume/v1/' ) ) {
-			const sub = rest.slice( '/plume/v1'.length );
-			const key = `${ method } /plume/v1${ sub }`;
+		// Plume AI's routes and Plume Pro's.
+		const namespace = rest.match( /^\/plume(-pro)?\/v1(?=\/)/ )?.[ 0 ];
+		if ( namespace ) {
+			const sub = rest.slice( namespace.length );
+			const key = `${ method } ${ namespace }${ sub }`;
 			log.seen.push( key );
 			const handler = handlers.find(
 				( h ) => h.method === method && h.route.test( sub )
@@ -332,7 +336,12 @@ async function prepare(
 						];
 				}
 				// Left pending on purpose: the page stays in its loading state.
-				return reply ? route.fulfill( reply ) : undefined;
+				if ( ! reply ) {
+					return undefined;
+				}
+				const { after, ...response } = reply;
+				await after;
+				return route.fulfill( response );
 			}
 			log.violations.push( key );
 			return route.fulfill(
@@ -375,7 +384,6 @@ const WHOLE_PIXEL = {
 	height: [ '.plume-page-header' ],
 	top: [
 		'.plume-page-header',
-		'.plume-generator__card',
 		'.plume-usage__stat-card',
 		'.plume-post-list',
 	],

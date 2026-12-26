@@ -20,6 +20,7 @@ import {
 	report,
 	TITLE_TAG,
 } from './readme-changelog-draft.mjs';
+import { DRAFT_SCRIPT, runApply } from './readme-changelog-test-helpers.mjs';
 
 const PRO_FILES = [ 'plume-pro/includes/Licensing/Freemius.php' ];
 const FREE_FILES = [ 'includes/Chat/Handler.php' ];
@@ -435,10 +436,7 @@ test( 'checkAndCleanDraft with areas off rejects an area line and keeps every ot
 	// The wording rules are identical for both drafts.
 	for ( const bad of [
 		'**New features**\n\n* See [x](https://evil.example)',
-		'**New features**\n\n* Amazing news!',
-		'**New features**\n\n* We fixed it',
 		'**New features**\n\n* New: Do a thing',
-		`**New features**\n\n* ${ 'a '.repeat( 140 ) }`,
 	] ) {
 		assert.throws( () => checkAndCleanDraft( bad ), undefined, bad );
 		assert.throws(
@@ -504,10 +502,6 @@ if ( list && files[ list[ 1 ] ] ) {
 	}
 	return { dir, bin };
 }
-
-const DRAFT_SCRIPT = fileURLToPath(
-	new URL( './readme-changelog-draft.mjs', import.meta.url )
-);
 
 function runDraft( { dir, bin }, args, extraEnv = {} ) {
 	return spawnSync( process.execPath, [ DRAFT_SCRIPT, ...args ], {
@@ -642,24 +636,8 @@ Stable tag: 2.4.0
 Text.
 `;
 
-function applyPro( readme, draft, extra = [] ) {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-pro-' ) );
-	writeFileSync( join( dir, 'readme.txt' ), readme );
-	writeFileSync( join( dir, 'draft.md' ), draft );
-	const r = spawnSync(
-		process.execPath,
-		[
-			DRAFT_SCRIPT,
-			'apply',
-			'--pro',
-			...extra,
-			join( dir, 'draft.md' ),
-			join( dir, 'readme.txt' ),
-		],
-		{ cwd: dir, encoding: 'utf8' }
-	);
-	return { r, readme: readFileSync( join( dir, 'readme.txt' ), 'utf8' ) };
-}
+const applyPro = ( readme, draft, extra = [] ) =>
+	runApply( readme, draft, [ '--pro', ...extra ] );
 
 test( 'apply --pro inserts a flat NEXT_VERSION entry with no date and no labels', () => {
 	const { r, readme } = applyPro(
@@ -676,6 +654,52 @@ test( 'apply --pro inserts a flat NEXT_VERSION entry with no date and no labels'
 		readme,
 		/= 2\.4\.0 =\n\n\*\*New features\*\*\n\n\* An older note\./
 	);
+} );
+
+test( 'apply --pro puts the Summary line above the first heading', () => {
+	const { r, readme } = applyPro(
+		README,
+		'Summary: Keep your licence close to hand.\n\n**Bug fixes**\n\n* Keep your licence status.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.match(
+		readme,
+		/= NEXT_VERSION =\n\nKeep your licence close to hand\.\n\n\*\*Bug fixes\*\*/
+	);
+	assert.doesNotMatch( r.stderr, /no Summary line/ );
+} );
+
+test( 'apply without a Summary line still succeeds and says one is missing', () => {
+	const { r } = applyPro( README, '**Bug fixes**\n\n* Keep going.\n' );
+	assert.equal( r.status, 0, r.stderr );
+	assert.match( r.stderr, /no Summary line/ );
+} );
+
+test( 'apply --pro flags a Summary line longer than 180 characters in WORDING_FILE', () => {
+	const { r, wording } = applyPro(
+		README,
+		`Summary: ${ 'See more. '.repeat( 20 ).trim() }\n\n**Bug fixes**\n\n* Keep going.\n`
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( wording.includes( 'readme.txt:' ) );
+} );
+
+test( 'apply --pro flags a Summary line with banned wording in WORDING_FILE', () => {
+	const { r, wording } = applyPro(
+		README,
+		'Summary: See more of this amazing plugin.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( wording.includes( 'readme.txt:' ) );
+} );
+
+test( 'apply --pro does not flag a clean Summary line', () => {
+	const { r, wording } = applyPro(
+		README,
+		'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.equal( wording, '' );
 } );
 
 test( 'apply --pro leaves a readme that already has a NEXT_VERSION entry alone and exits 0', () => {
@@ -709,28 +733,16 @@ test( 'apply --pro rejects area lines and anything outside the layout, and chang
 } );
 
 test( 'apply still fails on a Plume AI readme that already has an entry, as before', () => {
-	const dir = mkdtempSync( join( tmpdir(), 'apply-free-' ) );
 	const existing = README.replace(
 		'= 2.4.0 =\n\n**New',
 		'= NEXT_VERSION =\n\n* **General**: *New*: x\n\n= 2.4.0 =\n\n**New'
 	);
-	writeFileSync( join( dir, 'readme.txt' ), existing );
-	writeFileSync(
-		join( dir, 'draft.md' ),
+	const { r, readme } = runApply(
+		existing,
 		'**New features**\n\n* A new note.\n'
 	);
-	const r = spawnSync(
-		process.execPath,
-		[
-			DRAFT_SCRIPT,
-			'apply',
-			join( dir, 'draft.md' ),
-			join( dir, 'readme.txt' ),
-		],
-		{ cwd: dir, encoding: 'utf8' }
-	);
 	assert.equal( r.status, 1 );
-	assert.equal( readFileSync( join( dir, 'readme.txt' ), 'utf8' ), existing );
+	assert.equal( readme, existing );
 } );
 
 // The workflow, the prompt and the script have to agree on the file names, or a

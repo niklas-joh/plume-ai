@@ -287,6 +287,22 @@ describe( '/register burst limits', () => {
 		expect( asnKeys ).toEqual( [ 'register:64500' ] );
 	} );
 
+	it( 'keys the burst limiter by the /48 for an IPv6 caller', async () => {
+		const env = await envWithBlocklist( [] );
+		const ipKeys: string[] = [];
+		env.REGISTRATION_IP_LIMITER = limiter( false, ipKeys );
+
+		const res = await handleRegistration(
+			registerRequest( 'https://good.example.com', {
+				'CF-Connecting-IP': '2001:db8:1:2::99',
+			} ),
+			env
+		);
+
+		expect( res.status ).toBe( 429 );
+		expect( ipKeys ).toEqual( [ 'register:2001:db8:1::/48' ] );
+	} );
+
 	it( 'skips the ASN limiter when the request carries no cf data', async () => {
 		const env = await envWithBlocklist( [] );
 		const asnKeys: string[] = [];

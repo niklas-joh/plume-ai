@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Tools;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Tools\StrictSchema;
+use Plume\Tools\ToolAbilities;
 use Plume\Tools\ToolRegistry;
 use PHPUnit\Framework\TestCase;
 
@@ -14,6 +15,9 @@ class ToolRegistryTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// The page tools are offered only with the block editor, which tests/Integration covers.
+		Functions\when( 'get_current_user_id' )->justReturn( 1 );
+		Functions\when( 'use_block_editor_for_post_type' )->justReturn( false );
 	}
 
 	protected function tearDown(): void {
@@ -78,9 +82,10 @@ class ToolRegistryTest extends TestCase {
 
 		$registry = new ToolRegistry();
 
-		$this->assertCount( 9, $registry->get_all() );
-		foreach ( $registry->get_all() as $tool ) {
-			$this->assertInstanceOf( \WP_Ability::class, $registry->ability( $tool->name ), $tool->name );
+		$registrations = ToolAbilities::registrations();
+		$this->assertCount( 11, $registrations );
+		foreach ( $registrations as $name => $args ) {
+			$this->assertSame( $name, $registry->ability( $args['meta']['plume']['tool'] )?->get_name() );
 		}
 		$this->assertNull( $registry->ability( 'delete_everything' ) );
 	}
@@ -91,9 +96,10 @@ class ToolRegistryTest extends TestCase {
 
 		$registry = new ToolRegistry();
 
-		$this->assertSame( 'read', $registry->find( 'get_site_info' )->capability );
-		$this->assertFalse( $registry->find( 'get_site_info' )->requires_write_tools );
-		$this->assertTrue( $registry->find( 'plan_post' )->requires_write_tools );
+		$site_info = $registry->ability( 'get_site_info' )->get_meta_item( 'plume' );
+		$this->assertSame( 'read', $site_info['capability'] );
+		$this->assertFalse( $site_info['writes'] );
+		$this->assertTrue( $registry->ability( 'plan_post' )->get_meta_item( 'plume' )['writes'] );
 	}
 
 	public function test_is_available_follows_the_write_setting(): void {
@@ -114,7 +120,7 @@ class ToolRegistryTest extends TestCase {
 		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
 
 		$this->assertSame( [ 'analysis', 'title', 'content' ], $tools['plan_post']['parameters']['required'] );
-		$this->assertSame( [ 'analysis', 'post_id', 'changes', 'base_version', 'content' ], $tools['plan_update']['parameters']['required'] );
+		$this->assertSame( [ 'analysis', 'base_version', 'post_id', 'changes', 'content' ], $tools['plan_update']['parameters']['required'] );
 	}
 
 	public function test_get_site_info_has_no_properties_and_encodes_as_an_object(): void {
@@ -228,7 +234,7 @@ class ToolRegistryTest extends TestCase {
 		$this->assertStringNotContainsString( 'submit_post_content', $tools['plan_update']['description'] );
 	}
 
-	public function test_the_model_must_state_for_edit_and_the_ability_need_not(): void {
+	public function test_the_model_must_state_the_read_arguments_and_the_ability_need_not(): void {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
@@ -237,7 +243,9 @@ class ToolRegistryTest extends TestCase {
 
 		$this->assertContains( 'for_edit', $tools['get_post_content']['parameters']['required'] );
 		$this->assertNotContains( 'for_edit', $registry->ability( 'get_post_content' )->get_input_schema()['required'] );
-		$this->assertContains( 'base_version', $registry->ability( 'plan_update' )->get_input_schema()['required'] );
+		// The tool refuses a missing version itself, after it has refused a designed page.
+		$this->assertContains( 'base_version', $tools['plan_update']['parameters']['required'] );
+		$this->assertNotContains( 'base_version', $registry->ability( 'plan_update' )->get_input_schema()['required'] );
 	}
 
 	public function test_the_offered_tools_stay_within_the_strict_limit_on_optional_parameters(): void {
@@ -279,10 +287,10 @@ class ToolRegistryTest extends TestCase {
 
 		$this->assertSame( [ 'submit_post_content' ], ToolRegistry::NOT_OFFERED_IN_CHAT );
 		$this->assertNotContains( 'submit_post_content', array_column( $registry->get_available(), 'name' ) );
-		$this->assertContains( 'submit_post_content', array_map( static fn( $t ) => $t->name, $registry->get_all() ) );
+		$this->assertNotNull( $registry->ability( 'submit_post_content' ) );
 		$this->assertTrue( $registry->is_available( 'submit_post_content' ), 'A run or another plugin can still use it.' );
 
-		$schema = $registry->find( 'submit_post_content' )->parameters;
+		$schema = $registry->ability( 'submit_post_content' )->get_input_schema();
 		$this->assertArrayHasKey( 'post_id', $schema['properties'] );
 		$this->assertArrayHasKey( 'content', $schema['properties'] );
 		$this->assertSame( [ 'post_id', 'content' ], $schema['required'] );
@@ -341,7 +349,7 @@ class ToolRegistryTest extends TestCase {
 		$this->stub_write_tools( true );
 		$this->stub_apply_filters_passthrough();
 
-		$description = ( new ToolRegistry() )->find( 'submit_post_content' )->parameters['properties']['content']['description'];
+		$description = ( new ToolRegistry() )->ability( 'submit_post_content' )->get_input_schema()['properties']['content']['description'];
 		$this->assertStringContainsString( 'hyperlinks', $description );
 		$this->assertStringContainsString( 'explicitly', $description );
 	}

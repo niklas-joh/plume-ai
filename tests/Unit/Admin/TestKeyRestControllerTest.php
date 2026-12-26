@@ -51,26 +51,6 @@ class TestKeyRestControllerTest extends TestCase {
 		$this->assertSame( '/test-key', $registered_route );
 	}
 
-	// ── Permission check ────────────────────────────────────────────────────────
-
-	public function test_check_permission_returns_true_for_manage_options(): void {
-		Functions\when( 'current_user_can' )->justReturn( true );
-
-		$result = TestKeyRestController::check_permission();
-
-		$this->assertTrue( $result );
-	}
-
-	public function test_check_permission_returns_wp_error_for_non_admin(): void {
-		Functions\when( 'current_user_can' )->justReturn( false );
-		Functions\when( '__' )->alias( fn( $s ) => $s );
-
-		$result = TestKeyRestController::check_permission();
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'rest_forbidden', $result->code );
-	}
-
 	// ── Unsupported provider (direct call bypasses REST enum validation) ────────
 
 	public function test_handle_returns_wp_error_for_unsupported_provider(): void {

@@ -202,8 +202,7 @@ class ProviderSettingsTest extends TestCase {
         $this->assertSame( '', ( new ProviderSettings() )->key_source( 'claude' ) );
     }
 
-    // ── TEMPORARY(#1020): has_any_key() ───────────────────────────────────────
-    // Keep this block: ProviderFactory::use_ai_client_for_text() also calls has_any_key(), so it outlives #1020.
+    // ── has_any_key() ─────────────────────────────────────────────────────────
 
     public function test_has_any_key_false_when_no_key_anywhere(): void {
         Functions\when( 'get_option' )->justReturn( [] );

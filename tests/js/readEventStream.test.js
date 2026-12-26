@@ -44,6 +44,54 @@ describe( 'createSseParser', () => {
 describe( 'readEventStream', () => {
 	beforeEach( () => apiFetch.mockReset() );
 
+	describe( 'an expired nonce', () => {
+		const expired = () =>
+			jsonResponse( 403, {
+				code: 'rest_cookie_invalid_nonce',
+				message: 'Cookie check failed',
+				data: { status: 403 },
+			} );
+
+		beforeEach( () => {
+			apiFetch.nonceEndpoint =
+				'/wp-admin/admin-ajax.php?action=rest-nonce';
+			apiFetch.nonceMiddleware = { nonce: 'old' };
+		} );
+		afterEach( () => {
+			delete apiFetch.nonceEndpoint;
+			delete apiFetch.nonceMiddleware;
+			delete window.fetch;
+		} );
+
+		it( 'is renewed and the request sent once more', async () => {
+			window.fetch = jest.fn().mockResolvedValue( {
+				ok: true,
+				text: async () => 'fresh',
+			} );
+			apiFetch
+				.mockRejectedValueOnce( expired() )
+				.mockResolvedValue(
+					sseResponse( [ frame( 'done', { content: 'ok' } ) ] )
+				);
+
+			const events = await collect();
+
+			expect( events.map( ( e ) => e.type ) ).toEqual( [ 'done' ] );
+			expect( apiFetch.nonceMiddleware.nonce ).toBe( 'fresh' );
+			expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		} );
+
+		it( 'is reported when it cannot be renewed', async () => {
+			window.fetch = jest.fn().mockResolvedValue( { ok: false } );
+			apiFetch.mockRejectedValue( expired() );
+
+			await expect( collect() ).rejects.toMatchObject( {
+				code: 'rest_cookie_invalid_nonce',
+			} );
+			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		} );
+	} );
+
 	it( 'sends the stream Accept header through apiFetch without parsing', async () => {
 		apiFetch.mockResolvedValue(
 			sseResponse( [ frame( 'done', { content: 'ok' } ) ] )
@@ -138,5 +186,35 @@ describe( 'readEventStream', () => {
 			'text.delta',
 			'lost',
 		] );
+	} );
+
+	it( 'yields lost when the connection drops mid stream', async () => {
+		const gates = [
+			null,
+			() => Promise.reject( new TypeError( 'network' ) ),
+		];
+		apiFetch.mockResolvedValue(
+			sseResponse( [ frame( 'run.open', {} ), 'unused' ], { gates } )
+		);
+
+		const events = await collect();
+
+		expect( events.map( ( e ) => e.type ) ).toEqual( [
+			'run.open',
+			'lost',
+		] );
+	} );
+
+	it( 'still throws when the caller aborts mid stream', async () => {
+		const controller = new AbortController();
+		apiFetch.mockResolvedValue(
+			sseResponse( [], { hold: true, signal: controller.signal } )
+		);
+
+		const reading = collect( { signal: controller.signal } );
+		await Promise.resolve();
+		controller.abort();
+
+		await expect( reading ).rejects.toMatchObject( { name: 'AbortError' } );
 	} );
 } );

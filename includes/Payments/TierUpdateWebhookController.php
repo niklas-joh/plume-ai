@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Payments;
 
+use Plume\Core\RestApi;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
@@ -36,8 +37,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class TierUpdateWebhookController {
 
-	private const NAMESPACE = 'plume/v1';
-	private const ROUTE     = '/tier-update';
+	private const ROUTE = '/tier-update';
 
 	/**
 	 * Option key storing the per-site HMAC secret issued by the Worker.
@@ -91,13 +91,12 @@ class TierUpdateWebhookController {
 	 * @return void
 	 */
 	public static function register(): void {
-		register_rest_route(
-			self::NAMESPACE,
+		RestApi::register(
 			self::ROUTE,
+			'__return_true',
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle' ],
-				'permission_callback' => '__return_true',
+				'methods'  => WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle' ],
 			]
 		);
 	}

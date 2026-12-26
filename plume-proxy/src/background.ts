@@ -22,7 +22,10 @@ import {
 	TOKENS_PER_CREDIT,
 	type BackgroundLimits,
 } from './credits';
+import type { BackgroundCode } from './errors';
 import type { Env, SiteTier, ProxyRequest } from './types';
+
+export type { BackgroundCode };
 
 /** KV key holding the lane's kill switch. @since NEXT_VERSION */
 export const BACKGROUND_CONFIG_KEY = 'config:background';
@@ -60,25 +63,6 @@ export const BATCH_WORST_CHAT_TOKENS = 17_696;
 export const BATCH_UNCHARGED_LIMIT = 10;
 
 const RUN_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
-
-/**
- * Refusal codes the lane answers with. The plugin maps on these, never on text.
- *
- * @since NEXT_VERSION
- */
-export type BackgroundCode =
-	| 'background_run_required'
-	| 'background_feature_unsupported'
-	| 'background_bad_request'
-	| 'background_unavailable'
-	| 'background_budget_exhausted'
-	| 'background_run_limit'
-	| 'background_runs_limit'
-	| 'background_busy'
-	| 'background_jobs_limit'
-	| 'background_unbilled_limit'
-	| 'background_batch_unavailable'
-	| 'background_job_not_found';
 
 /**
  * Whether a value is a usable run id: a string of 1 to 40 characters from
@@ -188,13 +172,13 @@ export function jobReservation( feature: string, weight: number ): number {
 
 /**
  * The `background` block of `GET /v1/config`: whether the lane is on and the
- * amounts, or null for a tier that never uses the Worker. The plugin reads only
- * `lane`; no screen may print the amounts.
+ * amounts, or null for a tier that never uses the Worker. No screen may print
+ * the amounts.
  *
  * @since NEXT_VERSION
  * @param {Env}      env  Worker environment.
  * @param {SiteTier} tier Site tier.
- * @return {Promise<{lane: boolean, monthly_credits: number, run_credits: number} | null>} Block, or null.
+ * @return {Promise<{lane: boolean, batch: boolean, monthly_credits: number, run_credits: number, poll_seconds: number} | null>} Block, or null.
  */
 export async function backgroundConfigBlock(
 	env: Env,
@@ -204,6 +188,7 @@ export async function backgroundConfigBlock(
 	batch: boolean;
 	monthly_credits: number;
 	run_credits: number;
+	poll_seconds: number;
 } | null > {
 	if ( tier === 'pro_byok' ) {
 		return null;
@@ -217,6 +202,7 @@ export async function backgroundConfigBlock(
 		batch: switches.batch && pool,
 		monthly_credits: limits.monthlyCredits,
 		run_credits: limits.runCredits,
+		poll_seconds: BATCH_POLL_SECONDS,
 	};
 }
 

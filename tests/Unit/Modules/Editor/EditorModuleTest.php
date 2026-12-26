@@ -56,6 +56,7 @@ class EditorModuleTest extends TestCase {
         Functions\stubs(
             [
                 'wp_enqueue_style'           => null,
+                'wp_style_add_data'          => null,
                 'wp_set_script_translations' => true,
                 'wp_create_nonce'            => 'nonce',
                 'rest_url'                   => 'http://example.test/wp-json/plume/v1',
@@ -70,6 +71,8 @@ class EditorModuleTest extends TestCase {
         );
         // A user who may publish posts but not pages.
         Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'publish_pages' !== $cap );
+        // No such page, so no change box is offered.
+        Functions\when( 'get_post' )->justReturn( null );
         Functions\when( 'get_post_type_object' )->alias(
             static fn( string $type ): object => (object) [
                 'cap' => (object) [

@@ -2,7 +2,7 @@
 
 Twenty-five things a site owner asks chat for, each with a pass rule a machine checks, run through the production chat loop on the managed route. The set answers one question: how often does chat get real work right?
 
-It is not part of Real Integration and never runs on a pull request, because every run spends real credits. Run it on request: before and after a change to chat, before a release, or once a month.
+It is not part of Real Integration and never runs on a pull request, because every run spends real credits. Run it on request: before and after a change to chat, before a release, or once a month. Only the three questions of [the release check](#the-release-check) run by themselves, before every release.
 
 ## What a run does
 
@@ -88,7 +88,56 @@ npx wp-env run tests-wordpress -- bash -c "
 "
 ```
 
-In GitHub Actions there is no workflow of its own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
+In GitHub Actions the 25 tasks have no workflow of their own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
+
+## The connected check: Claude connected in WordPress
+
+A short check that the chat tools work live on Claude set up under Settings → Connectors. **It bills the Claude API key of whoever runs it.** It runs twelve tasks (13 questions) instead of the 25: A1, C1, E3, A4, S1, E4, G1, P3, F2, L2, C2, C3. Three are its own:
+
+| Task | Question | Why |
+|---|---|---|
+| C1 | List my three most recent posts with their links and a one line summary of each. | The site brief has titles only, so the posts must be read |
+| C2 | Which of our posts mention Big Bertha? | Needs a search of the bodies |
+| C3 | Look up our site information again and list all our pages with their links. | Needs the page list, and gives `get_site_info` a chance |
+
+### Starting it
+
+Start the workflow `Connected check` by hand on the branch to test. No pull request, push or schedule can start it. `check` picks the twelve tasks, [the release check](#the-release-check) or the alt text check, and `model` the chat model for the tasks and questions, from the models a site owner can choose.
+
+**"Re-run jobs" spends again**, in full.
+
+### The release check
+
+Before every release the live tests also ask the first three questions, A1, C1 and E3, on Claude Sonnet 5.6 (`PLUME_REAL_TASKS_CHECK=release`, set by `.github/actions/live-tests` for the `full` and `measure` sets). The run has 150,000 units. It passes when all three ran without an error, each ended at least one tool call well, the answers came from the model asked for, no other host was asked for and the guard did not stop. A wrong answer is named in the log and does not hold the release.
+
+### What stops it
+
+- A spend guard (`SpendGuard`) sits on WordPress's HTTP filters. It allows `api.anthropic.com` only, for the model list and for messages that name the model asked for. On Claude Haiku 5.5 it also allows Claude Sonnet 5.6 for a request without tools, which is SEO text inside a task, and counts it 20 times, so the budget still holds in money. A unit is one input token; output counts 5, a five minute store 1.25, a one hour store 2 and a stored read 0.1. The run has 500,000 units. Before each message request it holds back the worst case and refuses the request when that no longer fits; an answer replaces it with the real figure.
+- After a refusal for the budget or the model, or an answer that names another model, no further task starts.
+- A question the guard saw no request for ends the run.
+- After the first three tasks, the rest do not start if any of them ended in an error or had no successful tool call. A wrong answer alone does not stop the run.
+
+### The alt text check
+
+`AltTextCheckTest` sends one small picture (a red circle) with the SEO request and passes when the alt text names it. The post does not mention it. It has 25,000 units and Claude Sonnet 5.6 only.
+
+### Passing
+
+A task records its result and does not fail by itself. In the twelve task check the last test passes when all 12 ran without an error, every chat tool except `get_site_info` ended well at least once, no other host was asked for (WordPress's own calls to wordpress.org are refused and ignored), the answers came from the model asked for, and at least 10 tasks were right. The log adds the tools covered, the model, the requests, the token totals and the share of the budget used.
+
+### Running it elsewhere
+
+It needs WordPress 7.0 or later, the Anthropic provider plugin and that plugin's own key variable, and no site token.
+
+| Variable | Value |
+|---|---|
+| `PLUME_REAL_TASKS_ROUTE` | `connected` |
+| `PLUME_REAL_TASKS_PLUGIN` | Full path to the provider plugin's main file inside the tests container |
+| `ANTHROPIC_API_KEY` | The key the provider plugin reads |
+| `PLUME_REAL_TASKS_MODEL` | Optional chat model, Claude Sonnet 5.6 when unset |
+| `PLUME_REAL_TASKS_CHECK` | `alt-text` for the alt text check, with `--filter AltTextCheckTest` |
+
+Set them in place of `PLUME_CI_SITE_TOKEN` and `PLUME_PROXY_URL` in the command above. A run fails, and does not fall back to the managed service, when Claude cannot write text. It does not stream, sets no allowance aside and reports no credits.
 
 ## Changing a task
 

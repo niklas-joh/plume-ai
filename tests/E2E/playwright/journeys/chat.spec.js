@@ -161,4 +161,92 @@ test.describe( 'Chat journey', () => {
 			page.locator( '.plume-history__empty' )
 		).toBeVisible( { timeout: 10000 } );
 	} );
+
+	test( 'write a post: starter, review drawer, save as draft', async ( {
+		page,
+	} ) => {
+		const content =
+			'<!-- wp:paragraph --><p>Cover the beds.</p><!-- /wp:paragraph -->';
+		const plan = {
+			id: 'e2edraft',
+			plan_type: 'create',
+			status: 'pending_approval',
+			post_type: 'post',
+			post_status: 'draft',
+			title: 'Frost in the garden',
+			content,
+		};
+		const json = ( route, body, status = 200 ) =>
+			route.fulfill( {
+				status,
+				contentType: 'application/json',
+				body: JSON.stringify( body ),
+			} );
+		let sent = null;
+		let saved = null;
+
+		await page.route(
+			( url ) =>
+				/plume\/v1\/(conversations|plans)/.test(
+					decodeURIComponent( url.href )
+				),
+			async ( route ) => {
+				const request = route.request();
+				const url = decodeURIComponent( request.url() );
+				const isPost = request.method() === 'POST';
+				if ( url.includes( '/execute' ) ) {
+					saved = request.postDataJSON();
+					return json( route, {
+						post_id: 1,
+						status: 'draft',
+						edit_url: '/wp-admin/post.php?post=1&action=edit',
+					} );
+				}
+				if ( url.includes( '/preview' ) ) {
+					return json( route, {
+						post: { type: 'post', content },
+						changes: [],
+						skipped: [],
+					} );
+				}
+				if ( url.includes( '/messages' ) && isPost ) {
+					sent = request.postDataJSON();
+					return json( route, {
+						content:
+							'I have drafted “Frost in the garden”. Review it, then choose Create post to save it.',
+						model: 'claude-sonnet-5-5',
+						pending_plan: plan,
+					} );
+				}
+				if ( isPost || request.method() === 'PATCH' ) {
+					return json(
+						route,
+						{ id: 1, title: 'New conversation' },
+						201
+					);
+				}
+				return json( route, [] );
+			}
+		);
+
+		await page.goto( '/wp-admin/admin.php?page=plume' );
+		await page.getByRole( 'button', { name: 'Write', exact: true } ).click();
+		await page
+			.getByRole( 'menuitem', { name: 'Write a post about a topic' } )
+			.click();
+		await expect(
+			page.locator( '.plume-composer__starter-pill' )
+		).toBeVisible();
+		await page.locator( '.plume-composer__input' ).pressSequentially( 'frost' );
+		await page.locator( '.plume-composer__input' ).press( 'Enter' );
+
+		const drawer = page.locator( '.plume-review-drawer' ).first();
+		await expect( drawer ).toBeVisible( { timeout: 10000 } );
+		expect( sent.starter ).toBe( 'write_post' );
+		expect( saved ).toBeNull();
+
+		await page.getByRole( 'button', { name: 'Create post' } ).click();
+		await expect( drawer ).toBeHidden();
+		expect( saved.status ).toBe( 'draft' );
+	} );
 } );

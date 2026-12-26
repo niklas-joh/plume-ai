@@ -17,6 +17,8 @@ use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAiProvider;
 use Plume\Telemetry\Telemetry;
+use Plume\Tests\Helpers\SdkDoubles;
+use Plume\Tests\Helpers\SdkMessageDouble;
 use Plume\Tests\Helpers\TestImages;
 
 /**
@@ -34,6 +36,14 @@ final class ProviderBuilderDouble {
 	public static $answer = null;
 
 	public static bool $text_supported = true;
+
+	/** @var string[]|null Providers connected for text, or null to answer $text_supported alone. */
+	public static ?array $connected = null;
+
+	/** @var string[] The provider pinned at each text support check, '' for none. */
+	public static array $checked = [];
+
+	private string $pinned = '';
 
 	/** @var mixed What generate_text_result() answers with, or a Throwable it raises. */
 	public static $text_answer = null;
@@ -53,6 +63,10 @@ final class ProviderBuilderDouble {
 	}
 
 	public function is_supported_for_text_generation(): bool {
+		self::$checked[] = $this->pinned;
+		if ( null !== self::$connected && '' !== $this->pinned ) {
+			return in_array( $this->pinned, self::$connected, true );
+		}
 		return self::$text_supported;
 	}
 
@@ -73,6 +87,17 @@ final class ProviderBuilderDouble {
 
 	public function using_model_preference( ...$models ): self {
 		self::$text_calls['model'] = $models;
+		return $this;
+	}
+
+	public function using_provider( string $provider ): self {
+		self::$text_calls['provider'] = $provider;
+		$this->pinned                 = $provider;
+		return $this;
+	}
+
+	public function using_function_declarations( ...$declarations ): self {
+		self::$text_calls['declarations'] = $declarations;
 		return $this;
 	}
 
@@ -173,6 +198,8 @@ class WordPressAiProviderTest extends TestCase {
 		ProviderBuilderDouble::$text_answer    = null;
 		ProviderBuilderDouble::$text_calls     = [];
 		ProviderBuilderDouble::$text_prompts   = 0;
+		ProviderBuilderDouble::$connected      = null;
+		ProviderBuilderDouble::$checked        = [];
 
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
@@ -232,10 +259,17 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $provider->get_slug() );
 		$this->assertSame( [], $provider->get_models() );
 		$this->assertSame( '', $provider->get_default_model() );
-		$this->assertFalse( $provider->supports_tools() );
+		$this->assertTrue( $provider->supports_tools() );
 		$this->assertFalse( $provider->supports_streaming() );
 		$this->assertNull( $provider->image_message( 'describe', 'image/png', 'AAAA' ) );
 		$this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $this->reported( $provider, 'telemetry_route' ) );
+	}
+
+	/** An unpinned instance would leave core to pick who makes, and bills, the picture. */
+	public function test_a_picture_needs_a_pinned_provider(): void {
+		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider() )->generate_image( 'A lighthouse' ) );
+
+		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
 	}
 
 	private function one_shot( string $content = 'Write a post.', string $system = 'You are an editor.', int $timeout = 90 ): CompletionRequest {
@@ -246,7 +280,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_one_shot_prompt_is_written_through_the_ai_client(): void {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Hello.', 'claude-sonnet-4', 12, 34 );
 
-		$response = ( new WordPressAiProvider() )->complete( $this->one_shot() );
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() );
 
 		$this->assertSame( 'Hello.', $response->content );
 		$this->assertSame( 'claude-sonnet-4', $response->model );
@@ -255,9 +289,123 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 0, $response->credits_charged );
 		$this->assertSame( 'Write a post.', ProviderBuilderDouble::$text_calls['prompt'] );
 		$this->assertSame( 'You are an editor.', ProviderBuilderDouble::$text_calls['system'] );
-		$this->assertSame( 0.4, ProviderBuilderDouble::$text_calls['temperature'] );
-		$this->assertSame( 1500, ProviderBuilderDouble::$text_calls['max_tokens'] );
-		$this->assertArrayNotHasKey( 'model', ProviderBuilderDouble::$text_calls, 'an empty model is left to core' );
+		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
+		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'], ProviderBuilderDouble::$text_calls['model'], "Plume's balanced models are preferred" );
+	}
+
+	/**
+	 * A connected model thinks before it answers, out of the same limit, so a short limit is raised.
+	 *
+	 * @testWith [512, 4096]
+	 *           [1500, 4096]
+	 *           [8192, 8192]
+	 */
+	public function test_a_connected_model_is_given_room_to_think_before_it_answers( int $wanted, int $sent ): void {
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Hello.', 'claude-sonnet-4', 12, 34 );
+
+		( new WordPressAiProvider( 'anthropic' ) )->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Write a title.' ] ], '', '', 0.4, $wanted ) );
+
+		$this->assertSame( $sent, ProviderBuilderDouble::$text_calls['max_tokens'] );
+	}
+
+	/** On the connected route both one-shot text and chat are pinned to Claude, whatever else is connected. */
+	public function test_the_connected_route_pins_claude_for_text_and_chat(): void {
+		SdkDoubles::install();
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+		ProviderBuilderDouble::$connected = [ 'anthropic', 'openai' ];
+		$claude                           = \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'];
+		$conversation                     = new CompletionRequest(
+			[
+				[ 'role' => 'user', 'content' => 'Go' ],
+				[ 'role' => 'user', 'content' => 'More' ],
+			]
+		);
+
+		foreach ( [ 'one-shot' => $this->one_shot(), 'chat' => $conversation ] as $name => $request ) {
+			ProviderBuilderDouble::$text_calls  = [];
+			ProviderBuilderDouble::$checked     = [];
+			ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_builder_error', 'stop' );
+
+			$this->refusal( static fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $request ) );
+
+			$this->assertSame( [ 'anthropic' ], ProviderBuilderDouble::$checked, $name );
+			$this->assertSame( 'anthropic', ProviderBuilderDouble::$text_calls['provider'], $name );
+			$this->assertSame( $claude, ProviderBuilderDouble::$text_calls['model'], $name );
+		}
+	}
+
+	/** A chosen model the site may pick is asked for first, and the balanced ones stay behind it. */
+	public function test_a_chosen_claude_model_is_asked_for_first(): void {
+		SdkDoubles::install();
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+		ProviderBuilderDouble::$connected = [ 'anthropic' ];
+		$claude                           = \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'];
+		$ask                              = function ( WordPressAiProvider $provider, string $model ): array {
+			ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_builder_error', 'stop' );
+			$request                            = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Go' ] ], '', $model );
+			$this->refusal( static fn() => $provider->complete( $request ) );
+			return ProviderBuilderDouble::$text_calls['model'];
+		};
+
+		$this->assertSame( array_merge( [ 'claude-haiku-5-5' ], $claude ), $ask( new WordPressAiProvider( 'anthropic' ), 'claude-haiku-5-5' ) );
+		$this->assertSame( $claude, $ask( new WordPressAiProvider( 'anthropic' ), 'claude-opus-5-6' ) );
+	}
+
+	/** Only Claude connected in WordPress is sent a picture, as a file part before the text. */
+	public function test_only_claude_is_sent_a_picture(): void {
+		$message = ( new WordPressAiProvider( 'anthropic' ) )->image_message( 'Describe it', 'image/png', 'QUJD' );
+
+		$this->assertSame(
+			[
+				[
+					'channel' => 'content',
+					'type'    => 'file',
+					'file'    => [
+						'fileType'   => 'inline',
+						'mimeType'   => 'image/png',
+						'base64Data' => 'QUJD',
+					],
+				],
+				[
+					'channel' => 'content',
+					'type'    => 'text',
+					'text'    => 'Describe it',
+				],
+			],
+			$message['wp_ai']['parts']
+		);
+		$this->assertNull( ( new WordPressAiProvider( 'openai' ) )->image_message( 'Describe it', 'image/png', 'QUJD' ) );
+		$this->assertNull( ( new WordPressAiProvider() )->image_message( 'Describe it', 'image/png', 'QUJD' ) );
+
+		// Sent, both parts reach Claude, on the recommended model.
+		SdkDoubles::install();
+		ProviderBuilderDouble::$connected   = [ 'anthropic' ];
+		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_builder_error', 'stop' );
+		$this->refusal( static fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( new CompletionRequest( [ $message ] ) ) );
+
+		$this->assertSame( $message['wp_ai'], ProviderBuilderDouble::$text_calls['prompt'][0]->toArray() );
+		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'], ProviderBuilderDouble::$text_calls['model'] );
+	}
+
+	/** An unpinned instance is for pictures: asked for text, it never leaves core to pick a provider. */
+	public function test_text_without_a_pin_is_refused_before_core_is_asked(): void {
+		ProviderBuilderDouble::$connected = [ 'openai' ];
+
+		$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+
+		$this->assertNotEmpty( $refusal['code'] );
+		$this->assertSame( [], ProviderBuilderDouble::$checked );
+		$this->assertSame( [], ProviderBuilderDouble::$text_calls );
+	}
+
+	/** With Claude gone the pinned request is refused before a prompt is run, naming Claude. */
+	public function test_a_pinned_request_is_refused_when_only_another_provider_is_connected(): void {
+		ProviderBuilderDouble::$connected = [ 'openai' ];
+
+		$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
+
+		$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
+		$this->assertStringStartsWith( 'Claude is not available through WordPress', $refusal['message'] );
 	}
 
 	/** TP2: an empty system prompt is not sent, and a stream arrives as one piece. */
@@ -265,7 +413,7 @@ class WordPressAiProviderTest extends TestCase {
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Whole.' );
 		$events                             = [];
 
-		$response = ( new WordPressAiProvider() )->stream(
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->stream(
 			$this->one_shot( 'Hi', '' ),
 			static function ( $event ) use ( &$events ): void {
 				$events[] = $event;
@@ -295,7 +443,7 @@ class WordPressAiProviderTest extends TestCase {
 			}
 		);
 
-		( new WordPressAiProvider() )->complete( $this->one_shot( 'Write a post.', 'Sys', 90 ) );
+		( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot( 'Write a post.', 'Sys', 90 ) );
 
 		$this->assertCount( 1, $added );
 		$this->assertSame( 'wp_ai_client_default_request_timeout', $added[0][0] );
@@ -324,10 +472,10 @@ class WordPressAiProviderTest extends TestCase {
 		// A one-shot ideas call: one user message, the site voice as system, no model, 0.7, a timeout, feature chat.
 		$request = new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Ideas please' ] ], 'Voice', '', 0.7, 3000, [ 'feature' => 'chat' ], [], 0 );
 
-		$response = ( new WordPressAiProvider() )->complete( $request );
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $request );
 
 		$this->assertSame( '{"ideas":[]}', $response->content );
-		$this->assertSame( 0.7, ProviderBuilderDouble::$text_calls['temperature'] );
+		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
 		$this->assertCount( 1, $added );
 		$this->assertSame( 'wp_ai_client_default_request_timeout', $added[0][0] );
 		$this->assertSame( (float) PLUME_HTTP_TIMEOUT, ( $added[0][1] )() );
@@ -335,19 +483,16 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( $added[0], $removed[0], 'the plugin default is removed after the call' );
 	}
 
-	/** TP4: anything that is not one plain user message is refused, final, and never sent to core. */
+	/** TP4: what neither path can send is refused, final, and never sent to core. */
 	public function test_requests_the_route_cannot_serve_are_refused_before_any_call(): void {
-		$user    = [ 'role' => 'user', 'content' => 'hello' ];
-		$cases   = [
-			'conversation' => new CompletionRequest( [ $user, [ 'role' => 'assistant', 'content' => 'hi' ], $user ] ),
-			'image block'  => new CompletionRequest( [ [ 'role' => 'user', 'content' => [ [ 'type' => 'text', 'text' => 'x' ] ] ] ] ),
-			'wrong role'   => new CompletionRequest( [ [ 'role' => 'assistant', 'content' => 'hi' ] ] ),
-			'no messages'  => new CompletionRequest( [] ),
-			'tools'        => new CompletionRequest( [ $user ], '', '', 0.7, 2048, [], [ [ 'name' => 'x' ] ] ),
+		SdkDoubles::install();
+		$cases = [
+			'image block' => new CompletionRequest( [ [ 'role' => 'user', 'content' => [ [ 'type' => 'text', 'text' => 'x' ] ] ] ] ),
+			'no messages' => new CompletionRequest( [] ),
 		];
 
 		foreach ( $cases as $name => $request ) {
-			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $request ) );
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $request ) );
 
 			$this->assertSame( 'ai_client_unsupported', $refusal['code'], $name );
 			$this->assertSame( 422, $refusal['status'], $name );
@@ -357,11 +502,94 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 0, ProviderBuilderDouble::$text_prompts );
 	}
 
+	/** A history or a tool goes the conversation way: no temperature, pinned to the last model that answered. */
+	public function test_a_conversation_is_sent_to_the_model_that_last_answered(): void {
+		SdkDoubles::install();
+		Functions\when( 'wp_json_encode' )->alias( static fn( $value ) => json_encode( $value ) );
+		ProviderBuilderDouble::$text_answer = new class() {
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getMessage(): object {
+							return new SdkMessageDouble( [ 'role' => 'model', 'parts' => [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'Done.' ] ] ] );
+						}
+					},
+				];
+			}
+		};
+		$shape   = [ 'role' => 'model', 'parts' => [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'x' ] ] ];
+		$request = new CompletionRequest(
+			[
+				[ 'role' => 'user', 'content' => 'Go' ],
+				[ 'role' => 'assistant', 'wp_ai' => $shape, 'wp_ai_model' => [ 'openai', 'old' ] ],
+				[ 'role' => 'assistant', 'wp_ai' => $shape, 'wp_ai_model' => [ 'google', 'new' ] ],
+				[ 'role' => 'user', 'content' => 'More' ],
+			],
+			'Sys',
+			'ignored'
+		);
+
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $request );
+
+		$this->assertSame( 'Done.', $response->content );
+		$this->assertSame( 'google', ProviderBuilderDouble::$text_calls['provider'] );
+		$this->assertSame( [ [ 'google', 'new' ] ], ProviderBuilderDouble::$text_calls['model'] );
+		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
+		$this->assertSame( 4096, ProviderBuilderDouble::$text_calls['max_tokens'], 'A conversation gets the same room' );
+	}
+
+	/** Without a named writer the SDK could hand the conversation to any connected provider. */
+	public function test_an_answer_without_a_named_writer_is_not_replayed(): void {
+		SdkDoubles::install();
+		ProviderBuilderDouble::$text_prompts = 0;
+		$shape   = [ 'role' => 'model', 'parts' => [ [ 'channel' => 'content', 'type' => 'text', 'text' => 'x' ] ] ];
+		$request = new CompletionRequest(
+			[
+				[ 'role' => 'user', 'content' => 'Go' ],
+				[ 'role' => 'assistant', 'wp_ai' => $shape ],
+				[ 'role' => 'user', 'wp_ai' => [ 'role' => 'user' ] + $shape ],
+			]
+		);
+
+		$refusal = $this->refusal( static fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $request ) );
+
+		$this->assertSame( 'ai_client_unsupported', $refusal['code'] );
+		$this->assertSame( 0, ProviderBuilderDouble::$text_prompts );
+	}
+
+	/** A server error may follow a charge on the owner's own bill, so only a rate limit is sent again. */
+	public function test_only_a_rate_limit_is_sent_again(): void {
+		foreach ( [ 500, 502, 503, 504 ] as $status ) {
+			ProviderBuilderDouble::$text_prompts = 0;
+			ProviderBuilderDouble::$text_answer  = new \WP_Error( 'prompt_upstream_server_error', 'x', [ 'status' => $status ] );
+
+			$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
+
+			// One builder for the support check and one for the request.
+			$this->assertSame( 2, ProviderBuilderDouble::$text_prompts, (string) $status );
+		}
+
+		ProviderBuilderDouble::$text_prompts = 0;
+		$answers                             = [ new \WP_Error( 'prompt_client_error', 'x', [ 'status' => 429 ] ), new ProviderTextResultDouble( 'ok' ) ];
+		Functions\when( 'wp_ai_client_prompt' )->alias(
+			static function ( $prompt = null ) use ( &$answers ) {
+				++ProviderBuilderDouble::$text_prompts;
+				if ( null !== $prompt ) {
+					ProviderBuilderDouble::$text_answer = array_shift( $answers );
+				}
+				return new ProviderBuilderDouble();
+			}
+		);
+
+		$this->assertSame( 'ok', ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() )->content );
+		$this->assertSame( 4, ProviderBuilderDouble::$text_prompts );
+	}
+
 	/** TP5: a stale yes in the factory cannot reach a paid call, because the client asks again. */
 	public function test_text_is_refused_when_core_cannot_write_it(): void {
 		ProviderBuilderDouble::$text_supported = false;
 
-		$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 
 		$this->assertSame( 'ai_client_unavailable', $refusal['code'] );
 		$this->assertSame( 422, $refusal['status'] );
@@ -381,20 +609,20 @@ class WordPressAiProviderTest extends TestCase {
 		);
 
 		ProviderBuilderDouble::$text_supported = false;
-		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		$this->assertSame( 1, $cleared, 'not configured any more' );
 
 		ProviderBuilderDouble::$text_supported = true;
 		foreach ( [ 401, 403 ] as $status ) {
 			ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_client_error', 'x', [ 'status' => $status ] );
-			$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+			$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		}
 		$this->assertSame( 3, $cleared, 'key refused' );
 
 		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_network_error', 'x', [ 'status' => 503 ] );
-		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		ProviderBuilderDouble::$text_answer = new \WP_Error( 'prompt_client_error', 'x', [ 'status' => 400 ] );
-		$this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+		$this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 		$this->assertSame( 3, $cleared, 'a slow or bad request leaves the connection alone' );
 	}
 
@@ -411,7 +639,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( $cases as $name => [ $core_code, $core_status, $code, $status, $retryable, $message ] ) {
 			ProviderBuilderDouble::$text_answer = new \WP_Error( $core_code, 'Model gpt-x at https://internal.example said: <prompt text>', [ 'status' => $core_status ] );
 
-			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 
 			$this->assertSame( $code, $refusal['code'], $name );
 			$this->assertSame( $status, $refusal['status'], $name );
@@ -433,7 +661,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( $answers as $name => $answer ) {
 			ProviderBuilderDouble::$text_answer = $answer;
 
-			$refusal = $this->refusal( fn() => ( new WordPressAiProvider() )->complete( $this->one_shot() ) );
+			$refusal = $this->refusal( fn() => ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() ) );
 
 			$this->assertSame( 'invalid_response', $refusal['code'], $name );
 			$this->assertSame( 0, $refusal['status'], $name );
@@ -446,7 +674,7 @@ class WordPressAiProviderTest extends TestCase {
 		$html = '<script>alert(1)</script>{"prompt": "x", broken';
 		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( $html, 'acme prod/<b>', -5, 7 );
 
-		$response = ( new WordPressAiProvider() )->complete( $this->one_shot() );
+		$response = ( new WordPressAiProvider( 'anthropic' ) )->complete( $this->one_shot() );
 
 		$this->assertSame( $html, $response->content );
 		$this->assertSame( '', $response->model );
@@ -457,7 +685,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_an_image_is_generated_and_the_model_that_ran_is_reported(): void {
 		$this->answer( 'gemini-2.5-flash-image' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 
 		$this->assertSame( 'image/png', $provider->generate_image( 'a cat' )->mime );
 		$this->assertSame( 'gemini-2.5-flash-image', $this->reported( $provider, 'telemetry_image_model' ) );
@@ -466,7 +694,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_model_id_without_the_shape_of_one_is_reported_as_custom(): void {
 		$this->answer( 'acme image (site 42)' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 		$provider->generate_image( 'a cat' );
 
 		$this->assertSame( 'custom', $this->reported( $provider, 'telemetry_image_model' ) );
@@ -478,7 +706,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( [ 'acme-corp-finetune', 'stable-diffusion-xl', 'ft:gpt-image-1:acme', 'GEMINI-x', 'gpt-image-acme-prod', 'gemini-2.5-flash-acme', 'dall-e-3-acme', 'gemini-acme' ] as $id ) {
 			$this->answer( $id );
 
-			$provider = new WordPressAiProvider();
+			$provider = new WordPressAiProvider( 'google' );
 			$provider->generate_image( 'a cat' );
 
 			$this->assertSame( 'custom', $this->reported( $provider, 'telemetry_image_model' ), $id );
@@ -489,7 +717,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( [ 'gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation', 'gemini-3-pro-image-preview', 'imagen-4.0-generate-001', 'imagen-4.0-fast-generate-001', 'gpt-image-1', 'gpt-image-1-mini', 'gpt-image-1.5', 'dall-e-3' ] as $id ) {
 			$this->answer( $id );
 
-			$provider = new WordPressAiProvider();
+			$provider = new WordPressAiProvider( 'google' );
 			$provider->generate_image( 'a cat' );
 
 			$this->assertSame( $id, $this->reported( $provider, 'telemetry_image_model' ) );
@@ -500,7 +728,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_failed_image_does_not_report_an_earlier_model(): void {
 		$this->answer( 'gemini-2.5-flash-image' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 		$provider->generate_image( 'a cat' );
 
 		ProviderBuilderDouble::$supported = false;
@@ -517,7 +745,7 @@ class WordPressAiProviderTest extends TestCase {
 		foreach ( [ new \RuntimeException( 'key sk-abc123' ), new \TypeError( 'key sk-abc123' ) ] as $raised ) {
 			$this->answer( 'gemini-2.5-flash-image', TestImages::PNG_B64, $raised );
 
-			$provider = new WordPressAiProvider();
+			$provider = new WordPressAiProvider( 'google' );
 			$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
 
 			$this->assertSame( 'invalid_response', $refusal['code'] );
@@ -532,7 +760,7 @@ class WordPressAiProviderTest extends TestCase {
 	public function test_a_mapper_refusal_keeps_its_code(): void {
 		$this->answer( 'gemini-2.5-flash-image', '!!!!' );
 
-		$provider = new WordPressAiProvider();
+		$provider = new WordPressAiProvider( 'google' );
 		$refusal  = $this->refusal( static fn() => $provider->generate_image( 'a cat' ) );
 
 		$this->assertSame( 'invalid_response', $refusal['code'] );

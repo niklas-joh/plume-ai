@@ -37,14 +37,13 @@ class StreamingRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/runs/(?P<run_id>' . self::RUN_ID_PATTERN . ')/stop',
+			[ $this, 'check_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'stop_run' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'stop_run' ],
+				'args'     => [
 					'run_id' => [
 						'type'              => 'string',
 						'required'          => true,
@@ -56,14 +55,13 @@ class StreamingRestController {
 			]
 		);
 
-		register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/streaming-capability',
+			[ $this, 'check_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'record_capability' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'record_capability' ],
+				'args'     => [
 					'verdict' => [
 						'type'              => 'string',
 						'required'          => true,

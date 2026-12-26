@@ -41,7 +41,7 @@ export default function ProviderPluginPrompt( {
 			<a href={ connectorsUrl }>
 				{ __( 'Set up a provider in Connectors', 'plume' ) }
 			</a>
-			{ followUp ? ` ${ followUp }` : '' }
+			{ followUp ? `. ${ followUp }` : '' }
 		</span>
 	);
 }

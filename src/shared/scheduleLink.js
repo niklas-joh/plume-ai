@@ -1,10 +1,10 @@
 /**
- * Pre-fill the Generator's "Schedule for a date and time" choice from a link.
+ * Carry the day chosen on the Calendar to the draft written for it.
  *
- * The Calendar links an empty day to the Generator with `schedule_at` set to a
- * site-local `YYYY-MM-DDTHH:mm`, the same text the Generator's date field holds
+ * The Calendar links an empty day to "Write a post" in chat with `schedule_at` set
+ * to a site-local `YYYY-MM-DDTHH:mm`, the same text the review's date field holds
  * and `ScheduleDate::parse()` accepts on the server. The value comes from a URL,
- * so it is checked before it is used; the server checks it again on submit.
+ * so it is checked before it is used; the server checks it again on approval.
  */
 
 /** Query arg that carries the site-local date and time. */
@@ -44,8 +44,8 @@ function isLocalDateTime( value ) {
  * @return {string} The URL with `schedule_at`, or `base` unchanged when the value is not valid.
  *
  * @example
- * buildScheduleUrl( 'https://example.test/wp-admin/admin.php?page=plume-generator', '2026-12-24T09:00' );
- * // => 'https://example.test/wp-admin/admin.php?page=plume-generator&schedule_at=2026-12-24T09%3A00'
+ * buildScheduleUrl( 'https://example.test/wp-admin/admin.php?page=plume', '2026-12-24T09:00' );
+ * // => 'https://example.test/wp-admin/admin.php?page=plume&schedule_at=2026-12-24T09%3A00'
  */
 export function buildScheduleUrl( base, localDateTime ) {
 	if ( ! base || ! isLocalDateTime( localDateTime ) ) {
@@ -64,7 +64,7 @@ export function buildScheduleUrl( base, localDateTime ) {
  * @return {string} A valid `YYYY-MM-DDTHH:mm`, or `''` when absent or malformed.
  *
  * @example
- * readScheduleParam( '?page=plume-generator&schedule_at=2026-12-24T09%3A00' ); // '2026-12-24T09:00'
+ * readScheduleParam( '?page=plume&schedule_at=2026-12-24T09%3A00' ); // '2026-12-24T09:00'
  */
 export function readScheduleParam( search = window.location.search ) {
 	const value = new URLSearchParams( search ).get( SCHEDULE_PARAM );

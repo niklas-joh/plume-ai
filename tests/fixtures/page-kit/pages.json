@@ -1,0 +1,884 @@
+{
+	"sonnet-home": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "soft",
+				"title": "Seasonal flowers, grown close to home",
+				"text": "Bouquets made with flowers grown within 30 miles of our shop. Order before 1pm for same day local delivery.",
+				"detail": "Fernhollow Flowers",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Order a bouquet",
+						"link": "/shop"
+					},
+					{
+						"label": "Start a subscription",
+						"link": "/subscribe"
+					}
+				],
+				"layout": "picture_right",
+				"picture": {
+					"id": 44,
+					"alt": "White arum lilies with green leaves against a grey background"
+				}
+			},
+			{
+				"type": "cards",
+				"tone": "plain",
+				"title": "Choose how you would like your flowers",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Seasonal bouquets",
+						"text": "Made with what is growing nearby right now. Visit the shop page to order yours.",
+						"detail": ""
+					},
+					{
+						"title": "Weekly subscription",
+						"text": "Fresh flowers every week, from £18.",
+						"detail": ""
+					},
+					{
+						"title": "Same day delivery",
+						"text": "Order before 1pm and we will deliver locally the same day.",
+						"detail": ""
+					}
+				],
+				"buttons": [],
+				"columns": 3
+			},
+			{
+				"type": "media",
+				"tone": "accent",
+				"title": "A weekly flower subscription",
+				"text": "Keep your home or workplace in flower with a delivery every week, following the season.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Start a subscription",
+						"link": "/subscribe"
+					}
+				],
+				"picture": {
+					"id": 49,
+					"alt": "Close-up of a yellow buttercup against a brown background"
+				},
+				"points": [
+					"From £18",
+					"Seasonal flowers",
+					"Grown within 30 miles"
+				],
+				"layout": "picture_left"
+			},
+			{
+				"type": "media",
+				"tone": "plain",
+				"title": "Workshops on the first Saturday",
+				"text": "Join us on the first Saturday of each month for a flower workshop.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "See workshops",
+						"link": "/workshops"
+					}
+				],
+				"picture": {
+					"id": 51,
+					"alt": "Close-up of a red hibiscus flower against a dark background"
+				},
+				"layout": "picture_right"
+			},
+			{
+				"type": "facts",
+				"tone": "soft",
+				"title": "Visit the shop",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Opening days",
+						"text": "Tuesday to Saturday",
+						"detail": ""
+					},
+					{
+						"title": "Opening hours",
+						"text": "9am to 5pm",
+						"detail": ""
+					},
+					{
+						"title": "Same day delivery",
+						"text": "Local orders placed before 1pm",
+						"detail": ""
+					},
+					{
+						"title": "Flowers grown",
+						"text": "Within 30 miles",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "strong",
+				"title": "Ready for some flowers?",
+				"text": "Order a bouquet today. If you have a question first, you can reach us on our contact page at /contact.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Order a bouquet",
+						"link": "/shop"
+					}
+				]
+			}
+		]
+	},
+	"sonnet-services": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "soft",
+				"title": "Garden services and prices",
+				"text": "We are a two person garden design and care business. Start with a garden check and receive a written plan within a week.",
+				"detail": "Oakline Gardens",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Book a garden check",
+						"link": "/book"
+					},
+					{
+						"label": "Ask a question",
+						"link": "/contact"
+					}
+				],
+				"layout": "picture_right",
+				"picture": {
+					"id": 46,
+					"alt": "Wildflower meadow with an oak tree under a blue sky"
+				}
+			},
+			{
+				"type": "pricing",
+				"tone": "plain",
+				"title": "Three ways we can help",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Garden check",
+						"detail": "£95",
+						"text": "One visit",
+						"points": [
+							"One visit to your garden",
+							"Written plan within a week"
+						],
+						"buttons": [
+							{
+								"label": "Book a garden check",
+								"link": "/book"
+							}
+						],
+						"featured": true
+					},
+					{
+						"title": "Monthly care",
+						"detail": "£140",
+						"text": "Per month",
+						"points": [
+							"Two visits each month",
+							"Seasonal planting included",
+							"Cancel any time"
+						],
+						"buttons": [
+							{
+								"label": "Ask about monthly care",
+								"link": "/contact"
+							}
+						]
+					},
+					{
+						"title": "Full redesign",
+						"detail": "From £2,400",
+						"text": "Half up front",
+						"points": [
+							"Drawings",
+							"Planting",
+							"Build managed for you"
+						],
+						"buttons": [
+							{
+								"label": "Ask about a redesign",
+								"link": "/contact"
+							}
+						]
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "steps",
+				"tone": "soft",
+				"title": "How it works",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Call",
+						"text": "Get in touch and tell us about your garden.",
+						"detail": ""
+					},
+					{
+						"title": "Visit",
+						"text": "We come to see the space.",
+						"detail": ""
+					},
+					{
+						"title": "Plan",
+						"text": "You receive a written plan.",
+						"detail": ""
+					},
+					{
+						"title": "Planting",
+						"text": "We get the plants in the ground.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "questions",
+				"tone": "plain",
+				"title": "Common questions",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "How far do you travel?",
+						"text": "We travel up to 25 miles.",
+						"detail": ""
+					},
+					{
+						"title": "Is waste removal included?",
+						"text": "Yes, waste removal is included.",
+						"detail": ""
+					},
+					{
+						"title": "When do I pay half up front?",
+						"text": "Only for full redesigns, where half of the payment is due up front.",
+						"detail": ""
+					},
+					{
+						"title": "Can I cancel monthly care?",
+						"text": "Yes, you can cancel at any time.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "accent",
+				"title": "Start with a garden check",
+				"text": "One visit and a written plan within a week, for £95.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Book a garden check",
+						"link": "/book"
+					}
+				]
+			}
+		]
+	},
+	"sonnet-about": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "strong",
+				"title": "Caring for 40 acres of wildflower meadow",
+				"text": "We are a small charity, and volunteers are very welcome to join us.",
+				"detail": "Meadow Lane Trust",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Volunteer with us",
+						"link": "/volunteer"
+					},
+					{
+						"label": "Visit the meadow",
+						"link": "/visit"
+					}
+				],
+				"layout": "picture_behind",
+				"picture": {
+					"id": 46,
+					"alt": "Wildflower meadow with an oak tree under a blue sky"
+				}
+			},
+			{
+				"type": "stats",
+				"tone": "plain",
+				"title": "The Trust in numbers",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "40",
+						"text": "acres of wildflower meadow",
+						"detail": ""
+					},
+					{
+						"title": "120",
+						"text": "volunteers",
+						"detail": ""
+					},
+					{
+						"title": "63",
+						"text": "plant species counted last summer",
+						"detail": ""
+					},
+					{
+						"title": "2009",
+						"text": "the year we started",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "soft",
+				"title": "Started by three neighbours",
+				"text": "In 2009, three neighbours started the Trust. Today it is a small charity looking after 40 acres of wildflower meadow, with 120 volunteers.",
+				"detail": "",
+				"items": [],
+				"buttons": [],
+				"picture": {
+					"id": 49,
+					"alt": "Close-up of a yellow buttercup against a brown background"
+				},
+				"layout": "picture_right"
+			},
+			{
+				"type": "cards",
+				"tone": "plain",
+				"title": "Get to know the meadow",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Free school visits",
+						"text": "We offer school visits to the meadow free of charge.",
+						"detail": ""
+					},
+					{
+						"title": "Come and see it",
+						"text": "Find out about visiting the meadow on our visit page.",
+						"detail": ""
+					}
+				],
+				"buttons": [],
+				"columns": 2
+			},
+			{
+				"type": "call_to_action",
+				"tone": "accent",
+				"title": "Join our volunteers",
+				"text": "Help us look after the meadow. Sign up to volunteer.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Sign up to volunteer",
+						"link": "/volunteer"
+					}
+				]
+			}
+		]
+	},
+	"haiku-home": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "plain",
+				"title": "Seasonal bouquets grown within 30 miles",
+				"text": "Flowers grown within 30 miles of the shop, chosen for the season and delivered locally. Order a bouquet, or start a weekly subscription from £18.",
+				"detail": "Fernhollow Flowers",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Order a bouquet",
+						"link": "/shop"
+					},
+					{
+						"label": "Start a subscription",
+						"link": "/subscribe"
+					}
+				],
+				"layout": "picture_right",
+				"picture": {
+					"id": 44,
+					"alt": "White arum lilies with green leaves on a grey background"
+				}
+			},
+			{
+				"type": "cards",
+				"tone": "soft",
+				"title": "What we offer",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Seasonal bouquets",
+						"text": "Grown within 30 miles, so every bouquet follows the season.",
+						"detail": ""
+					},
+					{
+						"title": "Weekly subscription",
+						"text": "Fresh flowers every week, from £18.",
+						"detail": ""
+					},
+					{
+						"title": "Same day local delivery",
+						"text": "Order before 1pm for delivery the same day.",
+						"detail": ""
+					}
+				],
+				"buttons": [],
+				"columns": 3
+			},
+			{
+				"type": "media",
+				"tone": "plain",
+				"title": "Order before 1pm for same day delivery",
+				"text": "Local orders placed before 1pm can arrive the same day. We are open Tuesday to Saturday, 9 to 5, so you can plan ahead or order at short notice.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Shop bouquets",
+						"link": "/shop"
+					}
+				],
+				"picture": {
+					"id": 47,
+					"alt": "Red hibiscus flower against a dark background"
+				},
+				"points": [
+					"Same day local delivery when you order before 1pm",
+					"Open Tuesday to Saturday, 9 to 5"
+				],
+				"layout": "picture_right"
+			},
+			{
+				"type": "stats",
+				"tone": "strong",
+				"title": "Fernhollow at a glance",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "30 miles",
+						"text": "Where our flowers are grown",
+						"detail": ""
+					},
+					{
+						"title": "£18",
+						"text": "Weekly flower subscription, from",
+						"detail": ""
+					},
+					{
+						"title": "1pm",
+						"text": "Last order time for same day local delivery",
+						"detail": ""
+					},
+					{
+						"title": "5 days",
+						"text": "Open Tuesday to Saturday",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "soft",
+				"title": "First Saturday workshops",
+				"text": "Join a flower workshop on the first Saturday of every month.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "See workshops",
+						"link": "/workshops"
+					}
+				],
+				"picture": {
+					"id": 49,
+					"alt": "Close up of a yellow buttercup on a brown background"
+				},
+				"layout": "picture_left"
+			},
+			{
+				"type": "facts",
+				"tone": "plain",
+				"title": "Opening times and ordering",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Open",
+						"text": "Tuesday to Saturday, 9am to 5pm",
+						"detail": ""
+					},
+					{
+						"title": "Same day delivery",
+						"text": "Order before 1pm",
+						"detail": ""
+					},
+					{
+						"title": "Workshops",
+						"text": "First Saturday of each month",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "accent",
+				"title": "Ready to choose your flowers?",
+				"text": "Order a bouquet today, or start a weekly subscription from £18.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Order a bouquet",
+						"link": "/shop"
+					}
+				]
+			}
+		]
+	},
+	"haiku-services": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "plain",
+				"title": "Garden design and care, starting with a visit",
+				"text": "Oakline Gardens is a two person business that designs, plants and looks after gardens. We work within 25 miles.",
+				"detail": "Oakline Gardens",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Book a garden check",
+						"link": "/book"
+					},
+					{
+						"label": "Contact us",
+						"link": "/contact"
+					}
+				],
+				"layout": "picture_behind",
+				"picture": {
+					"id": 46,
+					"alt": "Wildflower meadow with an oak tree under a blue sky"
+				}
+			},
+			{
+				"type": "pricing",
+				"tone": "soft",
+				"title": "Services and prices",
+				"text": "Waste removal is included.",
+				"detail": "",
+				"items": [
+					{
+						"title": "Garden check",
+						"detail": "£95",
+						"text": "One visit",
+						"points": [
+							"One visit to your garden",
+							"Written plan within a week"
+						],
+						"buttons": [
+							{
+								"label": "Book a garden check",
+								"link": "/book"
+							}
+						],
+						"featured": true
+					},
+					{
+						"title": "Monthly care",
+						"detail": "£140 a month",
+						"text": "Cancel any time",
+						"points": [
+							"Two visits",
+							"Seasonal planting included",
+							"Cancel any time"
+						],
+						"buttons": [
+							{
+								"label": "Ask about monthly care",
+								"link": "/contact"
+							}
+						]
+					},
+					{
+						"title": "Full redesign",
+						"detail": "From £2,400",
+						"text": "Half paid up front",
+						"points": [
+							"Drawings",
+							"Planting",
+							"Build managed"
+						],
+						"buttons": [
+							{
+								"label": "Ask about a redesign",
+								"link": "/contact"
+							}
+						]
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "steps",
+				"tone": "plain",
+				"title": "How it works",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Call",
+						"text": "Get in touch to arrange a visit.",
+						"detail": ""
+					},
+					{
+						"title": "Visit",
+						"text": "We come to your garden and look at what it needs.",
+						"detail": ""
+					},
+					{
+						"title": "Plan",
+						"text": "You receive a written plan within a week of a garden check.",
+						"detail": ""
+					},
+					{
+						"title": "Planting",
+						"text": "Where planting is part of the work, we carry it out.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "questions",
+				"tone": "soft",
+				"title": "Questions people ask",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "How far do you travel?",
+						"text": "We work within 25 miles.",
+						"detail": ""
+					},
+					{
+						"title": "Is waste removal included?",
+						"text": "Yes, waste removal is included.",
+						"detail": ""
+					},
+					{
+						"title": "How do I pay for a redesign?",
+						"text": "Half is paid up front for redesigns only.",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "plain",
+				"title": "Planting that suits your garden",
+				"text": "Seasonal planting is included in monthly care, and planting is part of every full redesign.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Book a garden check",
+						"link": "/book"
+					}
+				],
+				"picture": {
+					"id": 42,
+					"alt": "Black and white photo of a windswept tree standing in an open field"
+				},
+				"points": [
+					"Seasonal planting included in monthly care",
+					"Planting included in full redesigns"
+				],
+				"layout": "picture_right"
+			},
+			{
+				"type": "call_to_action",
+				"tone": "accent",
+				"title": "Book your garden check",
+				"text": "One visit and a written plan within a week, for £95.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Book a garden check",
+						"link": "/book"
+					}
+				]
+			}
+		]
+	},
+	"haiku-about": {
+		"sections": [
+			{
+				"type": "hero",
+				"tone": "plain",
+				"title": "40 acres of wildflower meadow, looked after by volunteers",
+				"text": "Meadow Lane Trust looks after 40 acres of wildflower meadow, and welcomes volunteers and school groups.",
+				"detail": "Meadow Lane Trust",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Volunteer with us",
+						"link": "/volunteer"
+					},
+					{
+						"label": "Plan a visit",
+						"link": "/visit"
+					}
+				],
+				"layout": "picture_behind",
+				"picture": {
+					"id": 46,
+					"alt": "Wildflower meadow with an oak tree under a blue sky"
+				}
+			},
+			{
+				"type": "stats",
+				"tone": "soft",
+				"title": "The meadow in numbers",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "40",
+						"text": "Acres of wildflower meadow",
+						"detail": ""
+					},
+					{
+						"title": "120",
+						"text": "Volunteers",
+						"detail": ""
+					},
+					{
+						"title": "63",
+						"text": "Plant species counted last summer",
+						"detail": ""
+					},
+					{
+						"title": "2009",
+						"text": "Year the Trust started",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "media",
+				"tone": "plain",
+				"title": "Started by three neighbours",
+				"text": "Meadow Lane Trust was started in 2009 by three neighbours. Today the meadow is looked after by 120 volunteers, and school groups can visit for free.",
+				"detail": "",
+				"items": [],
+				"buttons": [],
+				"picture": {
+					"id": 49,
+					"alt": "Close up of a yellow buttercup on a brown background"
+				},
+				"layout": "picture_left"
+			},
+			{
+				"type": "cards",
+				"tone": "soft",
+				"title": "Ways to get involved",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Volunteer",
+						"text": "Give your time to help look after the meadow.",
+						"detail": ""
+					},
+					{
+						"title": "Visit the meadow",
+						"text": "See the wildflowers for yourself and plan your trip.",
+						"detail": ""
+					},
+					{
+						"title": "School visits",
+						"text": "Schools can take part in free visits to the meadow.",
+						"detail": ""
+					}
+				],
+				"buttons": [],
+				"columns": 3
+			},
+			{
+				"type": "facts",
+				"tone": "plain",
+				"title": "Practical details",
+				"text": "",
+				"detail": "",
+				"items": [
+					{
+						"title": "Site",
+						"text": "40 acres of wildflower meadow",
+						"detail": ""
+					},
+					{
+						"title": "School visits",
+						"text": "Free",
+						"detail": ""
+					},
+					{
+						"title": "Founded",
+						"text": "2009 by three neighbours",
+						"detail": ""
+					}
+				],
+				"buttons": []
+			},
+			{
+				"type": "call_to_action",
+				"tone": "accent",
+				"title": "Become a volunteer",
+				"text": "Give a few hours to help look after 40 acres of wildflower meadow.",
+				"detail": "",
+				"items": [],
+				"buttons": [
+					{
+						"label": "Sign up to volunteer",
+						"link": "/volunteer"
+					}
+				]
+			}
+		]
+	}
+}

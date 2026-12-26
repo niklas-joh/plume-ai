@@ -231,14 +231,13 @@ export function addToBreakdown(
  *
  * Generator, SEO and images make one billed call per action. Chat can make
  * several per user message (the agentic loop bills every iteration, #927), so
- * only a fresh user turn counts; a tool-result continuation does not. Detected
- * for all three wire formats ChatRestController::append_tool_exchange() sends.
- * Only the last message's role, block types and part keys are inspected; the
- * content is never logged or stored.
+ * only a fresh user turn counts; a tool-result continuation does not. Only the
+ * last message's block types are inspected; the content is never logged or
+ * stored.
  *
  * @since NEXT_VERSION
  * @param {Feature} feature  Billed feature.
- * @param {unknown} messages The request's original (unsubstituted) `messages`.
+ * @param {unknown} messages The request's `messages`.
  * @return {boolean} True when the call is a new action.
  */
 export function countsAsAction( feature: Feature, messages: unknown ): boolean {
@@ -252,24 +251,10 @@ export function countsAsAction( feature: Feature, messages: unknown ): boolean {
 	if ( ! isRecord( last ) ) {
 		return true;
 	}
-	// OpenAI.
-	if ( last.role === 'tool' ) {
-		return false;
-	}
-	// Claude.
 	if (
 		Array.isArray( last.content ) &&
 		last.content.some(
 			( block ) => isRecord( block ) && block.type === 'tool_result'
-		)
-	) {
-		return false;
-	}
-	// Gemini.
-	if (
-		Array.isArray( last.parts ) &&
-		last.parts.some(
-			( part ) => isRecord( part ) && 'functionResponse' in part
 		)
 	) {
 		return false;

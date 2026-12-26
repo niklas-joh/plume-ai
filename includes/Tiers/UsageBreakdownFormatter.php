@@ -65,7 +65,7 @@ final class UsageBreakdownFormatter {
 		switch ( $feature ) {
 			case 'generator':
 				return sprintf(
-					/* translators: %s: number of drafts the post generator wrote. */
+					/* translators: %s: number of post drafts written. */
 					_n( '%s draft', '%s drafts', $count, 'plume' ),
 					$formatted
 				);

@@ -25,8 +25,8 @@
 import {
 	BATCH_POLL_SECONDS,
 	BATCH_STALE_HOURS,
-	type BackgroundCode,
 } from './background';
+import { refusal } from './errors';
 import { createBatch, fetchJobResult, retrieveBatch } from './batch';
 import {
 	BATCH_CREDIT_FACTOR,
@@ -496,13 +496,7 @@ export async function pollJob(
 	ctx: JobContext
 ): Promise< Response > {
 	const notFound = (): Response =>
-		jsonResponse(
-			{
-				error: 'No such background job',
-				code: 'background_job_not_found' satisfies BackgroundCode,
-			},
-			404
-		);
+		refusal( 404, 'background_job_not_found', 'No such background job' );
 	if ( ! isJobId( jobId ) ) {
 		return notFound();
 	}

@@ -171,6 +171,21 @@ describe( 'ChatApp — sending', () => {
 		);
 	} );
 
+	it.each( [ 'page_creation_off', 'page_block_editor_off' ] )(
+		'offers no second try for a page this site cannot make (%s)',
+		async ( code ) => {
+			routes[ 'POST /plume/v1/conversations/1/messages' ] = () =>
+				Promise.reject( { code, message: 'No pages here' } );
+			await mount();
+			await openChat( 'First chat' );
+
+			await submit( 'Make me a contact page' );
+
+			expect( container.textContent ).toContain( 'No pages here' );
+			expect( tryAgain() ).toBeUndefined();
+		}
+	);
+
 	it( 'shows a failure to create the chat, with the text ready to send again', async () => {
 		let creates = 0;
 		routes[ 'POST /plume/v1/conversations' ] = () => {
@@ -421,11 +436,19 @@ describe( 'ChatApp — sending', () => {
 			);
 		let plans = 0;
 		let arrived = false;
+		const sentId = () =>
+			apiFetch.mock.calls.find( ( [ o ] ) => o.data?.request_id )[ 0 ]
+				.data.request_id;
 		routes[ 'GET /plume/v1/conversations/1/messages' ] = () =>
 			Promise.resolve(
 				arrived
 					? [
-							{ id: 5, role: 'user', content: 'Rewrite it' },
+							{
+								id: 5,
+								role: 'user',
+								content: 'Rewrite it',
+								request_id: sentId(),
+							},
 							{ id: 6, role: 'assistant', content: 'Done.' },
 						]
 					: []
@@ -456,5 +479,116 @@ describe( 'ChatApp — sending', () => {
 
 		expect( container.textContent ).toContain( 'Done.' );
 		expect( plans ).toBe( before + 1 );
+	} );
+} );
+
+describe( 'ChatApp: the WordPress AI provider', () => {
+	let container;
+	let root;
+
+	const CONNECTION = {
+		canChoose: true,
+		usesPlume: false,
+		usesConnected: true,
+		providerReady: true,
+		route: 'connected',
+		connectorsUrl: '/wp-admin/options-connectors.php',
+	};
+
+	beforeEach( () => {
+		resetContentGapsCache();
+		window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume' );
+		window.HTMLElement.prototype.scrollIntoView = jest.fn();
+		apiFetch.mockReset();
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => root.unmount() );
+		document.body.removeChild( container );
+		delete window.plumeData;
+	} );
+
+	const mount = async ( connection, failure ) => {
+		window.plumeData = {
+			settingsUrl: '/wp-admin/admin.php?page=plume-settings',
+			connection,
+		};
+		apiFetch.mockImplementation( ( { method, path } ) => {
+			if ( 'POST' === method && path.endsWith( '/messages' ) ) {
+				return Promise.reject( failure );
+			}
+			if ( 'POST' === method ) {
+				return Promise.resolve( { id: 3, title: 'New conversation' } );
+			}
+			return Promise.resolve( [] );
+		} );
+		await act( async () => {
+			root.render( <ChatApp /> );
+			await flush();
+		} );
+	};
+
+	const box = () => container.querySelector( '.plume-composer__input' );
+
+	const submit = async ( text ) => {
+		const setter = Object.getOwnPropertyDescriptor(
+			window.HTMLTextAreaElement.prototype,
+			'value'
+		).set;
+		await act( async () => {
+			setter.call( box(), text );
+			box().dispatchEvent( new Event( 'input', { bubbles: true } ) );
+			box().dispatchEvent(
+				new KeyboardEvent( 'keydown', { key: 'Enter', bubbles: true } )
+			);
+			await flush();
+		} );
+	};
+
+	const hrefs = () =>
+		[ ...container.querySelectorAll( '.components-notice a, [role="alert"] a' ) ].map(
+			( a ) => a.getAttribute( 'href' )
+		);
+
+	it( 'says the provider is not available and keeps the question in the box', async () => {
+		await mount( CONNECTION, {
+			code: 'ai_client_unavailable',
+			message: 'Server words.',
+		} );
+
+		await submit( 'Write about rain' );
+
+		expect( container.textContent ).toContain(
+			'Claude is not available through WordPress right now.'
+		);
+		expect( box().value ).toBe( 'Write about rain' );
+		expect( container.querySelector( '.plume-bubble' ) ).toBeNull();
+		expect( hrefs() ).toEqual( [
+			'/wp-admin/options-connectors.php',
+			'/wp-admin/admin.php?page=plume-settings',
+		] );
+	} );
+
+	it( 'says so before anything is sent when no provider is ready', async () => {
+		await mount( { ...CONNECTION, providerReady: '' } );
+
+		expect( container.textContent ).toContain(
+			'Claude is not available through WordPress right now.'
+		);
+	} );
+
+	it( 'shows no out of credits notice for a provider limit', async () => {
+		await mount( CONNECTION, {
+			code: 'rate_limit_exceeded',
+			message: 'Your provider is busy.',
+		} );
+
+		await submit( 'Write about rain' );
+
+		expect( container.textContent ).toContain( 'Your provider is busy.' );
+		expect( container.querySelector( '.plume-out-of-credits-banner' ) ).toBeNull();
 	} );
 } );

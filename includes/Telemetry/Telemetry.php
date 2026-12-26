@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Connection;
+use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
@@ -194,7 +196,7 @@ final class Telemetry {
 	 * Worked out on first use, so a page view that records nothing never reads the consent option.
 	 *
 	 * @since 2.3.0
-	 * @since NEXT_VERSION Computed on first use instead of at boot.
+	 * @since 2.6.0 Computed on first use instead of at boot.
 	 * @return bool
 	 */
 	public static function is_active(): bool {
@@ -329,10 +331,12 @@ final class Telemetry {
 		$now      = time();
 		$settings = new ProviderSettings();
 		$types    = [];
+		// An address kept only so that a site can go back to it is not set up.
+		$ollama_aside = 'ollama' === Connection::unused_key() && 'ollama' !== ProviderFactory::default_slug();
 		foreach ( EventSchema::PROVIDERS as $type ) {
 			// Ollama has no key; a configured server URL counts as set up.
 			$is_set = 'ollama' === $type
-				? '' !== (string) get_option( 'plume_ollama_url', '' )
+				? ! $ollama_aside && '' !== (string) get_option( 'plume_ollama_url', '' )
 				: $settings->has_key( $type );
 			if ( $is_set ) {
 				$types[] = $type;
@@ -483,7 +487,7 @@ final class Telemetry {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function cap( array $queue ): array {
-		return count( $queue ) > self::MAX_QUEUE ? array_values( array_slice( $queue, -self::MAX_QUEUE ) ) : array_values( $queue );
+		return array_values( count( $queue ) > self::MAX_QUEUE ? array_slice( $queue, -self::MAX_QUEUE ) : $queue );
 	}
 
 	/**

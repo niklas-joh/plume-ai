@@ -1,7 +1,7 @@
 # WordPress 7.0 — stilus Augmentation Plan
 ## Phased Implementation Roadmap
 
-> **Purpose.** Reference document for the WP 7.0 (GA 2026-05-20) augmentation work. Each phase is independently shippable; only Phase 3 depends on WP 7.0 actually being released. Companion to `WP_AI_MIND_ARCHITECTURE.md`.
+> **Purpose.** Reference document for the WP 7.0 (GA 2026-05-20) augmentation work. Each phase is independently shippable; only Phase 3 depends on WP 7.0 actually being released.
 >
 > **Status.** Plan approved 2026-05-10 after dialogue. Ready for staged implementation through `wordpress-planner` → `wordpress-standards-validator` → human approval → `wordpress-coder` → `wordpress-reviewer` pipeline.
 
@@ -82,6 +82,8 @@ Single function consolidating the four scattered gates (tier feature check, mont
 - **Required by:** 4.1 (Abilities `permission_callback`s)
 
 ### 1.4 Recognise `ANTHROPIC_API_KEY` alongside `CLAUDE_API_KEY`
+
+> Overtaken: from version 3.0 Plume takes no Claude key of its own, from its settings or from the environment, so `CLAUDE_API_KEY` is not a site's key. A site reaches Claude through WordPress (which reads `ANTHROPIC_API_KEY`) or with Plume credits. The same applies to the check for 1.4 under "Per-item verification".
 
 `ProviderSettings::ENV_VARS` (`includes/Settings/ProviderSettings.php:27-31`) maps `claude` → `CLAUDE_API_KEY`. Recognise both, with `ANTHROPIC_API_KEY` winning if both are present (it's the standard name and what WP 7.0's Connectors API expects).
 
@@ -316,7 +318,6 @@ On a WP 7.0 staging site with stilus installed and an Anthropic key configured v
 
 ## References
 
-- [`docs/WP_AI_MIND_ARCHITECTURE.md`](./WP_AI_MIND_ARCHITECTURE.md) — current architecture spec
 - [Issue #497](https://github.com/niklas-joh/plume-ai/issues/497) — Tier-sync webhook gap (out of plan)
 - WP 7.0 dev-notes:
   - AI Client SDK (2026-03-18)

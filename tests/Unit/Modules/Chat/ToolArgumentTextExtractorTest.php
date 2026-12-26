@@ -71,21 +71,10 @@ class ToolArgumentTextExtractorTest extends TestCase {
 		$this->assertSame( "\u{FFFD}", $this->run_in_pieces( 'message', '{"message":"\\ude00"}', 1 ) );
 	}
 
-	public function test_words_are_counted(): void {
-		$extractor = new ToolArgumentTextExtractor( 'content' );
-		$extractor->feed( '{"post_id":1,"content":"One two' );
-		$this->assertSame( 2, $extractor->words() );
-		$extractor->feed( ' thr' );
-		$extractor->feed( 'ee\\nfour  "}' );
-		$this->assertSame( 4, $extractor->words() );
-	}
-
 	public function test_the_tool_map(): void {
 		$this->assertSame( 'analysis', ToolArgumentTextExtractor::field_for( 'plan_post' ) );
 		$this->assertSame( 'analysis', ToolArgumentTextExtractor::field_for( 'plan_update' ) );
-		$this->assertNull( ToolArgumentTextExtractor::field_for( 'submit_post_content' ), 'No tool reports a word count any more.' );
+		$this->assertNull( ToolArgumentTextExtractor::field_for( 'submit_post_content' ) );
 		$this->assertNull( ToolArgumentTextExtractor::field_for( 'get_post_content' ) );
-		$this->assertTrue( ToolArgumentTextExtractor::is_display_tool( 'plan_update' ) );
-		$this->assertFalse( ToolArgumentTextExtractor::is_display_tool( 'submit_post_content' ) );
 	}
 }

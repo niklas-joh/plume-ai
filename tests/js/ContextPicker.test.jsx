@@ -4,18 +4,13 @@
  * @see src/admin/components/Chat/ContextPicker.jsx
  */
 import React, { act, useState } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import Composer from '../../src/admin/components/Chat/Composer';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
-
 // Stands for a starter row on the home, which opens the picker from outside.
 function Screen() {
 	const [ forced, setForced ] = useState( false );
@@ -41,16 +36,13 @@ describe( 'ContextPicker — focus', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
 		act( () => root.render( <Screen /> ) );
 	} );
 
 	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 		jest.useRealTimers();
 		apiFetch.mockReset();
 	} );

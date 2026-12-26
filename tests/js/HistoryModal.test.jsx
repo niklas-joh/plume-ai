@@ -4,34 +4,23 @@
  * @see src/admin/home/HistoryModal.jsx
  */
 import React, { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import HistoryModal from '../../src/admin/home/HistoryModal';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
-
 describe( 'HistoryModal', () => {
 	let container;
 	let root;
 	const handlers = {};
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		handlers.onSelect = jest.fn();
 		handlers.onDelete = jest.fn();
 		handlers.onClose = jest.fn();
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
 	} );
 
 	const render = ( conversations ) =>

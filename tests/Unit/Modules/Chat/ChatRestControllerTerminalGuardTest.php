@@ -10,6 +10,7 @@ use Plume\DB\ConversationStore;
 use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\PlanGuard;
 use Plume\Modules\Chat\TurnObserver;
+use Plume\Modules\Chat\TurnResult;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
@@ -20,6 +21,7 @@ use Plume\Tests\Helpers\WpdbStubFactory;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -57,6 +59,8 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		$this->provider_calls = 0;
 		$this->user_id        = 1;
 		$this->transients     = [];
@@ -71,7 +75,7 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		Functions\when( '_prime_post_caches' )->justReturn( null );
 		Functions\when( 'get_post' )->justReturn( null );
 		Functions\when( 'get_transient' )->alias(
-			fn( $key ) => str_starts_with( (string) $key, 'plume_credit_limit_' ) ? 100 : ( $this->transients[ (string) $key ] ?? false )
+			fn( $key ) => $this->transients[ (string) $key ] ?? false
 		);
 		Functions\when( 'set_transient' )->alias(
 			function ( $key, $value ) {
@@ -215,6 +219,51 @@ class ChatRestControllerTerminalGuardTest extends TestCase {
 		$done = end( $this->observer->events );
 		$this->assertSame( 'on_done', $done[0] );
 		return $done[2];
+	}
+
+	// -------------------------------------------------------------------------
+	// A reply that reached the output limit
+	// -------------------------------------------------------------------------
+
+	private function cut_off( string $content, ?array $tool_call = null ): CompletionResponse {
+		return new CompletionResponse(
+			content:           $content,
+			model:             'claude-3-5-sonnet',
+			prompt_tokens:     10,
+			completion_tokens: 8192,
+			raw:               [ 'stop_reason' => 'max_tokens' ],
+			tool_call:         $tool_call,
+		);
+	}
+
+	public function test_a_cut_off_reply_says_it_stops_early(): void {
+		$body = $this->send( 'Explain permalinks', [ $this->cut_off( 'A permalink is the' ) ] );
+
+		$this->assertStringStartsWith( "A permalink is the\n\n", $body['content'] );
+		$this->assertStringContainsString( 'length limit', $body['content'] );
+		$this->assertSame( TurnResult::CUT_OFF, $this->turn_status() );
+	}
+
+	public function test_a_cut_off_tool_call_is_not_run_and_the_person_is_told(): void {
+		$this->tool_executor->expects( $this->never() )->method( 'execute' );
+
+		$body = $this->send(
+			'Rewrite this post',
+			[ $this->cut_off( '', [ 'id' => 'tc_1', 'name' => 'plan_update', 'arguments' => [] ] ) ],
+			224
+		);
+
+		$this->assertStringContainsString( 'too long to finish', $body['content'] );
+		$this->assertSame( 1, $this->provider_calls, 'No second paid call is made.' );
+		$this->assertSame( TurnResult::CUT_OFF, $this->turn_status() );
+	}
+
+	public function test_a_cut_off_article_is_never_staged_as_a_post(): void {
+		$this->tool_executor->expects( $this->never() )->method( 'stage_prose_post' );
+
+		$this->send( 'Write a post about composting', [ $this->cut_off( $this->fixture( 'prose-create-article' ) ) ] );
+
+		$this->assertSame( TurnResult::CUT_OFF, $this->turn_status() );
 	}
 
 	// -------------------------------------------------------------------------

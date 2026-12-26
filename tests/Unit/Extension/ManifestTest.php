@@ -11,10 +11,9 @@ namespace Plume\Tests\Unit\Extension;
 
 use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
+use Plume\Extension\BackgroundText;
 use Plume\Extension\Hooks;
-use Plume\Runs\RunContext;
-use Plume\Runs\StepHandler;
-use Plume\Runs\StepResult;
+use Plume\Extension\ScheduledPosts;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -27,6 +26,16 @@ use ReflectionMethod;
 class ManifestTest extends TestCase {
 
 	private const MANIFEST = 'includes/Extension/manifest.json';
+
+	/**
+	 * Released entries that were withdrawn without a new API major. Add-ons ask supports() before they use
+	 * what sat behind these capabilities, so they see them go.
+	 */
+	private const WITHDRAWN = [
+		'capabilities'     => [ 'background.batch', 'background.drafting', 'background.skills' ],
+		'hooks'            => [ 'BACKGROUND_SKILLS' ],
+		'contract_classes' => [ 'Plume\\Runs\\StepHandler', 'Plume\\Runs\\StepResult', 'Plume\\Runs\\RunContext' ],
+	];
 
 	/**
 	 * Decoded manifest from the working tree.
@@ -167,57 +176,33 @@ class ManifestTest extends TestCase {
 	}
 
 	/**
-	 * The classes an add-on implements or receives (background skills) are listed with their public
-	 * signatures, and the code must match. The filter that registers them is covered by test_hooks_match_the_manifest().
+	 * The classes an add-on calls are listed with their public signatures, and the code must match.
 	 */
 	public function test_contract_classes_match_the_manifest(): void {
 		$manifest = self::manifest();
-		$this->assertContains( 'background.skills', $manifest['capabilities'] );
-		$this->assertContains( 'background.drafting', $manifest['capabilities'], 'RunContext::free_days(), ideas() and draft() are listed, so their capability must be too.' );
-		$this->assertArrayHasKey( 'BACKGROUND_SKILLS', $manifest['php']['hooks'] );
-		$this->assertSame( 'plume_background_run_handlers', $manifest['php']['hooks']['BACKGROUND_SKILLS']['name'] );
-		$this->assertSame( Hooks::BACKGROUND_SKILLS, $manifest['php']['hooks']['BACKGROUND_SKILLS']['name'] );
+		$this->assertContains( 'background.text', $manifest['capabilities'], 'BackgroundText is listed, so its capability must be too.' );
+		$this->assertContains( 'posts.schedule', $manifest['capabilities'], 'ScheduledPosts is listed, so its capability must be too.' );
 
 		$classes = $manifest['php']['contract_classes'] ?? [];
 		$this->assertEqualsCanonicalizing(
-			[ StepHandler::class, StepResult::class, RunContext::class ],
+			[ BackgroundText::class, ScheduledPosts::class ],
 			array_keys( $classes ),
-			'The background skill contract classes changed. Change the capability list too.'
+			'The contract classes changed. Change the capability list too.'
 		);
 
 		foreach ( $classes as $name => $entry ) {
-			$this->assertTrue( class_exists( $name ) || interface_exists( $name ), "{$name} does not exist." );
+			$this->assertTrue( class_exists( $name ), "{$name} does not exist." );
 			$reflection = new ReflectionClass( $name );
-			$this->assertSame( $reflection->isInterface() ? 'interface' : 'class', $entry['kind'], "{$name} changed kind." );
+			$this->assertSame( 'class', $entry['kind'], "{$name} changed kind." );
 
 			$methods = $entry['methods'];
 			ksort( $methods );
-			$this->assertSame( $methods, self::contract_methods( $reflection, array_keys( $methods ) ), "{$name}: a listed method is missing or its signature differs from manifest.json." );
+			$public = array_map( static fn( ReflectionMethod $m ): string => $m->getName(), $reflection->getMethods( ReflectionMethod::IS_PUBLIC ) );
+			$this->assertSame( $methods, self::contract_methods( $reflection, $public ), "{$name}: its public methods and manifest.json differ." );
 
-			foreach ( $entry['constants'] as $constant ) {
-				$this->assertTrue( $reflection->hasConstant( $constant ), "{$name}::{$constant} is missing." );
-			}
+			$constants = array_keys( $reflection->getConstants( \ReflectionClassConstant::IS_PUBLIC ) );
+			$this->assertEqualsCanonicalizing( $entry['constants'], $constants, "{$name}: its public constants and manifest.json differ." );
 		}
-
-		// Every method of the handler interface is part of what an add-on must implement.
-		$interface = array_map( static fn( ReflectionMethod $m ): string => $m->getName(), ( new ReflectionClass( StepHandler::class ) )->getMethods() );
-		sort( $interface );
-		$this->assertSame( $interface, array_keys( $classes[ StepHandler::class ]['methods'] ), 'StepHandler gained or lost a method that the manifest does not list.' );
-
-		// Add-ons create results and only the engine reads them, so a new kind does not break an add-on built
-		// before it. WAIT came with the capability 'background.batch', which is what tells an add-on it exists.
-		$kinds = ( new ReflectionClass( StepResult::class ) )->getConstants();
-		ksort( $kinds );
-		$this->assertSame( [ 'DONE', 'FAIL', 'NEXT', 'WAIT' ], array_keys( $kinds ) );
-		$this->assertContains( 'background.batch', $manifest['capabilities'], 'StepResult::WAIT and wait() belong to background.batch.' );
-
-		// A batch method without its capability would reach an add-on that cannot test for it.
-		foreach ( array_keys( $classes[ RunContext::class ]['methods'] ) as $method ) {
-			if ( 0 === strpos( $method, 'submit_' ) || 0 === strpos( $method, 'collect_' ) ) {
-				$this->assertContains( 'background.batch', $manifest['capabilities'], "RunContext::{$method}() needs the capability 'background.batch'." );
-			}
-		}
-		$this->assertArrayHasKey( 'wait', $classes[ StepResult::class ]['methods'] );
 	}
 
 	/**
@@ -236,7 +221,7 @@ class ManifestTest extends TestCase {
 			return; // A new major may break anything; add-ons check VERSION_MAJOR.
 		}
 
-		foreach ( $released['capabilities'] as $capability ) {
+		foreach ( array_diff( $released['capabilities'], self::WITHDRAWN['capabilities'] ) as $capability ) {
 			$this->assertContains( $capability, $current['capabilities'], "Capability '{$capability}' was removed." );
 		}
 		foreach ( $released['php']['constants'] as $constant ) {
@@ -246,13 +231,13 @@ class ManifestTest extends TestCase {
 			$this->assertArrayHasKey( $name, $current['php']['methods'], "Method {$name}() was removed." );
 			$this->assertSame( $signature, $current['php']['methods'][ $name ], "Method {$name}() changed its signature." );
 		}
-		foreach ( $released['php']['hooks'] as $constant => $hook ) {
+		foreach ( array_diff_key( $released['php']['hooks'], array_flip( self::WITHDRAWN['hooks'] ) ) as $constant => $hook ) {
 			$this->assertArrayHasKey( $constant, $current['php']['hooks'], "Hook {$constant} was removed." );
 			$this->assertSame( $hook, $current['php']['hooks'][ $constant ], "Hook {$constant} changed." );
 		}
 
 		$additions_to_existing = [];
-		foreach ( $released['php']['contract_classes'] ?? [] as $name => $entry ) {
+		foreach ( array_diff_key( $released['php']['contract_classes'] ?? [], array_flip( self::WITHDRAWN['contract_classes'] ) ) as $name => $entry ) {
 			$this->assertArrayHasKey( $name, $current['php']['contract_classes'] ?? [], "Contract class {$name} was removed." );
 			$now = $current['php']['contract_classes'][ $name ];
 			$this->assertSame( $entry['kind'], $now['kind'], "Contract class {$name} changed kind." );

@@ -1,0 +1,31 @@
+/* The check beside a page Plume made. */
+
+.plume-page-check {
+	padding: 16px;
+}
+
+.plume-page-check h3 {
+	margin: 0 0 8px;
+}
+
+.plume-page-check__list {
+	margin: 0 0 20px;
+}
+
+.plume-page-check__list li {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-bottom: 12px;
+	overflow-wrap: anywhere;
+}
+
+.plume-page-check__warning {
+	color: #b32d2e;
+}
+
+.plume-page-check__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}

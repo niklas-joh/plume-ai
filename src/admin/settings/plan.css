@@ -1,0 +1,69 @@
+/* The plan, connection and licence in Settings, Plan and usage (TierStatusPage,
+   rendered in PHP). It keeps WordPress's own .form-table, .card and .button and
+   only adds Plume's tokens on top.
+   Mobile first: the phone layout is the default, wider rules use min-width. */
+.plume-upgrade {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-stack);
+}
+
+/* It takes the focus when a link leads to it, and is not a control. */
+#plume-plan:focus {
+	outline: none;
+}
+
+/* The text-safe variants: the base semantic colours are below 4.5:1 as text. */
+.plume-upgrade .plume-status--active {
+	color: var(--plume-color-success-text);
+}
+
+.plume-upgrade .plume-status--expired {
+	color: var(--plume-color-error-text);
+}
+
+/* The bar fills its cell of the plan table, up to a comfortable length. */
+.plume-upgrade .form-table .plume-progress {
+	max-width: 300px;
+	margin-top: var(--plume-space-1);
+}
+
+.plume-upgrade .plume-upgrade-connect {
+	display: inline-flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+}
+
+/* The gap above gives the rhythm; WordPress's .card top margin would
+   double it. */
+.plume-upgrade-card {
+	margin-top: 0;
+	max-width: 600px;
+}
+
+/* Sits under another card, which has no bottom margin. */
+.plume-licence-card {
+	margin-top: 16px;
+}
+
+.plume-upgrade-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-2);
+}
+
+/* Full-width buttons on a phone; natural width from 600px (the same step as
+   the list search field in shared.css). */
+.plume-upgrade-actions .button {
+	flex: 1 1 100%;
+	justify-content: center;
+	text-align: center;
+}
+
+@media (min-width: 600px) {
+
+	.plume-upgrade-actions .button {
+		flex: 0 0 auto;
+	}
+}

@@ -85,11 +85,11 @@ final class PostBlocks {
 	 * The new body of a post from the model's answer.
 	 *
 	 * `[[keep 3]]` or `[[keep 3-7]]` on a line of its own stands for those stored blocks, which
-	 * are copied byte for byte. Everything else is new: it is converted to blocks where needed
-	 * and passed through wp_kses_post(). A block neither kept nor written again is removed.
+	 * are copied byte for byte. Everything else is new and is converted to blocks where needed.
+	 * A block neither kept nor written again is removed. Nothing is filtered here: saving the
+	 * result runs wp_kses_post() on every part the post does not already hold.
 	 *
-	 * An answer with no keep line, heading line or block comment is returned as before this
-	 * existed: filtered, and converted when it is saved.
+	 * An answer with no keep line, heading line or block comment is returned as written.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $answer       What the model wrote.
@@ -159,12 +159,7 @@ final class PostBlocks {
 		}
 
 		if ( [ [ 'text' => $answer ] ] === $items && ! \has_blocks( $answer ) ) {
-			return [ 'content' => \wp_kses_post( $answer ) ];
-		}
-
-		$stored = [];
-		foreach ( $blocks as $html ) {
-			$stored[ $this->key( $html ) ] = $html;
+			return [ 'content' => $answer ];
 		}
 
 		$parts = [];
@@ -180,12 +175,8 @@ final class PostBlocks {
 				if ( '' === trim( $html ) ) {
 					continue;
 				}
-				if ( null !== $segment['name'] ) {
-					// A block written out again unchanged is the stored one, so it is not filtered.
-					$parts[] = $stored[ $this->key( $html ) ] ?? \wp_kses_post( $html );
-					continue;
-				}
-				$parts[] = trim( \wp_kses_post( $this->normaliser->normalise( $html ) ) );
+				// Loose text is converted on its own, so it cannot merge with a kept classic part.
+				$parts[] = null !== $segment['name'] ? $html : trim( $this->normaliser->normalise( $html ) );
 			}
 		}
 
@@ -239,8 +230,8 @@ final class PostBlocks {
 			],
 		];
 
-		// Without an HTML comment there is no block delimiter.
-		if ( ! str_contains( $content, '<!--' ) ) {
+		// Without a block delimiter there is nothing to cut apart.
+		if ( ! preg_match( '#<!--\s+/?wp:#', $content ) ) {
 			return $whole;
 		}
 

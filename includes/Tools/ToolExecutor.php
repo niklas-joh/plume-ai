@@ -13,7 +13,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\LayoutGuard;
 use Plume\Content\PostBlocks;
+use Plume\PageEdit\PageEditing;
+use Plume\PageMake\PageCreation;
+use Plume\PageMake\PageTools;
 
 /**
  * Executes tool calls on behalf of an authenticated user.
@@ -76,9 +80,10 @@ class ToolExecutor {
 	 * @param int    $user_id    WordPress user ID performing the call.
 	 * @param string $surface    Plugin screen the chat turn came from (Surface::VALUES or ''),
 	 *                           for usage statistics only.
+	 * @param string $request    What the person typed in the chat turn; since NEXT_VERSION.
 	 * @return array
 	 */
-	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
+	public function execute( string $tool_name, array $args, int $user_id, string $surface = '', string $request = '' ): array {
 		$checked = $this->gate->check( $tool_name, $args, $user_id );
 		if ( isset( $checked['error'] ) ) {
 			return [ 'error' => $checked['error'] ];
@@ -96,7 +101,7 @@ class ToolExecutor {
 			];
 		}
 
-		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this, $request );
 		if ( \is_wp_error( $result ) ) {
 			return [ 'error' => $result->get_error_message() ];
 		}
@@ -134,6 +139,8 @@ class ToolExecutor {
 			'plan_post'           => [ $this, 'plan_post' ],
 			'plan_update'         => [ $this, 'plan_update' ],
 			'submit_post_content' => [ $this, 'submit_post_content' ],
+			'plan_page'           => [ new PageTools(), 'plan' ],
+			'find_pictures'       => [ new PageTools(), 'pictures' ],
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {
@@ -220,10 +227,19 @@ class ToolExecutor {
 			return [ 'error' => 'Not authorised to read this post.' ];
 		}
 
-		$for_edit = true === filter_var( $args['for_edit'] ?? false, FILTER_VALIDATE_BOOLEAN );
+		// After the permission check, so a post's type is not told to someone who cannot read it.
+		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
+		$can_edit = \user_can( $user_id, 'edit_post', $post->ID );
+		$refusal  = $can_edit ? LayoutGuard::refusal( $post ) : null;
+
+		// A page chat will not rewrite is read as text either way, so its markup is not paid for.
+		$for_edit = null === $refusal && true === filter_var( $args['for_edit'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		if ( $for_edit ) {
 			// The stored markup holds block settings, shortcodes and comments, which the right to read does not cover.
-			if ( ! \user_can( $user_id, 'edit_post', $post->ID ) ) {
+			if ( ! $can_edit ) {
 				return [ 'error' => \__( 'Insufficient permissions to edit this post.', 'plume' ) ];
 			}
 			$numbered = ( new PostBlocks() )->numbered( $post->post_content );
@@ -247,7 +263,28 @@ class ToolExecutor {
 			$result['base_version'] = self::read_version( $post );
 		}
 
+		// Said on reading, so the model does not spend credits writing a body that would be refused.
+		if ( null !== $refusal ) {
+			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
+			$result['editing_note'] = $this->opens_in_editor( $post, $user_id )
+				// Empty content, so no page is written only to be thrown away.
+				? 'This page is changed in the page editor, not here. If the user asks for a change to it, call plan_update for it with a short description in changes and content set to an empty string: they are then offered a way to make the change there. Do not write out a new version.'
+				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
+		}
+
 		return $result;
+	}
+
+	/**
+	 * Whether a change to this page can be offered in the page editor instead.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post    Page.
+	 * @param int      $user_id WordPress user ID performing the call.
+	 * @return bool
+	 */
+	private function opens_in_editor( \WP_Post $post, int $user_id ): bool {
+		return \get_current_user_id() === $user_id && PageEditing::offers( $post->ID );
 	}
 
 	/**
@@ -300,14 +337,19 @@ class ToolExecutor {
 	}
 
 	/**
-	 * Retrieve a list of published pages.
+	 * Retrieve the published pages, and apart from them the unpublished ones the person may read.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Unpublished pages are listed too, without a link.
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
-	private function get_pages( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
+	private function get_pages( array $args, int $user_id ): array {
+		if ( ! \in_array( 'page', $this->registry->allowed_post_types(), true ) ) {
+			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
 		$count = min( max( 1, (int) ( $args['count'] ?? 10 ) ), 20 );
 
 		$query = new \WP_Query(
@@ -329,9 +371,35 @@ class ToolExecutor {
 				'permalink' => \get_permalink( $post->ID ),
 			];
 		}
+		// A draft has no address to give out, so it is listed on its own for finding it by name:
+		// the 20 changed last, whatever number of published pages was asked for.
+		$query = new \WP_Query(
+			[
+				'post_type'      => 'page',
+				'posts_per_page' => 20,
+				'post_status'    => [ 'draft', 'pending', 'future', 'private' ],
+				'orderby'        => 'modified',
+				'no_found_rows'  => true,
+			] + ( \user_can( $user_id, 'edit_others_pages' ) ? [] : [ 'author' => $user_id ] )
+		);
+
+		$unpublished = [];
+		foreach ( $query->posts as $post ) {
+			if ( ! $this->user_can_read( $user_id, $post ) ) {
+				continue;
+			}
+			$unpublished[] = [
+				'id'     => $post->ID,
+				'title'  => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'status' => $post->post_status,
+			];
+		}
 		\wp_reset_postdata();
 
-		return [ 'pages' => $pages ];
+		return [
+			'pages'       => $pages,
+			'unpublished' => $unpublished,
+		];
 	}
 
 	/**
@@ -411,17 +479,27 @@ class ToolExecutor {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post_type ) ) {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		if ( ! \user_can( $user_id, $caps['create'] ) ) {
+		// Pages are designed, not written as one body of text, so chat makes them with plan_page.
+		if ( 'page' === $post_type ) {
+			$refusal = PageCreation::refusal( $user_id );
+			return [
+				'error'         => null === $refusal
+					? 'This tool does not make pages. Call plan_page instead.'
+					: PageCreation::message( $refusal ),
+				'use_page_tool' => true,
+			];
+		}
+
+		if ( ! ToolPermissions::may_create( $post_type, $user_id ) ) {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
-		$content = \wp_kses_post( $args['content'] ?? '' );
-		if ( '' === $content ) {
+		$content = PostSaver::validate_draft_text( $args['content'] ?? '' );
+		if ( \is_wp_error( $content ) || '' === trim( $content ) ) {
 			return [ 'error' => 'The full post content (content) is required.' ];
 		}
 
@@ -553,6 +631,19 @@ class ToolExecutor {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
+		// The new body would replace a designed one. No card appears, so nothing can be approved.
+		$layout_refusal = LayoutGuard::refusal( $post );
+		if ( null !== $layout_refusal ) {
+			// Still a refusal for any other caller. Chat reads the status and offers the page's own box.
+			return [ 'error' => $layout_refusal ] + ( $this->opens_in_editor( $post, $user_id )
+				? [
+					'status'  => 'open_page',
+					'post_id' => $post->ID,
+					'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				]
+				: [] );
+		}
+
 		$changes = \sanitize_textarea_field( $args['changes'] ?? '' );
 		if ( '' === $changes && $from_read ) {
 			return [ 'error' => 'A description of changes is required.' ];
@@ -562,18 +653,16 @@ class ToolExecutor {
 			return [ 'error' => \__( 'This post has changed since it was read, or was not read for editing. Call get_post_content again with for_edit true and build the change on that.', 'plume' ) ];
 		}
 
-		$new_content = (string) ( $args['content'] ?? '' );
-		if ( $from_read && '' !== $new_content ) {
-			// Filters only what is new: a block the model keeps is copied as it is stored.
+		$new_content = PostSaver::validate_draft_text( $args['content'] ?? '' );
+		if ( $from_read && ! \is_wp_error( $new_content ) && '' !== trim( $new_content ) ) {
+			// Puts the blocks the model keeps back in. Nothing is filtered here: saving does that.
 			$rebuilt = ( new PostBlocks() )->rebuild( $new_content, $post->post_content );
 			if ( isset( $rebuilt['error'] ) ) {
 				return $rebuilt;
 			}
 			$new_content = $rebuilt['content'];
-		} else {
-			$new_content = \wp_kses_post( $new_content );
 		}
-		if ( '' === $new_content ) {
+		if ( \is_wp_error( $new_content ) || '' === trim( $new_content ) ) {
 			return [ 'error' => 'The full updated post content (content) is required.' ];
 		}
 
@@ -634,12 +723,7 @@ class ToolExecutor {
 			return $status;
 		}
 
-		$caps = PostTypeCaps::resolve( $post_type );
-		if ( null !== $caps && \user_can( $user_id, $caps['publish'] ) ) {
-			return 'publish';
-		}
-
-		return 'pending';
+		return ToolPermissions::may_publish( $post_type, $user_id ) ? 'publish' : 'pending';
 	}
 
 	/**
@@ -712,7 +796,7 @@ class ToolExecutor {
 	 *
 	 * @since 1.0.0
 	 * @since 2.5.0 Applies the plan itself when the permission list allows it.
-	 * @since NEXT_VERSION An applied change carries `not_saved`, a sentence naming the
+	 * @since 2.6.0 An applied change carries `not_saved`, a sentence naming the
 	 *                     fields that were left out.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
@@ -722,11 +806,7 @@ class ToolExecutor {
 		$data = $this->persist_plan( $data, $user_id );
 		$id   = $data['id'];
 
-		$is_update = 'update' === ( $data['plan_type'] ?? 'create' );
-		$action    = ToolPermissions::action_for_plan( $data );
-		$target    = $is_update ? \get_post( \absint( $data['post_id'] ?? 0 ) ) : null;
-		$is_live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
-		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::mode_for_change( $action, (string) ( $data['post_status'] ?? '' ), $is_live ) ) {
+		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::decide( $data ) ) {
 			return $data;
 		}
 
@@ -773,7 +853,7 @@ class ToolExecutor {
 		$data['id']     = $id;
 		$data['status'] = 'pending_approval';
 		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-		$data['can_always_allow'] = \user_can( $user_id, 'manage_options' );
+		$data['can_always_allow'] = ToolPermissions::may_change_list( $user_id );
 		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
 
 		return $data;
@@ -834,7 +914,7 @@ class ToolExecutor {
 			'post_title'       => $post->post_title,
 			...$seo_fields,
 			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-			'can_always_allow' => \user_can( $user_id, 'manage_options' ),
+			'can_always_allow' => ToolPermissions::may_change_list( $user_id ),
 		];
 		// The fingerprint stays on the stored plan: what is returned here goes to the model.
 		\set_transient( self::plan_transient_key( $user_id, $id ), $plan + [ 'seen_state' => PlanApplier::seo_state( $post ) ], HOUR_IN_SECONDS );
@@ -900,8 +980,6 @@ class ToolExecutor {
 			return $this->stage_seo_plan( $post, $seo_data, $user_id );
 		}
 
-		// No log_usage() here: it takes credits, and ProxyClient already counts the managed
-		// SEO calls from the Worker's credits_charged (see generate_for_post()).
 		$applied = \Plume\Modules\Seo\SeoModule::apply_for_post( $post_id, $seo_data, $user_id );
 
 		return [

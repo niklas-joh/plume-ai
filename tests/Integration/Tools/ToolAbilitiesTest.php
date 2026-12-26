@@ -25,12 +25,24 @@ use Plume\Tools\ToolRegistry;
 class ToolAbilitiesTest extends IntegrationTestCase {
 
 	/**
+	 * Abilities a test registered as another plugin would.
+	 *
+	 * @var string[]
+	 */
+	private array $outside_abilities = [];
+
+	/**
 	 * Restore the options these tests change.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public function tear_down(): void {
+		foreach ( $this->outside_abilities as $name ) {
+			if ( wp_has_ability( $name ) ) {
+				wp_unregister_ability( $name );
+			}
+		}
 		delete_option( 'plume_enable_write_tools' );
 		wp_set_current_user( 0 );
 		parent::tear_down();
@@ -52,17 +64,36 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The registry offers exactly the nine tools the abilities carry.
+	 * The registry offers exactly the tools the abilities carry.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_the_registry_lists_the_nine_tools(): void {
-		$names = array_map( static fn( $tool ) => $tool->name, ( new ToolRegistry() )->get_all() );
+	public function test_the_registry_lists_every_tool(): void {
+		$registry = new ToolRegistry();
+		$names    = $this->tool_names();
 
-		$this->assertCount( 9, $names );
+		$this->assertCount( 11, $names );
 		$this->assertContains( 'get_recent_posts', $names );
 		$this->assertContains( 'generate_seo_meta', $names );
+		foreach ( $names as $name ) {
+			$this->assertSame( ToolAbilities::ability_name( $name ), $registry->ability( $name )?->get_name() );
+		}
+	}
+
+	/**
+	 * The Worker keeps the tool list warm only up to MAX_LIST_CHARS (plume-proxy/src/toolListKeeper.ts),
+	 * so the full list an editor is offered has to stay under it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_tool_list_stays_short_enough_to_be_kept(): void {
+		wp_set_current_user( self::$editor_user_id );
+
+		$sent = \Plume\Tools\ToolWireFormat::claude( ( new ToolRegistry() )->get_available() );
+
+		$this->assertLessThan( 16384, strlen( (string) wp_json_encode( $sent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) );
 	}
 
 	/**
@@ -72,13 +103,48 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_other_abilities_are_not_tools(): void {
-		$names = array_map( static fn( $tool ) => $tool->name, ( new ToolRegistry() )->get_all() );
+		$this->register_outside_ability( 'other-plugin/not-a-tool', null );
+		$registry = new ToolRegistry();
 
-		foreach ( wp_get_abilities() as $ability ) {
-			if ( null === $ability->get_meta_item( 'plume' ) ) {
-				$this->assertNotContains( $ability->get_name(), $names );
-			}
+		$this->assertNull( $registry->ability( 'not_a_tool' ) );
+		$this->assertNotContains( 'not_a_tool', array_column( $registry->get_available(), 'name' ) );
+	}
+
+	/**
+	 * Another plugin that registers before Plume does not take over one of Plume's tool names.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_plumes_ability_keeps_its_tool_name_when_another_registers_first(): void {
+		// Take Plume's abilities out, let the other plugin in first, then register Plume's again.
+		foreach ( array_keys( ToolAbilities::registrations() ) as $name ) {
+			wp_unregister_ability( $name );
 		}
+		$this->register_outside_ability( 'other-plugin/plan-post', 'plan_post' );
+		$this->during_abilities_init( [ ToolAbilities::class, 'register' ] );
+
+		$registry = new ToolRegistry();
+
+		$this->assertSame( 'plume/plan-post', $registry->ability( 'plan_post' )->get_name() );
+		$this->assertCount( 1, array_keys( array_column( $registry->get_available(), 'name' ), 'plan_post', true ) );
+	}
+
+	/**
+	 * Two other plugins with one tool name: it is offered once, and the first one runs.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_first_outside_ability_keeps_a_tool_name(): void {
+		$this->register_outside_ability( 'first-plugin/lookup', 'lookup' );
+		$this->register_outside_ability( 'second-plugin/lookup', 'lookup' );
+
+		$registry = new ToolRegistry();
+		$result   = ( new ToolExecutor( $registry ) )->execute( 'lookup', [], self::$editor_user_id );
+
+		$this->assertCount( 1, array_keys( array_column( $registry->get_available(), 'name' ), 'lookup', true ) );
+		$this->assertSame( 'first-plugin/lookup', $result['ran'] );
 	}
 
 	/**
@@ -168,6 +234,71 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A draft page can be found by name, and comes without a link.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_get_pages_lists_drafts_apart_from_published_pages(): void {
+		$live  = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'Live page',
+			]
+		);
+		$draft = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_title'  => 'Draft page',
+				'post_status' => 'draft',
+				'post_author' => self::$editor_user_id,
+			]
+		);
+		$tools = new ToolExecutor( new ToolRegistry() );
+
+		\wp_set_current_user( self::$editor_user_id );
+		$pages = $tools->execute( 'get_pages', [ 'count' => 20 ], self::$editor_user_id );
+
+		$this->assertContains( $live, array_column( $pages['pages'], 'id' ) );
+		$this->assertNotContains( $draft, array_column( $pages['pages'], 'id' ) );
+		$unpublished = array_column( $pages['unpublished'], null, 'id' );
+		$this->assertSame( 'Draft page', $unpublished[ $draft ]['title'] );
+		$this->assertArrayNotHasKey( 'permalink', $unpublished[ $draft ] );
+
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$own    = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_author' => $author,
+			]
+		);
+		// Their own, but behind a password, which an author may not open on a page.
+		$locked = self::factory()->post->create(
+			[
+				'post_type'     => 'page',
+				'post_status'   => 'draft',
+				'post_author'   => $author,
+				'post_password' => 'door',
+			]
+		);
+		$secret = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'private',
+				'post_author' => self::$editor_user_id,
+			]
+		);
+		\wp_set_current_user( $author );
+		$theirs = array_column( $tools->execute( 'get_pages', [], $author )['unpublished'], 'id' );
+
+		$this->assertContains( $own, $theirs );
+		$this->assertNotContains( $draft, $theirs );
+		$this->assertNotContains( $secret, $theirs );
+		$this->assertNotContains( $locked, $theirs );
+	}
+
+	/**
 	 * A plan staged through the executor passes the output schema, and a call without `analysis` still runs.
 	 *
 	 * @since NEXT_VERSION
@@ -185,5 +316,39 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 
 		$this->assertArrayNotHasKey( 'error', $result );
 		$this->assertSame( 'pending_approval', $result['status'] );
+	}
+
+	/**
+	 * The tool names Plume's abilities carry.
+	 *
+	 * @return string[]
+	 */
+	private function tool_names(): array {
+		return array_values( array_map( static fn( array $args ): string => $args['meta']['plume']['tool'], ToolAbilities::registrations() ) );
+	}
+
+	/**
+	 * Register an ability the way another plugin would.
+	 *
+	 * @param string      $name Ability name.
+	 * @param string|null $tool Tool name it claims, or null for an ability that is not a tool.
+	 * @return void
+	 */
+	private function register_outside_ability( string $name, ?string $tool ): void {
+		$this->outside_abilities[] = $name;
+		$this->during_abilities_init(
+			static fn() => wp_register_ability(
+				$name,
+				[
+					'label'               => $name,
+					'description'         => $name,
+					'category'            => 'plume-content',
+					'input_schema'        => [ 'type' => 'object' ],
+					'execute_callback'    => static fn() => [ 'ran' => $name ],
+					'permission_callback' => '__return_true',
+					'meta'                => null === $tool ? [] : [ 'plume' => [ 'tool' => $tool ] ],
+				]
+			)
+		);
 	}
 }

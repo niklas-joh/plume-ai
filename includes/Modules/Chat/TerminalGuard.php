@@ -33,7 +33,7 @@ final class TerminalGuard {
 	 *
 	 * @since 2.5.0
 	 */
-	private const PLAN_TOOLS = [ 'plan_post', 'plan_update', 'submit_post_content' ];
+	private const PLAN_TOOLS = \Plume\Tools\ToolRegistry::SINGLE_USE_TOOLS;
 
 	/**
 	 * Longest remainder, in characters, after which a reply counts as claim only.

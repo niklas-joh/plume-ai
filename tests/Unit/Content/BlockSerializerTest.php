@@ -55,6 +55,15 @@ class BlockSerializerTest extends TestCase {
 		$this->assertStringContainsString( '<code>', $out );
 	}
 
+	/**
+	 * The editor calls a code block broken when its code tag carries a class.
+	 */
+	public function test_a_fenced_block_is_a_code_block_the_editor_accepts(): void {
+		$out = $this->serializer->serialise( '<pre><code class="language-js">let a = 1;</code></pre>' );
+
+		$this->assertStringContainsString( '<pre class="wp-block-code"><code>let a = 1;</code></pre>', $out );
+	}
+
 	public function test_blockquote(): void {
 		$out = $this->serializer->serialise( '<blockquote><p>Wise words.</p></blockquote>' );
 		$this->assertStringContainsString( '<!-- wp:quote -->', $out );
@@ -117,5 +126,37 @@ class BlockSerializerTest extends TestCase {
 		$out = $this->serializer->serialise( '<p>Fish &amp; chips &lt;tag&gt;</p>' );
 		$this->assertStringContainsString( 'Fish &amp; chips', $out );
 		$this->assertStringContainsString( '&lt;tag&gt;', $out );
+	}
+
+	/**
+	 * libxml2 2.11 and 2.12 once lost every one of these; this fails there if that returns.
+	 */
+	public function test_every_top_level_element_is_kept_in_order(): void {
+		$out = $this->serializer->serialise( "<h2>Café £5 😀</h2>\n<p>Intro.</p>\n<ul>\n<li>Monday</li>\n</ul>" );
+
+		$this->assertMatchesRegularExpression( '/<h2 class="wp-block-heading">Café £5 😀<\/h2>.*<p>Intro\.<\/p>.*<li>Monday<\/li>/su', $out );
+		$this->assertSame( 3, substr_count( $out, '<!-- /wp:' ) );
+	}
+
+	public function test_text_after_a_written_closing_body_tag_is_kept(): void {
+		$out = $this->serializer->serialise( "<p>Paste it before </body> in your theme.</p>\n<h2>Next</h2>\n</html>\n<header>Top</header>" );
+
+		$this->assertStringContainsString( 'in your theme.', $out );
+		$this->assertStringContainsString( '>Next</h2>', $out );
+		$this->assertStringContainsString( '<header>Top</header>', $out );
+	}
+
+	public function test_a_page_tag_inside_a_comment_does_not_take_the_rest_with_it(): void {
+		$out = $this->serializer->serialise( "<p>Intro <!-- <body --> more</p>\n<h2>End</h2>" );
+
+		$this->assertStringContainsString( 'more', $out );
+		$this->assertStringContainsString( '>End</h2>', $out );
+	}
+
+	public function test_written_out_tags_in_loose_text_stay_text(): void {
+		$out = $this->serializer->serialise( "<div>a</div>\n&lt;!-- wp:latest-posts /--&gt; café" );
+
+		$this->assertStringContainsString( '&lt;!-- wp:latest-posts /--&gt; café', $out );
+		$this->assertStringNotContainsString( '<!-- wp:latest-posts', $out );
 	}
 }

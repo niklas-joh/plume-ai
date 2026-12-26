@@ -12,8 +12,8 @@
  * `blockConcurrencyWhile()`.
  *
  * One object per site, named by the site token, with one row per month. Rows
- * for months older than the breakdown window are deleted on write, so storage
- * stays at a few rows per site and needs no alarm.
+ * for months older than the breakdown window are deleted on a month's first
+ * charge, so storage stays at a few rows per site and needs no alarm.
  *
  * This is the only store credits are counted in. A month's total that an older
  * Worker left in KV is copied in the first time the month is touched (see
@@ -46,6 +46,36 @@ import {
 	type UsageCharge,
 	type UsageMetadata,
 } from './usageBreakdown';
+
+/**
+ * How long a running call's hold counts if the Worker never says how it ended
+ * (an invocation the platform stopped, say). Longer than a call normally takes,
+ * so a lost one cannot block a site for the month.
+ *
+ * @since NEXT_VERSION
+ */
+export const HOLD_LAPSE_MS = 10 * 60 * 1000;
+
+/**
+ * Direct calls one site may have running at once, whatever they are estimated
+ * to cost. An estimate made from a request's size can be too low, so it is not
+ * the only limit.
+ *
+ * @since NEXT_VERSION
+ */
+export const MAX_CALLS_AT_ONCE = 10;
+
+/**
+ * Answer of `reserve()`. A pass carries the token that ends the hold, unless the
+ * hold could not be stored. A refusal says whether the charged total alone has
+ * reached the limit, or the call has to wait for those still running. `used` is
+ * the charged total.
+ *
+ * @since NEXT_VERSION
+ */
+export type Reservation =
+	| { ok: true; used: number; token?: string }
+	| { ok: false; reached: boolean; used: number };
 
 /**
  * What one billed call adds. The whole-credit charge is not an input: it
@@ -154,6 +184,17 @@ export type PollClaim =
 	| { found: false }
 	| { found: true; claim: boolean; retryAfter: number; row: BackgroundJobRow };
 
+/**
+ * Answer of `unchargedHold()`: a pass carries the token that settles the call,
+ * a refusal says whether the month's count alone has reached the limit or only
+ * the calls still running take it there.
+ *
+ * @since NEXT_VERSION
+ */
+export type UnchargedHold =
+	| { ok: true; token: string }
+	| { ok: false; reached: boolean };
+
 interface UsageRow extends Record< string, SqlStorageValue > {
 	total: number;
 	breakdown: string | null;
@@ -212,6 +253,28 @@ export class UsageCounter extends DurableObject< Env > {
 				credits INTEGER NOT NULL DEFAULT 0
 			)`
 		);
+		// Credits set aside for interactive calls still running (see reserve()).
+		ctx.storage.sql.exec(
+			`CREATE TABLE IF NOT EXISTS credit_holds (
+				token TEXT PRIMARY KEY,
+				units REAL NOT NULL,
+				at INTEGER NOT NULL
+			) WITHOUT ROWID`
+		);
+		// Fees not charged for replies with no text (see flatFeatures.ts).
+		ctx.storage.sql.exec(
+			`CREATE TABLE IF NOT EXISTS uncharged (
+				month TEXT PRIMARY KEY,
+				units REAL NOT NULL
+			)`
+		);
+		ctx.storage.sql.exec(
+			`CREATE TABLE IF NOT EXISTS uncharged_holds (
+				token TEXT PRIMARY KEY,
+				units REAL NOT NULL,
+				at INTEGER NOT NULL
+			)`
+		);
 		ctx.storage.sql.exec(
 			`CREATE TABLE IF NOT EXISTS background_inflight (
 				id INTEGER PRIMARY KEY CHECK ( id = 1 ),
@@ -222,7 +285,8 @@ export class UsageCounter extends DurableObject< Env > {
 	}
 
 	/**
-	 * Running total for a month, for the pre-call limit check.
+	 * Running total for a month. For inspection and tests: the request path goes
+	 * through `reserve()`.
 	 *
 	 * @since NEXT_VERSION
 	 * @param {string} siteToken Authenticated site token.
@@ -235,6 +299,85 @@ export class UsageCounter extends DurableObject< Env > {
 	}
 
 	/**
+	 * Admit an interactive call and set its estimated cost aside, so that the
+	 * limit takes calls still running into account. Refused once
+	 * the charged total plus what is already set aside has reached the limit, so
+	 * one call can always start while anything is left and nothing else runs.
+	 * Also refused while `MAX_CALLS_AT_ONCE` calls are running.
+	 * A hold that cannot be stored lets the call through: chat must not stop
+	 * because a write failed. A hold nobody ends lapses after `HOLD_LAPSE_MS`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} siteToken Authenticated site token.
+	 * @param {string} month     Month key in `YYYY-MM` form.
+	 * @param {number} units     Estimated credit units of the call.
+	 * @param {number} limit     The plan's monthly allowance.
+	 * @return {Promise<Reservation>} The hold, or why it was refused.
+	 */
+	async reserve(
+		siteToken: string,
+		month: string,
+		units: number,
+		limit: number
+	): Promise< Reservation > {
+		await this.ensureMonth( siteToken, month );
+
+		// Synchronous from here to the end: nothing else can run in between.
+		const used = this.row( month )?.total ?? 0;
+		if ( used >= limit ) {
+			return { ok: false, reached: true, used };
+		}
+		const sql = this.ctx.storage.sql;
+		const now = Date.now();
+		const running = sql
+			.exec< { calls: number; units: number } >(
+				'SELECT COUNT(*) AS calls, COALESCE( SUM( units ), 0 ) AS units FROM credit_holds WHERE at >= ?',
+				now - HOLD_LAPSE_MS
+			)
+			.toArray()[ 0 ] ?? { calls: 0, units: 0 };
+		if (
+			running.calls >= MAX_CALLS_AT_ONCE ||
+			used + running.units >= limit
+		) {
+			return { ok: false, reached: false, used };
+		}
+		const token = crypto.randomUUID();
+		try {
+			sql.exec(
+				'DELETE FROM credit_holds WHERE at < ?',
+				now - HOLD_LAPSE_MS
+			);
+			sql.exec(
+				'INSERT INTO credit_holds (token, units, at) VALUES (?, ?, ?)',
+				token,
+				units,
+				now
+			);
+		} catch ( error ) {
+			// eslint-disable-next-line no-console
+			console.error( 'usage: hold failed', {
+				name: ( error as { name?: unknown } )?.name,
+			} );
+			return { ok: true, used };
+		}
+		return { ok: true, used, token };
+	}
+
+	/**
+	 * End a hold for a call that is not charged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} token Token from `reserve()`.
+	 * @return {Promise<void>}
+	 */
+	async release( token: string ): Promise< void > {
+		this.ctx.storage.sql.exec(
+			'DELETE FROM credit_holds WHERE token = ?',
+			token
+		);
+	}
+
+	/**
 	 * Add one billed call to a month and return the totals either side of it.
 	 *
 	 * @since NEXT_VERSION
@@ -242,17 +385,27 @@ export class UsageCounter extends DurableObject< Env > {
 	 * @param {string}        month     Month key in `YYYY-MM` form.
 	 * @param {number}        raw       Raw credit units to add.
 	 * @param {CounterCharge} charge    Feature and action flag for the breakdown.
+	 * @param {string}        [hold]    Token from `reserve()`, ended by this charge.
 	 * @return {Promise<ChargeResult>} Totals and whole credits charged.
 	 */
 	async charge(
 		siteToken: string,
 		month: string,
 		raw: number,
-		charge: CounterCharge
+		charge: CounterCharge,
+		hold?: string
 	): Promise< ChargeResult > {
 		await this.ensureMonth( siteToken, month );
 
 		// Synchronous from here to the end: nothing else can run in between.
+		if ( hold ) {
+			// Ended in the same step as the addition, so a call running beside
+			// this one never sees it counted twice or not at all.
+			this.ctx.storage.sql.exec(
+				'DELETE FROM credit_holds WHERE token = ?',
+				hold
+			);
+		}
 		const stored = this.row( month );
 		const previousTotal = stored?.total ?? 0;
 		const total = previousTotal + raw;
@@ -268,11 +421,117 @@ export class UsageCounter extends DurableObject< Env > {
 			total,
 			JSON.stringify( breakdown )
 		);
+		// Older months can only need dropping when a new one starts, so this runs on
+		// a month's first charge, not on every one. The total is tested, not the
+		// row: ensureMonth() may already have written an empty row.
+		if ( previousTotal === 0 ) {
+			this.ctx.storage.sql.exec(
+				'DELETE FROM usage WHERE month < ?',
+				recentMonthKeys( new Date() ).at( -1 ) ?? month
+			);
+		}
+		return { previousTotal, total, creditsCharged };
+	}
+
+	/**
+	 * Credits' worth of replies with no text the site has had this month. For
+	 * inspection and tests: the request path goes through `unchargedHold()`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} month Month key in `YYYY-MM` form.
+	 * @return {Promise<number>} Fees not charged.
+	 */
+	async unchargedRead( month: string ): Promise< number > {
+		return this.uncharged( month );
+	}
+
+	private uncharged( month: string ): number {
+		return (
+			this.ctx.storage.sql
+				.exec< { units: number } >(
+					'SELECT units FROM uncharged WHERE month = ?',
+					month
+				)
+				.toArray()[ 0 ]?.units ?? 0
+		);
+	}
+
+	/**
+	 * Set a call's fee aside before it starts, so that calls running at the same
+	 * time cannot all pass the limit together. Refused when the month's count
+	 * plus the fees already set aside have reached it. A hold nobody settles
+	 * lapses after `HOLD_LAPSE_MS`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} month Month key in `YYYY-MM` form.
+	 * @param {number} units Credits the call would cost.
+	 * @param {number} limit Credits' worth of empty replies allowed in a month.
+	 * @return {Promise<UnchargedHold>} The token, or why it was refused.
+	 */
+	async unchargedHold(
+		month: string,
+		units: number,
+		limit: number
+	): Promise< UnchargedHold > {
+		// Synchronous from here to the end: nothing else can run in between.
+		const counted = this.uncharged( month );
+		const sql = this.ctx.storage.sql;
+		sql.exec(
+			'DELETE FROM uncharged_holds WHERE at < ?',
+			Date.now() - HOLD_LAPSE_MS
+		);
+		const held =
+			sql
+				.exec< { units: number } >(
+					'SELECT COALESCE( SUM( units ), 0 ) AS units FROM uncharged_holds'
+				)
+				.toArray()[ 0 ]?.units ?? 0;
+		if ( counted + held >= limit ) {
+			return { ok: false, reached: counted >= limit };
+		}
+		const token = crypto.randomUUID();
+		sql.exec(
+			'INSERT INTO uncharged_holds (token, units, at) VALUES (?, ?, ?)',
+			token,
+			units,
+			Date.now()
+		);
+		return { ok: true, token };
+	}
+
+	/**
+	 * End a call's hold and, when its reply had no text, count the fee that was
+	 * not charged.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} token Token from `unchargedHold()`, or '' if it had none.
+	 * @param {string} month Month key in `YYYY-MM` form.
+	 * @param {number} units Credits to count: 0 for a call that was billed or
+	 *                       never answered.
+	 * @return {Promise<void>}
+	 */
+	async unchargedSettle(
+		token: string,
+		month: string,
+		units: number
+	): Promise< void > {
 		this.ctx.storage.sql.exec(
-			'DELETE FROM usage WHERE month < ?',
+			'DELETE FROM uncharged_holds WHERE token = ?',
+			token
+		);
+		if ( units <= 0 ) {
+			return;
+		}
+		this.ctx.storage.sql.exec(
+			`INSERT INTO uncharged (month, units) VALUES (?, ?)
+			ON CONFLICT(month) DO UPDATE SET units = units + excluded.units`,
+			month,
+			units
+		);
+		this.ctx.storage.sql.exec(
+			'DELETE FROM uncharged WHERE month < ?',
 			recentMonthKeys( new Date() ).at( -1 ) ?? month
 		);
-		return { previousTotal, total, creditsCharged };
 	}
 
 	/**

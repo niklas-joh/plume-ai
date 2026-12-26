@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Core\Compat;
+use Plume\Pro\Licensing\Freemius;
 
 /**
  * Covers Compat.
@@ -78,6 +79,44 @@ class CompatTest extends TestCase {
 		Functions\when( 'did_action' )->justReturn( 1 );
 		Compat::maybe_notice();
 		$this->assertFalse( has_action( 'admin_notices', [ Compat::class, 'render_missing_notice' ] ) );
+	}
+
+	/**
+	 * In its own process, because it defines the constant Plume AI sets.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_an_old_wordpress_is_named_as_the_reason_with_a_link_to_the_licence(): void {
+		define( 'PLUME_MIN_WP_VERSION', '7.0' );
+		Functions\when( 'did_action' )->justReturn( 0 );
+		Functions\when( 'is_wp_version_compatible' )->justReturn( false );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'esc_url' )->returnArg();
+		Functions\when( 'esc_html__' )->returnArg();
+		\Patchwork\redefine( Freemius::class . '::licence_page_url', static fn(): string => 'https://example.test/licence' );
+		$this->expectOutputString( '<div class="notice notice-error"><p>Plume Pro needs WordPress 7.0. Update WordPress to go on. <a href="https://example.test/licence">Open your licence page</a></p></div>' );
+
+		Compat::maybe_notice();
+		$this->assertNotFalse( has_action( 'admin_notices', [ Compat::class, 'render_wordpress_notice' ] ) );
+		$this->assertFalse( has_action( 'admin_notices', [ Compat::class, 'render_missing_notice' ] ) );
+
+		Compat::render_wordpress_notice();
+	}
+
+	/**
+	 * In its own process, because it defines the constant Plume AI sets.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_no_link_in_wordpress_notice_when_licence_url_is_empty(): void {
+		define( 'PLUME_MIN_WP_VERSION', '7.0' );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		\Patchwork\redefine( Freemius::class . '::licence_page_url', static fn(): string => '' );
+		$this->expectOutputString( '<div class="notice notice-error"><p>Plume Pro needs WordPress 7.0. Update WordPress to go on.</p></div>' );
+
+		Compat::render_wordpress_notice();
 	}
 
 	public function test_notice_is_shown_to_administrators_only(): void {

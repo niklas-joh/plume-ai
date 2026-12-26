@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * A revision is never a target: WordPress writes its meta to the parent post, while
  * the rules it would be judged by are those of the revision type.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class MetaAccess {
 
@@ -37,7 +37,7 @@ final class MetaAccess {
 	 *
 	 * A rule that reads the current user assumes that person is the current user.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int    $user_id WordPress user ID making the change.
 	 * @param int    $post_id Post the key belongs to.
 	 * @param string $key     Meta key.
@@ -69,7 +69,7 @@ final class MetaAccess {
 	 * The filter map_meta_cap() applies for a key: the one for the post type when
 	 * anything is on it, otherwise the one for every post type.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $key       Meta key.
 	 * @param string $post_type Post type of the post.
 	 * @return string
@@ -91,7 +91,7 @@ final class MetaAccess {
 	 * The general filter counts even when the post type's one is applied, so a rule for
 	 * every post type is not set aside by a type registered without one.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string[] $hooks      The filter map_meta_cap() applies and the general one.
 	 * @param string   $deprecated Filter deprecated in WordPress 4.9.8 that it still applies.
 	 * @return bool
@@ -116,7 +116,7 @@ final class MetaAccess {
 	/**
 	 * Everything registered on a filter, with its priority and argument count.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $hook Filter name.
 	 * @return array<int, array{function: mixed, priority: int, accepted_args: int}>
 	 */

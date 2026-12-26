@@ -1,0 +1,19 @@
+{
+	"version": 3,
+	"settings": {
+		"color": {
+			"palette": [
+				{ "slug": "base", "name": "Base", "color": "#ffffff" },
+				{ "slug": "contrast", "name": "Contrast", "color": "#111111" },
+				{ "slug": "brand", "name": "Brand", "color": "#503aa8" },
+				{ "slug": "tint", "name": "Tint", "color": "#f4f2ea" }
+			]
+		}
+	},
+	"styles": {
+		"color": {
+			"background": "var:preset|color|base",
+			"text": "var:preset|color|contrast"
+		}
+	}
+}

@@ -146,6 +146,27 @@ class FreemiusTest extends TestCase {
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-pro-account', Freemius::licence_page_url() );
 	}
 
+	/**
+	 * In its own process, because it declares stand-ins for WordPress functions.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_account_page_gets_a_parent_only_when_plume_has_no_menu(): void {
+		$GLOBALS['plume_pro_pages'] = [];
+		eval( 'function add_submenu_page( $parent ) { $GLOBALS["plume_pro_pages"][] = $parent; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- a stand-in for the WordPress function.
+		\Brain\Monkey\Functions\when( '__' )->returnArg();
+		$GLOBALS['submenu'] = [];
+
+		Freemius::keep_account_page_reachable();
+		$this->assertSame( [ 'plume' ], $GLOBALS['plume_pro_pages'] );
+
+		$GLOBALS['submenu'] = [ 'plume' => [ [ 'Dashboard', 'manage_options', 'plume' ] ] ];
+		Freemius::keep_account_page_reachable();
+		$this->assertSame( [ 'plume' ], $GLOBALS['plume_pro_pages'], 'With the Plume AI menu there, nothing is added.' );
+	}
+
 	public function test_privacy_defaults_and_uninstall_are_applied_to_the_sdk(): void {
 		$fs = new class() {
 			/** @var array<string, mixed> */
@@ -174,7 +195,25 @@ class FreemiusTest extends TestCase {
 		$this->assertSame( '__return_false', $fs->filters['show_deactivation_feedback_form'] );
 		$this->assertSame( [ Freemius::class, 'icon_path' ], $fs->filters['plugin_icon'] );
 		$this->assertFileExists( Freemius::icon_path() );
+		$this->assertSame( [ Freemius::class, 'account_page' ], $fs->filters['templates/account.php'] );
 		$this->assertSame( [ \Plume\Pro\Core\Plugin::class, 'uninstall' ], $fs->actions['after_uninstall'] );
+	}
+
+	public function test_the_account_page_starts_with_a_way_back_to_the_plan(): void {
+		\Brain\Monkey\setUp();
+		\Brain\Monkey\Functions\stubTranslationFunctions();
+		\Brain\Monkey\Functions\stubEscapeFunctions();
+		\Brain\Monkey\Functions\when( 'admin_url' )->alias( static fn( string $path ) => 'https://example.test/wp-admin/' . $path );
+		\Brain\Monkey\Functions\expect( 'menu_page_url' )->twice()->andReturn( 'https://example.test/wp-admin/admin.php?page=plume-usage', '' );
+
+		$html    = Freemius::account_page( '<div>The SDK page</div>' );
+		$without = Freemius::account_page( '<div>The SDK page</div>' );
+		\Brain\Monkey\tearDown();
+
+		$this->assertSame( '<div>The SDK page</div>', $without, 'Without Plume AI there is nowhere to go back to.' );
+
+		$this->assertStringContainsString( 'href="https://example.test/wp-admin/admin.php?page=plume-usage"', $html );
+		$this->assertStringEndsWith( '<div>The SDK page</div>', $html );
 	}
 
 	/**

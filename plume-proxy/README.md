@@ -1,13 +1,13 @@
 # plume-proxy
 
 Minimal Cloudflare Worker that protects the Anthropic API key for Free/Trial/Pro Managed users.
-WordPress signs requests with HMAC-SHA256; the Worker validates the signature, enforces per-tier
-monthly credit limits with a Durable Object counter, and forwards to Anthropic.
+Each site signs in with the token it gets when it registers (`Authorization: Bearer`). The Worker
+enforces per-tier monthly credit limits with a Durable Object counter and forwards to Anthropic.
 
 ## wp-config.php constants
 
 ```php
-// URL of the deployed Worker (or set via WP Admin → Plume Settings)
+// URL of the deployed Worker. Without it: the plume_proxy_url option, then the built-in address.
 define( 'PLUME_PROXY_URL', 'https://plume-proxy.plumewp.workers.dev' );
 ```
 
@@ -29,8 +29,8 @@ npx wrangler secret put ANTHROPIC_API_KEY
 # Signs registration challenges; see "Registration limits" below.
 openssl rand -hex 32   # paste the output at the prompt
 npx wrangler secret put REGISTRATION_CHALLENGE_SECRET
-# Note: no PLUME_PROXY_SECRET wrangler secret is needed — HMAC signing uses a
-# per-site secret that is generated on first registration and stored in KV.
+# No shared proxy secret is needed. Each site gets its own token, and the secret that
+# signs tier pushes to it, when it registers.
 
 # 5. Type-check
 npm run typecheck
@@ -48,45 +48,44 @@ npm run deploy
 ## Smoke tests
 
 ```bash
-# Missing signature → 401
+# No site token → 401
 curl -s -X POST http://localhost:8787/v1/chat \
   -H "Content-Type: application/json" \
-  -d '{"user_id":1,"tier":"free","messages":[]}' | jq .
-# {"error":"Invalid signature"}
+  -d '{"messages":[]}' | jq .
+# {"error":"Unauthorised","code":"unauthorised"}
 
 # Wrong method → 405
 curl -s http://localhost:8787/v1/chat | jq .
 # {"error":"Method not allowed"}
 ```
 
-## Tier limits (mirrors UsageTracker::FREE_CREDITS / PRO_MANAGED_CREDITS)
+## Tier limits
 
 | Tier | Credits/month | Models |
 |------|-------------|--------|
-| free | 100 | Claude Sonnet 5.5 / Haiku 5.5, GPT-6 Luna, Gemini 3.1 Flash-Lite |
-| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5, GPT-6 Sol, Gemini 3.6 Flash |
+| free | 100 | Claude Sonnet 5.5 / Haiku 5.5 |
+| pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5 |
 | pro_byok | — | bypasses proxy entirely |
 
-Source of truth is `DEFAULT_TIER_MODELS` / `MONTHLY_CREDIT_LIMITS` in
-`plume-proxy/src/index.ts` (overridable at runtime via the `config:models`
-KV key) — this table is a snapshot, not authoritative.
+Source of truth is `DEFAULT_TIER_MODELS` in `plume-proxy/src/index.ts` and `MONTHLY_CREDIT_LIMITS`
+in `plume-proxy/src/credits.ts` (models are overridable at runtime via the `config:models` KV key).
+This table is a snapshot, not authoritative.
 
-Only the providers in `enabled_providers` are served natively. The compiled
-default is Claude only (#1020): a managed chat for OpenAI or Gemini is answered
-by Claude with the tier's default Claude model. See
-[Managed providers](#managed-providers-enabled_providers).
+Managed credits run on Claude only. See [Managed provider](#managed-provider).
 
 ### Per-feature default model
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
 default model. Two entries: SEO uses Claude Haiku 5.5 and the Generator uses
-Claude Sonnet 5.5, both on every managed plan. Both are billed a flat credit
-whatever model answers, so no credit amount changes. Chat answers on Sonnet 5.5
-by default too, and bills by token (below).
+Claude Sonnet 5.5, both on every managed plan. Images has no entry and follows
+the tier default. All three are billed a flat credit whatever model answers, so
+no credit amount changes. Chat answers on Sonnet 5.5 by default too, and bills by
+token (below).
 
-The Generator has no model picker and every plugin release asks for Sonnet 4.6,
-so `WORKER_CHOOSES_MODEL` makes the Worker's choice win over the request for
-that feature. Sites get the new model without updating the plugin.
+SEO, Images and the Generator have no model picker, so `WORKER_CHOOSES_MODEL`
+makes the Worker's choice win over a model named in the request. Every plugin
+release asks for Sonnet 4.6 for the Generator, so this also gives sites the new
+model without updating the plugin.
 
 Both models think unless a request says otherwise, which the models they
 replace never did, so the Worker turns thinking down on every request, chat
@@ -116,16 +115,86 @@ works. Haiku 5.5 is the other free chat choice: chat sends it `thinking: {"type"
 (`MODEL_THINKING`), so it has no thinking blocks to give back. Weights are per model:
 Sonnet 5.5 is 2.1 and Haiku 5.5 is 0.1, so a chat turn uses fewer credits than on Sonnet 4.6 (Sonnet 4.6 stays 3, Haiku 4.5
 stays 1; a flat fee feature never reads the weight). A test pins the
-allow-lists, and a request that carries tools never takes a feature's own model, so a
-Generator call with tools is served by the tier default.
+allow-lists.
 
-A request picks its model in this order: the feature default when the Worker
-chooses that feature's model, then a requested model that is on the tier
-allow-list, then the feature default for the provider that serves the request,
-then the tier default. The feature default bypasses the chat allow-list on
+A request picks its model like this. For a feature whose model the Worker
+chooses: the feature default for the provider that serves the request, else the
+tier default. For chat: a requested model that is on the tier allow-list, else
+the tier default. The feature default bypasses the chat allow-list on
 purpose, and `GET /v1/config` is resolved without a feature, so `default_models`
 and `models` keep describing chat. The table is compiled and not overridable
 through the `config:models` KV key, so changing it needs a deploy.
+
+### Limits on fixed price features
+
+SEO, Images and the Generator have a fixed credit price, so the Worker serves the
+request the plugin sends and no more (`src/flatFeatures.ts`), on every lane:
+
+| Feature | User text | System text | `max_tokens` | Image |
+|---|---|---|---|---|
+| `seo` | 32,768 bytes | 4,096 bytes | 512 | one, inline |
+| `images` | 32,768 bytes | 4,096 bytes | 512 | none |
+| `generator` | 32,768 bytes | 32,768 bytes | 4,096 | none |
+
+Only the last user message and the system text are sent on. Tools and earlier
+turns are left out. Text over a limit is shortened at the end, on a whole
+character, and `flat_request_clipped` is logged with the feature and part, never
+the text. Bytes are counted after the JSON is decoded. Chat is not affected.
+
+A limit must stay at or above what a released plugin version sends. Raise it and
+deploy the Worker before the plugin asks for more. A PHPUnit test
+(`tests/Unit/Proxy/FlatFeatureCapsDriftTest.php`) checks `max_tokens`.
+
+**Replies with no text.** An SEO or Generator reply with no text is not charged.
+Each one adds the fee it would have cost to a monthly count in the site's usage
+counter, shared by both features and by the background lane. At
+`UNCHARGED_LIMIT` (100: 10 drafts or 100 SEO replies) both features pause until
+the next month: `403 empty_answer_limit`, or `429 background_unbilled_limit` on
+the background lane. Nothing is sent to the provider or charged. Images and chat
+carry on. If the count cannot be read, the request goes ahead. Batch jobs have
+their own limit (below).
+
+Each call sets its fee aside before it starts and gives it back when it ends, so
+requests sent at the same time cannot all pass the limit together. While those
+already running fill what is left, a further one is refused with
+`403 requests_busy` (`429 background_busy` on the background lane) and can be
+tried again. A fee nobody gives back lapses after ten minutes.
+
+### Weekly check of drafted posts
+
+A post drafted from chat is a `generator` call with surface `admin_chat`.
+`admin_generator` comes only from older plugin versions and fades out. Drafts written
+by a provider connected in WordPress are not counted here. Run this
+against `plume_metrics` once a week (interactive lane only). `error_code`
+`cancelled` marks a stopped draft and outcome `empty_answer` a reply with no text.
+Refused and failed calls are left out. The Worker cannot see a Stop on a reply that
+was not streamed, so that one counts as a draft.
+Sites that do not share usage statistics are not counted.
+
+```sql
+SELECT
+  blob5 AS tier,
+  blob4 AS model,
+  blob10 AS surface,
+  sumIf(_sample_interval, blob6 = 'ok' AND blob7 != 'cancelled') AS drafts,
+  SUM(_sample_interval * double4) AS credits,
+  SUM(_sample_interval * double7) AS input_tokens,
+  SUM(_sample_interval * double8) AS output_tokens,
+  SUM(_sample_interval * double9) AS cache_read_tokens,
+  SUM(_sample_interval * double10) AS cache_write_tokens,
+  quantileExactWeighted(0.95)(double8, _sample_interval) AS output_tokens_p95,
+  sumIf(_sample_interval, blob6 = 'empty_answer' OR blob7 = 'cancelled')
+    / SUM(_sample_interval) AS share_empty_or_stopped
+FROM plume_metrics
+WHERE blob1 = 'chat'
+  AND blob2 = 'generator'
+  AND blob6 IN ('ok', 'empty_answer')
+  AND blob13 = ''
+  AND blob10 IN ('admin_chat', 'admin_generator')
+  AND timestamp > NOW() - INTERVAL '7' DAY
+GROUP BY tier, model, surface
+ORDER BY tier, model, surface
+```
 
 ## KV hotfix procedure (model weights)
 
@@ -152,8 +221,7 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 ```
 
 > **`put` replaces the whole JSON value.** `config:models` is a single JSON
-> document holding `tier_models`, `model_token_weight`, `enabled_providers`
-> and `strict_tools`.
+> document holding `tier_models`, `model_token_weight`, `strict_tools` and `keep_tools_ready`.
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
 > "config:models" --preview false --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
@@ -163,8 +231,8 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 The Worker never asks a model to call a tool. Newer Claude models (Sonnet 5.5, Opus 5.5 and the
 Fable and Mythos 5.x models) answer a forced tool choice with a 400, and nothing in Plume depends on
 one: the plugin checks for itself that a turn ended properly, and a plain text reply simply ends the
-chat. An older plugin that still sends `tool_choice: "any"` is ignored, because the request builders
-for Claude, OpenAI and Gemini build the upstream body field by field and read no such field. A
+chat. An older plugin that still sends `tool_choice: "any"` is ignored, because the request builder
+for Claude builds the upstream body field by field and reads no such field. A
 leftover `force_tool_choice` or `tool_choice_models` entry in `config:models` is ignored in the same
 way, so there is nothing to clean up.
 
@@ -185,6 +253,35 @@ npx wrangler kv key put --binding=USAGE_KV "config:models" '{"strict_tools":fals
 ```
 
 The dev Worker has its own KV namespace, so repeat either command with `--env dev` to try it there first.
+
+## Keeping the chat tool list ready
+
+Anthropic's prompt cache is shared by every site, because they all send through one account and the
+tool list comes first in each request. A streamed chat call on a plan's default model, whose tools
+are all Plume's own (`src/chat-tool-names.json`), stores that list for an hour, and each further chat starts the hour
+again. In a gap between chats, the `ToolListKeeper` Durable Object renews it about every 50 minutes
+with a request that asks for no reply (`max_tokens: 0`), so the next chat reads it instead of
+storing it again. It stops three hours after the last chat: chats through the day keep the list
+stored, while an idle Worker, or one person testing now and then, causes only a few renewals. It
+keeps tool definitions and model settings only, never a site key, a message or system text. No site
+is charged for a renewal.
+
+It limits itself: it renews 2 lists at most, the most often heard of those still stored and used in
+the last three hours. It remembers up to 8, and drops those unused for 3 days the next time it runs.
+A day allows 3 renewals that have to store a list again, and a month 190,000 input token equivalents
+of renewals (read x 0.05, stored x 2). Past a limit it stops renewing until the next day or month. Look for `tool_list_keeper:` in the logs: `touched` should
+show tokens read and none written.
+
+**It is on by default, so there is nothing to set.** The kill switch is `keep_tools_ready: false` in
+`config:models`: within about a minute lists are stored for five minutes again and nothing is renewed.
+Any value that is not exactly `true` also turns it off.
+
+```bash
+npx wrangler kv key put --binding=USAGE_KV "config:models" '{"keep_tools_ready":false}' --preview false --remote
+```
+
+Undoing the change in code must keep the `ToolListKeeper` class export and its binding, because a
+Durable Object migration is not undone by a revert.
 
 ## Blocking a site (`config:blocklist`)
 
@@ -247,7 +344,7 @@ For the dev Worker, use the same commands with `--env dev` in place of `--previe
 example `npx wrangler kv key get "config:blocklist" --binding USAGE_KV --env dev --remote`.
 
 > **`put` replaces the whole value.** Read the current list first and repeat every entry you want
-> to keep. Never paste a site record or a site token into the list. Keep the list short: it is parsed on every authenticated request.
+> to keep. Never paste a site record or a site token into the list. Keep the list short: each Worker instance reads and parses it again every 30 seconds.
 
 **Smoke test after every edit**, in each environment you changed. The Worker checks the signed
 challenge before it reads the list, so a made-up challenge only ever answers
@@ -268,7 +365,7 @@ repeat only the `curl` with a different `site_url` such as `https://www.secret-a
 smoke test with a site that is not on the list: an unblocked site goes on to the real site check,
 and the Worker fetches it and may register it.
 
-Takes effect in about 60 seconds (the KV edge cache), and the key is harmless until a Worker with
+Takes effect in about 60 seconds (up to 30 in KV's edge cache and 30 in the Worker's own copy), and the key is harmless until a Worker with
 this code is deployed. Watch for `site_blocked` and `blocklist:` lines with
 `npx wrangler tail --env dev`.
 
@@ -277,7 +374,7 @@ free allowance. Add it to the list instead.
 
 **Cost of a blocked site on an older plugin.** An older plugin does not know `site_blocked`, so
 it treats the refusal as a failed registration and retries about every 5 minutes while someone
-keeps using an AI feature. Each attempt costs **0 KV writes and 1 read** (the list itself):
+keeps using an AI feature. Each attempt costs **0 KV writes and at most 1 read** (the list itself):
 challenges are signed, not stored. That is up to roughly 288 reads a day per blocked site, against
 100,000.
 
@@ -289,6 +386,12 @@ nothing. A challenge is **signed, not stored**: `GET /activation-challenge` retu
 and `POST /register` checks the signature and the 5-minute expiry without touching KV. A token
 can be reused within its 5 minutes; that buys outbound callback fetches only, which the limits
 below bound.
+
+A site keeps one registration however its address is written (letter case in the host, `www.`,
+`http` or `https`, trailing or repeated slashes, `/index.php`). The `site_url:` key uses that one
+form, and older records stored under another common form are still found. A registration made
+over `https` is only returned when the callback was answered over `https`. Path letter case still
+counts. In the limits below, an IPv4 client counts by its address and an IPv6 client by its /48.
 
 | Limit | Value | Where |
 |---|---|---|
@@ -306,7 +409,7 @@ below bound.
 - **The new-site caps are exact.** `RegistrationQuota` is one global SQLite Durable Object
   (migration `v2`). It is asked only after a **new** site has verified, increments the hourly and
   daily counts together, and prunes old rows on write. The hourly count is keyed by an HMAC of
-  the client IP (an IPv6 address counts by its /64), so no raw IP is stored or logged. Raise the
+  the client IP (an IPv6 address counts by its /48), so no raw IP is stored or logged. Raise the
   daily cap by editing `REGISTRATION_DAILY_NEW_SITE_LIMIT` (both var blocks) and deploying; a
   value that is not a positive integer means 200.
 - **Over a limit:** HTTP **429** `Too many registration attempts. Try again later.` (or `Too
@@ -321,7 +424,7 @@ below bound.
   `REGISTRATION_CHALLENGE_SECRET`, or one shorter than 32 characters, makes both endpoints answer
   503 and log `registration_secret_missing` (never the value). Chat and other authenticated
   requests do not use the secret.
-- **Site URLs.** Malformed input (not http or https, userinfo, a query or a fragment) gets
+- **Site URLs.** Malformed input (not http or https, userinfo, a query, a fragment or a control character) gets
   **400** `Invalid site_url`. A well-formed URL whose host can never be reached from the edge
   (an IP address, `localhost` or `*.localhost`, `*.local`, `*.internal`, or a non-default port)
   gets **403** `{ "error": "Site verification failed", "reason": "network_error" }` without a
@@ -355,61 +458,38 @@ counts. Nothing else depends on it.
 
 ### KV operations for registration
 
+The counts include one read of the blocklist, which is skipped while the Worker instance still
+holds the list from the last 30 seconds.
+
 | Path | KV operations |
 |---|---|
 | `GET /activation-challenge` | 0 reads, 0 writes |
 | `POST /register`: invalid input, bad or expired challenge, private host, missing secret, or IP/ASN limiter | 0 reads, 0 writes |
 | `POST /register`: blocked site, or verification failed | 1 read, 0 writes |
-| `POST /register`: already registered | 3 reads, 0 writes |
-| `POST /register`: new site refused by the new-site limiter or quota (429/503) | 2 reads, 0 writes |
-| `POST /register`: new site | 2 reads, 2 writes (plus one Durable Object request, not KV) |
-| `POST /register`: stale `site_url:` record whose `site:` record is gone | 3 reads, 2 writes (the stale key is overwritten) |
+| `POST /register`: registered over `https`, callback answered over `http` (403) | 3 to 7 reads, 0 writes |
+| `POST /register`: already registered | 3 reads (up to 7 when stored under another form of the address), 0 writes |
+| `POST /register`: new site refused by the new-site limiter or quota (429/503) | 5 or 6 reads, 0 writes |
+| `POST /register`: new site | 5 or 6 reads, 2 writes (plus one Durable Object request, not KV) |
+| `POST /register`: stale `site_url:` record whose `site:` record is gone | 6 or 7 reads, 2 writes (the stale key is overwritten) |
 
 No path deletes a key. Keys written by the previous code (`challenge:*`, `challenge_ip:*`,
 `reg_ip:*`) expire on their own within an hour.
 
-## Managed providers (`enabled_providers`)
+## Managed provider
 
-`config:models` may carry `enabled_providers`, the managed providers the Worker
-serves for `/v1/chat`:
+Managed credits run on Claude only. Plume talks to no other provider on a site's behalf: there
+are no OpenAI or Gemini calls in the Worker, and no switch that brings them back. A provider a
+site owner connects in WordPress, or a key of their own, is used by the plugin directly and never
+passes through the Worker.
 
-```json
-{ "enabled_providers": [ "claude", "gemini" ] }
-```
+| `provider` in `/v1/chat` | Answer |
+|---|---|
+| `claude`, or none | Claude. |
+| `openai`, `gemini` | 400 `{ "error": "...", "code": "plugin_update_required" }`, with nothing sent, held or charged. Only plugins before 2.1.0 still send these for managed credits. They show the `error` text as it stands, so it says to update the plugin. |
+| anything else | 400 `{ "error": "Unknown provider", "code": "unknown_provider" }` |
 
-- Absent, or not an array → compiled default `DEFAULT_ENABLED_PROVIDERS`
-  (`[ "claude" ]` while #1020 is in force).
-- Unknown slugs and duplicates are dropped; `claude` is always added.
-- A provider is **served** when it is enabled *and* its allow-list for the
-  caller's tier is a non-empty array. A request for a provider that is not
-  served is answered by Claude with the tier's default Claude model
-  (`TEMPORARY(#1020)`); the response reports that real `model`, credits use its
-  weight, and `wrangler tail` shows a `provider_substituted` log line (no content).
-- KV reads may be cached at the edge for up to about 60 s.
-
-The plugin mirrors the default as `ManagedCatalogue::FALLBACK_ENABLED`; both
-sides pin the same literal in their tests.
-
-### Re-enabling a provider
-
-```bash
-# Gemini (after its API credit is topped up). On production add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker.
-npx wrangler kv key put "config:models" '{"enabled_providers":["claude","gemini"]}' --binding USAGE_KV --preview false --remote
-```
-
-- Chats route natively within about 60 s. Plugins that read `/v1/config` pick up
-  the change when their transient expires (up to 1 h).
-- **OpenAI** additionally needs the #1006 Worker code (replacement model ids and
-  weights) to be deployed first.
-- Merge with any existing `tier_models` / `model_token_weight` overrides (see the
-  caveat above).
-- Back to Claude-only: delete the key (or put a value without `enabled_providers`
-  if it holds other overrides):
-
-  ```bash
-  npx wrangler kv key delete "config:models" --binding USAGE_KV --preview false --remote
-  npx wrangler kv key delete "config:models" --binding USAGE_KV --env dev --remote  # dev Worker
-  ```
+A `pro_byok` site is refused with 403 first, whatever it names. An `enabled_providers` entry left
+in `config:models` is ignored.
 
 ## Background lane (`POST /v1/chat/background`)
 
@@ -558,36 +638,31 @@ rate; the minimum gap is `BATCH_POLL_SECONDS` in `src/background.ts`.
 
 ## `GET /v1/config`
 
-Bearer-authenticated and read-only. Response for the metered tiers:
-
-```json
-{
-  "credit_limit": 500,
-  "tier": "pro_managed",
-  "default_models": {
-    "claude": "claude-sonnet-4-6",
-    "openai": "claude-sonnet-4-6",
-    "gemini": "claude-sonnet-4-6"
-  },
-  "enabled_providers": [ "claude" ],
-  "models": { "claude": [ "claude-sonnet-4-6" ] },
-  "streaming": true,
-  "background": { "lane": true, "batch": true, "monthly_credits": 240, "run_credits": 60 }
-}
-```
+Bearer-authenticated and read-only. The plugin reads its limits, prices, models and timings from
+here. The full answer for each tier is in `includes/Tiers/worker-config.json`.
 
 | Field | Meaning |
 |---|---|
-| `credit_limit` | Monthly credits for the tier. |
 | `tier` | The site's tier. |
-| `default_models` | Model a chat for each provider uses when it names none. For a provider that is not served this is the Claude model that answers it. A provider is omitted only if no route can be resolved (Claude's own allow-list empty). |
-| `enabled_providers` | Providers served natively for this tier, in canonical order. |
-| `models` | Allow-list per served provider for this tier. |
-| `background` | The background lane (see "Background lane"). `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. The amounts are reported so a later screen can read them from here, but no plugin screen may print a credit figure. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. `null` for `pro_byok`. |
-| `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. Present on every tier, `pro_byok` included. |
+| `credit_limit` | Monthly credits for the tier. |
+| `prices` | Credits per fixed price call: `generator`, `generator_batch` (a batch job), `seo`, `images`. |
+| `limits` | Per fixed price feature, `user_bytes`, `system_bytes` and `max_tokens`. |
+| `default_models` | Model a chat uses when it names none, under `claude`. Left empty only if a KV override empties Claude's allow-list. Read by released plugins only. |
+| `enabled_providers` | Always `[ "claude" ]`. It stays in the response because released plugins read a missing list as Claude, OpenAI and Gemini all being available. |
+| `models` | Claude's allow-list for this tier, under `claude`. |
+| `background` | The background lane (see "Background lane"), with `poll_seconds`, the fewest seconds between two polls of a batch job. `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. No plugin screen may print the amounts. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. |
+| `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. |
 
-For `pro_byok`, `credit_limit`, `default_models`, `enabled_providers` and
-`models` are all `null` (BYOK sites never use the proxy).
+For `pro_byok` (those sites never use the proxy), `credit_limit`, `default_models`,
+`enabled_providers`, `models`, `prices`, `limits` and `background` are `null`.
+
+**Compatibility.** Released plugins keep reading this address, so a field may be added, never
+removed, renamed or given another type. A break needs a new address.
+
+**The plugin's built-in copy.** `includes/Tiers/worker-config.json` holds the answer for each tier
+with nothing overridden in KV. The plugin uses it until it has had an answer of its own, and
+`test/config-contract.test.ts` fails when it differs from what the Worker answers. Never edit it by
+hand: change the Worker, then run `npm run contract` and commit the file.
 
 ## Streaming `POST /v1/chat`
 
@@ -602,18 +677,16 @@ Wire format (one SSE message per event, `data` is JSON):
 
 | Event | Data | Notes |
 |---|---|---|
-| `start` | `{ model, usage? }` | Exactly one, first. `usage` (input and cache counts) on Claude only. |
-| `text` | `{ delta }` | Reply text. For Claude only the first non-empty text block, matching the JSON `content`. |
+| `start` | `{ model, usage }` | Exactly one, first. `usage` holds the input and cache counts. |
+| `text` | `{ delta }` | Reply text: only the first non-empty text block, matching the JSON `content`. |
 | `tool_start` | `{ index, id, name }` | `index` is the call's position in the final `tool_calls`. |
 | `tool_delta` | `{ index, partial_json }` | Joined fragments are the call's JSON arguments. |
 | `credits` | `{ so_far }` | Running estimate of the charge, at most once per second. |
 | `done` | the JSON reply body | Exactly what the same request without `stream` returns. |
 | `error` | `{ code, error }` | `provider_unavailable` or `internal_error`. Terminal: no `done` follows. |
 
-`done` is authoritative. The streamed `text` is a live preview only: for a Gemini reply that
-holds both text and a function call, `done.content` is `''` (exactly as the JSON reply drops the
-text) although the text was streamed. The plugin (S2b) must store and render the reply from
-`done`, never from the concatenated `text` deltas.
+`done` is authoritative and the streamed `text` is a live preview. The plugin stores and renders
+the reply from `done`, never from the concatenated `text` deltas.
 
 Billing:
 
@@ -621,20 +694,17 @@ Billing:
   JSON reply, so `credits_charged` is identical (pinned by
   `test/chat-stream-contract.test.ts`).
 - A cancelled stream (the plugin aborts on Stop) is billed for the partial call
-  from `waitUntil()`: Claude uses the `message_start` input and cache counts and
-  `max(output_tokens, ceil(streamed_chars / 4))`, capped at the request's max
-  tokens; Gemini uses the last cumulative `usageMetadata`; OpenAI keeps reading for
-  up to 20 s for its usage chunk, else estimates. With no usage reported yet, the
-  input is estimated from the request size.
+  from `waitUntil()`, using the `message_start` input and cache counts and
+  `max(output_tokens, ceil(streamed_chars / 4))`, capped at the request's max tokens. With no
+  usage reported yet, the input is estimated from the request size.
 - A stopped `generator` is billed by its tokens, never more than its flat 10
   credits (owner decision Q1). A completed one costs the flat 10.
 - An upstream failure after the stream started is not billed, like a failed JSON
   call. The metric records `upstream_stream` (status 503). This includes a body that
-  ends before the provider's end marker (Claude `message_stop`, OpenAI `[DONE]`,
-  Gemini `finishReason`): it gets an `error` event and never `done`.
+  ends before Claude's `message_stop`: it gets an `error` event and never `done`.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
-- The rate-limit read happens before the stream and the charge after it. The charge is one
+- The allowance is checked before the stream and charged after it. The charge is one
   atomic step, however long the stream ran (see "Usage counter").
 
 ## `GET /v1/usage-breakdown`
@@ -685,10 +755,18 @@ to KV.
 - **Atomic charges.** Each charge is one step that adds the raw units, works out the whole
   credits charged and adds them to the breakdown, so concurrent calls never lose an increment
   or share a stale starting total. The total is a float; only the charge is rounded.
-- **In-flight calls are still charged.** The limit is checked before the provider call and
-  charged after it, so calls already running when a site reaches its limit finish and are
-  charged. The total stays exact; a burst can overshoot the limit by what was already in
-  flight. Holding credits back before the call is a possible follow-up.
+- **Running calls are set aside.** A direct call reserves its estimated cost before the
+  provider is called: the fee for a fixed price feature, and for chat the request's size
+  (three bytes a token) plus the most the reply may be, at the model's weight. A call starts
+  while the charged total plus what is reserved is under the limit and fewer than ten of the
+  site's direct calls are running. Otherwise it gets `429 rate_limit_exceeded` when the
+  charged total alone has reached the limit, or `403 requests_busy` when it has to wait. The
+  charge ends the reservation in the same step, and a call that is not charged releases it.
+  One nobody ends lapses after ten minutes, and a stream still open after nine is ended with
+  an `error` event and billed for what it wrote. Chat takes no attachments: a block with a
+  `source`, such as an image or a document, is `400 unsupported_content`. The estimate only
+  limits what runs side by side: the site is charged what the call used, and the last call
+  admitted can still pass the limit.
 - **The breakdown is display-only.** Nothing enforces or bills against it.
 - **A failed charge** still delivers the reply and logs `usage_write_failed`. It is not
   retried, because a retry could charge twice.
@@ -726,10 +804,12 @@ affected.
 
 #### Workers Free limits
 
-A billed chat call makes 3 KV reads and 2 Durable Object requests (the pre-call read and the
-charge). KV reads run out first: 100,000 a day is about 33,000 billed calls. The Durable
-Object limits are 100,000 requests, 5 million rows read and 100,000 rows written a day, shared
-by every object class and by the dev Worker. Check Cloudflare's current limits.
+A billed chat call makes 1 to 3 KV reads (one more on a site's first call of a month) and 2
+Durable Object requests (the reservation and the charge). KV allows at least 33,000 billed
+calls a day (100,000 reads). The Durable Object limits are 100,000 requests, 5 million rows
+read and 100,000 rows written a day, shared by every object class and by the dev Worker.
+Each billed call also writes and deletes a reservation row, so rows written can run out
+before KV reads do. Check Cloudflare's current limits.
 
 - If an object request limit is exceeded, the check before the call fails, so chat answers a
   5xx and no provider call is made until 00:00 UTC.
@@ -740,19 +820,27 @@ by every object class and by the dev Worker. Check Cloudflare's current limits.
 
 Both Workers run on Workers Free: 100,000 KV reads a day, and 1,000 writes a day for the
 whole account (deletes and lists have their own separate limits of 1,000 a day each). Chat,
-the history view and the dev usage routes write **nothing** to KV. Every authenticated
-request also reads `config:blocklist` once (see "Blocking a site"), which is one extra read,
-edge-cached for about 60 seconds, and never a write. Unknown tokens never reach that read.
-Registration has its own table under "Registration limits". The other paths:
+the history view and the dev usage routes write **nothing** to KV.
+
+Two settings are shared by every site, `config:blocklist` and `config:models`. A Worker instance
+keeps each for 30 seconds after reading it (`readSharedConfig()` in `blocklist.ts`) and asks KV
+to edge-cache it for 30, so an edit applies within about 60 seconds and a busy instance reads
+each about twice a minute. A site's own record is never kept: it is read on every request, so
+the Worker adds no delay of its own to a change of plan. The blocklist is read alongside the site record, also for an
+unknown token. A failed read is not kept, so while the list is unreadable or malformed every
+request reads it again.
+
+Registration has its own table under "Registration limits". The other paths, with the most they
+can cost (less when the shared settings are already held):
 
 | Path | KV operations |
 |---|---|
 | Billed `/v1/chat` call (including a zero-credit tool continuation) | 3 reads, 0 writes: `site:`, `config:blocklist`, `config:models`. A site's first call of a month reads `usage:` once more, to copy it into the counter. |
-| Rejected `/v1/chat` (429) | 2 reads, 0 writes |
-| 401 for an unknown token | 1 read, 0 writes |
+| Rejected `/v1/chat` (429, or 403 `requests_busy`) | 3 reads, 0 writes |
+| 401 for an unknown token | 2 reads, 0 writes: `site:`, `config:blocklist` |
 | 400 / 403 / 413 after authentication | 2 reads, 0 writes |
 | `GET /v1/usage-breakdown` | 2 reads (`site:`, `config:blocklist`), 0 writes. Plus one `getWithMetadata()` for each of the three months not yet copied into the counter. |
-| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 2 reads (5 before the months are copied); when the daily `/v1/config` credit-limit transient also misses, up to **5 reads** (3 + 2), or 8. Never a write. |
+| Usage-screen load in the plugin | 0 while its transients are warm. On a 5-minute breakdown transient miss, 2 reads (5 before the months are copied); when the remembered `/v1/config` answer has also expired, up to **5 reads** (3 + 2), or 8. Never a write. |
 | `/dev/reset-usage`, `/dev/set-usage` (dev only) | 2 reads, 0 writes each. |
 | `POST /rotate-secret` | 2 reads, 0 writes (3 reads when the secret has its own key). The first call for a site with no secret: 3 reads, 1 write. Over its limit: 2 reads, 0 writes. |
 
@@ -768,7 +856,8 @@ location (`ROTATE_SECRET_LIMITER`); a missing or failing limiter allows the call
 ## Freemius webhooks
 
 `POST /webhooks/freemius` receives Freemius events for the Plume Pro product. In
-**shadow mode** (the default) it proves that signatures, payloads and the Freemius API
+**shadow mode** (used when `FREEMIUS_MODE` is absent; `wrangler.toml` sets `link` for production
+and dev) it proves that signatures, payloads and the Freemius API
 work, and changes nothing: it writes nothing to KV, so no site tier changes. In `link` mode
 it also lowers and raises sites that linked a licence, see "Webhook in `link` mode" below.
 
@@ -838,23 +927,25 @@ Do this on the dev Worker first, then on production.
 5. Watch the dev log with `npx wrangler tail --env dev` and send sandbox test events (a
    sandbox checkout with a test card, then activate, deactivate and cancel the licence).
    Check, for each event, that:
-   - the response is `200` and the log shows `outcome: "shadow_logged"`;
-   - `api.install.ok` and `api.license.ok` are `true` (the Bearer token works);
+   - the response is `200` and the log shows `outcome: "link_reconciled"`, or in shadow mode
+     `outcome: "shadow_logged"` with `api.install.ok` and `api.license.ok` both `true`;
    - `license_id_source` and the key lists match what the reconciliation code expects;
    - `sandbox_markers` shows `objects.license.environment: 1` (or another object's
      `environment`) for sandbox events. If sandbox events reach the Worker without it,
      use a separate "Plume Pro (dev)" product whose webhook targets only the dev Worker.
 6. The Worker logs key names only, so take the payloads from the Freemius dashboard's
    event log. Copy one payload per event type, with every personal value replaced, into
-   `test/fixtures/` for the reconciliation PR. Never commit a real email, name, IP address
+   `test/fixtures/`. Never commit a real email, name, IP address
    or site URL.
 
 ## `POST /v1/licence/link` (Pro licence to managed credits)
 
 Lets a site that holds a valid Plume Pro licence on Freemius use the Pro credit
-allowance (`pro_managed`). **Off by default:** the route answers `503 not_enabled` until
-`FREEMIUS_LINK_ENABLED = "1"` and both `FREEMIUS_PRODUCT_ID` and `FREEMIUS_API_TOKEN` are
-set. Nothing in the plugin calls it yet.
+allowance (`pro_managed`). It is on for production and dev (`FREEMIUS_LINK_ENABLED = "1"` in
+`wrangler.toml`), and answers `503 not_enabled` without that, `FREEMIUS_PRODUCT_ID` or the
+`FREEMIUS_API_TOKEN` secret. Plume Pro calls it when the licence or the connection changes, and
+when an administrator opens a Plume screen: at most once a day once linked (or while the route is
+off), otherwise at most once an hour.
 
 The site sends its Bearer token and `{ "install_id": "...", "license_id": "..." }` (the
 second is optional). The Worker trusts neither id:
@@ -908,11 +999,6 @@ Freemius webhook lowers and raises sites, see below.
 **Turning the flag off stops new links and checks; it does not lower sites that are
 already Pro.** Tiers freeze where they are.
 
-**Before turning the flag on** in an environment: `FREEMIUS_PRODUCT_ID` is 47394 on that
-Worker, `FREEMIUS_MODE = "link"` so the webhook lowers sites, a deliberate decision on whether lifetime licences get managed credits,
-and a plan for an `install_held` answer (the plugin should show it as "pending, contact
-support", not as an error).
-
 KV: a successful link is one site-record read, up to two reads and writes in
 `claimInstall`, a re-read and one write. A check that changes nothing is written at most
 once a month. Up to two Freemius API reads per check.
@@ -941,10 +1027,9 @@ first. Then, for each handled event, it works out which sites to look at and re-
 - A Freemius read or a storage write that fails answers `502` after the other installs are checked,
   so Freemius retries the event; nothing is lowered on a failed read. A licence expiry the Worker
   cannot read is counted (`unreadable`) and answered `200`, since a retry would fail the same way;
-  nothing is lowered. (No plugin calls the link route yet, so there is no daily check behind this; a
-  later check from the plugin will be the backstop once it ships.)
+  nothing is lowered. (Plume Pro's daily link check is the backstop.)
 - Known limits: the licence list is a read-modify-write, so two sites of one licence linking in the
-  same instant can lose an entry (a later check from the plugin would still reach that site), and a site record write
+  same instant can lose an entry (that site's daily check would still reach it), and a site record write
   can overwrite a tier change landing in the same minute, as the route can. Refunds lower a
   site only if Freemius marks the licence cancelled or the install inactive: prove that with a
   sandbox refund on the dev Worker before production.
@@ -1084,53 +1169,3 @@ When you add a slot to `src/metrics.ts` or `src/events.ts`, add the matching col
 end of its table in `analytics/columns.mjs` (the contract test fails otherwise); the next
 run adds the column in BigQuery. Owner setup and runbook:
 [`docs/analytics-setup.md`](../docs/analytics-setup.md).
-
-## Reverting Claude-only
-
-The Claude-only behaviour from #1020 is temporary. It can be undone in two levels.
-
-### Level 1: switch it off (KV only, no deploy)
-
-```bash
-# On production add --preview false (see "Blocking a site"); use --env dev without it for the dev Worker. Merge any existing overrides into the same value.
-npx wrangler kv key put "config:models" '{"enabled_providers":["claude","openai","gemini"]}' --binding USAGE_KV --preview false --remote
-```
-
-Native routing resumes within about 60 s; the substitution code stays in place
-but dormant. Remember that a `put` replaces the whole `config:models` value. For
-OpenAI, deploy the #1006 model changes first. To make the switch permanent, set
-`DEFAULT_ENABLED_PROVIDERS` in `src/index.ts` to all providers (and its PHP
-mirror `ManagedCatalogue::FALLBACK_ENABLED`, with both parity tests).
-
-To undo Level 1 and return to Claude-only, delete the key (or put the previous
-value back if it held other overrides):
-
-```bash
-npx wrangler kv key delete "config:models" --binding USAGE_KV --preview false --remote
-npx wrangler kv key delete "config:models" --binding USAGE_KV --env dev --remote  # dev Worker
-```
-
-### Level 2: delete the temporary code
-
-1. Delete `src/substitution.ts` and `test/substitution.test.ts`.
-2. Run `grep -rn "TEMPORARY(#1020)" plume-proxy` and follow the
-   "On removal:" note at each hit:
-   - `resolveChatRoute`: throw a tagged 400 `provider_unavailable` for a
-     provider that is not served, instead of calling `substituteRoute()`.
-   - `handleChatProxy`: remove the translation branch and the
-     `provider_substituted` log line.
-   - `getDefaultModels`: no edit; a disabled provider is then omitted.
-   - `DEFAULT_ENABLED_PROVIDERS`: back to all providers.
-   - `ChatRoute.substituted` in `src/types.ts`: delete the field, and the
-     `substituted: false` line in `resolveChatRoute`.
-   - Tests: delete every `describe( 'TEMPORARY(#1020) substitution' )` block;
-     re-pin the `DEFAULT_ENABLED_PROVIDERS` parity test to the new default;
-     drop the `enableAllProviders()` calls if the default is all providers again.
-     Untagged tests do not depend on substitution or on the Claude-only default.
-3. `npm test && npm run typecheck`.
-
-**Permanent (keep):** `enabled_providers` in `config:models` and
-`sanitiseEnabledProviders()`, `isProviderServed()`, `resolveChatRoute()` (without
-the substitution branch), the `/v1/config` `enabled_providers` and `models`
-fields, and `ChatRoute` without `substituted`. The plugin relies on these to
-build its provider and model lists from the Worker (#1006).

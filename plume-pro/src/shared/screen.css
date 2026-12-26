@@ -1,0 +1,42 @@
+/* The frame around the Calendar, Plan my week and Activity pages, printed by CalendarScreen.php. */
+
+/* Full width: the calendar and the review panel need more than the standard screen column. */
+.plume-screen.plume-screen--calendar {
+	max-width: none;
+	margin-inline: 0;
+}
+
+/* WordPress moves its notices to just after this line; the line itself takes no room. */
+.plume-screen--calendar > .wp-header-end {
+	display: none;
+}
+
+.plume-screen--calendar .notice {
+	margin-inline: 0;
+}
+
+/* Looks like the tabs in Settings, but each one is a link to a page of its own. */
+.plume-calendar-tabs {
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.plume-calendar-tabs__tab {
+	display: flex;
+	align-items: center;
+	min-height: var(--plume-tap-target);
+	padding-inline: var(--plume-space-4);
+	border-bottom: 2px solid transparent;
+	font-size: var(--plume-text-base);
+	font-weight: 500;
+	text-decoration: none;
+	color: var(--plume-color-text-primary);
+}
+
+.plume-calendar-tabs__tab:hover {
+	color: var(--wp-admin-theme-color);
+}
+
+.plume-calendar-tabs__tab[aria-current="page"] {
+	border-bottom-color: var(--wp-admin-theme-color);
+}

@@ -1,0 +1,130 @@
+name: Feature try
+
+# One try of a new AI feature with the real AI, on the throwaway site of
+# .claude/skills/plume-verify/try-site. It runs only on a pull request that adds or changes a
+# scenario in tests/FeatureTry/, drafts included, so the thread that built the feature can look
+# before it marks the pull request ready. Every try spends API credit, so
+# .github/scripts/feature-try.mjs allows one per pull request.
+#
+# The pull request's code runs beside the AI key, so this job can write nothing and holds no
+# other credential. .github/scripts/workflow-limits.test.mjs checks that.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'tests/FeatureTry/**'
+
+permissions:
+  contents: read
+
+# A second run waits: cancelling one would waste what it has spent.
+concurrency:
+  group: feature-try-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  feature-try:
+    # Keep in step with JOB and ASK_STEP in .github/scripts/feature-try.mjs.
+    name: Feature try (real AI)
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    cache-mode: none
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Is a try needed
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_CREATED: ${{ github.event.pull_request.created_at }}
+          HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: node .github/scripts/feature-try.mjs
+
+      - name: Setup PHP
+        if: steps.plan.outputs.run == 'true'
+        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        if: steps.plan.outputs.run == 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      # No key in this step.
+      - name: Build the try-out site
+        if: steps.plan.outputs.run == 'true'
+        run: |
+          npm ci --no-audit --no-fund
+          composer install --no-dev --no-interaction --no-progress
+          npx playwright install --with-deps chromium
+          .claude/skills/plume-verify/try-site/site.sh prepare --real-ai
+
+      - name: Start the try-out site
+        if: steps.plan.outputs.run == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+        run: .claude/skills/plume-verify/try-site/site.sh start --real-ai --prepared
+
+      - name: Ask the real AI
+        id: ask
+        if: steps.plan.outputs.run == 'true'
+        env:
+          SCENARIOS: ${{ steps.plan.outputs.files }}
+        run: |
+          read -ra scenarios <<< "$SCENARIOS"
+          node .claude/skills/plume-verify/try-site/scenario.js "${scenarios[@]}"
+
+      # The repository is public, so nothing is uploaded or shown unless this passes.
+      - name: Check no key is in the results
+        id: keycheck
+        if: always() && steps.ask.outcome != 'skipped' && steps.ask.outcome != ''
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
+        run: |
+          [[ -n "$ANTHROPIC_API_KEY" ]] || { echo "::error::No key to check for."; exit 1; }
+          results=()
+          for path in /tmp/plume-try/shots /tmp/plume-try/relay /tmp/plume-try/summary.md; do
+            [[ ! -e "$path" ]] || results+=("$path")
+          done
+          [[ ${#results[@]} -gt 0 ]] || { echo "::error::No results to check."; exit 1; }
+          # Only grep's "not found" passes, so a file it cannot read is not taken as clean.
+          found=0
+          grep -rqF -e "$ANTHROPIC_API_KEY" "${results[@]}" || found=$?
+          if [[ $found -ne 1 ]]; then
+            echo "::error::The key is in the results, or they could not be read, so they are not uploaded."
+            exit 1
+          fi
+          [[ ! -f /tmp/plume-try/summary.md ]] || cat /tmp/plume-try/summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the screenshots and what was asked
+        if: always() && steps.keycheck.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # A name can be used once in a run, and a re-run is the same run.
+          name: feature-try-${{ github.run_attempt }}
+          path: |
+            /tmp/plume-try/shots/*.png
+            /tmp/plume-try/relay/*.request.json
+            /tmp/plume-try/relay/*.response.json
+            /tmp/plume-try/relay/*.refused.json
+            /tmp/plume-try/summary.md
+          retention-days: 14
+
+      - name: Stop the site
+        if: always() && steps.plan.outputs.run == 'true'
+        run: .claude/skills/plume-verify/try-site/site.sh stop

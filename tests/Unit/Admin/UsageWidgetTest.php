@@ -6,6 +6,7 @@ namespace Plume\Tests\Unit\Admin;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Admin\UsageWidget;
 use Plume\Tiers\UsageBreakdown;
 
@@ -37,6 +38,22 @@ class UsageWidgetTest extends TestCase {
 		}
 		Monkey\tearDown();
 		parent::tearDown();
+	}
+
+	/**
+	 * Store the figure the Worker last reported for this month.
+	 *
+	 * @param int $used Credits used site-wide.
+	 */
+	private function stub_used( int $used ): void {
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => 'plume_site_used' === $key
+				? [
+					'month' => gmdate( 'Y-m' ),
+					'used'  => $used,
+				]
+				: $default
+		);
 	}
 
 	// ── Hook registration ────────────────────────────────────────────────────
@@ -91,22 +108,13 @@ class UsageWidgetTest extends TestCase {
 	// ── render() — limited tier (free) ───────────────────────────────────────
 
 	public function test_render_shows_plan_label_and_progress_bar_for_free_tier(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			function ( int $user_id, string $key ) use ( $month_key ): string {
-				if ( $month_key === $key ) {
-					return '25';
-				}
-				return '';
-			}
-		);
+		$this->stub_used( 25 );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -116,29 +124,19 @@ class UsageWidgetTest extends TestCase {
 
 		$this->assertStringContainsString( 'Free', $output );
 		$this->assertStringContainsString( '25', $output );
-		$this->assertStringContainsString( (string) \Plume\Tiers\UsageTracker::FALLBACK_LIMIT, $output );
-		$this->assertStringContainsString( 'plume-progress-track', $output );
+		$this->assertStringContainsString( '100', $output );
+		$this->assertStringContainsString( '<progress class="plume-progress" max="100" value="25"', $output );
 		$this->assertStringContainsString( 'credits', $output );
 	}
 
 	public function test_render_shows_upgrade_notice_when_above_80_percent(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			function ( int $user_id, string $key ) use ( $month_key ): string {
-				// FALLBACK_LIMIT is 100 — 92 used crosses the 80% threshold.
-				if ( $month_key === $key ) {
-					return '92';
-				}
-				return '';
-			}
-		);
+		$this->stub_used( 92 );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -149,7 +147,22 @@ class UsageWidgetTest extends TestCase {
 		$this->assertStringContainsString( 'You’ve used 92% of this month’s credits.', $output );
 		$this->assertStringContainsString( 'notice-warning', $output );
 		$this->assertStringNotContainsString( 'Over 80%', $output );
-		$this->assertStringContainsString( 'plume-progress-bar--danger', $output );
+		$this->assertStringContainsString( '<progress class="plume-progress" max="100" value="92"', $output );
+	}
+
+	public function test_the_low_credits_warning_offers_claude_through_wordpress_where_new_keys_are_not_taken(): void {
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => true, 'needsUpdate' => '' ] );
+
+		$output = $this->render_with_used( 92 );
+
+		$this->assertStringContainsString( 'Use your own Claude account through WordPress (no Plume credits, Anthropic bills you)', $output );
+		$this->assertStringNotContainsString( 'API key', $output );
+	}
+
+	public function test_an_old_wordpress_hears_what_the_next_version_needs_beside_get_more_credits(): void {
+		\Patchwork\redefine( 'Plume\Core\OwnKeyEnding::for_credit_actions', fn() => [ 'useConnector' => false, 'needsUpdate' => 'Version 3.0, which is still to come, will need WordPress 7.0.' ] );
+
+		$this->assertStringContainsString( 'or get more credits. Version 3.0, which is still to come, will need WordPress 7.0.', $this->render_with_used( 92 ) );
 	}
 
 	/**
@@ -159,17 +172,13 @@ class UsageWidgetTest extends TestCase {
 	 * @return string Widget HTML.
 	 */
 	private function render_with_used( int $used ): string {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			fn( int $user_id, string $key ): string => $month_key === $key ? (string) $used : ''
-		);
+		$this->stub_used( $used );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -207,6 +216,10 @@ class UsageWidgetTest extends TestCase {
 		$this->assertStringNotContainsString( 'notice-warning', $this->render_with_used( 79 ) );
 	}
 
+	public function test_the_bar_turns_red_once_the_credits_are_used_up(): void {
+		$this->assertStringContainsString( 'plume-progress--exhausted', $this->render_with_used( 100 ) );
+	}
+
 	/**
 	 * An own-key default is not metered, so no warning even at 92%.
 	 *
@@ -221,25 +234,15 @@ class UsageWidgetTest extends TestCase {
 	// ── render() — unlimited tier (pro_byok) ─────────────────────────────────
 
 	public function test_render_shows_no_credit_limit_message_for_pro_byok(): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		// pro_byok lives on the site option now.
 		Functions\when( 'get_option' )->alias(
 			fn( $key, $default = false ) =>
 				'plume_site_tier' === $key ? 'pro_byok' : $default
 		);
-		Functions\when( 'get_user_meta' )->alias(
-			function ( int $user_id, string $key ) use ( $month_key ): string {
-				if ( $month_key === $key ) {
-					return '0';
-				}
-				return '';
-			}
-		);
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 
@@ -248,7 +251,7 @@ class UsageWidgetTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'No credit limit', $output );
-		$this->assertStringNotContainsString( 'plume-progress-track', $output );
+		$this->assertStringNotContainsString( 'plume-progress', $output );
 	}
 
 	// ── render() — what this month produced (#1134) ──────────────────────────
@@ -256,22 +259,22 @@ class UsageWidgetTest extends TestCase {
 	/**
 	 * Stub a registered site without touching the network.
 	 *
-	 * A non-empty token lets UsageTracker reach WorkerConfig on a credit-limit cache
-	 * miss, so the limit is cached here and any request fails the test.
+	 * A non-empty token lets WorkerConfig ask the Worker, so an answer is remembered
+	 * here and any request fails the test.
 	 *
 	 * @param string     $tier      Site tier.
 	 * @param array|null $breakdown Value of UsageBreakdown::LAST_GOOD_TRANSIENT, or null for none.
 	 * @param int        $used      Credits used this month.
 	 */
 	private function stub_registered_site( string $tier, ?array $breakdown, int $used = 25 ): void {
-		$month_key = 'plume_credits_' . gmdate( 'Y_m' );
-
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias(
-			fn( int $user_id, string $key ): string => $month_key === $key ? (string) $used : ''
-		);
+		$stored = WorkerAnswers::remembered( $tier );
 		Functions\when( 'get_option' )->alias(
 			fn( $key, $default = false ) => match ( $key ) {
+				'plume_worker_config' => $stored,
+				'plume_site_used'    => [
+					'month' => gmdate( 'Y-m' ),
+					'used'  => $used,
+				],
 				'plume_site_token' => 'test-site-token',
 				'plume_site_tier'  => $tier,
 				default            => $default,
@@ -280,7 +283,6 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( 'get_transient' )->alias(
 			fn( $key ) => match ( $key ) {
 				UsageBreakdown::LAST_GOOD_TRANSIENT => $breakdown ?? false,
-				'plume_credit_limit_' . $tier       => 100,
 				default                             => false,
 			}
 		);
@@ -291,6 +293,7 @@ class UsageWidgetTest extends TestCase {
 		Functions\when( '_x' )->returnArg();
 		Functions\when( 'esc_html' )->returnArg();
 		Functions\when( 'esc_attr' )->returnArg();
+		Functions\when( 'esc_attr__' )->returnArg();
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 	}

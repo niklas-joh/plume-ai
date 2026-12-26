@@ -42,7 +42,7 @@ class PrivacyPolicyTest extends TestCase {
 
 		PrivacyPolicy::add_content();
 
-		$this->assertSame( 'Plume AI - Write and Design', $captured[0] );
+		$this->assertSame( 'Plume AI', $captured[0] );
 		$this->assertStringContainsString( "without this site's address", $captured[1] );
 		$this->assertStringContainsString( 'Google Cloud project in the EU', $captured[1] );
 		$this->assertStringContainsString( 'up to 2 years', $captured[1] );
@@ -53,7 +53,6 @@ class PrivacyPolicyTest extends TestCase {
 		$this->assertStringContainsString( 'Share managed-service request statistics', $captured[1] );
 		$this->assertStringContainsString( "The site's IP address, and the network it belongs to, is processed by Cloudflare to deliver each request and to limit abuse, and may appear in Cloudflare's short-lived request logs, but neither is recorded in the usage statistics.", $captured[1] );
 		$this->assertStringContainsString( 'the image description is sent to that provider with the credentials WordPress holds, and not through Plume', $captured[1] );
-		$this->assertStringContainsString( 'A change nobody decides is dropped after 30 days, and decided changes and finished tasks are deleted after 90 days', $captured[1] );
 		$this->assertSame( 5, substr_count( $captured[1], '<p>' ) );
 	}
 

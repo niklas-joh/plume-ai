@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Tiers\UsageBreakdown;
+
 /**
  * The event allowlist shared with the Worker, and the sanitiser that enforces it.
  *
@@ -71,13 +73,13 @@ final class EventSchema {
 		'onboarding_done' => [
 			'route' => [
 				'type'   => 'enum',
-				'values' => [ 'managed', 'own_key', 'skipped', 'upgrade' ],
+				'values' => [ 'managed', 'connected', 'own_key', 'skipped', 'upgrade' ],
 			],
 		],
 		'ai_request'      => [
 			'feature'          => [
 				'type'   => 'enum',
-				'values' => [ 'chat', 'generator', 'seo', 'images', 'other' ],
+				'values' => [ ...UsageBreakdown::FEATURES, 'other' ],
 			],
 			'provider'         => [
 				'type'   => 'enum',

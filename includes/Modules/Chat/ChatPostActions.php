@@ -176,7 +176,7 @@ final class ChatPostActions {
 	 * The reply is rendered as Markdown with autolinks, so when a title would be formatted
 	 * or linked no post is named, rather than only some of them.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array{action:string,post_id:int}> $actions Changes saved this turn, of
 	 *                                                              posts the tool has checked
 	 *                                                              the user can edit.
@@ -211,7 +211,7 @@ final class ChatPostActions {
 	 * Decoded because get_the_title() runs wptexturize (an apostrophe arrives as `&#8217;`)
 	 * and the title is shown as text.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int|\WP_Post $post Post or post id.
 	 * @return string
 	 */

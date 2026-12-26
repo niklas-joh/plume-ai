@@ -13,30 +13,15 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Proxy\ProxyClient;
-use Plume\Runs\RunErrors;
 
 /**
- * A code the Worker can answer with that the plugin does not know would be shown as "not available", and a
- * code with no sentence would be shown as the general one. This fails when the Worker gains one of either.
+ * A code the Worker can answer with that the plugin does not know would be shown as "not available". The codes
+ * come from plume-proxy/test/contract/error-codes.json, which a Worker test writes and guards. Plume Pro words
+ * the codes, and its own test checks each has a sentence.
  *
  * @since NEXT_VERSION
  */
 class BackgroundCodesDriftTest extends TestCase {
-
-	/**
-	 * Names that start with `background_` in the Worker but are not refusal codes.
-	 *
-	 * @var string[]
-	 */
-	private const INTERNAL = [ 'background_counter_missing', 'background_job', 'background_batch' ];
-
-	/**
-	 * Codes the Worker answers with when a request is malformed, which only a bug in the plugin can cause.
-	 * They are kept as codes and read with the general sentence.
-	 *
-	 * @var string[]
-	 */
-	private const PLUGIN_BUG_CODES = [ 'background_run_required', 'background_feature_unsupported', 'background_bad_request' ];
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -50,25 +35,19 @@ class BackgroundCodesDriftTest extends TestCase {
 	}
 
 	/**
-	 * Every `'background_...'` string literal in the Worker's source, without the tests.
+	 * The background lane's codes in the Worker's contract file.
 	 *
 	 * @return string[]
 	 */
 	private static function worker_codes(): array {
-		$codes = [];
-		foreach ( (array) glob( dirname( __DIR__, 3 ) . '/plume-proxy/src/*.ts' ) as $file ) {
-			if ( str_ends_with( (string) $file, '.test.ts' ) ) {
-				continue;
-			}
-			preg_match_all( "/'(background_[a-z_]+)'/", (string) file_get_contents( (string) $file ), $found );
-			$codes = array_merge( $codes, $found[1] );
-		}
+		$json  = (string) file_get_contents( dirname( __DIR__, 3 ) . '/plume-proxy/test/contract/error-codes.json' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- test fixture.
+		$codes = array_filter( (array) json_decode( $json, true ), static fn( $code ) => str_starts_with( (string) $code, 'background_' ) );
 
-		return array_values( array_diff( array_unique( $codes ), self::INTERNAL ) );
+		return array_values( $codes );
 	}
 
 	public function test_the_worker_has_background_codes_to_check(): void {
-		$this->assertContains( 'background_jobs_limit', self::worker_codes(), 'The scan found nothing, so it would pass for the wrong reason.' );
+		$this->assertContains( 'background_jobs_limit', self::worker_codes(), 'The file held no codes, so the other tests would pass for the wrong reason.' );
 	}
 
 	public function test_every_code_the_worker_answers_with_is_one_the_plugin_keeps(): void {
@@ -76,16 +55,6 @@ class BackgroundCodesDriftTest extends TestCase {
 
 		foreach ( self::worker_codes() as $code ) {
 			$this->assertContains( $code, $kept, "The Worker answers {$code}, but ProxyClient::BACKGROUND_CODES does not keep it." );
-		}
-	}
-
-	public function test_every_kept_code_has_its_own_sentence_except_the_ones_only_a_plugin_bug_can_cause(): void {
-		$general = RunErrors::describe( 'a_code_nobody_wrote_a_sentence_for' );
-		$kept    = ( new \ReflectionClassConstant( ProxyClient::class, 'BACKGROUND_CODES' ) )->getValue();
-
-		foreach ( array_diff( self::worker_codes(), self::PLUGIN_BUG_CODES ) as $code ) {
-			$this->assertContains( $code, $kept );
-			$this->assertNotSame( $general, RunErrors::describe( $code ), "{$code} reads as the general sentence." );
 		}
 	}
 

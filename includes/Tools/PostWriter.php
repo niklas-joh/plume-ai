@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\ContentNormaliser;
+use Plume\Content\LayoutGuard;
 
 /**
  * Performs direct post create/update operations on behalf of approved plans.
@@ -29,9 +30,9 @@ class PostWriter {
 	/**
 	 * Refusal for a post type that may not be read or written.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
-	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted.';
+	public const ERROR_POST_TYPE_NOT_PERMITTED = 'Post type not permitted. It can be allowed in Plume Settings, under What Plume can work on.';
 
 	/**
 	 * Saves the post once the gates in this class have passed.
@@ -65,14 +66,14 @@ class PostWriter {
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`, a local
 	 *                     date and time in the site's time zone; it needs the post type's
 	 *                     publish capability, like `publish`.
-	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
+	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @param array $args    Keyed: title (string), content (string), status (string), post_date (string, with status future), post_type (string), meta_fields (array).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array Post data on success; ['error' => string] on failure.
 	 */
 	public function create( array $args, int $user_id ): array {
-		if ( ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+		if ( ! ToolPermissions::writes_are_on() ) {
 			return [ 'error' => 'Write tools are disabled.' ];
 		}
 
@@ -81,14 +82,13 @@ class PostWriter {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post_type ) ) {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
 		// 'edit_posts' is the capability of the 'post' post type alone — a user who may
 		// write posts is not thereby allowed to create pages or any custom post type.
-		if ( ! \user_can( $user_id, $caps['create'] ) ) {
+		if ( ! ToolPermissions::may_create( $post_type, $user_id ) ) {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
@@ -97,15 +97,20 @@ class PostWriter {
 			return [ 'error' => 'A post title is required.' ];
 		}
 
-		$content = $this->saver->content( (string) ( $args['content'] ?? '' ) );
-		$status  = \in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending', 'future' ], true )
+		$given   = (string) ( $args['content'] ?? '' );
+		$content = $this->saver->content( $given );
+		if ( self::lost_text( $given, $content ) ) {
+			return [ 'error' => self::lost_text_message() ];
+		}
+
+		$status = \in_array( $args['status'] ?? 'draft', [ 'draft', 'publish', 'pending', 'future' ], true )
 			? ( $args['status'] ?? 'draft' )
 			: 'draft';
 
 		// Checked against the resolved status, not the raw argument, so an unknown
 		// status that falls back to 'draft' is never treated as a publish attempt.
 		// Scheduling makes the post public later, so it needs the same capability.
-		if ( \in_array( $status, [ 'publish', 'future' ], true ) && ! \user_can( $user_id, $caps['publish'] ) ) {
+		if ( \in_array( $status, [ 'publish', 'future' ], true ) && ! ToolPermissions::may_publish( $post_type, $user_id ) ) {
 			return [ 'error' => 'You are not allowed to publish this content.' ];
 		}
 
@@ -143,6 +148,18 @@ class PostWriter {
 	}
 
 	/**
+	 * What a body would be once saved, so a review can show exactly that.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string      $given   Body as written by the model.
+	 * @param string|null $current What the post holds now, for a change to a post; null for a new one.
+	 * @return string Content as create() or update() would store it.
+	 */
+	public function saved_content( string $given, ?string $current = null ): string {
+		return null === $current ? $this->saver->content( $given ) : $this->saver->content_for_update( $given, $current );
+	}
+
+	/**
 	 * Update an existing post or page.
 	 *
 	 * @since 1.9.0
@@ -152,15 +169,16 @@ class PostWriter {
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
 	 * @since NEXT_VERSION Parts of the body the post already holds are stored as they are.
-	 * @since NEXT_VERSION Each meta key is checked against the user; the result adds
+	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
-	 * @since NEXT_VERSION Refuses a post whose type the site does not allow.
+	 * @since 2.6.0 Refuses a post whose type the site does not allow.
+	 * @since 2.7.0 Saves a revision first, and refuses a new body for a designed page.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
 	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
 	 */
 	public function update( array $args, int $user_id ): array {
-		if ( ! (bool) \get_option( 'plume_enable_write_tools', true ) ) {
+		if ( ! ToolPermissions::writes_are_on() ) {
 			return [ 'error' => 'Write tools are disabled.' ];
 		}
 
@@ -183,8 +201,7 @@ class PostWriter {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
-		$caps = PostTypeCaps::resolve( $post->post_type );
-		if ( null === $caps ) {
+		if ( null === \get_post_type_object( $post->post_type ) ) {
 			return [ 'error' => self::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
@@ -196,7 +213,17 @@ class PostWriter {
 		}
 
 		if ( isset( $args['content'] ) ) {
+			// Asked again here: the page may have gained its design since the plan was made.
+			$layout_refusal = LayoutGuard::refusal( $post );
+			if ( null !== $layout_refusal ) {
+				return [ 'error' => $layout_refusal ];
+			}
+
 			$update_data['post_content'] = $this->saver->content_for_update( (string) $args['content'], (string) $post->post_content );
+			// The whole save is refused, so a title or status never changes without its text.
+			if ( self::lost_text( (string) $args['content'], $update_data['post_content'] ) ) {
+				return [ 'error' => self::lost_text_message() ];
+			}
 		}
 
 		if ( isset( $fields['post_status'] ) ) {
@@ -204,7 +231,7 @@ class PostWriter {
 
 			// 'edit_post' authorises editing the post, not making it publicly visible.
 			if ( \in_array( $status, [ 'publish', 'private', 'future' ], true )
-				&& ! \user_can( $user_id, $caps['publish'] ) ) {
+				&& ! ToolPermissions::may_publish( $post->post_type, $user_id ) ) {
 				return [ 'error' => 'You are not allowed to publish this content.' ];
 			}
 
@@ -240,6 +267,9 @@ class PostWriter {
 		}
 
 		if ( count( $update_data ) > 1 ) {
+			// A post with no revision yet would lose its original: core only saves one after the change.
+			\wp_save_post_revision( $post_id );
+
 			// wp_update_post() unslashes its input, which would eat the escapes in block settings.
 			$result = \wp_update_post( \wp_slash( $update_data ), true );
 
@@ -266,7 +296,7 @@ class PostWriter {
 	 * new post can never be private or trashed. Shared with the preview of a plan, so
 	 * what is shown before approval is what gets saved.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array $args Keyed: title (string?), status (string?).
 	 * @return array{post_title?: string, post_status?: string} Only the keys present in $args.
 	 */
@@ -294,7 +324,7 @@ class PostWriter {
 	 * one they may not edit is dropped as `cannot_edit_field`. Without a post there is
 	 * nothing to check them against (the preview of a new post).
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array  $args      Keyed: meta_fields (array?).
 	 * @param string $post_type Post type the meta would be written to.
 	 * @param int    $user_id   WordPress user ID making the change.
@@ -390,5 +420,30 @@ class PostWriter {
 		}
 
 		return $permitted;
+	}
+
+	/**
+	 * Whether turning the text into post content lost all of it.
+	 *
+	 * Checked before anything is written, because saving the empty result would create an
+	 * empty post or wipe the body of an existing one.
+	 *
+	 * @since 2.7.0
+	 * @param string $given  Text the caller asked to save.
+	 * @param string $stored Content about to be stored.
+	 * @return bool
+	 */
+	private static function lost_text( string $given, string $stored ): bool {
+		return '' !== trim( $given ) && '' === trim( $stored );
+	}
+
+	/**
+	 * The refusal shown when lost_text() is true.
+	 *
+	 * @since 2.7.0
+	 * @return string
+	 */
+	private static function lost_text_message(): string {
+		return \__( 'Nothing was saved, because Plume could not turn the text into WordPress content. Please try again, or copy the text into the WordPress editor yourself.', 'plume' );
 	}
 }

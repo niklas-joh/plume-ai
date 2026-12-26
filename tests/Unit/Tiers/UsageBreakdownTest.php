@@ -158,7 +158,7 @@ class UsageBreakdownTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => 64,
 				],
 				false

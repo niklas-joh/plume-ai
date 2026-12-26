@@ -1,0 +1,110 @@
+{
+	"free": {
+		"credit_limit": 100,
+		"tier": "free",
+		"default_models": {
+			"claude": "claude-sonnet-5-5"
+		},
+		"enabled_providers": [
+			"claude"
+		],
+		"models": {
+			"claude": [
+				"claude-sonnet-5-5",
+				"claude-haiku-5-5"
+			]
+		},
+		"prices": {
+			"generator": 10,
+			"generator_batch": 5,
+			"seo": 1,
+			"images": 15
+		},
+		"limits": {
+			"seo": {
+				"user_bytes": 32768,
+				"system_bytes": 4096,
+				"max_tokens": 512
+			},
+			"images": {
+				"user_bytes": 32768,
+				"system_bytes": 4096,
+				"max_tokens": 512
+			},
+			"generator": {
+				"user_bytes": 32768,
+				"system_bytes": 32768,
+				"max_tokens": 4096
+			}
+		},
+		"streaming": true,
+		"background": {
+			"lane": false,
+			"batch": false,
+			"monthly_credits": 0,
+			"run_credits": 0,
+			"poll_seconds": 180
+		}
+	},
+	"pro_managed": {
+		"credit_limit": 500,
+		"tier": "pro_managed",
+		"default_models": {
+			"claude": "claude-sonnet-5-5"
+		},
+		"enabled_providers": [
+			"claude"
+		],
+		"models": {
+			"claude": [
+				"claude-haiku-5-5",
+				"claude-sonnet-5-5",
+				"claude-sonnet-4-6",
+				"claude-opus-4-6",
+				"claude-haiku-4-5-20251001"
+			]
+		},
+		"prices": {
+			"generator": 10,
+			"generator_batch": 5,
+			"seo": 1,
+			"images": 15
+		},
+		"limits": {
+			"seo": {
+				"user_bytes": 32768,
+				"system_bytes": 4096,
+				"max_tokens": 512
+			},
+			"images": {
+				"user_bytes": 32768,
+				"system_bytes": 4096,
+				"max_tokens": 512
+			},
+			"generator": {
+				"user_bytes": 32768,
+				"system_bytes": 32768,
+				"max_tokens": 4096
+			}
+		},
+		"streaming": true,
+		"background": {
+			"lane": true,
+			"batch": true,
+			"monthly_credits": 240,
+			"run_credits": 60,
+			"poll_seconds": 180
+		}
+	},
+	"pro_byok": {
+		"credit_limit": null,
+		"tier": "pro_byok",
+		"default_models": null,
+		"enabled_providers": null,
+		"models": null,
+		"prices": null,
+		"limits": null,
+		"streaming": true,
+		"background": null
+	}
+}

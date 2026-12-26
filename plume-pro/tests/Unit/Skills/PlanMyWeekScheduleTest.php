@@ -13,9 +13,12 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
+use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
+
+require_once dirname( __DIR__, 2 ) . '/Helpers/action-scheduler-stub.php';
 
 /**
  * Covers when the run fires, how the event is kept in place, and who a run may start as.
@@ -27,14 +30,14 @@ class PlanMyWeekScheduleTest extends TestCase {
 	private FakeSite $site;
 
 	/**
-	 * Cron events by hook, as [ timestamp ].
+	 * Scheduled actions by hook, as [ timestamp ].
 	 *
 	 * @var array<string,int[]>
 	 */
 	private array $cron = [];
 
 	/**
-	 * Runs started through the Extension API, as [ skill, user, budget, delay ].
+	 * Runs started, as [ skill, user, budget, delay ].
 	 *
 	 * @var array<int,array{0:string,1:int,2:int,3:int}>
 	 */
@@ -87,34 +90,38 @@ class PlanMyWeekScheduleTest extends TestCase {
 		Functions\when( 'is_admin' )->alias( static fn() => $self->admin_request );
 		Functions\when( 'wp_doing_cron' )->alias( static fn() => $self->cron_request );
 		Functions\when( 'wp_timezone' )->alias( static fn() => new \DateTimeZone( 'Europe/Luxembourg' ) );
-		Functions\when( 'wp_schedule_single_event' )->alias(
+		\ActionScheduler::$ready = true;
+		Functions\when( 'as_schedule_single_action' )->alias(
 			static function ( int $when, string $hook ) use ( $self ) {
 				$self->cron[ $hook ][] = $when;
-				return true;
-			}
-		);
-		Functions\when( 'wp_clear_scheduled_hook' )->alias(
-			static function ( string $hook ) use ( $self ) {
-				unset( $self->cron[ $hook ] );
 				return 1;
 			}
 		);
-		Functions\when( 'wp_next_scheduled' )->alias( static fn( string $hook ) => $self->cron[ $hook ][0] ?? false );
+		Functions\when( 'as_unschedule_all_actions' )->alias(
+			static function ( string $hook ) use ( $self ) {
+				unset( $self->cron[ $hook ] );
+			}
+		);
+		Functions\when( 'as_has_scheduled_action' )->alias( static fn( string $hook ) => isset( $self->cron[ $hook ] ) );
+		Functions\when( 'as_next_scheduled_action' )->alias( static fn( string $hook ) => $self->cron[ $hook ][0] ?? false );
 		Functions\when( 'user_can' )->alias(
 			static fn( int $user, string $cap ) => ( 'publish_posts' === $cap && in_array( $user, $self->publishers, true ) ) || ( 'manage_options' === $cap && in_array( $user, $self->admins, true ) )
 		);
 
 		\Patchwork\redefine( Api::class . '::supports', static fn( string $capability ) => $self->supported );
+		// By reference: the replacement is bound to the engine, so it cannot read this test's private list.
+		$started = &$this->started;
 		\Patchwork\redefine(
-			Api::class . '::start_background_run',
-			static function ( string $skill, int $user, int $budget, int $delay = 0 ) use ( $self ) {
-				$self->started[] = [ $skill, $user, $budget, $delay ];
-				return 100 + count( $self->started );
+			RunEngine::class . '::start',
+			function ( string $skill, int $user, int $budget, string $trigger = 'now', string $ref = '', int $delay = 0 ) use ( &$started ) {
+				$started[] = [ $skill, $user, $budget, $ref, $delay ];
+				return 100 + count( $started );
 			}
 		);
 	}
 
 	protected function tearDown(): void {
+		\ActionScheduler::$ready = false;
 		Monkey\tearDown();
 		parent::tearDown();
 	}
@@ -262,8 +269,7 @@ class PlanMyWeekScheduleTest extends TestCase {
 		PlanMyWeekSchedule::fire();
 
 		$this->assertCount( 1, $this->cron[ PlanMyWeekSchedule::HOOK ] );
-		$this->assertSame( [ [ 'plan-my-week', 7, PlanMyWeek::RUN_BUDGET, 0 ] ], $this->started );
-		$this->assertArrayNotHasKey( PlanMyWeek::MANUAL, $this->site->transients, 'A scheduled run is nobody\'s button press.' );
+		$this->assertSame( [ [ 'plan-my-week', 7, PlanMyWeek::RUN_BUDGET, '', 0 ] ], $this->started, 'A scheduled run is nobody\'s button press.' );
 	}
 
 	public function test_a_run_that_cannot_start_never_stops_the_schedule(): void {
@@ -276,11 +282,14 @@ class PlanMyWeekScheduleTest extends TestCase {
 		$this->assertCount( 1, $this->cron[ PlanMyWeekSchedule::HOOK ] );
 	}
 
-	public function test_nothing_starts_when_switched_off(): void {
-		$result = PlanMyWeekSchedule::start_run( true, 7 );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
+	public function test_switched_off_holds_back_the_schedule_but_not_a_person(): void {
+		$this->assertInstanceOf( \WP_Error::class, PlanMyWeekSchedule::start_run( false, 7 ) );
 		$this->assertSame( [], $this->started );
+
+		$this->assertSame( 101, PlanMyWeekSchedule::start_run( true, 7 ) );
+		$this->assertSame( PlanMyWeek::STARTED_BY_HAND, $this->started[0][3] );
+		$this->assertSame( 102, PlanMyWeekSchedule::start_run( true, 7, true ) );
+		$this->assertSame( PlanMyWeek::STARTED_NOW, $this->started[1][3] );
 	}
 
 	public function test_a_scheduled_run_stands_down_while_paused_but_the_button_goes_ahead(): void {
@@ -293,7 +302,7 @@ class PlanMyWeekScheduleTest extends TestCase {
 
 		$manual = PlanMyWeekSchedule::start_run( true, 7 );
 		$this->assertSame( 101, $manual );
-		$this->assertSame( '1', $this->site->transients[ PlanMyWeek::MANUAL ] );
+		$this->assertSame( '', PlanMyWeekSettings::paused(), 'They have seen why it was paused.' );
 	}
 
 	public function test_an_older_plume_without_the_capabilities_starts_nothing(): void {
@@ -341,14 +350,15 @@ class PlanMyWeekScheduleTest extends TestCase {
 		$this->assertFalse( PlanMyWeekSchedule::queue_retry() );
 	}
 
-	public function test_a_refused_start_leaves_no_button_flag_behind(): void {
+	public function test_a_refused_start_keeps_the_pause(): void {
 		PlanMyWeekSettings::set_enabled( true, 7 );
-		\Patchwork\redefine( Api::class . '::start_background_run', static fn() => new \WP_Error( 'queue_unavailable' ) );
+		PlanMyWeekSettings::set_paused( 'Paused.' );
+		\Patchwork\redefine( RunEngine::class . '::start', fn() => new \WP_Error( 'queue_unavailable' ) );
 
 		$result = PlanMyWeekSchedule::start_run( true, 7 );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertArrayNotHasKey( PlanMyWeek::MANUAL, $this->site->transients );
+		$this->assertSame( 'Paused.', PlanMyWeekSettings::paused() );
 	}
 
 	public function test_the_retry_starts_half_an_hour_later_and_marks_itself(): void {
@@ -356,8 +366,7 @@ class PlanMyWeekScheduleTest extends TestCase {
 
 		$this->assertTrue( PlanMyWeekSchedule::queue_retry() );
 
-		$this->assertSame( [ [ 'plan-my-week', 7, PlanMyWeek::RUN_BUDGET, 1800 ] ], $this->started );
-		$this->assertSame( '1', $this->site->transients[ PlanMyWeek::RETRY ] );
+		$this->assertSame( [ [ 'plan-my-week', 7, PlanMyWeek::RUN_BUDGET, PlanMyWeek::STARTED_AS_RETRY, 1800 ] ], $this->started );
 	}
 
 	public function test_no_retry_when_switched_off_meanwhile(): void {

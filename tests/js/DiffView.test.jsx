@@ -5,30 +5,17 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import DiffView from '../../src/admin/components/Chat/DiffView';
 import { computeDiff } from '../../src/shared/diff/computeDiff';
-
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
+import mountRoot from './helpers/mountRoot';
 
 describe( 'DiffView', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 		delete window.__plumeRan;
 	} );
 

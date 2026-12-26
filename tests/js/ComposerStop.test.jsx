@@ -4,16 +4,12 @@
  * @see src/admin/components/Chat/Composer.jsx
  */
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import Composer from '../../src/admin/components/Chat/Composer';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
-jest.mock(
-	'lucide-react',
-	() => new Proxy( {}, { get: () => () => <span /> } )
-);
 jest.mock( '../../src/admin/components/Chat/ContextPicker', () => () => null );
 // The shared stub drops `label`; keep it as the accessible name here.
 jest.mock( '@wordpress/components', () => {
@@ -32,16 +28,7 @@ describe( 'Composer — Stop', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => root.unmount() );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	function render( props ) {
 		return act( async () => {

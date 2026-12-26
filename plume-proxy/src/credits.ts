@@ -1,5 +1,6 @@
 // src/credits.ts
 
+import { CLAUDE_SONNET_5_5 } from './providers';
 import type {
 	NormalizedUsage,
 	Provider,
@@ -155,15 +156,9 @@ export const TOKENS_PER_CREDIT = 2000;
 /**
  * Prompt-cache price multipliers, relative to each model's base input price.
  *
- * - claude: cache write 1.25× (5-minute `ephemeral` TTL — Plume never sets a
- *   1-hour `ttl`, which would be 2×), cache read 0.1×. Source: Anthropic
- *   prompt-caching pricing docs; matches ClaudeProvider::PRICING on the BYOK path.
- * - openai: no write premium, cached input 0.1×. Source: OpenAI model pages —
- *   gpt-6-sol $2.00 input / $0.20 cached, gpt-6-luna $0.10 / $0.01 per MTok.
- * - gemini: no write premium (Plume requests no explicit caching), cache hits
- *   0.1× input. Source: Gemini API pricing page — gemini-3.1-flash-lite $0.25
- *   input / $0.025 context caching per MTok (same 0.1× ratio for the Flash models).
- *   Storage fees only apply to explicit caches, which Plume does not create.
+ * - claude: cache write 1.25× (the rate for the 5-minute `ephemeral` TTL; see the note on the
+ *   value below), cache read 0.1× unless the model is listed in CACHE_READ_MULTIPLIERS.
+ *   Source: Anthropic prompt-caching pricing docs.
  *
  * @since NEXT_VERSION
  */
@@ -171,18 +166,28 @@ export const CACHE_PRICE_MULTIPLIERS: Record<
 	Provider,
 	{ write: number; read: number }
 > = {
+	// A chat call that keeps the tool list ready stores it for an hour (toolListKeeper.ts),
+	// which Anthropic bills at 2×. It is charged at `write` here all the same.
 	claude: { write: 1.25, read: 0.1 },
-	openai: { write: 0, read: 0.1 },
-	gemini: { write: 0, read: 0.1 },
 };
 
 /**
- * Prompt-cache token counts for one call, plus the provider whose multipliers apply.
+ * Models whose prompt cache reads count for less than the provider's usual rate.
+ *
+ * @since NEXT_VERSION
+ */
+export const CACHE_READ_MULTIPLIERS: Readonly< Record< string, number > > = {
+	[ CLAUDE_SONNET_5_5 ]: 0.05,
+};
+
+/**
+ * Prompt-cache token counts for one call, plus the provider and model whose multipliers apply.
  *
  * @since NEXT_VERSION
  */
 export interface CacheTokenUsage {
 	provider: Provider;
+	model?: string;
 	cacheWriteTokens?: number;
 	cacheReadTokens?: number;
 }
@@ -197,7 +202,8 @@ export interface CacheTokenUsage {
  *
  * Formula:
  * ((input + output + writeMult × cacheWrite + readMult × cacheRead) × weight) / TOKENS_PER_CREDIT,
- * with the multipliers taken from CACHE_PRICE_MULTIPLIERS for the given provider.
+ * with the multipliers taken from CACHE_PRICE_MULTIPLIERS for the given provider
+ * and, for the read, CACHE_READ_MULTIPLIERS for the given model.
  * Without `cache` the result is identical to the pre-cache formula.
  *
  * @since NEXT_VERSION
@@ -216,9 +222,11 @@ export function rawChatCreditUnits(
 	let weightedTokens = inputTokens + outputTokens;
 	if ( cache ) {
 		const multipliers = CACHE_PRICE_MULTIPLIERS[ cache.provider ];
+		const read =
+			CACHE_READ_MULTIPLIERS[ cache.model ?? '' ] ?? multipliers.read;
 		weightedTokens +=
 			multipliers.write * ( cache.cacheWriteTokens ?? 0 ) +
-			multipliers.read * ( cache.cacheReadTokens ?? 0 );
+			read * ( cache.cacheReadTokens ?? 0 );
 	}
 	return ( weightedTokens * weight ) / TOKENS_PER_CREDIT;
 }
@@ -253,6 +261,43 @@ export function chatCredits(
 	return Math.ceil(
 		rawChatCreditUnits( inputTokens, outputTokens, weight, cache )
 	);
+}
+
+/**
+ * Request bytes counted as one input token when a chat call is estimated before
+ * it runs. Deliberately below the usual four for English, so that other
+ * languages and tool definitions are not estimated too low.
+ *
+ * @since NEXT_VERSION
+ */
+export const ESTIMATE_BYTES_PER_TOKEN = 3;
+
+/**
+ * Credit units to set aside while a call is running. A flat feature costs its
+ * fee. Chat is priced from the request's size and the most output it may
+ * produce. It only decides what else may run meanwhile: the site is charged
+ * what the finished call used (rawCreditsFor()).
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest['feature']} feature   Feature of the call.
+ * @param {number}                  bodyBytes Size of the request body.
+ * @param {number}                  maxTokens Most output tokens the call may produce.
+ * @param {number}                  weight    Token weight of the served model.
+ * @return {number} Raw credit units.
+ */
+export function estimatedCreditUnits(
+	feature: ProxyRequest[ 'feature' ],
+	bodyBytes: number,
+	maxTokens: number,
+	weight: number
+): number {
+	return feature === 'chat'
+		? rawChatCreditUnits(
+				Math.ceil( bodyBytes / ESTIMATE_BYTES_PER_TOKEN ),
+				maxTokens,
+				weight
+		  )
+		: FLAT_FEATURE_CREDITS[ feature ];
 }
 
 /**
@@ -310,6 +355,7 @@ export function rawCreditsFor(
 			tokenWeights[ model ] ?? 1,
 			{
 				provider,
+				model,
 				cacheWriteTokens: usage.cache_creation_input_tokens,
 				cacheReadTokens: usage.cache_read_input_tokens,
 			}

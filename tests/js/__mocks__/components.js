@@ -4,23 +4,99 @@
 const React = require( 'react' );
 
 module.exports = {
+	// A named group of radios, each with its description, as the real control draws them.
+	RadioControl: ( {
+		label,
+		options = [],
+		selected,
+		onChange,
+		help,
+		disabled,
+		className,
+		'aria-describedby': describedBy,
+	} ) =>
+		React.createElement(
+			'fieldset',
+			{ className },
+			React.createElement( 'legend', null, label ),
+			options.map( ( o ) =>
+				React.createElement(
+					'div',
+					{ key: o.value },
+					React.createElement(
+						'label',
+						null,
+						React.createElement( 'input', {
+							type: 'radio',
+							value: o.value,
+							checked: o.value === selected,
+							disabled,
+							'aria-describedby': describedBy,
+							onChange: () => onChange( o.value ),
+						} ),
+						o.label
+					),
+					o.description && React.createElement( 'p', null, o.description )
+				)
+			),
+			help && React.createElement( 'p', null, help )
+		),
 	Spinner: () => React.createElement( 'span', { className: 'components-spinner' } ),
-	// `label` names an icon button, as it does in the real component.
+	ExternalLink: ( { children, href } ) =>
+		React.createElement( 'a', { href, target: '_blank', rel: 'external noreferrer noopener' }, children ),
+	// `label` names the button, as it does in the real component, `href` makes it
+	// a link, and `accessibleWhenDisabled` keeps a disabled button focusable.
 	// Forwards its ref, as the real component does.
-	Button: React.forwardRef( function Button( { children, onClick, disabled, type, style, className, label, ...rest }, ref ) {
+	Button: React.forwardRef( function Button( { children, onClick, onAuxClick, disabled, accessibleWhenDisabled, isBusy, isPressed, variant, type, style, className, label, href, target, rel, ...rest }, ref ) {
+		const unusable = disabled && accessibleWhenDisabled;
 		return React.createElement(
-			'button',
+			href ? 'a' : 'button',
 			{
 				ref,
-				onClick,
-				disabled,
-				type,
+				onClick: unusable ? undefined : onClick,
+				onAuxClick,
+				...( href
+					? { href, target, rel }
+					: { type, disabled: disabled && ! accessibleWhenDisabled } ),
 				style,
 				className,
 				'aria-label': label,
+				'aria-pressed': isPressed,
+				'aria-disabled': unusable ? true : undefined,
+				'data-variant': variant,
+				'data-busy': isBusy ? 'true' : undefined,
 				...Object.fromEntries( Object.entries( rest ).filter( ( [ key ] ) => key.startsWith( 'aria-' ) ) ),
 			},
 			children
+		);
+	} ),
+	ExternalLink: ( { href, children } ) =>
+		React.createElement( 'a', { href, target: '_blank' }, children ),
+	SearchControl: ( { label, placeholder, value, onChange } ) =>
+		React.createElement( 'input', {
+			type: 'search',
+			'aria-label': label,
+			placeholder,
+			value,
+			onChange: ( e ) => onChange( e.target.value ),
+		} ),
+	// A labelled textarea whose help is its description, as the real control draws it.
+	TextareaControl: React.forwardRef( function TextareaControl( { label, help, value, onChange, rows, className, __nextHasNoMarginBottom, ...rest }, ref ) {
+		const id = React.useId();
+		return React.createElement(
+			'div',
+			{ className },
+			React.createElement( 'label', { htmlFor: id }, label ),
+			React.createElement( 'textarea', {
+				id,
+				ref,
+				rows,
+				value,
+				onChange: ( e ) => onChange( e.target.value ),
+				'aria-describedby': help ? `${ id }-help` : undefined,
+				...rest,
+			} ),
+			help && React.createElement( 'p', { id: `${ id }-help` }, help )
 		);
 	} ),
 	// Closes on Escape and its button only, and leaves an Escape that was already handled, as the real modal does.
@@ -61,9 +137,10 @@ module.exports = {
 				React.createElement( 'option', { key: o.value, value: o.value }, o.label )
 			)
 		),
-	TextControl: ( { label, value, onChange, type, placeholder, disabled, help } ) => {
+	TextControl: ( { label, value, onChange, type, placeholder, disabled, help, maxLength } ) => {
 		const input = React.createElement( 'input', {
 			'aria-label': label,
+			maxLength,
 			value,
 			onChange: ( e ) => onChange( e.target.value ),
 			type: type ?? 'text',
@@ -76,7 +153,7 @@ module.exports = {
 			: input;
 	},
 	// Shows the named initial tab (the first by default), and the tab that was clicked after that, as the real panel does.
-	TabPanel: ( { children, tabs, className, initialTabName } ) => {
+	TabPanel: ( { children, tabs, className, initialTabName, onSelect } ) => {
 		const [ active, setActive ] = React.useState( initialTabName ?? tabs[ 0 ].name );
 		const current = tabs.find( ( tab ) => tab.name === active ) ?? tabs[ 0 ];
 		return React.createElement(
@@ -89,7 +166,10 @@ module.exports = {
 						key: tab.name,
 						role: 'tab',
 						'aria-selected': tab.name === current.name,
-						onClick: () => setActive( tab.name ),
+						onClick: () => {
+							setActive( tab.name );
+							onSelect?.( tab.name );
+						},
 					},
 					tab.title
 				)
@@ -97,8 +177,20 @@ module.exports = {
 			children( current )
 		);
 	},
-	Notice: ( { children, status, isDismissible, onRemove } ) =>
-		React.createElement( 'div', { role: 'alert', 'data-status': status }, children ),
+	Notice: ( { children, status, actions = [], onRemove } ) =>
+		React.createElement(
+			'div',
+			{ role: 'alert', 'data-status': status },
+			children,
+			actions.map( ( action ) =>
+				React.createElement(
+					'button',
+					{ key: action.label, type: 'button', onClick: action.onClick },
+					action.label
+				)
+			),
+			onRemove && React.createElement( 'button', { type: 'button', 'aria-label': 'Close', onClick: onRemove } )
+		),
 	ToggleControl: ( { label, help, checked, onChange, disabled } ) =>
 		React.createElement( 'input', {
 			type: 'checkbox',
@@ -109,12 +201,18 @@ module.exports = {
 			onChange: ( e ) => onChange( e.target.checked ),
 			disabled,
 		} ),
-	CheckboxControl: ( { label, checked, onChange, disabled } ) =>
-		React.createElement( 'input', {
+	// A label that is more than text wraps the box, so the box keeps its name.
+	CheckboxControl: ( { label, checked, onChange, disabled, 'aria-describedby': describedBy } ) => {
+		const input = React.createElement( 'input', {
 			type: 'checkbox',
-			'aria-label': label,
+			'aria-label': typeof label === 'string' ? label : undefined,
+			'aria-describedby': describedBy,
 			checked: !! checked,
 			onChange: ( e ) => onChange( e.target.checked ),
 			disabled,
-		} ),
+		} );
+		return typeof label === 'object'
+			? React.createElement( 'label', null, input, label )
+			: input;
+	},
 };

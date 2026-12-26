@@ -1,0 +1,118 @@
+<?php
+/**
+ * A change to a page, asked for from chat.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\PageEdit;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
+use Plume\Tiers\TierManager;
+use Plume\Tools\ToolRegistry;
+
+/**
+ * Chat only says which page. The change is worked out here, by the same request the editor
+ * makes, from the person's own words and the saved page. It is kept for them to apply in the
+ * editor, and nothing from it goes back to the chat's model.
+ *
+ * @since NEXT_VERSION
+ */
+final class ChatChange {
+
+	/**
+	 * Work out the change and keep it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id  Page.
+	 * @param array  $messages The chat so far, the person's request last.
+	 * @param string $turn_id  Telemetry ID of the chat turn.
+	 * @param string $surface  Plugin screen of the chat.
+	 * @return array{change: string, ready: bool, credits: int} `change` is empty when nothing came
+	 *         back to show. `ready` says it can be applied: without that it is only a reply.
+	 */
+	public static function prepare( int $post_id, array $messages, string $turn_id, string $surface ): array {
+		[ $request, $history ] = self::exchanges( $messages );
+		$requests              = new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+		$result                = $requests->propose_saved(
+			$post_id,
+			$request,
+			$history,
+			[
+				'feature' => 'chat',
+				'turn_id' => $turn_id,
+				'surface' => $surface,
+			]
+		);
+		if ( \is_wp_error( $result ) ) {
+			$data = $result->get_error_data();
+
+			return [
+				'change'  => '',
+				'ready'   => false,
+				'credits' => (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 ),
+			];
+		}
+
+		return [
+			'change'  => KeptChange::keep(
+				\get_current_user_id(),
+				$post_id,
+				[
+					'list'      => $result['list'],
+					'shape'     => $result['shape'],
+					'to_check'  => $result['to_check'],
+					'answer'    => $result['answer'],
+					'changes'   => $result['changes'],
+					'addresses' => $result['addresses'],
+				]
+			),
+			'ready'   => null !== $result['sections'],
+			'credits' => $result['credits'],
+		];
+	}
+
+	/**
+	 * The latest request, and up to two exchanges before it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{role: string, content: mixed}> $messages Chat messages.
+	 * @return array{0: string, 1: array<int, array{asked: string, answered: string}>}
+	 */
+	private static function exchanges( array $messages ): array {
+		$cut     = static fn( mixed $text ): string => mb_substr( \is_string( $text ) ? $text : '', 0, PageChangeRestController::MAX_REQUEST_LENGTH );
+		$request = null;
+		$answer  = '';
+		$history = [];
+		foreach ( array_reverse( $messages ) as $message ) {
+			if ( 'user' !== $message['role'] ) {
+				$answer = $cut( $message['content'] );
+				continue;
+			}
+			if ( null === $request ) {
+				$request = $cut( $message['content'] );
+			} elseif ( '' !== $answer ) {
+				array_unshift(
+					$history,
+					[
+						'asked'    => $cut( $message['content'] ),
+						'answered' => $answer,
+					]
+				);
+				if ( \count( $history ) === PageChangeRestController::MAX_HISTORY ) {
+					break;
+				}
+			}
+			$answer = '';
+		}
+
+		return [ (string) $request, $history ];
+	}
+}

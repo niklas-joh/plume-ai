@@ -1180,7 +1180,9 @@ function cmdReport() {
 		fs.appendFileSync( process.env.GITHUB_STEP_SUMMARY, `${ body }\n` );
 	}
 	process.env.BODY_FILE = file;
-	cmdUpsertComment();
+	if ( process.env.SKIP_STATUS_COMMENT !== 'true' ) {
+		cmdUpsertComment();
+	}
 }
 
 function cmdRenderReport() {

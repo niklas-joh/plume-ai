@@ -2,7 +2,7 @@
  * Extracts the user-facing text from an apiFetch rejection.
  *
  * apiFetch rejects with the parsed JSON body of the failed response. Core REST
- * errors carry the text in `message`, but several Plume routes (Generator, SEO,
+ * errors carry the text in `message`, but several Plume routes (SEO,
  * Images) send it in `error` — reading `message` alone silently replaced every
  * real server message from those routes with a generic fallback.
  *

@@ -1,13 +1,13 @@
 /**
- * Unit tests for the Usage screen.
+ * Unit tests for the credits in Settings, Plan and usage.
  *
- * @see src/usage/components/UsageDashboard.jsx
+ * @see src/admin/settings/UsageDashboard.jsx
  */
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
-import UsageDashboard from '../../src/usage/components/UsageDashboard';
+import UsageDashboard from '../../src/admin/settings/UsageDashboard';
 
 jest.mock(
 	'lucide-react',
@@ -49,13 +49,11 @@ describe( 'UsageDashboard', () => {
 	}
 
 	it( 'does not claim the limit is reached while credits remain', async () => {
-		// The shape /plume/v1/usage really sends: snake_case `can_use`.
 		apiFetch.mockResolvedValue( {
 			tier: 'free',
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 		} );
 
 		await act( async () => {
@@ -75,7 +73,6 @@ describe( 'UsageDashboard', () => {
 			used: 100,
 			limit: 100,
 			remaining: 0,
-			can_use: false,
 		} );
 
 		await act( async () => {
@@ -88,14 +85,12 @@ describe( 'UsageDashboard', () => {
 		expect( container.textContent ).not.toContain( 'Upgrade your plan' );
 	} );
 
-	it( 'treats a counter at the limit as used up even though can_use is true', async () => {
-		// can_use has been hard-coded true since 1.11.0.
+	it( 'offers the ways forward when the count is at the limit', async () => {
 		apiFetch.mockResolvedValue( {
 			tier_label: 'Free',
 			used: 100,
 			limit: 100,
 			remaining: 0,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: true,
 		} );
@@ -153,7 +148,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: false,
 		} );
@@ -173,7 +167,6 @@ describe( 'UsageDashboard', () => {
 			used: 85,
 			limit: 100,
 			remaining: 15,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: true,
 		} );
@@ -211,7 +204,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: 100,
 			remaining: 90,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: false,
 			breakdown: { chat: 6, generator: 4 },
@@ -231,7 +223,6 @@ describe( 'UsageDashboard', () => {
 			used: 10,
 			limit: null,
 			remaining: null,
-			can_use: true,
 			reset_at: '2026-12-01T00:00:00Z',
 			is_low: false,
 		} );
@@ -244,41 +235,18 @@ describe( 'UsageDashboard', () => {
 		expect( container.querySelector( '.plume-usage__reset' ) ).toBeNull();
 	} );
 
-	it( 'shows the plan name, never the tier slug', async () => {
-		apiFetch.mockResolvedValue( {
-			tier: 'pro_managed',
-			tier_label: 'Pro',
-			used: 10,
-			limit: 100,
-			remaining: 90,
-			can_use: true,
-		} );
-
-		await act( async () => {
-			root.render( <UsageDashboard /> );
-		} );
-
-		expect(
-			container.querySelector( '.plume-usage__period' ).textContent
-		).toBe( 'Pro' );
-		expect( container.textContent ).not.toContain( 'pro_managed' );
-		expect( container.textContent ).not.toContain( 'Tier:' );
-	} );
-
-	it( 'renders one h1, no inline styles, and an accessible quota bar', async () => {
+	it( 'renders no inline styles and an accessible quota bar', async () => {
 		apiFetch.mockResolvedValue( {
 			tier_label: 'Pro',
 			used: 40,
 			limit: 100,
 			remaining: 60,
-			can_use: true,
 		} );
 
 		await act( async () => {
 			root.render( <UsageDashboard /> );
 		} );
 
-		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
 		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
 		const bar = container.querySelector( 'progress' );
 		expect( bar.getAttribute( 'aria-label' ) ).toBe(
@@ -288,15 +256,18 @@ describe( 'UsageDashboard', () => {
 		expect( container.textContent ).toContain( '40 of 100 credits used' );
 	} );
 
-	it( 'keeps the header on the error state', async () => {
+	it( 'says so when the figures cannot be loaded', async () => {
+		const onReady = jest.fn();
 		apiFetch.mockRejectedValue( { message: 'offline' } );
 
 		await act( async () => {
-			root.render( <UsageDashboard /> );
+			root.render( <UsageDashboard onReady={ onReady } /> );
 		} );
 
-		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
-		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
+		expect(
+			container.querySelector( '.plume-usage__empty' ).textContent
+		).not.toBe( '' );
+		expect( onReady ).toHaveBeenCalledTimes( 1 );
 	} );
 	const BREAKDOWN = {
 		months: [
@@ -320,7 +291,6 @@ describe( 'UsageDashboard', () => {
 		used: 40,
 		limit: 100,
 		remaining: 60,
-		can_use: true,
 	};
 
 	it( 'says what this month produced on the site, and shows the breakdown', async () => {
@@ -338,7 +308,6 @@ describe( 'UsageDashboard', () => {
 		expect(
 			container.querySelector( '.plume-usage__breakdown table' )
 		).not.toBeNull();
-		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
 		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
 	} );
 
@@ -390,7 +359,6 @@ describe( 'UsageDashboard', () => {
 			used: 0,
 			limit: null,
 			remaining: null,
-			can_use: true,
 			breakdown: null,
 		} );
 
@@ -400,29 +368,5 @@ describe( 'UsageDashboard', () => {
 
 		expect( container.querySelector( '.plume-usage__breakdown' ) ).toBeNull();
 		expect( container.textContent ).not.toContain( 'pro_byok' );
-	} );
-
-	it( 'returns to the plan section once usage has loaded', async () => {
-		apiFetch.mockResolvedValue( {
-			tier: 'free',
-			used: 10,
-			limit: 100,
-			remaining: 90,
-			can_use: true,
-		} );
-		const plan = document.createElement( 'section' );
-		plan.id = 'plume-plan';
-		plan.scrollIntoView = jest.fn();
-		document.body.appendChild( plan );
-		window.history.replaceState( null, '', '#plume-plan' );
-
-		await act( async () => {
-			root.render( <UsageDashboard /> );
-		} );
-
-		expect( plan.scrollIntoView ).toHaveBeenCalledTimes( 1 );
-
-		window.history.replaceState( null, '', window.location.pathname );
-		document.body.removeChild( plan );
 	} );
 } );

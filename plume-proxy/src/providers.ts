@@ -32,6 +32,8 @@ export interface UpstreamRequest {
 export interface BuildOptions {
 	/** Ask the provider for a server-sent-events stream. */
 	stream?: boolean;
+	/** Store the Claude tool list for an hour, because ToolListKeeper will renew it. */
+	keepTools?: boolean;
 }
 
 /**
@@ -47,6 +49,7 @@ export const EAGER_STREAM_TOOLS: readonly string[] = Object.freeze( [
 	'plan_post',
 	'plan_update',
 	'submit_post_content',
+	'plan_page',
 ] );
 
 /**
@@ -114,12 +117,10 @@ function upstreamErrorObject( body: unknown ): Record< string, unknown > | null 
 }
 
 /**
- * A short, safe label for what the provider said: OpenAI's `error.code`,
- * Anthropic's `error.type` or Gemini's `error.status`, in that order of
- * preference (OpenAI's `type` is the fallback for its own missing code). It is
- * kept only when it is a plain identifier (letters, digits and underscores,
- * up to 64 characters), so free text such as an echoed prompt can never reach
- * analytics. The message is never read here.
+ * A short, safe label for what Anthropic said: its `error.type`. It is kept
+ * only when it is a plain identifier (letters, digits and underscores, up to 64
+ * characters), so free text such as an echoed prompt can never reach analytics.
+ * The message is never read here.
  *
  * @since NEXT_VERSION
  * @param {unknown} body Upstream body (never logged).
@@ -130,32 +131,23 @@ export function upstreamErrorType( body: unknown ): string {
 	if ( ! error ) {
 		return '';
 	}
-	for ( const candidate of [ error.code, error.type, error.status ] ) {
-		if (
-			typeof candidate === 'string' &&
-			/^[A-Za-z0-9_]{1,64}$/.test( candidate )
-		) {
-			return candidate;
-		}
-	}
-	return '';
+	return typeof error.type === 'string' &&
+		/^[A-Za-z0-9_]{1,64}$/.test( error.type )
+		? error.type
+		: '';
 }
 
 /**
- * Whether a provider refused the call because of where it came from.
+ * Whether Anthropic refused the call because of where it came from.
  *
- * The providers say so in their own words, which is better than a country list
- * we would have to keep current:
- * - OpenAI: 403 with the error code `unsupported_country_region_territory`.
- * - Gemini: 400 `FAILED_PRECONDITION` saying the user location is not supported.
- * - Anthropic (recognised by its `{ "type": "error", "error": { ... } }` wrapper,
- *   which the other two do not use): a 400 or 403 whose message says access is
- *   not allowed from unsupported countries, regions or territories. A bare 403
- *   `permission_error` is also accepted, because that is what the Worker saw
- *   from sites in Iran and Russia, and the body was never logged to confirm the
- *   text. The catch is that a fault with the Worker's own Anthropic key would
- *   read the same way, so narrow this once `upstream_error_type` in analytics
- *   shows the real reply.
+ * It says so in its own words, which is better than a country list we would have
+ * to keep current: inside its `{ "type": "error", "error": { ... } }` wrapper, a
+ * 400 or 403 whose message says access is not allowed from unsupported
+ * countries, regions or territories. A bare 403 `permission_error` is also
+ * accepted, because that is what the Worker saw from sites in Iran and Russia,
+ * and the body was never logged to confirm the text. The catch is that a fault
+ * with the Worker's own Anthropic key would read the same way, so narrow this
+ * once `upstream_error_type` in analytics shows the real reply.
  *
  * Anything else, including every other 403 and 400, is not a region refusal.
  * The message is only compared here, never stored, logged or forwarded.
@@ -173,16 +165,6 @@ export function isRegionRefusal( status: number, body: unknown ): boolean {
 	const message =
 		typeof error.message === 'string' ? error.message.toLowerCase() : '';
 
-	if ( status === 403 && error.code === 'unsupported_country_region_territory' ) {
-		return true;
-	}
-	if (
-		status === 400 &&
-		error.status === 'FAILED_PRECONDITION' &&
-		message.includes( 'location is not supported' )
-	) {
-		return true;
-	}
 	const isAnthropic = ( body as { type?: unknown } ).type === 'error';
 	if ( ! isAnthropic || ( status !== 400 && status !== 403 ) ) {
 		return false;
@@ -195,7 +177,7 @@ export function isRegionRefusal( status: number, body: unknown ): boolean {
 
 // Anthropic caches everything up to and including the tool carrying cache_control
 // as a single prefix, so marking only the last tool covers the whole array.
-function toClaudeTools( tools: ToolParam[], stream: boolean ) {
+function toClaudeTools( tools: ToolParam[], stream: boolean, keep: boolean ) {
 	// Strict tools get the strict form of their schema, so the API guarantees the
 	// arguments match. A tool outside the subset, or past Anthropic's limits, goes
 	// as before. The switch is decided upstream by withStrictTools(), which sets
@@ -212,78 +194,14 @@ function toClaudeTools( tools: ToolParam[], stream: boolean ) {
 			? { eager_input_streaming: true }
 			: {} ),
 		...( i === tools.length - 1
-			? { cache_control: { type: 'ephemeral' as const } }
+			? {
+					cache_control: {
+						type: 'ephemeral' as const,
+						...( keep ? { ttl: '1h' as const } : {} ),
+					},
+			  }
 			: {} ),
 	} ) );
-}
-
-function toOpenAITools( tools: ToolParam[] ) {
-	return tools.map( ( t ) => ( {
-		type: 'function',
-		function: {
-			name: t.name,
-			description: t.description,
-			parameters: t.parameters,
-		},
-	} ) );
-}
-
-// Gemini's function-declaration Schema is a restricted OpenAPI subset — it
-// rejects unknown keywords with a 400 rather than ignoring them. Strips
-// `additionalProperties` (which Claude and OpenAI accept, and which a tool from
-// another add-on may use to close its objects) recursively, since it can appear
-// at any depth in a tool's nested parameter properties.
-function stripGeminiUnsupportedKeywords( schema: unknown ): unknown {
-	if ( Array.isArray( schema ) ) {
-		return schema.map( stripGeminiUnsupportedKeywords );
-	}
-	if ( schema && typeof schema === 'object' ) {
-		const { additionalProperties: _drop, ...rest } = schema as Record<
-			string,
-			unknown
-		>;
-		return Object.fromEntries(
-			Object.entries( rest ).map( ( [ key, value ] ) => [
-				key,
-				stripGeminiUnsupportedKeywords( value ),
-			] )
-		);
-	}
-	return schema;
-}
-
-function toGeminiTools( tools: ToolParam[] ) {
-	return [
-		{
-			functionDeclarations: tools.map( ( t ) => ( {
-				name: t.name,
-				description: t.description,
-				// Gemini requires uppercase 'OBJECT'; list each field explicitly so future
-				// additions to ToolParam.parameters do not accidentally bleed into the output.
-				parameters: {
-					type: 'OBJECT',
-					properties: stripGeminiUnsupportedKeywords(
-						t.parameters.properties
-					),
-					required: t.parameters.required,
-				},
-			} ) ),
-		},
-	];
-}
-
-/**
- * Extract a plain text string from a system field that may be a string or a SystemBlock array.
- * Claude passes the block array through as-is; OpenAI and Gemini need a plain string.
- *
- * @param {ProxyRequest['system']} system - System field from the proxy request.
- * @return {string} Plain text content.
- */
-function resolveSystemText( system: ProxyRequest[ 'system' ] ): string {
-	if ( ! system ) {
-		return '';
-	}
-	return typeof system === 'string' ? system : ( system[ 0 ]?.text ?? '' );
 }
 
 // ── Claude ───────────────────────────────────────────────────────────────────
@@ -383,17 +301,19 @@ const CHAT_EFFORT: Readonly< Record< string, string > > = {
  * `stream` unless asked, which a batch must not.
  *
  * @since NEXT_VERSION
- * @param {ProxyRequest} body          Proxy request (possibly substituted).
+ * @param {ProxyRequest} body          Proxy request.
  * @param {string}       resolvedModel Served model id.
  * @param {number}       maxTokens     Clamped max tokens.
  * @param {boolean}      [stream]      Whether the request streams.
+ * @param {boolean}      [keepTools]   Store the tool list for an hour instead of five minutes.
  * @return {Record<string, unknown>} Request parameters.
  */
 export function buildClaudeParams(
 	body: ProxyRequest,
 	resolvedModel: string,
 	maxTokens: number,
-	stream = false
+	stream = false,
+	keepTools = false
 ): Record< string, unknown > {
 	const claudeBody: Record< string, unknown > = {
 		model: resolvedModel,
@@ -412,7 +332,7 @@ export function buildClaudeParams(
 		claudeBody.output_config = { effort: chatEffort };
 	}
 	if ( body.tools && body.tools.length > 0 ) {
-		claudeBody.tools = toClaudeTools( body.tools, stream );
+		claudeBody.tools = toClaudeTools( body.tools, stream, keepTools );
 	}
 	if ( stream ) {
 		claudeBody.stream = true;
@@ -420,11 +340,37 @@ export function buildClaudeParams(
 	return claudeBody;
 }
 
+/** Minimal user message in a tool-list touch request: a placeholder keeps the messages array valid. */
+const TOUCH_PROMPT_CONTENT = 'hi';
+
+/**
+ * The request that stores or renews a chat call's tool list without asking for a reply.
+ * It keeps everything the cached prefix depends on and nothing from the site: no system
+ * text and no messages.
+ *
+ * @since NEXT_VERSION
+ * @param {Record<string, unknown>} params A call's parameters, from buildClaudeParams().
+ * @return {Record<string, unknown>} Request parameters.
+ */
+export function buildToolListTouch(
+	params: Record< string, unknown >
+): Record< string, unknown > {
+	const { model, tools, thinking, output_config: outputConfig } = params;
+	return {
+		model,
+		max_tokens: 0,
+		messages: [ { role: 'user', content: TOUCH_PROMPT_CONTENT } ],
+		tools,
+		...( thinking ? { thinking } : {} ),
+		...( outputConfig ? { output_config: outputConfig } : {} ),
+	};
+}
+
 /**
  * Build the Anthropic Messages API request.
  *
  * @since NEXT_VERSION
- * @param {ProxyRequest} body          Proxy request (possibly substituted).
+ * @param {ProxyRequest} body          Proxy request.
  * @param {string}       resolvedModel Served model id.
  * @param {number}       maxTokens     Clamped max tokens.
  * @param {Env}          env           Worker environment.
@@ -442,7 +388,8 @@ export function buildClaudeRequest(
 		body,
 		resolvedModel,
 		maxTokens,
-		opts.stream === true
+		opts.stream === true,
+		opts.keepTools === true
 	);
 	return {
 		url: 'https://api.anthropic.com/v1/messages',
@@ -628,299 +575,4 @@ export async function callClaude(
 		throw upstreamHttpError( 'Claude API error', response.status, result );
 	}
 	return parseClaudeResult( result );
-}
-
-// ── OpenAI ───────────────────────────────────────────────────────────────────
-
-/**
- * Build the OpenAI Chat Completions request.
- *
- * @since NEXT_VERSION
- * @param {ProxyRequest} body          Proxy request.
- * @param {string}       resolvedModel Served model id.
- * @param {number}       maxTokens     Clamped max tokens.
- * @param {Env}          env           Worker environment.
- * @param {BuildOptions} [opts]        Build options.
- * @return {UpstreamRequest} Request to send.
- */
-export function buildOpenAIRequest(
-	body: ProxyRequest,
-	resolvedModel: string,
-	maxTokens: number,
-	env: Env,
-	opts: BuildOptions = {}
-): UpstreamRequest {
-	const sysText = resolveSystemText( body.system );
-	const messages = sysText
-		? [ { role: 'system', content: sysText }, ...body.messages ]
-		: body.messages;
-	// `max_tokens` is deprecated and incompatible with OpenAI reasoning models, and
-	// gpt-6-luna/sol allow function calling on Chat Completions only with
-	// reasoning_effort 'none' (sent unconditionally so a tool-less request
-	// behaves the same as a tool call).
-	const openaiBody: Record< string, unknown > = {
-		model: resolvedModel,
-		max_completion_tokens: maxTokens,
-		reasoning_effort: 'none',
-		messages,
-	};
-	if ( body.tools && body.tools.length > 0 ) {
-		openaiBody.tools = toOpenAITools( body.tools );
-	}
-	if ( opts.stream === true ) {
-		openaiBody.stream = true;
-		// Without this the stream never reports usage, and the call could not be billed.
-		openaiBody.stream_options = { include_usage: true };
-	}
-	return {
-		url: 'https://api.openai.com/v1/chat/completions',
-		init: {
-			method: 'POST',
-			headers: {
-				Authorization: `Bearer ${ env.OPENAI_API_KEY }`,
-				'content-type': 'application/json',
-			},
-			body: JSON.stringify( openaiBody ),
-		},
-	};
-}
-
-/**
- * Parse a native OpenAI Chat Completions body into the normalised response.
- *
- * @since NEXT_VERSION
- * @param {Record<string, unknown>} result Native response body.
- * @return {NormalizedResponse} Normalised response.
- */
-export function parseOpenAIResult(
-	result: Record< string, unknown >
-): NormalizedResponse {
-	const choices = result.choices as Array< {
-		message: {
-			content: string;
-			tool_calls?: Array< {
-				id: string;
-				function: { name: string; arguments: string };
-			} >;
-		};
-		finish_reason: string;
-	} >;
-	const usage = result.usage as {
-		prompt_tokens: number;
-		completion_tokens: number;
-		prompt_tokens_details?: { cached_tokens?: number };
-	};
-	// OpenAI's prompt_tokens includes cached tokens — split them out so they are
-	// billed once, at the cached rate.
-	const openaiCached = usage.prompt_tokens_details?.cached_tokens ?? 0;
-	const normalizedUsage = buildUsage(
-		usage.prompt_tokens - openaiCached,
-		usage.completion_tokens,
-		0,
-		openaiCached
-	);
-
-	if ( choices[ 0 ]?.finish_reason === 'tool_calls' ) {
-		const tcs = choices[ 0 ].message.tool_calls ?? [];
-		if ( tcs.length > 0 ) {
-			return {
-				content: '',
-				usage: normalizedUsage,
-				tool_calls: tcs.map( ( tc ) => ( {
-					id: tc.id,
-					name: tc.function.name,
-					arguments: JSON.parse(
-						tc.function.arguments ?? '{}'
-					) as Record< string, unknown >,
-				} ) ),
-			};
-		}
-	}
-
-	return {
-		content: choices[ 0 ]?.message?.content ?? '',
-		usage: normalizedUsage,
-	};
-}
-
-/**
- * Call OpenAI without streaming.
- *
- * @since NEXT_VERSION
- * @param {ProxyRequest} body             Proxy request.
- * @param {string}       resolvedModel    Served model id.
- * @param {number}       clampedMaxTokens Clamped max tokens.
- * @param {Env}          env              Worker environment.
- * @return {Promise<NormalizedResponse>} Normalised response.
- */
-export async function callOpenAI(
-	body: ProxyRequest,
-	resolvedModel: string,
-	clampedMaxTokens: number,
-	env: Env
-): Promise< NormalizedResponse > {
-	const { url, init } = buildOpenAIRequest(
-		body,
-		resolvedModel,
-		clampedMaxTokens,
-		env
-	);
-	const response = await fetch( url, init );
-	const result = ( await response.json() ) as Record< string, unknown >;
-	if ( ! response.ok ) {
-		throw upstreamHttpError( 'OpenAI API error', response.status, result );
-	}
-	return parseOpenAIResult( result );
-}
-
-// ── Gemini ───────────────────────────────────────────────────────────────────
-
-/**
- * Build the Gemini generateContent (or streamGenerateContent) request.
- *
- * @since NEXT_VERSION
- * @param {ProxyRequest} body          Proxy request.
- * @param {string}       resolvedModel Served model id.
- * @param {number}       maxTokens     Clamped max tokens.
- * @param {Env}          env           Worker environment.
- * @param {BuildOptions} [opts]        Build options.
- * @return {UpstreamRequest} Request to send.
- */
-export function buildGeminiRequest(
-	body: ProxyRequest,
-	resolvedModel: string,
-	maxTokens: number,
-	env: Env,
-	opts: BuildOptions = {}
-): UpstreamRequest {
-	const contents = body.messages.map( ( m ) => ( {
-		role: m.role,
-		parts: m.parts ?? [ { text: m.content ?? '' } ],
-	} ) );
-	const geminiBody: Record< string, unknown > = {
-		contents,
-		generationConfig: { maxOutputTokens: maxTokens },
-	};
-	const sysText = resolveSystemText( body.system );
-	if ( sysText ) {
-		geminiBody.systemInstruction = { parts: [ { text: sysText } ] };
-	}
-	if ( body.tools && body.tools.length > 0 ) {
-		geminiBody.tools = toGeminiTools( body.tools );
-	}
-	const base = `https://generativelanguage.googleapis.com/v1beta/models/${ resolvedModel }`;
-	const url =
-		opts.stream === true
-			? `${ base }:streamGenerateContent?alt=sse&key=${ env.GEMINI_API_KEY }`
-			: `${ base }:generateContent?key=${ env.GEMINI_API_KEY }`;
-	return {
-		url,
-		init: {
-			method: 'POST',
-			headers: { 'content-type': 'application/json' },
-			body: JSON.stringify( geminiBody ),
-		},
-	};
-}
-
-/**
- * Parse a native Gemini body into the normalised response.
- *
- * @since NEXT_VERSION
- * @param {Record<string, unknown>} result  Native response body.
- * @param {Function}                [idFor] Tool-call id for the n-th function call;
- *                                          the stream passes the ids it already sent.
- * @return {NormalizedResponse} Normalised response.
- */
-export function parseGeminiResult(
-	result: Record< string, unknown >,
-	idFor: ( index: number ) => string = () => `gemini_${ crypto.randomUUID() }`
-): NormalizedResponse {
-	const candidates = result.candidates as Array< {
-		content: {
-			parts: Array< {
-				text?: string;
-				functionCall?: {
-					name: string;
-					args?: Record< string, unknown >;
-				};
-				thoughtSignature?: string;
-			} >;
-		};
-	} >;
-	const usageMeta = result.usageMetadata as {
-		promptTokenCount: number;
-		candidatesTokenCount: number;
-		cachedContentTokenCount?: number;
-	};
-	// Implicit-cache hits are reported inside promptTokenCount — split them out
-	// the same way as OpenAI.
-	const geminiCached = usageMeta.cachedContentTokenCount ?? 0;
-	const normalizedUsage = buildUsage(
-		usageMeta.promptTokenCount - geminiCached,
-		usageMeta.candidatesTokenCount,
-		0,
-		geminiCached
-	);
-
-	const functionCallParts = ( candidates[ 0 ]?.content?.parts ?? [] ).filter(
-		( p ) => p.functionCall
-	);
-
-	if ( functionCallParts.length > 0 ) {
-		return {
-			content: '',
-			usage: normalizedUsage,
-			tool_calls: functionCallParts.map( ( part, index ) => ( {
-				id: idFor( index ),
-				name: part.functionCall!.name,
-				arguments: part.functionCall!.args ?? {},
-				...( part.thoughtSignature
-					? { thoughtSignature: part.thoughtSignature }
-					: {} ),
-			} ) ),
-		};
-	}
-
-	// Gemini 3.x's thought-signature mechanism can prepend a signature-only part
-	// with no `text` before the actual answer — reading only parts[0] silently
-	// drops the reply, so every text part is concatenated in order instead.
-	const textContent = ( candidates[ 0 ]?.content?.parts ?? [] )
-		.map( ( p ) => p.text ?? '' )
-		.join( '' );
-
-	return {
-		content: textContent,
-		usage: normalizedUsage,
-	};
-}
-
-/**
- * Call Gemini without streaming.
- *
- * @since NEXT_VERSION
- * @param {ProxyRequest} body             Proxy request.
- * @param {string}       resolvedModel    Served model id.
- * @param {number}       clampedMaxTokens Clamped max tokens.
- * @param {Env}          env              Worker environment.
- * @return {Promise<NormalizedResponse>} Normalised response.
- */
-export async function callGemini(
-	body: ProxyRequest,
-	resolvedModel: string,
-	clampedMaxTokens: number,
-	env: Env
-): Promise< NormalizedResponse > {
-	const { url, init } = buildGeminiRequest(
-		body,
-		resolvedModel,
-		clampedMaxTokens,
-		env
-	);
-	const response = await fetch( url, init );
-	const result = ( await response.json() ) as Record< string, unknown >;
-	if ( ! response.ok ) {
-		throw upstreamHttpError( 'Gemini API error', response.status, result );
-	}
-	return parseGeminiResult( result );
 }

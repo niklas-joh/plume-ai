@@ -226,7 +226,7 @@ class ProxyClientTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'empty_answer', $result->get_error_code() );
-		// Neutral, because the SEO feature shares this answer with the Generator.
+		// Neutral, because the SEO feature shares this answer with post drafting.
 		$this->assertSame( 'The AI model returned no text, so nothing was charged. Please try again.', $result->get_error_message() );
 	}
 
@@ -328,76 +328,6 @@ class ProxyClientTest extends TestCase {
 		$this->assertSame( [ 'post_id' => 42 ], $result['tool_call']['arguments'] );
 	}
 
-	public function test_chat_logs_credits_charged_for_non_chat_features(): void {
-		// Non-chat features (generator, seo, image) must still be logged by ProxyClient.
-		$body = json_encode( [ 'content' => 'hello', 'credits_charged' => 10 ] );
-
-		$this->stub_site_options();
-		Functions\expect( 'get_current_user_id' )->andReturn( 1 );
-		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
-		Functions\when( 'wp_remote_post' )->justReturn( [] );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( $body );
-		Functions\when( '__' )->alias( fn( $s ) => $s );
-
-		global $wpdb;
-		$wpdb                = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb->usermeta      = 'wp_usermeta';
-		$wpdb->rows_affected = 1;
-		$wpdb->shouldReceive( 'prepare' )->once()->andReturnUsing( fn( $sql ) => $sql );
-		$wpdb->shouldReceive( 'query' )->once()->andReturn( 1 );
-
-		ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'generator' );
-
-		$this->addToAssertionCount( 1 );
-	}
-
-	public function test_chat_skips_credit_logging_for_chat_feature(): void {
-		// Chat credits are logged once by ChatRestController after the full agentic loop,
-		// so ProxyClient must not call log_usage() for feature='chat'.
-		$body = json_encode( [ 'content' => 'hello', 'credits_charged' => 3 ] );
-
-		$this->stub_site_options();
-		Functions\expect( 'get_current_user_id' )->andReturn( 1 );
-		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
-		Functions\when( 'wp_remote_post' )->justReturn( [] );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( $body );
-		Functions\when( '__' )->alias( fn( $s ) => $s );
-
-		global $wpdb;
-		$wpdb           = \Mockery::mock( 'wpdb' ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
-		$wpdb->usermeta = 'wp_usermeta';
-		$wpdb->shouldReceive( 'query' )->never();
-
-		ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );
-
-		$this->addToAssertionCount( 1 );
-	}
-
-	public function test_chat_skips_usage_mirror_when_usage_absent_from_response(): void {
-		// Proxy normalises content to a flat string — NOT a Claude block array.
-		$body = json_encode( [ 'content' => 'hello' ] );
-
-		$this->stub_site_options();
-		Functions\expect( 'get_current_user_id' )->andReturn( 1 );
-		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
-		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
-		Functions\when( 'wp_remote_post' )->justReturn( [] );
-		Functions\when( 'wp_remote_retrieve_response_code' )->justReturn( 200 );
-		Functions\when( 'wp_remote_retrieve_body' )->justReturn( $body );
-		Functions\when( '__' )->alias( fn( $s ) => $s );
-		// add_user_meta must NOT be called — usage mirroring requires credits_charged in the response.
-		Functions\expect( 'add_user_meta' )->never();
-
-		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );
-
-		$this->assertIsArray( $result );
-		$this->assertArrayNotHasKey( 'usage', $result );
-	}
-
 	/**
 	 * Stub a registered site and a Worker reply for the site-wide used tests (#1107).
 	 *
@@ -436,7 +366,7 @@ class ProxyClientTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => 73,
 				],
 				false
@@ -468,7 +398,7 @@ class ProxyClientTest extends TestCase {
 			->with(
 				UsageTracker::SITE_USED_OPTION,
 				[
-					'month' => gmdate( 'Y_m' ),
+					'month' => gmdate( 'Y-m' ),
 					'used'  => 100,
 				],
 				false

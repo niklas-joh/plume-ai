@@ -19,7 +19,7 @@ All coders MUST adhere to the following when writing implementations:
   }
   ```
 - Use descriptive hook names with prefixes.
-- Follow WordPress Coding Standards (sniffs available via `composer lint`).
+- Follow WordPress Coding Standards (run the check command the repo's `CLAUDE.md` gives, as the command differs between repos).
 
 ## CSS Standards (Block Theme)
 

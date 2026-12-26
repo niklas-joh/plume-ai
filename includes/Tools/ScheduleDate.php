@@ -39,20 +39,18 @@ final class ScheduleDate {
 	 * @since 2.4.0
 	 * @param mixed    $raw Value such as `2026-12-24T09:30`, optionally with seconds.
 	 * @param int|null $now Unix time to measure from; defaults to the current time.
-	 * @param int|null $lead Smallest distance ahead, in seconds; defaults to MIN_LEAD_SECONDS.
 	 * @return array{post_date: string, post_date_gmt: string, timestamp: int}|array{error: string}
 	 */
-	public static function parse( mixed $raw, ?int $now = null, ?int $lead = null ): array {
-		$now  = $now ?? time();
-		$lead = $lead ?? self::MIN_LEAD_SECONDS;
+	public static function parse( mixed $raw, ?int $now = null ): array {
+		$now = $now ?? time();
 
 		$read = self::read( $raw );
 		if ( isset( $read['error'] ) ) {
 			return $read;
 		}
 
-		if ( $read['timestamp'] < $now + $lead ) {
-			$minutes = (int) ceil( $lead / 60 );
+		if ( $read['timestamp'] < $now + self::MIN_LEAD_SECONDS ) {
+			$minutes = (int) ceil( self::MIN_LEAD_SECONDS / 60 );
 			return [
 				'error' => \sprintf(
 					/* translators: %d: minimum number of minutes in the future */

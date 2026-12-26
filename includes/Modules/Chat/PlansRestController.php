@@ -17,7 +17,7 @@ use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PlanChanges;
-use Plume\Tools\PostTypeCaps;
+use Plume\Tools\PostSaver;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolExecutor;
@@ -60,18 +60,17 @@ class PlansRestController {
 	 * Register the /plans REST route.
 	 *
 	 * @since 1.8.0
-	 * @since NEXT_VERSION Adds the read-only preview route.
+	 * @since 2.6.0 Adds the read-only preview route.
 	 * @return void
 	 */
 	public function register_routes(): void {
-		\register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/plans/(?P<id>[a-f0-9]+)/execute',
+			[ $this, 'check_execute_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ $this, 'execute_plan' ],
-				'permission_callback' => [ $this, 'check_execute_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'execute_plan' ],
+				'args'     => [
 					'id'             => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
@@ -86,7 +85,7 @@ class PlansRestController {
 					],
 					'content'        => [
 						'type'              => 'string',
-						'sanitize_callback' => 'wp_kses_post',
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
 					],
 					'changes'        => [
 						'type'              => 'string',
@@ -94,7 +93,7 @@ class PlansRestController {
 					],
 					'new_content'    => [
 						'type'              => 'string',
-						'sanitize_callback' => 'wp_kses_post',
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
 					],
 					'new_title'      => [
 						'type'              => 'string',
@@ -135,21 +134,25 @@ class PlansRestController {
 			]
 		);
 
-		\register_rest_route(
-			RestApi::API_NAMESPACE,
+		// Whoever may see the preview is exactly who may apply the plan.
+		RestApi::register(
 			'/plans/(?P<id>[a-f0-9]+)/preview',
+			[ $this, 'check_execute_permission' ],
 			[
-				'methods'             => \WP_REST_Server::READABLE,
-				'callback'            => [ $this, 'preview_plan' ],
-				// Whoever may see the preview is exactly who may apply the plan.
-				'permission_callback' => [ $this, 'check_execute_permission' ],
-				'args'                => [
-					'id'     => [
+				// POST carries the body of a new post the person has edited, too long for an address.
+				'methods'  => \WP_REST_Server::READABLE . ', ' . \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'preview_plan' ],
+				'args'     => [
+					'id'      => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
 					],
+					'content' => [
+						'type'              => 'string',
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
+					],
 					// Read by the permission check, which refuses a status the user may not set.
-					'status' => [
+					'status'  => [
 						'type' => 'string',
 						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
 					],
@@ -157,14 +160,13 @@ class PlansRestController {
 			]
 		);
 
-		\register_rest_route(
-			RestApi::API_NAMESPACE,
+		RestApi::register(
 			'/plans/(?P<id>[a-f0-9]+)',
+			RestApi::require_cap( 'edit_posts' ),
 			[
-				'methods'             => \WP_REST_Server::DELETABLE,
-				'callback'            => [ $this, 'dismiss_plan' ],
-				'permission_callback' => [ $this, 'check_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::DELETABLE,
+				'callback' => [ $this, 'dismiss_plan' ],
+				'args'     => [
 					'id' => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
@@ -180,7 +182,7 @@ class PlansRestController {
 	 * @since 1.8.0
 	 * @since 2.3.0 Records the change on the chat message that carried the plan.
 	 * @since 2.4.0 The request may choose status 'future' with a `post_date` to schedule the post.
-	 * @since NEXT_VERSION The reply carries `not_saved` when fields were left out.
+	 * @since 2.6.0 The reply carries `not_saved` when fields were left out.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -225,7 +227,7 @@ class PlansRestController {
 		}
 
 		// Worked out before the change, because applying it can change whether the post is live.
-		$always_allow = true === (bool) $request->get_param( 'always_allow' ) ? $this->always_allow_actions( $plan ) : [];
+		$always_allow = true === (bool) $request->get_param( 'always_allow' ) ? ToolPermissions::actions_for_plan( $plan ) : [];
 
 		$result = $this->applier->apply( $plan, $user_id );
 
@@ -266,7 +268,7 @@ class PlansRestController {
 		if ( [] !== $always_allow ) {
 			foreach ( $always_allow as $permission ) {
 				// Something the site owner has switched off stays off; only the settings list turns it back on.
-				if ( ToolPermissions::MODE_NEVER !== ToolPermissions::mode( $permission ) ) {
+				if ( ! ToolPermissions::is_off( $permission ) ) {
 					ToolPermissions::set( $permission, ToolPermissions::MODE_ALLOW );
 				}
 			}
@@ -282,7 +284,8 @@ class PlansRestController {
 	 * Nothing on the site changes. For an update, what the person is being shown is noted on
 	 * their stored plan (which also keeps it for another hour), so a later change can be told apart.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
+	 * @since NEXT_VERSION Takes the edited body of a new post as `content`.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -293,19 +296,26 @@ class PlansRestController {
 			return $plan;
 		}
 
+		$content = $request->get_param( 'content' );
+		if ( null !== $content ) {
+			$plan['content'] = $content;
+		}
+
 		$preview = $this->applier->preview( $plan, $user_id );
 		if ( isset( $preview['error'] ) ) {
 			return $this->applier_error( $preview );
 		}
 
 		if ( isset( $preview['seen_state'] ) ) {
-			$plan['seen_state'] = $preview['seen_state'];
-			unset( $preview['seen_state'] );
-			$key = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
-			// A plan cancelled while the preview was being worked out stays cancelled.
-			if ( false !== \get_transient( $key ) ) {
-				\set_transient( $key, $plan, HOUR_IN_SECONDS );
+			$key    = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
+			$stored = \get_transient( $key );
+			// Only the baseline is added: the draft text sent for this preview is not part of
+			// the plan. A plan cancelled while the preview was being worked out stays cancelled.
+			if ( \is_array( $stored ) ) {
+				$stored['seen_state'] = $preview['seen_state'];
+				\set_transient( $key, $stored, HOUR_IN_SECONDS );
 			}
+			unset( $preview['seen_state'] );
 		}
 
 		return new \WP_REST_Response( $preview, 200 );
@@ -334,26 +344,6 @@ class PlansRestController {
 	}
 
 	/**
-	 * Require the edit_posts capability to reach the plan routes at all.
-	 *
-	 * This is the coarse gate only. Executing a plan additionally requires the
-	 * capabilities of the post type the plan targets — see check_execute_permission().
-	 *
-	 * @since 1.8.0
-	 * @return bool|\WP_Error
-	 */
-	public function check_permission(): bool|\WP_Error {
-		if ( ! \current_user_can( 'edit_posts' ) ) {
-			return new \WP_Error(
-				'rest_forbidden',
-				\__( 'Insufficient permissions.', 'plume' ),
-				[ 'status' => 403 ]
-			);
-		}
-		return true;
-	}
-
-	/**
 	 * Authorise execution against the post type and status the plan actually targets.
 	 *
 	 * `edit_posts` is the 'post' post type's edit capability, so on its own it would
@@ -369,12 +359,13 @@ class PlansRestController {
 	 * @return bool|\WP_Error True when permitted; WP_Error with 403 status otherwise.
 	 */
 	public function check_execute_permission( \WP_REST_Request $request ): bool|\WP_Error {
-		$coarse = $this->check_permission();
+		// The coarse gate every plan route shares; the rest asks what this plan would do.
+		$coarse = ( RestApi::require_cap( 'edit_posts' ) )();
 		if ( true !== $coarse ) {
 			return $coarse;
 		}
 
-		if ( true === (bool) $request->get_param( 'always_allow' ) && ! \current_user_can( 'manage_options' ) ) {
+		if ( true === (bool) $request->get_param( 'always_allow' ) && ! ToolPermissions::may_change_list() ) {
 			return $this->forbidden( 'rest_forbidden', \__( 'Only an administrator can change what the assistant may do without asking.', 'plume' ) );
 		}
 
@@ -391,7 +382,6 @@ class PlansRestController {
 		$status_override = $request->get_param( 'status' );
 		$status          = null !== $status_override ? $status_override : ( $plan['post_status'] ?? 'draft' );
 
-		$caps = null;
 		if ( 'update' === ( $plan['plan_type'] ?? 'create' ) ) {
 			$post_id = \absint( $plan['post_id'] ?? 0 );
 			$post    = 0 !== $post_id ? \get_post( $post_id ) : null;
@@ -406,18 +396,13 @@ class PlansRestController {
 			$post_type = $post->post_type;
 		} else {
 			$post_type = \sanitize_key( $plan['post_type'] ?? 'post' );
-			$caps      = PostTypeCaps::resolve( $post_type );
-			if ( null === $caps ) {
-				return $this->forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to create content of this type.', 'plume' ) );
-			}
-
-			if ( ! \current_user_can( $caps['create'] ) ) {
+			if ( ! ToolPermissions::may_create( $post_type ) ) {
 				return $this->forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to create content of this type.', 'plume' ) );
 			}
 		}
 
 		// A card made before the site owner switched this kind of change off must not get around it.
-		if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::action_for_plan( $plan ) ) ) {
+		if ( ToolPermissions::is_off( ToolPermissions::action_for_plan( $plan ) ) ) {
 			return $this->forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
 		}
 
@@ -432,12 +417,8 @@ class PlansRestController {
 		}
 
 		// Scheduling makes the post public later, so it needs the publish capability too.
-		if ( \in_array( $status, [ 'publish', 'future' ], true ) ) {
-			// Reuse the create branch's lookup; only the update branch still needs to resolve.
-			$caps ??= PostTypeCaps::resolve( $post_type );
-			if ( null === $caps || ! \current_user_can( $caps['publish'] ) ) {
-				return $this->forbidden( 'rest_cannot_publish', \__( 'Sorry, you are not allowed to publish this content.', 'plume' ) );
-			}
+		if ( \in_array( $status, ToolPermissions::PUBLIC_STATUSES, true ) && ! ToolPermissions::may_publish( $post_type ) ) {
+			return $this->forbidden( 'rest_cannot_publish', \__( 'Sorry, you are not allowed to publish this content.', 'plume' ) );
 		}
 
 		return true;
@@ -466,7 +447,7 @@ class PlansRestController {
 			return $this->forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to edit this content.', 'plume' ) );
 		}
 
-		if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( ToolPermissions::SEO_META ) ) {
+		if ( ToolPermissions::is_off( ToolPermissions::SEO_META ) ) {
 			return $this->forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
 		}
 
@@ -486,8 +467,8 @@ class PlansRestController {
 			return null;
 		}
 
-		foreach ( $this->always_allow_actions( $plan ) as $permission ) {
-			if ( ToolPermissions::MODE_NEVER === ToolPermissions::mode( $permission ) ) {
+		foreach ( ToolPermissions::actions_for_plan( $plan ) as $permission ) {
+			if ( ToolPermissions::is_off( $permission ) ) {
 				return $this->forbidden( 'rest_action_switched_off', \__( 'This is switched off in the Plume settings. Switch it on there first.', 'plume' ) );
 			}
 		}
@@ -511,7 +492,7 @@ class PlansRestController {
 	/**
 	 * The user's pending plan, or the 404 to answer with.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param int    $user_id WordPress user ID who owns the plan.
 	 * @param string $plan_id Plan ID.
 	 * @return array|\WP_Error
@@ -531,7 +512,7 @@ class PlansRestController {
 	/**
 	 * Turn a PlanApplier refusal into a REST error.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array $result ['error' => string, 'code' => string] from PlanApplier.
 	 * @return \WP_Error
 	 */
@@ -542,19 +523,6 @@ class PlansRestController {
 			// A plan that cannot be applied is 422. One whose post moved on is a conflict, 409.
 			[ 'status' => PlanApplier::CODE_FAILED === $result['code'] ? 422 : 409 ]
 		);
-	}
-
-	/**
-	 * The actions an "Always allow" on this plan's card would switch to approve all.
-	 *
-	 * @since 2.5.0
-	 * @param array $plan Stored plan.
-	 * @return string[] Action ids.
-	 */
-	private function always_allow_actions( array $plan ): array {
-		$target = 'update' === ( $plan['plan_type'] ?? 'create' ) ? \get_post( \absint( $plan['post_id'] ?? 0 ) ) : null;
-		$live   = null !== $target && \in_array( $target->post_status, ToolPermissions::PUBLIC_STATUSES, true );
-		return ToolPermissions::actions_for_plan( $plan, $live );
 	}
 
 	/**

@@ -84,7 +84,7 @@ final class NullTurnObserver implements TurnObserver {
 	 * Ignore a step ending.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Takes the step's label.
+	 * @since 2.6.0 Takes the step's label.
 	 * @param int    $step  Loop iteration.
 	 * @param string $tool  Tool name.
 	 * @param bool   $ok    Whether the tool succeeded.

@@ -57,23 +57,7 @@ final class CommandPalette {
 			return;
 		}
 
-		$asset_file = PLUME_DIR . 'assets/commands/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
-
-		wp_enqueue_script(
-			self::HANDLE,
-			PLUME_URL . 'assets/commands/index.js',
-			array_values( array_unique( array_merge( $asset['dependencies'], [ 'wp-commands', 'wp-data', 'wp-element', 'wp-i18n' ] ) ) ),
-			$asset['version'],
-			true
-		);
-
-		wp_set_script_translations( self::HANDLE, 'plume', PLUME_DIR . 'languages' );
+		ScreenAssets::enqueue_script( 'commands', [ 'wp-commands', 'wp-data' ] );
 
 		$screen      = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
 		$post_editor = $screen && 'post' === $screen->base && $screen->is_block_editor();
@@ -91,7 +75,7 @@ final class CommandPalette {
 	 *
 	 * @since 2.3.0
 	 * @param bool $post_editor Whether the current screen is the block-based post editor.
-	 * @return array{urls: array{chat: string, generator: string, calendar: string, settings: string, seo: string, seoMissing: string}, editorSidebar: bool}
+	 * @return array{urls: array{chat: string, write: string, settings: string, seo: string, seoMissing: string}, editorSidebar: bool}
 	 *         Screen URLs ('' when unavailable) and whether "Ask Plume" can open the editor sidebar.
 	 */
 	public static function data( bool $post_editor = false ): array {
@@ -103,10 +87,7 @@ final class CommandPalette {
 		return [
 			'urls'          => [
 				'chat'       => $chat ? esc_url_raw( admin_url( 'admin.php?page=plume' ) ) : '',
-				'generator'  => $can_edit && $modules->is_enabled( 'generator' )
-					? esc_url_raw( admin_url( 'admin.php?page=plume-generator' ) )
-					: '',
-				'calendar'   => $can_edit ? esc_url_raw( admin_url( 'admin.php?page=plume-calendar' ) ) : '',
+				'write'      => $can_edit ? ChatPage::write_url() : '',
 				'settings'   => AdminMenu::settings_url(),
 				'seo'        => $seo,
 				// `filter` matches SEO_FILTER_PARAM in src/seo/SeoApp.jsx.

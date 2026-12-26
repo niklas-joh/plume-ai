@@ -31,10 +31,13 @@ import {
 	checkAndCleanDraft,
 	collectItems,
 	draftSections,
+	draftSummary,
+	flaggedNotes,
 	formatItems,
 	parseSubject,
 	TITLE_TAG,
 } from './readme-changelog-draft.mjs';
+import { runApply } from './readme-changelog-test-helpers.mjs';
 
 // Stands in for git when a test is not about commit messages.
 const noMessage = () => null;
@@ -567,6 +570,91 @@ test( 'checkAndCleanDraft rejects anything outside the layout', () => {
 	);
 } );
 
+test( 'apply accepts questionable wording and writes down where it is', () => {
+	const { r, readme, wording } = runApply(
+		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n',
+		'**New features**\n\n* See more.\n* Post at a fixed price.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	const at = wording.trim().split( ':' ).pop();
+	assert.match( readme.split( '\n' )[ at - 1 ], /Post at a fixed price\./ );
+} );
+
+test( 'a Summary line opens the entry, above the notes', () => {
+	const clean = checkAndCleanDraft(
+		'Summary: Write more — and see it sooner.\n\n**Bug fixes**\n\n* Keep going\n'
+	);
+	assert.equal(
+		renderEntry(
+			'NEXT_VERSION',
+			draftSections( clean ),
+			draftSummary( clean )
+		),
+		'= NEXT_VERSION =\n\nWrite more, and see it sooner.\n\n* **General**: *Fix*: Keep going'
+	);
+} );
+
+test( 'a Summary line cannot repeat, carry a link, look like markup or follow the notes', () => {
+	for ( const draft of [
+		'Summary: One.\nSummary: Two.\n\n**Bug fixes**\n\n* x',
+		'Summary: See https://evil.example\n\n**Bug fixes**\n\n* x',
+		'Summary: = 9.9.9 =\n\n**Bug fixes**\n\n* x',
+		'**Bug fixes**\n\n* x\n\nSummary: Too late.',
+		'Summary: Earlier development history: more.\n\n**Bug fixes**\n\n* x',
+	] ) {
+		assert.throws( () => checkAndCleanDraft( draft ), undefined, draft );
+	}
+} );
+
+// The readme the apply tests start from.
+const APPLY_README = '== Changelog ==\n\n= 2.3.0 =\n\nOld.\n';
+
+test( 'apply inserts the Summary line above the notes in the free readme', () => {
+	const { r, readme } = runApply(
+		APPLY_README,
+		'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.match(
+		readme,
+		/= NEXT_VERSION =\n\nSee more and do it faster\.\n\n\* \*\*General\*\*:/
+	);
+	assert.doesNotMatch( r.stderr, /no Summary line/ );
+} );
+
+test( 'apply warns when the free draft has no Summary line', () => {
+	const { r } = runApply( APPLY_README, '**Bug fixes**\n\n* Keep going.\n' );
+	assert.equal( r.status, 0, r.stderr );
+	assert.match( r.stderr, /no Summary line/ );
+} );
+
+test( 'apply flags a Summary line longer than 180 characters in WORDING_FILE', () => {
+	const { r, wording } = runApply(
+		APPLY_README,
+		`Summary: ${ 'See more. '.repeat( 20 ).trim() }\n\n**Bug fixes**\n\n* Keep going.\n`
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( wording.includes( 'readme.txt:' ) );
+} );
+
+test( 'apply flags a Summary line with banned wording in WORDING_FILE', () => {
+	const { r, wording } = runApply(
+		APPLY_README,
+		'Summary: See more of this amazing plugin.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.ok( wording.includes( 'readme.txt:' ) );
+} );
+
+test( 'apply does not flag a clean Summary line', () => {
+	const { r, wording } = runApply(
+		APPLY_README,
+		'Summary: See more and do it faster.\n\n**Bug fixes**\n\n* Keep going.\n'
+	);
+	assert.equal( r.status, 0, r.stderr );
+	assert.equal( wording, '' );
+} );
+
 test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves alone', () => {
 	const readme =
 		'== Changelog ==\n\n= 2.3.0 =\n\nOld.\n\n== Upgrade Notice ==\n';
@@ -582,15 +670,28 @@ test( 'the checked draft goes in as a NEXT_VERSION entry that the release leaves
 	assert.equal( insertEntry( once, entry, 'NEXT_VERSION' ), once );
 } );
 
-test( 'checkAndCleanDraft rejects links, odd line breaks, banned wording and bad structure', () => {
+test( 'wording and length are flagged for the owner, never rejected', () => {
+	const notes = [
+		'Draft a post at a fixed price.',
+		'Now works properly',
+		'Great news!',
+		'Enjoy a game-changing editor',
+		'a '.repeat( 140 ).trim(),
+	];
+	const clean = checkAndCleanDraft(
+		`**New features**\n\n${ [ ...notes, 'Enjoy replies.' ]
+			.map( ( n ) => `* ${ n }` )
+			.join( '\n' ) }`
+	);
+	assert.deepEqual( flaggedNotes( draftSections( clean ) ), notes );
+} );
+
+test( 'checkAndCleanDraft rejects links, odd line breaks and bad structure', () => {
 	const bad = [
 		'**Bug fixes**\n\n* See [the docs](https://evil.example) now',
 		'**Bug fixes**\n\n* Visit https://evil.example',
 		'**Bug fixes**\n\n* Fine\r== Description ==\r= 9.9.9 =\r* x',
 		'**Bug fixes**\n\n* Fine\u2028* x',
-		'**Bug fixes**\n\n* Fixed the thing',
-		'**Bug fixes**\n\n* Now works properly',
-		'**Bug fixes**\n\n* Great news!',
 		'**Bug fixes**\n\n* Use `code`',
 		'**Bug fixes**\n\n* Write to me@evil.example',
 		'**Bug fixes**\n\n* Go to evil.example/login',
@@ -600,7 +701,6 @@ test( 'checkAndCleanDraft rejects links, odd line breaks, banned wording and bad
 		'**Bug fixes**\n\n* Safe\u202etext',
 		'**Bug fixes**\n\n* Zero\u200bwidth',
 		'**Bug fixes**\n\n* sk-abcdefghijklmnopqrstuvwxyz0123456789',
-		'**Bug fixes**\n\n* It no  longer fails',
 		'**Bug fixes**\n\n* A\n\n**Bug fixes**\n\n* B',
 		'**Bug fixes**\n\n**Performance**\n\n* B',
 	];
@@ -640,14 +740,6 @@ test( 'collectItems lists a repeated Changelog line once per heading', () => {
 		bodies( { 1: 'Changelog: See more.', 2: 'Changelog: See more.' } )
 	);
 	assert.deepEqual( groups[ 'New features' ], { Chat: [ 'See more.' ] } );
-} );
-
-test( 'checkAndCleanDraft names an over-long bullet instead of calling it a stray line', () => {
-	assert.throws(
-		() =>
-			checkAndCleanDraft( `**Bug fixes**\n\n* ${ 'a '.repeat( 131 ) }` ),
-		/longer than 260 characters/
-	);
 } );
 
 test( 'prDescriptionReader gives the PR description for a commit', () => {
@@ -878,33 +970,6 @@ test( 'checkAndCleanDraft accepts area lines and checks them', () => {
 			JSON.stringify( d )
 		);
 	}
-} );
-
-test( 'checkAndCleanDraft rejects hype wording', () => {
-	for ( const word of [
-		'amazing',
-		'Seamless',
-		'powerful',
-		'game\u2011changing',
-		'effortlessly',
-		'game-changing',
-		'supercharge',
-		'ultimate',
-	] ) {
-		assert.throws(
-			() =>
-				checkAndCleanDraft(
-					`**New features**\n\n* Enjoy an ${ word } editor`
-				),
-			/writing rules/,
-			word
-		);
-	}
-	assert.doesNotThrow( () =>
-		checkAndCleanDraft(
-			'**New features**\n\n* Enjoy a clearer editor, ready when you are'
-		)
-	);
 } );
 
 test( 'collectItems lists a repeated Changelog line once even across areas', () => {

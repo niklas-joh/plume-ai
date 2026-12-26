@@ -13,13 +13,15 @@
  *   summary           Append a per-screen timing/status table to $GITHUB_STEP_SUMMARY.
  *   publish-pr        Push changed/new PNGs to the store branch, write the PR comment.
  *   publish-baseline  Replace `main/` in the store branch with this capture.
- *   prune             Delete `pr-<n>/` (PR_NUMBER set) or every closed PR's folder.
+ *   prune             Delete closed PRs' folders, keeping the newest galleries.
  *
  * Store branch layout (`gh-pages`, served by GitHub Pages, never merged).
  * CI owns only the `screenshots/` folder, so the rest of the branch stays free
  * for a future site:
  *   screenshots/main/manifest.json, screenshots/main/<viewport>/<id>.png
  *   screenshots/pr-<n>/<headSha>/<viewport>/<id>.png   (only screens that differ from main)
+ *   screenshots/pr-<n>/<headSha>/before/<viewport>/<id>.png  (their `main` images, so the
+ *                                       gallery still compares after the baseline moves on)
  *   screenshots/pr-<n>/index.html, slides.json          (lightbox gallery)
  *   screenshots/gallery/viewer.{css,js}                 (shared viewer)
  *
@@ -43,6 +45,12 @@ export const COMMENT_LIMIT = 60000;
 export const MAX_PNG_BYTES = 8 * 1024 * 1024;
 export const DEFAULT_SCREENS_FILE = 'tests/E2E/playwright/visual/screens.json';
 export const MAX_PNG_DIMENSION = 16384;
+/** Closed PRs whose gallery stays online, newest (highest number) first. */
+export const KEEP_CLOSED_GALLERIES = 20;
+// Changed files that can alter what a screen looks like. A PR touching one gets a
+// comment even when no captured screen changed, so silence never means "unknown".
+const SCREEN_FILE_RE =
+	/^(?:src\/|assets\/|includes\/Admin\/|includes\/Modules\/.*Module\.php$|plume-pro\/(?:src|assets|includes\/Admin)\/|tests\/E2E\/playwright\/visual\/)/;
 export const MAX_PNG_PIXELS = 32 * 1024 * 1024;
 
 // Pixel comparison (#1120): a per-channel delta up to NOISE_DELTA is
@@ -1065,6 +1073,48 @@ export function countMissing( rows ) {
 }
 
 /**
+ * Whether any changed file can alter what a screen looks like.
+ *
+ * @param {string[]} files Paths changed by the PR.
+ * @return {boolean} True when the PR should hear what the capture saw.
+ */
+export function touchesScreens( files ) {
+	return files.some( ( file ) => SCREEN_FILE_RE.test( file ) );
+}
+
+/**
+ * Picks the PR folders to delete: every closed PR's, except the newest galleries
+ * that carry their own "before" images.
+ *
+ * @param {string[]}                  names           Folder names in the store.
+ * @param {Set<string>}               open            Folder names of open PRs.
+ * @param {(name: string) => boolean} isSelfContained Whether a folder's gallery needs nothing outside it.
+ * @param {number}                    [keep]          Closed galleries to keep.
+ * @return {string[]} Folder names to delete.
+ */
+export function foldersToPrune(
+	names,
+	open,
+	isSelfContained,
+	keep = KEEP_CLOSED_GALLERIES
+) {
+	const number = ( name ) => Number( name.slice( 3 ) );
+	const closed = names
+		.filter( ( name ) => /^pr-\d+$/.test( name ) && ! open.has( name ) )
+		.sort( ( a, b ) => number( b ) - number( a ) );
+	const kept = new Set();
+	for ( const name of closed ) {
+		if ( kept.size >= keep ) {
+			break;
+		}
+		if ( isSelfContained( name ) ) {
+			kept.add( name );
+		}
+	}
+	return closed.filter( ( name ) => ! kept.has( name ) );
+}
+
+/**
  * Lists the files the PR must push: only changed or new screens.
  *
  * @param {Array<{id: string, cells: Record<string, string>}>} rows Diff rows.
@@ -1162,10 +1212,11 @@ const GALLERY_URL_RE = /^https:\/\/[\w.-]+(?::\d+)?\/[\w./-]*$/;
 /**
  * Renders the sticky PR comment.
  *
- * Text overview first, then a before/after table per changed screen (desktop
- * and phone rows), then unchanged screens collapsed in a <details>. When the
- * text would exceed `limit`, the remaining changed screens are replaced by one
- * line pointing to the artefact.
+ * With a baseline, no change and no failed shot, the comment is one short
+ * paragraph. Otherwise: text overview first, then a before/after table per
+ * changed screen (desktop and phone rows), then unchanged screens collapsed in a
+ * <details>. When the text would exceed `limit`, the remaining changed screens
+ * are replaced by one line pointing to the artefact.
  *
  * @param {Object}  args
  * @param {Array<{id: string, title: string, cells: Record<string, string>}>} args.rows Diff rows.
@@ -1203,11 +1254,6 @@ export function renderComment( {
 		: '';
 	const runLink = run ? `[workflow run](${ run })` : 'workflow run';
 	const changed = rows.filter( isChangedRow );
-	const unchanged = rows.filter(
-		( r ) =>
-			! isChangedRow( r ) &&
-			Object.values( r.cells ).includes( 'unchanged' )
-	);
 	const missing = [];
 	for ( const row of rows ) {
 		for ( const v of def.viewports ) {
@@ -1218,11 +1264,6 @@ export function renderComment( {
 			}
 		}
 	}
-	const viewportText = def.viewports
-		.map( ( v ) =>
-			escapeText( `${ v.title.toLowerCase() } ${ v.label }`.trim() )
-		)
-		.join( ' and ' );
 	const basePath = ( viewport, id ) => `main/${ viewport }/${ id }.png`;
 	const prPath = ( viewport, id ) =>
 		`pr-${ prNumber }/${ headSha }/${ viewport }/${ id }.png`;
@@ -1235,18 +1276,33 @@ export function renderComment( {
 
 	// ── Overview ────────────────────────────────────────────────────────────
 	const head = [ '## Screenshots — review aid (not a pass/fail check)', '' ];
-	if ( changed.length ) {
+	if ( baseline && ! changed.length && ! missing.length ) {
 		head.push(
-			`**${ changed.length } of ${ rows.length } screens changed:** ${ changed
-				.map( ( r ) => escapeText( r.title ) )
-				.join( ', ' ) }.`
+			`**No captured screen changed** in \`${ short( headSha ) }\` (${ rows.length } screens compared with \`main@${ short( baseline.sha ) }\`). ` +
+				'Only the states the capture sets up are pictured, so a change seen in another state has no picture until a screen is added in `tests/E2E/playwright/visual/`. ' +
+				`See the ${ runLink }.`,
+			''
 		);
-	} else {
-		head.push(
-			`**No visual changes** against \`main@${ short( baseline?.sha ) }\` (${ rows.length } screens, ${ def.viewports.length } viewports).`
-		);
+		return head.join( '\n' );
 	}
-	head.push( '' );
+	const unchanged = rows.filter(
+		( r ) =>
+			! isChangedRow( r ) &&
+			Object.values( r.cells ).includes( 'unchanged' )
+	);
+	const viewportText = def.viewports
+		.map( ( v ) =>
+			escapeText( `${ v.title.toLowerCase() } ${ v.label }`.trim() )
+		)
+		.join( ' and ' );
+	head.push(
+		changed.length
+			? `**${ changed.length } of ${ rows.length } screens changed:** ${ changed
+					.map( ( r ) => escapeText( r.title ) )
+					.join( ', ' ) }.`
+			: `**No visual changes** in the screens that were captured (${ rows.length } screens, ${ def.viewports.length } viewports).`,
+		''
+	);
 	head.push(
 		`Captured at ${ viewportText } for \`${ short( headSha ) }\` (this PR merged into \`main\`). ` +
 			( baseline
@@ -1411,8 +1467,9 @@ export function galleryPageUrl( base, prNumber ) {
 /**
  * Lists the slides for a PR's gallery: one per changed screen and viewport.
  * Paths are relative to the PR folder (`pr-N/`) on the store branch, so the
- * JSON needs no URL and no token. The viewer in `.github/gallery/` is static
- * and shared by every PR; only this file differs per PR.
+ * JSON needs no URL and no token, and nothing outside that folder. The viewer in
+ * `.github/gallery/` is static and shared by every PR; only this file differs per
+ * PR.
  *
  * A slide for a changed screen also carries `w` and `h` (the image size in
  * pixels) and `boxes` (changed areas in image pixels, see compareImages()), so
@@ -1425,9 +1482,16 @@ export function galleryPageUrl( base, prNumber ) {
  * @param {Object} args.def     Screens definition.
  * @param {string} args.headSha PR head SHA (folder holding the "after" images).
  * @param {Record<string, {width: number, height: number, sizeChanged: boolean, boxes: Array<{x: number, y: number, w: number, h: number}>}>} [args.details] Where each changed screen differs, keyed by `<viewport>/<id>.png` (see makeShotComparer()).
+ * @param {{has: (key: string) => boolean}} [args.befores] Keys whose `main` image was copied into the PR folder; other slides have no "before".
  * @return {Array<{title: string, before: string, after: string, w?: number, h?: number, boxes?: Array<{x: number, y: number, w: number, h: number}>, sizeChanged?: boolean}>} Slides.
  */
-export function buildSlides( { rows, def, headSha, details = {} } ) {
+export function buildSlides( {
+	rows,
+	def,
+	headSha,
+	details = {},
+	befores = new Map(),
+} ) {
 	const slides = [];
 	for ( const row of rows ) {
 		for ( const v of def.viewports ) {
@@ -1438,8 +1502,9 @@ export function buildSlides( { rows, def, headSha, details = {} } ) {
 			const slide = {
 				title: `${ row.title } — ${ v.title.toLowerCase() }`,
 				before:
-					state === 'changed'
-						? `../main/${ v.id }/${ row.id }.png`
+					state === 'changed' &&
+					befores.has( `${ v.id }/${ row.id }.png` )
+						? `${ headSha }/before/${ v.id }/${ row.id }.png`
 						: '',
 				after: `${ headSha }/${ v.id }/${ row.id }.png`,
 			};
@@ -2119,6 +2184,22 @@ async function cmdPublishPr() {
 		process.env.GALLERY_BASE_URL,
 		env.PR_NUMBER
 	);
+	// Read now, not inside the commit: a retried push would see a newer `main/`
+	// than the one this run compared against.
+	const befores = new Map();
+	if ( galleryUrl ) {
+		for ( const key of toPush ) {
+			const png = readVerifiedPng(
+				path.join( store.root, 'main' ),
+				key,
+				baseline?.files[ key ],
+				def
+			);
+			if ( png ) {
+				befores.set( key, png );
+			}
+		}
+	}
 	const prStoreSha = await store.commitAndPush(
 		( dir ) => {
 			if ( galleryUrl && toPush.length ) {
@@ -2137,6 +2218,16 @@ async function cmdPublishPr() {
 			}
 			if ( galleryUrl && toPush.length ) {
 				const prPage = path.join( dir, prDir );
+				for ( const [ key, png ] of befores ) {
+					const target = path.join(
+						prPage,
+						env.HEAD_SHA,
+						'before',
+						key
+					);
+					fs.mkdirSync( path.dirname( target ), { recursive: true } );
+					fs.writeFileSync( target, png );
+				}
 				fs.writeFileSync(
 					path.join( prPage, 'slides.json' ),
 					JSON.stringify( {
@@ -2146,6 +2237,7 @@ async function cmdPublishPr() {
 							def,
 							headSha: env.HEAD_SHA,
 							details: sameImage.details,
+							befores,
 						} ),
 					} )
 				);
@@ -2179,15 +2271,58 @@ async function cmdPublishPr() {
 	console.log(
 		`PR screenshots: ${ changedCount } changed screen(s), ${ missingCount } not captured, ${ toPush.length } file(s) pushed.`
 	);
+	let needsComment = changedCount > 0 || missingCount > 0;
+	if ( ! needsComment ) {
+		try {
+			needsComment = await prTouchesScreens(
+				env.GITHUB_TOKEN,
+				env.REPO,
+				env.PR_NUMBER
+			);
+		} catch ( err ) {
+			// A spare short comment is better than an unexplained silence.
+			console.log(
+				`::warning::PR screenshots: changed files unknown, so commenting anyway: ${ err.message }`
+			);
+			needsComment = true;
+		}
+	}
 	setOutputs( {
 		skip: 'false',
 		changed_count: changedCount,
 		missing_count: missingCount,
-		// A comment is opened for a change or for a failed shot. With neither,
-		// only an existing comment is refreshed, so a quiet PR stays quiet.
-		needs_comment: changedCount > 0 || missingCount > 0 ? 'true' : 'false',
+		// A comment is opened for a change, a failed shot, or a PR that edits
+		// screen files. Otherwise only an existing comment is refreshed, so a PR
+		// with no screen work stays quiet.
+		needs_comment: needsComment ? 'true' : 'false',
 		comment_path: commentPath,
 	} );
+}
+
+/**
+ * Whether a PR changes files behind a screen, reading its file list page by page.
+ *
+ * @param {string} token  GitHub token.
+ * @param {string} repo   `owner/name`.
+ * @param {string} number PR number.
+ * @return {Promise<boolean>} True when it does.
+ * @throws {Error} When the list cannot be read.
+ */
+async function prTouchesScreens( token, repo, number ) {
+	// GitHub lists at most 3000 files of a PR.
+	for ( let page = 1; page <= 30; page++ ) {
+		const { data } = await githubApi(
+			token,
+			`/repos/${ repo }/pulls/${ number }/files?per_page=100&page=${ page }`
+		);
+		if ( touchesScreens( data.map( ( file ) => file.filename ) ) ) {
+			return true;
+		}
+		if ( data.length < 100 ) {
+			break;
+		}
+	}
+	return false;
 }
 
 /** Replaces the baseline in the store with this capture (on `main`). */
@@ -2284,13 +2419,32 @@ async function cmdPublishBaseline() {
 	console.log( `Baseline store commit: ${ sha }` );
 }
 
-/** Deletes PR folders from the store: one PR, or every PR that is no longer open. */
+/**
+ * Whether a PR folder's gallery needs nothing outside the folder. Galleries made
+ * before "before" images were copied point at `main/`, which moves on after a
+ * merge, so they would compare the new screen with itself.
+ *
+ * @param {string} dir Path of the PR folder.
+ * @return {boolean} True when it can stay online.
+ */
+function isSelfContainedGallery( dir ) {
+	const slides = readJson( path.join( dir, 'slides.json' ) )?.slides;
+	return (
+		Array.isArray( slides ) &&
+		slides.length > 0 &&
+		slides.every(
+			( s ) =>
+				typeof s?.before === 'string' && ! s.before.startsWith( '..' )
+		)
+	);
+}
+
+/**
+ * Deletes closed PRs' folders, keeping the newest galleries so their links still
+ * work after a merge. The same sweep runs when a PR closes and by hand.
+ */
 async function cmdPrune() {
 	const env = requireEnv( { REPO: REPO_RE, GITHUB_TOKEN: /^\S+$/ } );
-	const single = process.env.PR_NUMBER ?? '';
-	if ( single && ! /^\d{1,7}$/.test( single ) ) {
-		throw new Error( 'PR_NUMBER is malformed' );
-	}
 	const store = openStore( {
 		...storeLocation( env.REPO ),
 		token: env.GITHUB_TOKEN,
@@ -2300,40 +2454,39 @@ async function cmdPrune() {
 		return;
 	}
 
-	let targets;
-	if ( single ) {
-		targets = [ `pr-${ single }` ];
-	} else {
-		const open = new Set();
-		for ( let page = 1; page <= 50; page++ ) {
-			const { data } = await githubApi(
-				env.GITHUB_TOKEN,
-				`/repos/${ env.REPO }/pulls?state=open&per_page=100&page=${ page }`
-			);
-			for ( const p of data ) {
-				open.add( `pr-${ p.number }` );
-			}
-			if ( data.length < 100 ) {
-				break;
-			}
+	// Listed before the open PRs, so a folder published in between is left alone.
+	const listed = new Set(
+		fs.existsSync( store.root ) ? fs.readdirSync( store.root ) : []
+	);
+	const open = new Set();
+	for ( let page = 1; page <= 50; page++ ) {
+		const { data } = await githubApi(
+			env.GITHUB_TOKEN,
+			`/repos/${ env.REPO }/pulls?state=open&per_page=100&page=${ page }`
+		);
+		for ( const p of data ) {
+			open.add( `pr-${ p.number }` );
 		}
-		targets = (
-			fs.existsSync( store.root ) ? fs.readdirSync( store.root ) : []
-		).filter( ( d ) => /^pr-\d+$/.test( d ) && ! open.has( d ) );
+		if ( data.length < 100 ) {
+			break;
+		}
 	}
 
-	const sha = await store.commitAndPush(
-		( dir ) => {
-			for ( const t of targets ) {
-				fs.rmSync( path.join( dir, t ), {
-					recursive: true,
-					force: true,
-				} );
-			}
-		},
-		`Prune ${ targets.length ? targets.join( ', ' ) : 'nothing' }`
-	);
-	console.log( `Pruned ${ targets.length } folder(s); store at ${ sha }.` );
+	let pruned = [];
+	const sha = await store.commitAndPush( ( dir ) => {
+		pruned = foldersToPrune(
+			fs.readdirSync( dir ).filter( ( name ) => listed.has( name ) ),
+			open,
+			( name ) => isSelfContainedGallery( path.join( dir, name ) )
+		);
+		for ( const name of pruned ) {
+			fs.rmSync( path.join( dir, name ), {
+				recursive: true,
+				force: true,
+			} );
+		}
+	}, 'Prune closed PR screenshots' );
+	console.log( `Pruned ${ pruned.length } folder(s); store at ${ sha }.` );
 }
 
 // ── Entry point ─────────────────────────────────────────────────────────────

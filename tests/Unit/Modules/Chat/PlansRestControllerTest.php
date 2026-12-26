@@ -27,28 +27,6 @@ class PlansRestControllerTest extends TestCase {
 		parent::tearDown();
 	}
 
-	// ── check_permission ─────────────────────────────────────────────────────
-
-	public function test_check_permission_returns_403_when_no_capability(): void {
-		Functions\when( '__' )->alias( fn( $s ) => $s );
-		Functions\when( 'current_user_can' )->justReturn( false );
-
-		$controller = new PlansRestController( $this->post_writer );
-		$result     = $controller->check_permission();
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 403, $result->get_error_data()['status'] );
-	}
-
-	public function test_check_permission_returns_true_when_authorised(): void {
-		Functions\when( 'current_user_can' )->justReturn( true );
-
-		$controller = new PlansRestController( $this->post_writer );
-		$result     = $controller->check_permission();
-
-		$this->assertTrue( $result );
-	}
-
 	// ── execute_plan: missing transient ──────────────────────────────────────
 
 	public function test_execute_plan_returns_404_when_transient_missing(): void {
@@ -954,7 +932,7 @@ class PlansRestControllerTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $response );
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( [ 'post', 'changes', 'skipped' ], array_keys( $response->data ) );
+		$this->assertSame( [ 'post', 'proposed', 'changes', 'skipped' ], array_keys( $response->data ) );
 		$this->assertSame(
 			[
 				'type'    => 'page',
@@ -992,6 +970,8 @@ class PlansRestControllerTest extends TestCase {
 
 		$this->assertNotEmpty( $stored['seen_state'] );
 		$this->assertArrayNotHasKey( 'seen_state', $response->data );
+		// Only the baseline is added to the stored plan.
+		$this->assertSame( $this->update_plan(), array_diff_key( $stored, [ 'seen_state' => true ] ) );
 	}
 
 	public function test_preview_of_a_new_post_reports_only_the_extra_fields(): void {
@@ -1120,7 +1100,7 @@ class PlansRestControllerTest extends TestCase {
 
 		$preview = $routes['/plans/(?P<id>[a-f0-9]+)/preview'];
 		$execute = $routes['/plans/(?P<id>[a-f0-9]+)/execute'];
-		$this->assertSame( 'GET', $preview['methods'] );
+		$this->assertSame( 'GET, POST', $preview['methods'] );
 		$this->assertSame( 'check_execute_permission', $preview['permission_callback'][1] );
 		$this->assertSame( $execute['args']['status']['enum'], $preview['args']['status']['enum'] );
 	}

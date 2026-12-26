@@ -10,8 +10,6 @@ import apiFetch from "@wordpress/api-fetch";
 import SeoPlanCard from "../../src/admin/components/Chat/SeoPlanCard";
 
 jest.mock("@wordpress/api-fetch");
-jest.mock("lucide-react", () => new Proxy({}, { get: () => () => <span /> }));
-
 const plan = {
   id: "abc12345",
   plan_type: "seo",

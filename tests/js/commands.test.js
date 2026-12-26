@@ -11,11 +11,6 @@ import {
 	PLUME_SIDEBAR_ID,
 } from '../../src/commands/commands';
 
-// lucide-react ships ESM only; any component stands in for an icon.
-jest.mock( 'lucide-react', () =>
-	new Proxy( {}, { get: () => () => null } )
-);
-
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
@@ -60,16 +55,14 @@ jest.mock(
 const BASE = 'https://example.test/wp-admin/admin.php?page=';
 const URLS = {
 	chat: `${ BASE }plume-chat`,
-	generator: `${ BASE }plume-generator`,
-	calendar: `${ BASE }plume-calendar`,
+	write: `${ BASE }plume&plume_starter=write_post`,
 	settings: `${ BASE }plume-settings`,
 	seo: `${ BASE }plume-seo`,
 	seoMissing: `${ BASE }plume-seo&filter=missing`,
 };
 const EMPTY_URLS = {
 	chat: '',
-	generator: '',
-	calendar: '',
+	write: '',
 	settings: '',
 	seo: '',
 	seoMissing: '',
@@ -89,7 +82,6 @@ describe( 'buildStaticCommands', () => {
 		expect( names( commands ) ).toEqual( [
 			'plume/ask',
 			'plume/generate-post',
-			'plume/calendar',
 			'plume/seo-missing',
 			'plume/settings',
 		] );
@@ -103,13 +95,11 @@ describe( 'buildStaticCommands', () => {
 		// The palette-admin screenshot searches "plume".
 		expect( seoMissing.keywords ).toContain( 'Plume' );
 		expect( seoMissing.keywords ).toContain( 'need SEO' );
-		expect( byName( commands, 'plume/calendar' ).label ).toBe( 'Open calendar' );
 	} );
 
 	it.each( [
 		[ 'chat', 'plume/ask' ],
-		[ 'generator', 'plume/generate-post' ],
-		[ 'calendar', 'plume/calendar' ],
+		[ 'write', 'plume/generate-post' ],
 		[ 'seoMissing', 'plume/seo-missing' ],
 		[ 'settings', 'plume/settings' ],
 	] )( 'leaves a command out when urls.%s is empty', ( key, name ) => {
@@ -118,7 +108,7 @@ describe( 'buildStaticCommands', () => {
 			deps()
 		);
 		expect( names( commands ) ).not.toContain( name );
-		expect( commands ).toHaveLength( 4 );
+		expect( commands ).toHaveLength( 3 );
 	} );
 
 	it( 'offers nothing without URLs or data', () => {
@@ -156,8 +146,7 @@ describe( 'buildStaticCommands', () => {
 	} );
 
 	it.each( [
-		[ 'plume/generate-post', URLS.generator ],
-		[ 'plume/calendar', URLS.calendar ],
+		[ 'plume/generate-post', URLS.write ],
 		[ 'plume/seo-missing', URLS.seoMissing ],
 		[ 'plume/settings', URLS.settings ],
 	] )( '%s closes the palette and opens %s', ( name, url ) => {
@@ -176,7 +165,6 @@ describe( 'buildStaticCommands recording', () => {
 		[ 'plume/ask', 'chat', '' ],
 		[ 'plume/ask', 'chat', '1' ],
 		[ 'plume/generate-post', 'generator', '' ],
-		[ 'plume/calendar', 'generic', '' ],
 		[ 'plume/seo-missing', 'seo_list', '' ],
 		[ 'plume/settings', 'settings', '' ],
 	] )( '%s records %s before it leaves (editorSidebar "%s")', ( name, step, editorSidebar ) => {
@@ -211,7 +199,7 @@ describe( 'buildStaticCommands recording', () => {
 			),
 			'plume/generate-post'
 		).callback( { close: jest.fn() } );
-		expect( navigate ).toHaveBeenCalledWith( URLS.generator );
+		expect( navigate ).toHaveBeenCalledWith( URLS.write );
 	} );
 } );
 
@@ -314,7 +302,7 @@ describe( 'index.js registration', () => {
 	it( 'registers the static commands and the current-post loader', () => {
 		window.plumeCommands = { urls: URLS, editorSidebar: '' };
 		load();
-		expect( mockStore.registerCommand ).toHaveBeenCalledTimes( 5 );
+		expect( mockStore.registerCommand ).toHaveBeenCalledTimes( 4 );
 		expect( mockStore.registerCommandLoader ).toHaveBeenCalledTimes( 1 );
 		const loader = mockStore.registerCommandLoader.mock.calls[ 0 ][ 0 ];
 		expect( loader.name ).toBe( 'plume/current-post' );

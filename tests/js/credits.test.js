@@ -31,6 +31,15 @@ describe( 'isOutOfCreditsError', () => {
 		).toBe( true );
 	} );
 
+	it( 'does not count the limit of a provider connected in WordPress', () => {
+		expect(
+			isOutOfCreditsError( {
+				status: 429,
+				code: 'prompt_client_error',
+			} )
+		).toBe( false );
+	} );
+
 	it( 'returns false for an unrelated error', () => {
 		expect(
 			isOutOfCreditsError( { status: 500, code: 'internal_error' } )

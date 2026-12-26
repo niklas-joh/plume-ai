@@ -255,7 +255,7 @@ class UsageBreakdownFormatterTest extends TestCase {
 			'%1$s, %2$s',
 			'list separator',
 			'This month on this site: %s.',
-			'translators: %s: number of drafts the post generator wrote.',
+			'translators: %s: number of post drafts written.',
 			'translators: %s: number of SEO suggestion runs.',
 			'translators: %s: number of images generated.',
 			'translators: %s: number of chat messages sent.',

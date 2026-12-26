@@ -1,9 +1,9 @@
 <?php
 /**
- * Plugin Name:       Plume AI - Write and Design
+ * Plugin Name:       Plume AI - AI Writing, Pages and SEO
  * Plugin URI:        https://wpaimind.com
- * Description:       AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default.
- * Version:           2.5.0
+ * Description:       AI writer for WordPress: ask for a page in your theme's look or a blog post, review it before it is saved, and write SEO titles and descriptions.
+ * Version:           2.7.0
  * Requires at least: 6.9
  * Requires PHP:      8.1
  * Author:            Niklas Johansson
@@ -21,22 +21,38 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Lowest WordPress version Plume runs on. The same number as "Requires at least" above.
+define( 'PLUME_MIN_WP_VERSION', '6.9' );
+
+// WordPress checks the header on install and update, but not when files are copied by hand or
+// WordPress is rolled back. Stop here, before any Plume class loads.
+if ( ! is_wp_version_compatible( PLUME_MIN_WP_VERSION ) ) {
+	add_action(
+		'admin_notices',
+		static function (): void {
+			if ( ! current_user_can( 'update_core' ) ) {
+				return;
+			}
+			printf(
+				'<div class="notice notice-error"><p>%s</p></div>',
+				/* translators: %s: WordPress version number. */
+				esc_html( sprintf( __( 'Plume needs WordPress %s. Update WordPress to go on.', 'plume' ), PLUME_MIN_WP_VERSION ) )
+			);
+		}
+	);
+	return;
+}
+
 // Composer autoloader — loads Plume classes via PSR-4.
 require_once __DIR__ . '/vendor/autoload.php';
 
-define( 'PLUME_VERSION', '2.5.0' );
+define( 'PLUME_VERSION', '2.7.0' );
 define( 'PLUME_FILE', __FILE__ );
 define( 'PLUME_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PLUME_URL', plugin_dir_url( __FILE__ ) );
 define( 'PLUME_BASENAME', plugin_basename( __FILE__ ) );
 define( 'PLUME_HTTP_TIMEOUT', 60 ); // Seconds — LLM calls can be slow.
 define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );
-
-// Action Scheduler runs Plume's background jobs (Runs\RunEngine). It must be loaded here, before
-// plugins_loaded; when WooCommerce or another plugin bundles a newer copy, the newest one loads.
-if ( file_exists( __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php' ) ) {
-	require_once __DIR__ . '/vendor/woocommerce/action-scheduler/action-scheduler.php';
-}
 
 // Custom PSR-4 autoloader — retained as a safety net for environments where
 // the Composer vendor directory is absent (e.g. a manual plugin upload without

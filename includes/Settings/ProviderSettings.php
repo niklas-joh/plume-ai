@@ -8,6 +8,8 @@
 declare( strict_types=1 );
 namespace Plume\Settings;
 
+use Plume\Core\Connection;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -53,11 +55,19 @@ class ProviderSettings {
 	 * Environment variable takes precedence over the database value so
 	 * server-level secrets can override per-site settings without touching the DB.
 	 *
+	 * A Claude key that a choice of connection set aside reads as not set, so every caller
+	 * that would send with it follows from here. key_source() still reports it.
+	 *
 	 * @since 1.0.0
+	 * @since 2.7.0 Empty for a Claude key that was set aside.
 	 * @param string $provider Provider slug: 'claude', 'openai', 'gemini', or 'ollama'.
-	 * @return string Decrypted API key, or empty string if none is set.
+	 * @return string Decrypted API key, or empty string if none is set or in use.
 	 */
 	public function get_api_key( string $provider ): string {
+		if ( 'claude' === $provider && '' !== Connection::unused_key() ) {
+			return '';
+		}
+
 		$env_value = $this->env_key( $provider );
 		if ( '' !== $env_value ) {
 			return $env_value;
@@ -89,6 +99,13 @@ class ProviderSettings {
 			$this->delete_api_key( $provider );
 			return;
 		}
+		// A first Claude key added after Ollama was set aside is meant to be used. A spare one
+		// that was already saved stays set aside, also when it is replaced.
+		if ( 'claude' === $provider && 'ollama' === get_option( Connection::UNUSED_KEY_OPTION, '' )
+			&& '' === $this->key_source( 'claude' ) ) {
+			delete_option( Connection::UNUSED_KEY_OPTION );
+		}
+
 		$this->keys[ $provider ] = self::encrypt( $key );
 		update_option( self::OPTION_KEY, $this->keys );
 	}
@@ -113,6 +130,11 @@ class ProviderSettings {
 		}
 		unset( $this->keys[ $provider ] );
 		update_option( self::OPTION_KEY, $this->keys );
+
+		// With no Claude key left there is nothing to use again.
+		if ( 'claude' === $provider && 'claude' === Connection::unused_key() && '' === $this->key_source( 'claude' ) ) {
+			delete_option( Connection::UNUSED_KEY_OPTION );
+		}
 	}
 
 	/**
@@ -161,11 +183,8 @@ class ProviderSettings {
 	 * Counts claude, openai and gemini only (Ollama needs no key), and includes
 	 * environment-variable keys, like has_key().
 	 *
-	 * TEMPORARY(#1020): used to tell "keyless site" (served by Claude) from
-	 * "own-key site" (told which key is missing) while Claude-only is in force.
-	 * On removal: delete the clause in ProviderFactory::missing_key_for() that calls it,
-	 * but KEEP this method and its tests, because ProviderFactory::use_ai_client_for_text()
-	 * also calls it to keep an own-key site's prompts off the WordPress AI Client.
+	 * Used to tell a keyless site (served by Claude) from an own-key site (told which
+	 * key is missing).
 	 *
 	 * @since 2.1.0
 	 * @return bool True if any of claude, openai or gemini has a key.

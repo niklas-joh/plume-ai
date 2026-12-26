@@ -70,6 +70,9 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Tags name the latest released Plume AI for the second run.
+          fetch-depth: 0
       - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
         with:
           php-version: '8.1'
@@ -83,31 +86,12 @@ jobs:
       # Pro's unit and contract tests use the free plugin's dev tools and never load
       # the Freemius SDK, so plume-pro/vendor is not needed here.
       - run: composer install --no-interaction --prefer-dist
-      - run: ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist --colors=always
-
-  pro-against-released-free:
-    name: PHPUnit (Plume Pro against the released Plume AI)
-    permissions:
-      contents: read
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
-        with:
-          php-version: '8.1'
-          coverage: none
-          tools: composer:v2
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: vendor
-          key: composer-${{ hashFiles('composer.lock') }}
-          restore-keys: composer-
-      - run: composer install --no-interaction --prefer-dist
+      - name: Against this Plume AI
+        run: ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist --colors=always
       - name: Extract the latest released Plume AI
         id: released
+        # Runs even when the step above failed, so one run reports both.
+        if: ${{ !cancelled() }}
         run: |
           tag="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
           echo "Testing Plume Pro against Plume AI ${tag}"
@@ -116,7 +100,9 @@ jobs:
           echo "dir=${RUNNER_TEMP}/free-released" >> "$GITHUB_OUTPUT"
       # Free and Pro update on separate schedules. Against a release without the
       # Extension API, Pro must stay off and show the update notice; the tests check that.
-      - run: ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist --colors=always
+      - name: Against the latest released Plume AI
+        if: ${{ !cancelled() && steps.released.outcome == 'success' }}
+        run: ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist --colors=always
         env:
           PLUME_FREE_DIR: ${{ steps.released.outputs.dir }}
 

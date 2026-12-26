@@ -51,7 +51,7 @@ function writeDismissed( resetAt ) {
  *
  * @param {Object}      props
  * @param {Object|null} props.status        `{ percent_used, is_low, reset_at }` from creditStatus / credit_status.
- * @param {string}      props.screen        UTM medium: `'chat'`, `'generator'` or `'editor'`.
+ * @param {string}      props.screen        UTM medium: `'chat'` or `'editor'`.
  * @param {string}      [props.websiteUrl]  Defaults to `plumeData.websiteUrl` ?? DEFAULT_WEBSITE_URL.
  * @param {string}      [props.settingsUrl] Defaults to `plumeData.settingsUrl` ?? `''`.
  * @return {ReactElement|null}

@@ -1,5 +1,7 @@
 # Lessons Learned
 
+> Names starting `nj-` in the examples below come from the blog repo, where these lessons were learned. Use your own repo's names and paths.
+
 Lessons are referenced by ID in code comments and agent rules. Format: `L-YYYY-MM-DD-NNN`.
 
 ---

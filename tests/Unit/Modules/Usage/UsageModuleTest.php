@@ -7,6 +7,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use Plume\Modules\Usage\UsageModule;
 use Plume\Tiers\UsageBreakdown;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 if ( ! defined( 'PLUME_DIR' ) ) {
@@ -36,11 +37,19 @@ class UsageModuleTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_register_hooks_admin_enqueue_scripts(): void {
-		UsageModule::register();
-		self::assertSame(
-			10,
-			has_action( 'admin_enqueue_scripts', [ UsageModule::class, 'enqueue_assets' ] )
+	/**
+	 * Store the figure the Worker last reported for this month.
+	 *
+	 * @param int $used Credits used site-wide.
+	 */
+	private function stub_used( int $used ): void {
+		Functions\when( 'get_option' )->alias(
+			static fn( $key, $default = false ) => 'plume_site_used' === $key
+				? [
+					'month' => gmdate( 'Y-m' ),
+					'used'  => $used,
+				]
+				: $default
 		);
 	}
 
@@ -54,7 +63,7 @@ class UsageModuleTest extends TestCase {
 
 	public function test_get_usage_returns_expected_shape(): void {
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '1200' );
+		$this->stub_used( 1200 );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 
@@ -66,7 +75,6 @@ class UsageModuleTest extends TestCase {
 		self::assertArrayHasKey( 'used',      $data );
 		self::assertArrayHasKey( 'limit',     $data );
 		self::assertArrayHasKey( 'remaining', $data );
-		self::assertArrayHasKey( 'can_use',   $data );
 		self::assertSame( 1200, $data['used'] );
 		// Unregistered (empty token via the get_option default stub): no breakdown.
 		self::assertArrayHasKey( 'breakdown', $data );
@@ -107,24 +115,21 @@ class UsageModuleTest extends TestCase {
 				],
 			],
 		];
+		$stored = WorkerAnswers::remembered();
 		Functions\when( 'get_option' )->alias(
-			static fn( $key, $default = false ) => 'plume_site_token' === $key ? 'sometoken' : $default
+			static fn( $key, $default = false ) => match ( $key ) {
+				'plume_site_token'    => 'sometoken',
+				'plume_worker_config' => $stored,
+				default               => $default,
+			}
 		);
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '0' );
-		// Key-aware: a blanket stub would also feed UsageTracker's credit-limit transient.
 		Functions\when( 'get_transient' )->alias(
 			static fn( $key ) => UsageBreakdown::TRANSIENT === $key ? $breakdown : false
 		);
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
-		// UsageTracker may still fetch /v1/config for its limit; the breakdown must not fetch.
-		Functions\when( 'wp_remote_get' )->alias(
-			static function ( string $url ) {
-				self::assertStringNotContainsString( '/v1/usage-breakdown', $url );
-				return new \WP_Error( 'http_request_failed', 'offline' );
-			}
-		);
+		// The breakdown and the credit limit are both cached, so nothing is fetched.
+		Functions\expect( 'wp_remote_get' )->never();
 
 		$data = UsageModule::get_usage( new \WP_REST_Request() )->data;
 
@@ -138,7 +143,10 @@ class UsageModuleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_get_usage_headline_reflects_a_freshly_fetched_site_figure(): void {
-		$options = [ 'plume_site_token' => 'sometoken' ];
+		$options = [
+			'plume_site_token'    => 'sometoken',
+			'plume_worker_config' => WorkerAnswers::remembered(),
+		];
 		Functions\when( 'get_option' )->alias(
 			static function ( $key, $default = false ) use ( &$options ) {
 				return $options[ $key ] ?? $default;
@@ -150,12 +158,8 @@ class UsageModuleTest extends TestCase {
 				return true;
 			}
 		);
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '3' );
-		// Warm credit limit, cold breakdown cache.
-		Functions\when( 'get_transient' )->alias(
-			static fn( $key ) => UsageBreakdown::TRANSIENT === $key ? false : 100
-		);
+		// Remembered credit limit, cold breakdown cache.
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		Functions\when( 'is_wp_error' )->alias( static fn( $v ) => $v instanceof \WP_Error );
 		Functions\expect( 'wp_remote_get' )->once()->andReturn( [ 'response' => [ 'code' => 200 ] ] );
@@ -180,7 +184,7 @@ class UsageModuleTest extends TestCase {
 		self::assertSame( 77, $data['used'] );
 		self::assertSame( 23, $data['remaining'] );
 		self::assertSame(
-			[ 'tier', 'tier_label', 'used', 'limit', 'remaining', 'can_use', 'reset_at', 'is_low', 'breakdown' ],
+			[ 'tier', 'tier_label', 'used', 'limit', 'remaining', 'reset_at', 'is_low', 'breakdown' ],
 			array_keys( $data )
 		);
 	}
@@ -189,8 +193,6 @@ class UsageModuleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_get_usage_adds_a_human_plan_label(): void {
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '0' );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 
@@ -204,9 +206,8 @@ class UsageModuleTest extends TestCase {
 	/**
 	 * @since NEXT_VERSION
 	 */
-	public function test_get_usage_adds_reset_at_and_is_low_from_one_meta_read(): void {
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\expect( 'get_user_meta' )->once()->andReturn( '85' );
+	public function test_get_usage_adds_reset_at_and_is_low(): void {
+		$this->stub_used( 85 );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 
@@ -221,8 +222,7 @@ class UsageModuleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_get_usage_is_not_low_below_the_threshold(): void {
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '79' );
+		$this->stub_used( 79 );
 		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 
@@ -240,48 +240,11 @@ class UsageModuleTest extends TestCase {
 		Functions\when( 'get_option' )->alias(
 			fn( $key, $default = false ) => 'plume_site_tier' === $key ? 'pro_byok' : $default
 		);
-		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->justReturn( '99999' );
 
 		$data = UsageModule::get_usage( new \WP_REST_Request() )->data;
 
 		self::assertNull( $data['limit'] );
 		self::assertFalse( $data['is_low'] );
 		self::assertSame( \Plume\Tiers\UsageTracker::get_reset_at_iso(), $data['reset_at'] );
-	}
-
-	/**
-	 * The Usage screen reads the status from GET /usage, so only the links are localised.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_enqueue_localises_links_but_no_credit_status(): void {
-		$_GET['page'] = 'plume-usage';
-		$captured     = null;
-		Functions\stubs(
-			[
-				'wp_enqueue_script'          => null,
-				'wp_enqueue_style'           => null,
-				'wp_set_script_translations' => true,
-				'wp_create_nonce'            => 'nonce',
-				'rest_url'                   => 'http://example.test/wp-json/plume/v1',
-				'esc_url_raw'                => null,
-				'get_bloginfo'               => 'Test site',
-				'current_user_can'           => true,
-			]
-		);
-		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'http://example.test/wp-admin/' . $path );
-		Functions\when( 'wp_localize_script' )->alias(
-			function ( $handle, $name, $data ) use ( &$captured ) {
-				$captured = $data;
-			}
-		);
-
-		UsageModule::enqueue_assets( 'plume_page_plume-usage' );
-
-		self::assertIsArray( $captured );
-		self::assertSame( PLUME_WEBSITE_URL, $captured['websiteUrl'] );
-		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume-settings', $captured['settingsUrl'] );
-		self::assertArrayNotHasKey( 'creditStatus', $captured );
 	}
 }

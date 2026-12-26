@@ -87,10 +87,18 @@ class SiteRegistration {
 	/**
 	 * Return the stored site token, or an empty string if not yet registered.
 	 *
+	 * The one place the token is read, so while the site uses its WordPress AI provider
+	 * every caller sees "not registered" and nothing contacts the service. The stored
+	 * token and plan stay, so switching back needs no new registration.
+	 *
 	 * @since 1.2.0
-	 * @return string Stored site token, or empty string when not yet registered.
+	 * @since 2.7.0 Empty while the route is `connected`, and while the site waits for a choice.
+	 * @return string Stored site token, or empty string when not yet registered or not in use.
 	 */
 	public static function get_site_token(): string {
+		if ( Connection::CONNECTED === Connection::get() || Connection::must_choose() ) {
+			return '';
+		}
 		return (string) get_option( self::OPTION_TOKEN, '' );
 	}
 
@@ -131,7 +139,7 @@ class SiteRegistration {
 	 *                      scheduled on shutdown of the first proxy-backed request.
 	 * @since 1.13.3 Delegates outcome handling (backoff + permanent-failure
 	 *                      bookkeeping) to record_registration_outcome().
-	 * @since NEXT_VERSION Does nothing until an administrator has chosen Plume credits.
+	 * @since 2.6.0 Does nothing until an administrator has chosen Plume credits.
 	 * @return void
 	 */
 	public static function maybe_register(): void {
@@ -154,12 +162,18 @@ class SiteRegistration {
 	 * token). Respects the same backoff, so repeated calls never hammer the Worker.
 	 *
 	 * @since 2.4.0
-	 * @since NEXT_VERSION Returns Connection::refusal() until Plume credits are chosen.
+	 * @since 2.6.0 Returns Connection::refusal() until Plume credits are chosen.
+	 * @since 2.7.0 On the `connected` route, the same code with a message about the allowance.
 	 * @return WP_Error|null Null when the site is registered, otherwise the reason it is not.
 	 */
 	public static function ensure_registered(): ?WP_Error {
 		if ( self::is_registered() ) {
 			return null;
+		}
+
+		// Add-ons ask this to link a licence, which would change nothing on this route.
+		if ( Connection::CONNECTED === Connection::get() ) {
+			return new WP_Error( 'connection_not_chosen', __( 'Switch to Plume credits to use the larger allowance.', 'plume' ) );
 		}
 
 		if ( ! Connection::allows_managed() ) {
@@ -186,7 +200,7 @@ class SiteRegistration {
 	 * can verify it, then sends the challenge alongside the site URL.
 	 *
 	 * @since 1.2.0
-	 * @since NEXT_VERSION Refuses to send anything until Plume credits are chosen.
+	 * @since 2.6.0 Refuses to send anything until Plume credits are chosen.
 	 * @return string|WP_Error The stored site token on success, or a WP_Error on failure.
 	 */
 	public static function register(): string|WP_Error {
@@ -281,17 +295,17 @@ class SiteRegistration {
 	public static function permanent_failure_message( string $reason ): string {
 		switch ( $reason ) {
 			case 'network_error':
-				return __( 'Plume AI - Write and Design could not reach this site from the internet. This usually means the site is only available locally (e.g. localhost or a development environment) and has no public address.', 'plume' );
+				return __( 'Plume AI could not reach this site from the internet. This usually means the site is only available locally (e.g. localhost or a development environment) and has no public address.', 'plume' );
 			case 'tls_error':
-				return __( 'Plume AI - Write and Design could not verify this site\'s security certificate. Please check that the site has a valid, trusted SSL/TLS certificate.', 'plume' );
+				return __( 'Plume AI could not verify this site\'s security certificate. Please check that the site has a valid, trusted SSL/TLS certificate.', 'plume' );
 			case 'http_unauthorized':
-				return __( 'Plume AI - Write and Design could not reach this site because it is protected by a login wall (HTTP Basic Auth). Please allow public access to the verification endpoint, or remove the login wall.', 'plume' );
+				return __( 'Plume AI could not reach this site because it is protected by a login wall (HTTP Basic Auth). Please allow public access to the verification endpoint, or remove the login wall.', 'plume' );
 			case 'http_forbidden':
-				return __( 'Plume AI - Write and Design could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint.', 'plume' );
+				return __( 'Plume AI could not reach this site because it appears to be blocked by a firewall, VPN, IP allow-list, or security plugin. Please allow outside access to the verification endpoint.', 'plume' );
 			case 'site_blocked':
-				return __( 'Plume AI - Write and Design is not available for this site. If you think this is a mistake, please contact Plume support.', 'plume' );
+				return __( 'Plume AI is not available for this site. If you think this is a mistake, please contact Plume support.', 'plume' );
 			default:
-				return __( 'Plume AI - Write and Design could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own.', 'plume' );
+				return __( 'Plume AI could not verify that this site is publicly reachable, and this issue is unlikely to resolve on its own.', 'plume' );
 		}
 	}
 
@@ -329,7 +343,7 @@ class SiteRegistration {
 	 * generic "still connecting" message.
 	 *
 	 * @since 1.13.3
-	 * @since NEXT_VERSION Returns Connection::refusal() first when nothing is chosen.
+	 * @since 2.6.0 Returns Connection::refusal() first when nothing is chosen.
 	 * @return WP_Error `connection_not_chosen` until Plume credits are chosen; `site_unreachable`
 	 *                   when a permanent failure is stored; otherwise the existing generic
 	 *                   `not_registered` "connecting…" error.
@@ -353,7 +367,7 @@ class SiteRegistration {
 
 		// This code is one of REGISTRATION_RETRY_CODES in src/admin/components/Chat/ChatApp.jsx,
 		// which silently retries the request instead of surfacing this to the user immediately.
-		return new WP_Error( 'not_registered', __( 'Connecting this site to Plume AI - Write and Design. Please try sending your message again in a moment.', 'plume' ) );
+		return new WP_Error( 'not_registered', __( 'Connecting this site to Plume AI. Please try sending your message again in a moment.', 'plume' ) );
 	}
 
 	/**
@@ -412,7 +426,7 @@ class SiteRegistration {
 	public static function rotate_secret(): string|WP_Error {
 		$token = self::get_site_token();
 		if ( '' === $token ) {
-			return new WP_Error( 'not_registered', __( 'This site is not registered with Plume AI - Write and Design.', 'plume' ) );
+			return new WP_Error( 'not_registered', __( 'This site is not registered with Plume AI.', 'plume' ) );
 		}
 
 		$response = wp_remote_post(

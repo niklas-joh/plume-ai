@@ -1,5 +1,5 @@
 /**
- * Unit tests for the Calendar-to-Generator schedule link.
+ * Unit tests for the schedule link from the Calendar to chat.
  *
  * @see src/shared/scheduleLink.js
  */
@@ -9,7 +9,8 @@ import {
 	readScheduleParam,
 } from '../../src/shared/scheduleLink';
 
-const BASE = 'https://example.test/wp-admin/admin.php?page=plume-generator';
+const BASE =
+	'https://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post';
 
 describe( 'scheduleLink', () => {
 	it( 'names the parameter schedule_at', () => {
@@ -47,12 +48,12 @@ describe( 'scheduleLink', () => {
 	describe( 'readScheduleParam', () => {
 		it( 'returns a valid value', () => {
 			expect(
-				readScheduleParam( '?page=plume-generator&schedule_at=2026-12-24T09%3A00' )
+				readScheduleParam( '?page=plume&schedule_at=2026-12-24T09%3A00' )
 			).toBe( '2026-12-24T09:00' );
 		} );
 
 		it( 'returns an empty string when the parameter is absent', () => {
-			expect( readScheduleParam( '?page=plume-generator' ) ).toBe( '' );
+			expect( readScheduleParam( '?page=plume' ) ).toBe( '' );
 			expect( readScheduleParam( '' ) ).toBe( '' );
 		} );
 

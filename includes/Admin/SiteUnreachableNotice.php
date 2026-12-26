@@ -101,7 +101,7 @@ class SiteUnreachableNotice {
 	 * Returns true when the current user may view this notice.
 	 *
 	 * @since 1.13.3
-	 * @since NEXT_VERSION False until Plume credits are chosen, and on the home.
+	 * @since 2.6.0 False until Plume credits are chosen, and on the home.
 	 * @return bool True when the notice may show on this screen for this user.
 	 */
 	private static function current_user_can_see_notice(): bool {
@@ -138,7 +138,7 @@ class SiteUnreachableNotice {
 		?>
 		<div class="notice notice-error">
 			<p>
-			<strong><?php \esc_html_e( 'Plume AI - Write and Design — This site could not be connected', 'plume' ); ?></strong>
+			<strong><?php \esc_html_e( 'Plume AI: This site could not be connected', 'plume' ); ?></strong>
 			</p>
 			<p><?php echo \esc_html( $failure['message'] ); ?></p>
 			<div class="nj-backfill-form-wrap">
@@ -179,7 +179,7 @@ class SiteUnreachableNotice {
 			?>
 			<div class="notice notice-success is-dismissible">
 				<p>
-				<?php \esc_html_e( 'Plume AI - Write and Design — This site is now connected.', 'plume' ); ?>
+				<?php \esc_html_e( 'Plume AI: This site is now connected.', 'plume' ); ?>
 				</p>
 			</div>
 			<?php
@@ -196,7 +196,7 @@ class SiteUnreachableNotice {
 			?>
 			<div class="notice notice-error is-dismissible">
 				<p>
-				<?php \esc_html_e( 'Plume AI - Write and Design — Verification failed again. See the message below for details.', 'plume' ); ?>
+				<?php \esc_html_e( 'Plume AI: Verification failed again. See the message below for details.', 'plume' ); ?>
 				</p>
 			</div>
 			<?php
@@ -205,7 +205,7 @@ class SiteUnreachableNotice {
 		?>
 		<div class="notice notice-error is-dismissible">
 			<p>
-			<?php \esc_html_e( 'Plume AI - Write and Design — Verification failed again. Please try again later.', 'plume' ); ?>
+			<?php \esc_html_e( 'Plume AI: Verification failed again. Please try again later.', 'plume' ); ?>
 			</p>
 		</div>
 		<?php
@@ -223,7 +223,7 @@ class SiteUnreachableNotice {
 	 * rather than a silent redirect.
 	 *
 	 * @since 1.13.3
-	 * @since NEXT_VERSION Sends an unconnected site to the first card, and no request is made.
+	 * @since 2.6.0 Sends an unconnected site to the first card, and no request is made.
 	 * @return void
 	 */
 	public static function handle_retry(): void {
@@ -246,7 +246,7 @@ class SiteUnreachableNotice {
 		if ( ! $referer ) {
 			// Fall back to a Plume page that shows notices, so the page-guard in
 			// maybe_display_result() doesn't suppress the outcome.
-			$referer = \admin_url( 'admin.php?page=plume-usage' );
+			$referer = AdminMenu::plan_url();
 		}
 
 		$redirect = \add_query_arg( 'plume_retry_verification', $status, $referer );

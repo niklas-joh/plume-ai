@@ -17,7 +17,7 @@
  * | plumeData.tier (Settings only)          | TierManager::get_user_tier()        | site tier |
  * | plumeData.defaultProvider (Chat)                     | ChatPage.php, own key vs managed | PLUME_DATA override |
  * | plumeData.siteTitle                     | get_bloginfo( 'name' )              | PLUME_DATA override |
- * | plumeData.imageProvider (Images)        | ImagesModule.php, own key present?  | PLUME_DATA override (hasKey: false) |
+ * | plumeData.imageProvider (Images)        | ImagesModule.php, chosen AI set up? | PLUME_DATA override (ready: false)  |
  * | plumeData.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / USAGE override |
  * | plumeData.connection, credits, links, voice (chat home) | ChatPage.php, site options and posts | PLUME_DATA override |
  * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, core nags | hidden by stabilise.js CSS |
@@ -38,7 +38,6 @@ const USAGE = {
 	used: 1240,
 	limit: 5000,
 	remaining: 3760,
-	can_use: true,
 	// For the /usage REST fixture; the first of the month after FIXED_NOW.
 	reset_at: '2026-02-01T00:00:00Z',
 	is_low: false,
@@ -136,11 +135,15 @@ const PLUME_DATA = {
 	},
 	credits: { left: 3760, limit: 5000 },
 	links: {
-		generator: '/wp-admin/admin.php?page=plume-generator',
-		calendar: '/wp-admin/admin.php?page=plume-calendar',
-		activity: '',
-		usage: '/wp-admin/admin.php?page=plume-usage',
-		waiting: 0,
+		usage: '/wp-admin/admin.php?page=plume-settings&tab=usage',
+		// What Plume Pro adds: its links, and the line for work that waits.
+		extra: [
+			{
+				label: 'Calendar',
+				url: '/wp-admin/admin.php?page=plume-calendar',
+			},
+		],
+		notice: null,
 	},
 	voice: { saved: false, language: '', locale: 'en_GB' },
 };
@@ -179,7 +182,13 @@ const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 
 /** Extra `plumeData` for the Images screen: the "no key yet" notice. */
 const IMAGES_DATA = {
-	imageProvider: { hasKey: false, label: 'OpenAI' },
+	imageProvider: {
+		label: 'Google Gemini',
+		ready: false,
+		viaWordPress: false,
+		recommended: true,
+		others: [],
+	},
 };
 
 const CONVERSATIONS = [
@@ -206,7 +215,7 @@ const CONVERSATIONS = [
 const USER_PROMPT = 'Plan a launch post for the new recipe collection';
 
 // ChatApp renames an inline-created conversation after the first reply,
-// cutting the prompt at the last whole word (ChatApp.jsx sendMessage()).
+// cutting the prompt at the last whole word (useConversations.js updateTitle()).
 const RENAMED_TITLE = 'Plan a launch post for the new recipe';
 
 const NEW_CONVERSATION = {
@@ -305,9 +314,6 @@ const SETTINGS = {
 	site_voice: 'Warm, practical and concise. British English.',
 	enabled_modules: [
 		'chat',
-		'text_rewrite',
-		'summaries',
-		'generator',
 		'seo',
 		'images',
 		'usage',
@@ -319,6 +325,23 @@ const SETTINGS = {
 		{ slug: 'page', label: 'Page' },
 	],
 	enable_write_tools: true,
+	tool_permissions: [
+		{
+			action: 'create_post',
+			label: 'Create posts and pages',
+			description: 'Save a new post or page as a draft.',
+			mode: 'ask',
+		},
+		{
+			action: 'publish_post',
+			label: 'Publish or schedule',
+			description: 'Make a post public, now or later.',
+			mode: 'never',
+		},
+	],
+	share_usage_stats: true,
+	telemetry_consent: 'unset',
+	telemetry_available: true,
 	is_paid: true,
 	managed_providers: [ 'claude', 'openai', 'gemini' ],
 };
@@ -339,12 +362,85 @@ const CONNECTORS = {
 	},
 };
 
+/** WordPress 7.0 with Claude set up on the Connectors screen. */
+const CLAUDE_READY = {
+	...PLUME_DATA.connection,
+	usesPlume: false,
+	hasAiClient: true,
+	providerReady: true,
+	mustChoose: false,
+	keySetAside: '',
+	ownWriter: '',
+	usesConnected: false,
+};
+
+/** `plumeData.connection` for a site writing with its own saved Claude key. */
+const SAVED_KEY_CONNECTION = {
+	...CLAUDE_READY,
+	route: '',
+	ownWriter: 'claude',
+	hasOwnKey: true,
+};
+
+/** `plumeData.connection` for chat on the Claude account connected in WordPress. */
+const CLAUDE_CONNECTION = {
+	...CLAUDE_READY,
+	route: 'connected',
+	usesConnected: true,
+};
+
+/** GET /plume/v1/settings for the saved-key site. */
+const SAVED_KEY_SETTINGS = {
+	...SETTINGS,
+	api_keys: { ...SETTINGS.api_keys, claude: '••••••' },
+	api_key_sources: { claude: 'stored', openai: '', gemini: '' },
+};
+
+/** GET /plume/v1/settings/connectors where Claude is connected too. */
+const CLAUDE_CONNECTORS = {
+	...CONNECTORS,
+	providers: {
+		...CONNECTORS.providers,
+		claude: { connected: true, source: 'stored' },
+	},
+};
+
 // A 1×1 grey SVG: an <img src="data:…"> never reaches the network.
 const THUMB =
 	'data:image/svg+xml;utf8,' +
 	encodeURIComponent(
 		'<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150"><rect width="150" height="150" fill="#c3c4c7"/></svg>'
 	);
+
+/**
+ * A flat 16:9 picture standing in for a generated image.
+ *
+ * @param {string} fill Background colour.
+ * @return {string} A data URL.
+ */
+const draftPicture = ( fill ) =>
+	'data:image/svg+xml;utf8,' +
+	encodeURIComponent(
+		`<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720"><rect width="1280" height="720" fill="${ fill }"/><circle cx="640" cy="360" r="220" fill="#f0dcb4"/></svg>`
+	);
+
+/** Extra `plumeData` for the Images work area: an image key is saved. */
+const IMAGES_READY_DATA = {
+	imageProvider: {
+		label: 'OpenAI',
+		ready: true,
+		viaWordPress: false,
+		recommended: false,
+		others: [],
+	},
+};
+
+/** POST /images/generate replies, one per image asked for. */
+const IMAGE_DRAFTS = [ '#286e5a', '#be6e3c' ].map( ( fill, index ) => ( {
+	images: [
+		{ draft_id: String( index + 1 ).repeat( 32 ), url: draftPicture( fill ) },
+	],
+} ) );
 
 /**
  * Builds a WordPress REST post object with only the fields the list uses.
@@ -458,15 +554,6 @@ const SEO_GENERATED = {
 	credits_used: 2,
 };
 
-// POST /plume/v1/generate success: the Generator's done step (next steps).
-const GENERATED = {
-	post_id: 12,
-	edit_url: '/wp-admin/post.php?post=12&action=edit',
-	content:
-		'<h2>Why we test</h2><p>Every recipe is cooked three times before it is published.</p>',
-	credits_used: 3,
-};
-
 /**
  * One post as the calendar reads it (`GET /wp/v2/posts?context=edit`). A draft whose
  * date equals its modified time counts as undated, so it sits in the drafts tray.
@@ -500,7 +587,7 @@ const CALENDAR_POSTS = [
 ];
 
 /**
- * One proposal as `GET /plume/v1/inbox/proposals` presents it.
+ * One proposal as `GET /plume-pro/v1/inbox/proposals` presents it.
  *
  * @param {Object} over Fields to change.
  * @return {Object} Proposal.
@@ -525,7 +612,6 @@ const inboxProposal = ( over ) => ( {
 		spent: 0,
 		tainted: false,
 	},
-	unverifiedBase: false,
 	needsSingleReview: false,
 	canApply: true,
 	blockedReason: '',
@@ -555,7 +641,7 @@ const INBOX_PROPOSALS = {
 const INBOX_EMPTY = { items: [], total: 0 };
 
 /**
- * One run as `GET /plume/v1/activity/runs` presents it.
+ * One run as `GET /plume-pro/v1/activity/runs` presents it.
  *
  * @param {Object} over Fields to change.
  * @return {Object} Run.
@@ -646,7 +732,6 @@ module.exports = {
 	RUNS_UPCOMING,
 	RUNS_RUNNING,
 	RUNS_HISTORY,
-	GENERATED,
 	SEO_GENERATED,
 	UPDATED,
 	USAGE,
@@ -661,6 +746,8 @@ module.exports = {
 	STREAMING_ON,
 	RUN_ID,
 	IMAGES_DATA,
+	IMAGES_READY_DATA,
+	IMAGE_DRAFTS,
 	CONVERSATIONS,
 	NEW_CONVERSATION,
 	USER_PROMPT,
@@ -672,6 +759,10 @@ module.exports = {
 	PROVIDERS,
 	SETTINGS,
 	CONNECTORS,
+	CLAUDE_CONNECTORS,
+	SAVED_KEY_CONNECTION,
+	SAVED_KEY_SETTINGS,
+	CLAUDE_CONNECTION,
 	POSTS,
 	PAGES,
 	makePost,

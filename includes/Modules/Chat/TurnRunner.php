@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\ChatChange;
+use Plume\PageEdit\EditCard;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
@@ -28,7 +30,7 @@ use Plume\Tools\ToolRegistry;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class TurnRunner {
 
@@ -42,7 +44,7 @@ final class TurnRunner {
 	/**
 	 * Inject the tool registry and executor the loop uses.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ToolRegistry $tool_registry Registry of available tools.
 	 * @param ToolExecutor $tool_executor Executor that dispatches tool calls.
 	 */
@@ -63,8 +65,9 @@ final class TurnRunner {
 	 *
 	 * A turn ends when Stop was pressed, when a response carries no tool call (its text is
 	 * the reply), when a tool staged or applied a change (the reply is its analysis, or a
-	 * fixed line), at the step or credit limit, or when the AI service fails after a change
-	 * was saved (TurnResult::INTERRUPTED). No tool exists only to end a turn.
+	 * fixed line), at the step or credit limit, when a reply reached the output limit
+	 * (TurnResult::CUT_OFF, none of its tools are run), or when the AI service fails after a
+	 * change was saved (TurnResult::INTERRUPTED). No tool exists only to end a turn.
 	 * A refused plan does not end it: the model gets one correction (see offered_tools()).
 	 * One plan waits for approval per turn: once one does, further changes are not run.
 	 *
@@ -92,11 +95,17 @@ final class TurnRunner {
 			? $this->tool_registry->get_available()
 			: [];
 
-		$max_iterations           = self::MAX_TOOL_ITERATIONS;
-		$iteration                = 0;
-		$final_response           = null;
-		$pending_plan             = null;
-		$applied_plan             = false;
+		$max_iterations = self::MAX_TOOL_ITERATIONS;
+		$iteration      = 0;
+		$final_response = null;
+		$pending_plan   = null;
+		$applied_plan   = false;
+		// A new page, or a change made on the page itself, waiting behind its card. Nothing is saved yet.
+		$page_card                = null;
+		$edit_card                = null;
+		$pictures_read            = false;
+		$version_tried            = false;
+		$synced_left_out          = false;
 		$not_saved                = [];
 		$pending_plan_message     = '';
 		$refused_plan_rounds      = 0;
@@ -169,7 +178,7 @@ final class TurnRunner {
 				}
 				// Post actions exist only for changes really saved. Failing the turn would delete the
 				// question and offer Retry, which pays for those changes a second time.
-				if ( [] !== $post_actions && null !== $last_successful_response ) {
+				if ( [] !== $post_actions ) {
 					$observer->on_text_reset();
 					$final_response = $last_successful_response->with_text( ChatPostActions::saved_line( $post_actions ) );
 					$turn_status    = TurnResult::INTERRUPTED;
@@ -196,6 +205,19 @@ final class TurnRunner {
 			}
 			$last_successful_response = $response;
 
+			// Checked before the tools: a call cut off mid way holds only part of its arguments, so none
+			// of this reply's calls are run. Not COMPLETE, so the guard never stages unfinished text.
+			if ( $response->is_cut_off() ) {
+				if ( $response->is_tool_call() || '' === trim( $response->content ) ) {
+					$observer->on_text_reset();
+					$final_response = $response->with_text( __( 'That answer was too long to finish, so nothing more was done. Try asking for a shorter piece.', 'plume' ) );
+				} else {
+					$final_response = $response->with_text( rtrim( $response->content ) . "\n\n" . __( 'This reply reached the length limit and stops early. Ask me to continue.', 'plume' ) );
+				}
+				$turn_status = TurnResult::CUT_OFF;
+				break;
+			}
+
 			// A plain reply ends the turn. Providers without tool support always land here.
 			if ( ! $response->is_tool_call() ) {
 				$final_response = $response;
@@ -214,25 +236,48 @@ final class TurnRunner {
 
 			$tool_results = [];
 			$plan_refused = false;
+			// A change that failed, so a turn that ends on another change does not leave it unmentioned.
+			$change_failed = false;
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
-				if ( null !== $pending_plan && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
-					$plan_held_back = true;
-					$refusal        = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
-					// Shown as a step that did not work, so its announced row ends and the kept list matches tools_called.
-					$step = ChatSteps::entry( $tool_name, $tu['input'], $refusal );
-					$observer->on_step_start( $iteration, $tool_name );
-					$observer->on_step_end( $iteration, $tool_name, false, ChatSteps::label( $tool_name, $step['subject'] ) );
-					$steps[]                   = $step;
+				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
+					$plan_held_back            = true;
+					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
+					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
+					$tool_results[ $tu['id'] ] = $refusal;
+					$tools_called[]            = $tool_name;
+					continue;
+				}
+				// Picture names are other people's words: once read, they may only lead to a new page.
+				$refusal = null;
+				if ( 'find_pictures' === $tool_name && $pictures_read ) {
+					$refusal = [ 'error' => __( 'Pictures were already looked up for this message. Use what was found.', 'plume' ) ];
+				} elseif ( $pictures_read && 'plan_page' !== $tool_name && $this->writes( $tool_name ) ) {
+					$change_failed = true;
+					$refusal       = [ 'error' => __( 'Pictures are only looked up for pages, so after looking for them only a page can be written in the same message. Ask for other changes on their own.', 'plume' ) ];
+				}
+				if ( null !== $refusal ) {
+					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
 					$tool_results[ $tu['id'] ] = $refusal;
 					$tools_called[]            = $tool_name;
 					continue;
 				}
 				$observer->on_step_start( $iteration, $tool_name );
-				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
-				$step   = ChatSteps::entry( $tool_name, $tu['input'], $result );
-				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $tool_name, $step['subject'] ) );
+				$versioning = 'plan_page' === $tool_name && ! empty( $tu['input']['from_page'] );
+				if ( $versioning && $version_tried ) {
+					// Each new version is a paid request of its own, so a failed one is not run again.
+					$result = [ 'error' => __( 'Only one new version can be written for each message.', 'plume' ) ];
+				} else {
+					$version_tried = $version_tried || $versioning;
+					$result        = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface, self::latest_request( $context->messages ) );
+				}
+				if ( isset( $result['credits_used'] ) ) {
+					$credits_accumulated += (int) $result['credits_used'];
+					unset( $result['credits_used'] );
+				}
+				$step = ChatSteps::entry( $tool_name, $tu['input'], $result );
+				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $step['tool'], $step['subject'] ) );
 				$steps[] = $step;
 				// Refused plans are listed too: the terminal guard must see that a plan tool was called.
 				$tools_called[] = $tool_name;
@@ -241,17 +286,35 @@ final class TurnRunner {
 					$post_actions[] = $post_action;
 				}
 
-				$status = $result['status'] ?? '';
-				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && ! in_array( $status, [ 'pending_approval', 'applied' ], true ) ) {
-					$plan_refused = true;
-					if ( 0 === $refused_plan_rounds ) {
+				$status        = $result['status'] ?? '';
+				$pictures_read = $pictures_read || ( 'find_pictures' === $tool_name && ! isset( $result['error'] ) );
+				// A page asked of the post tool is sent on to the page tool, which is not a failed attempt.
+				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && empty( $result['use_page_tool'] ) && ! in_array( $status, [ 'pending_approval', 'applied', 'page_ready', 'open_page' ], true ) ) {
+					$plan_refused  = true;
+					$change_failed = true;
+					if ( 0 === $refused_plan_rounds && ! $versioning ) {
 						// For the model only: the tool descriptions otherwise tell it not to call again.
 						$result['error'] = trim( ( $result['error'] ?? '' ) . ' This change was not staged. If the reason can be corrected, correct it and call the tool once more. Otherwise tell the user why.' );
 					}
 				}
+				if ( 'generate_seo_meta' === $tool_name && isset( $result['error'] ) ) {
+					$change_failed = true;
+				}
 				$tool_results[ $tu['id'] ] = $result;
 
-				if ( 'pending_approval' === $status ) {
+				if ( 'open_page' === $status ) {
+					$edit_card = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
+				} elseif ( 'page_ready' === $status ) {
+					$page_card = [
+						'id'       => (string) $result['id'],
+						'title'    => (string) $result['title'],
+						'sections' => (int) $result['sections'],
+					];
+					if ( isset( $result['from'] ) ) {
+						$page_card['from'] = (string) $result['from'];
+						$synced_left_out   = 'synced_left_out' === ( $result['note'] ?? '' );
+					}
+				} elseif ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
 				} elseif ( 'applied' === $status ) {
 					// The site's permission list let the assistant make this change itself:
@@ -262,13 +325,72 @@ final class TurnRunner {
 					}
 				}
 
-				if ( in_array( $status, [ 'pending_approval', 'applied' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
+				if ( in_array( $status, [ 'pending_approval', 'applied', 'page_ready' ], true ) && ! empty( $tu['input']['analysis'] ) ) {
 					$pending_plan_message = \sanitize_textarea_field( $tu['input']['analysis'] );
 				}
 			}
 
-			// A staged or applied change ends the turn. Its analysis is the reply, with a
-			// fixed line for a call that carried none.
+			// The model never reads a failure from a response that ends the turn, so the person is told.
+			$failed_line = $change_failed
+				? "\n\n" . __( 'Not every change could be made. Ask for anything missing on its own and I will tell you why.', 'plume' )
+				: '';
+
+			// A staged or applied change, or a written page, ends the turn. Its analysis is the reply,
+			// with a fixed line for a call that carried none.
+			if ( null !== $edit_card ) {
+				// Whatever was said while asking for the change is dropped for the fixed line.
+				$observer->on_text_reset();
+				$message = __( 'That page is changed in the page editor. Open it below, where your request will be waiting in the box for you to send.', 'plume' );
+				// Once, for the page the card leads to. Not run again if it fails: the card still works.
+				if ( ! $observer->should_stop() ) {
+					$subject = ChatSteps::entry( 'page_change', [], [ 'title' => $edit_card['title'] ] )['subject'];
+					$observer->on_step_start( $iteration, 'page_change' );
+					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface );
+					$credits_accumulated += $prepared['credits'];
+					$observer->on_step_end( $iteration, 'page_change', $prepared['ready'], ChatSteps::label( 'page_change', $subject ) );
+					$steps[] = [
+						'tool'    => 'page_change',
+						'ok'      => $prepared['ready'],
+						'subject' => $subject,
+					];
+					if ( '' !== $prepared['change'] ) {
+						$edit_card['change'] = $prepared['change'];
+					}
+					if ( $prepared['ready'] ) {
+						$message = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
+					} elseif ( '' !== $prepared['change'] ) {
+						// The model's own words stay on the card: they never become part of the chat.
+						$message = __( 'That page is changed in the page editor, and nothing has been changed yet. Open the page below to ask again, which uses credits.', 'plume' );
+					} elseif ( $prepared['credits'] > 0 ) {
+						$message = __( 'That change could not be prepared here. Open the page below, where your request will be waiting in the box. Sending it uses credits again.', 'plume' );
+					}
+				}
+				if ( $plan_held_back ) {
+					$message .= "\n\n" . __( 'Only one change can be prepared at a time. Ask me for the rest once you have made this one.', 'plume' );
+				}
+				$final_response = $response->with_text( $message . $failed_line );
+				break;
+			}
+
+			if ( null !== $page_card ) {
+				$message = '' !== $pending_plan_message
+					? $pending_plan_message
+					: __( 'Your page is ready. Open it to see it in the WordPress editor.', 'plume' );
+				if ( isset( $page_card['from'] ) ) {
+					// The chat's model never saw the new words, so what it says about them is not shown.
+					/* translators: %s: name of a page. */
+					$message = sprintf( __( 'I have written a new version of “%s”. Open it to see it in the editor. The original page stays as it is.', 'plume' ), $page_card['from'] );
+					if ( $synced_left_out ) {
+						$message .= ' ' . __( 'Its synced sections were not copied.', 'plume' );
+					}
+				}
+				if ( $plan_held_back ) {
+					$message .= "\n\n" . __( 'Only the page was prepared. Ask me for the rest once you have opened it.', 'plume' );
+				}
+				$final_response = $response->with_text( $message . $failed_line );
+				break;
+			}
+
 			if ( null !== $pending_plan ) {
 				$message = '' !== $pending_plan_message
 					? $pending_plan_message
@@ -277,7 +399,7 @@ final class TurnRunner {
 					// The turn ends here, so the model never reads the refusal: tell the person, and it reads this next turn.
 					$message .= "\n\n" . __( 'Only one change can wait for your review at a time. Once you have approved or dismissed this one, ask me for the rest.', 'plume' );
 				}
-				$final_response = $response->with_text( $message );
+				$final_response = $response->with_text( $message . $failed_line );
 				break;
 			}
 
@@ -285,7 +407,7 @@ final class TurnRunner {
 				$message        = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( "I've made the changes.", 'plume' );
-				$final_response = $response->with_text( $message );
+				$final_response = $response->with_text( $message . $failed_line );
 				break;
 			}
 
@@ -328,7 +450,8 @@ final class TurnRunner {
 			$context,
 			$final_response,
 			$pending_plan,
-			$applied_plan,
+			// A card is something done too, so the guard must not stage a post beside it.
+			$applied_plan || null !== $page_card || null !== $edit_card,
 			$tools_called,
 			$tools_full,
 			$turn_status
@@ -337,7 +460,7 @@ final class TurnRunner {
 
 		// A model can end a turn with no words after a tool result. A fixed line that claims
 		// nothing replaces the empty bubble, without another paid call.
-		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && '' === trim( $final_response->content ) ) {
+		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && null === $page_card && null === $edit_card && '' === trim( $final_response->content ) ) {
 			$final_response = $final_response->with_text(
 				[] === $steps
 					? __( 'I had no answer for that. Please try asking in another way.', 'plume' )
@@ -364,7 +487,57 @@ final class TurnRunner {
 			cache_read_tokens:  $cache_read_total,
 			cache_write_tokens: $cache_write_total,
 			steps:              $steps,
+			page_card:          $page_card,
+			edit_card:          $edit_card,
 		);
+	}
+
+	/**
+	 * What the person typed to start this turn.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array{role: string, content: string}> $messages History, the new message last.
+	 * @return string
+	 */
+	private static function latest_request( array $messages ): string {
+		foreach ( array_reverse( $messages ) as $message ) {
+			if ( 'user' === $message['role'] ) {
+				return (string) $message['content'];
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Show a call that was not run, so its announced row ends and the kept list matches tools_called.
+	 *
+	 * @since NEXT_VERSION
+	 * @param TurnObserver         $observer  Receives the step.
+	 * @param int                  $iteration Loop iteration.
+	 * @param string               $tool_name Tool.
+	 * @param array<string, mixed> $input     Arguments the model sent.
+	 * @param array<string, mixed> $refusal   Result given to the model.
+	 * @return array{tool: string, ok: bool, subject: string}
+	 */
+	private function refused_step( TurnObserver $observer, int $iteration, string $tool_name, array $input, array $refusal ): array {
+		$step = ChatSteps::entry( $tool_name, $input, $refusal );
+		$observer->on_step_start( $iteration, $tool_name );
+		$observer->on_step_end( $iteration, $tool_name, false, ChatSteps::label( $tool_name, $step['subject'] ) );
+
+		return $step;
+	}
+
+	/**
+	 * Whether a tool changes something.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tool_name Tool.
+	 * @return bool
+	 */
+	private function writes( string $tool_name ): bool {
+		$ability = $this->tool_registry->ability( $tool_name );
+
+		return null !== $ability && ! empty( $ability->get_meta_item( 'plume' )['writes'] );
 	}
 
 	/**
@@ -387,23 +560,21 @@ final class TurnRunner {
 	 * @throws ProviderException As stream() does.
 	 */
 	private function stream_call( ProviderInterface $provider, CompletionRequest $req, TurnObserver $observer, int $step, string &$streamed_reply ): CompletionResponse {
-		$tools      = [];
 		$extractors = [];
-		$on_event   = static function ( StreamEvent $event ) use ( $observer, $step, &$streamed_reply, &$tools, &$extractors ): void {
+		$on_event   = static function ( StreamEvent $event ) use ( $observer, $step, &$streamed_reply, &$extractors ): void {
 			switch ( $event->kind ) {
 				case StreamEvent::TEXT_DELTA:
 					$streamed_reply .= $event->text;
 					$observer->on_text_delta( $event->text );
 					break;
 				case StreamEvent::TOOL_START:
-					// A plan's analysis becomes the reply, so words shown before it are cleared.
-					if ( ToolArgumentTextExtractor::is_display_tool( $event->name ) && '' !== $streamed_reply ) {
-						$observer->on_text_reset();
-						$streamed_reply = '';
-					}
-					$tools[ $event->index ] = $event->name;
-					$field                  = ToolArgumentTextExtractor::field_for( $event->name );
+					$field = ToolArgumentTextExtractor::field_for( $event->name );
 					if ( null !== $field ) {
+						// A plan's analysis becomes the reply, so words shown before it are cleared.
+						if ( '' !== $streamed_reply ) {
+							$observer->on_text_reset();
+							$streamed_reply = '';
+						}
 						$extractors[ $event->index ] = new ToolArgumentTextExtractor( $field );
 					}
 					// A call whose name has not arrived yet is announced by on_step_start() once it runs.
@@ -417,14 +588,9 @@ final class TurnRunner {
 						break;
 					}
 					$text = $extractor->feed( $event->text );
-					$tool = $tools[ $event->index ] ?? '';
-					if ( ToolArgumentTextExtractor::is_display_tool( $tool ) ) {
-						if ( '' !== $text ) {
-							$streamed_reply .= $text;
-							$observer->on_text_delta( $text );
-						}
-					} else {
-						$observer->on_step_progress( $step, $tool, $extractor->words() );
+					if ( '' !== $text ) {
+						$streamed_reply .= $text;
+						$observer->on_text_delta( $text );
 					}
 					break;
 				default:
@@ -453,7 +619,7 @@ final class TurnRunner {
 	 * get_site_info) are never removed: PR #792 did that and #803 reverted it because it
 	 * broke multi-step chains such as get_recent_posts -> get_post_content -> plan_update.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array<string, mixed>> $tools               Canonical tool list.
 	 * @param int                              $refused_plan_rounds Responses so far with a refused plan call.
 	 * @return array<int, array<string, mixed>> Filtered tool list.

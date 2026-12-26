@@ -21,14 +21,14 @@ use Plume\Tools\ToolExecutor;
  *
  * Internal to Plume.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class TerminalStateGuard {
 
 	/**
 	 * The guard stages a post that arrived as prose through the executor.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param ToolExecutor $tool_executor Executor that stages the plan.
 	 */
 	public function __construct( private readonly ToolExecutor $tool_executor ) {}
@@ -39,7 +39,7 @@ final class TerminalStateGuard {
 	 * Worked out from the request's own content, before the turn runs: the stored
 	 * history holds filtered text, which can differ.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $content         The message as the request carried it.
 	 * @param int    $context_post_id Post in context, 0 for none.
 	 * @param string $surface         Plugin screen the request came from.

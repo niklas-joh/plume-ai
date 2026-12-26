@@ -100,8 +100,8 @@ npx wp-env run cli wp plugin activate plume plume-pro
 Rules for Pro code:
 
 - Pro uses only the free plugin's Extension API (`Plume\Extension\Api`, `Plume\Extension\Hooks` and `includes/Extension/manifest.json`), never other free classes. `plume-pro/tests/Contract/UsesOnlyManifestTest.php` enforces this.
-- Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; removing or changing anything needs a new `Api::VERSION_MAJOR`. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
-- Contract classes: where an add-on implements or receives a free class (the background skill types `StepHandler`, `StepResult` and `RunContext`), the class and its public methods are listed under `php.contract_classes` in the manifest, and Pro may reference them. A change to a listed signature, or removing one, needs a new `Api::VERSION_MAJOR` after a two-release deprecation window (the same rule as `Api` methods). Adding a listed method needs a new capability. Skills register through `Hooks::BACKGROUND_SKILLS` and start with `Api::start_background_run()` (capability `background.skills`); the rules are written on the hook constant in `includes/Extension/Hooks.php`. Capability `background.drafting` adds three `RunContext` methods, `free_days()`, `ideas()` and `draft()`, which choose the route themselves (the managed service, an own key, Ollama or a connected provider) and return plain arrays. They are frozen: a later method gets a capability of its own, so a Pro build that tests for this one never finds a method missing.
+- Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; changing a signature or removing a method needs a new `Api::VERSION_MAJOR`. A capability can be withdrawn without one: an add-on asks `Api::supports()` before it uses anything behind a capability, while released add-ons compare the major exactly and would switch off everything if it changed. A method that goes with a withdrawn capability stays as a stub for two releases. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
+- What Pro builds on, each behind its own capability: `Plume\Extension\BackgroundText` (`background.text`) writes text outside a page view on the route the site uses, and owns the prices and limits. Its `uses_allowance()` (`background.allowance`) says whether that text would use the allowance that comes with Plume. `Plume\Extension\ScheduledPosts` (`posts.schedule`) checks and creates a scheduled post. `Hooks::HOME_LINKS` (`home.links`) puts links on the chat home. The rules for callers are in each class's docblock. The run engine, the Calendar and the Activity screen are Pro's own code in `plume-pro/includes/Runs` and `plume-pro/src`.
 - Pro has its own text domain (`plume-pro`), prefixes (`plume_pro`, `Plume\Pro`, `PLUME_PRO`) and PHPCS ruleset: run `cd plume-pro && ../vendor/bin/phpcs`.
 - Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code. The free plugin may only link to `checkout.freemius.com` (checkout), `customers.freemius.com` (customer portal) and `dashboard.freemius.com` (licence recovery), and the guard allows those links. Each is disclosed in `readme.txt` under External services. The free plugin finds out whether Pro is active only through the `plume_licence_account_url` filter.
 
@@ -120,7 +120,7 @@ Without these settings, Plume Pro still boots next to Plume AI but does not star
 
 ### PHP linting (PHPCS)
 ```bash
-composer run phpcs
+./vendor/bin/phpcs --standard=phpcs.xml.dist
 # Auto-fix safe issues:
 ./vendor/bin/phpcbf --standard=phpcs.xml.dist
 ```
@@ -159,7 +159,7 @@ Never give two files in one directory names that differ only in case, even with 
 PLUME_FREE_DIR=/path/to/released/plume ./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist
 ```
 
-The second form runs Pro's tests against another copy of the free plugin, as the CI job "Plume Pro against the released Plume AI" does with the latest release tag.
+The second form runs Pro's tests against another copy of the free plugin, as the second run in the CI job "PHPUnit (Plume Pro)" does with the latest release tag.
 
 ```bash
 bash bin/build-wporg.sh && bash bin/check-wporg-zip.sh dist/plume-*.zip
@@ -175,6 +175,47 @@ bash bin/build-pro.sh
 bats tests/shell/build-pro.bats
 ```
 
+### Install and upgrade check
+
+`tests/InstallCheck/run.sh` checks the two built zips on a throwaway wp-env site: it installs the released
+Plume AI and Plume Pro, puts data in the site, upgrades to your zips, uninstalls, and installs them again on an
+empty site. Every Plume screen linked from the dashboard or the Plume home page must load with its files and
+without PHP errors, the previous release's screens must still answer, Plume Pro must still start, stored data
+and the table structure must survive the upgrade, and uninstall must remove Plume AI's data and leave Plume Pro's.
+
+It has two cells: `minimum` (the lowest PHP and WordPress named in `plume.php`, Plume AI upgraded first) and
+`current` (the ones in `.wp-env.json`, Plume Pro upgraded first). Build the zips, then run either:
+
+```bash
+npm ci
+composer install --no-dev
+npm run build
+bash bin/build-wporg.sh --skip-build
+bash bin/build-pro.sh --skip-build
+bash tests/InstallCheck/run.sh minimum
+bash tests/InstallCheck/run.sh current
+```
+
+It needs Docker, a network connection and port 8888, so stop `npm run env:start` first. Run it as a normal
+user, because WP-CLI refuses to run as root. Its site, downloads and logs go to `.artifacts/install-check/`.
+
+| Variable | Meaning |
+|---|---|
+| `PREV_VERSION` | Release to upgrade from, for example `2.4.0`. Default: the one WordPress.org offers |
+| `CANDIDATE_FREE`, `CANDIDATE_PRO` | Zips to check instead of the ones in `dist/` and `dist-pro/` |
+
+**When a difference is intended** (an option that is removed on purpose, say), the failure prints a key such as
+`removed:option:plume_ollama_url`. Add it to `tests/InstallCheck/intentional-changes.php` with the reason. Keep
+the entry until the change is released. After that the check reports it as unused, so remove it then.
+
+A change to `tests/InstallCheck/` or to `release-checks.yml` is `risk:t2`, because it can weaken the check. To
+avoid a review just for tidying up, remove unused entries in another `risk:t2` pull request where you can.
+
+CI runs the check from `.github/workflows/release-checks.yml` on pull requests that touch what goes into the
+zips. `release.yml` also runs it, and a failure stops the release, including the Worker deploy. That run builds its zips before the version
+number is stamped, so they are not byte for byte the published ones. If the check itself is at fault, set
+`report-only: true` on the `install-check` job and take it out of the `release` job's `needs`.
+
 ### E2E tests (Playwright)
 ```bash
 npm run env:start          # start wp-env if not running
@@ -186,7 +227,7 @@ npm run test:e2e:report    # open the last HTML report
 
 ### PR screenshots (review aid)
 
-On every PR that touches the UI, CI captures each Plume screen at desktop size (1440×900), and the pages whose layout differs on a phone also at phone size (390×844 @2×), and posts a comment with a before/after table for the screens that changed against `main`. It is a review aid, not a pass/fail check: a failed capture only adds a warning. The capture runs in its own job beside the end-to-end tests, so it does not lengthen the slowest check.
+On every PR that touches the UI, CI captures each Plume screen at desktop size (1440×900), and the pages whose layout differs on a phone also at phone size (390×844 @2×), and posts a comment with a before/after table for the screens that changed against `main`. When a PR edits screen files but no captured screen changes, the comment says so in one paragraph: only the states set up in `screens.spec.js` are pictured, so add a screen for a new state. It is a review aid, not a pass/fail check: a failed capture only adds a warning. The capture runs in its own job beside the end-to-end tests, so it does not lengthen the slowest check.
 
 Run the same capture locally against wp-env:
 
@@ -200,7 +241,7 @@ npm run test:e2e:screens   # PNGs land in .artifacts/screenshots/ci/{desktop,pho
 - To add a screen, add an entry to `tests/E2E/playwright/visual/screens.json` and a matching capture in `screens.spec.js`. A screen is captured at every viewport unless its entry has a `"viewports"` list (for example `[ "desktop" ]`); keep phone for screens whose layout really changes on a phone, because each extra image adds capture time.
 - Site-level admin notices are hidden and the WordPress version is masked, so they never show up as changes.
 - A screen counts as changed only when something a person could see differs. Differences of two levels or less, a sub-pixel shift of a thin border, a few touching pixels that are faintly off (the edge of a letter rounding the other way), and the faint, balanced edge of a small curve such as an icon's circle drawing slightly differently on another runner processor are treated as noise. The rules and limits are in `compareImages()` in `.github/scripts/pr-screenshots.mjs`.
-- The gallery page linked from the comment outlines the changed areas on both images. Press `H` or use the Highlight button to hide the outlines.
+- The gallery page linked from the comment outlines the changed areas on both images. Press `H` or use the Highlight button to hide the outlines. It stays online after the PR closes, for the 20 highest-numbered closed PRs that have one.
 - Chromium runs with `--disable-skia-runtime-opts` and `--disable-lcd-text` (see `playwright.config.visual.js`), so text edges are drawn the same way on every runner processor and always in plain grey smoothing, never with coloured edges. The capture environment (runner image, fonts, Playwright, processor) is recorded with each baseline, and the comment says when it differs.
 - Images are stored on the CI-only `gh-pages` branch, under its `screenshots/` folder. Never merge it or base work on it.
 
@@ -223,7 +264,7 @@ Hooks are installed automatically by `npm install`:
 
 ## CI Checks on PRs
 
-When you open a PR against `main`, three workflows run:
+When you open a PR against `main`, these three workflows run the checks (the Claude review, the Merge Gate and, when shipped files change, `release-checks.yml` run beside them):
 
 **`ci.yml`** (existing):
 - PHPCS coding standards
@@ -234,7 +275,7 @@ When you open a PR against `main`, three workflows run:
 
 **`pr-title.yml`**: conventional commit lint of the PR title. It re-runs when the title or description is edited, and nothing else does.
 
-**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits):
+**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, because they spend real credits). WP Plugin Check and Lighthouse report on every PR, but only do their work when a file that ships in the free plugin, or their own set-up, has changed (the `payload` filter):
 - PHPStan static analysis
 - PHP compatibility matrix (8.1, 8.2, 8.3)
 - Security audit (Composer + npm)
@@ -243,7 +284,7 @@ When you open a PR against `main`, three workflows run:
 - Lighthouse — front-end performance budget against a wp-env site
 - E2E Playwright tests (runs on `ubuntu-latest` via wp-env)
 - PR screenshots: desktop and phone screenshots of changed screens, posted as a PR comment (review aid, never fails the PR; see "PR screenshots (review aid)" above)
-- PHP integration tests in two cells: `free` and `free+pro` (wp-env with the mappings above). The `free+pro` cell also checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
+- PHP integration tests in two cells (wp-env with the mappings above): `free` runs the free plugin's tests; `free+pro` runs Plume Pro's, and checks that Plume Pro activates only next to Plume AI and that no Plume Pro string is in the free plugin
 - WordPress.org zip guard: builds the free zip and fails if it contains Plume Pro or Freemius code, runs the shell tests for both zip scripts, and builds the stamped Plume Pro zip
 
 `ci.yml` also runs Plume Pro's PHPCS, its unit and contract tests, and the same tests against the latest released Plume AI.
@@ -254,12 +295,17 @@ Live tests spend API credit, so they come in three sets, chosen with `PLUME_LIVE
 run on pull requests that change providers, the proxy client, chat or tools, or carry the `run-live-tests`
 label), `full` (run once before every release) and `measure` (manual dispatch of **PR Quality Checks** only).
 
+The chat, SEO and browser tests run on Claude connected in WordPress, through a pinned copy of the Anthropic
+provider plugin (`.github/actions/live-tests/get-anthropic-provider.sh`), with no key saved in Plume. Before a
+release, the first three questions of the connected check also run (see `tests/RealTasks/README.md`). The other
+live tests call Anthropic or the Worker directly.
+
 For the real-integration job in `pr-checks.yml` to run live API calls, these must be set in the repo settings:
 
 | Secret | Description |
 |---|---|
-| `CLAUDE_API_KEY` | Anthropic API key for live API calls in the `real-integration` job |
-| `PLUME_CI_SITE_TOKEN` | Site token for proxy authentication in the `real-integration` job |
+| `CLAUDE_API_KEY` | Anthropic API key for the live tests that call Anthropic themselves, in the `real-integration` job. The tests that go through the plugin hide it, so it is never the test site's own key |
+| `PLUME_CI_SITE_TOKEN` | Token of the CI test site, which the live proxy tests use to write through the Worker on that site's credits |
 | `PLUME_PROXY_URL` | Proxy endpoint URL used by the `real-integration` job |
 
 ### Analytics export

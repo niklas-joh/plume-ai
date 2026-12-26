@@ -5,25 +5,14 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import NextSteps from '../../src/shared/NextSteps';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'NextSteps', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	const render = ( props ) =>
 		act( () => {
@@ -88,16 +77,19 @@ describe( 'NextSteps', () => {
 		expect( other.className ).toBe( 'button' );
 	} );
 
-	it( 'uses the default classes when none are given', () => {
+	it( 'draws WordPress buttons when no classes are given', () => {
 		render( {
 			steps: [
 				{ key: 'a', label: 'Main', href: '/a', primary: true },
-				{ key: 'b', label: 'Other', href: '/b' },
+				{ key: 'b', label: 'Other', onClick: () => {} },
 			],
 		} );
-		const [ main, other ] = container.querySelectorAll( 'a' );
-		expect( main.className ).toBe( 'button button-primary' );
-		expect( other.className ).toBe( 'button' );
+		expect( container.querySelector( 'a' ).dataset.variant ).toBe(
+			'primary'
+		);
+		expect( container.querySelector( 'button' ).dataset.variant ).toBe(
+			'secondary'
+		);
 	} );
 
 	it( 'labels the group and shows the message without a live region', () => {

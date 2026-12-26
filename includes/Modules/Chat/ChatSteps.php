@@ -20,14 +20,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * so a reload shows it in the reader's language. The subject is the short text that
  * makes a label specific (a post title, the search words) as it was at the time.
  *
- * @since NEXT_VERSION
+ * @since 2.6.0
  */
 final class ChatSteps {
 
 	/**
 	 * Key of the steps inside the meta JSON object.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const META_KEY = 'steps';
 
@@ -36,14 +36,14 @@ final class ChatSteps {
 	 *
 	 * A turn makes at most a handful of provider calls, so this only guards the column.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const MAX_STEPS = 20;
 
 	/**
 	 * Longest subject kept, in characters.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const SUBJECT_MAX = 80;
 
@@ -54,17 +54,28 @@ final class ChatSteps {
 	 * a title the tool itself returned, after its own permission check. A call that
 	 * failed never names a post, and nothing is looked up here.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string               $tool   Tool name.
 	 * @param array<string, mixed> $input  Arguments the model sent.
 	 * @param array<string, mixed> $result What the tool returned.
 	 * @return array{tool: string, ok: bool, subject: string}
 	 */
 	public static function entry( string $tool, array $input, array $result ): array {
+		// A change sent on to the page editor is not a failure, and nothing was revised.
+		if ( 'open_page' === ( $result['status'] ?? '' ) ) {
+			return [
+				'tool'    => 'open_page',
+				'ok'      => true,
+				'subject' => self::clean_subject( (string) ( $result['title'] ?? '' ) ),
+			];
+		}
 		$ok      = ! isset( $result['error'] );
 		$subject = '';
 
 		switch ( $tool ) {
+			case 'page_change':
+				$subject = is_string( $result['title'] ?? null ) ? $result['title'] : '';
+				break;
 			case 'get_post_content':
 				$subject = $ok && is_string( $result['title'] ?? null ) ? $result['title'] : '';
 				break;
@@ -72,6 +83,7 @@ final class ChatSteps {
 				$subject = is_string( $input['query'] ?? null ) ? $input['query'] : '';
 				break;
 			case 'plan_post':
+			case 'plan_page':
 				$subject = is_string( $input['title'] ?? null ) ? $input['title'] : '';
 				break;
 			case 'plan_update':
@@ -97,7 +109,7 @@ final class ChatSteps {
 	 *
 	 * No trailing ellipsis: a spinner beside a running step already says it is working.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $tool    Tool name.
 	 * @param string $subject What the step is about; empty for the general wording.
 	 * @return string
@@ -127,6 +139,17 @@ final class ChatSteps {
 			case 'generate_seo_meta':
 				/* translators: %s: title of the post the SEO details are for. */
 				return $has ? sprintf( __( 'Writing SEO details for “%s”', 'plume' ), $subject ) : __( 'Writing SEO details', 'plume' );
+			case 'open_page':
+				/* translators: %s: name of a page. */
+				return $has ? sprintf( __( 'Finding the “%s” page', 'plume' ), $subject ) : __( 'Finding your page', 'plume' );
+			case 'page_change':
+				/* translators: %s: name of a page. */
+				return $has ? sprintf( __( 'Working out the change to “%s”', 'plume' ), $subject ) : __( 'Working out the change', 'plume' );
+			case 'find_pictures':
+				return __( 'Looking through your pictures', 'plume' );
+			case 'plan_page':
+				/* translators: %s: name of the new page. */
+				return $has ? sprintf( __( 'Writing the “%s” page', 'plume' ), $subject ) : __( 'Writing a new page', 'plume' );
 			default:
 				return __( 'Working on your request', 'plume' );
 		}
@@ -137,7 +160,7 @@ final class ChatSteps {
 	 *
 	 * The one place MAX_STEPS applies, so the reply's live list and its reloaded list match.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array{tool: string, ok: bool, subject: string}> $steps Steps in call order.
 	 * @return array<string, array<int, array{tool: string, ok: bool, subject: string}>> Empty when there are none.
 	 */
@@ -149,7 +172,7 @@ final class ChatSteps {
 	/**
 	 * Steps stored in a message row's meta column.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param mixed $meta Raw column value (JSON string or null).
 	 * @return array<int, array{tool: string, ok: bool, subject: string}>
 	 */
@@ -167,7 +190,7 @@ final class ChatSteps {
 	/**
 	 * Add the label to each step, for the response.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param array<int, array{tool: string, ok: bool, subject: string}> $steps Stored steps.
 	 * @return array<int, array{tool: string, label: string, ok: bool}>
 	 */

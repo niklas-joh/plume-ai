@@ -32,7 +32,7 @@ function frame( event, data, id = 1 ) {
  * @param {Object}                   [options]
  * @param {boolean}                  [options.hold]   Never end after the last chunk (until aborted).
  * @param {AbortSignal}              [options.signal] Rejects a pending read with an AbortError.
- * @param {Array<Function>}          [options.gates]  Per-chunk promise factories awaited before each read resolves.
+ * @param {Array<Function>}          [options.gates]  Per-chunk promise factories awaited before each read resolves; a rejection fails that read.
  * @return {Object} Response-like object.
  */
 function sseResponse( chunks, { hold = false, signal, gates = [] } = {} ) {
@@ -75,7 +75,7 @@ function sseResponse( chunks, { hold = false, signal, gates = [] } = {} ) {
 								} else if ( ! hold ) {
 									resolve( { done: true, value: undefined } );
 								}
-							} );
+							}, reject );
 						} );
 					},
 					releaseLock() {},

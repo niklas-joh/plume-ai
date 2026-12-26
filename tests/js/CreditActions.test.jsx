@@ -5,9 +5,9 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
 import CreditActions from '../../src/shared/CreditActions';
+import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 
@@ -17,19 +17,11 @@ describe( 'CreditActions', () => {
 	let container;
 	let root;
 
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
 	beforeEach( () => {
 		apiFetch.mockReset();
 		apiFetch.mockResolvedValue( null );
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
 	} );
 
 	function render( props ) {
@@ -76,6 +68,51 @@ describe( 'CreditActions', () => {
 			'Ask your site administrator to add an API key.'
 		);
 		expect( container.querySelectorAll( 'a' ) ).toHaveLength( 1 );
+	} );
+
+	describe( 'once own keys are ending', () => {
+		afterEach( () => {
+			delete window.plumeData;
+		} );
+
+		it( 'offers Claude through WordPress instead of a key where none is taken', () => {
+			window.plumeData = { ownKeyEnding: { useConnector: true } };
+			render( { settingsUrl: SETTINGS } );
+
+			const way = container.querySelector(
+				'.plume-credit-actions__own-key'
+			);
+			expect( way.textContent ).toBe(
+				'Use your own Claude account through WordPress (no Plume credits, Anthropic bills you)'
+			);
+			expect( way.getAttribute( 'href' ) ).toBe( SETTINGS );
+		} );
+
+		it( 'tells other users who to ask', () => {
+			window.plumeData = { ownKeyEnding: { useConnector: true } };
+			render( {} );
+
+			expect( container.textContent ).toContain(
+				'Ask your site administrator to connect Claude in WordPress.'
+			);
+		} );
+
+		it( 'says what the next version needs beside Get more credits', () => {
+			window.plumeData = {
+				ownKeyEnding: {
+					useConnector: false,
+					needsUpdate: 'Version 3.0, which is still to come, will need WordPress 7.0.',
+				},
+			};
+			render( { settingsUrl: SETTINGS } );
+
+			expect( container.textContent ).toContain(
+				'Version 3.0, which is still to come, will need WordPress 7.0.'
+			);
+			expect( container.textContent ).toContain(
+				'Use your own API key (free)'
+			);
+		} );
 	} );
 
 	it( 'renders a primary button in the full variant', () => {

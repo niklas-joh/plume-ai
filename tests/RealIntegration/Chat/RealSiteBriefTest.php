@@ -45,7 +45,7 @@ class RealSiteBriefTest extends RealIntegrationTestCase {
 
 	private const TOKENS_PER_CREDIT      = 2000;
 	private const CACHE_WRITE_MULTIPLIER = 1.25;
-	private const CACHE_READ_MULTIPLIER  = 0.1;
+	private const CACHE_READ_MULTIPLIER  = 0.05;
 	private const MAX_OUTPUT_TOKENS      = 6000;
 	private const MAX_CALLS              = 5;
 

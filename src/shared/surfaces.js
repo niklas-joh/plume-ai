@@ -15,9 +15,6 @@
 /** Admin chat screen. */
 export const SURFACE_ADMIN_CHAT = 'admin_chat';
 
-/** Admin content generator wizard. */
-export const SURFACE_ADMIN_GENERATOR = 'admin_generator';
-
 /** Admin SEO work area. */
 export const SURFACE_ADMIN_SEO = 'admin_seo';
 

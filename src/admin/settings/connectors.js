@@ -14,8 +14,7 @@ const CONNECTOR_NAMES = {
 };
 
 /**
- * Providers that can make images, so a connection can serve Automatic images.
- * Anthropic cannot.
+ * Providers that can make images, so a connection can serve pictures. Anthropic cannot.
  */
 const IMAGE_PROVIDERS = [ 'openai', 'gemini' ];
 
@@ -27,9 +26,12 @@ const IMAGE_PROVIDERS = [ 'openai', 'gemini' ];
  * the answer can take a few seconds on a cold site and must never hold up the
  * Settings screen.
  *
- * @return {?{present: boolean, url: string, providers: Object}} The server's answer, or null while loading or on failure.
+ * @param {boolean} [waiting] Whether the site waits for a choice. The server reports no connection
+ *                            then, so the answer is read again when this changes.
+ * @return {?{present: boolean, url: string, providers: Object, image_ais: Array<{value: string, label: string}>}} The server's answer, or null when
+ *                            there is none to show, while loading or on failure.
  */
-export function useConnectors() {
+export function useConnectors( waiting ) {
 	const [ connectors, setConnectors ] = useState( null );
 
 	useEffect( () => {
@@ -40,8 +42,8 @@ export function useConnectors() {
 				const data = await apiFetch( {
 					path: '/plume/v1/settings/connectors',
 				} );
-				if ( ! cancelled && data?.present ) {
-					setConnectors( data );
+				if ( ! cancelled ) {
+					setConnectors( data?.present ? data : null );
 				}
 			} catch {
 				// Nothing to show and nothing to fix from here.
@@ -52,7 +54,7 @@ export function useConnectors() {
 		return () => {
 			cancelled = true;
 		};
-	}, [] );
+	}, [ waiting ] );
 
 	return connectors;
 }
@@ -61,41 +63,66 @@ export function useConnectors() {
  * The sentence shown under a provider's key field when WordPress also has it.
  *
  * Says only what is true on every site: an OpenAI or Google connection serves
- * images when the Image Provider is Automatic, and every connection can write
- * text, but only on a site with no API key of its own, so the line says that
- * condition rather than promising it. Chat uses none of them.
- * It does not say the key above is needed, because a site on the Plume service
- * has none. The answer can be up to a minute old, so it does not say "now". The
- * server only says where a key lives when it is the server's own, so that is all
- * this mentions.
+ * pictures when that AI is the Image Provider and no key for it is saved. No connection writes text unless
+ * the administrator chose Claude through WordPress (route 'connected'): then
+ * Claude runs chat and text. Credits are mentioned only on a site that chose
+ * them. It does not say the key above is needed, because a site on the Plume
+ * service has none. The answer can be up to a minute old, so it does not say
+ * "now". The server only says where a key lives when it is the server's own, so
+ * that is all this mentions.
  *
- * @param {string}  slug  Plume provider slug: claude, openai or gemini.
- * @param {?Object} state `{ connected, source }` for that provider.
+ * @param {string}  slug    Plume provider slug: claude, openai or gemini.
+ * @param {?Object} state   `{ connected, source }` for that provider.
+ * @param {string}  [route] 'connected' when chat runs on Claude through WordPress,
+ *                          'credits' when text is written with Plume credits.
  * @return {string} The status text, or '' when there is nothing to say.
  */
-export function connectorLine( slug, state ) {
+export function connectorLine( slug, state, route = '' ) {
 	if ( ! state?.connected || ! CONNECTOR_NAMES[ slug ] ) {
 		return '';
 	}
 
 	const name = CONNECTOR_NAMES[ slug ];
-	const line = IMAGE_PROVIDERS.includes( slug )
-		? sprintf(
-				/* translators: %s: AI provider name, e.g. "OpenAI". */
+	const makesImages = IMAGE_PROVIDERS.includes( slug );
+	let text;
+	if ( 'credits' === route ) {
+		text = makesImages
+			? /* translators: %1$s: AI provider name, e.g. "OpenAI". */
 				__(
-					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. It also writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still does, and it is not sent through this connection.',
+					'%1$s is also connected in WordPress. Plume uses this connection only for images, when %1$s is your Image Provider and there is no key for it above. Your text uses Plume credits.',
 					'plume'
-				),
-				name
-			)
-		: sprintf(
-				/* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				)
+			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
 				__(
-					'%s is also connected in WordPress. Plume writes posts and SEO text through it when your site has no API key of its own, so those do not use your Plume credits. Chat still uses your Plume credits, and images do not use this connection.',
+					'%s is also connected in WordPress. Plume does not use this connection now. Your text uses Plume credits.',
 					'plume'
-				),
-				name
-			);
+				);
+	} else if ( 'connected' === route ) {
+		text = makesImages
+			? /* translators: %1$s: AI provider name, e.g. "OpenAI". */
+				__(
+					'%1$s is also connected in WordPress. Plume uses it for images when %1$s is your Image Provider and there is no key for it above. Chat, posts and SEO text run on Claude through WordPress when your site has no API key of its own, so those do not use your Plume credits.',
+					'plume'
+				)
+			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				__(
+					'%s is also connected in WordPress. Chat, posts and SEO text run on it when your site has no API key of its own, so those do not use your Plume credits. Images do not use this connection.',
+					'plume'
+				);
+	} else {
+		text = makesImages
+			? /* translators: %1$s: AI provider name, e.g. "OpenAI". */
+				__(
+					'%1$s is also connected in WordPress. Plume uses this connection only for images, when %1$s is your Image Provider and there is no key for it above.',
+					'plume'
+				)
+			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
+				__(
+					'%s is also connected in WordPress. Plume does not use this connection now.',
+					'plume'
+				);
+	}
+	const line = sprintf( text, name );
 
 	return state.source === 'env' || state.source === 'constant'
 		? `${ line } ${ __( 'Its key is set by the server.', 'plume' ) }`

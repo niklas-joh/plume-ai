@@ -1,34 +1,9 @@
 /* ── Shared: used by both SEO and Images pages ── */
 
-/* Pro gate (lock screen) */
-.plume-pro-gate {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	padding: 60px 24px;
-	text-align: center;
-	gap: 12px;
-	color: var(--color-text-muted);
-}
-
-.plume-pro-gate h2 {
-	font-size: 18px;
-	font-weight: 600;
-	color: var(--color-text-primary);
-	margin: 0;
-}
-
-.plume-pro-gate p {
-	max-width: 360px;
-	color: var(--color-text-secondary);
-	margin: 0;
-}
-
 /* Status badges */
 .plume-badge {
 	display: inline-block;
-	padding: var(--space-0-5) var(--space-2);
+	padding: var(--plume-space-0-5) var(--plume-space-2);
 	border-radius: 99px;
 	font-size: 11px;
 	font-weight: 600;
@@ -37,73 +12,83 @@
 .plume-badge--complete,
 .plume-badge--has {
 	background: rgba(22, 163, 74, 0.12);
-	color: var(--color-success-text);
+	color: var(--plume-color-success-text);
 }
 
 .plume-badge--partial {
 	background: rgba(217, 119, 6, 0.12);
-	color: var(--color-warning-text);
+	color: var(--plume-color-warning-text);
 }
 
 .plume-badge--missing,
 .plume-badge--none {
 	background: rgba(220, 38, 38, 0.12);
-	color: var(--color-error-text);
+	color: var(--plume-color-error-text);
 }
 
 .plume-badge--muted {
 	background: rgba(100, 116, 139, 0.12);
-	color: var(--color-neutral-text);
+	color: var(--plume-color-neutral-text);
 }
 
-/* Type badge (post / page) */
-.plume-type-badge {
-	display: inline-block;
-	padding: var(--space-0-5) var(--space-2);
-	border-radius: var(--radius-sm);
-	font-size: 10px;
-	font-family: var(--font-mono);
-	background: var(--color-surface-2);
-	color: var(--color-text-secondary);
-}
-
-/* PostListTable toolbar */
+/* The post list's filter buttons and search. Layout only: both are core parts. */
 .plume-list-toolbar {
 	display: flex;
 	align-items: center;
-	gap: var(--space-3);
-	margin-bottom: var(--space-2);
+	gap: var(--plume-space-3);
+	margin-bottom: var(--plume-space-3);
 	flex-wrap: wrap;
 }
 
+.plume-list-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-1);
+}
+
+/* Full width on a phone; a fixed comfortable width from 600px. */
+.plume-list-search {
+	flex: 1 1 100%;
+	min-width: 0;
+}
+
+@media (min-width: 600px) {
+
+	.plume-list-search {
+		flex: 0 1 260px;
+		margin-inline-start: auto;
+	}
+}
+
+/* View buttons. Plume Pro's Calendar uses these names. */
 .plume-list-tabs {
 	display: flex;
 	flex-wrap: wrap;
-	gap: var(--space-1);
+	gap: var(--plume-space-1);
 }
 
 /* 44px tap target on a phone; desktop density from 783px (below). */
 .plume-tab {
 	min-height: var(--plume-tap-target);
-	padding: var(--space-1) var(--space-3);
-	border-radius: var(--radius-sm);
+	padding: var(--plume-space-1) var(--plume-space-3);
+	border-radius: var(--plume-radius-sm);
 	font-size: 13px;
 	font-weight: 400;
 	cursor: pointer;
-	color: var(--color-text-secondary);
+	color: var(--plume-color-text-secondary);
 	background: transparent;
 	border: none;
 	line-height: 1.4;
 }
 
 .plume-tab:hover {
-	background: var(--color-surface-2);
-	color: var(--color-text-primary);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
 }
 
 .plume-tab.is-active {
-	background: var(--color-surface-2);
-	color: var(--color-text-primary);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
 	font-weight: 600;
 }
 
@@ -114,30 +99,9 @@
 	}
 }
 
-.plume-list-search {
-	padding: var(--space-1) var(--space-2);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius-sm);
-	font-size: 13px;
-	color: var(--color-text-primary);
-	background: #fff;
-
-	/* Full width on a phone; a fixed comfortable width from 600px. */
-	flex: 1 1 100%;
-	min-width: 0;
-}
-
-@media (min-width: 600px) {
-
-	.plume-list-search {
-		flex: 0 1 auto;
-		min-width: 220px;
-	}
-}
-
 /* Post title link */
 .plume-post-title-link {
-	color: var(--color-text-primary);
+	color: var(--plume-color-text-primary);
 	text-decoration: none;
 }
 
@@ -146,65 +110,39 @@
 	text-decoration: underline;
 }
 
-/* Table: expanded row */
-.plume-work-row > td {
-	padding: 0 !important;
-	border-top: 2px solid var(--wp-admin-theme-color);
-}
-
 /* Pagination */
 .plume-list-pagination {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	margin-top: var(--space-3);
-	padding-top: var(--space-3);
-	border-top: 1px solid var(--color-border);
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-4);
 }
 
 .plume-list-count {
 	font-size: 12px;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-list-page-btns {
 	display: flex;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 }
 
 /* Work area base */
-.plume-work-area {
-	padding: var(--space-4) var(--space-5);
-	background: var(--color-surface);
-}
-
-.plume-work-header {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	margin-bottom: var(--space-4);
-}
-
-.plume-work-title {
-	flex: 1;
-	font-weight: 600;
-	font-size: 14px;
-	color: var(--color-text-primary);
-}
-
 .plume-work-actions {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	justify-content: flex-end;
-	margin-top: var(--space-3);
-	padding-top: var(--space-3);
-	border-top: 1px solid var(--color-border);
+	margin-top: var(--plume-space-3);
 }
 
 .plume-action-link {
 	font-size: 12px;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 	margin-right: auto;
 }
 
@@ -212,109 +150,52 @@
 	color: var(--wp-admin-theme-color);
 }
 
-.plume-work-error {
-	color: var(--color-error);
-	font-size: 12px;
-	margin: var(--space-2) 0 0;
-}
-
-.plume-work-warning {
-	color: var(--color-warning);
-	font-size: 12px;
-	margin: var(--space-2) 0 0;
+.plume-list-loading {
 	display: flex;
 	align-items: center;
-	gap: var(--space-2);
-}
-
-.plume-dismiss {
-	background: none;
-	border: none;
-	cursor: pointer;
-	color: var(--color-text-muted);
-	padding: 0;
-	font-size: 11px;
-}
-
-.plume-list-loading,
-.plume-list-error {
+	gap: var(--plume-space-2);
 	padding: 24px;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 	font-size: 13px;
 }
 
-/* Phone form fields: enlarge to the no-zoom size (see --plume-touch-font-size
-   in tokens.css for why). */
-@media (pointer: coarse) {
-
-	.plume-list-search {
-		font-size: var(--plume-touch-font-size);
-	}
-}
-
-/* On a phone WordPress stacks each table row's cells, so the header row no
-   longer lines up with anything: it is shown from 783px only. */
-.plume-post-list thead {
-	display: none;
-}
-
-@media (min-width: 783px) {
-
-	.plume-post-list thead {
-		display: table-header-group;
-	}
-}
-
-/* Column widths for the fixed-layout table; the header row only shows from
-   783px. Layout widths, not spacing, so they are not tokens. */
-.plume-post-list__col--type {
-	width: 70px;
-}
-
-.plume-post-list__col--updated {
-	width: 90px;
-}
-
-.plume-post-list__col--actions {
-	width: 120px;
-}
-
-/* Cards layout of the post list (PostListTable layout="cards"): full-width post
-   cards that open their work area underneath. Mobile first. */
+/* The list: one white row per post on the grey page, separated by space. A row
+   opens its work area underneath. Mobile first. */
 .plume-post-cards {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--plume-space-2);
 	margin: 0;
 	padding: 0;
 	list-style: none;
 }
 
-.plume-post-cards__empty {
+.plume-post-card,
+.plume-list-empty {
 	margin: 0;
-	padding: var(--space-5);
+	background: var(--plume-color-bg);
+	border-radius: var(--plume-radius);
+}
+
+.plume-list-empty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--plume-space-3);
+	padding: var(--plume-space-5) var(--plume-space-3);
 	text-align: center;
-	color: var(--color-text-muted);
+	color: var(--plume-color-text-muted);
 }
 
-.plume-post-card {
+.plume-list-empty p {
 	margin: 0;
-	background: var(--color-bg);
-	border: 1px solid var(--color-border);
-	border-radius: var(--radius);
-}
-
-.plume-post-card.is-open {
-	border-color: var(--wp-admin-theme-color);
-	background: rgba(var(--wp-admin-theme-color--rgb), 0.04);
 }
 
 .plume-post-card__row {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-3);
+	gap: var(--plume-space-3);
+	padding: var(--plume-space-3);
 }
 
 .plume-post-card__thumb-slot {
@@ -336,18 +217,27 @@
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--space-2);
-	margin-top: var(--space-1);
-	font-size: var(--text-sm);
-	color: var(--color-text-muted);
+	gap: var(--plume-space-2);
+	margin-top: var(--plume-space-1);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-muted);
 }
 
 .plume-post-card__actions {
 	display: flex;
-	flex: 1 1 100%;
+	flex: 0 0 auto;
 	align-items: center;
 	justify-content: flex-end;
-	gap: var(--space-3);
+	gap: var(--plume-space-3);
+}
+
+/* Only an open row wraps: on a phone its two actions take their own line. */
+.plume-post-card.is-open .plume-post-card__row {
+	flex-wrap: wrap;
+}
+
+.plume-post-card.is-open .plume-post-card__actions {
+	flex: 1 1 100%;
 }
 
 .plume-post-card__actions .plume-action-link {
@@ -356,31 +246,23 @@
 	min-height: var(--plume-tap-target);
 }
 
-.wp-core-ui .plume-post-card__actions .button {
-	min-height: var(--plume-tap-target);
-}
-
-/* The work area joins the card underneath: same border colour, no top radius. */
-.plume-post-card__work {
-	border-top: 1px solid var(--color-border);
-	border-radius: 0 0 var(--radius) var(--radius);
-}
-
-.plume-post-card.is-open .plume-post-card__work {
-	border-top-color: var(--wp-admin-theme-color);
+/* The work area and the done panel sit inside the row they belong to. */
+.plume-post-card__work,
+.plume-post-card__done {
+	padding: 0 var(--plume-space-3) var(--plume-space-3);
 }
 
 @media (min-width: 783px) {
 
-	.plume-post-card__actions {
+	.plume-post-card.is-open .plume-post-card__row {
+		flex-wrap: nowrap;
+	}
+
+	.plume-post-card.is-open .plume-post-card__actions {
 		flex: 0 0 auto;
 	}
 
 	.plume-post-card__actions .plume-action-link {
 		min-height: auto;
-	}
-
-	.wp-core-ui .plume-post-card__actions .button {
-		min-height: 0;
 	}
 }

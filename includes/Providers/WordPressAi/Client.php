@@ -12,6 +12,8 @@ namespace Plume\Providers\WordPressAi;
 use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use WordPress\AiClient\AiClient;
+use WordPress\AiClient\Providers\Models\DTO\ModelRequirements;
+use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -28,7 +30,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * SDK classes that do not exist on WordPress 6.9, where sites stay on Plume's own
  * providers.
  *
- * Plume therefore names no SDK class, with **one exception**: `provider_configured()`
+ * The wrapper takes a conversation and its tools as SDK objects only, so `Conversation` builds
+ * those. This class names no SDK class, with **one exception**: `provider_configured()`
  * calls the SDK's public `AiClient::isConfigured()`, because the provider registry is
  * reachable no other way. It is guarded by `function_exists( 'wp_ai_client_prompt' )`,
  * `class_exists()` and `method_exists()`, so WordPress 6.9 never touches it, and being a
@@ -80,6 +83,52 @@ final class Client {
 	}
 
 	/**
+	 * Which of some shapes one connected AI can be asked to make a picture in.
+	 *
+	 * Asked of the registry, one provider at a time, because the prompt builder's own support
+	 * check ignores `using_provider()` and answers for every provider at once. It may cost a
+	 * model-list request to that provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $connector_id Core's connector id.
+	 * @param string[] $wanted       Shapes such as `16:9`, best first.
+	 * @return string|null The first shape one of its picture models takes, '' for none of
+	 *                     them, or null when it makes no pictures.
+	 */
+	public static function image_ratio( string $connector_id, array $wanted ): ?string {
+		if (
+			! function_exists( 'wp_ai_client_prompt' )
+			|| ! class_exists( AiClient::class )
+			// @phpstan-ignore function.alreadyNarrowedType (Older copies of the SDK may lack it; the stubs declare the newest.)
+			|| ! method_exists( AiClient::class, 'defaultRegistry' )
+		) {
+			return null;
+		}
+
+		try {
+			$models = AiClient::defaultRegistry()->findProviderModelsMetadataForSupport(
+				$connector_id,
+				new ModelRequirements( [ CapabilityEnum::imageGeneration() ], [] )
+			);
+
+			foreach ( $wanted as $ratio ) {
+				foreach ( $models as $model ) {
+					foreach ( $model->getSupportedOptions() as $option ) {
+						if ( $option->getName()->isOutputMediaAspectRatio() && $option->isSupportedValue( $ratio ) ) {
+							return $ratio;
+						}
+					}
+				}
+			}
+
+			return [] === $models ? null : '';
+		} catch ( \Throwable ) {
+			// An availability check must answer, never raise.
+			return null;
+		}
+	}
+
+	/**
 	 * Whether this site can write text through the AI Client right now.
 	 *
 	 * The same question as `is_available()`, asked for text: `is_supported_for_text_generation()`
@@ -90,15 +139,17 @@ final class Client {
 	 * factory keeps the answer, and `generate_text()` asks again before any paid call.
 	 *
 	 * @since 2.5.0
+	 * @since 2.7.0 Can ask about one provider.
+	 * @param string $provider Connector id to ask about, or '' for any provider.
 	 * @return bool
 	 */
-	public static function is_text_available(): bool {
+	public static function is_text_available( string $provider = '' ): bool {
 		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
 			return false;
 		}
 
 		try {
-			return (bool) wp_ai_client_prompt()->is_supported_for_text_generation();
+			return (bool) self::pinned( wp_ai_client_prompt(), $provider )->is_supported_for_text_generation();
 		} catch ( \Throwable ) {
 			// An availability check must answer, never raise.
 			return false;
@@ -126,6 +177,7 @@ final class Client {
 		if (
 			! function_exists( 'wp_ai_client_prompt' )
 			|| ! class_exists( AiClient::class )
+			// @phpstan-ignore function.alreadyNarrowedType (Older copies of the SDK may lack it; the stubs declare the newest.)
 			|| ! method_exists( AiClient::class, 'isConfigured' )
 		) {
 			return false;
@@ -135,6 +187,32 @@ final class Client {
 			return (bool) AiClient::isConfigured( $connector_id );
 		} catch ( \Throwable ) {
 			// An availability check must answer, never raise.
+			return false;
+		}
+	}
+
+	/**
+	 * Whether a provider plugin has registered this id with core's registry.
+	 *
+	 * A lookup in memory: unlike `provider_configured()` it never asks the provider anything.
+	 *
+	 * @since 2.7.0
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	public static function provider_registered( string $connector_id ): bool {
+		if (
+			! function_exists( 'wp_ai_client_prompt' )
+			|| ! class_exists( AiClient::class )
+			// @phpstan-ignore function.alreadyNarrowedType (Older copies of the SDK may lack it; the stubs declare the newest.)
+			|| ! method_exists( AiClient::class, 'defaultRegistry' )
+		) {
+			return false;
+		}
+
+		try {
+			return (bool) AiClient::defaultRegistry()->hasProvider( $connector_id );
+		} catch ( \Throwable ) {
 			return false;
 		}
 	}
@@ -161,12 +239,15 @@ final class Client {
 	 * provider does today.
 	 *
 	 * @since 2.4.0
-	 * @param string $prompt The image prompt.
-	 * @param string $model  Preferred model id, or '' to let core choose.
+	 * @since NEXT_VERSION Takes the connector that must make the picture, and its shape.
+	 * @param string $prompt       The image prompt.
+	 * @param string $model        Preferred model id, or '' to let core choose.
+	 * @param string $connector_id Connector that must make it, or '' for any.
+	 * @param string $ratio        Shape to ask for, from image_ratio(), or '' for none.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
-	public static function generate_image( string $prompt, string $model = '' ): object {
+	public static function generate_image( string $prompt, string $model = '', string $connector_id = '', string $ratio = '' ): object {
 		// Checked here as well as by the factory that routes here: an in-process
 		// registry lookup, and it buys a clear 422 rather than whatever a prompt
 		// against an unconfigured site happens to produce.
@@ -179,10 +260,14 @@ final class Client {
 		}
 
 		try {
-			$builder = wp_ai_client_prompt( $prompt );
+			$builder = self::pinned( wp_ai_client_prompt( $prompt ), $connector_id );
 
 			if ( '' !== $model ) {
 				$builder = $builder->using_model_preference( $model );
+			}
+
+			if ( '' !== $ratio ) {
+				$builder = $builder->as_output_media_aspect_ratio( $ratio );
 			}
 
 			$result = $builder->generate_image_result();
@@ -225,23 +310,189 @@ final class Client {
 	 * naming an SDK class. The filter is added just before the builder is made and removed in `finally`
 	 * once the call ends, at the latest priority so another plugin's filter cannot shorten it.
 	 *
-	 * The model is a preference, not a pin (see `generate_image()`), and an empty `$system`,
-	 * `$model` or a non-positive `$timeout` is left to core.
+	 * The model is a preference, not a pin (see `generate_image()`). An empty `$model` prefers
+	 * `ModelChoice::preferences()`, and an empty `$system` or a non-positive `$timeout` is left
+	 * to core. No temperature is set, for the reason given in `generate_conversation()`.
 	 *
 	 * @since 2.5.0
-	 * @param string $prompt      The user prompt.
-	 * @param string $system      System instruction, or ''.
-	 * @param float  $temperature Sampling temperature.
-	 * @param int    $max_tokens  Most tokens to write.
-	 * @param int    $timeout     HTTP timeout in seconds, or 0 for core's default.
-	 * @param string $model       Preferred model id, or '' to let core choose.
+	 * @since 2.7.0 Takes no temperature, prefers Plume's balanced models and can pin a provider.
+	 * @param string $prompt     The user prompt.
+	 * @param string $system     System instruction, or ''.
+	 * @param int    $max_tokens Most tokens to write.
+	 * @param int    $timeout    HTTP timeout in seconds, or 0 for core's default.
+	 * @param string $model      Preferred model id, or '' for Plume's preferences.
+	 * @param string $provider   Only connector to use, or '' for any. A pin replaces $model with that
+	 *                           provider's list in `ModelChoice`, after $model when it is a Claude
+	 *                           model Plume knows.
 	 * @return object The AI Client's result.
 	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
 	 */
-	public static function generate_text( string $prompt, string $system, float $temperature, int $max_tokens, int $timeout, string $model = '' ): object {
-		if ( ! self::is_text_available() ) {
+	public static function generate_text( string $prompt, string $system, int $max_tokens, int $timeout, string $model = '', string $provider = '' ): object {
+		return self::run_text(
+			static function () use ( $prompt, $system, $max_tokens, $model, $provider ) {
+				$builder = self::pinned( wp_ai_client_prompt( $prompt ), $provider );
+
+				if ( '' !== $system ) {
+					$builder = $builder->using_system_instruction( $system );
+				}
+
+				$builder = $builder->using_model_preference( ...self::model_preference( $model, $provider ) );
+
+				return $builder
+					->using_max_tokens( $max_tokens )
+					->generate_text_result();
+			},
+			$timeout,
+			$provider
+		);
+	}
+
+	/**
+	 * Continue a conversation, with tools, and hand back the AI Client's own result object.
+	 *
+	 * No temperature is set: the SDK treats it as a requirement when it picks a model, which
+	 * would hide every model that refuses it. A `[provider, model]` pair keeps a conversation
+	 * with the company that signed its earlier messages: the preference alone falls back to
+	 * any provider, so the provider is fixed too and only the model can change.
+	 *
+	 * With tools, Claude is asked to store the request, so the next call of the turn can reuse
+	 * its start. If that option is refused, the prompt is sent once more without it.
+	 *
+	 * @since 2.6.0
+	 * @since 2.7.0 Asks Claude to store a request that has tools.
+	 * @param array<int, mixed>                  $messages   Plume history items (see Conversation).
+	 * @param array<int, array<string, mixed>>   $tools      Canonical tools.
+	 * @param string                             $system     System instruction, or ''.
+	 * @param int                                $max_tokens Most tokens to write.
+	 * @param int                                $timeout    HTTP timeout in seconds, or 0 for core's default.
+	 * @param array{0: string, 1: string}|string $model      `[provider id, model id]`, a preferred model id, or '' for Plume's preferences.
+	 * @param string                             $provider   Only connector to use, or '' for any. A `[provider, model]` pair still wins.
+	 * @return object The AI Client's result.
+	 * @throws ProviderException When the history cannot be sent, or the prompt is refused or fails.
+	 *
+	 * phpcs:ignore Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- Every throw is a ProviderException; the sniff cannot resolve them.
+	 */
+	public static function generate_conversation( array $messages, array $tools, string $system, int $max_tokens, int $timeout, array|string $model, string $provider = '' ): object {
+		try {
+			$history      = Conversation::to_messages( $messages );
+			$declarations = Conversation::to_declarations( $tools );
+
+			if ( [] === $history ) {
+				throw Conversation::unsupported();
+			}
+		} catch ( \Throwable $e ) {
+			// The SDK refusing a shape, or missing altogether, happens before any request is made.
+			throw $e instanceof ProviderException ? $e : Conversation::unsupported();
+		}
+
+		$pinned = is_array( $model ) ? $model[0] : $provider;
+
+		return self::run_text(
+			static function () use ( $history, $declarations, $system, $max_tokens, $model, $provider, $pinned ) {
+				$send = static function ( ?object $config ) use ( $history, $declarations, $system, $max_tokens, $model, $provider, $pinned ) {
+					$builder = self::pinned( wp_ai_client_prompt( $history ), $pinned );
+
+					if ( '' !== $system ) {
+						$builder = $builder->using_system_instruction( $system );
+					}
+
+					$builder = is_array( $model )
+						? $builder->using_model_preference( $model )
+						: $builder->using_model_preference( ...self::model_preference( $model, $provider ) );
+
+					if ( [] !== $declarations ) {
+						$builder = $builder->using_function_declarations( ...$declarations );
+					}
+
+					if ( null !== $config ) {
+						$builder = $builder->using_model_config( $config );
+					}
+
+					return $builder
+						->using_max_tokens( $max_tokens )
+						->generate_text_result();
+				};
+
+				// Only Claude takes the option, and tools are what make a turn send the same start again.
+				$config = Connectors::ROUTE_PROVIDER === $pinned && [] !== $declarations ? Conversation::reuse_config() : null;
+				$result = $send( $config );
+
+				// A second send is safe here: the request was refused before it was processed, so nothing was charged.
+				return null !== $config && self::refused_reuse( $result ) ? $send( null ) : $result;
+			},
+			$timeout,
+			$pinned
+		);
+	}
+
+	/**
+	 * Whether an answer is a refusal of the reuse option, by Claude or by a provider plugin
+	 * that already sets it.
+	 *
+	 * @since 2.7.0
+	 * @param mixed $result What core's builder returned.
+	 * @return bool
+	 */
+	private static function refused_reuse( $result ): bool {
+		return is_wp_error( $result )
+			// Not a token limit error: that one is charged.
+			&& in_array( $result->get_error_code(), [ 'prompt_client_error', 'prompt_invalid_argument' ], true )
+			&& 400 === self::status_from( $result->get_error_data() )
+			&& str_contains( $result->get_error_message(), 'cache_control' );
+	}
+
+	/**
+	 * Keep a prompt with one provider.
+	 *
+	 * @since 2.7.0
+	 * @param mixed  $builder  Core's prompt builder.
+	 * @param string $provider Connector id, or '' to leave the choice to core.
+	 * @return mixed The builder.
+	 */
+	private static function pinned( $builder, string $provider ) {
+		return '' === $provider ? $builder : $builder->using_provider( $provider );
+	}
+
+	/**
+	 * The model ids to prefer: the pinned provider's balanced models, else the one asked for,
+	 * else all of Plume's balanced models. On Claude, a model asked for that Plume knows goes
+	 * ahead of the balanced ones.
+	 *
+	 * When none of them is available, core chooses, and the reply names the model.
+	 *
+	 * @since 2.7.0
+	 * @param string $model    Requested model id, or ''.
+	 * @param string $provider Pinned connector id, or ''.
+	 * @return string[]
+	 */
+	private static function model_preference( string $model, string $provider ): array {
+		if ( '' !== $provider ) {
+			$balanced = ModelChoice::MODELS[ (string) array_search( $provider, Connectors::PROVIDERS, true ) ] ?? [];
+
+			return Connectors::ROUTE_PROVIDER === $provider && in_array( $model, ModelChoice::claude_models(), true )
+				? array_values( array_unique( [ $model, ...$balanced ] ) )
+				: $balanced;
+		}
+
+		return '' !== $model ? [ $model ] : ModelChoice::preferences( ProviderFactory::default_slug() );
+	}
+
+	/**
+	 * Run a text prompt: availability, request timeout and error mapping.
+	 *
+	 * @since 2.6.0
+	 * @param \Closure $prompt  Builds the prompt and runs it.
+	 * @param int      $timeout  HTTP timeout in seconds, or 0 for core's default.
+	 * @param string   $provider Pinned connector id, or ''.
+	 * @return object The AI Client's result.
+	 * @throws ProviderException When the prompt is refused, fails, or answers with something unusable.
+	 */
+	private static function run_text( \Closure $prompt, int $timeout, string $provider ): object {
+		if ( ! self::is_text_available( $provider ) ) {
 			throw self::failure(
-				__( 'The AI provider connected in WordPress is not available right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
+				Connectors::ROUTE_PROVIDER === $provider
+					? __( 'Claude is not available through WordPress right now. Check Settings → Connectors in WordPress, then try again.', 'plume' )
+					: __( 'The AI provider connected in WordPress is not available right now. Check Settings → Connectors in WordPress, then try again.', 'plume' ),
 				'ai_client_unavailable',
 				422
 			);
@@ -254,20 +505,7 @@ final class Client {
 				add_filter( 'wp_ai_client_default_request_timeout', $timeout_filter, PHP_INT_MAX );
 			}
 
-			$builder = wp_ai_client_prompt( $prompt );
-
-			if ( '' !== $system ) {
-				$builder = $builder->using_system_instruction( $system );
-			}
-
-			if ( '' !== $model ) {
-				$builder = $builder->using_model_preference( $model );
-			}
-
-			$result = $builder
-				->using_temperature( $temperature )
-				->using_max_tokens( $max_tokens )
-				->generate_text_result();
+			$result = $prompt();
 		} catch ( \Throwable ) {
 			// Core's wrapper catches `Exception`, so this is an `Error`: a broken integration,
 			// possibly after the provider answered and charged. Status 0 keeps it out of retries.

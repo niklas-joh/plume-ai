@@ -8,11 +8,20 @@ SCRIPT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/bin/check-wporg-zi
 setup() {
   WORK="$(mktemp -d /tmp/check-wporg-zip-XXXXXX)"
   mkdir -p "$WORK/plume/includes/Proxy"
-  for entry in admin editor generator usage seo images calendar inbox commands; do
+  for entry in admin settings editor seo images commands; do
     mkdir -p "$WORK/plume/assets/$entry"
     printf 'console.log(1);\n' > "$WORK/plume/assets/$entry/index.js"
     printf '<?php return [];\n' > "$WORK/plume/assets/$entry/index.asset.php"
   done
+  for entry in admin settings editor seo images; do
+    printf '.a{}\n' > "$WORK/plume/assets/$entry/index.css"
+    printf '.a{}\n' > "$WORK/plume/assets/$entry/index-rtl.css"
+  done
+  mkdir -p "$WORK/plume/assets/samples"
+  printf 'x' > "$WORK/plume/assets/samples/cafe.webp"
+  mkdir -p "$WORK/plume/assets/fonts"
+  printf 'x' > "$WORK/plume/assets/fonts/fraunces-latin-600.0a1b2c3d.woff2"
+  printf 'x' > "$WORK/plume/assets/fonts/OFL.txt"
   printf '<?php\nnamespace Plume\\Proxy;\nclass SiteRegistration {}\n' > "$WORK/plume/includes/Proxy/SiteRegistration.php"
   printf '=== Plume ===\nBuy Plume Pro through Freemius at https://checkout.freemius.com/\n' > "$WORK/plume/readme.txt"
   printf '* feat(pro): add plume_pro_ options and Plume\\Pro classes\n' > "$WORK/plume/CHANGELOG.md"
@@ -57,6 +66,14 @@ make_zip() {
   [ "$status" -eq 1 ]
 }
 
+@test "fails when the sample page's photo is missing" {
+  rm "$WORK/plume/assets/samples/cafe.webp"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/samples/cafe.webp is missing"* ]]
+}
+
 @test "fails when the zip contains the Freemius SDK folder" {
   mkdir -p "$WORK/plume/vendor/freemius/wordpress-sdk"
   printf 'x' > "$WORK/plume/vendor/freemius/wordpress-sdk/start.php"
@@ -86,6 +103,27 @@ make_zip() {
   done
 }
 
+@test "passes the one expression uninstall.php needs to keep Plume Pro's rows" {
+  printf "<?php\n\$wpdb->esc_like( 'plume_pro_' ) . '%%';\n" > "$WORK/plume/uninstall.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 0 ]
+}
+
+@test "fails on any other use of the Pro prefix in uninstall.php" {
+  printf "<?php\n\$wpdb->esc_like( 'plume_pro_' );\ndelete_option( 'plume_pro_x' );\n" > "$WORK/plume/uninstall.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+}
+
+@test "fails on that expression in any other file" {
+  printf "<?php\n\$wpdb->esc_like( 'plume_pro_' );\n" > "$WORK/plume/includes/uninstall.php"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+}
+
 @test "fails when the compiled admin bundle is missing (npm run build was skipped)" {
   rm "$WORK/plume/assets/admin/index.js"
   make_zip
@@ -102,6 +140,14 @@ make_zip() {
   [[ "$output" == *"assets/seo/index.js is missing"* ]]
 }
 
+@test "fails when the settings bundle is missing" {
+  rm "$WORK/plume/assets/settings/index.js"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/settings/index.js is missing"* ]]
+}
+
 @test "does not accept a bundle path nested deeper in the zip" {
   rm -r "$WORK/plume/assets/admin"
   mkdir -p "$WORK/plume/includes/x/assets/admin"
@@ -112,12 +158,31 @@ make_zip() {
   [ "$status" -eq 1 ]
 }
 
+@test "fails when a screen's right to left stylesheet is missing" {
+  rm "$WORK/plume/assets/seo/index-rtl.css"
+  make_zip
+  run bash "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/seo/index-rtl.css is missing"* ]]
+}
+
 @test "fails when the admin bundle's asset file is missing" {
   rm "$WORK/plume/assets/admin/index.asset.php"
   make_zip
   run "$SCRIPT" "$WORK/plume.zip"
   [ "$status" -eq 1 ]
   [[ "$output" == *"index.asset.php is missing"* ]]
+}
+
+@test "fails when the display font or its licence is missing" {
+  for file in "$WORK"/plume/assets/fonts/fraunces-* "$WORK/plume/assets/fonts/OFL.txt"; do
+    mv "$file" "$WORK/held"
+    rm -f "$WORK/plume.zip"
+    make_zip
+    run "$SCRIPT" "$WORK/plume.zip"
+    [ "$status" -eq 1 ] || return 1
+    mv "$WORK/held" "$file"
+  done
 }
 
 @test "fails with a usage error when the zip is missing" {

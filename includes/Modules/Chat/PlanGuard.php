@@ -98,7 +98,7 @@ final class PlanGuard {
 	 * `create_reverse` is for German, where the infinitive comes last. Set from #1604; German and
 	 * Swedish were checked against replies from a live model, nothing else was.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const OTHER_LANGUAGES = [
 		'de' => [
@@ -206,7 +206,7 @@ final class PlanGuard {
 	 * translation, a rewrite or feedback never matches, and neither does a negated or first
 	 * person sentence, so a miss (no recovery) is the usual outcome of a doubt.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $message The user's latest message.
 	 * @return string 'create' or ''.
 	 */
@@ -333,7 +333,7 @@ final class PlanGuard {
 	/**
 	 * Trim the first SCAN_LENGTH characters of a message, so only the request is read.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $message The user's latest message.
 	 * @return string
 	 */

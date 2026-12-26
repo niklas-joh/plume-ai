@@ -9,6 +9,7 @@ use Brain\Monkey\Functions;
 use Plume\Modules\Seo\SeoModule;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Helpers\WpdbStubFactory;
+use Plume\Tests\Helpers\WorkerAnswers;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -20,6 +21,11 @@ use PHPUnit\Framework\TestCase;
 class SeoAltTextFromImageTest extends TestCase {
 
 	private const THUMB_ID = 42;
+
+	/**
+	 * The featured image: the smallest JPEG around a text to look for.
+	 */
+	private const JPEG = "\xFF\xD8\xFF\xDA\x00\x02JPEGBYTES\xFF\xD9";
 
 	private const SEO_JSON = [
 		'meta_title'     => 'Herons of the Thames',
@@ -45,13 +51,15 @@ class SeoAltTextFromImageTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
+		WorkerAnswers::unreachable();
 		// A successful managed call asks whether a region refusal is on record (RegionRefusal::clear_if_flagged()).
 		Functions\when( 'get_transient' )->justReturn( false );
 		global $wpdb;
 		$wpdb = WpdbStubFactory::create(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Intentional test stub.
 		$this->uploads = sys_get_temp_dir() . '/plume-alt-uploads-' . uniqid();
 		mkdir( $this->uploads . '/2026/11', 0777, true );
-		file_put_contents( $this->uploads . '/2026/11/heron-768x512.jpg', 'JPEGBYTES' );
+		file_put_contents( $this->uploads . '/2026/11/heron-768x512.jpg', self::JPEG );
 	}
 
 	protected function tearDown(): void {
@@ -187,9 +195,11 @@ class SeoAltTextFromImageTest extends TestCase {
 		Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
+		$stored = WorkerAnswers::remembered( 'pro_managed' === $o['tier'] ? $o['tier'] : 'free', [], [ 'enabled_providers' => $o['enabled'] ] );
 		Functions\when( 'get_option' )->alias(
-			static function ( $key, $default = false ) use ( $o ) {
+			static function ( $key, $default = false ) use ( $o, $stored ) {
 				return match ( $key ) {
+					'plume_worker_config'    => $stored,
 					'plume_default_provider' => $o['default'],
 					'plume_image_provider'   => $o['image_provider'],
 					'plume_site_tier'        => $o['tier'],
@@ -200,13 +210,7 @@ class SeoAltTextFromImageTest extends TestCase {
 				};
 			}
 		);
-		Functions\when( 'get_transient' )->justReturn(
-			[
-				'enabled_providers' => $o['enabled'],
-				'models'            => [],
-				'default_models'    => [],
-			]
-		);
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'set_transient' )->justReturn( true );
 		// ProxyClient clears a stale site token on a 401.
 		Functions\when( 'delete_option' )->justReturn( true );
@@ -248,7 +252,7 @@ class SeoAltTextFromImageTest extends TestCase {
 	 * Whether any part of a request body carries the image bytes.
 	 */
 	private static function has_image( array $request ): bool {
-		return str_contains( json_encode( $request['body'] ), base64_encode( 'JPEGBYTES' ) );
+		return str_contains( json_encode( $request['body'], JSON_UNESCAPED_SLASHES ), base64_encode( self::JPEG ) );
 	}
 
 	// ── When no image is sent ────────────────────────────────────────────────
@@ -339,7 +343,7 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertCount( 1, $requests );
 		$content = $requests[0]['body']['messages'][0]['content'];
 		$this->assertSame( 'image', $content[0]['type'] );
-		$this->assertSame( base64_encode( 'JPEGBYTES' ), $content[0]['source']['data'] );
+		$this->assertSame( base64_encode( self::JPEG ), $content[0]['source']['data'] );
 		$this->assertSame( 'image/jpeg', $content[0]['source']['media_type'] );
 		$this->assertStringContainsString( 'About 125 characters', $content[1]['text'] );
 		$this->assertStringContainsString( 'British English', $content[1]['text'] );
@@ -460,7 +464,7 @@ class SeoAltTextFromImageTest extends TestCase {
 			'managed, auth failed'    => [ $managed, [ self::http_error( 401, [ 'error' => 'Unauthorised' ] ) ], 'provider_error' ],
 			'managed, other 503'      => [ $managed, [ self::http_error( 503, [ 'error' => 'Down' ] ) ], 'provider_error' ],
 			'direct, auth failed'     => [ [], [ self::http_error( 401, [ 'error' => [ 'message' => 'Bad key' ] ] ) ], 'provider_error' ],
-			'direct, timeout'         => [ [], [ new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ], 'provider_error' ],
+			'direct, timeout'         => [ [], [ new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ], 'request_timeout' ],
 		];
 	}
 
@@ -514,7 +518,7 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertFalse( self::has_image( $requests[0] ) );
 		$this->assertStringContainsString( 'generativelanguage.googleapis.com', $requests[1]['url'] );
 		$parts = $requests[1]['body']['contents'][0]['parts'];
-		$this->assertSame( base64_encode( 'JPEGBYTES' ), $parts[0]['inline_data']['data'] );
+		$this->assertSame( base64_encode( self::JPEG ), $parts[0]['inline_data']['data'] );
 		$this->assertStringContainsString( 'Herons of the Thames', $parts[1]['text'] );
 		$this->assertSame( 'image', $result['alt_text_source'] );
 		$this->assertSame( 'A grey heron standing in shallow water.', $result['alt_text'] );
@@ -668,6 +672,34 @@ class SeoAltTextFromImageTest extends TestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 'post', $result['alt_text_source'] );
+	}
+
+	// ── What the generate route answers ──────────────────────────────────────
+
+	/**
+	 * @return array<string, array{0: array<string, mixed>, 1: int, 2: string}>
+	 */
+	public static function failures_on_the_route(): array {
+		return [
+			'timeout'    => [ [ 'replies' => [ new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ) ] ], 502, 'request_timeout' ],
+			'no own key' => [ [ 'default' => 'openai', 'tier' => 'free', 'enabled' => [ 'claude' ] ], 422, 'provider_key_missing' ],
+			'refused'    => [ [ 'replies' => [ self::http_error( 401, [ 'error' => [ 'message' => 'Bad key' ] ] ) ] ], 502, 'provider_error' ],
+		];
+	}
+
+	/**
+	 * @dataProvider failures_on_the_route
+	 */
+	public function test_a_failed_generate_answers_with_its_own_status_and_code( array $site, int $status, string $code ): void {
+		$this->stub_site( $site, $requests );
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/seo/generate' );
+		$request->set_param( 'post_id', 1 );
+
+		$response = SeoModule::handle_generate( $request );
+
+		$this->assertSame( $status, $response->get_status() );
+		$this->assertSame( $code, $response->data['code'] );
+		$this->assertNotSame( '', $response->data['message'] );
 	}
 
 	// ── Clean-up of the alt text ─────────────────────────────────────────────

@@ -49,22 +49,10 @@ class SettingsRestControllerTest extends TestCase {
     }
 
     /**
-     * T38: the POST entry restricts image_provider to the values it can actually route.
-     *
-     * The enum is asserted against ProviderFactory::image_provider_choices() rather
-     * than a literal list, so that method stays the single source of truth. This is the
-     * widening the previous slice recorded as permitted: it asserted
-     * NATIVE_PROVIDERS while 'auto' was unroutable, and admits 'auto' now that both
-     * resolvers handle it.
-     *
-     * The absence of a `default` key is asserted too. save_settings() guards on
-     * null !== $image_provider, so a default would make the parameter always present
-     * and overwrite plume_image_provider on every unrelated save.
-     *
-     * @since NEXT_VERSION
-     * @return void
+     * Only an AI Plume can make pictures with is saved. No `default`, because save_settings()
+     * guards on null, so a default would rewrite the option on every unrelated save.
      */
-    public function test_settings_post_route_restricts_image_provider_to_routable_values(): void {
+    public function test_only_a_usable_image_ai_is_accepted_by_the_settings_route(): void {
         $args = null;
         Functions\when( 'register_rest_route' )->alias(
             function( $ns, $route, $options ) use ( &$args ) {
@@ -81,27 +69,13 @@ class SettingsRestControllerTest extends TestCase {
 
         ( new SettingsRestController() )->register_routes();
 
-        $this->assertIsArray( $args, 'The POST /settings entry must declare args.' );
-        $this->assertSame( 'string', $args['image_provider']['type'] ?? null );
-        $this->assertSame(
-            \Plume\Providers\ProviderFactory::image_provider_choices(),
-            $args['image_provider']['enum'] ?? null
-        );
-        $this->assertContains(
-            'auto',
-            $args['image_provider']['enum'] ?? [],
-            "Automatic must be selectable, or resolve_image_slug()'s 'auto' row is unreachable."
-        );
-        $this->assertArrayNotHasKey(
-            'default',
-            $args['image_provider'],
-            'A default would overwrite plume_image_provider on every unrelated save.'
-        );
-        $this->assertArrayNotHasKey(
-            'sanitize_callback',
-            $args['image_provider'],
-            'A sanitize_callback would silently disable the enum: core injects rest_parse_request_arg only when one is absent.'
-        );
+        $this->assertArrayNotHasKey( 'default', $args['image_provider'] );
+        $validate = $args['image_provider']['validate_callback'];
+        $this->assertTrue( $validate( 'gemini' ) );
+        $this->assertTrue( $validate( 'openai' ) );
+        foreach ( [ 'banana', '', 'wp:google', 123, [ 'gemini' ] ] as $bad ) {
+            $this->assertInstanceOf( \WP_Error::class, $validate( $bad ) );
+        }
     }
 
     // ── GET /settings — masked keys ───────────────────────────────────────────
@@ -117,7 +91,7 @@ class SettingsRestControllerTest extends TestCase {
                 'plume_default_provider' => 'claude',
                 'plume_image_provider'   => 'gemini',
                 'plume_site_voice'        => 'friendly',
-                'plume_modules'          => [ 'chat' => true, 'text_rewrite' => false, 'summaries' => false, 'seo' => false, 'images' => false, 'generator' => false, 'usage' => false ],
+                'plume_modules'          => [ 'chat' => true, 'seo' => false, 'images' => false, 'usage' => false ],
                 'plume_ollama_url'        => 'http://localhost:11434',
             ];
             return $map[ $key ] ?? $default;
@@ -135,8 +109,12 @@ class SettingsRestControllerTest extends TestCase {
             protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {} // Skip get_option in constructor.
+                    // Claude's key is saved but set aside, so it can still be replaced or removed.
                     public function has_key( string $provider ): bool {
-                        return in_array( $provider, [ 'claude', 'gemini' ], true );
+                        return 'gemini' === $provider;
+                    }
+                    public function key_source( string $provider ): string {
+                        return in_array( $provider, [ 'claude', 'gemini' ], true ) ? 'stored' : '';
                     }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
@@ -170,6 +148,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -184,9 +163,8 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( '', $data['api_keys']['openai'] );
         $this->assertSame( '', $data['api_keys']['gemini'] );
 
-        // An unset image provider means Gemini (ProviderFactory::make_image_provider());
-        // the Settings select must show that, not fall back to its first entry.
-        $this->assertSame( 'gemini', $response->data['image_provider'] );
+        // With nothing saved and no Gemini key, nothing is chosen and the select must say so.
+        $this->assertSame( '', $response->data['image_provider'] );
     }
 
     // ── GET /settings — enabled_modules ───────────────────────────────────────
@@ -212,6 +190,7 @@ class SettingsRestControllerTest extends TestCase {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
             }
@@ -230,7 +209,7 @@ class SettingsRestControllerTest extends TestCase {
         $enabled = $this->enabled_modules_for( null );
 
         $this->assertEqualsCanonicalizing(
-            [ 'chat', 'text_rewrite', 'summaries', 'seo', 'images', 'generator', 'usage' ],
+            [ 'chat', 'seo', 'images', 'usage' ],
             $enabled
         );
     }
@@ -246,14 +225,13 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertNotContains( 'seo', $enabled );
         $this->assertNotContains( 'chat', $enabled );
         $this->assertContains( 'images', $enabled );
-        $this->assertContains( 'generator', $enabled );
     }
 
     // ── GET /settings — image_route field ─────────────────────────────────────
 
     /**
-     * The Settings screen decides on Automatic and the Connectors link from `image_route`.
-     * Without the AI Client nothing is on offer, and the stored choice is not asked about.
+     * The Settings screen decides on the Connectors link from `image_route`.
+     * Without the AI Client nothing is on offer.
      *
      * @since NEXT_VERSION
      */
@@ -267,8 +245,7 @@ class SettingsRestControllerTest extends TestCase {
 
         $route = $controller->get_settings( new \WP_REST_Request() )->data['image_route'];
 
-        $this->assertSame( [ 'automatic', 'show', 'url' ], array_keys( $route ) );
-        $this->assertFalse( $route['automatic'] ); // wp_ai_client_prompt is not defined in the Brain Monkey test environment
+        $this->assertSame( [ 'show', 'url' ], array_keys( $route ) );
         $this->assertFalse( $route['show'] );
         $this->assertSame( '', $route['url'] );
     }
@@ -295,7 +272,11 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertArrayHasKey( '/settings/connectors', $routes );
         $route = $routes['/settings/connectors'];
         $this->assertSame( \WP_REST_Server::READABLE, $route['methods'] );
-        $this->assertSame( [ $controller, 'check_permission' ], $route['permission_callback'] );
+        Functions\when( '__' )->returnArg();
+        Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'manage_options' === $cap );
+        $this->assertTrue( $route['permission_callback']() );
+        Functions\when( 'current_user_can' )->alias( static fn( $cap ) => 'manage_options' !== $cap );
+        $this->assertSame( 403, $route['permission_callback']()->get_error_data()['status'] );
         $this->assertArrayNotHasKey( 'args', $route );
     }
 
@@ -364,6 +345,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -448,6 +430,13 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'get_user_meta' )->alias( fn( $uid, $key, $single ) => $key === 'plume_tier' ? 'pro_byok' : null );
         Functions\when( '__' )->returnArg();
+        $deleted = [];
+        Functions\when( 'delete_transient' )->alias(
+            static function ( string $key ) use ( &$deleted ): bool {
+                $deleted[] = $key;
+                return true;
+            }
+        );
 
         $api_key_calls = [];
         $controller = new class( $api_key_calls ) extends SettingsRestController {
@@ -473,7 +462,7 @@ class SettingsRestControllerTest extends TestCase {
             'default_provider' => 'claude',
             'image_provider'   => 'gemini',
             'site_voice'       => 'professional',
-            'enabled_modules'  => [ 'chat', 'summaries' ],
+            'enabled_modules'  => [ 'chat', 'images' ],
             'api_keys'         => [
                 'claude'     => 'sk-new-key',
                 'openai'     => '••••••',   // masked — must be skipped
@@ -490,15 +479,14 @@ class SettingsRestControllerTest extends TestCase {
         // Options updated.
         $this->assertSame( 'claude',                     $stored['plume_default_provider'] );
         $this->assertSame( 'gemini',                     $stored['plume_image_provider'] );
+        // Saving the choice drops the kept answer about which AIs make pictures.
+        $this->assertContains( 'plume_wp_ai_image_available', $deleted );
         $this->assertSame( [ 'extra' => 'professional' ], $stored['plume_site_voice'] );
         $this->assertArrayHasKey( 'plume_modules', $stored );
         $modules_map = $stored['plume_modules'];
         $this->assertTrue( $modules_map['chat'] );
-        $this->assertTrue( $modules_map['summaries'] );
-        $this->assertFalse( $modules_map['text_rewrite'] );
+        $this->assertTrue( $modules_map['images'] );
         $this->assertFalse( $modules_map['seo'] );
-        $this->assertFalse( $modules_map['images'] );
-        $this->assertFalse( $modules_map['generator'] );
         $this->assertArrayNotHasKey( 'frontend_widget', $modules_map );
         $this->assertFalse( $modules_map['usage'] );
         $this->assertSame( 'http://localhost:11434',      $stored['plume_ollama_url'] );
@@ -531,6 +519,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -574,6 +563,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -686,6 +676,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -713,6 +704,7 @@ class SettingsRestControllerTest extends TestCase {
                 $stub = new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
                 return $stub;
@@ -733,6 +725,7 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( '__' )->returnArg();
+        Functions\when( 'delete_transient' )->justReturn( true );
 
         $api_key_calls = [];
         $controller = new class( $api_key_calls ) extends SettingsRestController {
@@ -891,18 +884,13 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
         Functions\when( 'get_post_types' )->justReturn( [] );
         Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'plume_site_tier' === $key ? $tier : $default );
-        Functions\when( 'get_transient' )->justReturn(
-            [
-                'enabled_providers' => [ 'claude' ],
-                'models'            => [],
-                'default_models'    => [],
-            ]
-        );
+        Functions\when( 'get_transient' )->justReturn( false );
         $controller = new class extends SettingsRestController {
             protected function make_provider_settings(): \Plume\Settings\ProviderSettings {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
             }
@@ -926,6 +914,7 @@ class SettingsRestControllerTest extends TestCase {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                     public function set_api_key( string $provider, string $key ): void {}
                 };
@@ -1043,6 +1032,7 @@ class SettingsRestControllerTest extends TestCase {
                 return new class extends \Plume\Settings\ProviderSettings {
                     public function __construct() {}
                     public function has_key( string $provider ): bool { return false; }
+                    public function key_source( string $provider ): string { return ''; }
                     public function get_api_key( string $provider ): string { return ''; }
                 };
             }
@@ -1209,22 +1199,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( 0, $stored['plume_share_usage_stats'] );
     }
 
-    public function test_check_permission_rejects_non_admin_with_403(): void {
-        Functions\when( 'current_user_can' )->justReturn( false );
-        Functions\when( '__' )->returnArg();
-
-        $result = ( new SettingsRestController() )->check_permission();
-
-        $this->assertInstanceOf( \WP_Error::class, $result );
-        $this->assertSame( 403, $result->get_error_data()['status'] );
-    }
-
-    public function test_check_permission_allows_admin(): void {
-        Functions\when( 'current_user_can' )->justReturn( true );
-
-        $this->assertTrue( ( new SettingsRestController() )->check_permission() );
-    }
-
     /**
      * Save a request against stored options and return what was written.
      *
@@ -1286,6 +1260,21 @@ class SettingsRestControllerTest extends TestCase {
                 $options
             )['plume_chat_model']
         );
+    }
+
+    /**
+     * Claude answers there whatever the default provider is.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_a_connected_claude_account_keeps_the_chat_model(): void {
+        $options = [
+            'plume_connection'       => 'connected',
+            'plume_default_provider' => 'claude',
+            'plume_chat_model'       => 'claude-haiku-5-5',
+        ];
+
+        $this->assertArrayNotHasKey( 'plume_chat_model', $this->saved_by( [ 'default_provider' => 'openai' ], $options ) );
     }
 
     /**

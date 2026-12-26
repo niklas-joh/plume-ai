@@ -9,7 +9,9 @@
  *
  *   - every PR needs exactly one `risk:t0|t1|t2` label (Dependabot PRs default to t0)
  *   - sensitive paths force T2 (money, auth, data, CI, and the agent instructions
- *     and gate rules). Worker and proxy code is judged by impact, not path
+ *     and gate rules). Worker and proxy code is judged by impact, not path. A
+ *     renamed file is judged by its old and new names, and a PR whose files cannot
+ *     all be listed is T2
  *   - T2, `needs-owner` and `agent:blocked` PRs never pass: the owner merges T2
  *   - the Claude review must have completed, and no open `code-review` +
  *     `blocking` issue for the PR may remain
@@ -70,11 +72,12 @@ export const REQUIRED_CHECKS = [
 	'JS / CSS Lint',
 ];
 
-// Check runs the gate never waits for: its own job, the review (judged
-// separately by reviewOutcome) and the screenshot review aids.
+// Check runs the gate never waits for: its own job, the review's two jobs (judged
+// separately by reviewOutcome, on claude-review) and the screenshot review aids.
 export const IGNORED_CHECKS = [
 	/^Merge gate$/,
 	/^claude-review$/,
+	/^review-session$/,
 	/^Screenshots /,
 ];
 
@@ -119,11 +122,13 @@ const QUALITY_CHECKS_ALWAYS = [
 
 // Jobs that pr-checks.yml skips unless some path filter matches. When a changed
 // file matches `when`, the job must have run and passed: a skip would be a
-// workflow bug and holds the PR instead of letting it through. Each `when` must
-// stay a SUBSET of the real filter in pr-checks.yml (a wider one would make the
-// gate wait for a job that never runs and deadlock). Jobs that may legitimately
-// skip (Real Integration skips on a push once the PR has a passing run) are not listed;
-// they still fail the gate if they fail or are still running.
+// workflow bug and holds the PR instead of letting it through. Every job here
+// must come from a workflow that starts for the files named: pr-checks.yml does
+// not start for a docs-only change.
+// Each `when` must stay a SUBSET of the real filter in pr-checks.yml (a wider one
+// would make the gate wait for a job that never runs and deadlock). Jobs that may
+// legitimately skip (Real Integration skips on a push once the PR has a passing
+// run) are not listed; they still fail the gate if they fail or are still running.
 export const EXPECTED_CHECKS = [
 	{
 		when: /\.php$|^composer\.(json|lock)$/,
@@ -139,8 +144,14 @@ export const EXPECTED_CHECKS = [
 	{ when: /^(includes|tests\/E2E)\//, jobs: [ /^E2E / ] },
 	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
 	{
-		when: /^\.github\/scripts\/(autofix-status|merge-gate)/,
+		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate|feature-try)/,
 		jobs: [ /^Auto-fix status script / ],
+	},
+	// feature-try.yml, the one real AI try of a feature. It can end after the
+	// rest, so the gate waits for it to appear.
+	{
+		when: /^tests\/FeatureTry\/[^/]+\.js$/,
+		jobs: [ /^Feature try / ],
 	},
 ];
 
@@ -151,8 +162,10 @@ export const SENSITIVE = [
 		// by path (the Worker deploys on its own: dev on merge, production on
 		// release). What stays here is config, dependencies, and the files that
 		// hold sign-in, request signing, site registration and credits.
-		re: /^plume-proxy\/(wrangler\.toml|package(-lock)?\.json)$/,
-		why: 'Worker config and dependencies',
+		// Dependency bumps are judged by impact (the dependency audit and the
+		// security review cover them). The Worker config holds routes and bindings.
+		re: /^plume-proxy\/wrangler\.toml$/,
+		why: 'Worker config',
 	},
 	{
 		re: /^plume-proxy\/src\/(auth|signature|challenge|registration|registrationQuota|credits|usageCounter|blocklist|tierSync)\.ts$/,
@@ -167,8 +180,31 @@ export const SENSITIVE = [
 		why: 'payments, tiers or database',
 	},
 	{
-		re: /^\.github\/(workflows|actions|scripts)\//,
-		why: 'CI and its permissions',
+		// Every workflow is sensitive unless it is on the read-only list below
+		// (no secrets, no write permission), so a new workflow starts out held.
+		// release-checks.yml holds no secrets, but it can stop a release, so it
+		// is not on that list.
+		// Plain test and lint workflows, the screenshot and setup actions and the
+		// small helper scripts are judged by impact like the rest of the plugin.
+		re: new RegExp(
+			[
+				'^\\.github\\/workflows\\/(?!(ci|pr-title)\\.yml$)',
+				'^\\.github\\/actions\\/live-tests\\/',
+				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
+				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
+				// What limits the spend of a real AI try.
+				'^\\.github\\/scripts\\/feature-try\\.mjs$',
+				'^\\.claude\\/skills\\/plume-verify\\/try-site\\/',
+				'^tests\\/RealTasks\\/SpendGuard\\.php$',
+			].join( '|' )
+		),
+		why: 'CI that holds secrets, deploys or releases, or the merge gate itself',
+	},
+	{
+		// The release stops when this check fails, so weakening it (including
+		// listing a difference as intended) goes to the owner.
+		re: /^tests\/InstallCheck\//,
+		why: 'release install and upgrade check',
 	},
 	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
@@ -205,10 +241,49 @@ export const SENSITIVE = [
 	},
 	{ re: /^uninstall\.php$/, why: 'deletes user data' },
 	{
-		re: /^\.releaserc\.json$|^bin\/(build-wporg|stamp-since-tags)\.sh$/,
+		// .releaserc.json runs these inside the release job; check-wporg-zip.sh
+		// is what keeps Pro and Freemius code out of the WordPress.org zip.
+		re: /^\.releaserc\.json$|^bin\/(build-wporg|build-pro|check-wporg-zip|stamp-since-tags)\.sh$/,
 		why: 'release pipeline',
 	},
 ];
+
+// GitHub lists at most 3,000 files for a pull request (30 pages of 100).
+const FILE_PAGES = 30;
+
+/**
+ * Every path a PR touches. A renamed file counts under its old name too, so that
+ * moving a sensitive file somewhere else cannot lower the tier.
+ *
+ * @param {Array<{filename: string, previous_filename?: string}>} rows PR file rows from the API.
+ * @return {string[]} Unique paths.
+ */
+export function changedPaths( rows ) {
+	return [
+		...new Set(
+			rows.flatMap( ( f ) =>
+				[ f.filename, f.previous_filename ].filter( Boolean )
+			)
+		),
+	];
+}
+
+/**
+ * Whether the file list may be missing files. Fails closed: with no total from
+ * GitHub, or a listing as long as the longest one it gives, nothing proves that
+ * every file was read.
+ *
+ * @param {number} total  the PR's changed_files
+ * @param {number} listed file rows read (a rename is one row)
+ * @return {boolean} True when the list cannot be trusted to be complete.
+ */
+export function listIncomplete( total, listed ) {
+	return (
+		! Number.isInteger( total ) ||
+		listed < total ||
+		listed >= FILE_PAGES * 100
+	);
+}
 
 // Files the Claude review skips (mirrors its paths-ignore).
 const REVIEW_IGNORED =
@@ -220,9 +295,10 @@ const REVIEW_IGNORED =
  *
  * @param {string[]} files   changed paths
  * @param {Object<string,string>} checks  name → success | skipped | failure | pending
+ * @param {string[]} [everyName]  changed paths with the old names of renamed files
  * @return {?{state: string, description: string}} Problem, or null.
  */
-export function allChecksVerdict( files, checks ) {
+export function allChecksVerdict( files, checks, everyName = files ) {
 	const names = Object.keys( checks ).filter(
 		( n ) => ! IGNORED_CHECKS.some( ( re ) => re.test( n ) )
 	);
@@ -236,17 +312,19 @@ export function allChecksVerdict( files, checks ) {
 
 	// What must have run. Quality checks start unless every file is docs-only.
 	const expected = [];
-	const docsOnly =
-		files.length > 0 &&
-		files.every( ( f ) =>
-			QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) )
-		);
+	const isDocs = ( f ) =>
+		QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) );
+	const docsOnly = files.length > 0 && files.every( isDocs );
 	if ( ! docsOnly ) {
 		expected.push( ...QUALITY_CHECKS_ALWAYS );
 	}
-	for ( const group of EXPECTED_CHECKS ) {
-		if ( files.some( ( f ) => group.when.test( f ) ) ) {
-			expected.push( ...group.jobs );
+	// pr-checks.yml does not start for a docs-only change, so no folder's job is
+	// expected then. A code file renamed to a docs name is not a docs-only change.
+	if ( ! docsOnly || ! everyName.every( isDocs ) ) {
+		for ( const group of EXPECTED_CHECKS ) {
+			if ( files.some( ( f ) => group.when.test( f ) ) ) {
+				expected.push( ...group.jobs );
+			}
 		}
 	}
 	const skipped = [];
@@ -362,7 +440,9 @@ export function pollable( pr, now ) {
  * @param {boolean} pr.draft
  * @param {string}  pr.author      login of the PR author
  * @param {string[]} pr.labels
- * @param {string[]} pr.files      changed paths
+ * @param {string[]} pr.files      changed paths, old names of renamed files included
+ * @param {string[]} [pr.currentFiles] changed paths under their new names only; defaults to files
+ * @param {boolean} [pr.incomplete]   the changed files could not all be listed
  * @param {'success'|'failure'|'missing'} pr.review  outcome of the Claude review on any PR commit
  * @param {number[]} pr.blocking   open code-review + blocking issues for this PR
  * @param {Object<string,string>} pr.ci  REQUIRED_CHECKS name → success | failure | pending | missing
@@ -437,6 +517,12 @@ export function evaluate( pr ) {
 			`T2 required: ${ hits[ 0 ].f } (${ hits[ 0 ].why })`
 		);
 	}
+	if ( pr.incomplete && tier !== 't2' ) {
+		return res(
+			'failure',
+			'T2 required: not every changed file could be listed'
+		);
+	}
 	if ( labels.has( BLOCKED_LABEL ) ) {
 		return res( 'failure', `Held: ${ BLOCKED_LABEL }` );
 	}
@@ -475,7 +561,18 @@ export function evaluate( pr ) {
 	if ( ciWaiting.length ) {
 		return wait( `Waiting for CI: ${ ciWaiting.join( ', ' ) }`, ciWaiting );
 	}
-	const all = allChecksVerdict( pr.files, pr.checks || {} );
+	// GitHub decides from its own paths-ignore whether PR Quality Checks starts
+	// at all, and may look at new names only. Expecting it for an old name, when
+	// every new name is ignored, could wait for a workflow that never starts.
+	const current = pr.currentFiles || pr.files;
+	const ignoredNow = current.every( ( f ) =>
+		QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) )
+	);
+	const all = allChecksVerdict(
+		ignoredNow ? current : pr.files,
+		pr.checks || {},
+		pr.files
+	);
 	if ( all ) {
 		return all.state === 'pending'
 			? wait( all.description, all.waitingOn )
@@ -515,9 +612,9 @@ async function gh(
 	return r.status === 204 ? null : r.json();
 }
 
-async function paged( path ) {
+async function paged( path, maxPages = 10 ) {
 	const out = [];
-	for ( let page = 1; page <= 10; page++ ) {
+	for ( let page = 1; page <= maxPages; page++ ) {
 		const sep = path.includes( '?' ) ? '&' : '?';
 		const batch = await gh(
 			`${ path }${ sep }per_page=100&page=${ page }`
@@ -529,6 +626,17 @@ async function paged( path ) {
 		}
 	}
 	return out;
+}
+
+/**
+ * The PR's file rows, as many as GitHub will list.
+ *
+ * @param {string} repo   owner/name
+ * @param {number} number PR number
+ * @return {Promise<Object[]>} File rows.
+ */
+export function listFiles( repo, number ) {
+	return paged( `/repos/${ repo }/pulls/${ number }/files`, FILE_PAGES );
 }
 
 async function reviewOutcome( repo, number ) {
@@ -730,9 +838,7 @@ async function main() {
 			return;
 		}
 	}
-	const files = (
-		await paged( `/repos/${ repo }/pulls/${ number }/files` )
-	).map( ( f ) => f.filename );
+	const rows = await listFiles( repo, number );
 	const { ci, checks, latestStart } = await ciStatus( repo, pr.head.sha );
 	// The wait starts at the head commit or the newest check start, whichever is
 	// later, so a push or a re-run restarts the timeout clock.
@@ -749,7 +855,9 @@ async function main() {
 			: null,
 		author: pr.user.login,
 		labels: pr.labels.map( ( l ) => l.name ),
-		files,
+		files: changedPaths( rows ),
+		currentFiles: rows.map( ( f ) => f.filename ),
+		incomplete: listIncomplete( pr.changed_files, rows.length ),
 		review: await reviewOutcome( repo, number ),
 		blocking: await blockingIssues( repo, number ),
 		ci,

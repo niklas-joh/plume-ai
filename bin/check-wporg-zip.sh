@@ -19,9 +19,10 @@ FAILED=0
 
 # 0. Every compiled bundle must be in the zip, at the plugin root (see the note above). These are
 # the entry points in webpack.config.js, so add a new one here too. JS + asset.php presence is
-# treated as proof the build ran; CSS is not checked here (some screens, like commands, emit none).
+# treated as proof the build ran. Some screens, like commands, emit no CSS, but where there is an
+# index.css there must be an index-rtl.css, which replaces it on right to left sites.
 ZIP_LIST=$(unzip -Z1 "$ZIP")
-for ENTRY in admin editor generator usage seo images calendar inbox commands; do
+for ENTRY in admin settings editor seo images commands; do
     for FILE in index.js index.asset.php; do
         REQUIRED="assets/${ENTRY}/${FILE}"
         PATTERN="^[^/]+/${REQUIRED//./\\.}\$"
@@ -30,6 +31,26 @@ for ENTRY in admin editor generator usage seo images calendar inbox commands; do
             FAILED=1
         fi
     done
+    CSS_PATTERN="^[^/]+/assets/${ENTRY}/index\.css\$"
+    RTL_PATTERN="^[^/]+/assets/${ENTRY}/index-rtl\.css\$"
+    if grep -qE "$CSS_PATTERN" <<< "$ZIP_LIST" && ! grep -qE "$RTL_PATTERN" <<< "$ZIP_LIST"; then
+        echo "check-wporg-zip: assets/${ENTRY}/index-rtl.css is missing. Run 'npm run build' before packaging." >&2
+        FAILED=1
+    fi
+done
+
+# The photo on the first screen's sample page, which is not built but must travel with the plugin.
+if ! grep -qE '^[^/]+/assets/samples/cafe\.webp$' <<< "$ZIP_LIST"; then
+    echo "check-wporg-zip: assets/samples/cafe.webp is missing." >&2
+    FAILED=1
+fi
+
+# The display font (its file name may carry a content hash) and its licence, which must travel with it.
+for PATTERN in '^[^/]+/assets/fonts/fraunces-latin-600(\.[a-f0-9]+)?\.woff2$' '^[^/]+/assets/fonts/OFL\.txt$'; do
+    if ! grep -qE "$PATTERN" <<< "$ZIP_LIST"; then
+        echo "check-wporg-zip: the display font or its licence is missing (assets/fonts/). Run 'npm run build' before packaging." >&2
+        FAILED=1
+    fi
 done
 
 # 1. Paths that must never be in the zip.
@@ -60,6 +81,15 @@ SIGNATURES=(
 WORK_DIR="$(mktemp -d)"
 trap 'rm -rf "$WORK_DIR"' EXIT
 unzip -q "$ZIP" -d "$WORK_DIR"
+
+# uninstall.php has to name Plume Pro's prefix to leave Pro's rows in place. Only that one
+# expression is taken out before the search, so any other use of the prefix there still fails.
+for script in "$WORK_DIR"/*/uninstall.php; do
+    if [[ -f "$script" ]]; then
+        sed "s/esc_like( 'plume_pro_' )/esc_like()/g" "$script" > "${script}.checked"
+        mv "${script}.checked" "$script"
+    fi
+done
 
 for signature in "${SIGNATURES[@]}"; do
     HITS=$(grep -rIlE --exclude='CHANGELOG.md' -e "$signature" "$WORK_DIR" | sed "s|^${WORK_DIR}/||" || true)

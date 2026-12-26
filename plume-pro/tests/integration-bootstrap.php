@@ -17,6 +17,20 @@ if ( ! file_exists( $_tests_dir . '/includes/functions.php' ) ) {
 }
 require_once $_tests_dir . '/includes/functions.php';
 
+// The suite runs on Plume AI's Composer autoloader, which does not know Pro's test classes.
+spl_autoload_register(
+	static function ( string $class_name ): void {
+		$prefix = 'Plume\\Pro\\Tests\\';
+		if ( 0 !== strpos( $class_name, $prefix ) ) {
+			return;
+		}
+		$file = __DIR__ . '/' . str_replace( '\\', '/', substr( $class_name, strlen( $prefix ) ) ) . '.php';
+		if ( file_exists( $file ) ) {
+			require_once $file;
+		}
+	}
+);
+
 // Plume AI's dev dependencies (PHPUnit polyfills) live in the free plugin's vendor/.
 $plume_free_dir = getenv( 'PLUME_FREE_DIR' ) ?: dirname( __DIR__, 2 );
 
@@ -29,3 +43,10 @@ tests_add_filter(
 );
 
 require_once $_tests_dir . '/includes/bootstrap.php';
+
+// Before the first test. WordPress's test case turns CREATE TABLE into a temporary table, which SHOW TABLES,
+// and so Schema::exists(), does not see. And creating a table in a test commits what the test wrote.
+\Plume\DB\Schema::create_tables();
+if ( class_exists( \Plume\Pro\Runs\Schema::class ) ) {
+	\Plume\Pro\Runs\Schema::create_tables();
+}

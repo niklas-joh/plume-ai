@@ -6,6 +6,7 @@ import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { recentMonthKeys, usageKey } from '../src/usageBreakdown';
 import { getBackgroundLimits } from '../src/credits';
+import { HOLD_LAPSE_MS } from '../src/usageCounter';
 
 const TOKEN =
 	'cccc0000000000000000000000000000000000000000000000000000000000c1';
@@ -196,6 +197,39 @@ describe( 'UsageCounter', () => {
 			// Gone: read again from (empty) KV rather than found at 5.
 			expect( await stub.read( TOKEN, '2020-01' ) ).toBe( 0 );
 		} );
+
+		it( 'drops them on a new month even though the month already has an empty row', async () => {
+			const { stub } = setup();
+			await stub.setTotal( '2020-01', 5 );
+			// The limit check reads the month first, which creates its row at 0.
+			await stub.read( TOKEN, MONTH );
+
+			await stub.charge( TOKEN, MONTH, 1, CHAT );
+
+			expect( await stub.read( TOKEN, '2020-01' ) ).toBe( 0 );
+		} );
+
+		it( 'does not sweep again on later charges of the month', async () => {
+			const { stub } = setup();
+			await stub.charge( TOKEN, MONTH, 1, CHAT );
+			await stub.setTotal( '2020-01', 5 );
+
+			await stub.charge( TOKEN, MONTH, 1, CHAT );
+
+			expect( await stub.read( TOKEN, '2020-01' ) ).toBe( 5 );
+		} );
+
+		it( 'keeps the three months of the history when a new month starts', async () => {
+			const { stub } = setup();
+			const [ current, previous, oldest ] = recentMonthKeys( new Date() );
+			await stub.setTotal( oldest ?? MONTH, 7 );
+			await stub.setTotal( previous ?? MONTH, 6 );
+
+			await stub.charge( TOKEN, current ?? MONTH, 1, CHAT );
+
+			expect( await stub.read( TOKEN, oldest ?? MONTH ) ).toBe( 7 );
+			expect( await stub.read( TOKEN, previous ?? MONTH ) ).toBe( 6 );
+		} );
 	} );
 } );
 
@@ -297,5 +331,40 @@ describe( 'UsageCounter background lane', () => {
 		await stub.backgroundCharge( MONTH, 'a', 'none', 1 );
 		expect( ( await stub.backgroundRead( '2000-01', 'a' ) ).pool ).toBe( 0 );
 		expect( ( await stub.backgroundRead( oldest ?? MONTH, 'a' ) ).pool ).toBe( 1 );
+	} );
+} );
+
+describe( 'UsageCounter replies with no text', () => {
+	it( 'counts fees set aside towards the limit until they are settled or lapse', async () => {
+		vi.useFakeTimers( { toFake: [ 'Date' ] } );
+		const { stub } = setup();
+		const first = await stub.unchargedHold( MONTH, 10, 10 );
+		expect( first.ok ).toBe( true );
+		expect( await stub.unchargedHold( MONTH, 1, 10 ) ).toEqual( {
+			ok: false,
+			reached: false,
+		} );
+
+		vi.advanceTimersByTime( HOLD_LAPSE_MS + 1 );
+		expect( ( await stub.unchargedHold( MONTH, 10, 10 ) ).ok ).toBe( true );
+
+		await stub.unchargedSettle( '', MONTH, 10 );
+		expect( await stub.unchargedHold( MONTH, 1, 10 ) ).toEqual( {
+			ok: false,
+			reached: true,
+		} );
+		vi.useRealTimers();
+	} );
+
+	it( 'prunes months older than the last three when it counts', async () => {
+		const { stub } = setup();
+		const [ , , oldest ] = recentMonthKeys( new Date() );
+		await stub.unchargedSettle( '', '2000-01', 1 );
+		await stub.unchargedSettle( '', oldest ?? MONTH, 1 );
+		await stub.unchargedSettle( '', MONTH, 1 );
+		expect( await stub.unchargedRead( '2000-01' ) ).toBe( 0 );
+		expect( await stub.unchargedRead( oldest ?? MONTH ) ).toBe(
+			oldest ? 1 : 2
+		);
 	} );
 } );

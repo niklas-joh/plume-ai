@@ -18,6 +18,7 @@ use Plume\Telemetry\EventsRestController;
 use Plume\Telemetry\PrivacyPolicy;
 use Plume\Telemetry\Telemetry;
 use Plume\Telemetry\UpgradeRedirect;
+use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
 use Plume\Modules\Images\ImageDrafts;
 
@@ -119,6 +120,8 @@ class Plugin {
 		// user-initiated proxy request instead.
 		// Before any REST callback: a site that had already registered stays connected.
 		add_action( 'init', [ Connection::class, 'adopt_existing' ], 1 );
+		// After it, so that a site just taken as on Plume credits is noted as such.
+		add_action( 'init', [ Connection::class, 'remember_own_route' ], 1 );
 		// Before any admin screen or REST route reads the tables; skipped on the front end.
 		add_action( 'init', [ Schema::class, 'maybe_upgrade' ] );
 		add_action( 'rest_api_init', [ Schema::class, 'maybe_upgrade' ] );
@@ -135,21 +138,22 @@ class Plugin {
 		\Plume\Content\ContentGaps::register();
 		// Before core first reads the Abilities API registry.
 		\Plume\Tools\ToolAbilities::register_hooks();
-		// Background runs: inert until a skill's handler starts one.
-		\Plume\Runs\RunEngine::register();
-		// Retention, deleted-user clean-up and the privacy tools stay on whatever the inbox switch says.
-		\Plume\Runs\RunRetention::register();
-		\Plume\Runs\RunPrivacy::register();
-		add_action( 'plume_register_rest_routes', [ \Plume\Runs\InboxRestController::class, 'register_routes' ] );
-		add_action( 'plume_register_rest_routes', [ \Plume\Runs\ActivityRestController::class, 'register_routes' ] );
+		\Plume\PageEdit\BeforeCopies::register_hooks();
+		// Outside the chat module, so that kept pages still expire while chat is off.
+		\Plume\PageMake\PageList::register_hooks();
+		\Plume\PageMake\PageSource::register_hooks();
+		\Plume\PageMake\SamplePage::register_hooks();
+		add_filter( 'plugin_action_links_' . PLUME_BASENAME, [ \Plume\Admin\AdminMenu::class, 'action_links' ] );
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
-		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();
 		\Plume\Admin\RegionUnsupportedNotice::register();
+		\Plume\Admin\OwnKeyNotice::register();
 		\Plume\Admin\CommandPalette::register();
-		\Plume\Admin\CalendarPage::register();
+		// The Calendar and Activity moved out: their old addresses, and a note for a site whose add-on is behind.
+		\Plume\Admin\MovedScreens::register();
+		add_action( 'admin_init', [ self::class, 'retire_run_housekeeping' ] );
 		// Reads the plan back from the Worker on Plume admin screens, at most once a day.
 		\Plume\Tiers\TierSync::register();
 		// Opt-in usage events: inert (no WordPress calls beyond the consent read) until
@@ -160,9 +164,7 @@ class Plugin {
 		if ( $this->modules->is_enabled( 'chat' ) ) {
 			add_action( 'plugins_loaded', [ \Plume\Modules\Chat\ChatModule::class, 'register' ], 20 );
 			\Plume\Modules\Editor\EditorModule::register();
-		}
-		if ( $this->modules->is_enabled( 'generator' ) ) {
-			\Plume\Modules\Generator\GeneratorModule::register();
+			\Plume\PageEdit\PageEditing::register_hooks();
 		}
 		if ( $this->modules->is_enabled( 'usage' ) ) {
 			\Plume\Modules\Usage\UsageModule::register();
@@ -248,7 +250,7 @@ class Plugin {
 		$users = get_users(
 			[
 				'meta_key'   => TierManager::META_KEY,
-				'meta_value' => [ 'pro_managed', 'pro_byok' ],
+				'meta_value' => TierConfig::PAID_TIERS,
 				'fields'     => 'ID',
 				'number'     => 1,
 			]
@@ -262,6 +264,19 @@ class Plugin {
 		$tier = (string) get_user_meta( (int) $users[0], TierManager::META_KEY, true );
 		TierManager::set_site_tier( $tier );
 		update_option( 'plume_backfill_done', true, false );
+	}
+
+	/**
+	 * Clear the daily background run job an earlier version scheduled. It has nothing left to do here.
+	 *
+	 * @since 2.6.0
+	 * @return void
+	 */
+	public static function retire_run_housekeeping(): void {
+		// Reads the autoloaded cron option only, so asking again costs next to nothing.
+		if ( wp_next_scheduled( 'plume_runs_housekeeping' ) ) {
+			wp_clear_scheduled_hook( 'plume_runs_housekeeping' );
+		}
 	}
 
 	/**
@@ -282,7 +297,8 @@ class Plugin {
 		// from a version that scheduled it; the callback no longer exists.
 		wp_clear_scheduled_hook( 'plume_trial_check' );
 		wp_clear_scheduled_hook( ImageDrafts::CRON_HOOK );
-		wp_clear_scheduled_hook( \Plume\Runs\RunRetention::CRON_HOOK );
+		wp_clear_scheduled_hook( 'plume_runs_housekeeping' );
+		wp_unschedule_hook( \Plume\PageMake\PageList::EXPIRY_HOOK );
 		Telemetry::on_deactivate();
 		flush_rewrite_rules();
 	}

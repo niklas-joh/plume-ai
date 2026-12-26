@@ -38,8 +38,10 @@ Rules for your edit of each note:
 - Describe what works, never what was broken. Do not imply the plugin was poor before.
 - British English. No en or em dashes, no exclamation marks, no emoji, no HTML, no links, no code,
   no pull request numbers.
-- Do not use "fixed", "finally", "no longer" or "properly". The draft is rejected if it does.
-- Do not invent features, numbers or promises. If a note is too vague to rewrite, reword it as little as
+- Do not write "fixed", "finally", "no longer" or "properly" about something that used to fail.
+  The owner is asked to check any line that has these words.
+- Do not invent features, numbers or promises. Never add "always", "exactly", "latest" or a fallback the note
+  does not give. If a note is too vague to rewrite, reword it as little as
   possible, and always remove the bracketed title tag.
 
 New features should sound like Plume speaking to a proud site owner, not like a release log:
@@ -51,14 +53,29 @@ New features should sound like Plume speaking to a proud site owner, not like a 
   look that is unmistakably yours: pick the style Plume uses for every new image on your site."
 - Stay true to the note. The benefit must follow from what the note says. Never add a capability, number
   or promise the note does not contain (do not write "ten themes" unless the note says ten).
-- No superlatives or hype words (amazing, seamless, effortless, powerful, ultimate, game-changing). The draft
-  is rejected if it uses the most common ones. Enthusiasm comes from the benefit, not from adjectives.
+- No superlatives or hype words (amazing, seamless, effortless, powerful, ultimate, game-changing). The owner
+  is asked to check any line with the most common ones. Enthusiasm comes from the benefit, not from adjectives.
 - Bug fixes and Performance stay calm and plain, one clear sentence each.
 - Keep every bullet under 240 characters.
 
 More examples (note, then bullet):
 
 - "See Chat replies appear word by word" becomes "Enjoy Chat replies that appear word by word as Plume writes them, so you can start reading straight away."
-- "Schedule posts from the Post Generator" becomes "Plan ahead with Plume: choose exactly when your AI-written posts go live."
+- "Schedule posts from the Post Generator" becomes "Plan ahead with Plume: choose when your AI-written posts go live."
+
+## The one line summary
+
+Start each draft with one line that begins `Summary: `, before the first heading. It sits above the detail on
+the plugin page and tells a site owner, at a glance, what this release is about.
+
+- One sentence, under 150 characters. Start with a verb.
+- Name the one to three changes that matter most to site owners, then gather the rest broadly, for example
+  "and enjoy refinements across chat and SEO". Do not list everything.
+- Say no more than the bullets below it say. If something applies only to Plume credits, or only to a
+  connection the person sets up, the summary says so too.
+- Write the Plume Pro summary from the Plume Pro notes only.
+- The same wording rules apply as for the bullets.
+
+For example: `Summary: Connect Claude through your WordPress AI connector, get more chat for your Plume credits, and enjoy refinements across chat and SEO.`
 
 Write nothing except `release-summary-draft.md` and, when its input exists, `release-summary-draft-pro.md`.

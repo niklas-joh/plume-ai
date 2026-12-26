@@ -7,14 +7,22 @@ test.describe( 'Tier gating', () => {
 		await wpLogin( page );
 	} );
 
-	test( 'generator page loads for authenticated user', async ( { page } ) => {
+	test( 'an old Generator link opens chat with Write a post ready to send', async ( { page } ) => {
+		const sent = [];
+		page.on( 'request', ( request ) => {
+			if ( 'POST' === request.method() && request.url().includes( 'messages' ) ) {
+				sent.push( request.url() );
+			}
+		} );
+
 		await page.goto( '/wp-admin/admin.php?page=plume-generator' );
-		// #plume-generator is the PHP-rendered mount point — always present when
-		// the plugin is active and the page loads without a fatal error.
-		// .first() avoids a strict-mode violation if the fallback selector also matches.
-		await expect(
-			page.locator( '#plume-generator, .plume-generator-app' ).first()
-		).toBeVisible();
+
+		await expect( page.locator( '.plume-composer__starter-pill' ) ).toBeVisible( {
+			timeout: 10000,
+		} );
+		await expect( page.locator( '.plume-composer__input' ) ).not.toHaveValue( '' );
+		expect( page.url() ).not.toContain( 'plume_starter' );
+		expect( sent ).toEqual( [] );
 	} );
 
 	test( 'images page loads for authenticated user', async ( { page } ) => {

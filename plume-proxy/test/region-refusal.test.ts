@@ -4,7 +4,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import worker from '../src/index';
 import { BLOB, DOUBLE } from '../src/metrics';
 import { isRegionRefusal, upstreamErrorType } from '../src/providers';
-import { enableAllProviders, makeEnv } from './helpers/kv-mock';
+import { makeEnv } from './helpers/kv-mock';
 import { readUsage } from './helpers/usage';
 import type { Env } from '../src/types';
 
@@ -17,7 +17,7 @@ const TOKEN = 'abcd'.padEnd( 64, '7' );
 const PROMPT_MARKER = 'PROMPT_MARKER_region_refusal';
 const MESSAGE_MARKER = 'UPSTREAM_MESSAGE_MARKER';
 
-/** The replies each provider is reported to send for an unsupported region. */
+/** The replies Anthropic is reported to send for an unsupported region. */
 const REFUSALS = {
 	claude403: {
 		status: 403,
@@ -37,27 +37,6 @@ const REFUSALS = {
 			},
 		},
 	},
-	openai: {
-		status: 403,
-		body: {
-			error: {
-				code: 'unsupported_country_region_territory',
-				message: 'Country, region, or territory not supported',
-				type: 'request_forbidden',
-				param: null,
-			},
-		},
-	},
-	gemini: {
-		status: 400,
-		body: {
-			error: {
-				code: 400,
-				status: 'FAILED_PRECONDITION',
-				message: 'User location is not supported for the API use.',
-			},
-		},
-	},
 } as const;
 
 describe( 'isRegionRefusal', () => {
@@ -70,26 +49,6 @@ describe( 'isRegionRefusal', () => {
 		[ 'a Claude 429', 429, { error: { type: 'rate_limit_error' } } ],
 		[ 'a Claude 529', 529, { error: { type: 'overloaded_error' } } ],
 		[ 'a Claude 404', 404, { error: { type: 'not_found_error' } } ],
-		[
-			'an OpenAI 403 with another code',
-			403,
-			{ error: { code: 'insufficient_quota', message: 'quota' } },
-		],
-		[
-			'a Gemini 400 about something else',
-			400,
-			{ error: { status: 'INVALID_ARGUMENT', message: 'bad field' } },
-		],
-		[
-			'a Gemini FAILED_PRECONDITION about billing',
-			400,
-			{
-				error: {
-					status: 'FAILED_PRECONDITION',
-					message: 'Billing must be enabled',
-				},
-			},
-		],
 		[ 'a body that is not JSON', 403, null ],
 		[ 'a body that is a string', 403, 'forbidden' ],
 		[ 'a body with a non-object error', 403, { error: 'Forbidden' } ],
@@ -104,7 +63,7 @@ describe( 'isRegionRefusal', () => {
 			REFUSALS.claudeMessage.body,
 		],
 		[
-			'the Anthropic wording echoed in an OpenAI-shaped body',
+			'the Anthropic wording in a body that is not Anthropic-shaped',
 			400,
 			{
 				error: {
@@ -124,15 +83,9 @@ describe( 'isRegionRefusal', () => {
 } );
 
 describe( 'upstreamErrorType', () => {
-	it( 'reads the provider type or code and nothing else', () => {
+	it( 'reads the provider error type and nothing else', () => {
 		expect( upstreamErrorType( REFUSALS.claude403.body ) ).toBe(
 			'permission_error'
-		);
-		expect( upstreamErrorType( REFUSALS.openai.body ) ).toBe(
-			'unsupported_country_region_territory'
-		);
-		expect( upstreamErrorType( REFUSALS.gemini.body ) ).toBe(
-			'FAILED_PRECONDITION'
 		);
 	} );
 
@@ -180,7 +133,6 @@ async function makeSite( opts: SiteOptions = {} ): Promise< Env > {
 			created_at: Date.now(),
 		} )
 	);
-	await enableAllProviders( env );
 	return env;
 }
 
@@ -230,8 +182,6 @@ describe( 'chat answers region_unsupported for a provider region refusal', () =>
 	it.each( [
 		[ 'claude', REFUSALS.claude403 ],
 		[ 'claude', REFUSALS.claudeMessage ],
-		[ 'openai', REFUSALS.openai ],
-		[ 'gemini', REFUSALS.gemini ],
 	] )( '%s refusal becomes 403 region_unsupported', async ( provider, r ) => {
 		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
 		stubUpstream( r.status, r.body );
@@ -249,12 +199,12 @@ describe( 'chat answers region_unsupported for a provider region refusal', () =>
 
 	it( 'a streamed request is refused with the same JSON before anything is committed', async () => {
 		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
-		stubUpstream( REFUSALS.openai.status, REFUSALS.openai.body );
+		stubUpstream( REFUSALS.claude403.status, REFUSALS.claude403.body );
 		const env = await makeSite();
 		const { ctx, flush } = makeCtx();
 
 		const res = await worker.fetch(
-			chatRequest( 'openai', { stream: true } ),
+			chatRequest( 'claude', { stream: true } ),
 			env,
 			ctx
 		);
@@ -271,18 +221,6 @@ describe( 'chat answers region_unsupported for a provider region refusal', () =>
 	it.each( [
 		[ 'a Claude 401', 'claude', 401, { error: { type: 'authentication_error' } } ],
 		[ 'a Claude 529', 'claude', 529, { error: { type: 'overloaded_error' } } ],
-		[
-			'an OpenAI 403 for another reason',
-			'openai',
-			403,
-			{ error: { code: 'insufficient_quota' } },
-		],
-		[
-			'a Gemini 400 for another reason',
-			'gemini',
-			400,
-			{ error: { status: 'INVALID_ARGUMENT', message: 'bad' } },
-		],
 	] )( '%s stays a 503 provider_unavailable', async ( _n, provider, status, body ) => {
 		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
 		stubUpstream( status, body );
@@ -322,11 +260,11 @@ describe( 'chat answers region_unsupported for a provider region refusal', () =>
 describe( 'analytics for a refused call', () => {
 	it( 'records the outcome, the provider error type and the country', async () => {
 		vi.spyOn( console, 'error' ).mockImplementation( () => undefined );
-		stubUpstream( REFUSALS.openai.status, REFUSALS.openai.body );
+		stubUpstream( REFUSALS.claude403.status, REFUSALS.claude403.body );
 		const points: AnalyticsEngineDataPoint[] = [];
 		const env = await makeSite( { points } );
 
-		await worker.fetch( chatRequest( 'openai', {}, { country: 'IR' } ), env );
+		await worker.fetch( chatRequest( 'claude', {}, { country: 'IR' } ), env );
 
 		expect( points ).toHaveLength( 1 );
 		const blobs = ( points[ 0 ].blobs ?? [] ) as string[];
@@ -334,7 +272,7 @@ describe( 'analytics for a refused call', () => {
 		expect( blobs[ BLOB.OUTCOME ] ).toBe( 'region_unsupported' );
 		expect( blobs[ BLOB.ERROR_CODE ] ).toBe( 'region_unsupported' );
 		expect( blobs[ BLOB.UPSTREAM_ERROR_TYPE ] ).toBe(
-			'unsupported_country_region_territory'
+			'permission_error'
 		);
 		expect( blobs[ BLOB.COUNTRY ] ).toBe( 'IR' );
 		expect( doubles[ DOUBLE.HTTP_STATUS ] ).toBe( 403 );

@@ -41,10 +41,15 @@ class ApiTest extends TestCase {
 		$this->assertTrue( Api::supports( 'licence.link' ) );
 		$this->assertTrue( Api::supports( 'registration.ensure' ) );
 		$this->assertTrue( Api::supports( 'tier.sync' ) );
-		$this->assertTrue( Api::supports( 'background.skills' ) );
-		$this->assertTrue( Api::supports( 'background.drafting' ) );
+		$this->assertTrue( Api::supports( 'background.text' ) );
+		$this->assertTrue( Api::supports( 'posts.schedule' ) );
+		$this->assertTrue( Api::supports( 'home.links' ) );
 		$this->assertTrue( Api::supports( 'connection.chosen' ) );
 		$this->assertFalse( Api::supports( 'seo.snapshot' ) );
+		// Withdrawn, so an older add-on that asks for them switches that part off.
+		$this->assertFalse( Api::supports( 'background.skills' ) );
+		$this->assertFalse( Api::supports( 'background.drafting' ) );
+		$this->assertFalse( Api::supports( 'background.batch' ) );
 		$this->assertFalse( Api::supports( '' ) );
 	}
 
@@ -88,15 +93,12 @@ class ApiTest extends TestCase {
 		$this->assertSame( 'not_registered', $result->get_error_code() );
 	}
 
-	public function test_start_background_run_reports_an_unknown_skill(): void {
+	public function test_start_background_run_answers_an_older_add_on_with_an_error(): void {
 		Functions\when( '__' )->returnArg();
-		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => $value );
-		Functions\expect( 'as_enqueue_async_action' )->never();
-		Functions\expect( 'as_schedule_single_action' )->never();
 
-		$result = Api::start_background_run( 'no_such_skill', 1, 0 );
+		$result = Api::start_background_run( 'plan_my_week', 1, 30 );
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'unknown_skill', $result->get_error_code() );
+		$this->assertSame( 'background_runs_moved', $result->get_error_code() );
 	}
 }

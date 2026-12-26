@@ -5,25 +5,14 @@
  */
 import React from 'react';
 import { act } from 'react';
-import { createRoot } from 'react-dom/client';
 import PostStatusBadge from '../../src/shared/PostStatusBadge';
+import mountRoot from './helpers/mountRoot';
 
 describe( 'PostStatusBadge', () => {
 	let container;
 	let root;
 
-	beforeEach( () => {
-		container = document.createElement( 'div' );
-		document.body.appendChild( container );
-		root = createRoot( container );
-	} );
-
-	afterEach( () => {
-		act( () => {
-			root.unmount();
-		} );
-		document.body.removeChild( container );
-	} );
+	mountRoot( ( view ) => ( { container, root } = view ) );
 
 	it( 'renders without throwing', () => {
 		act( () => {

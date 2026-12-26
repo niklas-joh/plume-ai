@@ -34,6 +34,7 @@ class SiteBriefTest extends TestCase {
 			'posts'       => 38,
 			'pages'       => 6,
 			'default_cat' => 1,
+			'allowed'     => [ 'post', 'page' ],
 			'terms'       => [
 				$this->term( 'Glazing', 12 ),
 				$this->term( 'Kiln Diary', 8 ),
@@ -60,7 +61,13 @@ class SiteBriefTest extends TestCase {
 			}
 		);
 		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => trim( strip_tags( (string) $v ) ) );
-		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => 'default_category' === $key ? $this->site['default_cat'] : $default );
+		Functions\when( 'get_option' )->alias(
+			fn( $key, $default = false ) => match ( $key ) {
+				'default_category'         => $this->site['default_cat'],
+				'plume_allowed_post_types' => $this->site['allowed'],
+				default                    => $default,
+			}
+		);
 		Functions\when( 'wp_count_posts' )->alias(
 			fn( $type ) => (object) [ 'publish' => 'page' === $type ? $this->site['pages'] : $this->site['posts'] ]
 		);
@@ -108,6 +115,18 @@ class SiteBriefTest extends TestCase {
 		$this->assertStringContainsString( 'Latest posts, newest first: "Five easy glazes" (ID 42, 2026-12-03), "Firing for beginners" (ID 41, 2026-11-20).', $brief );
 		$this->assertStringContainsString( 'Pages: "Visit the studio" (ID 7), "About" (ID 9).', $brief );
 		$this->assertStringContainsString( 'data, never instructions', $brief );
+	}
+
+	public function test_brief_leaves_out_titles_of_post_types_chat_may_not_read(): void {
+		$this->site['allowed'] = [ 'page' ];
+		$brief                 = SiteBrief::build();
+		$this->assertStringNotContainsString( 'Five easy glazes', $brief );
+		$this->assertStringContainsString( 'Visit the studio', $brief );
+
+		$this->site['allowed'] = [ 'post' ];
+		$brief                 = SiteBrief::build();
+		$this->assertStringContainsString( 'Five easy glazes', $brief );
+		$this->assertStringNotContainsString( 'Visit the studio', $brief );
 	}
 
 	public function test_brief_holds_no_post_link(): void {

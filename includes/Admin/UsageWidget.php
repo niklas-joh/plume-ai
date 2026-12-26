@@ -8,6 +8,9 @@
 declare( strict_types=1 );
 namespace Plume\Admin;
 
+use Plume\Core\OwnKeyEnding;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\UsageBreakdown;
@@ -78,12 +81,18 @@ class UsageWidget {
 	 * @since 1.2.0
 	 * @since 2.3.0 Shows the reset date; the warning follows CreditStatus.
 	 * @since 2.4.0 Shows what this month produced on this site.
+	 * @since 2.7.0 Shows no credits while the site uses its WordPress AI provider.
+	 * @since 2.7.0 The low-credits warning follows OwnKeyEnding.
 	 * @return void
 	 */
 	public static function render(): void {
-		$user_id = get_current_user_id();
-		$usage   = UsageTracker::get_usage( $user_id );
-		$tier    = $usage['tier'];
+		if ( ( new ProviderFactory( new ProviderSettings() ) )->uses_connected_provider() ) {
+			echo '<div class="plume-usage-widget"><p>' . esc_html__( 'Using Claude through your WordPress connection. Anthropic bills you, and no Plume credits are used.', 'plume' ) . '</p></div>';
+			return;
+		}
+
+		$usage = UsageTracker::get_usage();
+		$tier  = $usage['tier'];
 
 		$tier_labels = TierConfig::get_tier_labels();
 		$tier_label  = $tier_labels[ $tier ] ?? TierConfig::tier_label( $tier );
@@ -92,23 +101,7 @@ class UsageWidget {
 		echo '<p><strong>' . esc_html( $tier_label ) . ' ' . esc_html__( 'Plan', 'plume' ) . '</strong></p>';
 
 		if ( null !== $usage['limit'] && $usage['limit'] > 0 ) {
-			// Floored and thresholded on LOW_CREDITS_THRESHOLD like CreditStatus,
-			// so the danger band and the low-credits warning agree at the boundary.
-			$pct = min( 100, (int) floor( ( $usage['used'] / $usage['limit'] ) * 100 ) );
-
-			if ( $pct >= UsageTracker::LOW_CREDITS_THRESHOLD ) {
-				$bar_modifier = 'danger';
-			} elseif ( $pct > 60 ) {
-				$bar_modifier = 'warning';
-			} else {
-				$bar_modifier = 'success';
-			}
-
-			printf(
-				'<div class="plume-progress-track"><div class="plume-progress-bar plume-progress-bar--%s" style="width:%d%%"></div></div>',
-				esc_attr( $bar_modifier ),
-				absint( $pct )
-			);
+			CreditMeter::render( (int) $usage['used'], (int) $usage['limit'] );
 			printf(
 				'<p class="plume-meta-text">%s / %s %s (%s %s)</p>',
 				esc_html( number_format_i18n( (int) $usage['used'] ) ),
@@ -129,13 +122,16 @@ class UsageWidget {
 			// and the in-app hint agree at the boundary.
 			$status = CreditStatus::from_usage( $usage );
 			if ( null !== $status && $status['is_low'] ) {
-				echo '<div class="notice notice-warning inline"><p>' . esc_html(
-					sprintf(
+				$ending  = OwnKeyEnding::for_credit_actions();
+				$warning = sprintf(
+					$ending['useConnector']
 						/* translators: %d: percentage of this month's credits used. */
-						__( 'You’ve used %d%% of this month’s credits. Add your own API key in Plume Settings, or get more credits.', 'plume' ),
-						$status['percent_used']
-					)
-				) . '</p></div>';
+						? __( 'You’ve used %d%% of this month’s credits. Use your own Claude account through WordPress (no Plume credits, Anthropic bills you), or get more credits.', 'plume' )
+						/* translators: %d: percentage of this month's credits used. */
+						: __( 'You’ve used %d%% of this month’s credits. Add your own API key in Plume Settings, or get more credits.', 'plume' ),
+					$status['percent_used']
+				);
+				echo '<div class="notice notice-warning inline"><p>' . esc_html( trim( $warning . ' ' . $ending['needsUpdate'] ) ) . '</p></div>';
 			}
 		} else {
 			echo '<p>' . esc_html__( 'No credit limit — using your own API key.', 'plume' ) . '</p>';

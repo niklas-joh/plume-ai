@@ -142,7 +142,9 @@ describe( 'recordNextStepClick', () => {
 			spec.trigger.values
 		);
 		// A namespace import lists exports alphabetically, so compare as sets.
-		expect( Object.values( surfaces ).sort() ).toEqual(
+		// `admin_generator` has no screen here but is still accepted, because
+		// sites on an earlier release send it.
+		expect( [ ...Object.values( surfaces ), 'admin_generator' ].sort() ).toEqual(
 			[ ...spec.surface.values ].sort()
 		);
 		expect( eventSchema.events.ai_request.surface.values ).toEqual(

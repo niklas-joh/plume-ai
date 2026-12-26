@@ -59,7 +59,25 @@ describe( 'connectPlume', () => {
 		expect( callData ).not.toHaveProperty( 'share_usage' );
 	} );
 
-	it( 'always uses the managed route', async () => {
+	it( 'sends the route it is given', async () => {
+		apiFetch.mockResolvedValue( { status: 'refused', message: 'No.' } );
+		const result = await connectPlume( undefined, 'connected' );
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			route: 'connected',
+		} );
+		expect( result ).toEqual( {
+			ready: false,
+			status: 'refused',
+			message: 'No.',
+		} );
+	} );
+
+	it( 'says nothing for a success without a message', async () => {
+		apiFetch.mockResolvedValue( { status: 'ready', message: '' } );
+		expect( ( await connectPlume() ).message ).toBe( '' );
+	} );
+
+	it( 'uses the managed route by default', async () => {
 		apiFetch.mockResolvedValue( { status: 'ready' } );
 		await connectPlume();
 		expect( apiFetch ).toHaveBeenCalledWith(

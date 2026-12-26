@@ -1,7 +1,6 @@
 // src/index.ts
 
 import {
-	ChatRoute,
 	Env,
 	ModelConfig,
 	NormalizedResponse,
@@ -18,26 +17,24 @@ import {
 	CLAUDE_HAIKU_5_5,
 	CLAUDE_SONNET_4_6,
 	CLAUDE_SONNET_5_5,
+	buildClaudeParams,
 	callClaude,
-	callGemini,
-	callOpenAI,
 	isRegionRefusal,
 	upstreamErrorType,
 } from './providers';
+import { isKeepableToolList, keepSwitchOn, noteToolList } from './toolListKeeper';
 import {
 	EMPTY_ANSWER_TEXT,
 	INTERNAL_ERROR_TEXT,
 	PROVIDER_UNAVAILABLE_TEXT,
 	REGION_UNSUPPORTED_TEXT,
 	callClaudeStream,
-	callGeminiStream,
-	callOpenAIStream,
 	encodeSse,
 	type StreamOutcome,
 	type UpstreamStream,
 	type WireEvent,
 } from './streaming';
-import { authenticateRequest, generateToken } from './auth';
+import { authenticateRequest, generateToken, putSiteRecord } from './auth';
 import { handleActivationChallenge, handleRegistration } from './registration';
 import { handleFreemiusWebhook } from './freemius/webhook';
 import { handleLicenceLink } from './freemius/link';
@@ -56,7 +53,9 @@ import {
 	type ChatMetric,
 } from './metrics';
 import { verifyHmac } from './signature';
+import { readSharedConfig } from './blocklist';
 import { jsonResponse } from './http';
+import { refusal, type BackgroundCode } from './errors';
 import { allowed } from './rateLimit';
 import { readTierSyncSecret, tierSecretKey } from './tierSync';
 import {
@@ -65,7 +64,20 @@ import {
 	MONTHLY_CREDIT_LIMITS,
 	chargedCredits,
 	getBackgroundLimits,
+	type BackgroundLimits,
+	FLAT_FEATURE_CREDITS,
+	BATCH_CREDIT_FACTOR,
+	estimatedCreditUnits,
 } from './credits';
+import {
+	FLAT_LIMITS,
+	limitFlatRequest,
+	UNCHARGED_BUSY_CODE,
+	UNCHARGED_BUSY_TEXT,
+	UNCHARGED_LIMIT,
+	UNCHARGED_LIMIT_CODE,
+	UNCHARGED_LIMIT_TEXT,
+} from './flatFeatures';
 import {
 	isJobId,
 	pollJob,
@@ -83,11 +95,7 @@ import {
 	jobReservation,
 	readBodyLimited,
 	unavailable,
-	type BackgroundCode,
 } from './background';
-// TEMPORARY(#1020): Claude substitution of disabled providers.
-// On removal: delete this import together with src/substitution.ts.
-import { substituteRoute, toClaudeRequest } from './substitution';
 import {
 	VALID_FEATURES,
 	countsAsAction,
@@ -95,37 +103,47 @@ import {
 	monthKeyFor,
 } from './usageBreakdown';
 import { counterFor } from './usageStore';
+import { HOLD_LAPSE_MS, type UnchargedHold } from './usageCounter';
 
 // The Durable Object class must be exported from the entry module (#1121).
 export { UsageCounter } from './usageCounter';
 export { RegistrationQuota } from './registrationQuota';
 export { LicenceReconcileQueue } from './freemius/reconcileQueue';
+export { ToolListKeeper } from './toolListKeeper';
 
 const MAX_BODY_BYTES = 1_048_576; // 1 MB
 
-/** Every provider the Worker knows about. Iterate this instead of re-listing the triple. */
-const ALL_PROVIDERS: Provider[] = [ 'claude', 'openai', 'gemini' ];
-
 /**
- * Managed providers served for chat when KV `config:models` sets no
- * `enabled_providers`. Mirrored by ManagedCatalogue::FALLBACK_ENABLED in the
- * plugin; both sides pin the same literal in their tests.
- *
- * TEMPORARY(#1020): Claude-only while OpenAI's managed models are retired and
- * Gemini has no credit; re-enable a provider through KV, no deploy needed.
- * On removal: set this back to all of ALL_PROVIDERS (and the PHP mirror).
+ * The provider behind managed credits. GET /v1/config reports it as the only
+ * enabled provider. Released plugins read a missing `enabled_providers` as every
+ * provider being served, so the field stays.
  *
  * @since NEXT_VERSION
  */
-export const DEFAULT_ENABLED_PROVIDERS: readonly Provider[] = [ 'claude' ];
+const MANAGED_PROVIDER: Provider = 'claude';
 
 /**
- * Provider that is always enabled, whatever KV says, so a managed site always
- * has at least one provider to chat with.
- *
- * @since NEXT_VERSION
+ * Providers that released plugins before 2.1.0 can still ask for. Nothing serves
+ * them, so the request is refused with a message that says what to do.
  */
-export const FALLBACK_PROVIDER: Provider = 'claude';
+const RETIRED_PROVIDERS: readonly string[] = [ 'openai', 'gemini' ];
+
+/** Error code of the refusal a RETIRED_PROVIDERS request gets. */
+const PLUGIN_UPDATE_CODE = 'plugin_update_required';
+
+/**
+ * What the person is told when a request has to wait for those already running.
+ * The plugin shows this text as it is.
+ */
+const CREDITS_BUSY_TEXT =
+	'Other requests from this site are still running, so this one has to wait. Please try again in a few minutes. This request was not charged.';
+
+/**
+ * Shown as it is by the plugin versions that reach it, so it has to read well on
+ * its own.
+ */
+const PLUGIN_UPDATE_TEXT =
+	'Plume credits run on Claude. Please update the Plume AI plugin to the latest version, or choose Claude as your AI provider in its settings, then try again.';
 
 // Haiku 4.5 and Sonnet 4.6 stay on the Pro chat list so a saved choice keeps
 // working. The one-shot SEO feature runs on Claude Haiku 5.5 and the Generator on
@@ -162,23 +180,12 @@ export const DEFAULT_TIER_MODELS: Record<
 			CLAUDE_HAIKU_4_5,
 		],
 	},
-	openai: {
-		free: [ 'gpt-6-luna' ],
-		pro_managed: [ 'gpt-6-sol' ],
-	},
-	gemini: {
-		free: [ 'gemini-3.1-flash-lite' ],
-		pro_managed: [ 'gemini-3.6-flash' ],
-	},
 };
 
 // Model used when a request names no model (the plugin's "Plugin default" choice).
 // An explicit map rather than allowed[0], so reordering a tier's allow-list can
-// never silently change the default (and the price) of a request. Mirrored in
-// includes/Providers/ManagedDefaults.php, which holds an offline fallback copy
-// (pinned by tests carrying the same literals). Online, the plugin reads the live
-// value from GET /v1/config `default_models`, so a KV override is reflected in the
-// chat UI label; the PHP constants only serve unregistered or unreachable sites.
+// never silently change the default (and the price) of a request. GET /v1/config
+// reports it as `default_models`, which released plugins read.
 // If a KV `config:models` override drops the default from the
 // tier's allow-list, getModelForTier falls back to the list's first entry.
 // This table describes chat. A feature can have its own default on top of it
@@ -191,23 +198,15 @@ export const DEFAULT_MODEL_BY_TIER: Record<
 		free: CLAUDE_SONNET,
 		pro_managed: CLAUDE_SONNET,
 	},
-	openai: {
-		free: 'gpt-6-luna',
-		pro_managed: 'gpt-6-sol',
-	},
-	gemini: {
-		free: 'gemini-3.1-flash-lite',
-		pro_managed: 'gemini-3.6-flash',
-	},
 };
 
 // Model used when a request names no model, for features that should not follow
 // the chat default. SEO and the Generator are billed a flat credit whatever
 // model answers, so the cheaper model costs the same to the customer and less
-// to run. Compiled only (not overridable through KV). It is looked up by the
-// provider that serves the request and deliberately bypasses the chat
-// allow-list, so these models stay out of the chat dropdown. If a model here
-// is retired, the feature needs a deploy.
+// to run. Images is not listed, so it follows the tier default. Compiled only
+// (not overridable through KV). It deliberately bypasses the chat allow-list,
+// so these models stay out of the chat dropdown. If a model here is retired, the feature needs a
+// deploy.
 export const FEATURE_DEFAULT_MODELS: Partial<
 	Record< ProxyRequest[ 'feature' ], Partial< Record< Provider, string > > >
 > = {
@@ -215,11 +214,16 @@ export const FEATURE_DEFAULT_MODELS: Partial<
 	generator: { claude: CLAUDE_SONNET_5_5 },
 };
 
-// Features whose model the Worker chooses, whatever the client asked for. The
-// Generator has no model picker, and every plugin release so far sends
-// claude-sonnet-4-6, so honouring the request would keep the old model until
-// each site updates. Chat is not listed: its model is the site owner's choice.
-const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [ 'generator' ];
+// Features whose model the Worker chooses, whatever the client asked for. They
+// have a fixed price and no model picker in the plugin. Every plugin release so
+// far sends claude-sonnet-4-6 for the Generator, so honouring the request would
+// also keep the old model until each site updates. Chat is not listed: its model
+// is the site owner's choice.
+const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [
+	'generator',
+	'seo',
+	'images',
+];
 
 // Fallback token weights — relative cost multipliers applied to raw token counts
 // before computing credits, so quota enforcement is provider/model-agnostic.
@@ -246,12 +250,6 @@ export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	// than it did on Sonnet 4.6.
 	[ CLAUDE_SONNET_5_5 ]: 2.1,
 	[ CLAUDE_OPUS ]: 5,
-	'gpt-6-luna': 0.1,
-	'gpt-6-sol': 2,
-	'gemini-3.1-flash-lite': 1,
-	// $0.75/MTok until 31 Dec 2026, $1.50 from 1 Jan 2027 — weighted at the 2027
-	// price so no change is needed at the switch-over.
-	'gemini-3.6-flash': 1.5,
 };
 
 /**
@@ -271,119 +269,75 @@ export function sanitiseStrictTools( value: unknown ): boolean {
 }
 
 /**
- * Load model config from USAGE_KV (`config:models`).
+ * Turn the stored `config:models` text into the resolved config. Throws on a
+ * value that is not a JSON object.
+ *
+ * @param {string|null} raw Stored text, or null when the key is absent.
+ * @return {ResolvedModelConfig} Resolved model config.
+ */
+function parseModelConfig( raw: string | null ): ResolvedModelConfig {
+	if ( ! raw ) {
+		return {
+			tierModels: DEFAULT_TIER_MODELS,
+			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
+			strictTools: true,
+			keepToolsReady: true,
+		};
+	}
+	const parsed = JSON.parse( raw ) as ModelConfig;
+	if (
+		typeof parsed !== 'object' ||
+		parsed === null ||
+		Array.isArray( parsed )
+	) {
+		throw new TypeError( 'config:models is not an object' );
+	}
+	return {
+		// Deep-merge so a partial KV config (e.g. only claude block) does not
+		// discard the defaults for unmentioned providers or model weights.
+		tierModels: { ...DEFAULT_TIER_MODELS, ...parsed.tier_models },
+		tokenWeights: {
+			...DEFAULT_MODEL_TOKEN_WEIGHT,
+			...parsed.model_token_weight,
+		},
+		strictTools: sanitiseStrictTools( parsed.strict_tools ),
+		// On by default, and off for any value but `true`, like strict_tools.
+		keepToolsReady: keepSwitchOn( parsed.keep_tools_ready ),
+	};
+}
+
+/**
+ * Load model config from USAGE_KV (`config:models`), about 60 seconds behind
+ * an edit (see readSharedConfig()). Do not change the returned object: it is
+ * shared between requests.
+ *
  * Falls back to compiled defaults if the key is absent or unparseable, except
  * that strict tool definitions are then switched off: an entry that cannot be
  * read may be a kill switch someone mistyped, so it fails closed. An absent key
  * leaves them on.
- * `tier_models`, `model_token_weight`, `enabled_providers` and `strict_tools`
- * can each be overridden independently.
+ * `tier_models`, `model_token_weight`, `strict_tools` and `keep_tools_ready` can each
+ * be overridden independently. Any other key is ignored.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
  */
 async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
-	let strictTools = true;
 	try {
-		const raw = await env.USAGE_KV.get( 'config:models' );
-		if ( raw ) {
-			const parsed = JSON.parse( raw ) as ModelConfig;
-			if (
-				typeof parsed !== 'object' ||
-				parsed === null ||
-				Array.isArray( parsed )
-			) {
-				throw new TypeError( 'config:models is not an object' );
-			}
-			return {
-				// Deep-merge so a partial KV config (e.g. only claude block) does not
-				// discard the defaults for unmentioned providers or model weights.
-				tierModels: { ...DEFAULT_TIER_MODELS, ...parsed.tier_models },
-				tokenWeights: {
-					...DEFAULT_MODEL_TOKEN_WEIGHT,
-					...parsed.model_token_weight,
-				},
-				enabledProviders: sanitiseEnabledProviders(
-					parsed.enabled_providers
-				),
-				strictTools: sanitiseStrictTools( parsed.strict_tools ),
-			};
-		}
+		return await readSharedConfig(
+			env.USAGE_KV,
+			'config:models',
+			parseModelConfig
+		);
 	} catch {
-		// Corrupt or unreadable KV entry: fall through to defaults, but never leave
+		// Corrupt or unreadable KV entry: fall back to defaults, but never leave
 		// strict tool definitions on, since the entry may be a kill switch with a typo.
-		strictTools = false;
+		return {
+			tierModels: DEFAULT_TIER_MODELS,
+			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
+			strictTools: false,
+			keepToolsReady: false,
+		};
 	}
-	return {
-		tierModels: DEFAULT_TIER_MODELS,
-		tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
-		enabledProviders: sanitiseEnabledProviders( undefined ),
-		strictTools,
-	};
-}
-
-/**
- * Normalise a KV `enabled_providers` value.
- *
- * Anything but an array gives the compiled default. An array keeps only known
- * providers, drops duplicates and always gains FALLBACK_PROVIDER, so a KV typo
- * can never leave a site with no provider at all.
- *
- * @since NEXT_VERSION
- * @param {unknown} value Raw `enabled_providers` value from KV.
- * @return {Provider[]} Enabled providers in ALL_PROVIDERS order (a new array).
- */
-export function sanitiseEnabledProviders( value: unknown ): Provider[] {
-	const requested: readonly unknown[] = Array.isArray( value )
-		? value
-		: DEFAULT_ENABLED_PROVIDERS;
-	return ALL_PROVIDERS.filter(
-		( provider ) =>
-			provider === FALLBACK_PROVIDER || requested.includes( provider )
-	);
-}
-
-/**
- * Whether a provider answers chats natively for a tier: it is enabled and its
- * allow-list for the tier is a non-empty array.
- *
- * @since NEXT_VERSION
- * @param {Provider}            provider Provider slug.
- * @param {ProxyTier}           tier     Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg      Resolved model config.
- * @return {boolean} True if the provider is served natively.
- */
-export function isProviderServed(
-	provider: Provider,
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig
-): boolean {
-	return hasServableModels(
-		provider,
-		getAllowedModels( provider, tier, cfg.tierModels ),
-		cfg
-	);
-}
-
-/**
- * The served condition given a pre-resolved allow-list, so callers that already
- * hold the list (resolveChatRoute) do not recompute it (#1022).
- *
- * @param {Provider}            provider Provider slug.
- * @param {string[]}            allowed  Pre-resolved tier allow-list.
- * @param {ResolvedModelConfig} cfg      Resolved model config.
- * @return {boolean} True if the provider is enabled with a non-empty allow-list.
- */
-function hasServableModels(
-	provider: Provider,
-	allowed: string[],
-	cfg: ResolvedModelConfig
-): boolean {
-	return (
-		cfg.enabledProviders.includes( provider ) &&
-		Array.isArray( allowed ) &&
-		allowed.length > 0
-	);
 }
 
 /**
@@ -415,65 +369,78 @@ export function withStrictTools(
 	};
 }
 
-/**
- * Decide which provider and model serve a chat request.
- *
- * The single rule shared by /v1/chat and /v1/config, so the model a chat is
- * billed for and the default the plugin labels can never disagree (#1003).
- * Claude is always answered natively, and its empty allow-list still throws
- * getModelForTier's tagged 400.
- *
- * @since NEXT_VERSION
- * @param {Provider}            requestedProvider Provider the client asked for.
- * @param {ProxyTier}           tier              Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg               Resolved model config.
- * @param {string}              [requestedModel]  Model the client asked for, if any.
- * @param {string}              [feature]         Request feature, for its default model.
- * @return {ChatRoute} Provider and model that serve the request.
- */
-export function resolveChatRoute(
-	requestedProvider: Provider,
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig,
-	requestedModel?: string,
-	feature?: ProxyRequest[ 'feature' ]
-): ChatRoute {
-	// Resolve the tier allow-list once and thread it through both the served
-	// check and the native model pick, rather than recomputing it in each (#1022).
-	const allowed = getAllowedModels( requestedProvider, tier, cfg.tierModels );
-	if (
-		requestedProvider === FALLBACK_PROVIDER ||
-		hasServableModels( requestedProvider, allowed, cfg )
-	) {
-		return {
-			requestedProvider,
-			provider: requestedProvider,
-			model: pickModel(
-				requestedProvider,
-				tier,
-				allowed,
-				requestedModel,
-				feature
-			),
-			// TEMPORARY(#1020): on removal, delete this line with ChatRoute.substituted.
-			substituted: false,
-		};
-	}
+/** One address the Worker answers. */
+interface Route {
+	/** The only method served. Left out where the handler checks it itself. */
+	method?: 'GET' | 'POST';
+	/** Answers 404 unless DEV_ENDPOINTS_ENABLED is set (it is not in production). */
+	devOnly?: true;
+	handle: (
+		request: Request,
+		env: Env,
+		ctx: ExecutionContext
+	) => Promise< Response >;
+}
 
-	// TEMPORARY(#1020): serve a disabled provider with the tier's Claude model
-	// (a non-Claude requestedModel falls back to the tier default).
-	// On removal: throw a tagged 400 `provider_unavailable` here instead.
-	return substituteRoute(
-		requestedProvider,
-		FALLBACK_PROVIDER,
-		getModelForTier(
-			FALLBACK_PROVIDER,
-			tier,
-			cfg.tierModels,
-			requestedModel,
-			feature
-		)
-	);
+const ROUTES: ReadonlyMap< string, Route > = new Map< string, Route >( [
+	[ '/activation-challenge', { handle: handleActivationChallenge } ],
+	[ '/register', { method: 'POST', handle: handleRegistration } ],
+	[ '/webhooks/freemius', { handle: handleFreemiusWebhook } ],
+	[ '/v1/licence/link', { method: 'POST', handle: handleLicenceLink } ],
+	[ '/rotate-secret', { method: 'POST', handle: handleRotateSecret } ],
+	// Dev endpoints for the devtools plugin. They require a Bearer token and an
+	// HMAC-signed timestamp using the per-site tier_sync_secret.
+	[ '/dev/set-tier', { method: 'POST', devOnly: true, handle: handleDevSetTier } ],
+	[ '/dev/reset-usage', { method: 'POST', devOnly: true, handle: handleDevResetUsage } ],
+	[ '/dev/set-usage', { method: 'POST', devOnly: true, handle: handleDevSetUsage } ],
+	[ '/v1/chat', { method: 'POST', handle: handleChatProxy } ],
+	// The background lane: the address is the flag (see background.ts). An
+	// older Worker has no such route and answers 404, which spends nothing.
+	[
+		'/v1/chat/background',
+		{
+			method: 'POST',
+			handle: ( request, env, ctx ) =>
+				handleChatProxy( request, env, ctx, 'background' ),
+		},
+	],
+	// Background batch jobs (see backgroundJobs.ts): submit with POST, collect
+	// with GET on the job's own address. An older Worker answers 404 here, which
+	// spends nothing.
+	[
+		'/v1/chat/background/jobs',
+		{
+			method: 'POST',
+			handle: ( request, env, ctx ) =>
+				handleChatProxy( request, env, ctx, 'background_job' ),
+		},
+	],
+	[ '/v1/events', { method: 'POST', handle: handleEvents } ],
+	[ '/v1/config', { method: 'GET', handle: handleConfig } ],
+	[ '/v1/usage-breakdown', { method: 'GET', handle: handleUsageBreakdown } ],
+] );
+
+/** The one address with a variable part: a background batch job's id. */
+const JOB_PATH = /^\/v1\/chat\/background\/jobs\/([^/]{1,64})$/;
+
+/**
+ * Find the route that serves a path.
+ *
+ * @param {string} pathname Request path.
+ * @return {Route|undefined} The route, or undefined when there is none.
+ */
+function routeFor( pathname: string ): Route | undefined {
+	const route = ROUTES.get( pathname );
+	if ( route ) {
+		return route;
+	}
+	const job = JOB_PATH.exec( pathname );
+	return job
+		? {
+				method: 'GET',
+				handle: ( request, env ) => handleJobPoll( request, env, job[ 1 ] ),
+		  }
+		: undefined;
 }
 
 export default {
@@ -482,110 +449,14 @@ export default {
 		env: Env,
 		ctx: ExecutionContext
 	): Promise< Response > {
-		const { pathname } = new URL( request.url );
-
-		if ( pathname === '/activation-challenge' ) {
-			return handleActivationChallenge( request, env );
+		const route = routeFor( new URL( request.url ).pathname );
+		if ( ! route || ( route.devOnly && ! env.DEV_ENDPOINTS_ENABLED ) ) {
+			return jsonResponse( { error: 'Not found' }, 404 );
 		}
-		if ( pathname === '/register' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleRegistration( request, env );
+		if ( route.method && request.method !== route.method ) {
+			return jsonResponse( { error: 'Method not allowed' }, 405 );
 		}
-		if ( pathname === '/webhooks/freemius' ) {
-			return handleFreemiusWebhook( request, env, ctx );
-		}
-		if ( pathname === '/v1/licence/link' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleLicenceLink( request, env );
-		}
-		if ( pathname === '/rotate-secret' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleRotateSecret( request, env );
-		}
-
-		// Dev endpoints for the devtools plugin.
-		// Require Bearer token + HMAC-signed timestamp using the per-site tier_sync_secret.
-		if (
-			pathname === '/dev/set-tier' ||
-			pathname === '/dev/reset-usage' ||
-			pathname === '/dev/set-usage'
-		) {
-			// Return 404 in any environment where DEV_ENDPOINTS_ENABLED is absent (e.g. production).
-			if ( ! env.DEV_ENDPOINTS_ENABLED ) {
-				return jsonResponse( { error: 'Not found' }, 404 );
-			}
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			if ( pathname === '/dev/set-tier' ) {
-				return handleDevSetTier( request, env );
-			}
-			if ( pathname === '/dev/reset-usage' ) {
-				return handleDevResetUsage( request, env );
-			}
-			return handleDevSetUsage( request, env );
-		}
-
-		if ( pathname === '/v1/chat' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleChatProxy( request, env, ctx );
-		}
-
-		// The background lane: the address is the flag (see background.ts). An
-		// older Worker has no such route and answers 404, which spends nothing.
-		if ( pathname === '/v1/chat/background' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleChatProxy( request, env, ctx, 'background' );
-		}
-
-		// Background batch jobs (see backgroundJobs.ts): submit with POST, collect
-		// with GET. An older Worker answers 404 here, which spends nothing.
-		if ( pathname === '/v1/chat/background/jobs' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleChatProxy( request, env, ctx, 'background_job' );
-		}
-		const jobPath = /^\/v1\/chat\/background\/jobs\/([^/]{1,64})$/.exec( pathname );
-		if ( jobPath ) {
-			if ( request.method !== 'GET' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleJobPoll( request, env, jobPath[ 1 ] );
-		}
-
-		if ( pathname === '/v1/events' ) {
-			if ( request.method !== 'POST' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleEvents( request, env );
-		}
-
-		if ( pathname === '/v1/config' ) {
-			if ( request.method !== 'GET' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleConfig( request, env );
-		}
-
-		if ( pathname === '/v1/usage-breakdown' ) {
-			if ( request.method !== 'GET' ) {
-				return jsonResponse( { error: 'Method not allowed' }, 405 );
-			}
-			return handleUsageBreakdown( request, env );
-		}
-
-		return jsonResponse( { error: 'Not found' }, 404 );
+		return route.handle( request, env, ctx );
 	},
 };
 
@@ -630,26 +501,28 @@ async function handleRotateSecret(
 
 /**
  * Return the requesting site's monthly credit limit, current tier, and the
- * managed provider catalogue for that tier:
+ * managed model catalogue for that tier:
  *
- * - `default_models`: model used per provider when a chat names none. For a
- *   provider that is not served, this is the Claude model that answers it
- *   instead, so older plugins label "Plugin default" with the real model.
- * - `enabled_providers`: providers served natively, in canonical order.
- * - `models`: allow-list per served provider.
+ * - `default_models`: model used when a chat names none, keyed by provider.
+ * - `enabled_providers`: the provider behind managed credits, Claude.
+ * - `models`: allow-list, keyed by provider.
+ * - `prices`: credits per fixed price call; `generator_batch` is a batch job.
+ * - `limits`: the largest request each fixed price feature accepts.
  *
- * All three are null for the unmetered pro_byok tier, which never uses the proxy.
+ * All five are null for the unmetered pro_byok tier, which never uses the proxy.
+ * The plugin ships a copy of these answers that a test writes (see README.md,
+ * "GET /v1/config"): a field may be added, never removed, renamed or retyped.
  *
  * `streaming: true` tells the plugin this Worker understands `stream: true` on
  * /v1/chat, so it never sends the flag to an older Worker (spec §5.2). It is on
  * both shapes to keep one stable response; BYOK is still refused by /v1/chat.
  *
- * Read-only: this never mutates the SiteRecord, so it is safe for the plugin to call on every credit-limit cache miss
- * (see UsageTracker::get_cached_credit_limit() on the PHP side).
+ * Read-only: this never mutates the SiteRecord, so it is safe for the plugin to call
+ * whenever its remembered answer has expired.
  *
  * @param {Request} request Incoming Worker request.
  * @param {Env}     env     Worker environment bindings.
- * @return {Promise<Response>} JSON response with credit_limit, tier, default_models, enabled_providers and models, or an auth error.
+ * @return {Promise<Response>} JSON response with this plan's config, or an auth error.
  */
 async function handleConfig(
 	request: Request,
@@ -667,86 +540,92 @@ async function handleConfig(
 			default_models: null,
 			enabled_providers: null,
 			models: null,
+			prices: null,
+			limits: null,
 			streaming: true,
 			background: await backgroundConfigBlock( env, auth.tier ),
 		} );
 	}
 
 	const cfg = await getModelConfig( env );
+	const allowed = getAllowedModels(
+		MANAGED_PROVIDER,
+		auth.tier,
+		cfg.tierModels
+	);
 	return jsonResponse( {
 		credit_limit: getCreditLimit( auth.tier ),
 		tier: auth.tier,
 		default_models: getDefaultModels( auth.tier, cfg ),
-		enabled_providers: getServedProviders( auth.tier, cfg ),
-		models: getServedModels( auth.tier, cfg ),
+		// Always sent: released plugins read a missing list as all three being on.
+		enabled_providers: [ MANAGED_PROVIDER ],
+		// A KV override that is not a list, or an empty list, is left out rather than passed on.
+		models:
+			Array.isArray( allowed ) && allowed.length > 0
+				? { [ MANAGED_PROVIDER ]: allowed }
+				: {},
+		prices: {
+			generator: FLAT_FEATURE_CREDITS.generator,
+			generator_batch: Math.ceil(
+				FLAT_FEATURE_CREDITS.generator * BATCH_CREDIT_FACTOR
+			),
+			seo: FLAT_FEATURE_CREDITS.seo,
+			images: FLAT_FEATURE_CREDITS.images,
+		},
+		limits: getFlatLimits(),
 		streaming: true,
 		background: await backgroundConfigBlock( env, auth.tier ),
 	} );
 }
 
 /**
- * Resolve the model a chat for each provider would use when it names none.
+ * `FLAT_LIMITS` in the field names `GET /v1/config` uses.
  *
- * Never throws: a provider whose route cannot be resolved (only possible when
- * Claude's own allow-list is empty, which the chat path answers with a 400) is
- * omitted rather than failing the whole config response.
+ * @since NEXT_VERSION
+ * @return {Record<string, {user_bytes: number, system_bytes: number, max_tokens: number}>} Limits per fixed price feature.
+ */
+function getFlatLimits() {
+	return Object.fromEntries(
+		Object.entries( FLAT_LIMITS ).map(
+			( [ feature, { userBytes, systemBytes, maxTokens } ] ) => [
+				feature,
+				{
+					user_bytes: userBytes,
+					system_bytes: systemBytes,
+					max_tokens: maxTokens,
+				},
+			]
+		)
+	);
+}
+
+/**
+ * Resolve the model a chat would use when it names none.
+ *
+ * Never throws: when the model cannot be resolved (only possible when a KV
+ * override empties Claude's allow-list, which the chat path answers with a 400)
+ * it is left out rather than failing the whole config response.
  *
  * @param {ProxyTier}           tier Resolved proxy tier.
  * @param {ResolvedModelConfig} cfg  Resolved model config.
- * @return {Partial<Record<Provider, string>>} Default model id per provider.
+ * @return {Partial<Record<Provider, string>>} Default model id, keyed by provider.
  */
 function getDefaultModels(
 	tier: ProxyTier,
 	cfg: ResolvedModelConfig
 ): Partial< Record< Provider, string > > {
-	const result: Partial< Record< Provider, string > > = {};
-	for ( const provider of ALL_PROVIDERS ) {
-		try {
-			// TEMPORARY(#1020): for a disabled provider this reports its Claude
-			// substitute. On removal: nothing to change here; resolveChatRoute then
-			// throws for a disabled provider and it is omitted.
-			result[ provider ] = resolveChatRoute( provider, tier, cfg ).model;
-		} catch {
-			// Omitted, see the never-throws contract above.
-		}
+	try {
+		return {
+			[ MANAGED_PROVIDER ]: getModelForTier(
+				MANAGED_PROVIDER,
+				tier,
+				cfg.tierModels
+			),
+		};
+	} catch {
+		// See the never-throws contract above.
+		return {};
 	}
-	return result;
-}
-
-/**
- * List the providers served natively for a tier.
- *
- * @since NEXT_VERSION
- * @param {ProxyTier}           tier Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg  Resolved model config.
- * @return {Provider[]} Served providers in ALL_PROVIDERS order.
- */
-function getServedProviders(
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig
-): Provider[] {
-	return ALL_PROVIDERS.filter( ( provider ) =>
-		isProviderServed( provider, tier, cfg )
-	);
-}
-
-/**
- * Map each natively served provider to its allow-list for a tier.
- *
- * @since NEXT_VERSION
- * @param {ProxyTier}           tier Resolved proxy tier.
- * @param {ResolvedModelConfig} cfg  Resolved model config.
- * @return {Partial<Record<Provider, string[]>>} Allowed model ids per served provider.
- */
-function getServedModels(
-	tier: ProxyTier,
-	cfg: ResolvedModelConfig
-): Partial< Record< Provider, string[] > > {
-	const result: Partial< Record< Provider, string[] > > = {};
-	for ( const provider of getServedProviders( tier, cfg ) ) {
-		result[ provider ] = getAllowedModels( provider, tier, cfg.tierModels );
-	}
-	return result;
 }
 
 // ── Dev override endpoints ────────────────────────────────────────────────────
@@ -876,10 +755,7 @@ async function handleDevSetTier(
 	}
 
 	const updated: SiteRecord = { ...auth.record, tier: body.tier as SiteTier };
-	await env.USAGE_KV.put(
-		`site:${ auth.site_token }`,
-		JSON.stringify( updated )
-	);
+	await putSiteRecord( env, auth.site_token, updated );
 
 	return jsonResponse( { ok: true, tier: body.tier } );
 }
@@ -1035,14 +911,21 @@ interface BackgroundMark {
 interface PreparedChat {
 	/** Set only for a background call that passed the gate. */
 	background?: BackgroundMark;
+	/** Token of the fee set aside for a seo or generator call (`unchargedHold()`). */
+	hold?: string;
+	/** Token of the credits set aside for an interactive call (`reserve()`). */
+	reservation?: string;
 	body: ProxyRequest;
 	feature: ProxyRequest[ 'feature' ];
 	siteToken: string;
 	rateLimitCheck: RateLimitCheck;
 	cfg: ResolvedModelConfig;
-	route: ChatRoute;
+	/** Model that serves the request; reported back to the client and used for billing. */
+	model: string;
 	clampedMaxTokens: number;
 	upstreamBody: ProxyRequest;
+	/** A streamed call stores its tool list for an hour and reports it to ToolListKeeper. */
+	keepTools: boolean;
 }
 
 /** Features whose replies may be streamed; seo and images always answer JSON. */
@@ -1077,7 +960,7 @@ async function handleChatProxyInner(
 				{
 					siteToken: prep.siteToken,
 					jobId: prep.background.token,
-					model: prep.route.model,
+					model: prep.model,
 					upstreamBody: prep.upstreamBody,
 					clampedMaxTokens: prep.clampedMaxTokens,
 				},
@@ -1102,6 +985,16 @@ async function handleChatProxyInner(
 			} finally {
 				metric.upstreamMs = Date.now() - upstreamStart;
 			}
+			if ( prep.keepTools ) {
+				// The open stream has stored the list, so the keeper can take over.
+				ctx.waitUntil(
+					noteToolList(
+						env,
+						`${ prep.model } ${ JSON.stringify( prep.upstreamBody.tools ) }`,
+						() => buildClaudeParams( prep.upstreamBody, prep.model, 0, true, true )
+					)
+				);
+			}
 			return {
 				response: buildSseResponse(
 					upstream,
@@ -1119,29 +1012,12 @@ async function handleChatProxyInner(
 		let normalized: NormalizedResponse;
 		const upstreamStart = Date.now();
 		try {
-			const { route, upstreamBody, clampedMaxTokens } = prep;
-			if ( route.provider === 'claude' ) {
-				normalized = await callClaude(
-					upstreamBody,
-					route.model,
-					clampedMaxTokens,
-					env
-				);
-			} else if ( route.provider === 'openai' ) {
-				normalized = await callOpenAI(
-					upstreamBody,
-					route.model,
-					clampedMaxTokens,
-					env
-				);
-			} else {
-				normalized = await callGemini(
-					upstreamBody,
-					route.model,
-					clampedMaxTokens,
-					env
-				);
-			}
+			normalized = await callClaude(
+				prep.upstreamBody,
+				prep.model,
+				prep.clampedMaxTokens,
+				env
+			);
 		} finally {
 			// In a finally so upstream latency is captured on the error path too,
 			// not just on a successful provider call.
@@ -1152,13 +1028,10 @@ async function handleChatProxyInner(
 		// reply with no text costs nothing. Returned directly, so handleChatProxy()
 		// still records the row with status 502.
 		if ( isEmptyTextAnswer( prep, normalized ) ) {
-			markEmptyAnswer( prep, normalized, metric );
+			await markEmptyAnswer( prep, normalized, metric, env );
 			await releaseBackground( env, prep );
 			return {
-				response: jsonResponse(
-					{ error: EMPTY_ANSWER_TEXT, code: EMPTY_ANSWER_CODE },
-					502
-				),
+				response: refusal( 502, EMPTY_ANSWER_CODE, EMPTY_ANSWER_TEXT ),
 				deferredMetric: false,
 			};
 		}
@@ -1168,6 +1041,8 @@ async function handleChatProxyInner(
 	} catch ( error ) {
 		if ( marked ) {
 			await releaseBackground( env, marked );
+			await releaseReservation( env, marked );
+			await releaseHold( env, marked.siteToken, marked.hold );
 		}
 		return {
 			response: chatErrorResponse( error, metric ),
@@ -1177,14 +1052,322 @@ async function handleChatProxyInner(
 }
 
 /**
- * Run every check that happens before the upstream call: auth, size, feature,
- * provider, BYOK, rate limit and routing. Shared by the JSON and stream exits,
- * so a streamed request is rejected with exactly the same JSON as today.
+ * Read the body within the lane's size limit, or refuse it.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}          request  Incoming request.
+ * @param {BackgroundLimits} [limits] The background lane's limits; unset on a direct call.
+ * @return {Promise<{text: string, bytes: number}|Response>} The body and its size, or the refusal.
+ */
+async function readChatBody(
+	request: Request,
+	limits?: BackgroundLimits
+): Promise< { text: string; bytes: number } | Response > {
+	const maxBodyBytes = limits?.maxBodyBytes ?? MAX_BODY_BYTES;
+	const rawLength = request.headers.get( 'Content-Length' );
+	// A header that is not a plain count cannot be trusted to bound the read, so
+	// the lane refuses it instead of treating it as 0.
+	if ( limits && rawLength !== null && ! /^\d{1,12}$/.test( rawLength.trim() ) ) {
+		return refusal( 400, 'invalid_content_length', 'Invalid Content-Length' );
+	}
+	const contentLength = Number( rawLength ?? 0 );
+	if ( contentLength > maxBodyBytes ) {
+		return refusal( 413, 'request_too_large', 'Request too large' );
+	}
+
+	// The lane reads through a counter that stops at the limit, because a
+	// chunked body has no Content-Length and `text()` would buffer all of it.
+	const bodyText = limits
+		? await readBodyLimited( request, maxBodyBytes )
+		: await request.text();
+	// TextDecoder may replace invalid bytes with U+FFFD, expanding the byte count beyond the
+	// limit that readBodyLimited() already enforced; the re-encode catches that edge case.
+	const bytes =
+		bodyText === null ? 0 : new TextEncoder().encode( bodyText ).length;
+	if ( bodyText === null || bytes > maxBodyBytes ) {
+		return refusal( 413, 'request_too_large', 'Request too large' );
+	}
+	return { text: bodyText, bytes };
+}
+
+/**
+ * Whether chat content carries an image, a document or anything else with a
+ * `source`. The size of a request is what its cost is estimated from, and an
+ * attachment's size does not say what it costs. Chat sends none.
+ *
+ * @since NEXT_VERSION
+ * @param {unknown} content Messages, a block, or a block's own content.
+ * @return {boolean} True when an attachment is found.
+ */
+function hasAttachment( content: unknown ): boolean {
+	if ( Array.isArray( content ) ) {
+		return content.some( hasAttachment );
+	}
+	if ( typeof content !== 'object' || content === null ) {
+		return false;
+	}
+	const block = content as { source?: unknown; content?: unknown };
+	return block.source !== undefined || hasAttachment( block.content );
+}
+
+/**
+ * Check the provider, the plan and the feature, noting what was asked for on the
+ * metric. Nothing is read, held or charged here.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest} parsed Request as sent.
+ * @param {SiteTier}     tier   The site's plan.
+ * @param {ChatMetric}   metric Metric filled in as the checks pass.
+ * @return {Response|null} The refusal, or null to carry on.
+ */
+function refuseRequest(
+	parsed: ProxyRequest,
+	tier: SiteTier,
+	metric: ChatMetric
+): Response | null {
+	metric.surface = normaliseSurface( parsed.surface );
+	const provider: string = parsed.provider ?? MANAGED_PROVIDER;
+	const retired = RETIRED_PROVIDERS.includes( provider );
+	if ( provider !== MANAGED_PROVIDER && ! retired ) {
+		return refusal( 400, 'unknown_provider', 'Unknown provider' );
+	}
+	metric.provider = provider;
+	metric.requestedProvider = provider;
+
+	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
+	if ( tier === 'pro_byok' ) {
+		return refusal( 403, 'direct_key_only', 'BYOK tier must call Anthropic directly' );
+	}
+
+	// Before the rate limit, so nothing is read, held, sent or charged, and before
+	// the feature check, because plugins before 1.11.0 send no feature.
+	if ( retired ) {
+		metric.errorCode = PLUGIN_UPDATE_CODE;
+		return refusal( 400, PLUGIN_UPDATE_CODE, PLUGIN_UPDATE_TEXT );
+	}
+
+	if ( ! parsed.feature || ! VALID_FEATURES.includes( parsed.feature ) ) {
+		return refusal(
+			400,
+			'invalid_feature',
+			'Missing or invalid feature — must be one of: chat, generator, seo, images'
+		);
+	}
+	metric.feature = parsed.feature;
+
+	// The other features are rebuilt by limitFlatRequest(), which keeps only what
+	// they send.
+	if ( parsed.feature === 'chat' && hasAttachment( parsed.messages ) ) {
+		metric.errorCode = 'unsupported_content';
+		return refusal(
+			400,
+			'unsupported_content',
+			'This kind of attachment is not supported.'
+		);
+	}
+	return null;
+}
+
+/**
+ * Admit a direct call against the monthly allowance and set its estimated cost
+ * aside until it ends. The background lane never comes here: it has its own pool
+ * and `openBackgroundGate()`.
+ *
+ * @since NEXT_VERSION
+ * @param {string}     siteToken Authenticated site token.
+ * @param {ProxyTier}  tier      The site's plan.
+ * @param {number}     units     Estimated credit units of the call.
+ * @param {Env}        env       Worker environment.
+ * @param {ChatMetric} metric    Metric receiving the allowance figures.
+ * @return {Promise<{rateLimitCheck: RateLimitCheck, reservation?: string}|Response>} The read and the hold, or the refusal.
+ */
+async function admitInteractive(
+	siteToken: string,
+	tier: ProxyTier,
+	units: number,
+	env: Env,
+	metric: ChatMetric
+): Promise<
+	{ rateLimitCheck: RateLimitCheck; reservation?: string } | Response
+> {
+	const limit = MONTHLY_CREDIT_LIMITS[ tier ];
+	const month = getCurrentMonth();
+	// Stored (and read here) as a float, not a rounded integer: each call is billed
+	// the difference between the whole-credit roundings either side of it (#927).
+	const answer = await counterFor( env, siteToken ).reserve(
+		siteToken,
+		month,
+		units,
+		limit
+	);
+	metric.creditsUsedAfter = Math.ceil( answer.used );
+	metric.creditLimit = limit;
+	if ( answer.ok ) {
+		return {
+			rateLimitCheck: { used: answer.used, limit, month },
+			reservation: answer.token,
+		};
+	}
+	if ( ! answer.reached ) {
+		// 403, as in takeHold(): a 429 is worded by the plugin as the monthly
+		// credit limit, and credits are left.
+		metric.errorCode = UNCHARGED_BUSY_CODE;
+		return refusal( 403, UNCHARGED_BUSY_CODE, CREDITS_BUSY_TEXT );
+	}
+	return refusal( 429, 'rate_limit_exceeded', 'Rate limit exceeded', {
+		// used is the raw (unrounded) running total internally; round up
+		// for display so this doesn't surface a fractional credit count.
+		used: Math.ceil( answer.used ),
+		limit,
+		// The month `used` belongs to, so the plugin can store it as the
+		// site-wide figure without guessing (#1107).
+		credits_month: month,
+	} );
+}
+
+/**
+ * Set a seo or generator call's fee aside, or refuse the call when too many fees
+ * have gone uncharged. A batch job never comes here: it has its own limit
+ * (`BATCH_UNCHARGED_LIMIT`).
+ *
+ * @since NEXT_VERSION
+ * @param {Env}                     env        Worker environment.
+ * @param {string}                  siteToken  Authenticated site token.
+ * @param {ProxyRequest['feature']} feature    Feature of the call.
+ * @param {ChatMetric}              metric     Metric receiving a refusal's code.
+ * @param {boolean}                 background Whether the call is on the background lane.
+ * @return {Promise<string|undefined|Response>} The hold token, nothing when no
+ *         hold is needed or the counter is down, or the refusal.
+ */
+async function takeHold(
+	env: Env,
+	siteToken: string,
+	feature: ProxyRequest[ 'feature' ],
+	metric: ChatMetric,
+	background: boolean
+): Promise< string | undefined | Response > {
+	if ( ! countsWhenEmpty( feature ) ) {
+		return undefined;
+	}
+	const held = await holdUncharged(
+		env,
+		siteToken,
+		FLAT_FEATURE_CREDITS[ feature ]
+	);
+	if ( ! held || held.ok ) {
+		return held?.token;
+	}
+	if ( background ) {
+		return backgroundRefusal( metric, {
+			status: 429,
+			code: held.reached ? 'background_unbilled_limit' : 'background_busy',
+			error: 'Background allowance limit reached',
+		} );
+	}
+	// 403 on purpose: every plugin release words a 429 as the monthly
+	// credit limit, and treats a 401 as a lost registration.
+	const code = held.reached ? UNCHARGED_LIMIT_CODE : UNCHARGED_BUSY_CODE;
+	metric.errorCode = code;
+	return refusal(
+		403,
+		code,
+		held.reached ? UNCHARGED_LIMIT_TEXT : UNCHARGED_BUSY_TEXT
+	);
+}
+
+/**
+ * Open the background gate: the last step before the call, and the only one that
+ * marks it in flight. A refusal or a failure releases the hold here, because the
+ * caller has nothing to release it with yet.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}              env    Worker environment.
+ * @param {ChatMetric}       metric Metric receiving the pool figures.
+ * @param {BackgroundLimits} limits The plan's background limits.
+ * @param {JobContext}       site   Who is calling, and the token weights.
+ * @param {Object}           call   The run, feature, served model, hold, and whether it is a batch job.
+ * @return {Promise<{mark: BackgroundMark, rateLimitCheck: RateLimitCheck}|Response>} The mark and pool read, or the refusal.
+ */
+async function openBackgroundGate(
+	env: Env,
+	metric: ChatMetric,
+	limits: BackgroundLimits,
+	site: JobContext,
+	call: {
+		run: string;
+		feature: ProxyRequest[ 'feature' ];
+		model: string;
+		hold?: string;
+		job: boolean;
+	}
+): Promise< { mark: BackgroundMark; rateLimitCheck: RateLimitCheck } | Response > {
+	const { siteToken } = site;
+	const { run, feature, model, hold, job } = call;
+	// Read here, once, and travels with the call.
+	const month = getCurrentMonth();
+	const counter = counterFor( env, siteToken );
+	let gate;
+	if ( job ) {
+		// Jobs the site abandoned get their one last check first, so credits
+		// held by a forgotten job are not held for ever.
+		await sweepStaleJobs( env, site );
+		const opened = await counter.jobOpen(
+			{
+				month,
+				run,
+				feature,
+				model,
+				provider: MANAGED_PROVIDER,
+				reserved: jobReservation( feature, site.weights[ model ] ?? 1 ),
+			},
+			limits,
+			BATCH_PENDING_LIMIT,
+			BATCH_UNCHARGED_LIMIT,
+			Date.now()
+		);
+		gate = opened.ok
+			? { ok: true as const, token: opened.jobId, poolUsed: opened.poolUsed }
+			: opened;
+	} else {
+		gate = await counter
+			.backgroundOpen( month, run, limits )
+			.catch( async ( error: unknown ) => {
+				await releaseHold( env, siteToken, hold );
+				throw error;
+			} );
+	}
+	// Pool figures, never the interactive allowance, on every lane row.
+	metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
+	metric.creditLimit = limits.monthlyCredits;
+	if ( ! gate.ok ) {
+		await releaseHold( env, siteToken, hold );
+		return backgroundRefusal( metric, {
+			status: 429,
+			code: gate.code,
+			error: 'Background allowance limit reached',
+		} );
+	}
+	return {
+		mark: { month, run, token: gate.token, ...( job ? { job } : {} ) },
+		rateLimitCheck: {
+			used: gate.poolUsed,
+			limit: limits.monthlyCredits,
+			month,
+		},
+	};
+}
+
+/**
+ * Run every check that happens before the upstream call, in this order: sign-in,
+ * size, provider, plan and feature, the allowance, the model, the fee hold and,
+ * on the background lane, the gate. Shared by the JSON and stream exits, so a
+ * streamed request is rejected with exactly the same JSON as today.
  *
  * @since NEXT_VERSION
  * @param {Request}    request Incoming request.
  * @param {Env}        env     Worker environment.
  * @param {ChatMetric} metric  Metric filled in as the checks pass.
+ * @param {ChatLane}   [lane]  Which address the call came in on.
  * @return {Promise<Response|PreparedChat>} An early JSON response, or the prepared call.
  */
 async function prepareChat(
@@ -1197,7 +1380,7 @@ async function prepareChat(
 	const job = lane === 'background_job';
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
-		return jsonResponse( { error: 'Unauthorised' }, 401 );
+		return refusal( 401, 'unauthorised', 'Unauthorised' );
 	}
 
 	// Set straight after auth so 413 and invalid-feature rows carry site/tier.
@@ -1207,223 +1390,149 @@ async function prepareChat(
 	// For reading in analytics only; nothing is decided by the country.
 	metric.country = requestCountry( request );
 
-	const limits = getBackgroundLimits( auth.tier );
-	const maxBodyBytes = background ? limits.maxBodyBytes : MAX_BODY_BYTES;
-	const rawLength = request.headers.get( 'Content-Length' );
-	// A header that is not a plain count cannot be trusted to bound the read, so
-	// the lane refuses it instead of treating it as 0.
-	if ( background && rawLength !== null && ! /^\d{1,12}$/.test( rawLength.trim() ) ) {
-		return jsonResponse( { error: 'Invalid Content-Length' }, 400 );
-	}
-	const contentLength = Number( rawLength ?? 0 );
-	if ( contentLength > maxBodyBytes ) {
-		return jsonResponse( { error: 'Request too large' }, 413 );
+	// Set only on the background lane.
+	const limits = background ? getBackgroundLimits( auth.tier ) : undefined;
+	const read = await readChatBody( request, limits );
+	if ( read instanceof Response ) {
+		return read;
 	}
 
-	// The lane reads through a counter that stops at the limit, because a
-	// chunked body has no Content-Length and `text()` would buffer all of it.
-	const bodyText = background
-		? await readBodyLimited( request, maxBodyBytes )
-		: await request.text();
-	// TextDecoder may replace invalid bytes with U+FFFD, expanding the byte count beyond the
-	// limit that readBodyLimited() already enforced; the re-encode catches that edge case.
-	if (
-		bodyText === null ||
-		new TextEncoder().encode( bodyText ).length > maxBodyBytes
-	) {
-		return jsonResponse( { error: 'Request too large' }, 413 );
+	const parsed = JSON.parse( read.text ) as ProxyRequest;
+	const refused = refuseRequest( parsed, auth.tier, metric );
+	if ( refused ) {
+		return refused;
 	}
-
-	const body = JSON.parse( bodyText ) as ProxyRequest;
-	metric.surface = normaliseSurface( body.surface );
-	if ( ! body.feature || ! VALID_FEATURES.includes( body.feature ) ) {
-		return jsonResponse(
-			{ error: 'Missing or invalid feature — must be one of: chat, generator, seo, images' },
-			400
-		);
-	}
-	const { feature } = body;
-	metric.feature = feature;
+	const { feature } = parsed;
+	// Everything below reads the limited request, on every lane.
+	const body = limitFlatRequest( parsed );
 
 	const { model, max_tokens: maxTokens } = body;
 	const { site_token: siteToken, tier } = auth;
 
-	const provider: Provider = body.provider ?? 'claude';
-	if (
-		provider !== 'claude' &&
-		provider !== 'openai' &&
-		provider !== 'gemini'
-	) {
-		return jsonResponse( { error: 'Unknown provider' }, 400 );
-	}
-	metric.provider = provider;
-	metric.requestedProvider = provider;
-
-	// BYOK sites call Anthropic directly via ClaudeProvider and must never reach here.
-	if ( tier === 'pro_byok' ) {
-		return jsonResponse(
-			{ error: 'BYOK tier must call Anthropic directly' },
-			403
-		);
-	}
-
 	const effectiveTier = tier as ProxyTier;
 
-	// The lane never reads the interactive allowance: its own gate runs last.
-	let rateLimitCheck: RateLimitCheck;
-	if ( background ) {
+	if ( limits ) {
 		// A plan with no background pool (free) never reaches the lane.
 		if ( limits.monthlyCredits <= 0 ) {
 			return backgroundRefusal( metric, unavailable() );
 		}
-		const refusal = await backgroundChecks( body, env, job );
-		if ( refusal ) {
-			return backgroundRefusal( metric, refusal );
-		}
-		rateLimitCheck = {
-			allowed: true,
-			used: 0,
-			limit: limits.monthlyCredits,
-			month: '',
-		};
-	} else {
-		rateLimitCheck = await checkRateLimit( siteToken, effectiveTier, env );
-		metric.creditsUsedAfter = Math.ceil( rateLimitCheck.used );
-		metric.creditLimit = rateLimitCheck.limit;
-		if ( ! rateLimitCheck.allowed ) {
-			return jsonResponse(
-				{
-					error: 'Rate limit exceeded',
-					// used is the raw (unrounded) running total internally; round up
-					// for display so this doesn't surface a fractional credit count.
-					used: Math.ceil( rateLimitCheck.used ),
-					limit: rateLimitCheck.limit,
-					// The month `used` belongs to, so the plugin can store it as the
-					// site-wide figure without guessing (#1107).
-					credits_month: rateLimitCheck.month,
-				},
-				429
-			);
+		const denied = await backgroundChecks( body, env, job );
+		if ( denied ) {
+			return backgroundRefusal( metric, denied );
 		}
 	}
 
 	const cfg = await getModelConfig( env );
-	// A request that carries tools never takes a feature's own model: the models
-	// chosen that way (Claude Sonnet 5.5) expect their thinking blocks back
-	// between tool calls. Only chat gives them back (the plugin replays
-	// `assistant_content`), and chat names its model from its own list. A caller
-	// other than chat that sends tools is served the tier default, which is now
-	// that model, so it must replay `assistant_content` too.
-	const modelFeature = body.tools && body.tools.length > 0 ? undefined : feature;
 	// The lane names no model, so the plan's default answers: never a dearer one.
-	const route = resolveChatRoute(
-		provider,
+	const servedModel = getModelForTier(
+		MANAGED_PROVIDER,
 		effectiveTier,
-		cfg,
+		cfg.tierModels,
 		background ? undefined : model,
-		modelFeature
+		feature
 	);
-	// Record what was actually served (the provider can be substituted, #1020).
-	metric.provider = route.provider;
-	metric.requestedProvider = route.requestedProvider;
-	metric.model = route.model;
-	// The lane's cost ceilings assume Claude, so it serves nothing else.
-	if ( background && route.provider !== 'claude' ) {
-		return backgroundRefusal( metric, unavailable() );
-	}
+	metric.model = servedModel;
+	// Anything but a positive number gets the plan's default: it decides how much
+	// is set aside below, as well as what Anthropic is asked for.
+	const askedTokens =
+		typeof maxTokens === 'number' && maxTokens >= 1 ? maxTokens : undefined;
 	const clampedMaxTokens = Math.min(
-		maxTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
+		askedTokens ?? ( effectiveTier === 'free' ? 1000 : 4000 ),
 		MAX_TOKENS[ effectiveTier ],
-		background ? limits.maxTokens : Infinity
+		limits?.maxTokens ?? Infinity,
+		feature === 'chat' ? Infinity : FLAT_LIMITS[ feature ].maxTokens
 	);
 
-	let upstreamBody = body;
-	if ( route.substituted ) {
-		// TEMPORARY(#1020): translate provider-shaped history for Claude and log
-		// the substitution (no content, no site data).
-		// On removal: delete this block; resolveChatRoute then rejects the request.
-		upstreamBody = toClaudeRequest( body );
-		// eslint-disable-next-line no-console
-		console.log( 'provider_substituted', {
-			requested: route.requestedProvider,
-			served: route.provider,
-			model: route.model,
-			feature,
-		} );
+	const upstreamBody = withStrictTools( body, cfg );
+	// Worked out here because nothing after the allowance check below may throw:
+	// what that sets aside is only ended once the call is handed back.
+	const keepTools =
+		! background &&
+		feature === 'chat' &&
+		cfg.keepToolsReady &&
+		// A cheaper model's cold start costs too little to be worth keeping, and a
+		// dearer one's would use up the keeper's budget.
+		Object.values( DEFAULT_MODEL_BY_TIER[ MANAGED_PROVIDER ] ).includes( servedModel ) &&
+		isKeepableToolList( upstreamBody.tools );
+
+	// The lane never reads the interactive allowance: its own gate runs last,
+	// and replaces these figures with what it reads.
+	let rateLimitCheck: RateLimitCheck = {
+		used: 0,
+		limit: limits?.monthlyCredits ?? 0,
+		month: '',
+	};
+	let reservation: string | undefined;
+	if ( ! limits ) {
+		const admitted = await admitInteractive(
+			siteToken,
+			effectiveTier,
+			estimatedCreditUnits(
+				feature,
+				read.bytes,
+				clampedMaxTokens,
+				cfg.tokenWeights[ servedModel ] ?? 1
+			),
+			env,
+			metric
+		);
+		if ( admitted instanceof Response ) {
+			return admitted;
+		}
+		( { rateLimitCheck, reservation } = admitted );
 	}
 
-	upstreamBody = withStrictTools( upstreamBody, cfg );
+	// Before the background gate, so a refusal leaves nothing marked in flight.
+	const hold = job
+		? undefined
+		: await takeHold( env, siteToken, feature, metric, background );
+	if ( hold instanceof Response ) {
+		await releaseReservation( env, { siteToken, reservation } );
+		return hold;
+	}
 
 	// The gate is last: nothing after it can fail, and nothing before it marks
-	// anything in flight. The month is read here, once, and travels with the call.
+	// anything in flight.
 	let mark: BackgroundMark | undefined;
-	if ( background ) {
-		const month = getCurrentMonth();
-		const runId = body.run_id as string;
-		const counter = counterFor( env, siteToken );
-		let gate;
-		if ( job ) {
-			// Jobs the site abandoned get their one last check first, so credits
-			// held by a forgotten job are not held for ever.
-			await sweepStaleJobs( env, {
+	if ( limits ) {
+		const gate = await openBackgroundGate(
+			env,
+			metric,
+			limits,
+			{
 				request,
 				siteToken,
 				siteUrl: auth.site_url,
 				tier: auth.tier,
 				weights: cfg.tokenWeights,
-			} );
-			const opened = await counter.jobOpen(
-				{
-					month,
-					run: runId,
-					feature,
-					model: route.model,
-					provider: route.provider,
-					reserved: jobReservation(
-						feature,
-						cfg.tokenWeights[ route.model ] ?? 1
-					),
-				},
-				limits,
-				BATCH_PENDING_LIMIT,
-				BATCH_UNCHARGED_LIMIT,
-				Date.now()
-			);
-			gate = opened.ok
-				? { ok: true as const, token: opened.jobId, poolUsed: opened.poolUsed }
-				: opened;
-		} else {
-			gate = await counter.backgroundOpen( month, runId, limits );
+			},
+			{
+				run: body.run_id as string,
+				feature,
+				model: servedModel,
+				hold,
+				job,
+			}
+		);
+		if ( gate instanceof Response ) {
+			return gate;
 		}
-		// Pool figures, never the interactive allowance, on every lane row.
-		metric.creditsUsedAfter = Math.ceil( gate.poolUsed );
-		metric.creditLimit = limits.monthlyCredits;
-		if ( ! gate.ok ) {
-			return backgroundRefusal( metric, {
-				status: 429,
-				code: gate.code,
-				error: 'Background allowance limit reached',
-			} );
-		}
-		mark = { month, run: runId, token: gate.token, ...( job ? { job } : {} ) };
-		rateLimitCheck = {
-			allowed: true,
-			used: gate.poolUsed,
-			limit: limits.monthlyCredits,
-			month,
-		};
+		( { mark, rateLimitCheck } = gate );
 	}
 
 	return {
 		background: mark,
+		hold,
 		body,
 		feature,
 		siteToken,
 		rateLimitCheck,
 		cfg,
-		route,
+		model: servedModel,
 		clampedMaxTokens,
 		upstreamBody,
+		keepTools,
+		reservation,
 	};
 }
 
@@ -1437,13 +1546,10 @@ async function prepareChat(
  */
 function backgroundRefusal(
 	metric: ChatMetric,
-	refusal: { status: number; code: BackgroundCode; error: string }
+	{ status, code, error }: { status: number; code: BackgroundCode; error: string }
 ): Response {
-	metric.errorCode = refusal.code;
-	return jsonResponse(
-		{ error: refusal.error, code: refusal.code },
-		refusal.status
-	);
+	metric.errorCode = code;
+	return refusal( status, code, error );
 }
 
 /**
@@ -1479,6 +1585,33 @@ async function releaseBackground(
 }
 
 /**
+ * End the hold on an interactive call that is not charged. A charged call's hold
+ * is ended by `charge()`. Never throws, and logs the error name only: a hold
+ * that cannot be ended lapses by itself.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}                                            env  Worker environment.
+ * @param {{siteToken: string, reservation: (string|undefined)}} prep The call.
+ * @return {Promise<void>}
+ */
+async function releaseReservation(
+	env: Env,
+	prep: Pick< PreparedChat, 'siteToken' | 'reservation' >
+): Promise< void > {
+	if ( ! prep.reservation ) {
+		return;
+	}
+	try {
+		await counterFor( env, prep.siteToken ).release( prep.reservation );
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'usage: release failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
+}
+
+/**
  * Raw (unrounded) credit units one call adds to the site's running total.
  *
  * Chat is token-weighted; other features are flat. A cancelled generator
@@ -1498,11 +1631,89 @@ function rawContributionFor(
 	return rawCreditsFor(
 		prep.feature,
 		usage,
-		prep.route.model,
-		prep.route.provider,
+		prep.model,
+		MANAGED_PROVIDER,
 		prep.cfg.tokenWeights,
 		cancelled
 	);
+}
+
+/**
+ * Whether a feature's empty replies go uncharged, and so are counted.
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest['feature']} feature Feature of the call.
+ * @return {boolean} True for generator and seo.
+ */
+function countsWhenEmpty(
+	feature: ProxyRequest[ 'feature' ]
+): feature is 'generator' | 'seo' {
+	return feature === 'generator' || feature === 'seo';
+}
+
+/**
+ * Set a seo or generator call's fee aside against `UNCHARGED_LIMIT` before it
+ * starts. A counter that cannot be reached lets the call through: the limit
+ * must not take the features down with it. Logs the error name only.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}    env       Worker environment.
+ * @param {string} siteToken Authenticated site token.
+ * @param {number} units     Credits the call would cost.
+ * @return {Promise<UnchargedHold|null>} The counter's answer, or null if it failed.
+ */
+async function holdUncharged(
+	env: Env,
+	siteToken: string,
+	units: number
+): Promise< UnchargedHold | null > {
+	try {
+		return await counterFor( env, siteToken ).unchargedHold(
+			getCurrentMonth(),
+			units,
+			UNCHARGED_LIMIT
+		);
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'uncharged: hold failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+		return null;
+	}
+}
+
+/**
+ * Settle a call's hold: drop it, and count `units` if the reply had no text.
+ * Never throws. A hold that cannot be dropped lapses by itself.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}              env       Worker environment.
+ * @param {string}           siteToken Authenticated site token.
+ * @param {string|undefined} hold      Token from the hold, if one was taken.
+ * @param {number}           [units]   Fee to count as not charged.
+ * @return {Promise<void>}
+ */
+async function releaseHold(
+	env: Env,
+	siteToken: string,
+	hold: string | undefined,
+	units = 0
+): Promise< void > {
+	if ( ! hold && units === 0 ) {
+		return;
+	}
+	try {
+		await counterFor( env, siteToken ).unchargedSettle(
+			hold ?? '',
+			getCurrentMonth(),
+			units
+		);
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'uncharged: write failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
 }
 
 /**
@@ -1520,7 +1731,7 @@ function isEmptyTextAnswer(
 	normalized: NormalizedResponse
 ): boolean {
 	return (
-		( prep.feature === 'generator' || prep.feature === 'seo' ) &&
+		countsWhenEmpty( prep.feature ) &&
 		normalized.content.trim() === '' &&
 		( normalized.tool_calls?.length ?? 0 ) === 0
 	);
@@ -1528,20 +1739,23 @@ function isEmptyTextAnswer(
 
 /**
  * Record why a call answered with no text, so the next occurrence names its
- * cause (`max_tokens`, `refusal`, ...). Credits stay at 0. Logs identifiers and
- * counts only, never the prompt or the reply.
+ * cause (`max_tokens`, `refusal`, ...), and add the fee that was not charged to
+ * the site's monthly count. Credits stay at 0. Logs identifiers and counts only,
+ * never the prompt or the reply.
  *
  * @since NEXT_VERSION
  * @param {PreparedChat}       prep       Prepared call.
  * @param {NormalizedResponse} normalized Normalised upstream reply.
  * @param {ChatMetric}         metric     Metric to fill.
- * @return {void}
+ * @param {Env}                env        Worker environment.
+ * @return {Promise<void>}
  */
-function markEmptyAnswer(
+async function markEmptyAnswer(
 	prep: PreparedChat,
 	normalized: NormalizedResponse,
-	metric: ChatMetric
-): void {
+	metric: ChatMetric,
+	env: Env
+): Promise< void > {
 	metric.errorCode = EMPTY_ANSWER_CODE;
 	metric.upstreamErrorType = normalized.stop_reason ?? '';
 	metric.inputTokens = normalized.usage.input_tokens;
@@ -1551,12 +1765,20 @@ function markEmptyAnswer(
 	// eslint-disable-next-line no-console
 	console.warn( EMPTY_ANSWER_CODE, {
 		feature: prep.feature,
-		model: prep.route.model,
-		provider: prep.route.provider,
+		model: prep.model,
 		stop_reason: normalized.stop_reason,
 		output_tokens: normalized.usage.output_tokens,
 		input_tokens: normalized.usage.input_tokens,
 	} );
+	await releaseReservation( env, prep );
+	if ( countsWhenEmpty( prep.feature ) ) {
+		await releaseHold(
+			env,
+			prep.siteToken,
+			prep.hold,
+			FLAT_FEATURE_CREDITS[ prep.feature ]
+		);
+	}
 }
 
 /**
@@ -1564,10 +1786,11 @@ function markEmptyAnswer(
  * The single billing path for both JSON and streamed replies, so a completed
  * stream is charged exactly what the same JSON request would be.
  *
- * The rate-limit read happened before the call and the write happens here. The
+ * The allowance was checked before the call and the write happens here. The
  * write is atomic and the charge is worked out from the stored total, so
  * concurrent calls neither lose an increment nor share a stale starting total.
- * Calls already in flight when the limit is reached still finish and are charged (#665).
+ * Calls admitted before the limit is reached still finish and are charged (#665);
+ * reserve() bounds how many those can be.
  *
  * @since NEXT_VERSION
  * @param {PreparedChat}          prep            Prepared call.
@@ -1584,7 +1807,7 @@ async function settleCharge(
 	env: Env,
 	opts: { cancelled?: boolean } = {}
 ): Promise< Record< string, unknown > > {
-	const { feature, rateLimitCheck, route, siteToken, body } = prep;
+	const { feature, rateLimitCheck, model, siteToken, body } = prep;
 	// Every successful call is billed on its own real usage — there is no more
 	// "intermediate vs final" classification (previously hardcoded against
 	// specific tool names, which needed a new exception every time a new
@@ -1628,20 +1851,30 @@ async function settleCharge(
 			( { creditsCharged, total: totalAfter } = await counterFor(
 				env,
 				siteToken
-			).charge( siteToken, getCurrentMonth(), rawContribution, {
-				feature,
-				isAction: countsAsAction( feature, body.messages ),
-			} ) );
+			).charge(
+				siteToken,
+				getCurrentMonth(),
+				rawContribution,
+				{
+					feature,
+					isAction: countsAsAction( feature, body.messages ),
+				},
+				prep.reservation
+			) );
 		}
 	} catch ( error ) {
 		usageSaved = false;
 		await releaseBackground( env, prep );
+		await releaseReservation( env, prep );
 		metric.errorCode = 'usage_write_failed';
 		// eslint-disable-next-line no-console
 		console.error( 'usage: write failed', {
 			name: ( error as { name?: unknown } )?.name,
 		} );
 	}
+
+	// The reply had text, or was stopped and billed, so nothing is counted.
+	await releaseHold( env, siteToken, prep.hold );
 
 	metric.creditsCharged = creditsCharged;
 	metric.creditsUsedAfter = Math.ceil( totalAfter );
@@ -1650,14 +1883,14 @@ async function settleCharge(
 		content: normalized.content,
 		usage: normalized.usage,
 		credits_charged: creditsCharged,
-		model: route.model,
+		model,
 	};
 	// Site-wide post-charge total (all users), so the plugin can show the
 	// figure the Worker enforces (#1107). Labelled with the month that was
 	// read: at a UTC month boundary the charge may go to the new month,
 	// and the plugin then ignores this stale-month figure. Left out when the
-	// write failed: the plugin keeps rising values only, so an unsaved total
-	// would stick for the rest of the month.
+	// write failed: the plugin shows the latest report, and this total holds a
+	// charge that was never saved.
 	// Left out of a background reply: the plugin stores these as the site-wide
 	// interactive figure, and a pool figure there would corrupt the meters.
 	if ( usageSaved && ! prep.background ) {
@@ -1666,6 +1899,11 @@ async function settleCharge(
 	}
 	if ( ( normalized.tool_calls?.length ?? 0 ) > 0 ) {
 		responseData.tool_calls = normalized.tool_calls;
+	}
+	// The plugin must not run a tool call that was cut off at the output limit, or
+	// treat unfinished text as finished. No other stop reason is sent.
+	if ( normalized.stop_reason === 'max_tokens' ) {
+		responseData.stop_reason = normalized.stop_reason;
 	}
 	// A thinking model's assistant turn, to be given back with the tool results.
 	// Built by hand like the rest of this body, so it must be named here.
@@ -1693,19 +1931,13 @@ async function handleJobPoll(
 ): Promise< Response > {
 	const auth = await authenticateRequest( request, env );
 	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
-		return jsonResponse( { error: 'Unauthorised' }, 401 );
+		return refusal( 401, 'unauthorised', 'Unauthorised' );
 	}
 	if ( auth.tier === 'pro_byok' ) {
-		return jsonResponse(
-			{ error: 'BYOK tier must call Anthropic directly' },
-			403
-		);
+		return refusal( 403, 'direct_key_only', 'BYOK tier must call Anthropic directly' );
 	}
 	if ( ! isJobId( jobId ) ) {
-		return jsonResponse(
-			{ error: 'No such background job', code: 'background_job_not_found' },
-			404
-		);
+		return refusal( 404, 'background_job_not_found', 'No such background job' );
 	}
 	const cfg = await getModelConfig( env );
 	const ctx: JobContext = {
@@ -1761,7 +1993,7 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 	} );
 	// Only honour our own tagged validation error (the typed 400 from
 	// getModelForTier). Upstream provider errors also carry a `status`
-	// (e.g. a 429/401 from our Anthropic/OpenAI account) but must never be
+	// (e.g. a 429/401 from our Anthropic account) but must never be
 	// forwarded verbatim, as their status semantics collide with the
 	// proxy's own.
 	if (
@@ -1769,7 +2001,7 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		typeof upstream.status === 'number' &&
 		error instanceof Error
 	) {
-		return jsonResponse( { error: error.message }, upstream.status );
+		return refusal( upstream.status, 'model_unavailable', error.message );
 	}
 	// The provider refused because of where the call came from. Nothing was
 	// billed. The plugin renders its own translatable message for this code and
@@ -1780,36 +2012,21 @@ function chatErrorResponse( error: unknown, metric: ChatMetric ): Response {
 		isRegionRefusal( upstream.status, upstream.body )
 	) {
 		metric.errorCode = REGION_UNSUPPORTED_CODE;
-		return jsonResponse(
-			{
-				error: REGION_UNSUPPORTED_TEXT,
-				code: REGION_UNSUPPORTED_CODE,
-			},
-			403
-		);
+		return refusal( 403, REGION_UNSUPPORTED_CODE, REGION_UNSUPPORTED_TEXT );
 	}
 	// Any other upstream failure (retired model, depleted provider credit,
 	// overload) gets a neutral code that never exposes billing or account
 	// details; the plugin renders a translatable message for it.
 	if ( typeof upstream?.status === 'number' ) {
-		return jsonResponse(
-			{
-				// Non-localised fallback for direct/legacy consumers only: the
-				// plugin maps on `code` and renders its own translatable string
-				// (ProxyClient.php), so this text is never surfaced to end users
-				// and the two strings need not be kept in sync.
-				error: PROVIDER_UNAVAILABLE_TEXT,
-				code: 'provider_unavailable',
-			},
-			503
-		);
+		// Non-localised fallback for direct/legacy consumers only: the plugin
+		// maps on `code` and renders its own translatable string
+		// (ProxyClient.php), so this text is never surfaced to end users and
+		// the two strings need not be kept in sync.
+		return refusal( 503, 'provider_unavailable', PROVIDER_UNAVAILABLE_TEXT );
 	}
 	// `code` lets the plugin tell a genuine Worker fault apart from a legacy
 	// Worker's code-less 500, which it still treats as a provider outage.
-	return jsonResponse(
-		{ error: INTERNAL_ERROR_TEXT, code: 'internal_error' },
-		500
-	);
+	return refusal( 500, 'internal_error', INTERNAL_ERROR_TEXT );
 }
 
 /**
@@ -1825,15 +2042,21 @@ function openUpstreamStream(
 	prep: PreparedChat,
 	env: Env
 ): Promise< UpstreamStream > {
-	const { route, upstreamBody, clampedMaxTokens } = prep;
-	if ( route.provider === 'claude' ) {
-		return callClaudeStream( upstreamBody, route.model, clampedMaxTokens, env );
-	}
-	if ( route.provider === 'openai' ) {
-		return callOpenAIStream( upstreamBody, route.model, clampedMaxTokens, env );
-	}
-	return callGeminiStream( upstreamBody, route.model, clampedMaxTokens, env );
+	return callClaudeStream(
+		prep.upstreamBody,
+		prep.model,
+		prep.clampedMaxTokens,
+		env,
+		prep.keepTools
+	);
 }
+
+/**
+ * Longest a stream is kept open. It is then ended and billed for what it wrote,
+ * before its hold can lapse, so a reply that is read very slowly stays counted
+ * until it is charged.
+ */
+const STREAM_MAX_MS = HOLD_LAPSE_MS - 60_000;
 
 /** Minimum gap between two `credits` events. */
 const CREDITS_EVENT_INTERVAL_MS = 1000;
@@ -1882,13 +2105,15 @@ function buildSseResponse(
 					code: metric.errorCode,
 					name: ( o.error as { name?: unknown } )?.name,
 				} );
+				await releaseReservation( env, prep );
+				await releaseHold( env, prep.siteToken, prep.hold );
 				recordOnce( o.code === 'upstream_stream' ? 503 : 500 );
 				return { kind: 'error' };
 			}
 			// A cancelled stream is not checked: a Stop before any text is billed by
 			// tokens by design.
 			if ( o.kind === 'complete' && isEmptyTextAnswer( prep, o.final ) ) {
-				markEmptyAnswer( prep, o.final, metric );
+				await markEmptyAnswer( prep, o.final, metric, env );
 				await releaseBackground( env, prep );
 				recordOnce( 502 );
 				return { kind: 'empty' };
@@ -1903,7 +2128,6 @@ function buildSseResponse(
 				metric.errorCode ||= 'cancelled';
 				// eslint-disable-next-line no-console
 				console.log( 'stream: cancel settled', {
-					provider: prep.route.provider,
 					credits: metric.creditsCharged,
 					estimated: o.final.estimated,
 				} );
@@ -1911,7 +2135,9 @@ function buildSseResponse(
 			recordOnce( 200 );
 			return { kind: o.kind, body };
 		} )
-		.catch( ( error: unknown ): Settlement => {
+		.catch( async ( error: unknown ): Promise< Settlement > => {
+			await releaseReservation( env, prep );
+			await releaseHold( env, prep.siteToken, prep.hold );
 			metric.errorCode ||= errorCodeFromThrown( error );
 			// eslint-disable-next-line no-console
 			console.error( 'stream: settle failed', {
@@ -1938,6 +2164,12 @@ function buildSseResponse(
 	// (measured: about a fifth of a streamed reply's CPU). The behaviour is the
 	// same: a cancel from the client cancels `events`, which settles the bill.
 	const eventReader = up.events.getReader();
+	let timedOut = false;
+	const deadline = setTimeout( () => {
+		timedOut = true;
+		void eventReader.cancel().catch( () => undefined );
+	}, Math.max( 0, upstreamStart + STREAM_MAX_MS - Date.now() ) );
+	void settlement.finally( () => clearTimeout( deadline ) );
 	let clientGone = false;
 	const body = new ReadableStream< Uint8Array >(
 		{
@@ -1992,7 +2224,11 @@ function buildSseResponse(
 								error: EMPTY_ANSWER_TEXT,
 							} )
 						);
-					} else if ( closing ) {
+					} else if (
+						closing &&
+						// A reply cut off by the deadline has no text to close with.
+						! ( timedOut && kind === 'cancelled' )
+					) {
 						controller.enqueue( encode( 'done', closing ) );
 					} else {
 						controller.enqueue(
@@ -2035,25 +2271,11 @@ const MAX_TOKENS: Record< ProxyTier, number > = {
 	pro_managed: 8_000,
 };
 
-/** Result of the pre-call rate-limit read. @since NEXT_VERSION */
+/** Result of the pre-call allowance check. @since NEXT_VERSION */
 interface RateLimitCheck {
-	allowed: boolean;
 	used: number;
 	limit: number;
 	month: string;
-}
-
-async function checkRateLimit(
-	siteToken: string,
-	tier: ProxyTier,
-	env: Env
-): Promise< RateLimitCheck > {
-	const limit = MONTHLY_CREDIT_LIMITS[ tier ];
-	const month = getCurrentMonth();
-	// Stored (and read here) as a float, not a rounded integer: each call is billed
-	// the difference between the whole-credit roundings either side of it (#927).
-	const used = await counterFor( env, siteToken ).read( siteToken, month );
-	return { allowed: used < limit, used, limit, month };
 }
 
 export function getModelForTier(
@@ -2063,38 +2285,7 @@ export function getModelForTier(
 	requestedModel?: string,
 	feature?: ProxyRequest[ 'feature' ]
 ): string {
-	return pickModel(
-		provider,
-		tier,
-		getAllowedModels( provider, tier, tierModels ),
-		requestedModel,
-		feature
-	);
-}
-
-/**
- * Pick the served model from a pre-resolved allow-list, so callers that already
- * hold the list (resolveChatRoute) do not recompute it (#1022).
- *
- * Order: the feature default when the Worker chooses that feature's model
- * (WORKER_CHOOSES_MODEL), then a requested model on the tier allow-list, then
- * the feature default for the provider that serves the request, then the tier
- * default.
- *
- * @param {Provider}  provider         Provider slug that serves the request.
- * @param {ProxyTier} tier             Resolved proxy tier.
- * @param {string[]}  allowed          Pre-resolved tier allow-list.
- * @param {string}    [requestedModel] Model the client asked for, if any.
- * @param {string}    [feature]        Request feature, for its default model.
- * @return {string} The model id serving the request.
- */
-function pickModel(
-	provider: Provider,
-	tier: ProxyTier,
-	allowed: string[],
-	requestedModel?: string,
-	feature?: ProxyRequest[ 'feature' ]
-): string {
+	const allowed = getAllowedModels( provider, tier, tierModels );
 	if ( allowed.length === 0 ) {
 		// Tagged with isValidationError so the handleChatProxy catch block can
 		// distinguish this intended 400 from arbitrary upstream provider errors
@@ -2107,12 +2298,10 @@ function pickModel(
 	const featureDefault = feature
 		? FEATURE_DEFAULT_MODELS[ feature ]?.[ provider ]
 		: undefined;
-	if (
-		featureDefault &&
-		feature &&
-		WORKER_CHOOSES_MODEL.includes( feature )
-	) {
-		return featureDefault;
+	if ( feature && WORKER_CHOOSES_MODEL.includes( feature ) ) {
+		return (
+			featureDefault ?? resolveDefaultModel( provider, tier, allowed )
+		);
 	}
 	if ( requestedModel && allowed.includes( requestedModel ) ) {
 		return requestedModel;

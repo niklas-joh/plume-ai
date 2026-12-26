@@ -12,6 +12,7 @@ namespace Plume\Tests\Unit\Admin;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Admin\ChatPage;
 
 if ( ! defined( 'PLUME_DIR' ) ) {
@@ -46,6 +47,7 @@ class ChatPageTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		\Plume\Tiers\WorkerConfig::reset_memo();
 
 		foreach ( [ 'CLAUDE_API_KEY', 'OPENAI_API_KEY' ] as $name ) {
 			$this->original_env[ $name ] = getenv( $name );
@@ -69,6 +71,7 @@ class ChatPageTest extends TestCase {
 				$this->style_deps = $deps;
 			}
 		);
+		Functions\when( 'wp_style_add_data' )->justReturn( true );
 		// Nothing on this screen may reach a remote service while it is being printed.
 		Functions\expect( 'wp_remote_get' )->never();
 		Functions\expect( 'wp_remote_post' )->never();
@@ -77,13 +80,15 @@ class ChatPageTest extends TestCase {
 		Functions\when( 'wp_get_environment_type' )->justReturn( 'production' );
 		Functions\when( 'sanitize_textarea_field' )->returnArg();
 		Functions\when( '__' )->returnArg();
-		// ManagedDefaults::model_id() checks its live-defaults transient first; a miss plus
-		// no site token (get_option returns '') means constants are used and nothing is fetched.
+		Functions\when( 'wp_date' )->justReturn( 'January 2027' );
+		Functions\when( 'sanitize_key' )->returnArg();
+		// With no site token WorkerConfig answers from what it knows and fetches nothing.
 		Functions\when( 'get_transient' )->justReturn( false );
-		// CreditStatus::for_user() reads this month's counter and caches the credit limit.
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
-		Functions\when( 'get_user_meta' )->alias( static fn( int $user, string $key = '' ) => 'plume_voice' === $key ? '' : '85' );
+		Functions\when( 'get_user_meta' )->justReturn( '' );
 		Functions\when( 'set_transient' )->justReturn( true );
+		// Whether chat can write a page, which this screen offers as a starter.
+		Functions\when( 'use_block_editor_for_post_type' )->justReturn( false );
 		// publish_caps() is irrelevant here; no post types means no capability lookups.
 		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_allowed_post_types' === $hook ? [] : $value );
 		Functions\when( 'wp_localize_script' )->alias(
@@ -127,12 +132,10 @@ class ChatPageTest extends TestCase {
 		);
 	}
 
-	// TEMPORARY(#1020): a stored default of a disabled managed provider resolves to Claude.
-	// On removal: delete this test with the ChatPage $default_slug substitution.
 	/**
 	 * @since NEXT_VERSION
 	 */
-	public function test_temporary_1020_stored_openai_on_a_keyless_free_site_shows_claude(): void {
+	public function test_stored_openai_on_a_keyless_free_site_shows_claude(): void {
 		$this->assertSame( 'claude', $this->connected_site( 'free', 'openai' )['defaultProvider'] );
 	}
 
@@ -210,6 +213,13 @@ class ChatPageTest extends TestCase {
 	 * @return array<string, mixed>
 	 */
 	private function data_for( array $options = [] ): array {
+		// The Worker has reported 85 credits used this month.
+		$options += [
+			'plume_site_used' => [
+				'month' => gmdate( 'Y-m' ),
+				'used'  => 85,
+			],
+		];
 		Functions\when( 'get_option' )->alias(
 			static fn( string $name, $default = false ) => array_key_exists( $name, $options ) ? $options[ $name ] : $default
 		);
@@ -230,7 +240,7 @@ class ChatPageTest extends TestCase {
 		$chosen = [ 'plume_connection' => 'managed' ];
 
 		$data = $this->data_for( $chosen );
-		// 85 used this month, as stubbed above.
+		// 85 used this month, as data_for() stores it.
 		$this->assertSame(
 			[
 				'left'  => 15,
@@ -245,6 +255,55 @@ class ChatPageTest extends TestCase {
 		// An own key as the default provider spends no credits.
 		putenv( 'CLAUDE_API_KEY=sk-test' );
 		$this->assertNull( $this->data_for( $chosen )['credits'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_connected_route_shows_no_credits_or_service_notices(): void {
+		$data = $this->data_for(
+			[
+				'plume_connection'            => 'connected',
+				'plume_site_token'            => 'token',
+				'plume_reg_permanent_failure' => [
+					'reason'  => 'network_error',
+					'message' => 'Your site cannot be reached.',
+				],
+			]
+		);
+
+		$this->assertSame( 'connected', $data['connection']['route'] );
+		$this->assertTrue( $data['connection']['usesConnected'] );
+		$this->assertFalse( $data['connection']['usesPlume'] );
+		$this->assertSame( '', $data['connection']['problem'] );
+		$this->assertFalse( $data['connection']['showCard'] );
+		// The unit suite has no AI Client, as WordPress 6.9 has none.
+		$this->assertFalse( $data['connection']['providerReady'] );
+		$this->assertSame( '', $data['connection']['connectorsUrl'] );
+		$this->assertFalse( $data['connection']['isPro'] );
+		$this->assertNull( $data['credits'] );
+		$this->assertSame( '', $data['chatModel'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_with_only_openai_connected_the_second_choice_is_not_offered(): void {
+		\Patchwork\redefine( 'Plume\Providers\ProviderFactory::ai_client_present', fn() => true );
+		\Patchwork\redefine( 'Plume\Providers\WordPressAi\Connectors::registered', fn() => true );
+		\Patchwork\redefine(
+			'Plume\Providers\WordPressAi\Connectors::connectors',
+			fn() => [
+				'openai' => [
+					'type'           => 'ai_provider',
+					'authentication' => [ 'method' => 'none' ],
+				],
+			]
+		);
+
+		$data = $this->data_for( [ 'plume_connection' => 'managed' ] );
+
+		$this->assertFalse( $data['connection']['providerReady'] );
 	}
 
 	/**
@@ -343,7 +402,21 @@ class ChatPageTest extends TestCase {
 		$this->assertSame( 'Your site cannot be reached.', $this->data_for( $options )['connection']['problem'] );
 
 		$options['plume_site_token'] = 'token';
+		$options['plume_worker_config'] = WorkerAnswers::remembered();
 		$this->assertSame( '', $this->data_for( $options )['connection']['problem'] );
+	}
+
+	/**
+	 * The card is shown before consent, so its number comes from what is already known. setUp()
+	 * forbids every request.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_the_cards_free_credits_are_the_known_figure(): void {
+		$this->assertSame( 100, $this->data_for()['connection']['freeCredits'] );
+
+		$options = [ 'plume_worker_config' => WorkerAnswers::remembered( 'free', [], [ 'credit_limit' => 70 ] ) ];
+		$this->assertSame( 70, $this->data_for( $options )['connection']['freeCredits'] );
 	}
 
 	/**
@@ -352,21 +425,10 @@ class ChatPageTest extends TestCase {
 	public function test_links_cover_the_screens_the_person_can_open(): void {
 		$links = $this->data_for( [ 'plume_connection' => 'managed' ] )['links'];
 
-		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-generator', $links['generator'] );
-		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-calendar', $links['calendar'] );
-		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-usage', $links['usage'] );
-		// Nothing has produced a run yet, so there is no Activity screen.
-		$this->assertSame( '', $links['activity'] );
-		$this->assertSame( 0, $links['waiting'] );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_a_module_that_is_off_has_no_link(): void {
-		$links = $this->data_for( [ 'plume_modules' => [ 'generator' => false ] ] )['links'];
-
-		$this->assertSame( '', $links['generator'] );
+		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage', $links['usage'] );
+		// Anything more comes from an add-on.
+		$this->assertSame( [], $links['extra'] );
+		$this->assertNull( $links['notice'] );
 	}
 
 	/**
@@ -420,5 +482,42 @@ class ChatPageTest extends TestCase {
 		$options['plume_chat_model'] = 'a-model-that-went-away';
 		$data                        = $this->data_for( $options );
 		$this->assertSame( '', $data['chatModel'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_a_connected_account_sends_the_saved_model_only_while_it_is_offered(): void {
+		$options = [
+			'plume_connection' => 'connected',
+			'plume_chat_model' => 'claude-haiku-5-5',
+		];
+		$this->assertSame( 'claude-haiku-5-5', $this->data_for( $options )['chatModel'] );
+
+		$options['plume_chat_model'] = 'claude-haiku-4-5-20251001';
+		$this->assertSame( '', $this->data_for( $options )['chatModel'] );
+	}
+
+	/**
+	 * The starter rows need to know whether a draft is allowed, and the price line what it costs.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_localises_what_the_write_a_post_starter_needs(): void {
+		$data = $this->data_for();
+
+		// No post type is allowed in this set-up, so no draft is offered.
+		$this->assertFalse( $data['canDraftPosts'] );
+		$this->assertSame( WorkerAnswers::contract()['prices']['generator'], $data['draftCredits'] );
+
+		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', fn() => true );
+		$this->assertTrue( $this->data_for()['canDraftPosts'] );
+	}
+
+	/**
+	 * @since NEXT_VERSION
+	 */
+	public function test_no_price_is_sent_for_a_draft_on_the_connected_route(): void {
+		$this->assertSame( 0, $this->data_for( [ 'plume_connection' => 'connected' ] )['draftCredits'] );
 	}
 }

@@ -1,3 +1,115 @@
+## [2.7.0](https://github.com/niklas-joh/plume-ai/compare/v2.6.0...v2.7.0) (2026-12-25)
+
+### New Features
+
+* **chat:** add Claude model choice and alt text from the picture ([#1856](https://github.com/niklas-joh/plume-ai/issues/1856)) ([ef46692](https://github.com/niklas-joh/plume-ai/commit/ef4669221bd7e0f38cf86b94652bef83fd0b5db7))
+* **chat:** run chat on Claude connected in WordPress ([#1783](https://github.com/niklas-joh/plume-ai/issues/1783)) ([f1163a1](https://github.com/niklas-joh/plume-ai/commit/f1163a1a352785a9860a46435198a0df9b7009a3))
+* **settings:** choose a connection next to a saved key, WordPress first ([#1872](https://github.com/niklas-joh/plume-ai/issues/1872)) ([3f36290](https://github.com/niklas-joh/plume-ai/commit/3f3629072f496b2f1c564191c561d898b7ef2d12))
+* **settings:** tell sites that saved keys and Ollama are ending ([#1901](https://github.com/niklas-joh/plume-ai/issues/1901)) ([cdd20a8](https://github.com/niklas-joh/plume-ai/commit/cdd20a8dc8e5618fed783b5229e32e91a5e354d2))
+
+### Bug Fixes
+
+* **chat:** keep chat to the ticked post types and mend related screen bugs ([#1862](https://github.com/niklas-joh/plume-ai/issues/1862)) ([312962c](https://github.com/niklas-joh/plume-ai/commit/312962c7a2f4d09315125a2f3719af6efd4fbebc)), closes [#1744](https://github.com/niklas-joh/plume-ai/issues/1744) [#1759](https://github.com/niklas-joh/plume-ai/issues/1759) [#1865](https://github.com/niklas-joh/plume-ai/issues/1865) [#1866](https://github.com/niklas-joh/plume-ai/issues/1866)
+* **chat:** keep designed pages safe from chat rewrites ([#1861](https://github.com/niklas-joh/plume-ai/issues/1861)) ([6cf1842](https://github.com/niklas-joh/plume-ai/commit/6cf1842699e42bfe0c642695f85ad534d005e42a)), closes [#1863](https://github.com/niklas-joh/plume-ai/issues/1863) [#1864](https://github.com/niklas-joh/plume-ai/issues/1864) [#1762](https://github.com/niklas-joh/plume-ai/issues/1762)
+* **chat:** say when a reply is cut short at the length limit ([#1887](https://github.com/niklas-joh/plume-ai/issues/1887)) ([3d07e57](https://github.com/niklas-joh/plume-ai/commit/3d07e5777e6495dd21ad5dffac69de8f2fce3f98)), closes [#1618](https://github.com/niklas-joh/plume-ai/issues/1618) [#1672](https://github.com/niklas-joh/plume-ai/issues/1672) [#1888](https://github.com/niklas-joh/plume-ai/issues/1888)
+* **chat:** show what was typed, without HTML codes, after a reload ([#1855](https://github.com/niklas-joh/plume-ai/issues/1855)) ([40f40a3](https://github.com/niklas-joh/plume-ai/commit/40f40a3a4a789b8986ebb3bf6e543fb231345556))
+* **content:** keep page and post text when saving from chat ([#1921](https://github.com/niklas-joh/plume-ai/issues/1921)) ([e0d0280](https://github.com/niklas-joh/plume-ai/commit/e0d0280a9c485f30709272602696faf6d4edd7d7))
+* **editor:** keep the Ask Plume change preview readable on phones and in high contrast ([#1912](https://github.com/niklas-joh/plume-ai/issues/1912)) ([54c6619](https://github.com/niklas-joh/plume-ai/commit/54c6619a533a7c6f0c724beda94da255cf55413c))
+* **pro:** show the Account page in the Plume AI menu ([#1889](https://github.com/niklas-joh/plume-ai/issues/1889)) ([2c92d38](https://github.com/niklas-joh/plume-ai/commit/2c92d38df4ed755027a79681572f6f13224914cc))
+* **proxy:** count Sonnet 5.5 cache reads at half the previous rate ([#1845](https://github.com/niklas-joh/plume-ai/issues/1845)) ([aa48d54](https://github.com/niklas-joh/plume-ai/commit/aa48d540db3a97ea2314762bc3355c5ebaa9b58f))
+* **seo:** keep hidden photo details out of the alt text picture ([#1858](https://github.com/niklas-joh/plume-ai/issues/1858)) ([b341847](https://github.com/niklas-joh/plume-ai/commit/b341847b3866004b087a135ef4aabf2d9dc26fcf)), closes [#1859](https://github.com/niklas-joh/plume-ai/issues/1859) [#1860](https://github.com/niklas-joh/plume-ai/issues/1860)
+* **seo:** show the SEO and Images lists to every role and fit them to a phone ([#1868](https://github.com/niklas-joh/plume-ai/issues/1868)) ([19e65d6](https://github.com/niklas-joh/plume-ai/commit/19e65d6190da0155105da898e25b77e6e2a4a3f9)), closes [#1870](https://github.com/niklas-joh/plume-ai/issues/1870) [#1871](https://github.com/niklas-joh/plume-ai/issues/1871) [#1862](https://github.com/niklas-joh/plume-ai/issues/1862)
+* **seo:** stop chat saying automatic SEO needs Plume Pro ([#1847](https://github.com/niklas-joh/plume-ai/issues/1847)) ([220f831](https://github.com/niklas-joh/plume-ai/commit/220f83160b5cb4a594a2919b7ff7f2ff9c544c74))
+* **settings:** remove the two feature switches that change nothing ([#1853](https://github.com/niklas-joh/plume-ai/issues/1853)) ([094907d](https://github.com/niklas-joh/plume-ai/commit/094907d2754656e63edf2686d9039f32ad9cf8fb))
+* **settings:** save the Voice and Features tabs with one button and keep unsaved changes ([#1900](https://github.com/niklas-joh/plume-ai/issues/1900)) ([fbb9839](https://github.com/niklas-joh/plume-ai/commit/fbb98393060856c935a5695d7b0b2bf12156eb7d)), closes [#1903](https://github.com/niklas-joh/plume-ai/issues/1903) [#1904](https://github.com/niklas-joh/plume-ai/issues/1904)
+* **settings:** say that version 3.0 is still to come in the own key notice ([#1923](https://github.com/niklas-joh/plume-ai/issues/1923)) ([7f8441d](https://github.com/niklas-joh/plume-ai/commit/7f8441d487235b9eca1c6e4d4f2f83c046223c0d))
+* **usage:** show the same credit bar on every screen ([#1867](https://github.com/niklas-joh/plume-ai/issues/1867)) ([a30e29a](https://github.com/niklas-joh/plume-ai/commit/a30e29ae4ce6a7d7e317ff7100f49ecd4bf295b0)), closes [#1869](https://github.com/niklas-joh/plume-ai/issues/1869)
+
+### Performance Improvements
+
+* **proxy:** keep the chat tool list ready between messages ([#1843](https://github.com/niklas-joh/plume-ai/issues/1843)) ([40f8686](https://github.com/niklas-joh/plume-ai/commit/40f86868b5944c87d72a46a269daf5ec5d00b521))
+
+### Code Refactors
+
+* **admin:** load only the code each admin screen needs ([#1834](https://github.com/niklas-joh/plume-ai/issues/1834)) ([f5cafcf](https://github.com/niklas-joh/plume-ai/commit/f5cafcfb5a7fb226797ebba42cc0421889bfa12e))
+* **admin:** share provider errors and list loading across screens ([#1846](https://github.com/niklas-joh/plume-ai/issues/1846)) ([fe94045](https://github.com/niklas-joh/plume-ai/commit/fe9404529d0457247ae6d5b182382aff6e0f6a34)), closes [#1848](https://github.com/niklas-joh/plume-ai/issues/1848) [#1849](https://github.com/niklas-joh/plume-ai/issues/1849)
+* **chat:** split the largest chat files ([#1824](https://github.com/niklas-joh/plume-ai/issues/1824)) ([c075b03](https://github.com/niklas-joh/plume-ai/commit/c075b0396a09b537b09c6311b88331a465727c82)), closes [#1826](https://github.com/niklas-joh/plume-ai/issues/1826) [#1762](https://github.com/niklas-joh/plume-ai/issues/1762) [#1783](https://github.com/niklas-joh/plume-ai/issues/1783)
+* **credits:** show one credit count, the one the service keeps ([#1825](https://github.com/niklas-joh/plume-ai/issues/1825)) ([2e79f73](https://github.com/niklas-joh/plume-ai/commit/2e79f7316877d67d31a38bfa74802fd98d9cf585))
+* **images:** build the Images screen from WordPress components ([#1879](https://github.com/niklas-joh/plume-ai/issues/1879)) ([ab63963](https://github.com/niklas-joh/plume-ai/commit/ab63963476d0ad9573533c958de969a0c927892f)), closes [#1881](https://github.com/niklas-joh/plume-ai/issues/1881) [#1882](https://github.com/niklas-joh/plume-ai/issues/1882) [#1883](https://github.com/niklas-joh/plume-ai/issues/1883)
+* **permissions:** keep permission rules in one place ([#1833](https://github.com/niklas-joh/plume-ai/issues/1833)) ([52ca203](https://github.com/niklas-joh/plume-ai/commit/52ca2032035145732be804dbdcccc7a556cbb0d5))
+* **proxy:** prepare a chat call as named steps ([#1850](https://github.com/niklas-joh/plume-ai/issues/1850)) ([a0d3125](https://github.com/niklas-joh/plume-ai/commit/a0d31252565f18ad4651254f6465c805957a7b98))
+* **proxy:** refuse chat requests in one shape from one list of codes ([#1839](https://github.com/niklas-joh/plume-ai/issues/1839)) ([98691ee](https://github.com/niklas-joh/plume-ai/commit/98691ee80294594368bf077e1358b1bb44657404)), closes [#1840](https://github.com/niklas-joh/plume-ai/issues/1840)
+* **proxy:** tidy routing and signing, and read shared config less often ([#1823](https://github.com/niklas-joh/plume-ai/issues/1823)) ([1020ec2](https://github.com/niklas-joh/plume-ai/commit/1020ec24a97fa9ead5884ad4380bc37147ec17d0))
+* **tools:** read each tool from its ability and drop unused code ([#1836](https://github.com/niklas-joh/plume-ai/issues/1836)) ([fa55557](https://github.com/niklas-joh/plume-ai/commit/fa55557050f8418d1840b55b97bf0f65b537cf7b)), closes [#1400](https://github.com/niklas-joh/plume-ai/issues/1400) [#1401](https://github.com/niklas-joh/plume-ai/issues/1401) [#1405](https://github.com/niklas-joh/plume-ai/issues/1405) [#1539](https://github.com/niklas-joh/plume-ai/issues/1539) [#1837](https://github.com/niklas-joh/plume-ai/issues/1837)
+
+### Documentation
+
+* **agents:** add a hands-on check to the plume-verify skill ([#1851](https://github.com/niklas-joh/plume-ai/issues/1851)) ([b4c488c](https://github.com/niklas-joh/plume-ai/commit/b4c488c4a52ec466e82e650ceb995fda483d5971))
+* **agents:** do not comment on a PR the merge gate holds ([#1838](https://github.com/niklas-joh/plume-ai/issues/1838)) ([e4b8f66](https://github.com/niklas-joh/plume-ai/commit/e4b8f662a20d0fb78df12b6d406c2de24dc1ff3c))
+* **agents:** remove dated attribution labels from the agent instructions ([#1905](https://github.com/niklas-joh/plume-ai/issues/1905)) ([6807f71](https://github.com/niklas-joh/plume-ai/commit/6807f710825fafddd93f4521bd17b2c88197766f))
+* **policy:** sync the tidy-up tier rule into the embedded autonomy policy ([#1875](https://github.com/niklas-joh/plume-ai/issues/1875)) ([a44579f](https://github.com/niklas-joh/plume-ai/commit/a44579f45846009f95405cce4972a41005aeea00))
+* **release:** review the release summary ([#1916](https://github.com/niklas-joh/plume-ai/issues/1916)) ([8a2a17f](https://github.com/niklas-joh/plume-ai/commit/8a2a17f57777b7a30982d0acaec3a0b29567161b))
+
+## [2.6.0](https://github.com/niklas-joh/plume-ai/compare/v2.5.0...v2.6.0) (2026-12-23)
+
+### New Features
+
+* **chat:** answer chat with Claude Sonnet 5.5 and offer Claude Haiku 5.5 ([#1698](https://github.com/niklas-joh/plume-ai/issues/1698)) ([e359d5d](https://github.com/niklas-joh/plume-ai/commit/e359d5d68e6067a56695c40eea6a650879512639))
+* **chat:** draft a post from chat at a fixed price ([#1799](https://github.com/niklas-joh/plume-ai/issues/1799)) ([708dafc](https://github.com/niklas-joh/plume-ai/commit/708dafcf4e67e6dcb9521f6dfda0c439127e109c))
+* **chat:** draft posts with a provider connected in WordPress, and retire the post form ([#1817](https://github.com/niklas-joh/plume-ai/issues/1817)) ([28b5851](https://github.com/niklas-joh/plume-ai/commit/28b5851503c6c815b16be66864130a9d6469ab4c))
+* **chat:** offer Claude Sonnet 5.5 and Haiku 5.5 with your own key ([#1710](https://github.com/niklas-joh/plume-ai/issues/1710)) ([0e7f90b](https://github.com/niklas-joh/plume-ai/commit/0e7f90b6e435bad16d7efd78b7b24461b41042a2))
+* **chat:** open Plume on chat and ask before connecting ([#1739](https://github.com/niklas-joh/plume-ai/issues/1739)) ([e6eff8d](https://github.com/niklas-joh/plume-ai/commit/e6eff8d10e7936fceb7232f48d7a8f9d9d440760))
+* **chat:** show every step live and keep it on the reply ([#1719](https://github.com/niklas-joh/plume-ai/issues/1719)) ([4332941](https://github.com/niklas-joh/plume-ai/commit/4332941843dbd0c3b31911de1e631149f7f69204)), closes [#1720](https://github.com/niklas-joh/plume-ai/issues/1720) [#1722](https://github.com/niklas-joh/plume-ai/issues/1722) [#1721](https://github.com/niklas-joh/plume-ai/issues/1721)
+* **pro:** choose the day and time Plan my week plans your posts ([#1703](https://github.com/niklas-joh/plume-ai/issues/1703)) ([29a14dd](https://github.com/niklas-joh/plume-ai/commit/29a14dd5d33f7e56befc67a24520cad91818e3f0))
+* **pro:** move the Calendar and background runs to Plume Pro ([#1819](https://github.com/niklas-joh/plume-ai/issues/1819)) ([f0afd12](https://github.com/niklas-joh/plume-ai/commit/f0afd129524749bb7774f6d13f2f801ac8cdf8b9))
+* **pro:** plan the week overnight and finish it at half the credits ([#1701](https://github.com/niklas-joh/plume-ai/issues/1701)) ([1168928](https://github.com/niklas-joh/plume-ai/commit/11689286880c28332a3015415fb56e1322b4643e))
+* **runs:** let background skills wait for batch results at half the credits ([#1693](https://github.com/niklas-joh/plume-ai/issues/1693)) ([0846260](https://github.com/niklas-joh/plume-ai/commit/08462600490d27c4ecbc2b7e00549aa289743156))
+
+### Bug Fixes
+
+* **chat:** give chat a brief of the site and a rule to read it ([#1705](https://github.com/niklas-joh/plume-ai/issues/1705)) ([9a5f76c](https://github.com/niklas-joh/plume-ai/commit/9a5f76c093b557f3b6b96520c592318d8cb5e55c))
+* **chat:** keep backslashes when saving and only change allowed post types ([#1774](https://github.com/niklas-joh/plume-ai/issues/1774)) ([7ffdff8](https://github.com/niklas-joh/plume-ai/commit/7ffdff83e1858c34fa5f48a3622c0e21379ddf6f))
+* **chat:** keep work already done when a chat turn goes wrong ([#1754](https://github.com/niklas-joh/plume-ai/issues/1754)) ([687796a](https://github.com/niklas-joh/plume-ai/commit/687796a16fd4ca779ed39b202f65cab6123307a8)), closes [#1755](https://github.com/niklas-joh/plume-ai/issues/1755) [#1756](https://github.com/niklas-joh/plume-ai/issues/1756)
+* **chat:** let a plain reply end the chat turn ([#1732](https://github.com/niklas-joh/plume-ai/issues/1732)) ([4449fed](https://github.com/niklas-joh/plume-ai/commit/4449fed52a0285214f2e7299bd1be573273cadae)), closes [#1733](https://github.com/niklas-joh/plume-ai/issues/1733) [#1725](https://github.com/niklas-joh/plume-ai/issues/1725)
+* **chat:** pick the newest post when asked for the latest ([#1725](https://github.com/niklas-joh/plume-ai/issues/1725)) ([388b783](https://github.com/niklas-joh/plume-ai/commit/388b783845302962cd768be180a10b300f0a6f47)), closes [#1726](https://github.com/niklas-joh/plume-ai/issues/1726)
+* **chat:** show each field change once and keep to field permissions ([#1757](https://github.com/niklas-joh/plume-ai/issues/1757)) ([17cace3](https://github.com/niklas-joh/plume-ai/commit/17cace32b15b58ab844c7f929da1e26e7f875424))
+* **chat:** show link, image and formatting changes in the review ([#1743](https://github.com/niklas-joh/plume-ai/issues/1743)) ([50b9cc6](https://github.com/niklas-joh/plume-ai/commit/50b9cc6cb89d4a4a3eecaf427d92d04146fbcd81)), closes [#1745](https://github.com/niklas-joh/plume-ai/issues/1745)
+* **chat:** show title, status and field changes in the review before they are applied ([#1734](https://github.com/niklas-joh/plume-ai/issues/1734)) ([3d0b979](https://github.com/niklas-joh/plume-ai/commit/3d0b979156b53dc65f09f6516984149fa989d9cb))
+* **chat:** stop forcing a tool call in chat ([#1685](https://github.com/niklas-joh/plume-ai/issues/1685)) ([0edb3de](https://github.com/niklas-joh/plume-ai/commit/0edb3de7ba558beecf58d969a3a780bca72cc415))
+* **chat:** stop topic lists becoming drafts and recover posts written in German and Swedish ([#1695](https://github.com/niklas-joh/plume-ai/issues/1695)) ([eca5e0c](https://github.com/niklas-joh/plume-ai/commit/eca5e0cde07333ef654dd4a55c9d03dae95a82c7)), closes [#1605](https://github.com/niklas-joh/plume-ai/issues/1605) [#1604](https://github.com/niklas-joh/plume-ai/issues/1604) [#1604](https://github.com/niklas-joh/plume-ai/issues/1604) [#1605](https://github.com/niklas-joh/plume-ai/issues/1605)
+* **chat:** style next steps and tidy the line under replies ([#1772](https://github.com/niklas-joh/plume-ai/issues/1772)) ([245cbc9](https://github.com/niklas-joh/plume-ai/commit/245cbc9309bae7447f087ddbd093fd16bcde4ea5))
+* **credits:** show the credits left as the service counts them ([#1773](https://github.com/niklas-joh/plume-ai/issues/1773)) ([0ed12c5](https://github.com/niklas-joh/plume-ai/commit/0ed12c5ee8bb9b8e4a30b4fdb4219dc26800779e))
+* **editor:** approve suggested changes from the editor chat ([#1748](https://github.com/niklas-joh/plume-ai/issues/1748)) ([6620ccd](https://github.com/niklas-joh/plume-ai/commit/6620ccd0e0dd0a4e50c08f7e93fed5e848cf0e1f)), closes [#1749](https://github.com/niklas-joh/plume-ai/issues/1749) [#1750](https://github.com/niklas-joh/plume-ai/issues/1750) [#1751](https://github.com/niklas-joh/plume-ai/issues/1751)
+* **pro:** clean every site when Plume Pro is deleted ([#1792](https://github.com/niklas-joh/plume-ai/issues/1792)) ([ae4223e](https://github.com/niklas-joh/plume-ai/commit/ae4223e9198a5705ceb0bae5d7b87c8b30d5e8a8))
+* **providers:** never re-send a connected request that may have been charged ([#1771](https://github.com/niklas-joh/plume-ai/issues/1771)) ([2b75ab6](https://github.com/niklas-joh/plume-ai/commit/2b75ab6c36499ccee8e09c53f014969261de3c0f)), closes [#1776](https://github.com/niklas-joh/plume-ai/issues/1776)
+* **proxy:** align fixed price requests with what the plugin sends ([#1769](https://github.com/niklas-joh/plume-ai/issues/1769)) ([8648fd3](https://github.com/niklas-joh/plume-ai/commit/8648fd309b932dc79016b862c51bee95a8978437))
+* **proxy:** recognise an already registered site however its address is written ([#1788](https://github.com/niklas-joh/plume-ai/issues/1788)) ([ae7dcba](https://github.com/niklas-joh/plume-ai/commit/ae7dcba812252a0b191d2bde777203dbce4b1de9))
+* **seo:** keep SEO titles and descriptions within search limits ([#1730](https://github.com/niklas-joh/plume-ai/issues/1730)) ([143f25e](https://github.com/niklas-joh/plume-ai/commit/143f25ef613be2c314b2bdca48d51050752ff531)), closes [#1731](https://github.com/niklas-joh/plume-ai/issues/1731)
+* **tiers:** keep a paid plan active after plan sync setup ([#1767](https://github.com/niklas-joh/plume-ai/issues/1767)) ([e384900](https://github.com/niklas-joh/plume-ai/commit/e384900d8792f44505407eb055aed3783d892c89))
+* **uninstall:** keep Plume Pro settings and clean every site on multisite ([#1787](https://github.com/niklas-joh/plume-ai/issues/1787)) ([72afdd7](https://github.com/niklas-joh/plume-ai/commit/72afdd758796f7c0d95ec04ed21af5d9fc9ee9b2))
+
+### Performance Improvements
+
+* **core:** load the SEO and Images lists and every page with less work ([#1760](https://github.com/niklas-joh/plume-ai/issues/1760)) ([222d015](https://github.com/niklas-joh/plume-ai/commit/222d015782cd07327dc42dcfaede3d8d7fd9b781))
+
+### Code Refactors
+
+* **chat:** keep and return thinking blocks between tool calls ([#1691](https://github.com/niklas-joh/plume-ai/issues/1691)) ([0f1a393](https://github.com/niklas-joh/plume-ai/commit/0f1a393b3aa5f36a5ed95035cd780e5a101049c5)), closes [#1602](https://github.com/niklas-joh/plume-ai/issues/1602)
+* **chat:** split the chat controller ([#1738](https://github.com/niklas-joh/plume-ai/issues/1738)) ([26ade37](https://github.com/niklas-joh/plume-ai/commit/26ade373e5f239aebaf61e602722d5f4c7bb4113)), closes [#1741](https://github.com/niklas-joh/plume-ai/issues/1741) [#1740](https://github.com/niklas-joh/plume-ai/issues/1740)
+* **core:** remove code and styles nothing uses ([#1765](https://github.com/niklas-joh/plume-ai/issues/1765)) ([6c76fbc](https://github.com/niklas-joh/plume-ai/commit/6c76fbcb9802b08851c34a372752f760abd907a4))
+* **credits:** read limits, prices and models from the service instead of plugin copies ([#1815](https://github.com/niklas-joh/plume-ai/issues/1815)) ([5156d88](https://github.com/niklas-joh/plume-ai/commit/5156d8805470e02c281dae6960821ea6ddaeb9c4))
+* **proxy:** use less Worker CPU to stream a chat reply ([#1687](https://github.com/niklas-joh/plume-ai/issues/1687)) ([1a44a3e](https://github.com/niklas-joh/plume-ai/commit/1a44a3e2b40491ef8a9afd48aba888cfb20e36e2))
+
+### Documentation
+
+* **agents:** add a short test-writing rule ([#1807](https://github.com/niklas-joh/plume-ai/issues/1807)) ([ed1d1d5](https://github.com/niklas-joh/plume-ai/commit/ed1d1d57e0a3b51312e096d8a3aadc28c9e3f45e))
+* **agents:** add brief, verify and simplify guidance for threads ([#1714](https://github.com/niklas-joh/plume-ai/issues/1714)) ([67abcc0](https://github.com/niklas-joh/plume-ai/commit/67abcc0d10571b727eb246d602f1fb74bb7e14b7))
+* **agents:** close issues with the PR that handles them ([#1689](https://github.com/niklas-joh/plume-ai/issues/1689)) ([d1c1a4b](https://github.com/niklas-joh/plume-ai/commit/d1c1a4bdfa03da759c6f5bf80af4895a8ff9224c))
+* **agents:** keep internal discussion out of public GitHub text ([#1707](https://github.com/niklas-joh/plume-ai/issues/1707)) ([118d9f6](https://github.com/niklas-joh/plume-ai/commit/118d9f6f28c775c099bb4d59046d60667b091399))
+* **policy:** sync the owner approval rule into the embedded autonomy policy ([#1810](https://github.com/niklas-joh/plume-ai/issues/1810)) ([5bf7ce3](https://github.com/niklas-joh/plume-ai/commit/5bf7ce382db6b86c0dc0ae66f21a6be3a5ef0729))
+* **pro:** mark Plume Pro as tested up to WordPress 7.2 ([#1676](https://github.com/niklas-joh/plume-ai/issues/1676)) ([f31cd6f](https://github.com/niklas-joh/plume-ai/commit/f31cd6f86ecd4bbc1f83924ddfc1349cff224bbf))
+* **release:** review the release summary ([#1828](https://github.com/niklas-joh/plume-ai/issues/1828)) ([e4e3c3c](https://github.com/niklas-joh/plume-ai/commit/e4e3c3c59c2c5ddc848d4b1d1d286157d4583784))
+
 ## [2.5.0](https://github.com/niklas-joh/plume-ai/compare/v2.4.0...v2.5.0) (2026-12-18)
 
 ### New Features

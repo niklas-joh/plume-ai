@@ -13,7 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Admin\AdminMenu;
+use Plume\Admin\ScreenAssets;
+use Plume\Admin\ScreenData;
+use Plume\Content\ContentGaps;
+use Plume\Content\ModelJson;
+use Plume\Content\ProviderFailure;
+use Plume\Core\RestApi;
 use Plume\Modules\Concerns\BuildsRestErrorResponse;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
@@ -23,7 +28,6 @@ use Plume\Providers\ProviderInterface;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
-use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 use Plume\Modules\Images\ImagesModule;
 use Plume\Tools\MetaAccess;
@@ -34,7 +38,7 @@ use Plume\Voice\SiteVoice;
  * Registers the SEO module admin assets, REST routes, and the plume_seo_status REST field.
  *
  * The plume_seo_status field is registered with context ['edit'] so it only
- * appears when the REST request uses context=edit (e.g. PostListTable).
+ * appears when the REST request uses context=edit (e.g. PostList.jsx).
  */
 class SeoModule {
 
@@ -43,25 +47,25 @@ class SeoModule {
 	/**
 	 * Longest SEO title, in characters, that search results show in full.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const META_TITLE_MAX = 60;
 
 	/**
 	 * Longest description, in characters, that search results show in full.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	private const DESCRIPTION_MAX = 160;
 
 	/**
 	 * The meta keys each SEO field is saved to, one for Yoast SEO and one for Rank Math.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 */
 	public const SEO_META_KEYS = [
-		'meta_title'     => [ '_yoast_wpseo_title', 'rank_math_title' ],
-		'og_description' => [ '_yoast_wpseo_metadesc', 'rank_math_description' ],
+		'meta_title'     => ContentGaps::TITLE_KEYS,
+		'og_description' => ContentGaps::DESC_KEYS,
 	];
 
 	/**
@@ -90,45 +94,13 @@ class SeoModule {
 			return;
 		}
 
-		$asset_file = PLUME_DIR . 'assets/seo/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_VERSION,
-			];
+		ScreenAssets::enqueue_script( 'seo' );
 
-		\wp_enqueue_script(
-			'plume-seo',
-			PLUME_URL . 'assets/seo/index.js',
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n' ] ),
-			$asset['version'],
-			true
-		);
+		\wp_localize_script( 'plume-seo', 'plumeData', ScreenData::for_lists() );
 
-		\wp_set_script_translations( 'plume-seo', 'plume', PLUME_DIR . 'languages' );
-
-		\wp_localize_script(
-			'plume-seo',
-			'plumeData',
-			[
-				'nonce'        => \wp_create_nonce( 'wp_rest' ),
-				'restUrl'      => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'isPaid'       => TierManager::is_paid(),
-				'adminUrl'     => \esc_url_raw( \admin_url() ),
-				'websiteUrl'   => PLUME_WEBSITE_URL,
-				'settingsUrl'  => AdminMenu::settings_url(),
-				'creditStatus' => CreditStatus::for_user(),
-				'flowUrls'     => AdminMenu::flow_urls(),
-			]
-		);
-
-		\wp_enqueue_style(
-			'plume-seo',
-			PLUME_URL . 'assets/seo/index.css',
-			[],
-			$asset['version']
-		);
+		// wp-components: the list and work areas are core parts, whose styles are
+		// not loaded on every admin page.
+		ScreenAssets::enqueue_style( 'seo', [ 'wp-components' ] );
 	}
 
 	/**
@@ -138,14 +110,13 @@ class SeoModule {
 	 * @return void
 	 */
 	public static function register_routes(): void {
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/seo/generate',
+			[ self::class, 'check_post_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle_generate' ],
-				'permission_callback' => [ self::class, 'check_post_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle_generate' ],
+				'args'     => [
 					'post_id' => [
 						'required'          => true,
 						'type'              => 'integer',
@@ -156,14 +127,13 @@ class SeoModule {
 			]
 		);
 
-		\register_rest_route(
-			'plume/v1',
+		RestApi::register(
 			'/seo/apply',
+			[ self::class, 'check_post_permission' ],
 			[
-				'methods'             => \WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'handle_apply' ],
-				'permission_callback' => [ self::class, 'check_post_permission' ],
-				'args'                => [
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ self::class, 'handle_apply' ],
+				'args'     => [
 					'post_id'        => [
 						'required'          => true,
 						'type'              => 'integer',
@@ -246,12 +216,8 @@ class SeoModule {
 	 * supply its own guard at minimum.
 	 *
 	 * **Side effects:** On success this method fires a live AI provider request.
-	 * Credit usage is logged by the proxy layer for the pro_managed tier; BYOK
-	 * (pro_byok) tiers are unlimited and credit usage is not tracked locally.
-	 * Callers MUST NOT call UsageTracker::log_usage() after this method; doing
-	 * so double-counts credits. Callers are responsible for checking usage limits
-	 * before invoking this method; the credit spend is not reversible if the
-	 * result is discarded.
+	 * On Plume credits the service counts and limits the spend, and it is not
+	 * reversible if the result is discarded.
 	 *
 	 * @since 1.0.0
 	 * @since 2.2.0 Returns the 'rate_limit_exceeded' error code (instead of
@@ -262,7 +228,7 @@ class SeoModule {
 	 *                     and tokens_used covers both calls when the image provider was asked.
 	 * @since 2.5.0 All four values are written in the resolved content language
 	 *                     (see ContentLanguage), on every path rather than the alt text alone.
-	 * @since NEXT_VERSION meta_title and og_description are cut to the search result limits.
+	 * @since 2.6.0 meta_title and og_description are cut to the search result limits.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
 	 * @param string $surface        Plugin screen the request came from (Surface::VALUES), for usage
@@ -308,7 +274,7 @@ class SeoModule {
 			// Resolved inside the try, because a third-party callback on
 			// plume_seo_post_locale that throws must not turn a handled REST error
 			// into a fatal. Resolved once, so the filter fires once per Generate.
-			$language      = ContentLanguage::resolve( $post_id, 'seo', (string) ( SiteVoice::get()['language'] ?? '' ) );
+			$language = ContentLanguage::resolve( $post_id, 'seo', (string) ( SiteVoice::get()['language'] ?? '' ) );
 			// phrase() always names something, falling back to the locale code, so there
 			// is no empty case to guard against here.
 			$all_in_phrase = 'Write all four values in ' . $language->phrase() . '.';
@@ -339,31 +305,24 @@ class SeoModule {
 				: null;
 
 			[ $response, $alt_text_source ] = self::complete_seo( $provider, $factory, $image_msg, $text_msg, $metadata );
-		} catch ( ProviderException $e ) {
-			// Surface the provider message when it is user-actionable (e.g. proxy auth, not registered).
-			$raw_msg = $e->getMessage();
-			$msg     = '' !== $raw_msg ? $raw_msg : __( 'Provider error. Please try again later.', 'plume' );
-			// Credit exhaustion keeps its own code: the SEO screen shows the
-			// out-of-credits notice for it instead of a plain error line.
-			$code = 'rate_limit_exceeded' === $e->get_error_code() ? 'rate_limit_exceeded' : 'provider_error';
-			return new \WP_Error( $code, $msg );
 		} catch ( \Throwable $e ) {
-			return new \WP_Error( 'unexpected_error', __( 'An unexpected error occurred. Please try again later.', 'plume' ) );
+			[ $message, $code, $status ] = ProviderFailure::describe( $e );
+			return new \WP_Error( $code, $message, [ 'status' => $status ] );
 		}
 
-		$raw  = trim( $response->content );
-		$raw  = preg_replace( '/^```(?:json)?\s*/i', '', $raw );
-		$raw  = preg_replace( '/\s*```$/i', '', $raw );
-		$data = json_decode( $raw, true );
+		$data = ModelJson::decode( $response->content );
 
-		if ( ! is_array( $data ) ) {
-			return new \WP_Error( 'invalid_json', __( 'AI returned invalid JSON.', 'plume' ) );
+		if ( null === $data ) {
+			$message = $response->is_cut_off()
+				? __( 'The AI reply was cut short. Please try again.', 'plume' )
+				: __( 'AI returned invalid JSON.', 'plume' );
+			return new \WP_Error( 'invalid_json', $message );
 		}
 
 		$alt_text    = self::trim_alt_text( (string) ( $data['alt_text'] ?? '' ) );
 		$tokens_used = $response->total_tokens;
 
-		if ( null !== $image && null !== $vision && ! $combined ) {
+		if ( null !== $image && ! $combined ) {
 			$alt = self::generate_alt_from_image( $vision, $image, $title, $language->instruction(), $metadata );
 			if ( null !== $alt ) {
 				$alt_text        = $alt['alt_text'];
@@ -548,8 +507,8 @@ class SeoModule {
 	 * always native; make_image_provider() resolves the route for *generating* one.
 	 *
 	 * The make_vision_provider() result does not go through resolve_text_slug(), so a provider
-	 * the managed service no longer serves is checked here: the Worker would hand the request
-	 * to another provider whose format does not match the image part.
+	 * the managed service does not serve is checked here: the Worker would refuse the
+	 * request.
 	 *
 	 * The tier is the current user's, as in ProviderFactory::make_default(), so this
 	 * assumes generate_for_post() runs for the current user (true for REST and Chat).
@@ -584,7 +543,7 @@ class SeoModule {
 	 * In order of preference: the last sentence end, the last word boundary, a hard
 	 * cut. The first two are used only when they keep at least half of the limit.
 	 *
-	 * @since NEXT_VERSION
+	 * @since 2.6.0
 	 * @param string $text Sanitised text.
 	 * @param int    $max  Longest length allowed, in characters.
 	 * @return string The text, unchanged when it already fits.
@@ -663,6 +622,8 @@ class SeoModule {
 	 * @since 2.3.0 Accepts `surface` (the plugin screen) for usage statistics.
 	 * @since 2.4.0 Sends the featured image for alt text; the reply adds
 	 *                     `alt_text_source` and `has_featured_image`.
+	 * @since 2.7.0 A timeout is reported as 'request_timeout', and a missing own key
+	 *                     as 422 'provider_key_missing'.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -679,18 +640,17 @@ class SeoModule {
 		// The SEO screen always asks for alt text that describes the featured image.
 		$result = self::generate_for_post( $post_id, $user_id, is_string( $surface ) ? $surface : '', true );
 		if ( \is_wp_error( $result ) ) {
+			$code     = (string) $result->get_error_code();
 			$code_map = [
-				'not_found'           => 404,
-				'forbidden'           => 403,
-				'provider_error'      => 502,
-				'rate_limit_exceeded' => 429,
-				// 'invalid_json' and 'unexpected_error' intentionally fall through to 500.
+				'not_found' => 404,
+				'forbidden' => 403,
+				// 'invalid_json' falls through to 500.
 			];
-			$code = (string) $result->get_error_code();
-			return self::error_response( $result->get_error_message(), $code, $code_map[ $code ] ?? 500 );
+			// A failed provider call carries its own status.
+			$status = (int) ( $result->get_error_data()['status'] ?? $code_map[ $code ] ?? 500 );
+			return self::error_response( $result->get_error_message(), $code, $status );
 		}
 
-		// Usage logged by the provider layer — do not call log_usage() here (see generate_for_post() docblock).
 		return new \WP_REST_Response( array_merge( [ 'post_id' => $post_id ], $result ), 200 );
 	}
 
@@ -714,8 +674,8 @@ class SeoModule {
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
 	 * @since 2.4.0 Without a featured image, alt text is kept as the post's image alt brief.
 	 * @since 2.4.0 Returns a 'skipped' map of field => reason code; alt text is read back after saving.
-	 * @since NEXT_VERSION Each meta key is checked against the user before it is written.
-	 * @since NEXT_VERSION Takes unslashed values and keeps their backslashes.
+	 * @since 2.6.0 Each meta key is checked against the user before it is written.
+	 * @since 2.6.0 Takes unslashed values and keeps their backslashes.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -735,6 +695,8 @@ class SeoModule {
 
 		$excerpt = $fields['excerpt'] ?? null;
 		if ( null !== $excerpt && '' !== $excerpt ) {
+			// wp_update_post() would otherwise save only the new excerpt as a revision; this captures the original first.
+			\wp_save_post_revision( $post_id );
 			\wp_update_post(
 				[
 					'ID'           => $post_id,
@@ -914,7 +876,7 @@ class SeoModule {
 	 * edit fields on row expand without triggering an additional REST request.
 	 *
 	 * @since 1.0.0
-	 * @since NEXT_VERSION Reads the excerpt from the post, so it is right whatever fields were requested.
+	 * @since 2.6.0 Reads the excerpt from the post, so it is right whatever fields were requested.
 	 * @param array<string, mixed> $post_data Associative REST post data array.
 	 * @return array<string, array{status: string, value: string}> Map of field names to status/value pairs.
 	 */
@@ -928,8 +890,8 @@ class SeoModule {
 		// Read meta directly: core's post_meta object cache already caches these values,
 		// primes them for REST collections and invalidates them on every meta add/update/delete.
 		// A separate plugin cache only served stale values under persistent object caches (#1105).
-		$meta_title     = self::first_meta( $post_id, '_yoast_wpseo_title', 'rank_math_title' );
-		$og_description = self::first_meta( $post_id, '_yoast_wpseo_metadesc', 'rank_math_description' );
+		$meta_title     = self::first_meta( $post_id, ...ContentGaps::TITLE_KEYS );
+		$og_description = self::first_meta( $post_id, ...ContentGaps::DESC_KEYS );
 
 		$thumb_id = \get_post_thumbnail_id( $post_id );
 		$alt_text = (string) ( $thumb_id

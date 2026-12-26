@@ -30,7 +30,16 @@ const usageHandler = ( body = fx.USAGE_WITH_BREAKDOWN ) => ( {
 } );
 
 /**
- * Captures the Usage screen with the given GET /usage body.
+ * GET /settings mock. The Settings screen reads it whichever tab is open.
+ */
+const settingsHandler = {
+	method: 'GET',
+	route: /^\/settings$/,
+	reply: json( 200, fx.SETTINGS ),
+};
+
+/**
+ * Captures Settings, Plan and usage with the given GET /usage body.
  *
  * @param {Object}                                    args
  * @param {import('@playwright/test').Page}           args.page
@@ -42,12 +51,11 @@ const usageHandler = ( body = fx.USAGE_WITH_BREAKDOWN ) => ( {
  * @return {Promise<void>}
  */
 async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
-	// UsageDashboard fetches only GET /usage; it has no other REST calls.
 	const log = await prepare( page, {
 		baseURL,
-		handlers: [ usageHandler( body ) ],
+		handlers: [ settingsHandler, usageHandler( body ) ],
 	} );
-	await page.goto( `${ ADMIN }plume-usage` );
+	await page.goto( `${ ADMIN }plume-settings&tab=usage` );
 	await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
 		timeout: READY_TIMEOUT,
 	} );
@@ -56,9 +64,96 @@ async function captureUsage( { page, baseURL, testInfo }, id, body, ready ) {
 }
 
 /**
+ * A Settings tab that saves with one button, opened by its address.
+ *
+ * @param {Object} args          Screen arguments.
+ * @param {string} id            Screen id from screens.json.
+ * @param {string} tab           Tab name in the address.
+ * @param {string} readyOnScreen Text that shows the tab has drawn.
+ */
+async function captureSettingsTab(
+	{ page, baseURL, testInfo },
+	id,
+	tab,
+	readyOnScreen
+) {
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [ settingsHandler ],
+	} );
+	await page.goto( `${ ADMIN }plume-settings&tab=${ tab }` );
+	await expect( page.getByText( readyOnScreen ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
+ * Captures the Settings "Providers" tab.
+ *
+ * @param {Object}  args                 Screen arguments.
+ * @param {string}  id                   Screen id from screens.json.
+ * @param {Object}  [state]              The state to show; the default is a site on Plume credits.
+ * @param {?Object} [state.connection]   Replaces `plumeData.connection`, with Claude set up in Connectors.
+ * @param {Object}  [state.settings]     Body for GET /settings.
+ * @param {?RegExp} [state.chosen]       Name of the connection that must show as picked.
+ */
+async function captureProviders(
+	{ page, baseURL, testInfo },
+	id,
+	{ connection = null, settings = fx.SETTINGS, chosen = null } = {}
+) {
+	const log = await prepare( page, {
+		baseURL,
+		plumeData: connection ? { connection } : {},
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/settings$/,
+				reply: json( 200, settings ),
+			},
+			// Loaded on its own after the settings; without a fixture the
+			// capture failed on the unmocked route.
+			{
+				method: 'GET',
+				route: /^\/settings\/connectors$/,
+				reply: json(
+					200,
+					connection ? fx.CLAUDE_CONNECTORS : fx.CONNECTORS
+				),
+			},
+			{
+				method: 'GET',
+				route: /^\/providers$/,
+				reply: json( 200, fx.PROVIDERS ),
+			},
+		],
+	} );
+	await page.goto( `${ ADMIN }plume-settings` );
+	await expect( page.locator( '.plume-settings-shell' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await expect( page.locator( '.plume-providers-tab' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await expect( page.locator( '.plume-settings-loading' ) ).toHaveCount( 0 );
+	// The connectors answer arrives after the rest of the screen; wait for
+	// the line it adds so the shot never catches it half-loaded.
+	await expect(
+		page.getByText( 'WordPress checks a key when you save it' )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	if ( chosen ) {
+		await expect( page.getByRole( 'radio', { name: chosen } ) ).toBeChecked(
+			{ timeout: READY_TIMEOUT }
+		);
+	}
+	await shoot( page, testInfo, log, { id } );
+}
+
+/**
  * Captures "Plan and usage" in a state pinned server-side by the visual-state
  * mu-plugin (the screen id is the state name). The plan and connection are
- * printed in PHP; the usage screen above them reads GET /usage.
+ * printed in PHP; the credits above them come from GET /usage.
  *
  * @param {Object}                                    args
  * @param {import('@playwright/test').Page}           args.page
@@ -78,9 +173,9 @@ async function captureUpgrade(
 	const log = await prepare( page, {
 		baseURL,
 		serverState: id,
-		handlers: [ usageHandler( usage ) ],
+		handlers: [ settingsHandler, usageHandler( usage ) ],
 	} );
-	await page.goto( `${ ADMIN }plume-usage` );
+	await page.goto( `${ ADMIN }plume-settings&tab=usage` );
 	await expect( page.locator( '.plume-usage__stats' ) ).toBeVisible( {
 		timeout: READY_TIMEOUT,
 	} );
@@ -88,22 +183,23 @@ async function captureUpgrade(
 	// upgrade card), and a locator that matches several fails in strict mode.
 	// Waiting for the first one is enough: `ready()` checks the rest.
 	await expect(
-		page.locator( '#plume-upgrade .plume-upgrade-card' ).first()
+		page.locator( '#plume-plan .plume-upgrade-card' ).first()
 	).toBeVisible( { timeout: READY_TIMEOUT } );
 	await ready( page );
 	await shoot( page, testInfo, log, { id } );
 }
 
 /**
- * Turns on background runs: sets the cookie that makes the visual-state
- * mu-plugin register a background skill, which is what puts Activity in the menu and
- * switches on the Calendar's proposals. Call after prepare(), before the first navigation.
+ * Loads Plume Pro's Calendar and Activity screens: sets the cookie that makes the
+ * visual-state mu-plugin load them from the checkout with a background skill, which is
+ * what switches on Activity and the Calendar's proposals. Call after prepare(), before
+ * the first navigation.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string}                          baseURL Site origin.
  * @return {Promise<void>}
  */
-async function enableBackgroundRuns( page, baseURL ) {
+async function enableProScreens( page, baseURL ) {
 	await page.context().addCookies( [
 		{
 			name: 'plume_visual_runs',
@@ -114,7 +210,7 @@ async function enableBackgroundRuns( page, baseURL ) {
 }
 
 /**
- * GET /plume/v1/inbox/proposals mock, read by Activity and by the Calendar's proposals.
+ * GET /plume-pro/v1/inbox/proposals mock, read by Activity and by the Calendar's proposals.
  *
  * @param {Object} body Response body.
  * @return {Object} Router handler for prepare().
@@ -156,7 +252,7 @@ async function captureActivity(
 		} );
 	}
 	const log = await prepare( page, { baseURL, handlers } );
-	await enableBackgroundRuns( page, baseURL );
+	await enableProScreens( page, baseURL );
 	await page.goto( `${ ADMIN }plume-activity&tab=${ tab }` );
 	await ready( page );
 	await shoot( page, testInfo, log, { id } );
@@ -171,17 +267,19 @@ async function captureActivity(
  * @param {import('@playwright/test').TestInfo}       args.testInfo
  * @param {string}                                    id        Screen id.
  * @param {boolean}                                   proposals Whether background runs propose posts.
+ *                                                              The route is mocked either way.
  * @return {Promise<void>}
  */
 async function captureCalendar( { page, baseURL, testInfo }, id, proposals ) {
 	const log = await prepare( page, {
 		baseURL,
-		handlers: proposals ? [ inboxHandler( fx.INBOX_PROPOSALS ) ] : [],
+		// Pro's Calendar always asks for proposals once its engine is on.
+		handlers: [
+			inboxHandler( proposals ? fx.INBOX_PROPOSALS : fx.INBOX_EMPTY ),
+		],
 		postLists: { posts: fx.CALENDAR_POSTS, pages: [] },
 	} );
-	if ( proposals ) {
-		await enableBackgroundRuns( page, baseURL );
-	}
+	await enableProScreens( page, baseURL );
 	await page.goto( `${ ADMIN }plume-calendar` );
 	// The phone opens the list view, the desktop the month grid.
 	await expect(
@@ -273,6 +371,21 @@ async function expectRenamed( log ) {
 			timeout: READY_TIMEOUT,
 		} )
 		.toBe( true );
+}
+
+/**
+ * Fails when the page is wider than the window, which on a phone means the
+ * person has to scroll sideways to reach a button.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<void>}
+ */
+async function expectNoSidewaysScroll( page ) {
+	expect(
+		await page.evaluate(
+			() => document.documentElement.scrollWidth - window.innerWidth
+		)
+	).toBeLessThanOrEqual( 0 );
 }
 
 /**
@@ -984,15 +1097,6 @@ const CAPTURE = {
 		}
 	),
 
-	async generator( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
-		await page.goto( `${ ADMIN }plume-generator` );
-		await expect( page.locator( '.plume-generator__card' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await shoot( page, testInfo, log, { id: 'generator' } );
-	},
-
 	async seo( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
@@ -1003,6 +1107,7 @@ const CAPTURE = {
 			timeout: READY_TIMEOUT,
 		} );
 		await expect( page.locator( '.plume-list-loading' ) ).toHaveCount( 0 );
+		await expectNoSidewaysScroll( page );
 		await shoot( page, testInfo, log, { id: 'seo' } );
 	},
 
@@ -1022,31 +1127,49 @@ const CAPTURE = {
 			timeout: READY_TIMEOUT,
 		} );
 		await expect( page.locator( '.plume-list-loading' ) ).toHaveCount( 0 );
+		await expectNoSidewaysScroll( page );
 		await shoot( page, testInfo, log, { id: 'images' } );
 	},
 
-	async 'generator-done'( { page, baseURL, testInfo } ) {
+	// A post's work area with two images and one chosen. generate is mocked: no
+	// model call.
+	async 'images-work-area'( { page, baseURL, testInfo } ) {
+		// The page asks for both pictures at once and lists them as they arrive,
+		// so the second reply waits until the first picture is on screen.
+		const [ first, second ] = fx.IMAGE_DRAFTS.map( ( body ) =>
+			json( 200, body )
+		);
+		let sendSecond;
+		const firstShown = new Promise( ( resolve ) => {
+			sendSecond = resolve;
+		} );
 		const log = await prepare( page, {
 			baseURL,
+			plumeData: fx.IMAGES_READY_DATA,
+			postLists: { posts: fx.POSTS, pages: fx.PAGES },
 			handlers: [
 				{
 					method: 'POST',
-					route: /^\/generate$/,
-					reply: json( 200, fx.GENERATED ),
+					route: /^\/images\/generate$/,
+					replies: [ first, { ...second, after: firstShown } ],
 				},
 			],
 		} );
-		await page.goto( `${ ADMIN }plume-generator` );
-		const title = page.locator( '.plume-generator__card input' ).first();
-		await expect( title ).toBeVisible( { timeout: READY_TIMEOUT } );
-		await title.fill( 'How we test every recipe' );
-		await page.getByRole( 'button', { name: 'Generate Post' } ).click();
+		await page.goto( `${ ADMIN }plume-images&post=12` );
+		await page
+			.getByRole( 'textbox', { name: 'What should the image show?' } )
+			.fill( 'A kitchen table with a bowl of fresh herbs' );
+		await page
+			.getByRole( 'button', { name: 'Generate', exact: true } )
+			.click();
 		await expect(
-			page.getByRole( 'group', { name: 'Next steps' } )
-		).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await shoot( page, testInfo, log, { id: 'generator-done' } );
+			page.getByRole( 'radio', { name: 'Image 1' } )
+		).toBeVisible( { timeout: READY_TIMEOUT } );
+		sendSecond();
+		await page.getByRole( 'radio', { name: 'Image 2' } ).waitFor();
+		await page.getByRole( 'radio', { name: 'Image 1' } ).check();
+		await expectNoSidewaysScroll( page );
+		await shoot( page, testInfo, log, { id: 'images-work-area' } );
 	},
 
 	async 'seo-deep-link'( { page, baseURL, testInfo } ) {
@@ -1061,8 +1184,8 @@ const CAPTURE = {
 		await shoot( page, testInfo, log, { id: 'seo-deep-link' } );
 	},
 
-	// Post 12 has a saved meta title, so Generate asks before replacing it. The
-	// empty fields get no Before row. generate is mocked: no model call.
+	// Post 12 has a saved meta title, so Generate asks before writing over it. The
+	// empty fields show no saved value. generate is mocked: no model call.
 	async 'seo-before-after'( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
@@ -1080,7 +1203,7 @@ const CAPTURE = {
 			timeout: READY_TIMEOUT,
 		} );
 		await page.getByRole( 'button', { name: 'Generate SEO' } ).click();
-		await page.getByRole( 'button', { name: 'Yes, replace' } ).click();
+		await page.getByRole( 'button', { name: 'Write new' } ).click();
 		await expect( page.locator( '.plume-field-before' ) ).toContainText(
 			'How we test every recipe',
 			{ timeout: READY_TIMEOUT }
@@ -1137,7 +1260,7 @@ const CAPTURE = {
 			'upgrade',
 			{ ...fx.USAGE_WITH_BREAKDOWN, tier: 'free', tier_label: 'Free' },
 			async ( page ) => {
-				const plan = page.locator( '#plume-upgrade' );
+				const plan = page.locator( '#plume-plan' );
 				await expect( plan ).toContainText( 'Free' );
 				await expect(
 					plan
@@ -1160,7 +1283,6 @@ const CAPTURE = {
 				used: 100,
 				limit: 100,
 				remaining: 0,
-				can_use: false,
 				is_low: true,
 			},
 			async ( page ) => {
@@ -1171,45 +1293,44 @@ const CAPTURE = {
 		);
 	},
 
-	async settings( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, {
-			baseURL,
-			handlers: [
-				{
-					method: 'GET',
-					route: /^\/settings$/,
-					reply: json( 200, fx.SETTINGS ),
-				},
-				// Loaded on its own after the settings; without a fixture the
-				// capture failed on the unmocked route.
-				{
-					method: 'GET',
-					route: /^\/settings\/connectors$/,
-					reply: json( 200, fx.CONNECTORS ),
-				},
-				{
-					method: 'GET',
-					route: /^\/providers$/,
-					reply: json( 200, fx.PROVIDERS ),
-				},
-			],
+	async settings( args ) {
+		await captureProviders( args, 'settings' );
+	},
+
+	// A site that writes with its own saved Claude key, with Claude also connected
+	// in WordPress: the three-way choice of connection.
+	async 'settings-saved-key'( args ) {
+		await captureProviders( args, 'settings-saved-key', {
+			connection: fx.SAVED_KEY_CONNECTION,
+			settings: fx.SAVED_KEY_SETTINGS,
+			chosen: /My saved key/,
 		} );
-		await page.goto( `${ ADMIN }plume-settings` );
-		await expect( page.locator( '.plume-settings-shell' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
+	},
+
+	// Chat on the Claude account connected in WordPress, with its model choice.
+	async 'settings-claude'( args ) {
+		await captureProviders( args, 'settings-claude', {
+			connection: fx.CLAUDE_CONNECTION,
+			chosen: /My own Claude account/,
 		} );
-		await expect( page.locator( '.plume-providers-tab' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await expect( page.locator( '.plume-settings-loading' ) ).toHaveCount(
-			0
+	},
+
+	async 'settings-voice'( args ) {
+		await captureSettingsTab(
+			args,
+			'settings-voice',
+			'voice',
+			'Site Voice & Persona'
 		);
-		// The connectors answer arrives after the rest of the screen; wait for
-		// the line it adds so the shot never catches it half-loaded.
-		await expect(
-			page.getByText( 'WordPress checks a key when you save it' )
-		).toBeVisible( { timeout: READY_TIMEOUT } );
-		await shoot( page, testInfo, log, { id: 'settings' } );
+	},
+
+	async 'settings-features'( args ) {
+		await captureSettingsTab(
+			args,
+			'settings-features',
+			'features',
+			'These two apply as soon as you change them.'
+		);
 	},
 
 	'editor-sidebar': editorSidebarCapture(

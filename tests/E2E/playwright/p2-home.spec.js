@@ -30,8 +30,9 @@ const stub = ( page, route, body ) =>
 			} )
 	);
 
-// The first card, on the first page load only; the load after a choice gets the
-// real data.
+// The first card of a new site, on the first page load only; the load after a
+// choice gets the real data. The test site may hold a Claude key (global-setup.js
+// stores one when CI has it), and a site with a saved key has nothing preselected.
 const showCardOnce = () => {
 	if ( window.sessionStorage.getItem( 'plume-e2e-card' ) ) {
 		return;
@@ -50,6 +51,9 @@ const showCardOnce = () => {
 					showCard: true,
 					canChoose: true,
 					askUsage: true,
+					hasOwnKey: false,
+					ownWriter: '',
+					creditsRefused: false,
 				},
 			};
 		},
@@ -116,18 +120,12 @@ test.describe( 'P2: chat home', () => {
 		expect( chosen ).toEqual( { route: 'managed', share_usage: false } );
 	} );
 
-	test( 'the menu has five entries', async ( { page } ) => {
+	test( 'the menu has four entries', async ( { page } ) => {
 		await page.goto( `${ ADMIN }plume` );
 
 		await expect(
 			page.locator( '#toplevel_page_plume .wp-submenu a' )
-		).toHaveText( [
-			'Chat',
-			'SEO',
-			'Images',
-			'Settings',
-			'Plan and usage',
-		] );
+		).toHaveText( [ 'Chat', 'SEO', 'Images', 'Settings' ] );
 	} );
 
 	test( 'the old addresses still open', async ( { page } ) => {
@@ -135,9 +133,16 @@ test.describe( 'P2: chat home', () => {
 		await expect( page ).toHaveURL( /page=plume$/ );
 		await expect( page.locator( '.plume-home' ) ).toBeVisible();
 
-		await page.goto( `${ ADMIN }plume-upgrade` );
-		await expect( page ).toHaveURL( /page=plume-usage#plume-plan$/ );
-		await expect( page.locator( '#plume-plan' ) ).toBeVisible();
+		for ( const [ old, plan ] of [
+			[ 'plume-usage', /page=plume-settings&tab=usage$/ ],
+			[ 'plume-upgrade', /page=plume-settings&tab=usage#plume-plan$/ ],
+		] ) {
+			await page.goto( `${ ADMIN }${ old }` );
+			await expect( page ).toHaveURL( plan );
+			await expect(
+				page.getByRole( 'tabpanel', { name: 'Plan and usage' } )
+			).toContainText( 'Current plan' );
+		}
 	} );
 
 	test( 'the command palette offers Chat once and no Upgrade', async ( {

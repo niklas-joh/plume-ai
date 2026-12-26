@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	changedPaths,
 	evaluate,
+	listFiles,
+	listIncomplete,
 	pollable,
 	hasPendingReleaseNotes,
 	otherHoldingPr,
@@ -79,8 +82,6 @@ test( 'dependabot defaults to T0', () => {
 test( 'sensitive paths require T2', () => {
 	for ( const f of [
 		'plume-proxy/wrangler.toml',
-		'plume-proxy/package.json',
-		'plume-proxy/package-lock.json',
 		'plume-proxy/src/auth.ts',
 		'plume-proxy/src/signature.ts',
 		'plume-proxy/src/credits.ts',
@@ -94,8 +95,14 @@ test( 'sensitive paths require T2', () => {
 		'includes/Proxy/LicenceLink.php',
 		'includes/Payments/Checkout.php',
 		'includes/DB/Schema.php',
-		'.github/workflows/ci.yml',
+		'.github/workflows/release.yml',
+		'.github/workflows/pr-checks.yml',
+		'.github/workflows/pr-screenshots.yml',
+		'.github/workflows/some-new-workflow.yml',
+		'.github/workflows/merge-gate.yml',
+		'.github/workflows/batch-auto-fix.yml',
 		'.github/scripts/merge-gate.mjs',
+		'.github/scripts/autofix-publish.mjs',
 		'uninstall.php',
 		'.releaserc.json',
 		'plume-pro/includes/Licensing/Freemius.php',
@@ -112,6 +119,14 @@ test( 'sensitive paths require T2', () => {
 		'plume-pro/tests/Unit/Licensing/FreemiusTest.php',
 		'includes/Licensing/LicenceCheck.php',
 		'plume-proxy/src/webhooks/freemius.ts',
+		'.github/workflows/release-checks.yml',
+		'tests/InstallCheck/run.sh',
+		'tests/InstallCheck/probe.php',
+		'tests/InstallCheck/intentional-changes.php',
+		'.github/workflows/feature-try.yml',
+		'.github/scripts/feature-try.mjs',
+		'.claude/skills/plume-verify/try-site/relay.php',
+		'tests/RealTasks/SpendGuard.php',
 		'.claude/CLAUDE.md',
 		'CLAUDE.md',
 		'.claude/rules/autonomy-policy.md',
@@ -121,6 +136,21 @@ test( 'sensitive paths require T2', () => {
 		const v = run( { files: [ f ] } );
 		assert.equal( v.state, 'failure', f );
 		assert.match( v.description, /T2 required/, f );
+	}
+} );
+
+test( 'plain CI and Worker dependency changes are judged by impact, not path', () => {
+	for ( const f of [
+		'.github/workflows/ci.yml',
+		'.github/workflows/pr-title.yml',
+		'.github/actions/setup-wp-env/action.yml',
+		'.github/scripts/pr-screenshots.mjs',
+		'.github/scripts/wp-env-images.sh',
+		'plume-proxy/package.json',
+		'plume-proxy/package-lock.json',
+	] ) {
+		const v = run( { files: [ f ], labels: [ 'risk:t1' ] } );
+		assert.doesNotMatch( v.description, /T2 required/, f );
 	}
 } );
 
@@ -251,6 +281,7 @@ test( 'the gate ignores its own job, the review and screenshot aids', () => {
 			...green,
 			'Merge gate': 'pending',
 			'claude-review': 'pending',
+			'review-session': 'failure',
 			[ `Screenshots ${ D } publish to PR (review aid)` ]: 'failure',
 		},
 	} );
@@ -320,7 +351,8 @@ test( 'a check still skipped once everything has finished is reported', () => {
 test( 'a Markdown-only PR does not wait for PR Quality Checks', () => {
 	const v = run( {
 		labels: [ 'risk:t0' ],
-		files: [ 'readme.txt.md', 'docs/guide.md' ],
+		// One sits in a folder whose code has its own job, which never starts here.
+		files: [ 'readme.txt.md', 'docs/guide.md', 'plume-proxy/README.md' ],
 		checks: { CodeQL: 'success', 'Merge gate': 'pending' },
 	} );
 	assert.equal( v.state, 'success' );
@@ -345,6 +377,19 @@ test( 'a PR whose quality checks have not started yet waits', () => {
 	const v = run( { checks: { CodeQL: 'success' } } );
 	assert.equal( v.state, 'pending' );
 	assert.match( v.description, /not seen yet/ );
+} );
+
+test( 'a PR with a feature scenario waits for its real AI try to have run', () => {
+	const files = [ 'tests/FeatureTry/add-section.js' ];
+	const waiting = run( { files } );
+	assert.equal( waiting.state, 'pending' );
+	assert.match( waiting.description, /not seen yet/ );
+
+	const tried = run( {
+		files,
+		checks: { ...green, 'Feature try (real AI)': 'success' },
+	} );
+	assert.equal( tried.state, 'success' );
 } );
 
 test( 'src changes expect the end-to-end tests to have run', () => {
@@ -633,4 +678,100 @@ test( 'another open release summary PR holds merges, the PR itself does not', ()
 	assert.equal( otherHoldingPr( items, 1500 ).number, 1400 );
 	assert.equal( otherHoldingPr( [ items[ 0 ] ], 1400 ), undefined );
 	assert.equal( otherHoldingPr( [ items[ 2 ] ], 1500 ), undefined );
+} );
+
+test( 'a renamed file is judged by its old and new names', () => {
+	const rows = [
+		{
+			filename: 'plume-proxy/src/pricing.ts',
+			previous_filename: 'plume-proxy/src/credits.ts',
+		},
+	];
+	const v = run( { files: changedPaths( rows ) } );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /T2 required: plume-proxy\/src\/credits\.ts/ );
+} );
+
+test( 'code renamed into a docs name still expects the checks of its folder', () => {
+	const checks = Object.fromEntries(
+		REQUIRED_CHECKS.map( ( c ) => [ c, 'success' ] )
+	);
+	for ( const to of [ 'includes/A.md', 'docs/A.php' ] ) {
+		const v = run( {
+			files: [ to, 'includes/A.php' ],
+			currentFiles: [ to ],
+			checks,
+		} );
+		assert.equal( v.state, 'pending', to );
+	}
+} );
+
+test( 'a rename into ignored paths does not wait for PR Quality Checks', () => {
+	const checks = Object.fromEntries(
+		REQUIRED_CHECKS.map( ( c ) => [ c, 'success' ] )
+	);
+	const v = run( {
+		files: [ 'docs/notes.md', 'includes/notes.txt' ],
+		currentFiles: [ 'docs/notes.md' ],
+		checks,
+	} );
+	assert.equal( v.state, 'success' );
+} );
+
+test( 'a rename out of a checked folder still expects its checks', () => {
+	const v = run( {
+		files: [ 'tools/a.mjs', 'plume-proxy/src/a.ts' ],
+		currentFiles: [ 'tools/a.mjs' ],
+		checks: {
+			...green,
+			[ `Vitest ${ D } Proxy unit tests` ]: 'skipped',
+		},
+	} );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /Vitest/ );
+} );
+
+test( 'the release build and zip guard scripts are sensitive paths', () => {
+	for ( const f of [ 'bin/build-pro.sh', 'bin/check-wporg-zip.sh' ] ) {
+		assert.match( run( { files: [ f ] } ).description, /T2 required/, f );
+	}
+} );
+
+test( 'files that could not be listed require T2', () => {
+	const v = run( { incomplete: true } );
+	assert.equal( v.state, 'failure' );
+	assert.match( v.description, /T2 required: not every changed file/ );
+	const held = run( { incomplete: true, labels: [ 'risk:t2' ] } );
+	assert.match( held.description, /Held for the owner/ );
+} );
+
+test( 'a file list is incomplete unless every row is accounted for', () => {
+	assert.equal( listIncomplete( 12, 12 ), false );
+	assert.equal( listIncomplete( 12, 11 ), true );
+	assert.equal( listIncomplete( 3500, 3000 ), true );
+	assert.equal( listIncomplete( 3000, 3000 ), true );
+	assert.equal( listIncomplete( undefined, 3 ), true );
+} );
+
+test( 'listFiles reads past 1,000 files and keeps a late rename', async () => {
+	const all = Array.from( { length: 1500 }, ( _, i ) => ( {
+		filename: `src/file-${ i }.js`,
+	} ) );
+	all[ 1234 ].previous_filename = 'uninstall.php';
+	const realFetch = globalThis.fetch;
+	globalThis.fetch = async ( url ) => {
+		const page = Number( new URL( url ).searchParams.get( 'page' ) );
+		return {
+			ok: true,
+			status: 200,
+			json: async () => all.slice( ( page - 1 ) * 100, page * 100 ),
+		};
+	};
+	try {
+		const rows = await listFiles( 'o/r', 1 );
+		assert.equal( rows.length, 1500 );
+		assert.ok( changedPaths( rows ).includes( 'uninstall.php' ) );
+	} finally {
+		globalThis.fetch = realFetch;
+	}
 } );

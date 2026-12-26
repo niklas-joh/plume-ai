@@ -15,8 +15,7 @@ declare( strict_types=1 );
 
 if ( ! function_exists( 'wp_cache_delete' ) ) {
 	/**
-	 * No-op object-cache delete. UsageTracker::log_usage() calls it after its direct
-	 * SQL increment, which every proxied request reaches.
+	 * No-op object-cache delete.
 	 *
 	 * @param int|string $key   Cache key.
 	 * @param string     $group Cache group.
@@ -89,5 +88,55 @@ if ( ! function_exists( 'has_blocks' ) ) {
 	 */
 	function has_blocks( $post = null ) {
 		return str_contains( (string) $post, '<!-- wp:' );
+	}
+}
+
+if ( ! function_exists( 'get_post_meta' ) ) {
+	/**
+	 * A post with no meta. LayoutGuard asks for page builder markers on every body write.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $key     Meta key.
+	 * @param bool   $single  Whether one value is wanted.
+	 * @return string
+	 */
+	function get_post_meta( $post_id, $key = '', $single = false ) {
+		return '';
+	}
+}
+
+if ( ! function_exists( 'parse_blocks' ) ) {
+	/**
+	 * No blocks, so LayoutGuard reads the body as ordinary.
+	 *
+	 * @param string $content Post content.
+	 * @return array
+	 */
+	function parse_blocks( $content ) {
+		return array();
+	}
+}
+
+if ( ! function_exists( 'wp_save_post_revision' ) ) {
+	/**
+	 * No-op revision save.
+	 *
+	 * @param int $post_id Post ID.
+	 * @return int
+	 */
+	function wp_save_post_revision( $post_id ) {
+		return 0;
+	}
+}
+
+if ( ! function_exists( 'is_wp_version_compatible' ) ) {
+	/**
+	 * A current WordPress. OwnKeyEnding asks on every screen that names a way out of low credits.
+	 *
+	 * @param string $required Version asked for.
+	 * @return bool Always true.
+	 */
+	function is_wp_version_compatible( $required ) {
+		return true;
 	}
 }

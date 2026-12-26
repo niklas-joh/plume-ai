@@ -96,10 +96,7 @@ export default function ContextPicker( {
 				<input
 					ref={ inputRef }
 					className="plume-context-picker__input"
-					placeholder={ __(
-						'Search posts, pages, products…',
-						'plume'
-					) }
+					placeholder={ __( 'Search your content…', 'plume' ) }
 					value={ query }
 					onChange={ ( e ) => setQuery( e.target.value ) }
 				/>

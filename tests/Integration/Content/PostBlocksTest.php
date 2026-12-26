@@ -62,6 +62,9 @@ class PostBlocksTest extends IntegrationTestCase {
 	public function setUp(): void {
 		parent::setUp();
 		wp_set_current_user( self::$editor_user_id );
+		// Chat leaves designed pages alone. A site can switch that off, and then what these
+		// tests hold in a post has to come through a rewrite too.
+		add_filter( 'plume_protect_page_layout', '__return_false' );
 	}
 
 	/**

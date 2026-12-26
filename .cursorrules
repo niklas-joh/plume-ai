@@ -6,16 +6,16 @@
 # Profile: wordpress
 # Source:  https://github.com/niklas-joh/ai-instructions
 #
-# The full AGENTS.md for this profile is at:
-#   .agents/profiles/wordpress/AGENTS.md
+# The full instructions for this repo are in CLAUDE.md (or AGENTS.md)
+# at the repo root.
 #
 # --- Instructions for Cursor/Windsurf ---
 #
-# Always read AGENTS.md before starting any task in this repository.
+# Always read CLAUDE.md (or AGENTS.md) before starting any task in this repository.
 # It contains mandatory pipeline, coding standards, and role definitions.
 #
 # Key rules:
-# - Follow the mandatory pipeline defined in AGENTS.md
+# - Follow the mandatory pipeline defined there
 # - Never skip planning or validation steps
-# - Use the agents defined in .agents/profiles/wordpress/roles/
-# - Core skills (brainstorming, TDD, debugging) are in .agents/_core/skills/
+# - Use the agents defined in .claude/agents/
+# - Core skills (brainstorming, TDD, debugging) are in .claude/commands/

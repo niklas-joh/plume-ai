@@ -29,6 +29,28 @@ const plan = {
 	post_type: 'post',
 };
 
+// What the server says the post would be once saved.
+const saved = {
+	post: null,
+	proposed: '<h2>Why widgets</h2><p>Full body of the post.</p>',
+	changes: [],
+	skipped: [],
+};
+
+// Answer the preview with `saved` and everything else with `respond`.
+const serve = ( respond ) =>
+	apiFetch.mockImplementation( ( args ) =>
+		args.path.includes( '/preview' )
+			? Promise.resolve( saved )
+			: respond( args )
+	);
+
+// The first request that was not the preview.
+const sent = () =>
+	apiFetch.mock.calls
+		.map( ( [ args ] ) => args )
+		.find( ( args ) => ! args.path.includes( '/preview' ) );
+
 const result = {
 	post_id: 7,
 	edit_url: 'https://example.test/wp-admin/post.php?post=7&action=edit',
@@ -43,7 +65,7 @@ describe( 'ReviewDrawer for a new post', () => {
 
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockResolvedValue( result );
+		serve( () => Promise.resolve( result ) );
 		window.plumeData = { publishCaps: { post: true } };
 		onApply = jest.fn();
 		onClose = jest.fn();
@@ -65,11 +87,12 @@ describe( 'ReviewDrawer for a new post', () => {
 			b.textContent.includes( label )
 		);
 
-	async function renderDrawer( planProps = plan ) {
+	async function renderDrawer( planProps = plan, startDate = undefined ) {
 		await act( async () => {
 			root.render(
 				<ReviewDrawer
 					plan={ planProps }
+					startDate={ startDate }
 					convId={ 5 }
 					selectedProvider="plume"
 					selectedModel=""
@@ -97,7 +120,7 @@ describe( 'ReviewDrawer for a new post', () => {
 		} );
 	}
 
-	it( 'shows the whole post as it will read, without fetching an existing post', async () => {
+	it( 'shows the whole post as it will read', async () => {
 		await renderDrawer();
 
 		expect( container.textContent ).toContain( 'Review New Post' );
@@ -107,7 +130,58 @@ describe( 'ReviewDrawer for a new post', () => {
 			container.querySelector( '.plume-draft__content h2' )
 		).not.toBeNull();
 		expect( container.textContent ).toContain( 'Full body of the post.' );
-		expect( apiFetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'reads the post as the server would save it, also once it is edited', async () => {
+		const link = 'https://example.test/offer';
+		const answered = ( text ) => ( {
+			...saved,
+			proposed: `<!-- wp:paragraph -->\n<p>${ text } <a href="${ link }">offer</a></p>\n<!-- /wp:paragraph -->`,
+		} );
+		let finish;
+		apiFetch.mockImplementation( ( { method } ) =>
+			method === 'POST'
+				? new Promise( ( resolve ) => {
+						finish = () => resolve( answered( 'Edited' ) );
+					} )
+				: Promise.resolve( answered( 'Saved' ) )
+		);
+		const draft = `<template><a href="${ link }">offer</a></template>`;
+		await renderDrawer( { ...plan, content: draft } );
+		const body = () => container.querySelector( '.plume-draft__content' );
+
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/plans/abc12345/preview?status=draft',
+		} );
+		expect( body().querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+			link
+		);
+		expect( body().textContent ).toContain( 'Saved offer' );
+
+		await act( async () => {
+			button( 'Edit' ).click();
+		} );
+		await setValue(
+			'#plume-draft-content',
+			`${ draft } typo`,
+			'HTMLTextAreaElement'
+		);
+		await act( async () => {
+			button( 'Done editing' ).click();
+		} );
+
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/plume/v1/plans/abc12345/preview',
+			method: 'POST',
+			data: { status: 'draft', content: `${ draft } typo` },
+		} );
+		// Nothing is created before the edited post has been shown as it will be saved.
+		expect( button( 'Create post' ).disabled ).toBe( true );
+		await act( async () => {
+			finish();
+		} );
+		expect( body().textContent ).toContain( 'Edited offer' );
+		expect( button( 'Create post' ).disabled ).toBe( false );
 	} );
 
 	it( 'creates the post with the title and body, and hands the result to the chat', async () => {
@@ -127,9 +201,7 @@ describe( 'ReviewDrawer for a new post', () => {
 				} ),
 			} )
 		);
-		expect(
-			apiFetch.mock.calls[ 0 ][ 0 ].data.always_allow
-		).toBeUndefined();
+		expect( sent().data.always_allow ).toBeUndefined();
 		expect( onApply ).toHaveBeenCalledWith(
 			expect.objectContaining( {
 				planType: 'create',
@@ -155,7 +227,7 @@ describe( 'ReviewDrawer for a new post', () => {
 			button( 'Create post' ).click();
 		} );
 
-		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual(
+		expect( sent().data ).toEqual(
 			expect.objectContaining( {
 				title: 'Better widgets',
 				content: 'New body.',
@@ -200,7 +272,7 @@ describe( 'ReviewDrawer for a new post', () => {
 
 	describe( 'scheduling', () => {
 		it( 'blocks Create until a date is chosen, then sends status future with it', async () => {
-			apiFetch.mockResolvedValue( { ...result, status: 'future' } );
+			serve( () => Promise.resolve( { ...result, status: 'future' } ) );
 			await renderDrawer();
 			expect(
 				container.querySelector( '#plume-draft-schedule' )
@@ -219,7 +291,7 @@ describe( 'ReviewDrawer for a new post', () => {
 			await act( async () => {
 				button( 'Create post' ).click();
 			} );
-			expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual(
+			expect( sent().data ).toEqual(
 				expect.objectContaining( {
 					status: 'future',
 					post_date: '2026-12-24T09:30',
@@ -238,16 +310,18 @@ describe( 'ReviewDrawer for a new post', () => {
 		} );
 
 		it( 'approves with always_allow and reports the change once the server confirms it', async () => {
-			apiFetch.mockResolvedValue( {
-				...result,
-				permissions: { create_post: 'allow' },
-			} );
+			serve( () =>
+				Promise.resolve( {
+					...result,
+					permissions: { create_post: 'allow' },
+				} )
+			);
 			await renderDrawer( { ...plan, can_always_allow: true } );
 			await act( async () => {
 				button( 'Always allow' ).click();
 			} );
 
-			expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual(
+			expect( sent().data ).toEqual(
 				expect.objectContaining( { always_allow: true } )
 			);
 			expect( onApply ).toHaveBeenCalledWith(
@@ -268,7 +342,7 @@ describe( 'ReviewDrawer for a new post', () => {
 	} );
 
 	it( 'shows the error and stays open when the request fails', async () => {
-		apiFetch.mockRejectedValue( { message: 'Network error' } );
+		serve( () => Promise.reject( { message: 'Network error' } ) );
 		await renderDrawer();
 		await act( async () => {
 			button( 'Create post' ).click();
@@ -281,7 +355,7 @@ describe( 'ReviewDrawer for a new post', () => {
 
 	it( 'cannot be cancelled while the post is being created', async () => {
 		let finish;
-		apiFetch.mockImplementation(
+		serve(
 			() =>
 				new Promise( ( resolve ) => {
 					finish = () => resolve( result );
@@ -318,11 +392,56 @@ describe( 'ReviewDrawer for a new post', () => {
 		confirm.mockRestore();
 	} );
 
-	it( 'sends the edited post along with a request for a revision', async () => {
-		apiFetch.mockResolvedValue( {
-			content: 'Revised.',
-			pending_plan: { ...plan, id: 'rev12345', title: 'Revised widgets' },
+	const schedule = () => [
+		container.querySelector( '#plume-draft-status' ).value,
+		container.querySelector( '#plume-draft-schedule' )?.value,
+	];
+
+	it( 'starts out scheduled for the date it was given, also after a revision', async () => {
+		serve( () =>
+			Promise.resolve( {
+				content: 'Revised.',
+				pending_plan: {
+					...plan,
+					id: 'rev12345',
+					title: 'Revised widgets',
+				},
+			} )
+		);
+		await renderDrawer( plan, '2026-12-24T09:00' );
+		expect( schedule() ).toEqual( [ 'future', '2026-12-24T09:00' ] );
+
+		await setValue(
+			'#plume-feedback-0',
+			'Make it shorter',
+			'HTMLTextAreaElement'
+		);
+		await act( async () => {
+			button( 'Request revision' ).click();
 		} );
+
+		expect( container.textContent ).toContain( 'Revised widgets' );
+		expect( schedule() ).toEqual( [ 'future', '2026-12-24T09:00' ] );
+	} );
+
+	it( 'ignores a given date for a person who may not publish', async () => {
+		window.plumeData = { publishCaps: { post: false } };
+		await renderDrawer( plan, '2026-12-24T09:00' );
+
+		expect( schedule() ).toEqual( [ 'draft', undefined ] );
+	} );
+
+	it( 'sends the edited post along with a request for a revision', async () => {
+		serve( () =>
+			Promise.resolve( {
+				content: 'Revised.',
+				pending_plan: {
+					...plan,
+					id: 'rev12345',
+					title: 'Revised widgets',
+				},
+			} )
+		);
 		await renderDrawer();
 		await act( async () => {
 			button( 'Edit' ).click();
@@ -352,7 +471,7 @@ describe( 'ReviewDrawer for a new post', () => {
 
 	it( 'does not call onClose while a revision request is in flight', async () => {
 		let finish;
-		apiFetch.mockImplementation( ( args ) => {
+		serve( ( args ) => {
 			if ( args.path.endsWith( '/messages' ) ) {
 				return new Promise( ( resolve ) => {
 					finish = () =>
@@ -392,6 +511,7 @@ describe( 'ReviewDrawer for a new post', () => {
 		};
 		const answer = {
 			post: null,
+			proposed: '<p>Full body of the post.</p>',
 			changes: [
 				{
 					field: 'meta',
@@ -539,6 +659,7 @@ describe( 'ReviewDrawer for an update', () => {
 			type: 'page',
 			content: paragraph( 'Previous wording entirely.' ),
 		},
+		proposed: '<p>New body.</p>',
 		changes: [],
 		skipped: [],
 		...overrides,
@@ -649,6 +770,26 @@ describe( 'ReviewDrawer for an update', () => {
 		);
 		expect( container.textContent ).toContain( 'New body.' );
 		expect( subtitle() ).toContain( '1 change' );
+	} );
+
+	it( 'compares with the text as the server would save it', async () => {
+		serve(
+			previewOf( {
+				proposed: paragraph(
+					'<a href="https://example.test/offer">Saved offer</a>'
+				),
+			} )
+		);
+		await renderDrawer( {
+			...update,
+			new_content:
+				'<template><a href="https://example.test/offer">Saved offer</a></template>',
+		} );
+
+		expect( container.textContent ).toContain( 'Saved offer' );
+		expect( container.textContent ).toContain(
+			'https://example.test/offer'
+		);
 	} );
 
 	it( 'can approve with Always allow, and reports the post type', async () => {
@@ -981,7 +1122,7 @@ describe( 'ReviewDrawer for an update', () => {
 		expect(
 			container.querySelector( '[role="alert"]' ).textContent
 		).toContain(
-			'The current version could not be loaded, so nothing can be applied.'
+			'The preview could not be loaded, so nothing can be applied.'
 		);
 		expect( subtitle() ).toBe( 'Nothing can be applied yet' );
 		expect( button( 'Apply update' ).disabled ).toBe( true );

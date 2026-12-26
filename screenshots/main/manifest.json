@@ -1,11 +1,11 @@
 {
-  "sha": "63efa3e05f87546caa7c6e247fad1172e2511036",
-  "capturedAt": "2026-12-26T19:30:07.243Z",
+  "sha": "0ea788bb8edcda39cc5c1d2646b05aca56051b68",
+  "capturedAt": "2026-12-26T19:54:27.580Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "2b06f5b6d725893d"
+    "cpu": "ed67f17dbd29a658"
   },
   "files": {
     "desktop/connect.png": "604906d05128998403fed092904b8e4cb41bde150dce5569fd17c91fe97a6b6a",
@@ -41,15 +41,15 @@
     "desktop/calendar.png": "c14f3fdc6e150a5c88ce3f997afbcbce2cc8fd687b6467f07e6eb2d97d001d28",
     "phone/calendar.png": "cd25f96dbb436b4f81ca6956b3b8b60058ad6a1c878434bdd017babfc361e575",
     "desktop/calendar-proposals.png": "2b4365a9d367d63125a7f0022f284798f62bb52867df9223d63790cd48893666",
-    "desktop/activity-review.png": "e1d6801b304f0dce923ee31819aefb0b1d1ec9d0c4c04a1baf52fb695b1e20d8",
+    "desktop/activity-review.png": "28897c91bdd15760a3bb9fe4d9191f15b39bd8c09a7e2ee3e4f1171a0601518f",
     "phone/activity-review.png": "cd76b0a42380d413d81ebf41b4787879d07a13f86bbab0e58b99b345cb20242e",
-    "desktop/activity-upcoming.png": "b8d309107da798d697273ed8f45b03ccff7e2ef52138637e98c0d7fd110c37d7",
+    "desktop/activity-upcoming.png": "9e4024eab68591bace3c1eef771c27f416bfd504c71cd98616339ddfb72ecc5f",
     "desktop/activity-running.png": "0788cb95858d8436fc3b37c009a05edcb377e7cd62fa10dab72940b43f57da8e",
-    "desktop/activity-history.png": "c96c2bd341303e1fb302e573e06b4ae5a2f19b49b7db2083d9b651f2bb17310b",
+    "desktop/activity-history.png": "c0cdece46e45bc0dc08370bfac2579c54f8633c61714383fc560c24f99b52d5d",
     "desktop/usage.png": "e95a1059ea13d99891561b27306805cde962236d074f076a7ccba889dfd09c06",
     "phone/usage.png": "7263abe8b75f973e527b79bcbe32f7f7e8c89d6d5c71d43bf540801e34e01499",
     "desktop/usage-breakdown.png": "6b17fe1bf4ac5ea49f98d6d0ddfd9b5bdbdc5d6fce9a763b6aa950d49b8b964f",
-    "desktop/usage-byok.png": "4048da3349cf1ee61b21ede1ce659fdf53dcc0216778ddce7fd0927f655c30b2",
+    "desktop/usage-byok.png": "1485a3dc981a48088d60ee9108ea245d9b1cb6a781a497c95ceb3c53fa52d967",
     "desktop/upgrade.png": "5119eebbbe5e09eb08e1c77b39558f70735e8a8dce54eaeb637e90ee71f9c79f",
     "phone/upgrade.png": "b666104b2dead7436d731cb9e0ef886c20203c1a05a2b04177f9b50177a39eeb",
     "desktop/upgrade-out-of-credits.png": "e4f21b5214c04b6d419d26ac7fcfba06c4dda7a1442eb2e2ea92d314affc25c3",

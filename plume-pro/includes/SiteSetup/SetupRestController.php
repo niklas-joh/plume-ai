@@ -124,6 +124,16 @@ final class SetupRestController {
 		);
 		\register_rest_route(
 			self::API_NAMESPACE,
+			self::ROUTE . '/preview/(?P<name>p[0-9]{1,2})',
+			[
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => [ self::class, 'preview' ],
+				'permission_callback' => $own,
+				'args'                => array_fill_keys( [ 'look', 'colour', 'corners', 'spacing', 'headings' ], [ 'type' => 'string' ] ),
+			]
+		);
+		\register_rest_route(
+			self::API_NAMESPACE,
 			self::ROUTE . '/choices',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -267,6 +277,30 @@ final class SetupRestController {
 	 */
 	public static function drafts( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		return self::after( Drafts::make( (int) $request->get_param( 'version' ) ) );
+	}
+
+	/**
+	 * GET /site-setup/preview/{name}: a page as a document of its own, for a sandboxed frame,
+	 * where a frame of the site cannot be shown or read.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request `name`, and `look` with its adjustments as in the frame's address.
+	 * @return WP_REST_Response|WP_Error `html`, the whole document.
+	 */
+	public static function preview( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$setup  = SetupStore::read();
+		$design = [];
+		if ( $request->get_param( 'look' ) ) {
+			foreach ( [ 'style' => 'look' ] + array_combine( [ 'colour', 'corners', 'spacing', 'headings' ], [ 'colour', 'corners', 'spacing', 'headings' ] ) as $setting => $param ) {
+				$design[ $setting ] = \sanitize_text_field( (string) $request->get_param( $param ) );
+			}
+		}
+		$page = null === $setup ? null : FrameView::page( $setup, (string) $request['name'], $design );
+		$html = null === $page ? '' : Pages::preview( $page );
+
+		return '' === $html
+			? new WP_Error( 'plume_setup_preview', \__( 'This page cannot be shown yet.', 'plume-pro' ), [ 'status' => 404 ] )
+			: new WP_REST_Response( [ 'html' => $html ] );
 	}
 
 	/**

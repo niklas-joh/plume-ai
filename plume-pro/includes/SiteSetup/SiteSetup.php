@@ -35,7 +35,7 @@ final class SiteSetup {
 	private static $licence_check = null;
 
 	/**
-	 * Hook the routes and the carrying on. Call once Plume AI has loaded and offers 'pages.make'.
+	 * Hook the routes, the frame and the carrying on. Call once Plume AI has loaded and offers 'pages.make'.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -43,6 +43,7 @@ final class SiteSetup {
 	public static function register(): void {
 		\add_action( 'rest_api_init', [ SetupRestController::class, 'register_routes' ] );
 		\add_action( PageWriter::HOOK, [ PageWriter::class, 'carry_on' ] );
+		\add_action( 'parse_request', [ FrameView::class, 'serve' ] );
 	}
 
 	/**

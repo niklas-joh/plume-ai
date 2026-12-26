@@ -4,7 +4,7 @@
  * Shared by the diff views and Ask Plume: `DiffView` uses it to build clean
  * aria-label text, `InlineDiff` uses it for its screen-reader before/after text,
  * and `InlineRewrite` uses it to compare and check block text. They all need the
- * same `div.innerHTML -> textContent` parse.
+ * same HTML to `textContent` parse.
  *
  * The non-DOM fallback returns an empty string rather than stripping tags with
  * a regex: the callers only ever run in the browser, and `/<[^>]*>/g` is
@@ -16,9 +16,10 @@
  */
 export function htmlToText( html ) {
 	if ( typeof document !== 'undefined' ) {
-		const div = document.createElement( 'div' );
-		div.innerHTML = html;
-		return div.textContent;
+		// A template's content loads nothing, unlike an element of this page.
+		const template = document.createElement( 'template' );
+		template.innerHTML = html;
+		return template.content.textContent;
 	}
 	return '';
 }

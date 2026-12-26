@@ -1,5 +1,48 @@
 import { createBlock } from '@wordpress/blocks';
+import { losesOnAccept } from './sanitiseInline';
+
 export { sanitiseInline, hasInlineFormatting } from './sanitiseInline';
+
+// Settings of a list or an item that its HTML does not carry.
+const ITEM_SETTINGS = [
+	'style',
+	'textColor',
+	'backgroundColor',
+	'gradient',
+	'borderColor',
+	'fontSize',
+	'fontFamily',
+	'anchor',
+	'className',
+	'metadata',
+];
+const NESTED_LIST_SETTINGS = [ ...ITEM_SETTINGS, 'start', 'reversed', 'type' ];
+
+/**
+ * Whether any item or nested list has a setting of its own. Accept writes new
+ * blocks from the reply's HTML, so those settings would be gone.
+ *
+ * @param {Object} list `core/list` block object.
+ * @return {boolean} True when something would be lost.
+ */
+function holdsSettings( list ) {
+	const isSet = ( block, names ) =>
+		names.some(
+			( name ) =>
+				! [ undefined, '', false ].includes(
+					block.attributes?.[ name ]
+				)
+		);
+	return ( list?.innerBlocks ?? [] ).some(
+		( item ) =>
+			isSet( item, ITEM_SETTINGS ) ||
+			( item.innerBlocks ?? [] ).some(
+				( nested ) =>
+					isSet( nested, NESTED_LIST_SETTINGS ) ||
+					holdsSettings( nested )
+			)
+	);
+}
 
 /**
  * Serialises a list block, nested lists included, to HTML.
@@ -73,6 +116,8 @@ const textAdapter = {
 	lists: false,
 	format: 'text',
 	read: ( block ) => String( block?.attributes?.content ?? '' ),
+	loses: ( block ) =>
+		losesOnAccept( String( block?.attributes?.content ?? '' ) ),
 	validate: ( html ) => html !== '',
 	write: ( clientId, html, { updateBlockAttributes } ) =>
 		updateBlockAttributes( clientId, { content: html } ),
@@ -82,6 +127,10 @@ const listAdapter = {
 	lists: true,
 	format: 'list',
 	read: ( block ) => ( block ? listToHtml( block ) : '' ),
+	loses: ( block ) =>
+		Boolean( block ) &&
+		( losesOnAccept( listToHtml( block ), true ) ||
+			holdsSettings( block ) ),
 	validate: ( html ) => /<li[\s>]/i.test( html ) && Boolean( html ),
 	write: ( clientId, html, { replaceInnerBlocks } ) => {
 		const items = parseListReply( html );

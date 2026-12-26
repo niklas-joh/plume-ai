@@ -111,6 +111,58 @@ function noteText( { type, from, to } ) {
 				formatAlt( from ),
 				formatAlt( to )
 			);
+		case 'frame-removed':
+			return from
+				? sprintf(
+						/* translators: %s: address of an embedded frame. */
+						__( 'Embedded frame removed: %s', 'plume' ),
+						formatAddress( from )
+					)
+				: __( 'Embedded frame removed', 'plume' );
+		case 'file-removed':
+			return from
+				? sprintf(
+						/* translators: %s: address of an embedded file. */
+						__( 'Embedded file removed: %s', 'plume' ),
+						formatAddress( from )
+					)
+				: __( 'Embedded file removed', 'plume' );
+		case 'frame-added':
+			return to
+				? sprintf(
+						/* translators: %s: address of an embedded frame. */
+						__( 'Embedded frame added: %s', 'plume' ),
+						formatAddress( to )
+					)
+				: __( 'Embedded frame added', 'plume' );
+		case 'file-added':
+			return to
+				? sprintf(
+						/* translators: %s: address of an embedded file. */
+						__( 'Embedded file added: %s', 'plume' ),
+						formatAddress( to )
+					)
+				: __( 'Embedded file added', 'plume' );
+		case 'code-added':
+			return __( 'Custom code added', 'plume' );
+		case 'drawing-added':
+			return __( 'Drawing added', 'plume' );
+		case 'form-added':
+			return __( 'Form or button added', 'plume' );
+		case 'more-added':
+			return __( '“Read more” break added', 'plume' );
+		case 'nextpage-added':
+			return __( 'Page break added', 'plume' );
+		case 'code-removed':
+			return __( 'Custom code removed', 'plume' );
+		case 'drawing-removed':
+			return __( 'Drawing removed', 'plume' );
+		case 'form-removed':
+			return __( 'Form or button removed', 'plume' );
+		case 'more-removed':
+			return __( '“Read more” break removed', 'plume' );
+		case 'nextpage-removed':
+			return __( 'Page break removed', 'plume' );
 		case 'breaks':
 			return __( 'Line breaks changed', 'plume' );
 		default:

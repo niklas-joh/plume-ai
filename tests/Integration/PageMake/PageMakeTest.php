@@ -167,6 +167,29 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A draft left by a request that died half way is binned, so anything on it can be had back.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_half_made_draft_goes_to_the_bin(): void {
+		$id   = $this->planned();
+		$left = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			]
+		);
+		PageList::update( $id, [ 'post_id' => $left ] );
+
+		$made = ( new PageMaker() )->make( $id, self::$editor_user_id );
+
+		$this->assertSame( 'made', $made['state'] );
+		$this->assertSame( 'trash', get_post_status( $left ) );
+		$this->assertNotSame( $left, (int) PageList::get( $id )['post_id'] );
+	}
+
+	/**
 	 * Someone without unfiltered HTML gets the page exactly as built.
 	 *
 	 * @return void

@@ -43,6 +43,16 @@ final class LicencePanel {
 	private const RECOVERY_URL = 'https://dashboard.freemius.com/license-recovery/47394/plume-pro/';
 
 	/**
+	 * The query-string slug that identifies Plume Pro's account page inside the admin.
+	 *
+	 * Mirrors `Plume\Licensing\Freemius::ACCOUNT_PAGE` on the Pro side, which the free plugin
+	 * cannot reference directly (Extension-API contract forbids free→Pro dependencies).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PRO_ACCOUNT_SLUG = 'plume-pro-account';
+
+	/**
 	 * Print the card.
 	 *
 	 * Before Plume Pro has a licence its address is the screen that asks for the key. After
@@ -64,7 +74,7 @@ final class LicencePanel {
 						<?php
 						// The Account page of Plume Pro (its Licensing\Freemius::ACCOUNT_PAGE), which only opens once a licence is active.
 						echo esc_html(
-							str_contains( $account_url, 'page=plume-pro-account' )
+							str_contains( $account_url, 'page=' . self::PRO_ACCOUNT_SLUG )
 								? __( 'Manage your licence and renewal', 'plume' )
 								: __( 'Enter your licence key', 'plume' )
 						);

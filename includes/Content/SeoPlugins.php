@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Which SEO plugins run on this site, and the post meta each one reads.
+ * Which SEO plugins run on this site, and where each one keeps a post's title and description.
  *
  * Ask at the time of use, not while plugins load: the answer depends on which have loaded.
  *
@@ -23,7 +23,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class SeoPlugins {
 
 	/**
-	 * A plugin Plume knows prints SEO tags but cannot write to.
+	 * A plugin that prints SEO tags and that Plume cannot write to: one Jetpack names as
+	 * the reason it prints none.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -40,11 +41,29 @@ final class SeoPlugins {
 	];
 
 	/**
+	 * Meta key of the one array Slim SEO keeps a post's SEO details in.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const SLIM_SEO_KEY = 'slim_seo';
+
+	/**
+	 * What All in One SEO, Slim SEO and Squirrly call each field in their own records.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const RECORD_FIELDS = [
+		'meta_title'     => 'title',
+		'og_description' => 'description',
+	];
+
+	/**
 	 * Meta keys per plugin, in the order they are read.
 	 *
 	 * All in One SEO renders from a table of its own and mirrors these two keys, so
 	 * writing them alone is not enough (see save_to_aioseo()). The SEO Framework and the
-	 * Genesis theme share their keys.
+	 * Genesis theme share their keys. Squirrly reads its two only while its own record
+	 * holds nothing (see save_to_squirrly()). Slim SEO has no key per field.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -69,35 +88,61 @@ final class SeoPlugins {
 			'meta_title'     => '_genesis_title',
 			'og_description' => '_genesis_description',
 		],
+		'smartcrawl'    => [
+			'meta_title'     => '_wds_title',
+			'og_description' => '_wds_metadesc',
+		],
+		'squirrly'      => [
+			'meta_title'     => '_sq_title',
+			'og_description' => '_sq_description',
+		],
+		'jetpack'       => [
+			'meta_title'     => 'jetpack_seo_html_title',
+			'og_description' => 'advanced_seo_description',
+		],
 	];
 
 	/**
 	 * The plugins (or theme) that print SEO tags on this site.
 	 *
+	 * Jetpack's SEO tools count only while they print: they print nothing while they stand
+	 * down for another plugin. Squirrly counts only with its SEO METAs switch on, which it
+	 * is not until its set-up is done.
+	 *
 	 * @since NEXT_VERSION
-	 * @return string[] Keys of self::KEYS, and self::OTHER. Empty when nothing Plume knows of does.
+	 * @return string[] Keys of self::KEYS, 'slim-seo' and self::OTHER. Empty when nothing Plume knows of does.
 	 */
 	public static function active(): array {
+		// Jetpack loads this class only while its SEO tools run: not with the module or its SEO
+		// switch off, nor while it stands down for another plugin, which it then names.
+		$jetpack = class_exists( 'Jetpack_SEO', false );
+
 		$found = [
 			'yoast'         => defined( 'WPSEO_VERSION' ),
 			'rank-math'     => defined( 'RANK_MATH_VERSION' ),
 			'aioseo'        => defined( 'AIOSEO_VERSION' ),
 			'seopress'      => defined( 'SEOPRESS_VERSION' ),
 			'seo-framework' => defined( 'THE_SEO_FRAMEWORK_VERSION' ) || function_exists( 'genesis' ),
-			self::OTHER     => defined( 'SLIM_SEO_VER' ) || defined( 'SMARTCRAWL_VERSION' ) || defined( 'SQ_VERSION' )
-				|| ( is_callable( [ 'Jetpack', 'is_module_active' ] ) && call_user_func( [ 'Jetpack', 'is_module_active' ], 'seo-tools' ) ),
+			'slim-seo'      => defined( 'SLIM_SEO_VER' ),
+			'smartcrawl'    => defined( 'SMARTCRAWL_VERSION' ),
+			'squirrly'      => defined( 'SQ_VERSION' ) && is_callable( [ 'SQ_Classes_Helpers_Tools', 'getOption' ] )
+				&& call_user_func( [ 'SQ_Classes_Helpers_Tools', 'getOption' ], 'sq_auto_metas' ),
+			'jetpack'       => $jetpack,
+			self::OTHER     => ! $jetpack && null !== apply_filters( 'jetpack_seo_conflicting_plugin', null ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Jetpack's filter.
 		];
 
 		return array_keys( array_filter( $found ) );
 	}
 
 	/**
-	 * The keys to read a field from: where whatever prints this site's tags looks, so that
-	 * a field counts as filled only when the page shows it.
+	 * The meta keys to read a field from: where whatever prints this site's tags looks.
+	 *
+	 * Use value() or has_value_sql() to tell whether a field is filled: Slim SEO and
+	 * Squirrly keep it elsewhere.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $field 'meta_title' or 'og_description'.
-	 * @return string[] Never empty.
+	 * @return string[] Empty when Slim SEO is the only one that keeps it.
 	 */
 	public static function read_keys( string $field ): array {
 		$active = self::active();
@@ -107,8 +152,92 @@ final class SeoPlugins {
 
 		$keys = array_column( array_intersect_key( self::KEYS, array_flip( $active ) ), $field );
 
+		if ( [] !== $keys || in_array( 'slim-seo', $active, true ) ) {
+			return $keys;
+		}
+
 		// Only plugins Plume cannot write to: the keys they are most likely to have imported.
-		return [] !== $keys ? $keys : [ self::KEYS['yoast'][ $field ], self::KEYS['rank-math'][ $field ] ];
+		return [ self::KEYS['yoast'][ $field ], self::KEYS['rank-math'][ $field ] ];
+	}
+
+	/**
+	 * What the page shows for a field of a post, empty when nothing was saved for it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post ID.
+	 * @param string $field   'meta_title' or 'og_description'.
+	 * @return string
+	 */
+	public static function value( int $post_id, string $field ): string {
+		$active = self::active();
+		$name   = self::RECORD_FIELDS[ $field ];
+		$value  = in_array( 'squirrly', $active, true ) ? self::squirrly_value( $post_id, $name ) : '';
+
+		if ( '' === $value && in_array( 'slim-seo', $active, true ) ) {
+			$details = get_post_meta( $post_id, self::SLIM_SEO_KEY, true );
+			$value   = is_array( $details ) ? (string) ( $details[ $name ] ?? '' ) : '';
+		}
+
+		return '' !== $value ? $value : self::first_meta( $post_id, self::read_keys( $field ) );
+	}
+
+	/**
+	 * The first non-empty meta value among the keys.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int      $post_id Post whose meta is read.
+	 * @param string[] $keys    Meta keys, tried in order.
+	 * @return string The first value found, or an empty string when none is set.
+	 */
+	public static function first_meta( int $post_id, array $keys ): string {
+		foreach ( $keys as $key ) {
+			$value = (string) get_post_meta( $post_id, $key, true );
+			if ( '' !== $value && '0' !== $value ) {
+				return $value;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * An SQL condition that is true when the post `p` has a value for a field, the same
+	 * test as value() for posts and pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $field 'meta_title' or 'og_description'.
+	 * @return array{0: string, 1: array<int, int|string>} SQL with placeholders, and their values.
+	 */
+	public static function has_value_sql( string $field ): array {
+		global $wpdb;
+
+		$active = self::active();
+		$keys   = self::read_keys( $field );
+		$any    = [];
+		$args   = [];
+
+		if ( [] !== $keys ) {
+			$any[] = 'EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID AND m.meta_key IN ( '
+				. implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . " ) AND m.meta_value NOT IN ( '', '0' ) )";
+			array_push( $args, $wpdb->postmeta, ...$keys );
+		}
+
+		// Both keep a serialised array, where a filled field reads `"title";s:` and then not 0.
+		$filled = '%"' . self::RECORD_FIELDS[ $field ] . '";s:%';
+		$blank  = '%"' . self::RECORD_FIELDS[ $field ] . '";s:0:"";%';
+
+		if ( in_array( 'slim-seo', $active, true ) ) {
+			$any[] = 'EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID AND m.meta_key = %s AND m.meta_value LIKE %s AND m.meta_value NOT LIKE %s )';
+			array_push( $args, $wpdb->postmeta, self::SLIM_SEO_KEY, $filled, $blank );
+		}
+
+		if ( in_array( 'squirrly', $active, true ) ) {
+			// Squirrly finds a post's or page's record by the MD5 of its ID.
+			$any[] = 'EXISTS ( SELECT 1 FROM %i q WHERE q.blog_id = %d AND q.url_hash = MD5( p.ID ) AND q.seo LIKE %s AND q.seo NOT LIKE %s )';
+			array_push( $args, $wpdb->prefix . 'qss', get_current_blog_id(), $filled, $blank );
+		}
+
+		return [ '( ' . implode( ' OR ', $any ) . ' )', $args ];
 	}
 
 	/**
@@ -126,17 +255,18 @@ final class SeoPlugins {
 	}
 
 	/**
-	 * The keys to save a field to.
+	 * The keys to save a field's text to.
 	 *
 	 * Yoast SEO and Rank Math always, so the value is there if either is installed later,
 	 * Plume's own, so it still shows if every SEO plugin is removed, and the active plugin's.
+	 * Slim SEO and Squirrly are saved by save_to_slim_seo() and save_to_squirrly().
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $field 'meta_title' or 'og_description'.
 	 * @return string[]
 	 */
 	public static function write_keys( string $field ): array {
-		$plugins = array_merge( [ 'yoast', 'rank-math' ], self::active() );
+		$plugins = array_diff( array_merge( [ 'yoast', 'rank-math' ], self::active() ), [ 'squirrly' ] );
 		$keys    = array_column( array_intersect_key( self::KEYS, array_flip( $plugins ) ), $field );
 		$keys[]  = self::OWN_KEYS[ $field ];
 
@@ -144,7 +274,27 @@ final class SeoPlugins {
 	}
 
 	/**
-	 * Every key a field can be read from.
+	 * Every meta key saving a field may change, to check the user against before any is written.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $field 'meta_title' or 'og_description'.
+	 * @return string[]
+	 */
+	public static function guarded_keys( string $field ): array {
+		$active = self::active();
+		$keys   = self::write_keys( $field );
+		if ( in_array( 'slim-seo', $active, true ) ) {
+			$keys[] = self::SLIM_SEO_KEY;
+		}
+		if ( in_array( 'squirrly', $active, true ) ) {
+			$keys[] = self::KEYS['squirrly'][ $field ];
+		}
+
+		return $keys;
+	}
+
+	/**
+	 * Every meta key a field can be read from.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string[]
@@ -154,6 +304,7 @@ final class SeoPlugins {
 		foreach ( self::KEYS as $pair ) {
 			array_push( $keys, ...array_values( $pair ) );
 		}
+		$keys[] = self::SLIM_SEO_KEY;
 
 		return $keys;
 	}
@@ -194,14 +345,106 @@ final class SeoPlugins {
 
 		$record          = $model::getPost( $post_id );
 		$record->post_id = $post_id;
-		foreach ( [
-			'meta_title'     => 'title',
-			'og_description' => 'description',
-		] as $field => $column ) {
-			if ( isset( $fields[ $field ] ) ) {
-				$record->$column = $fields[ $field ];
-			}
+		foreach ( self::named( $fields ) as $column => $value ) {
+			$record->$column = $value;
 		}
 		$record->save();
+	}
+
+	/**
+	 * Save the title and description among Slim SEO's details of a post, keeping the rest.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                  $post_id Post ID.
+	 * @param array<string,string> $fields  'meta_title' and/or 'og_description', unslashed.
+	 * @return void
+	 */
+	public static function save_to_slim_seo( int $post_id, array $fields ): void {
+		if ( [] === $fields || ! in_array( 'slim-seo', self::active(), true ) ) {
+			return;
+		}
+
+		$details = get_post_meta( $post_id, self::SLIM_SEO_KEY, true );
+		$details = array_merge( is_array( $details ) ? $details : [], self::named( $fields ) );
+
+		update_post_meta( $post_id, self::SLIM_SEO_KEY, wp_slash( $details ) );
+	}
+
+	/**
+	 * Save the title and description to Squirrly's own record of a post, which it renders from.
+	 *
+	 * Its own service is used, so that its cleaning, permission check and page cache purge
+	 * apply. Its meta keys are written only where it has no such service: they stay behind
+	 * when the text is cleared in Squirrly, and would then be shown again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                  $post_id Post ID.
+	 * @param array<string,string> $fields  'meta_title' and/or 'og_description', unslashed.
+	 * @return string[] The fields that did not reach the page.
+	 */
+	public static function save_to_squirrly( int $post_id, array $fields ): array {
+		if ( [] === $fields || ! in_array( 'squirrly', self::active(), true ) ) {
+			return [];
+		}
+
+		$service = is_callable( [ 'SQ_Classes_ObjController', 'getClass' ] )
+			? call_user_func( [ 'SQ_Classes_ObjController', 'getClass' ], 'SQ_Models_Api_Seo' )
+			: null;
+		if ( is_object( $service ) && is_callable( [ $service, 'saveSeo' ] ) ) {
+			$result = $service->saveSeo( [ 'post_id' => $post_id ], self::named( $fields ) );
+			return is_wp_error( $result ) ? array_keys( $fields ) : [];
+		}
+
+		$missed = [];
+		foreach ( $fields as $field => $value ) {
+			update_post_meta( $post_id, self::KEYS['squirrly'][ $field ], wp_slash( $value ) );
+			// Text already in its record still wins over the meta.
+			if ( self::value( $post_id, $field ) !== $value ) {
+				$missed[] = $field;
+			}
+		}
+
+		return $missed;
+	}
+
+	/**
+	 * The fields under the names the plugins' own records use.
+	 *
+	 * @param array<string,string> $fields 'meta_title' and/or 'og_description'.
+	 * @return array<string,string> 'title' and/or 'description'.
+	 */
+	private static function named( array $fields ): array {
+		$named = [];
+		foreach ( array_intersect_key( self::RECORD_FIELDS, $fields ) as $field => $name ) {
+			$named[ $name ] = $fields[ $field ];
+		}
+
+		return $named;
+	}
+
+	/**
+	 * A title or description from Squirrly's record of a post, as plain text.
+	 *
+	 * @param int    $post_id Post ID.
+	 * @param string $name    'title' or 'description'.
+	 * @return string
+	 */
+	private static function squirrly_value( int $post_id, string $name ): string {
+		global $wpdb;
+
+		// As Squirrly names a record: only custom post types add the type to the ID.
+		$type = (string) get_post_type( $post_id );
+		$hash = md5( in_array( $type, [ 'post', 'page', 'product', 'attachment', 'cartflows_step' ], true ) ? (string) $post_id : $type . $post_id );
+
+		$stored = $wpdb->get_var( $wpdb->prepare( 'SELECT seo FROM %i WHERE blog_id = %d AND url_hash = %s', $wpdb->prefix . 'qss', get_current_blog_id(), $hash ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Squirrly's table has no WP API, and a save must be read back at once.
+		if ( ! is_string( $stored ) || ! is_serialized( $stored ) ) {
+			return '';
+		}
+
+		$record = unserialize( $stored, [ 'allowed_classes' => false ] ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- Squirrly stores it serialised.
+		$value  = is_array( $record ) ? ( $record[ $name ] ?? '' ) : '';
+
+		// Squirrly stores the text escaped for HTML.
+		return is_string( $value ) ? html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
 	}
 }

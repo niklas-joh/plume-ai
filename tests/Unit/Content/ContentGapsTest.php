@@ -94,7 +94,7 @@ class ContentGapsTest extends TestCase {
 	}
 
 	private function key_for( int $user_id ): string {
-		return md5( (string) json_encode( [ ContentGaps::build_scope( $user_id ), [ '_yoast_wpseo_title', 'rank_math_title' ] ] ) );
+		return md5( (string) json_encode( [ ContentGaps::build_scope( $user_id ), [ 'yoast', 'rank-math' ] ] ) );
 	}
 
 	private function entry( int $computed_at ): array {

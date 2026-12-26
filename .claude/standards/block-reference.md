@@ -70,7 +70,7 @@ Apply styles in this order — use the lowest level that achieves the goal:
 ```php
 add_action( 'init', function() {
     wp_enqueue_block_style( 'core/cover', [
-        'handle' => 'nj-block-cover',
+        'handle' => '<prefix>-block-cover',
         'src'    => get_theme_file_uri( 'assets/css/blocks/core-cover.css' ),
         'path'   => get_theme_file_path( 'assets/css/blocks/core-cover.css' ), // required
         'ver'    => wp_get_theme()->get( 'Version' ),
@@ -132,7 +132,7 @@ Register patterns in `patterns/` directory (auto-loaded in WordPress 6.0+):
 <?php
 /**
  * Title: Hero Section
- * Slug: nj-theme/hero-section
+ * Slug: <theme>/hero-section
  * Categories: featured
  */
 ?>

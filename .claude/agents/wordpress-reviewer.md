@@ -178,7 +178,8 @@ This gate is non-negotiable. A single error in a shared template part (e.g. head
 
 Also run the pre-commit lint checks before approving:
 ```bash
-THEME_DIR="$(git rev-parse --show-toplevel)/wp-content/themes/nj-theme"
+# Replace <theme> with the theme folder the repo's CLAUDE.md names. Skip this check if the repo has no theme.
+THEME_DIR="$(git rev-parse --show-toplevel)/wp-content/themes/<theme>"
 grep -rn "position:sticky" "$THEME_DIR/parts/" "$THEME_DIR/templates/"
 grep -rn "is-position-sticky" "$THEME_DIR/parts/" "$THEME_DIR/templates/"
 grep -rn 'style="gap:' "$THEME_DIR/parts/" "$THEME_DIR/templates/"

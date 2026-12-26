@@ -3,7 +3,7 @@ description: New Feature Workflow
 ---
 # New Feature Workflow
 
-This workflow dictates the sequence of events and agent interactions required to build a new feature for `blog.njohansson.eu`.
+This workflow dictates the sequence of events and agent interactions required to build a new feature. Site addresses, commands and the deploy method come from the repo's `CLAUDE.md`. If the repo has no staging site, run the staging checks in the local environment its `CLAUDE.md` names, and keep the task notes in the plan if it has no state file.
 
 ## Sequence
 
@@ -30,5 +30,5 @@ This workflow dictates the sequence of events and agent interactions required to
    - The **Reviewer** executes testing validation against the staging site based on acceptance criteria and shared checklists.
    - Handoff -> State: `status: ready_to_deploy`
 6. **Deployment (Human):**
-   - Manual push from staging to production occurs via Siteground Site Tools.
+   - A human pushes to production, unless the repo's `CLAUDE.md` describes an automated release. Agents never start a production deploy or release, except as the autonomy policy allows.
    - Task completed -> State: `status: deployed`

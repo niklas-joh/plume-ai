@@ -8,7 +8,8 @@ import './admin.css';
 const chatRoot = document.getElementById( 'plume-chat' );
 if ( chatRoot ) {
 	// Until an administrator has chosen how Plume connects, the first card stands in for chat.
-	// A new site sees sample pages first, where PHP gives addresses for them.
+	// A new site sees sample pages first only where PHP gives addresses for them,
+	// which it does not by default.
 	let screen = <ChatApp />;
 	if ( window.plumeData?.connection?.showCard ) {
 		screen = window.plumeData.samples?.length ? (

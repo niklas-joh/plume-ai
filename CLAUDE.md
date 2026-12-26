@@ -37,7 +37,8 @@
        ↓ FAIL → back to step 4 with reviewer findings
        ↓ PASS
 6. git push + PR                 → per .claude/CLAUDE.md's branch/PR rules
-7. Merge → semantic-release      → automatic; see .claude/CLAUDE.md "Release Process"
+7. Merge                         → released by the Release workflow, not by the merge;
+                                    see .claude/CLAUDE.md "Release Process"
 ```
 
 Role definitions: `.claude/agents/{task-orchestrator,wordpress-planner,wordpress-standards-validator,wordpress-coder,wordpress-reviewer}.md`.
@@ -76,12 +77,23 @@ check those files if a value ever looks wrong.
 | Test user | `admin`, password `password` (the wp-env default, for local use only) |
 | Table prefix | `wp_` (the wp-env default, which `.wp-env.json` does not override) |
 | Plugin | The free plugin loads under the checkout folder name. It only appears as `plume`, with `plume-pro` beside it, after the `.wp-env.override.json` mapping in `CONTRIBUTING.md` is applied |
+| Database | `npx wp-env run cli wp db query "<sql>"` |
+| Database reset | `npm run env:clean` resets the local databases |
+| CSS class prefix | `plume-` |
+| Theme | None. This is a plugin, so skip theme file and Site Editor template checks |
+| REST checks | There is no application password, so cover REST behaviour in the integration tests |
+| Unit tests | `./vendor/bin/phpunit tests/Unit/`, and for Pro `./vendor/bin/phpunit -c plume-pro/phpunit.xml.dist` |
+| Integration tests | Need `wp-env` and the `.wp-env.override.json` mapping. After a start, run `npx wp-env run tests-wordpress -- php /var/www/html/wp-content/plugins/plume/tests/phpunit10-compat.php` once, then `npx wp-env run tests-wordpress -- bash -c "cd /var/www/html/wp-content/plugins/plume && vendor/bin/phpunit -c phpunit-integration.xml.dist"`. For Pro, use `-c plume-pro/phpunit-integration.xml.dist` |
+| JS and script tests | `npm run test:unit-js`, `npm run test:scripts`, `node --test bin/*.test.mjs .github/scripts/*.test.mjs` |
+| Coding standards | `composer run phpcs` (free and Pro), `npm run lint:js`, `npm run lint:css` |
+| Static analysis | `composer run phpstan` |
+| Build | `npm run build` |
+| Staging and production | The plugin has no staging site of its own. Production is the release described in `.claude/CLAUDE.md`, "Release Process" |
+| Rollback | There is no rollback command. A bad release is fixed with a new one (`RELEASING.md`, "Out-of-band (hotfix) release"), and a person starts it |
 
 This repo has no agent user or application password (ignore the `nj_agent` entry in `.env.example`), so do not
-look for one or create one. Some shared files use examples from another site (the `nj_` prefix, `wxx_` tables
-and docker container names): `.claude/agents/`, `.claude/commands/` and, once the shared-rules re-sync lands,
-`.claude/standards/`. In this repo the `Plume\` namespace, the `plume` text domain, the `wp_` prefix and the
-values above win.
+look for one or create one. Some shared lesson examples in `.claude/standards/` use another site's `nj-` names.
+In this repo the `Plume\` namespace, the `plume` text domain, the `wp_` prefix and the values above win.
 
 ### Gotchas (discovered debugging PR #943's billing)
 

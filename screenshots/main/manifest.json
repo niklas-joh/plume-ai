@@ -1,9 +1,9 @@
 {
-  "sha": "3f471b59dc751d0b25639c111af07acb07048058",
-  "capturedAt": "2026-12-26T17:49:38.688Z",
+  "sha": "3254704dfcf2158d55689a1d9da0f6becdddd719",
+  "capturedAt": "2026-12-26T18:38:14.316Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
-    "fonts": "c69d8910b3d007b4",
+    "fonts": "4128817269f28a77",
     "playwright": "1.63.0",
     "cpu": "2b06f5b6d725893d"
   },
@@ -19,7 +19,7 @@
     "desktop/home-out-of-credits.png": "d2407bab0b7eb3657f81263c8cf1fd5d9130eafe82b09664686471ee90072b3f",
     "desktop/home-unreachable.png": "69df19c6a8e3e0cc341f0d22d6660f1afb252dc8aca0fcd3d0df122d8cf49bf2",
     "desktop/history.png": "9bdcbac64a0fed0cae902cb1849defd8d7f3a5a76e827887f375605877698a0a",
-    "desktop/chat.png": "f325ae6c22f9e95237ad57278a391acaa76a7cea74eab2b1e43842100accaf51",
+    "desktop/chat.png": "c64320bace89916d172c9d57adca38750fa3a689b86dd0a75a1bd8e10c642da4",
     "phone/chat.png": "6b89f0a00ad870c37bded4093d7cb8065ff92be1b1d89cd38e857a2008d10378",
     "desktop/chat-reply.png": "55f1293b80db35e3d8849010ec8e602b51037d859f5aa91cb71923fc9b2b4c6e",
     "phone/chat-reply.png": "5b4aa41b141c3ee659f32b80022bdd8d3f6b3e09df227b72f58d6e8895e4f850",
@@ -43,7 +43,7 @@
     "desktop/calendar-proposals.png": "2b4365a9d367d63125a7f0022f284798f62bb52867df9223d63790cd48893666",
     "desktop/activity-review.png": "e1d6801b304f0dce923ee31819aefb0b1d1ec9d0c4c04a1baf52fb695b1e20d8",
     "phone/activity-review.png": "cd76b0a42380d413d81ebf41b4787879d07a13f86bbab0e58b99b345cb20242e",
-    "desktop/activity-upcoming.png": "b8d309107da798d697273ed8f45b03ccff7e2ef52138637e98c0d7fd110c37d7",
+    "desktop/activity-upcoming.png": "9e4024eab68591bace3c1eef771c27f416bfd504c71cd98616339ddfb72ecc5f",
     "desktop/activity-running.png": "0788cb95858d8436fc3b37c009a05edcb377e7cd62fa10dab72940b43f57da8e",
     "desktop/activity-history.png": "c96c2bd341303e1fb302e573e06b4ae5a2f19b49b7db2083d9b651f2bb17310b",
     "desktop/usage.png": "e95a1059ea13d99891561b27306805cde962236d074f076a7ccba889dfd09c06",

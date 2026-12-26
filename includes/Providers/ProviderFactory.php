@@ -50,7 +50,15 @@ class ProviderFactory {
 	public const AI_CLIENT_SLUG = 'wp_ai';
 
 	/**
-	 * Transient holding whether the AI Client can serve an image: '1', '0', or absent.
+	 * Marks a stored image choice as an AI connected in WordPress, followed by its connector id.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const CONNECTOR_PREFIX = 'wp:';
+
+	/**
+	 * Transient holding which connected AIs can make pictures: connector id => bool.
 	 *
 	 * Removed by `uninstall.php`, which cannot load this class, so keep the literal there
 	 * in step.
@@ -110,22 +118,29 @@ class ProviderFactory {
 	public const NATIVE_PROVIDERS = [ 'claude', 'openai', 'gemini', 'ollama' ];
 
 	/**
-	 * Every value `plume_image_provider` may legitimately hold.
+	 * Whether a value may be stored as the image choice.
 	 *
-	 * The source of truth for the `image_provider` REST argument's `enum`, which is why
-	 * it is wider than `NATIVE_PROVIDERS`: it admits `'auto'`. A method rather than a
-	 * constant because array unpacking in a constant expression is a PHP 8.1 edge this
-	 * repository uses nowhere else, and the REST controller builds its `args` at
-	 * runtime anyway.
+	 * `gemini` and `openai` mean that company, with the site's own key or its WordPress
+	 * connection. `wp:<id>` means another AI connected in WordPress. `claude`, `ollama` and
+	 * `auto` are values earlier versions could store. Reads memory only, never a provider.
 	 *
-	 * `'auto'` is a stored *route*, not a provider. `make()` rejects it like any other
-	 * unknown slug, and only the two resolvers below know what to do with it.
-	 *
-	 * @since 2.4.0
-	 * @return string[]
+	 * @since NEXT_VERSION
+	 * @param string $value Value to check.
+	 * @return bool
 	 */
-	public static function image_provider_choices(): array {
-		return array_merge( self::NATIVE_PROVIDERS, [ 'auto' ] );
+	public static function is_image_choice( string $value ): bool {
+		if ( in_array( $value, self::NATIVE_PROVIDERS, true ) || 'auto' === $value ) {
+			return true;
+		}
+
+		if ( ! str_starts_with( $value, self::CONNECTOR_PREFIX ) ) {
+			return false;
+		}
+
+		$id = substr( $value, strlen( self::CONNECTOR_PREFIX ) );
+
+		// Companies with a choice of their own are picked by that choice.
+		return ! in_array( $id, Connectors::PROVIDERS, true ) && Client::provider_registered( $id );
 	}
 
 	/**
@@ -360,79 +375,87 @@ class ProviderFactory {
 	}
 
 	/**
-	 * Resolve the provider slug used to *generate* an image.
+	 * The image AI the site has chosen.
 	 *
-	 * Public so that it is directly testable and so a caller can read the slug without
-	 * building a provider. A pure function of three inputs: the force-local constant,
-	 * the stored option and `ai_client_available( 'image' )`.
+	 * A site that never chose keeps its own Gemini key, and otherwise has chosen nothing: a
+	 * connection in WordPress is never used without a choice. `auto`, which earlier versions
+	 * stored for "whatever WordPress has connected", now means Gemini.
 	 *
-	 * Tier and key source are deliberately **not** inputs, which is the one place image
-	 * routing and text routing differ. Images never go through the managed proxy
-	 * (`ImagesModule` says so, and `generate_image()` has no proxy route), and choosing
-	 * "Automatic" is itself the site owner's consent, so there is no managed-route check
-	 * and no own-key check here. `resolve_text_slug()` is unchanged.
-	 *
-	 * Returns a member of `NATIVE_PROVIDERS`, `AI_CLIENT_SLUG`, or an unrecognised
-	 * stored value passed through unchanged so that `make()` keeps throwing for it.
-	 *
-	 * @since 2.4.0
-	 * @return string Slug to build the image provider from.
+	 * @since NEXT_VERSION
+	 * @return string `gemini`, `openai`, `wp:<id>`, an older stored value, or '' for none.
 	 */
-	public function resolve_image_slug(): string {
+	public function image_choice(): string {
 		$stored = (string) get_option( 'plume_image_provider', '' );
 
-		// `empty()` rather than `'' === $stored`, to preserve the `! empty( $slug )`
-		// guard this method had before. A stored '0' is falsy in PHP, so a strict
-		// comparison would fall through and send '0' to make(), which throws. This
-		// method is called outside any try in ImagesModule, so that throw is a 500 on a
-		// value that resolves to Gemini today.
+		if ( 'auto' === $stored || self::AI_CLIENT_SLUG === $stored ) {
+			return 'gemini';
+		}
+
 		if ( empty( $stored ) ) {
-			return 'gemini';
+			return $this->settings->has_key( 'gemini' ) ? 'gemini' : '';
 		}
 
-		// PLUME_FORCE_LOCAL_KEY_STORAGE is a site-owner constant; tested with defined() alone, so
-		// define( 'PLUME_FORCE_LOCAL_KEY_STORAGE', false ) still forces local (mirrors PLUME_PROXY_URL).
-		// Narrowed to 'auto': falsy values return gemini above, native slugs return themselves below.
-		if ( 'auto' === $stored && defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) ) {
-			return 'gemini';
-		}
-
-		// A stored native slug is honoured unchanged, as it is today.
-		if ( in_array( $stored, self::NATIVE_PROVIDERS, true ) ) {
-			return $stored;
-		}
-
-		// "Automatic" takes the AI Client only when it can actually serve an image, and is
-		// Gemini otherwise, which is what most sites get because core ships no provider.
-		// Note that this is the only row that can *produce* wp_ai; a literal wp_ai that is
-		// already stored falls through to the return below and is passed back unchanged, so
-		// make_ai_client_provider() is what stops it when the AI Client cannot serve one.
-		if ( 'auto' === $stored ) {
-			// A site waiting for a choice of connection asks no provider anything.
-			return ! Connection::must_choose() && $this->ai_client_available( 'image' ) ? self::AI_CLIENT_SLUG : 'gemini';
-		}
-
-		// Anything else is returned unchanged, so it still fails closed in make()
-		// (or, for the AI Client slug, in make_ai_client_provider()).
 		return $stored;
 	}
 
 	/**
-	 * Return the active provider for image generation (resolved from plugin settings).
+	 * The WordPress connector that stands for the chosen image AI.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Connector id, or '' when the choice has none.
+	 */
+	public function image_connector(): string {
+		$choice = $this->image_choice();
+
+		if ( str_starts_with( $choice, self::CONNECTOR_PREFIX ) ) {
+			return substr( $choice, strlen( self::CONNECTOR_PREFIX ) );
+		}
+
+		return in_array( $choice, [ 'gemini', 'openai' ], true ) ? Connectors::PROVIDERS[ $choice ] : '';
+	}
+
+	/**
+	 * Resolve the provider slug used to *generate* an image.
+	 *
+	 * The site's own key for the chosen company wins, then its WordPress connection. Another
+	 * AI is only ever reached through WordPress. Images never go through the Plume service.
+	 *
+	 * @since 2.4.0
+	 * @since NEXT_VERSION Follows the chosen AI; `auto` is no longer a route of its own.
+	 * @return string A native slug, `AI_CLIENT_SLUG`, an unrecognised stored value (which
+	 *                `make()` refuses), or '' when nothing is chosen.
+	 */
+	public function resolve_image_slug(): string {
+		$choice = $this->image_choice();
+
+		if ( str_starts_with( $choice, self::CONNECTOR_PREFIX ) ) {
+			return self::AI_CLIENT_SLUG;
+		}
+
+		$connector = $this->image_connector();
+		if ( '' !== $connector && ! $this->settings->has_key( $choice ) && $this->may_use_connection( $connector ) ) {
+			return self::AI_CLIENT_SLUG;
+		}
+
+		return $choice;
+	}
+
+	/**
+	 * Return the provider for the chosen image AI.
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Resolution moved to resolve_image_slug(), so the slug can be
 	 *                     read without building a provider.
+	 * @since NEXT_VERSION Refuses when nothing is chosen.
 	 * @return ProviderInterface
-	 * @throws ProviderException With code 'ai_client_unavailable' when the route
-	 *                           resolves to the AI Client and it cannot serve an image.
+	 * @throws ProviderException With code 'image_ai_not_chosen' or 'ai_client_unavailable'.
 	 * @throws \InvalidArgumentException For a stored slug make() does not recognise.
 	 *                                   Declared here as well as on make(), because a
 	 *                                   caller's catch is dead code to PHPStan unless
 	 *                                   the method it calls says the throw escapes.
 	 */
 	public function make_image_provider(): ProviderInterface {
-		$slug = $this->resolve_image_slug();
+		$slug = $this->chosen_image_slug();
 
 		return self::AI_CLIENT_SLUG === $slug
 			? $this->make_ai_client_provider()
@@ -440,50 +463,176 @@ class ProviderFactory {
 	}
 
 	/**
+	 * The slug to generate with, refusing when nothing is chosen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 * @throws ProviderException With code 'image_ai_not_chosen'.
+	 */
+	private function chosen_image_slug(): string {
+		$slug = $this->resolve_image_slug();
+
+		if ( '' === $slug ) {
+			// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Translated text, surfaced through JSON.
+			throw new ProviderException(
+				__( 'No AI is chosen for pictures yet. Choose one in Plume AI → Settings.', 'plume' ),
+				'',
+				422,
+				[],
+				null,
+				'image_ai_not_chosen'
+			);
+			// phpcs:enable WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		}
+
+		return $slug;
+	}
+
+	/**
+	 * Whether the chosen image AI has a key or a WordPress connection, without asking it anything.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function image_set_up(): bool {
+		$slug = $this->resolve_image_slug();
+
+		if ( self::AI_CLIENT_SLUG === $slug ) {
+			return $this->may_use_connection( $this->image_connector() );
+		}
+
+		return '' !== $slug && $this->settings->has_key( $slug );
+	}
+
+	/**
+	 * Whether the chosen image AI has what it needs: a key, or a WordPress connection that
+	 * makes pictures.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function image_ready(): bool {
+		$slug = $this->resolve_image_slug();
+
+		if ( self::AI_CLIENT_SLUG === $slug ) {
+			return $this->connector_can_picture( $this->image_connector() );
+		}
+
+		return '' !== $slug && $this->settings->has_key( $slug );
+	}
+
+	/**
+	 * The name of the chosen image AI, for messages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string '' when nothing is chosen.
+	 */
+	public function image_label(): string {
+		$choice = $this->image_choice();
+
+		if ( '' === $choice ) {
+			return '';
+		}
+
+		return str_starts_with( $choice, self::CONNECTOR_PREFIX )
+			? ( new Connectors( $this ) )->name( $this->image_connector() )
+			: $this->label( $choice );
+	}
+
+	/**
+	 * Whether a connected AI is set up and makes pictures.
+	 *
+	 * The answer about pictures is kept for five minutes, because asking may send a
+	 * model-list request to the provider.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	public function connector_can_picture( string $connector_id ): bool {
+		if ( ! $this->may_use_connection( $connector_id ) ) {
+			return false;
+		}
+
+		$kept = get_transient( self::AI_CLIENT_IMAGE_TRANSIENT );
+		$kept = is_array( $kept ) ? $kept : [];
+
+		if ( ! isset( $kept[ $connector_id ] ) ) {
+			$kept[ $connector_id ] = $this->probe_connector_image( $connector_id );
+			set_transient( self::AI_CLIENT_IMAGE_TRANSIENT, $kept, self::AI_CLIENT_IMAGE_TTL );
+		}
+
+		return (bool) $kept[ $connector_id ];
+	}
+
+	/**
+	 * Ask again about pictures on the next request, for someone who has just changed something.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function forget_image_support(): void {
+		delete_transient( self::AI_CLIENT_IMAGE_TRANSIENT );
+	}
+
+	/**
+	 * Whether pictures may go through this connection. Never where keys are kept local.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	private function may_use_connection( string $connector_id ): bool {
+		return ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) && $this->image_connector_ready( $connector_id );
+	}
+
+	/**
+	 * Whether a connector has what it needs to be asked, without asking it. A test seam.
+	 *
+	 * A site waiting for a choice of connection asks no provider anything.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	protected function image_connector_ready( string $connector_id ): bool {
+		return ! Connection::must_choose() && ( new Connectors( $this ) )->has_ready_provider( $connector_id );
+	}
+
+	/**
+	 * Ask core, uncached, whether one connected AI makes pictures. A test seam.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $connector_id Core's connector id.
+	 * @return bool
+	 */
+	protected function probe_connector_image( string $connector_id ): bool {
+		// is_available() also honours a site's filter that stops AI prompts.
+		return Client::is_available() && null !== Client::image_ratio( $connector_id, [] );
+	}
+
+	/**
 	 * Whether the WordPress AI Client can serve a given capability on this site.
 	 *
-	 * `'image'` and `'text'` can be served, anything else answers `false`. This is the one switch
-	 * for each route. `resolve_image_slug()` and `make_connected_provider()` ask it to decide what
-	 * they mean, and `make_ai_client_provider()` asks it again before building the image provider,
-	 * so a stored `wp_ai` cannot bypass it. The text answer is about Claude only.
+	 * Only `'text'` is asked this way, and the answer is about Claude only; pictures are
+	 * asked about one connected AI at a time, in connector_can_picture().
 	 *
 	 * **Each answer is kept for five minutes, and that is the point of it.** The check ends in
 	 * core's model directory, which for an API based provider sends a model-list request to the
 	 * provider the site connected, cached only in the object cache. Without a persistent object
 	 * cache that cache lives for one request, so an uncached check can cost a provider round trip
-	 * (a few seconds) on every screen that asks. Both answers are kept, so an owner who has just
-	 * connected a provider can wait up to five minutes for the route to start using it, and
-	 * meanwhile keeps the one it had before. `Client::generate_image()` and `generate_text()`
-	 * still ask the uncached question themselves, so a stale yes can never reach a paid call.
+	 * (a few seconds) on every screen that asks.
 	 *
 	 * `protected` so the test suite can subclass it and return `true` to exercise the
 	 * routing rows that need it, without a constructor change.
 	 *
 	 * @since 2.4.0
 	 * @since 2.5.0 Answers for `'text'` too.
-	 * @param string $capability Capability to test: 'image' or 'text'.
+	 * @param string $capability Capability to test: 'text'.
 	 * @return bool
 	 */
 	protected function ai_client_available( string $capability ): bool {
-		if ( 'text' === $capability ) {
-			return $this->text_available_cached();
-		}
-
-		if ( 'image' !== $capability ) {
-			return false;
-		}
-
-		$cached = get_transient( self::AI_CLIENT_IMAGE_TRANSIENT );
-
-		if ( '1' === $cached || '0' === $cached ) {
-			return '1' === $cached;
-		}
-
-		$available = $this->probe_ai_client_image();
-
-		set_transient( self::AI_CLIENT_IMAGE_TRANSIENT, $available ? '1' : '0', self::AI_CLIENT_IMAGE_TTL );
-
-		return $available;
+		return 'text' === $capability && $this->text_available_cached();
 	}
 
 	/**
@@ -536,21 +685,8 @@ class ProviderFactory {
 	}
 
 	/**
-	 * Ask core, uncached, whether the AI Client can generate an image.
-	 *
-	 * Its own method so the tests can answer for core without defining a global function
-	 * that would outlive the test. Only `ai_client_available()` should call it, because the
-	 * answer can cost a request to the site's provider.
-	 *
-	 * @since 2.4.0
-	 * @return bool
-	 */
-	protected function probe_ai_client_image(): bool {
-		return Client::is_available();
-	}
-
-	/**
-	 * Ask core, uncached, whether the AI Client can write text. See `probe_ai_client_image()`.
+	 * Ask core, uncached, whether the AI Client can write text. Its own method so the tests can
+	 * answer for core; only text_available_cached() and check_connected_provider() call it.
 	 *
 	 * @since 2.5.0
 	 * @since 2.7.0 Can ask about one provider.
@@ -563,37 +699,35 @@ class ProviderFactory {
 	}
 
 	/**
-	 * Build the image provider backed by the WordPress AI Client.
+	 * Build the image provider backed by the WordPress AI Client, for the chosen AI.
 	 *
 	 * Called only from `make_image_provider()`, never from `make()`, so the factory stays closed
 	 * against the slug. Text goes through make_connected_provider(), which pins Claude.
 	 *
-	 * **It asks `ai_client_available()` itself and keeps refusing while that is false.**
-	 * `resolve_image_slug()` returns a stored `wp_ai` unchanged, and one can be stored
-	 * today (issue #1272), so without this guard a site with a provider plugin installed
-	 * would make live, billed calls through here as soon as the class existed.
-	 * Asking `ai_client_available()` rather than `Client::is_available()` is deliberate:
-	 * the routing and this seam then share one switch.
-	 *
-	 * Deliberately **not** a quiet fallback to Gemini. Routing failure surfaces instead
-	 * of re-routing, because a fallback would mask a regression, and generating an image
-	 * on a provider the site did not choose is a billing surprise rather than a
-	 * convenience.
+	 * Deliberately **not** a quiet fallback to another AI. Routing failure surfaces instead
+	 * of re-routing, because generating an image on a provider the site did not choose is a
+	 * billing surprise rather than a convenience.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Pinned to the chosen connector.
 	 * @return ProviderInterface
-	 * @throws ProviderException With code 'ai_client_unavailable' while the AI Client
-	 *                           cannot make images.
+	 * @throws ProviderException With code 'ai_client_unavailable' while that AI cannot make images.
 	 */
 	protected function make_ai_client_provider(): ProviderInterface {
-		if ( $this->ai_client_available( 'image' ) ) {
-			return new WordPressAiProvider();
+		$connector = $this->image_connector();
+
+		if ( $this->connector_can_picture( $connector ) ) {
+			return new WordPressAiProvider( $connector );
 		}
 
 		// The message is plain translated text, surfaced through JSON REST responses, not HTML.
 		// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 		throw new ProviderException(
-			__( 'The WordPress AI Client is not available on this site.', 'plume' ),
+			sprintf(
+				/* translators: %s: AI provider name, e.g. "OpenAI". */
+				__( '%s cannot make pictures through WordPress right now. Check Settings → Connectors in WordPress, or choose another AI in Plume AI → Settings.', 'plume' ),
+				$this->image_label()
+			),
 			self::AI_CLIENT_SLUG,
 			422,
 			[],
@@ -614,9 +748,8 @@ class ProviderFactory {
 	 * value passed through unchanged so that `make()` keeps throwing for it exactly
 	 * as it does today.
 	 *
-	 * `'auto'` reads images through Gemini, and will keep doing so after the WordPress
-	 * AI Client becomes reachable for *generating* one. Until the adapter can describe
-	 * an image, routing vision to it would make `image_message()` return `null`, and
+	 * `'auto'` and another AI connected in WordPress (`wp:<id>`) read images through Gemini.
+	 * Until the adapter can describe an image for them, routing vision to it would make `image_message()` return `null`, and
 	 * `SeoModule::fallback_image_provider()` swallows every `\Throwable` into `null`,
 	 * so alt text would switch off **silently** with nothing surfaced to the site
 	 * owner. That is the whole reason this resolver is separate from
@@ -645,7 +778,7 @@ class ProviderFactory {
 		// Automatic would lose alt text silently. Equally the row must not land before
 		// the enum, because while 'auto' is unselectable it only converts an
 		// unreachable throw into a billed call.
-		if ( empty( $stored ) || 'auto' === $stored ) {
+		if ( empty( $stored ) || 'auto' === $stored || self::AI_CLIENT_SLUG === $stored || str_starts_with( $stored, self::CONNECTOR_PREFIX ) ) {
 			return 'gemini';
 		}
 

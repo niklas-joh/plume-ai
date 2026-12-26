@@ -79,29 +79,49 @@ class ProviderFactoryTest extends TestCase {
     }
 
     /**
-     * The same factory, but with the WordPress AI Client reported as available.
+     * The same factory, with every connection in WordPress reported ready and the question
+     * about pictures answered by the test. Everything above those two seams runs as in
+     * production, including the transient the answer is kept in.
      *
-     * A subclass rather than an injected dependency because ai_client_available() is
-     * protected for exactly this purpose: the production body is one `return false`,
-     * and the phase that makes the AI Client available replaces that body and not the signature, so
-     * this subclass keeps working without being rewritten.
-     *
-     * It declares no constructor, so it inherits the real one and the parent's readonly
-     * $settings is properly initialised. Every other method therefore behaves exactly
-     * as in production.
-     *
-     * @param string[]    $keys  Providers the site has its own key for.
-     * @param string      $tier  Site tier.
-     * @param string|bool $image Stored plume_image_provider.
+     * @param string[]                                      $keys     Providers the site has its own key for.
+     * @param string|bool                                   $image    Stored plume_image_provider.
+     * @param bool                                          $pictures What a connected AI says about pictures.
+     * @param string                                        $tier     Site tier.
+     * @param array<string, array{value: mixed, ttl: int}> &$store    Transients written during the test.
+     * @return ProviderFactory&object{probes: int}
      */
-    private function make_ai_factory( array $keys, string $tier, $image ): ProviderFactory {
-        // Reuse make_factory() purely for its option and transient stubbing, then build
-        // the subclass over the same settings double.
+    private function make_connected_factory( array $keys, $image, bool $pictures = true, string $tier = 'free', array &$store = [] ): ProviderFactory {
+        // Reuse make_factory() for its option stubbing, then build the subclass over the same double.
         $this->make_factory( $keys, $tier, [ 'claude' ], 'claude', $image );
-
-        return new class( $this->make_settings_double( $keys ) ) extends ProviderFactory {
-            protected function ai_client_available( string $capability ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+        Functions\when( 'get_transient' )->alias(
+            static function ( string $key ) use ( &$store ) {
+                return $store[ $key ]['value'] ?? false;
+            }
+        );
+        Functions\when( 'set_transient' )->alias(
+            static function ( string $key, $value, int $ttl ) use ( &$store ): bool {
+                $store[ $key ] = [
+                    'value' => $value,
+                    'ttl'   => $ttl,
+                ];
                 return true;
+            }
+        );
+
+        return new class( $this->make_settings_double( $keys ), $pictures ) extends ProviderFactory {
+            public int $probes = 0;
+            public function __construct( ProviderSettings $settings, private bool $pictures ) {
+                parent::__construct( $settings );
+            }
+            protected function image_connector_ready( string $connector_id ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+                return true;
+            }
+            protected function probe_connector_image( string $connector_id ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+                ++$this->probes;
+                return $this->pictures;
+            }
+            public function ask( string $capability ): bool {
+                return $this->ai_client_available( $capability );
             }
         };
     }
@@ -189,15 +209,6 @@ class ProviderFactoryTest extends TestCase {
     public function test_make_default_falls_back_to_claude(): void {
         $factory = $this->make_factory( [], 'free', [ 'claude' ], false );
         $this->assertInstanceOf( ClaudeProvider::class, $factory->make_default() );
-    }
-
-    public function test_make_image_provider_returns_gemini_by_default(): void {
-        Functions\when( 'get_option' )->alias( fn( $k, $d = null ) =>
-            in_array( $k, [ 'plume_image_provider', 'plume_default_provider' ], true ) ? false : ( is_array( $d ) ? $d : [] )
-        );
-        Functions\when( 'sanitize_key' )->alias( fn($v) => $v );
-        $factory = new ProviderFactory( new ProviderSettings() );
-        $this->assertInstanceOf( GeminiProvider::class, $factory->make_image_provider() );
     }
 
     // ── resolve_text_slug ─────────────────────────────────────────────────────
@@ -326,36 +337,34 @@ class ProviderFactoryTest extends TestCase {
 
     // ── resolve_image_slug / make_image_provider ──────────────────────────────
 
-    /**
-     * IA1: a falsy stored value keeps the historic Gemini default.
-     *
-     * The get_option() stub in this suite ignores its default argument, so this models
-     * "unset" as `false`, which is what the stub returns. The real unset path is covered
-     * by reasoning: the default is '', which is empty, so it resolves as `false` does.
-     */
-    public function test_resolve_image_slug_defaults_to_gemini_when_option_unset(): void {
-        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', false );
-        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
+    public function test_a_site_that_never_chose_keeps_its_own_gemini_key(): void {
+        $factory = $this->make_factory( [ 'gemini' ], 'free', [ 'claude' ], 'claude', false );
+        $this->assertSame( 'gemini', $factory->image_choice() );
         $this->assertInstanceOf( GeminiProvider::class, $factory->make_image_provider() );
     }
 
     /**
-     * IA2: a falsy stored value keeps the historic Gemini default.
-     *
-     * The data provider covers '' and the two values a strict `'' === $stored`
-     * comparison would have missed. The method this replaced guarded with
-     * `! empty( $slug )`, and ImagesModule calls make_image_provider() outside any
-     * try, so sending a falsy value to make() would be a 500 rather than a quiet
-     * fallback. That is why the guard is `empty()` and why this is a data provider
-     * rather than one case.
+     * A connection in WordPress is never used without a choice.
      *
      * @dataProvider falsy_stored_values
      * @param mixed $stored Stored plume_image_provider value.
-     * @return void
      */
-    public function test_resolve_image_slug_treats_falsy_as_unset( $stored ): void {
-        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
-        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
+    public function test_nothing_is_chosen_without_a_choice_or_a_gemini_key( $stored ): void {
+        Functions\when( '__' )->returnArg();
+        $factory = $this->make_connected_factory( [ 'openai' ], $stored );
+
+        $this->assertSame( '', $factory->image_choice() );
+        $this->assertSame( '', $factory->resolve_image_slug() );
+        $this->assertFalse( $factory->image_ready() );
+
+        try {
+            $factory->make_image_provider();
+            $this->fail( 'Expected a ProviderException.' );
+        } catch ( ProviderException $e ) {
+            $this->assertSame( 'image_ai_not_chosen', $e->get_error_code() );
+            $this->assertSame( 422, $e->get_http_status() );
+        }
+        $this->assertSame( 0, $factory->probes );
     }
 
     /** @return array<string, array{0: mixed}> */
@@ -368,297 +377,148 @@ class ProviderFactoryTest extends TestCase {
         ];
     }
 
-    /**
-     * IA3: a stored native slug is honoured unchanged.
-     *
-     * @dataProvider native_image_slugs
-     * @param string $stored Stored slug.
-     * @param string $class  Provider class it must build.
-     * @return void
-     */
-    public function test_resolve_image_slug_honours_native_slugs( string $stored, string $class ): void {
-        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
-        $this->assertSame( $stored, $factory->resolve_image_slug() );
-        $this->assertInstanceOf( $class, $factory->make_image_provider() );
-    }
-
-    /** @return array<string, array{0: string, 1: class-string}> */
-    public static function native_image_slugs(): array {
+    /** @return array<string, array{0: string}> */
+    public static function former_automatic_values(): array {
         return [
-            'claude' => [ 'claude', ClaudeProvider::class ],
-            'openai' => [ 'openai', OpenAIProvider::class ],
-            'gemini' => [ 'gemini', GeminiProvider::class ],
-            'ollama' => [ 'ollama', OllamaProvider::class ],
+            'auto'  => [ 'auto' ],
+            'wp_ai' => [ ProviderFactory::AI_CLIENT_SLUG ],
         ];
     }
 
     /**
-     * IA4: 'auto' generates images through Gemini when the AI Client cannot serve one.
+     * What used to mean "whatever is connected" now means Google Gemini, and no other AI.
      *
-     * That is most sites, because core ships no provider of its own.
-     *
-     * @since NEXT_VERSION
-     * @return void
+     * @dataProvider former_automatic_values
+     * @param string $stored Stored value.
      */
-    public function test_resolve_image_slug_maps_auto_to_gemini_when_the_ai_client_cannot_serve(): void {
-        $factory = $this->make_probe_factory( false, 'auto' );
-        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
-        $this->assertInstanceOf( GeminiProvider::class, $factory->make_image_provider() );
+    public function test_a_former_automatic_choice_now_means_gemini( string $stored ): void {
+        $own = $this->make_connected_factory( [ 'gemini' ], $stored );
+        $this->assertSame( 'gemini', $own->resolve_image_slug() );
+
+        $connected = $this->make_connected_factory( [], $stored );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $connected->resolve_image_slug() );
+        $this->assertSame( 'google', $connected->image_connector() );
     }
 
-    public function test_no_provider_is_asked_about_images_while_the_site_waits(): void {
-        $factory = $this->make_probe_factory( true, 'auto' );
-        $options = [ 'plume_image_provider' => 'auto', 'plume_own_writer' => 1 ];
-        Functions\when( 'get_option' )->alias( static fn( $key, $default = null ) => $options[ $key ] ?? $default );
+    public function test_an_own_key_is_used_before_the_same_companys_connection(): void {
+        $factory = $this->make_connected_factory( [ 'openai' ], 'openai' );
+        $this->assertSame( 'openai', $factory->resolve_image_slug() );
+        $this->assertInstanceOf( OpenAIProvider::class, $factory->make_image_provider() );
+    }
 
-        $this->assertSame( 'gemini', $factory->resolve_image_slug() );
-        $this->assertSame( 0, $factory->probes );
+    /** Neither tier nor the managed route changes it: images never go through the Plume service. */
+    public function test_without_an_own_key_the_chosen_company_is_reached_through_wordpress(): void {
+        foreach ( [ 'free', 'pro_byok', 'pro_managed' ] as $tier ) {
+            $factory = $this->make_connected_factory( [], 'openai', true, $tier );
+            $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug(), $tier );
+            $this->assertSame( 'openai', $factory->image_connector(), $tier );
+            $this->assertInstanceOf( WordPressAiProvider::class, $factory->make_image_provider() );
+        }
+    }
+
+    public function test_another_connected_ai_is_used_only_when_chosen_by_name(): void {
+        $factory = $this->make_connected_factory( [ 'gemini' ], 'wp:openrouter' );
+        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+        $this->assertSame( 'openrouter', $factory->image_connector() );
+        $this->assertInstanceOf( WordPressAiProvider::class, $factory->make_image_provider() );
+    }
+
+    public function test_a_chosen_ai_that_cannot_make_pictures_is_refused_without_a_fallback(): void {
+        Functions\when( '__' )->returnArg();
+        Functions\when( 'sanitize_text_field' )->returnArg();
+        $factory = $this->make_connected_factory( [ 'gemini' ], 'wp:openrouter', false );
+
+        try {
+            $factory->make_image_provider();
+            $this->fail( 'Expected a ProviderException.' );
+        } catch ( ProviderException $e ) {
+            $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
+            $this->assertSame( 422, $e->get_http_status() );
+            $this->assertFalse( $e->is_retryable() );
+        }
     }
 
     /**
-     * IA5: an unrecognised stored value still fails closed in make().
-     *
-     * Pins the pre-existing behaviour recorded in issue #1274 rather than fixing it.
-     * resolve_image_slug() passes the value through, and make() throws, which is what
-     * happens today.
-     *
-     * @since NEXT_VERSION
-     * @return void
+     * A stored value Plume does not know still fails in make() and reaches no AI (issue #1274).
      */
     public function test_resolve_image_slug_passes_an_unknown_value_through(): void {
-        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'banana' );
+        $factory = $this->make_connected_factory( [], 'banana' );
         $this->assertSame( 'banana', $factory->resolve_image_slug() );
 
         $this->expectException( \InvalidArgumentException::class );
         $factory->make_image_provider();
     }
 
-    /**
-     * IA-extra: a stored AI_CLIENT_SLUG throws ProviderException, not InvalidArgumentException,
-     * while the AI Client cannot serve an image.
-     *
-     * Plume never writes the slug, but it can be stored: the onboarding route's `enum` is
-     * disabled by its `sanitize_callback` (issue #1272). This is what stops such a site
-     * making a live, billed call through the provider the factory can now build, because
-     * make_ai_client_provider() asks ai_client_available() itself. The factory here is
-     * the real one, with core answering that it cannot serve an image. A 422
-     * ProviderException is also a better surface than a 500 InvalidArgumentException.
-     *
-     * @return void
-     */
-    public function test_stored_ai_client_slug_throws_provider_exception(): void {
-        // make_ai_client_provider() calls __(), which Brain Monkey does not define by default.
-        Functions\when( '__' )->returnArg();
+    /** @return array<string, array{0: string, 1: bool}> */
+    public static function image_choices(): array {
+        return [
+            'openai'                  => [ 'openai', true ],
+            'gemini'                  => [ 'gemini', true ],
+            'former automatic'        => [ 'auto', true ],
+            'nothing'                 => [ '', false ],
+            'junk'                    => [ 'banana', false ],
+            'google by connector'     => [ 'wp:google', false ],
+            'openai by connector'     => [ 'wp:openai', false ],
+            'anthropic by connector'  => [ 'wp:anthropic', false ],
+            'an AI that is not there' => [ 'wp:not-installed', false ],
+        ];
+    }
 
-        $factory = $this->make_probe_factory( false, ProviderFactory::AI_CLIENT_SLUG );
-        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+    /** @dataProvider image_choices */
+    public function test_only_a_usable_image_ai_can_be_saved( string $value, bool $allowed ): void {
+        $this->assertSame( $allowed, ProviderFactory::is_image_choice( $value ) );
+    }
 
-        try {
-            $factory->make_image_provider();
-            $this->fail( 'Expected ProviderException for a stored AI_CLIENT_SLUG.' );
-        } catch ( ProviderException $e ) {
-            $this->assertSame( 'ai_client_unavailable', $e->get_error_code() );
-            $this->assertSame( 422, $e->get_http_status() );
-            $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $e->get_provider() );
-            $this->assertFalse( $e->is_retryable() );
+    /** Reading a picture for alt text never goes through this route: a failure there is silent. */
+    public function test_alt_text_is_always_read_by_a_native_provider(): void {
+        foreach ( [ false, 'claude', 'openai', 'gemini', 'ollama', 'auto', 'wp_ai', 'wp:openrouter' ] as $stored ) {
+            $factory = $this->make_connected_factory( [], $stored );
+            $this->assertContains( $factory->resolve_vision_slug(), ProviderFactory::NATIVE_PROVIDERS, (string) $stored );
         }
     }
 
-    /**
-     * IA6: the routing is unchanged from the expression it replaced, value by value.
-     *
-     * The old body was `make( ! empty( $slug ) ? $slug : 'gemini' )` over
-     * `get_option( 'plume_image_provider', 'gemini' )`. Every value except 'auto' must
-     * resolve identically, and 'auto' is the single intended difference, so the loop
-     * asserts the parity directly rather than trusting the comment above the guard.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_resolve_image_slug_matches_the_expression_it_replaced(): void {
-        foreach ( [ false, '', '0', 0, 'claude', 'openai', 'gemini', 'ollama', 'banana' ] as $stored ) {
-            $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
-            $expected = ! empty( $stored ) ? (string) $stored : 'gemini';
-            $this->assertSame(
-                $expected,
-                $factory->resolve_image_slug(),
-                sprintf( 'Stored %s must resolve as it did before.', var_export( $stored, true ) )
-            );
-        }
-    }
-
-    /**
-     * IA7: image_provider_choices() is the native list plus 'auto', in order.
-     *
-     * The order is asserted because the constant it builds on is load-bearing: see the
-     * PHPDoc on NATIVE_PROVIDERS. 'auto' goes last so the native slugs keep their
-     * existing positions.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_image_provider_choices_is_the_native_list_plus_auto(): void {
-        $this->assertSame(
-            [ 'claude', 'openai', 'gemini', 'ollama', 'auto' ],
-            ProviderFactory::image_provider_choices()
-        );
-    }
-
-    // ── the AI Client route ───────────────────────────────────────────────────
-
-    /** IB1: 'auto' takes the AI Client once it can serve an image. */
-    public function test_resolve_image_slug_takes_the_ai_client_when_available(): void {
-        $factory = $this->make_ai_factory( [], 'free', 'auto' );
-        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
-    }
-
-    /**
-     * IB2: a site with its own key still takes the AI Client on Automatic.
-     *
-     * Images have no own-key check by design, unlike text. The site chose Automatic,
-     * and that choice is the consent; substituting its stored key would make the
-     * setting mean something different on a site that happens to have one.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_an_own_key_does_not_override_the_auto_image_route(): void {
-        $factory = $this->make_ai_factory( [ 'gemini' ], 'pro_byok', 'auto' );
-        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
-    }
-
-    /**
-     * IB3: a managed, keyless site still takes the AI Client on Automatic.
-     *
-     * is_managed_route( 'gemini', 'free' ) is true here, and it is deliberately not an
-     * input to image routing: images never go through the managed proxy, so there is no
-     * billed path to divert away from. This is the one rule where image routing and
-     * text routing differ, so it gets its own case rather than a comment.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_the_managed_route_does_not_override_the_auto_image_route(): void {
-        $factory = $this->make_ai_factory( [], 'free', 'auto' );
-        $this->assertTrue( $factory->is_managed_route( 'gemini', 'free' ) );
-        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
-    }
-
-    /**
-     * IB4: tier does not gate the image route.
-     *
-     * The loop is the assertion: a per-tier rule added later would have to break this
-     * test to get in, which is the point. Text routing is tier-sensitive and is not
-     * touched here.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_tier_does_not_gate_the_auto_image_route(): void {
-        foreach ( [ 'free', 'pro', 'pro_byok', 'business' ] as $tier ) {
-            $factory = $this->make_ai_factory( [], $tier, 'auto' );
-            $this->assertSame(
-                ProviderFactory::AI_CLIENT_SLUG,
-                $factory->resolve_image_slug(),
-                "Tier '{$tier}' must not change the image route."
-            );
-        }
-    }
-
-    /**
-     * IB5: with the AI Client reported as available, the seam builds its provider.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_the_ai_client_route_builds_the_provider_when_available(): void {
-        $factory = $this->make_ai_factory( [], 'free', 'auto' );
-
-        $provider = $factory->make_image_provider();
-
-        $this->assertInstanceOf( WordPressAiProvider::class, $provider );
-        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $provider->get_slug() );
-    }
-
-    /**
-     * IB6: reading an image never takes the AI Client, even when it is available.
-     *
-     * The counterpart to IB1 and the reason the two resolvers exist separately. If this
-     * ever fails, alt text switches off silently rather than loudly, because
-     * SeoModule::fallback_image_provider() swallows every Throwable into null.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_vision_never_takes_the_ai_client_even_when_available(): void {
-        foreach ( ProviderFactory::image_provider_choices() as $stored ) {
-            $factory = $this->make_ai_factory( [], 'free', $stored );
-            $this->assertContains(
-                $factory->resolve_vision_slug(),
-                ProviderFactory::NATIVE_PROVIDERS,
-                "Stored '{$stored}' must still read images through a native provider."
-            );
-        }
-    }
-
-    /**
-     * IB8: the answer is asked of core once, then kept, so an admin screen never pays for it twice.
-     *
-     * Core's own cache is the object cache, which a site without a persistent one loses
-     * between requests, and a cold check may be a model-list request to the provider.
-     *
-     * @since NEXT_VERSION
-     * @return void
-     */
-    public function test_the_availability_answer_is_kept_for_five_minutes(): void {
+    /** Asking may send a model-list request to the provider, so a screen must not pay for it twice. */
+    public function test_the_answer_about_pictures_is_kept_for_five_minutes_for_each_ai(): void {
         $store   = [];
-        $factory = $this->make_probe_factory( true, 'auto', $store );
+        $factory = $this->make_connected_factory( [], 'wp:openrouter', true, 'free', $store );
 
-        $this->assertTrue( $factory->ask( 'image' ) );
-        $this->assertTrue( $factory->ask( 'image' ) );
-        $this->assertSame( ProviderFactory::AI_CLIENT_SLUG, $factory->resolve_image_slug() );
+        $this->assertTrue( $factory->connector_can_picture( 'openrouter' ) );
+        $this->assertTrue( $factory->connector_can_picture( 'openrouter' ) );
+        $this->assertTrue( $factory->connector_can_picture( 'google' ) );
 
-        $this->assertSame( 1, $factory->probes );
-        $this->assertSame( '1', $store['plume_wp_ai_image_available']['value'] );
+        $this->assertSame( 2, $factory->probes );
+        $this->assertSame(
+            [
+                'openrouter' => true,
+                'google'     => true,
+            ],
+            $store['plume_wp_ai_image_available']['value']
+        );
         $this->assertSame( 300, $store['plume_wp_ai_image_available']['ttl'] );
     }
 
-    /** IB9: a no is kept too, because most sites answer no and each would otherwise pay on every screen. */
-    public function test_a_no_is_kept_as_well(): void {
-        $store   = [];
-        $factory = $this->make_probe_factory( false, 'auto', $store );
+    public function test_a_no_about_pictures_is_kept_as_well(): void {
+        $factory = $this->make_connected_factory( [], 'wp:openrouter', false );
 
-        $this->assertFalse( $factory->ask( 'image' ) );
-        $this->assertFalse( $factory->ask( 'image' ) );
+        $this->assertFalse( $factory->connector_can_picture( 'openrouter' ) );
+        $this->assertFalse( $factory->connector_can_picture( 'openrouter' ) );
 
-        $this->assertSame( 1, $factory->probes );
-        $this->assertSame( '0', $store['plume_wp_ai_image_available']['value'] );
-    }
-
-    /** IB10: something else stored under the key, such as a transient from another plugin's bug, is not believed. */
-    public function test_a_stored_value_that_is_not_one_or_zero_is_asked_again(): void {
-        $store   = [ 'plume_wp_ai_image_available' => [ 'value' => 'maybe', 'ttl' => 300 ] ];
-        $factory = $this->make_probe_factory( true, 'auto', $store );
-
-        $this->assertTrue( $factory->ask( 'image' ) );
         $this->assertSame( 1, $factory->probes );
     }
 
-    /** IB11: only images and text are served, so anything else is a no and never asks core. */
-    public function test_a_capability_other_than_image_or_text_is_never_available(): void {
-        $store   = [];
-        $factory = $this->make_probe_factory( true, 'auto', $store );
+    public function test_a_stored_answer_of_the_wrong_shape_is_asked_again(): void {
+        $store   = [ 'plume_wp_ai_image_available' => [ 'value' => '1', 'ttl' => 300 ] ];
+        $factory = $this->make_connected_factory( [], 'wp:openrouter', true, 'free', $store );
 
+        $this->assertTrue( $factory->connector_can_picture( 'openrouter' ) );
+        $this->assertSame( 1, $factory->probes );
+    }
+
+    public function test_only_text_is_asked_of_the_claude_availability_check(): void {
+        $factory = $this->make_connected_factory( [], 'gemini' );
+
+        $this->assertFalse( $factory->ask( 'image' ) );
         $this->assertFalse( $factory->ask( 'video' ) );
-        $this->assertSame( 0, $factory->probes );
-        $this->assertSame( [], $store );
-    }
-
-    /** IB12: a stored wp_ai builds the provider once core says yes, through the same switch as the routing. */
-    public function test_a_stored_ai_client_slug_builds_the_provider_when_core_says_yes(): void {
-        $factory = $this->make_probe_factory( true, ProviderFactory::AI_CLIENT_SLUG );
-
-        $this->assertInstanceOf( WordPressAiProvider::class, $factory->make_image_provider() );
     }
 
     /** IB7: the AI Client gets a brand name, not ucfirst( 'wp_ai' ). */
@@ -733,25 +593,6 @@ class ProviderFactoryTest extends TestCase {
         $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'ollama' );
         $this->assertSame( 'ollama', $factory->resolve_vision_slug() );
         $this->assertInstanceOf( OllamaProvider::class, $factory->make_vision_provider() );
-    }
-
-    /**
-     * T23: every selectable value resolves to a native provider, 'auto' included.
-     *
-     * The loop rather than a single case is the point: the guarantee is "never the
-     * adapter, for any value the settings route accepts", not "not this one". It reads
-     * the choice list from image_provider_choices(), so widening that list in a later
-     * phase extends this guarantee automatically instead of silently escaping it.
-     */
-    public function test_resolve_vision_slug_always_returns_a_native_provider(): void {
-        foreach ( ProviderFactory::image_provider_choices() as $stored ) {
-            $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', $stored );
-            $this->assertContains(
-                $factory->resolve_vision_slug(),
-                ProviderFactory::NATIVE_PROVIDERS,
-                "Stored value '{$stored}' must resolve to a native provider."
-            );
-        }
     }
 
     /**

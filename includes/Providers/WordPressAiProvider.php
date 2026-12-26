@@ -75,8 +75,16 @@ final class WordPressAiProvider extends AbstractProvider {
 	private string $image_model = '';
 
 	/**
-	 * Pin text and chat to Claude, the one provider a site can choose. Images are not pinned, and
-	 * an unpinned instance refuses text.
+	 * The shape asked of the AI for the last image, '' when none was.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private string $image_ratio = '';
+
+	/**
+	 * Pin to one provider: Claude for text and chat, the chosen image AI for pictures.
+	 * An unpinned instance refuses text.
 	 *
 	 * @since 2.7.0
 	 * @since NEXT_VERSION Text needs the pin.
@@ -280,24 +288,45 @@ final class WordPressAiProvider extends AbstractProvider {
 	}
 
 	/**
+	 * The shape asked of the AI for the last image.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string '' when no shape was asked, so the AI chose its own.
+	 */
+	public function sent_image_ratio(): string {
+		return $this->image_ratio;
+	}
+
+	/**
 	 * Generate one image through the AI Client.
 	 *
 	 * Reading core's result can still throw, and the caller prints a provider's message
 	 * into a REST response, so anything that is not already a `ProviderException` is
-	 * replaced with a sentence Plume wrote. The aspect ratio is not passed on yet: telling
-	 * the owner a ratio was changed needs the model's declared ratios, which is go-live work.
+	 * replaced with a sentence Plume wrote. The chosen shape is asked for when the AI takes
+	 * it, else the nearest of 3:2 and 2:3, else none; sent_image_ratio() says which.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Asks for the shape.
 	 * @param string $prompt  The image prompt.
-	 * @param array  $options Image generation options, unused here.
+	 * @param array  $options Image generation options; only `aspect_ratio` is used.
 	 * @return GeneratedImage
 	 * @throws ProviderException When the call is refused, fails, or answers with something unusable.
 	 */
-	protected function do_generate_image( string $prompt, array $options ): GeneratedImage { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Aspect ratio not passed to core yet; kept so the next phase replaces a body, not a signature.
+	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
 		// Cleared first so a reused instance cannot report an earlier model.
 		$this->image_model = '';
 
-		$result = Client::generate_image( $prompt );
+		$asked             = (string) ( $options['aspect_ratio'] ?? '' );
+		$nearest           = [
+			'16:9' => '3:2',
+			'4:3'  => '3:2',
+			'9:16' => '2:3',
+		];
+		$this->image_ratio = '' === $asked
+			? ''
+			: (string) Client::image_ratio( $this->only_provider, array_values( array_filter( [ $asked, $nearest[ $asked ] ?? '' ] ) ) );
+
+		$result = Client::generate_image( $prompt, '', $this->only_provider, $this->image_ratio );
 
 		// Before the mapping, so an unmappable result still reports the model that ran.
 		$this->image_model = ResultMapper::model_id( $result );

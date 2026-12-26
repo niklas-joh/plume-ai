@@ -8,7 +8,8 @@
  * functions and classes, and a namespaced class would force a namespace block around all of it.
  *
  * Only what Plume calls is declared. `Message`, `ModelConfig` and `FunctionDeclaration` signatures are copied from the SDK
- * that WordPress 7.0 ships. The signature of `isConfigured()` was checked by reflection against the SDK
+ * that WordPress 7.0 ships. The classes used to ask one provider about pictures are copied from the source
+ * of the SDK in WordPress 7.2, and `WordPressAiImageSupportTest` calls them for real. The signature of `isConfigured()` was checked by reflection against the SDK
  * that WordPress 7.0 ships (the output is on the pull request that added this file), because
  * a stub written by hand proves nothing about the real one.
  *
@@ -43,6 +44,32 @@ class ProviderRegistry {
 	 * @param string $id_or_class_name Provider id or class name.
 	 */
 	public function hasProvider( string $id_or_class_name ): bool {}
+
+	/**
+	 * The models of one configured provider that meet the requirements.
+	 *
+	 * @param string                                                        $id_or_class_name Provider id or class name.
+	 * @param \WordPress\AiClient\Providers\Models\DTO\ModelRequirements $model_requirements What is needed.
+	 * @return list<\WordPress\AiClient\Providers\Models\DTO\ModelMetadata>
+	 */
+	public function findProviderModelsMetadataForSupport( string $id_or_class_name, \WordPress\AiClient\Providers\Models\DTO\ModelRequirements $model_requirements ): array {}
+}
+}
+
+namespace WordPress\AiClient\Providers\Models\Enums {
+
+/** What a model can do. */
+class CapabilityEnum {
+
+	/** Making pictures. */
+	public static function imageGeneration(): self {}
+}
+
+/** A setting a model takes. */
+class OptionEnum {
+
+	/** Whether this is the output shape. */
+	public function isOutputMediaAspectRatio(): bool {}
 }
 }
 
@@ -79,6 +106,43 @@ class ModelConfig {
 	 * @param mixed  $value Option value.
 	 */
 	public function setCustomOption( string $key, $value ): void {}
+}
+
+/** What a model must be able to do. */
+class ModelRequirements {
+
+	/**
+	 * Constructor.
+	 *
+	 * @param list<\WordPress\AiClient\Providers\Models\Enums\CapabilityEnum> $required_capabilities Capabilities.
+	 * @param list<mixed>                                                    $required_options Options.
+	 */
+	public function __construct( array $required_capabilities, array $required_options ) {}
+}
+
+/** One model of a provider. */
+class ModelMetadata {
+
+	/**
+	 * The settings the model takes.
+	 *
+	 * @return list<SupportedOption>
+	 */
+	public function getSupportedOptions(): array {}
+}
+
+/** One setting a model takes, and its allowed values. */
+class SupportedOption {
+
+	/** Which setting. */
+	public function getName(): \WordPress\AiClient\Providers\Models\Enums\OptionEnum {}
+
+	/**
+	 * Whether a value is allowed.
+	 *
+	 * @param mixed $value Value.
+	 */
+	public function isSupportedValue( $value ): bool {}
 }
 }
 

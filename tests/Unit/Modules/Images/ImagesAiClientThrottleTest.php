@@ -332,22 +332,4 @@ class ImagesAiClientThrottleTest extends TestCase {
 		$this->assertArrayNotHasKey( 'status', $data );
 		$this->assertSame( $data['message'], $data['error'] );
 	}
-
-	/**
-	 * The shape note appears only on the AI Client route and only for a shape other than square.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public function test_the_shape_note_is_for_the_ai_client_route_and_non_square_requests(): void {
-		Functions\when( '__' )->returnArg();
-
-		$method = new \ReflectionMethod( ImagesModule::class, 'aspect_ratio_notice' );
-
-		$this->assertNull( $method->invoke( null, 'wp_ai', '1:1' ) );
-		$this->assertNull( $method->invoke( null, 'gemini', '16:9' ) );
-		$this->assertNull( $method->invoke( null, 'openai', '9:16' ) );
-		foreach ( [ '16:9', '4:3', '9:16' ] as $ratio ) {
-			$this->assertStringContainsString( $ratio, (string) $method->invoke( null, 'wp_ai', $ratio ) );
-		}
-	}
 }

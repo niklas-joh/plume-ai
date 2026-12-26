@@ -79,6 +79,13 @@ class WP_AI_Client_Prompt_Builder {
 	public function using_provider( string $provider_id_or_class_name ): self {}
 
 	/**
+	 * Ask for a picture shape, such as `16:9`.
+	 *
+	 * @param string $aspect_ratio The shape.
+	 */
+	public function as_output_media_aspect_ratio( string $aspect_ratio ): self {}
+
+	/**
 	 * Declare the tools the model may call. SDK: `PromptBuilder::usingFunctionDeclarations( FunctionDeclaration ...$declarations ): self`.
 	 *
 	 * @param \WordPress\AiClient\Tools\DTO\FunctionDeclaration ...$function_declarations Declarations.

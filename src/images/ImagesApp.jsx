@@ -60,17 +60,53 @@ const IMAGES_AFTER_APPLY = {
 };
 
 /**
+ * Why pictures cannot be made yet.
+ *
+ * @param {Object} ai `plumeData.imageProvider`.
+ * @return {string} The sentence for the notice.
+ */
+function notReadyText( ai ) {
+	if ( ! ai.label ) {
+		return __(
+			'No AI is chosen for pictures yet. We recommend Google Gemini.',
+			'plume'
+		);
+	}
+
+	if ( ai.viaWordPress ) {
+		return sprintf(
+			/* translators: %s: AI provider name, e.g. "OpenAI". */
+			__(
+				'%s cannot make pictures through WordPress right now. Check its connection, or choose another AI.',
+				'plume'
+			),
+			ai.label
+		);
+	}
+
+	return sprintf(
+		/* translators: %s: AI provider name, e.g. "OpenAI". */
+		__(
+			'AI images use your own API key, and no %s key has been added yet. Adding one is free; you pay the provider directly.',
+			'plume'
+		),
+		ai.label
+	);
+}
+
+/**
  * Root page component for the AI Images admin screen.
  *
  * Available to every tier — credit exhaustion is surfaced inline by
  * ImagesWorkArea via OutOfCreditsNotice when a generation request fails,
  * not by gating the whole screen up front.
  *
- * Images are generated with the site's own OpenAI or Gemini key, or with the AI
- * provider connected in WordPress, never through the managed service. When the
- * key is missing the screen says so up front, because a first-time user would
+ * Images are made by the AI chosen in Settings, with the site's own key or through
+ * WordPress, never through the managed service. When no AI is chosen, or the chosen
+ * one is not set up, the screen says so up front, because a first-time user would
  * otherwise only find out from a failed request. On WordPress 7.0 and later it
- * also points at the Connectors screen, where a provider can be set up instead.
+ * also points at the Connectors screen, where a provider can be set up. A choice
+ * other than Google Gemini is warned about.
  *
  * The site Look is held here and shared through ImageLookContext, so an open
  * work area names the current Look without being remounted when it changes.
@@ -87,8 +123,8 @@ export default function ImagesApp() {
 		imageLook?.look ?? { preset: '', use_palette: true }
 	);
 	const presets = imageLook?.presets ?? [];
-	// Strict comparison: only warn when the server has said the key is missing.
-	const keyMissing = imageProvider?.hasKey === false;
+	// Strict comparison: only warn when the server has said it is not ready.
+	const notReady = imageProvider?.ready === false;
 
 	return (
 		<Screen
@@ -102,31 +138,33 @@ export default function ImagesApp() {
 				/>
 			}
 		>
-			{ keyMissing && (
+			{ notReady && (
 				<Notice
 					status="warning"
 					isDismissible={ false }
 					className="plume-images-key-notice"
 				>
-					{ sprintf(
-						/* translators: %s: AI provider name, e.g. "OpenAI". */
-						__(
-							'AI images use your own API key, and no %s key has been added yet. Adding one is free; you pay the provider directly.',
-							'plume'
-						),
-						imageProvider.label
-					) }{ ' ' }
+					{ notReadyText( imageProvider ) }{ ' ' }
+					{ imageProvider.others?.length > 0 &&
+						sprintf(
+							/* translators: %s: comma separated AI provider names. */
+							__(
+								'Connected in WordPress and able to make pictures: %s.',
+								'plume'
+							),
+							imageProvider.others.join( ', ' )
+						) + ' ' }
 					{ settingsUrl ? (
 						<a href={ settingsUrl }>
-							{ __( 'Add a key in Settings', 'plume' ) }
+							{ __( 'Open Settings', 'plume' ) }
 						</a>
 					) : (
 						__(
-							'Ask a site administrator to add one in Plume AI → Settings.',
+							'Ask a site administrator to set it up in Plume AI → Settings.',
 							'plume'
 						)
 					) }
-					{ imageProvider?.providerPrompt?.show && (
+					{ imageProvider.providerPrompt?.show && (
 						<>
 							<br />
 							<ProviderPluginPrompt
@@ -134,11 +172,23 @@ export default function ImagesApp() {
 									imageProvider.providerPrompt.url
 								}
 								followUp={ __(
-									'Once it is connected, make sure Automatic is chosen as the Image Provider in Settings.',
+									'Once it is connected, make sure it is chosen as the Image Provider in Settings.',
 									'plume'
 								) }
 							/>
 						</>
+					) }
+				</Notice>
+			) }
+			{ imageProvider?.ready && ! imageProvider.recommended && (
+				<Notice status="info" isDismissible={ false }>
+					{ sprintf(
+						/* translators: %s: AI provider name, e.g. "OpenAI". */
+						__(
+							'Pictures are made with %s. Other AIs may not give you the style or picture shape you choose. We recommend Google Gemini.',
+							'plume'
+						),
+						imageProvider.label
 					) }
 				</Notice>
 			) }

@@ -116,22 +116,33 @@ class ImagesProviderSeamTest extends TestCase {
 	/**
 	 * The adapter seam's own refusal is surfaced with its message, code and status.
 	 *
-	 * A stored `wp_ai` resolves to the AI Client slug unchanged, so this exercises
-	 * `make_ai_client_provider()`, which throws a ProviderException written for the
-	 * site owner to read.
+	 * A chosen AI that is no longer connected reaches `make_ai_client_provider()`, which
+	 * throws a ProviderException written for the site owner to read.
 	 *
 	 * @since NEXT_VERSION
 	 */
 	public function test_ai_client_refusal_is_surfaced(): void {
-		$this->store_image_provider( 'wp_ai' );
-		// The factory keeps core's answer in a transient; '0' is a kept "cannot serve an image".
-		Functions\when( 'get_transient' )->justReturn( '0' );
+		$this->store_image_provider( 'wp:openrouter' );
 
 		$response = ImagesModule::handle_generate( $this->request() );
 
 		$this->assertSame( 422, $response->get_status() );
 		$this->assertSame( 'ai_client_unavailable', $response->data['code'] );
 		$this->assertNotSame( '', (string) $response->data['message'] );
+	}
+
+	/**
+	 * With nothing chosen the owner is told to choose, and no AI is asked.
+	 */
+	public function test_nothing_chosen_answers_422(): void {
+		putenv( 'GEMINI_API_KEY' );
+		$this->store_image_provider( '' );
+
+		$response = ImagesModule::handle_generate( $this->request() );
+
+		$this->assertSame( 422, $response->get_status() );
+		$this->assertSame( 'image_ai_not_chosen', $response->data['code'] );
+		$this->assertStringContainsString( 'Choose one', $response->data['message'] );
 	}
 
 	/**
@@ -256,15 +267,15 @@ class ImagesProviderSeamTest extends TestCase {
 		$status = $method->invoke( null );
 
 		$this->assertSame( 'Not-a-provider', $status['label'] );
-		$this->assertFalse( $status['hasKey'] );
+		$this->assertFalse( $status['ready'] );
 	}
 
 	/**
-	 * The status for a normal configuration is unchanged by the switch of method.
+	 * The Images screen is told which AI will make pictures and that it is not the recommended one.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public function test_status_is_unchanged_for_a_normal_configuration(): void {
+	public function test_status_says_which_ai_makes_pictures(): void {
 		putenv( 'OPENAI_API_KEY=sk-test' );
 		$this->store_image_provider( 'openai' );
 
@@ -272,7 +283,9 @@ class ImagesProviderSeamTest extends TestCase {
 		$status = $method->invoke( null );
 
 		$this->assertSame( 'OpenAI', $status['label'] );
-		$this->assertTrue( $status['hasKey'] );
+		$this->assertTrue( $status['ready'] );
+		$this->assertFalse( $status['viaWordPress'] );
+		$this->assertFalse( $status['recommended'] );
 	}
 
 	/**
@@ -288,7 +301,6 @@ class ImagesProviderSeamTest extends TestCase {
 		$status = $method->invoke( null );
 
 		$this->assertArrayHasKey( 'providerPrompt', $status );
-		$this->assertSame( [ 'automatic', 'show', 'url' ], array_keys( $status['providerPrompt'] ) );
-		$this->assertFalse( $status['providerPrompt']['automatic'] ); // wp_ai_client_prompt is not defined in the Brain Monkey test environment
+		$this->assertSame( [ 'show', 'url' ], array_keys( $status['providerPrompt'] ) );
 	}
 }

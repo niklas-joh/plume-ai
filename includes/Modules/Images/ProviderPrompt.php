@@ -46,34 +46,25 @@ final class ProviderPrompt {
 	/**
 	 * What the two screens may show.
 	 *
-	 * `automatic` says whether "Automatic" is worth offering as the Image Provider: the
-	 * site has the AI Client and does not pin image keys to local storage, which makes
-	 * Automatic resolve to Gemini whatever is connected. `show` says whether to offer
-	 * the link now: Automatic is possible, the person can open the Connectors screen,
-	 * and the route is not already served by a provider.
-	 * It does not say where the link belongs. That is for each screen: Images shows it
-	 * only beside its missing key notice, and Settings only while Automatic is chosen.
+	 * `show` says whether to offer the link: the site has the AI Client, the person can open
+	 * the Connectors screen, and the chosen image AI has neither a key nor a connection.
 	 *
-	 * Cheap by construction. `resolve_image_slug()` asks core whether it can generate an
-	 * image only when the stored choice is Automatic, and that answer is already kept for
-	 * five minutes, so this adds no provider request of its own. It is asked last, so a
-	 * person who cannot use the link never triggers it.
+	 * Cheap by construction: nothing here asks an AI provider anything.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION `automatic` is gone with the Automatic choice.
 	 * @param ProviderFactory $factory Factory that resolves the image route.
-	 * @return array{automatic: bool, show: bool, url: string} `url` is '' unless `show`.
+	 * @return array{show: bool, url: string} `url` is '' unless `show`.
 	 */
 	public static function data( ProviderFactory $factory ): array {
-		$automatic = $factory->ai_client_present() && ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' );
-
-		$show = $automatic
+		$show = $factory->ai_client_present()
+			&& ! defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' )
 			&& current_user_can( self::CONNECTORS_CAP )
-			&& ProviderFactory::AI_CLIENT_SLUG !== $factory->resolve_image_slug();
+			&& ! $factory->image_set_up();
 
 		return [
-			'automatic' => $automatic,
-			'show'      => $show,
-			'url'       => $show ? admin_url( self::CONNECTORS_PAGE ) : '',
+			'show' => $show,
+			'url'  => $show ? admin_url( self::CONNECTORS_PAGE ) : '',
 		];
 	}
 }

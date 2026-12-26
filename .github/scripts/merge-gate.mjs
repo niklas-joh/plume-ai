@@ -308,7 +308,7 @@ export function allChecksVerdict( files, checks, everyName = files ) {
 		expected.push( ...QUALITY_CHECKS_ALWAYS );
 	}
 	// pr-checks.yml does not start for a docs-only change, so no folder's job is
-	// expected then. A file renamed out of a checked folder still expects it.
+	// expected then. A code file renamed to a docs name is not a docs-only change.
 	if ( ! docsOnly || ! everyName.every( isDocs ) ) {
 		for ( const group of EXPECTED_CHECKS ) {
 			if ( files.some( ( f ) => group.when.test( f ) ) ) {

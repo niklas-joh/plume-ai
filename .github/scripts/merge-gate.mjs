@@ -122,11 +122,12 @@ const QUALITY_CHECKS_ALWAYS = [
 
 // Jobs that pr-checks.yml skips unless some path filter matches. When a changed
 // file matches `when`, the job must have run and passed: a skip would be a
-// workflow bug and holds the PR instead of letting it through. Each `when` must
-// stay a SUBSET of the real filter in pr-checks.yml (a wider one would make the
-// gate wait for a job that never runs and deadlock). Jobs that may legitimately
-// skip (Real Integration skips on a push once the PR has a passing run) are not listed;
-// they still fail the gate if they fail or are still running.
+// workflow bug and holds the PR instead of letting it through. Every job here
+// must come from pr-checks.yml, which does not start for a docs-only change.
+// Each `when` must stay a SUBSET of the real filter in pr-checks.yml (a wider one
+// would make the gate wait for a job that never runs and deadlock). Jobs that may
+// legitimately skip (Real Integration skips on a push once the PR has a passing
+// run) are not listed; they still fail the gate if they fail or are still running.
 export const EXPECTED_CHECKS = [
 	{
 		when: /\.php$|^composer\.(json|lock)$/,
@@ -283,9 +284,10 @@ const REVIEW_IGNORED =
  *
  * @param {string[]} files   changed paths
  * @param {Object<string,string>} checks  name → success | skipped | failure | pending
+ * @param {string[]} [everyName]  changed paths with the old names of renamed files
  * @return {?{state: string, description: string}} Problem, or null.
  */
-export function allChecksVerdict( files, checks ) {
+export function allChecksVerdict( files, checks, everyName = files ) {
 	const names = Object.keys( checks ).filter(
 		( n ) => ! IGNORED_CHECKS.some( ( re ) => re.test( n ) )
 	);
@@ -299,17 +301,19 @@ export function allChecksVerdict( files, checks ) {
 
 	// What must have run. Quality checks start unless every file is docs-only.
 	const expected = [];
-	const docsOnly =
-		files.length > 0 &&
-		files.every( ( f ) =>
-			QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) )
-		);
+	const isDocs = ( f ) =>
+		QUALITY_CHECKS_IGNORED.some( ( re ) => re.test( f ) );
+	const docsOnly = files.length > 0 && files.every( isDocs );
 	if ( ! docsOnly ) {
 		expected.push( ...QUALITY_CHECKS_ALWAYS );
 	}
-	for ( const group of EXPECTED_CHECKS ) {
-		if ( files.some( ( f ) => group.when.test( f ) ) ) {
-			expected.push( ...group.jobs );
+	// pr-checks.yml does not start for a docs-only change, so no folder's job is
+	// expected then. A file renamed out of a checked folder still expects it.
+	if ( ! docsOnly || ! everyName.every( isDocs ) ) {
+		for ( const group of EXPECTED_CHECKS ) {
+			if ( files.some( ( f ) => group.when.test( f ) ) ) {
+				expected.push( ...group.jobs );
+			}
 		}
 	}
 	const skipped = [];
@@ -555,7 +559,8 @@ export function evaluate( pr ) {
 	);
 	const all = allChecksVerdict(
 		ignoredNow ? current : pr.files,
-		pr.checks || {}
+		pr.checks || {},
+		pr.files
 	);
 	if ( all ) {
 		return all.state === 'pending'

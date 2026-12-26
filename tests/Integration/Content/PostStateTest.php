@@ -114,6 +114,8 @@ class PostStateTest extends IntegrationTestCase {
 			'a table'     => [ '<table><tbody><tr><td>One</td></tr></tbody></table>' ],
 			'an embed'    => [ '<!-- wp:embed {"url":"https://elsewhere.example/v"} /-->' ],
 			'a shortcode' => [ '<p>[gallery ids="1,2"]</p>' ],
+			'a bare link' => [ "Watch this.\n\nhttps://elsewhere.example/v\n\nThen bake." ],
+			'a bare link in a paragraph' => [ '<p>https://elsewhere.example/v</p>' ],
 		];
 	}
 

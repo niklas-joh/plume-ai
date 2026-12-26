@@ -310,6 +310,50 @@ describe( 'MessageBubble post plan', () => {
 		expect( chip() ).toBeDefined();
 	} );
 
+	it( 'fills the box from a step on the approved SEO card', async () => {
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			updated: [ 'meta_title' ],
+			post_action: {
+				action: 'seo_applied',
+				post_id: 7,
+				post_type: 'post',
+				title: 'Spring herbs',
+				needs: [ 'links' ],
+				rewritable: true,
+			},
+		} );
+		const onPrompt = jest.fn();
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'Here are the details.',
+						pending_plan: createPlan,
+					} }
+					onPrompt={ onPrompt }
+				/>
+			);
+		} );
+		const press = async ( label ) => {
+			await act( async () => {
+				Array.from( container.querySelectorAll( 'button' ) )
+					.find( ( el ) => label.test( el.textContent ) )
+					.click();
+			} );
+		};
+
+		await press( /Apply/ );
+		await press( /Add links/ );
+
+		expect( onPrompt ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				post: expect.objectContaining( { id: 7 } ),
+			} )
+		);
+	} );
+
 	it( 'still hides a dismissed plan when the server call fails', async () => {
 		apiFetch.mockRejectedValue( { message: 'offline' } );
 		act( () => {

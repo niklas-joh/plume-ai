@@ -274,6 +274,7 @@ function MessageBubble( {
 					plan={ plan }
 					onDismiss={ dismissPlan }
 					onApplied={ onSeoApplied }
+					onPrompt={ onPrompt }
 				/>
 			) }
 			{ isAI && ! message.isError && (

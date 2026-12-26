@@ -165,6 +165,10 @@ class PostState {
 		if ( preg_match( '/<(?:a|img|iframe|video|audio|table|figure)\b|<!-- wp:(?:embed|gallery|file|image)\b/i', $content ) ) {
 			return true;
 		}
+		// A web address on a line of its own is shown as an embed.
+		if ( preg_match( '~(?:^|<p\b[^>]*>)\s*https?://[^\s<"]+\s*(?:</p>|<br\s*/?>|$)~mi', $content ) ) {
+			return true;
+		}
 		return str_contains( $content, '[' ) && 1 === preg_match( '/' . \get_shortcode_regex() . '/', $content );
 	}
 

@@ -51,6 +51,7 @@ const SKIPPED_REASONS = {
  * @param {?string}  [props.blockedReason]         Why the plan cannot be applied yet. Turns the apply buttons off and is shown.
  * @param {?string}  [props.note]                  Extra line shown under the post title.
  * @param {Function} [props.onApplied]             Called with the reply after the details are saved.
+ * @param {Function} [props.onPrompt]              Fills the message box, for the next steps that need it.
  * @return {ReactElement}
  *
  * @example
@@ -64,6 +65,7 @@ export default function SeoPlanCard( {
 	blockedReason = null,
 	note = null,
 	onApplied,
+	onPrompt,
 } ) {
 	const [ values, setValues ] = useState( () =>
 		Object.fromEntries(
@@ -146,11 +148,18 @@ export default function SeoPlanCard( {
 					<NextSteps
 						className="plume-next-steps--inline"
 						buttonClassName="plume-btn plume-btn--ghost plume-btn--sm"
-						steps={ done.steps }
+						steps={ done.steps.map( ( step ) =>
+							step.prompt && onPrompt
+								? {
+										...step,
+										onClick: () => onPrompt( step.prompt ),
+									}
+								: step
+						) }
 						onStepClick={ ( step ) =>
 							recordNextStepClick(
 								surface,
-								step.key,
+								step.track ?? step.key,
 								CHAT_ACTIONS.SEO_APPLIED
 							)
 						}

@@ -274,6 +274,10 @@ class SeoModule {
 			return new \WP_Error( 'forbidden', __( 'Forbidden.', 'plume' ) );
 		}
 
+		if ( '' !== $field && ! array_key_exists( $field, self::VALUE_LINES ) ) {
+			return new \WP_Error( 'invalid_field', __( 'Unknown field.', 'plume' ) );
+		}
+
 		$title   = $post->post_title;
 		$excerpt = $post->post_excerpt;
 		$content = \wp_strip_all_tags( $post->post_content );

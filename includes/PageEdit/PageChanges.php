@@ -873,8 +873,8 @@ final class PageChanges {
 			}
 			$section = $fresh[ $key ]['change']['section'];
 
-			// A new section may not have been checked yet, so its tone may be anything.
-			$tone = $section['tone'] ?? null;
+			// A new section may not have been checked yet, so its tone may be anything. A form is always drawn plain.
+			$tone = 'form' === ( $section['type'] ?? '' ) ? 'plain' : ( $section['tone'] ?? null );
 
 			return 'picture_behind' === ( $section['layout'] ?? '' ) || ! \is_string( $tone ) ? null : $tone;
 		};

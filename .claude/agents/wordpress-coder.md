@@ -35,7 +35,7 @@ You are a WordPress Developer Expert specialising in this repository's WordPress
 **wp_enqueue_block_style() pattern:**
 ```php
 wp_enqueue_block_style( 'core/cover', [
-    'handle' => 'nj-block-cover',
+    'handle' => '<prefix>-block-cover',
     'src'    => get_theme_file_uri( 'assets/css/blocks/core-cover.css' ),
     'path'   => get_theme_file_path( 'assets/css/blocks/core-cover.css' ),
     'ver'    => wp_get_theme()->get( 'Version' ),
@@ -108,7 +108,7 @@ When `style.border` is set on `core/image`, ALL border AND dimension styles belo
 
 ```html
 <!-- CORRECT -->
-<figure class="wp-block-image size-thumbnail is-resized has-custom-border nj-hero-image">
+<figure class="wp-block-image size-thumbnail is-resized has-custom-border <prefix>-hero-image">
     <img class="has-border-color" style="border-color:...;border-style:...;border-width:...;border-radius:...;object-fit:cover;width:...;height:..."/>
 </figure>
 
@@ -130,10 +130,10 @@ After any change:
 **Pre-commit lint for `.html` template files** — run before every commit that touches a `parts/` or `templates/` file:
 ```bash
 # None of these should appear in HTML (between delimiters), only in block comment JSON
-grep -rn "position:sticky" wp-content/themes/nj-theme/parts/ wp-content/themes/nj-theme/templates/
-grep -rn "is-position-sticky" wp-content/themes/nj-theme/parts/ wp-content/themes/nj-theme/templates/
-grep -rn 'style="gap:' wp-content/themes/nj-theme/parts/ wp-content/themes/nj-theme/templates/
-grep -rn '"gap:' wp-content/themes/nj-theme/parts/ wp-content/themes/nj-theme/templates/
+grep -rn "position:sticky" wp-content/themes/<theme>/parts/ wp-content/themes/<theme>/templates/
+grep -rn "is-position-sticky" wp-content/themes/<theme>/parts/ wp-content/themes/<theme>/templates/
+grep -rn 'style="gap:' wp-content/themes/<theme>/parts/ wp-content/themes/<theme>/templates/
+grep -rn '"gap:' wp-content/themes/<theme>/parts/ wp-content/themes/<theme>/templates/
 ```
 If any match is found inside HTML content (not inside a `<!-- wp:... -->` comment), locate it and remove it.
 

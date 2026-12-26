@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupStore;
 use Plume\Pro\SiteSetup\SitePlan;
@@ -215,5 +216,53 @@ abstract class SetupTestCase extends \WP_UnitTestCase {
 		SetupStore::save( $setup );
 
 		return $setup;
+	}
+
+	/**
+	 * The written set-up with drafts, as the person who has just checked it. An administrator,
+	 * because the front page and the menu need one.
+	 *
+	 * @return array<string, mixed> What a publish request holds.
+	 */
+	protected function checked_setup( array $change = [] ): array {
+		$this->editor = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $this->editor );
+		$this->written_setup( $change );
+		Drafts::make( 0 );
+
+		return $this->publish_request();
+	}
+
+	protected function publish_request(): array {
+		$setup = SetupStore::read();
+
+		return [
+			'version'     => $setup['version'],
+			'hashes'      => array_map( static fn( array $page ): string => md5( (string) get_post_field( 'post_content', $page['post_id'], 'raw' ) ), $setup['pages'] ),
+			'front'       => null,
+			'menu'        => null,
+			'sample_page' => null,
+			'gaps_seen'   => false,
+		];
+	}
+
+	protected function use_block_theme(): void {
+		switch_theme( 'twentytwentyfive' );
+		_register_theme_block_patterns();
+	}
+
+	/**
+	 * @param string[] $locations Menu locations the theme registers.
+	 */
+	protected function use_classic_theme( array $locations ): void {
+		register_theme_directory( dirname( __DIR__, 2 ) . '/fixtures/themes' );
+		wp_clean_themes_cache();
+		switch_theme( 'plume-classic-test' );
+		foreach ( array_keys( get_registered_nav_menus() ) as $registered ) {
+			unregister_nav_menu( $registered );
+		}
+		foreach ( $locations as $location ) {
+			register_nav_menu( $location, $location );
+		}
 	}
 }

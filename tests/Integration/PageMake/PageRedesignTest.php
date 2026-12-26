@@ -170,6 +170,17 @@ class PageRedesignTest extends IntegrationTestCase {
 		$this->assertSame( 'clear', PageRedesign::editor_data( $id )['design'] );
 	}
 
+	public function test_sections_that_look_alike_in_two_designs_do_not_decide_which_one_a_page_is_in(): void {
+		[ $id, $content ] = $this->page();
+		$sections         = $this->sections( $content );
+		$saved            = PageSource::designs( PageSource::of( $id ) )[0]['design'];
+		// A change not saved: the same look with other corners, which plain words do not show.
+		PageSource::add( $id, [ 'corners' => 'square' === $saved['corners'] ? 'round' : 'square' ] + $saved );
+		$page = implode( "\n\n", [ $sections[1], $sections[1], $sections[2] ] );
+
+		$this->assertSame( $saved, PageRedesign::design_of( $page, PageSource::of( $id ) ) );
+	}
+
 	public function test_the_editor_offers_a_design_only_to_someone_who_may_change_the_page(): void {
 		[ $id ] = $this->page();
 		$this->assertSame( 'clear', PageRedesign::editor_data( $id )['design'] );

@@ -218,7 +218,7 @@ final class PageRedesign {
 		if ( 1 === \count( $drawn ) ) {
 			return $drawn[0]['design'];
 		}
-		$found    = [];
+		$counts   = [];
 		$drawings = [];
 		$plume    = 0;
 		foreach ( \parse_blocks( $content ) as $block ) {
@@ -226,15 +226,18 @@ final class PageRedesign {
 			if ( null === $type || ++$plume > self::MAX_MATCHED ) {
 				continue;
 			}
-			$match = self::match( $block, $type, (array) $record['sections'], $drawn, $drawings );
-			if ( null !== $match ) {
-				$found[] = $match['drawn'];
+			// A section can look the same in two designs, so it counts for each one it fits.
+			foreach ( $drawn as $number => $entry ) {
+				if ( null !== self::match( $block, $type, (array) $record['sections'], [ $number => $entry ], $drawings ) ) {
+					$counts[ $number ] = ( $counts[ $number ] ?? 0 ) + 1;
+				}
 			}
 		}
-		if ( [] === $found ) {
+		if ( [] === $counts ) {
 			return null;
 		}
-		$counts = array_count_values( $found );
+		// Where two fit equally well, the newest: arsort() keeps the order among equals.
+		krsort( $counts );
 		arsort( $counts );
 
 		return $drawn[ array_key_first( $counts ) ]['design'];
@@ -331,7 +334,6 @@ final class PageRedesign {
 									'pictures' => $pictures,
 									'level'    => $level,
 									'tone'     => $tone,
-									'drawn'    => $number,
 								];
 							}
 						}

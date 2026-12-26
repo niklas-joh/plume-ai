@@ -1,8 +1,8 @@
 import { __, _n, sprintf } from '@wordpress/i18n';
 
 /**
- * Error code the server sends when a person has used their hourly allowance of
- * images on the route that goes through WordPress's own AI provider.
+ * Error code the server sends when a person, or the whole site, has used the hourly
+ * allowance of images on the route that goes through WordPress's own AI provider.
  *
  * Deliberately not the credit code. `isOutOfCreditsError()` would send the person
  * to buy credits, and these images never touch Plume credits.
@@ -15,7 +15,7 @@ export const IMAGES_THROTTLED_CODE = 'ai_client_images_throttled';
  * apiFetch rejects with the parsed REST body only, so the minutes left come from
  * `retry_after` (seconds) in the body, not from the Retry-After header.
  *
- * @param {{code?: string, retry_after?: number}|Error|null|undefined} error apiFetch rejection value.
+ * @param {{code?: string, retry_after?: number, scope?: string}|Error|null|undefined} error apiFetch rejection value; `scope` is 'site' when the site's limit refused.
  * @return {string|null} Translated sentence, or null when the error is not the hourly limit.
  *
  * @example
@@ -27,10 +27,16 @@ export function getThrottleMessage( error ) {
 		return null;
 	}
 	const seconds = Number( error.retry_after );
-	const base = __(
-		'You have reached the hourly limit for AI images. This does not use your Plume credits.',
-		'plume'
-	);
+	const base =
+		error.scope === 'site'
+			? __(
+					'This site has reached its hourly limit for AI images, which everyone who makes pictures here shares. This does not use your Plume credits.',
+					'plume'
+				)
+			: __(
+					'You have reached the hourly limit for AI images. This does not use your Plume credits.',
+					'plume'
+				);
 	if ( ! Number.isFinite( seconds ) || seconds <= 0 ) {
 		return base;
 	}

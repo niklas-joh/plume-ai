@@ -24,6 +24,7 @@ require_once dirname( __DIR__ ) . '/vendor/antecedent/patchwork/Patchwork.php';
 require_once __DIR__ . '/Helpers/wp-function-stubs.php';
 require_once __DIR__ . '/Helpers/wp-abilities-stubs.php';
 require_once __DIR__ . '/Helpers/fake-clock-functions.php';
+require_once __DIR__ . '/Helpers/wp-upgrader-lock-stub.php';
 
 // Telemetry answers "is it on?" the first time something asks. Settle it here, so tests that never
 // set telemetry up do not depend on which test ran before them.

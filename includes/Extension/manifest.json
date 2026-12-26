@@ -8,6 +8,7 @@
 		"home.links",
 		"licence.account",
 		"licence.link",
+		"pages.make",
 		"posts.schedule",
 		"registration.ensure",
 		"tier.sync"
@@ -71,6 +72,29 @@
 					"submit": "submit(array $task, int $user_id, int $run_id, int $remaining): array",
 					"uses_allowance": "uses_allowance(): bool",
 					"write": "write(array $task, int $user_id, int $run_id, int $remaining): array"
+				}
+			},
+			"Plume\\Extension\\Pages": {
+				"kind": "class",
+				"constants": [],
+				"methods": {
+					"ask": "ask(array $question): array",
+					"credits_left": "credits_left(): ?int",
+					"designs": "designs(): array",
+					"fill": "fill(int $post_id, array $sections, string $design, array $links, array $to_check): array",
+					"may_publish": "may_publish(int $post_id): ?array",
+					"path": "path(int $post_id): string",
+					"preview": "preview(array $page): string",
+					"publish": "publish(int $post_id): array",
+					"refusal": "refusal(): ?array",
+					"relink": "relink(int $post_id, array $paths): array",
+					"reserve": "reserve(string $title, int $order = 0): array",
+					"set_status": "set_status(int $post_id, string $status): array",
+					"show": "show(WP $request, array $page): bool",
+					"use_design": "use_design(string $id): bool",
+					"uses_credits": "uses_credits(): bool",
+					"write": "write(array $page): array",
+					"writing_refusal": "writing_refusal(): ?array"
 				}
 			},
 			"Plume\\Extension\\ScheduledPosts": {

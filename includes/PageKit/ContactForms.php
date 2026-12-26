@@ -117,6 +117,24 @@ final class ContactForms {
 	}
 
 	/**
+	 * The listed forms in the shape a model is given them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<int, array{id: int, name: string}>
+	 */
+	public static function for_model(): array {
+		$forms = [];
+		foreach ( self::listed() as $id => $name ) {
+			$forms[] = [
+				'id'   => $id,
+				'name' => $name,
+			];
+		}
+
+		return $forms;
+	}
+
+	/**
 	 * The shortcode that shows a form.
 	 *
 	 * @since NEXT_VERSION

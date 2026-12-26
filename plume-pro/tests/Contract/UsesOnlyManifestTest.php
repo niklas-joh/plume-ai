@@ -58,6 +58,7 @@ class UsesOnlyManifestTest extends TestCase {
 	 */
 	private const CONTRACT_CLASSES = [
 		'BackgroundText' => 'background.text',
+		'Pages'          => 'pages.make',
 		'ScheduledPosts' => 'posts.schedule',
 	];
 
@@ -82,6 +83,10 @@ class UsesOnlyManifestTest extends TestCase {
 		$later    = [ 'uses_allowance' => 'background.allowance' ];
 
 		foreach ( self::CONTRACT_CLASSES as $name => $capability ) {
+			// An older Plume AI without pages is no reason to leave the other classes unchecked.
+			if ( 'pages.make' === $capability && null !== $manifest && ! in_array( $capability, $manifest['capabilities'], true ) ) {
+				continue;
+			}
 			if ( null === $manifest || ! in_array( $capability, $manifest['capabilities'], true ) ) {
 				$this->markTestSkipped( 'This copy of Plume AI predates the background capabilities.' );
 			}

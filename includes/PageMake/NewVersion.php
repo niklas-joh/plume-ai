@@ -69,15 +69,13 @@ final class NewVersion {
 		if ( mb_strlen( $words ) > self::MAX_WORDS ) {
 			return self::refuse( \__( 'That page is too long to write a new version from.', 'plume' ) );
 		}
-		$data = [
+		$data  = [
 			'title' => \wp_strip_all_tags( $post->post_title ),
 			'words' => $words,
 		];
-		foreach ( ContactForms::listed() as $id => $name ) {
-			$data['contact_forms'][] = [
-				'id'   => $id,
-				'name' => $name,
-			];
+		$forms = ContactForms::for_model();
+		if ( $forms ) {
+			$data['contact_forms'] = $forms;
 		}
 		// HEX_TAG, so that words on the page cannot close the block they are in.
 		$json = (string) \wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );

@@ -22,8 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The model is offered one tool, which takes a list of sections and writes nothing. It is asked
- * through the provider chat would use.
+ * The model is offered one tool, which writes nothing: by default one that takes a list of
+ * sections. It is asked through the provider chat would use.
  *
  * @since NEXT_VERSION
  */
@@ -37,31 +37,35 @@ final class PageRequest {
 	private const TIMEOUT = 120;
 
 	/**
-	 * Ask for the sections of a page.
+	 * Ask, and take the answer as the arguments of one tool.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string               $system     Instructions.
-	 * @param string               $message    The one message.
-	 * @param callable             $check      As for PageModelCall::run(). Takes what the model sent.
-	 * @param int                  $max_tokens Longest answer.
-	 * @param array<string, mixed> $metadata   Added to the usage record.
+	 * @param string                    $system     Instructions.
+	 * @param string                    $message    The one message.
+	 * @param callable                  $check      As for PageModelCall::run(). Takes what the model sent.
+	 * @param int                       $max_tokens Longest answer.
+	 * @param array<string, mixed>      $metadata   Added to the usage record.
+	 * @param array<string, mixed>|null $tool  The tool to answer with: `name`, `description` and `parameters`.
+	 *                                         Null for the sections of a page.
 	 * @return array{result: mixed, credits: int}|array{text: string, credits: int}|\WP_Error
 	 *         What PageModelCall::run() returns. An error with no `credits` in its data came before
 	 *         the model was asked.
 	 */
-	public static function send( string $system, string $message, callable $check, int $max_tokens, array $metadata = [] ): array|\WP_Error {
+	public static function send( string $system, string $message, callable $check, int $max_tokens, array $metadata = [], ?array $tool = null ): array|\WP_Error {
 		$choice = PageModelCall::choose( new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
 		if ( \is_wp_error( $choice ) ) {
 			return $choice;
 		}
+
+		$tool ??= self::tool();
 
 		return PageModelCall::run(
 			$choice,
 			[
 				'system'     => $system,
 				'message'    => $message,
-				'tools'      => [ self::tool() ],
-				'answer'     => 'plan_page',
+				'tools'      => [ $tool ],
+				'answer'     => $tool['name'],
 				'max_tokens' => $max_tokens,
 				'timeout'    => self::TIMEOUT,
 				'metadata'   => $metadata + [
@@ -75,7 +79,7 @@ final class PageRequest {
 	}
 
 	/**
-	 * The one tool.
+	 * The tool that takes a page.
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<string, mixed>
@@ -85,7 +89,7 @@ final class PageRequest {
 
 		return [
 			'name'        => 'plan_page',
-			'description' => 'Give the sections of the new version.',
+			'description' => 'Give the sections of the page.',
 			'parameters'  => [
 				'type'                 => 'object',
 				'properties'           => [

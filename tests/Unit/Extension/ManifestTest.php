@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Extension\Api;
 use Plume\Extension\BackgroundText;
 use Plume\Extension\Hooks;
+use Plume\Extension\Pages;
 use Plume\Extension\ScheduledPosts;
 use ReflectionClass;
 use ReflectionMethod;
@@ -183,9 +184,11 @@ class ManifestTest extends TestCase {
 		$this->assertContains( 'background.text', $manifest['capabilities'], 'BackgroundText is listed, so its capability must be too.' );
 		$this->assertContains( 'posts.schedule', $manifest['capabilities'], 'ScheduledPosts is listed, so its capability must be too.' );
 
+		$this->assertContains( 'pages.make', $manifest['capabilities'], 'Pages is listed, so its capability must be too.' );
+
 		$classes = $manifest['php']['contract_classes'] ?? [];
 		$this->assertEqualsCanonicalizing(
-			[ BackgroundText::class, ScheduledPosts::class ],
+			[ BackgroundText::class, Pages::class, ScheduledPosts::class ],
 			array_keys( $classes ),
 			'The contract classes changed. Change the capability list too.'
 		);

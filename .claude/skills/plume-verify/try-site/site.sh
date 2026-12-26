@@ -22,7 +22,7 @@ WP="$DIR/site/wordpress"
 RELAY="$DIR/relay"
 GUARD="$REPO/tests/RealTasks/SpendGuard.php"
 PROVIDER="$REPO/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php"
-# The most one real AI run can spend, in the guard's units. TRY_BUDGET can only lower it.
+# The most one real AI run can spend, in the guard's units.
 BUDGET=150000
 
 get() { # url file
@@ -79,7 +79,7 @@ spend() {
 }
 
 start() {
-	local edition=free theme="" real="" prepared="" key="" budget="$BUDGET"
+	local edition=free theme="" real="" prepared="" key=""
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--pro) edition=pro ;;
@@ -96,7 +96,6 @@ start() {
 		[[ -n "$key" ]] || { echo "--real-ai needs ANTHROPIC_API_KEY." >&2; exit 1; }
 		# Only the web server gets the key, so no download or build step sees it.
 		export -n ANTHROPIC_API_KEY
-		if [[ -n "${TRY_BUDGET:-}" && "$TRY_BUDGET" -lt "$budget" ]]; then budget="$TRY_BUDGET"; fi
 	fi
 
 	stop
@@ -123,7 +122,7 @@ start() {
 	local real_lines=""
 	if [[ -n "$real" ]]; then
 		[[ -f "$PROVIDER" && -f "$GUARD" ]] || { echo "--real-ai needs the provider plugin, run: site.sh prepare --real-ai" >&2; exit 1; }
-		real_lines="define( 'PLUME_TRY_GUARD', '$GUARD' ); define( 'PLUME_TRY_PROVIDER', '$PROVIDER' ); define( 'PLUME_TRY_BUDGET', $budget );"
+		real_lines="define( 'PLUME_TRY_GUARD', '$GUARD' ); define( 'PLUME_TRY_PROVIDER', '$PROVIDER' ); define( 'PLUME_TRY_BUDGET', $BUDGET );"
 	fi
 
 	cat >"$WP/wp-config.php" <<-PHP

@@ -50,6 +50,13 @@ final class FakeSite {
 	public array $state = [];
 
 	/**
+	 * What trigger_ref() returns: the note the run's starter left on it.
+	 *
+	 * @var string
+	 */
+	public string $trigger_ref = '';
+
+	/**
 	 * What free_days() returns.
 	 *
 	 * @var string[]
@@ -172,6 +179,7 @@ final class FakeSite {
 		$this->context = ( new \ReflectionClass( RunContext::class ) )->newInstanceWithoutConstructor();
 
 		\Patchwork\redefine( RunContext::class . '::state', fn() => $self->state );
+		\Patchwork\redefine( RunContext::class . '::trigger_ref', fn() => $self->trigger_ref );
 		\Patchwork\redefine(
 			RunContext::class . '::free_days',
 			function ( int $max ) use ( $self ) {

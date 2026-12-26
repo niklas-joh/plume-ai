@@ -213,6 +213,9 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		$post                      = $context->draft( 'Winter gardening tips' );
 		$this->assertTrue( $post['unexpected_charge'] );
 		$this->assertNotSame( '', $post['content'], 'the paid post is still returned' );
+
+		$this->provider->mode = 'empty';
+		$this->assertSame( 'unexpected_charge', $context->draft( 'Winter gardening tips' )['error'], 'an empty post was charged too' );
 		$this->assertSame( 0, $context->charged() );
 	}
 

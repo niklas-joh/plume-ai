@@ -20,7 +20,7 @@ setup() {
   printf '=== Plume Pro ===\n' > "$WORK/plume-pro/readme.txt"
   printf '<?php\n' > "$WORK/plume-pro/vendor/autoload.php"
   printf '<?php\n' > "$WORK/plume-pro/vendor/freemius/wordpress-sdk/start.php"
-  for entry in calendar inbox; do
+  for entry in calendar inbox plan-week; do
     mkdir -p "$WORK/plume-pro/assets/build/$entry"
     printf 'console.log(1);\n' > "$WORK/plume-pro/assets/build/$entry/index.js"
     printf '.a{}\n' > "$WORK/plume-pro/assets/build/$entry/index.css"
@@ -151,7 +151,7 @@ zip_file() {
 }
 
 @test "fails and leaves no zip when a Pro bundle is missing" {
-  for file in calendar/index.js calendar/index.css inbox/index.asset.php inbox/index-rtl.css; do
+  for file in calendar/index.js calendar/index.css inbox/index.asset.php inbox/index-rtl.css plan-week/index.css; do
     mv "$WORK/plume-pro/assets/build/$file" "$TMP/held"
     build
     [ "$status" -eq 1 ]

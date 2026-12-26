@@ -142,7 +142,6 @@ class Plugin {
 		// Outside the chat module, so that kept pages still expire while chat is off.
 		\Plume\PageMake\PageList::register_hooks();
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
-		\Plume\Admin\TierStatusPage::register_hooks();
 		\Plume\Admin\UsageWidget::register_hooks();
 		\Plume\Admin\TierSyncBackfillNotice::register();
 		\Plume\Admin\SiteUnreachableNotice::register();

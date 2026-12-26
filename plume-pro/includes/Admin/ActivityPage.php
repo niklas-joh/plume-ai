@@ -40,7 +40,9 @@ class ActivityPage {
 		}
 
 		self::enqueue_assets();
-		echo '<div id="plume-inbox" class="plume-page"></div>';
+		CalendarScreen::open( 'plume-activity' );
+		echo '<div id="plume-inbox" class="plume-screen__body"></div>';
+		CalendarScreen::close();
 	}
 
 	/**

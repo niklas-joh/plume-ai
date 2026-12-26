@@ -1,6 +1,6 @@
 <?php
 /**
- * The Calendar and Activity menu entries and their links on the Plume home.
+ * The Calendar menu entry and Plume Pro's links on the Plume home.
  *
  * @package Plume\Pro
  */
@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Admin;
 
 use Plume\Extension\Hooks;
+use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\Inbox;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -19,11 +20,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Lists the Calendar under the Plume menu, with a count of changes waiting for review.
  *
- * Activity is reached from the Calendar and the Plume home, so it has a page but no menu entry.
+ * Plume Pro takes one place in the menu. Plan my week and Activity are tabs of the Calendar, and the licence
+ * account opens from Settings, so those pages have no menu entry.
  *
  * @since 2.6.0
  */
 final class Menu {
+
+	/**
+	 * Pages without a menu entry, and the entry to highlight while each is open.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const UNLISTED = [
+		'plume-activity'       => 'plume-calendar',
+		PlanMyWeekPage::SLUG   => 'plume-calendar',
+		Freemius::ACCOUNT_PAGE => 'plume-settings',
+	];
 
 	/**
 	 * Hook the pages and the home links.
@@ -32,14 +45,14 @@ final class Menu {
 	 * @return void
 	 */
 	public static function register(): void {
-		// After Plume AI's own entries and Plan my week.
+		// After Plume AI's own entries, so the Calendar can take its place among them.
 		add_action( 'admin_menu', [ self::class, 'add_pages' ], 30 );
-		add_filter( 'submenu_file', [ self::class, 'hide_activity' ] );
+		add_filter( 'submenu_file', [ self::class, 'hide_unlisted' ] );
 		add_filter( Hooks::HOME_LINKS, [ self::class, 'home_links' ] );
 	}
 
 	/**
-	 * Add the two pages.
+	 * Add the Calendar straight after Chat, and the Activity page.
 	 *
 	 * @since 2.6.0
 	 * @return void
@@ -49,7 +62,7 @@ final class Menu {
 		$waiting = $listed ? Inbox::waiting_count( get_current_user_id() ) : 0;
 		$title   = __( 'Calendar', 'plume-pro' );
 
-		add_submenu_page( 'plume', $title, $waiting > 0 ? self::title_with_count( $waiting ) : $title, 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ] );
+		add_submenu_page( 'plume', $title, $waiting > 0 ? self::title_with_count( $waiting ) : $title, 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ], 1 );
 
 		if ( $listed ) {
 			add_submenu_page( 'plume', __( 'Activity', 'plume-pro' ), __( 'Activity', 'plume-pro' ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
@@ -57,18 +70,22 @@ final class Menu {
 	}
 
 	/**
-	 * Take Activity out of the visible menu, and highlight the Calendar while it is open.
+	 * Take the pages without an entry out of the visible menu, and highlight the entry they belong to.
 	 *
-	 * @since 2.6.0
+	 * This late, WordPress has already checked who may open them, so the pages keep working.
+	 *
+	 * @since NEXT_VERSION
 	 * @param string|null $submenu_file The submenu file WordPress will highlight.
 	 * @return string|null
 	 */
-	public static function hide_activity( $submenu_file ) {
+	public static function hide_unlisted( $submenu_file ) {
 		global $plugin_page;
 
-		remove_submenu_page( 'plume', 'plume-activity' );
+		foreach ( array_keys( self::UNLISTED ) as $page ) {
+			remove_submenu_page( 'plume', $page );
+		}
 
-		return 'plume-activity' === $plugin_page ? 'plume-calendar' : $submenu_file;
+		return self::UNLISTED[ (string) $plugin_page ] ?? $submenu_file;
 	}
 
 	/**

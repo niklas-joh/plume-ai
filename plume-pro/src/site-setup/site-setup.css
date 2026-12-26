@@ -355,13 +355,16 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	overflow-wrap: anywhere;
 }
 
-.plume-setup-rows__text b,
-.plume-setup-rows__text small {
+/* A name and what is said of it, one under the other. */
+.plume-setup-rows__text :where(b, small),
+.plume-setup-links :where(b, span),
+.plume-setup-tiles :where(b, small) {
 	display: block;
 }
 
 .plume-setup-rows__text small,
-.plume-setup-rows__text .components-base-control__help {
+.plume-setup-rows__text .components-base-control__help,
+.plume-setup-links span {
 	color: var(--plume-color-text-secondary);
 	font-size: 13px;
 }
@@ -414,16 +417,6 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	overflow-wrap: anywhere;
 }
 
-.plume-setup-links b,
-.plume-setup-links span {
-	display: block;
-}
-
-.plume-setup-links span {
-	color: var(--plume-color-text-secondary);
-	font-size: 13px;
-}
-
 .plume-setup__stage {
 	display: flex;
 	flex: 1 1 0;
@@ -473,7 +466,8 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 .plume-setup-frame__page iframe,
-.plume-setup-thumb iframe {
+.plume-setup-thumb iframe,
+.plume-setup-shape__page {
 	position: absolute;
 	top: 0;
 	left: 0;
@@ -502,11 +496,6 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	margin: 0;
 }
 
-.plume-setup-tiles b,
-.plume-setup-tiles small {
-	display: block;
-}
-
 .plume-setup-tiles b {
 	margin-top: var(--plume-space-1);
 }
@@ -526,14 +515,8 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 .plume-setup-shape__page {
-	position: absolute;
-	top: 0;
-	left: 0;
-	border: 0;
-	transform-origin: top left;
 	filter: blur(6px);
 	opacity: 0;
-	pointer-events: none;
 	transition: opacity 0.3s;
 }
 
@@ -643,10 +626,6 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 
 	.plume-setup h1 {
 		font-size: 28px;
-	}
-
-	.plume-setup__foot {
-		bottom: calc(-1 * var(--plume-space-4));
 	}
 
 	.plume-setup-thumb {

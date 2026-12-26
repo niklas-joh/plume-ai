@@ -7,7 +7,7 @@ import {
 	TextControl,
 } from '@wordpress/components';
 import PageThumb from '../PageThumb';
-import { Cost, Spent, Stage, Why } from '../parts';
+import { Cost, notWritten, OpenPage, Spent, Stage, Why } from '../parts';
 
 /**
  * Which pages the site gets, and their writing.
@@ -74,11 +74,7 @@ export default function Pages( {
 			return page.edited ? __( 'Changed by you', 'plume-pro' ) : '';
 		}
 		if ( 'failed' === page.state ) {
-			return sprintf(
-				/* translators: %s: page title. */
-				__( '%s could not be written. Try again.', 'plume-pro' ),
-				page.title
-			);
+			return notWritten( page.title );
 		}
 		return '';
 	};
@@ -222,20 +218,7 @@ export default function Pages( {
 										{ __( 'Write again', 'plume-pro' ) }
 									</Button>
 								) }
-								{ page.edited && page.edit_url && (
-									<Button
-										variant="link"
-										href={ page.edit_url }
-										target="_blank"
-										aria-label={ sprintf(
-											/* translators: %s: page title. */
-											__( 'Open page: %s', 'plume-pro' ),
-											page.title
-										) }
-									>
-										{ __( 'Open page', 'plume-pro' ) }
-									</Button>
-								) }
+								{ page.edited && <OpenPage page={ page } /> }
 							</li>
 						);
 					} ) }

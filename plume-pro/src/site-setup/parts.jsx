@@ -201,6 +201,93 @@ export function Stage( { bar, label, className = '', children } ) {
 }
 
 /**
+ * What is said of a page whose writing failed.
+ *
+ * @param {string} title Page title.
+ * @return {string} The words.
+ */
+export function notWritten( title ) {
+	return sprintf(
+		/* translators: %s: page title. */
+		__( '%s could not be written. Try again.', 'plume-pro' ),
+		title
+	);
+}
+
+/**
+ * The button to a page in WordPress's editor.
+ *
+ * @example
+ * <OpenPage page={ page } />
+ *
+ * @param {Object}  props
+ * @param {?Object} props.page `{ title, edit_url }`.
+ * @return {?ReactElement} Nothing for a page the person cannot edit.
+ */
+export function OpenPage( { page } ) {
+	if ( ! page?.edit_url ) {
+		return null;
+	}
+	return (
+		<Button
+			variant="link"
+			href={ page.edit_url }
+			target="_blank"
+			aria-label={ sprintf(
+				/* translators: %s: page title. */
+				__( 'Open page: %s', 'plume-pro' ),
+				page.title
+			) }
+		>
+			{ __( 'Open page', 'plume-pro' ) }
+		</Button>
+	);
+}
+
+/**
+ * One line of a list: its words, and what can be done about it.
+ *
+ * @example
+ * <Row title={ page.title } note={ __( 'Already live', 'plume-pro' ) } />
+ *
+ * @param {Object}  props
+ * @param {string}  [props.title]    Said in bold.
+ * @param {string}  [props.note]     Said under it.
+ * @param {Element} [props.children] Beside the words.
+ * @return {ReactElement} The line.
+ */
+export function Row( { title, note, children } ) {
+	return (
+		<li>
+			<span className="plume-setup-rows__text">
+				{ title && <b>{ title }</b> }
+				{ note && <small>{ note }</small> }
+			</span>
+			{ children }
+		</li>
+	);
+}
+
+/**
+ * The details pages still miss, each with the pages that miss it.
+ *
+ * @param {Array} pages Pages, each with its `to_check`.
+ * @return {Map} Label to a set of pages.
+ */
+export function missingDetails( pages ) {
+	const details = new Map();
+	pages.forEach( ( page ) =>
+		page.to_check.forEach( ( { label } ) =>
+			details.set(
+				label,
+				( details.get( label ) ?? new Set() ).add( page )
+			)
+		)
+	);
+	return details;
+}
+
+/**
  * The pages of the set, one at a time in a frame, with a button for each. A link
  * to another of them switches to it, and any other opens in a new tab.
  *

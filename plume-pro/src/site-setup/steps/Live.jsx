@@ -1,7 +1,7 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import { SiteStage, Why } from '../parts';
+import { Row, SiteStage, Why } from '../parts';
 
 /**
  * The published site, or what was just put back. Without a published page to
@@ -51,11 +51,11 @@ export default function Live( { state, busy, error, left, chatUrl, onUndo } ) {
 			{ left?.length > 0 && (
 				<ul className="plume-setup-rows">
 					{ left.map( ( item ) => (
-						<li key={ item.title + item.reason }>
-							<span className="plume-setup-rows__text">
-								<b>{ item.title }</b>
-								<small>{ item.reason }</small>
-							</span>
+						<Row
+							key={ item.title + item.reason }
+							title={ item.title }
+							note={ item.reason }
+						>
 							{ item.url && (
 								<Button
 									variant="link"
@@ -70,7 +70,7 @@ export default function Live( { state, busy, error, left, chatUrl, onUndo } ) {
 									{ __( 'Open', 'plume-pro' ) }
 								</Button>
 							) }
-						</li>
+						</Row>
 					) ) }
 				</ul>
 			) }

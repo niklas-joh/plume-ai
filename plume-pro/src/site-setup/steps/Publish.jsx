@@ -1,7 +1,7 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, CheckboxControl } from '@wordpress/components';
-import { address, SiteStage, Why } from '../parts';
+import { address, missingDetails, Row, SiteStage, Why } from '../parts';
 import { framed } from './Check';
 
 /**
@@ -34,15 +34,7 @@ export default function Publish( {
 		( page ) => page.wanted && 'written' === page.state
 	);
 	const gaps = pages.filter( ( page ) => page.to_check.length );
-	const missing = new Map();
-	gaps.forEach( ( page ) =>
-		page.to_check.forEach( ( { label } ) =>
-			missing.set(
-				label,
-				( missing.get( label ) ?? new Set() ).add( page.title )
-			)
-		)
-	);
+	const missing = missingDetails( gaps );
 	// Links between the new pages are Plume's own. Any other address, and every
 	// email address and phone number, is for the person to read.
 	const own = state.pages
@@ -101,24 +93,16 @@ export default function Publish( {
 				</h1>
 				<ul className="plume-setup-rows">
 					{ titles && (
-						<li>
-							<span className="plume-setup-rows__text">
-								<b>{ titles }</b>
-								<small>
-									{ __( 'These pages go live', 'plume-pro' ) }
-								</small>
-							</span>
-						</li>
+						<Row
+							title={ titles }
+							note={ __( 'These pages go live', 'plume-pro' ) }
+						/>
 					) }
 					{ live.length > 0 && (
-						<li>
-							<span className="plume-setup-rows__text">
-								<b>{ live.join( ', ' ) }</b>
-								<small>
-									{ __( 'Already live', 'plume-pro' ) }
-								</small>
-							</span>
-						</li>
+						<Row
+							title={ live.join( ', ' ) }
+							note={ __( 'Already live', 'plume-pro' ) }
+						/>
 					) }
 					{ state.front?.offer && (
 						<li>
@@ -136,16 +120,12 @@ export default function Publish( {
 						</li>
 					) }
 					{ state.front && ! state.can.front && (
-						<li>
-							<span className="plume-setup-rows__text">
-								<small>
-									{ __(
-										'An administrator can make Home your front page.',
-										'plume-pro'
-									) }
-								</small>
-							</span>
-						</li>
+						<Row
+							note={ __(
+								'An administrator can make Home your front page.',
+								'plume-pro'
+							) }
+						/>
 					) }
 					{ 'adds' === state.menu?.status && state.can.menu && (
 						<li>
@@ -162,10 +142,7 @@ export default function Publish( {
 						</li>
 					) }
 					{ menuNote && (
-						<li>
-							<span className="plume-setup-rows__text">
-								<small>{ menuNote }</small>
-							</span>
+						<Row note={ menuNote }>
 							{ state.menu.url && (
 								<Button
 									variant="link"
@@ -175,7 +152,7 @@ export default function Publish( {
 									{ __( 'Open the menu', 'plume-pro' ) }
 								</Button>
 							) }
-						</li>
+						</Row>
 					) }
 					{ state.sample_page.offer && (
 						<li>
@@ -223,7 +200,11 @@ export default function Publish( {
 							{ [ ...missing ].map( ( [ label, on ] ) => (
 								<li key={ label }>
 									<b>{ label }</b>
-									<span>{ [ ...on ].join( ', ' ) }</span>
+									<span>
+										{ [ ...on ]
+											.map( ( page ) => page.title )
+											.join( ', ' ) }
+									</span>
 								</li>
 							) ) }
 						</ul>

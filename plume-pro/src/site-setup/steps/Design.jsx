@@ -2,7 +2,7 @@ import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import PageThumb from '../PageThumb';
-import { Cost, Shape, SiteStage, Spent, Why } from '../parts';
+import { Cost, Shape, SiteStage, Spent, Why, notWritten } from '../parts';
 
 /**
  * The designs as pictures of the person's own homepage.
@@ -59,16 +59,7 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 					</div>
 				) }
 				{ ! written && ! pending && 'failed' === home.state && (
-					<p>
-						{ sprintf(
-							/* translators: %s: page title. */
-							__(
-								'%s could not be written. Try again.',
-								'plume-pro'
-							),
-							home.title
-						) }
-					</p>
+					<p>{ notWritten( home.title ) }</p>
 				) }
 				<Why
 					refusal={ writing.halt ?? state.refusal }

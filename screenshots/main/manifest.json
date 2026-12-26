@@ -1,11 +1,11 @@
 {
-  "sha": "91303523f447523393af01c5a7a5eb8e05c8c6c1",
-  "capturedAt": "2026-12-26T06:42:45.799Z",
+  "sha": "45a6e2558efcaf2ba5ca83582a25f258b355df88",
+  "capturedAt": "2026-12-26T06:56:08.333Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.63.0",
-    "cpu": "ed67f17dbd29a658"
+    "cpu": "2b06f5b6d725893d"
   },
   "files": {
     "desktop/connect.png": "604906d05128998403fed092904b8e4cb41bde150dce5569fd17c91fe97a6b6a",
@@ -19,7 +19,7 @@
     "desktop/home-out-of-credits.png": "1004a5540c8597115638bc2de5432fef42f75e697b23f3a53e39c2cb59e08476",
     "desktop/home-unreachable.png": "13497f615d8589d1e2245c4ef834fa560eb5002149e67c40182977005f0e4cb1",
     "desktop/history.png": "5fee442c0e2aca0e8b2251b36a015c7708997606f26e0d9b4ac0a8dec6028f3e",
-    "desktop/chat.png": "a7a578f13ff8984eaae4ea4071ef6b583294e714a9c0ee34a4cdc76dfcb0f640",
+    "desktop/chat.png": "f14f16fc6cf37720e857fdc910a73554adb562a9632629cb136c06ca6b1d6afc",
     "phone/chat.png": "c50db362caebf49a6e0782c26d452efadbf1a80eaf45a5e00e7e1d8657fdcc4c",
     "desktop/chat-reply.png": "a9f71bf1c82274d3f7ce2d126d830ce402ea6d3473f76f192fe4a4fdf76a33e0",
     "phone/chat-reply.png": "39a8b76b496b72fa212291ce62707c97ec2f7396b8bab4ee9b3f3e2636d1fa7f",
@@ -49,7 +49,7 @@
     "desktop/usage.png": "e95a1059ea13d99891561b27306805cde962236d074f076a7ccba889dfd09c06",
     "phone/usage.png": "7263abe8b75f973e527b79bcbe32f7f7e8c89d6d5c71d43bf540801e34e01499",
     "desktop/usage-breakdown.png": "6b17fe1bf4ac5ea49f98d6d0ddfd9b5bdbdc5d6fce9a763b6aa950d49b8b964f",
-    "desktop/usage-byok.png": "02b3869af7321ecab52c2e2aefd0145cc2bdf0d6d496e4d6a4e57128146c14c5",
+    "desktop/usage-byok.png": "fda50de78e1f50a1b44fc16064470363e96038e8cdc25055b753198d600e8899",
     "desktop/upgrade.png": "5119eebbbe5e09eb08e1c77b39558f70735e8a8dce54eaeb637e90ee71f9c79f",
     "phone/upgrade.png": "b666104b2dead7436d731cb9e0ef886c20203c1a05a2b04177f9b50177a39eeb",
     "desktop/upgrade-out-of-credits.png": "e4f21b5214c04b6d419d26ac7fcfba06c4dda7a1442eb2e2ea92d314affc25c3",

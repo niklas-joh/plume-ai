@@ -130,6 +130,7 @@ class SiteSetupTest extends \WP_UnitTestCase {
 
 	public function test_the_card_offers_the_set_up_to_those_who_may_on_an_empty_site(): void {
 		$this->assertSame( 'Set up my new site', SiteSetup::card()['title'] );
+		$this->assertSame( '', SiteSetup::card()['text'] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
 		$this->assertNull( SiteSetup::card() );
@@ -161,6 +162,7 @@ class SiteSetupTest extends \WP_UnitTestCase {
 		self::page();
 
 		$this->assertSame( 'Finish setting up your site', SiteSetup::card()['title'] );
+		$this->assertSame( '', SiteSetup::card()['text'] );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$this->assertNull( SiteSetup::card() );

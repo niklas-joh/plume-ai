@@ -603,6 +603,12 @@ class AdminMenuTest extends TestCase {
 		$this->assertSame( self::card( [ 'title' => 'Set up' ] ), $card );
 	}
 
+	public function test_a_card_may_say_it_all_in_its_title(): void {
+		$card = $this->home_links( [ 'card' => self::card( [ 'text' => '' ] ) ] )['card'];
+
+		$this->assertSame( self::card( [ 'text' => '' ] ), $card );
+	}
+
 	/**
 	 * @return array<string,array{0: array<string,mixed>}>
 	 */
@@ -610,7 +616,6 @@ class AdminMenuTest extends TestCase {
 		return [
 			'leading off the site' => [ [ 'url' => 'https://evil.test/wp-admin/' ] ],
 			'no title'             => [ [ 'title' => '' ] ],
-			'no text'              => [ [ 'text' => '' ] ],
 			'text that is a list'  => [ [ 'text' => [ 'x' ] ] ],
 		];
 	}

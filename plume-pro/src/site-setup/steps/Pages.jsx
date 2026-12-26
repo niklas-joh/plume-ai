@@ -36,7 +36,6 @@ export default function Pages( {
 	const isWriting = ( page ) =>
 		writing.current === page.name || state.writing.includes( page.name );
 	const active = writing.queue.length > 0 && ! writing.halt;
-	const design = state.designs.find( ( one ) => one.id === state.design );
 	const [ stopped, setStopped ] = useState( false );
 	// Before anything has stopped or failed, writing what is ticked comes first.
 	const halted =
@@ -64,14 +63,13 @@ export default function Pages( {
 		}
 	};
 
+	// Nothing where the tick or the picture already says it.
 	const status = ( page ) => {
 		if ( isWriting( page ) ) {
 			return __( 'Writing…', 'plume-pro' );
 		}
 		if ( 'written' === page.state ) {
-			return page.edited
-				? __( 'Changed by you', 'plume-pro' )
-				: __( 'Written', 'plume-pro' );
+			return page.edited ? __( 'Changed by you', 'plume-pro' ) : '';
 		}
 		if ( 'failed' === page.state ) {
 			return sprintf(
@@ -80,7 +78,7 @@ export default function Pages( {
 				page.title
 			);
 		}
-		return __( 'New page', 'plume-pro' );
+		return '';
 	};
 
 	let go = null;
@@ -128,7 +126,15 @@ export default function Pages( {
 									className={ `plume-setup-tick${
 										'written' === page.state ? ' is-on' : ''
 									}` }
-									aria-hidden="true"
+									{ ...( 'written' === page.state
+										? {
+												role: 'img',
+												'aria-label': __(
+													'Written',
+													'plume-pro'
+												),
+											}
+										: { 'aria-hidden': true } ) }
 								>
 									{ isWriting( page ) && <Spinner /> }
 									{ 'written' === page.state && '✓' }
@@ -139,7 +145,9 @@ export default function Pages( {
 							active ? (
 								<span className="plume-setup-rows__text">
 									<b>{ page.title }</b>
-									<small>{ status( page ) }</small>
+									{ status( page ) && (
+										<small>{ status( page ) }</small>
+									) }
 								</span>
 							) : (
 								<CheckboxControl
@@ -260,17 +268,6 @@ export default function Pages( {
 			<Stage
 				label={ __( 'Your pages', 'plume-pro' ) }
 				className="is-grid"
-				bar={
-					design && (
-						<span>
-							{ sprintf(
-								/* translators: %s: name of a page design, such as Bold. */
-								__( '%s, on every page', 'plume-pro' ),
-								design.name
-							) }
-						</span>
-					)
-				}
 			>
 				<ul className="plume-setup-tiles">
 					{ wanted.map( ( page ) => (
@@ -295,7 +292,9 @@ export default function Pages( {
 								</span>
 							) }
 							<b>{ page.title }</b>
-							<small>{ status( page ) }</small>
+							{ status( page ) && (
+								<small>{ status( page ) }</small>
+							) }
 						</li>
 					) ) }
 				</ul>
@@ -349,7 +348,7 @@ function AddPage( { choose, busy } ) {
 			/>
 			<Button
 				__next40pxDefaultSize
-				variant="secondary"
+				variant="tertiary"
 				type="submit"
 				isBusy={ busy }
 			>

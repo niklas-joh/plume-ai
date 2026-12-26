@@ -295,6 +295,17 @@ describe( 'the chat home', () => {
 		expect( container.querySelector( '.plume-home-card' ) ).toBeNull();
 	} );
 
+	it( 'leaves no empty line under a card that only has a title', async () => {
+		window.plumeData.links = {
+			card: { title: 'Title', text: '', url: '/wp-admin/', image: '' },
+		};
+		await mount();
+
+		expect(
+			container.querySelector( '.plume-home-card__words' ).children
+		).toHaveLength( 1 );
+	} );
+
 	it( "shows an add-on's links in the same row, and its notice", async () => {
 		window.plumeData.links = {
 			extra: [

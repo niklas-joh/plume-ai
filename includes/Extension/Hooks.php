@@ -75,7 +75,7 @@ final class Hooks {
 	 *
 	 * Since NEXT_VERSION, one `card` is shown under the starters, with capability 'pages.make'. Its `url` follows
 	 * the same rule as a link's. Its `image` is the address of a picture file inside this site's plugins folder;
-	 * with any other address the card shows without a picture.
+	 * with any other address the card shows without a picture. Its `text` may be '', and then only the title shows.
 	 *
 	 * @since 2.6.0
 	 */

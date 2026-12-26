@@ -261,22 +261,18 @@ class AdminMenu {
 	 * The card an add-on offered, checked like a link, with its words and its picture.
 	 *
 	 * @param mixed $card What the filter returned.
-	 * @return array{title: string, text: string, url: string, image: string}|null Null when the title, text or
-	 *         address is unusable. `image` is '' when the picture is not one of this site's plugins'.
+	 * @return array{title: string, text: string, url: string, image: string}|null Null when the title or
+	 *         address is unusable, or the text is not a string. `text` may be ''. `image` is '' when the picture is not one of this site's plugins'.
 	 */
 	private static function home_card( mixed $card ): ?array {
 		$clean = self::home_link( $card, 'title' );
 		if ( null === $clean || ! is_string( $card['text'] ?? null ) ) {
 			return null;
 		}
-		$text = sanitize_text_field( $card['text'] );
-		if ( '' === $text ) {
-			return null;
-		}
 
 		return [
 			'title' => $clean['title'],
-			'text'  => $text,
+			'text'  => sanitize_text_field( $card['text'] ),
 			'url'   => $clean['url'],
 			'image' => self::plugin_picture( $card['image'] ?? null ),
 		];

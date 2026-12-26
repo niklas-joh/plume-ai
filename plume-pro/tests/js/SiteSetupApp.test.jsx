@@ -408,6 +408,19 @@ test( 'the check is offered beside unwritten pages only once writing has stopped
 	);
 } );
 
+test( 'a written page is marked by its tick, not by a line of text', async () => {
+	await open(
+		setup( {
+			step: 'pages',
+			sentence: 'x',
+			pages: [ page( 'p1', 'Home', { state: 'written' } ) ],
+		} )
+	);
+
+	expect( container.querySelector( '[aria-label="Written"]' ) ).not.toBeNull();
+	expect( container.querySelector( 'small' ) ).toBeNull();
+} );
+
 test( 'a page is not asked for again while another is being written', async () => {
 	const failed = page( 'p1', 'Home', { state: 'failed' } );
 	const state = setup( {

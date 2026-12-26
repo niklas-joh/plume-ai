@@ -200,7 +200,7 @@ final class SiteSetup {
 	 * The card for the chat home and elsewhere, as this person should see it now.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{title: string, text: string}|null Null for no card.
+	 * @return array{title: string, text: string}|null Null for no card. `text` is '' where the title says it all.
 	 */
 	public static function card(): ?array {
 		if ( ! self::may_use() ) {
@@ -211,7 +211,7 @@ final class SiteSetup {
 			return \get_current_user_id() === (int) $setup['user']
 				? [
 					'title' => \__( 'Finish setting up your site', 'plume-pro' ),
-					'text'  => \__( 'Your pages are waiting where you left them.', 'plume-pro' ),
+					'text'  => '',
 				]
 				: null;
 		}
@@ -227,7 +227,7 @@ final class SiteSetup {
 		return null === $setup && null === self::start_refusal()
 			? [
 				'title' => \__( 'Set up my new site', 'plume-pro' ),
-				'text'  => \__( 'Answer a few questions and get your main pages in one design.', 'plume-pro' ),
+				'text'  => '',
 			]
 			: null;
 	}

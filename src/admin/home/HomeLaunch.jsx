@@ -57,7 +57,7 @@ export function AlsoInPlume( { links = {} } ) {
  *
  * @param {Object} props
  * @param {Object} [props.card] `plumeData.links.card`: `{ title, text, url, image }`, with
- *                              `image` empty when there is no picture.
+ *                              `text` and `image` empty when there is none.
  * @return {ReactElement|null} The card, or null when there is none to offer.
  *
  * @example
@@ -79,7 +79,9 @@ export function HomeCard( { card } ) {
 			) }
 			<span className="plume-home-card__words">
 				<span className="plume-home-card__title">{ card.title }</span>
-				<span className="plume-home-muted">{ card.text }</span>
+				{ card.text && (
+					<span className="plume-home-muted">{ card.text }</span>
+				) }
 			</span>
 		</a>
 	);

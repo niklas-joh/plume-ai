@@ -332,6 +332,11 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	padding: var(--plume-space-2) 0;
 }
 
+/* A title on its own is level with its tick and its button. */
+.plume-setup-rows li:where(:has(> span.plume-setup-rows__text > b:only-child)) {
+	align-items: center;
+}
+
 .plume-setup-rows__text {
 	flex: 1 1 0;
 	min-width: 0;

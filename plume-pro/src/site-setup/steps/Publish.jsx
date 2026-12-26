@@ -235,7 +235,7 @@ export default function Publish( {
 							__nextHasNoMarginBottom
 							className="plume-setup__seen"
 							label={ __(
-								'Visitors will see these gaps',
+								'Publish with these gaps',
 								'plume-pro'
 							) }
 							checked={ seen }

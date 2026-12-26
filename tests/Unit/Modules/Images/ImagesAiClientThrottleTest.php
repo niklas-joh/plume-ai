@@ -137,6 +137,7 @@ class ImagesAiClientThrottleTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_a_stuck_lock_does_not_stop_the_count(): void {
+		Functions\when( 'usleep' )->doNothing();
 		\WP_Upgrader::$held['plume_wp_ai_images'] = true;
 
 		$this->assertNull( $this->reserve( 1 ) );

@@ -238,7 +238,7 @@ final class PlanMyWeekPage {
 	}
 
 	/**
-	 * The buttons that plan the coming week once, and what each one means.
+	 * The buttons that plan the coming week once.
 	 *
 	 * Overnight only differs from Plan now where Plume's own service writes the posts, so other sites get one button.
 	 *

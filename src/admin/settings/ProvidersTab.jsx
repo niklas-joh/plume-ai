@@ -681,29 +681,34 @@ export default function ProvidersTab( {
 							saveSettings( { image_provider: val } )
 						}
 						help={
-							<>
-								{ '' !== imageProviderValue &&
-									'gemini' !== imageProviderValue && (
+							'' === imageProviderValue &&
+							! imageRoute.show ? undefined : (
+								<>
+									{ '' !== imageProviderValue &&
+										'gemini' !== imageProviderValue && (
+											<>
+												<strong>
+													{ __(
+														'Other AIs may not give you the style or picture shape you choose. We recommend Google Gemini.',
+														'plume'
+													) }
+												</strong>
+												<br />
+											</>
+										) }
+									{ altTextHelp() }
+									{ imageRoute.show && (
 										<>
-											<strong>
-												{ __(
-													'Other AIs may not give you the style or picture shape you choose. We recommend Google Gemini.',
-													'plume'
-												) }
-											</strong>
-											<br />
+											{ '' !== imageProviderValue && (
+												<br />
+											) }
+											<ProviderPluginPrompt
+												connectorsUrl={ imageRoute.url }
+											/>
 										</>
 									) }
-								{ altTextHelp() }
-								{ imageRoute.show && (
-									<>
-										{ '' !== imageProviderValue && <br /> }
-										<ProviderPluginPrompt
-											connectorsUrl={ imageRoute.url }
-										/>
-									</>
-								) }
-							</>
+								</>
+							)
 						}
 						__nextHasNoMarginBottom
 					/>

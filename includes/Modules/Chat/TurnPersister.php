@@ -42,7 +42,7 @@ final class TurnPersister {
 	 */
 	public static function is_unfinished( mixed $meta ): bool {
 		$decoded = is_string( $meta ) ? json_decode( $meta, true ) : null;
-		return ! empty( $decoded[ self::UNFINISHED_KEY ] );
+		return is_array( $decoded ) && ! empty( $decoded[ self::UNFINISHED_KEY ] );
 	}
 
 	/**

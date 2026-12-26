@@ -139,6 +139,7 @@ class TurnPersisterTest extends TestCase {
 		$this->assertTrue( TurnPersister::finish_turn( $this->context( $store ), $cut )['unfinished'] );
 		$this->assertTrue( TurnPersister::is_unfinished( '{"unfinished":true}' ) );
 		$this->assertFalse( TurnPersister::is_unfinished( null ) );
+		$this->assertFalse( TurnPersister::is_unfinished( '{not json' ) );
 	}
 
 	public function test_happy_path_id_is_included_when_insert_succeeds(): void {

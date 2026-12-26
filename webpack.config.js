@@ -19,7 +19,7 @@ module.exports = {
 		...defaultConfig.output,
 		path: path.resolve( __dirname, 'assets' ),
 		clean: {
-			keep: /plume-admin-widgets\.css|fonts[\\/]OFL\.txt/,
+			keep: /plume-admin-widgets\.css|fonts[\\/]OFL\.txt|samples[\\/]/,
 		},
 	},
 };

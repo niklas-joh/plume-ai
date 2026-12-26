@@ -38,6 +38,37 @@ function chatUrl( href ) {
 }
 
 /**
+ * What Plume does, said before the choice. Pages are named only where this
+ * person can have one made.
+ *
+ * @param {boolean} hasTwoChoices Whether there is more than one connection to pick.
+ * @param {boolean} canMakePage   `plumeData.canMakePage`.
+ * @return {string} One or two sentences.
+ */
+export function introLine( hasTwoChoices, canMakePage ) {
+	if ( canMakePage ) {
+		return hasTwoChoices
+			? __(
+					'Plume makes pages and writes posts on your site. First, choose how it reaches an AI model.',
+					'plume'
+				)
+			: __(
+					'Plume makes pages and writes posts on your site, using Plume credits to reach an AI model.',
+					'plume'
+				);
+	}
+	return hasTwoChoices
+		? __(
+				'Plume writes and improves posts on your site. First, choose how it reaches an AI model.',
+				'plume'
+			)
+		: __(
+				'Plume writes and improves posts on your site, using Plume credits to reach an AI model.',
+				'plume'
+			);
+}
+
+/**
  * The first card: how Plume reaches an AI model (the provider set up in WordPress
  * where that applies, or Plume credits), and the answer about usage statistics.
  * Nothing is requested until a button is pressed.
@@ -183,15 +214,7 @@ export default function ConnectScreen( {
 								'plume'
 							) }
 						{ ! waiting &&
-							( hasTwoChoices
-								? __(
-										'Plume writes and improves posts on your site. First, choose how it reaches an AI model.',
-										'plume'
-									)
-								: __(
-										'Plume writes and improves posts on your site, using Plume credits to reach an AI model.',
-										'plume'
-									) ) }
+							introLine( hasTwoChoices, data.canMakePage ) }
 						{ connection.askUsage && ! waiting && (
 							<>
 								{ ' ' }

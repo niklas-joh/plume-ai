@@ -6,7 +6,9 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
-import ConnectScreen from '../../src/admin/home/ConnectScreen';
+import ConnectScreen, {
+	introLine,
+} from '../../src/admin/home/ConnectScreen';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -30,6 +32,33 @@ const CONNECTION = {
 	askUsage: true,
 	freeCredits: 100,
 };
+
+describe( 'introLine', () => {
+	it.each( [
+		[
+			true,
+			true,
+			'Plume makes pages and writes posts on your site. First, choose how it reaches an AI model.',
+		],
+		[
+			false,
+			true,
+			'Plume makes pages and writes posts on your site, using Plume credits to reach an AI model.',
+		],
+		[
+			true,
+			false,
+			'Plume writes and improves posts on your site. First, choose how it reaches an AI model.',
+		],
+		[
+			false,
+			false,
+			'Plume writes and improves posts on your site, using Plume credits to reach an AI model.',
+		],
+	] )( 'hasTwoChoices=%s, canMakePage=%s', ( hasTwoChoices, canMakePage, expected ) => {
+		expect( introLine( hasTwoChoices, canMakePage ) ).toBe( expected );
+	} );
+} );
 
 describe( 'ConnectScreen', () => {
 	let container;

@@ -19,6 +19,7 @@ use Plume\Core\OwnKeyEnding;
 use Plume\Modules\Chat\AnsweringProvider;
 use Plume\Modules\Chat\StarterRunner;
 use Plume\PageMake\PageCreation;
+use Plume\PageMake\SamplePage;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\Connectors;
 use Plume\Providers\WordPressAi\ModelChoice;
@@ -79,7 +80,7 @@ class ChatPage {
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
-	 * @since NEXT_VERSION Localises `canMakePage`.
+	 * @since NEXT_VERSION Localises `canMakePage` and `samples`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -131,6 +132,7 @@ class ChatPage {
 				'flowUrls'        => AdminMenu::flow_urls(),
 				'streaming'       => StreamingCapability::for_client(),
 				'connection'      => $connection,
+				'samples'         => SamplePage::urls( $connection ),
 				'ownKeyEnding'    => OwnKeyEnding::for_credit_actions(),
 				'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
 				'voice'           => self::voice_data( get_current_user_id() ),

@@ -1,0 +1,279 @@
+<?php
+/**
+ * The sample page shown before the site is connected.
+ *
+ * @package Plume\Tests\Integration
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Integration\PageMake;
+
+use Plume\Admin\AdminMenu;
+use Plume\PageKit\SectionKit;
+use Plume\PageMake\SamplePage;
+use Plume\Tests\Integration\IntegrationTestCase;
+
+/**
+ * An administrator sees a page in the theme before connecting, and seeing it changes nothing.
+ */
+class SamplePageTest extends IntegrationTestCase {
+
+	/**
+	 * What the first screen knows about a site that is new to Plume.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private const NEW_SITE = [
+		'showCard'   => true,
+		'canChoose'  => true,
+		'route'      => '',
+		'mustChoose' => false,
+		'ownWriter'  => '',
+	];
+
+	public function setUp(): void {
+		parent::setUp();
+		add_theme_support( 'align-wide' );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+	}
+
+	public function tearDown(): void {
+		remove_theme_support( 'align-wide' );
+		unset( $_GET['connect'] );
+		parent::tearDown();
+	}
+
+	public function test_a_new_site_is_offered_the_sample_in_each_look(): void {
+		$samples = SamplePage::urls( self::NEW_SITE );
+
+		$this->assertSame( SectionKit::LOOKS, array_column( $samples, 'look' ) );
+		foreach ( $samples as $sample ) {
+			$this->assertStringContainsString( 'plume_sample=' . $sample['look'], $sample['url'] );
+			$this->assertStringContainsString( '_wpnonce=', $sample['url'] );
+		}
+	}
+
+	public function test_without_a_choice_of_looks_only_the_first_is_offered_and_drawn(): void {
+		$bold = SamplePage::urls( self::NEW_SITE )[2]['url'];
+		add_filter( 'plume_page_looks_enabled', '__return_false' );
+
+		$this->assertSame( [ SectionKit::LOOKS[0] ], array_column( SamplePage::urls( self::NEW_SITE ), 'look' ) );
+		$this->go_to( $bold );
+		$this->assertFalse( is_page() );
+	}
+
+	/**
+	 * @dataProvider looks
+	 *
+	 * @param string $look One of the page looks.
+	 */
+	public function test_each_look_is_drawn_as_the_section_kit_draws_it( string $look ): void {
+		$pages = [];
+		foreach ( SamplePage::urls( self::NEW_SITE ) as $sample ) {
+			$this->go_to( $sample['url'] );
+			// The picture's ID differs on every request.
+			$pages[ $sample['look'] ] = preg_replace( '/1[5-9]\d{8}/', 'ID', (string) get_post()->post_content );
+		}
+
+		$this->assertStringContainsString( 'Good coffee and fresh bakes, every morning', $pages[ $look ] );
+		$this->assertCount( count( SectionKit::LOOKS ), array_unique( $pages ) );
+	}
+
+	/**
+	 * @return array<string, array{string}>
+	 */
+	public static function looks(): array {
+		return array_combine( SectionKit::LOOKS, array_map( static fn( string $look ): array => [ $look ], SectionKit::LOOKS ) );
+	}
+
+	public function test_a_look_that_does_not_exist_gets_the_ordinary_site(): void {
+		$url = add_query_arg( SamplePage::QUERY, 'neon', SamplePage::urls( self::NEW_SITE )[0]['url'] );
+
+		$this->go_to( $url );
+
+		$this->assertFalse( is_page() );
+	}
+
+	/**
+	 * @dataProvider connected_sites
+	 *
+	 * @param array<string, mixed> $change What differs from a new site.
+	 */
+	public function test_a_site_that_is_not_new_goes_straight_to_the_card( array $change ): void {
+		$this->assertSame( [], SamplePage::urls( array_merge( self::NEW_SITE, $change ) ) );
+	}
+
+	/**
+	 * @return array<string, array{array<string, mixed>}>
+	 */
+	public static function connected_sites(): array {
+		return [
+			'nothing left to show'  => [ [ 'showCard' => false ] ],
+			'cannot choose'         => [ [ 'canChoose' => false ] ],
+			'a route is chosen'     => [ [ 'route' => 'plume' ] ],
+			'a choice is overdue'   => [ [ 'mustChoose' => true ] ],
+			'an own key is writing' => [ [ 'ownWriter' => 'claude' ] ],
+		];
+	}
+
+	public function test_someone_who_came_to_connect_is_not_shown_the_sample(): void {
+		$_GET['connect'] = '1';
+
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
+	}
+
+	public function test_a_person_who_cannot_make_pages_is_not_shown_the_sample(): void {
+		wp_set_current_user( self::$subscriber_user_id );
+
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
+	}
+
+	public function test_the_filter_turns_the_sample_off(): void {
+		add_filter( 'plume_first_screen_sample_enabled', '__return_false' );
+
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
+	}
+
+	public function test_the_sample_is_not_offered_while_chat_is_off(): void {
+		update_option( 'plume_modules', [ 'chat' => false ] );
+
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
+	}
+
+	public function test_a_classic_theme_without_wide_sections_gets_the_card(): void {
+		$plain = static fn(): string => 'plume-plain-theme';
+		add_filter( 'pre_option_stylesheet', $plain );
+		add_filter( 'pre_option_template', $plain );
+		$with_wide = SamplePage::urls( self::NEW_SITE );
+		remove_theme_support( 'align-wide' );
+
+		$this->assertNotSame( [], $with_wide );
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
+	}
+
+	public function test_a_theme_with_a_narrow_column_gets_the_card(): void {
+		add_filter( 'pre_option_template', static fn(): string => 'twentytwentyone' );
+
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
+	}
+
+	public function test_a_front_end_on_another_address_gets_the_card(): void {
+		add_filter(
+			'admin_url',
+			static fn( string $url ): string => str_replace( home_url(), 'https://admin.example.net', $url )
+		);
+
+		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
+	}
+
+	public function test_nothing_of_the_sample_stays_in_the_object_cache(): void {
+		$url = SamplePage::urls( self::NEW_SITE )[0]['url'];
+		// Only the shutdown work that drawing the sample adds. WordPress restores the rest after the test.
+		remove_all_actions( 'shutdown' );
+
+		$this->go_to( $url );
+		$id     = get_queried_object_id();
+		$during = wp_cache_get( $id, 'posts' );
+		do_action( 'shutdown' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+		$this->assertInstanceOf( \WP_Post::class, $during );
+		$this->assertFalse( wp_cache_get( $id, 'posts' ) );
+		$this->assertFalse( wp_cache_get( $id, 'post_meta' ) );
+		$this->assertFalse( wp_cache_get( $id + 1, 'posts' ) );
+	}
+
+	public function test_the_link_draws_the_sample_with_its_words_and_picture(): void {
+		$this->go_to( SamplePage::urls( self::NEW_SITE )[0]['url'] );
+
+		$this->assertTrue( is_page() );
+		$this->assertTrue( have_posts() );
+		the_post();
+		$content = apply_filters( 'the_content', get_the_content() );
+
+		$this->assertStringContainsString( 'Good coffee and fresh bakes, every morning', $content );
+		$this->assertStringContainsString( SamplePage::PICTURE, $content );
+		$this->assertEmpty( get_edit_post_link() );
+		$this->assertSame( 10, has_action( 'wp_head', [ SamplePage::class, 'marker' ] ) );
+	}
+
+	public function test_drawing_the_sample_saves_and_sends_nothing(): void {
+		global $wpdb;
+		$url    = SamplePage::urls( self::NEW_SITE )[2]['url'];
+		$writes = [];
+		$sent   = [];
+		add_filter(
+			'query',
+			static function ( string $query ) use ( &$writes, $wpdb ): string {
+				if ( preg_match( '/^\s*(INSERT|UPDATE|DELETE|REPLACE)\b/i', $query )
+					&& ( str_contains( $query, $wpdb->posts ) || str_contains( $query, $wpdb->postmeta ) || str_contains( $query, 'plume' ) )
+				) {
+					$writes[] = $query;
+				}
+
+				return $query;
+			}
+		);
+		add_filter(
+			'pre_http_request',
+			static function ( $pre, $args, string $address ) use ( &$sent ) {
+				$sent[] = $address;
+
+				return new \WP_Error( 'blocked', 'No requests in this test.' );
+			},
+			10,
+			3
+		);
+
+		$this->go_to( $url );
+		the_post();
+		apply_filters( 'the_content', get_the_content() );
+		$refused = update_post_meta( get_the_ID(), '_plume_test', 'value' );
+
+		$this->assertFalse( $refused );
+		$this->assertSame( [], $writes );
+		$this->assertSame( [], $sent );
+	}
+
+	/**
+	 * @dataProvider uninvited_visitors
+	 *
+	 * @param string $role  Who asks, '' for a visitor who is signed out.
+	 * @param bool   $signed Whether the address carries a good nonce for them.
+	 */
+	public function test_anyone_else_gets_the_ordinary_site( string $role, bool $signed ): void {
+		wp_set_current_user( '' === $role ? 0 : self::factory()->user->create( [ 'role' => $role ] ) );
+		$url = home_url( '/?plume_sample=clear' );
+		if ( $signed ) {
+			$url = add_query_arg( '_wpnonce', wp_create_nonce( SamplePage::QUERY ), $url );
+		}
+
+		$this->go_to( $url );
+
+		$this->assertFalse( is_page() );
+		$this->assertFalse( has_action( 'wp_head', [ SamplePage::class, 'marker' ] ) );
+	}
+
+	/**
+	 * @return array<string, array{string, bool}>
+	 */
+	public static function uninvited_visitors(): array {
+		return [
+			'signed out, no nonce'       => [ '', false ],
+			'signed out, own nonce'      => [ '', true ],
+			'an administrator, no nonce' => [ 'administrator', false ],
+			'an editor with a nonce'     => [ 'editor', true ],
+		];
+	}
+
+	public function test_the_plugins_screen_links_to_plume_for_people_who_can_use_it(): void {
+		$links = AdminMenu::action_links( [ 'deactivate' => 'Deactivate' ] );
+
+		$this->assertSame( 'plume_open', array_key_first( $links ) );
+		$this->assertStringContainsString( 'admin.php?page=plume', $links['plume_open'] );
+
+		wp_set_current_user( self::$subscriber_user_id );
+
+		$this->assertSame( [ 'deactivate' => 'Deactivate' ], AdminMenu::action_links( [ 'deactivate' => 'Deactivate' ] ) );
+	}
+}

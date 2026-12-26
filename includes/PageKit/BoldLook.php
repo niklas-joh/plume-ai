@@ -99,18 +99,17 @@ final class BoldLook extends SectionKit {
 				);
 				break;
 			case 'form':
-				// Not a soft panel: some themes' fields cannot be seen on a tint.
-				$plain = $this->surfaces()['plain'];
-				$inner = $this->tile(
+				// No panel colour: some themes' fields cannot be seen on any tint. The padding
+				// keeps the words in line with the panels around it.
+				$inner = Blocks::box(
 					Blocks::join(
 						[
-							$this->heading( $s['title'], $level, $plain['text'], self::SECTION_SIZE ),
+							$this->heading( $s['title'], $level, null, self::SECTION_SIZE ),
 							$this->paragraphs( $s['text'] ),
 							Blocks::shortcode( ContactForms::shortcode( $s['form']['plugin'], $s['form']['id'] ) ),
 						]
 					),
-					$plain,
-					$this->space( self::PANEL )
+					[ 'padding' => $this->space( self::PANEL ) ]
 				);
 				break;
 			default: // The call to action.

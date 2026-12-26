@@ -38,6 +38,20 @@ final class Schema {
 	public const VERSION_OPTION = 'plume_pro_db_version';
 
 	/**
+	 * Option that holds the time before which the tables are not looked for again.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CHECK_AFTER_OPTION = 'plume_pro_db_check_after';
+
+	/**
+	 * Transient set for an hour after the tables could not be created.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const RETRY_TRANSIENT = 'plume_pro_db_retry';
+
+	/**
 	 * The tables, by logical name.
 	 *
 	 * @since 2.6.0
@@ -84,17 +98,30 @@ final class Schema {
 	/**
 	 * Create or update the tables on admin, cron and REST requests, so a visitor never pays for it.
 	 *
+	 * Tables at the current version are looked for once an hour, which is enough to bring back ones
+	 * that have gone missing, for example after a partial restore. A failed attempt is also left
+	 * for an hour.
+	 *
 	 * @since 2.6.0
+	 * @since NEXT_VERSION Looks for the tables once an hour, not on every request.
 	 * @return void
 	 */
 	public static function maybe_upgrade(): void {
 		if ( ! is_admin() && ! wp_doing_cron() && ! did_action( 'rest_api_init' ) ) {
 			return;
 		}
-		if ( (int) get_option( self::VERSION_OPTION, 0 ) >= self::DB_VERSION && self::exists() ) {
+		$current = (int) get_option( self::VERSION_OPTION, 0 ) >= self::DB_VERSION;
+		if ( $current && time() < (int) get_option( self::CHECK_AFTER_OPTION, 0 ) ) {
 			return;
 		}
-		self::create_tables();
+		if ( get_transient( self::RETRY_TRANSIENT ) ) {
+			return;
+		}
+		if ( ! ( $current && self::exists() ) && ! self::create_tables() ) {
+			set_transient( self::RETRY_TRANSIENT, 1, HOUR_IN_SECONDS );
+			return;
+		}
+		update_option( self::CHECK_AFTER_OPTION, time() + HOUR_IN_SECONDS, true );
 	}
 
 	/**

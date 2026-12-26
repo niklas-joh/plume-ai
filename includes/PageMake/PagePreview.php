@@ -98,8 +98,8 @@ final class PagePreview {
 	 * nowhere takes that place, with the settings a new page gets.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string                $title Page title.
-	 * @param array<string, string> $meta  Page meta from ThemePages::for_page().
+	 * @param string                                      $title Page title.
+	 * @param array<string, string|array<string, string>> $meta Page meta from ThemePages::for_page().
 	 * @return array{styles: string, classes: string[]} Both empty when the theme fails to give them.
 	 */
 	private static function as_on_the_site( string $title, array $meta ): array {

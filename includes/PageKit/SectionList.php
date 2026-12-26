@@ -499,7 +499,9 @@ GUIDE;
 
 		return [
 			'type'    => $type,
-			'tone'    => $section['tone'],
+			// Form plugins leave their fields to the theme, which styles them for the page's background.
+			// On a tint some themes' fields cannot be seen, so a form is never tinted.
+			'tone'    => 'form' === $type ? 'plain' : $section['tone'],
 			'title'   => $title,
 			'detail'  => $detail,
 			'text'    => (array) ( '' === $text ? [] : $text ),

@@ -14,6 +14,7 @@
  * @see src/shared/diff/computeDiff.js
  */
 import { computeDiff } from '../../src/shared/diff/computeDiff';
+import { toDiffRows } from '../../src/shared/diff/diffRows';
 
 /**
  * Count blocks that represent an actual change (a removal and/or an addition).
@@ -783,5 +784,76 @@ describe( 'computeDiff: what a model wrote', () => {
 		expect( added ).not.toMatch(
 			/<(svg|rect|image|text)\b|xlink|background=|srcset|mathcolor/
 		);
+	} );
+} );
+
+describe( 'computeDiff: files the view must not load or cannot show', () => {
+	const drawn = ( blocks ) =>
+		toDiffRows( blocks )
+			.map( ( row ) => row.html )
+			.join( '' );
+	const notes = ( blocks ) =>
+		blocks.flatMap( ( block ) => block.details ?? [] );
+
+	it( 'puts words in place of a picture or file from another site, and still names it', () => {
+		const blocks = computeDiff(
+			'<p>Hello</p>',
+			'<p>Hello</p><p><img src="https://elsewhere.test/a.png" alt="x"></p><p><video poster="//elsewhere.test/p.jpg"></video></p><figure><audio><source src="https://elsewhere.test/a.mp3"></audio></figure>'
+		);
+
+		expect( drawn( blocks ) ).not.toMatch( /<(img|video|audio|source)\b/ );
+		expect( drawn( blocks ) ).toContain(
+			'[Picture from another site, not loaded]'
+		);
+		expect( notes( blocks ) ).toContainEqual( {
+			type: 'image-added',
+			to: 'https://elsewhere.test/a.png',
+		} );
+	} );
+
+	it( 'draws pictures on this site and ones the post already has', () => {
+		const old = '<p><img src="https://cdn.test/kept.png" alt="a"></p>';
+		const blocks = computeDiff(
+			old,
+			`${ old }<p><img src="/wp-content/uploads/new.png" alt="b"></p>`
+		);
+
+		expect( drawn( blocks ).match( /<img /g ) ).toHaveLength( 2 );
+	} );
+
+	it( 'names an embed and a "Read more" break that the change removes', () => {
+		const blocks = computeDiff(
+			'<p>Visit us.</p>\n<iframe src="https://maps.test/embed"></iframe>\n<!--more-->\n<p>Bye.</p>',
+			'<p>Visit us.</p><p>Bye.</p>'
+		);
+
+		expect( notes( blocks ) ).toEqual( [
+			{ type: 'frame-removed', from: 'https://maps.test/embed' },
+			{ type: 'more-removed', from: '' },
+		] );
+		expect( drawn( blocks ) ).not.toContain( 'iframe' );
+	} );
+
+	it( 'names both sides of a swapped embed', () => {
+		const blocks = computeDiff(
+			'<p>Map.</p><iframe src="https://maps.test/old"></iframe>',
+			'<p>Map.</p><iframe src="https://maps.test/new"></iframe>'
+		);
+
+		expect( notes( blocks ) ).toEqual( [
+			{ type: 'frame-removed', from: 'https://maps.test/old' },
+			{ type: 'frame-added', to: 'https://maps.test/new' },
+		] );
+	} );
+
+	it( 'says nothing about an embed that stays', () => {
+		const embed = '<iframe src="https://maps.test/embed"></iframe>';
+		const blocks = computeDiff(
+			`<p>Old.</p>${ embed }`,
+			`<p>New.</p>${ embed }`
+		);
+
+		expect( notes( blocks ) ).toEqual( [] );
+		expect( drawn( blocks ) ).not.toContain( 'cannot show' );
 	} );
 } );

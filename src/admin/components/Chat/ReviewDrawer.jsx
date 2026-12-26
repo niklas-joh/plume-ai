@@ -13,6 +13,7 @@ import executePlan from './executePlan';
 import ReviewAiResponse from './ReviewAiResponse';
 import ReviewFooter from './ReviewFooter';
 import ReviewHeader from './ReviewHeader';
+import ReviewLength from './ReviewLength';
 import ReviewPreviewStatus from './ReviewPreviewStatus';
 import ReviewSummary from './ReviewSummary';
 import useDrawerResize, { MIN_WIDTH, MAX_WIDTH } from './useDrawerResize';
@@ -526,6 +527,10 @@ export default function ReviewDrawer( {
 										<>
 											{ /* First, so an offline warning is the first thing read. */ }
 											{ planChanges }
+											<ReviewLength
+												before={ preview.post.content }
+												after={ preview.proposed ?? '' }
+											/>
 											{ currentPlan.changes ? (
 												<ReviewSummary
 													changes={

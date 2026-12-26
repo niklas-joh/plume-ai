@@ -681,6 +681,17 @@ const RUNS_UPCOMING = {
 	],
 	total: 1,
 	queueAvailable: true,
+	schedule: {
+		label: 'Plan my week',
+		state: 'on',
+		nextRunAt: '2026-01-19T06:00:00Z',
+		skipped: false,
+		running: false,
+		notice: '',
+		planChoices: [ 'overnight', 'now' ],
+		canResume: false,
+		editUrl: '/wp-admin/admin.php?page=plume-plan-week',
+	},
 };
 
 const RUNS_RUNNING = {
@@ -709,6 +720,14 @@ const RUNS_HISTORY = {
 			budget: 20,
 			summary: 'Looked at 12 posts and found two worth a refresh.',
 			outcome: 'Proposed 2 changes: 1 approved and 1 rejected.',
+			links: [
+				{
+					proposalId: 301,
+					summary: 'New post: Spring gift ideas',
+					url: '/wp-admin/post.php?post=1&action=edit',
+					canUndo: true,
+				},
+			],
 		} ),
 		activityRun( {
 			id: 54,

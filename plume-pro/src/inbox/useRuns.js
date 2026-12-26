@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 
 const BASE = '/plume-pro/v1/activity/runs';
+const SCHEDULE = '/plume-pro/v1/activity/schedule';
 
 /** Runs a page holds. The route allows no more. */
 export const PER_PAGE = 20;
@@ -17,6 +18,7 @@ const EMPTY = {
 	total: 0,
 	page: 1,
 	queueAvailable: true,
+	schedule: null,
 	loading: true,
 	loadingMore: false,
 	error: null,
@@ -24,7 +26,8 @@ const EMPTY = {
 };
 
 /**
- * One tab of Activity: its runs, paging, Stop, and for Running now a quiet refresh.
+ * One tab of Activity: its runs, paging, Stop, the weekly plan's buttons on Upcoming, and for Running now a
+ * quiet refresh.
  *
  * Nothing runs while `active` is false, so a tab that is not on screen sends no request and keeps no
  * timer, whether or not the tab panel unmounts it. Refreshing is a chain of timeouts, never an interval:
@@ -35,11 +38,13 @@ const EMPTY = {
  *
  * @param {string}  view   upcoming, running or history.
  * @param {boolean} active Whether the tab is the one on screen.
- * @return {{items: Object[], total: number, page: number, queueAvailable: boolean, loading: boolean, loadingMore: boolean, error: ?Object, refreshFailed: boolean, busy: Object, reload: Function, loadMore: Function, stop: Function}} State and controls.
+ * @return {{items: Object[], total: number, page: number, queueAvailable: boolean, schedule: ?Object, scheduling: string, act: Function, loading: boolean, loadingMore: boolean, error: ?Object, refreshFailed: boolean, busy: Object, reload: Function, loadMore: Function, stop: Function}} State and controls.
  */
 export function useRuns( view, active = true ) {
 	const [ state, setState ] = useState( EMPTY );
 	const [ busy, setBusy ] = useState( {} );
+	const [ scheduling, setScheduling ] = useState( '' );
+	const acting = useRef( false );
 	// Bumped whenever the tab is left, so an answer for the old one is ignored.
 	const epoch = useRef( 0 );
 	const latest = useRef( state );
@@ -79,6 +84,7 @@ export function useRuns( view, active = true ) {
 					total: Number( body?.total ?? 0 ),
 					page: 1,
 					queueAvailable: false !== body?.queueAvailable,
+					schedule: body?.schedule ?? null,
 					loading: false,
 					loadingMore: false,
 					error: null,
@@ -220,11 +226,35 @@ export function useRuns( view, active = true ) {
 		}
 	}, [] );
 
+	// One button of the weekly plan at a time. The server answers with the plan as it now stands.
+	const act = useCallback( async ( action ) => {
+		if ( acting.current ) {
+			return null;
+		}
+		acting.current = true;
+		setScheduling( action );
+		try {
+			const body = await apiFetch( {
+				path: SCHEDULE,
+				method: 'POST',
+				data: { action },
+			} );
+			setState( ( previous ) => ( {
+				...previous,
+				schedule: body?.schedule ?? null,
+			} ) );
+			return body;
+		} finally {
+			acting.current = false;
+			setScheduling( '' );
+		}
+	}, [] );
+
 	// Not passed straight to onClick: a click event is not an options object.
 	const reload = useCallback(
 		( silent = false ) => load( { silent: true === silent } ),
 		[ load ]
 	);
 
-	return { ...state, busy, reload, loadMore, stop };
+	return { ...state, busy, scheduling, reload, loadMore, stop, act };
 }

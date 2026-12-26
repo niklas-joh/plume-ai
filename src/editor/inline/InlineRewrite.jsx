@@ -467,7 +467,12 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 
 	const showPopover = isSelected && state.status !== 'closed';
 	const isOpen = state.status !== 'closed';
-	const losesContent = adapter.loses( readLiveBlock() );
+	// This component renders for every block on every change, so the content is only
+	// read while a view that shows the warning is open.
+	const losesContent =
+		showPopover &&
+		[ 'composing', 'preview' ].includes( state.status ) &&
+		adapter.loses( readLiveBlock() );
 
 	return (
 		<>

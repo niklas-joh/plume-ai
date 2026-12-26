@@ -26,10 +26,14 @@
 
 /* The scaled frame keeps its full size in the layout, so its box cuts it off. */
 .plume-sample__page {
+	position: relative;
 	overflow: hidden;
 }
 
 .plume-sample__page iframe {
+	position: absolute;
+	top: 0;
+	left: 0;
 	display: block;
 	border: 0;
 	transform-origin: top left;

@@ -8,6 +8,7 @@ import apiFetch from '@wordpress/api-fetch';
 import ChatApp from '../../src/admin/components/Chat/ChatApp';
 import { resetContentGapsCache } from '../../src/shared/contentGaps';
 import mountRoot from './helpers/mountRoot';
+import { chosen, designChoice } from './helpers/designChoice';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -29,12 +30,10 @@ describe( 'ChatApp, the design button', () => {
 		window.history.replaceState( {}, '', '/wp-admin/admin.php?page=plume' );
 		window.HTMLElement.prototype.scrollIntoView = jest.fn();
 		apiFetch.mockReset();
-		apiFetch.mockImplementation( ( { path, method } ) => {
+		apiFetch.mockImplementation( ( { path, method, data } ) => {
 			if ( '/plume/v1/design-choice' === path ) {
 				return Promise.resolve(
-					method
-						? {}
-						: { design: 'clear', swatch: '#111', previews: {} }
+					method ? chosen( data.design ) : designChoice()
 				);
 			}
 			return Promise.resolve( [] );
@@ -62,7 +61,7 @@ describe( 'ChatApp, the design button', () => {
 		container.querySelector( '.plume-composer .plume-design-button' );
 
 	it( 'names the design of the next page, and the one picked instead', async () => {
-		await mount( { current: 'clear', swatch: '#111' } );
+		await mount( { current: 'clear', name: 'Clear', swatch: '#111' } );
 		expect( designButton().getAttribute( 'aria-label' ) ).toBe(
 			'Design: Clear. Change design'
 		);

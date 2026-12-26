@@ -121,7 +121,8 @@ export default function PageCard( { card, inEditor = false } ) {
 	const [ info, setInfo ] = useState( card.state ? card : null );
 	const [ error, setError ] = useState( '' );
 	const [ isOpening, setIsOpening ] = useState( false );
-	// The design picked, before the server has answered.
+	// The design picked, as `{ look, name, swatch }`, before the server has
+	// answered.
 	const [ picked, setPicked ] = useState( null );
 	const [ isRedrawing, setIsRedrawing ] = useState( false );
 	const [ isChoosing, setIsChoosing ] = useState( false );
@@ -195,10 +196,11 @@ export default function PageCard( { card, inEditor = false } ) {
 		}
 	}
 
-	async function chooseLook( next ) {
+	async function chooseLook( design ) {
+		const next = design.look;
 		const request = ++asked.current;
 		const saves = 'made' === info.state;
-		setPicked( next );
+		setPicked( design );
 		setIsRedrawing( saves );
 		setError( '' );
 		try {
@@ -240,15 +242,16 @@ export default function PageCard( { card, inEditor = false } ) {
 	}
 
 	const state = info?.state;
-	const look = picked ?? info?.look;
+	const shownDesign = picked ?? info;
+	const look = shownDesign?.look;
 	// The editor holds its own copy of the page, so a redraw is not offered beside it.
 	const canRedraw = ! inEditor && info?.can_change === true;
 	const canChoose = info?.look && ( 'ready' === state || canRedraw );
 
 	const designButton = canChoose && (
 		<DesignButton
-			design={ look }
-			swatch={ info.swatch }
+			name={ shownDesign.name }
+			swatch={ shownDesign.swatch }
 			disabled={ isRedrawing || isOpening }
 			onClick={ () => setIsChoosing( true ) }
 		/>
@@ -349,10 +352,23 @@ export default function PageCard( { card, inEditor = false } ) {
 					selected={ look }
 					pageId={ card.id }
 					changesDraft={ 'made' === state }
-					onUsed={ ( next, swatch ) => {
-						designUsed( next, swatch );
-						if ( next !== look ) {
-							chooseLook( next );
+					onUsed={ ( next, label, adjusted ) => {
+						designUsed( next, label );
+						// A preview is asked for again even in the same design,
+						// which may have been adjusted since it was drawn.
+						if (
+							next !== look ||
+							adjusted ||
+							'ready' === info.state
+						) {
+							chooseLook( { look: next, ...label } );
+						}
+					} }
+					onChanged={ () => {
+						// A preview follows a saved design's changes; a saved
+						// draft changes only when a design is chosen.
+						if ( 'ready' === info.state ) {
+							chooseLook( { ...shownDesign } );
 						}
 					} }
 					onClose={ () => setIsChoosing( false ) }

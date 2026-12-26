@@ -262,7 +262,8 @@ final class PageMaker {
 		// A card sends the design it shows, which is only news when it is not the one kept with the list.
 		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
 		$look    = PageLooks::choose( $look ?? $list['look'] ?? null, $user_id );
-		$content = SectionKit::for_look( $look )->page( [ 'sections' => $sections ], $theme['shows_title'] );
+		$design  = PageLooks::settings( $look );
+		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], $theme['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return new \WP_Error( $content->get_error_code(), \__( 'This page can no longer be built. Ask for it again in chat.', 'plume' ), [ 'status' => 422 ] );
 		}
@@ -307,12 +308,14 @@ final class PageMaker {
 			$left_out,
 			[
 				'look'        => $look,
+				// Kept whole, so that changing or deleting a saved design leaves this page as it is.
+				'design'      => $design,
 				'built'       => md5( $content ),
 				'sections'    => PageLooks::fingerprint( $sections ),
 				'shows_title' => $theme['shows_title'],
 			]
 		);
-		PageSource::keep( $post_id, $sections, $look );
+		PageSource::keep( $post_id, $sections, $design );
 		if ( $picked ) {
 			PageLooks::remember( $look, $user_id );
 		}

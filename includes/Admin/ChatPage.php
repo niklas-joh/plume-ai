@@ -142,10 +142,7 @@ class ChatPage {
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
 				'canMakePage'     => $can_make_page,
 				'pageDesign'      => $can_make_page && PageLooks::enabled()
-					? [
-						'current' => PageLooks::choose(),
-						'swatch'  => PageLooks::swatch(),
-					]
+					? [ 'current' => PageLooks::choose() ] + PageLooks::label( PageLooks::choose() )
 					: null,
 				// No price is stated for a draft that a provider connected in WordPress writes.
 				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],

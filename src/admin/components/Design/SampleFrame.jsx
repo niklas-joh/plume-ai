@@ -244,11 +244,17 @@ export default function SampleFrame( {
 	const [ height, setHeight ] = useState( MEASURE_HEIGHT );
 	const width = isPhone ? PHONE_WIDTH : DESKTOP_WIDTH;
 	const scale = box.width ? box.width / width : 1;
+	const src = sampleSrc( url, width );
+	// The page last shown stays until the next one has loaded. Each has a frame
+	// of its own, which adds nothing to the browser's history.
+	const [ shown, setShown ] = useState( '' );
+	const frames = shown && shown !== src ? [ shown, src ] : [ src ];
 	// Only a card with more to see is a stop for the keyboard.
 	const scrolls = loaded && height * scale > box.height + 1;
 	useLoadTimeout( boxRef, loaded, look, onFail );
 
-	// Measured again when the layout width changes, as the page reflows.
+	// Measured again for each new page, and when the layout width changes, as
+	// the page reflows.
 	useLayoutEffect( () => {
 		const frame = frameRef.current;
 		const page = frame?.contentDocument?.documentElement;
@@ -262,13 +268,18 @@ export default function SampleFrame( {
 		);
 		frame.style.height = `${ full }px`;
 		setHeight( full );
-	}, [ loaded, width ] );
+	}, [ loaded, shown, width ] );
 
-	const onLoad = () => {
-		if ( ! isGoodSample( documentOf( frameRef.current ), width ) ) {
+	const onLoad = ( { currentTarget } ) => {
+		if ( currentTarget.getAttribute( 'src' ) !== src ) {
+			return;
+		}
+		if ( ! isGoodSample( documentOf( currentTarget ), width ) ) {
 			onFail( look );
 			return;
 		}
+		frameRef.current = currentTarget;
+		setShown( src );
 		setLoaded( true );
 		onLoaded( look );
 	};
@@ -321,22 +332,33 @@ export default function SampleFrame( {
 						className="plume-sample__page"
 						style={ { height: height * scale } }
 					>
-						{ box.width > 0 && (
-							<iframe
-								ref={ frameRef }
-								title={ title }
-								src={ sampleSrc( url, width ) }
-								sandbox="allow-same-origin"
-								tabIndex={ -1 }
-								onLoad={ onLoad }
-								style={ {
-									width,
-									height,
-									transform: `scale(${ scale })`,
-									visibility: loaded ? 'visible' : 'hidden',
-								} }
-							/>
-						) }
+						{ box.width > 0 &&
+							frames.map( ( address ) => {
+								const current =
+									loaded && address === frames[ 0 ];
+								return (
+									<iframe
+										key={ address }
+										title={ title }
+										src={ address }
+										// Never add allow-scripts: together the two undo the sandbox.
+										sandbox="allow-same-origin"
+										tabIndex={ -1 }
+										onLoad={ onLoad }
+										aria-hidden={
+											current ? undefined : true
+										}
+										style={ {
+											width,
+											height,
+											transform: `scale(${ scale })`,
+											visibility: current
+												? 'visible'
+												: 'hidden',
+										} }
+									/>
+								);
+							} ) }
 					</div>
 				</div>
 			</div>

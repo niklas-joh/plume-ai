@@ -9,6 +9,7 @@ import apiFetch from '@wordpress/api-fetch';
 import PageCard from '../../src/admin/components/Chat/PageCard';
 import PageDesignContext from '../../src/admin/components/Design/PageDesignContext';
 import mountRoot from './helpers/mountRoot';
+import { chosen, designChoice } from './helpers/designChoice';
 
 const CARD = { id: 'abc', title: 'Contact us', sections: 3 };
 
@@ -94,12 +95,10 @@ describe( 'PageCard', () => {
 
 	// Answers the card's calls in turn; the designer's own are always the same.
 	const answers = ( ...queue ) =>
-		apiFetch.mockImplementation( ( { path, method } ) => {
+		apiFetch.mockImplementation( ( { path, method, data } ) => {
 			if ( '/plume/v1/design-choice' === path ) {
 				return Promise.resolve(
-					method
-						? {}
-						: { design: 'clear', swatch: '#111', previews: {} }
+					method ? chosen( data.design ) : designChoice()
 				);
 			}
 			return queue.shift()();
@@ -116,6 +115,7 @@ describe( 'PageCard', () => {
 		state: 'ready',
 		preview: '<p>Clear</p>',
 		look: 'clear',
+		name: 'Clear',
 		swatch: '#111',
 	};
 	const MADE = { ...CARD, state: 'made', edit_url: '/edit' };
@@ -123,6 +123,7 @@ describe( 'PageCard', () => {
 		...MADE,
 		preview: '<p>Clear</p>',
 		look: 'clear',
+		name: 'Clear',
 		swatch: '#111',
 		can_change: true,
 	};
@@ -130,7 +131,7 @@ describe( 'PageCard', () => {
 	it( 'shows the design picked and makes the page in it', async () => {
 		answers(
 			gives( READY ),
-			gives( { ...READY, preview: '<p>Bold</p>', look: 'bold' } ),
+			gives( { ...READY, preview: '<p>Bold</p>', look: 'bold', name: 'Bold' } ),
 			gives( { state: 'made' } )
 		);
 		await render();
@@ -160,7 +161,7 @@ describe( 'PageCard', () => {
 	} );
 
 	it( 'tells the message box which design was picked', async () => {
-		answers( gives( READY ), gives( { ...READY, look: 'bold' } ) );
+		answers( gives( READY ), gives( { ...READY, look: 'bold', name: 'Bold' } ) );
 		const used = jest.fn();
 		await act( async () => {
 			root.render(
@@ -172,7 +173,10 @@ describe( 'PageCard', () => {
 
 		await choose( 'Bold' );
 
-		expect( used ).toHaveBeenCalledWith( 'bold', '#111' );
+		expect( used ).toHaveBeenCalledWith( 'bold', {
+			name: 'Bold',
+			swatch: '#111',
+		} );
 	} );
 
 	it( 'changes nothing when the designer is cancelled', async () => {
@@ -212,6 +216,7 @@ describe( 'PageCard', () => {
 				...READY,
 				preview: '<p>Editorial</p>',
 				look: 'editorial',
+				name: 'Editorial',
 			} )
 		);
 		await render();
@@ -220,7 +225,7 @@ describe( 'PageCard', () => {
 		// The button waits only while a made page is being saved.
 		await choose( 'Editorial' );
 		await act( async () =>
-			late( { ...READY, preview: '<p>Bold</p>', look: 'bold' } )
+			late( { ...READY, preview: '<p>Bold</p>', look: 'bold', name: 'Bold' } )
 		);
 
 		expect( named() ).toBe( 'Design: Editorial. Change design' );
@@ -230,7 +235,7 @@ describe( 'PageCard', () => {
 	it( 'gives a made page another design while it is untouched', async () => {
 		answers(
 			gives( CHANGEABLE ),
-			gives( { ...CHANGEABLE, look: 'editorial' } )
+			gives( { ...CHANGEABLE, look: 'editorial', name: 'Editorial' } )
 		);
 		await render( MADE );
 		expect( container.textContent ).toContain(

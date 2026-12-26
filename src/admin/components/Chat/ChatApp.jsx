@@ -114,8 +114,8 @@ function Chat() {
 	);
 	const [ designerOpen, setDesignerOpen ] = useState( false );
 	const designUsed = useCallback(
-		( current, swatch ) =>
-			setPageDesign( ( before ) => before && { current, swatch } ),
+		( current, { name, swatch } ) =>
+			setPageDesign( ( before ) => before && { current, name, swatch } ),
 		[]
 	);
 	const historyButtonRef = useRef( null );
@@ -500,7 +500,7 @@ function Chat() {
 		hasNoPosts,
 		designControl: pageDesign && (
 			<DesignButton
-				design={ pageDesign.current }
+				name={ pageDesign.name }
 				swatch={ pageDesign.swatch }
 				onClick={ () => setDesignerOpen( true ) }
 			/>
@@ -634,6 +634,7 @@ function Chat() {
 					<DesignerModal
 						selected={ pageDesign?.current }
 						onUsed={ designUsed }
+						onChanged={ designUsed }
 						onClose={ () => setDesignerOpen( false ) }
 					/>
 				) }

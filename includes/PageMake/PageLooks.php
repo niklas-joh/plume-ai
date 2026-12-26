@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\ThemeColours;
 
@@ -18,7 +19,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * A page's design is chosen in the chat or on the page card. Each person keeps their own last
- * choice. In code the three designs are still called looks.
+ * choice. A design is one of the three looks Plume ships with, or one the site has saved, which
+ * is a look with its settings changed.
  *
  * @since NEXT_VERSION
  */
@@ -55,13 +57,58 @@ final class PageLooks {
 	}
 
 	/**
+	 * What a design's ID looks like, for REST arguments. Whether it still exists is asked later.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const ID_PATTERN = '^(clear|editorial|bold|' . PageDesigns::ID_PATTERN . ')$';
+
+	/**
 	 * The designs a person can choose from.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string[]
 	 */
 	public static function ids(): array {
-		return SectionKit::LOOKS;
+		return array_merge( SectionKit::LOOKS, array_keys( PageDesigns::all() ) );
+	}
+
+	/**
+	 * What a design draws.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $id A design. One that is not there gives the first look.
+	 * @return array{style: string, colour: string, corners: string, spacing: string, headings: string}
+	 */
+	public static function settings( string $id ): array {
+		$saved = \in_array( $id, SectionKit::LOOKS, true ) ? null : ( PageDesigns::all()[ $id ] ?? null );
+
+		return DesignSettings::clean( $saved ?? [ 'style' => $id ] );
+	}
+
+	/**
+	 * The names of the looks Plume ships with.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, string> Look => name.
+	 */
+	public static function built_in_names(): array {
+		return [
+			'clear'     => \__( 'Clear', 'plume' ),
+			'editorial' => \__( 'Editorial', 'plume' ),
+			'bold'      => \__( 'Bold', 'plume' ),
+		];
+	}
+
+	/**
+	 * What a design is called.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $id A design, which may since have been deleted.
+	 * @return string
+	 */
+	public static function name( string $id ): string {
+		return self::built_in_names()[ $id ] ?? PageDesigns::all()[ $id ]['name'] ?? \__( 'Removed design', 'plume' );
 	}
 
 	/**
@@ -102,13 +149,29 @@ final class PageLooks {
 	}
 
 	/**
-	 * The colour that stands for the designs beside their name: the theme's accent.
+	 * The colour shown beside a design's name: its brand colour.
 	 *
 	 * @since NEXT_VERSION
+	 * @param string $colour The design's colour setting.
 	 * @return string `#rrggbb`.
 	 */
-	public static function swatch(): string {
-		return ThemeColours::surfaces()['accent']['bg']['hex'];
+	public static function swatch( string $colour = '' ): string {
+		return ThemeColours::surfaces( $colour )['accent']['bg']['hex'];
+	}
+
+	/**
+	 * What a button naming a design shows.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string      $id     The design.
+	 * @param string|null $colour The colour to show, when not the design's own today.
+	 * @return array{name: string, swatch: string}
+	 */
+	public static function label( string $id, ?string $colour = null ): array {
+		return [
+			'name'   => self::name( $id ),
+			'swatch' => self::swatch( $colour ?? self::settings( $id )['colour'] ),
+		];
 	}
 
 	/**

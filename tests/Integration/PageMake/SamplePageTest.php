@@ -89,6 +89,19 @@ class SamplePageTest extends IntegrationTestCase {
 		return array_combine( SectionKit::LOOKS, array_map( static fn( string $look ): array => [ $look ], SectionKit::LOOKS ) );
 	}
 
+	public function test_the_link_draws_the_adjustments_asked_for_and_no_others(): void {
+		$url    = SamplePage::urls( self::NEW_SITE )[0]['url'];
+		$drawn  = function ( array $args ) use ( $url ): string {
+			$this->go_to( add_query_arg( $args, $url ) );
+
+			return preg_replace( '/1[5-9]\d{8}/', 'ID', (string) get_post()->post_content );
+		};
+		$square = $drawn( [ 'plume_corners' => 'square' ] );
+
+		$this->assertStringContainsString( 'border-radius:0px', $square );
+		$this->assertSame( $drawn( [] ), $drawn( [ 'plume_corners' => 'neon' ] ) );
+	}
+
 	public function test_a_look_that_does_not_exist_gets_the_ordinary_site(): void {
 		$url = add_query_arg( SamplePage::QUERY, 'neon', SamplePage::urls( self::NEW_SITE )[0]['url'] );
 

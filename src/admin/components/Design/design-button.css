@@ -33,7 +33,12 @@
 	color: var(--plume-color-text-secondary, #50575e);
 }
 
+/* A saved design's name can be long; the full one is the button's label. */
 .plume-design-button__name {
+	max-width: 12ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 	font-weight: 600;
 }
 
@@ -52,5 +57,9 @@
 
 	.plume-design-button__swatch {
 		display: block;
+	}
+
+	.plume-design-button__name {
+		max-width: 24ch;
 	}
 }

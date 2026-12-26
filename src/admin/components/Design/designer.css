@@ -1,5 +1,6 @@
 /* The designer: the preview first and the designs in a row under it on a
-   phone; the designs on the left and the preview on the right when wider. */
+   phone; the designs on the left and the preview on the right when wider, with
+   the adjustments beside them where there is room for all three. */
 
 .plume-designer .components-modal__content {
 	display: flex;
@@ -42,8 +43,12 @@
 	display: flex;
 	flex: 1;
 	flex-direction: column;
-	gap: var(--plume-space-4, 16px);
+	gap: var(--plume-space-3, 12px);
 	min-height: 0;
+
+	/* Where even the smallest preview leaves too little room, this scrolls
+	   rather than running over the buttons below. */
+	overflow-y: auto;
 }
 
 .plume-designer__list {
@@ -101,6 +106,199 @@
 	margin: 0;
 }
 
+.plume-designer__name span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.plume-designer .plume-designer__heading {
+	grid-column: 1 / -1;
+	margin: 0;
+	color: var(--plume-color-text-secondary, #50575e);
+	font-size: 11px;
+	font-weight: 600;
+	line-height: 1.6;
+	text-transform: uppercase;
+}
+
+.plume-designer__empty {
+	grid-column: 1 / -1;
+	color: var(--plume-color-text-secondary, #50575e);
+}
+
+/* The designs are one row on a phone, which has no place for headings. */
+.plume-designer__body:not(.plume-designer__body--names) .plume-designer__list p {
+	display: none;
+}
+
+/* A phone has no room to say what the dialog is for beside what it shows. */
+@media (max-width: 782px) {
+
+	.plume-designer .plume-designer__intro {
+		display: none;
+	}
+}
+
+/* The adjustments, in the designs' place or beside them. */
+.plume-designer__adjust {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: var(--plume-space-4, 16px);
+	min-height: 180px;
+	min-width: 0;
+
+	/* Room for the outlines, which a scrolling box would cut off. */
+	padding: 4px;
+	overflow-y: auto;
+}
+
+.plume-designer__adjust > * {
+	flex: none;
+}
+
+/* With no preview to leave room for, the dialog grows to show every setting. */
+.plume-designer__body--names .plume-designer__adjust {
+	flex: none;
+	overflow: visible;
+}
+
+.plume-designer__adjust .plume-designer__back {
+	align-self: flex-start;
+}
+
+.plume-adjust__group {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.plume-adjust__group legend {
+	margin-bottom: var(--plume-space-2, 8px);
+	padding: 0;
+	font-weight: 600;
+}
+
+.plume-adjust__hint {
+	color: var(--plume-color-text-secondary, #50575e);
+	font-weight: 400;
+}
+
+.plume-adjust__colours {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-1, 4px);
+}
+
+.plume-adjust__colours label,
+.plume-adjust__segments label {
+	position: relative;
+}
+
+/* The radio is unseen but still the whole target, under the picture of it. */
+.plume-adjust__colours input[type="radio"],
+.plume-adjust__segments input[type="radio"] {
+	position: absolute;
+	top: 0;
+	left: 0;
+	z-index: 1;
+	width: 100%;
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+	cursor: pointer;
+}
+
+.plume-adjust__colours label {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--plume-tap-target, 44px);
+	height: var(--plume-tap-target, 44px);
+}
+
+.plume-adjust__colours input + span {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+.plume-adjust__segments {
+	display: flex;
+	gap: 2px;
+	padding: 3px;
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+}
+
+.plume-adjust__segments label {
+	flex: 1;
+	min-width: 0;
+}
+
+.plume-adjust__segments input + span {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: var(--plume-tap-target, 44px);
+	border-radius: 6px;
+}
+
+.plume-adjust__segments input:checked + span {
+	background: var(--plume-brand-ink, #1d2327);
+	color: #fff;
+}
+
+.plume-adjust__segments input:focus-visible + span {
+	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+	outline-offset: 2px;
+}
+
+.plume-adjust__colours input:checked + span {
+	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+	outline-offset: 3px;
+}
+
+.plume-adjust__colours input:focus-visible + span {
+	outline: 4px solid var(--wp-admin-theme-color, #3858e9);
+	outline-offset: 2px;
+}
+
+.plume-adjust__save,
+.plume-adjust__confirm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-2, 8px);
+}
+
+.plume-adjust__save {
+	padding: var(--plume-space-3, 12px);
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+}
+
+.plume-adjust__save .components-base-control {
+	margin: 0;
+}
+
+.plume-adjust__save .components-button {
+	justify-content: center;
+	min-height: var(--plume-tap-target, 44px);
+}
+
+.plume-adjust__more {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+}
+
+.plume-designer .plume-designer__saved:not(:empty) {
+	margin-top: var(--plume-space-3, 12px);
+	color: var(--plume-color-text-secondary, #50575e);
+}
+
 /* Above the designs on a phone, beside them on a wider screen. */
 .plume-designer__preview {
 	display: flex;
@@ -108,7 +306,7 @@
 	flex-direction: column;
 	order: -1;
 	min-width: 0;
-	min-height: 240px;
+	min-height: 160px;
 	padding: var(--plume-space-2, 8px);
 	border-radius: var(--plume-radius-lg, 12px);
 	background: var(--plume-color-surface-2, #f0f0f1);
@@ -126,7 +324,7 @@
 .plume-designer__preview .plume-sample__scroll {
 	flex: 1;
 	height: auto;
-	min-height: 160px;
+	min-height: 120px;
 }
 
 .plume-designer__preview .plume-sample__scroll:focus-visible {
@@ -159,10 +357,15 @@
 	min-height: var(--plume-tap-target, 44px);
 }
 
+.plume-designer__footer .plume-designer__open-adjust {
+	flex-basis: 100%;
+}
+
 /* Just above WordPress's own phone breakpoint, as PHONE_LAYOUT_QUERY. */
 @media (min-width: 783px) {
 
 	.plume-designer__body {
+		gap: var(--plume-space-4, 16px);
 		display: grid;
 		grid-template-columns: 260px minmax(0, 1fr);
 		grid-template-rows: minmax(0, 1fr);
@@ -177,6 +380,19 @@
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		align-content: start;
 		overflow-y: auto;
+	}
+
+	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__list p {
+		display: block;
+	}
+
+	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__adjust {
+		min-height: 0;
+	}
+
+	.plume-adjust__segments input + span,
+	.plume-adjust__save .components-button {
+		min-height: 36px;
 	}
 
 	.plume-designer__name {
@@ -201,5 +417,17 @@
 	.plume-designer__footer .components-button {
 		flex: none;
 		min-height: 40px;
+	}
+
+	.plume-designer__footer .plume-designer__open-adjust {
+		flex-basis: auto;
+	}
+}
+
+/* As WIDE_QUERY. */
+@media (min-width: 1080px) {
+
+	.plume-designer__body--beside {
+		grid-template-columns: 240px minmax(0, 1fr) 280px;
 	}
 }

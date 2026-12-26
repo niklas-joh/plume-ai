@@ -31,6 +31,11 @@ const FREEZE_CSS = `
 	animation: none !important;
 	caret-color: transparent !important;
 }
+/* A WordPress modal is the box its header is placed in only while its opening
+   animation is kept, which the rule above switches off. */
+.components-modal__frame {
+	position: relative;
+}
 /* Environment-driven notices (core nags; Plume's site-level
    SiteUnreachable/TierSyncBackfill/Activation notices, whose state depends on
    whether wp-env reached the Worker). Inline notices inside a screen stay. */
@@ -108,13 +113,13 @@ function sseFrame( event, data, id = 1 ) {
  * Default-deny is the safety guarantee: any cross-origin request is aborted,
  * and any `plume/v1` or `plume-pro/v1` request without a matching fixture gets a 599 and is
  * recorded, which makes `shoot()` fail with a named message. No Plume REST
- * call ever reaches PHP, so the capture cannot trigger an AI provider or
- * Worker call server-side.
+ * call reaches PHP unless its handler says `pass`, which is for reads only,
+ * so the capture cannot trigger an AI provider or Worker call server-side.
  *
  * @param {import('@playwright/test').Page} page
  * @param {Object}  opts
  * @param {string}  opts.baseURL      Site origin; every other origin is aborted.
- * @param {Array<{method: string, route: RegExp, reply: ?Object}>} [opts.handlers] Plume
+ * @param {Array<{method: string, route: RegExp, reply?: ?Object, pass?: boolean}>} [opts.handlers] Plume
  *        mocks; `route` is matched against the part after `/plume/v1` or `/plume-pro/v1`. A `null`
  *        reply never answers, for loading states (shoot with networkIdle: false).
  *        A handler may carry `replies: []` instead of `reply`: they are served
@@ -122,7 +127,9 @@ function sseFrame( event, data, id = 1 ) {
  *        pending. The counter lives inside this prepare() call, so screens do
  *        not leak state into each other. A reply may carry `after`, a promise
  *        it waits for before being sent, so that requests made together can be
- *        answered in a set order.
+ *        answered in a set order. A GET handler with `pass: true` lets the request
+ *        through to PHP, for an answer no fixture can give (such as addresses
+ *        signed with a nonce). Use it only for a route that changes nothing.
  * @param {Object}  [opts.plumeData]  Extra `plumeData` overrides for this screen.
  * @param {?Object} [opts.postLists]  `{ posts, pages }` to serve for the shared post list.
  * @param {?string} [opts.serverState] State name pinned server-side by the
@@ -325,6 +332,9 @@ async function prepare(
 			const handler = handlers.find(
 				( h ) => h.method === method && h.route.test( sub )
 			);
+			if ( handler?.pass && method === 'GET' ) {
+				return route.continue();
+			}
 			if ( handler ) {
 				let reply = handler.reply;
 				if ( handler.replies ) {

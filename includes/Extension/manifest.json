@@ -80,6 +80,7 @@
 				"methods": {
 					"ask": "ask(array $question): array",
 					"credits_left": "credits_left(): ?int",
+					"designer": "designer(): string",
 					"designs": "designs(): array",
 					"fill": "fill(int $post_id, array $sections, string $design, array $links, array $to_check): array",
 					"may_publish": "may_publish(int $post_id): ?array",

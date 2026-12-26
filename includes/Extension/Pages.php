@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Extension;
 
+use Plume\Admin\ScreenAssets;
 use Plume\Content\LayoutGuard;
 use Plume\PageEdit\PageModelCall;
 use Plume\PageEdit\PageWrites;
@@ -184,6 +185,21 @@ final class Pages {
 		PageLooks::remember( $id );
 
 		return true;
+	}
+
+	/**
+	 * Register the design window, for an add-on's screen to enqueue.
+	 *
+	 * Call it on `admin_enqueue_scripts`, then enqueue the handle as a script and as a style. The
+	 * script gives `window.plumeDesigner.open( { design, previews, onUsed } )`: `design` is an `id`
+	 * from designs(), `previews` an address by look, each with a query string, shown in place of
+	 * Plume's sample page, and `onUsed` is called with the design's ID and `{ name, swatch }`.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string The handle, or '' when this person cannot make pages.
+	 */
+	public static function designer(): string {
+		return null === self::refusal() ? ScreenAssets::register( 'designer', [ 'wp-components' ] ) : '';
 	}
 
 	/**

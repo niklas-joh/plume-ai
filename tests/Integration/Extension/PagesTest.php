@@ -116,6 +116,25 @@ class PagesTest extends IntegrationTestCase {
 		return [ $home['post_id'], $services['path'] ];
 	}
 
+	public function test_the_design_window_is_registered_for_someone_who_may_make_pages(): void {
+		$handle = Pages::designer();
+
+		$this->assertTrue( wp_script_is( $handle, 'registered' ) );
+		$this->assertTrue( wp_style_is( $handle, 'registered' ) );
+		$this->assertFalse( wp_script_is( $handle ), 'The add-on enqueues it.' );
+		$this->assertSame( 'plume', wp_scripts()->registered[ $handle ]->textdomain );
+		$this->assertContains( 'wp-api-fetch', wp_scripts()->registered[ $handle ]->deps );
+		$this->assertContains( 'wp-components', wp_styles()->registered[ $handle ]->deps );
+		$this->assertStringContainsString( 'assets/designer/index.js', wp_scripts()->registered[ $handle ]->src );
+		$this->assertSame( 'replace', wp_styles()->get_data( $handle, 'rtl' ) );
+	}
+
+	public function test_the_design_window_is_not_offered_to_someone_who_cannot_make_pages(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
+
+		$this->assertSame( '', Pages::designer() );
+	}
+
 	public function test_a_visitor_and_an_author_get_nothing(): void {
 		$page = self::factory()->post->create(
 			[

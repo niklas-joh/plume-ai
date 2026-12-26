@@ -305,14 +305,15 @@ class ToolExecutor {
 	}
 
 	/**
-	 * Retrieve a list of published pages.
+	 * Retrieve the published pages, and apart from them the unpublished ones the person may read.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Unpublished pages are listed too, without a link.
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
-	private function get_pages( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
+	private function get_pages( array $args, int $user_id ): array {
 		if ( ! \in_array( 'page', $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
@@ -338,9 +339,34 @@ class ToolExecutor {
 				'permalink' => \get_permalink( $post->ID ),
 			];
 		}
+		// A draft has no address to give out, so it is listed on its own for finding it by name.
+		$query = new \WP_Query(
+			[
+				'post_type'      => 'page',
+				'posts_per_page' => $count,
+				'post_status'    => [ 'draft', 'pending', 'future', 'private' ],
+				'orderby'        => 'modified',
+				'no_found_rows'  => true,
+			]
+		);
+
+		$unpublished = [];
+		foreach ( $query->posts as $post ) {
+			if ( ! $this->user_can_read( $user_id, $post ) ) {
+				continue;
+			}
+			$unpublished[] = [
+				'id'     => $post->ID,
+				'title'  => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'status' => $post->post_status,
+			];
+		}
 		\wp_reset_postdata();
 
-		return [ 'pages' => $pages ];
+		return [
+			'pages'       => $pages,
+			'unpublished' => $unpublished,
+		];
 	}
 
 	/**

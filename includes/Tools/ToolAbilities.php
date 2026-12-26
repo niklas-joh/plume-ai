@@ -524,7 +524,7 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'get_pages',
-				'description'     => 'Get a list of pages on the WordPress site. Each page includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL.',
+				'description'     => 'Get a list of pages on the WordPress site. Each published page includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL. `unpublished` lists drafts and other pages not live, to find one the user names; never link to them.',
 				'parameters'      => [
 					'properties' => [
 						'count' => [
@@ -543,8 +543,9 @@ final class ToolAbilities {
 				'personal_data'   => false,
 				'untrusted_input' => true,
 				'output'          => [
-					'pages' => [ 'type' => 'array' ],
-					'error' => [ 'type' => 'string' ],
+					'pages'       => [ 'type' => 'array' ],
+					'unpublished' => [ 'type' => 'array' ],
+					'error'       => [ 'type' => 'string' ],
 				],
 			],
 			[

@@ -713,6 +713,7 @@ final class PageChangeRequest {
 				'- To add a section, use add_section with before or after (the part number of a section) and section. To give a section another layout, use swap_section with its part number and section. Keep all its facts, links and pictures in the new section, and say in your reply if anything had to be left out.',
 				'- In a new section use only **bold**, *italic* and [words](address), with links that start with https://, mailto:, tel: or /. List each gap you wrote for a missing detail in to_check.',
 				'- A contact form goes in a form section, with its number from contact_forms. With none listed, say that Contact Form 7 or WPForms can add one.',
+				'- You change this page itself. If they ask for a new or separate version of it, do what they asked here, and say in your reply that this changed the page itself and that Plume\'s chat can write a separate new version as a draft.',
 				'',
 				SectionList::section_types(),
 				SectionList::no_inventing()

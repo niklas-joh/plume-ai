@@ -861,7 +861,7 @@ final class PageChanges {
 
 		$surfaces = ThemeColours::surfaces();
 		$kit      = SectionKit::for_look( $look );
-		$tone     = static function ( ?int $key ) use ( $fresh, $tree, $surfaces ): ?string {
+		$tone     = static function ( ?int $key ) use ( &$fresh, $tree, $surfaces ): ?string {
 			if ( null === $key ) {
 				return null;
 			}
@@ -879,13 +879,19 @@ final class PageChanges {
 			}
 			[ 'change' => $change, 'done' => $at, 'swapped' => $swapped ] = $fresh[ $key ];
 
-			$level = null !== $swapped && SectionChange::holds_main_heading( $swapped['node'] ) ? 1 : 2;
+			$level   = null !== $swapped && SectionChange::holds_main_heading( $swapped['node'] ) ? 1 : 2;
+			$before  = $tone( $order[ $position - 1 ] ?? null );
+			$after   = $tone( $order[ $position + 1 ] ?? null );
+			$section = SectionChange::set_apart( $change['section'], $before, $after );
+			// The next new section looks at the tone this one was given.
+			$fresh[ $key ]['change']['section'] = $section;
+
 			$built = $kit->section(
-				$change['section'],
+				$section,
 				[
 					'level'  => $level,
-					'before' => $tone( $order[ $position - 1 ] ?? null ),
-					'after'  => $tone( $order[ $position + 1 ] ?? null ),
+					'before' => $before,
+					'after'  => $after,
 				]
 			);
 			if ( \is_wp_error( $built ) ) {

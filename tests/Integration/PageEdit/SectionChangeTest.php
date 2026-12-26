@@ -9,9 +9,11 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageEdit;
 
+use Plume\PageEdit\BlockTree;
 use Plume\PageEdit\PageChanges;
 use Plume\PageEdit\SectionChange;
 use Plume\PageKit\SectionKit;
+use Plume\PageKit\ThemeColours;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -58,7 +60,7 @@ class SectionChangeTest extends IntegrationTestCase {
 	/** The part number of the section whose heading reads as given. */
 	private static function number( string $content, string $heading ): int {
 		$section = 0;
-		foreach ( \Plume\PageEdit\PageParts::of( $content, \Plume\PageEdit\BlockTree::parse( $content ) ) as $part ) {
+		foreach ( \Plume\PageEdit\PageParts::of( $content, BlockTree::parse( $content ) ) as $part ) {
 			if ( null !== $part['section'] ) {
 				$section = $part['part'];
 			}
@@ -114,6 +116,53 @@ class SectionChangeTest extends IntegrationTestCase {
 		$this->assertSame( [ null, 0, 1, 2 ], array_column( $result['sections'], 'from' ) );
 		$this->assertStringStartsWith( '<!-- wp:group', $result['content'] );
 		$this->assertLessThan( strpos( $result['content'], 'Harbour Bakery' ), strpos( $result['content'], 'Closed on Monday' ) );
+	}
+
+	/** The background tone of each section, top to bottom. */
+	private static function tones( string $content ): array {
+		$surfaces = ThemeColours::surfaces();
+
+		return array_map(
+			static fn( array $node ): ?string => SectionChange::tone( $node, $surfaces ),
+			BlockTree::parse( $content )
+		);
+	}
+
+	public function test_a_new_section_does_not_run_into_a_neighbour_of_the_same_background(): void {
+		$page    = self::page();
+		$swapped = PageChanges::apply(
+			$page,
+			[
+				[
+					'op'      => 'swap_section',
+					'part'    => self::number( $page, 'Our story' ),
+					'section' => self::section( 'Our story', 'One oven.', 'soft' ),
+				],
+			]
+		);
+		$added   = PageChanges::apply(
+			$page,
+			[
+				[
+					'op'      => 'add_section',
+					'after'   => self::number( $page, 'Our story' ),
+					'section' => self::section( 'Orders', 'By Friday.' ),
+				],
+				[
+					'op'      => 'add_section',
+					'after'   => self::number( $page, 'Our story' ),
+					'section' => self::section( 'Parking', 'Behind the shop.' ),
+				],
+			]
+		);
+
+		$this->assertSame( [ 'plain', 'soft', 'plain' ], self::tones( $swapped['content'] ) );
+		$this->assertSame( [ 'plain', 'soft', 'plain', 'soft', 'plain' ], self::tones( $added['content'] ) );
+	}
+
+	public function test_a_section_between_both_backgrounds_keeps_the_one_asked_for(): void {
+		$this->assertSame( 'soft', SectionChange::set_apart( [ 'tone' => 'soft' ], 'soft', 'plain' )['tone'] );
+		$this->assertSame( 'accent', SectionChange::set_apart( [ 'tone' => 'accent' ], 'accent', null )['tone'] );
 	}
 
 	public function test_swapping_lists_what_the_new_section_no_longer_holds(): void {

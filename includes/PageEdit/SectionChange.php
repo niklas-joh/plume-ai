@@ -114,6 +114,32 @@ final class SectionChange {
 	}
 
 	/**
+	 * Keep a new section from running into a neighbour of the same background.
+	 *
+	 * The model is not shown the backgrounds, so a plain or soft section takes the other of the
+	 * two when that one matches neither neighbour.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array       $section The section the model described.
+	 * @param string|null $before  Tone above it, from tone().
+	 * @param string|null $after   Tone below it, from tone().
+	 * @return array The section, with its tone changed where needed.
+	 */
+	public static function set_apart( array $section, ?string $before, ?string $after ): array {
+		$tone  = $section['tone'] ?? null;
+		$other = [
+			'plain' => 'soft',
+			'soft'  => 'plain',
+		][ $tone ] ?? null;
+
+		if ( null !== $other && ( $tone === $before || $tone === $after ) && $other !== $before && $other !== $after ) {
+			$section['tone'] = $other;
+		}
+
+		return $section;
+	}
+
+	/**
 	 * Whether a block, or one inside it, is the page's main heading.
 	 *
 	 * @since NEXT_VERSION

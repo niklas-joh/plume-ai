@@ -47,6 +47,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	 */
 	private array $made = [];
 
+	private ?\Closure $theme = null;
+
 	private int $editor;
 
 	/**
@@ -65,6 +67,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->replies = [];
 		$this->calls   = [];
 		$this->made    = [];
+		$this->theme   = null;
 		add_filter( 'pre_http_request', [ $this, 'service' ], 10, 3 );
 	}
 
@@ -75,6 +78,11 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		remove_filter( 'pre_http_request', [ $this, 'service' ], 10 );
 		foreach ( $this->made as $id ) {
 			wp_delete_post( $id, true );
+		}
+		if ( null !== $this->theme ) {
+			remove_filter( 'wp_theme_json_data_theme', $this->theme );
+			wp_clean_theme_json_cache();
+			$this->theme = null;
 		}
 		self::commit_transaction();
 		parent::tearDown();
@@ -717,13 +725,13 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	}
 
 	public function test_a_new_section_on_a_hand_made_page_is_drawn_as_the_page(): void {
-		$width = static fn( $data ) => $data->update_with(
+		$this->theme = static fn( $data ) => $data->update_with(
 			[
 				'version'  => 3,
 				'settings' => [ 'layout' => [ 'contentSize' => '640px' ] ],
 			]
 		);
-		add_filter( 'wp_theme_json_data_theme', $width );
+		add_filter( 'wp_theme_json_data_theme', $this->theme );
 		wp_clean_theme_json_cache();
 		$id = $this->page( [ self::WORDS ] );
 		// What a change leaves on a page Plume did not make: details to check, and no look.
@@ -746,8 +754,6 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		];
 
 		$response = $this->ask( $id, [ self::WORDS ] );
-		remove_filter( 'wp_theme_json_data_theme', $width );
-		wp_clean_theme_json_cache();
 
 		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
 		$markup = $response->get_data()['sections'][1]['markup'];

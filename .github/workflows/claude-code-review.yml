@@ -20,7 +20,8 @@ on:
 jobs:
   # Two jobs, so that whatever reads the PR cannot write anything.
   #   review-session  runs the model. Read-only token, no shell, no PAT, no OIDC.
-  #                   It writes its findings to one JSON file.
+  #                   It returns its findings as structured output, which a later
+  #                   step saves to one JSON file.
   #   claude-review   runs no model and no PR code. It files the issues, posts the
   #                   comment and queues auto-fix. The Merge Gate waits for this job.
   review-session:
@@ -99,6 +100,7 @@ jobs:
               --jq '.[] | "--- \(.filename)\n\(.patch // "(no patch)")"' > .review/pr.diff
 
       - name: Run Claude Code Review
+        id: review
         uses: anthropics/claude-code-action@d44caa1f5268e7643c11e317db4c2ad1e5ea3211 # v1
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
@@ -234,20 +236,33 @@ jobs:
 
             5. **Verdict** — Approved / Needs changes / Needs discussion
 
-            ### Step 3 — Save the result
+            ### Step 3 — Return the result
 
-            Use the Write tool to save exactly one file, `.review/review.json`, holding valid
-            JSON and nothing else:
-
-            {"comment": "<the whole review as markdown>",
-             "issues": [{"title": "...", "kind": "blocking", "body": "...", "not_auto_fixed": "..."}]}
-
-            Use an empty `issues` list when there is nothing to follow up.
-          # No shell and no network: read the checkout, write the result file.
+            Return the result as your structured output; you cannot write files. `comment`
+            is the whole review as markdown. `issues` holds the entries from Step 1, in the
+            order `{{n}}` counts them, each with `title`, `kind`, `body` and, only for an
+            excluded one, `not_auto_fixed`. Use an empty `issues` list when there is nothing
+            to follow up.
+          # No shell, no network and no file writing: read the checkout, return the result.
+          # --json-schema makes the action hand back valid JSON, or fail. A file the model
+          # typed by hand broke whenever the review quoted code.
           # Keep the single quotes: the action reads this like a shell command line.
-          # An Edit(path) rule covers every file-writing tool, Write included; a Write(path)
-          # rule would match nothing.
-          claude_args: "--model ${{ steps.model.outputs.model }} --allowedTools 'Read,Glob,Grep,Edit(.review/**)' --disallowedTools 'Bash,WebFetch,WebSearch,Read(//proc/**)'"
+          claude_args: "--model ${{ steps.model.outputs.model }} --allowedTools 'Read,Glob,Grep' --disallowedTools 'Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch,Read(//proc/**)' --json-schema '{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"comment\",\"issues\"],\"properties\":{\"comment\":{\"type\":\"string\",\"minLength\":1},\"issues\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"additionalProperties\":false,\"required\":[\"title\",\"kind\",\"body\"],\"properties\":{\"title\":{\"type\":\"string\",\"minLength\":1},\"kind\":{\"enum\":[\"blocking\",\"enhancement\",\"nits\"]},\"body\":{\"type\":\"string\",\"minLength\":1},\"not_auto_fixed\":{\"type\":\"string\"}}}}}}'"
+
+      - name: Save the review result
+        # From the action's log file, never through `env:` or an echo: this repository's
+        # job logs are public and the result has not been checked for the token yet.
+        # No successful result with structured output means this step fails, and with it
+        # the review.
+        env:
+          EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/review-result"
+          jq -e '[.[] | select(.type == "result")] | last
+            | select(.subtype == "success" and .is_error != true)
+            | .structured_output | objects' \
+            "$EXECUTION_FILE" > "$RUNNER_TEMP/review-result/review.json"
 
       - name: Refuse a result that carries the model token
         env:
@@ -256,10 +271,10 @@ jobs:
           set -euo pipefail
           # The session shared a process with this token and with untrusted text, and
           # artifacts of a public repository can be downloaded.
-          test -f .review/review.json
-          test ! -L .review/review.json
+          file="$RUNNER_TEMP/review-result/review.json"
+          test -s "$file"
           encoded=$(printf '%s' "$TOKEN" | base64 -w0)
-          if grep -qF -e "$TOKEN" -e "$encoded" .review/review.json; then
+          if grep -qF -e "$TOKEN" -e "$encoded" "$file"; then
             echo "::error::The review file contains a secret; refusing it."
             exit 1
           fi
@@ -268,8 +283,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: review-result
-          path: .review/review.json
-          include-hidden-files: true
+          path: ${{ runner.temp }}/review-result/review.json
           retention-days: 1
           overwrite: true
 

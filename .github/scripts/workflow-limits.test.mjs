@@ -5,6 +5,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { parseReview } from './review-publish.mjs';
 
 const read = ( name ) =>
 	fs.readFileSync(
@@ -108,4 +112,77 @@ test( 'feature-try.yml: the job that holds the AI key can write nothing', () => 
 		.split( '\n      - name: ' )
 		.find( ( step ) => step.startsWith( 'Build the try-out site' ) );
 	assert.ok( build && ! build.includes( 'secrets.' ) );
+} );
+
+const reviewJob = () =>
+	jobs( read( 'claude-code-review.yml' ) ).find( ( job ) =>
+		job.startsWith( '  review-session:' )
+	);
+
+test( 'the review session is given no tool that writes a file', () => {
+	const args = reviewJob().match( /^ +claude_args: ".*"$/m )[ 0 ];
+	const [ , allowed ] = args.match( /--allowedTools '([^']*)'/ );
+	const [ , refused ] = args.match( /--disallowedTools '([^']*)'/ );
+	assert.deepEqual( allowed.split( ',' ), [ 'Read', 'Glob', 'Grep' ] );
+	for ( const tool of [ 'Bash', 'Edit', 'Write', 'NotebookEdit' ] ) {
+		assert.ok( refused.split( ',' ).includes( tool ), tool );
+	}
+} );
+
+/**
+ * Runs the workflow's own save step over an execution log, as the runner would.
+ *
+ * @param {Object[]} messages Messages of the session.
+ * @return {{status: number, review: ?string}} Exit code and the file the step wrote.
+ */
+function saveReview( messages ) {
+	const step = reviewJob()
+		.split( '\n      - name: ' )
+		.find( ( s ) => s.startsWith( 'Save the review result\n' ) );
+	const script = step.split( '\n        run: |\n' )[ 1 ];
+	const temp = fs.mkdtempSync( path.join( os.tmpdir(), 'review-' ) );
+	const log = path.join( temp, 'execution.json' );
+	fs.writeFileSync( log, JSON.stringify( messages ) );
+	const { status } = spawnSync( 'bash', [ '-e', '-c', script ], {
+		env: { ...process.env, EXECUTION_FILE: log, RUNNER_TEMP: temp },
+	} );
+	const file = path.join( temp, 'review-result', 'review.json' );
+	const review = fs.existsSync( file )
+		? fs.readFileSync( file, 'utf8' )
+		: null;
+	fs.rmSync( temp, { recursive: true, force: true } );
+	return { status, review };
+}
+
+const result = ( fields ) => ( {
+	type: 'result',
+	subtype: 'success',
+	is_error: false,
+	...fields,
+} );
+
+test( 'a review that quotes code reaches the publish job readable', () => {
+	const comment = 'Says "hi" and matches `(?<=\\d)`';
+	const { status, review } = saveReview( [
+		{ type: 'assistant' },
+		result( { structured_output: { comment, issues: [] } } ),
+	] );
+	assert.equal( status, 0 );
+	assert.equal( parseReview( review ).comment, comment );
+} );
+
+test( 'a session without a usable result fails the review', () => {
+	const output = { comment: 'x', issues: [] };
+	for ( const messages of [
+		[],
+		[ { type: 'assistant' } ],
+		[ result( {} ) ],
+		[ result( { structured_output: 'x' } ) ],
+		[ result( { is_error: true, structured_output: output } ) ],
+		[ result( { subtype: 'error_max_turns', structured_output: output } ) ],
+		[ result( { structured_output: output } ), result( {} ) ],
+	] ) {
+		const { status } = saveReview( messages );
+		assert.notEqual( status, 0, JSON.stringify( messages ) );
+	}
 } );

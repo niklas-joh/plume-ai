@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /* eslint-disable no-console -- CLI script: stdout carries workflow commands (::warning::) and logs. */
 /**
- * Publishes a code review that a read-only session wrote to a JSON file.
+ * Publishes the code review of a read-only session.
  *
- * The review session has no shell and a read-only token. It reads the diff and writes
- * `{ "comment": "...", "issues": [ { "title", "kind", "body", "not_auto_fixed" } ] }`.
+ * The review session has no shell, no file writing and a read-only token. It reads the diff
+ * and returns `{ "comment": "...", "issues": [ { "title", "kind", "body", "not_auto_fixed" } ] }`
+ * as structured output, which the workflow saves to a JSON file.
  * This script runs in a second job, creates the issues and posts the comment. The file is
  * untrusted: the labels, the header lines the Merge Gate and auto-fix read, and the PR it
  * belongs to are all set here, never by the session.

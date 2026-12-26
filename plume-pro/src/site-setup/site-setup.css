@@ -345,7 +345,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 /* A title on its own is level with its tick and its button. */
-.plume-setup-rows li:where(:has(> span.plume-setup-rows__text > b:only-child)) {
+.plume-setup-rows li:where(:has(> span.plume-setup-rows__text > b:only-child), :has(> .components-checkbox-control):not(:has(.components-base-control__help))) {
 	align-items: center;
 }
 

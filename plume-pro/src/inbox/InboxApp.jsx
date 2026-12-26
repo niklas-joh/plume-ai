@@ -126,10 +126,7 @@ export default function InboxApp( { inbox } ) {
 			document.getElementById( HEADING_ID )?.focus();
 			tell(
 				'success',
-				__(
-					'Undone. The post is in the Trash and the change is waiting for your review again.',
-					'plume-pro'
-				)
+				__( 'Undone. The post is in the Trash.', 'plume-pro' )
 			);
 		} catch ( error ) {
 			tell(

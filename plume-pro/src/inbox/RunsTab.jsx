@@ -123,10 +123,7 @@ export default function RunsTab( { view, active, onUndo } ) {
 			document.getElementById( headingId )?.focus();
 			tell(
 				'success',
-				__(
-					'Undone. The post is in the Trash and the change is waiting for your review again.',
-					'plume-pro'
-				)
+				__( 'Undone. The post is in the Trash.', 'plume-pro' )
 			);
 			onUndo?.();
 		} catch ( error ) {

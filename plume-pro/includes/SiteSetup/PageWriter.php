@@ -109,6 +109,9 @@ final class PageWriter {
 				if ( null === $setup || $setup['id'] !== $setup_id || ! isset( $setup['pages'][ $name ] ) ) {
 					return new WP_Error( 'plume_setup_none', \__( 'That page is not part of your set-up.', 'plume-pro' ), [ 'status' => 404 ] );
 				}
+				if ( SetupStore::publishing( $setup ) ) {
+					return $scheduled ? null : SetupStore::published();
+				}
 				$page = $setup['pages'][ $name ];
 				if ( $scheduled && ( self::writing( $setup ) || ! \in_array( $name, self::left( $setup ), true ) ) ) {
 					return null;
@@ -345,7 +348,7 @@ final class PageWriter {
 		$setup['pages'][ $name ]['credits'] += $credits;
 		$refusal                             = null;
 
-		if ( $setup['pages'][ $name ]['claim'] === $claim ) {
+		if ( $setup['pages'][ $name ]['claim'] === $claim && ! SetupStore::publishing( $setup ) ) {
 			$page          = &$setup['pages'][ $name ];
 			$page['claim'] = '';
 			if ( isset( $got['code'] ) ) {

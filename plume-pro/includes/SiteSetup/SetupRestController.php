@@ -134,6 +134,26 @@ final class SetupRestController {
 		);
 		\register_rest_route(
 			self::API_NAMESPACE,
+			self::ROUTE . '/publish',
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'publish' ],
+				'permission_callback' => $own,
+				'args'                => [
+					'version'     => $version,
+					'hashes'      => [
+						'type'     => 'object',
+						'required' => true,
+					],
+					'front'       => $boolean,
+					'menu'        => $boolean,
+					'sample_page' => $boolean,
+					'gaps_seen'   => $boolean,
+				],
+			]
+		);
+		\register_rest_route(
+			self::API_NAMESPACE,
 			self::ROUTE . '/choices',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -301,6 +321,35 @@ final class SetupRestController {
 		return '' === $html
 			? new WP_Error( 'plume_setup_preview', \__( 'This page cannot be shown yet.', 'plume-pro' ), [ 'status' => 404 ] )
 			: new WP_REST_Response( [ 'html' => $html ] );
+	}
+
+	/**
+	 * POST /site-setup/publish.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request `version`, `hashes`, and `front`, `menu`, `sample_page`, `gaps_seen`.
+	 * @return WP_REST_Response|WP_Error The state.
+	 */
+	public static function publish( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		SiteSetup::allow_time();
+		$choice = static function ( string $key ) use ( $request ): ?bool {
+			$sent = $request->get_param( $key );
+
+			return null === $sent ? null : (bool) $sent;
+		};
+
+		return self::after(
+			Publisher::publish(
+				[
+					'version'     => (int) $request->get_param( 'version' ),
+					'hashes'      => array_map( 'strval', array_filter( (array) $request->get_param( 'hashes' ), 'is_scalar' ) ),
+					'front'       => $choice( 'front' ),
+					'menu'        => $choice( 'menu' ),
+					'sample_page' => $choice( 'sample_page' ),
+					'gaps_seen'   => (bool) $request->get_param( 'gaps_seen' ),
+				]
+			)
+		);
 	}
 
 	/**
@@ -511,6 +560,9 @@ final class SetupRestController {
 				$setup = SetupStore::read_for_change( (int) $request->get_param( 'version' ) );
 				if ( \is_wp_error( $setup ) ) {
 					return $setup;
+				}
+				if ( SetupStore::publishing( $setup ) ) {
+					return SetupStore::published();
 				}
 				$error = $work( $setup );
 				if ( null === $error ) {

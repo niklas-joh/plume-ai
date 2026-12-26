@@ -45,6 +45,9 @@ final class Drafts {
 				if ( ! SiteSetup::enabled() ) {
 					return [ 'refusal' => SiteSetup::blocked() ];
 				}
+				if ( SetupStore::publishing( $setup ) ) {
+					return SetupStore::published();
+				}
 				if ( PageWriter::writing( $setup ) ) {
 					return new WP_Error( 'plume_setup_writing', \__( 'A page is still being written.', 'plume-pro' ), [ 'status' => 409 ] );
 				}

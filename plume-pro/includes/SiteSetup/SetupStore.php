@@ -36,6 +36,13 @@ final class SetupStore {
 	public const OPTION = 'plume_pro_site_setup';
 
 	/**
+	 * The option holding the put back record.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const UNDO = 'plume_pro_site_setup_undo';
+
+	/**
 	 * Name of the lock. WordPress adds `.lock` to the option it makes.
 	 *
 	 * @since NEXT_VERSION
@@ -118,6 +125,61 @@ final class SetupStore {
 	 */
 	public static function delete(): void {
 		\delete_option( self::OPTION );
+	}
+
+	/**
+	 * The record of what publishing changed, so that it can be put back.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>|null Null when there is none.
+	 */
+	public static function read_record(): ?array {
+		self::forget( self::UNDO );
+		$record = \get_option( self::UNDO );
+
+		return \is_array( $record ) ? $record : null;
+	}
+
+	/**
+	 * Keep the put back record. Call only inside locked().
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $record Record.
+	 * @return void
+	 */
+	public static function save_record( array $record ): void {
+		\update_option( self::UNDO, $record, false );
+	}
+
+	/**
+	 * Forget the put back record. Call only inside locked().
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function delete_record(): void {
+		\delete_option( self::UNDO );
+	}
+
+	/**
+	 * Whether publishing this set-up has begun. From then on nothing is written or filled.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return bool
+	 */
+	public static function publishing( array $setup ): bool {
+		return ( self::read_record()['setup'] ?? '' ) === $setup['id'];
+	}
+
+	/**
+	 * The error for work that publishing has closed.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error
+	 */
+	public static function published(): WP_Error {
+		return new WP_Error( 'plume_setup_publishing', \__( 'These pages are being published, so they can no longer be changed here.', 'plume-pro' ), [ 'status' => 409 ] );
 	}
 
 	/**

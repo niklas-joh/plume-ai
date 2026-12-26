@@ -21,9 +21,28 @@ const path = require( 'path' );
 const { execFileSync } = require( 'child_process' );
 const { chromium } = require( '@playwright/test' );
 const { wpLogin } = require( '../helpers/login' );
+const {
+	DRAFT_PAGE_ID,
+	DRAFT_PAGE_TITLE,
+	DRAFT_PAGE_SECTIONS,
+} = require( './fixtures' );
 
 const OUT = path.resolve( __dirname, '../../../../.artifacts/screenshots/ci' );
 const DEFAULT_PASS = 'C8IcqAWJu8F3dOw6E4ndWhIe'; // Same test-only value as global-setup.js.
+
+/**
+ * The WP-CLI command that makes the page the editor shots open, once. The ID is
+ * fixed, so that the shots can name the page before the editor loads.
+ *
+ * @return {string} POSIX sh line.
+ */
+function draftPageCommand() {
+	const quote = ( value ) => `'${ value.replace( /'/g, `'\\''` ) }'`;
+	const content = quote( DRAFT_PAGE_SECTIONS.join( '\n\n' ) );
+	return `wp post get ${ DRAFT_PAGE_ID } --field=ID >/dev/null 2>&1 || wp post create --import_id=${ DRAFT_PAGE_ID } --post_type=page --post_status=draft --post_title=${ quote(
+		DRAFT_PAGE_TITLE
+	) } --post_content=${ content } --post_date='2026-01-12 09:30:00' --post_date_gmt='2026-01-12 09:30:00'`;
+}
 
 /**
  * Builds the shell script run once inside the wp-env CLI container.
@@ -50,6 +69,7 @@ function buildCliScript( user, pass ) {
 		'wp option update plume_site_tier pro_managed',
 		// Without a stored choice every chat shot would be the first card.
 		'wp option update plume_connection managed',
+		draftPageCommand(),
 		// The dashboard Activity widget prints post dates from PHP ("Today, 6:34 am"),
 		// which the browser clock cannot fake. The seeded posts take the install
 		// time, so every run differed. A fixed past date renders as a stable

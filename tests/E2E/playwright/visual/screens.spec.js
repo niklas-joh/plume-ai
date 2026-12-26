@@ -533,13 +533,14 @@ async function openPalette( page, search ) {
 }
 
 /**
- * Opens a new post in the block editor with the Plume sidebar showing.
+ * Opens the block editor with the Plume sidebar showing.
  *
- * @param {import('@playwright/test').Page} page Playwright page.
+ * @param {import('@playwright/test').Page} page  Playwright page.
+ * @param {string}                          [url] Editor address; a new post by default.
  * @return {Promise<import('@playwright/test').Locator>} The sidebar.
  */
-async function openEditorSidebar( page ) {
-	await page.goto( '/wp-admin/post-new.php' );
+async function openEditorSidebar( page, url = '/wp-admin/post-new.php' ) {
+	await page.goto( url );
 	await page.waitForFunction(
 		() =>
 			// @ts-ignore -- wp is the block editor's global.
@@ -588,6 +589,150 @@ async function openEditorSidebar( page ) {
 			.evaluate( () => document.fonts.ready.then( () => true ) );
 	}
 	return sidebar;
+}
+
+/**
+ * Captures a saved chat in one state.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id       Screen id.
+ * @param {Array<Object>}                             thread   The chat's messages.
+ * @param {Array<Object>}                             handlers Handlers that win over chatHandlers().
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureThread(
+	{ page, baseURL, testInfo },
+	id,
+	thread,
+	handlers,
+	ready
+) {
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/conversations\/\d+\/messages$/,
+				reply: json( 200, thread ),
+			},
+			...handlers,
+			...chatHandlers( null ),
+		],
+	} );
+	await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
+	await ready( page );
+	await shoot( page, testInfo, log, { id, fullPage: false } );
+}
+
+/**
+ * Captures the review drawer of a saved chat with a plan waiting.
+ *
+ * @param {Object}                                    args    As captureThread().
+ * @param {string}                                    id      Screen id.
+ * @param {Object}                                    plan    The pending plan.
+ * @param {Object}                                    preview What applying it would save.
+ * @param {(drawer: import('@playwright/test').Locator) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureReview( args, id, plan, preview, ready ) {
+	await captureThread(
+		args,
+		id,
+		fx.CHAT_THREAD,
+		[
+			{
+				method: 'GET',
+				route: /^\/conversations\/\d+\/pending-plan$/,
+				reply: json( 200, { pending_plan: plan } ),
+			},
+			{
+				method: 'GET',
+				route: new RegExp( `^/plans/${ plan.id }/preview$` ),
+				reply: json( 200, preview ),
+			},
+		],
+		( page ) => ready( page.locator( '.plume-review-drawer' ) )
+	);
+}
+
+/**
+ * Waits until the designer's sample pages are drawn: one small one for each of
+ * Plume's designs and the large one. A sample that cannot be shown is left out
+ * by the designer, so a missing one fails the shot.
+ *
+ * @param {import('@playwright/test').Locator} dialog The designer.
+ * @return {Promise<void>}
+ */
+async function expectSamples( dialog ) {
+	const small = dialog.locator( '.plume-sample-thumb iframe' );
+	await expect( small ).toHaveCount( 3, { timeout: READY_TIMEOUT } );
+	// Each is hidden until its page has arrived and can be shown. No scrolling
+	// to them: that moves the dialog's title out of the shot.
+	for ( const frame of await small.all() ) {
+		await expect( frame ).toBeVisible( { timeout: READY_TIMEOUT } );
+	}
+	await expect(
+		dialog.locator( '.plume-sample__page iframe' ).first()
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	await expect
+		.poll(
+			() =>
+				dialog.evaluate( ( element ) =>
+					Array.from( element.querySelectorAll( 'iframe' ) ).every(
+						( frame ) =>
+							frame.contentDocument?.fonts.status === 'loaded'
+					)
+				),
+			{ timeout: READY_TIMEOUT }
+		)
+		.toBe( true );
+}
+
+/**
+ * Opens the fixed draft page in the editor, with its design, the change box and
+ * the checks in the sidebar.
+ *
+ * @param {Object}                          args
+ * @param {import('@playwright/test').Page} args.page
+ * @param {string}                          args.baseURL
+ * @param {Array<Object>}                   [handlers] Extra prepare() handlers.
+ * @return {Promise<{log: Object, sidebar: import('@playwright/test').Locator}>}
+ */
+async function openDraftPage( { page, baseURL }, handlers = [] ) {
+	const log = await prepare( page, {
+		baseURL,
+		plumeData: fx.EDITOR_PAGE_DATA,
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/page-changes\/\d+\/earlier$/,
+				reply: json( 200, { content: null } ),
+			},
+			...handlers,
+		],
+	} );
+	const sidebar = await openEditorSidebar(
+		page,
+		`/wp-admin/post.php?post=${ fx.DRAFT_PAGE_ID }&action=edit`
+	);
+	await expect(
+		sidebar.getByRole( 'textbox', {
+			name: 'Ask Plume to change this page',
+		} )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	await expect(
+		sidebar.getByRole( 'button', { name: /Change design$/ } )
+	).toBeVisible();
+	await expect(
+		page
+			.frameLocator( 'iframe[name="editor-canvas"]' )
+			.getByText( 'Fresh bread every weekend' )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	return { log, sidebar };
 }
 
 /**
@@ -909,23 +1054,140 @@ const CAPTURE = {
 		} );
 	},
 
-	async chat( { page, baseURL, testInfo } ) {
+	async chat( args ) {
+		await captureThread( args, 'chat', fx.CHAT_THREAD, [], ( page ) =>
+			expect(
+				page.locator( '.plume-bubble--ai .plume-bubble__content' )
+			).toContainText( 'Launch post outline', { timeout: READY_TIMEOUT } )
+		);
+	},
+
+	async designer( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
 			handlers: [
-				{
-					method: 'GET',
-					route: /^\/conversations\/\d+\/messages$/,
-					reply: json( 200, fx.CHAT_THREAD ),
-				},
+				// The sample pages' addresses are signed, so PHP gives them.
+				{ method: 'GET', route: /^\/design-choice$/, pass: true },
 				...chatHandlers( null ),
 			],
 		} );
-		await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
-		await expect(
-			page.locator( '.plume-bubble--ai .plume-bubble__content' )
-		).toContainText( 'Launch post outline', { timeout: READY_TIMEOUT } );
-		await shoot( page, testInfo, log, { id: 'chat', fullPage: false } );
+		await openHome( page );
+		await page.getByRole( 'button', { name: /Change design$/ } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Choose a design' } );
+		await expect( dialog ).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expectSamples( dialog );
+		await shoot( page, testInfo, log, {
+			id: 'designer',
+			fullPage: false,
+		} );
+	},
+
+	async 'chat-page'( args ) {
+		await captureThread(
+			args,
+			'chat-page',
+			fx.PAGE_CARD_THREAD,
+			[
+				{
+					method: 'GET',
+					route: /^\/pages\/[a-z0-9]{24}$/,
+					reply: json( 200, fx.PAGE_CARD_STATE ),
+				},
+			],
+			( page ) =>
+				expect(
+					page
+						.frameLocator( '.plume-page-card__preview iframe' )
+						.getByRole( 'heading' )
+				).toBeVisible( { timeout: READY_TIMEOUT } )
+		);
+	},
+
+	async 'chat-page-change'( args ) {
+		await captureThread(
+			args,
+			'chat-page-change',
+			fx.EDIT_CARD_THREAD,
+			[],
+			( page ) =>
+				expect(
+					page.getByRole( 'link', {
+						name: 'Open the page and apply it',
+					} )
+				).toBeVisible( { timeout: READY_TIMEOUT } )
+		);
+	},
+
+	async 'review-update'( args ) {
+		await captureReview(
+			args,
+			'review-update',
+			fx.PLAN_UPDATE,
+			fx.PLAN_UPDATE_PREVIEW,
+			( drawer ) =>
+				expect(
+					drawer.locator( '.plume-review-drawer__length' )
+				).toContainText( 'after this change', {
+					timeout: READY_TIMEOUT,
+				} )
+		);
+	},
+
+	async 'review-new-post'( args ) {
+		await captureReview(
+			args,
+			'review-new-post',
+			fx.PLAN_CREATE,
+			fx.PLAN_CREATE_PREVIEW,
+			( drawer ) =>
+				expect( drawer ).toContainText(
+					'every loaf is shaped by hand',
+					{
+						ignoreCase: true,
+						timeout: READY_TIMEOUT,
+					}
+				)
+		);
+	},
+
+	async 'editor-page'( args ) {
+		const { log } = await openDraftPage( args );
+		// The block editor rarely reaches network idle (autosave, heartbeat).
+		await shoot( args.page, args.testInfo, log, {
+			id: 'editor-page',
+			fullPage: false,
+			networkIdle: false,
+		} );
+	},
+
+	async 'editor-page-changed'( args ) {
+		const { log, sidebar } = await openDraftPage( args, [
+			{
+				method: 'POST',
+				route: /^\/page-changes\/\d+$/,
+				reply: json( 200, fx.PAGE_CHANGE_REPLY ),
+			},
+		] );
+		await sidebar
+			.getByRole( 'textbox', { name: 'Ask Plume to change this page' } )
+			.fill( fx.PAGE_CHANGE_REQUEST );
+		await sidebar
+			.getByRole( 'button', { name: 'Make the change' } )
+			.click();
+		const result = sidebar.locator( '.plume-page-change__result' );
+		await expect( result ).toContainText( 'What changed', {
+			timeout: READY_TIMEOUT,
+		} );
+		// A change that could not be applied shows a warning instead.
+		await expect( sidebar.locator( '.components-notice' ) ).toHaveCount(
+			0
+		);
+		await result.scrollIntoViewIfNeeded();
+		await shoot( args.page, args.testInfo, log, {
+			id: 'editor-page-changed',
+			fullPage: false,
+			networkIdle: false,
+		} );
 	},
 
 	async 'chat-reply'( { page, baseURL, testInfo } ) {

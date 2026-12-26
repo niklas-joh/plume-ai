@@ -25,6 +25,8 @@
  * | WordPress version in the footer         | #footer-upgrade                     | masked by stabilise.js |
  * | Dashboard widget bodies (core + Plume Usage) | #dashboard-widgets .postbox .inside | hidden by stabilise.js CSS |
  * | /settings, /providers, /usage, posts…   | REST                                | fixtures below (router) |
+ * | GET /design-choice (the designer)       | real PHP: its sample addresses carry a nonce | passed through by the router; theme and site title are the wp-env ones |
+ * | The page the editor shots open          | a draft with a fixed ID             | visual-setup.js (draftPageCommand) |
  */
 
 'use strict';
@@ -724,7 +726,229 @@ const RUNS_HISTORY = {
 	queueAvailable: true,
 };
 
+// ── Pages ─────────────────────────────────────────────────────────────────────
+// A draft made by visual-setup.js with a fixed ID, so that `plumeData` can name
+// it before the editor loads.
+const DRAFT_PAGE_ID = 990001;
+const DRAFT_PAGE_TITLE = 'Our weekend bakery';
+const PAGE_DETAIL = '[your street address]';
+const PAGE_DETAIL_PHONE = '[your phone number]';
+const PAGE_INTRO = 'We bake small batches on Friday night and open at eight.';
+const PAGE_INTRO_WARMER =
+	'Come in from the cold: we bake small batches on Friday night and open the doors at eight.';
+
+/** The draft page, one string for each top-level block. */
+const DRAFT_PAGE_SECTIONS = [
+	'<!-- wp:heading --><h2 class="wp-block-heading">Fresh bread every weekend</h2><!-- /wp:heading -->',
+	`<!-- wp:paragraph --><p>${ PAGE_INTRO }</p><!-- /wp:paragraph -->`,
+	'<!-- wp:heading --><h2 class="wp-block-heading">Visit us</h2><!-- /wp:heading -->',
+	`<!-- wp:paragraph --><p>Find us at ${ PAGE_DETAIL } and order ahead on ${ PAGE_DETAIL_PHONE }. <a href="/menu/">See the menu</a></p><!-- /wp:paragraph -->`,
+];
+
+/** `plumeData` of the editor on that page: its design, the change box and the checks. */
+const EDITOR_PAGE_DATA = {
+	pageDesign: {
+		postId: DRAFT_PAGE_ID,
+		kept: true,
+		design: 'editorial',
+		name: 'Editorial',
+		swatch: '#8a3b12',
+	},
+	pageEdit: {
+		postId: DRAFT_PAGE_ID,
+		chatUrl: '/wp-admin/admin.php?page=plume',
+	},
+	pageCheck: {
+		opened: true,
+		details: [
+			{ label: 'Street address', text: PAGE_DETAIL },
+			{ label: 'Phone number', text: PAGE_DETAIL_PHONE },
+		],
+		links: [ { words: 'See the menu', url: '/menu/', found: false } ],
+		leftOut: [ 'Opening hours were not given, so none are shown.' ],
+		chatUrl: '/wp-admin/admin.php?page=plume',
+		binUrl: '/wp-admin/edit.php?post_type=page',
+	},
+};
+
+/** POST /page-changes/{id}: the second section reworded, the rest kept. */
+const PAGE_CHANGE_REQUEST = 'Make the introduction warmer';
+const PAGE_CHANGE_REPLY = {
+	answer: 'I made the introduction warmer.',
+	changes: [ { op: 'text', before: PAGE_INTRO, after: PAGE_INTRO_WARMER } ],
+	addresses: { added: [], removed: [] },
+	sections: DRAFT_PAGE_SECTIONS.map( ( markup, from ) => ( {
+		from,
+		markup:
+			from === 1 ? markup.replace( PAGE_INTRO, PAGE_INTRO_WARMER ) : null,
+	} ) ),
+	credits: 2,
+	credit_status: CREDIT_STATUS,
+	to_check: [],
+};
+
+/**
+ * A chat thread whose reply carries a card.
+ *
+ * @param {string} prompt What the person asked.
+ * @param {string} reply  What Plume said.
+ * @param {Object} card   `{ page_card }` or `{ edit_card }`.
+ * @return {Array<Object>} GET /conversations/{id}/messages.
+ */
+const cardThread = ( prompt, reply, card ) => [
+	{
+		id: 1,
+		conversation_id: 3,
+		role: 'user',
+		content: prompt,
+		model: '',
+		tokens: 0,
+		created_at: UPDATED,
+	},
+	{
+		id: 2,
+		conversation_id: 3,
+		role: 'assistant',
+		content: reply,
+		model: '',
+		tokens: 0,
+		created_at: UPDATED,
+		...card,
+	},
+];
+
+/** A page chat has written, not yet saved. */
+const PAGE_CARD = {
+	id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+	title: 'About our bakery',
+	sections: 4,
+};
+const PAGE_CARD_THREAD = cardThread(
+	'Write an About page for our bakery',
+	'Here is your About page. Open it to save it as a draft.',
+	{ page_card: PAGE_CARD }
+);
+
+/** GET /pages/{id}. The preview stands in for the one the site's theme draws. */
+const PAGE_CARD_STATE = {
+	...PAGE_CARD,
+	state: 'ready',
+	look: 'editorial',
+	name: 'Editorial',
+	swatch: '#8a3b12',
+	preview:
+		'<!DOCTYPE html><html><body style="margin:0;font-family:Georgia,serif;color:#1e1e1e;background:#fbf7f0">' +
+		'<div style="padding:72px 96px;text-align:center">' +
+		'<h1 style="font-size:56px;margin:0 0 24px">About our bakery</h1>' +
+		'<p style="font-size:24px;margin:0 0 32px">Small batches, baked on Friday night, ready when you wake up.</p>' +
+		'<span style="display:inline-block;padding:16px 32px;background:#8a3b12;color:#fff;font-size:20px">Visit us</span>' +
+		'</div></body></html>',
+};
+
+/** A change to a page that chat has worked out and not yet applied. */
+const EDIT_CARD_THREAD = cardThread(
+	PAGE_CHANGE_REQUEST,
+	'Here is what would change on your page.',
+	{
+		edit_card: {
+			id: DRAFT_PAGE_ID,
+			title: DRAFT_PAGE_TITLE,
+			request: PAGE_CHANGE_REQUEST,
+			edit_url: `/wp-admin/post.php?post=${ DRAFT_PAGE_ID }&action=edit`,
+			change: 'fixture-change',
+			preview: {
+				answer: '',
+				changes: [
+					{
+						op: 'text',
+						before: PAGE_INTRO,
+						after: PAGE_INTRO_WARMER,
+					},
+					{
+						op: 'add_section',
+						side: 'after',
+						target_words: 'Visit us',
+						after: 'Saturday market\nYou will also find us by the fountain.',
+					},
+				],
+				addresses: { added: [], removed: [] },
+			},
+		},
+	}
+);
+
+// ── Review drawer ─────────────────────────────────────────────────────────────
+
+const paragraphs = ( list ) =>
+	list
+		.map(
+			( text ) =>
+				`<!-- wp:paragraph --><p>${ text }</p><!-- /wp:paragraph -->`
+		)
+		.join( '\n\n' );
+
+const POST_BEFORE = paragraphs( [
+	'Our sourdough takes two days from the first mix to the last bake.',
+	'We use flour from a mill twelve miles away, milled the week it reaches us.',
+	'Every loaf is shaped by hand, and no two look quite the same.',
+	'Come early on Saturdays, because the seeded rye usually goes first.',
+] );
+
+const POST_AFTER = paragraphs( [
+	'Our sourdough takes two days, from the first mix to the last bake.',
+	'Every loaf is shaped by hand.',
+] );
+
+/** An update waiting for review, which drops text so the length line shows it. */
+const PLAN_UPDATE = {
+	id: 'plan-update-1',
+	plan_type: 'update',
+	post_id: 12,
+	post_type: 'post',
+	post_status: 'publish',
+	changes:
+		'- Tightened the opening.\n- Removed the notes on flour and Saturdays.',
+	can_always_allow: true,
+};
+const PLAN_UPDATE_PREVIEW = {
+	post: { content: POST_BEFORE, type: 'post' },
+	proposed: POST_AFTER,
+	changes: [],
+	skipped: [],
+};
+
+/** A new post waiting for review. */
+const PLAN_CREATE = {
+	id: 'plan-create-1',
+	plan_type: 'create',
+	post_type: 'post',
+	post_status: 'draft',
+	title: 'What makes our sourdough different',
+	outline: 'Two days, one mill, shaped by hand.',
+	content: POST_BEFORE,
+	can_always_allow: true,
+};
+const PLAN_CREATE_PREVIEW = {
+	post: null,
+	proposed: POST_BEFORE,
+	changes: [],
+	skipped: [],
+};
+
 module.exports = {
+	DRAFT_PAGE_ID,
+	DRAFT_PAGE_TITLE,
+	DRAFT_PAGE_SECTIONS,
+	EDITOR_PAGE_DATA,
+	PAGE_CHANGE_REQUEST,
+	PAGE_CHANGE_REPLY,
+	PAGE_CARD_THREAD,
+	PAGE_CARD_STATE,
+	EDIT_CARD_THREAD,
+	PLAN_UPDATE,
+	PLAN_UPDATE_PREVIEW,
+	PLAN_CREATE,
+	PLAN_CREATE_PREVIEW,
 	FIXED_NOW,
 	CALENDAR_POSTS,
 	INBOX_PROPOSALS,

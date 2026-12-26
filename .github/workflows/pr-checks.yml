@@ -128,6 +128,8 @@ jobs:
               - '.wp-env.json'
               - 'package-lock.json'
               - '.github/scripts/merge-gate*'
+              - '.github/scripts/feature-try*'
+              - '.github/workflows/feature-try.yml'
               - '.github/scripts/freemius-upload*'
               - '.github/workflows/freemius-upload.yml'
             # What the free plugin zip holds, what it is built from, and how
@@ -187,6 +189,9 @@ jobs:
 
       - name: Run merge-gate tests
         run: node --test .github/scripts/merge-gate.test.mjs
+
+      - name: Run feature try tests
+        run: node --test .github/scripts/feature-try.test.mjs
 
       - name: Run Freemius upload script tests
         run: node --test .github/scripts/freemius-upload.test.mjs

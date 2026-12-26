@@ -3,6 +3,9 @@
 # no database server, no AI spend. See ../SKILL.md, "Hands-on check".
 #
 #   site.sh start [--pro] [--theme <slug>]   build the site and serve it on $TRY_URL
+#   site.sh start --real-ai [--prepared]     the same, asking the real AI through a spend guard
+#   site.sh prepare [--real-ai]              only download and build, which needs no AI key
+#   site.sh spend                            what a real AI site has spent, fails if something is off
 #   site.sh next [seconds]                   wait for the plugin's next AI request and print it
 #   site.sh tool <id> <name>                 print one tool's full schema from that request
 #   site.sh reply <id> <file|->              answer with a JSON list of content blocks
@@ -17,6 +20,15 @@ PORT="${TRY_PORT:-8899}"
 TRY_URL="http://127.0.0.1:$PORT"
 WP="$DIR/site/wordpress"
 RELAY="$DIR/relay"
+GUARD="$REPO/tests/RealTasks/SpendGuard.php"
+PROVIDER="$REPO/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php"
+# The most one real AI run can spend, in the guard's units.
+BUDGET=150000
+# A real AI site holds the key, so what runs beside it is a pinned and checked copy.
+WP_PIN=7.2
+WP_SHA=1c2cc8b25bf47aedc0bf5efcdd3188280cadab326ef40f2f90f84940517889a7
+SQLITE_PIN=3.2.1
+SQLITE_SHA=931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798
 
 get() { # url file
 	[[ -s "$2" ]] || { curl -fsSL -m 180 -o "$2.part" "$1" && mv "$2.part" "$2"; }
@@ -27,27 +39,24 @@ stop() {
 	rm -f "$DIR/server.pid"
 }
 
-start() {
-	local edition=free theme=""
-	while [[ $# -gt 0 ]]; do
-		case "$1" in
-		--pro) edition=pro ;;
-		--theme) theme="$2"; shift ;;
-		*) echo "Unknown option: $1" >&2; exit 2 ;;
-		esac
-		shift
-	done
+zip_names() { # real
+	WP_ZIP="$DIR/cache/wordpress.zip" SQLITE_ZIP="$DIR/cache/sqlite.zip"
+	[[ "$1" != real ]] || WP_ZIP="$DIR/cache/wordpress-$WP_PIN.zip" SQLITE_ZIP="$DIR/cache/sqlite-$SQLITE_PIN.zip"
+}
 
-	stop
-	rm -rf "$DIR/site" "$RELAY"
-	mkdir -p "$DIR/cache" "$DIR/site" "$RELAY"
-
-	get https://wordpress.org/latest.zip "$DIR/cache/wordpress.zip"
-	get https://downloads.wordpress.org/plugin/sqlite-database-integration.zip "$DIR/cache/sqlite.zip"
-	unzip -q "$DIR/cache/wordpress.zip" -d "$DIR/site"
-	unzip -q "$DIR/cache/sqlite.zip" -d "$WP/wp-content/plugins"
-	cp "$WP/wp-content/plugins/sqlite-database-integration/db.copy" "$WP/wp-content/db.php"
-	sed -i "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$WP/wp-content/plugins/sqlite-database-integration#; s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#" "$WP/wp-content/db.php"
+prepare() {
+	local real="${1:-}"
+	mkdir -p "$DIR/cache"
+	zip_names "$real"
+	if [[ "$real" == real ]]; then
+		get "https://wordpress.org/wordpress-$WP_PIN.zip" "$WP_ZIP"
+		get "https://downloads.wordpress.org/plugin/sqlite-database-integration.$SQLITE_PIN.zip" "$SQLITE_ZIP"
+		printf '%s  %s\n' "$WP_SHA" "$WP_ZIP" "$SQLITE_SHA" "$SQLITE_ZIP" | sha256sum --check --quiet ||
+			{ rm -f "$WP_ZIP" "$SQLITE_ZIP"; exit 1; }
+	else
+		get https://wordpress.org/latest.zip "$WP_ZIP"
+		get https://downloads.wordpress.org/plugin/sqlite-database-integration.zip "$SQLITE_ZIP"
+	fi
 
 	# The plugin needs its one runtime library. Composer often cannot download here, so fall
 	# back to the copy inside the released plugin.
@@ -61,6 +70,63 @@ start() {
 	fi
 	(cd "$REPO" && { [[ -d node_modules ]] || npm ci --no-audit --no-fund --silent; } && npm run build --silent >"$DIR/build.log" 2>&1) ||
 		{ echo "The build failed, see $DIR/build.log" >&2; exit 1; }
+	[[ "$real" != real ]] || (cd "$REPO" && bash .github/actions/live-tests/get-anthropic-provider.sh)
+}
+
+spend() {
+	[[ -f "$RELAY/guard.ser" ]] || { echo "The real AI was never asked."; return 1; }
+	# shellcheck disable=SC2016 # PHP variables, not shell ones.
+	php -r '
+		require $argv[1];
+		$guard = unserialize( file_get_contents( $argv[2] ) );
+		$state = $guard->state();
+		echo $guard->line(), PHP_EOL;
+		$asked      = count( glob( $argv[3] . "/*.request.json" ) );
+		$unanswered = $asked - count( glob( $argv[3] . "/*.response.json" ) );
+		$faults     = array_filter( [
+			0 === $state["requests"] ? "the real AI was never asked" : "",
+			"" !== $state["stopped"] ? "the spend guard stopped the run (" . $state["stopped"] . ")" : "",
+			[] !== $state["errors"] ? "Anthropic refused a request" : "",
+			$unanswered > 0 ? $unanswered . " request(s) got no answer" : "",
+		] );
+		if ( $faults ) {
+			echo "Fault: ", implode( ", ", $faults ), PHP_EOL;
+			exit( 1 );
+		}
+	' "$GUARD" "$RELAY/guard.ser" "$RELAY"
+}
+
+start() {
+	local edition=free theme="" real="" prepared="" key=""
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--pro) edition=pro ;;
+		--theme) theme="$2"; shift ;;
+		--real-ai) real=real ;;
+		--prepared) prepared=1 ;;
+		*) echo "Unknown option: $1" >&2; exit 2 ;;
+		esac
+		shift
+	done
+
+	if [[ -n "$real" ]]; then
+		key="${ANTHROPIC_API_KEY:-}"
+		[[ -n "$key" ]] || { echo "--real-ai needs ANTHROPIC_API_KEY." >&2; exit 1; }
+		# Only the web server gets the key, so no download or build step sees it.
+		export -n ANTHROPIC_API_KEY
+	fi
+
+	stop
+	rm -rf "$DIR/site" "$RELAY" "$DIR/shots" "$DIR/summary.md"
+	mkdir -p "$DIR/cache" "$DIR/site" "$RELAY"
+
+	[[ -n "$prepared" ]] || prepare "$real"
+	zip_names "$real"
+	unzip -q "$WP_ZIP" -d "$DIR/site"
+	unzip -q "$SQLITE_ZIP" -d "$WP/wp-content/plugins"
+	cp "$WP/wp-content/plugins/sqlite-database-integration/db.copy" "$WP/wp-content/db.php"
+	sed -i "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$WP/wp-content/plugins/sqlite-database-integration#; s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#" "$WP/wp-content/db.php"
+
 	ln -s "$REPO" "$WP/wp-content/plugins/plume"
 
 	local pro_lines=""
@@ -72,6 +138,12 @@ start() {
 		pro_lines="define( 'PLUME_PRO_FS_ID', '1' ); define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_try' );"
 	fi
 
+	local real_lines=""
+	if [[ -n "$real" ]]; then
+		[[ -f "$PROVIDER" && -f "$GUARD" ]] || { echo "--real-ai needs the provider plugin, run: site.sh prepare --real-ai" >&2; exit 1; }
+		real_lines="define( 'PLUME_TRY_GUARD', '$GUARD' ); define( 'PLUME_TRY_PROVIDER', '$PROVIDER' ); define( 'PLUME_TRY_BUDGET', $BUDGET );"
+	fi
+
 	cat >"$WP/wp-config.php" <<-PHP
 		<?php
 		define( 'DB_NAME', 'try' ); define( 'DB_USER', '' ); define( 'DB_PASSWORD', '' ); define( 'DB_HOST', '' );
@@ -81,6 +153,7 @@ start() {
 		define( 'PLUME_PROXY_URL', 'http://plume-service.invalid' );
 		define( 'PLUME_TRY_RELAY', '$RELAY' );
 		$pro_lines
+		$real_lines
 		\$table_prefix = 'wp_';
 		if ( ! defined( 'ABSPATH' ) ) { define( 'ABSPATH', __DIR__ . '/' ); }
 		require_once ABSPATH . 'wp-settings.php';
@@ -89,7 +162,7 @@ start() {
 	cp "$HERE/relay.php" "$WP/wp-content/mu-plugins/plume-try-relay.php"
 	: >"$DIR/php.log"
 
-	php "$HERE/install.php" "$WP" "$TRY_URL" "$edition"
+	php "$HERE/install.php" "$WP" "$TRY_URL" "$edition" "$real"
 
 	if [[ -n "$theme" ]]; then
 		get "https://downloads.wordpress.org/theme/$theme.zip" "$DIR/cache/theme-$theme.zip"
@@ -98,6 +171,7 @@ start() {
 		php -r 'require $argv[1] . "/wp-load.php"; switch_theme( $argv[2] );' "$WP" "$theme"
 	fi
 
+	[[ -z "$key" ]] || export ANTHROPIC_API_KEY="$key"
 	PHP_CLI_SERVER_WORKERS=8 setsid nohup php -S "127.0.0.1:$PORT" -t "$WP" "$HERE/router.php" \
 		>"$DIR/server.log" 2>&1 </dev/null &
 	echo $! >"$DIR/server.pid"
@@ -167,6 +241,8 @@ answer() { # id status json-file-or-empty code
 case "${1:-}" in
 start) shift; start "$@" ;;
 stop) stop ;;
+prepare) if [[ "${2:-}" == --real-ai ]]; then prepare real; else prepare; fi ;;
+spend) spend ;;
 next) next "${2:-60}" ;;
 tool)
 	python3 -I -c 'import json,sys; print(json.dumps([t for t in json.load(open(sys.argv[1]))["body"]["tools"] if t["name"]==sys.argv[2]], indent=1))' \
@@ -178,5 +254,5 @@ reply)
 	answer "$2" 200 "$source"
 	;;
 fail) answer "$2" "$3" "" "${4:-}" ;;
-*) sed -n '2,11p' "$0"; exit 2 ;;
+*) sed -n '2,14p' "$0"; exit 2 ;;
 esac

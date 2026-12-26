@@ -43,6 +43,10 @@ export const FORBIDDEN_PATHS = [
 	/^\.claude\/(rules|personas|hooks)\//,
 	/^\.claude\/settings(\.local)?\.json$/,
 	/(^|\/)\.mcp\.json$/,
+	// What limits the spend of a real-AI try, which a push runs before anyone reads it.
+	/^\.claude\/skills\/plume-verify\/try-site\//,
+	/^tests\/FeatureTry\//,
+	/^tests\/RealTasks\/SpendGuard\.php$/,
 ];
 // Symlinks and submodules: a fix never needs either.
 const FORBIDDEN_MODES = [ '120000', '160000' ];

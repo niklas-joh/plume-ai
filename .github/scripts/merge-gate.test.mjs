@@ -123,6 +123,10 @@ test( 'sensitive paths require T2', () => {
 		'tests/InstallCheck/run.sh',
 		'tests/InstallCheck/probe.php',
 		'tests/InstallCheck/intentional-changes.php',
+		'.github/workflows/feature-try.yml',
+		'.github/scripts/feature-try.mjs',
+		'.claude/skills/plume-verify/try-site/relay.php',
+		'tests/RealTasks/SpendGuard.php',
 		'.claude/CLAUDE.md',
 		'CLAUDE.md',
 		'.claude/rules/autonomy-policy.md',
@@ -373,6 +377,19 @@ test( 'a PR whose quality checks have not started yet waits', () => {
 	const v = run( { checks: { CodeQL: 'success' } } );
 	assert.equal( v.state, 'pending' );
 	assert.match( v.description, /not seen yet/ );
+} );
+
+test( 'a PR with a feature scenario waits for its real AI try to have run', () => {
+	const files = [ 'tests/FeatureTry/add-section.js' ];
+	const waiting = run( { files } );
+	assert.equal( waiting.state, 'pending' );
+	assert.match( waiting.description, /not seen yet/ );
+
+	const tried = run( {
+		files,
+		checks: { ...green, 'Feature try (real AI)': 'success' },
+	} );
+	assert.equal( tried.state, 'success' );
 } );
 
 test( 'src changes expect the end-to-end tests to have run', () => {

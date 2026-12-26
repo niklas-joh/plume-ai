@@ -230,6 +230,27 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A failed table creation is not retried for an hour.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_failed_table_creation_is_not_retried_within_the_hour(): void {
+		global $wpdb;
+		set_current_screen( 'dashboard' );
+		delete_option( Schema::CHECK_AFTER_OPTION );
+		Schema::maybe_upgrade();
+
+		update_option( Schema::CHECK_AFTER_OPTION, time() - 1 );
+		set_transient( 'plume_pro_db_retry', 1, HOUR_IN_SECONDS );
+
+		$queries = $wpdb->num_queries;
+		Schema::maybe_upgrade();
+		$this->assertSame( $queries, $wpdb->num_queries, 'Retry transient should short-circuit before any DB access.' );
+		set_current_screen( 'front' );
+	}
+
+	/**
 	 * Starting is refused for an unknown skill, a bad trigger and a user without the capability.
 	 *
 	 * @since NEXT_VERSION

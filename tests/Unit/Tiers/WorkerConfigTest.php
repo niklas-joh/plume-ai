@@ -459,6 +459,15 @@ class WorkerConfigTest extends TestCase {
 		$this->assertCount( 2, $this->requests );
 	}
 
+	public function test_a_refused_token_is_dropped_and_the_site_registers_again_later(): void {
+		$this->answers( [ 'error' => 'Unauthorised' ], 401 );
+
+		$this->assertNull( WorkerConfig::fetch_current() );
+
+		$this->assertArrayNotHasKey( 'plume_site_token', $this->options );
+		$this->assertNotFalse( has_action( 'shutdown', [ \Plume\Proxy\SiteRegistration::class, 'maybe_register' ] ) );
+	}
+
 	public function test_forget_drops_what_was_remembered(): void {
 		$this->answers( self::different() );
 		WorkerConfig::get( 'pro_managed' );

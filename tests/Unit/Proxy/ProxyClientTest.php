@@ -132,13 +132,9 @@ class ProxyClientTest extends TestCase {
 		Functions\expect( 'delete_option' )
 			->once()
 			->with( SiteRegistration::OPTION_TOKEN );
-		Functions\expect( 'has_action' )
-			->once()
-			->with( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] )
-			->andReturn( false );
 		Functions\expect( 'add_action' )
 			->once()
-			->with( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] );
+			->with( 'shutdown', [ SiteRegistration::class, 'maybe_register' ], 200 );
 		Functions\when( '__' )->alias( fn( $s ) => $s );
 
 		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'hi' ] ], 'chat' );

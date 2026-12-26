@@ -190,7 +190,7 @@ export const SENSITIVE = [
 			[
 				'^\\.github\\/workflows\\/(?!(ci|pr-title)\\.yml$)',
 				'^\\.github\\/actions\\/live-tests\\/',
-				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
+				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|autofix-status|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
 				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
 				// What limits the spend of a real AI try.
 				'^\\.github\\/scripts\\/feature-try\\.mjs$',

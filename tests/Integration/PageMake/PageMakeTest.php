@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\PageMake;
 
 use Plume\DB\ConversationStore;
+use Plume\DB\Schema;
 use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageList;
@@ -715,6 +716,42 @@ class PageMakeTest extends IntegrationTestCase {
 	 */
 	public function test_only_a_plain_request_counts_as_asking_for_a_page( string $message, bool $asks ): void {
 		$this->assertSame( $asks, PageCreation::asks_for_a_page( $message ) );
+	}
+
+	/**
+	 * A list planned in a chat goes when that chat is deleted, and other lists stay.
+	 *
+	 * @return void
+	 */
+	public function test_deleting_a_chat_drops_the_pages_planned_in_it(): void {
+		Schema::create_tables();
+		$conversation = ( new ConversationStore() )->create( 'A page' );
+		$in_the_chat  = $this->planned();
+		$elsewhere    = $this->planned();
+		PageList::update( $in_the_chat, [ 'conversation' => $conversation ] );
+
+		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'DELETE', "/plume/v1/conversations/{$conversation}" ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertNull( PageList::get( $in_the_chat ) );
+		$this->assertNotNull( PageList::get( $elsewhere ) );
+	}
+
+	/**
+	 * One person's lists do not pile up: the oldest goes once there are more than thirty.
+	 *
+	 * @return void
+	 */
+	public function test_only_the_newest_thirty_lists_are_kept_for_a_person(): void {
+		$user = get_current_user_id();
+		$ids  = [];
+		for ( $i = 0; $i < 31; $i++ ) {
+			$ids[] = PageList::add( $user, "Page {$i}", [], [] );
+		}
+
+		$this->assertNull( PageList::get( $ids[0] ) );
+		$this->assertNotNull( PageList::get( $ids[1] ) );
+		$this->assertNotNull( PageList::get( $ids[30] ) );
 	}
 
 	/**

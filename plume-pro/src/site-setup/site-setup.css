@@ -107,6 +107,12 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	padding: var(--plume-space-4);
 }
 
+/* A question's fields must not hide under the edge of a phone, so its panel
+   may grow higher. :where() lets the wider layout below still win. */
+.plume-setup__panel:where(.is-asking) {
+	max-height: 82%;
+}
+
 .plume-setup__panel.is-alone {
 	max-height: none;
 	margin: auto;
@@ -154,6 +160,12 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	margin-bottom: calc(-1 * var(--plume-space-4));
 	padding-block: var(--plume-space-4);
 	background: var(--plume-color-bg);
+}
+
+/* A screen on its own keeps its buttons with its words, not at the foot. */
+.plume-setup__panel.is-alone .plume-setup__foot {
+	position: static;
+	margin: 0;
 }
 
 .plume-setup__panel.is-asking > form {

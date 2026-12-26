@@ -212,6 +212,43 @@ class FrameViewTest extends SetupTestCase {
 		$this->assertSame( $this->titles( $setup ), $menu() );
 	}
 
+	public function test_a_header_that_picks_its_pages_first_picks_from_the_site_as_it_will_be(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->editor = get_current_user_id();
+		$this->use_classic_theme( [ 'primary' ] );
+		self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'sample-page',
+			]
+		);
+		$setup = $this->written_setup();
+		// As Kadence draws a header with no menu: the first few pages of a query, then a page menu of those.
+		$menu = function (): array {
+			$picked = new \WP_Query(
+				[
+					'post_type'      => 'page',
+					'orderby'        => 'menu_order title',
+					'order'          => 'ASC',
+					'posts_per_page' => 2,
+				]
+			);
+
+			return $this->labels(
+				(string) wp_page_menu(
+					[
+						'echo'    => false,
+						'include' => implode( ',', wp_list_pluck( $picked->posts, 'ID' ) ),
+					]
+				)
+			);
+		};
+
+		$this->shown( FrameView::url( $setup['id'], 'p2' ) );
+
+		$this->assertSame( array_slice( $this->titles( $setup ), 0, 2 ), $menu() );
+	}
+
 	public function test_the_homepage_is_framed_as_the_front_page_also_before_it_has_a_draft(): void {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$this->editor = get_current_user_id();

@@ -105,29 +105,62 @@ final class FrameMenu {
 		\add_filter(
 			'get_pages',
 			static function ( array $listed, array $args ) use ( $ours, $goes ): array {
-				// Only a list of the whole site's pages: not the children of one, nor a picked few.
-				if ( 'page' !== $args['post_type'] || $args['include'] || $args['child_of'] || $args['parent'] > 0 || $args['meta_key'] || $args['authors']
+				// Not the children of one page, nor a list by someone's or by a field.
+				if ( 'page' !== $args['post_type'] || $args['child_of'] || $args['parent'] > 0 || $args['meta_key'] || $args['authors']
 					|| ! \in_array( 'publish', \wp_parse_list( $args['post_status'] ), true )
 				) {
 					return $listed;
 				}
-				$out = array_merge( \wp_parse_id_list( $args['exclude'] ), \wp_parse_id_list( $args['exclude_tree'] ), [ $goes ] );
-				$all = array_column( $listed, null, 'ID' );
-				foreach ( $ours as $post ) {
-					$all[ $post->ID ] = $post;
-				}
-				$by_order = \str_contains( (string) $args['sort_column'], 'menu_order' );
-				$all      = array_values( array_filter( $all, static fn( object $post ): bool => ! \in_array( $post->ID, $out, true ) ) );
-				usort(
-					$all,
-					static fn( object $a, object $b ): int => [ $by_order ? $a->menu_order : 0, $a->post_title ] <=> [ $by_order ? $b->menu_order : 0, $b->post_title ]
-				);
+				$include = \wp_parse_id_list( $args['include'] );
+				$added   = $include ? array_filter( $ours, static fn( \WP_Post $post ): bool => \in_array( $post->ID, $include, true ) ) : $ours;
+				$out     = array_merge( \wp_parse_id_list( $args['exclude'] ), \wp_parse_id_list( $args['exclude_tree'] ), [ $goes ] );
+				$all     = self::merged( $listed, $added, $out, \str_contains( (string) $args['sort_column'], 'menu_order' ) );
 
 				return $args['number'] ? \array_slice( $all, 0, (int) $args['number'] ) : $all;
 			},
 			10,
 			2
 		);
+		// Kadence picks a header's pages with a query of its own before it lists them.
+		\add_filter(
+			'posts_results',
+			static function ( array $found, \WP_Query $query ) use ( $ours, $goes ): array {
+				$vars = $query->query_vars;
+				if ( $query->is_main_query() || 'page' !== $vars['post_type'] || 'menu_order title' !== $vars['orderby']
+					|| $vars['s'] || $vars['post__in'] || '' !== $vars['post_parent'] || $vars['meta_key'] || $vars['author']
+				) {
+					return $found;
+				}
+				$all = self::merged( $found, $ours, [ $goes ], true );
+
+				return $vars['posts_per_page'] > 0 ? \array_slice( $all, 0, (int) $vars['posts_per_page'] ) : $all;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * A list of pages with the new ones in it, in order.
+	 *
+	 * @param object[]   $listed   Pages listed now.
+	 * @param \WP_Post[] $added    New pages to list.
+	 * @param int[]      $out      IDs to leave out.
+	 * @param bool       $by_order Sort by menu order before title.
+	 * @return object[]
+	 */
+	private static function merged( array $listed, array $added, array $out, bool $by_order ): array {
+		$all = array_column( $listed, null, 'ID' );
+		foreach ( $added as $post ) {
+			$all[ $post->ID ] = $post;
+		}
+		$all = array_values( array_filter( $all, static fn( object $post ): bool => ! \in_array( $post->ID, $out, true ) ) );
+		usort(
+			$all,
+			static fn( object $a, object $b ): int => [ $by_order ? $a->menu_order : 0, $a->post_title ] <=> [ $by_order ? $b->menu_order : 0, $b->post_title ]
+		);
+
+		return $all;
 	}
 
 	/**

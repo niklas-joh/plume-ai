@@ -261,8 +261,8 @@ final class RunContext {
 	/**
 	 * One post idea for each day given, in one call to the text provider.
 	 *
-	 * Plume chooses the route (the managed service, an own key, Ollama or a
-	 * provider connected in WordPress), gathers the site's recent titles, categories and voice, and reports any
+	 * Plume chooses the route (the managed service, an own key, Ollama or
+	 * Claude connected in WordPress), gathers the site's recent titles, categories and voice, and reports any
 	 * credits it spent to the run. A failure the provider reports comes back as an `error`; call it only from a
 	 * step of the run it belongs to, otherwise it is refused.
 	 *

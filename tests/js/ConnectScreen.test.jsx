@@ -28,7 +28,6 @@ const CONNECTION = {
 	ownWriter: '',
 	mustChoose: false,
 	creditsRefused: false,
-	textToProvider: true,
 	askUsage: true,
 	freeCredits: 100,
 };
@@ -267,7 +266,6 @@ describe( 'ConnectScreen', () => {
 			route: '',
 			hasAiClient: true,
 			providerReady: true,
-			anyProviderReady: true,
 			connectorsUrl: '/wp-admin/options-connectors.php',
 			usesConnected: false,
 			isPro: false,
@@ -298,9 +296,6 @@ describe( 'ConnectScreen', () => {
 			expect( text ).toContain( 'No key needed' );
 			expect( text ).toContain(
 				'100 free credits a month. Your requests go to Plume’s service, which uses Claude.'
-			);
-			expect( text ).toContain(
-				'Post drafts and SEO details still use your connected provider, which bills you for them.'
 			);
 			expect( text ).toContain(
 				'Your messages and the site content they need go to Anthropic, through the connection set up in Settings, Connectors. Anthropic bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with Anthropic.'
@@ -350,11 +345,7 @@ describe( 'ConnectScreen', () => {
 		} );
 
 		it( 'shows a link to set a provider up instead of a second choice', () => {
-			render( {
-				...READY,
-				providerReady: false,
-				anyProviderReady: false,
-			} );
+			render( { ...READY, providerReady: false } );
 
 			expect( radios() ).toHaveLength( 1 );
 			const link = [ ...container.querySelectorAll( 'a' ) ].find(
@@ -363,25 +354,13 @@ describe( 'ConnectScreen', () => {
 			expect( link.getAttribute( 'href' ) ).toBe(
 				'/wp-admin/options-connectors.php'
 			);
-			expect( container.textContent ).not.toContain(
-				'still use your connected provider'
-			);
 			expect( container.textContent ).toContain(
 				'Want to use your own Claude account instead?'
 			);
 		} );
 
-		it( 'still says where drafts go when only another provider is ready', () => {
-			render( { ...READY, providerReady: false } );
-
-			expect( radios() ).toHaveLength( 1 );
-			expect( container.textContent ).toContain(
-				'still use your connected provider'
-			);
-		} );
-
 		it.each( [
-			[ 'WordPress 6.9', { hasAiClient: false, providerReady: '', anyProviderReady: '' } ],
+			[ 'WordPress 6.9', { hasAiClient: false, providerReady: '' } ],
 			[ 'a site writing with OpenAI', { ownWriter: 'openai', usesPlume: false } ],
 		] )( 'shows only Plume credits on %s', ( name, overrides ) => {
 			render( { ...READY, ...overrides } );

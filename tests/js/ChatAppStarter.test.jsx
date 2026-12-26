@@ -151,26 +151,6 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( posted[ 1 ].starter ).toBe( 'write_post' );
 	} );
 
-	it( 'says what trying again costs when a connected provider goes while chat is on Plume credits', async () => {
-		replies.push( () =>
-			Promise.reject( {
-				code: 'ai_client_unavailable',
-				message: 'Gone. Trying again uses 10 Plume credits.',
-			} )
-		);
-		await mount();
-		await choose( 'Write a post about a topic' );
-		await send();
-
-		expect( container.textContent ).toContain(
-			'Trying again uses 10 Plume credits.'
-		);
-		expect( container.textContent ).not.toContain(
-			'Claude is not available through WordPress'
-		);
-		expect( button( 'Try again' ) ).toBeDefined();
-	} );
-
 	it( 'names no price when chat does not use Plume credits', async () => {
 		window.plumeData.connection = { usesPlume: false };
 		await mount();
@@ -180,7 +160,7 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( price() ).toBeNull();
 	} );
 
-	it( 'names no price when a connected provider writes the draft', async () => {
+	it( 'names no price when the draft costs no credits', async () => {
 		window.plumeData.draftCredits = '0';
 		await mount();
 		await choose( 'Write a post about a topic' );
@@ -189,7 +169,7 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( price() ).toBeNull();
 	} );
 
-	it( 'still sends a draft, and nothing else, when the service cannot reach the site', async () => {
+	it( 'sends nothing, a draft included, when the service cannot reach the site', async () => {
 		window.plumeData.connection = {
 			usesPlume: true,
 			problem: 'Your site cannot be reached.',
@@ -202,9 +182,8 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( sendButton().disabled ).toBe( true );
 
 		await choose( 'Write a post about a topic' );
-		expect( sendButton().disabled ).toBe( false );
-		await send();
-		expect( posted[ 0 ].starter ).toBe( 'write_post' );
+		expect( sendButton().disabled ).toBe( true );
+		expect( posted ).toHaveLength( 0 );
 	} );
 
 	it( 'does not report a connected provider limit as out of credits', async () => {

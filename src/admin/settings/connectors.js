@@ -64,22 +64,21 @@ export function useConnectors( waiting ) {
  * The sentence shown under a provider's key field when WordPress also has it.
  *
  * Says only what is true on every site: an OpenAI or Google connection serves
- * images when the Image Provider is Automatic, and every connection can write
- * text, but only on a site with no API key of its own, so the line says that
- * condition rather than promising it. In chat, only the two post starters use it,
- * unless the route is 'connected': then Claude runs all of chat and text.
- * It does not say the key above is needed, because a site on the Plume service
- * has none. The answer can be up to a minute old, so it does not say "now". The
- * server only says where a key lives when it is the server's own, so that is all
- * this mentions.
+ * images when the Image Provider is Automatic. No connection writes text unless
+ * the administrator chose Claude through WordPress (route 'connected'): then
+ * Claude runs chat and text. Credits are mentioned only on a site that chose
+ * them. It does not say the key above is needed, because a site on the Plume
+ * service has none. The answer can be up to a minute old, so it does not say
+ * "now". The server only says where a key lives when it is the server's own, so
+ * that is all this mentions.
  *
  * @param {string}  slug    Plume provider slug: claude, openai or gemini.
  * @param {?Object} state   `{ connected, source }` for that provider.
  * @param {string}  [route] 'connected' when chat runs on Claude through WordPress,
- *                          'credits_only' when text goes to Plume credits only.
+ *                          'credits' when text is written with Plume credits.
  * @return {string} The status text, or '' when there is nothing to say.
  */
-export function connectorLine( slug, state, route = 'managed' ) {
+export function connectorLine( slug, state, route = '' ) {
 	if ( ! state?.connected || ! CONNECTOR_NAMES[ slug ] ) {
 		return '';
 	}
@@ -87,11 +86,11 @@ export function connectorLine( slug, state, route = 'managed' ) {
 	const name = CONNECTOR_NAMES[ slug ];
 	const makesImages = IMAGE_PROVIDERS.includes( slug );
 	let text;
-	if ( 'credits_only' === route ) {
+	if ( 'credits' === route ) {
 		text = makesImages
 			? /* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(
-					'%s is also connected in WordPress. Plume uses this connection for images only. Your text uses Plume credits.',
+					'%s is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic. Your text uses Plume credits.',
 					'plume'
 				)
 			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
@@ -115,12 +114,12 @@ export function connectorLine( slug, state, route = 'managed' ) {
 		text = makesImages
 			? /* translators: %s: AI provider name, e.g. "OpenAI". */
 				__(
-					'%s is also connected in WordPress. Plume uses it for images when the Image Provider is Automatic. When your site has no API key of its own, Plume also writes SEO text through it, and posts started with "Write a post about a topic" or "Turn my notes into a post" in chat, so those do not use your Plume credits. Everything else you ask in chat, including changes to a draft, still uses your Plume credits and is not sent through this connection.',
+					'%s is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic.',
 					'plume'
 				)
 			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
 				__(
-					'%s is also connected in WordPress. When your site has no API key of its own, Plume writes SEO text through it, and posts started with "Write a post about a topic" or "Turn my notes into a post" in chat, so those do not use your Plume credits. Everything else you ask in chat, including changes to a draft, still uses your Plume credits, and images do not use this connection.',
+					'%s is also connected in WordPress. Plume does not use this connection now.',
 					'plume'
 				);
 	}

@@ -39,12 +39,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Unless a person chose "Plan now", each request goes to Plume's background service as a batch job at
  * half the credits: the step sends it, then waits (`StepResult::wait()`) and collects it in a later
- * step. A run holds one job at a time. Where a batch is not available (an own key, a provider connected
+ * step. A run holds one job at a time. Where a batch is not available (an own key, Claude connected
  * in WordPress) Plume AI answers `use_sync` and the same step makes the request
  * straight away, as before. A job that was sent is never repeated through the synchronous route, so no
  * request is paid twice.
  *
- * The route (Plume's included service, an own key, Ollama or a provider connected in WordPress) is
+ * The route (Plume's included service, an own key, Ollama or Claude connected in WordPress) is
  * chosen by Plume AI inside `RunContext::ideas()` and `draft()`. This class never sees a provider
  * or a key, and it reports no credits itself: Plume AI reports them to the run.
  *
@@ -463,7 +463,7 @@ final class PlanMyWeek implements StepHandler {
 	/**
 	 * Whether this step may send its request as a batch job: the person did not
 	 * choose Plan now, and no earlier request of this run came back as one to make straight away (`direct`: an own
-	 * key, a provider connected in WordPress). Plume AI still decides, per request, whether a batch is possible.
+	 * key, Claude connected in WordPress). Plume AI still decides, per request, whether a batch is possible.
 	 *
 	 * @since 2.6.0
 	 * @param array<string,mixed> $state The run's state.

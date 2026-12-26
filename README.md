@@ -15,7 +15,7 @@ Plume AI brings an AI writing and design assistant into your WordPress dashboard
 ## Features
 
 - **Chat assistant**: brainstorm, research and rewrite in a conversation that can read your posts and search your content.
-- **Write a post from chat**: start from "Write a post about a topic" or "Turn my notes into a post", get a full draft and review it before anything is saved. A draft has one fixed price in Plume credits, and uses none with your own API key or an AI provider connected in WordPress 7.0 and later.
+- **Write a post from chat**: start from "Write a post about a topic" or "Turn my notes into a post", get a full draft and review it before anything is saved. A draft has one fixed price in Plume credits, and uses none with your own API key, or when you choose Claude through WordPress 7.0 and later.
 - **Editor sidebar and block toolbar**: chat about the post you are editing, check a quick SEO checklist, and ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, with a before-and-after preview to accept or reject.
 - **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
 - **AI images**: create a featured image from a text prompt (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).

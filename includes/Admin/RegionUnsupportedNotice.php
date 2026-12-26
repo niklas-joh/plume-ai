@@ -63,8 +63,6 @@ class RegionUnsupportedNotice {
 		if ( ( new ProviderSettings() )->has_any_key() ) {
 			return;
 		}
-
-		$connectors = RegionRefusal::connectors_url();
 		?>
 		<div class="notice notice-warning">
 			<p>
@@ -75,11 +73,6 @@ class RegionUnsupportedNotice {
 				<a class="button button-primary" href="<?php echo \esc_url( RegionRefusal::settings_url() ); ?>">
 					<?php \esc_html_e( 'Add your own API key', 'plume' ); ?>
 				</a>
-				<?php if ( '' !== $connectors ) : ?>
-					<a class="button" href="<?php echo \esc_url( $connectors ); ?>">
-						<?php \esc_html_e( 'Open Connectors', 'plume' ); ?>
-					</a>
-				<?php endif; ?>
 			</p>
 		</div>
 		<?php

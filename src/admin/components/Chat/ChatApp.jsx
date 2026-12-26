@@ -476,11 +476,8 @@ function Chat() {
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
 	const outOfCredits = !! credits && credits.left <= 0;
-	// Not for a zero balance: the figure is cached, so the service decides. A starter
-	// is still sent when Plume's service cannot reach the site, because a provider
-	// connected in WordPress can write it and only the server knows whether one will.
-	const cannotSend =
-		busyElsewhere || ( Boolean( connection.problem ) && ! starter );
+	// Not for a zero balance: the figure is cached, so the service decides.
+	const cannotSend = busyElsewhere || Boolean( connection.problem );
 
 	const composerProps = {
 		// The pill's starter goes with what is typed, never with a resend.

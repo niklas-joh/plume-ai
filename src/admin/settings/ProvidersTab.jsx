@@ -181,14 +181,7 @@ export default function ProvidersTab( {
 					)
 				: '';
 		}
-		return connection.anyProviderReady &&
-			connection.textToProvider &&
-			! bypassesConnection( connection )
-			? __(
-					'Plan my week uses your connected provider, which bills you for it.',
-					'plume'
-				)
-			: '';
+		return '';
 	}
 
 	function connectionHelp() {
@@ -321,11 +314,12 @@ export default function ProvidersTab( {
 				);
 	}
 
-	let connectorRoute = 'managed';
+	// The stored choice, not the radio: before a choice nothing is said about credits.
+	let connectorRoute = '';
 	if ( usesProvider ) {
 		connectorRoute = 'connected';
-	} else if ( connection.textOnCredits ) {
-		connectorRoute = 'credits_only';
+	} else if ( 'managed' === connection.route && connection.usesPlume ) {
+		connectorRoute = 'credits';
 	}
 
 	const chatModel = settings?.chat_model ?? '';

@@ -28,9 +28,7 @@ use Plume\Tools\ToolRegistry;
 use Plume\Tools\ToolExecutor;
 use Plume\Voice\VoiceInjector;
 use Plume\Proxy\SiteRegistration;
-use Plume\Tiers\TierManager;
 use Plume\Tiers\UsageTracker;
-use Plume\Tiers\WorkerConfig;
 
 /**
  * REST controller that runs one chat turn.
@@ -153,8 +151,7 @@ class ChatRestController {
 	 *                           401/403; 503 with code 'not_registered' while registration is still
 	 *                           completing; 500 on other provider errors or iteration-limit breach.
 	 * @since 2.6.0 With `starter` set to `write_post` the message is drafted into a post that
-	 *                     waits for review (see StarterRunner), by the provider connected in WordPress
-	 *                     when the site's one-shot text goes there; 422 `post_type_not_allowed` when the person
+	 *                     waits for review (see StarterRunner); 422 `post_type_not_allowed` when the person
 	 *                     or the site does not allow it, before anything is stored or spent.
 	 * @throws ProviderException Caught here and mapped to a response (see fail_turn()); it never escapes.
 	 */
@@ -256,15 +253,7 @@ class ChatRestController {
 			);
 		}
 
-		// The starter is one call for one piece of text, so a provider connected in WordPress writes
-		// it, as it does the site's other one-shot text. Chat's own provider plays no part then.
-		$connected = StarterRunner::WRITE_POST === $request->get_param( 'starter' )
-			? $this->make_provider_factory()->connected_text_provider()
-			: null;
-
-		$answering = null === $connected
-			? $this->chat_provider( (string) $provider_param, (string) $model )
-			: [ $connected, $connected->get_slug(), '' ];
+		$answering = $this->chat_provider( (string) $provider_param, (string) $model );
 		if ( $answering instanceof \WP_REST_Response ) {
 			return $answering;
 		}
@@ -273,11 +262,9 @@ class ChatRestController {
 		$user_message_id = $store->add_message( $conv_id, 'user', $content );
 		$history         = $store->get_messages( $conv_id );
 		if ( ProviderFactory::AI_CLIENT_SLUG === $provider_slug ) {
-			// A chat that has started keeps its model. The starter's one call is not part of this.
-			if ( null === $connected ) {
-				$kept  = self::claude_model_of( $history );
-				$model = '' !== $kept ? $kept : $model;
-			}
+			// A chat that has started keeps its model.
+			$kept    = self::claude_model_of( $history );
+			$model   = '' !== $kept ? $kept : $model;
 			$history = Conversation::recent( $history );
 		}
 
@@ -411,23 +398,6 @@ class ChatRestController {
 		$code         = '' !== $e->get_error_code() ? $e->get_error_code() : 'provider_error';
 		$message      = $e->getMessage();
 		$is_connected = ProviderFactory::AI_CLIENT_SLUG === $context->provider_slug;
-
-		// A connection that has gone clears the kept "it works" answer (see WordPressAiProvider), so
-		// trying again can go to the managed service. The person is told what that costs first. On the
-		// `connected` route nothing goes there.
-		if ( $is_connected && ! $this->make_provider_factory()->uses_connected_provider() && ( in_array( $code, [ 'ai_client_unavailable', 'http_request_failed' ], true ) || in_array( $provider_status, [ 401, 403 ], true ) ) ) {
-			$price    = WorkerConfig::known( TierManager::get_user_tier() )['prices']['generator'];
-			$message .= ' ' . sprintf(
-				/* translators: %d: number of credits a drafted post costs. */
-				_n(
-					'If WordPress still has no working provider, trying again uses %d Plume credit.',
-					'If WordPress still has no working provider, trying again uses %d Plume credits.',
-					$price,
-					'plume'
-				),
-				$price
-			);
-		}
 
 		$response    = new \WP_REST_Response(
 			[

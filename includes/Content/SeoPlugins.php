@@ -120,11 +120,6 @@ final class SeoPlugins {
 	 * @return string[] Keys of self::KEYS, 'slim-seo' and self::OTHER. Empty when nothing Plume knows of does.
 	 */
 	public static function active(): array {
-		static $cache = null;
-		if ( null !== $cache ) {
-			return $cache;
-		}
-
 		// Jetpack loads this class only while its SEO tools run: not with the module or its SEO
 		// switch off, nor while it stands down for another plugin, which it then names.
 		$jetpack = class_exists( 'Jetpack_SEO', false );
@@ -143,8 +138,7 @@ final class SeoPlugins {
 			self::OTHER     => ! $jetpack && null !== apply_filters( 'jetpack_seo_conflicting_plugin', null ), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Jetpack's filter.
 		];
 
-		$cache = array_keys( array_filter( $found ) );
-		return $cache;
+		return array_keys( array_filter( $found ) );
 	}
 
 	/**

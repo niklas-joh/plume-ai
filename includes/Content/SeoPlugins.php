@@ -406,7 +406,8 @@ final class SeoPlugins {
 		foreach ( $fields as $field => $value ) {
 			update_post_meta( $post_id, self::KEYS['squirrly'][ $field ], wp_slash( $value ) );
 			// Text already in its record still wins over the meta.
-			if ( self::value( $post_id, $field ) !== $value ) {
+			$kept = self::squirrly_value( $post_id, self::RECORD_FIELDS[ $field ] );
+			if ( '' !== $kept && $kept !== $value ) {
 				$missed[] = $field;
 			}
 		}

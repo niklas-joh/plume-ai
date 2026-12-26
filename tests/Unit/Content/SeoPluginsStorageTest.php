@@ -155,10 +155,11 @@ class SeoPluginsStorageTest extends TestCase {
 	}
 
 	public function test_without_its_service_a_save_the_record_still_overrides_is_reported(): void {
-		$this->site_runs( 'squirrly' );
+		// Yoast SEO too: its old value, not yet overwritten, says nothing about Squirrly's.
+		$this->site_runs( 'yoast', 'squirrly' );
 		$this->squirrly_record( [ 'title' => 'Typed in Squirrly' ] );
 		Functions\when( 'get_post_type' )->justReturn( 'page' );
-		Functions\when( 'get_post_meta' )->justReturn( 'New description' );
+		Functions\when( 'get_post_meta' )->justReturn( 'An old Yoast value' );
 		Functions\when( 'update_post_meta' )->justReturn( true );
 		Functions\when( 'wp_slash' )->returnArg();
 

@@ -769,4 +769,19 @@ describe( 'computeDiff: what a model wrote', () => {
 			/<(form|input|textarea|select|option|button|dialog)\b|style=|popover/
 		);
 	} );
+
+	it( 'shows no drawings, painted boxes or unnamed remote loads, and keeps formulas', () => {
+		const added = computeDiff(
+			'A',
+			'<p><svg width="1" height="1" overflow="visible"><rect width="900" height="900" fill="white"></rect><a xlink:href="https://example.com/a"><text>x</text></a><image href="https://example.com/b.png"></image></svg></p><table background="https://example.com/c.png"><tbody><tr><td>Cell</td></tr></tbody></table><img src="d.png" srcset="https://example.com/e.png 2x"><p><math><mstyle mathbackground="white" mathcolor="white"><mi>y</mi></mstyle></math></p>'
+		)
+			.map( ( block ) => block.addedText ?? '' )
+			.join( '' );
+
+		expect( added ).toContain( '<math>' );
+		expect( added ).toContain( 'Cell' );
+		expect( added ).not.toMatch(
+			/<(svg|rect|image|text)\b|xlink|background=|srcset|mathcolor/
+		);
+	} );
 } );

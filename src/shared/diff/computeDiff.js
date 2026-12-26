@@ -30,11 +30,14 @@ sanitiser.addHook( 'uponSanitizeAttribute', ( node, data ) => {
 	}
 } );
 
-// Other schemes are kept because WordPress saves them. A style element or attribute
-// could hide text or cover the review's own notes, and form fields, dialogs and
-// popovers could pose as part of wp-admin. The text comes from a model, so none
-// of them is shown.
+// Other schemes are kept because WordPress saves them. A style element or attribute,
+// or a drawing, could hide text or cover the review's own notes, and form fields,
+// dialogs and popovers could pose as part of wp-admin. The text comes from a model,
+// so none of them is shown. SVG is left out altogether, and so are attributes that
+// paint over or load things the review's notes would not name. MathML stays, for
+// formulas.
 const SANITISE = {
+	USE_PROFILES: { html: true, mathMl: true },
 	ALLOW_UNKNOWN_PROTOCOLS: true,
 	FORBID_TAGS: [
 		'style',
@@ -46,7 +49,16 @@ const SANITISE = {
 		'button',
 		'dialog',
 	],
-	FORBID_ATTR: [ 'style', 'popover', 'popovertarget' ],
+	FORBID_ATTR: [
+		'style',
+		'popover',
+		'popovertarget',
+		'background',
+		'srcset',
+		'mathbackground',
+		'mathcolor',
+		'xlink:href',
+	],
 };
 
 /**

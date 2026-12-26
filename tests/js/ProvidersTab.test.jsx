@@ -199,42 +199,84 @@ describe( 'ProvidersTab', () => {
 		expect( container.querySelector( '[role="status"]' ) ).toBeNull();
 	} );
 
-	it( 'leaves the Image Provider select unchanged', async () => {
-		await renderTab( {
-			default_provider: 'claude',
-			managed_providers: [ 'claude' ],
-			api_keys: NO_KEYS,
-		} );
+	describe( 'Image Provider', () => {
+		const OTHERS = [ { value: 'wp:openrouter', label: 'OpenRouter' } ];
+		const WARNING =
+			'Other AIs may not give you the style or picture shape you choose. We recommend Google Gemini.';
 
-		const openai = option( 'Image Provider', 'openai' );
-		const gemini = option( 'Image Provider', 'gemini' );
-		expect( openai.disabled ).toBe( false );
-		expect( openai.textContent ).toBe( 'OpenAI (GPT Image)' );
-		expect( gemini.disabled ).toBe( false );
-		expect( gemini.textContent ).toBe( 'Google Gemini' );
-	} );
+		const help = () =>
+			container.querySelector( '[data-help-for="Image Provider"]' );
+		const choices = () => [
+			...container.querySelector( 'select[aria-label="Image Provider"]' )
+				.options,
+		];
 
-	describe( 'Automatic image provider', () => {
-		const ROUTE = {
-			automatic: true,
-			show: true,
-			url: 'https://example.test/wp-admin/options-connectors.php',
-		};
-
-		it( 'offers Automatic when the server says the AI Client is there', async () => {
-			await renderTab( {
-				default_provider: 'claude',
-				api_keys: NO_KEYS,
-				image_route: ROUTE,
-			} );
-
-			expect( option( 'Image Provider', 'auto' ) ).not.toBeNull();
-			expect( option( 'Image Provider', 'auto' ).textContent ).toContain(
-				'Automatic'
+		beforeEach( () => {
+			apiFetch.mockImplementation( ( { path } ) =>
+				Promise.resolve(
+					'/plume/v1/settings/connectors' === path
+						? {
+								present: true,
+								url: '',
+								providers: {},
+								image_ais: OTHERS,
+							}
+						: {}
+				)
 			);
 		} );
 
-		it( 'saves Automatic when it is chosen', async () => {
+		afterEach( () => {
+			apiFetch.mockReset();
+		} );
+
+		it( 'offers Gemini as recommended, OpenAI and the connected picture AIs', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'gemini',
+				managed_providers: [ 'claude' ],
+				api_keys: NO_KEYS,
+			} );
+
+			expect( choices().map( ( o ) => o.textContent ) ).toEqual( [
+				'Google Gemini (recommended)',
+				'OpenAI (GPT Image)',
+				'OpenRouter (through WordPress)',
+			] );
+			// The Plume service does not make pictures, so no choice is disabled for it.
+			expect( choices().some( ( o ) => o.disabled ) ).toBe( false );
+		} );
+
+		it( 'asks for a choice while none is saved', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: '',
+				api_keys: NO_KEYS,
+			} );
+
+			expect( option( 'Image Provider', '' ).textContent ).toBe(
+				'Choose an AI'
+			);
+			expect( help().textContent ).not.toContain( WARNING );
+			expect( help().textContent ).toContain(
+				'Google Gemini is recommended.'
+			);
+		} );
+
+		it( 'keeps a saved AI in the list by name after its connection has gone', async () => {
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'wp:mistral',
+				image_provider_label: 'Mistral',
+				api_keys: NO_KEYS,
+			} );
+
+			expect( option( 'Image Provider', 'wp:mistral' ).textContent ).toBe(
+				'Mistral (through WordPress)'
+			);
+		} );
+
+		it( 'saves the AI that is picked', async () => {
 			const saveSettings = jest.fn();
 			await act( async () => {
 				root.render(
@@ -243,7 +285,6 @@ describe( 'ProvidersTab', () => {
 							default_provider: 'claude',
 							image_provider: 'gemini',
 							api_keys: NO_KEYS,
-							image_route: ROUTE,
 						} }
 						saveSettings={ saveSettings }
 						isSaving={ false }
@@ -255,104 +296,79 @@ describe( 'ProvidersTab', () => {
 				'select[aria-label="Image Provider"]'
 			);
 			await act( async () => {
-				select.value = 'auto';
+				select.value = 'wp:openrouter';
 				select.dispatchEvent(
 					new Event( 'change', { bubbles: true } )
 				);
 			} );
 
 			expect( saveSettings ).toHaveBeenCalledWith( {
-				image_provider: 'auto',
+				image_provider: 'wp:openrouter',
 			} );
 		} );
 
-		it( 'does not offer Automatic without the AI Client', async () => {
-			await renderTab( {
-				default_provider: 'claude',
-				api_keys: NO_KEYS,
-				image_route: { automatic: false, show: false, url: '' },
-			} );
+		it.each( [ 'openai', 'wp:openrouter' ] )(
+			'warns that %s may not follow the style or shape',
+			async ( value ) => {
+				await renderTab( {
+					default_provider: 'claude',
+					image_provider: value,
+					api_keys: NO_KEYS,
+				} );
 
-			expect( option( 'Image Provider', 'auto' ) ).toBeNull();
-		} );
+				expect( help().textContent ).toContain( WARNING );
+			}
+		);
 
-		it( 'keeps a saved Automatic choice in the list even where it is not offered', async () => {
-			await renderTab( {
-				default_provider: 'claude',
-				image_provider: 'auto',
-				api_keys: NO_KEYS,
-				image_route: { automatic: false, show: false, url: '' },
-			} );
-
-			const select = container.querySelector(
-				'select[aria-label="Image Provider"]'
-			);
-			expect( option( 'Image Provider', 'auto' ) ).not.toBeNull();
-			expect( select.value ).toBe( 'auto' );
-		} );
-
-		it( 'links to Connectors while Automatic is chosen and the server asks for it', async () => {
-			await renderTab( {
-				default_provider: 'claude',
-				image_provider: 'auto',
-				api_keys: NO_KEYS,
-				image_route: ROUTE,
-			} );
-
-			const help = container.querySelector(
-				'[data-help-for="Image Provider"]'
-			);
-			expect( help.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
-				ROUTE.url
-			);
-			expect( help.textContent ).not.toMatch(
-				/credit|upgrade|subscribe/i
-			);
-			// Alt text is still read through Gemini, and the help says so.
-			expect( help.textContent ).toContain( 'Gemini' );
-		} );
-
-		it( 'shows no link while another provider is chosen', async () => {
+		it( 'says the key is also used for SEO alt text, with no warning for Gemini', async () => {
 			await renderTab( {
 				default_provider: 'claude',
 				image_provider: 'gemini',
 				api_keys: NO_KEYS,
-				image_route: ROUTE,
 			} );
 
-			const help = container.querySelector(
-				'[data-help-for="Image Provider"]'
-			);
-			expect( help.querySelector( 'a' ) ).toBeNull();
+			expect( help().textContent ).not.toContain( WARNING );
+			expect( help().textContent ).toContain( 'alt text' );
+			expect( help().textContent ).toContain( 'API key' );
 		} );
 
-		it( 'shows no link when the server does not ask for one', async () => {
+		it( 'says alt text still uses Gemini when pictures go through WordPress', async () => {
 			await renderTab( {
 				default_provider: 'claude',
-				image_provider: 'auto',
+				image_provider: 'wp:openrouter',
 				api_keys: NO_KEYS,
-				image_route: { automatic: true, show: false, url: '' },
 			} );
 
-			const help = container.querySelector(
-				'[data-help-for="Image Provider"]'
+			expect( help().textContent ).toContain(
+				'described with Gemini, using your own API key.'
 			);
-			expect( help.querySelector( 'a' ) ).toBeNull();
-		} );
-	} );
-
-	it( 'says the image provider key may also be used for SEO alt text', async () => {
-		await renderTab( {
-			default_provider: 'claude',
-			api_keys: NO_KEYS,
 		} );
 
-		const help = container.querySelector(
-			'[data-help-for="Image Provider"]'
-		);
-		expect( help ).not.toBeNull();
-		expect( help.textContent ).toContain( 'alt text' );
-		expect( help.textContent ).toContain( 'API key' );
+		it( 'links to Connectors only when the server asks for it', async () => {
+			const url = 'https://example.test/wp-admin/options-connectors.php';
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'gemini',
+				api_keys: NO_KEYS,
+				image_route: { show: true, url },
+			} );
+
+			expect( help().querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+				url
+			);
+			expect( help().textContent ).not.toMatch(
+				/credit|upgrade|subscribe/i
+			);
+
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'gemini',
+				api_keys: NO_KEYS,
+				image_route: { show: false, url: '' },
+			} );
+
+			expect( help().querySelector( 'a' ) ).toBeNull();
+		} );
 	} );
 
 	describe( 'once own keys are ending', () => {
@@ -821,10 +837,10 @@ describe( 'ProvidersTab', () => {
 			} );
 			const text = lines().join( '\n' );
 			expect( text ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic.'
+				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above.'
 			);
 			expect( text ).toContain(
-				'Google Gemini is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic. Its key is set by the server.'
+				'Google Gemini is also connected in WordPress. Plume uses this connection only for images, when Google Gemini is your Image Provider and there is no key for it above. Its key is set by the server.'
 			);
 			expect( text ).not.toContain( 'Claude (Anthropic) is also' );
 			expect( text ).toContain(
@@ -863,7 +879,7 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when the Image Provider is Automatic. Its key is set by the server.'
+				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above. Its key is set by the server.'
 			);
 		} );
 
@@ -1557,7 +1573,7 @@ describe( 'ProvidersTab', () => {
 			[
 				'',
 				'openai',
-				'Plume uses this connection only for images, when the Image Provider is Automatic.',
+				'Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above.',
 			],
 			[ 'connected', 'claude', 'Chat, posts and SEO text run on it' ],
 			[
@@ -1568,7 +1584,7 @@ describe( 'ProvidersTab', () => {
 			[
 				'credits',
 				'openai',
-				'Plume uses this connection only for images, when the Image Provider is Automatic. Your text uses Plume credits.',
+				'Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above. Your text uses Plume credits.',
 			],
 		] )( 'describes the %s connection of %s', ( route, slug, words ) => {
 			expect(

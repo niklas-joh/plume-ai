@@ -185,7 +185,12 @@ final class FrameMenu {
 			]
 		);
 		\wp_cache_set( $id, $post, 'posts', MINUTE_IN_SECONDS );
-		\add_action( 'shutdown', static fn() => \wp_cache_delete( $id, 'posts' ) );
+		\add_action(
+			'shutdown',
+			static function () use ( $id ): void {
+				\wp_cache_delete( $id, 'posts' );
+			}
+		);
 
 		return $post;
 	}

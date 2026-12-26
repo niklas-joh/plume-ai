@@ -504,7 +504,7 @@ final class SetupRestController {
 				];
 				if ( \get_current_user_id() !== (int) $setup['user'] ) {
 					// Their drafts stay, and the answer says which.
-					$drafts['kept'] = array_values( array_map( [ Drafts::class, 'title' ], array_filter( $setup['pages'], [ Drafts::class, 'post' ] ) ) );
+					$drafts['kept'] = array_values( array_map( [ Drafts::class, 'title' ], array_filter( $setup['pages'], static fn( array $page ): bool => null !== Drafts::post( $page ) ) ) );
 				} elseif ( $request->get_param( 'trash' ) ) {
 					$drafts = self::trash( $setup );
 				}

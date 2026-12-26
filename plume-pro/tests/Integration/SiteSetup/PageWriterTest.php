@@ -1,0 +1,290 @@
+<?php
+/**
+ * Integration tests: each page of a new site is written, and paid for, once.
+ *
+ * @package Plume\Pro\Tests\Integration
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Pro\Tests\Integration\SiteSetup;
+
+use Plume\Extension\Pages;
+use Plume\Pro\SiteSetup\PageWriter;
+use Plume\Pro\SiteSetup\SetupStore;
+use Plume\Pro\SiteSetup\SiteSetup;
+
+/**
+ * With the real free plugin, Action Scheduler and lock.
+ *
+ * @group integration
+ */
+class PageWriterTest extends SetupTestCase {
+
+	/**
+	 * Pending actions that would carry on writing.
+	 */
+	private static function booked(): int {
+		return count(
+			as_get_scheduled_actions(
+				[
+					'hook'   => PageWriter::HOOK,
+					'status' => \ActionScheduler_Store::STATUS_PENDING,
+				],
+				'ids'
+			)
+		);
+	}
+
+	private static function page( string $name ): array {
+		return SetupStore::read()['pages'][ $name ];
+	}
+
+	public function test_a_page_is_written_once_and_again_only_on_request(): void {
+		$setup = $this->stored();
+
+		PageWriter::write( $setup['id'], 'p1' );
+		PageWriter::write( $setup['id'], 'p1' );
+
+		$this->assertCount( 1, $this->calls );
+		$this->assertSame( 'written', self::page( 'p1' )['state'] );
+		$this->assertSame( 'We bake every morning.', self::page( 'p1' )['sections'][0]['text'] );
+		$this->assertSame( 0, SetupStore::read()['version'], 'A stored page blocks no button.' );
+
+		PageWriter::write( $setup['id'], 'p1', true );
+
+		$this->assertCount( 2, $this->calls );
+		$this->assertSame( 12, self::page( 'p1' )['credits'] );
+		$this->assertSame( 12, SetupStore::read()['spent'] );
+	}
+
+	public function test_the_writer_is_told_the_other_pages_and_only_what_was_typed_is_known(): void {
+		$setup = $this->stored(
+			[
+				'answers' => [
+					'first_step' => [
+						'value' => 'call',
+						'typed' => false,
+					],
+					'reach'      => [
+						'value' => [ 'phone' => '020 7946 0018' ],
+						'typed' => true,
+					],
+				],
+			]
+		);
+		PageWriter::write( $setup['id'], 'p1' );
+
+		PageWriter::write( $setup['id'], 'p2' );
+
+		$sent = $this->calls[1]['messages'][0]['content'];
+		$this->assertStringContainsString( '/plume-page-p1/', $sent );
+		$this->assertStringContainsString( 'We bake every morning.', $sent );
+		$this->assertStringContainsString( 'Call or write to us', $sent );
+		$this->assertSame( "A bakery in town.\n020 7946 0018", PageWriter::brief( SetupStore::read(), 'p2' )['known'] );
+	}
+
+	public function test_a_second_tab_and_the_scheduled_action_never_pay_for_a_claimed_page(): void {
+		$setup           = $this->stored( [ 'asked' => [ 'p1', 'p2', 'p3' ] ] );
+		$second          = null;
+		$this->replies[] = function () use ( $setup, &$second ): array {
+			$second = PageWriter::write( $setup['id'], 'p1', true );
+			PageWriter::carry_on( $setup['id'] );
+
+			return self::written();
+		};
+
+		PageWriter::write( $setup['id'], 'p1' );
+
+		$this->assertSame( 'plume_setup_writing', $second->get_error_code() );
+		$this->assertCount( 1, $this->calls );
+		$this->assertSame( 1, self::booked(), 'The action waits rather than writing beside the browser.' );
+		$this->assertSame( 'written', self::page( 'p1' )['state'] );
+	}
+
+	public function test_a_killed_request_is_paid_for_at_most_twice_without_a_press(): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1' ] ] );
+		// A request that died leaves its claim and its count.
+		$setup['pages']['p1'] = array_replace(
+			$setup['pages']['p1'],
+			[
+				'state'      => 'writing',
+				'claim'      => 'gone',
+				'claimed_at' => time() - SetupStore::CLAIM_LIFE - 1,
+				'tries'      => 1,
+			]
+		);
+		SetupStore::save( $setup );
+		$this->replies = [ 500, 500, 500 ];
+
+		PageWriter::carry_on( $setup['id'] );
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertCount( 1, $this->calls );
+		$this->assertSame( 2, self::page( 'p1' )['tries'] );
+		$this->assertSame( 'failed', self::page( 'p1' )['state'] );
+		$this->assertTrue( SetupStore::read()['cut'] );
+		$this->assertSame( 0, self::booked(), 'A page that failed twice books nothing.' );
+	}
+
+	public function test_a_late_answer_without_its_claim_is_not_stored_but_is_counted(): void {
+		$setup           = $this->stored();
+		$this->replies[] = static function (): array {
+			$setup                         = SetupStore::read();
+			$setup['pages']['p1']['claim'] = 'another';
+			SetupStore::save( $setup );
+
+			return self::written();
+		};
+
+		PageWriter::write( $setup['id'], 'p1' );
+
+		$this->assertSame( [], self::page( 'p1' )['sections'] );
+		$this->assertSame( 'another', self::page( 'p1' )['claim'] );
+		$this->assertSame( 6, SetupStore::read()['spent'] );
+	}
+
+	public function test_a_paid_page_waits_for_a_busy_lock(): void {
+		$setup           = $this->stored();
+		$this->replies[] = static function (): array {
+			update_option( SetupStore::LOCK . '.lock', time() - SetupStore::RELEASE + 2, false );
+
+			return self::written();
+		};
+
+		PageWriter::write( $setup['id'], 'p1' );
+
+		$this->assertSame( 'written', self::page( 'p1' )['state'] );
+	}
+
+	public function test_stop_here_keeps_the_page_being_written(): void {
+		$setup           = $this->stored( [ 'asked' => [ 'p1', 'p2' ] ] );
+		$this->replies[] = static function (): array {
+			$setup          = SetupStore::read();
+			$setup['asked'] = [];
+			SetupStore::save( $setup );
+
+			return self::written();
+		};
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertSame( 'written', self::page( 'p1' )['state'] );
+		$this->assertSame( 0, self::booked() );
+		$this->assertSame( $this->editor, get_current_user_id() );
+	}
+
+	public function test_carrying_on_writes_one_page_at_a_time_in_the_order_of_the_site(): void {
+		$setup = $this->stored( [ 'asked' => [ 'p3', 'p2' ] ] );
+		wp_set_current_user( 0 );
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertCount( 1, $this->calls );
+		$this->assertSame( 'written', self::page( 'p2' )['state'] );
+		$this->assertSame( 1, self::booked() );
+		$this->assertSame( 0, get_current_user_id(), 'Switched back.' );
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertSame( 'written', self::page( 'p3' )['state'] );
+		$this->assertSame( 'planned', self::page( 'p1' )['state'], 'Never asked for.' );
+		$this->assertSame( 0, self::booked() );
+	}
+
+	/**
+	 * Each reason, as something done to the site or the set-up.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function reasons(): array {
+		return array_map(
+			static fn( string $reason ): array => [ $reason ],
+			[
+				'another set-up'   => 'another',
+				'not asked'        => 'not_asked',
+				'feature off'      => 'off',
+				'right lost'       => 'right',
+				'licence ended'    => 'licence',
+				'cannot write'     => 'connection',
+				'credits used up'  => 'credits',
+				'page making off'  => 'pages_off',
+			]
+		);
+	}
+
+	/**
+	 * @dataProvider reasons
+	 */
+	public function test_carrying_on_stops_for_good( string $reason ): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1' ] ] );
+		$id    = $setup['id'];
+		switch ( $reason ) {
+			case 'another':
+				$id = 'gone';
+				break;
+			case 'not_asked':
+				$this->stored( [ 'id' => $id ] );
+				break;
+			case 'off':
+				add_filter( 'plume_pro_site_setup_enabled', '__return_false' );
+				break;
+			case 'right':
+				get_userdata( $this->editor )->add_cap( 'publish_pages', false );
+				break;
+			case 'licence':
+				SiteSetup::check_licence_with( static fn(): bool => false );
+				break;
+			case 'connection':
+				delete_option( \Plume\Proxy\SiteRegistration::OPTION_TOKEN );
+				update_option( 'plume_connection_route', 'none' );
+				break;
+			case 'credits':
+				update_option(
+					'plume_site_used',
+					[
+						'month' => gmdate( 'Y-m' ),
+						'used'  => 1000000,
+					]
+				);
+				break;
+			case 'pages_off':
+				add_filter( 'plume_page_creation_enabled', '__return_false' );
+				break;
+		}
+		if ( 'credits' === $reason ) {
+			$this->assertSame( 0, Pages::credits_left() );
+		}
+		// As Action Scheduler does, with nobody signed in.
+		wp_set_current_user( 0 );
+
+		PageWriter::carry_on( $id );
+
+		$this->assertSame( [], $this->calls );
+		$this->assertSame( 0, self::booked() );
+	}
+
+	public function test_a_draft_the_person_changed_is_not_written_over(): void {
+		$setup = $this->stored();
+		$post  = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_status'  => 'draft',
+				'post_content' => 'My own words.',
+			]
+		);
+
+		$setup['pages']['p1'] = array_replace(
+			$setup['pages']['p1'],
+			[
+				'post_id' => $post,
+				'hash'    => md5( 'What Plume built.' ),
+				'state'   => 'written',
+			]
+		);
+		SetupStore::save( $setup );
+
+		$this->assertSame( 'plume_setup_edited', PageWriter::write( $setup['id'], 'p1', true )->get_error_code() );
+		$this->assertSame( [], $this->calls );
+	}
+}

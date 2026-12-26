@@ -47,6 +47,13 @@ final class ThemeColours {
 	private const MAX_VARIABLE_DEPTH = 6;
 
 	/**
+	 * Contrast with the page below which a colour is a light tint of it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const TINT = 1.25;
+
+	/**
 	 * Theme palette, kebab-case name to `[ 'slug', 'hex' ]`.
 	 *
 	 * @var array<string, array{slug: string, hex: string}>
@@ -433,7 +440,7 @@ final class ThemeColours {
 		$tints = array_filter(
 			$this->palette,
 			fn( array $colour ): bool => $colour['hex'] !== $page
-				&& self::contrast( $colour['hex'], $page ) < 1.25
+				&& self::contrast( $colour['hex'], $page ) < self::TINT
 				&& self::saturation( $colour['hex'] ) < 0.2
 				&& self::contrast( $colour['hex'], $this->ink['hex'] ) >= self::READABLE
 		);

@@ -58,13 +58,11 @@ final class SectionChange {
 	private const MAX_GONE = 10;
 
 	/**
-	 * Contrast with the page below which a background cannot be told from it, and below which
-	 * it is a light tint, the same limit ThemeColours uses to pick its soft colour.
+	 * Contrast with the page below which a background cannot be told from it.
 	 *
 	 * @since NEXT_VERSION
 	 */
 	private const SAME_AS_PAGE = 1.03;
-	private const TINT         = 1.25;
 
 	/**
 	 * Whether everything in a section can be read, and carried into another layout.
@@ -134,7 +132,7 @@ final class SectionChange {
 			return 'plain';
 		}
 
-		return $apart < self::TINT ? 'soft' : null;
+		return $apart < ThemeColours::TINT ? 'soft' : null;
 	}
 
 	/**

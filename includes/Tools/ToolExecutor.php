@@ -268,7 +268,7 @@ class ToolExecutor {
 			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
 			$result['editing_note'] = $this->opens_in_editor( $post, $user_id )
 				// Empty content, so no page is written only to be thrown away.
-				? 'This page is changed in the page editor, not here. If the user asks for a change to it, call plan_update for it with a short description in changes and content set to an empty string: they are then offered a way to make the change there. Do not write out a new version.'
+				? 'This page is changed in the page editor, not here. If the user asks for a change to it, call plan_update for it with a short description in changes, and content and base_version set to empty strings: they are then offered a way to make the change there. Do not write out a new version.'
 				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 

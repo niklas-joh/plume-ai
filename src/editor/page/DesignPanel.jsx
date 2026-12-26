@@ -18,12 +18,7 @@ function Left( { names } ) {
 	}
 	return (
 		<>
-			<p>
-				{ __(
-					'Left as they were, because Plume could not redraw them without losing something:',
-					'plume'
-				) }
-			</p>
+			<p>{ __( 'Left as they were:', 'plume' ) }</p>
 			<ul className="plume-page-design__left">
 				{ names.map( ( name, i ) => (
 					// Two sections can have the same name, so it cannot be the key.
@@ -86,12 +81,6 @@ export default function DesignPanel( { data, change } ) {
 				swatch={ shown.swatch }
 				onClick={ () => setIsOpen( true ) }
 			/>
-			<p className="plume-page-design__note">
-				{ __(
-					'Changes this page only. Nothing is saved until you save the page.',
-					'plume'
-				) }
-			</p>
 			<div role="status">
 				{ unchanged && (
 					<>

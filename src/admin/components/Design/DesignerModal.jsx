@@ -441,9 +441,7 @@ export default function DesignerModal( {
 			onRequestClose={ () => ! isSaving && onClose() }
 		>
 			<p className="plume-designer__intro">
-				{ page
-					? __( 'Changes the design of this page.', 'plume' )
-					: __( 'Used when Plume makes a page.', 'plume' ) }
+				{ ! page && __( 'Used when Plume makes a page.', 'plume' ) }
 				{ hasPreviews &&
 					' ' +
 						__(
@@ -535,12 +533,6 @@ export default function DesignerModal( {
 						' ' +
 							__(
 								'Choosing a design changes the saved draft.',
-								'plume'
-							) }
-					{ page &&
-						' ' +
-							__(
-								'Your page is not saved until you save it.',
 								'plume'
 							) }
 				</p>

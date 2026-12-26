@@ -26,7 +26,7 @@ function Left( { names } ) {
 			</p>
 			<ul className="plume-page-design__left">
 				{ names.map( ( name, i ) => (
-					<li key={ i }>{ name }</li>
+					<li key={ name }>{ name }</li>
 				) ) }
 			</ul>
 		</>

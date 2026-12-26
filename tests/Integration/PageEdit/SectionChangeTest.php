@@ -97,7 +97,7 @@ class SectionChangeTest extends IntegrationTestCase {
 		}
 		$this->assertLessThan( strpos( $result['content'], 'Our story' ), strpos( $result['content'], 'Opening hours' ) );
 		$this->assertSame( 'add_section', $result['changes'][0]['op'] );
-		$this->assertSame( 'Opening hours Monday to Friday.', $result['changes'][0]['after'] );
+		$this->assertSame( "Opening hours\nMonday to Friday.", $result['changes'][0]['after'] );
 	}
 
 	public function test_a_section_can_be_added_first(): void {
@@ -108,7 +108,7 @@ class SectionChangeTest extends IntegrationTestCase {
 				[
 					'op'      => 'add_section',
 					'before'  => self::number( $page, 'Harbour Bakery' ),
-					'section' => self::section( 'Closed on Monday', 'Back on Tuesday.' ),
+					'section' => self::section( 'Closed on Monday', 'Back on Tuesday & Friday.' ),
 				],
 			]
 		);
@@ -116,6 +116,7 @@ class SectionChangeTest extends IntegrationTestCase {
 		$this->assertSame( [ null, 0, 1, 2 ], array_column( $result['sections'], 'from' ) );
 		$this->assertStringStartsWith( '<!-- wp:group', $result['content'] );
 		$this->assertLessThan( strpos( $result['content'], 'Harbour Bakery' ), strpos( $result['content'], 'Closed on Monday' ) );
+		$this->assertSame( "Closed on Monday\nBack on Tuesday & Friday.", $result['changes'][0]['after'] );
 	}
 
 	/** The background tone of each section, top to bottom. */

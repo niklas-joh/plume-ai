@@ -49,21 +49,18 @@ export default function EditPageCard( { card } ) {
 		<div className="plume-page-card">
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
+				{ ready && (
+					<p className="plume-page-card__note">
+						{ __( 'Nothing has changed yet.', 'plume' ) }
+					</p>
+				) }
 				{ preview?.answer && <p>{ preview.answer }</p> }
 				{ ready && (
-					<>
-						<ChangeList
-							changes={ preview.changes }
-							addresses={ preview.addresses }
-							proposed
-						/>
-						<p className="plume-page-card__note">
-							{ __(
-								'Nothing is saved until you press Save in the editor.',
-								'plume'
-							) }
-						</p>
-					</>
+					<ChangeList
+						changes={ preview.changes }
+						addresses={ preview.addresses }
+						proposed
+					/>
 				) }
 				{ card.edit_url ? (
 					<Button

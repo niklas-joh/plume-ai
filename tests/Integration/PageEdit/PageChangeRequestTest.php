@@ -122,6 +122,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$sent = $this->calls[0];
 		$this->assertStringContainsString( 'Monday to Friday.', $sent['messages'][0]['content'] );
 		$this->assertStringContainsString( 'Make it daily', $sent['messages'][0]['content'] );
+		// The change goes straight into the editor, so the reply may say it is made.
+		$this->assertStringNotContainsString( 'Nothing is changed yet', (string) wp_json_encode( $sent ) );
 		$this->assertSame( [ 'propose_page_change', 'find_pictures' ], array_column( $sent['tools'], 'name' ) );
 	}
 
@@ -536,6 +538,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Monday to Friday.', get_post( $id )->post_content );
 		// Only the page tools went with the page's words.
 		$this->assertSame( [ 'propose_page_change', 'find_pictures' ], array_column( $this->calls[1]['tools'], 'name' ) );
+		$this->assertStringContainsString( 'Nothing is changed yet', (string) wp_json_encode( $this->calls[1] ) );
 
 		global $wpdb;
 		$meta = implode( '', $wpdb->get_col( "SELECT meta FROM {$wpdb->prefix}plume_messages" ) );

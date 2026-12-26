@@ -933,8 +933,9 @@ Do this on the dev Worker first, then on production.
 Lets a site that holds a valid Plume Pro licence on Freemius use the Pro credit
 allowance (`pro_managed`). It is on for production and dev (`FREEMIUS_LINK_ENABLED = "1"` in
 `wrangler.toml`), and answers `503 not_enabled` without that, `FREEMIUS_PRODUCT_ID` or the
-`FREEMIUS_API_TOKEN` secret. Plume Pro calls it when the licence changes, and at most once a day
-when an administrator opens a Plume screen.
+`FREEMIUS_API_TOKEN` secret. Plume Pro calls it when the licence or the connection changes, and
+when an administrator opens a Plume screen: at most once a day once linked (or while the route is
+off), otherwise at most once an hour.
 
 The site sends its Bearer token and `{ "install_id": "...", "license_id": "..." }` (the
 second is optional). The Worker trusts neither id:

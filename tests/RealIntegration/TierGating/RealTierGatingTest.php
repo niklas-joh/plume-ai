@@ -52,7 +52,9 @@ class RealTierGatingTest extends RealIntegrationTestCase {
 	 * @since 1.8.0
 	 */
 	public function test_free_tier_seo_is_accessible(): void {
-		$this->activate_free_tier( self::$editor_user_id );
+		$this->activate_plume_credits( self::$editor_user_id );
+		// Only the permission is under test, so nothing is sent and nothing is spent.
+		add_filter( 'pre_http_request', static fn() => new \WP_Error( 'not_sent', 'Not sent by this test.' ) );
 		wp_set_current_user( self::$editor_user_id );
 
 		$post_id  = self::factory()->post->create( [ 'post_status' => 'draft', 'post_author' => self::$editor_user_id ] );

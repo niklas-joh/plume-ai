@@ -187,8 +187,13 @@ function plume_ic_seed(): void {
 	}
 	// Stops the plan being read back from the managed service, which this site cannot reach.
 	set_transient( 'plume_tier_synced', 1, DAY_IN_SECONDS );
-	// The one value written through the plugin, because only it can encrypt the key.
-	( new \Plume\Settings\ProviderSettings() )->set_api_key( 'claude', 'install-check-not-a-real-key' );
+	// A Claude key as an existing site holds it. Written straight to the option, encrypted as the
+	// plugin does it, so the seed does not depend on what the settings screen still accepts.
+	// Tests\Helpers\SavedKey::store() uses the same pattern; kept separate (not autoloaded here).
+	$encrypt = new ReflectionMethod( \Plume\Settings\ProviderSettings::class, 'encrypt' );
+	update_option( 'plume_provider_keys', array( 'claude' => $encrypt->invoke( null, 'install-check-not-a-real-key' ) ) );
+	// The note that a later version has already dealt with own keys, so that the upgrade does it again.
+	delete_option( 'plume_own_key_ended' );
 
 	$user_meta = array(
 		'plume_voice'                      => array( 'tone' => 'formal' ),

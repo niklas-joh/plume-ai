@@ -4,7 +4,8 @@
  *
  * Routes AI calls through the real Cloudflare Worker. Tests chat, post drafting
  * and SEO features to verify the full proxy pipeline works for all features
- * that require the proxy tier, not just chat.
+ * that require the proxy tier, not just chat. These use the CI site's credits, so only the chat
+ * check runs on a pull request.
  *
  * SKIPPED when PLUME_CI_SITE_TOKEN is absent.
  *
@@ -17,6 +18,7 @@ namespace Plume\Tests\RealIntegration\Proxy;
 
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Proxy\SiteRegistration;
+use Plume\Tiers\TierConfig;
 
 /**
  * @since 1.8.0
@@ -28,6 +30,13 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 		parent::setUpBeforeClass();
 		self::skip_without_proxy_token();
 	}
+
+	/**
+	 * Address of every request the site sent during one test.
+	 *
+	 * @var string[]
+	 */
+	private array $requests = [];
 
 	/** @since 1.8.0 */
 	public function setUp(): void {
@@ -41,8 +50,31 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 			update_option( 'plume_proxy_url', rtrim( $proxy_url, '/' ) );
 		}
 
-		// Use trial tier — all features enabled, routes via proxy.
-		$this->activate_free_tier( self::$editor_user_id );
+		// Plume credits, with no provider key of the run's in reach, so every call goes to the Worker.
+		$this->activate_plume_credits( self::$editor_user_id );
+
+		$this->requests = [];
+		add_filter(
+			'pre_http_request',
+			function ( $preempt, $args, $url ) {
+				$this->requests[] = (string) $url;
+				return $preempt;
+			},
+			10,
+			3
+		);
+	}
+
+	/**
+	 * A reply alone does not show the route, because a key in reach would answer too.
+	 */
+	private function assert_went_through_the_worker(): void {
+		$to_worker = array_filter(
+			$this->requests,
+			static fn( string $url ): bool => str_starts_with( $url, TierConfig::get_proxy_url() . '/v1/chat' )
+		);
+		$this->assertNotEmpty( $to_worker, 'No request reached the Worker. Sent to: ' . implode( ', ', $this->requests ) );
+		$this->assertStringNotContainsString( 'api.anthropic.com', implode( ' ', $this->requests ) );
 	}
 
 	/**
@@ -62,7 +94,7 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 			[
 				'content'  => 'Reply with only the word "pong".',
 				'provider' => 'claude',
-				'model'    => 'claude-haiku-4-5-20251001',
+				'model'    => self::CHEAP_MODEL,
 			]
 		);
 
@@ -73,6 +105,7 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 			sprintf( 'Expected 200 from proxy, got %d. Body: %s', $response->get_status(), wp_json_encode( $data ) )
 		);
 		$this->assertNotEmpty( $data['content'] ?? '' );
+		$this->assert_went_through_the_worker();
 	}
 
 	/**
@@ -82,6 +115,7 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_proxy_write_a_post_starter_stages_a_draft(): void {
+		self::skip_in_core_set();
 		wp_set_current_user( self::$editor_user_id );
 
 		$create  = $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Starter Test' ] );
@@ -104,6 +138,7 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 		);
 		$this->assertSame( 'create', $data['pending_plan']['plan_type'] ?? '' );
 		$this->assertNotEmpty( $data['pending_plan']['content'] ?? '' );
+		$this->assert_went_through_the_worker();
 	}
 
 	/**
@@ -112,6 +147,7 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 	 * @since 1.8.0
 	 */
 	public function test_proxy_seo_returns_real_meta(): void {
+		self::skip_in_core_set();
 		wp_set_current_user( self::$editor_user_id );
 
 		$post_id = self::factory()->post->create(
@@ -141,5 +177,6 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 			|| ! empty( $data['og_description'] ?? '' )
 			|| ! empty( $data['excerpt'] ?? '' );
 		$this->assertTrue( $has_content, 'Proxy SEO generate must return at least one non-empty SEO field.' );
+		$this->assert_went_through_the_worker();
 	}
 }

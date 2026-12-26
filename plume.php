@@ -21,6 +21,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Lowest WordPress version Plume runs on. The same number as "Requires at least" above.
+define( 'PLUME_MIN_WP_VERSION', '6.9' );
+
+// WordPress checks the header on install and update, but not when files are copied by hand or
+// WordPress is rolled back. Stop here, before any Plume class loads.
+if ( ! is_wp_version_compatible( PLUME_MIN_WP_VERSION ) ) {
+	add_action(
+		'admin_notices',
+		static function (): void {
+			if ( ! current_user_can( 'update_core' ) ) {
+				return;
+			}
+			printf(
+				'<div class="notice notice-error"><p>%s</p></div>',
+				/* translators: %s: WordPress version number. */
+				esc_html( sprintf( __( 'Plume needs WordPress %s. Update WordPress to go on.', 'plume' ), PLUME_MIN_WP_VERSION ) )
+			);
+		}
+	);
+	return;
+}
+
 // Composer autoloader — loads Plume classes via PSR-4.
 require_once __DIR__ . '/vendor/autoload.php';
 

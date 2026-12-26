@@ -209,8 +209,35 @@ final class Freemius {
 		// Without a bundled icon the SDK copies or downloads one into its own folder.
 		$fs->add_filter( 'plugin_icon', [ self::class, 'icon_path' ] );
 		$fs->add_action( 'after_uninstall', [ Plugin::class, 'uninstall' ] );
+		$fs->add_filter(
+			'templates/account.php',
+			static function ( $html ) use ( $fs ): string {
+				return UpdateGuard::explain( (string) $html, $fs->get_update( false, false ) );
+			}
+		);
 		add_action( 'load-admin_page_plume-pro', [ self::class, 'set_activation_page_title' ] );
+		// After Plume AI has built its menu, and before the SDK adds the Account page.
+		add_action( 'admin_menu', [ self::class, 'keep_account_page_reachable' ], 100 );
 		$fs->add_filter( 'templates/account.php', [ self::class, 'account_page' ] );
+	}
+
+	/**
+	 * Let the Account page open when Plume AI did not load.
+	 *
+	 * The SDK adds that page only under a parent menu that already has an item. Without Plume AI,
+	 * inactive or stopped on an old WordPress, there is none and WordPress would refuse the page.
+	 * The item added here is never shown, because it has no menu to show under.
+	 *
+	 * Looks at the menu itself, after Plume AI has had its turn: an older Plume AI has the menu
+	 * without announcing that it loaded, and an item added there would show in it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function keep_account_page_reachable(): void {
+		if ( empty( $GLOBALS['submenu'][ self::PARENT_MENU ] ) ) {
+			add_submenu_page( self::PARENT_MENU, __( 'Plume Pro', 'plume-pro' ), __( 'Plume Pro', 'plume-pro' ), 'manage_options', 'plume-pro-placeholder', '__return_null' ); // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- this file ships only in Plume Pro.
+		}
 	}
 
 	/**
@@ -224,11 +251,16 @@ final class Freemius {
 	 * @return string
 	 */
 	public static function account_page( $html ): string {
+		$html = is_string( $html ) ? $html : '';
+		// Nowhere to go back to while Plume AI is inactive or stopped on an old WordPress.
+		if ( '' === menu_page_url( 'plume-usage', false ) ) {
+			return $html;
+		}
 		return sprintf(
 			'<p><a href="%1$s">%2$s</a></p>%3$s',
 			esc_url( admin_url( 'admin.php?page=plume-usage' ) ),
 			esc_html__( 'Back to Plan and usage', 'plume-pro' ),
-			is_string( $html ) ? $html : ''
+			$html
 		);
 	}
 

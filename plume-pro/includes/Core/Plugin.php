@@ -12,6 +12,7 @@ namespace Plume\Pro\Core;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
+use Plume\Pro\Licensing\UpdateGuard;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunPrivacy;
 use Plume\Pro\Runs\RunRetention;
@@ -59,6 +60,10 @@ final class Plugin {
 		// Added before the compatibility check, like the Freemius licence pages themselves: a
 		// customer must be able to reach their licence even when Pro's features do not start.
 		add_filter( Compat::LICENCE_ACCOUNT_URL_HOOK, [ Freemius::class, 'licence_page_url' ] );
+		// Also before the compatibility check: a site whose WordPress is too old is where it matters.
+		// Filtered on read, not on save, so the answer follows this request's WordPress version
+		// and covers every place that writes the list, the Freemius SDK included.
+		add_filter( 'site_transient_update_plugins', [ UpdateGuard::class, 'remove_unusable_update' ] );
 		// The same hook register_deactivation_hook() adds, written out so it needs no function that a
 		// unit test would have to stub. Removes Plume Pro's scheduled work when it is switched off.
 		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ self::class, 'deactivate' ] );

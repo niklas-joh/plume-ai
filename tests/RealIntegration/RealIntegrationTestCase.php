@@ -113,6 +113,20 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	}
 
 	/**
+	 * Put the site on Plume credits, with no key of its own, so writing goes through the Worker.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id WordPress user ID.
+	 */
+	protected function activate_plume_credits( int $user_id ): void {
+		$this->use_no_own_key( $user_id, Connection::MANAGED );
+
+		// With no own key, one-shot text would otherwise go to the provider plugin that the live
+		// run loads for the connected tests, not to the Worker.
+		update_option( ProviderFactory::TEXT_ROUTE_OPTION, 'native' );
+	}
+
+	/**
 	 * Put the site on Claude connected in WordPress, with no key of Plume's own.
 	 *
 	 * The key is the one the provider plugin reads from ANTHROPIC_API_KEY. The test fails
@@ -122,21 +136,7 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 	 * @param int $user_id WordPress user ID.
 	 */
 	protected function activate_connected_claude( int $user_id ): void {
-		$this->activate_free_tier( $user_id );
-
-		// A provider key in the environment counts as the site's own key, which would be used instead.
-		foreach ( [ 'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY' ] as $name ) {
-			$value = getenv( $name );
-			if ( false !== $value ) {
-				$this->hidden_keys[ $name ] = $value;
-				putenv( $name );
-			}
-		}
-
-		// The environment key was there when WordPress loaded, so the site was noted as writing
-		// with it, and would now wait for a choice. Choosing Claude in WordPress ends that.
-		Connection::stop_own_route();
-		Connection::set( Connection::CONNECTED );
+		$this->use_no_own_key( $user_id, Connection::CONNECTED );
 
 		$factory = new ProviderFactory( new ProviderSettings() );
 		$this->assertTrue(
@@ -173,6 +173,30 @@ abstract class RealIntegrationTestCase extends IntegrationTestCase {
 		set_post_thumbnail( $post_id, $picture_id );
 
 		return $picture_id;
+	}
+
+	/**
+	 * Take the run's own provider keys out of the site's reach and choose a connection.
+	 *
+	 * @param int    $user_id    WordPress user ID.
+	 * @param string $connection One of the Connection constants.
+	 */
+	private function use_no_own_key( int $user_id, string $connection ): void {
+		$this->activate_free_tier( $user_id );
+
+		// A provider key in the environment counts as the site's own key, which would be used instead.
+		foreach ( [ 'CLAUDE_API_KEY', 'OPENAI_API_KEY', 'GEMINI_API_KEY' ] as $name ) {
+			$value = getenv( $name );
+			if ( false !== $value ) {
+				$this->hidden_keys[ $name ] = $value;
+				putenv( $name );
+			}
+		}
+
+		// The environment key was there when WordPress loaded, so the site was noted as writing
+		// with it, and would now wait for a choice. Choosing a connection ends that.
+		Connection::stop_own_route();
+		Connection::set( $connection );
 	}
 
 	/**

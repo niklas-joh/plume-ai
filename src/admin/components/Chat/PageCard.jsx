@@ -6,6 +6,7 @@ import { getErrorMessage } from '../../../shared/errors';
 import scrollToEnd from '../../../shared/scrollToEnd';
 import DesignButton from '../Design/DesignButton';
 import DesignerModal from '../Design/DesignerModal';
+import { designs } from '../Design/designs';
 import PageDesignContext from '../Design/PageDesignContext';
 import './page-card.css';
 
@@ -352,19 +353,23 @@ export default function PageCard( { card, inEditor = false } ) {
 					selected={ look }
 					pageId={ card.id }
 					changesDraft={ 'made' === state }
-					onUsed={ ( next, label, adjusted ) => {
+					onUsed={ ( next, label ) => {
 						designUsed( next, label );
-						// A preview is asked for again even in the same design,
-						// which may have been adjusted since it was drawn.
+						// One of Plume's own designs, kept, needs nothing. A
+						// saved one may have changed since the card was drawn.
+						const builtIn = designs().some(
+							( { value } ) => value === next
+						);
 						if (
 							next !== look ||
-							adjusted ||
+							! builtIn ||
 							'ready' === info.state
 						) {
 							chooseLook( { look: next, ...label } );
 						}
 					} }
-					onChanged={ () => {
+					onChanged={ ( own, label ) => {
+						designUsed( own, label );
 						// A preview follows a saved design's changes; a saved
 						// draft changes only when a design is chosen.
 						if ( 'ready' === info.state ) {

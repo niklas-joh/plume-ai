@@ -9,7 +9,7 @@ import apiFetch from '@wordpress/api-fetch';
 import PageCard from '../../src/admin/components/Chat/PageCard';
 import PageDesignContext from '../../src/admin/components/Design/PageDesignContext';
 import mountRoot from './helpers/mountRoot';
-import { chosen, designChoice } from './helpers/designChoice';
+import { chosen, design, designChoice } from './helpers/designChoice';
 
 const CARD = { id: 'abc', title: 'Contact us', sections: 3 };
 
@@ -205,6 +205,32 @@ describe( 'PageCard', () => {
 		await choose( 'Clear' );
 
 		expect( pageCalls() ).toHaveLength( 1 );
+	} );
+
+	it( 'draws a saved design again, as it may have changed since', async () => {
+		const id = 'dabcdefghij';
+		const own = design( id, { saved: true, name: 'Nursery', style: 'bold' } );
+		const kept = { ...CHANGEABLE, look: id, name: 'Nursery' };
+		const queue = [ kept, kept ];
+		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( '/plume/v1/design-choice' === path ) {
+				return Promise.resolve(
+					method
+						? { design: id, name: 'Nursery', swatch: '#111' }
+						: designChoice( { design: id, designs: [ own ] } )
+				);
+			}
+			return Promise.resolve( queue.shift() );
+		} );
+		await render( MADE );
+
+		await choose( 'Nursery' );
+
+		expect( pageCalls().at( -1 ) ).toEqual( {
+			path: '/plume/v1/pages/abc/look',
+			method: 'POST',
+			data: { look: id },
+		} );
 	} );
 
 	it( 'keeps the newest choice when an older preview arrives late', async () => {

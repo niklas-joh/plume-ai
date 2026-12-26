@@ -259,6 +259,10 @@ final class PageMaker {
 
 		[ $sections, $left_out ] = self::still_usable( (array) $list['sections'] );
 		$theme                   = ThemePages::for_page();
+		// A design deleted since the card was drawn must not quietly become another.
+		if ( null !== $look && PageLooks::enabled() && ! \in_array( $look, PageLooks::ids(), true ) ) {
+			return PageDesigns::gone();
+		}
 		// A card sends the design it shows, which is only news when it is not the one kept with the list.
 		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
 		$look    = PageLooks::choose( $look ?? $list['look'] ?? null, $user_id );

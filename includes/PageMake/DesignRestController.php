@@ -221,7 +221,7 @@ final class DesignRestController {
 			return self::switched_off();
 		}
 
-		return self::saved( PageDesigns::update( (string) $request['id'], (string) $request['name'], $request->get_params() ) );
+		return self::saved( PageDesigns::update( (string) $request->get_url_params()['id'], (string) $request['name'], $request->get_params() ) );
 	}
 
 	/**
@@ -236,7 +236,7 @@ final class DesignRestController {
 			return self::switched_off();
 		}
 
-		return self::saved( PageDesigns::delete( (string) $request['id'] ) );
+		return self::saved( PageDesigns::delete( (string) $request->get_url_params()['id'] ) );
 	}
 
 	/**

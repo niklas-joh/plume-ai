@@ -81,8 +81,7 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {string}   [props.selected]     Design picked on opening; the person's own when not given.
  * @param {string}   [props.pageId]       Kept page the designer was opened from.
  * @param {boolean}  [props.changesDraft] Whether choosing redraws a saved draft.
- * @param {Function} props.onUsed         Called once kept with the design, `{ name, swatch }`, and
- *                                        whether a saved design changed while open.
+ * @param {Function} props.onUsed         Called once kept with the design and `{ name, swatch }`.
  * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
  * @param {Function} props.onClose        Called when the dialog is closed.
  * @return {ReactElement}
@@ -113,8 +112,6 @@ export default function DesignerModal( {
 	const adjustButtonRef = useRef( null );
 	const backButtonRef = useRef( null );
 	const movedFocus = useRef( false );
-	// Whether a saved design was written or deleted while this was open.
-	const hasSaved = useRef( false );
 	// Designs whose sample could not be shown, small or large.
 	const [ noThumbnail, setNoThumbnail ] = useState( [] );
 	const [ noPreview, setNoPreview ] = useState( [] );
@@ -212,7 +209,6 @@ export default function DesignerModal( {
 	// Takes in the designs as they are after a change, and tells the opener what
 	// its own design is now called.
 	function take( answer, from ) {
-		hasSaved.current = true;
 		setChoice( ( before ) => ( { ...before, designs: answer.designs } ) );
 		setDrafts( ( before ) => forget( before, from ) );
 		setNames( ( before ) => forget( before, from ) );
@@ -304,11 +300,7 @@ export default function DesignerModal( {
 				method: 'POST',
 				data: { design: id, ...( pageId && { page: pageId } ) },
 			} );
-			onUsed(
-				id,
-				{ name: answer.name, swatch: answer.swatch },
-				hasSaved.current
-			);
+			onUsed( id, { name: answer.name, swatch: answer.swatch } );
 			onClose();
 		} catch ( e ) {
 			fail(

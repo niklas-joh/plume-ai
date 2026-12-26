@@ -163,6 +163,12 @@ class SavedDesignsTest extends IntegrationTestCase {
 		$this->assertSame( 'plume_design_gone', $redrawn->get_error_code() );
 		$this->assertSame( $content, get_post( $post_id )->post_content );
 		$this->assertSame( 'clear', PageLooks::choose( $id ) );
+
+		// A card drawn before the deletion does not make its page in another design either.
+		$unmade = $this->planned();
+		$made   = ( new PageMaker() )->make( $unmade, self::$editor_user_id, $id );
+		$this->assertSame( 'plume_design_gone', $made->get_error_code() );
+		$this->assertSame( 0, (int) PageList::get( $unmade )['post_id'] );
 	}
 
 	public function test_saving_needs_the_right_to_publish_pages(): void {

@@ -105,8 +105,7 @@ describe( 'DesignerModal', () => {
 		} );
 		expect( onUsed ).toHaveBeenCalledWith(
 			'bold',
-			{ name: 'Bold', swatch: '#111' },
-			false
+			{ name: 'Bold', swatch: '#111' }
 		);
 		expect( onClose ).toHaveBeenCalled();
 	} );
@@ -342,8 +341,7 @@ describe( 'DesignerModal', () => {
 		expect( sent().data ).toEqual( { design: made.id } );
 		expect( onUsed ).toHaveBeenCalledWith(
 			made.id,
-			{ name: 'My Bold', swatch: '#111' },
-			true
+			{ name: 'My Bold', swatch: '#111' }
 		);
 	} );
 

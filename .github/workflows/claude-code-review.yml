@@ -258,7 +258,7 @@ jobs:
           EXECUTION_FILE: ${{ steps.review.outputs.execution_file }}
         run: |
           set -euo pipefail
-          mkdir "$RUNNER_TEMP/review-result"
+          mkdir -p "$RUNNER_TEMP/review-result"
           jq -e '[.[] | select(.type == "result")] | last
             | select(.subtype == "success" and .is_error != true)
             | .structured_output | objects' \

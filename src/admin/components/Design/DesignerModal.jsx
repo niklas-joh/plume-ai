@@ -9,7 +9,6 @@ import SampleFrame, { SampleThumbnail } from './SampleFrame';
 import './designer.css';
 
 const PATH = '/plume/v1/design-choice';
-const noop = () => {};
 
 /**
  * Where a design is chosen for the pages Plume makes: each one by name and
@@ -74,7 +73,7 @@ export default function DesignerModal( {
 		load();
 	}, [ load ] );
 
-	async function use() {
+	async function apply() {
 		setIsSaving( true );
 		setSaveError( '' );
 		try {
@@ -191,7 +190,6 @@ export default function DesignerModal( {
 									name={ designName( selected ) }
 									showName={ false }
 									isPhone={ isPhone }
-									onLoaded={ noop }
 									onFail={ hidePreview }
 								/>
 							) : (
@@ -251,7 +249,7 @@ export default function DesignerModal( {
 				<Button
 					__next40pxDefaultSize
 					variant="primary"
-					onClick={ use }
+					onClick={ apply }
 					isBusy={ isSaving }
 					disabled={ ! choice || isSaving }
 					accessibleWhenDisabled

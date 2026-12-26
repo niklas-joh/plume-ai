@@ -234,7 +234,7 @@ export default function SampleFrame( {
 	name,
 	showName = true,
 	isPhone,
-	onLoaded,
+	onLoaded = () => {},
 	onFail,
 } ) {
 	const boxRef = useRef( null );

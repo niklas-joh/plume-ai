@@ -558,4 +558,49 @@ class SeoGenerateTest extends IntegrationTestCase {
 		$this->assertNotEmpty( $content[0]['source']['data'] );
 		$this->assertLessThan( 1048576, strlen( $this->last_http_args['body'] ), 'The request must stay under the managed service limit.' );
 	}
+
+	/**
+	 * A field name the plugin does not have is refused before any AI request.
+	 *
+	 * @return void
+	 */
+	public function test_generate_refuses_an_unknown_field(): void {
+		wp_set_current_user( self::$editor_user_id );
+		$post_id = self::factory()->post->create( [ 'post_author' => self::$editor_user_id ] );
+		$this->mock_http_with_claude_fixture( [ 'content' => '{}' ] );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/generate',
+			[
+				'post_id' => $post_id,
+				'field'   => 'post_title',
+			]
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
+		$this->assertNull( $this->last_http_args );
+	}
+
+	/**
+	 * The apply reply holds each saved value as it was cleaned, for the screen to show.
+	 *
+	 * @return void
+	 */
+	public function test_apply_replies_with_the_cleaned_values(): void {
+		wp_set_current_user( self::$editor_user_id );
+		$post_id = self::factory()->post->create( [ 'post_author' => self::$editor_user_id ] );
+
+		$response = $this->rest_do(
+			'POST',
+			'/plume/v1/seo/apply',
+			[
+				'post_id'    => $post_id,
+				'meta_title' => 'A <b>bold</b> title',
+			]
+		);
+
+		$this->assertSame( [ 'meta_title' => 'A bold title' ], (array) $response->get_data()['values'] );
+	}
 }

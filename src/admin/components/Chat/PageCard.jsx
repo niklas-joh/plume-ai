@@ -44,9 +44,11 @@ function Preview( { html } ) {
 			className="plume-page-card__preview"
 			style={ { height: PREVIEW_HEIGHT } }
 		>
+			{ /* Same origin so the theme's own fonts load. Never add
+			     allow-scripts: together the two undo the sandbox. */ }
 			<iframe
 				title={ __( 'Preview of the page', 'plume' ) }
-				sandbox=""
+				sandbox="allow-same-origin"
 				srcDoc={ html }
 				style={ {
 					width: PREVIEW_WIDTH,
@@ -92,9 +94,59 @@ function closedNote( { state, message, usesCredits } ) {
 }
 
 /**
- * The card for a page chat has written: a preview, and one button that saves it
- * as a draft and opens it in the WordPress editor. Nothing is made until that
- * button is pressed.
+ * The looks a page can be drawn in, as the server names them.
+ *
+ * @return {Array<{value: string, label: string}>} In the order offered.
+ */
+const looks = () => [
+	{ value: 'clear', label: __( 'Clear', 'plume' ) },
+	{ value: 'editorial', label: __( 'Editorial', 'plume' ) },
+	{ value: 'bold', label: __( 'Bold', 'plume' ) },
+];
+
+/**
+ * Buttons for choosing how the page looks. One is always pressed.
+ *
+ * @param {Object}   props
+ * @param {string}   props.value    The pressed look.
+ * @param {boolean}  props.disabled While a choice is being saved.
+ * @param {Function} props.onChoose Called with the look picked.
+ * @return {ReactElement}
+ */
+function LookPicker( { value, disabled, onChoose } ) {
+	return (
+		<div
+			className="plume-page-card__looks"
+			role="group"
+			aria-label={ __( 'Look of the page', 'plume' ) }
+		>
+			<span className="plume-page-card__note" aria-hidden="true">
+				{ __( 'Look', 'plume' ) }
+			</span>
+			{ looks().map( ( look ) => (
+				<Button
+					key={ look.value }
+					size="compact"
+					variant="secondary"
+					isPressed={ value === look.value }
+					disabled={ disabled }
+					accessibleWhenDisabled
+					onClick={ () =>
+						value !== look.value && onChoose( look.value )
+					}
+				>
+					{ look.label }
+				</Button>
+			) ) }
+		</div>
+	);
+}
+
+/**
+ * The card for a page chat has written: a preview, a choice of look, and one
+ * button that saves it as a draft and opens it in the WordPress editor. Nothing
+ * is made until that button is pressed. A page already made can be given another
+ * look for as long as nobody has changed it.
  *
  * @example
  * <PageCard card={ message.page_card } />
@@ -106,12 +158,19 @@ function closedNote( { state, message, usesCredits } ) {
  * @param {number} props.card.sections   How many sections it has.
  * @param {string} [props.card.state]    Known once the page was made.
  * @param {string} [props.card.edit_url] Editor address of a made page.
+ * @param {boolean} [props.inEditor]     Shown beside the block editor, where
+ *                                       redrawing a made page would be undone
+ *                                       by the next save.
  * @return {ReactElement}
  */
-export default function PageCard( { card } ) {
+export default function PageCard( { card, inEditor = false } ) {
 	const [ info, setInfo ] = useState( card.state ? card : null );
 	const [ error, setError ] = useState( '' );
 	const [ isOpening, setIsOpening ] = useState( false );
+	// The look pressed before the server has answered.
+	const [ picked, setPicked ] = useState( null );
+	const [ isRedrawing, setIsRedrawing ] = useState( false );
+	const asked = useRef( 0 );
 	const cardRef = useRef( null );
 	const path = `/plume/v1/pages/${ card.id }`;
 
@@ -132,33 +191,43 @@ export default function PageCard( { card } ) {
 	}
 
 	useEffect( () => {
-		if ( card.state ) {
-			return;
+		if ( ! card.state ) {
+			apiFetch( { path } ).then( setInfo ).catch( fail );
+		} else if ( 'made' === card.state && ! inEditor ) {
+			// Only asks whether its look can still be changed. The link to
+			// the page stays as it is whatever the answer.
+			apiFetch( { path } )
+				.then( ( made ) => made?.can_change && setInfo( made ) )
+				.catch( () => {} );
 		}
-		apiFetch( { path } ).then( setInfo ).catch( fail );
 		// Asked once for each card.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ card.id ] );
 
 	// The preview arrives after the chat has scrolled to the reply, which
 	// would leave the button below the fold.
+	const hasPreview = Boolean( info?.preview );
 	useEffect( () => {
 		const list = cardRef.current?.closest( '.plume-messages' );
 		if (
-			'ready' === info?.state &&
+			hasPreview &&
 			list &&
 			list.scrollHeight - list.scrollTop - list.clientHeight <
 				PREVIEW_HEIGHT * 2
 		) {
 			scrollToEnd( list );
 		}
-	}, [ info?.state ] );
+	}, [ hasPreview ] );
 
 	async function open() {
 		setIsOpening( true );
 		setError( '' );
 		try {
-			const made = await apiFetch( { path, method: 'POST' } );
+			const made = await apiFetch( {
+				path,
+				method: 'POST',
+				...( look && { data: { look } } ),
+			} );
 			setInfo( made );
 			if ( made.edit_url ) {
 				window.location.assign( made.edit_url );
@@ -170,11 +239,59 @@ export default function PageCard( { card } ) {
 		}
 	}
 
+	async function chooseLook( next ) {
+		const request = ++asked.current;
+		const saves = 'made' === info.state;
+		setPicked( next );
+		setIsRedrawing( saves );
+		setError( '' );
+		try {
+			const answer = await apiFetch(
+				saves
+					? {
+							path: `${ path }/look`,
+							method: 'POST',
+							data: { look: next },
+						}
+					: { path: `${ path }?look=${ next }` }
+			);
+			// A slower answer never replaces a newer choice.
+			if ( request === asked.current ) {
+				setInfo( answer );
+				setPicked( null );
+			}
+		} catch ( e ) {
+			if ( request === asked.current ) {
+				setPicked( null );
+				if ( saves && 'plume_page_gone' === e?.code ) {
+					// The page is still there, only the list it was drawn from has gone.
+					setInfo( ( made ) => ( { ...made, can_change: false } ) );
+					setError(
+						__(
+							'The look of this page can no longer be changed.',
+							'plume'
+						)
+					);
+				} else {
+					fail( e );
+				}
+			}
+		} finally {
+			if ( request === asked.current ) {
+				setIsRedrawing( false );
+			}
+		}
+	}
+
 	const state = info?.state;
+	const look = picked ?? info?.look;
+	// The editor holds its own copy of the page, so a redraw is not offered beside it.
+	const canRedraw = ! inEditor && info?.can_change === true;
+	const canChoose = info?.look && ( 'ready' === state || canRedraw );
 
 	return (
 		<div className="plume-page-card" ref={ cardRef }>
-			{ 'ready' === state && info.preview && (
+			{ info?.preview && ( 'ready' === state || canRedraw ) && (
 				<Preview html={ info.preview } />
 			) }
 			<div className="plume-page-card__body">
@@ -194,6 +311,23 @@ export default function PageCard( { card } ) {
 				{ ! info && ! error && (
 					<p className="plume-page-card__note">
 						{ __( 'Loading the page…', 'plume' ) }
+					</p>
+				) }
+				{ canChoose && (
+					<LookPicker
+						value={ look }
+						disabled={ isRedrawing || isOpening }
+						onChoose={ chooseLook }
+					/>
+				) }
+				{ canChoose && 'made' === state && (
+					<p className="plume-page-card__note" aria-live="polite">
+						{ isRedrawing
+							? __( 'Saving the new look…', 'plume' )
+							: __(
+									'Choosing a look changes the saved draft.',
+									'plume'
+								) }
 					</p>
 				) }
 				{ 'ready' === state && (

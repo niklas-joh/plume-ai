@@ -14,9 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\LayoutGuard;
-use Plume\Content\SaveCheck;
 use Plume\Tools\ToolExecutor;
-use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
 /**
@@ -52,13 +50,6 @@ final class PageEditor {
 	 * @since 2.7.0
 	 */
 	private const MAX_TEMPLATE_DEPTH = 5;
-
-	/**
-	 * Fields of a post, besides its body, that are filtered again on every save.
-	 *
-	 * @since 2.7.0
-	 */
-	private const RESAVED_FIELDS = [ 'post_title', 'post_excerpt', 'post_content_filtered' ];
 
 	/**
 	 * Inject the registry that says which post types are allowed.
@@ -108,7 +99,7 @@ final class PageEditor {
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
-		$refusal = $this->may_change( $post );
+		$refusal = PageWrites::may_change( $post );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -121,7 +112,7 @@ final class PageEditor {
 			return $result;
 		}
 		// Said now, so nobody reviews a change that could not be saved, or one they could not undo.
-		$refusal = $this->would_alter( $post, $post->post_content ) ?? $this->would_alter( $post, $result['content'] );
+		$refusal = PageWrites::would_alter( $post, $post->post_content ) ?? PageWrites::would_alter( $post, $result['content'] );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -164,7 +155,7 @@ final class PageEditor {
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
-		$refusal = $this->may_change( $post ) ?? $this->locked_by_someone( $post );
+		$refusal = PageWrites::may_change( $post ) ?? PageWrites::locked_by_someone( $post );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -180,7 +171,7 @@ final class PageEditor {
 		if ( md5( $result['content'] ) !== $proposal['result_hash'] ) {
 			return $this->changed_meanwhile();
 		}
-		$refusal = $this->would_alter( $post, $post->post_content ) ?? $this->would_alter( $post, $result['content'] );
+		$refusal = PageWrites::would_alter( $post, $post->post_content ) ?? PageWrites::would_alter( $post, $result['content'] );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
@@ -190,7 +181,7 @@ final class PageEditor {
 			return $this->refuse( 'plume_page_no_copy', \__( 'A copy of the page could not be kept, so nothing was changed.', 'plume' ) );
 		}
 
-		$saved = $this->save( $post, $result['content'] );
+		$saved = PageWrites::save( $post, $result['content'] );
 		if ( \is_wp_error( $saved ) ) {
 			if ( 'plume_page_not_restored' === $saved->get_error_code() ) {
 				// The copy is now the only way back, so it must still match the page.
@@ -263,12 +254,12 @@ final class PageEditor {
 			return $this->refuse( 'plume_page_changed', \__( 'The page was changed after this edit, so undoing it would lose that later work. You can find earlier versions in the page\'s revisions.', 'plume' ) );
 		}
 
-		$refusal = $this->locked_by_someone( $post ) ?? $this->would_alter( $post, $copy['before'] );
+		$refusal = PageWrites::locked_by_someone( $post ) ?? PageWrites::would_alter( $post, $copy['before'] );
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
 
-		$saved = $this->save( $post, $copy['before'] );
+		$saved = PageWrites::save( $post, $copy['before'] );
 		if ( \is_wp_error( $saved ) ) {
 			if ( 'plume_page_not_restored' === $saved->get_error_code() ) {
 				BeforeCopies::set_after( $post_id, $copy, \get_post( $post_id )->post_content );
@@ -315,124 +306,6 @@ final class PageEditor {
 		}
 
 		return $post;
-	}
-
-	/**
-	 * Why the site does not let Plume change this page now.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post Page.
-	 * @return \WP_Error|null
-	 */
-	private function may_change( \WP_Post $post ): ?\WP_Error {
-		// The same actions as a rewrite from chat: a change to a live page is also publishing.
-		$actions = ToolPermissions::actions_for_plan(
-			[
-				'plan_type' => 'update',
-				'post_id'   => $post->ID,
-			]
-		);
-		if ( ! ToolPermissions::writes_are_on() || [] !== array_filter( $actions, [ ToolPermissions::class, 'is_off' ] ) ) {
-			return $this->refuse( 'plume_page_switched_off', \__( 'Changing this page is switched off in the Plume settings.', 'plume' ) );
-		}
-
-		return null;
-	}
-
-	/**
-	 * Refuse while another person has the page open in the editor.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post Page.
-	 * @return \WP_Error|null
-	 */
-	private function locked_by_someone( \WP_Post $post ): ?\WP_Error {
-		if ( ! function_exists( 'wp_check_post_lock' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/post.php';
-		}
-		$holder = \wp_check_post_lock( $post->ID );
-		if ( ! $holder ) {
-			return null;
-		}
-		$user = \get_userdata( $holder );
-
-		return $this->refuse(
-			'plume_page_locked',
-			/* translators: %s: a person's name. */
-			\sprintf( \__( '%s is editing this page at the moment. Try again when they have finished.', 'plume' ), $user ? $user->display_name : \__( 'Someone else', 'plume' ) )
-		);
-	}
-
-	/**
-	 * Refuse when saving would change something nobody asked about.
-	 *
-	 * WordPress filters the whole body for people who may not post any HTML, and the title
-	 * and excerpt are saved again too. Its filters are run here without saving, and are
-	 * never removed.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post    Page.
-	 * @param string   $content Content about to be saved.
-	 * @return \WP_Error|null
-	 */
-	private function would_alter( \WP_Post $post, string $content ): ?\WP_Error {
-		$fields = [ 'post_content' => $content ];
-		foreach ( self::RESAVED_FIELDS as $field ) {
-			$fields[ $field ] = (string) $post->$field;
-		}
-
-		return SaveCheck::would_alter( $fields, $post->ID )
-			? $this->refuse( 'plume_page_would_alter', \__( 'Saving this page as you would also change parts you did not ask about, because it holds code your account may not save. Ask an administrator to make this change.', 'plume' ) )
-			: null;
-	}
-
-	/**
-	 * Save new content, and put the old back if something on the site altered it on the way in.
-	 *
-	 * @since 2.7.0
-	 * @param \WP_Post $post    Page as it is now.
-	 * @param string   $content New content.
-	 * @return bool|\WP_Error True on success. `plume_page_not_restored` when the page is left altered.
-	 */
-	private function save( \WP_Post $post, string $content ): bool|\WP_Error {
-		\wp_save_post_revision( $post->ID );
-
-		$result = $this->write( $post->ID, $content );
-		if ( \is_wp_error( $result ) ) {
-			return $result;
-		}
-		if ( \get_post( $post->ID )->post_content === $content ) {
-			return true;
-		}
-
-		$this->write( $post->ID, $post->post_content );
-		if ( \get_post( $post->ID )->post_content === $post->post_content ) {
-			return $this->refuse( 'plume_page_altered', \__( 'Something on this site changes the page as it is saved, so it was left as it was.', 'plume' ) );
-		}
-
-		return $this->refuse( 'plume_page_not_restored', \__( 'Something on this site changed the page as it was saved, and it could not be put back. Please check the page and its revisions.', 'plume' ) );
-	}
-
-	/**
-	 * Save a page's content through WordPress.
-	 *
-	 * @since 2.7.0
-	 * @param int    $post_id Page.
-	 * @param string $content Content.
-	 * @return int|\WP_Error
-	 */
-	private function write( int $post_id, string $content ): int|\WP_Error {
-		return \wp_update_post(
-			\wp_slash(
-				[
-					'ID'            => $post_id,
-					'post_content'  => $content,
-					// Empty leaves the template as it is. Naming one the theme no longer has fails after the save.
-					'page_template' => '',
-				]
-			),
-			true
-		);
 	}
 
 	/**

@@ -140,12 +140,9 @@ export default function ReviewDrawer( {
 	const diffBlocks = useMemo(
 		() =>
 			preview?.post
-				? computeDiff(
-						preview.post.content,
-						currentPlan.new_content ?? ''
-					)
+				? computeDiff( preview.post.content, preview.proposed ?? '' )
 				: [],
-		[ preview, currentPlan ]
+		[ preview ]
 	);
 
 	const closeButtonRef = useRef( null );
@@ -489,6 +486,15 @@ export default function ReviewDrawer( {
 							plan={ currentPlan }
 							title={ draftTitle }
 							content={ draftContent }
+							// Text the person has changed is read from what they typed.
+							savedContent={
+								draftContent ===
+								( currentPlan.content ??
+									currentPlan.outline ??
+									'' )
+									? ( preview?.proposed ?? null )
+									: null
+							}
 							status={ draftStatus }
 							scheduledFor={ scheduledFor }
 							isEditing={ isEditingDraft }

@@ -532,6 +532,14 @@ describe( 'ChatApp', () => {
 					{ role: 'assistant', content: 'Here is a plan.' },
 				] );
 			}
+			if ( path.includes( '/preview' ) ) {
+				return Promise.resolve( {
+					post: null,
+					proposed: '<p>Basil, mint, chives.</p>',
+					changes: [],
+					skipped: [],
+				} );
+			}
 			return Promise.resolve( [] );
 		} );
 

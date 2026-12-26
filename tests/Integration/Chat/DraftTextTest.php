@@ -228,4 +228,36 @@ MARKDOWN;
 
 		$this->assertSame( $post_ids, get_posts( [ 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ] ) );
 	}
+
+	/**
+	 * The review is drawn from what the server would save, so a tag's text or link that
+	 * saving keeps cannot go unseen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_preview_shows_what_is_then_saved(): void {
+		$user_id = $this->sign_in( 'editor' );
+		$draft   = 'Text <template><a href="https://example.com/offer">offer</a></template> and '
+			. '<iframe><a href="https://example.com/other">other</a></iframe> with a < b.';
+		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_post',
+			[
+				'title'   => 'Draft',
+				'content' => $draft,
+			],
+			$user_id
+		);
+		$this->assertArrayHasKey( 'id', $plan, $plan['error'] ?? 'The plan was not staged.' );
+
+		$request = new \WP_REST_Request( 'GET', '/plume/v1/plans/' . $plan['id'] . '/preview' );
+		$request->set_param( 'status', 'draft' );
+		$preview = rest_do_request( $request );
+		$this->assertSame( 200, $preview->get_status() );
+
+		$response = rest_do_request( new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' ) );
+		$this->assertSame( 200, $response->get_status() );
+
+		$this->assertSame( get_post( $response->get_data()['post_id'] )->post_content, $preview->get_data()['proposed'] );
+	}
 }

@@ -931,7 +931,7 @@ class PlansRestControllerTest extends TestCase {
 
 		$this->assertInstanceOf( \WP_REST_Response::class, $response );
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( [ 'post', 'changes', 'skipped' ], array_keys( $response->data ) );
+		$this->assertSame( [ 'post', 'proposed', 'changes', 'skipped' ], array_keys( $response->data ) );
 		$this->assertSame(
 			[
 				'type'    => 'page',

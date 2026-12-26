@@ -47,6 +47,7 @@ const STATUS_LABELS = {
  * @param {Object}   props.plan             Pending "create" plan from the REST response.
  * @param {string}   props.title            Title to show or edit.
  * @param {string}   props.content          Post body (Markdown) to show or edit.
+ * @param {?string}  [props.savedContent]   The body as it would be saved, read in place of `content`.
  * @param {string}   props.status           Chosen publication status.
  * @param {string}   props.scheduledFor      Chosen publish date and time (`2026-12-24T09:30`), site time.
  * @param {boolean}  props.isEditing        Whether the title and body are editable.
@@ -63,6 +64,7 @@ export default function DraftView( {
 	plan,
 	title,
 	content,
+	savedContent = null,
 	status,
 	scheduledFor,
 	isEditing,
@@ -132,7 +134,8 @@ export default function DraftView( {
 						{ /* Prose only: no images or styles, which could load from
 						    elsewhere or hide part of what is being approved. */ }
 						<MarkdownContent
-							content={ content }
+							content={ savedContent ?? content }
+							isHtml={ savedContent !== null }
 							className="plume-draft__content"
 							allowedTags={ PROSE_TAGS }
 						/>

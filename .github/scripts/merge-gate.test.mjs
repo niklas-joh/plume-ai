@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
+	SENSITIVE,
 	changedPaths,
 	evaluate,
 	listFiles,
@@ -774,4 +776,26 @@ test( 'listFiles reads past 1,000 files and keeps a late rename', async () => {
 	} finally {
 		globalThis.fetch = realFetch;
 	}
+} );
+
+test( 'whatever a held script imports is held too', () => {
+	const held = ( file ) => SENSITIVE.some( ( s ) => s.re.test( file ) );
+	const unheld = [];
+	for ( const dir of [ '.github/scripts', 'bin' ] ) {
+		const url = new URL( `../../${ dir }/`, import.meta.url );
+		for ( const name of fs.readdirSync( url ) ) {
+			if ( ! held( `${ dir }/${ name }` ) || ! name.endsWith( '.mjs' ) ) {
+				continue;
+			}
+			const source = fs.readFileSync( new URL( name, url ), 'utf8' );
+			for ( const [ , imported ] of source.matchAll(
+				/from '\.\/([^']+)'/g
+			) ) {
+				if ( ! held( `${ dir }/${ imported }` ) ) {
+					unheld.push( `${ dir }/${ imported }, from ${ name }` );
+				}
+			}
+		}
+	}
+	assert.deepEqual( unheld, [] );
 } );

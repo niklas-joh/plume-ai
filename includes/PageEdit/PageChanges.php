@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Content\SaveCheck;
 use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
 
 /**
@@ -67,7 +68,8 @@ final class PageChanges {
 	 * `addresses` lists every link and picture address that a change takes away or brings in,
 	 * worked out here so nothing is left to the description of the change. `sections` is the
 	 * new order of the top-level blocks: where each came from (null for a new one) and, only
-	 * for one that changed or is new, its markup.
+	 * for one that changed or is new, its markup. `drawn` lists what each new section was drawn
+	 * from, so that it can be kept with a page Plume made.
 	 *
 	 * @since 2.7.0
 	 * @param string $content Page content as stored.
@@ -75,7 +77,7 @@ final class PageChanges {
 	 * @param bool   $locked  Whether the post type locks its whole template.
 	 * @param string $look    The look new sections are drawn in, one of SectionKit::LOOKS or SectionKit::AS_PAGE.
 	 * @param array  $design  The adjustments to that look, where the page was made in a design.
-	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int|null, markup: string|null}>}|\WP_Error
+	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int|null, markup: string|null}>, drawn: array<int, mixed>}|\WP_Error
 	 */
 	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear', array $design = [] ): array|\WP_Error {
 		$tree = BlockTree::parse( $content );
@@ -129,6 +131,7 @@ final class PageChanges {
 		}
 
 		$done      = [];
+		$drawn     = [];
 		$edits     = [];
 		$addresses = [
 			'added'   => [],
@@ -171,6 +174,7 @@ final class PageChanges {
 			$result = $arranged['content'];
 			$order  = $arranged['order'];
 			$markup = $arranged['markup'] + $markup;
+			$drawn  = $arranged['drawn'];
 			array_push( $done, ...$arranged['changes'] );
 			foreach ( array_diff( array_keys( $tree ), $order, $swapped ) as $gone ) {
 				self::compare_addresses( self::addresses( $bytes( $content, $tree[ $gone ] ) ), [], $addresses );
@@ -198,6 +202,7 @@ final class PageChanges {
 				],
 				$order
 			),
+			'drawn'     => $drawn,
 		];
 	}
 
@@ -681,7 +686,7 @@ final class PageChanges {
 	 * @param int[]  $changed  Numbers of the parts whose fields changed.
 	 * @param string $look     The look new sections are drawn in.
 	 * @param array  $design   Its adjustments.
-	 * @return array{content: string, changes: array, order: int[], markup: array<int, string>, added: string[], removed: string[]}|\WP_Error
+	 * @return array{content: string, changes: array, order: int[], markup: array<int, string>, drawn: array<int, mixed>, added: string[], removed: string[]}|\WP_Error
 	 *         `order` is the sections of the page, by their first position, a new one below 0.
 	 *         `markup` is that of the new ones, and `added` and `removed` their addresses.
 	 */
@@ -830,6 +835,7 @@ final class PageChanges {
 			'changes' => $built['done'],
 			'order'   => $order,
 			'markup'  => array_intersect_key( $built['markup'], $fresh ),
+			'drawn'   => $built['drawn'],
 			'added'   => $built['added'],
 			'removed' => $built['removed'],
 		];
@@ -847,14 +853,16 @@ final class PageChanges {
 	 * @param array  $done     Changes so far.
 	 * @param string $look     The look to draw them in.
 	 * @param array  $design   Its adjustments.
-	 * @return array{markup: array<int, string>, done: array, added: string[], removed: string[]}|\WP_Error
+	 * @return array{drawn: array<int, mixed>, markup: array<int, string>, done: array, added: string[], removed: string[]}|\WP_Error
 	 */
 	private static function build_sections( string $original, string $content, array $tree, array $order, array $fresh, array $done, string $look, array $design ): array|\WP_Error {
 		$markup = [];
 		$added  = [];
 		$lost   = [];
+		$drawn  = [];
 		if ( [] === $fresh ) {
 			return [
+				'drawn'   => $drawn,
 				'markup'  => $markup,
 				'done'    => $done,
 				'added'   => $added,
@@ -873,8 +881,8 @@ final class PageChanges {
 			}
 			$section = $fresh[ $key ]['change']['section'];
 
-			// A new section may not have been checked yet, so its tone may be anything. A form is always drawn plain.
-			$tone = 'form' === ( $section['type'] ?? '' ) ? 'plain' : ( $section['tone'] ?? null );
+			// A new section may not have been checked yet, so its tone may be anything.
+			$tone = SectionList::drawn_tone( (string) ( $section['type'] ?? '' ), $section['tone'] ?? null );
 
 			return 'picture_behind' === ( $section['layout'] ?? '' ) || ! \is_string( $tone ) ? null : $tone;
 		};
@@ -914,6 +922,7 @@ final class PageChanges {
 				return self::refuse( $built->get_error_message() );
 			}
 			$markup[ $key ] = $built;
+			$drawn[]        = $change['section'];
 
 			$node                 = [
 				'start' => 0,
@@ -938,6 +947,7 @@ final class PageChanges {
 		}
 
 		return [
+			'drawn'   => $drawn,
 			'markup'  => $markup,
 			'done'    => $done,
 			'added'   => $added,

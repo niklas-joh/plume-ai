@@ -219,8 +219,7 @@ class ProxyClientStreamTest extends TestCase {
 	}
 
 	public function test_a_401_clears_the_token_and_schedules_registration(): void {
-		Functions\when( 'has_action' )->justReturn( false );
-		Actions\expectAdded( 'shutdown' )->once()->with( [ SiteRegistration::class, 'maybe_register' ] );
+		Actions\expectAdded( 'shutdown' )->once()->with( [ SiteRegistration::class, 'maybe_register' ], 200 );
 		Functions\expect( 'delete_option' )->once()->with( SiteRegistration::OPTION_TOKEN );
 		StreamingHttpFake::install( '{}', [], 401 );
 

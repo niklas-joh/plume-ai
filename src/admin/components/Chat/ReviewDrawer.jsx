@@ -294,6 +294,8 @@ export default function ReviewDrawer( {
 				// Only say so when the server confirms it changed the list.
 				allowedAlways: alwaysAllow && !! res.permissions,
 				notSaved: res.not_saved ?? '',
+				// What the next steps are worked out from.
+				postAction: res.post_action,
 			} );
 		} catch ( err ) {
 			setError(

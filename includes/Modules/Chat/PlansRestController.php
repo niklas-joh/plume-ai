@@ -183,6 +183,7 @@ class PlansRestController {
 	 * @since 2.3.0 Records the change on the chat message that carried the plan.
 	 * @since 2.4.0 The request may choose status 'future' with a `post_date` to schedule the post.
 	 * @since 2.6.0 The reply carries `not_saved` when fields were left out.
+	 * @since NEXT_VERSION The reply carries `post_action`, as hydrated for a chat message.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -253,6 +254,19 @@ class PlansRestController {
 			'edit_url' => \get_edit_post_link( $result['post_id'], 'raw' ),
 			'status'   => $result['status'] ?? $plan['post_status'] ?? 'draft',
 		];
+		// The next steps are worked out from this, as they are for a reloaded reply.
+		$changed = ChatPostActions::hydrate(
+			[
+				[
+					'action'  => $action,
+					'post_id' => (int) $result['post_id'],
+				],
+			],
+			$user_id
+		);
+		if ( [] !== $changed ) {
+			$response['post_action'] = $changed[0];
+		}
 		if ( $is_seo ) {
 			// Lets the card say which fields were saved and which were not, and why.
 			$response['updated'] = $result['updated'];

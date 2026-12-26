@@ -9,13 +9,16 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\PageKit\DesignSettings;
+use Plume\PageKit\ThemeColours;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 /**
- * The section list and design are kept with the page as private meta, so that the page can be
- * given another design later. Nothing reads them yet. Meta is deleted with the page, is not
+ * The section list, and every design it has been drawn in, are kept with the page as private
+ * meta, so that the page can be given another design later. Meta is deleted with the page, is not
  * offered over REST and is left out of exports and translations.
  *
  * @since NEXT_VERSION
@@ -41,6 +44,14 @@ final class PageSource {
 	}
 
 	/**
+	 * Most sections and designs a page keeps. The newest are kept.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAX_SECTIONS = 60;
+	private const MAX_DESIGNS  = 12;
+
+	/**
 	 * Keep what a new page was drawn from.
 	 *
 	 * @since NEXT_VERSION
@@ -50,17 +61,14 @@ final class PageSource {
 	 * @return void
 	 */
 	public static function keep( int $post_id, array $sections, array $design ): void {
-		\update_post_meta(
+		self::write(
 			$post_id,
-			self::META_KEY,
-			\wp_slash(
-				[
-					'post_id'  => $post_id,
-					'sections' => $sections,
-					'design'   => $design,
-					'kit'      => PLUME_VERSION,
-				]
-			)
+			[
+				'post_id'  => $post_id,
+				'sections' => $sections,
+				'designs'  => [ self::drawn_in( $design ) ],
+				'kit'      => PLUME_VERSION,
+			]
 		);
 	}
 
@@ -69,29 +77,80 @@ final class PageSource {
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id The page.
-	 * @return array{post_id: int, sections: array<int, mixed>, design: array<string, string>, kit: string}|null
+	 * @return array{post_id: int, sections: array<int, mixed>, designs: array<int, mixed>, kit: string}|null
 	 *         Null for a page with none, such as one copied from another by a plugin.
 	 */
 	public static function of( int $post_id ): ?array {
 		$kept = \get_post_meta( $post_id, self::META_KEY, true );
 
-		return \is_array( $kept ) && ( $kept['post_id'] ?? 0 ) === $post_id ? $kept : null;
+		return \is_array( $kept ) && ( $kept['post_id'] ?? 0 ) === $post_id && ! empty( $kept['designs'] ) ? $kept : null;
 	}
 
 	/**
-	 * Note the design a page was drawn again in.
+	 * The designs a page has been drawn in, the newest last.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int                   $post_id The page.
-	 * @param array<string, string> $design  Its new design's settings.
+	 * @param array<string, mixed> $kept From of().
+	 * @return array<int, array{design: array<string, string>, surfaces: array<string, array>}>
+	 */
+	public static function designs( array $kept ): array {
+		return array_values( (array) $kept['designs'] );
+	}
+
+	/**
+	 * Note another design a page has been drawn in, or sections added to it since it was made.
+	 * Nothing is taken away: the saved page may still be in an earlier design, or go back to one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                   $post_id  The page. One with nothing kept stays so.
+	 * @param array<string, string> $design   The design's settings.
+	 * @param array<int, mixed>     $sections Sections added.
 	 * @return void
 	 */
-	public static function redrawn( int $post_id, array $design ): void {
+	public static function add( int $post_id, array $design, array $sections = [] ): void {
 		$kept = self::of( $post_id );
-		if ( null !== $kept ) {
-			$kept['design'] = $design;
-			\update_post_meta( $post_id, self::META_KEY, \wp_slash( $kept ) );
+		if ( null === $kept ) {
+			return;
 		}
+		$entry = self::drawn_in( $design );
+		// Each once, moved to the end when it comes again.
+		$designs         = array_filter( self::designs( $kept ), static fn( array $old ): bool => $old !== $entry );
+		$kept['designs'] = \array_slice( [ ...$designs, $entry ], -self::MAX_DESIGNS );
+		$all             = (array) $kept['sections'];
+		foreach ( $sections as $section ) {
+			if ( ! \in_array( $section, $all, true ) ) {
+				$all[] = $section;
+			}
+		}
+		$kept['sections'] = \array_slice( $all, -self::MAX_SECTIONS );
+		self::write( $post_id, $kept );
+	}
+
+	/**
+	 * A design with the theme's colours as they are now, so that a page drawn with them can
+	 * still be matched after the theme changes.
+	 *
+	 * @param array<string, string> $design Settings.
+	 * @return array{design: array<string, string>, surfaces: array<string, array>}
+	 */
+	private static function drawn_in( array $design ): array {
+		$design = DesignSettings::clean( $design );
+
+		return [
+			'design'   => $design,
+			'surfaces' => ThemeColours::surfaces( $design['colour'] ),
+		];
+	}
+
+	/**
+	 * Store what is kept.
+	 *
+	 * @param int                  $post_id The page.
+	 * @param array<string, mixed> $kept    What to keep.
+	 * @return void
+	 */
+	private static function write( int $post_id, array $kept ): void {
+		\update_post_meta( $post_id, self::META_KEY, \wp_slash( $kept ) );
 	}
 
 	/**

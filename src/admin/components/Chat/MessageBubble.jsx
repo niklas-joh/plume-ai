@@ -6,6 +6,7 @@ import MarkdownContent from '../../../shared/MarkdownContent';
 import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
 import ChatNextSteps from './ChatNextSteps';
+import { followUpsForReply } from './chatPostActions';
 import StepList from './StepList';
 import EditPageCard from './EditPageCard';
 import PageCard from './PageCard';
@@ -42,6 +43,10 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
  * @param {boolean}  [props.isLoading]           Disables "Try again" while a reply is on its way.
  * @param {Function} [props.onPlanDismiss]       Called with the plan id after the user dismisses its card.
+ * @param {boolean}  [props.isNewest]            The last message, with no reply on its way.
+ * @param {Object}   [props.followUp]            Context for followUpsForReply(), given to the newest message only.
+ * @param {Function} [props.onPrompt]            Fills the message box, for the next steps that need it.
+ * @param {Function} [props.onPostChanged]       Called when an approval card in this bubble saved a change.
  * @return {ReactElement}
  */
 function MessageBubble( {
@@ -49,7 +54,19 @@ function MessageBubble( {
 	onRetry,
 	isLoading = false,
 	onPlanDismiss,
+	isNewest = false,
+	followUp,
+	onPrompt,
+	onPostChanged,
 } ) {
+	// The post whose SEO details were approved on this bubble's card.
+	const [ savedSeo, setSavedSeo ] = useState( null );
+	const onSeoApplied = ( response ) => {
+		if ( response.post_action && ( response.updated?.length ?? 0 ) > 0 ) {
+			setSavedSeo( response.post_action );
+		}
+		onPostChanged?.();
+	};
 	const isAI = message.role === 'assistant';
 	const usesConnected = !! window.plumeData?.connection?.usesConnected;
 	const [ copied, setCopied ] = useState( false );
@@ -253,10 +270,34 @@ function MessageBubble( {
 				<EditPageCard card={ message.edit_card } />
 			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
-				<SeoPlanCard plan={ plan } onDismiss={ dismissPlan } />
+				<SeoPlanCard
+					plan={ plan }
+					onDismiss={ dismissPlan }
+					onApplied={ onSeoApplied }
+					onPrompt={ onPrompt }
+				/>
 			) }
 			{ isAI && ! message.isError && (
-				<ChatNextSteps actions={ message.post_actions } />
+				<ChatNextSteps
+					actions={ message.post_actions }
+					followUps={
+						followUp
+							? followUpsForReply(
+									// An approved card no longer holds the follow-ups back.
+									savedSeo
+										? {
+												...message,
+												pending_plan: null,
+												post_actions: [ savedSeo ],
+											}
+										: message,
+									followUp
+								)
+							: undefined
+					}
+					isNewest={ isNewest }
+					onPrompt={ onPrompt }
+				/>
 			) }
 		</div>
 	);

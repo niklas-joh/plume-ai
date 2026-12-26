@@ -20,6 +20,7 @@ use Plume\DB\ConversationStore;
 use Plume\PageEdit\PageEditing;
 use Plume\PageMake\PageLinks;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageRedesign;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -72,6 +73,8 @@ class EditorModule {
 				'inlineRewrite' => $inline_rewrite,
 				'pageCheck'     => self::page_check( $page_edit['postId'] ?? 0 ),
 				'pageEdit'      => $page_edit,
+				// Offered without an AI service: changing a page's design calls none.
+				'pageDesign'    => PageRedesign::editor_data( isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0 ),
 			]
 		);
 

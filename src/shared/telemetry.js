@@ -120,6 +120,8 @@ export const NEXT_STEP_TRIGGER = Object.freeze( {
 	FIRST_RESULT: 'first_result',
 	COMMAND: 'command',
 	CHAT_STARTER: 'chat_starter',
+	POST_READ: 'post_read',
+	CHAT_REPLY: 'chat_reply',
 } );
 
 /**

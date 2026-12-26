@@ -125,7 +125,7 @@ const imageOptions = ( value, name, others ) => {
  * through the Plume service are left out, because chat does not use it.
  *
  * Where WordPress's Connectors screen has also set up Claude, OpenAI or Google, a
- * line under that key field says so and what Plume uses it for. It is loaded
+ * line under that key field says so. It is loaded
  * separately from the settings (`/plume/v1/settings/connectors`), because it can be
  * slow, and shown only on a site that has the AI Client.
  *
@@ -200,14 +200,11 @@ export default function ProvidersTab( {
 	// What the chosen image AI means for AI SEO's alt text.
 	function altTextHelp() {
 		if ( '' === imageProviderValue ) {
-			return __(
-				'Pictures need an AI of your choice. Google Gemini is recommended.',
-				'plume'
-			);
+			return '';
 		}
 		if ( ! imageProviderValue.startsWith( 'wp:' ) ) {
 			return __(
-				'With its API key saved here, this AI also describes the featured image for AI SEO alt text when your default AI provider cannot see images.',
+				'This AI may also receive featured images, to write alt text.',
 				'plume'
 			);
 		}
@@ -217,7 +214,7 @@ export default function ProvidersTab( {
 					'plume'
 				)
 			: __(
-					'With a Gemini API key saved here, AI SEO describes image alt text with Gemini when your default AI provider cannot see images.',
+					'With a Gemini key saved here, Gemini may receive featured images, to write alt text.',
 					'plume'
 				);
 	}
@@ -239,17 +236,9 @@ export default function ProvidersTab( {
 	}
 
 	function connectionHelp() {
-		const outside =
-			connection.providerReady && ! connection.creditsRefused
-				? __(
-						'WordPress and Plume credits both send your text to an outside service.',
-						'plume'
-					)
-				: '';
 		// The arrow keys pick a radio, so say that picking is enough to save.
 		return [
 			__( 'Your choice is saved as soon as you pick it.', 'plume' ),
-			outside,
 			backgroundHelp(),
 		]
 			.filter( Boolean )
@@ -366,14 +355,6 @@ export default function ProvidersTab( {
 					'Plume keeps your Ollama address but does not use it.',
 					'plume'
 				);
-	}
-
-	// The stored choice, not the radio: before a choice nothing is said about credits.
-	let connectorRoute = '';
-	if ( usesProvider ) {
-		connectorRoute = 'connected';
-	} else if ( 'managed' === connection.route && connection.usesPlume ) {
-		connectorRoute = 'credits';
 	}
 
 	const chatModel = settings?.chat_model ?? '';
@@ -650,14 +631,6 @@ export default function ProvidersTab( {
 					{ chatModelOptions.length > 0 && (
 						<SelectControl
 							label={ __( 'Chat model', 'plume' ) }
-							help={
-								usesProvider
-									? __(
-											'Used for new chats. A chat that has started stays on its model. If your Claude account does not have the chosen model, Claude Sonnet answers instead. AI SEO uses Claude Sonnet 5.6.',
-											'plume'
-										)
-									: undefined
-							}
 							options={ [
 								{
 									value: '',
@@ -708,33 +681,34 @@ export default function ProvidersTab( {
 							saveSettings( { image_provider: val } )
 						}
 						help={
-							<>
-								{ '' !== imageProviderValue &&
-									'gemini' !== imageProviderValue && (
+							'' === imageProviderValue &&
+							! imageRoute.show ? undefined : (
+								<>
+									{ '' !== imageProviderValue &&
+										'gemini' !== imageProviderValue && (
+											<>
+												<strong>
+													{ __(
+														'Other AIs may not give you the style or picture shape you choose. We recommend Google Gemini.',
+														'plume'
+													) }
+												</strong>
+												<br />
+											</>
+										) }
+									{ altTextHelp() }
+									{ imageRoute.show && (
 										<>
-											<strong>
-												{ __(
-													'Other AIs may not give you the style or picture shape you choose. We recommend Google Gemini.',
-													'plume'
-												) }
-											</strong>
-											<br />
+											{ '' !== imageProviderValue && (
+												<br />
+											) }
+											<ProviderPluginPrompt
+												connectorsUrl={ imageRoute.url }
+											/>
 										</>
 									) }
-								{ altTextHelp() }
-								{ imageRoute.show && (
-									<>
-										<br />
-										<ProviderPluginPrompt
-											connectorsUrl={ imageRoute.url }
-											lead={ __(
-												'Not set up yet? WordPress can connect an AI provider such as OpenAI or Google for you.',
-												'plume'
-											) }
-										/>
-									</>
-								) }
-							</>
+								</>
+							)
 						}
 						__nextHasNoMarginBottom
 					/>
@@ -747,20 +721,11 @@ export default function ProvidersTab( {
 					{ __( 'API Keys', 'plume' ) }
 				</h3>
 
-				{ /* The sentence below describes core, not Plume: in WordPress 7.0,
-				   _wp_connectors_rest_settings_dispatch() (connectors.php) clears a
-				   key it cannot verify when it is saved. */ }
-				{ connectors && (
+				{ /^https?:\/\//i.test( connectors?.url ?? '' ) && (
 					<p className="plume-key-status">
-						{ __(
-							'WordPress checks a key when you save it on its Connectors screen, and removes one it cannot verify.',
-							'plume'
-						) }{ ' ' }
-						{ /^https?:\/\//i.test( connectors.url ?? '' ) && (
-							<a href={ connectors.url }>
-								{ __( 'Open Connectors', 'plume' ) }
-							</a>
-						) }
+						<a href={ connectors.url }>
+							{ __( 'Open Connectors', 'plume' ) }
+						</a>
 					</p>
 				) }
 
@@ -768,8 +733,7 @@ export default function ProvidersTab( {
 					const isEnvKey = keySources[ id ] === 'env';
 					const connectorInfoLine = connectorLine(
 						id,
-						connectors?.providers?.[ id ],
-						connectorRoute
+						connectors?.providers?.[ id ]
 					);
 					const endingLine = 'claude' === id ? keyLines.claude : '';
 					if (
@@ -786,15 +750,10 @@ export default function ProvidersTab( {
 									<strong>{ label }</strong>
 								</p>
 								<p className="plume-key-status">
-									{ choosesRoute
-										? __(
-												'Plume takes no new Claude keys. To use your own Claude account, connect it in WordPress, then choose it above.',
-												'plume'
-											)
-										: __(
-												'Plume takes no new Claude keys. To use your own Claude account, connect it in WordPress.',
-												'plume'
-											) }{ ' ' }
+									{ __(
+										'Plume takes no new Claude keys.',
+										'plume'
+									) }{ ' ' }
 									{ connection.connectorsUrl && (
 										<a href={ connection.connectorsUrl }>
 											{ __(

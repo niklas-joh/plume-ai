@@ -148,15 +148,29 @@ class ManagedLinkTest extends TestCase {
 		Functions\expect( 'update_option' )->never();
 
 		ManagedLink::on_current_screen( (object) [ 'id' => 'toplevel_page_plume' ] );
+
+		$this->assertFalse( has_action( 'shutdown', [ ManagedLink::class, 'check_after_screen' ] ) );
 	}
 
 	public function test_checks_both_holds_when_neither_is_set(): void {
 		$this->as_request( true );
 		Functions\expect( 'get_transient' )->twice()->andReturn( false );
-		// Api::supports() is true in the free plugin; the SDK is not loaded, so run() finds no site and stops.
-		Functions\expect( 'update_option' )->never();
+		$runs = 0;
+		\Patchwork\redefine(
+			ManagedLink::class . '::run',
+			static function () use ( &$runs ) {
+				++$runs;
+				return null;
+			}
+		);
 
 		ManagedLink::on_current_screen( (object) [ 'id' => 'toplevel_page_plume' ] );
+
+		// Nothing is asked while the screen loads.
+		$this->assertSame( 0, $runs );
+		$this->assertNotFalse( has_action( 'shutdown', [ ManagedLink::class, 'check_after_screen' ] ) );
+		ManagedLink::check_after_screen();
+		$this->assertSame( 1, $runs );
 	}
 
 	public function test_a_licence_change_clears_both_holds(): void {

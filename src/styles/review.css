@@ -872,11 +872,14 @@
 	box-sizing: border-box;
 	min-height: var(--plume-tap-target);
 	padding: var(--plume-space-1) var(--plume-space-4);
+	border: 0;
 	border-radius: var(--plume-radius-lg);
 	background: var(--plume-color-surface-2);
 	color: var(--plume-color-text-primary);
+	font-family: inherit;
 	font-size: var(--plume-text-base);
 	text-decoration: none;
+	cursor: pointer;
 }
 
 .wp-core-ui .plume-bubble__next-steps .plume-next-steps__actions > .plume-next-step-chip:hover {

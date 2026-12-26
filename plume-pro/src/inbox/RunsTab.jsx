@@ -25,21 +25,9 @@ const DONE = {
 };
 
 const EMPTY = {
-	upcoming: () =>
-		__(
-			'Nothing is scheduled. When Plume has work planned for later, it appears here with the time it will start.',
-			'plume-pro'
-		),
-	running: () =>
-		__(
-			'Nothing is running right now. Work Plume does in the background shows here while it runs.',
-			'plume-pro'
-		),
-	history: () =>
-		__(
-			'No finished work yet. When Plume finishes background work, you can see what it did here.',
-			'plume-pro'
-		),
+	upcoming: () => __( 'Nothing is scheduled.', 'plume-pro' ),
+	running: () => __( 'Nothing is running right now.', 'plume-pro' ),
+	history: () => __( 'No finished work yet.', 'plume-pro' ),
 };
 
 /**

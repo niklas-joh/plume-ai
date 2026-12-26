@@ -40,6 +40,8 @@ class ChatRestControllerTurnTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// The post's state has its own integration tests.
+		\Patchwork\redefine( 'Plume\\Content\\PostState::of', fn() => [] );
 		\Plume\Tiers\WorkerConfig::reset_memo();
 		WorkerAnswers::unreachable();
 		Functions\when( 'sanitize_text_field' )->alias( fn( $v ) => $v );

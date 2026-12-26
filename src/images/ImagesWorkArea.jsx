@@ -438,10 +438,6 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					__nextHasNoMarginBottom
 					className="plume-images-alt"
 					label={ __( 'Alt text', 'plume' ) }
-					help={ __(
-						'Describe the image for people who cannot see it',
-						'plume'
-					) }
 					value={ altText }
 					maxLength={ ALT_TEXT_MAX_LENGTH }
 					onChange={ setAltText }
@@ -462,12 +458,6 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 			) }
 
 			<div className="plume-work-actions">
-				<p className="plume-images-note">
-					{ __(
-						'Nothing is added to your media library until you choose an image.',
-						'plume'
-					) }
-				</p>
 				<Button
 					variant="tertiary"
 					size="compact"

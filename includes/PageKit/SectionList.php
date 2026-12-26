@@ -368,6 +368,21 @@ GUIDE;
 	}
 
 	/**
+	 * The tone a section is drawn in.
+	 *
+	 * Form plugins leave their fields to the theme, which styles them for the page's background.
+	 * On a tint some themes' fields cannot be seen, so a form is never tinted.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string      $type  Section type.
+	 * @param string|null $asked Tone asked for.
+	 * @return string|null
+	 */
+	public static function drawn_tone( string $type, ?string $asked ): ?string {
+		return 'form' === $type ? 'plain' : $asked;
+	}
+
+	/**
 	 * Check one section on its own, for adding or swapping one.
 	 *
 	 * @since 2.7.0
@@ -499,9 +514,7 @@ GUIDE;
 
 		return [
 			'type'    => $type,
-			// Form plugins leave their fields to the theme, which styles them for the page's background.
-			// On a tint some themes' fields cannot be seen, so a form is never tinted.
-			'tone'    => 'form' === $type ? 'plain' : $section['tone'],
+			'tone'    => self::drawn_tone( $type, $section['tone'] ),
 			'title'   => $title,
 			'detail'  => $detail,
 			'text'    => (array) ( '' === $text ? [] : $text ),

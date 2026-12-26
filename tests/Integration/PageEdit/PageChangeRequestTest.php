@@ -11,7 +11,9 @@ namespace Plume\Tests\Integration\PageEdit;
 
 use Plume\DB\Schema;
 use Plume\PageEdit\BeforeCopies;
+use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageSource;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
 
@@ -798,6 +800,102 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		];
 
 		$response = $this->ask( $id, [ self::WORDS ] );
+
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$this->assertStringContainsString( 'border-radius:999px', $response->get_data()['sections'][1]['markup'] );
+	}
+
+	public function test_a_section_added_by_asking_follows_a_later_change_of_design(): void {
+		$id = $this->page( [ self::WORDS ] );
+		PageSource::keep( $id, [], [ 'style' => 'clear' ] );
+		$this->replies = [
+			$this->proposes(
+				[
+					[
+						'op'      => 'add_section',
+						'after'   => 1,
+						'section' => [
+							'type'  => 'text',
+							'tone'  => 'plain',
+							'title' => 'Prices',
+							'text'  => 'Ask at the counter.',
+						],
+					],
+				]
+			),
+		];
+		$added = $this->ask( $id, [ self::WORDS ] )->get_data()['sections'][1]['markup'];
+
+		$response = $this->rest_do(
+			'POST',
+			"/plume/v1/page-design/{$id}",
+			[
+				'design'   => 'bold',
+				'sections' => [ self::WORDS, $added ],
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$this->assertSame( [], $response->get_data()['left'] );
+		$this->assertNull( $response->get_data()['sections'][0]['markup'] );
+		$this->assertStringContainsString( 'Ask at the counter.', (string) $response->get_data()['sections'][1]['markup'] );
+	}
+
+	public function test_after_a_change_of_design_a_new_section_is_drawn_in_the_new_one(): void {
+		$sections = [
+			[
+				'type'    => 'call_to_action',
+				'tone'    => 'plain',
+				'title'   => 'Visit us',
+				'buttons' => [
+					[
+						'label' => 'Find us',
+						'link'  => 'https://example.org/find',
+					],
+				],
+			],
+		];
+		$round    = [
+			'style'   => 'clear',
+			'corners' => 'round',
+		];
+		$clear    = (string) SectionKit::for_look( 'clear', [ 'style' => 'clear' ] )->page( [ 'sections' => $sections ], false );
+		$id       = $this->page( [ $clear ] );
+		PageSource::keep( $id, $sections, [ 'style' => 'clear' ] );
+		// The page was since given round corners, and saved.
+		PageSource::add( $id, $round );
+		$now = (string) SectionKit::for_look( 'clear', $round )->page( [ 'sections' => $sections ], false );
+		wp_update_post(
+			wp_slash(
+				[
+					'ID'           => $id,
+					'post_content' => $now,
+				]
+			)
+		);
+		$this->replies = [
+			$this->proposes(
+				[
+					[
+						'op'      => 'add_section',
+						'after'   => 1,
+						'section' => [
+							'type'    => 'call_to_action',
+							'tone'    => 'plain',
+							'title'   => 'Write to us',
+							'buttons' => [
+								[
+									'label' => 'Write',
+									'link'  => 'https://example.org/write',
+								],
+							],
+						],
+					],
+				]
+			),
+		];
+
+		$response = $this->ask( $id, [ $now ] );
 
 		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
 		$this->assertStringContainsString( 'border-radius:999px', $response->get_data()['sections'][1]['markup'] );

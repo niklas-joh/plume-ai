@@ -671,13 +671,6 @@ describe( 'ImagesWorkArea studio layout', () => {
 		] );
 	} );
 
-	it( 'explains that nothing is saved until an image is chosen', async () => {
-		await render();
-		expect( container.textContent ).toContain(
-			'Nothing is added to your media library until you choose an image.'
-		);
-	} );
-
 	it( 'no longer carries the Edit post link', async () => {
 		await render();
 		expect( container.textContent ).not.toContain( 'Edit post' );

@@ -149,17 +149,8 @@ export default function LookStrip( {
 						{ __( 'Site Look', 'plume' ) }
 					</h2>
 					<p className="plume-look-strip__current">
-						{ name ||
-							__(
-								"Choose a Look for your site's images",
-								'plume'
-							) }
+						{ name || __( 'No Look', 'plume' ) }
 					</p>
-					{ name && (
-						<p className="plume-look-strip__note">
-							{ __( 'Used for every post.', 'plume' ) }
-						</p>
-					) }
 				</div>
 				<Button
 					variant="secondary"
@@ -197,7 +188,7 @@ export default function LookStrip( {
 				</p>
 			) }
 
-			{ palette.length > 0 ? (
+			{ palette.length > 0 && (
 				<ul
 					className="plume-look-palette"
 					aria-label={ __( 'Theme colours', 'plume' ) }
@@ -213,10 +204,6 @@ export default function LookStrip( {
 						</li>
 					) ) }
 				</ul>
-			) : (
-				<p className="plume-look-strip__note">
-					{ __( 'Your theme has no colour palette', 'plume' ) }
-				</p>
 			) }
 
 			{ /* Theme colours only reach a picture through a Look. */ }

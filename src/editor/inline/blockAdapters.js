@@ -1,7 +1,7 @@
 import { createBlock } from '@wordpress/blocks';
 import { losesOnAccept } from './sanitiseInline';
 
-export { sanitiseInline, hasInlineFormatting } from './sanitiseInline';
+export { sanitiseInline } from './sanitiseInline';
 
 // Settings of a list or an item that its HTML does not carry.
 const ITEM_SETTINGS = [

@@ -109,15 +109,6 @@
 	color: var(--plume-color-text-primary);
 }
 
-.plume-page-header__description {
-	margin: var(--plume-space-1) 0 0;
-	font-size: var(--plume-text-base);
-
-	/* Explicit, so WordPress's unitless `p` line-height cannot make it fractional (#1120). */
-	line-height: 21px;
-	color: var(--plume-color-text-secondary);
-}
-
 /* Actions wrap under the title on a phone, full width. */
 .plume-page-header__actions {
 	display: flex;
@@ -132,21 +123,12 @@
 	line-height: 18px;
 }
 
-/* The compact header drops the description below the WP breakpoint. */
-.plume-page-header--compact .plume-page-header__description {
-	display: none;
-}
-
 @media (min-width: 783px) {
 
 	.plume-page-header__actions {
 		flex: 0 0 auto;
 		justify-content: flex-end;
 		margin-inline-start: auto;
-	}
-
-	.plume-page-header--compact .plume-page-header__description {
-		display: block;
 	}
 }
 

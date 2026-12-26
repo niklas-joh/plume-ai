@@ -34,7 +34,7 @@ describe( 'shared screen shell', () => {
 	describe( 'PageHeader', () => {
 		it( 'renders exactly one h1 containing only the screen name', async () => {
 			await render(
-				<PageHeader title="SEO" description="One line about SEO." />
+				<PageHeader title="SEO" />
 			);
 
 			const headings = container.querySelectorAll( 'h1' );
@@ -62,11 +62,8 @@ describe( 'shared screen shell', () => {
 			).toBe( 'true' );
 		} );
 
-		it( 'renders the description and actions only when given', async () => {
+		it( 'renders actions only when given', async () => {
 			await render( <PageHeader title="SEO" /> );
-			expect(
-				container.querySelector( '.plume-page-header__description' )
-			).toBeNull();
 			expect(
 				container.querySelector( '.plume-page-header__actions' )
 			).toBeNull();
@@ -74,14 +71,9 @@ describe( 'shared screen shell', () => {
 			await render(
 				<PageHeader
 					title="SEO"
-					description="Describe."
 					actions={ <button type="button">Act</button> }
 				/>
 			);
-			expect(
-				container.querySelector( '.plume-page-header__description' )
-					.textContent
-			).toBe( 'Describe.' );
 			expect(
 				container.querySelector( '.plume-page-header__actions button' )
 					.textContent

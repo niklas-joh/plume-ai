@@ -19,7 +19,7 @@ import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import PlumeLogo from '../../shared/PlumeLogo';
 import { isOutOfCreditsError } from '../../shared/credits';
 import { getErrorMessage } from '../../shared/errors';
-import { ADAPTERS, hasInlineFormatting, sanitiseInline } from './blockAdapters';
+import { ADAPTERS, sanitiseInline } from './blockAdapters';
 import {
 	askAboutBlock,
 	buildPrompt,
@@ -794,14 +794,6 @@ function Preview( {
 				</div>
 			) }
 			{ losesContent && <LossNote /> }
-			{ hasInlineFormatting( state.after ) && (
-				<p className="plume-inline-rewrite__note">
-					{ __(
-						'Links and bold are kept when you accept, even where the preview does not draw them.',
-						'plume'
-					) }
-				</p>
-			) }
 			<div className="plume-inline-rewrite__buttons" ref={ buttons }>
 				<Button variant="primary" onClick={ onAccept }>
 					{ __( 'Accept', 'plume' ) }

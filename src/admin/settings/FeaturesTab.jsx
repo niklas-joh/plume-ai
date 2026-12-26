@@ -24,34 +24,19 @@ const MODULES = [
 	{
 		slug: 'chat',
 		label: __( 'Chat', 'plume' ),
-		description: __(
-			'Chat with Plume and write new posts. Turning this off also removes "Write a post".',
-			'plume'
-		),
+		description: __( 'Also removes "Write a post".', 'plume' ),
 	},
 	{
 		slug: 'seo',
 		label: __( 'SEO', 'plume' ),
-		description: __(
-			'AI-assisted meta titles, descriptions, and keyword suggestions.',
-			'plume'
-		),
 	},
 	{
 		slug: 'images',
 		label: __( 'Images', 'plume' ),
-		description: __(
-			'Generate and insert AI images directly into posts.',
-			'plume'
-		),
 	},
 	{
 		slug: 'usage',
 		label: __( 'Usage', 'plume' ),
-		description: __(
-			'Track token consumption and API usage across providers.',
-			'plume'
-		),
 	},
 ];
 
@@ -199,12 +184,6 @@ export default function FeaturesTab( {
 						<h3 className="plume-settings-section-title">
 							{ __( 'Features', 'plume' ) }
 						</h3>
-						<p className="plume-settings-section-desc">
-							{ __(
-								'Turn individual AI features on or off.',
-								'plume'
-							) }
-						</p>
 					</div>
 
 					{ MODULES.map( ( { slug, label, description } ) => (
@@ -233,12 +212,6 @@ export default function FeaturesTab( {
 						<h3 className="plume-settings-section-title">
 							{ __( 'What Plume can work on', 'plume' ) }
 						</h3>
-						<p className="plume-settings-section-desc">
-							{ __(
-								'Select which post types the AI assistant can read and write.',
-								'plume'
-							) }
-						</p>
 					</div>
 
 					{ availablePostTypes.map( ( { slug, label } ) => (
@@ -266,11 +239,7 @@ export default function FeaturesTab( {
 
 					<ToggleControl
 						label={ __(
-							'Enable write tools — allow AI to create and update posts',
-							'plume'
-						) }
-						help={ __(
-							'When enabled, the AI can draft and publish content directly.',
+							'Allow Plume to create and update posts',
 							'plume'
 						) }
 						checked={ writeTools }
@@ -290,7 +259,7 @@ export default function FeaturesTab( {
 							</h3>
 							<p className="plume-settings-section-desc">
 								{ __(
-									'Choose what the assistant does for each kind of change. Always ask shows a card for you to approve. Approve all makes the change straight away. Never switches it off.',
+									'Approve all makes the change straight away.',
 									'plume'
 								) }
 							</p>
@@ -305,7 +274,7 @@ export default function FeaturesTab( {
 							<SelectControl
 								key={ row.action }
 								label={ row.label }
-								help={ row.description }
+								help={ row.description || undefined }
 								value={ row.mode }
 								options={ PERMISSION_MODES }
 								onChange={ ( mode ) =>
@@ -333,10 +302,6 @@ export default function FeaturesTab( {
 					</h3>
 					<p className="plume-settings-section-desc">
 						{ __(
-							'Usage statistics help us find where setup or AI requests fail. They don’t include your site address or content.',
-							'plume'
-						) }{ ' ' }
-						{ __(
 							'These two apply as soon as you change them.',
 							'plume'
 						) }{ ' ' }
@@ -349,7 +314,7 @@ export default function FeaturesTab( {
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							{ __( 'Learn more', 'plume' ) }
+							{ __( 'Privacy policy', 'plume' ) }
 							<span className="screen-reader-text">
 								{ __( '(opens in a new tab)', 'plume' ) }
 							</span>

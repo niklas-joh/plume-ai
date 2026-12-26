@@ -329,7 +329,7 @@ const SETTINGS = {
 		{
 			action: 'create_post',
 			label: 'Create posts and pages',
-			description: 'Save a new post or page as a draft.',
+			description: '',
 			mode: 'ask',
 		},
 		{

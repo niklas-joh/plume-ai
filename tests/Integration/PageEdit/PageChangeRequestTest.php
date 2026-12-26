@@ -12,6 +12,7 @@ namespace Plume\Tests\Integration\PageEdit;
 use Plume\DB\Schema;
 use Plume\PageEdit\BeforeCopies;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageSource;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
 
@@ -801,6 +802,42 @@ class PageChangeRequestTest extends IntegrationTestCase {
 
 		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
 		$this->assertStringContainsString( 'border-radius:999px', $response->get_data()['sections'][1]['markup'] );
+	}
+
+	public function test_a_section_added_by_asking_follows_a_later_change_of_design(): void {
+		$id = $this->page( [ self::WORDS ] );
+		PageSource::keep( $id, [], [ 'style' => 'clear' ] );
+		$this->replies = [
+			$this->proposes(
+				[
+					[
+						'op'      => 'add_section',
+						'after'   => 1,
+						'section' => [
+							'type'  => 'text',
+							'tone'  => 'plain',
+							'title' => 'Prices',
+							'text'  => 'Ask at the counter.',
+						],
+					],
+				]
+			),
+		];
+		$added = $this->ask( $id, [ self::WORDS ] )->get_data()['sections'][1]['markup'];
+
+		$response = $this->rest_do(
+			'POST',
+			"/plume/v1/page-design/{$id}",
+			[
+				'design'   => 'bold',
+				'sections' => [ self::WORDS, $added ],
+			]
+		);
+
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$this->assertSame( [], $response->get_data()['left'] );
+		$this->assertNull( $response->get_data()['sections'][0]['markup'] );
+		$this->assertStringContainsString( 'Ask at the counter.', (string) $response->get_data()['sections'][1]['markup'] );
 	}
 
 	/**

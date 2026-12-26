@@ -9,7 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\Content\SaveCheck;
 use Plume\Core\RestApi;
+use Plume\PageEdit\PageChangeRequest;
 use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\ThemeColours;
@@ -19,8 +21,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads the designs a person can choose from, keeps their choice, and saves, changes and deletes
- * the site's own designs. No AI is called and nothing leaves the site.
+ * Reads the designs a person can choose from, keeps their choice, saves, changes and deletes the
+ * site's own designs, and draws an open page in another one. No AI is called and nothing leaves
+ * the site.
  *
  * @since NEXT_VERSION
  */
@@ -56,6 +59,25 @@ final class DesignRestController {
 							'type'    => 'string',
 							'pattern' => '^[a-z0-9]{24}$',
 						],
+					],
+				],
+			]
+		);
+
+		RestApi::register(
+			'/page-design/(?P<post_id>\d+)',
+			static fn( \WP_REST_Request $request ): bool => \current_user_can( 'edit_post', (int) $request['post_id'] ),
+			[
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'redesign' ],
+				'args'     => [
+					'design'   => $design,
+					// No sanitiser, which would change the page. redesign() checks what saving would do.
+					'sections' => [
+						'type'     => 'array',
+						'required' => true,
+						'maxItems' => 500,
+						'items'    => [ 'type' => 'string' ],
 					],
 				],
 			]
@@ -103,6 +125,96 @@ final class DesignRestController {
 				],
 			]
 		);
+	}
+
+	/**
+	 * The open page in another design. Nothing is saved: the editor puts the answer into the
+	 * page, and the person presses Save.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function redesign( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$post = PageRedesign::access( (int) $request['post_id'] );
+		if ( \is_wp_error( $post ) ) {
+			return $post;
+		}
+		$id = (string) $request['design'];
+		if ( ! \in_array( $id, PageLooks::ids(), true ) ) {
+			return PageDesigns::gone();
+		}
+		$record = PageSource::of( $post->ID );
+		if ( null === $record ) {
+			return self::refuse( 'plume_page_not_kept', \__( 'This page\'s design cannot be changed here, because Plume did not keep what it was built from.', 'plume' ) );
+		}
+		$sections = array_map( 'strval', array_values( (array) $request['sections'] ) );
+		$content  = implode( "\n\n", $sections );
+		if ( mb_strlen( $content ) > PageChangeRequest::MAX_PAGE_LENGTH ) {
+			return self::refuse( 'plume_page_too_large', \__( 'This page is too large to change the design of.', 'plume' ), 413 );
+		}
+		$would_alter = self::refuse( 'plume_page_would_alter', \__( 'Saving this page from your account would change parts of it, such as embedded code. Ask an administrator to change its design.', 'plume' ) );
+		if ( ! SaveCheck::keeps_meaning( [ 'post_content' => $content ], $post->ID ) ) {
+			return $would_alter;
+		}
+
+		$design = PageLooks::settings( $id );
+		$result = PageRedesign::apply( $sections, $record, $design );
+		$label  = PageRedesign::label( $design );
+		if ( 0 === $result['changed'] ) {
+			return new \WP_REST_Response(
+				[
+					'sections' => null,
+					'left'     => $result['left'],
+					'message'  => self::unchanged( $result ),
+				]
+			);
+		}
+		$drawn = array_map( static fn( array $section ): string => $section['markup'] ?? $sections[ $section['from'] ], $result['sections'] );
+		if ( ! SaveCheck::keeps_meaning( [ 'post_content' => implode( "\n\n", $drawn ) ], $post->ID ) ) {
+			return $would_alter;
+		}
+		// Kept now, though the page may never be saved, so that whichever design it holds still matches.
+		PageSource::add( $post->ID, $design );
+
+		return new \WP_REST_Response(
+			[
+				'sections' => $result['sections'],
+				'left'     => $result['left'],
+				'name'     => $label['name'],
+				'swatch'   => $label['swatch'],
+				'design'   => $id,
+			]
+		);
+	}
+
+	/**
+	 * Why nothing on a page changed.
+	 *
+	 * @param array{changed: int, left: int[], plume: int} $result From PageRedesign::apply().
+	 * @return string
+	 */
+	private static function unchanged( array $result ): string {
+		if ( 0 === $result['plume'] ) {
+			return \__( 'None of the sections Plume made are on this page, so there is nothing to change.', 'plume' );
+		}
+		if ( \count( $result['left'] ) === $result['plume'] ) {
+			return \__( 'The layout of every section Plume made has been changed, so the page stays as it is.', 'plume' );
+		}
+
+		return \__( 'The page is already in this design.', 'plume' );
+	}
+
+	/**
+	 * A refusal of a change of design.
+	 *
+	 * @param string $code    Stable code.
+	 * @param string $message Message for the person.
+	 * @param int    $status  HTTP status.
+	 * @return \WP_Error
+	 */
+	private static function refuse( string $code, string $message, int $status = 409 ): \WP_Error {
+		return new \WP_Error( $code, $message, [ 'status' => $status ] );
 	}
 
 	/**

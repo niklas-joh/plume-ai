@@ -12,30 +12,11 @@ import LowCreditsHint from '../../shared/LowCreditsHint';
 import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { getCreditStatus } from '../../shared/credits';
-import { toPlainText } from '../../shared/toPlainText';
 import { pageRoot } from './applyChange';
 import ChangeResult from './ChangeResult';
+import sectionName from './sectionName';
 import { STORE_NAME } from './store';
 import './page-change.css';
-
-/**
- * The first heading in a block, to name its section by.
- *
- * @param {Object} block Block.
- * @return {string} Its words, or ''.
- */
-function heading( block ) {
-	if ( 'core/heading' === block.name ) {
-		return toPlainText( String( block.attributes.content ?? '' ) );
-	}
-	for ( const inner of block.innerBlocks ) {
-		const found = heading( inner );
-		if ( found ) {
-			return found;
-		}
-	}
-	return '';
-}
 
 /**
  * The section that holds the selected block.
@@ -62,8 +43,7 @@ function useSelectedSection() {
 			id: block.clientId,
 			index,
 			name:
-				// The heading first: it is what the person sees on the page.
-				heading( block ) ||
+				sectionName( block ) ||
 				block.attributes.metadata?.name ||
 				select( 'core/blocks' ).getBlockType( block.name )?.title ||
 				'',

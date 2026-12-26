@@ -110,6 +110,34 @@ describe( 'DesignerModal', () => {
 		expect( onClose ).toHaveBeenCalled();
 	} );
 
+	it( 'changes an open page without changing the design for new pages', async () => {
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		const apply = jest.fn().mockResolvedValue();
+		await render( { selected: 'clear', page: { apply } } );
+
+		await act( async () => radios()[ 2 ].click() );
+		await press( 'Change to Bold' );
+
+		expect( apply ).toHaveBeenCalledWith( 'bold' );
+		// Only the list of designs was asked for: nothing was kept.
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( onUsed ).not.toHaveBeenCalled();
+		expect( onClose ).toHaveBeenCalled();
+	} );
+
+	it( 'stays open and says why when the page could not be changed', async () => {
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		const apply = jest
+			.fn()
+			.mockRejectedValue( new Error( 'The page was edited.' ) );
+		await render( { selected: 'clear', page: { apply } } );
+
+		await press( 'Change to Clear' );
+
+		expect( container.textContent ).toContain( 'The page was edited.' );
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
 	it( 'selects a design when its picture is pressed', async () => {
 		apiFetch.mockResolvedValueOnce( CHOICE );
 		await render( { selected: 'clear' } );

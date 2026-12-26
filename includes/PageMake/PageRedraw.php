@@ -163,7 +163,7 @@ final class PageRedraw {
 				)
 			)
 		);
-		PageSource::redrawn( $post->ID, $design );
+		PageSource::add( $post->ID, $design );
 		PageLooks::remember( $look, $user_id );
 
 		return true;

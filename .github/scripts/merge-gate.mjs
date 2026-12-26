@@ -123,7 +123,8 @@ const QUALITY_CHECKS_ALWAYS = [
 // Jobs that pr-checks.yml skips unless some path filter matches. When a changed
 // file matches `when`, the job must have run and passed: a skip would be a
 // workflow bug and holds the PR instead of letting it through. Every job here
-// must come from pr-checks.yml, which does not start for a docs-only change.
+// must come from a workflow that starts for the files named: pr-checks.yml does
+// not start for a docs-only change.
 // Each `when` must stay a SUBSET of the real filter in pr-checks.yml (a wider one
 // would make the gate wait for a job that never runs and deadlock). Jobs that may
 // legitimately skip (Real Integration skips on a push once the PR has a passing
@@ -143,8 +144,14 @@ export const EXPECTED_CHECKS = [
 	{ when: /^(includes|tests\/E2E)\//, jobs: [ /^E2E / ] },
 	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
 	{
-		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate)/,
+		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate|feature-try)/,
 		jobs: [ /^Auto-fix status script / ],
+	},
+	// feature-try.yml, the one real AI try of a feature. It can end after the
+	// rest, so the gate waits for it to appear.
+	{
+		when: /^tests\/FeatureTry\/[^/]+\.js$/,
+		jobs: [ /^Feature try / ],
 	},
 ];
 
@@ -185,6 +192,10 @@ export const SENSITIVE = [
 				'^\\.github\\/actions\\/live-tests\\/',
 				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
 				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
+				// What limits the spend of a real AI try.
+				'^\\.github\\/scripts\\/feature-try\\.mjs$',
+				'^\\.claude\\/skills\\/plume-verify\\/try-site\\/',
+				'^tests\\/RealTasks\\/SpendGuard\\.php$',
 			].join( '|' )
 		),
 		why: 'CI that holds secrets, deploys or releases, or the merge gate itself',

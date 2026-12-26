@@ -2,12 +2,13 @@
 /**
  * Install the try-out site and give it the kind of content a real site has.
  *
- * Run by `site.sh start`. Arguments: the WordPress folder, the site address, "pro" or "free".
+ * Run by `site.sh start`. Arguments: the WordPress folder, the site address, "pro" or "free", and
+ * "real" for a site on Claude connected in WordPress.
  *
  * @package Plume
  */
 
-[ , $wp_dir, $url, $edition ] = $argv;
+[ , $wp_dir, $url, $edition, $real ] = $argv;
 
 define( 'WP_INSTALLING', true );
 $_SERVER['HTTP_HOST'] = (string) parse_url( $url, PHP_URL_HOST ) . ':' . parse_url( $url, PHP_URL_PORT ); // phpcs:ignore
@@ -40,6 +41,13 @@ update_option( \Plume\Proxy\SiteRegistration::OPTION_SECRET, 'try-site-secret' )
 // Signed, or a paid plan reads as free.
 \Plume\Tiers\TierManager::set_site_tier( 'pro' === $edition ? 'pro_managed' : 'free' );
 delete_transient( '_plume_activation_redirect' );
+
+// The real AI is Claude connected in WordPress, so no Plume service or credits are involved.
+if ( 'real' === $real ) {
+	update_option( 'plume_default_provider', 'claude' );
+	update_option( 'plume_chat_model', \Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'][0] );
+	\Plume\Core\Connection::set( \Plume\Core\Connection::CONNECTED );
+}
 
 // Keep the editor's welcome window out of the screenshots.
 global $wpdb;

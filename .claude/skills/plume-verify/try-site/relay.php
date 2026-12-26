@@ -6,11 +6,18 @@
  * answer from the thread doing the try (`site.sh next` and `site.sh reply`), so the plugin only
  * gets what a model could work out from the request itself. WordPress makes no outside requests.
  *
+ * With `site.sh start --real-ai` the site is on Claude connected in WordPress instead, and
+ * requests to Anthropic, and only those, leave through the spend guard of the connected check.
+ *
  * @package Plume
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
+}
+
+if ( defined( 'PLUME_TRY_PROVIDER' ) ) {
+	require_once PLUME_TRY_PROVIDER;
 }
 
 // The home screen's content gaps query needs two things SQLite lacks: LPAD, and MySQL's
@@ -47,6 +54,9 @@ add_filter(
 		];
 
 		if ( ! str_starts_with( $url, PLUME_PROXY_URL ) ) {
+			if ( defined( 'PLUME_TRY_GUARD' ) && 'api.anthropic.com' === wp_parse_url( $url, PHP_URL_HOST ) ) {
+				return plume_try_real_request( $pre, (array) $args, (string) $url );
+			}
 			return new WP_Error( 'plume_try_offline', 'The try-out site makes no outside requests.' );
 		}
 
@@ -83,6 +93,110 @@ add_filter(
 		}
 		unlink( $base . '.request.json' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 		return new WP_Error( 'plume_try_no_answer', 'Nobody answered the stand-in in time.' );
+	},
+	10,
+	3
+);
+
+if ( ! defined( 'PLUME_TRY_GUARD' ) ) {
+	return;
+}
+
+require_once PLUME_TRY_GUARD;
+
+/**
+ * Run one step on the spend guard, which is shared by every PHP worker of the site.
+ *
+ * The guard is kept in a file. The lock is held from a billed request until its answer, so one
+ * AI call runs at a time and each answer settles its own reservation. A request that gets no
+ * answer keeps its reservation, and its lock ends with the PHP process.
+ *
+ * @param callable $step Takes the guard, returns whether to let the lock go.
+ * @return void
+ */
+function plume_try_guard( callable $step ): void {
+	static $lock = null;
+	$lock ??= fopen( PLUME_TRY_RELAY . '/guard.lock', 'c' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	flock( $lock, LOCK_EX );
+
+	$file   = PLUME_TRY_RELAY . '/guard.ser';
+	$models = [ ...\Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'], 'claude-haiku-5-5' ];
+	$guard  = is_readable( $file )
+		? unserialize( (string) file_get_contents( $file ) ) // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions, WordPress.WP.AlternativeFunctions
+		: new \Plume\Tests\RealTasks\SpendGuard( $models, PLUME_TRY_BUDGET );
+
+	$release = $step( $guard );
+	file_put_contents( $file, serialize( $guard ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions, WordPress.WP.AlternativeFunctions
+	if ( $release ) {
+		flock( $lock, LOCK_UN );
+	}
+}
+
+/**
+ * Note a request or an answer for the person reading the try. Bodies only, never headers.
+ *
+ * @param string $name File name.
+ * @param array  $data What to note.
+ * @return void
+ */
+function plume_try_note( string $name, array $data ): void {
+	file_put_contents( PLUME_TRY_RELAY . '/' . $name, wp_json_encode( $data, JSON_PRETTY_PRINT ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+}
+
+/**
+ * Let a request to Anthropic through when the spend guard allows it.
+ *
+ * @param mixed  $pre  What the filter was given.
+ * @param array  $args Request arguments.
+ * @param string $url  Request address.
+ * @return mixed `$pre` to send it, or a WP_Error to refuse it.
+ */
+function plume_try_real_request( $pre, array $args, string $url ) {
+	$method = strtoupper( (string) ( $args['method'] ?? 'GET' ) );
+	$code   = '';
+	plume_try_guard(
+		static function ( $guard ) use ( $method, $url, $args, &$code ): bool {
+			$code = $guard->check( $method, $url, $args['body'] ?? '' );
+			// A list of models is free and has no answer to settle.
+			return '' !== $code || 'POST' !== $method;
+		}
+	);
+
+	if ( 'POST' === $method ) {
+		$id = str_replace( '.', '', sprintf( '%.4f', microtime( true ) ) ) . wp_rand( 100, 999 );
+		if ( '' === $code ) {
+			$GLOBALS['plume_try_open'] = $id;
+			plume_try_note( $id . '.request.json', [ 'body' => json_decode( (string) ( $args['body'] ?? '' ), true ) ] );
+		} else {
+			plume_try_note( $id . '.refused.json', [ 'refused' => $code ] );
+		}
+	}
+
+	return '' === $code ? $pre : new WP_Error( $code, 'The spend guard of the try-out site refused this request.' );
+}
+
+add_filter(
+	'http_response',
+	static function ( $response, $args, $url ) {
+		if ( is_array( $response ) && isset( $GLOBALS['plume_try_open'] ) && 'api.anthropic.com' === wp_parse_url( $url, PHP_URL_HOST ) ) {
+			$status = (int) ( $response['response']['code'] ?? 0 );
+			$body   = (string) ( $response['body'] ?? '' );
+			plume_try_note(
+				$GLOBALS['plume_try_open'] . '.response.json',
+				[
+					'status' => $status,
+					'body'   => json_decode( $body, true ),
+				]
+			);
+			unset( $GLOBALS['plume_try_open'] );
+			plume_try_guard(
+				static function ( $guard ) use ( $url, $status, $body ): bool {
+					$guard->settle( (string) $url, $status, $body );
+					return true;
+				}
+			);
+		}
+		return $response;
 	},
 	10,
 	3

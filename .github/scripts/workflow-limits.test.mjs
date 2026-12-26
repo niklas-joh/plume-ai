@@ -86,3 +86,26 @@ for ( const name of BOT_WORKFLOWS ) {
 		}
 	} );
 }
+
+// The pull request's own code runs beside the AI key here.
+test( 'feature-try.yml: the job that holds the AI key can write nothing', () => {
+	const text = read( 'feature-try.yml' );
+	const found = jobs( text );
+	assert.equal( found.length, 1 );
+	const [ job ] = found;
+	assert.ok( ! /^\s+[a-z-]+: write$/m.test( text ) );
+	assert.ok( job.includes( '\n    permissions:\n' ) );
+	assert.ok( job.includes( '\n    cache-mode: none\n' ) );
+	assert.ok( job.includes( 'persist-credentials: false' ) );
+	assert.ok( job.includes( 'package-manager-cache: false' ) );
+	assert.ok( ! job.includes( 'actions/cache@' ) );
+	assert.deepEqual(
+		[ ...new Set( text.match( /secrets\.[A-Z0-9_]+/g ) ) ],
+		[ 'secrets.CLAUDE_API_KEY' ]
+	);
+	// The step that downloads and builds is not given the key.
+	const build = job
+		.split( '\n      - name: ' )
+		.find( ( step ) => step.startsWith( 'Build the try-out site' ) );
+	assert.ok( build && ! build.includes( 'secrets.' ) );
+} );

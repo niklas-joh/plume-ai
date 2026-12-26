@@ -37,7 +37,8 @@ foreach ( $plugins as $plugin ) {
 update_option( 'plume_connection', 'managed' );
 update_option( 'plume_site_token', 'try-site-token' );
 update_option( \Plume\Proxy\SiteRegistration::OPTION_SECRET, 'try-site-secret' );
-update_option( 'plume_site_tier', 'pro' === $edition ? 'pro_managed' : 'free' );
+// Signed, or a paid plan reads as free.
+\Plume\Tiers\TierManager::set_site_tier( 'pro' === $edition ? 'pro_managed' : 'free' );
 delete_transient( '_plume_activation_redirect' );
 
 // Keep the editor's welcome window out of the screenshots.

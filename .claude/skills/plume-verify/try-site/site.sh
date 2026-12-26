@@ -157,7 +157,7 @@ answer() { # id status json-file-or-empty code
 		    if calls:
 		        body['tool_calls'] = calls
 		else:
-		    body = {'code': code or 'try_error', 'error': 'Stand-in failure'}
+		    body = {'code': code or 'internal_error', 'error': 'Internal server error'}
 		with open(base + '.tmp', 'w') as out:
 		    json.dump({'status': status, 'body': body}, out)
 		os.rename(base + '.tmp', base + '.reply.json')

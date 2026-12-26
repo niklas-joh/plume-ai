@@ -13,8 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Modules\Images\ProviderPrompt;
-
 /**
  * Remembers that the managed service refused this site because of where it is hosted, and
  * holds the one translatable message and the links that go with it.
@@ -90,17 +88,15 @@ final class RegionRefusal {
 	/**
 	 * The plugin's own message for a refused region.
 	 *
-	 * The Connectors sentence is added only from WordPress 7.0, where that screen exists.
+	 * It does not send the person to Claude through WordPress: Claude is the provider that
+	 * refused, and no other connected provider writes for Plume.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION No longer suggests connecting a provider in WordPress.
 	 * @return string Translatable, user-facing message.
 	 */
 	public static function message(): string {
-		$message = __( 'The managed service is not available in the region this site is hosted in. You can still use Plume with your own API key: add one under Plume, Settings, Providers.', 'plume' );
-		if ( self::has_connectors() ) {
-			$message .= ' ' . __( 'On WordPress 7 you can also try Claude: connect it under Settings, Connectors, then choose it in Plume.', 'plume' );
-		}
-		return $message;
+		return __( 'The managed service is not available in the region this site is hosted in. You can still use Plume with your own API key: add one under Plume, Settings, Providers.', 'plume' );
 	}
 
 	/**
@@ -111,26 +107,5 @@ final class RegionRefusal {
 	 */
 	public static function settings_url(): string {
 		return admin_url( 'admin.php?page=plume-settings' );
-	}
-
-	/**
-	 * Core's Connectors screen, or '' on a WordPress that has none.
-	 *
-	 * @since 2.5.0
-	 * @return string Admin URL, or ''.
-	 */
-	public static function connectors_url(): string {
-		return self::has_connectors() ? admin_url( ProviderPrompt::CONNECTORS_PAGE ) : '';
-	}
-
-	/**
-	 * Whether this WordPress ships the Connectors screen.
-	 *
-	 * @return bool
-	 */
-	private static function has_connectors(): bool {
-		// Without the suffix, so that 7.0-RC1 and 7.1-beta2 count as WordPress 7.
-		$version = (string) preg_replace( '/-.*$/', '', (string) get_bloginfo( 'version' ) );
-		return version_compare( $version, '7.0', '>=' );
 	}
 }

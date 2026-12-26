@@ -75,10 +75,12 @@ final class WordPressAiProvider extends AbstractProvider {
 	private string $image_model = '';
 
 	/**
-	 * Pin text and chat to one connector, or leave the choice to core. Images are not pinned.
+	 * Pin text and chat to Claude, the one provider a site can choose. Images are not pinned, and
+	 * an unpinned instance refuses text.
 	 *
 	 * @since 2.7.0
-	 * @param string $only_provider Connector id, or '' for any.
+	 * @since NEXT_VERSION Text needs the pin.
+	 * @param string $only_provider Connector id, or '' for pictures.
 	 */
 	public function __construct( private readonly string $only_provider = '' ) {}
 
@@ -206,6 +208,13 @@ final class WordPressAiProvider extends AbstractProvider {
 	 *                           The request is never re-sent to another provider.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
+		// Text is only ever written by Claude, the one provider a site can choose in WordPress. An
+		// unpinned instance is for pictures, so it must never leave core to pick who reads a prompt.
+		if ( Connectors::ROUTE_PROVIDER !== $this->only_provider ) {
+			$refusal = Conversation::unsupported();
+			throw $refusal;
+		}
+
 		$message    = $request->messages[0] ?? null;
 		$one_shot   = [] === $request->tools
 			&& 1 === count( $request->messages )

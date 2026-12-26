@@ -169,7 +169,7 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( price() ).toBeNull();
 	} );
 
-	it( 'still sends a draft, and nothing else, when the service cannot reach the site', async () => {
+	it( 'sends nothing, a draft included, when the service cannot reach the site', async () => {
 		window.plumeData.connection = {
 			usesPlume: true,
 			problem: 'Your site cannot be reached.',
@@ -182,9 +182,8 @@ describe( 'ChatApp, the Write a post starter', () => {
 		expect( sendButton().disabled ).toBe( true );
 
 		await choose( 'Write a post about a topic' );
-		expect( sendButton().disabled ).toBe( false );
-		await send();
-		expect( posted[ 0 ].starter ).toBe( 'write_post' );
+		expect( sendButton().disabled ).toBe( true );
+		expect( posted ).toHaveLength( 0 );
 	} );
 
 	it( 'does not report a connected provider limit as out of credits', async () => {

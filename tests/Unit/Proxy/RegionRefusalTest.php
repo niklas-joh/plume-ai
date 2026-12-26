@@ -39,7 +39,6 @@ class RegionRefusalTest extends TestCase {
 		Functions\when( '__' )->returnArg();
 		Functions\when( 'esc_html__' )->returnArg();
 		Functions\when( 'admin_url' )->alias( fn( $path = '' ) => 'https://example.test/wp-admin/' . $path );
-		Functions\when( 'get_bloginfo' )->justReturn( '7.0' );
 		Functions\when( 'get_current_user_id' )->justReturn( 1 );
 		Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
 		Functions\when( 'is_wp_error' )->alias( fn( $v ) => $v instanceof \WP_Error );
@@ -147,25 +146,10 @@ class RegionRefusalTest extends TestCase {
 		$this->assertTrue( RegionRefusal::is_flagged() );
 	}
 
-	public function test_the_connectors_sentence_appears_only_from_wordpress_7(): void {
-		Functions\when( 'get_bloginfo' )->justReturn( '6.9.4' );
-		$this->assertStringNotContainsString( 'Connectors', RegionRefusal::message() );
-		$this->assertSame( '', RegionRefusal::connectors_url() );
-
-		Functions\when( 'get_bloginfo' )->justReturn( '7.0' );
-		$this->assertStringContainsString( 'Connectors', RegionRefusal::message() );
-		$this->assertSame( 'https://example.test/wp-admin/options-connectors.php', RegionRefusal::connectors_url() );
-
-		foreach ( [ '7.1-beta2', '7.0-RC1', '7.0.1', '8.0' ] as $version ) {
-			Functions\when( 'get_bloginfo' )->justReturn( $version );
-			$this->assertStringContainsString( 'Connectors', RegionRefusal::message(), $version );
-		}
-	}
-
-	public function test_the_message_names_no_country_or_provider_beyond_the_one_connectors_offers(): void {
+	public function test_the_message_names_no_country_or_provider(): void {
 		$message = RegionRefusal::message();
-		// Claude is the one provider Plume writes through WordPress with, so it has to be named there.
-		foreach ( [ 'Anthropic', 'OpenAI', 'Google', 'Iran', 'Russia' ] as $word ) {
+		// Claude, through WordPress included, is the provider that refused, so it is not offered.
+		foreach ( [ 'Anthropic', 'Claude', 'Connectors', 'OpenAI', 'Google', 'Iran', 'Russia' ] as $word ) {
 			$this->assertStringNotContainsString( $word, $message );
 		}
 	}
@@ -184,7 +168,7 @@ class RegionRefusalTest extends TestCase {
 
 		$this->assertStringContainsString( 'not available for this site', $html );
 		$this->assertStringContainsString( 'admin.php?page=plume-settings', $html );
-		$this->assertStringContainsString( 'options-connectors.php', $html );
+		$this->assertStringNotContainsString( 'options-connectors.php', $html );
 		$this->assertStringNotContainsString( 'Retry', $html );
 	}
 
@@ -194,18 +178,6 @@ class RegionRefusalTest extends TestCase {
 		$this->stub_notice_environment( true );
 
 		$this->assertSame( '', $this->render_notice() );
-	}
-
-	public function test_the_notice_leaves_out_the_connectors_button_before_wordpress_7(): void {
-		$this->flag = 1700000000;
-		$_GET['page'] = 'plume-chat';
-		$this->stub_notice_environment( true );
-		Functions\when( 'get_bloginfo' )->justReturn( '6.9' );
-
-		$html = $this->render_notice();
-
-		$this->assertStringContainsString( 'admin.php?page=plume-settings', $html );
-		$this->assertStringNotContainsString( 'options-connectors.php', $html );
 	}
 
 	public function test_the_notice_is_silent_once_the_site_has_an_own_key(): void {

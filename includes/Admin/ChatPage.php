@@ -139,7 +139,7 @@ class ChatPage {
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
 				'canMakePage'     => null === PageCreation::refusal( get_current_user_id() ),
-				// No price is stated for a draft that a provider connected in WordPress writes.
+				// No price is stated for a draft that Claude connected in WordPress writes.
 				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
 			]
 		);

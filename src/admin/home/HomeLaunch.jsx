@@ -53,6 +53,39 @@ export function AlsoInPlume( { links = {} } ) {
 }
 
 /**
+ * One card an add-on offers, all of it a link.
+ *
+ * @param {Object} props
+ * @param {Object} [props.card] `plumeData.links.card`: `{ title, text, url, image }`, with
+ *                              `image` empty when there is no picture.
+ * @return {ReactElement|null} The card, or null when there is none to offer.
+ *
+ * @example
+ * <HomeCard card={ window.plumeData.links.card } />
+ */
+export function HomeCard( { card } ) {
+	if ( ! card?.title || ! isSafeHref( card.url ) ) {
+		return null;
+	}
+
+	return (
+		<a className="plume-home-card" href={ card.url }>
+			{ isSafeHref( card.image ) && (
+				<img
+					className="plume-home-card__image"
+					src={ card.image }
+					alt=""
+				/>
+			) }
+			<span className="plume-home-card__words">
+				<span className="plume-home-card__title">{ card.title }</span>
+				<span className="plume-home-muted">{ card.text }</span>
+			</span>
+		</a>
+	);
+}
+
+/**
  * What the chat screen shows before a chat: what Plume does, the box to ask in,
  * starters, recent chats and the other screens.
  *
@@ -182,6 +215,8 @@ export default function HomeLaunch( {
 						</NavigableMenu>
 					) }
 				</div>
+
+				<HomeCard card={ links.card } />
 
 				{ links.notice?.text && isSafeHref( links.notice.url ) && (
 					<a

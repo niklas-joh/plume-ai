@@ -273,6 +273,44 @@ describe( 'the chat home', () => {
 			( el ) => el.textContent
 		);
 
+	it( "makes an add-on's card one link under the starters, its picture decorative", async () => {
+		window.plumeData.links = {
+			card: {
+				title: 'Set up my new site',
+				text: 'Answer a few questions.',
+				url: '/wp-admin/admin.php?page=plume-site-setup',
+				image: '/wp-content/plugins/plume-pro/assets/setup.webp',
+			},
+		};
+		await mount();
+
+		const card = container.querySelector(
+			'.plume-home-starters + a.plume-home-card'
+		);
+		expect( card.getAttribute( 'href' ) ).toBe(
+			window.plumeData.links.card.url
+		);
+		expect( card.textContent ).toBe(
+			'Set up my new siteAnswer a few questions.'
+		);
+		expect( card.querySelector( 'img' ).getAttribute( 'alt' ) ).toBe( '' );
+	} );
+
+	it( 'shows a card without a picture, and none that no add-on filled', async () => {
+		window.plumeData.links = {
+			card: { title: 'Title', text: 'Text', url: '/wp-admin/', image: '' },
+		};
+		await mount();
+
+		expect( container.querySelector( '.plume-home-card' ) ).not.toBeNull();
+		expect( container.querySelector( '.plume-home-card img' ) ).toBeNull();
+
+		window.plumeData.links = { card: null };
+		await mount();
+
+		expect( container.querySelector( '.plume-home-card' ) ).toBeNull();
+	} );
+
 	it( "shows an add-on's links in the same row, and its notice", async () => {
 		window.plumeData.links = {
 			extra: [

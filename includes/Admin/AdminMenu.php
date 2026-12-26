@@ -221,20 +221,22 @@ class AdminMenu {
 	 * user cannot open maps to an empty string.
 	 *
 	 * @since 2.6.0
-	 * @return array{usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}
+	 * @since NEXT_VERSION Adds `card`.
+	 * @return array{usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null, card: array{title: string, text: string, url: string, image: string}|null}
 	 */
 	public static function home_links(): array {
 		/**
-		 * Links and one notice an add-on puts on the chat home. See Hooks::HOME_LINKS.
+		 * Links, one notice and one card an add-on puts on the chat home. See Hooks::HOME_LINKS.
 		 *
 		 * @since 2.6.0
-		 * @param mixed $added `[ 'links' => [], 'notice' => null ]`: nothing, to start with.
+		 * @param mixed $added `[ 'links' => [], 'notice' => null, 'card' => null ]`: nothing, to start with.
 		 */
 		$added = apply_filters(
 			Hooks::HOME_LINKS, // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It is 'plume_home_links'.
 			[
 				'links'  => [],
 				'notice' => null,
+				'card'   => null,
 			]
 		);
 		$added = is_array( $added ) ? $added : [];
@@ -251,7 +253,68 @@ class AdminMenu {
 			'usage'  => current_user_can( 'manage_options' ) ? esc_url_raw( self::plan_url() ) : '',
 			'extra'  => $extra,
 			'notice' => self::home_link( $added['notice'] ?? null, 'text' ),
+			'card'   => self::home_card( $added['card'] ?? null ),
 		];
+	}
+
+	/**
+	 * The card an add-on offered, checked like a link, with its words and its picture.
+	 *
+	 * @param mixed $card What the filter returned.
+	 * @return array{title: string, text: string, url: string, image: string}|null Null when the title, text or
+	 *         address is unusable. `image` is '' when the picture is not one of this site's plugins'.
+	 */
+	private static function home_card( mixed $card ): ?array {
+		$clean = self::home_link( $card, 'title' );
+		if ( null === $clean || ! is_string( $card['text'] ?? null ) ) {
+			return null;
+		}
+		$text = sanitize_text_field( $card['text'] );
+		if ( '' === $text ) {
+			return null;
+		}
+
+		return [
+			'title' => $clean['title'],
+			'text'  => $text,
+			'url'   => $clean['url'],
+			'image' => self::plugin_picture( $card['image'] ?? null ),
+		];
+	}
+
+	/**
+	 * A picture's address, only when it is a picture file inside this site's plugins folder.
+	 *
+	 * The scheme is not compared, as a site behind a proxy can give its own plugins either one.
+	 *
+	 * @param mixed $image What the filter returned.
+	 * @return string The address, or '' for anything else.
+	 */
+	private static function plugin_picture( mixed $image ): string {
+		if ( ! is_string( $image ) ) {
+			return '';
+		}
+		$escaped = esc_url_raw( $image, [ 'http', 'https' ] );
+		$url     = wp_parse_url( $escaped );
+		$plugins = wp_parse_url( plugins_url() );
+		if ( ! is_array( $url ) || ! is_array( $plugins ) ) {
+			return '';
+		}
+		foreach ( [ 'host', 'port' ] as $part ) {
+			if ( ( $url[ $part ] ?? '' ) !== ( $plugins[ $part ] ?? '' ) ) {
+				return '';
+			}
+		}
+		$path = $url['path'] ?? '';
+		if (
+			! str_starts_with( $path, trailingslashit( $plugins['path'] ?? '' ) )
+			|| str_contains( rawurldecode( $path ), '..' )
+			|| ! preg_match( '/\.(?:avif|gif|jpe?g|png|svg|webp)$/i', $path )
+		) {
+			return '';
+		}
+
+		return $escaped;
 	}
 
 	/**

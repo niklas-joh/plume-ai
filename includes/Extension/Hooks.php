@@ -69,9 +69,13 @@ final class Hooks {
 	/**
 	 * Filter that lets an add-on put links on the chat home.
 	 *
-	 * Argument and return: `array{links: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}`.
+	 * Argument and return: `array{links: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null, card?: array{title: string, text: string, url: string, image?: string}|null}`.
 	 * At most four links are shown, and one notice line. Text is plain text, and an address outside the site's
 	 * admin is left out. Capability: 'home.links'.
+	 *
+	 * Since NEXT_VERSION, one `card` is shown under the starters, with capability 'pages.make'. Its `url` follows
+	 * the same rule as a link's. Its `image` is the address of a picture file inside this site's plugins folder;
+	 * with any other address the card shows without a picture.
 	 *
 	 * @since 2.6.0
 	 */

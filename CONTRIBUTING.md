@@ -120,7 +120,7 @@ Without these settings, Plume Pro still boots next to Plume AI but does not star
 
 ### PHP linting (PHPCS)
 ```bash
-composer run phpcs
+./vendor/bin/phpcs --standard=phpcs.xml.dist
 # Auto-fix safe issues:
 ./vendor/bin/phpcbf --standard=phpcs.xml.dist
 ```
@@ -264,7 +264,7 @@ Hooks are installed automatically by `npm install`:
 
 ## CI Checks on PRs
 
-When you open a PR against `main`, three workflows run:
+When you open a PR against `main`, these three workflows run the checks (the Claude review, the Merge Gate and, when shipped files change, `release-checks.yml` run beside them):
 
 **`ci.yml`** (existing):
 - PHPCS coding standards
@@ -275,7 +275,7 @@ When you open a PR against `main`, three workflows run:
 
 **`pr-title.yml`**: conventional commit lint of the PR title. It re-runs when the title or description is edited, and nothing else does.
 
-**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, or has failed twice, because they spend real credits). WP Plugin Check and Lighthouse report on every PR, but only do their work when a file that ships in the free plugin, or their own set-up, has changed (the `payload` filter):
+**`pr-checks.yml`** (new). While a PR is a draft only the fast checks run here (PHPStan, PHP compatibility, PHP integration tests, Semgrep, the audit, the zip guard, the proxy tests and WP Plugin Check, so its report can be read before the PR is marked ready). WP Plugin Check also runs again once the PR is marked ready, and Lighthouse, E2E, the screenshots and the real integration tests run once the PR is marked ready, and again on each later push (the real integration tests only until one has passed, because they spend real credits). WP Plugin Check and Lighthouse report on every PR, but only do their work when a file that ships in the free plugin, or their own set-up, has changed (the `payload` filter):
 - PHPStan static analysis
 - PHP compatibility matrix (8.1, 8.2, 8.3)
 - Security audit (Composer + npm)

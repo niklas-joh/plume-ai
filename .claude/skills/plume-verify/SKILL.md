@@ -23,7 +23,7 @@ apply.
 
 | Change | Evidence to run | Where it runs |
 |---|---|---|
-| PHP logic, REST routes, providers | `vendor/bin/phpunit`, `composer run phpcs`, `composer run phpstan` | Cloud session and CI |
+| PHP logic, REST routes, providers | `vendor/bin/phpunit`, `vendor/bin/phpcs --standard=phpcs.xml.dist`, `composer run phpstan` | Cloud session and CI |
 | Admin screen or editor UI (`src/`) | `npm run lint:js`, `npm run test:unit-js`, then the PR screenshots and end-to-end results from CI | Cloud session, then CI |
 | Provider or chat behaviour that calls a live API | The Real Integration run on the PR | CI only, it spends real credits |
 | Worker (`plume-proxy/`) | The proxy tests (`npm test` in that folder) | Cloud session and CI |

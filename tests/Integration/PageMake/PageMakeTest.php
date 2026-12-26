@@ -743,6 +743,7 @@ class PageMakeTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_only_the_newest_thirty_lists_are_kept_for_a_person(): void {
+		wp_set_current_user( self::$editor_user_id );
 		$user = get_current_user_id();
 		$ids  = [];
 		for ( $i = 0; $i < 31; $i++ ) {

@@ -32,6 +32,7 @@ import useComposerBox from './useComposerBox';
 import useConversations from './useConversations';
 import useOpenConversation from './useOpenConversation';
 import useReplyStream from './useReplyStream';
+import { newRequestId, withFailedSend } from './chatMessages';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
 import {
@@ -44,6 +45,10 @@ import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 import Screen from '../../../shared/Screen';
 
 const BUSY_ELSEWHERE = __( 'Plume is still working in another chat', 'plume' );
+const NOT_RECEIVED = __(
+	'The connection dropped and no reply to this message was found.',
+	'plume'
+);
 
 // Site registration may still be completing in the background, so these get one
 // silent retry (see sendChatMessage).
@@ -53,6 +58,15 @@ const BUSY_ELSEWHERE = __( 'Plume is still working in another chat', 'plume' );
 // firewall/VPN/IP-allowlist block) that will never resolve by retrying, so it must surface
 // immediately as an error bubble instead of being silently retried like a transient blip.
 const REGISTRATION_RETRY_CODES = new Set( [ 'not_registered', 'auth_failed' ] );
+
+// Failures after which the server may still be writing the reply: the request
+// timed out or broke, or the server says it already has this message.
+const UNKNOWN_OUTCOME_CODES = new Set( [
+	'fetch_error',
+	'offline_error',
+	'invalid_json',
+	'message_already_received',
+] );
 
 // Failures that sending the same message again cannot fix, so no "Try again"
 // is offered: out of credits, a provider the site has no key for, and a
@@ -274,7 +288,7 @@ function Chat() {
 	 * The server removes the stored question when a turn fails, so the failed
 	 * pair is taken off the screen and the message is simply sent again.
 	 *
-	 * @param {Object} failed Error message carrying `retry: { content, contextPostId, starter }`.
+	 * @param {Object} failed Error message carrying `retry: { content, contextPostId, starter, requestId }`.
 	 */
 	function retryMessage( failed ) {
 		setMessages( ( prev ) => {
@@ -288,11 +302,31 @@ function Chat() {
 		sendMessage(
 			failed.retry.content,
 			failed.retry.contextPostId,
-			failed.retry.starter
+			failed.retry.starter,
+			failed.retry.requestId
 		);
 	}
 
-	async function sendMessage( content, contextPostId = null, draft = null ) {
+	// Shows a failed send that was found out later, maybe after a reload of
+	// its chat, under the chat's messages.
+	function showFailedSend( convId, failed ) {
+		const [ asked, error ] = failed;
+		failedSendsRef.current.set( convId, failed );
+		if ( activeConvRef.current === convId ) {
+			setMessages( ( prev ) =>
+				prev.includes( asked )
+					? [ ...prev, error ]
+					: withFailedSend( prev, failed )
+			);
+		}
+	}
+
+	async function sendMessage(
+		content,
+		contextPostId = null,
+		draft = null,
+		requestId = newRequestId()
+	) {
 		if ( runningRef.current ) {
 			return;
 		}
@@ -308,9 +342,8 @@ function Chat() {
 				? activeConvRef.current === convId
 				: openCountRef.current === startedAt;
 
-		// Stored rows before this send, for finding the reply after a lost
-		// connection when the run id never arrived. Error bubbles are not stored.
-		const storedBefore = messages.filter( ( m ) => ! m.isError ).length;
+		// Whether the message itself has gone out.
+		let sent = false;
 		const asked = toUserMessage( content );
 		failedSendsRef.current.delete( convId );
 		clearBox();
@@ -321,6 +354,31 @@ function Chat() {
 		// Resolved now so a retry uses the post that was attached when the
 		// message was first sent, even if the attachment changed since.
 		const resolvedContextPostId = contextPostId ?? attachedPost?.id ?? null;
+		const retry = {
+			content,
+			contextPostId: resolvedContextPostId,
+			starter: draft,
+			requestId,
+		};
+
+		// For a send whose outcome is not known: wait for the stored reply.
+		const awaitReply = () => {
+			if ( isOpen() ) {
+				noteLost( convId );
+			}
+			recoverLostReply( {
+				convId,
+				requestId,
+				onReply: ( reply ) => finishTurn( reply, convId ),
+				// The stored row carries no plan, so ask for one that waits for review.
+				onReplyShown: () => loadPendingPlan( convId, draft?.date ),
+				onNotReceived: () =>
+					showFailedSend( convId, [
+						asked,
+						toErrorMessage( NOT_RECEIVED, { retry } ),
+					] ),
+			} );
+		};
 
 		try {
 			if ( ! convId ) {
@@ -343,6 +401,7 @@ function Chat() {
 			const needsTitleUpdate = needsTitle( convId, inlineCreated );
 
 			const stream = wantsStream();
+			sent = true;
 			const outcome = await sendChatMessage( {
 				path: `/plume/v1/conversations/${ convId }/messages`,
 				data: {
@@ -352,6 +411,7 @@ function Chat() {
 					context_post_id:
 						resolvedContextPostId ?? attachedPost?.id ?? 0,
 					surface: SURFACE_ADMIN_CHAT,
+					request_id: requestId,
 					...( draft && { starter: draft.name } ),
 				},
 				stream,
@@ -359,17 +419,7 @@ function Chat() {
 				retryCodes: REGISTRATION_RETRY_CODES,
 			} );
 			if ( outcome.status === 'lost' ) {
-				if ( isOpen() ) {
-					noteLost( convId );
-				}
-				recoverLostReply( {
-					convId,
-					userMessageId: outcome.userMessageId,
-					storedBefore,
-					onReply: ( reply ) => finishTurn( reply, convId ),
-					// The stored row carries no plan, so ask for one that waits for review.
-					onReplyShown: () => loadPendingPlan( convId, draft?.date ),
-				} );
+				awaitReply();
 				return;
 			}
 			if ( outcome.status !== 'done' ) {
@@ -385,6 +435,10 @@ function Chat() {
 				updateTitle( convId, content );
 			}
 		} catch ( err ) {
+			if ( sent && UNKNOWN_OUTCOME_CODES.has( err?.code ) ) {
+				awaitReply();
+				return;
+			}
 			if (
 				connection.usesConnected &&
 				'ai_client_unavailable' === err?.code &&
@@ -410,17 +464,17 @@ function Chat() {
 				err,
 				__( 'Something went wrong. Please try again.', 'plume' )
 			);
+			// A fatal error on the site can leave the question stored, so it goes
+			// out again as a new message. The first run has ended by then.
+			const again =
+				'internal_server_error' === err?.code
+					? { ...retry, requestId: undefined }
+					: retry;
 			const error = toErrorMessage( errorText, {
 				// Rendered as the credits notice (with the ways forward)
 				// instead of a bare red error line.
 				outOfCredits: outOfPlumeCredits,
-				retry: NOT_RETRYABLE_CODES.has( err?.code )
-					? null
-					: {
-							content,
-							contextPostId: resolvedContextPostId,
-							starter: draft,
-						},
+				retry: NOT_RETRYABLE_CODES.has( err?.code ) ? null : again,
 			} );
 			// Kept whether or not the chat is on screen, for when it is opened.
 			failedSendsRef.current.set( convId, [ asked, error ] );

@@ -8,7 +8,8 @@
  *   with the body, exactly as the JSON path would have returned it;
  * - a non-2xx reply, or a mid-stream `error` event, is thrown in the shape
  *   apiFetch throws, so the existing error handling works unchanged;
- * - a stream that ends without `done` or `error` yields `{ type: 'lost' }`.
+ * - a stream that ends, or whose connection drops, without `done` or `error`
+ *   yields `{ type: 'lost' }`.
  *
  * See docs/superpowers/specs/2026-11-22-streaming-design.md §4 and §8.
  */
@@ -248,7 +249,18 @@ export async function* readEventStream( { path, data, signal } ) {
 
 	try {
 		while ( true ) {
-			const { value, done } = await reader.read();
+			let chunk;
+			try {
+				chunk = await reader.read();
+			} catch ( error ) {
+				if ( signal?.aborted || error?.name === 'AbortError' ) {
+					throw error;
+				}
+				// The network went away mid reply. The server carries on, so
+				// this is a lost reply and not a failed one.
+				break;
+			}
+			const { value, done } = chunk;
 			const text = done
 				? decoder.decode() + '\n\n'
 				: decoder.decode( value, { stream: true } );

@@ -344,7 +344,12 @@ describe( 'ChatApp, the Write a post starter', () => {
 					}
 					if ( options.path.endsWith( '/messages' ) ) {
 						return Promise.resolve( [
-							{ id: 5, role: 'user', content: 'Write it' },
+							{
+								id: 5,
+								role: 'user',
+								content: 'Write it',
+								request_id: posted[ 0 ].request_id,
+							},
 							{ id: 6, role: 'assistant', content: 'Done.' },
 						] );
 					}

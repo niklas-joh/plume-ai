@@ -82,30 +82,32 @@ export function withFailedSend( stored, failed ) {
 }
 
 /**
- * Find the stored reply to a send in a list of stored rows.
+ * An id for one typed message, so the server never runs it twice.
+ * `crypto.randomUUID` is missing on sites served over plain http.
  *
- * With the user message id from `run.open`, the reply is the first assistant
- * row after it. Without it (Stop gave up before `run.open`), the list must
- * have grown by the question and an answer, and end with the answer.
- *
- * @param {Array}   rows          Rows from GET …/messages.
- * @param {?number} userMessageId Stored user message, or null.
- * @param {number}  storedBefore  Stored rows before the send.
- * @return {?Object} The reply row, or null.
+ * @return {string} Lowercase letters, numbers and a dash.
  */
-export function findStoredReply( rows, userMessageId, storedBefore ) {
-	if ( userMessageId ) {
-		const asked = rows.findIndex(
-			( row ) => Number( row.id ) === Number( userMessageId )
-		);
-		return asked === -1
-			? null
-			: ( rows
-					.slice( asked + 1 )
-					.find( ( row ) => row.role === 'assistant' ) ?? null );
+export function newRequestId() {
+	return `${ Date.now().toString( 36 ) }-${ Math.random()
+		.toString( 36 )
+		.slice( 2, 10 ) }`;
+}
+
+/**
+ * Find a send and its reply in a list of stored rows.
+ *
+ * @param {Array}  rows      Rows from GET …/messages.
+ * @param {string} requestId Id the message was sent with.
+ * @return {{asked: boolean, reply: ?Object}} Whether the question is stored,
+ *                                            and the answer that follows it.
+ */
+export function findStoredSend( rows, requestId ) {
+	const at = rows.findIndex( ( row ) => row.request_id === requestId );
+	if ( at === -1 ) {
+		return { asked: false, reply: null };
 	}
-	const last = rows[ rows.length - 1 ];
-	return rows.length >= storedBefore + 2 && last?.role === 'assistant'
-		? last
-		: null;
+	const next = rows
+		.slice( at + 1 )
+		.find( ( row ) => row.role === 'user' || row.role === 'assistant' );
+	return { asked: true, reply: next?.role === 'assistant' ? next : null };
 }

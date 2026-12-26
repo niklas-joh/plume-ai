@@ -436,11 +436,19 @@ describe( 'ChatApp — sending', () => {
 			);
 		let plans = 0;
 		let arrived = false;
+		const sentId = () =>
+			apiFetch.mock.calls.find( ( [ o ] ) => o.data?.request_id )[ 0 ]
+				.data.request_id;
 		routes[ 'GET /plume/v1/conversations/1/messages' ] = () =>
 			Promise.resolve(
 				arrived
 					? [
-							{ id: 5, role: 'user', content: 'Rewrite it' },
+							{
+								id: 5,
+								role: 'user',
+								content: 'Rewrite it',
+								request_id: sentId(),
+							},
 							{ id: 6, role: 'assistant', content: 'Done.' },
 						]
 					: []

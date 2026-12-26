@@ -5,7 +5,8 @@
  */
 import {
 	withFailedSend,
-	findStoredReply,
+	findStoredSend,
+	newRequestId,
 } from '../../src/admin/components/Chat/chatMessages';
 
 describe( 'withFailedSend', () => {
@@ -43,52 +44,41 @@ describe( 'withFailedSend', () => {
 	} );
 } );
 
-describe( 'findStoredReply', () => {
+describe( 'findStoredSend', () => {
 	const rows = [
-		{ id: 10, role: 'user', content: 'Question' },
+		{ id: 10, role: 'user', content: 'Question', request_id: 'first-send' },
 		{ id: 11, role: 'assistant', content: 'Answer' },
-		{ id: 12, role: 'user', content: 'Follow up' },
-		{ id: 13, role: 'assistant', content: 'Follow up answer' },
+		{ id: 12, role: 'user', content: 'Follow up', request_id: 'follow-up' },
+		{ id: 13, role: 'user', content: 'Another', request_id: 'another-one' },
+		{ id: 14, role: 'assistant', content: 'Its answer' },
 	];
 
-	describe( 'with userMessageId', () => {
-		it( 'returns the first assistant row after the matched user message', () => {
-			expect( findStoredReply( rows, 10, 0 ) ).toBe( rows[ 1 ] );
-		} );
-
-		it( 'returns the correct reply for a later user message', () => {
-			expect( findStoredReply( rows, 12, 0 ) ).toBe( rows[ 3 ] );
-		} );
-
-		it( 'returns null when the user message id is not found', () => {
-			expect( findStoredReply( rows, 99, 0 ) ).toBeNull();
-		} );
-
-		it( 'returns null when there is no assistant row after the user message', () => {
-			const partial = [ { id: 10, role: 'user', content: 'Question' } ];
-			expect( findStoredReply( partial, 10, 0 ) ).toBeNull();
+	it( 'finds the question by its id and the answer after it', () => {
+		expect( findStoredSend( rows, 'first-send' ) ).toEqual( {
+			asked: true,
+			reply: rows[ 1 ],
 		} );
 	} );
 
-	describe( 'without userMessageId (null)', () => {
-		it( 'returns the last row when the list grew by at least 2 and it is an assistant row', () => {
-			expect( findStoredReply( rows, null, rows.length - 2 ) ).toBe(
-				rows[ rows.length - 1 ]
-			);
+	it( 'does not take the answer to a later question', () => {
+		expect( findStoredSend( rows, 'follow-up' ) ).toEqual( {
+			asked: true,
+			reply: null,
 		} );
+	} );
 
-		it( 'returns null when the list has not grown by 2', () => {
-			expect( findStoredReply( rows, null, rows.length ) ).toBeNull();
+	it( 'says when the question is not stored', () => {
+		expect( findStoredSend( rows, 'never-sent' ) ).toEqual( {
+			asked: false,
+			reply: null,
 		} );
+	} );
+} );
 
-		it( 'returns null when the last row is not an assistant row', () => {
-			const userEnding = [
-				...rows,
-				{ id: 14, role: 'user', content: 'More' },
-			];
-			expect(
-				findStoredReply( userEnding, null, rows.length - 1 )
-			).toBeNull();
-		} );
+describe( 'newRequestId', () => {
+	it( 'gives a different id the server accepts, without crypto.randomUUID', () => {
+		const first = newRequestId();
+		expect( first ).toMatch( /^[A-Za-z0-9-]{8,64}$/ );
+		expect( newRequestId() ).not.toBe( first );
 	} );
 } );

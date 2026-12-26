@@ -20,7 +20,7 @@ const REGISTRATION_RETRY_DELAY_MS = 3000;
  * @param {Set}      request.retryCodes  Error codes worth one retry.
  * @param {number}   [attempt]           Internal retry counter; callers should omit this.
  * @return {Promise<Object>} `{ status: 'done', body }`, or for a stream also
- *                           `{ status: 'lost', userMessageId }` or `{ status: 'aborted' }`.
+ *                           `{ status: 'lost' }` or `{ status: 'aborted' }`.
  */
 export default async function sendChatMessage( request, attempt = 0 ) {
 	const { path, data, stream, startStream, retryCodes } = request;

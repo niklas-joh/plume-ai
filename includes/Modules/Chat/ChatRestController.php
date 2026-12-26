@@ -102,6 +102,12 @@ class ChatRestController {
 							'default' => 0,
 						],
 						'surface'         => Surface::rest_arg(),
+						// `type` and `pattern` only: with no default and no callbacks,
+						// core validates the id only when one is sent.
+						'request_id'      => [
+							'type'    => 'string',
+							'pattern' => '^[A-Za-z0-9-]{8,64}$',
+						],
 						// No callbacks, as for `provider`: core then enforces the enum.
 						'starter'         => [
 							'type'    => 'string',
@@ -153,7 +159,11 @@ class ChatRestController {
 	 * @since 2.6.0 With `starter` set to `write_post` the message is drafted into a post that
 	 *                     waits for review (see StarterRunner); 422 `post_type_not_allowed` when the person
 	 *                     or the site does not allow it, before anything is stored or spent.
-	 * @throws ProviderException Caught here and mapped to a response (see fail_turn()); it never escapes.
+	 * @since NEXT_VERSION With a `request_id` this conversation already holds, returns 409
+	 *                     `message_already_received` and runs nothing, so a send repeated after
+	 *                     a dropped connection is not run or charged twice.
+	 * @throws \Throwable Rethrown after the unanswered message is removed. A ProviderException is
+	 *                    caught and mapped to a response instead (see fail_turn()).
 	 */
 	public function send_message( \WP_REST_Request $request ): \WP_REST_Response {
 		$context = $this->prepare_turn( $request );
@@ -165,15 +175,20 @@ class ChatRestController {
 		$observer->on_run_open( $context );
 
 		try {
-			$result  = StarterRunner::WRITE_POST === $request->get_param( 'starter' )
+			$result = StarterRunner::WRITE_POST === $request->get_param( 'starter' )
 				? ( new StarterRunner( $this->tool_executor ) )->run( $context, $observer )
 				: ( new TurnRunner( $this->tool_registry, $this->tool_executor ) )->run_turn( $context, $observer );
-			$payload = TurnPersister::finish_turn( $context, $result );
-			$observer->on_done( $payload, $result->turn_status );
-			return rest_ensure_response( $payload );
 		} catch ( ProviderException $e ) {
 			return $this->fail_turn( $context, $e, $observer );
+		} catch ( \Throwable $e ) {
+			// No answer will be stored, so the question goes too and can be sent again.
+			$context->store->delete_message( $context->conv_id, $context->user_message_id );
+			throw $e;
 		}
+
+		$payload = TurnPersister::finish_turn( $context, $result );
+		$observer->on_done( $payload, $result->turn_status );
+		return rest_ensure_response( $payload );
 	}
 
 	/**
@@ -196,6 +211,18 @@ class ChatRestController {
 		}
 
 		return PlainText::multiline( $value );
+	}
+
+	/**
+	 * The id the browser sent a stored message with, or '' for a message without one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $message Message row.
+	 * @return string
+	 */
+	public static function request_id_of( array $message ): string {
+		$meta = json_decode( (string) ( $message['meta'] ?? '' ), true );
+		return is_array( $meta ) && is_string( $meta['request_id'] ?? null ) ? $meta['request_id'] : '';
 	}
 
 	/**
@@ -226,6 +253,18 @@ class ChatRestController {
 		$conv = $store->get_conversation( $conv_id );
 		if ( ! $conv || $user_id !== (int) $conv['user_id'] ) {
 			return new \WP_REST_Response( [ 'message' => __( 'Forbidden.', 'plume' ) ], 403 );
+		}
+
+		// A send repeated after a dropped connection: the first one is running or done.
+		$request_id = (string) $request->get_param( 'request_id' );
+		if ( '' !== $request_id && in_array( $request_id, array_map( [ self::class, 'request_id_of' ], $store->get_messages( $conv_id ) ), true ) ) {
+			return new \WP_REST_Response(
+				[
+					'message' => __( 'Plume already has this message. Open this conversation again shortly to see the reply.', 'plume' ),
+					'code'    => 'message_already_received',
+				],
+				409
+			);
 		}
 
 		// Before anything is stored or spent.
@@ -259,7 +298,7 @@ class ChatRestController {
 		}
 		[ $provider, $provider_slug, $model ] = $answering;
 
-		$user_message_id = $store->add_message( $conv_id, 'user', $content );
+		$user_message_id = $store->add_message( $conv_id, 'user', $content, '', 0, '' === $request_id ? [] : [ 'request_id' => $request_id ] );
 		$history         = $store->get_messages( $conv_id );
 		if ( ProviderFactory::AI_CLIENT_SLUG === $provider_slug ) {
 			// A chat that has started keeps its model.

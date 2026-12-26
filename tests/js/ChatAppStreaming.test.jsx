@@ -364,138 +364,189 @@ describe( 'ChatApp streaming', () => {
 		expect( container.querySelector( '.plume-stream-note' ) ).toBeNull();
 	} );
 
-	it( 'a lost connection polls the stored messages and shows the stored reply', async () => {
-		messageHandler = streamOf( [
-			frame( 'run.open', { run_id: RUN_ID, user_message_id: 41 } ),
-			frame( 'text.delta', { delta: 'Half' } ),
-		] );
-		let polls = 0;
-		pollHandler = () => {
-			polls++;
-			return Promise.resolve(
-				polls < 2
-					? [ { id: '41', role: 'user', content: 'Hi there' } ]
-					: [
-							{ id: '41', role: 'user', content: 'Hi there' },
-							{
-								id: '42',
-								role: 'assistant',
-								content: 'Stored reply',
-								model_label: 'Claude Sonnet',
-								post_actions: [],
-							},
-						]
-			);
-		};
-		await send();
-		expect(
-			container.querySelector( '.plume-stream-note--lost' ).textContent
-		).toContain( 'Connection lost' );
-		expect( spy ).not.toHaveBeenCalled();
-
-		await act( async () => {
-			jest.advanceTimersByTime( 5000 );
-			await flush();
-		} );
-		expect( polls ).toBe( 1 );
-		expect( container.textContent ).not.toContain( 'Stored reply' );
-
-		await act( async () => {
-			jest.advanceTimersByTime( 5000 );
-			await flush();
-		} );
-		expect( polls ).toBe( 2 );
-		expect( spy ).toHaveBeenCalledTimes( 1 );
-		expect( spy.mock.calls[ 0 ][ 0 ].content ).toBe( 'Stored reply' );
-		expect( container.textContent ).toContain( 'Stored reply' );
-		expect(
-			container.querySelector( '.plume-stream-note--lost' )
-		).toBeNull();
+	// The id the chat sent its message with, as the server stores and returns it.
+	const sentIds = () =>
+		apiFetch.mock.calls
+			.filter( ( [ o ] ) => o.path === SEND && o.method === 'POST' )
+			.map( ( [ o ] ) => o.data.request_id );
+	const question = () => ( {
+		id: '41',
+		role: 'user',
+		content: 'Hi there',
+		request_id: sentIds()[ 0 ],
 	} );
+	const answer = {
+		id: '42',
+		role: 'assistant',
+		content: 'Stored reply',
+		model_label: 'Claude Sonnet',
+		post_actions: [],
+	};
+	const droppedStream = () =>
+		streamOf( [ frame( 'run.open', { run_id: RUN_ID } ), 'unused' ], {
+			gates: [
+				null,
+				() => Promise.reject( new TypeError( 'network error' ) ),
+			],
+		} );
 
-	it( 'without a run id, finds the reply by the grown message count', async () => {
-		// The stream ends before run.open: no user message id is known.
-		messageHandler = streamOf( [] );
-		let polls = 0;
-		pollHandler = () => {
-			polls++;
-			return Promise.resolve(
-				polls < 2
-					? [ { id: '41', role: 'user', content: 'Hi there' } ]
-					: [
-							{ id: '41', role: 'user', content: 'Hi there' },
-							{
-								id: '42',
-								role: 'assistant',
-								content: 'Stored reply',
-								post_actions: [],
-							},
-						]
-			);
-		};
-		await send();
-		expect(
-			container.querySelector( '.plume-stream-note--lost' )
-		).not.toBeNull();
-		for ( let i = 0; i < 2; i++ ) {
+	async function wait( polls = 1 ) {
+		for ( let i = 0; i < polls; i++ ) {
 			await act( async () => {
 				jest.advanceTimersByTime( 5000 );
 				await flush();
 			} );
 		}
-		expect( polls ).toBe( 2 );
-		expect( spy ).toHaveBeenCalledTimes( 1 );
+	}
+
+	const button = ( label ) =>
+		Array.from( container.querySelectorAll( 'button' ) ).find( ( el ) =>
+			el.textContent.includes( label )
+		);
+	const lostNote = () =>
+		container.querySelector( '.plume-stream-note--lost' );
+
+	it.each( [
+		[ 'the stream breaks', () => droppedStream() ],
+		[ 'the stream ends early', () => streamOf( [] ) ],
+		[
+			'a gateway answers instead',
+			() => () =>
+				Promise.reject( { code: 'invalid_json', message: 'Not JSON' } ),
+		],
+		[
+			'the request fails',
+			() => () =>
+				Promise.reject( { code: 'fetch_error', message: 'No reply' } ),
+		],
+	] )(
+		'when %s, waits for the stored reply and does not offer to send again',
+		async ( _, handler ) => {
+			messageHandler = handler();
+			let polls = 0;
+			pollHandler = () => {
+				polls++;
+				return Promise.resolve(
+					polls < 5 ? [ question() ] : [ question(), answer ]
+				);
+			};
+			await send();
+			expect( lostNote().textContent ).toContain( 'Connection lost' );
+			expect( button( 'Try again' ) ).toBeUndefined();
+
+			await wait( 4 );
+			expect( container.textContent ).not.toContain( 'Stored reply' );
+
+			await wait();
+			expect( container.textContent ).toContain( 'Stored reply' );
+			expect( replies( container ) ).toHaveLength( 1 );
+			expect( lostNote() ).toBeNull();
+			expect( sentIds() ).toHaveLength( 1 );
+		}
+	);
+
+	it( 'offers the message again, with the same id, when the server does not have it', async () => {
+		messageHandler = droppedStream();
+		await send();
+		await wait( 2 );
+		expect( button( 'Try again' ) ).toBeUndefined();
+		await wait();
+		expect( container.textContent ).toContain(
+			'no reply to this message was found'
+		);
+		expect( lostNote() ).toBeNull();
+
+		messageHandler = () =>
+			Promise.reject( {
+				code: 'message_already_received',
+				message: 'Plume already has this message.',
+			} );
+		pollHandler = () => Promise.resolve( [ question(), answer ] );
+		await act( async () => {
+			button( 'Try again' ).click();
+			await flush();
+		} );
+		await wait();
+
+		expect( sentIds() ).toHaveLength( 2 );
+		expect( sentIds()[ 1 ] ).toBe( sentIds()[ 0 ] );
 		expect( container.textContent ).toContain( 'Stored reply' );
-		expect(
-			container.querySelector( '.plume-stream-note--lost' )
-		).toBeNull();
+		expect( container.querySelector( '.plume-bubble--error' ) ).toBeNull();
 	} );
 
-	it( 'gives up after three polls', async () => {
-		messageHandler = streamOf( [
-			frame( 'run.open', { run_id: RUN_ID, user_message_id: 41 } ),
-		] );
+	it( 'offers the message again when the site cannot be asked', async () => {
+		messageHandler = droppedStream();
 		let polls = 0;
 		pollHandler = () => {
 			polls++;
-			return Promise.resolve( [] );
+			return Promise.reject( { code: 'fetch_error' } );
 		};
 		await send();
-		for ( let i = 0; i < 5; i++ ) {
-			await act( async () => {
-				jest.advanceTimersByTime( 5000 );
-				await flush();
-			} );
-		}
-		expect( polls ).toBe( 3 );
-		expect(
-			container.querySelector( '.plume-stream-note--lost' ).textContent
-		).toContain( 'not ready yet' );
+		await wait( 26 );
+
+		expect( polls ).toBe( 24 );
+		expect( button( 'Try again' ) ).toBeDefined();
+	} );
+
+	it( 'never offers to send again while the question has no answer yet', async () => {
+		messageHandler = droppedStream();
+		let polls = 0;
+		pollHandler = () => {
+			polls++;
+			return Promise.resolve( [ question() ] );
+		};
+		await send();
+		await wait( 26 );
+
+		expect( polls ).toBe( 24 );
+		expect( lostNote().textContent ).toContain( 'not ready yet' );
 		expect(
 			container.querySelector( '.plume-waiting__text' ).textContent
 		).toContain( 'not ready yet' );
+		expect( button( 'Try again' ) ).toBeUndefined();
+	} );
+
+	it( 'sends again as a new message after a fatal error on the site', async () => {
+		messageHandler = () =>
+			Promise.reject( {
+				code: 'internal_server_error',
+				message: 'There has been a critical error on this website.',
+			} );
+		await send();
+		await act( async () => {
+			button( 'Try again' ).click();
+			await flush();
+		} );
+
+		expect( sentIds() ).toHaveLength( 2 );
+		expect( sentIds()[ 1 ] ).not.toBe( sentIds()[ 0 ] );
+	} );
+
+	it( 'gives a new message a new id', async () => {
+		messageHandler = streamOf( [ frame( 'done', DONE_BODY ) ] );
+		await send();
+		await act( async () => {
+			typeAndSubmit( container, 'Hi there' );
+			await flush();
+		} );
+
+		expect( sentIds() ).toHaveLength( 2 );
+		expect( sentIds()[ 1 ] ).not.toBe( sentIds()[ 0 ] );
 	} );
 
 	it( 'keeps looking for a lost reply after New chat is pressed', async () => {
-		messageHandler = streamOf( [
-			frame( 'run.open', { run_id: RUN_ID, user_message_id: 41 } ),
-		] );
+		messageHandler = droppedStream();
 		let polls = 0;
 		pollHandler = () => {
 			polls++;
-			return Promise.resolve( [] );
+			return Promise.resolve( [ question() ] );
 		};
 		await send();
 		await act( async () => {
-			Array.from( container.querySelectorAll( 'button' ) )
-				.find( ( button ) => button.textContent.includes( 'New chat' ) )
-				.click();
+			button( 'New chat' ).click();
 			await flush();
 		} );
-		await act( async () => {
-			jest.advanceTimersByTime( 5000 );
-			await flush();
-		} );
+		await wait();
 		expect( polls ).toBe( 1 );
 	} );
 

@@ -53,7 +53,8 @@ describe( 'readEventStream', () => {
 			} );
 
 		beforeEach( () => {
-			apiFetch.nonceEndpoint = '/wp-admin/admin-ajax.php?action=rest-nonce';
+			apiFetch.nonceEndpoint =
+				'/wp-admin/admin-ajax.php?action=rest-nonce';
 			apiFetch.nonceMiddleware = { nonce: 'old' };
 		} );
 		afterEach( () => {
@@ -185,5 +186,35 @@ describe( 'readEventStream', () => {
 			'text.delta',
 			'lost',
 		] );
+	} );
+
+	it( 'yields lost when the connection drops mid stream', async () => {
+		const gates = [
+			null,
+			() => Promise.reject( new TypeError( 'network' ) ),
+		];
+		apiFetch.mockResolvedValue(
+			sseResponse( [ frame( 'run.open', {} ), 'unused' ], { gates } )
+		);
+
+		const events = await collect();
+
+		expect( events.map( ( e ) => e.type ) ).toEqual( [
+			'run.open',
+			'lost',
+		] );
+	} );
+
+	it( 'still throws when the caller aborts mid stream', async () => {
+		const controller = new AbortController();
+		apiFetch.mockResolvedValue(
+			sseResponse( [], { hold: true, signal: controller.signal } )
+		);
+
+		const reading = collect( { signal: controller.signal } );
+		await Promise.resolve();
+		controller.abort();
+
+		await expect( reading ).rejects.toMatchObject( { name: 'AbortError' } );
 	} );
 } );

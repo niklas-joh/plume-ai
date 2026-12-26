@@ -1546,7 +1546,7 @@ const CAPTURE = {
 			async ( page ) => {
 				await expect(
 					page.locator( '.plume-activity__row' )
-				).toHaveCount( 1, { timeout: READY_TIMEOUT } );
+				).toHaveCount( 2, { timeout: READY_TIMEOUT } );
 			}
 		);
 	},

@@ -427,12 +427,11 @@ final class ProposalApplier {
 
 		$post_id = (int) $proposal['result']['post_id'];
 		try {
-			$trashed = (bool) \wp_trash_post( $post_id );
-		} catch ( \Throwable ) {
-			// Another plugin's hook failed. What counts is where the post ended up.
-			$trashed = 'trash' === \get_post_status( $post_id );
+			\wp_trash_post( $post_id );
+		} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- The status check below says where the post ended up.
 		}
-		if ( ! $trashed ) {
+		// Another plugin can answer for the call without moving the post, so only its status counts.
+		if ( 'trash' !== \get_post_status( $post_id ) ) {
 			$this->store->finish_proposal( $proposal_id, RunStore::PROPOSAL_APPLIED, '', (array) $proposal['result'] );
 			return $this->error( $this->refusal( self::CODE_CANNOT_UNDO, \__( 'The post could not be moved to the Trash.', 'plume-pro' ) ) );
 		}

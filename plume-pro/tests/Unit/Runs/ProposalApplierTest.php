@@ -317,6 +317,7 @@ class ProposalApplierTest extends TestCase {
 	public function test_undo_bins_the_post_and_puts_the_change_back_to_wait(): void {
 		$this->stub_post();
 		Functions\expect( 'wp_trash_post' )->once()->with( 41 )->andReturn( (object) [] );
+		Functions\when( 'get_post_status' )->justReturn( 'trash' );
 		$store = $this->createMock( RunStore::class );
 		$store->method( 'proposal' )->willReturn( $this->applied() );
 		$store->expects( $this->once() )->method( 'take_back_proposal' )->with( 7, 3 )->willReturn( true );
@@ -326,9 +327,11 @@ class ProposalApplierTest extends TestCase {
 		$this->assertSame( [ 'post_id' => 41 ], ( new ProposalApplier( $store ) )->undo( 7, 3 ) );
 	}
 
-	public function test_a_post_that_cannot_be_binned_leaves_the_change_applied(): void {
+	public function test_a_post_that_did_not_reach_the_trash_leaves_the_change_applied(): void {
 		$this->stub_post();
-		Functions\when( 'wp_trash_post' )->justReturn( false );
+		// Another plugin answered for the call, so it looks like a success while the post stays put.
+		Functions\when( 'wp_trash_post' )->justReturn( true );
+		Functions\when( 'get_post_status' )->justReturn( 'future' );
 		$store = $this->createMock( RunStore::class );
 		$store->method( 'proposal' )->willReturn( $this->applied() );
 		$store->method( 'take_back_proposal' )->willReturn( true );

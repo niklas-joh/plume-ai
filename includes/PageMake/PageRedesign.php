@@ -14,6 +14,7 @@ use Plume\PageEdit\PageEditor;
 use Plume\PageEdit\SectionChange;
 use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
 use Plume\Tools\ToolRegistry;
 
@@ -298,7 +299,8 @@ final class PageRedesign {
 				continue;
 			}
 			$marked = self::marked( $section );
-			$tone   = 'picture_behind' === ( $section['layout'] ?? '' ) ? null : ( $section['tone'] ?? null );
+			// Kept sections hold the tone asked for, which is not always the one drawn.
+			$tone   = 'picture_behind' === ( $section['layout'] ?? '' ) ? null : SectionList::drawn_tone( $type, $section['tone'] ?? null );
 			$around = array_unique( [ $tone, null ] );
 			foreach ( array_reverse( $drawn, true ) as $number => $entry ) {
 				$kit = SectionKit::for_look( $entry['design']['style'], $entry['design'] );

@@ -104,6 +104,35 @@ class PageRedesignTest extends IntegrationTestCase {
 		$this->assertStringContainsString( '"name":"Unsere Geschichte"', (string) $answer['sections'][1]['markup'] );
 	}
 
+	public function test_a_contact_form_changes_design_and_back_with_its_form(): void {
+		if ( ! defined( 'WPCF7_VERSION' ) ) {
+			define( 'WPCF7_VERSION', 'test' );
+		}
+		$form             = self::factory()->post->create( [ 'post_type' => 'wpcf7_contact_form' ] );
+		$this->made[]     = $form;
+		[ $id, $content ] = $this->page(
+			[
+				[
+					'type'  => 'form',
+					// A form is drawn plain whatever tone was asked for, and the asked one is what is kept.
+					'tone'  => 'soft',
+					'title' => 'Write to us',
+					'text'  => 'We answer the same day.',
+					'form'  => $form,
+				],
+			]
+		);
+		$sections         = $this->sections( $content );
+		$this->assertStringContainsString( '[contact-form-7 id="' . $form . '"', $sections[4] );
+
+		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
+
+		$this->assertSame( [], $bold['left'] );
+		$drawn = $this->after( $sections, $bold );
+		$this->assertStringContainsString( '[contact-form-7 id="' . $form . '"', $drawn[4] );
+		$this->assertSame( $sections, $this->after( $drawn, $this->redesign( $id, 'clear', $drawn )->get_data() ) );
+	}
+
 	public function test_a_section_with_a_card_added_is_left(): void {
 		[ $id, $content ] = $this->page();
 		$sections         = $this->sections( $content );
@@ -318,7 +347,7 @@ class PageRedesignTest extends IntegrationTestCase {
 	 *
 	 * @return array{0: int, 1: string}
 	 */
-	private function page(): array {
+	private function page( array $more = [] ): array {
 		$sections = [
 			[
 				'type'    => 'hero',
@@ -370,6 +399,7 @@ class PageRedesignTest extends IntegrationTestCase {
 				],
 			],
 		];
+		$sections = [ ...$sections, ...$more ];
 		$content  = SectionKit::for_look( 'clear', PageLooks::settings( 'clear' ) )->page( [ 'sections' => $sections ], false );
 		$this->assertIsString( $content );
 		$id           = wp_insert_post(

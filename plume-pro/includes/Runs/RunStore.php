@@ -533,7 +533,7 @@ class RunStore {
 	 *
 	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
-	 * @return array<int,array{id:int,run_id:int,summary:string,result:array<string,mixed>}>
+	 * @return array<int,array{id:int,run_id:int,summary:string,status:string,created_at:string,result:array<string,mixed>}>
 	 */
 	public function applied_proposals( array $run_ids ): array {
 		global $wpdb;
@@ -541,16 +541,18 @@ class RunStore {
 		if ( '' === $list ) {
 			return [];
 		}
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, run_id, summary, result FROM %i WHERE status = %s AND run_id IN ({$list}) ORDER BY id ASC LIMIT %d", Schema::table( 'proposals' ), self::PROPOSAL_APPLIED, self::MAX_APPLIED_LINKS ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
+		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, run_id, summary, status, created_at, result FROM %i WHERE status = %s AND run_id IN ({$list}) ORDER BY id ASC LIMIT %d", Schema::table( 'proposals' ), self::PROPOSAL_APPLIED, self::MAX_APPLIED_LINKS ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
 
 		return array_map(
 			static function ( array $row ): array {
 				$result = json_decode( (string) ( $row['result'] ?? '' ), true );
 				return [
-					'id'      => (int) $row['id'],
-					'run_id'  => (int) $row['run_id'],
-					'summary' => (string) $row['summary'],
-					'result'  => is_array( $result ) ? $result : [],
+					'id'         => (int) $row['id'],
+					'run_id'     => (int) $row['run_id'],
+					'summary'    => (string) $row['summary'],
+					'status'     => (string) ( $row['status'] ?? '' ),
+					'created_at' => (string) ( $row['created_at'] ?? '' ),
+					'result'     => is_array( $result ) ? $result : [],
 				];
 			},
 			$rows
@@ -586,6 +588,29 @@ class RunStore {
 			)
 		);
 		return 1 === $changed;
+	}
+
+	/**
+	 * Take an applied proposal to undo it. Only one caller can win.
+	 *
+	 * The decision time starts again, so housekeeping does not read the old one as an interrupted apply.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $id      Proposal id.
+	 * @param int $user_id The user undoing it.
+	 * @return bool Whether this caller now holds the proposal.
+	 */
+	public function take_back_proposal( int $id, int $user_id ): bool {
+		$fields = [
+			'status'     => self::PROPOSAL_APPROVED,
+			'decided_by' => $user_id,
+			'decided_at' => $this->now(),
+		];
+		$taken  = 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_APPLIED );
+		if ( $taken ) {
+			$this->forget_waiting();
+		}
+		return $taken;
 	}
 
 	/**

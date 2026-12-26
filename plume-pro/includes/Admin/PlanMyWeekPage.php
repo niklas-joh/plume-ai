@@ -9,12 +9,11 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Admin;
 
-use Plume\Extension\Api;
-use Plume\Extension\BackgroundText;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Skills\PlanMyWeek;
+use Plume\Pro\Skills\PlanMyWeekControls;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
 
@@ -94,15 +93,15 @@ final class PlanMyWeekPage {
 		$switched = $weekly && ! PlanMyWeekSettings::enabled();
 
 		if ( $plan || $switched ) {
-			if ( PlanMyWeekSettings::charged() && '1' !== self::posted( 'seen_charge' ) ) {
-				// The form was open before the charge, so this person has not been warned yet. The page does that.
-				self::back( '' );
-			}
-			if ( ! PlanMyWeek::has_licence() ) {
-				self::back( 'unlicensed' );
-			}
-			if ( ! user_can( $user_id, 'publish_posts' ) ) {
-				self::back( 'forbidden' );
+			$seen    = '1' === self::posted( 'seen_charge' );
+			$refusal = PlanMyWeekControls::refusal( $user_id, $seen );
+			if ( null !== $refusal ) {
+				// For an unseen charge the page itself gives the warning, so no notice is added.
+				$notices = [
+					PlanMyWeekControls::CODE_UNLICENSED => 'unlicensed',
+					PlanMyWeekControls::CODE_FORBIDDEN  => 'forbidden',
+				];
+				self::back( $notices[ $refusal->get_error_code() ] ?? '' );
 			}
 			PlanMyWeekSettings::set_charged( false );
 		}
@@ -137,7 +136,7 @@ final class PlanMyWeekPage {
 			self::back( 'refused' );
 		}
 
-		self::back( $sync || false === self::uses_allowance() ? 'started' : 'started_overnight' );
+		self::back( $sync || false === PlanMyWeekControls::uses_allowance() ? 'started' : 'started_overnight' );
 	}
 
 	/**
@@ -245,7 +244,7 @@ final class PlanMyWeekPage {
 	 * @return void
 	 */
 	private static function render_plan_buttons(): void {
-		$uses_allowance = self::uses_allowance();
+		$uses_allowance = PlanMyWeekControls::uses_allowance();
 		if ( false === $uses_allowance ) {
 			?>
 			<p class="plume-plan-week__buttons"><button type="submit" name="when" value="overnight" class="button button-primary"><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button></p>
@@ -283,15 +282,6 @@ final class PlanMyWeekPage {
 			<?php endif; ?>
 		</p>
 		<?php
-	}
-
-	/**
-	 * Whether a plan would use the allowance that comes with Plume, or null when this Plume AI cannot say.
-	 *
-	 * @return bool|null
-	 */
-	private static function uses_allowance(): ?bool {
-		return Api::supports( 'background.allowance' ) ? BackgroundText::uses_allowance() : null;
 	}
 
 	/**

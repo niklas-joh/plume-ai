@@ -19,6 +19,7 @@ use Plume\Pro\Runs\Inbox;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Skills\PlanMyWeek;
+use Plume\Pro\Skills\PlanMyWeekControls;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
 use Plume\Pro\Tests\Unit\Skills\FakeSite;
@@ -175,8 +176,8 @@ class PlanMyWeekPageTest extends TestCase {
 				return 'background.allowance' !== $capability || null !== $uses;
 			}
 		);
-		// Set on the page itself, because the released Plume AI this suite also runs against may not have the method yet.
-		\Patchwork\redefine( PlanMyWeekPage::class . '::uses_allowance', static function () use ( &$uses ) { return $uses ?? \Patchwork\relay(); } );
+		// Set on the controls, because the released Plume AI this suite also runs against may not have the method yet.
+		\Patchwork\redefine( PlanMyWeekControls::class . '::uses_allowance', static function () use ( &$uses ) { return $uses ?? \Patchwork\relay(); } );
 	}
 
 	protected function tearDown(): void {

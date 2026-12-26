@@ -11,8 +11,7 @@
 	display: none;
 }
 
-.plume-screen--calendar > .notice,
-.plume-screen--calendar > .plume-screen__body > .notice {
+.plume-screen--calendar .notice {
 	margin-inline: 0;
 }
 

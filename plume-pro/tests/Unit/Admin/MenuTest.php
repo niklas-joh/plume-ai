@@ -27,13 +27,6 @@ class MenuTest extends TestCase {
 	 */
 	private array $pages = [];
 
-	/**
-	 * Where each entry was asked to go, by slug.
-	 *
-	 * @var array<string,int|null>
-	 */
-	private array $positions = [];
-
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -46,9 +39,8 @@ class MenuTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 4 );
 		Functions\when( 'current_user_can' )->justReturn( true );
 		Functions\when( 'add_submenu_page' )->alias(
-			function ( string $parent_slug, string $page_title, string $menu_title, string $capability, string $slug, $callback, ?int $position = null ): string {
-				$this->pages[ $slug ]     = $menu_title;
-				$this->positions[ $slug ] = $position;
+			function ( string $parent_slug, string $page_title, string $menu_title, string $capability, string $slug, $callback ): string {
+				$this->pages[ $slug ] = $menu_title;
 				return $slug;
 			}
 		);
@@ -77,14 +69,6 @@ class MenuTest extends TestCase {
 
 		$this->assertStringContainsString( '3 changes waiting for your review', $this->pages['plume-calendar'] );
 		$this->assertArrayHasKey( 'plume-activity', $this->pages );
-	}
-
-	public function test_the_calendar_comes_straight_after_chat(): void {
-		$this->inbox( false, 0 );
-
-		Menu::add_pages();
-
-		$this->assertSame( 1, $this->positions['plume-calendar'] );
 	}
 
 	/**

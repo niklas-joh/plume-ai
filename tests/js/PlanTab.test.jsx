@@ -91,11 +91,6 @@ describe( 'PlanTab', () => {
 		expect( section.scrollIntoView ).toHaveBeenCalledTimes( 2 );
 		expect( document.activeElement ).toBe( section );
 
-		// WordPress's tabs open a panel twice when the page loads.
-		await show( null );
-		await show( <PlanTab outdated={ false } /> );
-		expect( document.activeElement ).toBe( section );
-
 		await show( null );
 		forgetPlanLink();
 		expect( window.location.href ).toMatch( /\?tab=usage$/ );

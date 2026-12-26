@@ -62,6 +62,7 @@ final class LicencePanel {
 				<div class="plume-upgrade-actions">
 					<a href="<?php echo esc_url( $account_url ); ?>" class="button">
 						<?php
+						// The Account page of Plume Pro (its Licensing\Freemius::ACCOUNT_PAGE), which only opens once a licence is active.
 						echo esc_html(
 							str_contains( $account_url, 'page=plume-pro-account' )
 								? __( 'Manage your licence and renewal', 'plume' )

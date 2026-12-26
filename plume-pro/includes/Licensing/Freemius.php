@@ -216,7 +216,8 @@ final class Freemius {
 	/**
 	 * Put a way back to Plume AI's settings above the SDK's Account page.
 	 *
-	 * The page is opened from a button there and has no menu entry of its own.
+	 * The page is opened from a button there and has no menu entry of its own. The old address
+	 * of Plan and usage is used because it works in every version of Plume AI.
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed $html The SDK's page.

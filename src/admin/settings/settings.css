@@ -7,6 +7,16 @@
 	font-size: var(--plume-text-base);
 }
 
+/* On a narrow phone the tabs scroll sideways rather than break a name over two lines. */
+.plume-settings-tabpanel > .components-tab-panel__tabs {
+	overflow-x: auto;
+}
+
+.plume-settings-tabpanel > .components-tab-panel__tabs > button {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
 .plume-settings-loading {
 	display: flex;
 	align-items: center;

@@ -1,4 +1,4 @@
-import { useState, useEffect } from '@wordpress/element';
+import { useState, useEffect, useRef } from '@wordpress/element';
 import { TabPanel, Notice, Button, Spinner } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import apiFetch from '@wordpress/api-fetch';
@@ -98,14 +98,14 @@ export default function SettingsApp() {
 	const [ failedDraft, setFailedDraft ] = useState( null );
 	// What Plan and usage was printed for: the connection, and whether usage is on.
 	const [ firstConnection ] = useState( connectionNow );
-	const [ firstSettings, setFirstSettings ] = useState( null );
+	const firstSettings = useRef( null );
 
 	function loadSettings() {
 		setLoadFailed( false );
 		apiFetch( { path: '/plume/v1/settings' } )
 			.then( ( data ) => {
+				firstSettings.current ??= data;
 				setSettings( data );
-				setFirstSettings( ( first ) => first ?? data );
 				setDraftState( ( current ) => pruneDraft( current, data ) );
 			} )
 			.catch( () => setLoadFailed( true ) );
@@ -234,7 +234,7 @@ export default function SettingsApp() {
 	// Asked when the tab opens: a change of connection does not render this again.
 	const planIsOutdated = () =>
 		connectionNow() !== firstConnection ||
-		showsUsage( settings ) !== showsUsage( firstSettings );
+		showsUsage( settings ) !== showsUsage( firstSettings.current );
 
 	const saveBarFor = ( names ) => ( {
 		dirty: names.some( ( name ) => name in draft ),

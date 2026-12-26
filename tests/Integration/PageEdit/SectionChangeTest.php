@@ -234,6 +234,63 @@ class SectionChangeTest extends IntegrationTestCase {
 		$this->assertWPError( $result );
 	}
 
+	public function test_a_contact_form_and_a_photo_go_in_as_new_sections(): void {
+		// There is no undefining it: from here on the process has Contact Form 7.
+		if ( ! defined( 'WPCF7_VERSION' ) ) {
+			define( 'WPCF7_VERSION', 'test' );
+		}
+		wp_set_current_user( self::$editor_user_id );
+		$form  = self::factory()->post->create(
+			[
+				'post_type'  => 'wpcf7_contact_form',
+				'post_title' => 'Say hello',
+			]
+		);
+		$photo = self::factory()->post->create(
+			[
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			]
+		);
+		update_post_meta( $photo, '_wp_attached_file', '2026/12/door.jpg' );
+
+		$result = PageChanges::apply(
+			self::page(),
+			[
+				[
+					'op'      => 'add_section',
+					'after'   => 1,
+					'section' => [
+						'type'  => 'form',
+						'tone'  => 'plain',
+						'title' => 'Write to us',
+						'form'  => $form,
+					],
+				],
+				[
+					'op'      => 'add_section',
+					'after'   => 1,
+					'section' => [
+						'type'    => 'media',
+						'tone'    => 'plain',
+						'title'   => 'Our door',
+						'text'    => 'Come in.',
+						'picture' => [
+							'id'  => $photo,
+							'alt' => 'The bakery door',
+						],
+					],
+				],
+			]
+		);
+
+		$this->assertIsArray( $result, \is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertStringContainsString( "[contact-form-7 id=\"{$form}\"]", $result['content'] );
+		$this->assertStringContainsString( 'door.jpg', $result['content'] );
+		$this->assertStringContainsString( 'The bakery door', $result['content'] );
+	}
+
 	public function test_a_section_the_kit_cannot_build_is_refused(): void {
 		$page   = self::page();
 		$result = PageChanges::apply(

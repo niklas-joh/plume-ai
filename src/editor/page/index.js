@@ -3,7 +3,8 @@ import ChangeWatcher from './ChangeWatcher';
 import PagePanel from './PagePanel';
 import { registerStore } from './store';
 
-// Sent only when a page Plume made is opened from its card.
+// Sent for a page that may be changed by asking, and for a page Plume made when
+// it is opened from its card.
 const check = window.plumeData?.pageCheck;
 // Sent only for a page that may be changed by asking.
 const edit = window.plumeData?.pageEdit;

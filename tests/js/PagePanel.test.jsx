@@ -29,9 +29,13 @@ jest.mock(
 	} ),
 	{ virtual: true }
 );
-jest.mock( '@wordpress/compose', () => ( { useViewportMatch: () => mockWide } ), {
-	virtual: true,
-} );
+jest.mock(
+	'@wordpress/compose',
+	() => ( { useViewportMatch: () => mockWide } ),
+	{
+		virtual: true,
+	}
+);
 jest.mock(
 	'@wordpress/editor',
 	() => ( {
@@ -95,6 +99,21 @@ describe( 'PagePanel', () => {
 		expect( sidebar().match( /Not found on this site/g ) ).toHaveLength(
 			1
 		);
+	} );
+
+	it( 'opens nothing by itself on a page not opened from a Plume card', () => {
+		const check = { opened: false, details: CHECK.details };
+		act( () => {
+			root.render( <PagePanel check={ check } embedded /> );
+		} );
+		mockWide = false;
+		act( () => {
+			root.render( <PagePanel check={ check } embedded /> );
+		} );
+
+		expect( container.textContent ).toContain( 'Opening hours' );
+		expect( mockActions.openGeneralSidebar ).not.toHaveBeenCalled();
+		expect( mockActions.createNotice ).not.toHaveBeenCalled();
 	} );
 
 	it( 'waits for the editor to show its own sidebar first', () => {

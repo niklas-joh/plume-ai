@@ -43,6 +43,16 @@ describe( 'PageCard', () => {
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].method ).toBeUndefined();
 	} );
 
+	it( 'names the page a new version was written from', async () => {
+		apiFetch.mockResolvedValue( { state: 'ready', preview: '<p></p>' } );
+
+		await render( { ...CARD, from: 'Our services' } );
+
+		expect( container.textContent ).toContain(
+			'A new version of “Our services”. The original stays as it is.'
+		);
+	} );
+
 	it( 'makes the page when the button is pressed', async () => {
 		apiFetch
 			.mockResolvedValueOnce( { state: 'ready', preview: '' } )

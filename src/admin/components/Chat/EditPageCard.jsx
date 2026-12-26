@@ -1,28 +1,42 @@
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
+import ChangeList from '../../../shared/ChangeList';
 import { askKey } from '../../../shared/askKey';
 import './page-card.css';
 
 /**
- * The card for a change that is made on the page itself: one button that opens
- * the page in the WordPress editor with the person's words waiting in the box.
- * Nothing is sent until they press send there.
+ * The card for a change that is made on the page itself. When chat has worked
+ * the change out, it shows what will change and opens the page to apply it,
+ * once, without saving. Otherwise one button opens the page in the WordPress
+ * editor with the person's words waiting in the box.
  *
  * @example
  * <EditPageCard card={ message.edit_card } />
  *
  * @param {Object} props
- * @param {Object} props.card          The reply's `edit_card`.
- * @param {number} props.card.id       Page.
- * @param {string} props.card.title    Page title.
- * @param {string} props.card.request  What the person asked.
- * @param {string} props.card.edit_url Editor address, empty while the page cannot be changed.
+ * @param {Object} props.card           The reply's `edit_card`.
+ * @param {number} props.card.id        Page.
+ * @param {string} props.card.title     Page title.
+ * @param {string} props.card.request   What the person asked.
+ * @param {string} props.card.edit_url  Editor address, empty while the page cannot be changed.
+ * @param {string} [props.card.change]  The change kept by the server, while it can be applied.
+ * @param {Object} [props.card.preview] `{answer, changes, addresses}` of that change.
  * @return {ReactElement}
  */
 export default function EditPageCard( { card } ) {
+	const preview = card.edit_url && card.change ? card.preview : null;
+
 	function keepRequest() {
 		try {
-			window.sessionStorage.setItem( askKey( card.id ), card.request );
+			window.sessionStorage.setItem(
+				askKey( card.id ),
+				preview
+					? JSON.stringify( {
+							request: card.request,
+							change: card.change,
+						} )
+					: card.request
+			);
 		} catch {
 			// Storage is blocked: the page opens and the person types it again.
 		}
@@ -32,6 +46,22 @@ export default function EditPageCard( { card } ) {
 		<div className="plume-page-card">
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
+				{ preview && (
+					<>
+						{ preview.answer && <p>{ preview.answer }</p> }
+						<ChangeList
+							changes={ preview.changes }
+							addresses={ preview.addresses }
+							proposed
+						/>
+						<p className="plume-page-card__note">
+							{ __(
+								'Nothing is saved until you press Save in the editor.',
+								'plume'
+							) }
+						</p>
+					</>
+				) }
 				{ card.edit_url ? (
 					<Button
 						__next40pxDefaultSize
@@ -41,7 +71,9 @@ export default function EditPageCard( { card } ) {
 						// A new tab gets a copy of what is kept here.
 						onAuxClick={ keepRequest }
 					>
-						{ __( 'Open the page to change it', 'plume' ) }
+						{ preview
+							? __( 'Open the page and apply it', 'plume' )
+							: __( 'Open the page to change it', 'plume' ) }
 					</Button>
 				) : (
 					<p className="plume-page-card__note">

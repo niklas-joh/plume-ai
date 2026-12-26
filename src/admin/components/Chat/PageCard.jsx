@@ -296,6 +296,18 @@ export default function PageCard( { card, inEditor = false } ) {
 			) }
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
+				{ card.from && (
+					<p className="plume-page-card__note">
+						{ sprintf(
+							/* translators: %s: title of the page it was written from. */
+							__(
+								'A new version of “%s”. The original stays as it is.',
+								'plume'
+							),
+							card.from
+						) }
+					</p>
+				) }
 				<p className="plume-page-card__note">
 					{ sprintf(
 						/* translators: %d: number of sections on the page. */

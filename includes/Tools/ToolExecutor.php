@@ -69,9 +69,10 @@ class ToolExecutor {
 	 * @param int    $user_id    WordPress user ID performing the call.
 	 * @param string $surface    Plugin screen the chat turn came from (Surface::VALUES or ''),
 	 *                           for usage statistics only.
+	 * @param string $request    What the person typed in the chat turn; since NEXT_VERSION.
 	 * @return array
 	 */
-	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
+	public function execute( string $tool_name, array $args, int $user_id, string $surface = '', string $request = '' ): array {
 		$checked = $this->gate->check( $tool_name, $args, $user_id );
 		if ( isset( $checked['error'] ) ) {
 			return [ 'error' => $checked['error'] ];
@@ -89,7 +90,7 @@ class ToolExecutor {
 			];
 		}
 
-		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this, $request );
 		if ( \is_wp_error( $result ) ) {
 			return [ 'error' => $result->get_error_message() ];
 		}

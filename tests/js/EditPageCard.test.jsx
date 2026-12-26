@@ -40,6 +40,32 @@ it( 'links to the page and leaves the request for the editor on the way', () => 
 	);
 } );
 
+it( 'shows what chat worked out and hands it to the editor to apply', () => {
+	window.sessionStorage.clear();
+	container.addEventListener( 'click', ( e ) => e.preventDefault() );
+
+	render( {
+		...CARD,
+		change: 'kept-1',
+		preview: {
+			answer: 'I have the new hours ready.',
+			changes: [ { op: 'text', before: 'Open daily', after: '10 to 5' } ],
+			addresses: { added: [], removed: [] },
+		},
+	} );
+
+	expect( container.textContent ).toContain( 'I have the new hours ready.' );
+	expect( container.textContent ).toContain( 'After: 10 to 5' );
+	expect( container.textContent ).toContain( 'Nothing is saved until' );
+	const link = container.querySelector( 'a' );
+	expect( link.textContent ).toBe( 'Open the page and apply it' );
+	act( () => link.click() );
+
+	expect(
+		JSON.parse( window.sessionStorage.getItem( 'plume_ask_7' ) )
+	).toEqual( { request: 'We open at 10 now', change: 'kept-1' } );
+} );
+
 it( 'offers nothing once the page cannot be changed', () => {
 	render( { ...CARD, edit_url: '' } );
 

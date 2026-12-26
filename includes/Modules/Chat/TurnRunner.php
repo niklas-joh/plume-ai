@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\ChatChange;
 use Plume\PageEdit\EditCard;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
@@ -103,6 +104,8 @@ final class TurnRunner {
 		$page_card                = null;
 		$edit_card                = null;
 		$pictures_read            = false;
+		$version_tried            = false;
+		$synced_left_out          = false;
 		$not_saved                = [];
 		$pending_plan_message     = '';
 		$refused_plan_rounds      = 0;
@@ -261,8 +264,19 @@ final class TurnRunner {
 					continue;
 				}
 				$observer->on_step_start( $iteration, $tool_name );
-				$result = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface );
-				$step   = ChatSteps::entry( $tool_name, $tu['input'], $result );
+				$versioning = 'plan_page' === $tool_name && ! empty( $tu['input']['from_page'] );
+				if ( $versioning && $version_tried ) {
+					// Each new version is a paid request of its own, so a failed one is not run again.
+					$result = [ 'error' => __( 'Only one new version can be written for each message.', 'plume' ) ];
+				} else {
+					$version_tried = $version_tried || $versioning;
+					$result        = $this->tool_executor->execute( $tool_name, $tu['input'], $user_id, $surface, self::latest_request( $context->messages ) );
+				}
+				if ( isset( $result['credits_used'] ) ) {
+					$credits_accumulated += (int) $result['credits_used'];
+					unset( $result['credits_used'] );
+				}
+				$step = ChatSteps::entry( $tool_name, $tu['input'], $result );
 				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $step['tool'], $step['subject'] ) );
 				$steps[] = $step;
 				// Refused plans are listed too: the terminal guard must see that a plan tool was called.
@@ -278,7 +292,7 @@ final class TurnRunner {
 				if ( in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) && empty( $result['use_page_tool'] ) && ! in_array( $status, [ 'pending_approval', 'applied', 'page_ready', 'open_page' ], true ) ) {
 					$plan_refused  = true;
 					$change_failed = true;
-					if ( 0 === $refused_plan_rounds ) {
+					if ( 0 === $refused_plan_rounds && ! $versioning ) {
 						// For the model only: the tool descriptions otherwise tell it not to call again.
 						$result['error'] = trim( ( $result['error'] ?? '' ) . ' This change was not staged. If the reason can be corrected, correct it and call the tool once more. Otherwise tell the user why.' );
 					}
@@ -296,6 +310,10 @@ final class TurnRunner {
 						'title'    => (string) $result['title'],
 						'sections' => (int) $result['sections'],
 					];
+					if ( isset( $result['from'] ) ) {
+						$page_card['from'] = (string) $result['from'];
+						$synced_left_out   = 'synced_left_out' === ( $result['note'] ?? '' );
+					}
 				} elseif ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
 				} elseif ( 'applied' === $status ) {
@@ -323,6 +341,24 @@ final class TurnRunner {
 				// Whatever was said while asking for the change is dropped for the fixed line.
 				$observer->on_text_reset();
 				$message = __( 'That page is changed in the page editor. Open it below, where your request will be waiting in the box for you to send.', 'plume' );
+				// Once, for the page the card leads to. Not run again if it fails: the card still works.
+				if ( ! $observer->should_stop() ) {
+					$subject = ChatSteps::entry( 'page_change', [], [ 'title' => $edit_card['title'] ] )['subject'];
+					$observer->on_step_start( $iteration, 'page_change' );
+					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface );
+					$credits_accumulated += $prepared['credits'];
+					$done                 = '' !== $prepared['change'];
+					$observer->on_step_end( $iteration, 'page_change', $done, ChatSteps::label( 'page_change', $subject ) );
+					$steps[] = [
+						'tool'    => 'page_change',
+						'ok'      => $done,
+						'subject' => $subject,
+					];
+					if ( $done ) {
+						$edit_card['change'] = $prepared['change'];
+						$message             = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
+					}
+				}
 				if ( $plan_held_back ) {
 					$message .= "\n\n" . __( 'Only one change can be prepared at a time. Ask me for the rest once you have made this one.', 'plume' );
 				}
@@ -334,6 +370,14 @@ final class TurnRunner {
 				$message = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( 'Your page is ready. Open it to see it in the WordPress editor.', 'plume' );
+				if ( isset( $page_card['from'] ) ) {
+					// The chat's model never saw the new words, so what it says about them is not shown.
+					/* translators: %s: name of a page. */
+					$message = sprintf( __( 'I have written a new version of “%s”. Open it to see it in the editor. The original page stays as it is.', 'plume' ), $page_card['from'] );
+					if ( $synced_left_out ) {
+						$message .= ' ' . __( 'Its synced sections were not copied.', 'plume' );
+					}
+				}
 				if ( $plan_held_back ) {
 					$message .= "\n\n" . __( 'Only the page was prepared. Ask me for the rest once you have opened it.', 'plume' );
 				}

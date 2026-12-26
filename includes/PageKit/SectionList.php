@@ -267,9 +267,25 @@ final class SectionList {
 	 * @return string
 	 */
 	public static function guide(): string {
-		return <<<'GUIDE'
-You choose the sections, their order, their tone and the words. Plume builds the page in the theme's colours and fonts.
+		$intro = 'You choose the sections, their order, their tone and the words. Plume builds the page in the theme\'s colours and fonts.';
+		$links = <<<'GUIDE'
+ An address, on a button too, comes from the request or from a tool result (get_pages gives each page's). Never make one up: without one, use a section that needs no button.
+GUIDE;
+		$last  = <<<'GUIDE'
+Keep every other section the person asked for. Where a detail is missing, write plain placeholder words such as "Your street and town" or "Your opening hours", never square brackets, and list each one in to_check. Add an email or phone button only when the address or number came from the request or the site; otherwise put the placeholder words in a text section.
+GUIDE;
 
+		return implode( "\n\n", [ $intro, self::section_types(), self::word_rules() . $links, self::no_inventing(), $last ] );
+	}
+
+	/**
+	 * The types of section, the fields each uses and the tones.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function section_types(): string {
+		return <<<'GUIDE'
 Sections, with the fields each uses. Leave every other field as "" or [], or leave it out.
 - hero: opens a page. title, text, detail (short line above the title), up to 2 buttons, picture, layout.
 - cards: 2 to 12 things side by side. title, text, columns, items (title, text, picture on all or none, no buttons).
@@ -285,12 +301,30 @@ Sections, with the fields each uses. Leave every other field as "" or [], or lea
 - form: a contact form the site already has. title, text, form (its number on the "Contact forms" line). Tone plain or soft. Only use it when that line lists a form.
 
 Tones: plain (page background), soft (light tint), strong (the reverse of the page), accent (brand colour). Vary tone and type from one section to the next, and use strong or accent at most twice on a page.
+GUIDE;
+	}
 
-Words: plain text. In text, points and answers you may use **bold**, *italic* and [words](address). Links start with https://, mailto:, tel: or /. Put a web address behind words, never alone. No HTML and no [shortcodes]. An address, on a button too, comes from the request or from a tool result (get_pages gives each page's). Never make one up: without one, use a section that needs no button.
+	/**
+	 * What words may hold.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function word_rules(): string {
+		return <<<'GUIDE'
+Words: plain text. In text, points and answers you may use **bold**, *italic* and [words](address). Links start with https://, mailto:, tel: or /. Put a web address behind words, never alone. No HTML and no [shortcodes].
+GUIDE;
+	}
 
+	/**
+	 * What must never be made up.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function no_inventing(): string {
+		return <<<'GUIDE'
 Never invent facts, figures, prices, names, reviews, quotes, email addresses, phone numbers or street addresses. Use quotes, stats and pricing only for what you were told; if there is nothing to put in one, leave it out and say so. Use only picture IDs you were given, and describe each picture in alt.
-
-Keep every other section the person asked for. Where a detail is missing, write plain placeholder words such as "Your street and town" or "Your opening hours", never square brackets, and list each one in to_check. Add an email or phone button only when the address or number came from the request or the site; otherwise put the placeholder words in a text section.
 GUIDE;
 	}
 

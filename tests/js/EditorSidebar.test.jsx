@@ -64,6 +64,7 @@ jest.mock( '../../src/editor/page/ChangeBox', () => () => (
 ) );
 jest.mock( '../../src/editor/page/PagePanel', () => ( {
 	PageCheck: () => <div className="stub-page-check" />,
+	PageDetails: () => null,
 } ) );
 jest.mock( '../../src/editor/components/MiniChat', () => {
 	const { useEffect } = jest.requireActual( 'react' );

@@ -11,6 +11,7 @@ namespace Plume\Tests\Integration\PageEdit;
 
 use Plume\DB\Schema;
 use Plume\PageEdit\BeforeCopies;
+use Plume\PageMake\PageMaker;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
 
@@ -456,22 +457,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	 */
 	public function test_chat_offers_the_page_for_a_designed_page_it_is_asked_to_change(): void {
 		$id            = $this->page( [ "<!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\">" . self::WORDS . "</div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->" ], [ 'post_title' => 'Visit us' ] );
-		$this->replies = [
-			[
-				'tool_calls'      => [
-					[
-						'id'        => 'call_1',
-						'name'      => 'plan_update',
-						'arguments' => [
-							'post_id' => $id,
-							'changes' => 'New opening time.',
-							'content' => '',
-						],
-					],
-				],
-				'credits_charged' => 1,
-			],
-		];
+		$this->replies = [ $this->revises( $id ) ];
 		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
 		$path          = "/plume/v1/conversations/{$conversation}/messages";
 
@@ -485,7 +471,10 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'page editor', $reply['content'] );
 		$this->assertTrue( $reply['steps'][0]['ok'] );
 		$this->assertSame( 'Finding the “Visit us” page', $reply['steps'][0]['label'] );
-		$this->assertCount( 1, $this->calls );
+		// The change was asked for, and the service had nothing to propose, so the card only leads to the page.
+		$this->assertCount( 2, $this->calls );
+		$this->assertArrayNotHasKey( 'change', $reply['edit_card'] );
+		$this->assertFalse( $reply['steps'][1]['ok'] );
 
 		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
 		$this->assertEquals( $reply['edit_card'], end( $kept )['edit_card'] );
@@ -494,6 +483,102 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		add_filter( 'plume_page_editing_enabled', '__return_false' );
 		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
 		$this->assertSame( '', end( $kept )['edit_card']['edit_url'] );
+	}
+
+	public function test_chat_works_out_the_change_and_the_editor_applies_it_once(): void {
+		$id            = $this->page( [ self::columns( 'Monday to Friday.' ) ], [ 'post_title' => 'Visit us' ] );
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $this->words( 3, 'Every day.' ) ] ) ];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
+		$path          = "/plume/v1/conversations/{$conversation}/messages";
+
+		$reply = (array) $this->rest_do( 'POST', $path, [ 'content' => 'On Visit us, say we open every day.' ] )->get_data();
+		$card  = $reply['edit_card'];
+
+		$this->assertSame( 'Every day.', $card['preview']['changes'][0]['after'] );
+		$this->assertSame( 'Done.', $card['preview']['answer'] );
+		$this->assertStringNotContainsString( 'Every day', $reply['content'] );
+		$this->assertStringNotContainsString( 'Done.', $reply['content'] );
+		$this->assertSame( 'Working out the change to “Visit us”', $reply['steps'][1]['label'] );
+		$this->assertTrue( $reply['steps'][1]['ok'] );
+		$this->assertStringContainsString( 'Monday to Friday.', get_post( $id )->post_content );
+		// Only the page tools went with the page's words.
+		$this->assertSame( [ 'propose_page_change', 'find_pictures' ], array_column( $this->calls[1]['tools'], 'name' ) );
+
+		global $wpdb;
+		$meta = implode( '', $wpdb->get_col( "SELECT meta FROM {$wpdb->prefix}plume_messages" ) );
+		$this->assertStringContainsString( $card['change'], $meta );
+		$this->assertStringNotContainsString( 'Every day', $meta );
+
+		$apply = fn( string $content ) => $this->rest_do(
+			'POST',
+			"/plume/v1/page-changes/{$id}/apply",
+			[
+				'change'   => $card['change'],
+				'sections' => [ $content ],
+				'title'    => 'Visit us',
+			]
+		);
+
+		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
+		wp_set_current_user( $other );
+		$this->assertSame( 410, $apply( self::columns( 'Monday to Friday.' ) )->get_status() );
+		wp_set_current_user( $this->editor );
+
+		$moved = $apply( self::columns( 'Weekends only.' ) );
+		$this->assertSame( 'plume_page_moved_on', $moved->get_data()['code'] );
+
+		$applied = $apply( self::columns( 'Monday to Friday.' ) );
+		$this->assertSame( 200, $applied->get_status(), (string) wp_json_encode( $applied->get_data() ) );
+		$this->assertStringContainsString( 'Every day.', $applied->get_data()['sections'][0]['markup'] );
+		$this->assertSame( 410, $apply( self::columns( 'Monday to Friday.' ) )->get_status() );
+		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
+		$this->assertArrayNotHasKey( 'change', end( $kept )['edit_card'] );
+	}
+
+	public function test_details_a_new_section_leaves_open_are_listed_with_those_the_page_has(): void {
+		$id = $this->page( [ self::WORDS ] );
+		update_post_meta(
+			$id,
+			PageMaker::META,
+			[
+				'to_check' => [
+					[
+						'label' => 'Street',
+						'text'  => '[street]',
+					],
+				],
+				'look'     => 'bold',
+			]
+		);
+		$added         = $this->proposes(
+			[
+				[
+					'op'      => 'add_section',
+					'after'   => 1,
+					'section' => [
+						'type'  => 'text',
+						'tone'  => 'plain',
+						'title' => 'Prices',
+						'text'  => 'A loaf is [price].',
+					],
+				],
+			]
+		);
+		$added['tool_calls'][0]['arguments']['to_check'] = [
+			[
+				'label' => 'Price',
+				'text'  => '[price]',
+			],
+		];
+		$this->replies = [ $added ];
+
+		$response = $this->ask( $id, [ self::WORDS ] );
+
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$this->assertSame( [ '[price]' ], array_column( $response->get_data()['to_check'], 'text' ) );
+		$kept = get_post_meta( $id, PageMaker::META, true );
+		$this->assertSame( [ '[price]', '[street]' ], array_column( $kept['to_check'], 'text' ) );
+		$this->assertSame( 'bold', $kept['look'] );
 	}
 
 	/**
@@ -531,6 +616,27 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			],
 			'credits_charged' => 3,
 		];
+	}
+
+	private function revises( int $id ): array {
+		return [
+			'tool_calls'      => [
+				[
+					'id'        => 'call_1',
+					'name'      => 'plan_update',
+					'arguments' => [
+						'post_id' => $id,
+						'changes' => 'New opening time.',
+						'content' => '',
+					],
+				],
+			],
+			'credits_charged' => 1,
+		];
+	}
+
+	private static function columns( string $words ): string {
+		return "<!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\"><!-- wp:paragraph -->\n<p>{$words}</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->";
 	}
 
 	private function words( int $part, string $text ): array {

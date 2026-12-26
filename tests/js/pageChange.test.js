@@ -122,11 +122,47 @@ describe( 'applySections', () => {
 		} );
 	} );
 
+	it( 'puts a new section where the reply has it', () => {
+		const now = PAGE();
+
+		const { blocks } = applySections(
+			sent(),
+			now,
+			[
+				{ from: 0, markup: null },
+				{ from: null, markup: 'Prices' },
+				{ from: 1, markup: null },
+				{ from: 2, markup: null },
+			],
+			tools
+		);
+
+		expect( serialize( blocks ) ).toBe( 'WelcomePricesHoursContact' );
+		expect( blocks[ 2 ] ).toBe( now[ 1 ] );
+	} );
+
+	it( 'swaps a section, unless it was edited meanwhile', () => {
+		const reply = [
+			{ from: 0, markup: null },
+			{ from: null, markup: 'Opening times' },
+			{ from: 2, markup: null },
+		];
+		const before = sent();
+		const now = PAGE();
+
+		expect(
+			serialize( applySections( before, now, reply, tools ).blocks )
+		).toBe( 'WelcomeOpening timesContact' );
+
+		now[ 1 ].words = 'Hours, typed since';
+		expect( applySections( before, now, reply, tools ) ).toEqual( {
+			problem: 'touched',
+		} );
+	} );
+
 	it( 'locks only the sections holding a block the editor could not read', () => {
 		const page = PAGE();
-		page[ 1 ].innerBlocks = [
-			{ ...block( 'x', 'old' ), isValid: false },
-		];
+		page[ 1 ].innerBlocks = [ { ...block( 'x', 'old' ), isValid: false } ];
 		// A block added in this session says nothing about being valid.
 		delete page[ 2 ].isValid;
 
@@ -161,6 +197,7 @@ describe( 'the change store', () => {
 	let page;
 	let postId;
 	let replaced;
+	let dirty;
 
 	const dispatch = ( action ) => {
 		state = reducer( state, action );
@@ -172,7 +209,8 @@ describe( 'the change store', () => {
 						getCurrentPostId: () => postId,
 						getEditedPostAttribute: () => 'Visit',
 						getEditedPostContent: () => serialize( page ),
-				  }
+						isEditedPostDirty: () => dirty,
+					}
 				: { getBlocks: () => page },
 		dispatch: () => ( {
 			replaceInnerBlocks: ( root, blocks ) => {
@@ -193,6 +231,7 @@ describe( 'the change store', () => {
 		page = PAGE();
 		postId = 7;
 		replaced = null;
+		dirty = false;
 		apiFetch.mockReset();
 		dispatch( actions.setRequest( 'New hours' ) );
 	} );
@@ -274,6 +313,59 @@ describe( 'the change store', () => {
 		actions.putBack( 'WelcomeHours as beforeContact' )( thunk );
 
 		expect( serialize( replaced ) ).toBe( 'WelcomeHours as beforeContact' );
+	} );
+
+	const applyKept = () =>
+		actions.applyKept( 7, 'Say we open at 9', 'kept-1' )( thunk );
+
+	it( 'applies a change chat worked out, and lists the new details', async () => {
+		apiFetch.mockResolvedValue( {
+			...REPLY,
+			credits: undefined,
+			credit_status: undefined,
+			to_check: [ { label: 'Price', text: '[price]' } ],
+		} );
+
+		await applyKept();
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ] ).toMatchObject( {
+			path: '/plume/v1/page-changes/7/apply',
+			method: 'POST',
+			data: {
+				sections: [ 'Welcome', 'Hours', 'Contact' ],
+				change: 'kept-1',
+			},
+		} );
+		expect( replaced[ 1 ].words ).toBe( 'Hours 9 to 5' );
+		expect( state.request ).toBe( '' );
+		expect( state.result.credits ).toBeNull();
+		expect( state.toCheck ).toEqual( [
+			{ label: 'Price', text: '[price]' },
+		] );
+	} );
+
+	it( 'sends nothing for a page with unsaved changes, and leaves the words in the box', async () => {
+		dirty = true;
+
+		await applyKept();
+
+		expect( apiFetch ).not.toHaveBeenCalled();
+		expect( state.request ).toBe( 'Say we open at 9' );
+		expect( state.error ).toContain( 'not saved' );
+	} );
+
+	it( 'leaves the words in the box when the server can no longer apply the change', async () => {
+		apiFetch.mockRejectedValue( {
+			code: 'plume_page_moved_on',
+			message: 'The page has changed since this was prepared.',
+			data: { status: 409 },
+		} );
+
+		await applyKept();
+
+		expect( replaced ).toBeNull();
+		expect( state.request ).toBe( 'Say we open at 9' );
+		expect( state.error ).toContain( 'has changed' );
 	} );
 
 	it( 'keeps the request and notes running out of credits', async () => {

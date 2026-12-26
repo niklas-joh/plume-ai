@@ -28,7 +28,7 @@ final class ToolCall {
 	/**
 	 * The call in progress, or null outside one.
 	 *
-	 * @var array{user_id: int, surface: string, executor: ToolExecutor|null}|null
+	 * @var array{user_id: int, surface: string, executor: ToolExecutor|null, request: string}|null
 	 */
 	private static ?array $current = null;
 
@@ -40,14 +40,16 @@ final class ToolCall {
 	 * @param callable          $callback What to run.
 	 * @param string            $surface  Plugin screen the chat turn came from, for usage statistics.
 	 * @param ToolExecutor|null $executor Executor whose tool bodies the ability should run.
+	 * @param string            $request  What the person typed in the chat turn; since NEXT_VERSION.
 	 * @return mixed What the callback returns.
 	 */
-	public static function as_user( int $user_id, callable $callback, string $surface = '', ?ToolExecutor $executor = null ): mixed {
+	public static function as_user( int $user_id, callable $callback, string $surface = '', ?ToolExecutor $executor = null, string $request = '' ): mixed {
 		$previous      = self::$current;
 		self::$current = [
 			'user_id'  => $user_id,
 			'surface'  => $surface,
 			'executor' => $executor,
+			'request'  => $request,
 		];
 		try {
 			return $callback();
@@ -74,6 +76,16 @@ final class ToolCall {
 	 */
 	public static function surface(): string {
 		return self::$current['surface'] ?? '';
+	}
+
+	/**
+	 * What the person typed in the chat turn, or '' when there is none.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function request(): string {
+		return self::$current['request'] ?? '';
 	}
 
 	/**

@@ -23,10 +23,6 @@
 	gap: var(--plume-space-2);
 }
 
-.plume-page-change__before {
-	color: var(--plume-color-text-secondary);
-}
-
 .plume-page-change__credits {
 	margin-top: var(--plume-space-2);
 	color: var(--plume-color-text-secondary);

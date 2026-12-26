@@ -169,6 +169,7 @@ class PageMakeTest extends IntegrationTestCase {
 	/**
 	 * A draft left by a request that died half way is binned, so anything on it can be had back.
 	 *
+	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public function test_a_half_made_draft_goes_to_the_bin(): void {

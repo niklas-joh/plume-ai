@@ -467,6 +467,7 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 
 	const showPopover = isSelected && state.status !== 'closed';
 	const isOpen = state.status !== 'closed';
+	const losesContent = adapter.loses( readLiveBlock() );
 
 	return (
 		<>
@@ -557,9 +558,7 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 								dispatch={ dispatch }
 								onFixed={ askFixed }
 								onSubmit={ askFreeText }
-								losesContent={ adapter.loses(
-									readLiveBlock()
-								) }
+								losesContent={ losesContent }
 							/>
 						) }
 						{ state.status === 'loading' && (
@@ -583,9 +582,7 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 								onRefine={ refine }
 								onAccept={ accept }
 								onReject={ () => close() }
-								losesContent={ adapter.loses(
-									readLiveBlock()
-								) }
+								losesContent={ losesContent }
 							/>
 						) }
 						{ state.status === 'error' && (

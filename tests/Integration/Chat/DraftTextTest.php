@@ -198,4 +198,34 @@ MARKDOWN;
 		clean_post_cache( $post_id );
 		$this->assertSame( 'Original', get_post( $post_id )->post_content );
 	}
+
+	/**
+	 * A body that is not text is refused on the create path too, so it cannot create a junk post.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_non_text_body_is_refused_on_the_create_path(): void {
+		$user_id = $this->sign_in( 'editor' );
+		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_post',
+			[
+				'title'   => 'Draft',
+				'content' => 'Valid content',
+			],
+			$user_id
+		);
+		$this->assertArrayHasKey( 'id', $plan, $plan['error'] ?? 'The plan was not staged.' );
+
+		$post_ids = get_posts( [ 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ] );
+
+		foreach ( [ [ 'a' ], "broken \xC3 bytes" ] as $body ) {
+			$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+			$request->set_param( 'content', $body );
+
+			$this->assertSame( 400, rest_do_request( $request )->get_status() );
+		}
+
+		$this->assertSame( $post_ids, get_posts( [ 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids' ] ) );
+	}
 }

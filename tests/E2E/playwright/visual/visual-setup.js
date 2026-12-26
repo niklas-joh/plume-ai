@@ -41,7 +41,7 @@ function draftPageCommand() {
 	const content = quote( DRAFT_PAGE_SECTIONS.join( '\n\n' ) );
 	return `wp post get ${ DRAFT_PAGE_ID } --field=ID >/dev/null 2>&1 || wp post create --import_id=${ DRAFT_PAGE_ID } --post_type=page --post_status=draft --post_title=${ quote(
 		DRAFT_PAGE_TITLE
-	) } --post_content=${ content } --post_date='2026-01-12 09:30:00' --post_date_gmt='2026-01-12 09:30:00'`;
+	) } --post_content=${ content } --post_date='2026-01-12 09:30:00' --post_date_gmt='2026-01-12 09:30:00' || echo "::warning::[screens setup] Could not make the draft page; the editor page shots will fail."`;
 }
 
 /**

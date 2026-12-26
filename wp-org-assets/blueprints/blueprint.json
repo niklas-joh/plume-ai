@@ -2,7 +2,7 @@
 	"$schema": "https://playground.wordpress.net/blueprint-schema.json",
 	"meta": {
 		"title": "Plume preview",
-		"description": "A small café site with pages made by Plume. The AI is switched off.",
+		"description": "Example café pages laid out with Plume. The AI is switched off.",
 		"author": "niklasjoh"
 	},
 	"landingPage": "/wp-admin/admin.php?page=plume",
@@ -15,6 +15,15 @@
 	},
 	"login": true,
 	"steps": [
+		{
+			"step": "mkdir",
+			"path": "/wordpress/wp-content/mu-plugins"
+		},
+		{
+			"step": "writeFile",
+			"path": "/wordpress/wp-content/mu-plugins/plume-preview.php",
+			"data": "<?php\n/* Plume live preview. The AI is switched off and nothing is sent to the Plume service. */\n// An address that does not exist, so that nothing can reach the real service.\ndefined( 'PLUME_PROXY_URL' ) || define( 'PLUME_PROXY_URL', 'https://plume-preview.invalid' );\n// Streaming opens its own connection, so it is switched off to keep the answer below.\nadd_filter( 'plume_streaming_enabled', '__return_false' );\nadd_filter(\n\t'pre_http_request',\n\tfunction ( $pre, $args, $url ) {\n\t\tif ( ! str_starts_with( $url, \\Plume\\Tiers\\TierConfig::get_proxy_url() ) ) {\n\t\t\treturn $pre;\n\t\t}\n\t\t$config = str_ends_with( (string) wp_parse_url( $url, PHP_URL_PATH ), '/v1/config' );\n\t\t$body   = $config ? array() : array(\n\t\t\t'code'  => 'preview',\n\t\t\t'error' => 'This is a preview, so the AI is switched off. Install Plume on your own site to try it.',\n\t\t);\n\t\treturn array(\n\t\t\t'headers'  => array(),\n\t\t\t'body'     => wp_json_encode( $body ),\n\t\t\t'response' => array( 'code' => $config ? 200 : 400, 'message' => '' ),\n\t\t\t'cookies'  => array(),\n\t\t\t'filename' => null,\n\t\t);\n\t},\n\t10,\n\t3\n);\nadd_action(\n\t'admin_notices',\n\tfunction () {\n\t\t$page = (int) get_option( 'plume_preview_page' );\n\t\techo '<div class=\"notice notice-info\"><p><strong>This is a preview of Plume.</strong>';\n\t\tif ( $page && get_post( $page ) ) {\n\t\t\tprintf(\n\t\t\t\t' These three example pages were laid out with Plume, one page at a time, with words we wrote for this preview: <a href=\"%s\">see the home page</a> or <a href=\"%s\">change it in the editor</a>. Try the Design button in chat.',\n\t\t\t\tesc_url( home_url( '/' ) ),\n\t\t\t\tesc_url( get_edit_post_link( $page, 'raw' ) )\n\t\t\t);\n\t\t}\n\t\techo ' The AI is switched off here. On your own site, ask for a page and Plume writes it for you to review.';\n\t\techo '</p></div>';\n\t}\n);\n"
+		},
 		{
 			"step": "installPlugin",
 			"pluginData": {
@@ -42,15 +51,6 @@
 				"blogdescription": "Coffee and fresh bakes",
 				"permalink_structure": "/%postname%/"
 			}
-		},
-		{
-			"step": "mkdir",
-			"path": "/wordpress/wp-content/mu-plugins"
-		},
-		{
-			"step": "writeFile",
-			"path": "/wordpress/wp-content/mu-plugins/plume-preview.php",
-			"data": "<?php\n/* Plume live preview. The AI is switched off and nothing is sent to the Plume service. */\n// An address that does not exist, so that nothing can reach the real service.\ndefined( 'PLUME_PROXY_URL' ) || define( 'PLUME_PROXY_URL', 'https://plume-preview.invalid' );\n// Streaming opens its own connection, so it is switched off to keep the answer below.\nadd_filter( 'plume_streaming_enabled', '__return_false' );\nadd_filter(\n\t'pre_http_request',\n\tfunction ( $pre, $args, $url ) {\n\t\tif ( ! str_starts_with( $url, PLUME_PROXY_URL ) ) {\n\t\t\treturn $pre;\n\t\t}\n\t\t$config = str_ends_with( (string) wp_parse_url( $url, PHP_URL_PATH ), '/v1/config' );\n\t\t$body   = $config ? array() : array(\n\t\t\t'code'  => 'preview',\n\t\t\t'error' => 'This is a preview, so the AI is switched off. Install Plume on your own site to try it.',\n\t\t);\n\t\treturn array(\n\t\t\t'headers'  => array(),\n\t\t\t'body'     => wp_json_encode( $body ),\n\t\t\t'response' => array( 'code' => $config ? 200 : 400, 'message' => '' ),\n\t\t\t'cookies'  => array(),\n\t\t\t'filename' => null,\n\t\t);\n\t},\n\t10,\n\t3\n);\nadd_action(\n\t'admin_notices',\n\tfunction () {\n\t\t$page = (int) get_option( 'plume_preview_page' );\n\t\techo '<div class=\"notice notice-info\"><p><strong>This is a preview of Plume.</strong> The AI is switched off here, so it will not answer.';\n\t\tif ( $page && get_post( $page ) ) {\n\t\t\tprintf(\n\t\t\t\t' The pages on this site were made with Plume: <a href=\"%s\">see the home page</a> or <a href=\"%s\">change it in the editor</a>.',\n\t\t\t\tesc_url( home_url( '/' ) ),\n\t\t\t\tesc_url( get_edit_post_link( $page, 'raw' ) )\n\t\t\t);\n\t\t}\n\t\techo '</p></div>';\n\t}\n);\n"
 		},
 		{
 			"step": "runPHP",

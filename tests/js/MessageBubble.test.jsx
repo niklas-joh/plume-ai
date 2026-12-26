@@ -453,6 +453,7 @@ describe( 'MessageBubble next steps', () => {
 					post_id: 9,
 					post_type: 'post',
 					edit_url: EDIT_URL,
+					needs: [ 'seo' ],
 				},
 			],
 		} );
@@ -536,7 +537,9 @@ describe( 'MessageBubble next steps', () => {
 		const stop = ( event ) => event.preventDefault();
 		document.addEventListener( 'click', stop );
 		renderReply( {
-			post_actions: [ { action, post_id: 9, edit_url: EDIT_URL } ],
+			post_actions: [
+				{ action, post_id: 9, edit_url: EDIT_URL, needs: [ 'seo' ] },
+			],
 		} );
 		const link = Array.from(
 			container.querySelectorAll( '.plume-bubble__next-steps a' )
@@ -551,6 +554,114 @@ describe( 'MessageBubble next steps', () => {
 			event: 'next_step_click',
 			props: { surface: 'admin_chat', step, trigger: action },
 		} );
+	} );
+
+	const chips = () =>
+		Array.from(
+			container.querySelectorAll( '.plume-bubble__next-steps button' )
+		);
+
+	const readReply = {
+		post_actions: [
+			{
+				action: 'post_read',
+				post_id: 9,
+				title: 'Spring plan',
+				edit_url: EDIT_URL,
+				rewritable: true,
+			},
+		],
+	};
+
+	it( 'shows the steps for a post that was only read on the newest reply', () => {
+		const render = ( isNewest ) =>
+			act( () => {
+				root.render(
+					<MessageBubble
+						message={ {
+							role: 'assistant',
+							content: 'It is about spring.',
+							...readReply,
+						} }
+						isNewest={ isNewest }
+						onPrompt={ () => {} }
+					/>
+				);
+			} );
+
+		render( false );
+		expect(
+			container.querySelector( '.plume-bubble__next-steps' )
+		).toBeNull();
+
+		render( true );
+		expect( chips().map( ( b ) => b.textContent ) ).toEqual( [
+			'Make it easier to read',
+		] );
+	} );
+
+	it.each( [
+		[
+			'a step for a post',
+			readReply,
+			'Make this post easier to read.',
+			'post_read',
+		],
+		[
+			'a follow-up',
+			{ content: 'a'.repeat( 500 ) },
+			'Turn your last answer into a draft post.',
+			'chat_reply',
+		],
+	] )(
+		'only fills the message box from %s, and records the click',
+		( _label, message, text, trigger ) => {
+			apiFetch.mockReset();
+			apiFetch.mockResolvedValue( null );
+			const onPrompt = jest.fn();
+			act( () => {
+				root.render(
+					<MessageBubble
+						message={ {
+							role: 'assistant',
+							content: 'Done.',
+							...message,
+						} }
+						isNewest
+						followUp={ { canDraft: true } }
+						onPrompt={ onPrompt }
+					/>
+				);
+			} );
+
+			act( () => {
+				chips()[ 0 ].click();
+			} );
+
+			expect( onPrompt ).toHaveBeenCalledTimes( 1 );
+			expect( onPrompt.mock.calls[ 0 ][ 0 ].text ).toBe( text );
+			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+			expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+				event: 'next_step_click',
+				props: { surface: 'admin_chat', step: 'chat', trigger },
+			} );
+		}
+	);
+
+	it( 'leaves out the steps that need the message box where there is none', () => {
+		renderReply( {
+			post_actions: [
+				{
+					action: 'post_updated',
+					post_id: 9,
+					edit_url: EDIT_URL,
+					needs: [ 'links' ],
+				},
+			],
+		} );
+
+		expect( chips() ).toHaveLength( 0 );
+		expect( links() ).toEqual( [ [ 'Open in editor', EDIT_URL ] ] );
 	} );
 
 	it( 'shows nothing for a user message', () => {

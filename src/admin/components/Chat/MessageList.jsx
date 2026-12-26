@@ -93,6 +93,9 @@ function useWaitingText( isWaiting ) {
  * @param {Function} [props.onRetry] Called with a failed message to send it again; offered on the newest message only.
  * @param {boolean} [props.retryDisabled] Disables that offer while another reply is on its way.
  * @param {Function} [props.onPlanDismiss] Called with the plan id when the user dismisses a plan card.
+ * @param {Object}   [props.followUp] Context for the newest reply's follow-ups (see followUpsForReply()).
+ * @param {Function} [props.onPrompt] Fills the message box from a next step.
+ * @param {Function} [props.onPostChanged] Called when an approval card saved a change.
  * @return {ReactElement}
  */
 export default function MessageList( {
@@ -106,6 +109,9 @@ export default function MessageList( {
 	onRetry,
 	retryDisabled = false,
 	onPlanDismiss,
+	followUp,
+	onPrompt,
+	onPostChanged,
 } ) {
 	const listRef = useRef( null );
 	const atBottomRef = useRef( true );
@@ -126,6 +132,15 @@ export default function MessageList( {
 	useEffect( () => {
 		scrollToEnd( listRef.current );
 	}, [ messages, isLoading, streamNote ] );
+
+	// The next post's step arrives after the reply, once the site has been
+	// counted again, so bring it into view unless the reader has scrolled away.
+	const nextPostId = followUp?.nextSeoPost?.id;
+	useEffect( () => {
+		if ( nextPostId && atBottomRef.current ) {
+			scrollToEnd( listRef.current );
+		}
+	}, [ nextPostId ] );
 
 	// Instant, not smooth: a smooth scroll per update lags behind the text and
 	// would read as "not at the bottom" halfway through.
@@ -158,6 +173,7 @@ export default function MessageList( {
 			{ messages.map( ( msg, i ) => {
 				// Only the newest failure can be retried: retrying an older one
 				// would answer a question out of order.
+				const isNewest = ! isLoading && i === messages.length - 1;
 				const canRetry =
 					!! onRetry && !! msg.retry && i === messages.length - 1;
 				return (
@@ -168,6 +184,10 @@ export default function MessageList( {
 						isLoading={ canRetry && ( isLoading || retryDisabled ) }
 						onPlanDismiss={ onPlanDismiss }
 						onRetry={ canRetry ? () => onRetry( msg ) : undefined }
+						isNewest={ isNewest }
+						followUp={ isNewest ? followUp : undefined }
+						onPrompt={ onPrompt }
+						onPostChanged={ onPostChanged }
 					/>
 				);
 			} ) }

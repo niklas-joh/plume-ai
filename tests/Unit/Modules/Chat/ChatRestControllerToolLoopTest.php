@@ -258,6 +258,79 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
         );
     }
 
+    public function test_send_message_returns_and_stores_the_one_post_a_turn_read(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+        Functions\when( 'sanitize_textarea_field' )->alias( fn( $v ) => $v );
+        Functions\when( 'get_option' )->alias( fn( $key, $default = '' ) => 'plume_default_provider' === $key ? 'claude' : $default );
+        Functions\when( 'wp_json_encode' )->alias( fn( $v ) => json_encode( $v ) );
+        Functions\when( 'absint' )->alias( fn( $v ) => abs( (int) $v ) );
+        $post            = new \WP_Post();
+        $post->ID        = 7;
+        $post->post_type = 'post';
+        Functions\when( 'get_post' )->justReturn( $post );
+        Functions\when( '_prime_post_caches' )->justReturn( null );
+        Functions\when( 'user_can' )->justReturn( true );
+        Functions\when( 'get_the_title' )->justReturn( 'Launch &amp; learn' );
+        Functions\when( 'wp_strip_all_tags' )->returnArg();
+        Functions\when( 'get_edit_post_link' )->justReturn( 'https://example.test/wp-admin/post.php?post=7&action=edit' );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [ [ 'role' => 'user', 'content' => 'Hello' ] ] );
+        $saved = [];
+        $store_mock->method( 'add_message' )->willReturnCallback(
+            function ( ...$args ) use ( &$saved ) {
+                $saved[] = $args;
+                return count( $saved );
+            }
+        );
+
+        $tool_response = new CompletionResponse(
+            content:           '',
+            model:             'claude-3-5-sonnet',
+            prompt_tokens:     1,
+            completion_tokens: 1,
+            raw:               [ 'content' => [] ],
+            tool_call:         [ 'id' => 'tc_1', 'name' => 'get_post_content', 'arguments' => [ 'post_id' => 7 ] ],
+        );
+        $final_response = new CompletionResponse( 'Done', 'claude-3-5-sonnet', 1, 1 );
+
+        $this->tool_registry->method( 'get_available' )->willReturn( [] );
+        $this->tool_executor->method( 'execute' )->willReturn( [ 'id' => 7, 'title' => 'Launch & learn' ] );
+
+        $provider_mock = $this->createMock( \Plume\Providers\ProviderInterface::class );
+        $provider_mock->method( 'is_available' )->willReturn( true );
+        $provider_mock->method( 'supports_tools' )->willReturn( true );
+        $provider_mock->method( 'complete' )->willReturnOnConsecutiveCalls( $tool_response, $final_response );
+
+        $factory_mock = $this->createMock( \Plume\Providers\ProviderFactory::class );
+        $factory_mock->method( 'resolve_text_slug' )->willReturnArgument( 0 );
+        $factory_mock->method( 'make' )->willReturn( $provider_mock );
+
+        $voice_mock = $this->createMock( \Plume\Voice\VoiceInjector::class );
+        $voice_mock->method( 'build_system_prompt' )->willReturn( '' );
+
+        $request = new \WP_REST_Request( 'POST' );
+        $request->set_url_params( [ 'id' => '42' ] );
+        $request->set_body_params( [ 'content' => 'Hello', 'provider' => 'claude', 'model' => 'claude-3-5-sonnet' ] );
+
+        $response = $this->make_controller( $store_mock, $factory_mock, $voice_mock )->send_message( $request );
+
+        $this->assertSame(
+            [
+                [
+                    'action'    => 'post_read',
+                    'post_id'   => 7,
+                    'post_type' => 'post',
+                    'title'     => 'Launch & learn',
+                    'edit_url'  => 'https://example.test/wp-admin/post.php?post=7&action=edit',
+                ],
+            ],
+            $response->data['post_actions']
+        );
+        $this->assertSame( [ [ 'action' => 'post_read', 'post_id' => 7 ] ], $saved[1][5]['post_actions'] );
+    }
+
     public static function surface_params(): array {
         return [
             'editor block action' => [ [ 'surface' => 'editor_block' ], 'editor_block' ],

@@ -5,6 +5,8 @@
  */
 import {
 	CHAT_ACTIONS,
+	DRAFTABLE_LENGTH,
+	followUpsForReply,
 	stepsForAction,
 } from '../../src/admin/components/Chat/chatPostActions';
 
@@ -22,6 +24,8 @@ const EDIT_URL = 'https://example.test/wp-admin/post.php?post=7&action=edit';
  */
 const pairs = ( action ) =>
 	stepsForAction( action ).steps.map( ( s ) => [ s.key, s.href ] );
+
+const keys = ( action ) => stepsForAction( action ).steps.map( ( s ) => s.key );
 
 describe( 'stepsForAction', () => {
 	beforeEach( () => {
@@ -67,6 +71,7 @@ describe( 'stepsForAction', () => {
 			action,
 			post_id: 7,
 			edit_url: EDIT_URL,
+			needs: [ 'seo' ],
 		} );
 
 		expect( result.message ).toBe( message );
@@ -76,55 +81,206 @@ describe( 'stepsForAction', () => {
 		] );
 	} );
 
-	it( 'never offers a featured image step', () => {
-		Object.values( CHAT_ACTIONS ).forEach( ( action ) => {
-			expect(
-				pairs( { action, post_id: 7, edit_url: EDIT_URL } ).map(
-					( [ key ] ) => key
-				)
-			).not.toContain( 'images' );
-		} );
+	it( 'offers only what the post lacks, at most three steps', () => {
+		const created = {
+			action: CHAT_ACTIONS.POST_CREATED,
+			post_id: 7,
+			edit_url: EDIT_URL,
+		};
+
+		expect( keys( created ) ).toEqual( [ 'open_editor' ] );
+		expect( keys( { ...created, needs: [ 'image' ] } ) ).toEqual( [
+			'open_editor',
+			'images',
+		] );
+		expect(
+			keys( { ...created, needs: [ 'seo', 'image', 'links' ] } )
+		).toEqual( [ 'open_editor', 'seo', 'images' ] );
 	} );
 
-	it( 'gives no SEO link for a post type the SEO screen does not list', () => {
+	it( 'says a draft is a draft', () => {
 		expect(
-			pairs( {
+			stepsForAction( {
+				action: CHAT_ACTIONS.POST_CREATED,
+				post_id: 7,
+				post_status: 'draft',
+			} ).message
+		).toBe( 'Draft created.' );
+	} );
+
+	it( 'does not offer SEO writing again once SEO fields are saved', () => {
+		expect(
+			keys( {
+				action: CHAT_ACTIONS.SEO_APPLIED,
+				post_id: 7,
+				edit_url: EDIT_URL,
+				needs: [ 'seo', 'image' ],
+			} )
+		).toEqual( [ 'seo', 'open_editor', 'images' ] );
+	} );
+
+	it( 'leaves out a link to a screen that does not list the post type', () => {
+		expect(
+			keys( {
 				action: CHAT_ACTIONS.POST_CREATED,
 				post_id: 7,
 				post_type: 'product',
 				edit_url: EDIT_URL,
+				needs: [ 'seo' ],
 			} )
-		).toEqual( [
-			[ 'open_editor', EDIT_URL ],
-			[ 'seo', null ],
-		] );
+		).toEqual( [ 'open_editor' ] );
 	} );
 
-	it( 'gives no SEO link without the flow screens', () => {
+	it( 'leaves out screen and editor links it cannot build', () => {
 		window.plumeData = {};
 		expect(
-			pairs( { action: CHAT_ACTIONS.SEO_APPLIED, post_id: 7 } )
-		).toEqual( [
-			[ 'seo', null ],
-			[ 'open_editor', null ],
-		] );
-	} );
-
-	it( 'gives no editor link when the server sent none', () => {
+			keys( { action: CHAT_ACTIONS.SEO_APPLIED, post_id: 7 } )
+		).toEqual( [] );
 		expect(
-			pairs( {
+			keys( {
 				action: CHAT_ACTIONS.POST_UPDATED,
 				post_id: 7,
 				edit_url: '',
-			} )[ 0 ]
-		).toEqual( [ 'open_editor', null ] );
+			} )
+		).toEqual( [] );
+	} );
+
+	describe( 'after a post was only read', () => {
+		const read = {
+			action: CHAT_ACTIONS.POST_READ,
+			post_id: 7,
+			title: 'Spring plan',
+			edit_url: EDIT_URL,
+			rewritable: true,
+		};
+
+		it( 'offers what the post lacks, then the editor', () => {
+			const result = stepsForAction( {
+				...read,
+				post_status: 'draft',
+				needs: [ 'seo', 'image', 'links' ],
+			} );
+
+			expect( result.message ).toBe( '‘Spring plan’ is still a draft.' );
+			expect( result.steps.map( ( s ) => s.key ) ).toEqual( [
+				'seo',
+				'images',
+				'open_editor',
+			] );
+		} );
+
+		it( 'offers an easier read when nothing is missing', () => {
+			const result = stepsForAction( read );
+
+			expect( result.message ).toBe( 'Next for ‘Spring plan’:' );
+			expect( result.steps.map( ( s ) => s.key ) ).toEqual( [
+				'readability',
+				'open_editor',
+			] );
+			expect( result.steps[ 0 ].prompt ).toEqual( {
+				text: 'Make this post easier to read.',
+				post: {
+					id: 7,
+					title: 'Spring plan',
+					type: 'post',
+					edit_link: EDIT_URL,
+				},
+			} );
+		} );
+
+		it.each( [
+			[ 'chat cannot rewrite', { rewritable: false } ],
+			[ 'it is a page', { post_type: 'page' } ],
+		] )( 'offers only the editor when %s', ( _label, extra ) => {
+			expect( keys( { ...read, ...extra } ) ).toEqual( [
+				'open_editor',
+			] );
+		} );
+	} );
+
+	it( 'never offers publishing', () => {
+		Object.values( CHAT_ACTIONS ).forEach( ( action ) => {
+			const { steps } = stepsForAction( {
+				action,
+				post_id: 7,
+				title: 'Launch post',
+				post_status: 'draft',
+				needs: [ 'seo', 'image', 'links' ],
+				rewritable: true,
+				edit_url: EDIT_URL,
+			} );
+			steps.forEach( ( step ) =>
+				expect(
+					`${ step.label } ${ step.prompt?.text ?? '' }`
+				).not.toMatch( /publish/i )
+			);
+		} );
 	} );
 
 	it.each( [
 		[ 'an unknown action', { action: 'image_set', post_id: 7 } ],
-		[ 'an invalid post id', { action: CHAT_ACTIONS.SEO_APPLIED, post_id: '7x' } ],
+		[
+			'an invalid post id',
+			{ action: CHAT_ACTIONS.SEO_APPLIED, post_id: '7x' },
+		],
 		[ 'no action', undefined ],
 	] )( 'offers nothing for %s', ( _label, action ) => {
-		expect( stepsForAction( action ) ).toEqual( { message: '', steps: [] } );
+		expect( stepsForAction( action ) ).toEqual( {
+			message: '',
+			steps: [],
+		} );
+	} );
+} );
+
+describe( 'followUpsForReply', () => {
+	const long = { role: 'assistant', content: 'a'.repeat( DRAFTABLE_LENGTH ) };
+	const next = { id: 9, title: 'Winter plan', type: 'post', edit_link: '' };
+	const context = { canDraft: true, nextSeoPost: next };
+	const keysFor = ( message, extra = {} ) =>
+		followUpsForReply( message, { ...context, ...extra } ).map(
+			( s ) => s.key
+		);
+
+	it( 'offers a draft and the next post after a long plain answer', () => {
+		const steps = followUpsForReply( long, context );
+
+		expect( steps.map( ( s ) => s.key ) ).toEqual( [
+			'draft',
+			'next_seo',
+		] );
+		expect( steps[ 1 ].label ).toBe(
+			'Write SEO details for ‘Winter plan’'
+		);
+		expect( steps[ 1 ].prompt.post ).toBe( next );
+	} );
+
+	it.each( [
+		[ 'the answer is short', { ...long, content: 'Yes.' }, {} ],
+		[ 'the person cannot draft', long, { canDraft: false } ],
+	] )( 'does not offer a draft when %s', ( _label, message, extra ) => {
+		expect( keysFor( message, extra ) ).toEqual( [ 'next_seo' ] );
+	} );
+
+	it.each( [
+		[ 'the reply used a tool', { ...long, steps: [ {} ] }, {} ],
+		[ 'a post is attached', long, { isPostAttached: true } ],
+		[ 'a plan is waiting', { ...long, pending_plan: {} }, {} ],
+		[ 'a new page is waiting', { ...long, page_card: {} }, {} ],
+		[ 'a page change is waiting', { ...long, edit_card: {} }, {} ],
+		[ 'the reply is an error', { ...long, isError: true }, {} ],
+		[ 'credits ran out', { ...long, outOfCredits: true }, {} ],
+		[ 'the person spoke last', { ...long, role: 'user' }, {} ],
+	] )( 'offers nothing when %s', ( _label, message, extra ) => {
+		expect( keysFor( message, extra ) ).toEqual( [] );
+	} );
+
+	it( 'offers the next post after SEO fields are saved, but not the same one', () => {
+		const saved = ( id ) => ( {
+			...long,
+			post_actions: [ { action: CHAT_ACTIONS.SEO_APPLIED, post_id: id } ],
+		} );
+
+		expect( keysFor( saved( 7 ) ) ).toEqual( [ 'next_seo' ] );
+		expect( keysFor( saved( 9 ) ) ).toEqual( [] );
 	} );
 } );

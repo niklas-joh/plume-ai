@@ -50,6 +50,7 @@ const SKIPPED_REASONS = {
  * @param {string}   [props.surface]               Screen reported with a next-step click.
  * @param {?string}  [props.blockedReason]         Why the plan cannot be applied yet. Turns the apply buttons off and is shown.
  * @param {?string}  [props.note]                  Extra line shown under the post title.
+ * @param {Function} [props.onApplied]             Called after the details are saved.
  * @return {ReactElement}
  *
  * @example
@@ -62,6 +63,7 @@ export default function SeoPlanCard( {
 	surface = SURFACE_ADMIN_CHAT,
 	blockedReason = null,
 	note = null,
+	onApplied,
 } ) {
 	const [ values, setValues ] = useState( () =>
 		Object.fromEntries(
@@ -87,6 +89,7 @@ export default function SeoPlanCard( {
 				always_allow: alwaysAllow || undefined,
 			} );
 			setResult( response );
+			onApplied?.();
 			// Only say so when the server confirms it changed the list.
 			setAllowedAlways( alwaysAllow && !! response.permissions );
 		} catch ( err ) {
@@ -100,13 +103,15 @@ export default function SeoPlanCard( {
 	}
 
 	if ( result ) {
-		const done = stepsForAction( {
-			action: CHAT_ACTIONS.SEO_APPLIED,
-			post_id: result.post_id,
-			post_type: plan.post_type ?? 'post',
-			title: plan.post_title,
-			edit_url: result.edit_url,
-		} );
+		const done = stepsForAction(
+			result.post_action ?? {
+				action: CHAT_ACTIONS.SEO_APPLIED,
+				post_id: result.post_id,
+				post_type: plan.post_type ?? 'post',
+				title: plan.post_title,
+				edit_url: result.edit_url,
+			}
+		);
 		const skipped = Object.entries( result.skipped ?? {} );
 		// Nothing was written, so neither a success line nor next steps apply.
 		const nothingSaved = skipped.length > 0 && result.updated?.length === 0;

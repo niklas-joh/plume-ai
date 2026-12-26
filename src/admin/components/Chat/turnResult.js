@@ -89,6 +89,7 @@ export function toAssistantMessage( body ) {
  * @param {string}  [applied.scheduledFor]  Date and time a new post will be published, when scheduled.
  * @param {boolean} [applied.allowedAlways] The person also let the assistant make this kind of change without asking.
  * @param {string}  [applied.notSaved]      The server's sentence naming the fields it left out.
+ * @param {Object}  [applied.postAction]    The server's post action for the change, with the post's state.
  * @return {Object} Message for the conversation state.
  */
 export function toAppliedPlanMessage( {
@@ -100,6 +101,7 @@ export function toAppliedPlanMessage( {
 	scheduledFor = '',
 	allowedAlways = false,
 	notSaved = '',
+	postAction,
 } ) {
 	const isCreate = planType === 'create';
 	const notes = [ changes ?? '' ];
@@ -126,7 +128,7 @@ export function toAppliedPlanMessage( {
 		role: 'assistant',
 		content: notes.filter( Boolean ).join( '\n\n' ),
 		post_actions: [
-			{
+			postAction ?? {
 				action: isCreate
 					? CHAT_ACTIONS.POST_CREATED
 					: CHAT_ACTIONS.POST_UPDATED,

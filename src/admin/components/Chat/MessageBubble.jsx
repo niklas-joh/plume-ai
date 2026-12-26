@@ -6,6 +6,7 @@ import MarkdownContent from '../../../shared/MarkdownContent';
 import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
 import ChatNextSteps from './ChatNextSteps';
+import { followUpsForReply } from './chatPostActions';
 import StepList from './StepList';
 import EditPageCard from './EditPageCard';
 import PageCard from './PageCard';
@@ -42,6 +43,10 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
  * @param {boolean}  [props.isLoading]           Disables "Try again" while a reply is on its way.
  * @param {Function} [props.onPlanDismiss]       Called with the plan id after the user dismisses its card.
+ * @param {boolean}  [props.isNewest]            The last message, with no reply on its way.
+ * @param {Object}   [props.followUp]            Context for followUpsForReply(), given to the newest message only.
+ * @param {Function} [props.onPrompt]            Fills the message box, for the next steps that need it.
+ * @param {Function} [props.onPostChanged]       Called when an approval card in this bubble saved a change.
  * @return {ReactElement}
  */
 function MessageBubble( {
@@ -49,6 +54,10 @@ function MessageBubble( {
 	onRetry,
 	isLoading = false,
 	onPlanDismiss,
+	isNewest = false,
+	followUp,
+	onPrompt,
+	onPostChanged,
 } ) {
 	const isAI = message.role === 'assistant';
 	const usesConnected = !! window.plumeData?.connection?.usesConnected;
@@ -253,10 +262,23 @@ function MessageBubble( {
 				<EditPageCard card={ message.edit_card } />
 			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
-				<SeoPlanCard plan={ plan } onDismiss={ dismissPlan } />
+				<SeoPlanCard
+					plan={ plan }
+					onDismiss={ dismissPlan }
+					onApplied={ onPostChanged }
+				/>
 			) }
 			{ isAI && ! message.isError && (
-				<ChatNextSteps actions={ message.post_actions } />
+				<ChatNextSteps
+					actions={ message.post_actions }
+					followUps={
+						followUp
+							? followUpsForReply( message, followUp )
+							: undefined
+					}
+					isNewest={ isNewest }
+					onPrompt={ onPrompt }
+				/>
 			) }
 		</div>
 	);

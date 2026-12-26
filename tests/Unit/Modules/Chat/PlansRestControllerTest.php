@@ -17,6 +17,9 @@ class PlansRestControllerTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// The reply's post_action is left out here: it has its own tests.
+		Functions\when( '_prime_post_caches' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
 		$this->post_writer = $this->createMock( PostWriter::class );
 		// The site's permission list is read when a plan is published; none saved means the defaults.
 		Functions\when( 'get_option' )->alias( static fn( $key, $default = false ) => $default );

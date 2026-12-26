@@ -87,6 +87,19 @@ describe( 'toAssistantMessage', () => {
 } );
 
 describe( 'toAppliedPlanMessage', () => {
+	it( 'keeps the post as the server described it', () => {
+		const postAction = {
+			action: 'post_updated',
+			post_id: 7,
+			needs: [ 'seo' ],
+		};
+
+		expect(
+			toAppliedPlanMessage( { changes: '', postId: 7, postAction } )
+				.post_actions
+		).toEqual( [ postAction ] );
+	} );
+
 	it( 'builds the "changes applied" message with a post_updated action', () => {
 		expect(
 			toAppliedPlanMessage( {

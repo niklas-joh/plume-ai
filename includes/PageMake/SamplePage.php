@@ -1,6 +1,6 @@
 <?php
 /**
- * The sample pages shown before the site is connected.
+ * The sample pages the designer previews each design with.
  *
  * @package Plume
  */
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a fixed page through the site's own front end, so that it has the theme's header, fonts and
  * colours. The page exists for that one request: nothing is saved, nothing is sent and no AI is called.
- * Where a site switches it on, the first screen shows it once for each page look.
+ * Where a site switches it on, the first screen shows it too, once for each design.
  *
  * @since NEXT_VERSION
  */
@@ -75,7 +75,7 @@ final class SamplePage {
 	}
 
 	/**
-	 * Addresses of the sample for the first screen, one for each look.
+	 * Addresses of the sample for the first screen, one for each design.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $connection Result of ChatPage::connection_data().
@@ -85,26 +85,46 @@ final class SamplePage {
 		if ( ! self::is_offered( $connection ) ) {
 			return [];
 		}
-		$nonce = wp_create_nonce( self::QUERY );
-
-		return array_map(
-			static fn( string $look ): array => [
+		$urls = [];
+		foreach ( self::addresses() as $look => $url ) {
+			$urls[] = [
 				'look' => $look,
-				'url'  => add_query_arg(
-					[
-						self::QUERY => $look,
-						'_wpnonce'  => $nonce,
-					],
-					home_url( '/' )
-				),
-			],
-			self::looks()
-		);
+				'url'  => $url,
+			];
+		}
+
+		return $urls;
 	}
 
 	/**
-	 * Turn this request into the sample page, for an administrator with a valid link. Any other
-	 * request is left alone.
+	 * Addresses of the sample in each design, for someone who may make pages. The designer shows
+	 * them as previews.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, string> Design => address. Empty where the sample cannot be drawn.
+	 */
+	public static function addresses(): array {
+		if ( null !== PageCreation::refusal( get_current_user_id() ) || ! self::can_draw() ) {
+			return [];
+		}
+		$nonce = wp_create_nonce( self::QUERY );
+		$urls  = [];
+		foreach ( self::looks() as $look ) {
+			$urls[ $look ] = add_query_arg(
+				[
+					self::QUERY => $look,
+					'_wpnonce'  => $nonce,
+				],
+				home_url( '/' )
+			);
+		}
+
+		return $urls;
+	}
+
+	/**
+	 * Turn this request into the sample page, for someone who may make pages and has a valid
+	 * link. Any other request is left alone.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP $wp The request.
@@ -115,7 +135,7 @@ final class SamplePage {
 			return;
 		}
 		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_key( wp_unslash( $_GET['_wpnonce'] ) ) : '';
-		if ( ! wp_verify_nonce( $nonce, self::QUERY ) || ! current_user_can( 'manage_options' ) ) {
+		if ( ! wp_verify_nonce( $nonce, self::QUERY ) || null !== PageCreation::refusal( get_current_user_id() ) ) {
 			return;
 		}
 
@@ -138,6 +158,10 @@ final class SamplePage {
 		}
 
 		add_filter( 'show_admin_bar', '__return_false' );
+		// A wide frame on a phone or tablet: draw what a wide screen gets, as some themes choose their header by device.
+		if ( isset( $_GET['plume_wide'] ) ) {
+			add_filter( 'wp_is_mobile', '__return_false' );
+		}
 		// Themes print an "Edit" link for a signed in person, and this page cannot be edited.
 		add_filter( 'get_edit_post_link', '__return_empty_string' );
 		remove_action( 'template_redirect', 'redirect_canonical' );
@@ -255,10 +279,6 @@ final class SamplePage {
 			return false;
 		}
 
-		// A theme that cannot show wide sections well would make a poor first picture.
-		$theme_fits = ! in_array( get_template(), self::NARROW_THEMES, true )
-			&& ( wp_is_block_theme() || current_theme_supports( 'align-wide' ) || [] !== ThemePages::for_page()['meta'] );
-
 		/**
 		 * Filters whether the first screen shows a sample page.
 		 *
@@ -268,7 +288,20 @@ final class SamplePage {
 		 * @since NEXT_VERSION
 		 * @param bool $enabled Default false.
 		 */
-		return $theme_fits && self::same_origin() && (bool) apply_filters( 'plume_first_screen_sample_enabled', false );
+		return self::can_draw() && (bool) apply_filters( 'plume_first_screen_sample_enabled', false );
+	}
+
+	/**
+	 * Whether this site can show the sample fairly: in a theme that gives wide sections room, on
+	 * a front end the admin screens can read.
+	 *
+	 * @return bool
+	 */
+	private static function can_draw(): bool {
+		$theme_fits = ! in_array( get_template(), self::NARROW_THEMES, true )
+			&& ( wp_is_block_theme() || current_theme_supports( 'align-wide' ) || [] !== ThemePages::for_page()['meta'] );
+
+		return $theme_fits && self::same_origin();
 	}
 
 	/**

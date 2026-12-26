@@ -298,7 +298,7 @@ final class ContentGaps {
 		if ( null === $tracked ) {
 			$tracked = array_merge( self::TITLE_KEYS, self::DESC_KEYS, [ self::THUMB_KEY ] );
 		}
-		if ( is_string( $meta_key ) && in_array( $meta_key, $tracked, true ) ) {
+		if ( in_array( $meta_key, $tracked, true ) ) {
 			self::invalidate();
 		}
 	}

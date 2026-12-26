@@ -1,0 +1,60 @@
+/* The sample page in a frame, on the first screen and in the designer. */
+
+.plume-sample__card {
+	overflow: hidden;
+	border: 1px solid var(--plume-color-border-subtle, #e0e1e6);
+	border-radius: var(--plume-radius-lg, 12px);
+	background: #fff;
+}
+
+.plume-sample__view {
+	position: relative;
+}
+
+.plume-sample__scroll {
+	height: min(60vh, 560px);
+	overflow: hidden auto;
+}
+
+.plume-home-column .plume-sample__name {
+	margin: 0;
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border-top: 1px solid var(--plume-color-border-subtle);
+	font-weight: 600;
+	color: var(--plume-brand-ink);
+}
+
+/* The scaled frame keeps its full size in the layout, so its box cuts it off. */
+.plume-sample__page {
+	overflow: hidden;
+}
+
+.plume-sample__page iframe {
+	display: block;
+	border: 0;
+	transform-origin: top left;
+	pointer-events: none;
+}
+
+.plume-sample__loading {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.plume-sample-thumb {
+	display: block;
+	aspect-ratio: 4 / 5;
+	overflow: hidden;
+	border-radius: var(--plume-radius, 6px);
+	background: #fff;
+}
+
+.plume-sample-thumb iframe {
+	display: block;
+	border: 0;
+	transform-origin: top left;
+	pointer-events: none;
+}

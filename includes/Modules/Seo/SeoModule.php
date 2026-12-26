@@ -322,7 +322,7 @@ class SeoModule {
 		$alt_text    = self::trim_alt_text( (string) ( $data['alt_text'] ?? '' ) );
 		$tokens_used = $response->total_tokens;
 
-		if ( null !== $image && null !== $vision && ! $combined ) {
+		if ( null !== $image && ! $combined ) {
 			$alt = self::generate_alt_from_image( $vision, $image, $title, $language->instruction(), $metadata );
 			if ( null !== $alt ) {
 				$alt_text        = $alt['alt_text'];

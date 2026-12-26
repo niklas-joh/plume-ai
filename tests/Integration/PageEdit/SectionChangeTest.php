@@ -23,6 +23,202 @@ use Plume\Tests\Integration\IntegrationTestCase;
  */
 class SectionChangeTest extends IntegrationTestCase {
 
+	/**
+	 * The filter that stands in for a theme's own theme.json.
+	 *
+	 * @var callable|null
+	 */
+	private $theme;
+
+	public function tearDown(): void {
+		if ( $this->theme ) {
+			remove_filter( 'wp_theme_json_data_theme', $this->theme );
+			wp_clean_theme_json_cache();
+		}
+		parent::tearDown();
+	}
+
+	/**
+	 * A theme with a light page, a see-through tint and, when given, a writing width.
+	 */
+	private function theme_with( string $width = '', bool $pads_the_page = false ): void {
+		$palette = [];
+		foreach ( [ 'base' => '#fcfcfc', 'contrast' => '#111111', 'mist' => '#0a0a0a08', 'smoke' => '#0a0a0a33' ] as $slug => $colour ) {
+			$palette[] = [
+				'slug'  => $slug,
+				'name'  => $slug,
+				'color' => $colour,
+			];
+		}
+		$settings = [ 'color' => [ 'palette' => $palette ] ];
+		if ( '' !== $width ) {
+			$settings['layout'] = [ 'contentSize' => $width ];
+		}
+		if ( $pads_the_page ) {
+			$settings['useRootPaddingAwareAlignments'] = true;
+		}
+		$this->theme = static fn( $data ) => $data->update_with(
+			[
+				'version'  => 3,
+				'settings' => $settings,
+				'styles'   => [
+					'color' => [
+						'background' => 'var:preset|color|base',
+						'text'       => 'var:preset|color|contrast',
+					],
+				],
+			]
+		);
+		add_filter( 'wp_theme_json_data_theme', $this->theme );
+		wp_clean_theme_json_cache();
+	}
+
+	/** A section made by hand in the editor, on the theme's see-through tint. */
+	private const BY_HAND = '<!-- wp:group {"backgroundColor":"mist","layout":{"type":"constrained"}} -->
+<div class="wp-block-group has-mist-background-color has-background"><!-- wp:heading -->
+<h2 class="wp-block-heading">Christmas orders</h2>
+<!-- /wp:heading -->
+
+<!-- wp:paragraph -->
+<p>Order by the 18th.</p>
+<!-- /wp:paragraph --></div>
+<!-- /wp:group -->';
+
+	/** What is written for a section added after the hand-made one. */
+	private function added_after_by_hand( array $section, string $look = SectionKit::AS_PAGE ): string {
+		$result = PageChanges::apply(
+			self::BY_HAND,
+			[
+				[
+					'op'      => 'add_section',
+					'after'   => self::number( self::BY_HAND, 'Christmas orders' ),
+					'section' => $section,
+				],
+			],
+			false,
+			$look
+		);
+		$this->assertIsArray( $result, \is_wp_error( $result ) ? $result->get_error_message() : '' );
+
+		return $result['sections'][1]['markup'];
+	}
+
+	public function test_a_background_counts_as_the_tone_it_looks_like(): void {
+		$this->theme_with();
+		$tone = static fn( string $attrs ): ?string => SectionChange::tone(
+			BlockTree::parse( "<!-- wp:group {$attrs} -->\n<div class=\"wp-block-group\"></div>\n<!-- /wp:group -->" )[0],
+			ThemeColours::surfaces()
+		);
+
+		$this->assertSame( 'soft', $tone( '{"backgroundColor":"mist"}' ) );
+		$this->assertSame( 'soft', $tone( '{"style":{"color":{"background":"#0a0a0a08"}}}' ) );
+		$this->assertSame( 'soft', $tone( '{"style":{"color":{"background":"rgba(10, 10, 10, 0.03)"}}}' ) );
+		$this->assertSame( 'plain', $tone( '{"style":{"color":{"background":"#ffffff"}}}' ) );
+		// Neither the page nor a light tint: left as a colour of its own.
+		$this->assertNull( $tone( '{"backgroundColor":"smoke"}' ) );
+		$this->assertNull( $tone( '{"style":{"color":{"background":"#aa0000"}}}' ) );
+		$this->assertNull( $tone( '{"style":{"color":{"background":"rgba(10,10,10,7)"}}}' ) );
+		$this->assertNull( $tone( '{"backgroundColor":"not-in-the-theme"}' ) );
+	}
+
+	public function test_a_soft_section_added_beside_a_hand_made_tint_is_told_apart_from_it(): void {
+		$this->theme_with( '640px' );
+
+		$added = $this->added_after_by_hand( self::section( 'Gift vouchers', 'Any amount.', 'soft' ) );
+
+		$this->assertSame( [ 'soft', 'plain' ], self::tones( self::BY_HAND . "\n\n" . $added ) );
+	}
+
+	public function test_a_section_added_to_a_hand_made_page_takes_the_theme_width_and_text_sizes(): void {
+		$this->theme_with( '640px' );
+		$section = self::section( 'Gift vouchers', 'Any amount.' );
+
+		$as_page = $this->added_after_by_hand( $section );
+		$this->assertStringContainsString( '"layout":{"type":"constrained"}', $as_page );
+		$this->assertStringNotContainsString( 'contentSize', $as_page );
+		$this->assertStringNotContainsString( 'font-size', $as_page );
+		$this->assertStringNotContainsString( 'fontSize', $as_page );
+
+		// A page Plume made keeps its look.
+		$made = $this->added_after_by_hand( $section, 'clear' );
+		$this->assertStringContainsString( '"contentSize":"760px"', $made );
+		$this->assertStringContainsString( 'font-size:clamp(', $made );
+	}
+
+	public function test_a_wide_section_stays_wide_and_an_opening_keeps_its_main_heading_size(): void {
+		$this->theme_with( '640px' );
+		$cards = $this->added_after_by_hand(
+			[
+				'type'  => 'cards',
+				'tone'  => 'plain',
+				'title' => 'What we bake',
+				'text'  => 'Fresh each day.',
+				'items' => [
+					[
+						'title' => 'Bread',
+						'text'  => 'Sourdough.',
+					],
+					[
+						'title' => 'Buns',
+						'text'  => 'Cinnamon.',
+					],
+				],
+			]
+		);
+		$this->assertStringContainsString( '"contentSize":"1140px"', $cards );
+		$this->assertSame( 1, substr_count( $cards, 'contentSize' ), 'The words above the cards take the theme width.' );
+		$this->assertStringNotContainsString( 'font-size:clamp(', $cards );
+
+		$opening = $this->added_after_by_hand(
+			[
+				'type'  => 'hero',
+				'tone'  => 'plain',
+				'title' => 'Harbour Bakery',
+				'text'  => 'Bread every morning.',
+			]
+		);
+		$this->assertSame( 1, substr_count( $opening, 'font-size' ) );
+
+		$closing = $this->added_after_by_hand(
+			[
+				'type'  => 'call_to_action',
+				'tone'  => 'plain',
+				'title'   => 'Order today',
+				'text'    => 'Ask at the counter.',
+				'buttons' => [
+					[
+						'label' => 'How to order',
+						'link'  => 'https://example.com/order',
+					],
+				],
+			]
+		);
+		$this->assertStringNotContainsString( 'font-size', $closing );
+	}
+
+	public function test_the_sides_are_left_to_a_theme_that_pads_its_pages(): void {
+		$section = self::section( 'Gift vouchers', 'Any amount.' );
+
+		$this->theme_with( '640px' );
+		$this->assertStringContainsString( 'padding-left', $this->added_after_by_hand( $section ) );
+
+		remove_filter( 'wp_theme_json_data_theme', $this->theme );
+		$this->theme_with( '640px', true );
+		$added = $this->added_after_by_hand( $section );
+		$this->assertStringContainsString( 'padding-top', $added );
+		$this->assertStringNotContainsString( 'padding-left', $added );
+		$this->assertStringNotContainsString( 'padding-right', $added );
+		$this->assertStringContainsString( 'padding-left', $this->added_after_by_hand( $section, 'clear' ) );
+	}
+
+	public function test_a_theme_with_no_writing_width_keeps_the_kit_width(): void {
+		$this->theme_with();
+
+		$added = $this->added_after_by_hand( self::section( 'Gift vouchers', 'Any amount.' ) );
+
+		$this->assertStringContainsString( '"contentSize":"760px"', $added );
+	}
+
 	private const PAGE = [
 		[
 			'type'  => 'hero',
@@ -97,7 +293,7 @@ class SectionChangeTest extends IntegrationTestCase {
 		}
 		$this->assertLessThan( strpos( $result['content'], 'Our story' ), strpos( $result['content'], 'Opening hours' ) );
 		$this->assertSame( 'add_section', $result['changes'][0]['op'] );
-		$this->assertSame( 'Opening hours Monday to Friday.', $result['changes'][0]['after'] );
+		$this->assertSame( "Opening hours\nMonday to Friday.", $result['changes'][0]['after'] );
 	}
 
 	public function test_a_section_can_be_added_first(): void {
@@ -108,7 +304,7 @@ class SectionChangeTest extends IntegrationTestCase {
 				[
 					'op'      => 'add_section',
 					'before'  => self::number( $page, 'Harbour Bakery' ),
-					'section' => self::section( 'Closed on Monday', 'Back on Tuesday.' ),
+					'section' => self::section( 'Closed on Monday', 'Back on Tuesday & Friday.' ),
 				],
 			]
 		);
@@ -116,6 +312,7 @@ class SectionChangeTest extends IntegrationTestCase {
 		$this->assertSame( [ null, 0, 1, 2 ], array_column( $result['sections'], 'from' ) );
 		$this->assertStringStartsWith( '<!-- wp:group', $result['content'] );
 		$this->assertLessThan( strpos( $result['content'], 'Harbour Bakery' ), strpos( $result['content'], 'Closed on Monday' ) );
+		$this->assertSame( "Closed on Monday\nBack on Tuesday & Friday.", $result['changes'][0]['after'] );
 	}
 
 	/** The background tone of each section, top to bottom. */

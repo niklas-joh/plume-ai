@@ -4,10 +4,8 @@
  * @see src/admin/home/SampleScreen.jsx
  */
 import React, { act } from 'react';
-import SampleScreen, {
-	isGoodSample,
-	nextStep,
-} from '../../src/admin/home/SampleScreen';
+import SampleScreen, { nextStep } from '../../src/admin/home/SampleScreen';
+import { isGoodSample } from '../../src/admin/components/Design/SampleFrame';
 import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
@@ -165,15 +163,15 @@ describe( 'SampleScreen', () => {
 			).href
 		).searchParams;
 
-	it( 'draws the sample in each look, in frames that run no script', () => {
+	it( 'draws the sample in each design, in frames that run no script', () => {
 		show();
 		frames().forEach( ( frame ) => load( frame ) );
 
 		expect( names() ).toEqual( [ 'Clear', 'Editorial', 'Bold' ] );
 		expect( frames().map( ( frame ) => frame.title ) ).toEqual( [
-			'Sample page in the Clear look',
-			'Sample page in the Editorial look',
-			'Sample page in the Bold look',
+			'Sample page in the Clear design',
+			'Sample page in the Editorial design',
+			'Sample page in the Bold design',
 		] );
 		frames().forEach( ( frame ) =>
 			expect( frame.getAttribute( 'sandbox' ) ).toBe(
@@ -184,7 +182,7 @@ describe( 'SampleScreen', () => {
 			'Plume has sent nothing and saved nothing.'
 		);
 		expect( container.textContent ).toContain(
-			'You can choose the look when Plume makes your page'
+			'You can choose the design when Plume makes your page'
 		);
 	} );
 
@@ -222,7 +220,7 @@ describe( 'SampleScreen', () => {
 
 		expect( names() ).toEqual( [] );
 		expect( container.textContent ).toContain( 'A sample home page' );
-		expect( container.textContent ).not.toContain( 'choose the look' );
+		expect( container.textContent ).not.toContain( 'choose the design' );
 	} );
 
 	it( 'leads to the connection choice, keeping what the person wants to do', () => {

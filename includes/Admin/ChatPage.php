@@ -19,6 +19,7 @@ use Plume\Core\OwnKeyEnding;
 use Plume\Modules\Chat\AnsweringProvider;
 use Plume\Modules\Chat\StarterRunner;
 use Plume\PageMake\PageCreation;
+use Plume\PageMake\PageLooks;
 use Plume\PageMake\SamplePage;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\WordPressAi\Connectors;
@@ -80,7 +81,7 @@ class ChatPage {
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
-	 * @since NEXT_VERSION Localises `canMakePage` and `samples`.
+	 * @since NEXT_VERSION Localises `canMakePage`, `samples` and `pageDesign`.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -93,8 +94,9 @@ class ChatPage {
 		$stored_slug = ProviderFactory::default_slug();
 		$connection  = self::connection_data();
 
-		$default_slug = $stored_slug;
-		$chat_model   = '';
+		$default_slug  = $stored_slug;
+		$chat_model    = '';
+		$can_make_page = null === PageCreation::refusal( get_current_user_id() );
 		if ( ! $connection['showCard'] ) {
 			// On the connected route Claude answers whatever the default provider is.
 			if ( $connection['usesConnected'] ) {
@@ -138,7 +140,13 @@ class ChatPage {
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
-				'canMakePage'     => null === PageCreation::refusal( get_current_user_id() ),
+				'canMakePage'     => $can_make_page,
+				'pageDesign'      => $can_make_page && PageLooks::enabled()
+					? [
+						'current' => PageLooks::choose(),
+						'swatch'  => PageLooks::swatch(),
+					]
+					: null,
 				// No price is stated for a draft that Claude connected in WordPress writes.
 				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
 			]

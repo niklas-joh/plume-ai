@@ -157,7 +157,8 @@ final class PageRedraw {
 				)
 			)
 		);
-		PageLooks::remember( $look );
+		PageSource::redrawn( $post->ID, $look );
+		PageLooks::remember( $look, $user_id );
 
 		return true;
 	}
@@ -184,6 +185,6 @@ final class PageRedraw {
 	 * @return \WP_Error
 	 */
 	private static function kept(): \WP_Error {
-		return new \WP_Error( 'plume_page_look_kept', \__( 'This page has been changed since it was made, so its look stays as it is.', 'plume' ), [ 'status' => 409 ] );
+		return new \WP_Error( 'plume_page_look_kept', \__( 'This page has been changed since it was made, so its design stays as it is.', 'plume' ), [ 'status' => 409 ] );
 	}
 }

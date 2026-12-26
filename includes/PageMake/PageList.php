@@ -71,6 +71,8 @@ final class PageList {
 				'title'        => $title,
 				'sections'     => $sections,
 				'to_check'     => $to_check,
+				// The design the card shows until another is picked on it.
+				'look'         => PageLooks::choose( null, $user_id ),
 				'created'      => \time(),
 				'conversation' => 0,
 				'message'      => 0,
@@ -101,7 +103,7 @@ final class PageList {
 	 * @return array<string, mixed>|null
 	 */
 	public static function get( string $id ): ?array {
-		if ( 1 !== preg_match( '/^[a-z0-9]{24}$/', $id ) ) {
+		if ( 1 !== preg_match( '/^[a-z0-9]{24}$/D', $id ) ) {
 			return null;
 		}
 		$list = \get_option( self::PREFIX . $id, null );
@@ -128,6 +130,41 @@ final class PageList {
 		$list = self::get( $id );
 		if ( null !== $list ) {
 			\update_option( self::PREFIX . $id, array_merge( $list, $changes ), false );
+		}
+	}
+
+	/**
+	 * Keep the design picked on a card, so that the card still shows it after a reload.
+	 *
+	 * Takes the lock that making the page takes, and reads again under it, so that this write can
+	 * never undo what making the page has just recorded. Where the page is being made, or already
+	 * is, there is nothing to keep.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $id      List ID.
+	 * @param int    $user_id The person who picked.
+	 * @param string $look    One of PageLooks::ids().
+	 * @return void
+	 */
+	public static function keep_look( string $id, int $user_id, string $look ): void {
+		// Asked before locking, so that nothing is written for someone else's list or a made up ID.
+		$list = self::get( $id );
+		if ( null === $list || (int) $list['user'] !== $user_id ) {
+			return;
+		}
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		$lock = 'plume_make_' . $id;
+		if ( ! \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS ) ) {
+			return;
+		}
+		try {
+			\wp_cache_delete( self::PREFIX . $id, 'options' );
+			$list = self::get( $id );
+			if ( null !== $list && ! $list['made'] ) {
+				self::update( $id, [ 'look' => $look ] );
+			}
+		} finally {
+			\WP_Upgrader::release_lock( $lock );
 		}
 	}
 

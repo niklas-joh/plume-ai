@@ -157,32 +157,8 @@ body:has(.plume-chat-screen) {
 	padding: 4px;
 }
 
-.plume-sample__card {
-	overflow: hidden;
-	border: 1px solid var(--plume-color-border-subtle);
-	border-radius: var(--plume-radius-lg);
-	background: #fff;
-}
-
-.plume-sample__view {
-	position: relative;
-}
-
-.plume-sample__scroll {
-	height: min(60vh, 560px);
-	overflow: hidden auto;
-}
-
 .plume-sample--several .plume-sample__scroll {
 	height: min(52vh, 460px);
-}
-
-.plume-home-column .plume-sample__name {
-	margin: 0;
-	padding: var(--plume-space-3) var(--plume-space-4);
-	border-top: 1px solid var(--plume-color-border-subtle);
-	font-weight: 600;
-	color: var(--plume-brand-ink);
 }
 
 /* Three side by side once each is wide enough to tell the looks apart. */
@@ -207,26 +183,6 @@ body:has(.plume-chat-screen) {
 .plume-sample__card:has(.plume-sample__scroll:focus-visible) {
 	outline: 2px solid var(--wp-admin-theme-color);
 	outline-offset: 2px;
-}
-
-/* The scaled frame keeps its full size in the layout, so its box cuts it off. */
-.plume-sample__page {
-	overflow: hidden;
-}
-
-.plume-sample__page iframe {
-	display: block;
-	border: 0;
-	transform-origin: top left;
-	pointer-events: none;
-}
-
-.plume-sample__loading {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	align-items: center;
-	justify-content: center;
 }
 
 .plume-sample__actions {

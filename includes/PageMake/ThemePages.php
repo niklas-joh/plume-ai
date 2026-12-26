@@ -336,10 +336,12 @@ final class ThemePages {
 			return '';
 		};
 
+		$armed = false;
 		\add_filter(
 			'post_class',
-			static function ( $classes, $extra, $id ) use ( $blank, $page_id ) {
-				if ( \in_the_loop() && (int) $id === $page_id ) {
+			static function ( $classes, $extra, $id ) use ( $blank, $page_id, &$armed ) {
+				if ( ! $armed && \in_the_loop() && (int) $id === $page_id ) {
+					$armed = true;
 					\add_filter( 'the_title', $blank, 99, 2 );
 				}
 

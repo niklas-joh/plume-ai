@@ -184,7 +184,7 @@ final class BeforeCopies {
 			return 0;
 		}
 
-		foreach ( \wp_get_post_revisions( $post_id, [ 'posts_per_page' => 5 ] ) as $revision ) {
+		foreach ( \wp_get_post_revisions( $post_id, [ 'posts_per_page' => self::KEEP ] ) as $revision ) {
 			// An autosave is overwritten by the next one.
 			if ( ! \wp_is_post_autosave( $revision ) && $revision->post_content === $content ) {
 				return $revision->ID;

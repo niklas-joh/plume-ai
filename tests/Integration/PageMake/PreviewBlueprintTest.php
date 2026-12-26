@@ -40,7 +40,7 @@ class PreviewBlueprintTest extends IntegrationTestCase {
 		// The preview also moves the service address, which would outlast this test if defined here.
 		$this->run_blueprint_php( 'writeFile', "defined( 'PLUME_PROXY_URL' ) || define( 'PLUME_PROXY_URL', 'https://plume-preview.invalid' );" );
 
-		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'Hello' ] ] );
+		$result = ProxyClient::chat( [ [ 'role' => 'user', 'content' => 'Hello' ] ], 'chat' );
 
 		$this->assertWPError( $result );
 		$this->assertStringContainsString( 'This is a preview', $result->get_error_message() );

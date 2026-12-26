@@ -431,14 +431,14 @@ describe( 'KV operation budget', () => {
 		}
 	);
 
-	it( 'a 429 costs 2 reads and no writes', async () => {
+	it( 'a 429 costs no writes, and no more reads than a billed call', async () => {
 		const env = makeEnv();
 		await warmSite( env, 'free', 100 );
 		stubClaude();
 		const spies = spyKv( env );
 
 		expect( ( await send( env, chatRequest( featureBody( 'chat' ) ) ) ).status ).toBe( 429 );
-		expect( opCounts( spies ) ).toEqual( { ...BILLED_CALL_OPS, get: 2 } );
+		expect( opCounts( spies ) ).toEqual( BILLED_CALL_OPS );
 	} );
 
 	it( 'GET /v1/usage-breakdown costs 2 gets the first time and 1 after, plus one read per month not yet copied in', async () => {

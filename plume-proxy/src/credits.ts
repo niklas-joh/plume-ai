@@ -264,6 +264,43 @@ export function chatCredits(
 }
 
 /**
+ * Request bytes counted as one input token when a chat call is estimated before
+ * it runs. Deliberately below the usual four for English, so that other
+ * languages and tool definitions are not estimated too low.
+ *
+ * @since NEXT_VERSION
+ */
+export const ESTIMATE_BYTES_PER_TOKEN = 3;
+
+/**
+ * Credit units to set aside while a call is running. A flat feature costs its
+ * fee. Chat is priced from the request's size and the most output it may
+ * produce. It only decides what else may run meanwhile: the site is charged
+ * what the finished call used (rawCreditsFor()).
+ *
+ * @since NEXT_VERSION
+ * @param {ProxyRequest['feature']} feature   Feature of the call.
+ * @param {number}                  bodyBytes Size of the request body.
+ * @param {number}                  maxTokens Most output tokens the call may produce.
+ * @param {number}                  weight    Token weight of the served model.
+ * @return {number} Raw credit units.
+ */
+export function estimatedCreditUnits(
+	feature: ProxyRequest[ 'feature' ],
+	bodyBytes: number,
+	maxTokens: number,
+	weight: number
+): number {
+	return feature === 'chat'
+		? rawChatCreditUnits(
+				Math.ceil( bodyBytes / ESTIMATE_BYTES_PER_TOKEN ),
+				maxTokens,
+				weight
+		  )
+		: FLAT_FEATURE_CREDITS[ feature ];
+}
+
+/**
  * Delta-of-cumulative-ceiling: bills this call only what pushes the site's
  * real running total over the next whole-credit boundary, so N calls within
  * one agentic-loop turn summing to X tokens cost the same as one call for X

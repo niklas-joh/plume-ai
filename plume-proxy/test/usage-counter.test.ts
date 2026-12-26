@@ -6,7 +6,7 @@ import { makeEnv } from './helpers/kv-mock';
 import { currentMonthKey } from './helpers/month';
 import { recentMonthKeys, usageKey } from '../src/usageBreakdown';
 import { getBackgroundLimits } from '../src/credits';
-import { UNCHARGED_HOLD_MS } from '../src/flatFeatures';
+import { HOLD_LAPSE_MS } from '../src/usageCounter';
 
 const TOKEN =
 	'cccc0000000000000000000000000000000000000000000000000000000000c1';
@@ -345,7 +345,7 @@ describe( 'UsageCounter replies with no text', () => {
 			reached: false,
 		} );
 
-		vi.advanceTimersByTime( UNCHARGED_HOLD_MS + 1 );
+		vi.advanceTimersByTime( HOLD_LAPSE_MS + 1 );
 		expect( ( await stub.unchargedHold( MONTH, 10, 10 ) ).ok ).toBe( true );
 
 		await stub.unchargedSettle( '', MONTH, 10 );

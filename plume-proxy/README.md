@@ -704,7 +704,7 @@ Billing:
   ends before Claude's `message_stop`: it gets an `error` event and never `done`.
 - A cancel is recorded as status 200 with error code `cancelled` (or
   `usage_write_failed` when the charge could not be saved).
-- The rate-limit read happens before the stream and the charge after it. The charge is one
+- The allowance is checked before the stream and charged after it. The charge is one
   atomic step, however long the stream ran (see "Usage counter").
 
 ## `GET /v1/usage-breakdown`
@@ -755,10 +755,15 @@ to KV.
 - **Atomic charges.** Each charge is one step that adds the raw units, works out the whole
   credits charged and adds them to the breakdown, so concurrent calls never lose an increment
   or share a stale starting total. The total is a float; only the charge is rounded.
-- **In-flight calls are still charged.** The limit is checked before the provider call and
-  charged after it, so calls already running when a site reaches its limit finish and are
-  charged. The total stays exact; a burst can overshoot the limit by what was already in
-  flight. Holding credits back before the call is a possible follow-up.
+- **Running calls are set aside.** A direct call reserves its estimated cost before the
+  provider is called: the fee for a fixed price feature, and for chat the request's size
+  (three bytes a token) plus the most the reply may be, at the model's weight. A call starts
+  while the charged total plus what is reserved is under the limit. Otherwise it gets
+  `429 rate_limit_exceeded` when the charged total alone has reached it, or
+  `403 requests_busy` when only running calls take it there. The charge ends the
+  reservation in the same step, and a call that is not charged releases it. One nobody ends
+  lapses after ten minutes. The estimate only limits what runs side by side: the site is
+  charged what the call used, and the last call admitted can still pass the limit.
 - **The breakdown is display-only.** Nothing enforces or bills against it.
 - **A failed charge** still delivers the reply and logs `usage_write_failed`. It is not
   retried, because a retry could charge twice.
@@ -826,7 +831,7 @@ can cost (less when the shared settings are already held):
 | Path | KV operations |
 |---|---|
 | Billed `/v1/chat` call (including a zero-credit tool continuation) | 3 reads, 0 writes: `site:`, `config:blocklist`, `config:models`. A site's first call of a month reads `usage:` once more, to copy it into the counter. |
-| Rejected `/v1/chat` (429) | 2 reads, 0 writes |
+| Rejected `/v1/chat` (429, or 403 `requests_busy`) | 3 reads, 0 writes |
 | 401 for an unknown token | 2 reads, 0 writes: `site:`, `config:blocklist` |
 | 400 / 403 / 413 after authentication | 2 reads, 0 writes |
 | `GET /v1/usage-breakdown` | 2 reads (`site:`, `config:blocklist`), 0 writes. Plus one `getWithMetadata()` for each of the three months not yet copied into the counter. |

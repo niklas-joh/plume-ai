@@ -40,6 +40,14 @@ final class InlineText {
 	];
 
 	/**
+	 * A link in the marks: its words and its address. Public so that what is checked before
+	 * saving finds the same links that are drawn.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const LINK_PATTERN = '\[((?:\\\\.|[^\[\]\\\\])+)\]\(((?:\\\\.|[^()\\\\\s]|\((?:\\\\.|[^()\\\\\s])*\))+)\)';
+
+	/**
 	 * A whole HTML tag or comment, with any ">" inside a quoted value left alone.
 	 *
 	 * @since 2.7.0
@@ -395,7 +403,7 @@ final class InlineText {
 	 * @return array{0: string, 1: string, 2: int}|null Null when this is just a bracket.
 	 */
 	private static function link_at( string $marks, int $at ): ?array {
-		if ( ! preg_match( '/\G\[((?:\\\\.|[^\[\]\\\\])+)\]\(((?:\\\\.|[^()\\\\\s]|\((?:\\\\.|[^()\\\\\s])*\))+)\)/s', $marks, $found, 0, $at ) ) {
+		if ( ! preg_match( '/\G' . self::LINK_PATTERN . '/s', $marks, $found, 0, $at ) ) {
 			return null;
 		}
 

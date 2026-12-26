@@ -313,7 +313,10 @@ class SeoModule {
 		$data = ModelJson::decode( $response->content );
 
 		if ( null === $data ) {
-			return new \WP_Error( 'invalid_json', __( 'AI returned invalid JSON.', 'plume' ) );
+			$message = $response->is_cut_off()
+				? __( 'The AI reply was cut short. Please try again.', 'plume' )
+				: __( 'AI returned invalid JSON.', 'plume' );
+			return new \WP_Error( 'invalid_json', $message );
 		}
 
 		$alt_text    = self::trim_alt_text( (string) ( $data['alt_text'] ?? '' ) );

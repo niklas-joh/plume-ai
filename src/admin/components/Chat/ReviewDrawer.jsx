@@ -124,6 +124,8 @@ export default function ReviewDrawer( {
 	// time zone (2026-12-24T09:30). The server checks the time and the permission.
 	const [ scheduledFor, setScheduledFor ] = useState( startAt );
 	const [ isEditingDraft, setIsEditingDraft ] = useState( false );
+	// The body as last finished editing, so the server can say what it would save.
+	const [ editedText, setEditedText ] = useState( null );
 	const [ isApplying, setIsApplying ] = useState( false );
 	const scheduling = isCreate && draftStatus === 'future';
 
@@ -133,7 +135,7 @@ export default function ReviewDrawer( {
 		error: previewError,
 		canRetry,
 		retry,
-	} = usePlanPreview( currentPlan );
+	} = usePlanPreview( currentPlan, editedText );
 	// Nothing is approved before the person has been shown what it would change.
 	const previewBlocked =
 		previewStatus === 'loading' || previewStatus === 'error';
@@ -155,6 +157,7 @@ export default function ReviewDrawer( {
 		setDraftStatus( startStatus );
 		setScheduledFor( startAt );
 		setIsEditingDraft( false );
+		setEditedText( null );
 	}, [ currentPlan.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Focus close button on mount for accessibility.
@@ -239,6 +242,14 @@ export default function ReviewDrawer( {
 			return;
 		}
 		onHide?.();
+	}
+
+	function toggleEditing() {
+		if ( isEditingDraft ) {
+			const original = currentPlan.content ?? currentPlan.outline ?? '';
+			setEditedText( draftContent === original ? null : draftContent );
+		}
+		setIsEditingDraft( ! isEditingDraft );
 	}
 
 	// -----------------------------------------------------------------------
@@ -486,15 +497,7 @@ export default function ReviewDrawer( {
 							plan={ currentPlan }
 							title={ draftTitle }
 							content={ draftContent }
-							// Text the person has changed is read from what they typed.
-							savedContent={
-								draftContent ===
-								( currentPlan.content ??
-									currentPlan.outline ??
-									'' )
-									? ( preview?.proposed ?? null )
-									: null
-							}
+							savedContent={ preview?.proposed ?? null }
 							status={ draftStatus }
 							scheduledFor={ scheduledFor }
 							isEditing={ isEditingDraft }
@@ -573,9 +576,7 @@ export default function ReviewDrawer( {
 						canAlwaysAllow={ currentPlan.can_always_allow }
 						onApply={ handleApply }
 						isEditing={ isEditingDraft }
-						onToggleEditing={ () =>
-							setIsEditingDraft( ( v ) => ! v )
-						}
+						onToggleEditing={ toggleEditing }
 						onCancel={ handleClose }
 						busy={ busy }
 						onRequestRevision={ handleRequestRevision }

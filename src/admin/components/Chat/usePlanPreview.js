@@ -7,18 +7,20 @@ import apiFetch from '@wordpress/api-fetch';
 /**
  * Load the preview of a pending plan for the review drawer.
  *
- * An answer is stored with its plan id, so a revised plan is never shown with the preview
- * of the one it replaced.
+ * An answer is stored with its plan id and text, so a revised plan or an edited body is
+ * never shown with the preview of what it replaced.
  *
  * @param {Object} plan             Pending plan.
  * @param {string} plan.id          Plan ID.
  * @param {string} [plan.plan_type] 'update', otherwise a new post.
+ * @param {?string} [editedText]    Body of a new post as the person changed it.
  * @return {{status: string, preview: (Object|null), error: (string|null), canRetry: boolean, retry: Function}} `status` is 'loading', 'ready' or 'error'; `error` is the server's message, when it sent one.
  */
-export default function usePlanPreview( plan ) {
+export default function usePlanPreview( plan, editedText = null ) {
 	const isCreate = plan.plan_type !== 'update';
 	const [ result, setResult ] = useState( null );
 	const [ attempt, setAttempt ] = useState( 0 );
+	const key = JSON.stringify( [ plan.id, editedText ] );
 
 	useEffect( () => {
 		let isCurrent = true;
@@ -27,10 +29,19 @@ export default function usePlanPreview( plan ) {
 		// What a new post saves does not depend on its status. Asking as a draft means a plan
 		// that wanted to publish can still be reviewed where publishing is not allowed.
 		const query = isCreate ? '?status=draft' : '';
-		apiFetch( { path: `/plume/v1/plans/${ planId }/preview${ query }` } )
+		const path = `/plume/v1/plans/${ planId }/preview`;
+		apiFetch(
+			editedText === null
+				? { path: `${ path }${ query }` }
+				: {
+						path,
+						method: 'POST',
+						data: { status: 'draft', content: editedText },
+					}
+		)
 			.then( ( preview ) => {
 				if ( isCurrent ) {
-					setResult( { planId, status: 'ready', preview } );
+					setResult( { key, status: 'ready', preview } );
 				}
 			} )
 			.catch( ( err ) => {
@@ -39,7 +50,7 @@ export default function usePlanPreview( plan ) {
 				}
 				const httpStatus = err?.data?.status;
 				setResult( {
-					planId,
+					key,
 					status: 'error',
 					error: err?.message ?? null,
 					// A 4xx answer will not change on a second try.
@@ -49,11 +60,11 @@ export default function usePlanPreview( plan ) {
 		return () => {
 			isCurrent = false;
 		};
-	}, [ plan.id, isCreate, attempt ] );
+	}, [ plan.id, editedText, key, isCreate, attempt ] );
 
 	const retry = useCallback( () => setAttempt( ( n ) => n + 1 ), [] );
 
-	const current = result?.planId === plan.id ? result : null;
+	const current = result?.key === key ? result : null;
 
 	return {
 		status: current?.status ?? 'loading',

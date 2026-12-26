@@ -230,8 +230,8 @@ MARKDOWN;
 	}
 
 	/**
-	 * The review is drawn from what the server would save, so a tag's text or link that
-	 * saving keeps cannot go unseen.
+	 * The review is drawn from what the server would save, so it is not drawn from
+	 * text that saving would change.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -255,7 +255,17 @@ MARKDOWN;
 		$preview = rest_do_request( $request );
 		$this->assertSame( 200, $preview->get_status() );
 
-		$response = rest_do_request( new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' ) );
+		// The body as the person edited it is previewed the same way.
+		$edited  = $draft . ' And <noscript><a href="https://example.com/more">more</a></noscript>.';
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/preview' );
+		$request->set_param( 'status', 'draft' );
+		$request->set_param( 'content', $edited );
+		$preview = rest_do_request( $request );
+		$this->assertSame( 200, $preview->get_status() );
+
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+		$request->set_param( 'content', $edited );
+		$response = rest_do_request( $request );
 		$this->assertSame( 200, $response->get_status() );
 
 		$this->assertSame( get_post( $response->get_data()['post_id'] )->post_content, $preview->get_data()['proposed'] );

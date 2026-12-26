@@ -1079,7 +1079,7 @@ class PlansRestControllerTest extends TestCase {
 
 		$preview = $routes['/plans/(?P<id>[a-f0-9]+)/preview'];
 		$execute = $routes['/plans/(?P<id>[a-f0-9]+)/execute'];
-		$this->assertSame( 'GET', $preview['methods'] );
+		$this->assertSame( 'GET, POST', $preview['methods'] );
 		$this->assertSame( 'check_execute_permission', $preview['permission_callback'][1] );
 		$this->assertSame( $execute['args']['status']['enum'], $preview['args']['status']['enum'] );
 	}

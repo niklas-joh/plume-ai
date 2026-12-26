@@ -132,16 +132,22 @@ describe( 'ReviewDrawer for a new post', () => {
 		expect( container.textContent ).toContain( 'Full body of the post.' );
 	} );
 
-	it( 'reads the post as the server would save it, and typed text once it is edited', async () => {
+	it( 'reads the post as the server would save it, also once it is edited', async () => {
 		const link = 'https://example.test/offer';
-		apiFetch.mockResolvedValue( {
+		const answered = ( text ) => ( {
 			...saved,
-			proposed: `<!-- wp:paragraph -->\n<p>Saved <a href="${ link }">offer</a></p>\n<!-- /wp:paragraph -->`,
+			proposed: `<!-- wp:paragraph -->\n<p>${ text } <a href="${ link }">offer</a></p>\n<!-- /wp:paragraph -->`,
 		} );
-		await renderDrawer( {
-			...plan,
-			content: `<template><a href="${ link }">offer</a></template>`,
-		} );
+		let finish;
+		apiFetch.mockImplementation( ( { method } ) =>
+			method === 'POST'
+				? new Promise( ( resolve ) => {
+						finish = () => resolve( answered( 'Edited' ) );
+					} )
+				: Promise.resolve( answered( 'Saved' ) )
+		);
+		const draft = `<template><a href="${ link }">offer</a></template>`;
+		await renderDrawer( { ...plan, content: draft } );
 		const body = () => container.querySelector( '.plume-draft__content' );
 
 		expect( apiFetch ).toHaveBeenCalledWith( {
@@ -157,14 +163,25 @@ describe( 'ReviewDrawer for a new post', () => {
 		} );
 		await setValue(
 			'#plume-draft-content',
-			'Typed instead.',
+			`${ draft } typo`,
 			'HTMLTextAreaElement'
 		);
 		await act( async () => {
 			button( 'Done editing' ).click();
 		} );
 
-		expect( body().textContent ).toContain( 'Typed instead.' );
+		expect( apiFetch ).toHaveBeenLastCalledWith( {
+			path: '/plume/v1/plans/abc12345/preview',
+			method: 'POST',
+			data: { status: 'draft', content: `${ draft } typo` },
+		} );
+		// Nothing is created before the edited post has been shown as it will be saved.
+		expect( button( 'Create post' ).disabled ).toBe( true );
+		await act( async () => {
+			finish();
+		} );
+		expect( body().textContent ).toContain( 'Edited offer' );
+		expect( button( 'Create post' ).disabled ).toBe( false );
 	} );
 
 	it( 'creates the post with the title and body, and hands the result to the chat', async () => {

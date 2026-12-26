@@ -127,6 +127,40 @@ class ImagesModule {
 	private const AI_CLIENT_RATE_PREFIX = 'plume_wp_ai_images_';
 
 	/**
+	 * Images the whole site may generate per hour through the WordPress AI Client.
+	 *
+	 * The connected credentials belong to core and are shared with every plugin, and the
+	 * per-user ceiling alone grows with the number of people who can upload. A safety
+	 * backstop, the same on every plan: never sold, raised by Plume Pro or used as an
+	 * upsell. Filterable through `plume_ai_client_site_hourly_image_limit`.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private const AI_CLIENT_SITE_HOURLY_IMAGES = 100;
+
+	/**
+	 * Transient for the site-wide hourly image counter.
+	 *
+	 * Starts with AI_CLIENT_RATE_PREFIX so `uninstall.php` removes it with the others.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const AI_CLIENT_SITE_RATE_KEY = 'plume_wp_ai_images_site';
+
+	/**
+	 * Lock that lets one request at a time read and write the hourly image counters.
+	 *
+	 * Core stores it as an option named after it, which `uninstall.php` removes with the
+	 * other `plume_` options.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	private const AI_CLIENT_RATE_LOCK = 'plume_wp_ai_images';
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -503,15 +537,15 @@ class ImagesModule {
 
 		// On the AI Client route the credentials are core's, shared with every other
 		// plugin on the site, and this module writes no usage record of its own, so
-		// nothing here meters what the route spends. A per-user hourly ceiling stops a
-		// loop in the browser quietly spending the owner's allowance. Only this route:
+		// nothing here meters what the route spends. Hourly ceilings, per user and for
+		// the site, stop a loop quietly spending the owner's allowance. Only this route:
 		// the native providers run on a key the owner pasted into Plume for this
 		// purpose, and enforce their own limits against it.
 		if ( ProviderFactory::AI_CLIENT_SLUG === $slug ) {
-			$retry_after = self::reserve_ai_client_images( $user_id, $count );
+			$refusal = self::reserve_ai_client_images( $user_id, $count );
 
-			if ( null !== $retry_after ) {
-				return self::throttled_response( $retry_after );
+			if ( null !== $refusal ) {
+				return self::throttled_response( $refusal['retry_after'], $refusal['scope'] );
 			}
 		}
 
@@ -638,16 +672,25 @@ class ImagesModule {
 	 * cannot read headers on a rejection, and the screen needs the minutes left.
 	 *
 	 * @since 2.4.0
-	 * @param int $retry_after Seconds until the window resets.
+	 * @since NEXT_VERSION Says whether the person's or the site's ceiling refused.
+	 * @param int    $retry_after Seconds until the window resets.
+	 * @param string $scope       'user' or 'site'.
 	 * @return \WP_REST_Response
 	 */
-	private static function throttled_response( int $retry_after ): \WP_REST_Response {
+	private static function throttled_response( int $retry_after, string $scope ): \WP_REST_Response {
 		$response = self::error_response(
-			__( 'You have reached your hourly limit for AI images. Please try again later.', 'plume' ),
+			'site' === $scope
+				? __( 'This site has reached its hourly limit for AI images. Please try again later.', 'plume' )
+				: __( 'You have reached your hourly limit for AI images. Please try again later.', 'plume' ),
 			'ai_client_images_throttled',
 			429
 		);
-		$response->set_data( $response->get_data() + [ 'retry_after' => $retry_after ] );
+		$response->set_data(
+			$response->get_data() + [
+				'retry_after' => $retry_after,
+				'scope'       => $scope,
+			]
+		);
 		$response->header( 'Retry-After', (string) $retry_after );
 
 		return $response;
@@ -1080,25 +1123,22 @@ class ImagesModule {
 	}
 
 	/**
-	 * Count images against the AI Client's per-user hourly ceiling.
+	 * Count images against the AI Client's hourly ceilings: the person's and the site's.
 	 *
 	 * Reserves up front, before the images are generated, rather than recording
 	 * afterwards. A batch that fails part-way therefore still counts, which is the
 	 * safe direction for a spend control: recording afterwards would leave a provider
-	 * error costing nothing here when it may well have cost the owner.
+	 * error costing nothing here when it may well have cost the owner. Both ceilings
+	 * are checked before either is written, so a refused request counts against neither.
 	 *
-	 * **Not atomic, by design.** This reads a transient and writes it back, so two
-	 * requests that overlap can both read the same count and the second's write can
-	 * lose the first's. The overshoot per window is therefore bounded by how many
-	 * requests a caller has in flight at once, times `MAX_IMAGE_COUNT` each, not by
-	 * two or three images. That is acceptable for a backstop against a runaway loop,
-	 * which is what this is: the loop still stops within one window, and the spender
-	 * is an authenticated `upload_files` user. An exact quota would need
-	 * `wp_cache_incr()` or a row lock, and neither is worth that for a limit of 30 an
-	 * hour. Revisit if this limit is ever sold or relied on as a quota.
+	 * **One request at a time.** The Images screen sends the drafts of a batch as
+	 * separate requests at once, which would all read the same count, so reading and
+	 * writing happen under core's lock. A request that cannot get the lock in about a
+	 * second counts without it: these are backstops against a runaway loop, so a stuck
+	 * lock must not stop picture making.
 	 *
 	 * **A transient, so not durable.** On a site with a persistent object cache an
-	 * eviction or a flush resets the counter silently. Fine for a backstop; the
+	 * eviction or a flush resets a counter silently. Fine for a backstop; the
 	 * reason this must not be read as a quota.
 	 *
 	 * Local to this module on purpose. The managed-credit meter in Tiers is monthly,
@@ -1106,15 +1146,19 @@ class ImagesModule {
 	 * proxy, so a counter there would mean two unrelated meanings for one number.
 	 *
 	 * @since 2.4.0
+	 * @since NEXT_VERSION Adds the site ceiling and says which one refused.
 	 * @param int $user_id Current user. 0 shares one counter between every
 	 *                     unauthenticated caller, which is the stricter reading.
 	 * @param int $count   Images this request would generate.
-	 * @return int|null Seconds until the window resets, or null when the request fits.
+	 * @return array{retry_after: int, scope: string}|null Seconds until the refusing window
+	 *                     resets and whose ceiling it is ('user' or 'site'), or null when
+	 *                     the request fits.
 	 */
-	private static function reserve_ai_client_images( int $user_id, int $count ): ?int {
+	private static function reserve_ai_client_images( int $user_id, int $count ): ?array {
 		/**
 		 * Filters how many images one user may generate per hour through the
-		 * WordPress AI Client. A numeric value below 1 switches the ceiling off.
+		 * WordPress AI Client. A numeric value below 1 switches off this per-person
+		 * ceiling; the site ceiling still applies.
 		 *
 		 * Typed `mixed` rather than `int` because that is what a filter can really
 		 * answer with, and the guard below depends on it: `phpstan-wordpress` reads
@@ -1127,49 +1171,157 @@ class ImagesModule {
 		 *                       else is ignored in favour of the default.
 		 * @param int   $user_id User the ceiling applies to.
 		 */
-		$filtered = \apply_filters( 'plume_ai_client_hourly_image_limit', self::AI_CLIENT_HOURLY_IMAGES, $user_id );
+		$user_limit = self::image_limit(
+			\apply_filters( 'plume_ai_client_hourly_image_limit', self::AI_CLIENT_HOURLY_IMAGES, $user_id ),
+			self::AI_CLIENT_HOURLY_IMAGES
+		);
 
-		// Only a numeric answer is honoured. `null`, `''`, `false` and a non-numeric
-		// string all cast to 0, which would read as "switch the ceiling off" and leave
-		// a buggy callback silently removing a spend control. A deliberate 0 or less is
-		// still an opt-out, because the owner's own code chose it and the spend is theirs.
-		$limit = is_numeric( $filtered ) ? (int) $filtered : self::AI_CLIENT_HOURLY_IMAGES;
+		// A site that raised the per-person ceiling past the site default is not cut back by it.
+		$site_default = max( self::AI_CLIENT_SITE_HOURLY_IMAGES, $user_limit );
 
-		if ( $limit < 1 ) {
-			return null;
+		/**
+		 * Filters how many images the whole site may generate per hour through the
+		 * WordPress AI Client. A numeric value below 1 switches the site ceiling off.
+		 *
+		 * The default is 100, or the requesting person's own ceiling when that is higher,
+		 * so where the per-person filter differs between people, so does this default.
+		 *
+		 * @since NEXT_VERSION
+		 * @param mixed $limit Images per hour. An integer is expected; anything else is
+		 *                     ignored in favour of the default.
+		 */
+		$site_limit = self::image_limit(
+			\apply_filters( 'plume_ai_client_site_hourly_image_limit', $site_default ),
+			$site_default
+		);
+
+		if ( ! class_exists( '\WP_Upgrader' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		}
 
-		$key   = self::AI_CLIENT_RATE_PREFIX . $user_id;
-		$now   = time();
+		$locked = false;
+		for ( $try = 0; $try < 20 && ! $locked; $try++ ) {
+			if ( $try > 0 ) {
+				usleep( 50000 );
+			}
+			// Ten seconds, so a request that died holding the lock does not keep it for long.
+			$locked = \WP_Upgrader::create_lock( self::AI_CLIENT_RATE_LOCK, 10 );
+		}
+
+		try {
+			return self::count_images(
+				[
+					'user' => [ self::AI_CLIENT_RATE_PREFIX . $user_id, $user_limit ],
+					'site' => [ self::AI_CLIENT_SITE_RATE_KEY, $site_limit ],
+				],
+				$count
+			);
+		} finally {
+			if ( $locked ) {
+				\WP_Upgrader::release_lock( self::AI_CLIENT_RATE_LOCK );
+			}
+		}
+	}
+
+	/**
+	 * Add images to every counter, unless one of the ceilings has no room for them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, array{0: string, 1: int}> $ceilings Scope => transient name and ceiling.
+	 * @param int                                     $count    Images this request would generate.
+	 * @return array{retry_after: int, scope: string}|null The refusal, or null when the request fits.
+	 */
+	private static function count_images( array $ceilings, int $count ): ?array {
+		$now     = time();
+		$windows = [];
+		$refusal = null;
+
+		foreach ( $ceilings as $scope => [ $key, $limit ] ) {
+			if ( $limit < 1 ) {
+				continue;
+			}
+
+			$window = self::read_image_window( $key, $now );
+
+			if ( $window['used'] + $count > $limit ) {
+				// At least a second, so a client honouring Retry-After never retries at once.
+				$wait = max( 1, $window['reset'] - $now );
+
+				// The longer wait, so "try again in N minutes" holds for both ceilings.
+				if ( null === $refusal || $wait > $refusal['retry_after'] ) {
+					$refusal = [
+						'retry_after' => $wait,
+						'scope'       => $scope,
+					];
+				}
+				continue;
+			}
+
+			$windows[ $key ] = $window;
+		}
+
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+
+		foreach ( $windows as $key => $window ) {
+			\set_transient(
+				$key,
+				[
+					'used'  => $window['used'] + $count,
+					'reset' => $window['reset'],
+				],
+				// What is left of this window, not a fresh hour: expiring with the window
+				// keeps the stored 'reset' and the transient's own lifetime in step, so a
+				// steady trickle of requests cannot keep one window alive indefinitely.
+				max( 1, $window['reset'] - $now )
+			);
+		}
+
+		return null;
+	}
+
+	/**
+	 * A filtered hourly ceiling, or the default when the answer is not a number.
+	 *
+	 * `null`, `''`, `false` and a non-numeric string all cast to 0, which would read as
+	 * "switch the ceiling off" and leave a buggy callback silently removing a spend
+	 * control. A deliberate 0 or less is still an opt-out, because the owner's own code
+	 * chose it and the spend is theirs.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $filtered What the filter answered.
+	 * @param int   $fallback The default ceiling.
+	 * @return int
+	 */
+	private static function image_limit( $filtered, int $fallback ): int {
+		return is_numeric( $filtered ) ? (int) $filtered : $fallback;
+	}
+
+	/**
+	 * The current hourly window stored under a counter.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $key Transient name.
+	 * @param int    $now Current Unix time.
+	 * @return array{used: int, reset: int} A fresh window when none is running.
+	 */
+	private static function read_image_window( string $key, int $now ): array {
 		$state = \get_transient( $key );
-		$used  = 0;
-		$reset = $now + HOUR_IN_SECONDS;
 
 		// get_transient() returns false both for an absent key and for a stored false,
 		// and a window whose end has passed is treated as absent, so all three start a
 		// fresh window here rather than being told apart.
 		if ( is_array( $state ) && isset( $state['used'], $state['reset'] ) && (int) $state['reset'] > $now ) {
-			$used  = (int) $state['used'];
-			$reset = (int) $state['reset'];
+			return [
+				'used'  => (int) $state['used'],
+				'reset' => (int) $state['reset'],
+			];
 		}
 
-		if ( $used + $count > $limit ) {
-			// At least a second, so a client honouring Retry-After never retries at once.
-			return max( 1, $reset - $now );
-		}
-
-		\set_transient(
-			$key,
-			[
-				'used'  => $used + $count,
-				'reset' => $reset,
-			],
-			// What is left of this window, not a fresh hour: expiring with the window
-			// keeps the stored 'reset' and the transient's own lifetime in step, so a
-			// steady trickle of requests cannot keep one window alive indefinitely.
-			max( 1, $reset - $now )
-		);
-
-		return null;
+		return [
+			'used'  => 0,
+			'reset' => $now + HOUR_IN_SECONDS,
+		];
 	}
 }

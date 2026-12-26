@@ -1,6 +1,17 @@
-/* Upgrade page (TierStatusPage, rendered in PHP). It keeps WordPress's own
-   .form-table, .card and .button and only adds Plume's tokens on top.
+/* The plan, connection and licence in Settings, Plan and usage (TierStatusPage,
+   rendered in PHP). It keeps WordPress's own .form-table, .card and .button and
+   only adds Plume's tokens on top.
    Mobile first: the phone layout is the default, wider rules use min-width. */
+.plume-upgrade {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-stack);
+}
+
+/* It takes the focus when a link leads to it, and is not a control. */
+#plume-plan:focus {
+	outline: none;
+}
 
 /* The text-safe variants: the base semantic colours are below 4.5:1 as text. */
 .plume-upgrade .plume-status--active {
@@ -23,14 +34,14 @@
 	min-height: var(--plume-tap-target);
 }
 
-/* The screen body's gap gives the rhythm; WordPress's .card top margin would
+/* The gap above gives the rhythm; WordPress's .card top margin would
    double it. */
 .plume-upgrade-card {
 	margin-top: 0;
 	max-width: 600px;
 }
 
-/* Sits under another card (or the API keys link), which has no bottom margin. */
+/* Sits under another card, which has no bottom margin. */
 .plume-licence-card {
 	margin-top: 16px;
 }

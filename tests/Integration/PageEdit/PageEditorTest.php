@@ -1,6 +1,6 @@
 <?php
 /**
- * Editing a designed page in place: only what was asked for changes.
+ * A designed page: what may be changed, what a change does, and who may ask for one.
  *
  * @package Plume\Tests\Integration
  */
@@ -9,8 +9,13 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageEdit;
 
+use Plume\Content\SaveCheck;
 use Plume\PageEdit\BeforeCopies;
+use Plume\PageEdit\BlockTree;
+use Plume\PageEdit\PageChanges;
 use Plume\PageEdit\PageEditor;
+use Plume\PageEdit\PageParts;
+use Plume\PageEdit\PageVersions;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
@@ -78,7 +83,7 @@ HTML;
 	}
 
 	public function test_a_page_is_read_as_numbered_parts(): void {
-		$read  = $this->editor()->read( $this->page() );
+		$read  = $this->read( $this->page() );
 		$parts = array_column( $read['parts'], null, 'part' );
 
 		$this->assertSame( 'group', $parts[1]['type'] );
@@ -118,7 +123,7 @@ HTML;
 		$before = get_post( $id )->post_content;
 		$new    = wp_get_attachment_url( $this->new_image );
 
-		$proposal = $this->change(
+		$result = $this->change(
 			$id,
 			[
 				[
@@ -157,7 +162,7 @@ HTML;
 			get_post( $id )->post_content
 		);
 
-		$changes = array_column( $proposal['changes'], null, 'op' );
+		$changes = array_column( $result['changes'], null, 'op' );
 		$this->assertSame( '/contact', $changes['link']['before'] );
 		$this->assertSame( 'Book now', $changes['text']['before'] );
 		$this->assertSame( 'An old bike', $changes['picture']['before']['alt'] );
@@ -215,7 +220,7 @@ HTML;
 		$this->assertStringContainsString( '<a href="' . $new . '"><img src="' . $new . '"', $block['innerContent'][0] );
 	}
 
-	public function test_sections_move_and_go_and_undo_restores_the_exact_original(): void {
+	public function test_sections_move_and_go(): void {
 		$id     = $this->page();
 		$before = get_post( $id )->post_content;
 
@@ -233,87 +238,25 @@ HTML;
 		$this->assertStringStartsWith( '<!-- wp:cover ', $moved );
 		$this->assertSame( strlen( $before ), strlen( $moved ) );
 
-		$read     = $this->editor()->read( $id );
-		$columns  = array_values( array_filter( $read['parts'], static fn( array $part ): bool => 'columns' === $part['type'] ) )[0]['part'];
-		$proposal = $this->editor()->propose(
+		$columns = array_values( array_filter( $this->read( $id )['parts'], static fn( array $part ): bool => 'columns' === $part['type'] ) )[0]['part'];
+		$result  = $this->change(
 			$id,
 			[
 				[
 					'op'   => 'remove',
 					'part' => $columns,
 				],
-			],
-			$read['version']
+			]
 		);
-		$applied  = $this->editor()->apply( $proposal['id'] );
 		$this->assertStringNotContainsString( 'wp:columns', get_post( $id )->post_content );
-		$this->assertStringContainsString( 'Book now', $proposal['changes'][0]['before'] );
-
-		$this->assertIsArray( $this->editor()->undo( $id, $applied['copy_id'] ) );
-		$this->assertSame( $moved, get_post( $id )->post_content );
-
-		$first = $this->editor()->copies( $id )[0];
-		$this->assertTrue( $first['can_undo'] );
-		$this->editor()->undo( $id, $first['id'] );
-		$this->assertSame( $before, get_post( $id )->post_content );
+		$this->assertStringContainsString( 'Book now', $result['changes'][0]['before'] );
 	}
 
-	public function test_a_page_with_no_earlier_revision_can_be_undone_but_not_over_a_later_edit(): void {
-		$id     = $this->page();
-		$before = get_post( $id )->post_content;
-		$this->assertSame( [], wp_get_post_revisions( $id ) );
-		add_filter( 'wp_revisions_to_keep', '__return_zero' );
-
-		$applied = $this->apply_text( $id, 2, 'What we do' );
-		$this->assertIsArray( $this->editor()->undo( $id, $applied['copy_id'] ) );
-		$this->assertSame( $before, get_post( $id )->post_content );
-
-		$applied = $this->apply_text( $id, 2, 'What we do' );
-		wp_update_post( wp_slash( [ 'ID' => $id, 'post_content' => get_post( $id )->post_content . "\n\n<!-- wp:paragraph -->\n<p>By hand</p>\n<!-- /wp:paragraph -->" ] ) );
-		$refused = $this->editor()->undo( $id, $applied['copy_id'] );
-
-		$this->assertSame( 'plume_page_changed', $refused->get_error_code() );
-		$this->assertStringContainsString( 'later work', $refused->get_error_message() );
-		$this->assertStringContainsString( 'By hand', get_post( $id )->post_content );
-	}
-
-	public function test_a_page_edited_between_the_reading_and_the_approval_is_left_alone(): void {
-		$id       = $this->page();
-		$version  = $this->editor()->read( $id )['version'];
-		$change   = [
-			[
-				'op'   => 'text',
-				'part' => 2,
-				'text' => 'What we do',
-			],
-		];
-		$proposal = $this->editor()->propose( $id, $change, $version );
-		wp_update_post( wp_slash( [ 'ID' => $id, 'post_content' => str_replace( 'all week', 'every day', get_post( $id )->post_content ) ] ) );
-		$edited = get_post( $id )->post_content;
-
-		$this->assertSame( 'plume_page_changed', $this->editor()->apply( $proposal['id'] )->get_error_code() );
-		$this->assertSame( 'plume_page_changed', $this->editor()->propose( $id, $change, $version )->get_error_code() );
-		$this->assertSame( $edited, get_post( $id )->post_content );
-	}
-
-	public function test_a_person_who_may_not_edit_the_page_is_refused_at_every_step(): void {
-		$id       = $this->page();
-		$applied  = $this->apply_text( $id, 2, 'What we do' );
-		$read     = $this->editor()->read( $id );
-		$proposal = $this->editor()->propose( $id, [ [ 'op' => 'remove', 'part' => 1 ] ], $read['version'] );
+	public function test_a_person_who_may_not_edit_the_page_is_refused(): void {
+		$id = $this->page();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 
-		foreach ( [
-			$this->editor()->read( $id ),
-			$this->editor()->propose( $id, [ [ 'op' => 'remove', 'part' => 1 ] ], $read['version'] ),
-			$this->editor()->copies( $id ),
-			$this->editor()->undo( $id, $applied['copy_id'] ),
-		] as $result ) {
-			$this->assertSame( 'plume_page_forbidden', $result->get_error_code() );
-		}
-		// A proposal is the property of whoever made it.
-		$this->assertSame( 'plume_page_no_proposal', $this->editor()->apply( $proposal['id'] )->get_error_code() );
-		$this->assertStringContainsString( 'What we do', get_post( $id )->post_content );
+		$this->assertSame( 'plume_page_forbidden', $this->editor()->access( $id )->get_error_code() );
 	}
 
 	public function test_page_builder_pages_are_refused(): void {
@@ -322,9 +265,9 @@ HTML;
 		$divi = $this->page( '[et_pb_section][/et_pb_section]' );
 
 		foreach ( [ $elementor, $divi ] as $id ) {
-			$refused = $this->editor()->read( $id );
-			$this->assertSame( 'plume_page_builder', $refused->get_error_code() );
-			$this->assertStringContainsString( 'Only pages made in the WordPress editor', $refused->get_error_message() );
+			$refused = $this->editor()->access( $id );
+			$this->assertContains( $refused->get_error_code(), [ 'plume_page_builder', 'plume_page_classic' ] );
+			$this->assertStringContainsString( 'WordPress editor', $refused->get_error_message() );
 		}
 	}
 
@@ -337,8 +280,7 @@ HTML;
 			. '<!-- wp:group -->' . "\n" . '<div class="wp-block-group"><!-- wp:heading -->' . "\n" . '<h2 class="wp-block-heading">A <mark style="background-color:red">bright</mark> idea</h2>' . "\n<!-- /wp:heading -->\n\n" . '<!-- wp:acme/form /--></div>' . "\n<!-- /wp:group -->\n\n"
 			. 'Classic words';
 		$id      = $this->page( $content );
-		$read    = $this->editor()->read( $id );
-		$parts   = array_column( $read['parts'], null, 'part' );
+		$parts   = array_column( $this->read( $id )['parts'], null, 'part' );
 
 		foreach ( [ 1, 2, 3, 5, 6, 10 ] as $number ) {
 			$this->assertArrayHasKey( 'locked', $parts[ $number ], "Part {$number}" );
@@ -353,24 +295,23 @@ HTML;
 					'part' => $number,
 				],
 			] as $change ) {
-				$this->assertWPError( $this->editor()->propose( $id, [ $change ], $read['version'] ), "Part {$number} {$change['op']}" );
+				$this->assertWPError( $this->work_out( $id, [ $change ] ), "Part {$number} {$change['op']}" );
 			}
 		}
 		$this->assertArrayHasKey( 'text_locked', $parts[8] );
-		$this->assertWPError( $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => 8, 'text' => 'New' ] ], $read['version'] ) );
+		$this->assertWPError( $this->work_out( $id, [ [ 'op' => 'text', 'part' => 8, 'text' => 'New' ] ] ) );
 		// The last group holds a block nothing is known about, so it may move but not go.
-		$this->assertSame( 'plume_page_locked', $this->editor()->propose( $id, [ [ 'op' => 'remove', 'part' => 7 ] ], $read['version'] )->get_error_code() );
-		$this->assertIsArray( $this->editor()->propose( $id, [ [ 'op' => 'move', 'part' => 7, 'before' => 1 ] ], $read['version'] ) );
+		$this->assertSame( 'plume_page_locked', $this->work_out( $id, [ [ 'op' => 'remove', 'part' => 7 ] ] )->get_error_code() );
+		$this->assertIsArray( $this->work_out( $id, [ [ 'op' => 'move', 'part' => 7, 'before' => 1 ] ] ) );
 	}
 
 	/**
 	 * @dataProvider unsafe_text
 	 */
 	public function test_new_words_cannot_run_or_embed_anything( string $text ): void {
-		$id     = $this->page();
-		$before = get_post( $id )->post_content;
+		$id = $this->page();
 
-		$result = $this->editor()->propose(
+		$result = $this->work_out(
 			$id,
 			[
 				[
@@ -378,12 +319,10 @@ HTML;
 					'part' => 2,
 					'text' => $text,
 				],
-			],
-			$this->editor()->read( $id )['version']
+			]
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( $before, get_post( $id )->post_content );
 	}
 
 	public function unsafe_text(): array {
@@ -406,11 +345,11 @@ HTML;
 			'image_id' => $this->new_image,
 			'alt'      => '[gallery]',
 		];
-		$this->assertSame( 'plume_page_shortcode', $this->editor()->propose( $id, [ $change ], $this->editor()->read( $id )['version'] )->get_error_code() );
+		$this->assertSame( 'plume_page_shortcode', $this->work_out( $id, [ $change ] )->get_error_code() );
 
 		update_post_meta( $this->new_image, '_wp_attachment_image_alt', '[gallery]' );
 		unset( $change['alt'] );
-		$this->assertSame( 'plume_page_shortcode', $this->editor()->propose( $id, [ $change ], $this->editor()->read( $id )['version'] )->get_error_code() );
+		$this->assertSame( 'plume_page_shortcode', $this->work_out( $id, [ $change ] )->get_error_code() );
 	}
 
 	/**
@@ -418,7 +357,7 @@ HTML;
 	 */
 	public function test_words_sent_back_unchanged_look_the_same_or_cannot_be_changed( string $html ): void {
 		$id   = $this->page( "<!-- wp:paragraph -->\n<p>{$html}</p>\n<!-- /wp:paragraph -->" );
-		$read = $this->editor()->read( $id );
+		$read = $this->read( $id );
 		$part = $read['parts'][0];
 
 		if ( ! isset( $part['text'] ) ) {
@@ -453,7 +392,7 @@ HTML;
 	public function test_bold_with_a_space_inside_can_still_be_reworded(): void {
 		$id = $this->page( "<!-- wp:paragraph -->\n<p><strong>Opening hours: </strong>Monday to Friday.</p>\n<!-- /wp:paragraph -->" );
 
-		$this->assertSame( '**Opening hours:** Monday to Friday.', $this->editor()->read( $id )['parts'][0]['text'] );
+		$this->assertSame( '**Opening hours:** Monday to Friday.', $this->read( $id )['parts'][0]['text'] );
 		$this->apply_text( $id, 1, '**Opening hours:** Monday to Saturday.' );
 		$this->assertStringContainsString( '<p><strong>Opening hours:</strong> Monday to Saturday.</p>', get_post( $id )->post_content );
 	}
@@ -468,7 +407,7 @@ HTML;
 			. '<figure class="wp-block-image"><img src="' . $old . '" alt="" title="Old bike" class="wp-image-' . $this->old_image . '"/>' . $caption . '</figure>' . "\n"
 			. '<!-- /wp:image -->';
 		$id      = $this->page( $content );
-		$this->assertArrayNotHasKey( 'link', $this->editor()->read( $id )['parts'][1] );
+		$this->assertArrayNotHasKey( 'link', $this->read( $id )['parts'][1] );
 
 		$this->change(
 			$id,
@@ -531,8 +470,6 @@ HTML;
 				'post_content' => wp_slash( $content ),
 			]
 		);
-		$version = $this->editor()->read( $id )['version'];
-
 		foreach ( [
 			[
 				'op'   => 'link',
@@ -545,10 +482,10 @@ HTML;
 				'text' => "[Read more]({$url})",
 			],
 		] as $change ) {
-			$result = $this->editor()->propose( $id, [ $change ], $version );
-			$this->assertWPError( $result, $change['op'] );
+			$result = $this->work_out( $id, [ $change ] );
+			// Refused outright, or caught by the check of what WordPress would save.
+			$this->assertTrue( is_wp_error( $result ) || ! SaveCheck::keeps_meaning( [ 'post_content' => $result['content'] ], $id ), $change['op'] );
 		}
-		$this->assertSame( $content, get_post( $id )->post_content );
 	}
 
 	public function addresses_wordpress_cuts_short(): array {
@@ -564,27 +501,7 @@ HTML;
 	public function test_a_shop_cart_checkout_or_account_keeps_what_is_inside(): void {
 		$id = $this->page( "<!-- wp:woocommerce/empty-cart-block -->\n<div class=\"wp-block-woocommerce-empty-cart-block\"><!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Your cart is empty</h2>\n<!-- /wp:heading --></div>\n<!-- /wp:woocommerce/empty-cart-block -->" );
 
-		$this->assertArrayHasKey( 'locked', $this->editor()->read( $id )['parts'][1] );
-	}
-
-	public function test_a_change_the_site_refuses_costs_no_earlier_copy(): void {
-		$id = $this->page();
-		for ( $i = 1; $i <= BeforeCopies::KEEP; $i++ ) {
-			$this->apply_text( $id, 2, "Heading {$i}" );
-		}
-		$kept = array_column( $this->editor()->copies( $id ), 'id' );
-		add_filter(
-			'wp_insert_post_data',
-			static function ( array $data ): array {
-				if ( str_contains( $data['post_content'], 'Refused' ) ) {
-					$data['post_content'] .= 'added';
-				}
-				return $data;
-			}
-		);
-
-		$this->assertSame( 'plume_page_altered', $this->apply_text_result( $id, 2, 'Refused' )->get_error_code() );
-		$this->assertSame( $kept, array_column( $this->editor()->copies( $id ), 'id' ) );
+		$this->assertArrayHasKey( 'locked', $this->read( $id )['parts'][1] );
 	}
 
 	public function test_html_in_new_words_is_shown_as_typed(): void {
@@ -599,121 +516,43 @@ HTML;
 	public function test_a_dropped_link_is_listed_for_the_person(): void {
 		$id = $this->page();
 
-		$proposal = $this->change( $id, [ [ 'op' => 'text', 'part' => 3, 'text' => 'We fix bikes.' ] ] );
+		$result = $this->change( $id, [ [ 'op' => 'text', 'part' => 3, 'text' => 'We fix bikes.' ] ] );
 
-		$this->assertSame( [ 'https://example.org/prices', 'bold' ], $proposal['changes'][0]['dropped'] );
+		$this->assertSame( [ 'https://example.org/prices', 'bold' ], $result['changes'][0]['dropped'] );
 	}
 
-	public function test_a_person_whose_saves_are_filtered_cannot_change_a_page_that_would_lose_code(): void {
+	public function test_a_person_whose_saves_are_filtered_cannot_have_a_page_that_would_lose_code(): void {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$id = $this->page( "<!-- wp:paragraph -->\n<p>Hello</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:html -->\n<iframe src=\"https://example.org/map\"></iframe>\n<!-- /wp:html -->" );
-		if ( is_multisite() ) {
-			grant_super_admin( get_current_user_id() );
-		}
-		$before = get_post( $id )->post_content;
-		$this->assertStringContainsString( '<iframe', $before );
-		$editor = new \WP_User( $this->editor );
-		$editor->add_cap( 'unfiltered_html', false );
-		wp_set_current_user( $this->editor );
-
-		$result = $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => 1, 'text' => 'Hi' ] ], $this->editor()->read( $id )['version'] );
-
-		$this->assertSame( 'plume_page_would_alter', $result->get_error_code() );
-		$this->assertSame( $before, get_post( $id )->post_content );
-	}
-
-	public function test_a_change_that_could_not_be_undone_is_refused(): void {
-		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		$old = wp_get_attachment_url( $this->old_image );
-		$id  = $this->page( '<!-- wp:image {"id":' . $this->old_image . '} -->' . "\n" . '<figure class="wp-block-image"><img src="' . $old . '" alt="" class="wp-image-' . $this->old_image . '" onload="x()"/></figure>' . "\n" . '<!-- /wp:image -->' );
+		$content = get_post( $id )->post_content;
+		$this->assertStringContainsString( '<iframe', $content );
 		( new \WP_User( $this->editor ) )->add_cap( 'unfiltered_html', false );
 		wp_set_current_user( $this->editor );
 
-		$result = $this->editor()->propose(
-			$id,
-			[
-				[
-					'op'       => 'picture',
-					'part'     => 1,
-					'image_id' => $this->new_image,
-				],
-			],
-			$this->editor()->read( $id )['version']
-		);
-
-		$this->assertSame( 'plume_page_would_alter', $result->get_error_code() );
-	}
-
-	public function test_a_page_the_site_alters_on_saving_is_put_back(): void {
-		$id     = $this->page();
-		$before = get_post( $id )->post_content;
-		add_filter(
-			'wp_insert_post_data',
-			static function ( array $data ): array {
-				if ( str_contains( $data['post_content'], 'What we do' ) ) {
-					$data['post_content'] .= 'added';
-				}
-				return $data;
-			}
-		);
-
-		$result = $this->editor()->apply( $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => 2, 'text' => 'What we do' ] ], $this->editor()->read( $id )['version'] )['id'] );
-
-		$this->assertSame( 'plume_page_altered', $result->get_error_code() );
-		$this->assertSame( $before, get_post( $id )->post_content );
-		$this->assertSame( [], $this->editor()->copies( $id ) );
+		$this->assertFalse( SaveCheck::keeps_meaning( [ 'post_content' => $content ], $id ) );
+		$this->assertTrue( SaveCheck::keeps_meaning( [ 'post_content' => str_replace( 'OLDID', (string) $this->old_image, self::PAGE ) ], $id ), 'A tag or an empty setting written another way says the same.' );
 	}
 
 	public function test_a_line_break_in_the_stored_markup_is_not_shown_as_a_break(): void {
 		$id = $this->page( "<!-- wp:paragraph -->\n<p>One\ntwo</p>\n<!-- /wp:paragraph -->" );
 
-		$this->assertSame( 'One two', $this->editor()->read( $id )['parts'][0]['text'] );
-	}
-
-	public function test_a_page_left_altered_by_the_site_can_still_be_undone(): void {
-		$id     = $this->page();
-		$before = get_post( $id )->post_content;
-		$add    = static function ( array $data ): array {
-			$data['post_content'] .= 'added';
-			return $data;
-		};
-		$proposal = $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => 2, 'text' => 'What we do' ] ], $this->editor()->read( $id )['version'] );
-		add_filter( 'wp_insert_post_data', $add );
-
-		$this->assertSame( 'plume_page_not_restored', $this->editor()->apply( $proposal['id'] )->get_error_code() );
-		remove_filter( 'wp_insert_post_data', $add );
-
-		$this->editor()->undo( $id, $this->editor()->copies( $id )[0]['id'] );
-		$this->assertSame( $before, get_post( $id )->post_content );
-	}
-
-	public function test_a_template_the_theme_no_longer_has_does_not_stop_the_save(): void {
-		$id = $this->page();
-		update_post_meta( $id, '_wp_page_template', 'gone.php' );
-
-		$applied = $this->apply_text( $id, 2, 'What we do' );
-
-		$this->assertIsArray( $applied );
-		$this->assertSame( 'gone.php', get_post_meta( $id, '_wp_page_template', true ) );
+		$this->assertSame( 'One two', $this->read( $id )['parts'][0]['text'] );
 	}
 
 	public function test_a_live_page_is_refused_while_publishing_is_switched_off(): void {
 		$live  = $this->page();
 		$draft = $this->page( self::PAGE, 'draft' );
 		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
-		$change = [ [ 'op' => 'text', 'part' => 2, 'text' => 'What we do' ] ];
 
-		$this->assertSame( 'plume_page_switched_off', $this->editor()->propose( $live, $change, $this->editor()->read( $live )['version'] )->get_error_code() );
-		$this->assertIsArray( $this->editor()->propose( $draft, $change, $this->editor()->read( $draft )['version'] ) );
+		$this->assertSame( 'plume_page_switched_off', $this->editor()->access( $live )->get_error_code() );
+		$this->assertInstanceOf( \WP_Post::class, $this->editor()->access( $draft ) );
 	}
 
-	public function test_a_page_someone_else_has_open_is_not_saved_over(): void {
-		$id       = $this->page();
-		$proposal = $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => 2, 'text' => 'What we do' ] ], $this->editor()->read( $id )['version'] );
+	public function test_a_page_someone_else_has_open_is_refused(): void {
+		$id = $this->page();
 		update_post_meta( $id, '_edit_lock', time() . ':' . self::factory()->user->create( [ 'role' => 'editor' ] ) );
 
-		$this->assertSame( 'plume_page_locked', $this->editor()->apply( $proposal['id'] )->get_error_code() );
-		$this->assertStringContainsString( 'Our services', get_post( $id )->post_content );
+		$this->assertSame( 'plume_page_locked', $this->editor()->access( $id )->get_error_code() );
 	}
 
 	public function test_a_home_page_built_by_the_theme_template_is_refused(): void {
@@ -730,22 +569,28 @@ HTML;
 		);
 		wp_set_object_terms( $template, get_stylesheet(), 'wp_theme' );
 
-		$this->assertSame( 'plume_page_template', $this->editor()->read( $id )->get_error_code() );
+		$this->assertSame( 'plume_page_template', $this->editor()->access( $id )->get_error_code() );
 
 		wp_update_post( [ 'ID' => $template, 'post_content' => '<!-- wp:post-content /-->' ] );
-		$this->assertIsArray( $this->editor()->read( $id ) );
+		$this->assertInstanceOf( \WP_Post::class, $this->editor()->access( $id ) );
 		remove_theme_support( 'block-templates' );
 	}
 
 	public function test_only_the_newest_copies_are_kept_privately_and_go_with_the_page(): void {
 		$id = $this->page();
+		// A site with revisions switched off keeps its copies all the same.
+		add_filter( 'wp_revisions_to_keep', '__return_zero' );
 		for ( $i = 1; $i <= BeforeCopies::KEEP + 2; $i++ ) {
-			$this->apply_text( $id, 2, "Heading {$i}" );
+			wp_update_post( wp_slash( [ 'ID' => $id, 'post_content' => "<!-- wp:paragraph -->\n<p>{$i}</p>\n<!-- /wp:paragraph -->" ] ) );
+			$this->assertIsArray( PageVersions::keep( get_post( $id ) ) );
 		}
 
-		$this->assertCount( BeforeCopies::KEEP, $this->editor()->copies( $id ) );
+		$this->assertCount( BeforeCopies::KEEP, BeforeCopies::all( $id ) );
+		$this->assertNull( PageVersions::keep( get_post( $id ) ), 'The newest copy already holds the page.' );
+		$this->assertNull( PageVersions::earlier( get_post( $id ) ) );
 		$this->assertTrue( is_protected_meta( BeforeCopies::META_KEY, 'post' ) );
 		$this->assertTrue( apply_filters( 'wxr_export_skip_postmeta', false, BeforeCopies::META_KEY, null ) );
+		$this->assertSame( [ 'other' ], array_values( apply_filters( 'pll_copy_post_metas', [ 'other', BeforeCopies::META_KEY ] ) ) );
 		// Another plugin's filter may hand on nothing at all, which must not stop the export.
 		$this->assertFalse( BeforeCopies::skip_export( null, '_edit_lock' ) );
 		$rest = $this->rest_do( 'GET', "/wp/v2/pages/{$id}", [ 'context' => 'edit' ] );
@@ -756,30 +601,57 @@ HTML;
 		$this->assertSame( '0', $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} WHERE meta_key = %s", BeforeCopies::META_KEY ) ) );
 	}
 
+	/**
+	 * The page as numbered parts, as the request describes it.
+	 */
+	private function read( int $id ): array {
+		$post  = get_post( $id );
+		$parts = PageParts::of( $post->post_content, BlockTree::parse( $post->post_content ), $this->editor()->is_template_locked( $post ) );
+
+		return [ 'parts' => array_values( array_map( [ PageParts::class, 'describe' ], $parts ) ) ];
+	}
+
 	private function editor(): PageEditor {
 		return new PageEditor( new ToolRegistry() );
 	}
 
 	/**
-	 * Propose changes and approve them.
+	 * What the changes would make of the stored page.
+	 */
+	private function work_out( int $id, array $changes ): array|\WP_Error {
+		return PageChanges::apply( get_post( $id )->post_content, $changes );
+	}
+
+	/**
+	 * Work the changes out and save them, as the block editor does.
 	 */
 	private function change( int $id, array $changes ): array {
-		$proposal = $this->editor()->propose( $id, $changes, $this->editor()->read( $id )['version'] );
-		$this->assertNotWPError( $proposal );
-		$this->assertNotWPError( $this->editor()->apply( $proposal['id'] ) );
-		$this->assertSame( $proposal['content'], get_post( $id )->post_content );
+		$result = $this->work_out( $id, $changes );
+		$this->assertNotWPError( $result );
+		wp_update_post(
+			wp_slash(
+				[
+					'ID'           => $id,
+					'post_content' => $result['content'],
+				]
+			)
+		);
+		$this->assertSame( $result['content'], get_post( $id )->post_content );
 
-		return $proposal;
+		return $result;
 	}
 
 	private function apply_text( int $id, int $part, string $text ): array {
-		return $this->apply_text_result( $id, $part, $text );
-	}
-
-	private function apply_text_result( int $id, int $part, string $text ): array|\WP_Error {
-		$proposal = $this->editor()->propose( $id, [ [ 'op' => 'text', 'part' => $part, 'text' => $text ] ], $this->editor()->read( $id )['version'] );
-
-		return $this->editor()->apply( $proposal['id'] );
+		return $this->change(
+			$id,
+			[
+				[
+					'op'   => 'text',
+					'part' => $part,
+					'text' => $text,
+				],
+			]
+		);
 	}
 
 	private function page( string $content = self::PAGE, string $status = 'publish' ): int {

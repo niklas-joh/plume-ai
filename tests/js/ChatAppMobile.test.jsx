@@ -40,7 +40,7 @@ describe( 'ChatApp on a phone', () => {
 		window.plumeData = {
 			defaultProvider: 'claude',
 			credits: { left: 64, limit: 100 },
-			links: { usage: '/wp-admin/admin.php?page=plume-usage' },
+			links: { usage: '/wp-admin/admin.php?page=plume-settings&tab=usage' },
 		};
 		apiFetch.mockImplementation( ( { path } ) =>
 			path === '/plume/v1/conversations'

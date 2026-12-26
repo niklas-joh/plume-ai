@@ -52,6 +52,7 @@ final class Api {
 	 * @var string[]
 	 */
 	public const CAPABILITIES = [
+		'background.allowance',
 		'background.text',
 		'connection.choice',
 		'connection.chosen',

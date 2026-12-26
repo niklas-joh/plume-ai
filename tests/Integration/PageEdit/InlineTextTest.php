@@ -90,7 +90,7 @@ class InlineTextTest extends IntegrationTestCase {
 		foreach ( [ 'https://example.org/a', 'http://example.org', 'mailto:a@example.org', 'tel:+3521234', '/contact', '#top', '?page=2' ] as $url ) {
 			$this->assertTrue( InlineText::is_allowed_link( $url ), $url );
 		}
-		foreach ( [ '', 'javascript:alert(1)', 'data:text/html,x', '//example.org', 'contact', 'https:example.org', "https://example.org/\n" ] as $url ) {
+		foreach ( [ '', 'javascript:alert(1)', 'data:text/html,x', '//example.org', 'contact', 'https:example.org', "https://example.org/\n", "https://example.org/\u{202E}moc.live" ] as $url ) {
 			$this->assertFalse( InlineText::is_allowed_link( $url ), $url );
 		}
 	}

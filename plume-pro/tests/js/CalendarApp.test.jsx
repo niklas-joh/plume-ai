@@ -146,9 +146,8 @@ describe( 'CalendarApp', () => {
 		jest.restoreAllMocks();
 	} );
 
-	it( 'opens on the current month as a table with one h1', async () => {
+	it( 'opens on the current month as a table', async () => {
 		await mount();
-		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
 		expect( container.querySelector( 'h2' ).textContent ).toBe( 'March 2026' );
 		// Sunday start: five rows for March 2026.
 		expect( container.querySelectorAll( 'tbody tr' ) ).toHaveLength( 5 );

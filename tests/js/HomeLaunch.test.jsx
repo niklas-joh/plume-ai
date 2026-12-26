@@ -20,7 +20,7 @@ jest.mock(
 	() => new Proxy( {}, { get: () => () => <span /> } )
 );
 
-const USAGE = '/wp-admin/admin.php?page=plume-usage';
+const USAGE = '/wp-admin/admin.php?page=plume-settings&tab=usage';
 const GAPS = {
 	scope: 'site',
 	total: 5,

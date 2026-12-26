@@ -283,8 +283,22 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 'Write a post.', ProviderBuilderDouble::$text_calls['prompt'] );
 		$this->assertSame( 'You are an editor.', ProviderBuilderDouble::$text_calls['system'] );
 		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
-		$this->assertSame( 1500, ProviderBuilderDouble::$text_calls['max_tokens'] );
 		$this->assertSame( \Plume\Providers\WordPressAi\ModelChoice::preferences( 'claude' ), ProviderBuilderDouble::$text_calls['model'], "Plume's balanced models are preferred" );
+	}
+
+	/**
+	 * A connected model thinks before it answers, out of the same limit, so a short limit is raised.
+	 *
+	 * @testWith [512, 4096]
+	 *           [1500, 4096]
+	 *           [8192, 8192]
+	 */
+	public function test_a_connected_model_is_given_room_to_think_before_it_answers( int $wanted, int $sent ): void {
+		ProviderBuilderDouble::$text_answer = new ProviderTextResultDouble( 'Hello.', 'claude-sonnet-4', 12, 34 );
+
+		( new WordPressAiProvider() )->complete( new CompletionRequest( [ [ 'role' => 'user', 'content' => 'Write a title.' ] ], '', '', 0.4, $wanted ) );
+
+		$this->assertSame( $sent, ProviderBuilderDouble::$text_calls['max_tokens'] );
 	}
 
 	/** On the connected route both one-shot text and chat are pinned to Claude, whatever else is connected. */
@@ -514,6 +528,7 @@ class WordPressAiProviderTest extends TestCase {
 		$this->assertSame( 'google', ProviderBuilderDouble::$text_calls['provider'] );
 		$this->assertSame( [ [ 'google', 'new' ] ], ProviderBuilderDouble::$text_calls['model'] );
 		$this->assertArrayNotHasKey( 'temperature', ProviderBuilderDouble::$text_calls );
+		$this->assertSame( 4096, ProviderBuilderDouble::$text_calls['max_tokens'], 'A conversation gets the same room' );
 	}
 
 	/** Without a named writer the SDK could hand the conversation to any connected provider. */

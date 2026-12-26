@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Numbers every block of a page in the order it appears.
  *
- * A part has editable fields (`text`, `link`, `picture`) only for the blocks listed here.
+ * A part has editable fields (`text`, `link`, `picture`, `table`) only for the blocks listed here.
  * A top-level part is also a section, which can be moved or removed.
  *
  * @since 2.7.0
@@ -106,12 +106,12 @@ final class PageParts {
 			'depth'   => $part['depth'],
 			'section' => null !== $part['section'],
 		];
-		foreach ( [ 'text', 'link', 'picture', 'preview' ] as $field ) {
+		foreach ( [ 'text', 'link', 'picture', 'table', 'preview' ] as $field ) {
 			if ( isset( $part[ $field ] ) ) {
 				$shown[ $field ] = $part[ $field ];
 			}
 		}
-		foreach ( [ 'locked', 'text_locked', 'picture_locked' ] as $key ) {
+		foreach ( [ 'locked', 'text_locked', 'picture_locked', 'table_locked' ] as $key ) {
 			if ( isset( $part[ $key ] ) ) {
 				$shown[ $key ] = self::reason( $part[ $key ] );
 			}
@@ -135,6 +135,7 @@ final class PageParts {
 			'bindings'      => \__( 'Its content comes from somewhere else on the site.', 'plume' ),
 			'formatting'    => \__( 'Its words carry formatting that could not be kept.', 'plume' ),
 			'shortcode'     => \__( 'It holds a shortcode.', 'plume' ),
+			'table'         => \__( 'Its table has merged cells, more rows than can be taken or something else that could not be kept.', 'plume' ),
 			'background'    => \__( 'Its picture is a video, a fixed or repeated background, or the featured image.', 'plume' ),
 			default         => \__( 'It is a kind of block that cannot be changed here.', 'plume' ),
 		};
@@ -156,6 +157,8 @@ final class PageParts {
 			'core/heading'   => "/^(\s*<h[1-6]{$attributes}>)(.*)<\/h[1-6]>\s*$/s",
 			'core/list-item' => $is_alone ? "/^(\s*<li{$attributes}>)(.*)<\/li>\s*$/s" : "/^(\s*<li{$attributes}>)(.*)$/s",
 			'core/button'    => "/^(\s*<div{$attributes}>\s*<(?:a|button){$attributes}>)(.*)<\/(?:a|button)>\s*<\/div>\s*$/s",
+			// The question of a question and answer. What follows it is the answer's own blocks.
+			'core/details'   => "/^(\s*<details{$attributes}>\s*<summary{$attributes}>)(.*?)<\/summary>/s",
 			default          => null,
 		};
 		if ( null === $pattern || ! preg_match( $pattern, $html, $found ) ) {
@@ -199,7 +202,7 @@ final class PageParts {
 		if ( null === $lock ) {
 			$part += self::fields( $content, $node, $own );
 		}
-		if ( ! isset( $part['text'] ) ) {
+		if ( ! isset( $part['text'] ) && ! isset( $part['table'] ) ) {
 			$preview = trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $own ) ) );
 			if ( '' !== $preview ) {
 				$part['preview'] = mb_substr( $preview, 0, self::PREVIEW_MAX_LENGTH );
@@ -258,6 +261,15 @@ final class PageParts {
 		if ( \in_array( $name, self::TEXT_BLOCKS, true ) || 'core/button' === $name ) {
 			return self::text_fields( $content, $node, $own );
 		}
+		if ( 'core/table' === $name ) {
+			$rows = PageTable::rows( $own );
+			return null === $rows ? [ 'table_locked' => 'table' ] : [ 'table' => $rows ];
+		}
+		if ( 'core/details' === $name ) {
+			// An unusual question keeps only its words from changing: the section can still move.
+			$fields = self::text_fields( $content, $node, $own );
+			return isset( $fields['locked'] ) ? [ 'text_locked' => 'formatting' ] : $fields;
+		}
 		if ( ! \in_array( $name, self::PICTURE_BLOCKS, true ) ) {
 			return [];
 		}
@@ -297,7 +309,7 @@ final class PageParts {
 	}
 
 	/**
-	 * The words of a paragraph, heading, list item or button, and a button's link.
+	 * The words of a paragraph, heading, list item, button or question, and a button's link.
 	 *
 	 * @since 2.7.0
 	 * @param string $content Page content.

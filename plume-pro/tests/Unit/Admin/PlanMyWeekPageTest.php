@@ -12,8 +12,12 @@ namespace Plume\Pro\Tests\Unit\Admin;
 use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
+use Plume\Extension\Api;
 use Plume\Pro\Admin\PlanMyWeekPage;
+use Plume\Pro\Licensing\Freemius;
+use Plume\Pro\Runs\Inbox;
 use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Skills\PlanMyWeek;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\PlanMyWeekSettings;
@@ -22,7 +26,7 @@ use Plume\Pro\Tests\Unit\Skills\FakeSite;
 require_once dirname( __DIR__, 2 ) . '/Helpers/action-scheduler-stub.php';
 
 /**
- * Covers who may use the page, what each form changes and what the page shows.
+ * Covers who may use the page, what the form changes and starts, and what the page shows.
  *
  * @since NEXT_VERSION
  */
@@ -59,11 +63,32 @@ class PlanMyWeekPageTest extends TestCase {
 	private array $cron = [];
 
 	/**
-	 * Runs started, as [ skill, user, budget, delay ].
+	 * Runs started, as [ skill, user, note left on the run ].
 	 *
-	 * @var array<int,array{0:string,1:int,2:int,3:int}>
+	 * @var array<int,array{0:string,1:int,2:string}>
 	 */
 	private array $started = [];
+
+	/**
+	 * Whether the licence is paid and active.
+	 *
+	 * @var bool
+	 */
+	private bool $licensed = true;
+
+	/**
+	 * Whether a run is queued or working.
+	 *
+	 * @var bool
+	 */
+	private bool $live_run = false;
+
+	/**
+	 * What Plume AI says about its allowance, or null for a copy that cannot say.
+	 *
+	 * @var bool|null
+	 */
+	private ?bool $uses_allowance = true;
 
 	protected function setUp(): void {
 		parent::setUp();
@@ -135,10 +160,23 @@ class PlanMyWeekPageTest extends TestCase {
 		\Patchwork\redefine(
 			RunEngine::class . '::start',
 			function ( string $skill, int $user, int $budget, string $trigger = 'now', string $ref = '', int $delay = 0 ) use ( &$started ) {
-				$started[] = [ $skill, $user, $budget, $delay ];
+				$started[] = [ $skill, $user, $ref ];
 				return 9;
 			}
 		);
+		$licensed = &$this->licensed;
+		$live_run = &$this->live_run;
+		$uses     = &$this->uses_allowance;
+		\Patchwork\redefine( PlanMyWeek::class . '::has_licence', static function () use ( &$licensed ) { return $licensed; } );
+		\Patchwork\redefine( RunStore::class . '::has_live_run', function () use ( &$live_run ) { return $live_run; } );
+		\Patchwork\redefine(
+			Api::class . '::supports',
+			static function ( string $capability ) use ( &$uses ) {
+				return 'background.allowance' !== $capability || null !== $uses;
+			}
+		);
+		// Set on the page itself, because the released Plume AI this suite also runs against may not have the method yet.
+		\Patchwork\redefine( PlanMyWeekPage::class . '::uses_allowance', static function () use ( &$uses ) { return $uses ?? \Patchwork\relay(); } );
 	}
 
 	protected function tearDown(): void {
@@ -150,14 +188,15 @@ class PlanMyWeekPageTest extends TestCase {
 	}
 
 	/**
-	 * Run a handler and return where it redirected to.
+	 * Send the form and return where the browser was sent.
 	 *
-	 * @param callable $handler The handler.
+	 * @param array<string,mixed> $fields What was posted.
 	 * @return string
 	 */
-	private function submit( callable $handler ): string {
+	private function submit( array $fields ): string {
+		$_POST = $fields;
 		try {
-			$handler();
+			PlanMyWeekPage::handle_save();
 		} catch ( \RuntimeException $e ) {
 			$this->assertSame( 'redirected', $e->getMessage() );
 		}
@@ -181,9 +220,7 @@ class PlanMyWeekPageTest extends TestCase {
 	}
 
 	public function test_saving_switches_it_on_as_the_logged_in_person_and_arms_the_schedule(): void {
-		$_POST = [ 'enabled' => '1', 'per_week' => '2', 'user' => '999' ];
-
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$url = $this->submit( [ 'enabled' => '1', 'per_week' => '2', 'user' => '999' ] );
 
 		$this->assertSame( [ PlanMyWeekPage::ACTION_SAVE ], $this->nonces );
 		$this->assertTrue( PlanMyWeekSettings::enabled() );
@@ -195,25 +232,17 @@ class PlanMyWeekPageTest extends TestCase {
 	}
 
 	public function test_saving_cleans_the_number_of_posts(): void {
-		$_POST = [ 'enabled' => '1', 'per_week' => '-9' ];
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
-		$this->assertSame( 4, PlanMyWeekSettings::per_week(), 'absint turns -9 into 9, which is capped at 4.' );
+		$this->submit( [ 'enabled' => '1', 'per_week' => '9' ] );
+		$this->assertSame( 4, PlanMyWeekSettings::per_week() );
 
-		$_POST = [ 'enabled' => '1', 'per_week' => 'many' ];
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
-		$this->assertSame( 1, PlanMyWeekSettings::per_week() );
-
-		$_POST = [ 'enabled' => '1' ];
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
-		$this->assertSame( 3, PlanMyWeekSettings::per_week(), 'The default when the field is missing.' );
+		$this->submit( [ 'enabled' => '1', 'per_week' => 'many' ] );
+		$this->assertSame( 4, PlanMyWeekSettings::per_week(), 'What is not a number leaves it as it was.' );
 	}
 
 	public function test_saving_stores_the_day_and_time_and_moves_the_pending_run(): void {
 		PlanMyWeekSettings::set_enabled( true, 5 );
 		$this->cron[ PlanMyWeekSchedule::HOOK ] = [ 1 ];
-		$_POST                                  = [ 'enabled' => '1', 'per_week' => '3', 'day' => '3', 'hour' => '7' ];
-
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$this->submit( [ 'enabled' => '1', 'per_week' => '3', 'day' => '3', 'hour' => '7' ] );
 
 		$this->assertSame( 3, PlanMyWeekSettings::day() );
 		$this->assertSame( 7, PlanMyWeekSettings::hour() );
@@ -223,8 +252,7 @@ class PlanMyWeekPageTest extends TestCase {
 	}
 
 	public function test_saving_brings_the_day_and_time_into_range(): void {
-		$_POST = [ 'enabled' => '1', 'day' => '9', 'hour' => '99' ];
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$this->submit( [ 'enabled' => '1', 'day' => '9', 'hour' => '99' ] );
 		$this->assertSame( 6, PlanMyWeekSettings::day() );
 		$this->assertSame( 23, PlanMyWeekSettings::hour() );
 
@@ -235,8 +263,7 @@ class PlanMyWeekPageTest extends TestCase {
 		PlanMyWeekSettings::set_hour( 9 );
 
 		foreach ( [ [], [ 'day' => '', 'hour' => '' ], [ 'day' => 'monday', 'hour' => '6.5' ], [ 'day' => [ '1' ], 'hour' => [ '2' ] ], [ 'day' => '1234567', 'hour' => ' ' ], [ 'day' => '-3', 'hour' => '-3' ] ] as $post ) {
-			$_POST = [ 'enabled' => '1' ] + $post;
-			$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+			$this->submit( [ 'enabled' => '1' ] + $post );
 			$this->assertSame( 4, PlanMyWeekSettings::day(), var_export( $post, true ) );
 			$this->assertSame( 9, PlanMyWeekSettings::hour(), var_export( $post, true ) );
 		}
@@ -245,9 +272,7 @@ class PlanMyWeekPageTest extends TestCase {
 	public function test_saving_with_the_box_unticked_switches_it_off_and_clears_the_schedule(): void {
 		PlanMyWeekSettings::set_enabled( true, 5 );
 		$this->cron[ PlanMyWeekSchedule::HOOK ] = [ 1 ];
-		$_POST                                  = [ 'per_week' => '3' ];
-
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$this->submit( [ 'per_week' => '3' ] );
 
 		$this->assertFalse( PlanMyWeekSettings::enabled() );
 		$this->assertArrayNotHasKey( PlanMyWeekSchedule::HOOK, $this->cron );
@@ -255,9 +280,7 @@ class PlanMyWeekPageTest extends TestCase {
 
 	public function test_saving_again_keeps_the_person_who_switched_it_on(): void {
 		PlanMyWeekSettings::set_enabled( true, 3 );
-		$_POST = [ 'enabled' => '1', 'per_week' => '4' ];
-
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$this->submit( [ 'enabled' => '1', 'per_week' => '4' ] );
 
 		$this->assertSame( 3, PlanMyWeekSettings::user_id() );
 		$this->assertSame( 4, PlanMyWeekSettings::per_week() );
@@ -265,15 +288,12 @@ class PlanMyWeekPageTest extends TestCase {
 
 	public function test_someone_who_cannot_publish_cannot_switch_it_on(): void {
 		Functions\when( 'get_current_user_id' )->justReturn( 6 );
-		$_POST = [ 'enabled' => '1', 'per_week' => '3' ];
-
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$url = $this->submit( [ 'enabled' => '1', 'per_week' => '3' ] );
 
 		$this->assertFalse( PlanMyWeekSettings::enabled() );
 		$this->assertStringEndsWith( 'plan_week=forbidden', $url );
 
-		$_POST = [ 'enabled' => [ 'x' ], 'per_week' => '3' ];
-		$this->submit( [ PlanMyWeekPage::class, 'handle_save' ] );
+		$this->submit( [ 'enabled' => [ 'x' ], 'per_week' => '3' ] );
 		$this->assertFalse( PlanMyWeekSettings::enabled(), 'A list is never a yes.' );
 	}
 
@@ -292,92 +312,99 @@ class PlanMyWeekPageTest extends TestCase {
 		$this->assertFalse( PlanMyWeekSettings::enabled() );
 	}
 
-	public function test_plan_now_starts_a_run_as_the_person_who_pressed_it(): void {
-		PlanMyWeekSettings::set_enabled( true, 3 );
+	public function test_a_plan_can_be_started_on_the_first_visit_with_the_weekly_plan_off(): void {
+		$url = $this->submit( [ 'per_week' => '2', 'when' => 'overnight' ] );
 
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
-
-		$this->assertSame( [ PlanMyWeekPage::ACTION_NOW ], $this->nonces );
-		$this->assertSame( [ [ 'plan-my-week', 5, 60, 0 ] ], $this->started );
+		$this->assertSame( [ PlanMyWeekPage::ACTION_SAVE ], $this->nonces );
+		$this->assertSame( [ [ 'plan-my-week', 5, PlanMyWeek::STARTED_BY_HAND ] ], $this->started );
+		$this->assertSame( 2, PlanMyWeekSettings::per_week(), 'The number on screen is the number planned.' );
+		$this->assertFalse( PlanMyWeekSettings::enabled() );
 		$this->assertStringEndsWith( 'plan_week=started_overnight', $url );
-		$this->assertSame( '1', $this->site->transients[ PlanMyWeek::MANUAL ], 'Overnight is the default.' );
 	}
 
-	public function test_plan_now_asks_for_every_answer_straight_away_only_when_chosen(): void {
-		PlanMyWeekSettings::set_enabled( true, 3 );
-		$_POST = [ 'when' => 'now' ];
+	public function test_plan_now_asks_for_every_answer_straight_away(): void {
+		$url = $this->submit( [ 'when' => 'now' ] );
 
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
-
-		$this->assertSame( 'now', $this->site->transients[ PlanMyWeek::MANUAL ] );
+		$this->assertSame( PlanMyWeek::STARTED_NOW, $this->started[0][2] );
 		$this->assertStringEndsWith( 'plan_week=started', $url );
 	}
 
 	/**
 	 * @dataProvider unknown_choices
 	 *
-	 * @param mixed $choice What the request sent.
+	 * @param array<string,mixed> $fields What was posted.
 	 */
-	public function test_anything_but_now_means_overnight( $choice ): void {
-		PlanMyWeekSettings::set_enabled( true, 3 );
-		$_POST = [ 'when' => $choice ];
+	public function test_anything_but_a_plan_button_only_saves( array $fields ): void {
+		$url = $this->submit( $fields );
 
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
-
-		$this->assertSame( '1', $this->site->transients[ PlanMyWeek::MANUAL ] );
-		$this->assertStringEndsWith( 'plan_week=started_overnight', $url );
+		$this->assertSame( [], $this->started );
+		$this->assertStringEndsWith( 'plan_week=saved', $url );
 	}
 
 	/**
-	 * @return array<string,array{0:mixed}>
+	 * @return array<string,array{0:array<string,mixed>}>
 	 */
 	public static function unknown_choices(): array {
 		return [
-			'empty'     => [ '' ],
-			'unknown'   => [ 'tonight' ],
-			'a list'    => [ [ 'now' ] ],
-			'overnight' => [ 'overnight' ],
+			'no button' => [ [] ],
+			'empty'     => [ [ 'when' => '' ] ],
+			'unknown'   => [ [ 'when' => 'tonight' ] ],
+			'a list'    => [ [ 'when' => [ 'now' ] ] ],
 		];
 	}
 
-	public function test_plan_now_is_refused_on_the_server_while_a_plan_is_under_way(): void {
-		PlanMyWeekSettings::set_enabled( true, 3 );
+	public function test_a_second_plan_is_refused_on_the_server_while_one_is_under_way(): void {
+		$this->live_run = true;
+		$this->assertStringEndsWith( 'plan_week=busy', $this->submit( [ 'when' => 'now' ] ), 'A queued run holds no lock yet.' );
+
+		$this->live_run                          = false;
 		$this->site->options[ PlanMyWeek::LOCK ] = 'other:' . time();
-
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
-
+		$this->assertStringEndsWith( 'plan_week=busy', $this->submit( [ 'when' => 'now' ] ) );
 		$this->assertSame( [], $this->started );
-		$this->assertStringEndsWith( 'plan_week=busy', $url );
 	}
 
-	public function test_the_page_offers_both_buttons_and_both_are_disabled_while_planning(): void {
-		PlanMyWeekSettings::set_enabled( true, 3 );
+	public function test_without_a_licence_nothing_starts_and_nothing_is_switched_on(): void {
+		$this->licensed = false;
 
-		$html = $this->page();
-		$this->assertStringContainsString( 'name="when" value="overnight"', $html );
-		$this->assertStringContainsString( 'name="when" value="now"', $html );
-		$this->assertStringContainsString( 'Plan overnight (recommended)', $html );
-		$this->assertStringNotContainsString( 'disabled', $html );
-
-		$this->site->options[ PlanMyWeek::LOCK ] = 'other:' . time();
-		$busy                                    = $this->page();
-		$this->assertSame( 2, substr_count( $busy, 'disabled="disabled"' ) );
-		$this->assertStringContainsString( 'may already be under way', $busy );
-	}
-
-	public function test_plan_now_when_switched_off_starts_nothing_and_says_so(): void {
-		$url = $this->submit( [ PlanMyWeekPage::class, 'handle_now' ] );
-
+		$this->assertStringEndsWith( 'plan_week=unlicensed', $this->submit( [ 'when' => 'now' ] ) );
+		$this->assertStringEndsWith( 'plan_week=unlicensed', $this->submit( [ 'enabled' => '1' ] ) );
 		$this->assertSame( [], $this->started );
-		$this->assertStringEndsWith( 'plan_week=refused', $url );
-	}
+		$this->assertFalse( PlanMyWeekSettings::enabled() );
 
-	public function test_plan_now_is_refused_for_someone_who_cannot_manage_the_site(): void {
-		$this->admin = false;
 		PlanMyWeekSettings::set_enabled( true, 5 );
+		$this->assertStringEndsWith( 'plan_week=saved', $this->submit( [] ) );
+		$this->assertFalse( PlanMyWeekSettings::enabled(), 'It can always be switched off.' );
+	}
+
+	public function test_a_person_who_has_not_seen_the_charge_warning_starts_nothing(): void {
+		PlanMyWeekSettings::set_charged( true );
+
+		foreach ( [ [ 'when' => 'now' ], [ 'enabled' => '1' ] ] as $fields ) {
+			$this->assertStringEndsWith( 'page=plume-plan-week', $this->submit( $fields ) );
+		}
+		$this->assertSame( [], $this->started );
+		$this->assertFalse( PlanMyWeekSettings::enabled() );
+		$this->assertTrue( PlanMyWeekSettings::charged() );
+
+		$this->submit( [ 'when' => 'now', 'seen_charge' => '1' ] );
+		$this->assertCount( 1, $this->started );
+		$this->assertFalse( PlanMyWeekSettings::charged() );
+	}
+
+	public function test_only_saving_keeps_the_charge_warning(): void {
+		PlanMyWeekSettings::set_charged( true );
+
+		$this->submit( [ 'per_week' => '2', 'seen_charge' => '1' ] );
+
+		$this->assertTrue( PlanMyWeekSettings::charged() );
+	}
+
+	public function test_a_plan_is_refused_for_someone_who_cannot_manage_the_site(): void {
+		$this->admin = false;
+		$_POST       = [ 'when' => 'now' ];
 
 		try {
-			PlanMyWeekPage::handle_now();
+			PlanMyWeekPage::handle_save();
 			$this->fail( 'Expected the request to be refused.' );
 		} catch ( \RuntimeException $e ) {
 			$this->assertSame( 'died', $e->getMessage() );
@@ -402,32 +429,94 @@ class PlanMyWeekPageTest extends TestCase {
 				echo $checked ? 'checked="checked"' : '';
 			}
 		);
-		Functions\when( 'submit_button' )->alias(
-			static function ( string $text, string $type = 'primary', string $name = 'submit', bool $wrap = true, array $attrs = [] ) {
-				echo '<button data-text="' . $text . '"' . ( isset( $attrs['disabled'] ) ? ' disabled' : '' ) . '></button>';
-			}
-		);
+		Functions\when( 'wp_enqueue_style' )->justReturn( true );
+		Functions\when( 'wp_style_add_data' )->justReturn( true );
+		Functions\when( 'plugins_url' )->returnArg();
+		\Patchwork\redefine( Inbox::class . '::listed', static fn() => true );
 		ob_start();
 		PlanMyWeekPage::render();
 		return (string) ob_get_clean();
 	}
 
-	public function test_the_page_shows_the_switch_the_number_and_a_link_to_activity(): void {
+	public function test_the_first_visit_offers_working_buttons_above_the_weekly_switch(): void {
+		$html = $this->page();
+
+		$this->assertStringContainsString( 'name="when" value="overnight"', $html );
+		$this->assertStringContainsString( 'name="when" value="now"', $html );
+		$this->assertStringContainsString( 'uses less of your included allowance', $html );
+		$this->assertStringNotContainsString( 'disabled', $html );
+		$this->assertStringNotContainsString( 'checked="checked"', $html );
+		$this->assertLessThan( strpos( $html, 'name="enabled"' ), strpos( $html, 'name="when"' ) );
+		$this->assertSame( 1, substr_count( $html, '<form' ), 'One form, so a button acts on what is on screen.' );
+	}
+
+	public function test_pressing_enter_in_a_field_only_saves(): void {
+		preg_match( '/<button[^>]*>/', $this->page(), $first );
+
+		$this->assertStringNotContainsString( 'name="when"', $first[0], 'Enter presses the first submit button.' );
+	}
+
+	public function test_the_page_shows_what_is_saved(): void {
 		PlanMyWeekSettings::set_enabled( true, 5 );
 		PlanMyWeekSettings::set_per_week( 2 );
 
 		$html = $this->page();
 
-		$this->assertStringContainsString( 'name="enabled"', $html );
 		$this->assertStringContainsString( 'checked="checked"', $html );
-		$this->assertStringContainsString( 'name="per_week"', $html );
-		$this->assertStringContainsString( 'value="2"', $html );
-		$this->assertStringContainsString( 'max="4"', $html );
+		$this->assertMatchesRegularExpression( '/name="per_week"[^>]* max="4"[^>]* value="2"/', $html );
 		$this->assertStringContainsString( 'nonce-for-' . PlanMyWeekPage::ACTION_SAVE, $html );
-		$this->assertStringContainsString( 'nonce-for-' . PlanMyWeekPage::ACTION_NOW, $html );
-		$this->assertStringContainsString( 'admin.php?page=plume-activity', $html );
-		$this->assertStringNotContainsString( 'disabled', $html );
-		$this->assertStringNotContainsStringIgnoringCase( 'briefing', $html, 'The free briefing no longer exists.' );
+	}
+
+	public function test_a_site_on_its_own_ai_account_gets_one_button_and_no_word_about_the_allowance(): void {
+		$this->uses_allowance = false;
+
+		$html = $this->page();
+
+		$this->assertSame( 1, substr_count( $html, 'name="when"' ) );
+		$this->assertStringContainsString( '>Plan now<', $html );
+		$this->assertStringNotContainsString( 'allowance', $html );
+		$this->assertStringEndsWith( 'plan_week=started', $this->submit( [ 'when' => 'overnight' ] ) );
+	}
+
+	public function test_an_older_plume_that_cannot_say_gets_both_buttons_and_no_word_about_the_allowance(): void {
+		$this->uses_allowance = null;
+
+		$html = $this->page();
+
+		$this->assertSame( 2, substr_count( $html, 'name="when"' ) );
+		$this->assertStringNotContainsString( 'allowance', $html );
+	}
+
+	public function test_a_plan_under_way_is_said_in_words_in_place_of_the_buttons(): void {
+		$this->live_run = true;
+
+		$html = $this->page();
+
+		$this->assertStringContainsString( 'A plan is under way', $html );
+		$this->assertStringNotContainsString( 'name="when"', $html );
+	}
+
+	public function test_without_a_licence_the_page_links_to_it_in_place_of_the_buttons(): void {
+		$this->licensed = false;
+		\Patchwork\redefine( Freemius::class . '::licence_page_url', static fn() => 'https://example.test/licence' );
+
+		$html = $this->page();
+		$this->assertStringContainsString( 'needs an active Plume Pro licence', $html );
+		$this->assertStringContainsString( 'href="https://example.test/licence"', $html );
+		$this->assertStringNotContainsString( 'name="when"', $html );
+		$this->assertStringNotContainsString( 'name="enabled"', $html );
+
+		PlanMyWeekSettings::set_enabled( true, 5 );
+		$this->assertStringContainsString( 'name="enabled"', $this->page(), 'A weekly plan that is on can be switched off.' );
+	}
+
+	public function test_a_charge_warning_is_shown_and_marked_as_seen(): void {
+		PlanMyWeekSettings::set_charged( true );
+
+		$html = $this->page();
+
+		$this->assertStringContainsString( 'reported a cost Plume did not expect', $html );
+		$this->assertStringContainsString( 'name="seen_charge" value="1"', $html );
 	}
 
 	public function test_the_page_offers_every_day_and_hour_with_the_saved_ones_chosen(): void {
@@ -445,7 +534,6 @@ class PlanMyWeekPageTest extends TestCase {
 		$this->assertStringContainsString( '<option value="3" selected="selected">Wednesday<', $html );
 		$this->assertStringContainsString( '<option value="7" selected="selected">07:00<', $html );
 		$this->assertSame( 2, substr_count( $html, 'selected="selected"' ) );
-		$this->assertStringContainsString( 'Europe/Luxembourg', $html );
 	}
 
 	public function test_the_hours_are_written_the_way_the_site_writes_times(): void {
@@ -471,18 +559,10 @@ class PlanMyWeekPageTest extends TestCase {
 		$this->assertStringNotContainsString( 'Next plan', $this->page(), 'A leftover event is not shown once it is off.' );
 	}
 
-	public function test_the_page_says_nothing_about_sunday_any_more(): void {
-		$this->assertStringNotContainsString( 'Sunday evening', $this->page() );
-	}
+	public function test_the_page_shows_why_planning_is_paused(): void {
+		PlanMyWeekSettings::set_paused( 'Planning is paused until you plan again.' );
 
-	public function test_the_page_shows_why_planning_is_paused_and_disables_plan_now_while_off(): void {
-		PlanMyWeekSettings::set_paused( 'Planning is paused until you press Plan now.' );
-
-		$html = $this->page();
-
-		$this->assertStringContainsString( 'Planning is paused until you press Plan now.', $html );
-		$this->assertStringContainsString( ' disabled', $html );
-		$this->assertStringContainsString( 'Switch Plan my week on first.', $html );
+		$this->assertStringContainsString( 'Planning is paused until you plan again.', $this->page() );
 	}
 
 	public function test_the_page_draws_nothing_for_someone_who_cannot_manage_the_site(): void {

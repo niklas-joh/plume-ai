@@ -1,5 +1,5 @@
 /* Shared animations — the single home of the spinner. Imported by every
-   entry that spins something (admin, editor, SEO, Images, Usage). */
+   entry that spins something (admin, editor, SEO, Images, Settings). */
 @keyframes plume-spin {
 
 	to {

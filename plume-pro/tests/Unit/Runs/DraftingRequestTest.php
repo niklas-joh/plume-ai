@@ -26,6 +26,17 @@ use Plume\Pro\Runs\RunStore;
 class DraftingRequestTest extends TestCase {
 
 	/**
+	 * What Plume AI answers.
+	 *
+	 * @var array<string,mixed>
+	 */
+	private array $answer = [
+		'text'    => '',
+		'credits' => 0,
+		'managed' => true,
+	];
+
+	/**
 	 * The tasks handed to Plume AI.
 	 *
 	 * @var array<int,array<string,mixed>>
@@ -42,15 +53,12 @@ class DraftingRequestTest extends TestCase {
 		Functions\when( 'get_locale' )->justReturn( 'en_GB' );
 		$this->tasks = [];
 		$tasks       = &$this->tasks;
+		$answer      = &$this->answer;
 		\Patchwork\redefine(
 			BackgroundText::class . '::write',
-			static function ( array $task ) use ( &$tasks ): array {
+			static function ( array $task ) use ( &$tasks, &$answer ): array {
 				$tasks[] = $task;
-				return [
-					'text'    => '',
-					'credits' => 0,
-					'managed' => true,
-				];
+				return $answer;
 			}
 		);
 		\Patchwork\redefine( SiteCalendar::class . '::categories', static fn() => [ [ 'name' => 'News', 'count' => 2 ] ] );
@@ -86,5 +94,17 @@ class DraftingRequestTest extends TestCase {
 			],
 			$this->tasks[0]
 		);
+	}
+
+	public function test_an_empty_post_that_was_charged_on_the_sites_own_route_is_reported_as_a_charge(): void {
+		$this->answer = [
+			'error'   => 'empty_reply',
+			'credits' => 2,
+			'managed' => false,
+		];
+
+		$draft = ( new Drafting( $this->createMock( RunStore::class ) ) )->draft( 1, 7, 'A title', '', 20 );
+
+		$this->assertSame( 'unexpected_charge', $draft['error'] );
 	}
 }

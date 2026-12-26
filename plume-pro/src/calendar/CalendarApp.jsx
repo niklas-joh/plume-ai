@@ -4,8 +4,6 @@ import { speak } from '@wordpress/a11y';
 import { getSettings } from '@wordpress/date';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import Screen from '../../../src/shared/Screen';
-import PageHeader from '../../../src/shared/PageHeader';
 import { getErrorMessage } from '../../../src/shared/errors';
 import DraftsTray from './DraftsTray';
 import ListView from './ListView';
@@ -386,38 +384,7 @@ export default function CalendarApp() {
 	};
 
 	return (
-		<Screen
-			className="plume-screen--calendar"
-			header={
-				<PageHeader
-					title={ __( 'Calendar', 'plume-pro' ) }
-					description={ __(
-						'See what is scheduled, published and still a draft. Prefer a list? Switch to List view.',
-						'plume-pro'
-					) }
-					actions={
-						<div className="plume-list-tabs">
-							<button
-								type="button"
-								className={ `plume-tab${ view === VIEW_MONTH ? ' is-active' : '' }` }
-								aria-pressed={ view === VIEW_MONTH }
-								onClick={ () => setView( VIEW_MONTH ) }
-							>
-								{ __( 'Month', 'plume-pro' ) }
-							</button>
-							<button
-								type="button"
-								className={ `plume-tab${ view === VIEW_LIST ? ' is-active' : '' }` }
-								aria-pressed={ view === VIEW_LIST }
-								onClick={ () => setView( VIEW_LIST ) }
-							>
-								{ __( 'List', 'plume-pro' ) }
-							</button>
-						</div>
-					}
-				/>
-			}
-		>
+		<>
 			<section aria-busy={ loading }>
 				<div className="plume-calendar__nav">
 					<Button
@@ -446,6 +413,24 @@ export default function CalendarApp() {
 						{ __( 'Today', 'plume-pro' ) }
 					</Button>
 					{ loading && <Spinner /> }
+					<div className="plume-list-tabs">
+						<button
+							type="button"
+							className={ `plume-tab${ view === VIEW_MONTH ? ' is-active' : '' }` }
+							aria-pressed={ view === VIEW_MONTH }
+							onClick={ () => setView( VIEW_MONTH ) }
+						>
+							{ __( 'Month', 'plume-pro' ) }
+						</button>
+						<button
+							type="button"
+							className={ `plume-tab${ view === VIEW_LIST ? ' is-active' : '' }` }
+							aria-pressed={ view === VIEW_LIST }
+							onClick={ () => setView( VIEW_LIST ) }
+						>
+							{ __( 'List', 'plume-pro' ) }
+						</button>
+					</div>
 				</div>
 				{ error && (
 					<Notice status="error" isDismissible={ false }>
@@ -600,6 +585,6 @@ export default function CalendarApp() {
 					moves={ moveControls }
 				/>
 			</div>
-		</Screen>
+		</>
 	);
 }

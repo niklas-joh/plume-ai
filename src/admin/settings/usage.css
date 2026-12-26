@@ -1,15 +1,9 @@
-@import "../styles/tokens.css";
-@import "./plan.css";
-
-/* ── Plan badge (in the page header actions) ── */
-.plume-usage__period {
-	display: inline-block;
-	border: 1px solid var(--plume-color-border);
-	border-radius: var(--plume-radius);
-	padding: var(--plume-space-0-5) var(--plume-space-2);
-	font-size: var(--plume-text-xs);
-	color: var(--plume-color-text-secondary);
-	line-height: 18px; /* 11px × 1.6, rounded to a whole pixel (#1120). */
+/* Credits this month, in Settings, Plan and usage. */
+.plume-plan-tab {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-stack);
+	padding-top: var(--plume-space-6);
 }
 
 .plume-usage__loading {
@@ -223,14 +217,4 @@
 	padding: var(--plume-space-10) var(--plume-space-6);
 	color: var(--plume-color-text-secondary);
 	font-size: var(--plume-text-md);
-}
-
-.plume-usage__connected {
-	margin: 0;
-}
-
-.plume-usage__connected a {
-	display: inline-flex;
-	align-items: center;
-	min-height: var(--plume-tap-target);
 }

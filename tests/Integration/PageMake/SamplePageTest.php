@@ -212,6 +212,11 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertSame( 10, has_action( 'wp_head', [ SamplePage::class, 'marker' ] ) );
 	}
 
+	/**
+	 * A theme that stores all its page settings as one array value renders the sample page correctly.
+	 *
+	 * @return void
+	 */
 	public function test_the_sample_can_be_drawn_where_a_theme_keeps_an_array_of_settings(): void {
 		remove_all_filters( 'pre_option_template' );
 		remove_all_filters( 'pre_option_stylesheet' );

@@ -130,6 +130,8 @@ describe( 'ReviewDrawer for a new post', () => {
 			container.querySelector( '.plume-draft__content h2' )
 		).not.toBeNull();
 		expect( container.textContent ).toContain( 'Full body of the post.' );
+		// There is no older text to compare a new post with.
+		expect( container.textContent ).not.toContain( 'Length:' );
 	} );
 
 	it( 'reads the post as the server would save it, also once it is edited', async () => {
@@ -703,6 +705,7 @@ describe( 'ReviewDrawer for an update', () => {
 			root.unmount();
 		} );
 		document.body.removeChild( container );
+		delete window.plumeData;
 	} );
 
 	const button = ( label ) =>
@@ -770,6 +773,49 @@ describe( 'ReviewDrawer for an update', () => {
 		);
 		expect( container.textContent ).toContain( 'New body.' );
 		expect( subtitle() ).toContain( '1 change' );
+	} );
+
+	it( 'says how long the post is now and how long the saved text will be', async () => {
+		serve(
+			previewOf( {
+				post: {
+					type: 'post',
+					content: `${ paragraph(
+						'One two three.'
+					) }<!-- wp:list --><ul><li>four</li><li>five</li></ul><!-- /wp:list -->`,
+				},
+				proposed: paragraph( 'Two <strong>words</strong>' ),
+			} )
+		);
+		await renderDrawer();
+
+		expect( container.textContent ).toContain(
+			'Length: 5 words now, 2 words after this change.'
+		);
+	} );
+
+	it( 'counts a single word as one word', async () => {
+		serve( previewOf( { proposed: paragraph( 'Short.' ) } ) );
+		await renderDrawer();
+
+		expect( container.textContent ).toContain(
+			'Length: 3 words now, 1 word after this change.'
+		);
+	} );
+
+	it( 'counts characters where the site language counts characters', async () => {
+		window.plumeData = { wordCountType: 'characters_excluding_spaces' };
+		serve(
+			previewOf( {
+				post: { type: 'post', content: paragraph( '日本語の文章' ) },
+				proposed: paragraph( '短い' ),
+			} )
+		);
+		await renderDrawer();
+
+		expect( container.textContent ).toContain(
+			'Length: 6 characters now, 2 characters after this change.'
+		);
 	} );
 
 	it( 'compares with the text as the server would save it', async () => {

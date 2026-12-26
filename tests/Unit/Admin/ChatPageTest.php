@@ -62,6 +62,7 @@ class ChatPageTest extends TestCase {
 				'rest_url'           => 'http://example.test/wp-json/plume/v1',
 				'esc_url_raw'        => null,
 				'get_bloginfo'       => 'Test site',
+				'wp_get_word_count_type' => 'words',
 				'current_user_can'   => true,
 			]
 		);
@@ -188,6 +189,18 @@ class ChatPageTest extends TestCase {
 
 		$this->assertArrayHasKey( 'creditStatus', $this->localised );
 		$this->assertNull( $this->localised['creditStatus'] );
+	}
+
+	/**
+	 * The review counts a rewrite in the unit of the site language.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_render_localises_the_word_count_type(): void {
+		Functions\when( 'wp_get_word_count_type' )->justReturn( 'characters_excluding_spaces' );
+		$this->connected_site( 'free' );
+
+		$this->assertSame( 'characters_excluding_spaces', $this->localised['wordCountType'] );
 	}
 
 	/**

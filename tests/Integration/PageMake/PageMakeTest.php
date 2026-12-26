@@ -192,6 +192,8 @@ class PageMakeTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_the_theme_title_is_hidden_on_a_made_page( string $theme, string $key, ?string $inside, string $hidden ): void {
+		remove_all_filters( 'pre_option_template' );
+		remove_all_filters( 'pre_option_stylesheet' );
 		add_filter( 'pre_option_template', static fn(): string => $theme );
 		add_filter( 'pre_option_stylesheet', static fn(): string => $theme );
 		$id = $this->planned();

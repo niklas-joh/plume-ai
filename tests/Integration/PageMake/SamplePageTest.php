@@ -213,6 +213,8 @@ class SamplePageTest extends IntegrationTestCase {
 	}
 
 	public function test_the_sample_can_be_drawn_where_a_theme_keeps_an_array_of_settings(): void {
+		remove_all_filters( 'pre_option_template' );
+		remove_all_filters( 'pre_option_stylesheet' );
 		add_filter( 'pre_option_template', static fn(): string => 'blocksy' );
 		add_filter( 'pre_option_stylesheet', static fn(): string => 'blocksy' );
 		$this->go_to( SamplePage::urls( self::NEW_SITE )[0]['url'] );

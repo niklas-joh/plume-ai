@@ -61,7 +61,7 @@ class SetupRestTest extends SetupTestCase {
 		);
 
 		$state = $this->start();
-		$this->assertSame( 'Bakery', $state['business'] );
+		$this->assertSame( 'Bakery', SetupStore::read()['business'] );
 		$this->assertSame( [ 'offer', 'first_step', 'prices', 'reach' ], array_column( $state['questions'], 'id' ) );
 		$this->assertSame( [ 'p1', 'p2', 'p3' ], array_column( $state['pages'], 'name' ) );
 		$this->assertSame( 2, $state['spent'] );
@@ -85,7 +85,7 @@ class SetupRestTest extends SetupTestCase {
 
 		$state = self::call( 'POST', '/pages/p1' )[1];
 		$this->assertSame( 'written', $state['pages'][0]['state'] );
-		$this->assertSame( 6, $state['pages'][0]['credits'] );
+		$this->assertSame( 6, SetupStore::read()['pages']['p1']['credits'] );
 
 		$state = self::call(
 			'POST',

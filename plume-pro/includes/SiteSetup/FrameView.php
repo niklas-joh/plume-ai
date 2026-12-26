@@ -39,8 +39,10 @@ final class FrameView {
 
 	/**
 	 * The adjustments a design takes besides its look.
+	 *
+	 * @since NEXT_VERSION
 	 */
-	private const ADJUSTMENTS = [ 'colour', 'corners', 'spacing', 'headings' ];
+	public const ADJUSTMENTS = [ 'colour', 'corners', 'spacing', 'headings' ];
 
 	/**
 	 * Address of a page in the frame.
@@ -100,16 +102,33 @@ final class FrameView {
 		$design = [];
 		if ( isset( $_GET['plume_look'] ) ) {
 			// The nonce does not cover these: Plume keeps only values it knows.
-			$design['style'] = \sanitize_key( \wp_unslash( $_GET['plume_look'] ) );
-			foreach ( self::ADJUSTMENTS as $setting ) {
-				$design[ $setting ] = isset( $_GET[ 'plume_' . $setting ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ 'plume_' . $setting ] ) ) : '';
-			}
+			$design = self::design(
+				\sanitize_key( \wp_unslash( $_GET['plume_look'] ) ),
+				static fn( string $setting ): string => isset( $_GET[ 'plume_' . $setting ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ 'plume_' . $setting ] ) ) : ''
+			);
 		}
 		$name = \sanitize_key( \wp_unslash( $_GET[ self::QUERY ] ) );
 		$page = self::page( $setup, $name, $design );
 		if ( null !== $page && Pages::show( $wp, $page ) ) {
 			FrameMenu::preview( $setup, $name, (int) $wp->query_vars['page_id'] );
 		}
+	}
+
+	/**
+	 * A design as Pages takes it: a look with its adjustments.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $look    Look.
+	 * @param callable $setting Takes the name of an adjustment, returns its value as cleaned text or ''.
+	 * @return array<string, string>
+	 */
+	public static function design( string $look, callable $setting ): array {
+		$design = [ 'style' => \sanitize_text_field( $look ) ];
+		foreach ( self::ADJUSTMENTS as $name ) {
+			$design[ $name ] = \sanitize_text_field( $setting( $name ) );
+		}
+
+		return $design;
 	}
 
 	/**

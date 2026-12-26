@@ -359,13 +359,8 @@ final class FrameMenu {
 	 * @return array<int, array{name: string, id: int, title: string, url: string, home: bool}>
 	 */
 	private static function missing( array $setup, array $pages, array $blocks ): array {
-		$linked = [];
-		$home   = false;
-		foreach ( $blocks as $block ) {
-			$linked[] = (int) ( $block['attrs']['id'] ?? 0 );
-			$home     = $home || 'core/home-link' === $block['blockName'] || SiteMenu::is_home( (string) ( $block['attrs']['url'] ?? '' ) );
-		}
-		$home = $home && Publisher::front( $setup )['ticked'];
+		[ $linked, $home ] = SiteMenu::linked( $blocks );
+		$home              = $home && Publisher::front( $setup )['ticked'];
 
 		return array_values(
 			array_filter(
@@ -374,6 +369,7 @@ final class FrameMenu {
 			)
 		);
 	}
+
 	/**
 	 * A menu link: its words and its address only, as a link with the ID of a draft is not drawn.
 	 *

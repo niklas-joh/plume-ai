@@ -100,6 +100,19 @@ final class SiteSetup {
 	}
 
 	/**
+	 * The refusal for a request to the AI that threw.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{code: string, message: string}
+	 */
+	public static function unreachable(): array {
+		return [
+			'code'    => 'connection_failed',
+			'message' => \__( 'The AI could not be reached. Please try again.', 'plume-pro' ),
+		];
+	}
+
+	/**
 	 * Why nothing can be planned or written now. A set-up already made stays reachable all the same.
 	 *
 	 * @since NEXT_VERSION

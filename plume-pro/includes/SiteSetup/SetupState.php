@@ -84,11 +84,9 @@ final class SetupState {
 				'name'      => $name,
 				'title'     => Drafts::title( $page ),
 				'purpose'   => $page['purpose'],
-				'added'     => $page['added'],
 				'wanted'    => Drafts::wanted( $setup, $page ),
 				'state'     => PageWriter::written( $page ) ? 'written' : ( $interrupted ? 'failed' : $page['state'] ),
 				'note'      => $interrupted ? self::interrupted() : '',
-				'credits'   => $page['credits'],
 				'path'      => $page['path'],
 				'edited'    => ! $live && PageWriter::hand_edited( $page ),
 				'to_check'  => Publisher::gaps( $page ),
@@ -110,8 +108,6 @@ final class SetupState {
 			'mine'              => true,
 			'owner_name'        => '',
 			'sentence'          => $setup['sentence'],
-			'business'          => $setup['business'],
-			'summary'           => $setup['summary'],
 			'planning'          => $planning,
 			'note'              => ! $planning && '' !== $setup['plan_claim'] ? self::interrupted() : '',
 			'questions'         => $setup['pages'] ? SetupQuestions::for_screen( $setup['questions'] ) : [],
@@ -123,11 +119,9 @@ final class SetupState {
 			'sample'            => $example,
 			'designs'           => array_map(
 				static fn( array $design ): array => [
-					'id'       => $design['id'],
-					'name'     => $design['name'],
-					'swatch'   => $design['swatch'],
-					'settings' => $design['settings'],
-					'preview'  => self::preview_url( $previews, $design['settings'] ),
+					'id'      => $design['id'],
+					'name'    => $design['name'],
+					'preview' => self::preview_url( $previews, $design['settings'] ),
 				],
 				$designs['designs'] ?? []
 			),
@@ -176,7 +170,7 @@ final class SetupState {
 	 * of pages would replace it.
 	 *
 	 * @param array<string, mixed>|null $record Put back record.
-	 * @return array{done: bool, at: int, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>}|null
+	 * @return array{done: bool, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>}|null
 	 */
 	private static function record( ?array $record ): ?array {
 		if ( null === $record ) {
@@ -205,7 +199,6 @@ final class SetupState {
 
 		return [
 			'done'   => $record['done'] && empty( $record['undoing'] ),
-			'at'     => (int) $record['at'],
 			// What putting back changes besides the pages.
 			'front'  => null !== $record['front']['before'],
 			'menu'   => $record['menus'] || ! empty( $record['sample']['items'] ),
@@ -245,7 +238,7 @@ final class SetupState {
 	 */
 	private static function preview_url( array $previews, array $settings ): string {
 		$url = $previews[ $settings['style'] ] ?? '';
-		foreach ( $url ? [ 'colour', 'corners', 'spacing', 'headings' ] : [] as $key ) {
+		foreach ( $url ? FrameView::ADJUSTMENTS : [] as $key ) {
 			if ( ! empty( $settings[ $key ] ) ) {
 				$url .= "&plume_{$key}=" . rawurlencode( $settings[ $key ] );
 			}

@@ -87,13 +87,33 @@ final class SetupStore {
 	public static function read_for_change( int $version ): array|WP_Error {
 		$setup = self::read();
 		if ( null === $setup ) {
-			return new WP_Error( 'plume_setup_none', \__( 'There is no set-up under way.', 'plume-pro' ), [ 'status' => 404 ] );
+			return self::none();
 		}
 		if ( \get_current_user_id() !== (int) $setup['user'] ) {
-			return new WP_Error( 'plume_setup_other', \__( 'Somebody else is setting up this site.', 'plume-pro' ), [ 'status' => 403 ] );
+			return self::someone_else();
 		}
 
 		return (int) $setup['version'] === $version ? $setup : self::stale();
+	}
+
+	/**
+	 * The error for a set-up that is not there.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error
+	 */
+	public static function none(): WP_Error {
+		return new WP_Error( 'plume_setup_none', \__( 'There is no set-up under way.', 'plume-pro' ), [ 'status' => 404 ] );
+	}
+
+	/**
+	 * The error for someone else's set-up.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error
+	 */
+	public static function someone_else(): WP_Error {
+		return new WP_Error( 'plume_setup_other', \__( 'Somebody else is setting up this site.', 'plume-pro' ), [ 'status' => 403 ] );
 	}
 
 	/**

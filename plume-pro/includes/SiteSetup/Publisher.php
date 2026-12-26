@@ -326,7 +326,7 @@ final class Publisher {
 					$refusal['message'] = \__( 'Set it back to draft, without a password or a date ahead, then publish again.', 'plume-pro' );
 				}
 
-				return self::named( $refusal, Drafts::title( $page ) );
+				return Drafts::named( $refusal, Drafts::title( $page ) );
 			}
 		}
 
@@ -429,7 +429,7 @@ final class Publisher {
 					$record['pages'][ $name ]['hash'] = '';
 					SetupStore::save_record( $record );
 
-					return self::named( $got, $page['title'] );
+					return Drafts::named( $got, $page['title'] );
 				}
 			} elseif ( '' === $page['hash'] ) {
 				// Live without Plume ever trying: the person published it, and it stays theirs.
@@ -613,7 +613,7 @@ final class Publisher {
 			SetupStore::save_record( $record );
 			$got = Pages::set_status( $sample['id'], 'draft' );
 			if ( isset( $got['code'] ) ) {
-				return self::named( $got, (string) \get_post_field( 'post_title', $sample['id'], 'raw' ) );
+				return Drafts::named( $got, (string) \get_post_field( 'post_title', $sample['id'], 'raw' ) );
 			}
 			// Plume noted on the page that it took it offline.
 			$record['sample']['marked'] = true;
@@ -887,19 +887,5 @@ final class Publisher {
 	 */
 	private static function redraw(): WP_Error {
 		return new WP_Error( 'plume_setup_redraw', \__( 'Your pages have changed since the drafts were made. Look at them again before you publish.', 'plume-pro' ), [ 'status' => 409 ] );
-	}
-
-	/**
-	 * A refusal that says which page it is about.
-	 *
-	 * @param array<string, mixed> $refusal From Pages.
-	 * @param string               $title   Page title.
-	 * @return array<string, mixed>
-	 */
-	private static function named( array $refusal, string $title ): array {
-		/* translators: 1: page title, 2: what went wrong. */
-		$refusal['message'] = \sprintf( \__( '%1$s: %2$s', 'plume-pro' ), $title, $refusal['message'] );
-
-		return $refusal;
 	}
 }

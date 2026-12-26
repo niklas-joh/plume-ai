@@ -154,10 +154,7 @@ final class PageWriter {
 		try {
 			$got = Pages::write( $brief );
 		} catch ( \Throwable ) {
-			$got = [
-				'code'    => 'connection_failed',
-				'message' => \__( 'The AI could not be reached. Please try again.', 'plume-pro' ),
-			];
+			$got = SiteSetup::unreachable();
 		}
 
 		return SetupStore::locked(

@@ -86,40 +86,61 @@ final class SetupRestController {
 				],
 			]
 		);
-		\register_rest_route(
-			self::API_NAMESPACE,
-			self::ROUTE . '/answers',
+		$post   = static function ( string $path, string $callback, string $permission, array $args = [] ): void {
+			\register_rest_route(
+				self::API_NAMESPACE,
+				self::ROUTE . $path,
+				[
+					'methods'             => WP_REST_Server::CREATABLE,
+					'callback'            => [ self::class, $callback ],
+					'permission_callback' => [ self::class, $permission ],
+					'args'                => $args,
+				]
+			);
+		};
+		$object = [
+			'type'     => 'object',
+			'required' => true,
+		];
+		$post(
+			'/answers',
+			'answers',
+			'may_change',
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'answers' ],
-				'permission_callback' => $own,
-				'args'                => [
-					'version' => $version,
-					'answers' => [
-						'type'     => 'object',
-						'required' => true,
-					],
-				],
+				'version' => $version,
+				'answers' => $object,
 			]
 		);
-		\register_rest_route(
-			self::API_NAMESPACE,
-			self::ROUTE . '/pages/(?P<name>p[0-9]{1,2})',
+		$post( '/pages/(?P<name>p[0-9]{1,2})', 'write', 'may_change', [ 'again' => $boolean ] );
+		$post( '/drafts', 'drafts', 'may_change', [ 'version' => $version ] );
+		$post(
+			'/publish',
+			'publish',
+			'may_change',
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'write' ],
-				'permission_callback' => $own,
-				'args'                => [ 'again' => $boolean ],
+				'version'     => $version,
+				'hashes'      => $object,
+				'front'       => $boolean,
+				'menu'        => $boolean,
+				'sample_page' => $boolean,
+				'gaps_seen'   => $boolean,
 			]
 		);
-		\register_rest_route(
-			self::API_NAMESPACE,
-			self::ROUTE . '/drafts',
+		$post( '/undo', 'undo', 'may_undo', [ 'version' => [ 'type' => 'integer' ] ] );
+		$post( '/hide', 'hide', 'may_undo' );
+		$post(
+			'/choices',
+			'choices',
+			'may_change',
 			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'drafts' ],
-				'permission_callback' => $own,
-				'args'                => [ 'version' => $version ],
+				'version'     => [ 'type' => 'integer' ],
+				'design'      => [ 'type' => 'string' ],
+				'pages'       => [ 'type' => 'object' ],
+				'added'       => [ 'type' => 'object' ],
+				'menu'        => $boolean,
+				'front'       => $boolean,
+				'sample_page' => $boolean,
+				'asked'       => $boolean,
 			]
 		);
 		\register_rest_route(
@@ -129,65 +150,7 @@ final class SetupRestController {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => [ self::class, 'preview' ],
 				'permission_callback' => $own,
-				'args'                => array_fill_keys( [ 'look', 'colour', 'corners', 'spacing', 'headings' ], [ 'type' => 'string' ] ),
-			]
-		);
-		\register_rest_route(
-			self::API_NAMESPACE,
-			self::ROUTE . '/publish',
-			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'publish' ],
-				'permission_callback' => $own,
-				'args'                => [
-					'version'     => $version,
-					'hashes'      => [
-						'type'     => 'object',
-						'required' => true,
-					],
-					'front'       => $boolean,
-					'menu'        => $boolean,
-					'sample_page' => $boolean,
-					'gaps_seen'   => $boolean,
-				],
-			]
-		);
-		\register_rest_route(
-			self::API_NAMESPACE,
-			self::ROUTE . '/undo',
-			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'undo' ],
-				'permission_callback' => [ self::class, 'may_undo' ],
-				'args'                => [ 'version' => [ 'type' => 'integer' ] ],
-			]
-		);
-		\register_rest_route(
-			self::API_NAMESPACE,
-			self::ROUTE . '/hide',
-			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'hide' ],
-				'permission_callback' => [ self::class, 'may_undo' ],
-			]
-		);
-		\register_rest_route(
-			self::API_NAMESPACE,
-			self::ROUTE . '/choices',
-			[
-				'methods'             => WP_REST_Server::CREATABLE,
-				'callback'            => [ self::class, 'choices' ],
-				'permission_callback' => $own,
-				'args'                => [
-					'version'     => [ 'type' => 'integer' ],
-					'design'      => [ 'type' => 'string' ],
-					'pages'       => [ 'type' => 'object' ],
-					'added'       => [ 'type' => 'object' ],
-					'menu'        => $boolean,
-					'front'       => $boolean,
-					'sample_page' => $boolean,
-					'asked'       => $boolean,
-				],
+				'args'                => array_fill_keys( [ 'look', ...FrameView::ADJUSTMENTS ], [ 'type' => 'string' ] ),
 			]
 		);
 	}
@@ -217,7 +180,7 @@ final class SetupRestController {
 		}
 		$setup = SetupStore::read();
 
-		return null === $setup || \get_current_user_id() === (int) $setup['user'] ? true : self::someone_else();
+		return null === $setup || \get_current_user_id() === (int) $setup['user'] ? true : SetupStore::someone_else();
 	}
 
 	/**
@@ -319,7 +282,7 @@ final class SetupRestController {
 	public static function write( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$setup = SetupStore::read();
 		if ( null === $setup ) {
-			return self::gone();
+			return SetupStore::none();
 		}
 		SiteSetup::allow_time();
 
@@ -347,14 +310,11 @@ final class SetupRestController {
 	 */
 	public static function preview( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$setup  = SetupStore::read();
-		$design = [];
-		if ( $request->get_param( 'look' ) ) {
-			foreach ( [ 'style' => 'look' ] + array_combine( [ 'colour', 'corners', 'spacing', 'headings' ], [ 'colour', 'corners', 'spacing', 'headings' ] ) as $setting => $param ) {
-				$design[ $setting ] = \sanitize_text_field( (string) $request->get_param( $param ) );
-			}
-		}
-		$page = null === $setup ? null : FrameView::page( $setup, (string) $request['name'], $design );
-		$html = null === $page ? '' : Pages::preview( $page );
+		$design = $request->get_param( 'look' )
+			? FrameView::design( (string) $request->get_param( 'look' ), static fn( string $setting ): string => (string) $request->get_param( $setting ) )
+			: [];
+		$page   = null === $setup ? null : FrameView::page( $setup, (string) $request['name'], $design );
+		$html   = null === $page ? '' : Pages::preview( $page );
 
 		return '' === $html
 			? new WP_Error( 'plume_setup_preview', \__( 'This page cannot be shown yet.', 'plume-pro' ), [ 'status' => 404 ] )
@@ -487,10 +447,10 @@ final class SetupRestController {
 			static function () use ( $request ): array|WP_Error {
 				$setup = SetupStore::read();
 				if ( null === $setup ) {
-					return self::gone();
+					return SetupStore::none();
 				}
 				if ( \get_current_user_id() !== (int) $setup['user'] && ! \current_user_can( 'manage_options' ) ) {
-					return self::someone_else();
+					return SetupStore::someone_else();
 				}
 				if ( (int) $request->get_param( 'version' ) !== (int) $setup['version'] ) {
 					return SetupStore::stale();
@@ -528,10 +488,10 @@ final class SetupRestController {
 			static function (): ?WP_Error {
 				$setup = SetupStore::read();
 				if ( null === $setup ) {
-					return self::gone();
+					return SetupStore::none();
 				}
 				if ( \get_current_user_id() !== (int) $setup['user'] ) {
-					return self::someone_else();
+					return SetupStore::someone_else();
 				}
 				$setup['asked'] = [];
 				SetupStore::save( $setup );
@@ -705,23 +665,5 @@ final class SetupRestController {
 		$error->add_data( (array) $error->get_error_data() + [ 'state' => SetupState::build( SetupStore::read() ) ] );
 
 		return $error;
-	}
-
-	/**
-	 * The error for a set-up that is not there.
-	 *
-	 * @return WP_Error
-	 */
-	private static function gone(): WP_Error {
-		return new WP_Error( 'plume_setup_none', \__( 'There is no set-up under way.', 'plume-pro' ), [ 'status' => 404 ] );
-	}
-
-	/**
-	 * The error for someone else's set-up.
-	 *
-	 * @return WP_Error
-	 */
-	private static function someone_else(): WP_Error {
-		return new WP_Error( 'plume_setup_other', \__( 'Somebody else is setting up this site.', 'plume-pro' ), [ 'status' => 403 ] );
 	}
 }

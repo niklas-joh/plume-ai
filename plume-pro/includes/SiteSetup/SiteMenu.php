@@ -223,13 +223,8 @@ final class SiteMenu {
 	 * @return array{content: string, items: array<string, array<string, mixed>>} `items` holds the attributes added.
 	 */
 	public static function with_links( string $content, array $pages, bool $keep_home ): array {
-		$blocks = \parse_blocks( $content );
-		$linked = [];
-		$home   = false;
-		foreach ( self::flat( $blocks ) as $block ) {
-			$linked[] = (int) ( $block['attrs']['id'] ?? 0 );
-			$home     = $home || 'core/home-link' === $block['blockName'] || self::is_home( (string) ( $block['attrs']['url'] ?? '' ) );
-		}
+		$blocks            = \parse_blocks( $content );
+		[ $linked, $home ] = self::linked( self::flat( $blocks ) );
 
 		$items = [];
 		foreach ( $pages as $name => $page ) {
@@ -256,6 +251,24 @@ final class SiteMenu {
 			'content' => $items ? \serialize_blocks( $blocks ) : $content,
 			'items'   => $items,
 		];
+	}
+
+	/**
+	 * What a block menu already links to.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $blocks The menu's blocks.
+	 * @return array{0: int[], 1: bool} The IDs linked, and whether some link leads to the site's address.
+	 */
+	public static function linked( array $blocks ): array {
+		$linked = [];
+		$home   = false;
+		foreach ( $blocks as $block ) {
+			$linked[] = (int) ( $block['attrs']['id'] ?? 0 );
+			$home     = $home || 'core/home-link' === $block['blockName'] || self::is_home( (string) ( $block['attrs']['url'] ?? '' ) );
+		}
+
+		return [ $linked, $home ];
 	}
 
 	/**

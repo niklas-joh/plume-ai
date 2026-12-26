@@ -195,7 +195,7 @@ final class Drafts {
 			}
 			$got = Pages::reserve( $page['title'], $order + 1 );
 			if ( isset( $got['code'] ) ) {
-				return self::named( $got, $page );
+				return self::named( $got, self::title( $page ) );
 			}
 			$setup['pages'][ $name ] = array_replace(
 				$page,
@@ -268,7 +268,7 @@ final class Drafts {
 						$got['message'] = \__( 'It has unsaved changes, so its links to pages with new addresses cannot be put right. Save or discard them, then try again.', 'plume-pro' );
 					}
 
-					return self::named( $got, $page );
+					return self::named( $got, self::title( $page ) );
 				}
 			}
 		} elseif ( $ours ) {
@@ -302,7 +302,7 @@ final class Drafts {
 					$unlinked  = self::relink( $setup, $name, $links );
 					$refusal ??= $unlinked;
 				} else {
-					$refusal ??= self::named( $got, $page );
+					$refusal ??= self::named( $got, self::title( $page ) );
 				}
 				continue;
 			}
@@ -318,13 +318,14 @@ final class Drafts {
 	/**
 	 * A refusal that says which page it is about.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $refusal From Pages.
-	 * @param array<string, mixed> $page    Page of the set-up.
+	 * @param string               $title   Page title.
 	 * @return array<string, mixed>
 	 */
-	private static function named( array $refusal, array $page ): array {
+	public static function named( array $refusal, string $title ): array {
 		/* translators: 1: page title, 2: what went wrong. */
-		$refusal['message'] = \sprintf( \__( '%1$s: %2$s', 'plume-pro' ), self::title( $page ), $refusal['message'] );
+		$refusal['message'] = \sprintf( \__( '%1$s: %2$s', 'plume-pro' ), $title, $refusal['message'] );
 
 		return $refusal;
 	}

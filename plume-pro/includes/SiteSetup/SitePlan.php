@@ -80,7 +80,7 @@ final class SitePlan {
 			static function () use ( $user_id, $sentence, $claim ): string|WP_Error {
 				$setup = SetupStore::read() ?? SetupStore::blank( $user_id );
 				if ( (int) $setup['user'] !== $user_id ) {
-					return new WP_Error( 'plume_setup_other', \__( 'Somebody else is setting up this site.', 'plume-pro' ), [ 'status' => 403 ] );
+					return SetupStore::someone_else();
 				}
 				if ( $setup['pages'] ) {
 					return new WP_Error( 'plume_setup_exists', \__( 'Your site is already planned. Start again to change that.', 'plume-pro' ), [ 'status' => 409 ] );
@@ -105,10 +105,7 @@ final class SitePlan {
 		try {
 			$got = Pages::ask( self::question( $sentence ) );
 		} catch ( \Throwable ) {
-			$got = [
-				'code'    => 'connection_failed',
-				'message' => \__( 'The AI could not be reached. Please try again.', 'plume-pro' ),
-			];
+			$got = SiteSetup::unreachable();
 		}
 
 		return SetupStore::locked(

@@ -339,10 +339,11 @@ class SeoModule {
 
 			// Alt text on its own needs no SEO request when the image provider can write it.
 			if ( 'alt_text' === $field && null !== $image && ! $combined ) {
-				$alt = self::generate_alt_from_image( $vision, $image, $title, $language->instruction(), $metadata );
-				if ( null !== $alt ) {
+				$alt     = self::generate_alt_from_image( $vision, $image, $title, $language->instruction(), $metadata );
+				$written = null !== $alt ? \sanitize_text_field( $alt['alt_text'] ) : '';
+				if ( '' !== $written ) {
 					return [
-						'alt_text'           => \sanitize_text_field( $alt['alt_text'] ),
+						'alt_text'           => $written,
 						'alt_text_source'    => 'image',
 						'has_featured_image' => true,
 						'tokens_used'        => $alt['tokens_used'],

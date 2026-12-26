@@ -1219,4 +1219,22 @@ describe( 'SeoWorkArea: one field at a time', () => {
 		);
 		expect( field( 'Excerpt' ).value ).toBe( 'Old excerpt' );
 	} );
+
+	it( 'holds the box while its own Accept is saving', async () => {
+		let reply;
+		apiFetch.mockResolvedValueOnce( { meta_title: 'New title' } );
+		await render();
+		await click( 'Generate meta title' );
+		apiFetch.mockReturnValue(
+			new Promise( ( resolve ) => ( reply = resolve ) )
+		);
+		await click( 'Accept meta title' );
+
+		expect( field( 'Meta title' ).readOnly ).toBe( true );
+		expect( field( 'Excerpt' ).readOnly ).toBe( false );
+
+		await act( async () => reply( { updated: [ 'meta_title' ] } ) );
+
+		expect( field( 'Meta title' ).readOnly ).toBe( false );
+	} );
 } );

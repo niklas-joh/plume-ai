@@ -138,7 +138,7 @@ function skippedMessage( field, code ) {
  * @param {boolean}  [props.singleLine] Keep the value on one line.
  * @param {string}   [props.hint]       Short note about the value.
  * @param {string}   [props.before]     Value saved on the site that the field would replace; omit when there is none.
- * @param {boolean}  [props.readOnly]   Set while the field is being written.
+ * @param {boolean}  [props.readOnly]   Set while a reply is due that would replace the text.
  * @return {ReactElement}
  */
 function SeoField( {
@@ -527,6 +527,12 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 				{ FIELDS.map( ( field ) => {
 					const { key, full } = field;
 					const writing = busy === `generate:${ key }`;
+					// A reply would overwrite anything typed meanwhile.
+					const held =
+						writing ||
+						busy === 'all' ||
+						busy === 'apply' ||
+						busy === `accept:${ key }`;
 					return (
 						<div
 							key={ key }
@@ -541,7 +547,7 @@ export default function SeoWorkArea( { post, onClose, onUpdate, onDone } ) {
 								singleLine={ field.singleLine }
 								value={ fields[ key ] }
 								onChange={ setField( key ) }
-								readOnly={ writing }
+								readOnly={ held }
 								// The value saved on the site, not the field's earlier text,
 								// so an unsaved edit is never shown as the original.
 								before={

@@ -827,6 +827,15 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertFalse( $result['has_featured_image'] );
 	}
 
+	public function test_a_direct_call_for_an_unknown_field_sends_nothing(): void {
+		$this->stub_site( [ 'replies' => [] ], $requests );
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'slug' );
+
+		$this->assertSame( 'invalid_field', $result->get_error_code() );
+		$this->assertEmpty( $requests );
+	}
+
 	public function test_one_field_the_model_left_out_is_an_error_not_a_blank(): void {
 		$this->stub_site( [ 'replies' => [ self::claude_reply( '{"meta_title":"   "}' ) ] ], $requests );
 

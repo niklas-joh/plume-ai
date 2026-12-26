@@ -33,7 +33,8 @@
 3. ✅ APPROVAL GATE              → tier the task (T0/T1/T2) per .claude/rules/autonomy-policy.md;
                                     T0/T1 continue once the gate personas APPROVE, T2 waits for the owner
 4. wordpress-coder               → implement approved plan locally
-5. wordpress-reviewer            → review against wp-env / the companion blog install
+5. wordpress-reviewer            → review against wp-env / the companion blog install;
+                                    visible changes are tried as the plume-verify skill, section 5, says
        ↓ FAIL → back to step 4 with reviewer findings
        ↓ PASS
 6. git push + PR                 → per .claude/CLAUDE.md's branch/PR rules

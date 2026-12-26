@@ -9,11 +9,9 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
-use Plume\Content\SaveCheck;
 use Plume\DB\ConversationStore;
 use Plume\PageEdit\InlineText;
 use Plume\PageKit\ContactForms;
-use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -268,38 +266,25 @@ final class PageMaker {
 		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
 		$look    = PageLooks::choose( $look ?? $list['look'] ?? null, $user_id );
 		$design  = PageLooks::settings( $look );
-		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], $theme['shows_title'] );
+		$content = PageBuilder::draw( $sections, $design, $theme['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return new \WP_Error( $content->get_error_code(), \__( 'This page can no longer be built. Ask for it again in chat.', 'plume' ), [ 'status' => 422 ] );
 		}
 
 		$title        = (string) $list['title'];
-		$stored_title = SaveCheck::filtered( 'post_title', $title, 0 );
-		// WordPress may store "&" as an entity, which reads the same.
-		if ( html_entity_decode( $stored_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) !== $title || SaveCheck::would_alter( [ 'post_content' => $content ], 0 ) ) {
+		$stored_title = PageBuilder::as_stored( $title, $content );
+		if ( null === $stored_title ) {
 			return new \WP_Error( 'plume_page_would_alter', \__( 'WordPress would change parts of this page when saving it as you, so it was not made. Ask an administrator to make it.', 'plume' ), [ 'status' => 403 ] );
 		}
 
-		$post_id = \wp_insert_post(
-			\wp_slash(
-				[
-					'post_type'    => 'page',
-					'post_status'  => 'draft',
-					'post_title'   => $title,
-					'post_name'    => self::slug( $title, $content ),
-					'post_content' => $content,
-					'post_author'  => $user_id,
-				]
-			),
-			true
-		);
+		$post_id = PageBuilder::insert( $title, $content, $user_id );
 		if ( \is_wp_error( $post_id ) ) {
 			return self::not_saved();
 		}
 		// Recorded at once, so that a request that dies here leaves a draft the next one can remove.
 		PageList::update( $id, [ 'post_id' => $post_id ] );
 
-		if ( ! $this->finish( $post_id, $content, $stored_title, $theme ) ) {
+		if ( ! PageBuilder::finish( $post_id, $content, $stored_title, $theme ) ) {
 			\wp_delete_post( $post_id, true );
 			PageList::update( $id, [ 'post_id' => 0 ] );
 			return self::not_saved();
@@ -326,39 +311,6 @@ final class PageMaker {
 		}
 
 		return self::state_of( $post_id );
-	}
-
-	/**
-	 * Set what the theme needs, and check that the page was stored as built.
-	 *
-	 * @since NEXT_VERSION
-	 * @param int                                                                     $post_id The new draft.
-	 * @param string                                                                  $content Content as built.
-	 * @param string                                                                  $title   Title as it should be stored.
-	 * @param array{shows_title: bool, template: string, meta: array<string, string>} $theme   From ThemePages.
-	 * @return bool
-	 */
-	private function finish( int $post_id, string $content, string $title, array $theme ): bool {
-		$meta = $theme['meta'];
-		if ( '' !== $theme['template'] ) {
-			$meta['_wp_page_template'] = $theme['template'];
-		}
-		foreach ( $meta as $key => $value ) {
-			\update_post_meta( $post_id, $key, \wp_slash( $value ) );
-		}
-
-		\clean_post_cache( $post_id );
-		$post = \get_post( $post_id );
-		if ( null === $post || 'draft' !== $post->post_status || $post->post_content !== $content || $post->post_title !== $title ) {
-			return false;
-		}
-		foreach ( $meta as $key => $value ) {
-			if ( \get_post_meta( $post_id, $key, true ) !== $value ) {
-				return false;
-			}
-		}
-
-		return \use_block_editor_for_post( $post );
 	}
 
 	/**
@@ -402,25 +354,6 @@ final class PageMaker {
 				$store->update_message_meta( (int) $lookup['conversation'], (int) $lookup['message'], $meta );
 			}
 		}
-	}
-
-	/**
-	 * The address of the new page.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $title   Page title.
-	 * @param string $content Page content.
-	 * @return string
-	 */
-	private static function slug( string $title, string $content ): string {
-		$base = \sanitize_title( $title );
-		$base = '' === $base ? 'page' : $base;
-		$slug = \wp_unique_post_slug( $base, 0, 'publish', 'page', 0 );
-
-		// A button on the page that points at the page itself would otherwise look like a found link.
-		return \in_array( $slug, PageLinks::own_paths( $content ), true )
-			? \wp_unique_post_slug( $base . '-page', 0, 'publish', 'page', 0 )
-			: $slug;
 	}
 
 	/**

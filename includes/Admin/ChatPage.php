@@ -33,7 +33,6 @@ use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
-use Plume\Tiers\UsageTracker;
 use Plume\Tiers\WorkerConfig;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
@@ -137,7 +136,8 @@ class ChatPage {
 				'websiteUrl'      => PLUME_WEBSITE_URL,
 				'settingsUrl'     => AdminMenu::settings_url(),
 				'creditStatus'    => CreditStatus::for_user(),
-				'credits'         => self::credits_left( $connection ),
+				// The badge on the chat home: only when chat spends Plume credits, and not behind the first card.
+				'credits'         => $connection['showCard'] || ! $connection['usesPlume'] ? null : CreditStatus::left(),
 				'flowUrls'        => AdminMenu::flow_urls(),
 				'streaming'       => StreamingCapability::for_client(),
 				'connection'      => $connection,
@@ -156,33 +156,6 @@ class ChatPage {
 
 		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
 	}
-
-	/**
-	 * Credits left this month, for the badge on the chat home.
-	 *
-	 * Null when chat does not spend Plume credits, when there is no limit, and
-	 * while the first card is due.
-	 *
-	 * @since 2.6.0
-	 * @param array<string, mixed> $connection Result of connection_data().
-	 * @return array{left: int, limit: int}|null
-	 */
-	private static function credits_left( array $connection ): ?array {
-		if ( $connection['showCard'] || ! $connection['usesPlume'] ) {
-			return null;
-		}
-
-		$usage = UsageTracker::get_usage();
-		$limit = (int) ( $usage['limit'] ?? 0 );
-
-		return $limit > 0
-			? [
-				'left'  => (int) $usage['remaining'],
-				'limit' => $limit,
-			]
-			: null;
-	}
-
 
 	/**
 	 * How the site reaches a model, for the first card, the notices on the home, Settings and

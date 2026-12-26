@@ -15,15 +15,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\PageEdit\PageEditing;
 use Plume\PageEdit\PageEditor;
-use Plume\PageEdit\PageModelCall;
 use Plume\PageKit\ContactForms;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
-use Plume\Providers\ProviderFactory;
-use Plume\Settings\ProviderSettings;
-use Plume\Telemetry\Telemetry;
-use Plume\Tiers\TierManager;
-use Plume\Tools\ToolCall;
 use Plume\Tools\ToolRegistry;
 
 /**
@@ -48,13 +42,6 @@ final class NewVersion {
 	 * @since NEXT_VERSION
 	 */
 	private const MAX_TOKENS = 8192;
-
-	/**
-	 * Seconds to wait for a whole page to be written.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	private const TIMEOUT = 120;
 
 	/**
 	 * Write the sections of a new version.
@@ -82,11 +69,6 @@ final class NewVersion {
 		if ( mb_strlen( $words ) > self::MAX_WORDS ) {
 			return self::refuse( \__( 'That page is too long to write a new version from.', 'plume' ) );
 		}
-		$choice = PageModelCall::choose( new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
-		if ( \is_wp_error( $choice ) ) {
-			return self::refuse( $choice->get_error_message() );
-		}
-
 		$data = [
 			'title' => \wp_strip_all_tags( $post->post_title ),
 			'words' => $words,
@@ -100,32 +82,25 @@ final class NewVersion {
 		// HEX_TAG, so that words on the page cannot close the block they are in.
 		$json = (string) \wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 
-		$sent = PageModelCall::run(
-			$choice,
-			[
-				'system'     => self::instructions(),
-				'message'    => "<page_data>\n{$json}\n</page_data>\n\n{$request}",
-				'tools'      => [ self::tool() ],
-				'answer'     => 'plan_page',
-				'max_tokens' => self::MAX_TOKENS,
-				'timeout'    => self::TIMEOUT,
-				'metadata'   => [
-					'feature' => 'chat',
-					'post_id' => $post->ID,
-					'turn_id' => Telemetry::new_turn_id(),
-					'surface' => ToolCall::surface(),
-				],
-			],
+		$sent = PageRequest::send(
+			self::instructions(),
+			"<page_data>\n{$json}\n</page_data>\n\n{$request}",
 			static function ( array $input ): array|\WP_Error {
 				$built = ( new SectionKit() )->page( [ 'sections' => $input['sections'] ?? null ], ThemePages::for_page()['shows_title'] );
 
 				return \is_wp_error( $built ) ? $built : $input;
-			}
+			},
+			self::MAX_TOKENS,
+			[ 'post_id' => $post->ID ]
 		);
 		if ( \is_wp_error( $sent ) ) {
 			$error = $sent->get_error_data();
+			// Refused before the model was asked, so the reason is one the person can act on.
+			if ( ! isset( $error['credits'] ) ) {
+				return self::refuse( $sent->get_error_message() );
+			}
 
-			return self::refuse( \__( 'The new version could not be written. Nothing was made.', 'plume' ), (int) ( \is_array( $error ) ? ( $error['credits'] ?? 0 ) : 0 ) );
+			return self::refuse( \__( 'The new version could not be written. Nothing was made.', 'plume' ), (int) $error['credits'] );
 		}
 		if ( ! isset( $sent['result'] ) ) {
 			return self::refuse( \__( 'The new version could not be written. Nothing was made.', 'plume' ), $sent['credits'] );
@@ -205,35 +180,6 @@ final class NewVersion {
 				SectionList::guide(),
 			]
 		);
-	}
-
-	/**
-	 * The one tool.
-	 *
-	 * @since NEXT_VERSION
-	 * @return array<string, mixed>
-	 */
-	private static function tool(): array {
-		$string = [ 'type' => 'string' ];
-
-		return [
-			'name'        => 'plan_page',
-			'description' => 'Give the sections of the new version.',
-			'parameters'  => [
-				'type'                 => 'object',
-				'properties'           => [
-					// `title` takes this tool out of strict mode: a section's schema is too complex for it.
-					'sections' => SectionList::schema()['properties']['sections'] + [ 'title' => 'Sections' ],
-					'to_check' => [
-						'type'        => 'array',
-						'description' => 'Up to 8 details the person still has to fill in.',
-						'items'       => PageTools::check_item_schema(),
-					],
-				],
-				'required'             => [ 'sections' ],
-				'additionalProperties' => false,
-			],
-		];
 	}
 
 	/**

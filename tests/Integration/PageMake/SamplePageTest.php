@@ -11,6 +11,7 @@ namespace Plume\Tests\Integration\PageMake;
 
 use Plume\Admin\AdminMenu;
 use Plume\PageKit\SectionKit;
+use Plume\PageMake\FrontFrame;
 use Plume\PageMake\SamplePage;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -209,7 +210,7 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Good coffee and fresh bakes, every morning', $content );
 		$this->assertStringContainsString( SamplePage::PICTURE, $content );
 		$this->assertEmpty( get_edit_post_link() );
-		$this->assertSame( 10, has_action( 'wp_head', [ SamplePage::class, 'marker' ] ) );
+		$this->assertSame( 10, has_action( 'wp_head', [ FrontFrame::class, 'marker' ] ) );
 	}
 
 	public function test_drawing_the_sample_saves_and_sends_nothing(): void {
@@ -293,7 +294,7 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->go_to( $url );
 
 		$this->assertFalse( is_page() );
-		$this->assertFalse( has_action( 'wp_head', [ SamplePage::class, 'marker' ] ) );
+		$this->assertFalse( has_action( 'wp_head', [ FrontFrame::class, 'marker' ] ) );
 	}
 
 	/**

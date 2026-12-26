@@ -1,0 +1,192 @@
+<?php
+/**
+ * Shows a page through the site's own front end for one request.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\PageMake;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Lets a Plume screen frame a page with the theme's header, fonts and colours. The request is not
+ * cached or indexed and has no admin bar.
+ *
+ * Nothing here checks a nonce or a right: each caller does both first.
+ *
+ * @since NEXT_VERSION
+ */
+final class FrontFrame {
+
+	/**
+	 * Lowest ID used for stand-in posts, far above what a site reaches.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const ID_FLOOR = 1500000000;
+
+	/**
+	 * Span of the ID range, keeping concurrent requests apart without reaching into reserved territory.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const ID_SPAN = 400000000;
+
+	/**
+	 * Turn this front end request into the page. The caller has already checked the nonce and that
+	 * this person may see it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP      $wp   The request.
+	 * @param \WP_Post $page A saved page, or one from page().
+	 * @return void
+	 */
+	public static function serve( \WP $wp, \WP_Post $page ): void {
+		nocache_headers();
+		if ( ! headers_sent() ) {
+			header( 'X-Robots-Tag: noindex, nofollow' );
+		}
+		if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+			define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Read by page cache plugins.
+		}
+
+		add_filter( 'show_admin_bar', '__return_false' );
+		// A wide frame on a phone or tablet: draw what a wide screen gets, as some themes choose their header by device.
+		if ( isset( $_GET['plume_wide'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The caller checks the nonce.
+			add_filter( 'wp_is_mobile', '__return_false' );
+		}
+		// Themes print an "Edit" link for a signed in person, and a frame is not the place to edit from.
+		add_filter( 'get_edit_post_link', '__return_empty_string' );
+		remove_action( 'template_redirect', 'redirect_canonical' );
+		add_action( 'wp_head', [ self::class, 'marker' ] );
+		add_filter(
+			'posts_pre_query',
+			static fn( ?array $posts, \WP_Query $query ): ?array => $query->is_main_query() ? [ $page ] : $posts,
+			10,
+			2
+		);
+
+		$wp->query_vars = [ 'page_id' => $page->ID ];
+	}
+
+	/**
+	 * Lets a Plume screen tell the framed page from anything else its frame might load.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function marker(): void {
+		echo '<meta name="plume-sample" content="1">' . "\n";
+	}
+
+	/**
+	 * An ID for a stand-in post. Different on every request, so that one request never removes
+	 * another's posts. A few IDs above it are free for the page's attachments.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function new_id(): int {
+		return wp_rand( self::ID_FLOOR, self::ID_FLOOR + self::ID_SPAN );
+	}
+
+	/**
+	 * An unsaved page, with the meta the theme needs.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                                                  $id      From new_id().
+	 * @param string                                               $title   Page title.
+	 * @param string                                               $content Block content.
+	 * @param array{template: string, meta: array<string, string>} $theme From ThemePages.
+	 * @return \WP_Post
+	 */
+	public static function page( int $id, string $title, string $content, array $theme ): \WP_Post {
+		$meta = $theme['meta'];
+		if ( '' !== $theme['template'] ) {
+			$meta['_wp_page_template'] = $theme['template'];
+		}
+		self::hold_meta( $id, $meta );
+
+		return self::post(
+			$id,
+			[
+				'post_type'    => 'page',
+				'post_status'  => 'publish',
+				'post_title'   => $title,
+				'post_name'    => 'plume-sample',
+				'post_content' => $content,
+			]
+		);
+	}
+
+	/**
+	 * Answer a stand-in post's meta, and refuse writes to it, until the request ends.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                   $post_id The stand-in.
+	 * @param array<string, string> $meta    Its meta.
+	 * @return void
+	 */
+	public static function hold_meta( int $post_id, array $meta ): void {
+		add_filter(
+			'get_post_metadata',
+			static function ( mixed $value, int $id, string $key, bool $single ) use ( $post_id, $meta ): mixed {
+				if ( $id !== $post_id ) {
+					return $value;
+				}
+				if ( '' === $key ) {
+					return array_map( static fn( string $stored ): array => [ $stored ], $meta );
+				}
+				if ( ! isset( $meta[ $key ] ) ) {
+					return $single ? '' : [];
+				}
+
+				// WordPress takes the first entry when one value was asked for.
+				return [ $meta[ $key ] ];
+			},
+			10,
+			4
+		);
+		$refuse = static fn( mixed $check, int $id ): mixed => $id === $post_id ? false : $check;
+		add_filter( 'add_post_metadata', $refuse, 10, 2 );
+		add_filter( 'update_post_metadata', $refuse, 10, 2 );
+	}
+
+	/**
+	 * A post that is in the object cache until the request ends, and never in the database.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                   $id     ID, from new_id().
+	 * @param array<string, string> $fields Post fields.
+	 * @return \WP_Post
+	 */
+	public static function post( int $id, array $fields ): \WP_Post {
+		$post = new \WP_Post(
+			(object) ( $fields + [
+				'ID'             => $id,
+				'post_author'    => (string) get_current_user_id(),
+				'post_parent'    => 0,
+				'comment_status' => 'closed',
+				'ping_status'    => 'closed',
+				'filter'         => 'raw',
+			] )
+		);
+
+		// The expiry covers a request that dies before shutdown on a site with a persistent cache.
+		wp_cache_add( $id, $post, 'posts', MINUTE_IN_SECONDS );
+		add_action(
+			'shutdown',
+			static function () use ( $id ): void {
+				wp_cache_delete( $id, 'posts' );
+				wp_cache_delete( $id, 'post_meta' );
+			}
+		);
+
+		return $post;
+	}
+}

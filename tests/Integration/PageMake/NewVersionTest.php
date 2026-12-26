@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageMake;
 
+use Plume\Core\Connection;
 use Plume\DB\Schema;
 use Plume\PageMake\NewVersion;
 use Plume\Tests\Integration\IntegrationTestCase;
@@ -159,6 +160,24 @@ class NewVersionTest extends IntegrationTestCase {
 
 		$this->assertArrayNotHasKey( 'page_card', array_filter( $reply ) );
 		$this->assertCount( 4, $this->calls );
+	}
+
+	public function test_a_refusal_before_the_model_is_asked_says_why(): void {
+		update_option( Connection::OWN_WRITER_OPTION, 1 );
+
+		$written = NewVersion::write( $this->page, 'Make it shorter.' );
+		$why     = Connection::refusal_message();
+		// tearDown() commits, so the option would reach later tests.
+		delete_option( Connection::OWN_WRITER_OPTION );
+
+		$this->assertSame(
+			[
+				'error'   => $why,
+				'credits' => 0,
+			],
+			$written
+		);
+		$this->assertSame( [], $this->calls );
 	}
 
 	public function test_a_page_the_person_may_not_edit_is_not_read(): void {

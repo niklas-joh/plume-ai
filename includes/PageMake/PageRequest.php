@@ -1,0 +1,105 @@
+<?php
+/**
+ * One request that is answered with the sections of a page.
+ *
+ * @package Plume
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\PageMake;
+
+use Plume\PageEdit\PageModelCall;
+use Plume\PageKit\SectionList;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Telemetry;
+use Plume\Tiers\TierManager;
+use Plume\Tools\ToolCall;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The model is offered one tool, which takes a list of sections and writes nothing. It is asked
+ * through the provider chat would use.
+ *
+ * @since NEXT_VERSION
+ */
+final class PageRequest {
+
+	/**
+	 * Seconds to wait for a whole page to be written.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TIMEOUT = 120;
+
+	/**
+	 * Ask for the sections of a page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string               $system     Instructions.
+	 * @param string               $message    The one message.
+	 * @param callable             $check      As for PageModelCall::run(). Takes what the model sent.
+	 * @param int                  $max_tokens Longest answer.
+	 * @param array<string, mixed> $metadata   Added to the usage record.
+	 * @return array{result: mixed, credits: int}|array{text: string, credits: int}|\WP_Error
+	 *         What PageModelCall::run() returns. An error with no `credits` in its data came before
+	 *         the model was asked.
+	 */
+	public static function send( string $system, string $message, callable $check, int $max_tokens, array $metadata = [] ): array|\WP_Error {
+		$choice = PageModelCall::choose( new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+		if ( \is_wp_error( $choice ) ) {
+			return $choice;
+		}
+
+		return PageModelCall::run(
+			$choice,
+			[
+				'system'     => $system,
+				'message'    => $message,
+				'tools'      => [ self::tool() ],
+				'answer'     => 'plan_page',
+				'max_tokens' => $max_tokens,
+				'timeout'    => self::TIMEOUT,
+				'metadata'   => $metadata + [
+					'feature' => 'chat',
+					'turn_id' => Telemetry::new_turn_id(),
+					'surface' => ToolCall::surface(),
+				],
+			],
+			$check
+		);
+	}
+
+	/**
+	 * The one tool.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	private static function tool(): array {
+		$string = [ 'type' => 'string' ];
+
+		return [
+			'name'        => 'plan_page',
+			'description' => 'Give the sections of the new version.',
+			'parameters'  => [
+				'type'                 => 'object',
+				'properties'           => [
+					// `title` takes this tool out of strict mode: a section's schema is too complex for it.
+					'sections' => SectionList::schema()['properties']['sections'] + [ 'title' => 'Sections' ],
+					'to_check' => [
+						'type'        => 'array',
+						'description' => 'Up to 8 details the person still has to fill in.',
+						'items'       => PageTools::check_item_schema(),
+					],
+				],
+				'required'             => [ 'sections' ],
+				'additionalProperties' => false,
+			],
+		];
+	}
+}

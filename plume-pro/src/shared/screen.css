@@ -11,6 +11,11 @@
 	display: none;
 }
 
+.plume-screen--calendar > .notice,
+.plume-screen--calendar > .plume-screen__body > .notice {
+	margin-inline: 0;
+}
+
 /* Looks like the tabs in Settings, but each one is a link to a page of its own. */
 .plume-calendar-tabs {
 	display: flex;

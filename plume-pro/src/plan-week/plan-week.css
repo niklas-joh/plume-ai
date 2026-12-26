@@ -28,6 +28,10 @@
 	border-top: 1px solid var(--plume-color-border);
 }
 
+.plume-plan-week__when {
+	margin-top: var(--plume-space-4);
+}
+
 /* The day and time only matter once the box is ticked. */
 .plume-plan-week__weekly:not(:has(#plume-pro-plan-week-enabled:checked)) .plume-plan-week__when {
 	display: none;

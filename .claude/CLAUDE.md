@@ -39,8 +39,9 @@ them before the end-to-end tests, and `release.yml` builds them when it packages
   rely on. Do not spend long on it.
 - **`wp-env` does not start in a cloud session.** The Docker daemon is not running, and the
   image build cannot finish anyway because it stops at `apk update` with no outbound access.
-  Do not start the daemon or retry it. Screen-level evidence comes from CI (screenshots and
-  end-to-end runs). See the `plume-verify` skill for what to run for each kind of change.
+  Do not start the daemon or retry it. A real WordPress still runs without Docker: the
+  `plume-verify` skill has a one-command try-out site for the hands-on check, and says what to
+  run for each kind of change.
 - JS and script tests (`npm ci`, `npm run lint:js`, `npm run test:unit-js`, `npm run test:scripts`,
   `node --test .github/scripts/*.test.mjs`) do work in cloud sessions. Run the ones that match
   what you changed.
@@ -126,6 +127,11 @@ Before it opens the PR, the thread:
   the results it has run itself and "pending CI" for those only CI can run (end-to-end,
   screenshots, Real Integration, which skip on a draft), and
 - runs the `simplify-pass` command on its own diff (once, or twice at most).
+
+**Every change a site owner can see or do is tried by the thread that built it before it is handed
+over**, as `plume-verify` section 5 says, and what the try finds is fixed first. The
+engineering-manager diff pass checks the `## Test plan` for this and returns `VERDICT: REVISE` when
+a visible change has no hands-on record of what was tried, seen and fixed.
 
 As soon as the CI-only checks on the ready PR finish, the thread edits the PR body to replace
 each "pending CI" with the result. A body edit re-runs only the title check. A T0 or T1 PR can

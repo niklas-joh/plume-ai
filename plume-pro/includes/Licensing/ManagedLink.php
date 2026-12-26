@@ -20,8 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Tells the managed service which Freemius install this site is, so a valid Plume Pro
  * licence gives the site the Pro allowance.
  *
- * Runs when the licence changes, and at most once a day when an administrator opens a
- * Plume screen (never on the front end or from a cron event), as the privacy text says.
+ * Runs when an administrator changes the licence, and when an administrator opens a Plume
+ * screen: at most once a day after a check that applied the allowance, otherwise at most
+ * once an hour (never on the front end or from a cron event), as the privacy text says.
  * The service checks the licence with Freemius itself, so nothing here decides who gets
  * the allowance; this class only passes on the install and licence numbers, through the
  * free plugin, which is the only code that holds the site token.
@@ -103,7 +104,7 @@ final class ManagedLink {
 	}
 
 	/**
-	 * Check once a day when an administrator loads a Plume admin screen.
+	 * Check when an administrator loads a Plume admin screen and no hold is set.
 	 *
 	 * @since 2.5.0
 	 * @param object|null $screen The screen being loaded (a WP_Screen).

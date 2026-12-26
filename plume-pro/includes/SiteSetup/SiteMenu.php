@@ -177,6 +177,13 @@ final class SiteMenu {
 			return null;
 		}
 
+		// Links the person has put beneath it would lose their place.
+		foreach ( self::items( $menu_id ) as $item ) {
+			if ( (int) $item->menu_item_parent === $item_id ) {
+				return false;
+			}
+		}
+
 		return self::item_for( $menu_id, $page_id ) === $item_id && $post->post_title === $title;
 	}
 
@@ -239,7 +246,7 @@ final class SiteMenu {
 		$gone   = [];
 		foreach ( $blocks as $block ) {
 			// phpcs:ignore WordPress.PHP.StrictInArray.FoundNonStrictFalse -- The same attributes, in any order.
-			$name = 'core/navigation-link' === $block['blockName'] ? array_search( $block['attrs'], $items, false ) : false;
+			$name = 'core/navigation-link' === $block['blockName'] && ! $block['innerBlocks'] ? array_search( $block['attrs'], $items, false ) : false;
 			if ( false === $name ) {
 				$kept[] = $block;
 			} else {

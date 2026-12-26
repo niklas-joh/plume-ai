@@ -125,4 +125,40 @@ class DraftsTest extends SetupTestCase {
 		$this->assertSame( 'plume_setup_stale', $got->get_error_code() );
 		$this->assertSame( 0, self::page_count() );
 	}
+
+	public function test_a_hand_edited_page_that_cannot_be_relinked_is_named_until_it_can(): void {
+		$this->written_setup();
+		$this->make();
+		$about = (int) SetupStore::read()['pages']['p2']['post_id'];
+		wp_update_post(
+			[
+				'ID'           => $about,
+				'post_content' => wp_slash( $this->content( 'p2' ) . '<!-- wp:paragraph --><p>My own words.</p><!-- /wp:paragraph -->' ),
+			]
+		);
+		$revision = $this->autosave( $about );
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$refusal = $this->make()['refusal'];
+
+		$this->assertSame( 'edited', $refusal['code'] );
+		$this->assertStringContainsString( 'About', $refusal['message'] );
+		wp_delete_post_revision( $revision );
+		$this->assertSame( [ 'refusal' => null ], $this->make() );
+		$this->assertStringContainsString( 'My own words.', $this->content( 'p2' ) );
+		$this->assertStringContainsString( 'href="' . SetupStore::read()['pages']['p3']['path'] . '"', $this->content( 'p2' ) );
+	}
+
+	public function test_a_draft_filled_just_before_the_request_died_is_not_taken_for_hand_edited(): void {
+		$this->written_setup();
+		$this->make();
+		// As left by a death between filling the draft and saving its hash.
+		$setup                        = SetupStore::read();
+		$setup['pages']['p2']['hash'] = '';
+		SetupStore::save( $setup );
+
+		$this->make();
+
+		$this->assertSame( md5( $this->content( 'p2' ) ), SetupStore::read()['pages']['p2']['hash'] );
+	}
 }

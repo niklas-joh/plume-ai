@@ -173,4 +173,36 @@ class SiteMenuTest extends SetupTestCase {
 		$changed = str_replace( '"label":"A', '"label":"Mine', $added['content'] );
 		$this->assertSame( [ 'p2' ], SiteMenu::without_links( $changed, $added['items'] )['left'] );
 	}
+
+	public function test_a_block_link_with_links_beneath_it_is_kept(): void {
+		$attrs = [
+			'label' => 'About',
+			'id'    => 7,
+		];
+		foreach ( [ 'core/navigation-link', 'core/navigation-submenu' ] as $name ) {
+			$content = serialize_blocks(
+				[
+					[
+						'blockName'    => $name,
+						'attrs'        => $attrs,
+						'innerBlocks'  => [
+							[
+								'blockName'    => 'core/navigation-link',
+								'attrs'        => [ 'label' => 'Mine' ],
+								'innerBlocks'  => [],
+								'innerHTML'    => '',
+								'innerContent' => [],
+							],
+						],
+						'innerHTML'    => '',
+						'innerContent' => [ null ],
+					],
+				]
+			);
+
+			$got = SiteMenu::without_links( $content, [ 'p2' => $attrs ] );
+
+			$this->assertSame( [ $content, [ 'p2' ] ], [ $got['content'], $got['left'] ], $name );
+		}
+	}
 }

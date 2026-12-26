@@ -312,6 +312,8 @@ final class SitePlan {
 				'credits'    => 0,
 				'post_id'    => 0,
 				'path'       => '',
+				// Page name => address as the draft's links were written.
+				'linked'     => [],
 				'hash'       => '',
 			];
 		}

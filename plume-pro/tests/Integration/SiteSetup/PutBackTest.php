@@ -11,6 +11,7 @@ namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\SiteSetup\SetupStore;
+use Plume\Pro\SiteSetup\SiteMenu;
 
 /**
  * The site after putting back is compared with the site before publishing.
@@ -216,5 +217,55 @@ class PutBackTest extends SetupTestCase {
 
 		$this->assertSame( 'plume_setup_forbidden', Publisher::undo()->get_error_code() );
 		$this->assertSame( 'publish', get_post_status( SetupStore::read()['pages']['p1']['post_id'] ) );
+	}
+
+	public function test_a_classic_menu_without_auto_add_survives_a_death_and_is_put_back(): void {
+		$request = $this->ready( true );
+		update_option( 'nav_menu_options', [ 'auto_add' => [] ] );
+		$before = $this->site();
+		$stop   = $this->die_after( 'the menu', true );
+		try {
+			Publisher::publish( $request );
+			$this->fail( 'It was meant to die.' );
+		} catch ( \RuntimeException ) {
+			$stop();
+		}
+
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+		$this->assertCount( 4, wp_get_nav_menu_items( $this->menu ), 'No link twice.' );
+
+		$this->assertSame( [], Publisher::undo()['left'] );
+		$this->assertSame( $before, $this->site() );
+	}
+
+	public function test_a_link_the_person_added_after_publishing_is_kept(): void {
+		Publisher::publish( $this->ready( false ) );
+		$footer = wp_create_nav_menu( 'Footer' );
+		$item   = SiteMenu::add_item( $footer, (int) SetupStore::read()['pages']['p2']['post_id'] );
+		update_option( 'nav_menu_options', [ 'auto_add' => [ $footer ] ] );
+
+		Publisher::undo();
+
+		$this->assertNotNull( get_post( $item ) );
+	}
+
+	public function test_a_menu_link_with_the_persons_own_links_beneath_it_is_kept_and_named(): void {
+		Publisher::publish( $this->ready( true ) );
+		$about = SiteMenu::item_for( $this->menu, (int) SetupStore::read()['pages']['p2']['post_id'] );
+		wp_update_nav_menu_item(
+			$this->menu,
+			0,
+			[
+				'menu-item-title'     => 'Ours',
+				'menu-item-url'       => home_url( '/ours/' ),
+				'menu-item-parent-id' => $about,
+				'menu-item-status'    => 'publish',
+			]
+		);
+
+		$left = Publisher::undo()['left'];
+
+		$this->assertSame( [ 'About' ], array_column( $left, 'title' ) );
+		$this->assertNotNull( get_post( $about ) );
 	}
 }

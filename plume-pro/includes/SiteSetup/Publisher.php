@@ -61,6 +61,9 @@ final class Publisher {
 					return new WP_Error( 'plume_setup_undoing', \__( 'These pages are being put back. Finish that, or start again.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
 				if ( $record && $record['done'] ) {
+					// The request that published may have died before the set-up was told.
+					self::finish( $setup );
+
 					return [ 'refusal' => null ];
 				}
 				if ( PageWriter::writing( $setup ) ) {
@@ -161,7 +164,8 @@ final class Publisher {
 				}
 				PageWriter::cancel();
 				// Links WordPress added by itself may not be noted yet, where publishing stopped halfway.
-				foreach ( SiteMenu::auto_menus() as $menu ) {
+				// Once it got through, or was put back once, a link found now is the person's.
+				foreach ( $record['done'] || ! empty( $record['undoing'] ) ? [] : SiteMenu::auto_menus() as $menu ) {
 					self::classic_links( $record, $menu, false );
 				}
 				// From here on publishing cannot go on where it stopped.
@@ -244,11 +248,20 @@ final class Publisher {
 		$pending = [];
 		$changed = [];
 		$gaps    = [];
+		$begun   = SetupStore::publishing( $setup );
 		foreach ( $names as $name ) {
 			$page = $setup['pages'][ $name ];
+			// Once publishing has begun no draft can be made again, so say which page and why.
+			if ( $begun && 'trash' === \get_post_status( $page['post_id'] ) ) {
+				return [
+					'code'    => 'in_bin',
+					/* translators: %s: page title. */
+					'message' => \sprintf( \__( '%s is in the bin. Restore it, or put everything back.', 'plume-pro' ), $page['title'] ),
+				];
+			}
 			$post = Drafts::post( $page );
 			// Published by an earlier press.
-			if ( $post && 'publish' === $post->post_status && SetupStore::publishing( $setup ) ) {
+			if ( $post && 'publish' === $post->post_status && $begun ) {
 				continue;
 			}
 			if ( null === $post || md5( $post->post_content ) !== ( $hashes[ $name ] ?? '' ) ) {
@@ -299,29 +312,15 @@ final class Publisher {
 	 * @return array<string, mixed>|null A refusal.
 	 */
 	private static function relink( array &$setup, array $names ): ?array {
-		$moved = [];
+		$paths = Drafts::paths( $setup, $names );
 		foreach ( $names as $name ) {
-			$post = \get_post( $setup['pages'][ $name ]['post_id'] );
-			$path = $post && 'draft' === $post->post_status ? Pages::path( $post->ID ) : '';
-			if ( '' !== $path && $path !== $setup['pages'][ $name ]['path'] ) {
-				$moved[ $setup['pages'][ $name ]['path'] ] = $path;
-				$setup['pages'][ $name ]['path']           = $path;
-			}
-		}
-		foreach ( $moved ? $names : [] as $name ) {
-			$page = $setup['pages'][ $name ];
-			if ( 'draft' !== \get_post_status( $page['post_id'] ) ) {
+			if ( 'draft' !== \get_post_status( $setup['pages'][ $name ]['post_id'] ) ) {
 				continue;
 			}
-			$ours = ! PageWriter::hand_edited( $page );
-			$got  = Pages::relink( $page['post_id'], $moved );
-			if ( isset( $got['code'] ) ) {
-				return self::named( $got, $page['title'] );
+			$refusal = Drafts::relink( $setup, $name, $paths );
+			if ( null !== $refusal ) {
+				return $refusal;
 			}
-			if ( $ours ) {
-				$setup['pages'][ $name ]['hash'] = $got['hash'];
-			}
-			SetupStore::save( $setup );
 		}
 
 		return null;
@@ -369,7 +368,8 @@ final class Publisher {
 				}
 			}
 		}
-		$record['front']['do']  = self::front( $setup )['ticked'];
+		// Asked nothing this time: the default would by now follow from what was already changed.
+		$record['front']['do']  = null === $setup['front'] && isset( $record['front']['do'] ) ? $record['front']['do'] : self::front( $setup )['ticked'];
 		$record['menu_do']      = (bool) ( $setup['menu'] ?? true );
 		$record['sample']['do'] = (bool) ( $setup['sample_page'] ?? true );
 
@@ -386,10 +386,11 @@ final class Publisher {
 		// Contact first and Home last, so that a homepage never goes live with links to nothing.
 		foreach ( array_reverse( $record['order'] ) as $name ) {
 			$page = $record['pages'][ $name ];
-			if ( $page['published'] ) {
+			$post = \get_post( $page['id'] );
+			// One put in the bin since and restored is a draft again, and goes live once more.
+			if ( $page['published'] && 'publish' === ( $post->post_status ?? '' ) ) {
 				continue;
 			}
-			$post = \get_post( $page['id'] );
 			if ( null === $post || 'publish' !== $post->post_status ) {
 				$record['pages'][ $name ]['hash'] = md5( (string) ( $post->post_content ?? '' ) );
 				SetupStore::save_record( $record );
@@ -465,11 +466,19 @@ final class Publisher {
 			'type'   => 'block',
 			'id'     => $found['id'],
 			'before' => $content,
+			'after'  => '',
 			'items'  => [],
 		];
+		// The person has edited the menu since an earlier press: the copy would undo that, so
+		// putting back only takes our own links out.
+		if ( null !== $held['before'] && ( $content === $held['before'] || md5( $content ) === $held['after'] ) ) {
+			$held['after'] = md5( $added['content'] );
+		} else {
+			$held['before'] = null;
+			$held['after']  = '';
+		}
 
 		$held['items']           = array_replace( $held['items'], $added['items'] );
-		$held['after']           = md5( $added['content'] );
 		$record['menus'][ $key ] = $held;
 		SetupStore::save_record( $record );
 
@@ -550,6 +559,10 @@ final class Publisher {
 			return null;
 		}
 		if ( 'publish' === \get_post_status( $sample['id'] ) ) {
+			// Somebody may have made it their own since it was noted.
+			if ( SiteSetup::sample_page_id() !== $sample['id'] ) {
+				return null;
+			}
 			$record['sample']['hash']   = md5( (string) \get_post_field( 'post_content', $sample['id'], 'raw' ) );
 			$record['sample']['moving'] = true;
 			SetupStore::save_record( $record );

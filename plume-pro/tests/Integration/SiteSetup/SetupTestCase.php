@@ -44,6 +44,8 @@ abstract class SetupTestCase extends \WP_UnitTestCase {
 		global $wp_rest_server;
 		$wp_rest_server = null;
 		WorkerConfig::reset_memo();
+		// The rewrite object outlives a test's rolled back options.
+		$this->set_permalink_structure( '' );
 		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );
 		SiteSetup::check_licence_with( static fn(): bool => true );
 		$this->editor = self::factory()->user->create( [ 'role' => 'editor' ] );
@@ -264,5 +266,23 @@ abstract class SetupTestCase extends \WP_UnitTestCase {
 		foreach ( $locations as $location ) {
 			register_nav_menu( $location, $location );
 		}
+	}
+
+	/**
+	 * Unsaved changes of a page, as the editor keeps them while somebody types.
+	 */
+	protected function autosave( int $post_id ): int {
+		global $wpdb;
+		$revision = (int) _wp_put_post_revision(
+			[
+				'ID'           => $post_id,
+				'post_content' => 'Half typed.',
+			],
+			true
+		);
+		$wpdb->update( $wpdb->posts, [ 'post_modified_gmt' => gmdate( 'Y-m-d H:i:s', time() + HOUR_IN_SECONDS ) ], [ 'ID' => $revision ] );
+		clean_post_cache( $revision );
+
+		return $revision;
 	}
 }

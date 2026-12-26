@@ -160,11 +160,80 @@ final class Drafts {
 				[
 					'post_id' => $got['post_id'],
 					'path'    => $got['path'],
+					'linked'  => [],
 					'hash'    => '',
 				]
 			);
 			SetupStore::save( $setup );
 		}
+
+		return null;
+	}
+
+	/**
+	 * Note where every page is now. Somebody may have changed an address since it was held.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @param string[]             $names Pages, each with a draft.
+	 * @return array<string, string> Name => path.
+	 */
+	public static function paths( array &$setup, array $names ): array {
+		$paths = [];
+		foreach ( $names as $name ) {
+			$path = Pages::path( $setup['pages'][ $name ]['post_id'] );
+			if ( '' !== $path ) {
+				$setup['pages'][ $name ]['path'] = $path;
+			}
+			$paths[ $name ] = $setup['pages'][ $name ]['path'];
+		}
+
+		return $paths;
+	}
+
+	/**
+	 * Point one page's links at pages whose address has changed since they were written. Until that
+	 * has worked, the page keeps the addresses it was written with, so the next press tries again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>  $setup Set-up, saved when the page is done.
+	 * @param string                $name  Page.
+	 * @param array<string, string> $paths Name => path, from paths().
+	 * @return array<string, mixed>|null A refusal, when the page still holds an old address.
+	 */
+	public static function relink( array &$setup, string $name, array $paths ): ?array {
+		$page  = $setup['pages'][ $name ];
+		$moved = [];
+		foreach ( $paths as $to => $path ) {
+			$old = $page['linked'][ $to ] ?? $path;
+			if ( $old !== $path ) {
+				$moved[ $old ] = $path;
+			}
+		}
+		if ( ! $moved ) {
+			return null;
+		}
+
+		// A page changed by hand stays the person's: its hash is left behind.
+		$ours = ! PageWriter::hand_edited( $page );
+		$got  = Pages::relink( $page['post_id'], $moved );
+		if ( isset( $got['code'] ) ) {
+			// A page that cannot be changed is no matter once its old links are gone.
+			$content = (string) \get_post_field( 'post_content', $page['post_id'], 'raw' );
+			foreach ( \array_keys( $moved ) as $old ) {
+				if ( \str_contains( $content, 'href="' . \esc_url( $old ) . '"' ) ) {
+					if ( 'edited' === $got['code'] ) {
+						$got['message'] = \__( 'It has unsaved changes, so its links to pages with new addresses cannot be put right. Save or discard them, then try again.', 'plume-pro' );
+					}
+
+					return self::named( $got, $page );
+				}
+			}
+		} elseif ( $ours ) {
+			$setup['pages'][ $name ]['hash'] = $got['hash'];
+		}
+		$setup['pages'][ $name ]['linked'] = $paths;
+		SetupStore::save( $setup );
 
 		return null;
 	}
@@ -177,37 +246,27 @@ final class Drafts {
 	 * @return array<string, mixed>|null The first refusal. The other pages are still drawn.
 	 */
 	private static function fill( array &$setup, array $names ): ?array {
-		$links = [];
-		$moved = [];
-		foreach ( $names as $name ) {
-			// Somebody may have changed an address since it was held.
-			$path = Pages::path( $setup['pages'][ $name ]['post_id'] );
-			if ( '' !== $path && $path !== $setup['pages'][ $name ]['path'] ) {
-				$moved[ $setup['pages'][ $name ]['path'] ] = $path;
-				$setup['pages'][ $name ]['path']           = $path;
-			}
-			$links[ $name ] = $setup['pages'][ $name ]['path'];
-		}
-
+		$links   = self::paths( $setup, $names );
 		$refusal = null;
 		foreach ( $names as $name ) {
-			$page = $setup['pages'][ $name ];
-			if ( PageWriter::hand_edited( $page ) ) {
-				// Only its links to a page that has moved are put right. It stays the person's.
-				if ( $moved ) {
-					Pages::relink( $page['post_id'], $moved );
-				}
-				continue;
-			}
+			$page   = $setup['pages'][ $name ];
+			$theirs = PageWriter::hand_edited( $page );
+			// Asked for every page: one filled just before a request died only looks changed by hand,
+			// and fill() itself never writes over a page somebody edited.
 			$got = Pages::fill( $page['post_id'], $page['sections'], self::design( $setup ), $links, $page['to_check'] );
 			if ( isset( $got['code'] ) ) {
-				if ( 'edited' !== $got['code'] ) {
+				if ( $theirs || 'edited' === $got['code'] ) {
+					// Only its links to a page that has moved are put right.
+					$unlinked  = self::relink( $setup, $name, $links );
+					$refusal ??= $unlinked;
+				} else {
 					$refusal ??= self::named( $got, $page );
 				}
 				continue;
 			}
 			$setup['pages'][ $name ]['hash']     = $got['hash'];
 			$setup['pages'][ $name ]['to_check'] = $got['to_check'];
+			$setup['pages'][ $name ]['linked']   = $links;
 			SetupStore::save( $setup );
 		}
 

@@ -34,6 +34,7 @@ class PublisherTest extends SetupTestCase {
 			[
 				'post_type' => 'page',
 				'post_name' => 'sample-page',
+				'post_date' => '2020-01-01 00:00:00',
 			]
 		);
 		$this->nav    = self::factory()->post->create(
@@ -204,5 +205,140 @@ class PublisherTest extends SetupTestCase {
 
 		$this->assertSame( [ $this->page_id( 'p2' ), $this->page_id( 'p3' ) ], array_slice( $this->linked( $menu ), 1 ) );
 		$this->assertSame( [ 'p2', 'p3' ], array_keys( SetupStore::read_record()['menus'][ 'classic:' . $menu ]['items'] ) );
+	}
+
+	/**
+	 * Publish, dying as soon as the hook fires.
+	 */
+	private function publish_and_die( array $request, string $hook, callable $when ): void {
+		$die = static function ( mixed ...$args ) use ( $when ): void {
+			if ( $when( ...$args ) ) {
+				throw new \RuntimeException( 'died' );
+			}
+		};
+		add_action( $hook, $die, 1000, 3 );
+		try {
+			Publisher::publish( $request );
+			$this->fail( 'It was meant to die.' );
+		} catch ( \RuntimeException ) {
+			remove_action( $hook, $die, 1000 );
+		}
+	}
+
+	private static function about_goes_live( string $to, string $from, \WP_Post $post ): bool {
+		return 'publish' === $to && 'publish' !== $from && 'About' === $post->post_title;
+	}
+
+	public function test_a_menu_the_person_edited_between_two_presses_is_not_overwritten_by_putting_back(): void {
+		$request = $this->checked_setup();
+		$alter   = static function ( array $data ): array {
+			if ( 'wp_navigation' === $data['post_type'] && str_contains( $data['post_content'], 'Contact' ) ) {
+				$data['post_content'] .= 'x';
+			}
+
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $alter );
+		$this->assertSame( 'would_alter', Publisher::publish( $request )['refusal']['code'] );
+		remove_filter( 'wp_insert_post_data', $alter );
+		wp_update_post(
+			[
+				'ID'           => $this->nav,
+				'post_content' => wp_slash( self::OLD_LINK . '<!-- wp:navigation-link {"label":"Mine","url":"/mine/","kind":"custom"} /-->' ),
+			]
+		);
+
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+		Publisher::undo();
+
+		preg_match_all( '/"label":"([^"]+)"/', $this->menu_content(), $labels );
+		$this->assertSame( [ 'Old', 'Mine' ], $labels[1] );
+	}
+
+	public function test_a_refused_relink_publishes_nothing_until_every_page_is_relinked(): void {
+		$this->checked_setup();
+		$revision = $this->autosave( $this->page_id( 'p2' ) );
+		$this->set_permalink_structure( '/%postname%/' );
+
+		$refusal = Publisher::publish( $this->publish_request() )['refusal'];
+
+		$this->assertSame( 'edited', $refusal['code'] );
+		$this->assertStringContainsString( 'About', $refusal['message'] );
+		$this->assertSame( 'draft', get_post_status( $this->page_id( 'p1' ) ) );
+		wp_delete_post_revision( $revision );
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+		$path = SetupStore::read()['pages']['p3']['path'];
+		$this->assertStringContainsString( 'href="' . $path . '"', (string) get_post( $this->page_id( 'p2' ) )->post_content );
+	}
+
+	public function test_a_page_in_the_bin_after_a_half_publish_is_named_and_goes_live_once_restored(): void {
+		$request = $this->checked_setup();
+		$this->publish_and_die( $request, 'transition_post_status', [ self::class, 'about_goes_live' ] );
+		$home    = $this->page_id( 'p1' );
+		$contact = $this->page_id( 'p3' );
+
+		foreach ( [
+			'Home'    => $home,
+			'Contact' => $contact,
+		] as $title => $id ) {
+			wp_trash_post( $id );
+			$refusal = Publisher::publish( $this->publish_request() )['refusal'];
+			$this->assertSame( 'in_bin', $refusal['code'] );
+			$this->assertStringContainsString( $title, $refusal['message'] );
+			wp_untrash_post( $id );
+		}
+
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+		$this->assertSame( 'publish', get_post_status( $home ) );
+		$this->assertSame( 'publish', get_post_status( $contact ) );
+	}
+
+	public function test_a_death_after_the_record_is_done_still_leaves_the_set_up_live(): void {
+		$request = $this->checked_setup();
+		$this->publish_and_die(
+			$request,
+			'update_option_' . SetupStore::UNDO,
+			static fn( mixed $old, array $record ): bool => $record['done']
+		);
+
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+
+		$this->assertSame( 'live', SetupStore::read()['step'] );
+	}
+
+	public static function front_options(): array {
+		return [
+			'between the two options' => [ 'update_option_page_on_front' ],
+			'after both'              => [ 'update_option_show_on_front' ],
+		];
+	}
+
+	/**
+	 * @dataProvider front_options
+	 */
+	public function test_a_second_press_keeps_the_front_page_choice_the_first_recorded( string $hook ): void {
+		$request = $this->checked_setup();
+		$this->publish_and_die( $request, $hook, static fn(): bool => true );
+
+		Publisher::publish( $this->publish_request() );
+
+		$this->assertTrue( SetupStore::read_record()['front']['done'] );
+		$this->assertSame( 'page', get_option( 'show_on_front' ) );
+	}
+
+	public function test_a_sample_page_edited_between_two_presses_stays_online(): void {
+		$sample  = $this->sample;
+		$request = $this->checked_setup();
+		$this->publish_and_die( $request, 'transition_post_status', [ self::class, 'about_goes_live' ] );
+		wp_update_post(
+			[
+				'ID'           => $sample,
+				'post_content' => 'Words of my own.',
+			]
+		);
+
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+
+		$this->assertSame( 'publish', get_post_status( $sample ) );
 	}
 }

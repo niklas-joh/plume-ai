@@ -85,7 +85,7 @@ export function withFailedSend( stored, failed ) {
  * An id for one typed message, so the server never runs it twice.
  * `crypto.randomUUID` is missing on sites served over plain http.
  *
- * @return {string} Letters, numbers and a dash.
+ * @return {string} Lowercase letters, numbers and a dash.
  */
 export function newRequestId() {
 	return `${ Date.now().toString( 36 ) }-${ Math.random()

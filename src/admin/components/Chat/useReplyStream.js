@@ -126,11 +126,11 @@ export default function useReplyStream( activeConvRef ) {
 		onNotReceived,
 	} ) {
 		const token = pollTokenRef.current;
-		let stored = false;
-		let misses = 0;
+		let questionFound = false;
+		let consecutiveMisses = 0;
 		for (
 			let attempt = 0;
-			attempt < LOST_POLLS && misses < LOST_MISSES;
+			attempt < LOST_POLLS && consecutiveMisses < LOST_MISSES;
 			attempt++
 		) {
 			await new Promise( ( resolve ) =>
@@ -160,13 +160,13 @@ export default function useReplyStream( activeConvRef ) {
 				onReplyShown();
 				return;
 			}
-			stored = asked;
-			misses = asked ? 0 : misses + 1;
+			questionFound = asked;
+			consecutiveMisses = asked ? 0 : consecutiveMisses + 1;
 		}
 		if ( token !== pollTokenRef.current ) {
 			return;
 		}
-		if ( ! stored ) {
+		if ( ! questionFound ) {
 			setStreamNote( null );
 			setAnnouncement( null );
 			onNotReceived();

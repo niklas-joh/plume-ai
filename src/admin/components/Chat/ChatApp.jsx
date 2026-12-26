@@ -310,11 +310,12 @@ function Chat() {
 	// Shows a failed send that was found out later, maybe after a reload of
 	// its chat, under the chat's messages.
 	function showFailedSend( convId, failed ) {
+		const [ asked, error ] = failed;
 		failedSendsRef.current.set( convId, failed );
 		if ( activeConvRef.current === convId ) {
 			setMessages( ( prev ) =>
-				prev.includes( failed[ 0 ] )
-					? [ ...prev, failed[ 1 ] ]
+				prev.includes( asked )
+					? [ ...prev, error ]
 					: withFailedSend( prev, failed )
 			);
 		}

@@ -54,7 +54,7 @@ class ProviderFactoryTest extends TestCase {
     /**
      * The ProviderSettings double the factory helpers share.
      *
-     * Extracted from make_factory() so make_ai_factory() can hand the same double to a
+     * Extracted from make_factory() so make_connected_factory() can hand the same double to a
      * subclass, rather than wrapping a built factory and delegating methods one by one.
      * A wrapper would leave the parent's readonly $settings uninitialised, and the
      * first method that reads it, such as is_managed_route(), would fail on a detail
@@ -119,51 +119,6 @@ class ProviderFactoryTest extends TestCase {
             protected function probe_connector_image( string $connector_id ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
                 ++$this->probes;
                 return $this->pictures;
-            }
-            public function ask( string $capability ): bool {
-                return $this->ai_client_available( $capability );
-            }
-        };
-    }
-
-    /**
-     * The real factory, with only the uncached question to core answered by the test.
-     *
-     * Everything above that question runs as in production, including the transient the
-     * answer is kept in, which is stubbed as a store the test can read back. Core is
-     * answered by overriding the probe rather than defining `wp_ai_client_prompt`,
-     * because Brain Monkey makes that a real global for the rest of the PHPUnit process.
-     *
-     * @param bool                                          $answer What core says about an image.
-     * @param string|bool                                   $image  Stored plume_image_provider.
-     * @param array<string, array{value: mixed, ttl: int}> &$store  Transients written during the test.
-     * @return ProviderFactory&object{probes: int}
-     */
-    private function make_probe_factory( bool $answer, $image, array &$store = [] ): ProviderFactory {
-        $this->make_factory( [], 'free', [ 'claude' ], 'claude', $image );
-        Functions\when( 'get_transient' )->alias(
-            static function ( string $key ) use ( &$store ) {
-                return $store[ $key ]['value'] ?? false;
-            }
-        );
-        Functions\when( 'set_transient' )->alias(
-            static function ( string $key, $value, int $ttl ) use ( &$store ): bool {
-                $store[ $key ] = [
-                    'value' => $value,
-                    'ttl'   => $ttl,
-                ];
-                return true;
-            }
-        );
-
-        return new class( $this->make_settings_double( [] ), $answer ) extends ProviderFactory {
-            public int $probes = 0;
-            public function __construct( ProviderSettings $settings, private bool $answer ) {
-                parent::__construct( $settings );
-            }
-            protected function probe_ai_client_image(): bool {
-                ++$this->probes;
-                return $this->answer;
             }
             public function ask( string $capability ): bool {
                 return $this->ai_client_available( $capability );

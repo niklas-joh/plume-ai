@@ -437,6 +437,25 @@ class ResultMapperTest extends TestCase {
 			'one-off'              => fn() => ResultMapper::text_response( $one_off ),
 			'conversation'         => fn() => ResultMapper::conversation_response( $this->conversation_result( $parts, 'error' ) ),
 			'conversation, empty'  => fn() => ResultMapper::conversation_response( $this->conversation_result( [ [] ], 'error' ) ),
+			'conversation, mixed finish' => function () {
+				$result = new class() {
+					public function getCandidates(): array {
+						return [
+							new class() {
+								public function getFinishReason(): object {
+									return (object) [ 'value' => 'stop' ];
+								}
+							},
+							new class() {
+								public function getFinishReason(): object {
+									return (object) [ 'value' => 'error' ];
+								}
+							},
+						];
+					}
+				};
+				return ResultMapper::conversation_response( $result );
+			},
 			'image with no files'  => fn() => ResultMapper::first_image( $image ),
 		];
 
@@ -449,6 +468,7 @@ class ResultMapperTest extends TestCase {
 				$this->assertSame( 0, $e->get_http_status(), $label );
 				$this->assertStringContainsString( 'reported an error instead of answering', $e->getMessage(), $label );
 				$this->assertStringNotContainsString( 'authentication token', $e->getMessage(), $label );
+				$this->assertSame( 'wp_ai', $e->get_provider(), $label );
 			}
 		}
 	}

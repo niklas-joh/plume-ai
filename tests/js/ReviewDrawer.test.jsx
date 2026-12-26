@@ -705,6 +705,7 @@ describe( 'ReviewDrawer for an update', () => {
 			root.unmount();
 		} );
 		document.body.removeChild( container );
+		delete window.plumeData;
 	} );
 
 	const button = ( label ) =>
@@ -811,7 +812,6 @@ describe( 'ReviewDrawer for an update', () => {
 			} )
 		);
 		await renderDrawer();
-		delete window.plumeData;
 
 		expect( container.textContent ).toContain(
 			'Length: 6 characters now, 2 characters after this change.'

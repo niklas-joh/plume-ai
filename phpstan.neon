@@ -26,7 +26,20 @@ parameters:
         - tests/stubs/wp-ai-client-sdk.php
     excludePaths:
         - vendor
-        - node_modules
+        - node_modules (?)
     bootstrapFiles:
         - tests/phpstan-bootstrap.php
     phpVersion: 80100
+    ignoreErrors:
+        # `npm run build` writes these files and they are not committed. Every require is guarded by file_exists().
+        -
+            identifier: require.fileNotFound
+            message: '#assets/build/[^/]+/index\.asset\.php#'
+            path: plume-pro/includes/Admin/*Page.php
+            reportUnmatched: false
+        # PHPStan 2.4.1 false positive: after `if ( $flag ) {} elseif () {}`, a flag set by ! empty() on a union of
+        # array shapes is read as false. Reported as unmatched once PHPStan fixes it, so remove it then.
+        -
+            identifier: ternary.alwaysFalse
+            path: plume-pro/includes/Skills/PlanMyWeek.php
+            count: 1

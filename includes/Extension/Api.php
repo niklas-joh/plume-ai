@@ -144,6 +144,7 @@ final class Api {
 	 * @param int    $budget  Unused.
 	 * @param int    $delay   Unused.
 	 * @return int|WP_Error Always an error with the code `background_runs_moved`.
+	 * @phpstan-ignore return.unusedType (The released signature, kept for older add-ons.)
 	 */
 	public static function start_background_run( string $skill, int $user_id, int $budget, int $delay = 0 ): int|WP_Error { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found, Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- The released signature.
 		return new WP_Error( 'background_runs_moved', __( 'This version of Plume AI no longer runs background tasks.', 'plume' ) );

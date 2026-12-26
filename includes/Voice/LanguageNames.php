@@ -342,7 +342,7 @@ final class LanguageNames {
 		if ( isset( $m[2] ) && '' !== $m[2] ) {
 			$canonical .= '_' . ( ctype_digit( $m[2] ) ? $m[2] : strtoupper( $m[2] ) );
 		}
-		if ( isset( $m[3] ) && '' !== $m[3] ) {
+		if ( isset( $m[3] ) ) {
 			$canonical .= '_' . strtolower( $m[3] );
 		}
 

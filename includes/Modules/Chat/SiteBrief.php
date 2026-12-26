@@ -271,6 +271,7 @@ final class SiteBrief {
 
 		$found = [];
 		foreach ( $terms as $term ) {
+			// @phpstan-ignore instanceof.alwaysTrue (A plugin's filter on this query can return anything.)
 			if ( ! $term instanceof \WP_Term ) {
 				continue;
 			}
@@ -326,6 +327,7 @@ final class SiteBrief {
 
 		$found = [];
 		foreach ( $posts as $post ) {
+			// @phpstan-ignore instanceof.alwaysTrue (A plugin's filter on this query can return anything.)
 			if ( ! $post instanceof \WP_Post ) {
 				continue;
 			}
@@ -385,6 +387,7 @@ final class SiteBrief {
 
 		$found = [];
 		foreach ( $pages as $page ) {
+			// @phpstan-ignore instanceof.alwaysTrue (A plugin's filter on this query can return anything.)
 			if ( ! $page instanceof \WP_Post ) {
 				continue;
 			}

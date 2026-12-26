@@ -96,6 +96,7 @@ final class Conversation {
 	 * @return ModelConfig|null
 	 */
 	public static function reuse_config(): ?ModelConfig {
+		// @phpstan-ignore function.alreadyNarrowedType (Older copies of the SDK may lack it; the stubs declare the newest.)
 		if ( ! class_exists( ModelConfig::class ) || ! method_exists( ModelConfig::class, 'setCustomOption' ) ) {
 			return null;
 		}

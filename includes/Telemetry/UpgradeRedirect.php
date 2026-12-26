@@ -79,7 +79,7 @@ final class UpgradeRedirect {
 
 		// Nonce verified above by check_admin_referer().
 		$plan = isset( $_GET['plan'] ) ? sanitize_key( wp_unslash( $_GET['plan'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		if ( ! in_array( $plan, self::PLANS, true ) || ( 'pro' === $plan && ! ProCheckout::is_enabled() ) ) {
+		if ( ! in_array( $plan, self::PLANS, true ) || ! ProCheckout::is_enabled() ) {
 			wp_die( esc_html__( 'Unknown plan.', 'plume' ), '', [ 'response' => 400 ] );
 		}
 

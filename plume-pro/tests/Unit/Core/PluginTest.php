@@ -17,6 +17,7 @@ use Plume\Pro\Core\Plugin;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\PrivacyPolicy;
 use Plume\Pro\Runs\RunPrivacy;
+use Plume\Pro\SiteSetup\SetupPrivacy;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 
 /**
@@ -84,6 +85,9 @@ class PluginTest extends TestCase {
 		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_exporters', [ RunPrivacy::class, 'add_exporter' ] ) );
 		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_erasers', [ RunPrivacy::class, 'add_eraser' ] ) );
 		$this->assertNotFalse( has_action( 'delete_user', [ Plugin::class, 'on_delete_user' ] ) );
+		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_exporters', [ SetupPrivacy::class, 'add_exporter' ] ) );
+		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_erasers', [ SetupPrivacy::class, 'add_eraser' ] ) );
+		$this->assertNotFalse( has_action( 'delete_user', [ SetupPrivacy::class, 'on_delete_user' ] ) );
 	}
 
 	public function test_plan_my_week_starts_with_the_other_features_once_plume_has_loaded(): void {

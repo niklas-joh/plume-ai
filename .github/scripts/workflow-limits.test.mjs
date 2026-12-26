@@ -332,7 +332,9 @@ test( 'a draft older than a published release is never published', () => {
  * @return {string} 'true' or 'false'.
  */
 function liveRunNeeded( commits ) {
-	const files = { 'commits.json': commits.map( ( _, i ) => ( { sha: `c${ i }` } ) ) };
+	const files = {
+		'commits.json': commits.map( ( _, i ) => ( { sha: `c${ i }` } ) ),
+	};
 	commits.forEach( ( runs, i ) => {
 		files[ `c${ i }.json` ] = {
 			check_runs: runs.map( ( conclusion ) => ( { conclusion } ) ),
@@ -347,8 +349,15 @@ function liveRunNeeded( commits ) {
 }
 
 test( 'an earlier live test pass counts only while nothing newer finished otherwise', () => {
-	assert.equal( liveRunNeeded( [ [ 'success' ], [ 'skipped' ], [] ] ), 'false' );
+	assert.equal(
+		liveRunNeeded( [ [ 'success' ], [ 'skipped' ], [] ] ),
+		'false'
+	);
 	for ( const newest of [ 'failure', 'timed_out', 'cancelled' ] ) {
-		assert.equal( liveRunNeeded( [ [ 'success' ], [ newest ] ] ), 'true', newest );
+		assert.equal(
+			liveRunNeeded( [ [ 'success' ], [ newest ] ] ),
+			'true',
+			newest
+		);
 	}
 } );

@@ -16,6 +16,10 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	// the editor waits for the person to ask.
 	const open = page.getByRole( 'link', { name: /^Open the page/ } );
 	const applies = ( await open.textContent() ).includes( 'apply' );
+	if ( applies ) {
+		// The card must not read as if the section is there already.
+		await page.getByText( 'Nothing has changed yet.' ).waitFor();
+	}
 	await open.click();
 	if ( ! applies ) {
 		await page.getByRole( 'button', { name: 'Make the change' } ).click();

@@ -145,7 +145,7 @@ final class SeoImagePayload {
 	 * @return bool
 	 */
 	private static function is_turned( string $path, string $mime ): bool {
-		if ( 'image/jpeg' !== $mime || ! is_callable( 'exif_read_data' ) ) {
+		if ( 'image/jpeg' !== $mime || ! function_exists( 'exif_read_data' ) ) {
 			return false;
 		}
 

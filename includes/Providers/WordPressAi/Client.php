@@ -129,6 +129,7 @@ final class Client {
 		if (
 			! function_exists( 'wp_ai_client_prompt' )
 			|| ! class_exists( AiClient::class )
+			// @phpstan-ignore function.alreadyNarrowedType (Older copies of the SDK may lack it; the stubs declare the newest.)
 			|| ! method_exists( AiClient::class, 'isConfigured' )
 		) {
 			return false;
@@ -155,6 +156,7 @@ final class Client {
 		if (
 			! function_exists( 'wp_ai_client_prompt' )
 			|| ! class_exists( AiClient::class )
+			// @phpstan-ignore function.alreadyNarrowedType (Older copies of the SDK may lack it; the stubs declare the newest.)
 			|| ! method_exists( AiClient::class, 'defaultRegistry' )
 		) {
 			return false;

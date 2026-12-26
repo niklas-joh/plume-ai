@@ -487,7 +487,7 @@ final class Telemetry {
 	 * @return array<int, array<string, mixed>>
 	 */
 	private static function cap( array $queue ): array {
-		return count( $queue ) > self::MAX_QUEUE ? array_values( array_slice( $queue, -self::MAX_QUEUE ) ) : array_values( $queue );
+		return array_values( count( $queue ) > self::MAX_QUEUE ? array_slice( $queue, -self::MAX_QUEUE ) : $queue );
 	}
 
 	/**

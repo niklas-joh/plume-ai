@@ -203,10 +203,10 @@ class ConversationsRestController {
 			static function ( $message ) use ( $user_id ) {
 				// Reply rows carry the provider's own model id (possibly a dated snapshot);
 				// add a readable name beside it. Kept after the ownership check above.
-				if ( is_array( $message ) && isset( $message['model'] ) ) {
+				if ( isset( $message['model'] ) ) {
 					$message['model_label'] = ModelLabels::for_id( (string) $message['model'] );
 				}
-				if ( is_array( $message ) && array_key_exists( 'meta', $message ) ) {
+				if ( array_key_exists( 'meta', $message ) ) {
 					// Stored as {action, post_id} only: links and titles are rebuilt for this reader.
 					if ( 'assistant' === ( $message['role'] ?? '' ) ) {
 						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id );

@@ -41,21 +41,50 @@ const PROVIDER_OPTIONS = [
 // Providers that can be served by the Plume service (mirrors ProviderFactory::PROXY_CAPABLE).
 const MANAGED_CAPABLE = [ 'claude', 'openai', 'gemini' ];
 
-const IMAGE_PROVIDER_OPTIONS = [
-	{ value: 'openai', label: 'OpenAI (GPT Image)' },
-	{ value: 'gemini', label: 'Google Gemini' },
-];
+/**
+ * The choices for the Image Provider select.
+ *
+ * Google Gemini and OpenAI are always there, then every other AI connected in WordPress
+ * that makes pictures. The saved value stays listed by name while that list is loading or
+ * after its connection has gone, so the select never shows a choice that is not saved.
+ *
+ * @param {string}                              value  The saved choice, '' for none.
+ * @param {string}                              name   The server's name for the saved choice.
+ * @param {Array<{value: string, label: string}>} others Other connected image AIs.
+ * @return {Array<{value: string, label: string}>} The options.
+ */
+const imageOptions = ( value, name, others ) => {
+	const throughWordPress = ( label ) =>
+		sprintf(
+			/* translators: %s: AI provider name, e.g. "OpenRouter". */
+			__( '%s (through WordPress)', 'plume' ),
+			label
+		);
+	const options = [
+		{
+			value: 'gemini',
+			label: __( 'Google Gemini (recommended)', 'plume' ),
+		},
+		{ value: 'openai', label: 'OpenAI (GPT Image)' },
+		...others.map( ( other ) => ( {
+			value: other.value,
+			label: throughWordPress( other.label ),
+		} ) ),
+	];
 
-const IMAGE_PROVIDER_AUTO = 'auto';
+	if ( '' === value ) {
+		options.unshift( { value: '', label: __( 'Choose an AI', 'plume' ) } );
+	} else if ( ! options.some( ( option ) => option.value === value ) ) {
+		options.push( {
+			value,
+			label: value.startsWith( 'wp:' )
+				? throughWordPress( name || value.slice( 3 ) )
+				: name || value,
+		} );
+	}
 
-// "Automatic" uses the AI provider connected in WordPress 7.0 and later, and Gemini with
-// your own key otherwise. Offered only where the site has the AI Client (the server says so
-// in `image_route.automatic`), or when it is already the saved choice, so a stored
-// `auto` never disappears from the select on a reload.
-const automaticImageOption = () => ( {
-	value: IMAGE_PROVIDER_AUTO,
-	label: __( 'Automatic (AI provider connected in WordPress)', 'plume' ),
-} );
+	return options;
+};
 
 /**
  * Settings tab for configuring AI providers, API keys, and the Ollama endpoint.
@@ -119,11 +148,6 @@ export default function ProvidersTab( {
 	const keySources = settings?.api_key_sources ?? {};
 	const imageRoute = settings?.image_route ?? {};
 	const imageProviderValue = settings?.image_provider ?? '';
-	const automaticImages = imageProviderValue === IMAGE_PROVIDER_AUTO;
-	const imageProviderOptions =
-		imageRoute.automatic || automaticImages
-			? [ ...IMAGE_PROVIDER_OPTIONS, automaticImageOption() ]
-			: IMAGE_PROVIDER_OPTIONS;
 	const [ dirty, setDirty ] = useState( {} ); // { [provider]: string }
 	// Local mask overrides: after a save, store '••••••' here so the plaintext
 	// never lingers in shared settings state between re-renders.
@@ -154,6 +178,11 @@ export default function ProvidersTab( {
 	const closesOllama = false === connection.newKeys?.ollama;
 	const keyLines = connection.ownKeyLines ?? {};
 	const connectors = useConnectors( waiting );
+	const imageProviderOptions = imageOptions(
+		imageProviderValue,
+		settings?.image_provider_label,
+		connectors?.image_ais ?? []
+	);
 	// Nothing is selected while the site waits, or where no route is stored.
 	let selected = '';
 	if ( ! waiting ) {
@@ -167,6 +196,31 @@ export default function ProvidersTab( {
 		'connected' === connection.route &&
 		! waiting &&
 		! bypassesConnection( connection );
+
+	// What the chosen image AI means for AI SEO's alt text.
+	function altTextHelp() {
+		if ( '' === imageProviderValue ) {
+			return __(
+				'Pictures need an AI of your choice. Google Gemini is recommended.',
+				'plume'
+			);
+		}
+		if ( ! imageProviderValue.startsWith( 'wp:' ) ) {
+			return __(
+				'With its API key saved here, this AI also describes the featured image for AI SEO alt text when your default AI provider cannot see images.',
+				'plume'
+			);
+		}
+		return usesProvider
+			? __(
+					'For image alt text, AI SEO sends a small copy of the featured image to Claude through WordPress.',
+					'plume'
+				)
+			: __(
+					'With a Gemini API key saved here, AI SEO describes image alt text with Gemini when your default AI provider cannot see images.',
+					'plume'
+				);
+	}
 
 	// Who runs, and bills, Plan my week. Only Plume Pro has it.
 	function backgroundHelp() {
@@ -654,36 +708,33 @@ export default function ProvidersTab( {
 							saveSettings( { image_provider: val } )
 						}
 						help={
-							automaticImages ? (
-								<>
-									{ usesProvider
-										? __(
-												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. For image alt text, AI SEO sends a small copy of the featured image to Claude through WordPress.',
-												'plume'
-											)
-										: __(
-												'Uses the AI provider connected in WordPress when there is one, and Gemini with your own API key when there is not. Image alt text for AI SEO is still described with Gemini, using your own API key.',
-												'plume'
-											) }
-									{ imageRoute.show && (
+							<>
+								{ '' !== imageProviderValue &&
+									'gemini' !== imageProviderValue && (
 										<>
-											<br />
-											<ProviderPluginPrompt
-												connectorsUrl={ imageRoute.url }
-												lead={ __(
-													'Not set up yet? WordPress can connect an AI provider such as OpenAI or Google for you.',
+											<strong>
+												{ __(
+													'Other AIs may not give you the style or picture shape you choose. We recommend Google Gemini.',
 													'plume'
 												) }
-											/>
+											</strong>
+											<br />
 										</>
 									) }
-								</>
-							) : (
-								__(
-									'Also describes the featured image for AI SEO alt text when your default AI provider cannot see images. This uses your own API key for this provider.',
-									'plume'
-								)
-							)
+								{ altTextHelp() }
+								{ imageRoute.show && (
+									<>
+										<br />
+										<ProviderPluginPrompt
+											connectorsUrl={ imageRoute.url }
+											lead={ __(
+												'Not set up yet? WordPress can connect an AI provider such as OpenAI or Google for you.',
+												'plume'
+											) }
+										/>
+									</>
+								) }
+							</>
 						}
 						__nextHasNoMarginBottom
 					/>

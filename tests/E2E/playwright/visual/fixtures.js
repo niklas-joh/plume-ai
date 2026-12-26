@@ -17,7 +17,7 @@
  * | plumeData.tier (Settings only)          | TierManager::get_user_tier()        | site tier |
  * | plumeData.defaultProvider (Chat)                     | ChatPage.php, own key vs managed | PLUME_DATA override |
  * | plumeData.siteTitle                     | get_bloginfo( 'name' )              | PLUME_DATA override |
- * | plumeData.imageProvider (Images)        | ImagesModule.php, own key present?  | PLUME_DATA override (hasKey: false) |
+ * | plumeData.imageProvider (Images)        | ImagesModule.php, chosen AI set up? | PLUME_DATA override (ready: false)  |
  * | plumeData.creditStatus, /usage reset_at | CreditStatus.php (reset date follows the clock) | PLUME_DATA / USAGE override |
  * | plumeData.connection, credits, links, voice (chat home) | ChatPage.php, site options and posts | PLUME_DATA override |
  * | Site-level admin notices                | SiteUnreachableNotice, TierSyncBackfillNotice, core nags | hidden by stabilise.js CSS |
@@ -182,7 +182,13 @@ const RUN_ID = '0b7e3c1a-1111-4222-8333-944455556666';
 
 /** Extra `plumeData` for the Images screen: the "no key yet" notice. */
 const IMAGES_DATA = {
-	imageProvider: { hasKey: false, label: 'OpenAI' },
+	imageProvider: {
+		label: 'Google Gemini',
+		ready: false,
+		viaWordPress: false,
+		recommended: true,
+		others: [],
+	},
 };
 
 const CONVERSATIONS = [
@@ -420,7 +426,13 @@ const draftPicture = ( fill ) =>
 
 /** Extra `plumeData` for the Images work area: an image key is saved. */
 const IMAGES_READY_DATA = {
-	imageProvider: { hasKey: true, label: 'OpenAI' },
+	imageProvider: {
+		label: 'OpenAI',
+		ready: true,
+		viaWordPress: false,
+		recommended: false,
+		others: [],
+	},
 };
 
 /** POST /images/generate replies, one per image asked for. */

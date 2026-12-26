@@ -38,8 +38,12 @@ describe( 'ImagesApp', () => {
 			root.render( <ImagesApp /> );
 		} );
 
-		expect( container.querySelector( '.plume-page-header' ) ).not.toBeNull();
-		expect( container.querySelector( '[data-testid="post-list-table"]' ) ).not.toBeNull();
+		expect(
+			container.querySelector( '.plume-page-header' )
+		).not.toBeNull();
+		expect(
+			container.querySelector( '[data-testid="post-list-table"]' )
+		).not.toBeNull();
 	} );
 
 	it( 'asks the list for the image fields and fetches thumbnails itself', async () => {
@@ -81,118 +85,131 @@ describe( 'ImagesApp', () => {
 		expect( container.querySelector( '.plume-pro-gate' ) ).toBeNull();
 	} );
 
-	describe( 'missing image key notice', () => {
+	describe( 'the chosen image AI', () => {
 		const originalData = global.window.plumeData;
+		const SETTINGS_URL =
+			'https://example.test/wp-admin/admin.php?page=plume-settings';
+		const GEMINI = {
+			label: 'Google Gemini',
+			ready: false,
+			viaWordPress: false,
+			recommended: true,
+			others: [],
+		};
 
 		afterEach( () => {
 			global.window.plumeData = originalData;
 		} );
 
-		it( 'explains that images need an own key and links to Settings', async () => {
-			global.window.plumeData = {
-				imageProvider: { label: 'Gemini', hasKey: false },
-				settingsUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings',
-			};
-
+		async function renderWith( imageProvider, settingsUrl = SETTINGS_URL ) {
+			global.window.plumeData = { imageProvider, settingsUrl };
 			await act( async () => {
 				root.render( <ImagesApp /> );
 			} );
+		}
 
-			const notice = container.querySelector( '[role="alert"]' );
-			expect( notice ).not.toBeNull();
-			expect( notice.textContent ).toContain( 'your own API key' );
-			expect( notice.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
-				'https://example.test/wp-admin/admin.php?page=plume-settings'
-			);
+		const warning = () => container.querySelector( '[role="alert"]' );
+
+		it( 'explains that images need an own key and links to Settings', async () => {
+			await renderWith( GEMINI );
+
+			expect( warning().textContent ).toContain( 'is not set up for pictures yet' );
+			expect(
+				warning().querySelector( 'a' ).getAttribute( 'href' )
+			).toBe( SETTINGS_URL );
 		} );
 
 		it( 'tells users without access to Settings to ask an administrator', async () => {
-			global.window.plumeData = {
-				imageProvider: { label: 'Gemini', hasKey: false },
-				settingsUrl: '',
-			};
+			await renderWith( GEMINI, '' );
 
-			await act( async () => {
-				root.render( <ImagesApp /> );
+			expect( warning().querySelector( 'a' ) ).toBeNull();
+			expect( warning().textContent ).toContain(
+				'Ask a site administrator'
+			);
+		} );
+
+		it( 'asks for a choice and names the connected AIs that could make pictures', async () => {
+			await renderWith( {
+				...GEMINI,
+				label: '',
+				recommended: false,
+				others: [ 'OpenRouter', 'Mistral' ],
 			} );
 
-			const notice = container.querySelector( '[role="alert"]' );
-			expect( notice.querySelector( 'a' ) ).toBeNull();
-			expect( notice.textContent ).toContain( 'Ask a site administrator' );
+			expect( warning().textContent ).toContain(
+				'No AI is chosen for pictures yet. We recommend Google Gemini.'
+			);
+			expect( warning().textContent ).toContain( 'OpenRouter, Mistral' );
+		} );
+
+		it( 'says a connection that cannot make pictures is the problem', async () => {
+			await renderWith( {
+				...GEMINI,
+				label: 'OpenRouter',
+				viaWordPress: true,
+				recommended: false,
+			} );
+
+			expect( warning().textContent ).toContain(
+				'OpenRouter cannot make pictures through WordPress right now.'
+			);
+			expect( warning().textContent ).not.toContain( 'API key' );
+		} );
+
+		it( 'warns that another AI may not follow the style or shape', async () => {
+			await renderWith( {
+				...GEMINI,
+				label: 'OpenAI',
+				ready: true,
+				recommended: false,
+			} );
+
+			expect( container.textContent ).toContain(
+				'Pictures are made with OpenAI. Other AIs may not give you the style or picture shape you choose.'
+			);
+		} );
+
+		it( 'says nothing when Google Gemini is ready', async () => {
+			await renderWith( { ...GEMINI, ready: true } );
+
+			expect( warning() ).toBeNull();
+			expect( container.textContent ).not.toContain(
+				'We recommend Google Gemini'
+			);
 		} );
 
 		it( 'offers to set up a provider in Connectors when the server says to', async () => {
-			global.window.plumeData = {
-				imageProvider: {
-					label: 'Gemini',
-					hasKey: false,
-					providerPrompt: {
-						automatic: true,
-						show: true,
-						url: 'https://example.test/wp-admin/options-connectors.php',
-					},
+			await renderWith( {
+				...GEMINI,
+				providerPrompt: {
+					show: true,
+					url: 'https://example.test/wp-admin/options-connectors.php',
 				},
-				settingsUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings',
-			};
-
-			await act( async () => {
-				root.render( <ImagesApp /> );
 			} );
 
 			const prompt = container.querySelector( '.plume-provider-prompt' );
-			expect( prompt ).not.toBeNull();
 			expect( prompt.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
 				'https://example.test/wp-admin/options-connectors.php'
 			);
-			expect( prompt.textContent ).toContain( 'Automatic' );
+			expect( prompt.textContent ).toContain(
+				'chosen as the Image Provider'
+			);
 			// Images are free on every plan, so the prompt never talks about Plume's.
-			expect( prompt.textContent ).not.toMatch( /credit|plan|upgrade|subscribe/i );
+			expect( prompt.textContent ).not.toMatch(
+				/credit|plan|upgrade|subscribe/i
+			);
 		} );
 
 		it( 'shows no provider prompt when the server does not ask for one', async () => {
-			global.window.plumeData = {
-				imageProvider: {
-					label: 'Gemini',
-					hasKey: false,
-					providerPrompt: { automatic: false, show: false, url: '' },
-				},
-				settingsUrl: 'https://example.test/wp-admin/admin.php?page=plume-settings',
-			};
-
-			await act( async () => {
-				root.render( <ImagesApp /> );
+			await renderWith( {
+				...GEMINI,
+				providerPrompt: { show: false, url: '' },
 			} );
 
-			expect( container.querySelector( '[role="alert"]' ) ).not.toBeNull();
-			expect( container.querySelector( '.plume-provider-prompt' ) ).toBeNull();
-		} );
-
-		it( 'shows no provider prompt when there is no key problem to solve', async () => {
-			global.window.plumeData = {
-				imageProvider: {
-					label: 'Gemini',
-					hasKey: true,
-					providerPrompt: { automatic: true, show: true, url: 'https://example.test/c' },
-				},
-			};
-
-			await act( async () => {
-				root.render( <ImagesApp /> );
-			} );
-
-			expect( container.querySelector( '.plume-provider-prompt' ) ).toBeNull();
-		} );
-
-		it( 'shows no notice when the key is configured', async () => {
-			global.window.plumeData = {
-				imageProvider: { label: 'Gemini', hasKey: true },
-			};
-
-			await act( async () => {
-				root.render( <ImagesApp /> );
-			} );
-
-			expect( container.querySelector( '[role="alert"]' ) ).toBeNull();
+			expect( warning() ).not.toBeNull();
+			expect(
+				container.querySelector( '.plume-provider-prompt' )
+			).toBeNull();
 		} );
 	} );
 
@@ -237,7 +254,9 @@ describe( 'ImagesApp', () => {
 			expect(
 				container.querySelector( '.plume-page-header__description' )
 					.textContent
-			).toBe( "Give every post a featured image in your site's own style." );
+			).toBe(
+				"Give every post a featured image in your site's own style."
+			);
 		} );
 
 		it( 'opens on No image, with filters in order All, No image, Has image', async () => {
@@ -257,9 +276,9 @@ describe( 'ImagesApp', () => {
 			const strip = container.querySelector( '.plume-look-strip' );
 			expect( strip ).not.toBeNull();
 			// The eight Looks and "No Look".
-			expect( strip.querySelectorAll( 'input[type="radio"]' ) ).toHaveLength(
-				9
-			);
+			expect(
+				strip.querySelectorAll( 'input[type="radio"]' )
+			).toHaveLength( 9 );
 			expect(
 				container.querySelector( 'input[value="watercolour"]' ).checked
 			).toBe( true );
@@ -293,7 +312,10 @@ describe( 'ImagesApp', () => {
 
 			await act( async () => {
 				root.render(
-					alt.render( { plume_has_alt_brief: true, featured_media: 0 } )
+					alt.render( {
+						plume_has_alt_brief: true,
+						featured_media: 0,
+					} )
 				);
 			} );
 			expect( container.textContent ).toBe( 'Alt text ready' );
@@ -337,9 +359,12 @@ describe( 'ImagesApp', () => {
 				screen: 'seo',
 				label: 'Write SEO fields',
 			} );
-			expect( afterApply.needsWork( { featured_media: 0 } ) ).toBe( true );
-			expect( afterApply.needsWork( { featured_media: 9 } ) ).toBe( false );
+			expect( afterApply.needsWork( { featured_media: 0 } ) ).toBe(
+				true
+			);
+			expect( afterApply.needsWork( { featured_media: 9 } ) ).toBe(
+				false
+			);
 		} );
 	} );
 } );
-

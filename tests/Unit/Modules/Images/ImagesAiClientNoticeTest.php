@@ -18,17 +18,11 @@ use Plume\Providers\ProviderFactory;
 use Plume\Tests\Helpers\TestImages;
 
 /**
- * `handle_generate()` must call `aspect_ratio_notice()` and include its result in the
- * response body when the route resolves to the WordPress AI Client and the caller asks
- * for a non-square shape.
+ * Pictures made through WordPress: the chosen AI is the only one asked, it is asked for the
+ * chosen shape or the nearest one it takes, and the owner is told when the shape differs.
  *
- * Both ends of the seam — the builder (`aspect_ratio_notice`) and the JS renderer — are
- * already unit-tested. This test covers the two-line join between them so the wiring
- * cannot be dropped in a refactor without a test failure.
- *
- * Runs in separate processes because stubbing `wp_ai_client_prompt` makes it a real global
- * for the rest of the PHPUnit process, which would make `function_exists()` true for every
- * later test that expects the AI Client to be absent.
+ * Runs in separate processes because stubbing `wp_ai_client_prompt` and requiring the
+ * stand-in SDK would otherwise leak into every later test.
  *
  * @since NEXT_VERSION
  * @runTestsInSeparateProcesses
@@ -42,22 +36,30 @@ class ImagesAiClientNoticeTest extends TestCase {
 	/** @var array<string, mixed> In-memory transients shared across stubs. */
 	private array $transients = [];
 
+	/** @var object|null The prompt builder core handed out. */
+	private ?object $builder = null;
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		require_once dirname( __DIR__, 3 ) . '/Helpers/fake-ai-client.php';
 
 		$this->uploads    = sys_get_temp_dir() . '/plume-notice-test-' . uniqid();
-		$this->transients = [
-			// Mirrors ProviderFactory::AI_CLIENT_IMAGE_TRANSIENT (private); cached as yes so
-			// the factory never calls Client::probe_ai_client_image() during the test.
-			'plume_wp_ai_image_available' => '1',
-		];
+		$this->transients = [];
 
 		Functions\stubs(
 			[
 				'get_current_user_id' => 7,
 				'__'                  => null,
 				'esc_url_raw'         => null,
+				'sanitize_text_field' => null,
+				'wp_get_connectors'   => [
+					'openrouter' => [
+						'name'           => 'OpenRouter',
+						'type'           => 'ai_provider',
+						'authentication' => [ 'method' => 'none' ],
+					],
+				],
 			]
 		);
 	}
@@ -103,11 +105,11 @@ class ImagesAiClientNoticeTest extends TestCase {
 		$transients = &$this->transients;
 		$uploads    = $this->uploads;
 
-		// Options: AI Client as the stored provider; no saved API keys; no image Look.
+		// Options: a connected AI chosen for pictures; no saved API keys; no image Look.
 		Functions\when( 'get_option' )->alias(
 			static function ( string $name, $default = false ) {
 				return match ( $name ) {
-					'plume_image_provider' => ProviderFactory::AI_CLIENT_SLUG,
+					'plume_image_provider' => ProviderFactory::CONNECTOR_PREFIX . 'openrouter',
 					'plume_provider_keys'  => [],
 					'plume_image_look'     => [],
 					default                => $default,
@@ -146,7 +148,17 @@ class ImagesAiClientNoticeTest extends TestCase {
 		// Core's AI Client: builder that accepts any prompt and returns a valid 1×1 PNG.
 		$png_b64 = TestImages::PNG_B64;
 		$builder = new class( $png_b64 ) {
+			/** @var string[] What the builder was told. */
+			public array $asked = [];
 			public function __construct( private string $b64 ) {}
+			public function using_provider( string $id ): self {
+				$this->asked['provider'] = $id;
+				return $this;
+			}
+			public function as_output_media_aspect_ratio( string $ratio ): self {
+				$this->asked['ratio'] = $ratio;
+				return $this;
+			}
 			public function is_supported_for_image_generation(): bool {
 				return true;
 			}
@@ -171,6 +183,7 @@ class ImagesAiClientNoticeTest extends TestCase {
 				};
 			}
 		};
+		$this->builder = $builder;
 		Functions\when( 'wp_ai_client_prompt' )->justReturn( $builder );
 
 		// is_wp_error() is called on the builder result; the result is not a WP_Error.
@@ -178,35 +191,38 @@ class ImagesAiClientNoticeTest extends TestCase {
 	}
 
 	/**
-	 * `handle_generate()` includes `notice` in the body for a non-square AI Client request.
-	 *
-	 * The two-line join under test is:
-	 *   $notice = self::aspect_ratio_notice( $details['slug'], (string) $aspect_ratio );
-	 *   if ( null !== $notice ) { $body['notice'] = $notice; }
-	 *
-	 * @since NEXT_VERSION
+	 * @return array<string, array{0: string[], 1: string, 2: string|null, 3: string|null}>
+	 *         Shapes the model takes, shape chosen, shape sent, text the note must hold.
 	 */
-	public function test_handle_generate_includes_notice_for_ai_client_non_square(): void {
-		$this->wire_happy_path();
-
-		$response = ImagesModule::handle_generate( $this->request( '16:9' ) );
-
-		$this->assertSame( 201, $response->get_status() );
-		$this->assertArrayHasKey( 'notice', $response->data );
-		$this->assertStringContainsString( '16:9', $response->data['notice'] );
+	public static function shapes(): array {
+		return [
+			'the chosen shape'       => [ [ '1:1', '16:9' ], '16:9', '16:9', null ],
+			'the nearest wide shape' => [ [ '1:1', '3:2' ], '16:9', '3:2', 'asked it for 3:2' ],
+			'the nearest tall shape' => [ [ '2:3' ], '9:16', '2:3', 'asked it for 2:3' ],
+			'no shape it takes'      => [ [ '1:1' ], '16:9', null, 'chooses its own' ],
+		];
 	}
 
 	/**
-	 * `handle_generate()` omits `notice` for a square AI Client request.
-	 *
-	 * @since NEXT_VERSION
+	 * @dataProvider shapes
+	 * @param string[]    $takes  Shapes the model takes.
+	 * @param string      $chosen Shape the owner chose.
+	 * @param string|null $sent   Shape the AI must be asked for.
+	 * @param string|null $note   Text the note must hold, or null for no note.
 	 */
-	public function test_handle_generate_omits_notice_for_ai_client_square(): void {
+	public function test_the_chosen_ai_is_asked_for_the_closest_shape_it_takes( array $takes, string $chosen, ?string $sent, ?string $note ): void {
+		$GLOBALS['plume_fake_shapes'] = $takes;
 		$this->wire_happy_path();
 
-		$response = ImagesModule::handle_generate( $this->request( '1:1' ) );
+		$response = ImagesModule::handle_generate( $this->request( $chosen ) );
 
 		$this->assertSame( 201, $response->get_status() );
-		$this->assertArrayNotHasKey( 'notice', $response->data );
+		$this->assertSame( 'openrouter', $this->builder->asked['provider'] );
+		$this->assertSame( $sent, $this->builder->asked['ratio'] ?? null );
+		if ( null === $note ) {
+			$this->assertArrayNotHasKey( 'notice', $response->data );
+		} else {
+			$this->assertStringContainsString( $note, $response->data['notice'] );
+		}
 	}
 }

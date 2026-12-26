@@ -39,7 +39,7 @@ class OpenAIProvider extends AbstractProvider {
 	/**
 	 * Sizes Plume may ask for; anything else falls back to square. The image model also takes
 	 * custom sizes: both edges multiples of 16, no edge over 3840, a ratio from 1:3 to 3:1 and
-	 * 655,360 to 8,294,400 pixels.
+	 * 655,360 to 8,294,400 pixels. Must hold every size ImagesModule's shape map can send.
 	 *
 	 * @since 2.4.0
 	 * @var string[]

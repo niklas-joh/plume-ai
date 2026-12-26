@@ -106,8 +106,12 @@ class Connectors {
 	 * asked. `url` is Core's Connectors screen, or '' for someone who cannot open it.
 	 * `source` is '' unless the provider is connected.
 	 *
+	 * `image_ais` lists the other connected AIs that make pictures, so that one can be chosen
+	 * for them. Google and OpenAI are not in it: they always have a choice of their own.
+	 *
 	 * @since 2.5.0
-	 * @return array{present: bool, url: string, providers: array<string,array{connected: bool, source: string}>}
+	 * @since NEXT_VERSION Adds `image_ais`.
+	 * @return array{present: bool, url: string, providers: array<string,array{connected: bool, source: string}>, image_ais: list<array{value: string, label: string}>}
 	 */
 	public function data(): array {
 		if ( ! $this->factory->ai_client_present() || defined( 'PLUME_FORCE_LOCAL_KEY_STORAGE' ) || Connection::must_choose() ) {
@@ -115,6 +119,7 @@ class Connectors {
 				'present'   => false,
 				'url'       => '',
 				'providers' => [],
+				'image_ais' => [],
 			];
 		}
 
@@ -131,7 +136,57 @@ class Connectors {
 			'present'   => true,
 			'url'       => current_user_can( ProviderPrompt::CONNECTORS_CAP ) ? admin_url( ProviderPrompt::CONNECTORS_PAGE ) : '',
 			'providers' => $providers,
+			'image_ais' => $this->image_ais(),
 		];
+	}
+
+	/**
+	 * The name a connector gives itself. The text comes from another plugin.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $id Connector id.
+	 * @return string The name, or the id when it has none.
+	 */
+	public function name( string $id ): string {
+		$connector = $this->connectors()[ $id ] ?? null;
+		$name      = is_array( $connector ) ? sanitize_text_field( (string) ( $connector['name'] ?? '' ) ) : '';
+
+		return '' === $name ? $id : $name;
+	}
+
+	/**
+	 * Every connected AI that makes pictures, by name. It may ask each one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string,string> Connector id => name.
+	 */
+	public function picture_ais(): array {
+		$found = [];
+		foreach ( $this->ready_providers() as $id ) {
+			if ( $this->factory->connector_can_picture( $id ) ) {
+				$found[ $id ] = $this->name( $id );
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The other connected AIs that make pictures, as choices.
+	 *
+	 * @since NEXT_VERSION
+	 * @return list<array{value: string, label: string}>
+	 */
+	private function image_ais(): array {
+		$choices = [];
+		foreach ( array_diff_key( $this->picture_ais(), array_flip( self::PROVIDERS ) ) as $id => $name ) {
+			$choices[] = [
+				'value' => ProviderFactory::CONNECTOR_PREFIX . $id,
+				'label' => $name,
+			];
+		}
+
+		return $choices;
 	}
 
 	/**

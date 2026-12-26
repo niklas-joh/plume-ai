@@ -2,11 +2,10 @@
 /**
  * Integration tests for input validation on POST /plume/v1/settings.
  *
- * The route's `image_provider` argument declares a schema `enum` and no callbacks,
- * so WordPress injects `rest_parse_request_arg` and an unrecognised value is
- * refused with `rest_invalid_param` before the handler runs. These are the first
- * assertions in the suite that the enum actually bites, so they dispatch through a
- * real REST server rather than inspecting the registered arguments.
+ * The route's `image_provider` argument is checked by `ProviderFactory::is_image_choice()`,
+ * so a value that is not a choice is refused with `rest_invalid_param` before the handler
+ * runs. These dispatch through a real REST server rather than inspecting the registered
+ * arguments.
  *
  * @package Plume\Tests\Integration\Chat
  */
@@ -18,7 +17,7 @@ namespace Plume\Tests\Integration\Chat;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
- * Integration tests for the settings route's provider allow-list.
+ * Integration tests for the values the settings route accepts as an image provider.
  *
  * @since NEXT_VERSION
  */
@@ -88,7 +87,7 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * T41: a value from the allow-list is accepted and stored.
+	 * T41: a named choice is accepted and stored.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -104,16 +103,10 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * T40: 'auto' is accepted and stored verbatim.
+	 * T40: a saved 'auto' from an earlier version can be saved again.
 	 *
-	 * The previous slice could not assert this, because its enum rejected 'auto' and a
-	 * test that posted it would have asserted a 400 and then been inverted here. This
-	 * is the first end-to-end evidence that choosing Automatic survives a save, which
-	 * matters because the option is read back by both resolvers and by GET /settings.
-	 *
-	 * Note the option is stored as the literal route value, not resolved to a provider.
-	 * Resolution happens per request, so a site keeps its choice when a later phase
-	 * teaches the factory to reach the WordPress AI Client.
+	 * Settings no longer offers it, but a screen holding the old value must not fail to
+	 * save the rest of its fields.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -144,6 +137,22 @@ class SettingsRestValidationTest extends IntegrationTestCase {
 		$response = $this->rest_do( 'POST', '/plume/v1/settings', [ 'site_voice' => 'Friendly and brief.' ] );
 
 		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'openai', get_option( 'plume_image_provider' ) );
+	}
+
+	/**
+	 * The AIs Plume talks to itself are not offered a second time through WordPress.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_ai_plume_handles_itself_cannot_be_chosen_through_wordpress(): void {
+		wp_set_current_user( self::$administrator_user_id );
+		update_option( 'plume_image_provider', 'openai' );
+
+		$response = $this->rest_do( 'POST', '/plume/v1/settings', [ 'image_provider' => 'wp:google' ] );
+
+		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'openai', get_option( 'plume_image_provider' ) );
 	}
 

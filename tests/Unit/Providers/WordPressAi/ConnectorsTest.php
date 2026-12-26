@@ -120,6 +120,60 @@ class ConnectorsTest extends TestCase {
 		};
 	}
 
+	/**
+	 * Google and OpenAI always have their own choice, so only the other AIs that make
+	 * pictures are listed, by the name each one gives itself.
+	 */
+	public function test_other_connected_image_ais_are_listed_by_name(): void {
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $value ) => strip_tags( $value ) );
+		$factory = new class( new ProviderSettings() ) extends ProviderFactory {
+			public function ai_client_present(): bool {
+				return true;
+			}
+			public function connector_can_picture( string $connector_id ): bool {
+				return 'mistral' !== $connector_id;
+			}
+		};
+		$connectors = new class( $factory ) extends Connectors {
+			protected function connectors(): array {
+				$ai = static fn( string $name ) => [
+					'name'           => $name,
+					'type'           => 'ai_provider',
+					'authentication' => [ 'method' => 'none' ],
+				];
+				return [
+					'google'     => $ai( 'Google' ),
+					'openrouter' => $ai( 'Open<b>Router</b>' ),
+					'mistral'    => $ai( 'Mistral' ),
+					'unnamed'    => $ai( '' ),
+				];
+			}
+			protected function registered( string $connector_id ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+				return true;
+			}
+			protected function probe( string $connector_id ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+				return false;
+			}
+			protected function connector_auth( string $connector_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Mirrors the signature it overrides.
+				return [];
+			}
+		};
+
+		$this->assertSame(
+			[
+				[
+					'value' => 'wp:openrouter',
+					'label' => 'OpenRouter',
+				],
+				[
+					'value' => 'wp:unnamed',
+					'label' => 'unnamed',
+				],
+			],
+			$connectors->data()['image_ais']
+		);
+	}
+
 	public function test_no_provider_is_asked_while_the_site_waits_for_a_choice(): void {
 		$this->store['plume_own_writer'] = 1;
 		$connectors                      = $this->connectors( true, [ 'openai' => true ] );
@@ -141,6 +195,7 @@ class ConnectorsTest extends TestCase {
 				'present'   => false,
 				'url'       => '',
 				'providers' => [],
+				'image_ais' => [],
 			],
 			$data
 		);
@@ -170,6 +225,7 @@ class ConnectorsTest extends TestCase {
 				'present'   => false,
 				'url'       => '',
 				'providers' => [],
+				'image_ais' => [],
 			],
 			$data
 		);

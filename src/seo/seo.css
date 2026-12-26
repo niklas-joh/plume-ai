@@ -40,7 +40,7 @@
 
 .plume-seo-field__saved {
 	color: var(--plume-color-text-secondary);
-	font-size: 12px;
+	font-size: var(--plume-text-sm);
 }
 
 /* One line each in the help under a field. */

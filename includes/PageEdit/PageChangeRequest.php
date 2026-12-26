@@ -248,7 +248,7 @@ final class PageChangeRequest {
 	 * @param int   $post_id Page.
 	 * @param array $input   `sections`, `locked`, `title` and `excerpt`, as for run().
 	 * @param array $kept    What was kept: `list`, `shape` and `to_check`.
-	 * @return array<string, mixed>|\WP_Error As run(), with no credits used.
+	 * @return array<string, mixed>|\WP_Error As run(), without `credits`.
 	 */
 	public function apply_kept( int $post_id, array $input, array $kept ): array|\WP_Error {
 		$post = $this->open( $post_id );
@@ -280,7 +280,8 @@ final class PageChangeRequest {
 		if ( false === PageVersions::keep( $post ) ) {
 			return self::no_copy();
 		}
-		unset( $result['list'] );
+		// Nothing was asked of the model here, so there are no credits to report.
+		unset( $result['list'], $result['credits'] );
 		self::note_checks( $post->ID, $kept['to_check'] );
 
 		return [ 'to_check' => $kept['to_check'] ] + $result + [ 'earlier' => null !== PageVersions::earlier( $post ) ];
@@ -428,7 +429,11 @@ final class PageChangeRequest {
 	private static function shape( array $prepared ): array {
 		return [
 			'sections' => $prepared['count'],
-			'parts'    => array_map( [ PageParts::class, 'describe' ], $prepared['parts'] ),
+			// `rest` stands for all the words of a part that only shows the first of them.
+			'parts'    => array_map(
+				static fn( array $part ): array => PageParts::describe( $part ) + [ 'rest' => $part['rest'] ?? '' ],
+				$prepared['parts']
+			),
 		];
 	}
 

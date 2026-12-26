@@ -23,6 +23,7 @@ use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\TierManager;
+use Plume\Tools\ToolCall;
 use Plume\Tools\ToolRegistry;
 
 /**
@@ -39,7 +40,7 @@ final class NewVersion {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const MAX_WORDS = 20000;
+	public const MAX_WORDS = 15000;
 
 	/**
 	 * Most tokens of the answer, as many as chat allows for a new page.
@@ -112,7 +113,7 @@ final class NewVersion {
 					'feature' => 'chat',
 					'post_id' => $post->ID,
 					'turn_id' => Telemetry::new_turn_id(),
-					'surface' => 'editor_chat',
+					'surface' => ToolCall::surface(),
 				],
 			],
 			static function ( array $input ): array|\WP_Error {

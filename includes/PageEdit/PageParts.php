@@ -206,6 +206,7 @@ final class PageParts {
 			$preview = trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $own ) ) );
 			if ( '' !== $preview ) {
 				$part['preview'] = mb_substr( $preview, 0, self::PREVIEW_MAX_LENGTH );
+				$part['rest']    = md5( $preview );
 			}
 		}
 

@@ -700,8 +700,14 @@ final class PageChanges {
 					return self::refuse( \__( 'A new section cannot go beside one that is being removed.', 'plume' ) );
 				}
 				$key = -1 - \count( $fresh );
-				array_splice( $order, 'before' === $side ? $to : $to + 1, 0, [ $key ] );
+				$at  = 'before' === $side ? $to : $to + 1;
+				// Sections added after the same one keep the order they were asked in.
+				while ( 'after' === $side && isset( $order[ $at ] ) && ( $fresh[ $order[ $at ] ]['after'] ?? null ) === $target['section'] ) {
+					++$at;
+				}
+				array_splice( $order, $at, 0, [ $key ] );
 				$fresh[ $key ] = [
+					'after'   => 'after' === $side ? $target['section'] : null,
 					'change'  => $change,
 					'done'    => \count( $done ),
 					'swapped' => null,

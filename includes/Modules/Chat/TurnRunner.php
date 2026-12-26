@@ -347,16 +347,22 @@ final class TurnRunner {
 					$observer->on_step_start( $iteration, 'page_change' );
 					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface );
 					$credits_accumulated += $prepared['credits'];
-					$done                 = '' !== $prepared['change'];
-					$observer->on_step_end( $iteration, 'page_change', $done, ChatSteps::label( 'page_change', $subject ) );
+					$observer->on_step_end( $iteration, 'page_change', $prepared['ready'], ChatSteps::label( 'page_change', $subject ) );
 					$steps[] = [
 						'tool'    => 'page_change',
-						'ok'      => $done,
+						'ok'      => $prepared['ready'],
 						'subject' => $subject,
 					];
-					if ( $done ) {
+					if ( '' !== $prepared['change'] ) {
 						$edit_card['change'] = $prepared['change'];
-						$message             = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
+					}
+					if ( $prepared['ready'] ) {
+						$message = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
+					} elseif ( '' !== $prepared['change'] ) {
+						// The model's own words stay on the card: they never become part of the chat.
+						$message = __( 'That page is changed in the page editor, and nothing has been changed yet. The card below says why. Open the page to ask again, which uses credits.', 'plume' );
+					} elseif ( $prepared['credits'] > 0 ) {
+						$message = __( 'That change could not be prepared here. Open the page below, where your request will be waiting in the box. Sending it uses credits again.', 'plume' );
 					}
 				}
 				if ( $plan_held_back ) {

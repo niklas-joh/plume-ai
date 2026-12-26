@@ -35,7 +35,8 @@ final class ChatChange {
 	 * @param array  $messages The chat so far, the person's request last.
 	 * @param string $turn_id  Telemetry ID of the chat turn.
 	 * @param string $surface  Plugin screen of the chat.
-	 * @return array{change: string, credits: int} `change` is empty when there is nothing to apply.
+	 * @return array{change: string, ready: bool, credits: int} `change` is empty when nothing came
+	 *         back to show. `ready` says it can be applied: without that it is only a reply.
 	 */
 	public static function prepare( int $post_id, array $messages, string $turn_id, string $surface ): array {
 		[ $request, $history ] = self::exchanges( $messages );
@@ -55,13 +56,8 @@ final class ChatChange {
 
 			return [
 				'change'  => '',
+				'ready'   => false,
 				'credits' => (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 ),
-			];
-		}
-		if ( null === $result['sections'] ) {
-			return [
-				'change'  => '',
-				'credits' => $result['credits'],
 			];
 		}
 
@@ -78,6 +74,7 @@ final class ChatChange {
 					'addresses' => $result['addresses'],
 				]
 			),
+			'ready'   => null !== $result['sections'],
 			'credits' => $result['credits'],
 		];
 	}

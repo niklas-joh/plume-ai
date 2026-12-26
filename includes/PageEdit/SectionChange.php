@@ -145,8 +145,14 @@ final class SectionChange {
 	 * @return string[]
 	 */
 	public static function gone( string $before, string $after, array $addresses ): array {
-		$tight = static fn( string $words ): string => mb_strtolower( (string) preg_replace( '/[\s().\-]+/u', '', $words ) );
-		$kept  = $tight( $after . ' ' . implode( ' ', $addresses ) );
+		$kept  = $after . ' ' . implode( ' ', $addresses );
+		$holds = static function ( string $fact ) use ( $kept ): bool {
+			$letters = preg_split( '//u', (string) preg_replace( '/[\s().\-]+/u', '', $fact ), -1, PREG_SPLIT_NO_EMPTY );
+			$pattern = implode( '[\s().\-]*', array_map( static fn( string $letter ): string => preg_quote( $letter, '/' ), (array) $letters ) );
+
+			// Spacing and punctuation may differ, but a figure inside a longer one, as 5 in 50, is another figure.
+			return 1 === preg_match( '/(?<!\p{N})(?<!\p{N}[.,])' . $pattern . '(?![.,]?\p{N})/iu', $kept );
+		};
 
 		$facts = [];
 		$run   = [];
@@ -167,7 +173,7 @@ final class SectionChange {
 
 		$gone = array_filter(
 			array_unique( $facts ),
-			static fn( string $fact ): bool => ! str_contains( $kept, $tight( $fact ) )
+			static fn( string $fact ): bool => ! $holds( $fact )
 		);
 
 		return \array_slice( array_values( $gone ), 0, self::MAX_GONE );

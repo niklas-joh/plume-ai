@@ -20,17 +20,20 @@ import './page-card.css';
  * @param {string} props.card.request   What the person asked.
  * @param {string} props.card.edit_url  Editor address, empty while the page cannot be changed.
  * @param {string} [props.card.change]  The change kept by the server, while it can be applied.
- * @param {Object} [props.card.preview] `{answer, changes, addresses}` of that change.
+ * @param {Object} [props.card.preview] `{answer, changes, addresses}` of that change. With no
+ *                                      changes, only the answer is shown.
  * @return {ReactElement}
  */
 export default function EditPageCard( { card } ) {
 	const preview = card.edit_url && card.change ? card.preview : null;
+	// Without changes there is only the reply to show, and nothing to apply.
+	const ready = !! preview?.changes.length;
 
 	function keepRequest() {
 		try {
 			window.sessionStorage.setItem(
 				askKey( card.id ),
-				preview
+				ready
 					? JSON.stringify( {
 							request: card.request,
 							change: card.change,
@@ -46,9 +49,9 @@ export default function EditPageCard( { card } ) {
 		<div className="plume-page-card">
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
-				{ preview && (
+				{ preview?.answer && <p>{ preview.answer }</p> }
+				{ ready && (
 					<>
-						{ preview.answer && <p>{ preview.answer }</p> }
 						<ChangeList
 							changes={ preview.changes }
 							addresses={ preview.addresses }
@@ -71,7 +74,7 @@ export default function EditPageCard( { card } ) {
 						// A new tab gets a copy of what is kept here.
 						onAuxClick={ keepRequest }
 					>
-						{ preview
+						{ ready
 							? __( 'Open the page and apply it', 'plume' )
 							: __( 'Open the page to change it', 'plume' ) }
 					</Button>

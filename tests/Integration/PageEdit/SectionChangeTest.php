@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\PageEdit;
 
 use Plume\PageEdit\PageChanges;
+use Plume\PageEdit\SectionChange;
 use Plume\PageKit\SectionKit;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -289,6 +290,15 @@ class SectionChangeTest extends IntegrationTestCase {
 		$this->assertStringContainsString( "[contact-form-7 id=\"{$form}\"]", $result['content'] );
 		$this->assertStringContainsString( 'door.jpg', $result['content'] );
 		$this->assertStringContainsString( 'The bakery door', $result['content'] );
+		// Two added after the same section stay in the order they were asked in.
+		$this->assertLessThan( strpos( $result['content'], 'Our door' ), strpos( $result['content'], 'Write to us' ) );
+	}
+
+	public function test_a_figure_inside_a_longer_one_is_not_the_same_figure(): void {
+		$this->assertSame( [ '£5', '5' ], SectionChange::gone( 'Entry £5, open 5 years', 'Entry £50, open 15 years', [] ) );
+		$this->assertSame( [ '4.30' ], SectionChange::gone( 'Until 4.30', 'Until 14.30', [] ) );
+		$this->assertSame( [], SectionChange::gone( 'Ring 020 7946 0018 about the £5 offer.', 'The £5 offer: (020) 7946-0018.', [] ) );
+		$this->assertSame( [], SectionChange::gone( 'Ring 020 7946 0018', 'Ring us', [ 'tel:02079460018' ] ) );
 	}
 
 	public function test_a_section_the_kit_cannot_build_is_refused(): void {

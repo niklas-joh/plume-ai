@@ -66,6 +66,30 @@ it( 'shows what chat worked out and hands it to the editor to apply', () => {
 	).toEqual( { request: 'We open at 10 now', change: 'kept-1' } );
 } );
 
+it( 'shows a reply with no change and leaves only the request to send', () => {
+	window.sessionStorage.clear();
+	container.addEventListener( 'click', ( e ) => e.preventDefault() );
+
+	render( {
+		...CARD,
+		change: 'kept-1',
+		preview: {
+			answer: 'Which hours do you mean?',
+			changes: [],
+			addresses: { added: [], removed: [] },
+		},
+	} );
+
+	expect( container.textContent ).toContain( 'Which hours do you mean?' );
+	const link = container.querySelector( 'a' );
+	expect( link.textContent ).toBe( 'Open the page to change it' );
+	act( () => link.click() );
+
+	expect( window.sessionStorage.getItem( 'plume_ask_7' ) ).toBe(
+		'We open at 10 now'
+	);
+} );
+
 it( 'offers nothing once the page cannot be changed', () => {
 	render( { ...CARD, edit_url: '' } );
 

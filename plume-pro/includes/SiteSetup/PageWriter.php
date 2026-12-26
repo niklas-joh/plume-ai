@@ -150,8 +150,7 @@ final class PageWriter {
 
 		try {
 			$got = Pages::write( $brief );
-		} catch ( \Throwable $e ) {
-			\do_action( 'plume_log', 'A page of a new site could not be written: ' . $e->getMessage(), 'error' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Plume's log.
+		} catch ( \Throwable ) {
 			$got = [
 				'code'    => 'connection_failed',
 				'message' => \__( 'The AI could not be reached. Please try again.', 'plume-pro' ),

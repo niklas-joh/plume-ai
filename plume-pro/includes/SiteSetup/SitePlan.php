@@ -104,8 +104,7 @@ final class SitePlan {
 
 		try {
 			$got = Pages::ask( self::question( $sentence ) );
-		} catch ( \Throwable $e ) {
-			\do_action( 'plume_log', 'A new site could not be planned: ' . $e->getMessage(), 'error' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Plume's log.
+		} catch ( \Throwable ) {
 			$got = [
 				'code'    => 'connection_failed',
 				'message' => \__( 'The AI could not be reached. Please try again.', 'plume-pro' ),

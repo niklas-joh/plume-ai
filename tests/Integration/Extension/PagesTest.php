@@ -63,7 +63,7 @@ class PagesTest extends IntegrationTestCase {
 			'headers'  => [ 'content-type' => 'application/json' ],
 			'body'     => (string) wp_json_encode( is_int( $reply ) ? [] : $reply ),
 			'response' => [
-				'code'    => is_int( $reply ) ? $reply : 200,
+				'code'    => is_int( $reply ) ? $reply : ( $reply['status'] ?? 200 ),
 				'message' => 'OK',
 			],
 			'cookies'  => [],
@@ -262,6 +262,7 @@ class PagesTest extends IntegrationTestCase {
 	}
 
 	public function test_designs_and_the_one_in_use(): void {
+		switch_theme( 'twentytwentyfive' );
 		$this->assertTrue( Pages::use_design( 'bold' ) );
 		$this->assertFalse( Pages::use_design( 'no-such' ) );
 		$designs = Pages::designs();
@@ -269,6 +270,7 @@ class PagesTest extends IntegrationTestCase {
 		$this->assertSame( 'bold', $designs['current'] );
 		$this->assertSame( [ 'clear', 'editorial', 'bold' ], array_column( $designs['designs'], 'id' ) );
 		$this->assertSame( 'bold', $designs['designs'][2]['settings']['style'] );
+		$this->assertStringContainsString( 'plume_sample=bold', $designs['designs'][2]['sample'] );
 	}
 
 	public function test_a_question_is_answered_as_chat_with_the_data_marked_apart(): void {
@@ -329,8 +331,18 @@ class PagesTest extends IntegrationTestCase {
 
 		$this->replies = [ 429 ];
 		$this->assertSame( 'out_of_credits', Pages::ask( $question )['code'] );
-		$this->replies = [ 500 ];
+		$this->replies = [
+			[
+				'status' => 503,
+				'code'   => 'provider_unavailable',
+			],
+		];
 		$this->assertSame( 'connection_failed', Pages::ask( $question )['code'] );
+		// A server fault has nothing in it for the person to read.
+		$this->replies = [ 500 ];
+		$fault         = Pages::ask( $question );
+		$this->assertSame( 'service_fault', $fault['code'] );
+		$this->assertStringNotContainsString( '500', $fault['message'] );
 	}
 
 	public function test_a_page_keeps_only_what_the_person_typed_after_one_more_try(): void {

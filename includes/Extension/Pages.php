@@ -24,6 +24,7 @@ use Plume\PageMake\PageLinks;
 use Plume\PageMake\PageLooks;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PagePreview;
+use Plume\PageMake\SamplePage;
 use Plume\PageMake\PageRequest;
 use Plume\PageMake\PageSource;
 use Plume\PageMake\PageTools;
@@ -60,6 +61,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - `connection_failed`: the request to the AI did not go through, and `message` says why. Some
  *   causes pass. Others, such as a refused key or a blocked hosting location, stay until the site
  *   owner puts them right, so do not keep repeating the request on your own.
+ * - `service_fault`: the AI service failed by itself. It may pass.
  * - `no_answer`: the AI gave nothing that could be used.
  * - `edited`: somebody has changed the page since it was built.
  * - `published`: the page is live, or will be on its date.
@@ -149,14 +151,17 @@ final class Pages {
 	 * The designs a page can be drawn in, and the one this person uses now.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{current: string, designs: array<int, array{id: string, name: string, swatch: string, settings: array<string, string>}>}|array{code: string, message: string}
-	 *         `settings` holds `style`, `colour`, `corners`, `spacing` and `headings`. Code `not_allowed`.
+	 * @return array{current: string, designs: array<int, array{id: string, name: string, swatch: string, settings: array<string, string>, sample: string}>}|array{code: string, message: string}
+	 *         `settings` holds `style`, `colour`, `corners`, `spacing` and `headings`. `sample` is the
+	 *         address of an example page in this design, to frame on the site itself, or '' where it
+	 *         cannot be drawn. Code `not_allowed`.
 	 */
 	public static function designs(): array {
 		if ( ! \current_user_can( 'edit_pages' ) ) {
 			return self::no( 'not_allowed', \__( 'Your account is not allowed to create pages.', 'plume' ) );
 		}
 		$ids     = PageLooks::enabled() ? PageLooks::ids() : [ PageLooks::choose() ];
+		$samples = SamplePage::addresses();
 		$designs = [];
 		foreach ( $ids as $id ) {
 			$settings  = PageLooks::settings( $id );
@@ -165,6 +170,7 @@ final class Pages {
 				'name'     => PageLooks::name( $id ),
 				'swatch'   => PageLooks::swatch( $settings['colour'] ),
 				'settings' => $settings,
+				'sample'   => self::sample( $samples, $settings ),
 			];
 		}
 
@@ -172,6 +178,24 @@ final class Pages {
 			'current' => PageLooks::choose(),
 			'designs' => $designs,
 		];
+	}
+
+	/**
+	 * The example page in one design: its look's address with its adjustments.
+	 *
+	 * @param array<string, string> $samples  Look => address, from SamplePage.
+	 * @param array<string, string> $settings The design.
+	 * @return string '' where the look has no sample.
+	 */
+	private static function sample( array $samples, array $settings ): string {
+		$url = $samples[ $settings['style'] ] ?? '';
+		foreach ( '' === $url ? [] : $settings as $key => $value ) {
+			if ( 'style' !== $key && '' !== $value ) {
+				$url .= "&plume_{$key}=" . rawurlencode( $value );
+			}
+		}
+
+		return $url;
 	}
 
 	/**
@@ -946,6 +970,10 @@ final class Pages {
 		// Refused before the AI was asked.
 		if ( ! isset( $data['credits'] ) ) {
 			return self::not_ready( $error );
+		}
+		// What a failing service says of itself, such as a status number, is not for the person.
+		if ( ! empty( $data['fault'] ) ) {
+			return self::no( 'service_fault', \__( 'The AI service had a fault. Please try again.', 'plume' ), (int) $data['credits'] );
 		}
 		$code = match ( $error->get_error_code() ) {
 			'rate_limit_exceeded' => 'out_of_credits',

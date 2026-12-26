@@ -1,13 +1,13 @@
 # plume-proxy
 
 Minimal Cloudflare Worker that protects the Anthropic API key for Free/Trial/Pro Managed users.
-Each site signs in with the token it gets when it registers (`Authorization: Bearer`). The Worker
-enforces per-tier monthly credit limits with a Durable Object counter and forwards to Anthropic.
+WordPress signs requests with HMAC-SHA256; the Worker validates the signature, enforces per-tier
+monthly credit limits with a Durable Object counter, and forwards to Anthropic.
 
 ## wp-config.php constants
 
 ```php
-// URL of the deployed Worker. Without it: the plume_proxy_url option, then the built-in address.
+// URL of the deployed Worker (or set via WP Admin → Plume Settings)
 define( 'PLUME_PROXY_URL', 'https://plume-proxy.plumewp.workers.dev' );
 ```
 
@@ -29,8 +29,8 @@ npx wrangler secret put ANTHROPIC_API_KEY
 # Signs registration challenges; see "Registration limits" below.
 openssl rand -hex 32   # paste the output at the prompt
 npx wrangler secret put REGISTRATION_CHALLENGE_SECRET
-# No shared proxy secret is needed. Each site gets its own token, and the secret that
-# signs tier pushes to it, when it registers.
+# Note: no PLUME_PROXY_SECRET wrangler secret is needed — HMAC signing uses a
+# per-site secret that is generated on first registration and stored in KV.
 
 # 5. Type-check
 npm run typecheck
@@ -48,11 +48,11 @@ npm run deploy
 ## Smoke tests
 
 ```bash
-# No site token → 401
+# Missing signature → 401
 curl -s -X POST http://localhost:8787/v1/chat \
   -H "Content-Type: application/json" \
-  -d '{"messages":[]}' | jq .
-# {"error":"Unauthorised","code":"unauthorised"}
+  -d '{"user_id":1,"tier":"free","messages":[]}' | jq .
+# {"error":"Invalid signature"}
 
 # Wrong method → 405
 curl -s http://localhost:8787/v1/chat | jq .
@@ -67,9 +67,9 @@ curl -s http://localhost:8787/v1/chat | jq .
 | pro_managed | 500 | Claude Haiku 5.5 / Sonnet 5.5 / Sonnet 4.6 / Opus 4.6 / Haiku 4.5 |
 | pro_byok | — | bypasses proxy entirely |
 
-Source of truth is `DEFAULT_TIER_MODELS` in `plume-proxy/src/index.ts` and `MONTHLY_CREDIT_LIMITS`
-in `plume-proxy/src/credits.ts` (models are overridable at runtime via the `config:models` KV key).
-This table is a snapshot, not authoritative.
+Source of truth is `DEFAULT_TIER_MODELS` / `MONTHLY_CREDIT_LIMITS` in
+`plume-proxy/src/index.ts` (overridable at runtime via the `config:models`
+KV key) — this table is a snapshot, not authoritative.
 
 Managed credits run on Claude only. See [Managed provider](#managed-provider).
 
@@ -846,8 +846,7 @@ location (`ROTATE_SECRET_LIMITER`); a missing or failing limiter allows the call
 ## Freemius webhooks
 
 `POST /webhooks/freemius` receives Freemius events for the Plume Pro product. In
-**shadow mode** (used when `FREEMIUS_MODE` is absent; `wrangler.toml` sets `link` for production
-and dev) it proves that signatures, payloads and the Freemius API
+**shadow mode** (the default) it proves that signatures, payloads and the Freemius API
 work, and changes nothing: it writes nothing to KV, so no site tier changes. In `link` mode
 it also lowers and raises sites that linked a licence, see "Webhook in `link` mode" below.
 
@@ -917,25 +916,23 @@ Do this on the dev Worker first, then on production.
 5. Watch the dev log with `npx wrangler tail --env dev` and send sandbox test events (a
    sandbox checkout with a test card, then activate, deactivate and cancel the licence).
    Check, for each event, that:
-   - the response is `200` and the log shows `outcome: "link_reconciled"`, or in shadow mode
-     `outcome: "shadow_logged"` with `api.install.ok` and `api.license.ok` both `true`;
+   - the response is `200` and the log shows `outcome: "shadow_logged"`;
+   - `api.install.ok` and `api.license.ok` are `true` (the Bearer token works);
    - `license_id_source` and the key lists match what the reconciliation code expects;
    - `sandbox_markers` shows `objects.license.environment: 1` (or another object's
      `environment`) for sandbox events. If sandbox events reach the Worker without it,
      use a separate "Plume Pro (dev)" product whose webhook targets only the dev Worker.
 6. The Worker logs key names only, so take the payloads from the Freemius dashboard's
    event log. Copy one payload per event type, with every personal value replaced, into
-   `test/fixtures/`. Never commit a real email, name, IP address
+   `test/fixtures/` for the reconciliation PR. Never commit a real email, name, IP address
    or site URL.
 
 ## `POST /v1/licence/link` (Pro licence to managed credits)
 
 Lets a site that holds a valid Plume Pro licence on Freemius use the Pro credit
-allowance (`pro_managed`). It is on for production and dev (`FREEMIUS_LINK_ENABLED = "1"` in
-`wrangler.toml`), and answers `503 not_enabled` without that, `FREEMIUS_PRODUCT_ID` or the
-`FREEMIUS_API_TOKEN` secret. Plume Pro calls it when the licence or the connection changes, and
-when an administrator opens a Plume screen: at most once a day once linked (or while the route is
-off), otherwise at most once an hour.
+allowance (`pro_managed`). **Off by default:** the route answers `503 not_enabled` until
+`FREEMIUS_LINK_ENABLED = "1"` and both `FREEMIUS_PRODUCT_ID` and `FREEMIUS_API_TOKEN` are
+set. Nothing in the plugin calls it yet.
 
 The site sends its Bearer token and `{ "install_id": "...", "license_id": "..." }` (the
 second is optional). The Worker trusts neither id:
@@ -989,6 +986,11 @@ Freemius webhook lowers and raises sites, see below.
 **Turning the flag off stops new links and checks; it does not lower sites that are
 already Pro.** Tiers freeze where they are.
 
+**Before turning the flag on** in an environment: `FREEMIUS_PRODUCT_ID` is 47394 on that
+Worker, `FREEMIUS_MODE = "link"` so the webhook lowers sites, a deliberate decision on whether lifetime licences get managed credits,
+and a plan for an `install_held` answer (the plugin should show it as "pending, contact
+support", not as an error).
+
 KV: a successful link is one site-record read, up to two reads and writes in
 `claimInstall`, a re-read and one write. A check that changes nothing is written at most
 once a month. Up to two Freemius API reads per check.
@@ -1017,9 +1019,10 @@ first. Then, for each handled event, it works out which sites to look at and re-
 - A Freemius read or a storage write that fails answers `502` after the other installs are checked,
   so Freemius retries the event; nothing is lowered on a failed read. A licence expiry the Worker
   cannot read is counted (`unreadable`) and answered `200`, since a retry would fail the same way;
-  nothing is lowered. (Plume Pro's daily link check is the backstop.)
+  nothing is lowered. (No plugin calls the link route yet, so there is no daily check behind this; a
+  later check from the plugin will be the backstop once it ships.)
 - Known limits: the licence list is a read-modify-write, so two sites of one licence linking in the
-  same instant can lose an entry (that site's daily check would still reach it), and a site record write
+  same instant can lose an entry (a later check from the plugin would still reach that site), and a site record write
   can overwrite a tier change landing in the same minute, as the route can. Refunds lower a
   site only if Freemius marks the licence cancelled or the install inactive: prove that with a
   sandbox refund on the dev Worker before production.

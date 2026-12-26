@@ -21,8 +21,6 @@ describe( 'DesignButton', () => {
 	let root;
 	mountRoot( ( view ) => ( { container, root } = view ) );
 
-	afterEach( () => delete window.matchMedia );
-
 	const render = () =>
 		act( () => {
 			root.render(
@@ -38,18 +36,6 @@ describe( 'DesignButton', () => {
 			'Design: Bold. Change design'
 		);
 		expect( button.textContent ).toBe( 'Design:Bold' );
-	} );
-
-	it( 'shows the name alone on a phone', () => {
-		window.matchMedia = () => ( {
-			matches: true,
-			addEventListener: () => {},
-			removeEventListener: () => {},
-		} );
-
-		render();
-
-		expect( container.querySelector( 'button' ).textContent ).toBe( 'Bold' );
 	} );
 } );
 

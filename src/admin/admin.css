@@ -274,8 +274,16 @@ body:has(.plume-screen--app) #wpfooter {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
-	gap: var(--plume-space-2);
+	gap: var(--plume-space-1);
 	min-width: 0;
+}
+
+/* Just above WordPress's own phone breakpoint, as PHONE_LAYOUT_QUERY. */
+@media (min-width: 783px) {
+
+	.plume-composer__tools {
+		gap: var(--plume-space-2);
+	}
 }
 
 /* The box around it shows the focus, so the field draws nothing of its own.
@@ -303,8 +311,15 @@ body:has(.plume-screen--app) #wpfooter {
 .plume-composer__add.components-button {
 	gap: var(--plume-space-2);
 	min-height: var(--plume-tap-target);
-	padding: 0 var(--plume-space-2);
+	padding: 0 var(--plume-space-1);
 	color: var(--plume-color-text-primary);
+}
+
+@media (min-width: 783px) {
+
+	.plume-composer__add.components-button {
+		padding: 0 var(--plume-space-2);
+	}
 }
 
 .plume-composer__send.components-button {

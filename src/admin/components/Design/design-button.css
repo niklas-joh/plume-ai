@@ -1,9 +1,13 @@
 /* The design button, in the message box and on a page card. */
 
+/*
+ * A phone keeps the message box to one row, "Add a post", this button and Send,
+ * so the dot and some spacing go to make room for the longest design name.
+ */
 .plume-design-button.components-button {
-	gap: var(--plume-space-2, 8px);
+	gap: var(--plume-space-1, 4px);
 	min-height: var(--plume-tap-target, 44px);
-	padding: 0 var(--plume-space-3, 12px);
+	padding: 0 6px;
 	border-radius: 999px;
 	background: #fff;
 	color: var(--plume-color-text-primary, #1d2327);
@@ -15,6 +19,7 @@
 }
 
 .plume-design-button__swatch {
+	display: none;
 	flex: none;
 	width: 20px;
 	height: 20px;
@@ -35,4 +40,17 @@
 /* The editor fills every icon in its sidebar, which turns a line icon solid. */
 .plume-design-button.components-button svg {
 	fill: none;
+}
+
+/* Just above WordPress's own phone breakpoint, as PHONE_LAYOUT_QUERY. */
+@media (min-width: 783px) {
+
+	.plume-design-button.components-button {
+		gap: var(--plume-space-2, 8px);
+		padding: 0 var(--plume-space-3, 12px);
+	}
+
+	.plume-design-button__swatch {
+		display: block;
+	}
 }

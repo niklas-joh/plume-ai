@@ -1,7 +1,6 @@
 import { Button } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import { ChevronDown } from 'lucide-react';
-import { PHONE_LAYOUT_QUERY, useMediaQuery } from '../../utils/useMediaQuery';
 import { designName } from './designs';
 import './design-button.css';
 
@@ -24,8 +23,6 @@ export default function DesignButton( {
 	disabled = false,
 	onClick,
 } ) {
-	// A phone has room for the name alone.
-	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const name = designName( design );
 
 	return (
@@ -46,11 +43,9 @@ export default function DesignButton( {
 				style={ { backgroundColor: swatch } }
 				aria-hidden="true"
 			/>
-			{ ! isPhone && (
-				<span className="plume-design-button__prefix">
-					{ __( 'Design:', 'plume' ) }
-				</span>
-			) }
+			<span className="plume-design-button__prefix">
+				{ __( 'Design:', 'plume' ) }
+			</span>
 			<span className="plume-design-button__name">{ name }</span>
 			<ChevronDown size={ 14 } strokeWidth={ 1.75 } aria-hidden="true" />
 		</Button>

@@ -63,6 +63,7 @@ class PlanMyWeekControlsTest extends TestCase {
 
 		Functions\when( 'wp_timezone' )->alias( static fn() => new \DateTimeZone( 'UTC' ) );
 		Functions\when( 'admin_url' )->alias( static fn( $path = '' ) => 'https://example.test/wp-admin/' . $path );
+		Functions\when( 'esc_url_raw' )->returnArg();
 		Functions\when( 'as_schedule_single_action' )->alias(
 			static function ( int $when ) use ( $self ) {
 				$self->event = $when;

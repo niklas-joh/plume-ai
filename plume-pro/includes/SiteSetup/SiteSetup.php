@@ -189,6 +189,11 @@ final class SiteSetup {
 	}
 
 	/**
+	 * Days the card about a newly published site stays.
+	 */
+	private const LIVE_CARD_DAYS = 14;
+
+	/**
 	 * The card for the chat home and elsewhere, as this person should see it now.
 	 *
 	 * @since NEXT_VERSION
@@ -199,7 +204,7 @@ final class SiteSetup {
 			return null;
 		}
 		$setup = SetupStore::read();
-		if ( null !== $setup ) {
+		if ( null !== $setup && 'live' !== $setup['step'] ) {
 			return \get_current_user_id() === (int) $setup['user']
 				? [
 					'title' => \__( 'Finish setting up your site', 'plume-pro' ),
@@ -208,7 +213,15 @@ final class SiteSetup {
 				: null;
 		}
 
-		return null === self::start_refusal()
+		$record = SetupStore::read_record();
+		if ( $record && $record['done'] && empty( $record['undoing'] ) && ! $record['hidden'] && $record['at'] > \time() - self::LIVE_CARD_DAYS * DAY_IN_SECONDS ) {
+			return [
+				'title' => \__( 'Your new site is live', 'plume-pro' ),
+				'text'  => \__( 'View it, or put everything back.', 'plume-pro' ),
+			];
+		}
+
+		return null === $setup && null === self::start_refusal()
 			? [
 				'title' => \__( 'Set up my new site', 'plume-pro' ),
 				'text'  => \__( 'Answer a few questions and get your main pages in one design.', 'plume-pro' ),

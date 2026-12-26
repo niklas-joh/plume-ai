@@ -78,42 +78,65 @@ final class SetupPrivacy {
 	 * @return array{data: array<int, array<string, mixed>>, done: bool}
 	 */
 	public static function export( string $email ): array {
-		$setup = SetupStore::read();
-		if ( null === $setup || ! self::touches( $setup, $email ) ) {
-			return [
-				'data' => [],
-				'done' => true,
+		$items  = [];
+		$setup  = SetupStore::read();
+		$record = SetupStore::read_record();
+		if ( null !== $setup && self::touches( $setup, $email ) ) {
+			$fields = [
+				[
+					'name'  => \__( 'About the business', 'plume-pro' ),
+					'value' => $setup['sentence'],
+				],
 			];
+			foreach ( SetupQuestions::said( $setup['answers'] ) as $said ) {
+				$fields[] = [
+					'name'  => $said['question'],
+					'value' => $said['answer'],
+				];
+			}
+			foreach ( $setup['pages'] as $page ) {
+				$fields[] = [
+					'name'  => \__( 'Page', 'plume-pro' ),
+					'value' => $page['title'],
+				];
+			}
+			$items[] = self::item( 'plume-pro-site-setup', $fields );
 		}
-		$fields = [
-			[
-				'name'  => \__( 'About the business', 'plume-pro' ),
-				'value' => $setup['sentence'],
-			],
-		];
-		foreach ( SetupQuestions::said( $setup['answers'] ) as $said ) {
-			$fields[] = [
-				'name'  => $said['question'],
-				'value' => $said['answer'],
-			];
-		}
-		foreach ( $setup['pages'] as $page ) {
-			$fields[] = [
-				'name'  => \__( 'Page', 'plume-pro' ),
-				'value' => $page['title'],
-			];
+		$user = \get_user_by( 'email', $email );
+		if ( $record && $user && $user->ID === (int) $record['user'] ) {
+			$items[] = self::item(
+				'plume-pro-site-setup-published',
+				array_values(
+					array_map(
+						static fn( array $page ): array => [
+							'name'  => \__( 'Page you published', 'plume-pro' ),
+							'value' => $page['title'],
+						],
+						$record['pages']
+					)
+				)
+			);
 		}
 
 		return [
-			'data' => [
-				[
-					'group_id'    => 'plume-pro-site-setup',
-					'group_label' => \__( 'Plume new site set-up', 'plume-pro' ),
-					'item_id'     => 'plume-pro-site-setup',
-					'data'        => $fields,
-				],
-			],
+			'data' => $items,
 			'done' => true,
+		];
+	}
+
+	/**
+	 * One exported item.
+	 *
+	 * @param string                                         $id     Item.
+	 * @param array<int, array{name: string, value: string}> $fields Its fields.
+	 * @return array<string, mixed>
+	 */
+	private static function item( string $id, array $fields ): array {
+		return [
+			'group_id'    => 'plume-pro-site-setup',
+			'group_label' => \__( 'Plume new site set-up', 'plume-pro' ),
+			'item_id'     => $id,
+			'data'        => $fields,
 		];
 	}
 
@@ -126,6 +149,8 @@ final class SetupPrivacy {
 	 */
 	public static function erase( string $email ): array {
 		$removed = self::forget( static fn( array $setup ): bool => self::touches( $setup, $email ) );
+		$user    = \get_user_by( 'email', $email );
+		$removed = ( $user && self::anonymise( $user->ID ) ) || $removed;
 
 		return [
 			'items_removed'  => $removed,
@@ -138,6 +163,32 @@ final class SetupPrivacy {
 	}
 
 	/**
+	 * Keep the put back record and take the person out of it. It is what lets the site be put back,
+	 * and their ID is all it holds about them.
+	 *
+	 * @param int $user_id Person.
+	 * @return bool Whether the record named them.
+	 */
+	private static function anonymise( int $user_id ): bool {
+		if ( ! $user_id || (int) ( SetupStore::read_record()['user'] ?? 0 ) !== $user_id ) {
+			return false;
+		}
+
+		return true === SetupStore::locked(
+			static function (): bool {
+				$record = SetupStore::read_record();
+				if ( null === $record ) {
+					return false;
+				}
+				SetupStore::save_record( [ 'user' => 0 ] + $record );
+
+				return true;
+			},
+			true
+		);
+	}
+
+	/**
 	 * Drop a person's set-up with their account.
 	 *
 	 * @since NEXT_VERSION
@@ -146,6 +197,7 @@ final class SetupPrivacy {
 	 */
 	public static function on_delete_user( $user_id ): void {
 		self::forget( static fn( array $setup ): bool => (int) $setup['user'] === (int) $user_id );
+		self::anonymise( (int) $user_id );
 	}
 
 	/**

@@ -48,6 +48,26 @@ final class SiteMenu {
 	}
 
 	/**
+	 * Whether the footer of a block theme still holds the theme's example links, which lead nowhere.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function footer_has_examples(): bool {
+		$part = \wp_is_block_theme() ? \get_block_template( \get_stylesheet() . '//footer', 'wp_template_part' ) : null;
+		if ( null === $part ) {
+			return false;
+		}
+		foreach ( self::flat( self::expand( \parse_blocks( (string) $part->content ), 0 ) ) as $block ) {
+			if ( '#' === ( $block['attrs']['url'] ?? '' ) || \str_contains( (string) ( $block['innerHTML'] ?? '' ), 'href="#"' ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Classic menus to which WordPress adds every new page by itself.
 	 *
 	 * @since NEXT_VERSION
@@ -129,7 +149,7 @@ final class SiteMenu {
 		$item_ids = array_values( array_filter( $item_ids, static fn( int $id ): bool => null !== \get_post( $id ) ) );
 		$places   = array_map( static fn( int $id ): int => (int) \get_post_field( 'menu_order', $id ), $item_ids );
 		sort( $places );
-		foreach ( array_values( $item_ids ) as $index => $id ) {
+		foreach ( $item_ids as $index => $id ) {
 			if ( (int) \get_post_field( 'menu_order', $id ) !== $places[ $index ] ) {
 				\wp_update_post(
 					[

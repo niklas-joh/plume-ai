@@ -69,6 +69,11 @@ final class Publisher {
 				if ( PageWriter::writing( $setup ) ) {
 					return new WP_Error( 'plume_setup_writing', \__( 'A page is still being written.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
+				// Said once, as it is about no page in particular.
+				$off = Pages::publish_refusal();
+				if ( null !== $off ) {
+					return [ 'refusal' => SiteSetup::with_url( $off ) ];
+				}
 				$names = $record ? $record['order'] : Drafts::names( $setup );
 				if ( ! $record && ( ! $names || Drafts::fingerprint( $setup ) !== $setup['drawn'] ) ) {
 					return self::redraw();
@@ -252,16 +257,23 @@ final class Publisher {
 		foreach ( $names as $name ) {
 			$page = $setup['pages'][ $name ];
 			// Once publishing has begun no draft can be made again, so say which page and why.
-			if ( $begun && 'trash' === \get_post_status( $page['post_id'] ) ) {
+			$status = \get_post_status( $page['post_id'] );
+			if ( $begun && ( false === $status || 'trash' === $status ) ) {
 				return [
 					'code'    => 'in_bin',
-					/* translators: %s: page title. */
-					'message' => \sprintf( \__( '%s is in the bin. Restore it, or put everything back.', 'plume-pro' ), $page['title'] ),
+					'message' => \sprintf(
+						false === $status
+							/* translators: %s: page title. */
+							? \__( '%s has been deleted. Put everything back.', 'plume-pro' )
+							/* translators: %s: page title. */
+							: \__( '%s is in the bin. Restore it, or put everything back.', 'plume-pro' ),
+						Drafts::title( $page )
+					),
 				];
 			}
 			$post = Drafts::post( $page );
-			// Published by an earlier press.
-			if ( $post && 'publish' === $post->post_status && $begun ) {
+			// Live already: by an earlier press, or because the person published it themselves.
+			if ( $post && 'publish' === $post->post_status ) {
 				continue;
 			}
 			if ( null === $post || md5( $post->post_content ) !== ( $hashes[ $name ] ?? '' ) ) {
@@ -297,6 +309,10 @@ final class Publisher {
 		foreach ( $pending as $page ) {
 			$refusal = Pages::may_publish( $page['post_id'] );
 			if ( null !== $refusal ) {
+				if ( 'not_a_draft' === $refusal['code'] ) {
+					$refusal['message'] = \__( 'Set it back to draft, without a password or a date ahead, then publish again.', 'plume-pro' );
+				}
+
 				return self::named( $refusal, Drafts::title( $page ) );
 			}
 		}
@@ -396,8 +412,14 @@ final class Publisher {
 				SetupStore::save_record( $record );
 				$got = Pages::publish( $page['id'] );
 				if ( isset( $got['code'] ) ) {
+					$record['pages'][ $name ]['hash'] = '';
+					SetupStore::save_record( $record );
+
 					return self::named( $got, $page['title'] );
 				}
+			} elseif ( '' === $page['hash'] ) {
+				// Live without Plume ever trying: the person published it, and it stays theirs.
+				$record['pages'][ $name ]['theirs'] = true;
 			}
 			$record['pages'][ $name ]['published'] = true;
 			SetupStore::save_record( $record );
@@ -512,6 +534,10 @@ final class Publisher {
 			}
 			$page = $record['pages'][ $name ]['id'];
 			$item = SiteMenu::item_for( $menu, $page );
+			// A link to a page they published themselves was there before, so it is not ours.
+			if ( $item && ! empty( $record['pages'][ $name ]['theirs'] ) && ! isset( $record['menus'][ $key ]['items'][ $name ] ) ) {
+				continue;
+			}
 			// Their own "Home" link leads to the front page, so a second one is not wanted.
 			$doubles_home = $name === $record['home'] && $record['front']['do'] && SiteMenu::has_home_item( $menu );
 			if ( $add && $doubles_home && $item ) {
@@ -723,11 +749,13 @@ final class Publisher {
 			$post = \get_post( $page['id'] );
 			if ( $post && 'publish' === $post->post_status ) {
 				$reason = \__( 'You have changed this page since, so it stays published.', 'plume-pro' );
-				if ( md5( $post->post_content ) === $page['hash'] ) {
+				if ( ! empty( $page['theirs'] ) ) {
+					$left[] = self::left( $page['title'], \__( 'You published it yourself, so it stays published.', 'plume-pro' ), (string) \get_edit_post_link( $post->ID, 'raw' ) );
+				} elseif ( md5( $post->post_content ) === $page['hash'] ) {
 					$got    = Pages::set_status( $post->ID, 'draft' );
 					$reason = $got['message'] ?? '';
 				}
-				if ( '' !== $reason ) {
+				if ( '' !== $reason && empty( $page['theirs'] ) ) {
 					$left[] = self::left( $page['title'], $reason, (string) \get_edit_post_link( $post->ID, 'raw' ) );
 					continue;
 				}

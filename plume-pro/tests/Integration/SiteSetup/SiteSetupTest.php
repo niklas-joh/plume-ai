@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use Plume\Core\Connection;
+use Plume\Tools\ToolPermissions;
 use Plume\Pro\SiteSetup\SetupStore;
 use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Proxy\SiteRegistration;
@@ -166,5 +167,19 @@ class SiteSetupTest extends \WP_UnitTestCase {
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
 		$this->assertNull( SiteSetup::card() );
+	}
+
+	public function test_no_new_set_up_is_offered_where_publishing_is_switched_off(): void {
+		SiteSetup::check_licence_with( static fn(): bool => true );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+
+		$refusal = SiteSetup::start_refusal();
+		$card    = SiteSetup::card();
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::default_mode( ToolPermissions::PUBLISH_POST ) );
+
+		$this->assertSame( 'writes_off', $refusal['code'] );
+		$this->assertStringContainsString( 'page=plume-settings', $refusal['url'] );
+		$this->assertNull( $card );
 	}
 }

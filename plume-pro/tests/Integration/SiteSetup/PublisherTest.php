@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Tools\ToolPermissions;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\SiteSetup\SetupStore;
@@ -340,5 +341,64 @@ class PublisherTest extends SetupTestCase {
 		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
 
 		$this->assertSame( 'publish', get_post_status( $sample ) );
+	}
+
+	public function test_a_page_published_by_hand_stays_live_also_after_putting_back(): void {
+		$menu = wp_create_nav_menu( 'Main' );
+		$this->use_classic_theme( [ 'primary' ] );
+		set_theme_mod( 'nav_menu_locations', [ 'primary' => $menu ] );
+		$this->checked_setup();
+		$about   = $this->page_id( 'p2' );
+		$contact = $this->page_id( 'p3' );
+		wp_publish_post( $about );
+
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->publish_request() ) );
+		$this->assertContains( $about, $this->linked( $menu ) );
+		$left = Publisher::undo()['left'];
+
+		$this->assertSame( 'publish', get_post_status( $about ) );
+		$this->assertSame( 'draft', get_post_status( $contact ) );
+		$this->assertSame( [ 'About' ], array_column( $left, 'title' ) );
+		$this->assertNull( SetupStore::read_record() );
+	}
+
+	public function test_a_page_waiting_for_review_is_named_with_what_to_do(): void {
+		$this->checked_setup();
+		wp_update_post(
+			[
+				'ID'          => $this->page_id( 'p2' ),
+				'post_status' => 'pending',
+			]
+		);
+
+		$refusal = Publisher::publish( $this->publish_request() )['refusal'];
+
+		$this->assertSame( 'not_a_draft', $refusal['code'] );
+		$this->assertStringContainsString( 'About: Set it back to draft', $refusal['message'] );
+	}
+
+	public function test_publishing_switched_off_is_said_once_for_the_site_with_the_way_to_settings(): void {
+		$request = $this->checked_setup();
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::MODE_NEVER );
+
+		$refusal = Publisher::publish( $request )['refusal'];
+		ToolPermissions::set( ToolPermissions::PUBLISH_POST, ToolPermissions::default_mode( ToolPermissions::PUBLISH_POST ) );
+
+		$this->assertSame( 'Publishing is switched off in the Plume settings.', $refusal['message'] );
+		$this->assertStringContainsString( 'page=plume-settings', $refusal['url'] );
+		$this->assertNull( SetupStore::read_record() );
+	}
+
+	public function test_a_page_deleted_after_a_half_publish_leaves_putting_back(): void {
+		$request = $this->checked_setup();
+		$this->publish_and_die( $request, 'transition_post_status', [ self::class, 'about_goes_live' ] );
+		wp_delete_post( $this->page_id( 'p1' ), true );
+
+		$refusal = Publisher::publish( $this->publish_request() )['refusal'];
+		$this->assertStringContainsString( 'Home has been deleted', $refusal['message'] );
+		Publisher::undo();
+
+		$this->assertNull( SetupStore::read_record() );
+		$this->assertSame( 'draft', get_post_status( $this->page_id( 'p3' ) ) );
 	}
 }

@@ -112,7 +112,8 @@ final class SiteSetup {
 		if ( ! self::licensed() ) {
 			return self::reason( 'licence', \__( 'Your Plume Pro licence has ended. You can finish and publish the pages you have.', 'plume-pro' ), Freemius::licence_page_url() );
 		}
-		$refusal = Pages::refusal() ?? Pages::writing_refusal();
+		// Nobody should pay for pages that cannot then be published.
+		$refusal = Pages::refusal() ?? Pages::writing_refusal() ?? Pages::publish_refusal();
 
 		return null === $refusal ? null : self::with_url( $refusal );
 	}
@@ -139,7 +140,7 @@ final class SiteSetup {
 	 * @return array{code: string, message: string, url: string}
 	 */
 	public static function with_url( array $refusal ): array {
-		$settings = \in_array( $refusal['code'], [ 'no_connection', 'no_tools' ], true ) && \current_user_can( 'manage_options' );
+		$settings = \in_array( $refusal['code'], [ 'no_connection', 'no_tools', 'writes_off' ], true ) && \current_user_can( 'manage_options' );
 
 		return self::reason( (string) $refusal['code'], (string) $refusal['message'], $settings ? \admin_url( 'admin.php?page=plume-settings' ) : '' );
 	}

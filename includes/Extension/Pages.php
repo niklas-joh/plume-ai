@@ -114,6 +114,19 @@ final class Pages {
 	}
 
 	/**
+	 * Why no page can be published here now, whoever asks and whichever page: changes or publishing
+	 * are switched off in the settings.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{code: string, message: string}|null Null when they can be. Code `writes_off`.
+	 */
+	public static function publish_refusal(): ?array {
+		return ToolPermissions::writes_are_on() && ! ToolPermissions::publishing_is_off( 'publish' )
+			? null
+			: self::no( 'writes_off', \__( 'Publishing is switched off in the Plume settings.', 'plume' ) );
+	}
+
+	/**
 	 * Why the chosen connection cannot write a page now. Asks no AI.
 	 *
 	 * @since NEXT_VERSION
@@ -563,8 +576,9 @@ final class Pages {
 		if ( null === $post || ! \current_user_can( 'publish_pages' ) ) {
 			return self::no( 'not_allowed', \__( 'Your account is not allowed to publish this page.', 'plume' ) );
 		}
-		if ( ! ToolPermissions::writes_are_on() || ToolPermissions::publishing_is_off( 'publish' ) ) {
-			return self::no( 'writes_off', \__( 'Publishing is switched off in the Plume settings.', 'plume' ) );
+		$off = self::publish_refusal();
+		if ( null !== $off ) {
+			return $off;
 		}
 		// A date ahead would schedule the page where it was asked to go live.
 		if ( 'draft' !== $post->post_status || '' !== $post->post_password || \strtotime( $post->post_date_gmt . ' +0000' ) > \time() + MINUTE_IN_SECONDS ) {

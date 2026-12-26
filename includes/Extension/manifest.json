@@ -87,6 +87,7 @@
 					"path": "path(int $post_id): string",
 					"preview": "preview(array $page): string",
 					"publish": "publish(int $post_id): array",
+					"publish_refusal": "publish_refusal(): ?array",
 					"refusal": "refusal(): ?array",
 					"relink": "relink(int $post_id, array $paths): array",
 					"reserve": "reserve(string $title, int $order = 0): array",

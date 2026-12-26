@@ -51,7 +51,8 @@ prepare() {
 	if [[ "$real" == real ]]; then
 		get "https://wordpress.org/wordpress-$WP_PIN.zip" "$WP_ZIP"
 		get "https://downloads.wordpress.org/plugin/sqlite-database-integration.$SQLITE_PIN.zip" "$SQLITE_ZIP"
-		printf '%s  %s\n' "$WP_SHA" "$WP_ZIP" "$SQLITE_SHA" "$SQLITE_ZIP" | sha256sum --check --quiet
+		printf '%s  %s\n' "$WP_SHA" "$WP_ZIP" "$SQLITE_SHA" "$SQLITE_ZIP" | sha256sum --check --quiet ||
+			{ rm -f "$WP_ZIP" "$SQLITE_ZIP"; exit 1; }
 	else
 		get https://wordpress.org/latest.zip "$WP_ZIP"
 		get https://downloads.wordpress.org/plugin/sqlite-database-integration.zip "$SQLITE_ZIP"

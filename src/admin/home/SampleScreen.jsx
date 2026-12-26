@@ -277,10 +277,10 @@ export function nextStep( connection ) {
 }
 
 /**
- * The first screen of a new site: a sample page in its own theme, in each page
- * look, before anything is asked. A look that cannot be shown well is left out,
- * and where none can, the connection card takes the screen's place. Sends and
- * saves nothing.
+ * The first screen of a new site where the sample is switched on: a sample page
+ * in its own theme, in each page look, before anything is asked. A look that
+ * cannot be shown well is left out, and where none can, the connection card
+ * takes the screen's place. Sends and saves nothing.
  *
  * Reads `plumeData.samples` and `plumeData.connection`.
  *

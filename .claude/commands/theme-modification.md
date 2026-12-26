@@ -3,7 +3,7 @@ description: Theme Modification Workflow
 ---
 # Theme Modification Workflow
 
-When editing the site's theme (e.g. `nj-theme`), strict adherence to WP standards is required.
+When editing the site's theme, strict adherence to WP standards is required.
 
 ## Checklist Sequence
 
@@ -17,8 +17,8 @@ When editing the site's theme (e.g. `nj-theme`), strict adherence to WP standard
    - Updates `handoff_notes` in `/state/current-task.yml` outlining changes and deployment instructions.
 4. **Verify Theme (Reviewer):**
    - Code Validation: Statically validate the code against WP standards and context7 MCP insights prior to deployment.
-   - Execute deployment: Backup staging and `rsync` theme files directly to the server, per the `handoff_notes`.
+   - Execute deployment: Back up staging, then deploy the theme files to it as the repo's `CLAUDE.md` describes.
    - Complete `accessibility-checklist.md` verification thoroughly. Contrast and ARIA elements are critical for themes.
 5. **Ship (Human):**
-   - Final human review on `staging5.blog.njohansson.eu`.
+   - Final human review on staging.
    - Manually deploy.

@@ -132,8 +132,7 @@ WHERE option_name = 'active_plugins'
 - Verify data with multiple queries before modifications
 
 ### 2. Backup Considerations
-- Local environment is synced from staging via `./bin/db-pull.sh`
-- Changes pushed to staging via `./bin/db-push.sh`
+- Use the repo's own database sync scripts, if its `CLAUDE.md` names any
 - Database changes are **not** automatically backed up (it's a playground)
 
 ### 3. WordPress Integrity
@@ -175,8 +174,7 @@ docker logs <db-container>
 
 ### Data Sync Issues
 ```bash
-# Fresh database sync
-./bin/db-pull.sh
+# Fresh database sync: run the sync script named in the repo's CLAUDE.md
 
 # Check database size
 docker exec <db-container> mysql -u<db-user> -p<db-password> -e "
@@ -277,5 +275,5 @@ Before running any SQL against `<prefix>posts.post_content`:
 - [ ] Confirm whether you are modifying the **block comment JSON** (safe with REPLACE) or the **HTML between delimiters** (prefer parse_blocks/serialize_blocks).
 - [ ] If modifying HTML directly: verify the replacement HTML matches exactly what `save()` produces for the target block's attributes.
 - [ ] Never insert a block-level element (e.g. `<p>`, `<div>`) as the inner content of another block-level element of the same type.
-- [ ] After the SQL update, open the post/template in the local editor at `localhost:8080` and confirm zero block validation errors before committing.
-- [ ] Run: `docker exec <db-container> mysql -u<db-user> -p<db-password> <db-name> -e "SELECT post_content FROM <prefix>posts WHERE ID=46\G"` to inspect the updated content.
+- [ ] After the SQL update, open the post/template in the local editor and confirm zero block validation errors before committing.
+- [ ] Run: `docker exec <db-container> mysql -u<db-user> -p<db-password> <db-name> -e "SELECT post_content FROM <prefix>posts WHERE ID=<post-id>\G"` to inspect the updated content.

@@ -47,20 +47,20 @@ rm -f .artifacts/screenshots/20260323-143055-verify-blog-grid-375.jpeg
 
 **Never** run `rm -f .artifacts/screenshots/*` — other agents may be running concurrently.
 
-To wipe everything manually (user only): `bin/clean-artifacts.sh` — never called by agents.
+Some repos have `bin/clean-artifacts.sh` to wipe everything. It is for people only, never for agents.
 
 ### What is NOT a transient artifact
 
-- Agent role files (`.agents/roles/`) — version controlled
+- Agent role files (`.claude/agents/`) are version controlled
 - Shared standards (`.claude/standards/`) — version controlled
 - State files (`/state/current-task.yml`) — gitignored, dedicated path
 - Plans (`plans/`) — gitignored, dedicated path
-- Production code — always in `wp-content/`
+- Production code, which belongs in the repo's own source folders
 
 ### Enforcement
 
-A `PreToolUse` hook (`.claude/hooks/enforce-artifact-path.sh`) intercepts Write tool calls.
-If a `.png`, `.jpeg`, `.jpg`, `.gif`, `.webp`, `.html`, or `.htm` file is written to the
+Some repos enforce this with a `PreToolUse` hook (`.claude/hooks/enforce-artifact-path.sh`) on Write
+tool calls. Where it is installed, if a `.png`, `.jpeg`, `.jpg`, `.gif`, `.webp`, `.html`, or `.htm` file is written to the
 repository root, the hook blocks the call and prints the correct target path.
 
 MCP browser tools (Playwright, Claude Preview, etc.) bypass the Write hook — for those,

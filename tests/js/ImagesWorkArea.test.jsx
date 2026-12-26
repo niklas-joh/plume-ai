@@ -386,6 +386,34 @@ describe( 'ImagesWorkArea — drafts and "Set as featured image"', () => {
 		] );
 	} );
 
+	it( 'says why when part of a batch meets the hourly limit', async () => {
+		let refused = false;
+		apiFetch.mockImplementation( () => {
+			if ( ! refused ) {
+				refused = true;
+				return Promise.reject( {
+					code: 'ai_client_images_throttled',
+					scope: 'site',
+					retry_after: 120,
+				} );
+			}
+			return Promise.resolve( {
+				images: [
+					{ draft_id: DRAFT_B, url: 'http://example.test/b.png' },
+				],
+			} );
+		} );
+		await render( { onClose: jest.fn(), onUpdate: jest.fn() } );
+		await generate();
+
+		const text = container.querySelector(
+			'[data-status="warning"]'
+		).textContent;
+		expect( text ).toContain( '1 of 2 images failed to generate.' );
+		expect( text ).toContain( 'This site has reached its hourly limit' );
+		expect( text ).toContain( 'in about 2 minutes.' );
+	} );
+
 	it( 'warns when one image fails, and the warning can be dismissed', async () => {
 		let failed = false;
 		apiFetch.mockImplementation( () => {

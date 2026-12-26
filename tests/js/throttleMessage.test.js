@@ -43,6 +43,17 @@ describe( 'getThrottleMessage', () => {
 		}
 	} );
 
+	it( 'says when it is the whole site that reached its limit', () => {
+		const text = getThrottleMessage( {
+			...BODY,
+			scope: 'site',
+			retry_after: 120,
+		} );
+
+		expect( text ).toContain( 'This site has reached its hourly limit' );
+		expect( text ).toContain( 'in about 2 minutes.' );
+	} );
+
 	it( 'is not read as credit exhaustion by isOutOfCreditsError()', () => {
 		// The body apiFetch rejects with carries no `status`, and the code is not the credit code.
 		expect( isOutOfCreditsError( { ...BODY, retry_after: 120 } ) ).toBe(

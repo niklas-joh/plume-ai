@@ -1,0 +1,180 @@
+<?php
+/**
+ * Where the set-up of a new site is kept.
+ *
+ * @package Plume\Pro
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Pro\SiteSetup;
+
+use WP_Error;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * The one set-up of a site, kept in an option that is not autoloaded, and the lock that guards it.
+ *
+ * Every read goes past the options cache, because a request can wait two minutes for the AI while
+ * others change the set-up. Every change is made inside locked(). The lock is not reentrant.
+ *
+ * `version` goes up only when the person changes something. Claims and stored pages leave it alone,
+ * so that a page arriving never blocks the person's own buttons.
+ *
+ * @since NEXT_VERSION
+ */
+final class SetupStore {
+
+	/**
+	 * The option holding the set-up. The `plume_pro_` prefix puts it in the uninstall sweep.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const OPTION = 'plume_pro_site_setup';
+
+	/**
+	 * Name of the lock. WordPress adds `.lock` to the option it makes.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const LOCK = 'plume_pro_site_setup_lock';
+
+	/**
+	 * Seconds after which a lock left by a request that died is taken over.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const RELEASE = 300;
+
+	/**
+	 * Seconds after which a claim on a request to the AI counts as left behind. Longer than the
+	 * three calls of two minutes that one request can make.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CLAIM_LIFE = 600;
+
+	/**
+	 * The set-up as it is now.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>|null Null when there is none.
+	 */
+	public static function read(): ?array {
+		self::forget( self::OPTION );
+		$setup = \get_option( self::OPTION );
+
+		return \is_array( $setup ) ? $setup : null;
+	}
+
+	/**
+	 * Keep the set-up. Call only inside locked().
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return void
+	 */
+	public static function save( array $setup ): void {
+		\update_option( self::OPTION, $setup, false );
+	}
+
+	/**
+	 * Forget the set-up. Call only inside locked().
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function delete(): void {
+		\delete_option( self::OPTION );
+	}
+
+	/**
+	 * A set-up with nothing in it yet.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id The person it belongs to.
+	 * @return array<string, mixed>
+	 */
+	public static function blank( int $user_id ): array {
+		return [
+			'id'              => \wp_generate_uuid4(),
+			'version'         => 0,
+			'user'            => $user_id,
+			'step'            => 'business',
+			'sentence'        => '',
+			'business'        => '',
+			'summary'         => '',
+			'questions'       => [],
+			'answers'         => [],
+			'design'          => '',
+			'asked'           => [],
+			'spent'           => 0,
+			// A request was cut off, so `spent` may be too low.
+			'cut'             => false,
+			'plan_claim'      => '',
+			'plan_claimed_at' => 0,
+			'pages'           => [],
+			'menu'            => null,
+			'front'           => null,
+			'sample_page'     => null,
+		];
+	}
+
+	/**
+	 * Do something while no other request can change the set-up.
+	 *
+	 * @since NEXT_VERSION
+	 * @param callable $work What to do. Its result is returned.
+	 * @param bool     $wait Whether to wait for the lock, for work that must not be lost: a page that
+	 *                       has been paid for, and Stop here. A button does not wait.
+	 * @return mixed What `$work` returned, or a WP_Error `plume_setup_busy` when the lock was not free.
+	 */
+	public static function locked( callable $work, bool $wait = false ): mixed {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+
+		// Past the release time the lock is taken over, so a waiting request cannot fail before that.
+		$give_up = \time() + self::RELEASE + 30;
+		while ( true ) {
+			self::forget( self::LOCK . '.lock' );
+			if ( \WP_Upgrader::create_lock( self::LOCK, self::RELEASE ) ) {
+				break;
+			}
+			if ( ! $wait || \time() >= $give_up ) {
+				return new WP_Error( 'plume_setup_busy', \__( 'Your set-up is still busy. Give it a moment, then try again.', 'plume-pro' ), [ 'status' => 409 ] );
+			}
+			\sleep( 1 );
+		}
+
+		try {
+			return $work();
+		} finally {
+			\WP_Upgrader::release_lock( self::LOCK );
+		}
+	}
+
+	/**
+	 * Whether a request to the AI is still under way.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $claim Claim, '' when there is none.
+	 * @param int    $at    When it was made.
+	 * @return bool
+	 */
+	public static function is_live( string $claim, int $at ): bool {
+		return '' !== $claim && $at > \time() - self::CLAIM_LIFE;
+	}
+
+	/**
+	 * Drop what this request has cached about an option.
+	 *
+	 * @param string $option Option.
+	 * @return void
+	 */
+	private static function forget( string $option ): void {
+		\wp_cache_delete( $option, 'options' );
+		\wp_cache_delete( 'notoptions', 'options' );
+	}
+}

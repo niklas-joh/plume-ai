@@ -1,4 +1,10 @@
-import { useState, useEffect, useRef, useMemo } from '@wordpress/element';
+import {
+	useState,
+	useEffect,
+	useRef,
+	useMemo,
+	useCallback,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import { chatFromUrl, writeChatToUrl } from './chatAddress';
@@ -10,6 +16,9 @@ import apiFetch from '@wordpress/api-fetch';
 import ChatOff from '../../home/ChatOff';
 import HistoryModal from '../../home/HistoryModal';
 import HomeLaunch from '../../home/HomeLaunch';
+import DesignButton from '../Design/DesignButton';
+import DesignerModal from '../Design/DesignerModal';
+import PageDesignContext from '../Design/PageDesignContext';
 import ServiceNotices from '../../home/ServiceNotices';
 import { buildStarters } from '../../home/starters';
 import { voiceLine } from '../../home/voiceLine';
@@ -99,6 +108,16 @@ function Chat() {
 	const canWritePage = Boolean( canMakePage );
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const [ historyOpen, setHistoryOpen ] = useState( false );
+	// The design of the next page; null where the person cannot choose one.
+	const [ pageDesign, setPageDesign ] = useState(
+		() => window.plumeData?.pageDesign ?? null
+	);
+	const [ designerOpen, setDesignerOpen ] = useState( false );
+	const designUsed = useCallback(
+		( current, swatch ) =>
+			setPageDesign( ( before ) => before && { current, swatch } ),
+		[]
+	);
 	const historyButtonRef = useRef( null );
 	const historyWasOpenRef = useRef( false );
 	// Credits left of the month's allowance; null when chat spends none.
@@ -479,6 +498,13 @@ function Chat() {
 		onPickerClose: handlePickerClose,
 		fill,
 		hasNoPosts,
+		designControl: pageDesign && (
+			<DesignButton
+				design={ pageDesign.current }
+				swatch={ pageDesign.swatch }
+				onClick={ () => setDesignerOpen( true ) }
+			/>
+		),
 	};
 	const notices = (
 		<>
@@ -562,18 +588,20 @@ function Chat() {
 				{ voiceText && (
 					<p className="plume-chat__voice">{ voiceText }</p>
 				) }
-				<MessageList
-					messages={ shownMessages }
-					isLoading={ isLoading }
-					stepLabel={ isRunning ? stepLabel : null }
-					streamingText={ isRunning ? run.text : '' }
-					steps={ isRunning ? run.steps : [] }
-					announcement={ announcement }
-					streamNote={ note }
-					onRetry={ retryMessage }
-					retryDisabled={ busyElsewhere }
-					onPlanDismiss={ handlePlanDismiss }
-				/>
+				<PageDesignContext.Provider value={ designUsed }>
+					<MessageList
+						messages={ shownMessages }
+						isLoading={ isLoading }
+						stepLabel={ isRunning ? stepLabel : null }
+						streamingText={ isRunning ? run.text : '' }
+						steps={ isRunning ? run.steps : [] }
+						announcement={ announcement }
+						streamNote={ note }
+						onRetry={ retryMessage }
+						retryDisabled={ busyElsewhere }
+						onPlanDismiss={ handlePlanDismiss }
+					/>
+				</PageDesignContext.Provider>
 				<div className="plume-chat__notices">{ notices }</div>
 				<Composer
 					{ ...composerProps }
@@ -599,6 +627,14 @@ function Chat() {
 						deletingIds={ deletingIds }
 						deleteErrors={ deleteErrors }
 						onClose={ () => setHistoryOpen( false ) }
+					/>
+				) }
+
+				{ designerOpen && (
+					<DesignerModal
+						selected={ pageDesign?.current }
+						onUsed={ designUsed }
+						onClose={ () => setDesignerOpen( false ) }
 					/>
 				) }
 

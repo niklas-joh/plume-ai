@@ -48,6 +48,10 @@ $plume_uninstall_site = static function (): void {
 	wp_unschedule_hook( 'plume_page_list_expired' );
 	delete_post_meta_by_key( '_plume_page_check' );
 
+	// What each made page was built from (literal name, as above). The design a person chose is
+	// user meta, which goes with the plume_ user meta delete below.
+	delete_post_meta_by_key( '_plume_page_sections' );
+
 	// Pages as they were before Plume was asked to change them (literal name, as above).
 	delete_post_meta_by_key( '_plume_page_before' );
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_img_draft_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_img_draft_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

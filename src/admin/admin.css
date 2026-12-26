@@ -270,6 +270,14 @@ body:has(.plume-screen--app) #wpfooter {
 	gap: var(--plume-space-2);
 }
 
+.plume-composer__tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2);
+	min-width: 0;
+}
+
 /* The box around it shows the focus, so the field draws nothing of its own.
    The extra class outranks the field styles WordPress gives every textarea. */
 .plume-composer .plume-composer__input {

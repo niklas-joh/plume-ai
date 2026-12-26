@@ -1,0 +1,38 @@
+/* The design button, in the message box and on a page card. */
+
+.plume-design-button.components-button {
+	gap: var(--plume-space-2, 8px);
+	min-height: var(--plume-tap-target, 44px);
+	padding: 0 var(--plume-space-3, 12px);
+	border-radius: 999px;
+	background: #fff;
+	color: var(--plume-color-text-primary, #1d2327);
+}
+
+/* A card is white already, so the button takes the grey fill. */
+.plume-page-card .plume-design-button.components-button {
+	background: var(--plume-color-surface-2, #f0f0f1);
+}
+
+.plume-design-button__swatch {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+
+	/* A pale accent still reads as a dot. */
+	box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+}
+
+.plume-design-button__prefix {
+	color: var(--plume-color-text-secondary, #50575e);
+}
+
+.plume-design-button__name {
+	font-weight: 600;
+}
+
+/* The editor fills every icon in its sidebar, which turns a line icon solid. */
+.plume-design-button.components-button svg {
+	fill: none;
+}

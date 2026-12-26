@@ -759,10 +759,10 @@ class ProviderFactory {
 	 * as it does today.
 	 *
 	 * `'auto'` and another AI connected in WordPress (`wp:<id>`) read images through Gemini.
-	 * Until the adapter can describe an image for them, routing vision to it would make `image_message()` return `null`, and
-	 * `SeoModule::fallback_image_provider()` swallows every `\Throwable` into `null`,
-	 * so alt text would switch off **silently** with nothing surfaced to the site
-	 * owner. That is the whole reason this resolver is separate from
+	 * The adapter cannot describe an image for them, so routing vision there would make
+	 * `image_message()` return `null`, and `SeoModule::fallback_image_provider()` swallows
+	 * every `\Throwable` into `null`, so alt text would switch off **silently** with nothing
+	 * surfaced to the site owner. That is the whole reason this resolver is separate from
 	 * `resolve_image_slug()`, and `make_vision_provider()` is built so the guarantee
 	 * holds by construction rather than by rule.
 	 *
@@ -776,18 +776,9 @@ class ProviderFactory {
 	public function resolve_vision_slug(): string {
 		$stored = (string) get_option( 'plume_image_provider', '' );
 
-		// An unset, empty or otherwise falsy option keeps today's fallback at
-		// make_image_provider(). `empty()` rather than `'' === $stored` on purpose:
-		// that method guards with `! empty( $slug )`, and a stored '0' is falsy in
-		// PHP, so a strict comparison here would send '0' to make() and throw where
-		// it used to resolve to Gemini. fallback_image_provider() swallows the
-		// throw, so the difference would be alt text silently switching off.
-		//
-		// This row and the widened `image_provider` enum must land together. The enum is
-		// what makes 'auto' selectable, and without this row a site that selects
-		// Automatic would lose alt text silently. Equally the row must not land before
-		// the enum, because while 'auto' is unselectable it only converts an
-		// unreachable throw into a billed call.
+		// `empty()` rather than `'' === $stored` on purpose: a stored '0' is falsy in PHP,
+		// and sending it to make() would throw, which fallback_image_provider() swallows,
+		// so alt text would switch off silently.
 		if ( empty( $stored ) || 'auto' === $stored || self::AI_CLIENT_SLUG === $stored || str_starts_with( $stored, self::CONNECTOR_PREFIX ) ) {
 			return 'gemini';
 		}

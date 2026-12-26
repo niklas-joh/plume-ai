@@ -95,7 +95,9 @@ final class SetupState {
 				'edit_url'  => $post ? (string) \get_edit_post_link( $post->ID, 'raw' ) : '',
 			] + self::links( $post );
 		}
-		$sample = SiteSetup::sample_page_id() > 0;
+		$sample  = SiteSetup::sample_page_id() > 0;
+		$chosen  = $setup['design'] ? $setup['design'] : (string) ( $designs['current'] ?? '' );
+		$example = array_column( $designs['designs'] ?? [], 'sample', 'id' )[ $chosen ] ?? '';
 
 		return [
 			'step'              => $setup['step'],
@@ -112,7 +114,8 @@ final class SetupState {
 				static fn( array $answer ): mixed => \is_array( $answer['value'] ) ? (object) $answer['value'] : $answer['value'],
 				$setup['answers']
 			),
-			'design'            => $setup['design'] ? $setup['design'] : (string) ( $designs['current'] ?? '' ),
+			'design'            => $chosen,
+			'sample'            => $example,
 			'designs'           => array_map(
 				static fn( array $design ): array => [
 					'id'       => $design['id'],
@@ -166,7 +169,7 @@ final class SetupState {
 	 * of pages would replace it.
 	 *
 	 * @param array<string, mixed>|null $record Put back record.
-	 * @return array{done: bool, at: int, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>}|null
+	 * @return array{done: bool, at: int, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>}|null
 	 */
 	private static function record( ?array $record ): ?array {
 		if ( null === $record ) {
@@ -189,9 +192,13 @@ final class SetupState {
 		}
 
 		return [
-			'done'  => $record['done'] && empty( $record['undoing'] ),
-			'at'    => (int) $record['at'],
-			'pages' => $pages,
+			'done'   => $record['done'] && empty( $record['undoing'] ),
+			'at'     => (int) $record['at'],
+			// What putting back changes besides the pages.
+			'front'  => null !== $record['front']['before'],
+			'menu'   => (bool) $record['menus'],
+			'sample' => (bool) $record['sample']['done'],
+			'pages'  => $pages,
 		];
 	}
 

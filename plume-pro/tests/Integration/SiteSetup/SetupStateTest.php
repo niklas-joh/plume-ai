@@ -51,6 +51,7 @@ class SetupStateTest extends SetupTestCase {
 		$this->assertStringContainsString( 'plume_look=', $state['designs'][0]['preview'] );
 		$this->assertStringContainsString( '?plume_pro_site_setup=p1&', $state['pages'][0]['frame_url'] );
 		$this->assertNull( $state['menu'] );
+		$this->assertStringContainsString( 'plume_sample=clear', $state['sample'] );
 		$this->assertStringContainsString( 'Words of Home', self::call( 'GET', '/preview/p1', [ 'look' => 'bold' ] )[1]['html'] );
 
 		$state = self::call( 'POST', '/drafts', [ 'version' => 0 ] )[1];
@@ -70,6 +71,8 @@ class SetupStateTest extends SetupTestCase {
 		$this->assertSame( 'live', $state['step'] );
 		$this->assertSame( [ true, true, true ], array_column( $state['record']['pages'], 'live' ) );
 		$this->assertTrue( $state['can']['undo'] );
+		// What the screen says putting back changes. This menu is a list of pages, so it has no links to take out.
+		$this->assertSame( [ true, false, false ], [ $state['record']['front'], $state['record']['menu'], $state['record']['sample'] ] );
 		$this->assertSame( 'Your new site is live', SiteSetup::card()['title'] );
 
 		self::call( 'POST', '/hide' );

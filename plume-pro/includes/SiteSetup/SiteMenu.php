@@ -25,8 +25,10 @@ final class SiteMenu {
 
 	/**
 	 * Names themes give the classic menu location of their header.
+	 *
+	 * @since NEXT_VERSION
 	 */
-	private const HEADER_LOCATIONS = [ 'primary', 'menu-1', 'main', 'header', 'header-menu', 'main-menu', 'main_menu', 'primary-menu', 'primary_menu' ];
+	public const HEADER_LOCATIONS = [ 'primary', 'menu-1', 'main', 'header', 'header-menu', 'main-menu', 'main_menu', 'primary-menu', 'primary_menu' ];
 
 	/**
 	 * Patterns and template parts followed this deep.
@@ -457,10 +459,11 @@ final class SiteMenu {
 	/**
 	 * Whether an address is the site's own front.
 	 *
+	 * @since NEXT_VERSION
 	 * @param string $url Address.
 	 * @return bool
 	 */
-	private static function is_home( string $url ): bool {
+	public static function is_home( string $url ): bool {
 		return '' !== $url && ( '/' === $url || \untrailingslashit( $url ) === \untrailingslashit( \home_url() ) );
 	}
 

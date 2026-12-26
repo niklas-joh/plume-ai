@@ -12,6 +12,7 @@ namespace Plume\Pro\Tests\Integration\SiteSetup;
 use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\FrameView;
 use Plume\Pro\SiteSetup\SetupStore;
+use Plume\Pro\SiteSetup\SitePlan;
 
 /**
  * A front end request, as the screen's frame makes it.
@@ -76,5 +77,120 @@ class FrameViewTest extends SetupTestCase {
 		$this->assertNull( $this->shown( FrameView::url( $setup['id'], 'p1' ) ) );
 		wp_set_current_user( 0 );
 		$this->assertNull( $this->shown( $url ) );
+	}
+
+	/**
+	 * The words of the menu links in some markup, in order.
+	 */
+	private function labels( string $html ): array {
+		preg_match_all( '#<a[^>]*>(?:<span[^>]*>)?([^<]+)(?:</span>)?</a>#', $html, $found );
+
+		return $found[1];
+	}
+
+	private function header(): string {
+		return do_blocks( (string) get_block_template( get_stylesheet() . '//header', 'wp_template_part' )->content );
+	}
+
+	private function footer_menu(): string {
+		return do_blocks( '<!-- wp:navigation /-->' );
+	}
+
+	private function titles( array $setup ): array {
+		return array_column( SitePlan::ordered( $setup['pages'] ), 'title' );
+	}
+
+	public function test_a_framed_page_shows_the_menu_as_it_will_be_and_a_visitor_the_one_there_is(): void {
+		$this->use_block_theme();
+		wp_insert_post(
+			[
+				'post_type'    => 'wp_navigation',
+				'post_status'  => 'publish',
+				'post_title'   => 'Menu',
+				'post_content' => '<!-- wp:page-list /-->',
+			]
+		);
+		wp_insert_post(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+				'post_title'  => 'Kept page',
+			]
+		);
+		$setup  = $this->written_setup();
+		$before = $this->header();
+
+		wp_set_current_user( 0 );
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+		$this->assertSame( $this->labels( $before ), $this->labels( $this->header() ) );
+
+		wp_set_current_user( $this->editor );
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+		$labels = $this->labels( $this->header() );
+
+		$this->assertSame( [ ...$this->titles( $setup ), 'Kept page' ], array_values( array_intersect( $labels, [ ...$this->titles( $setup ), 'Kept page' ] ) ) );
+		// Only the first menu drawn, which is the header's.
+		$this->assertNotContains( $this->titles( $setup )[1], $this->labels( $this->footer_menu() ) );
+	}
+
+	public function test_links_are_added_after_the_ones_a_menu_holds_unless_no_menu_is_chosen(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->editor = get_current_user_id();
+		$this->use_block_theme();
+		wp_insert_post(
+			[
+				'post_type'    => 'wp_navigation',
+				'post_status'  => 'publish',
+				'post_title'   => 'Menu',
+				'post_content' => '<!-- wp:navigation-link {"label":"Elsewhere","url":"https://example.net/"} /-->',
+			]
+		);
+		$setup = $this->written_setup();
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+
+		$this->assertSame( [ 'Elsewhere', ...$this->titles( $setup ) ], array_values( array_intersect( $this->labels( $this->header() ), [ 'Elsewhere', ...$this->titles( $setup ) ] ) ) );
+
+		remove_all_filters( 'block_core_navigation_render_inner_blocks' );
+		$setup['menu'] = false;
+		SetupStore::save( $setup );
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+		$this->assertNotContains( $this->titles( $setup )[1], $this->labels( $this->header() ) );
+	}
+
+	public function test_a_classic_header_menu_shows_the_new_pages(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->editor = get_current_user_id();
+		$this->use_classic_theme( [ 'primary', 'footer' ] );
+		$menu = wp_create_nav_menu( 'Main' );
+		wp_update_nav_menu_item(
+			$menu,
+			0,
+			[
+				'menu-item-title'  => 'Elsewhere',
+				'menu-item-url'    => 'https://example.net/',
+				'menu-item-status' => 'publish',
+			]
+		);
+		set_theme_mod(
+			'nav_menu_locations',
+			[
+				'primary' => $menu,
+				'footer'  => $menu,
+			]
+		);
+		$setup = $this->written_setup();
+		$draw  = fn( string $location ) => $this->labels(
+			(string) wp_nav_menu(
+				[
+					'theme_location' => $location,
+					'echo'           => false,
+				]
+			)
+		);
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+
+		$this->assertSame( [ 'Elsewhere', ...$this->titles( $setup ) ], $draw( 'primary' ) );
+		$this->assertSame( [ 'Elsewhere' ], $draw( 'footer' ) );
+		$this->assertCount( 1, wp_get_nav_menu_items( $menu ) );
 	}
 }

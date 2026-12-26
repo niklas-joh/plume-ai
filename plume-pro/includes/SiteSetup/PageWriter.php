@@ -373,6 +373,11 @@ final class PageWriter {
 				// A rewrite that failed leaves the page as it was.
 				$page['state'] = $page['sections'] ? 'written' : 'failed';
 				$refusal       = SiteSetup::with_url( $got );
+				// Nothing to act on: the page's row says so and the rest goes on. A page kept as it was needs words.
+				if ( 'service_fault' === $got['code'] ) {
+					/* translators: %s: page title. */
+					$refusal = $page['sections'] ? SiteSetup::with_url( [ 'message' => \sprintf( \__( '%s could not be written. Try again.', 'plume-pro' ), $page['title'] ) ] + $got ) : null;
+				}
 			} else {
 				$page['state']    = 'written';
 				$page['sections'] = self::fit( $got['sections'] );

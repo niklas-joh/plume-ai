@@ -127,6 +127,21 @@ class PageWriterTest extends SetupTestCase {
 		$this->assertSame( 0, self::booked(), 'A page that failed twice books nothing.' );
 	}
 
+	public function test_a_fault_of_the_service_is_said_on_the_page_without_its_number(): void {
+		$setup         = $this->stored();
+		$this->replies = [ 500 ];
+
+		$this->assertSame( [ 'refusal' => null ], PageWriter::write( $setup['id'], 'p1' ) );
+		$this->assertSame( 'failed', self::page( 'p1' )['state'] );
+
+		PageWriter::write( $setup['id'], 'p1' );
+		$this->replies = [ 500 ];
+		$rewrite       = PageWriter::write( $setup['id'], 'p1', true );
+
+		$this->assertSame( 'Home could not be written. Try again.', $rewrite['refusal']['message'] );
+		$this->assertSame( 'written', self::page( 'p1' )['state'] );
+	}
+
 	public function test_a_late_answer_without_its_claim_is_not_stored_but_is_counted(): void {
 		$setup           = $this->stored();
 		$this->replies[] = static function (): array {

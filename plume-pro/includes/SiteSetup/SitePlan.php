@@ -126,6 +126,9 @@ final class SitePlan {
 					} elseif ( 'no_answer' === $got['code'] ) {
 						$setup = self::planned( $setup, self::fallback() );
 					} else {
+						if ( 'service_fault' === $got['code'] ) {
+							$got['message'] = \__( 'Your pages could not be planned. Try again.', 'plume-pro' );
+						}
 						$refusal = SiteSetup::with_url( $got );
 					}
 				}

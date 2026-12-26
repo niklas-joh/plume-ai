@@ -106,8 +106,8 @@ final class FrameView {
 			}
 		}
 		$page = self::page( $setup, \sanitize_key( \wp_unslash( $_GET[ self::QUERY ] ) ), $design );
-		if ( null !== $page ) {
-			Pages::show( $wp, $page );
+		if ( null !== $page && Pages::show( $wp, $page ) ) {
+			FrameMenu::preview( $setup );
 		}
 	}
 
@@ -133,19 +133,30 @@ final class FrameView {
 			return null !== Drafts::post( $page ) ? [ 'post_id' => $page['post_id'] ] : null;
 		}
 
-		$links = [];
-		foreach ( $setup['pages'] as $other => $linked ) {
-			if ( $linked['wanted'] ) {
-				$links[ $other ] = $linked['path'] ? $linked['path'] : "/plume-page-{$other}/";
-			}
-		}
-
 		return [
 			'title'    => $page['title'],
 			'sections' => $page['sections'],
-			'links'    => $links,
+			'links'    => self::links( $setup ),
 			'design'   => $design ? $design : Drafts::design( $setup ),
 		];
+	}
+
+	/**
+	 * Where a link to each wanted page leads.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return array<string, string> Page name => address.
+	 */
+	public static function links( array $setup ): array {
+		$links = [];
+		foreach ( $setup['pages'] as $name => $page ) {
+			if ( $page['wanted'] ) {
+				$links[ $name ] = $page['path'] ? $page['path'] : "/plume-page-{$name}/";
+			}
+		}
+
+		return $links;
 	}
 
 	/**

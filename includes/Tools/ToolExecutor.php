@@ -466,7 +466,7 @@ class ToolExecutor {
 			return [ 'error' => 'Insufficient permissions.' ];
 		}
 
-		$content = PostSaver::draft( $args['content'] ?? '' );
+		$content = PostSaver::validate_draft_text( $args['content'] ?? '' );
 		if ( \is_wp_error( $content ) || '' === trim( $content ) ) {
 			return [ 'error' => 'The full post content (content) is required.' ];
 		}
@@ -611,7 +611,7 @@ class ToolExecutor {
 			return [ 'error' => 'A description of changes is required.' ];
 		}
 
-		$new_content = PostSaver::draft( $args['content'] ?? '' );
+		$new_content = PostSaver::validate_draft_text( $args['content'] ?? '' );
 		if ( \is_wp_error( $new_content ) || '' === trim( $new_content ) ) {
 			return [ 'error' => 'The full updated post content (content) is required.' ];
 		}

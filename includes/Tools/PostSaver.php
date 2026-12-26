@@ -51,8 +51,8 @@ final class PostSaver {
 	 * @param mixed $value Draft text from the model or from a request.
 	 * @return string|\WP_Error The text unchanged, or an error for anything that is not UTF-8 text.
 	 */
-	public static function draft( mixed $value ): string|\WP_Error {
-		if ( ! is_string( $value ) || 1 !== preg_match( '//u', $value ) ) {
+	public static function validate_draft_text( mixed $value ): string|\WP_Error {
+		if ( ! is_string( $value ) || ! preg_match( '//u', $value ) ) {
 			return new \WP_Error( 'plume_invalid_content', \__( 'The content is not readable text.', 'plume' ), [ 'status' => 400 ] );
 		}
 

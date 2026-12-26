@@ -85,7 +85,7 @@ class PlansRestController {
 					],
 					'content'        => [
 						'type'              => 'string',
-						'sanitize_callback' => [ PostSaver::class, 'draft' ],
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
 					],
 					'changes'        => [
 						'type'              => 'string',
@@ -93,7 +93,7 @@ class PlansRestController {
 					],
 					'new_content'    => [
 						'type'              => 'string',
-						'sanitize_callback' => [ PostSaver::class, 'draft' ],
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
 					],
 					'new_title'      => [
 						'type'              => 'string',

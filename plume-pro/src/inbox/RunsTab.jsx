@@ -134,9 +134,10 @@ export default function RunsTab( { view, active, onUndo } ) {
 					__( 'Could not undo that change.', 'plume-pro' )
 				)
 			);
+		} finally {
+			await runs.reload( true );
+			setUndoing( 0 );
 		}
-		await runs.reload( true );
-		setUndoing( 0 );
 	};
 
 	const schedule = 'upcoming' === view ? runs.schedule : null;

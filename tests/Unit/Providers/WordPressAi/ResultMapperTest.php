@@ -392,6 +392,88 @@ class ResultMapperTest extends TestCase {
 	}
 
 	/**
+	 * A provider plugin that fails may answer with its own error sentence as the reply. That is a
+	 * failure, not text, and its words are not passed on.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_answer_that_ended_in_an_error_is_never_taken_as_text(): void {
+		$parts = [ [ self::text_part( 'Failed to generate authentication token.' ) ] ];
+
+		// No text to read at all, as when the SDK's toText() would throw.
+		$one_off = new class() {
+			public function toText(): string {
+				throw new \RuntimeException( 'No text content found in first candidate' );
+			}
+
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getFinishReason(): object {
+							return (object) [ 'value' => 'error' ];
+						}
+					},
+				];
+			}
+		};
+
+		$image = new class() {
+			public function toFiles(): array {
+				return [];
+			}
+
+			public function getCandidates(): array {
+				return [
+					new class() {
+						public function getFinishReason(): object {
+							return (object) [ 'value' => 'error' ];
+						}
+					},
+				];
+			}
+		};
+
+		$reads = [
+			'one-off'              => fn() => ResultMapper::text_response( $one_off ),
+			'conversation'         => fn() => ResultMapper::conversation_response( $this->conversation_result( $parts, 'error' ) ),
+			'conversation, empty'  => fn() => ResultMapper::conversation_response( $this->conversation_result( [ [] ], 'error' ) ),
+			'conversation, mixed finish' => function () {
+				$result = new class() {
+					public function getCandidates(): array {
+						return [
+							new class() {
+								public function getFinishReason(): object {
+									return (object) [ 'value' => 'stop' ];
+								}
+							},
+							new class() {
+								public function getFinishReason(): object {
+									return (object) [ 'value' => 'error' ];
+								}
+							},
+						];
+					}
+				};
+				return ResultMapper::conversation_response( $result );
+			},
+			'image with no files'  => fn() => ResultMapper::first_image( $image ),
+		];
+
+		foreach ( $reads as $label => $read ) {
+			try {
+				$read();
+				$this->fail( "Expected a ProviderException: $label" );
+			} catch ( ProviderException $e ) {
+				$this->assertSame( 'provider_unavailable', $e->get_error_code(), $label );
+				$this->assertSame( 0, $e->get_http_status(), $label );
+				$this->assertStringContainsString( 'reported an error instead of answering', $e->getMessage(), $label );
+				$this->assertStringNotContainsString( 'authentication token', $e->getMessage(), $label );
+				$this->assertSame( 'wp_ai', $e->get_provider(), $label );
+			}
+		}
+	}
+
+	/**
 	 * A result with one candidate per list of parts.
 	 *
 	 * @param array<int, array<int, array<string, mixed>>> $messages Parts of each model message.

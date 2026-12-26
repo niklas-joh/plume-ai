@@ -26,8 +26,9 @@ final class SetupState {
 	/**
 	 * Build the state.
 	 *
-	 * To a person whose set-up it is not, it says only who has it: `mine`, `owner_name`, `version`,
-	 * `can.restart`, and what was published: `record` and `can.undo`.
+	 * To a person whose set-up it is not, it says only who has it and how far it is: `mine`,
+	 * `owner_name`, `version`, `step`, `can.restart`, and what was published: `record`, `can.undo`
+	 * and what the screen needs to show the live site.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed>|null                              $setup   As stored. Null when there is none.
@@ -43,10 +44,13 @@ final class SetupState {
 			$owner = \get_userdata( (int) $setup['user'] );
 
 			$other = [
-				'mine'       => false,
-				'owner_name' => $owner ? $owner->display_name : \__( 'Someone else', 'plume-pro' ),
-				'version'    => (int) $setup['version'],
-				'can'        => [
+				'mine'              => false,
+				'owner_name'        => $owner ? $owner->display_name : \__( 'Someone else', 'plume-pro' ),
+				'version'           => (int) $setup['version'],
+				'step'              => $setup['step'],
+				'view_url'          => \home_url( '/' ),
+				'frame_same_origin' => FrameView::same_origin(),
+				'can'               => [
 					'restart' => \current_user_can( 'manage_options' ),
 					'undo'    => $undo,
 				],
@@ -150,6 +154,7 @@ final class SetupState {
 			] : null,
 			'record'            => self::record( $record ),
 			'view_url'          => \home_url( '/' ),
+			'drafts_url'        => \admin_url( 'edit.php?post_status=draft&post_type=page' ),
 			'sample_page'       => [
 				'offer'  => $sample,
 				'ticked' => $sample && ( $setup['sample_page'] ?? true ),

@@ -395,6 +395,7 @@ class SetupRestTest extends SetupTestCase {
 		)[1];
 
 		$this->assertSame( [], $state['trashed'] );
+		$this->assertSame( [ 'Home', 'About', 'Contact' ], $state['kept'] );
 		$this->assertSame( 'draft', get_post_status( $post ) );
 		$this->assertNull( SetupStore::read() );
 	}

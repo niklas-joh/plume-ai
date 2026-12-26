@@ -498,11 +498,16 @@ final class SetupRestController {
 				if ( PageWriter::writing( $setup ) || SetupStore::is_live( $setup['plan_claim'], (int) $setup['plan_claimed_at'] ) ) {
 					return new WP_Error( 'plume_setup_writing', \__( 'The AI is still writing. Start again once it has finished.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
-				$own    = \get_current_user_id() === (int) $setup['user'];
-				$drafts = $own && $request->get_param( 'trash' ) ? self::trash( $setup ) : [
+				$drafts = [
 					'trashed' => [],
 					'kept'    => [],
 				];
+				if ( \get_current_user_id() !== (int) $setup['user'] ) {
+					// Their drafts stay, and the answer says which.
+					$drafts['kept'] = array_values( array_map( [ Drafts::class, 'title' ], array_filter( $setup['pages'], [ Drafts::class, 'post' ] ) ) );
+				} elseif ( $request->get_param( 'trash' ) ) {
+					$drafts = self::trash( $setup );
+				}
 				PageWriter::cancel();
 				SetupStore::delete();
 

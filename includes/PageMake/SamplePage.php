@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Draws a fixed page through the site's own front end, so that it has the theme's header, fonts and
  * colours. The page exists for that one request: nothing is saved, nothing is sent and no AI is called.
- * The first screen shows it once for each page look.
+ * Where a site switches it on, the first screen shows it once for each page look.
  *
  * @since NEXT_VERSION
  */

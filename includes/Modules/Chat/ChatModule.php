@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageMake\DesignRestController;
 use Plume\PageMake\PagesRestController;
 use Plume\Rest\StreamingRestController;
 use Plume\Tools\PostWriter;
@@ -44,6 +45,7 @@ class ChatModule {
 				( new PlansRestController( $post_writer ) )->register_routes();
 				( new StreamingRestController() )->register_routes();
 				( new PagesRestController() )->register_routes();
+				( new DesignRestController() )->register_routes();
 			}
 		);
 	}

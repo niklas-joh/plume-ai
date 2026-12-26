@@ -1,0 +1,205 @@
+/* The designer: the preview first and the designs in a row under it on a
+   phone; the designs on the left and the preview on the right when wider. */
+
+.plume-designer .components-modal__content {
+	display: flex;
+	flex-direction: column;
+}
+
+/* The wrapper the modal puts around its content fills what the header leaves. */
+.plume-designer .components-modal__content > div:not(.components-modal__header) {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+}
+
+.plume-designer p {
+	margin: 0;
+}
+
+.plume-designer .plume-designer__intro {
+	margin-bottom: var(--plume-space-4, 16px);
+	color: var(--plume-color-text-secondary, #50575e);
+}
+
+.plume-designer__loading {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+}
+
+.plume-designer__problem {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--plume-space-3, 12px);
+}
+
+.plume-designer__body {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--plume-space-4, 16px);
+	min-height: 0;
+}
+
+.plume-designer__list {
+	display: flex;
+	flex: none;
+	gap: var(--plume-space-3, 12px);
+	min-width: 0;
+	margin: 0;
+
+	/* Room for the outline of the design picked. */
+	padding: 3px;
+	border: 0;
+	overflow-x: auto;
+}
+
+.plume-designer__body--names .plume-designer__list {
+	flex-direction: column;
+	gap: var(--plume-space-2, 8px);
+}
+
+.plume-designer__item {
+	flex: 0 0 30%;
+
+	/* The picture is laid out at desktop width and scaled, so it must not set the item's width. */
+	min-width: 0;
+	padding: var(--plume-space-1, 4px);
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+	cursor: pointer;
+}
+
+.plume-designer__body--names .plume-designer__item {
+	flex: none;
+}
+
+/* Short on a phone, which leaves the preview the room. */
+.plume-designer__item .plume-sample-thumb {
+	aspect-ratio: 4 / 3;
+}
+
+.plume-designer__item.is-selected {
+	box-shadow: 0 0 0 2px var(--wp-admin-theme-color, #3858e9);
+}
+
+.plume-designer__name {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-1, 4px);
+	min-height: var(--plume-tap-target, 44px);
+	font-weight: 600;
+}
+
+.plume-designer__name input[type="radio"] {
+	flex: none;
+	margin: 0;
+}
+
+/* Above the designs on a phone, beside them on a wider screen. */
+.plume-designer__preview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	order: -1;
+	min-width: 0;
+	min-height: 240px;
+	padding: var(--plume-space-2, 8px);
+	border-radius: var(--plume-radius-lg, 12px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+}
+
+.plume-designer__preview .plume-sample__card,
+.plume-designer__preview .plume-sample__view {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
+	border: 0;
+}
+
+.plume-designer__preview .plume-sample__scroll {
+	flex: 1;
+	height: auto;
+	min-height: 160px;
+}
+
+.plume-designer__preview .plume-sample__scroll:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+	outline-offset: -2px;
+}
+
+.plume-designer .plume-designer__error {
+	margin-top: var(--plume-space-3, 12px);
+	color: var(--plume-color-error-text, #b91c1c);
+}
+
+.plume-designer__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--plume-space-3, 12px);
+	margin-top: var(--plume-space-4, 16px);
+}
+
+.plume-designer .plume-designer__note {
+	flex-basis: 100%;
+	color: var(--plume-color-text-secondary, #50575e);
+}
+
+.plume-designer__footer .components-button {
+	justify-content: center;
+	flex: 1;
+	min-height: var(--plume-tap-target, 44px);
+}
+
+/* Just above WordPress's own phone breakpoint, as PHONE_LAYOUT_QUERY. */
+@media (min-width: 783px) {
+
+	.plume-designer__body {
+		display: grid;
+		grid-template-columns: 260px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+	}
+
+	.plume-designer__body--names {
+		display: flex;
+	}
+
+	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__list {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-content: start;
+		overflow-y: auto;
+	}
+
+	.plume-designer__name {
+		min-height: 36px;
+	}
+
+	.plume-designer__item .plume-sample-thumb {
+		aspect-ratio: 4 / 5;
+	}
+
+	.plume-designer__preview {
+		order: 0;
+		min-height: 0;
+		padding: var(--plume-space-4, 16px);
+	}
+
+	.plume-designer .plume-designer__note {
+		flex-basis: auto;
+		margin-right: auto;
+	}
+
+	.plume-designer__footer .components-button {
+		flex: none;
+		min-height: 40px;
+	}
+}

@@ -10,7 +10,6 @@ declare( strict_types=1 );
 namespace Plume\PageMake;
 
 use Plume\Core\RestApi;
-use Plume\PageKit\SectionKit;
 use Plume\Tiers\CreditStatus;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -18,8 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reading a card never makes or changes anything. Making a page and changing its look are POSTs
- * from the person's own click, which carry only the list's ID and the look they picked.
+ * Reading a card never makes or changes anything. Making a page and changing its design are POSTs
+ * from the person's own click, which carry only the list's ID and the design they picked.
  *
  * @since NEXT_VERSION
  */
@@ -34,7 +33,7 @@ final class PagesRestController {
 	public function register_routes(): void {
 		$look = [
 			'type' => 'string',
-			'enum' => SectionKit::LOOKS,
+			'enum' => PageLooks::ids(),
 		];
 
 		RestApi::register(
@@ -92,7 +91,7 @@ final class PagesRestController {
 
 		$card    = self::card( $id, $list );
 		$refusal = PageCreation::refusal( \get_current_user_id() );
-		$look    = PageLooks::choose( $request['look'] );
+		$look    = PageLooks::choose( $request['look'] ?? $list['look'] ?? null );
 		$preview = null === $refusal ? PagePreview::document( $list, $look ) : null;
 
 		return new \WP_REST_Response(
@@ -104,7 +103,7 @@ final class PagesRestController {
 				: [
 					'state'   => 'ready',
 					'preview' => $preview,
-				] + ( PageLooks::enabled() ? [ 'look' => $look ] : [] ) )
+				] + ( PageLooks::enabled() ? self::design( $look ) : [] ) )
 		);
 	}
 
@@ -122,7 +121,7 @@ final class PagesRestController {
 	}
 
 	/**
-	 * Draw a made page in another look.
+	 * Draw a made page in another design.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP_REST_Request $request Request.
@@ -130,12 +129,26 @@ final class PagesRestController {
 	 */
 	public function redraw( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		if ( ! PageLooks::enabled() ) {
-			return new \WP_Error( 'rest_no_route', \__( 'Choosing a look is switched off on this site.', 'plume' ), [ 'status' => 404 ] );
+			return new \WP_Error( 'rest_no_route', \__( 'Choosing a design is switched off on this site.', 'plume' ), [ 'status' => 404 ] );
 		}
 		$id    = (string) $request['id'];
 		$drawn = ( new PageRedraw() )->redraw( $id, \get_current_user_id(), (string) $request['look'] );
 
 		return \is_wp_error( $drawn ) ? $drawn : $this->made_card( $id, (array) PageList::get( $id ) );
+	}
+
+	/**
+	 * What the card's design button shows.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $look The page's design.
+	 * @return array{look: string, swatch: string}
+	 */
+	private static function design( string $look ): array {
+		return [
+			'look'   => $look,
+			'swatch' => PageLooks::swatch(),
+		];
 	}
 
 	/**
@@ -155,7 +168,7 @@ final class PagesRestController {
 	}
 
 	/**
-	 * The card of a page already made, with its look while that can still be changed.
+	 * The card of a page already made, with its design while that can still be changed.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string               $id     List ID.
@@ -172,7 +185,7 @@ final class PagesRestController {
 		$found = 'made' === $state['state'] && PageLooks::enabled() ? PageRedraw::check( $id, \get_current_user_id() ) : null;
 		if ( \is_array( $found ) ) {
 			$card['can_change'] = true;
-			$card['look']       = $found['meta']['look'];
+			$card              += self::design( $found['meta']['look'] );
 			$card['preview']    = PagePreview::of_content( $found['post']->post_content, (bool) $found['meta']['shows_title'], $found['post']->post_title );
 		}
 

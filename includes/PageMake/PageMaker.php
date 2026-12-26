@@ -259,8 +259,10 @@ final class PageMaker {
 
 		[ $sections, $left_out ] = self::still_usable( (array) $list['sections'] );
 		$theme                   = ThemePages::for_page();
-		$look                    = PageLooks::choose( $look );
-		$content                 = SectionKit::for_look( $look )->page( [ 'sections' => $sections ], $theme['shows_title'] );
+		// A card sends the design it shows, which is only news when it is not the one kept with the list.
+		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
+		$look    = PageLooks::choose( $look ?? $list['look'] ?? null, $user_id );
+		$content = SectionKit::for_look( $look )->page( [ 'sections' => $sections ], $theme['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return new \WP_Error( $content->get_error_code(), \__( 'This page can no longer be built. Ask for it again in chat.', 'plume' ), [ 'status' => 422 ] );
 		}
@@ -297,7 +299,7 @@ final class PageMaker {
 			return self::not_saved();
 		}
 
-		// What redrawing the page in another look later checks and needs.
+		// What redrawing the page in another design later checks and needs.
 		$this->record(
 			$id,
 			$list,
@@ -310,7 +312,10 @@ final class PageMaker {
 				'shows_title' => $theme['shows_title'],
 			]
 		);
-		PageLooks::remember( $look );
+		PageSource::keep( $post_id, $sections, $look );
+		if ( $picked ) {
+			PageLooks::remember( $look, $user_id );
+		}
 
 		return self::state_of( $post_id );
 	}

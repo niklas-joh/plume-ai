@@ -33,6 +33,9 @@ class UninstallTest extends IntegrationTestCase {
 			update_user_meta( self::$editor_user_id, $name, 'stored' );
 		}
 
+		$page_id = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		update_post_meta( $page_id, '_plume_page_sections', [ 'post_id' => $page_id ] );
+
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 			define( 'WP_UNINSTALL_PLUGIN', 'plume/plume.php' );
 		}
@@ -40,6 +43,8 @@ class UninstallTest extends IntegrationTestCase {
 		// The script deletes with SQL, so what WordPress has cached is stale.
 		wp_cache_flush();
 
+		$this->assertSame( '', get_post_meta( $page_id, '_plume_page_sections', true ) );
+		$this->assertNotNull( get_post( $page_id ), 'The page itself must stay.' );
 		foreach ( $kept as $name ) {
 			$this->assertSame( 'stored', get_option( $name ), "Option {$name} must stay." );
 			$this->assertSame( 'stored', get_user_meta( self::$editor_user_id, $name, true ), "User meta {$name} must stay." );

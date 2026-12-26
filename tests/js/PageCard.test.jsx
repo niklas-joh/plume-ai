@@ -7,6 +7,7 @@ import React from 'react';
 import { act } from 'react';
 import apiFetch from '@wordpress/api-fetch';
 import PageCard from '../../src/admin/components/Chat/PageCard';
+import PageDesignContext from '../../src/admin/components/Design/PageDesignContext';
 import mountRoot from './helpers/mountRoot';
 
 const CARD = { id: 'abc', title: 'Contact us', sections: 3 };
@@ -74,111 +75,194 @@ describe( 'PageCard', () => {
 				.click()
 		);
 
-	const pressed = () =>
-		container.querySelector( 'button[aria-pressed="true"]' )?.textContent;
+	const designButton = () =>
+		container.querySelector( 'button[aria-haspopup="dialog"]' );
+	const named = () => designButton()?.getAttribute( 'aria-label' );
+	const frameHtml = () =>
+		container.querySelector( 'iframe' ).getAttribute( 'srcdoc' );
 
-	const READY = { state: 'ready', preview: '<p>Clear</p>', look: 'clear' };
+	// Opens the designer from the card, picks a design and uses it.
+	const choose = async ( name ) => {
+		await act( async () => designButton().click() );
+		await act( async () =>
+			[ ...container.querySelectorAll( 'label' ) ]
+				.find( ( found ) => name === found.textContent )
+				.click()
+		);
+		await press( 'Use this design' );
+	};
+
+	// Answers the card's calls in turn; the designer's own are always the same.
+	const answers = ( ...queue ) =>
+		apiFetch.mockImplementation( ( { path, method } ) => {
+			if ( '/plume/v1/design-choice' === path ) {
+				return Promise.resolve(
+					method
+						? {}
+						: { design: 'clear', swatch: '#111', previews: {} }
+				);
+			}
+			return queue.shift()();
+		} );
+	const gives = ( value ) => () => Promise.resolve( value );
+	const refuses = ( error ) => () => Promise.reject( error );
+	// The card's own calls, without the designer's.
+	const pageCalls = () =>
+		apiFetch.mock.calls
+			.map( ( [ call ] ) => call )
+			.filter( ( { path } ) => ! path.includes( 'design-choice' ) );
+
+	const READY = {
+		state: 'ready',
+		preview: '<p>Clear</p>',
+		look: 'clear',
+		swatch: '#111',
+	};
 	const MADE = { ...CARD, state: 'made', edit_url: '/edit' };
+	const CHANGEABLE = {
+		...MADE,
+		preview: '<p>Clear</p>',
+		look: 'clear',
+		swatch: '#111',
+		can_change: true,
+	};
 
-	it( 'shows the look picked and makes the page in it', async () => {
-		apiFetch
-			.mockResolvedValueOnce( READY )
-			.mockResolvedValueOnce( {
-				...READY,
-				preview: '<p>Bold</p>',
-				look: 'bold',
-			} )
-			.mockResolvedValueOnce( { state: 'made' } );
+	it( 'shows the design picked and makes the page in it', async () => {
+		answers(
+			gives( READY ),
+			gives( { ...READY, preview: '<p>Bold</p>', look: 'bold' } ),
+			gives( { state: 'made' } )
+		);
 		await render();
-		expect( pressed() ).toBe( 'Clear' );
+		expect( named() ).toBe( 'Design: Clear. Change design' );
 
-		await press( 'Bold' );
+		await choose( 'Bold' );
 
-		expect( apiFetch ).toHaveBeenLastCalledWith( {
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/design-choice',
+			method: 'POST',
+			data: { design: 'bold', page: 'abc' },
+		} );
+		expect( pageCalls().at( -1 ) ).toEqual( {
 			path: '/plume/v1/pages/abc?look=bold',
 		} );
-		expect( pressed() ).toBe( 'Bold' );
-		expect(
-			container.querySelector( 'iframe' ).getAttribute( 'srcdoc' )
-		).toBe( '<p>Bold</p>' );
+		expect( named() ).toBe( 'Design: Bold. Change design' );
+		expect( frameHtml() ).toBe( '<p>Bold</p>' );
+		expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
 
 		await press( 'Open the page' );
 
-		expect( apiFetch ).toHaveBeenLastCalledWith( {
+		expect( pageCalls().at( -1 ) ).toEqual( {
 			path: '/plume/v1/pages/abc',
 			method: 'POST',
 			data: { look: 'bold' },
 		} );
 	} );
 
+	it( 'tells the message box which design was picked', async () => {
+		answers( gives( READY ), gives( { ...READY, look: 'bold' } ) );
+		const used = jest.fn();
+		await act( async () => {
+			root.render(
+				<PageDesignContext.Provider value={ used }>
+					<PageCard card={ CARD } />
+				</PageDesignContext.Provider>
+			);
+		} );
+
+		await choose( 'Bold' );
+
+		expect( used ).toHaveBeenCalledWith( 'bold', '#111' );
+	} );
+
+	it( 'changes nothing when the designer is cancelled', async () => {
+		answers( gives( READY ) );
+		await render();
+
+		await act( async () => designButton().click() );
+		await act( async () =>
+			[ ...container.querySelectorAll( 'label' ) ]
+				.find( ( found ) => 'Bold' === found.textContent )
+				.click()
+		);
+		await press( 'Cancel' );
+
+		expect( pageCalls() ).toHaveLength( 1 );
+		expect(
+			apiFetch.mock.calls.filter( ( [ call ] ) => call.method )
+		).toHaveLength( 0 );
+		expect( named() ).toBe( 'Design: Clear. Change design' );
+	} );
+
+	it( 'draws nothing again when the same design is kept', async () => {
+		answers( gives( CHANGEABLE ) );
+		await render( MADE );
+
+		await choose( 'Clear' );
+
+		expect( pageCalls() ).toHaveLength( 1 );
+	} );
+
 	it( 'keeps the newest choice when an older preview arrives late', async () => {
 		let late;
-		apiFetch
-			.mockResolvedValueOnce( READY )
-			.mockReturnValueOnce(
-				new Promise( ( resolve ) => ( late = resolve ) )
-			)
-			.mockResolvedValueOnce( {
+		answers(
+			gives( READY ),
+			() => new Promise( ( resolve ) => ( late = resolve ) ),
+			gives( {
 				...READY,
 				preview: '<p>Editorial</p>',
 				look: 'editorial',
-			} );
+			} )
+		);
 		await render();
 
-		await press( 'Bold' );
-		await press( 'Editorial' );
+		await choose( 'Bold' );
+		// The button waits only while a made page is being saved.
+		await choose( 'Editorial' );
 		await act( async () =>
 			late( { ...READY, preview: '<p>Bold</p>', look: 'bold' } )
 		);
 
-		expect( pressed() ).toBe( 'Editorial' );
-		expect(
-			container.querySelector( 'iframe' ).getAttribute( 'srcdoc' )
-		).toBe( '<p>Editorial</p>' );
+		expect( named() ).toBe( 'Design: Editorial. Change design' );
+		expect( frameHtml() ).toBe( '<p>Editorial</p>' );
 	} );
 
-	it( 'gives a made page another look while it is untouched', async () => {
-		const answer = {
-			...MADE,
-			preview: '<p>Clear</p>',
-			look: 'clear',
-			can_change: true,
-		};
-		apiFetch
-			.mockResolvedValueOnce( answer )
-			.mockResolvedValueOnce( { ...answer, look: 'editorial' } );
+	it( 'gives a made page another design while it is untouched', async () => {
+		answers(
+			gives( CHANGEABLE ),
+			gives( { ...CHANGEABLE, look: 'editorial' } )
+		);
 		await render( MADE );
+		expect( container.textContent ).toContain(
+			'Choosing a design changes the saved draft.'
+		);
 
-		await press( 'Editorial' );
+		await choose( 'Editorial' );
 
-		expect( apiFetch ).toHaveBeenLastCalledWith( {
+		expect( pageCalls().at( -1 ) ).toEqual( {
 			path: '/plume/v1/pages/abc/look',
 			method: 'POST',
 			data: { look: 'editorial' },
 		} );
-		expect( pressed() ).toBe( 'Editorial' );
+		expect( named() ).toBe( 'Design: Editorial. Change design' );
 	} );
 
-	it( 'says why and keeps the old look when a redraw is refused', async () => {
-		apiFetch
-			.mockResolvedValueOnce( {
-				...MADE,
-				preview: '',
-				look: 'clear',
-				can_change: true,
-			} )
-			.mockRejectedValueOnce( {
+	it( 'says why and keeps the old design when a redraw is refused', async () => {
+		answers(
+			gives( CHANGEABLE ),
+			refuses( {
 				code: 'plume_page_look_kept',
 				message: 'This page has been changed.',
-			} );
+			} )
+		);
 		await render( MADE );
 
-		await press( 'Bold' );
+		await choose( 'Bold' );
 
 		expect( container.textContent ).toContain(
 			'This page has been changed.'
 		);
-		expect( pressed() ).toBe( 'Clear' );
+		expect( named() ).toBe( 'Design: Clear. Change design' );
 	} );
 
 	it.each( [
@@ -200,24 +284,20 @@ describe( 'PageCard', () => {
 	} );
 
 	it( 'keeps the link to a made page whose kept list has gone', async () => {
-		apiFetch
-			.mockResolvedValueOnce( {
-				...MADE,
-				preview: '<p>Clear</p>',
-				look: 'clear',
-				can_change: true,
-			} )
-			.mockRejectedValueOnce( { code: 'plume_page_gone' } );
+		answers(
+			gives( CHANGEABLE ),
+			refuses( { code: 'plume_page_gone' } )
+		);
 		await render( MADE );
 
-		await press( 'Bold' );
+		await choose( 'Bold' );
 
 		expect( container.textContent ).toContain( 'can no longer be changed' );
 		expect( container.textContent ).not.toContain( 'no longer kept' );
 		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
 			'/edit'
 		);
-		expect( container.querySelector( 'button[aria-pressed]' ) ).toBeNull();
+		expect( designButton() ).toBeNull();
 	} );
 
 	it( 'does not offer to redraw a made page from inside the editor', async () => {
@@ -241,7 +321,7 @@ describe( 'PageCard', () => {
 			root.render( <PageCard card={ CARD } inEditor /> );
 		} );
 
-		expect( container.querySelector( 'button[aria-pressed]' ) ).toBeNull();
+		expect( designButton() ).toBeNull();
 		expect( container.querySelector( 'iframe' ) ).toBeNull();
 		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
 			'/edit'

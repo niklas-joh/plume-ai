@@ -49,6 +49,7 @@ import ContextPicker from './ContextPicker';
  * @param {boolean}       [props.draftsPost]     The next message is drafted into a post: shows its pill.
  * @param {Function}      [props.onRemoveDraft]  Called when that pill's remove button is pressed.
  * @param {?number}       [props.draftCredits]   Price to state under the box, or null to state none.
+ * @param {?ReactElement} [props.designControl]  The design button, where the person can make pages.
  * @return {ReactElement}
  *
  * @example
@@ -76,6 +77,7 @@ export default function Composer( {
 	draftsPost = false,
 	onRemoveDraft,
 	draftCredits = null,
+	designControl = null,
 } ) {
 	const [ value, setValue ] = useState( initialValue );
 	const [ showPicker, setShowPicker ] = useState( false );
@@ -259,19 +261,24 @@ export default function Composer( {
 					onKeyDown={ handleKeyDown }
 				/>
 				<div className="plume-composer__row">
-					<Button
-						ref={ addRef }
-						className="plume-composer__add"
-						onClick={ () => setShowPicker( ( prev ) => ! prev ) }
-						aria-expanded={ showPicker }
-					>
-						<Plus
-							size={ 16 }
-							strokeWidth={ 1.75 }
-							aria-hidden="true"
-						/>
-						{ __( 'Add a post', 'plume' ) }
-					</Button>
+					<div className="plume-composer__tools">
+						<Button
+							ref={ addRef }
+							className="plume-composer__add"
+							onClick={ () =>
+								setShowPicker( ( prev ) => ! prev )
+							}
+							aria-expanded={ showPicker }
+						>
+							<Plus
+								size={ 16 }
+								strokeWidth={ 1.75 }
+								aria-hidden="true"
+							/>
+							{ __( 'Add a post', 'plume' ) }
+						</Button>
+						{ designControl }
+					</div>
 					{ isRunning ? (
 						<Button
 							variant="secondary"

@@ -15,8 +15,8 @@ use Plume\PageMake\SamplePage;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
- * Where a site switches it on, an administrator sees a page in the theme before connecting, and
- * seeing it changes nothing.
+ * Someone who may make pages sees a page in the theme, in the designer and, where a site switches it
+ * on, on the first screen. Seeing it changes nothing.
  */
 class SamplePageTest extends IntegrationTestCase {
 
@@ -237,6 +237,33 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertSame( [], $sent );
 	}
 
+	public function test_someone_who_may_make_pages_can_draw_the_sample_while_the_first_screen_is_off(): void {
+		remove_filter( 'plume_first_screen_sample_enabled', '__return_true' );
+		wp_set_current_user( self::$editor_user_id );
+
+		$this->go_to( SamplePage::addresses()['bold'] );
+
+		$this->assertTrue( is_page() );
+	}
+
+	public function test_a_wide_sample_on_a_phone_is_drawn_for_a_wide_screen(): void {
+		wp_set_current_user( self::$editor_user_id );
+		$agent                      = $_SERVER['HTTP_USER_AGENT'] ?? null;
+		$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (iPhone) Mobile';
+
+		$this->go_to( SamplePage::addresses()['clear'] );
+		$this->assertTrue( wp_is_mobile() );
+		$this->go_to( SamplePage::addresses()['clear'] . '&plume_wide=1' );
+		$this->assertFalse( wp_is_mobile() );
+
+		remove_filter( 'wp_is_mobile', '__return_false' );
+		if ( null === $agent ) {
+			unset( $_SERVER['HTTP_USER_AGENT'] );
+		} else {
+			$_SERVER['HTTP_USER_AGENT'] = $agent;
+		}
+	}
+
 	/**
 	 * @dataProvider uninvited_visitors
 	 *
@@ -264,7 +291,8 @@ class SamplePageTest extends IntegrationTestCase {
 			'signed out, no nonce'       => [ '', false ],
 			'signed out, own nonce'      => [ '', true ],
 			'an administrator, no nonce' => [ 'administrator', false ],
-			'an editor with a nonce'     => [ 'editor', true ],
+			'a subscriber with a nonce'  => [ 'subscriber', true ],
+			'an author with a nonce'     => [ 'author', true ],
 		];
 	}
 

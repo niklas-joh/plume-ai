@@ -1,6 +1,9 @@
 import { __, sprintf } from '@wordpress/i18n';
 import './change-list.css';
 
+// An escaped character, a link, or a bold, italic or code mark.
+const MARKS = /\\([\\`*[\]])|\[((?:\\.|[^\\[\]])*)\]\([^)]*\)|[*`]/g;
+
 /**
  * Words with their bold, italic, code and link marks taken off.
  *
@@ -8,19 +11,21 @@ import './change-list.css';
  * @return {string}
  */
 function plain( words ) {
-	return String( words ?? '' )
-		.replace( /\[([^\]]*)\]\([^)]*\)/g, '$1' )
-		.replace( /\*\*|\*|`/g, '' );
+	return String( words ?? '' ).replace(
+		MARKS,
+		( mark, literal, linked ) => literal ?? plain( linked )
+	);
 }
 
 /**
- * Enough of a section's words to tell which one is meant.
+ * Enough of a section's words to tell which one is meant: its first line, which
+ * is its heading where it has one.
  *
  * @param {string} words The section's words.
  * @return {string}
  */
 function start( words ) {
-	const all = String( words ?? '' );
+	const [ all ] = String( words ?? '' ).split( '\n' );
 	return all.length > 40 ? `${ all.slice( 0, 40 ).trim() }…` : all;
 }
 
@@ -41,6 +46,16 @@ function show( op, value ) {
 		return value.alt || __( 'A picture with no description', 'plume' );
 	}
 	return 'link' === op ? value : plain( value );
+}
+
+/**
+ * Words of several lines start under their label, not beside it.
+ *
+ * @param {string} words One side of a change.
+ * @return {string}
+ */
+function under( words ) {
+	return words.includes( '\n' ) ? `\n${ words }` : words;
 }
 
 /**
@@ -114,7 +129,7 @@ function label( change ) {
  * @return {string}
  */
 function outcome( change, proposed ) {
-	const words = show( change.op, change.after );
+	const words = under( show( change.op, change.after ) );
 	if ( proposed ) {
 		/* translators: %s: what the page will say. */
 		return sprintf( __( 'After: %s', 'plume' ), words );
@@ -146,7 +161,7 @@ function Change( { change, proposed } ) {
 					{ sprintf(
 						/* translators: %s: what the page said before. */
 						__( 'Before: %s', 'plume' ),
-						show( op, before )
+						under( show( op, before ) )
 					) }
 				</span>
 			) }

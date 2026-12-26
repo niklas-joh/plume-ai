@@ -943,7 +943,8 @@ final class PageChanges {
 	}
 
 	/**
-	 * The words of a whole section, to show which one is meant.
+	 * The words of a whole section, to show which one is meant. Each heading, paragraph,
+	 * list item, table row and button is on its own line, the heading first.
 	 *
 	 * @since 2.7.0
 	 * @param string $content Page content.
@@ -953,9 +954,13 @@ final class PageChanges {
 	 */
 	private static function words( string $content, array $node, int $limit = self::WORDS_MAX_LENGTH ): string {
 		$html = substr( $content, $node['start'], $node['end'] - $node['start'] );
-		// So that a heading, table cells and buttons do not run into each other.
-		$html = (string) preg_replace( '#</(?:h[1-6]|p|td|th|li|figcaption|summary|cite|a|div)>#', '$0 ', $html );
-		$text = trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $html ) ) );
+		// Only the breaks added here are kept, not those of the saved markup.
+		$html = (string) preg_replace( '/\s+/', ' ', $html );
+		$html = (string) preg_replace( '#</(?:h[1-6]|p|li|tr|figcaption|summary|cite|div)>|<br\b[^>]*>#i', "$0\n", $html );
+		// So that table cells and links do not run into each other.
+		$html = (string) preg_replace( '#</(?:td|th|a)>#i', '$0 ', $html );
+		$text = html_entity_decode( \wp_strip_all_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = trim( (string) preg_replace( [ '/[^\S\n]+/', '/ ?\n[ \n]*/' ], [ ' ', "\n" ], $text ) );
 
 		return 0 === $limit ? $text : mb_substr( $text, 0, $limit );
 	}

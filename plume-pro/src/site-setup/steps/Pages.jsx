@@ -164,6 +164,9 @@ export default function Pages( {
 								! isWriting( page ) && (
 									<Button
 										variant="link"
+										// A click while another page is being written would be lost.
+										disabled={ !! writing.current }
+										accessibleWhenDisabled
 										onClick={ () =>
 											writing.write( page.name )
 										}
@@ -177,6 +180,8 @@ export default function Pages( {
 								! isWriting( page ) && (
 									<Button
 										variant="link"
+										disabled={ !! writing.current }
+										accessibleWhenDisabled
 										aria-label={ sprintf(
 											/* translators: %s: page title. */
 											__( 'Write %s again', 'plume-pro' ),

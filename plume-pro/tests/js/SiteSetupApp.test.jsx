@@ -408,6 +408,24 @@ test( 'the check is offered beside unwritten pages only once writing has stopped
 	);
 } );
 
+test( 'a page is not asked for again while another is being written', async () => {
+	const failed = page( 'p1', 'Home', { state: 'failed' } );
+	const state = setup( {
+		step: 'pages',
+		sentence: 'x',
+		asked: [ 'p1', 'p2' ],
+		pages: [ failed, page( 'p2', 'Services' ) ],
+	} );
+	apiFetch.mockResolvedValueOnce( state );
+	apiFetch.mockReturnValueOnce( new Promise( () => {} ) );
+	await open();
+	await flush();
+
+	expect( button( 'Try again' ).getAttribute( 'aria-disabled' ) ).toBe(
+		'true'
+	);
+} );
+
 test.each( [
 	[ 'the first sentence', setup(), 'Tell me about your business' ],
 	[

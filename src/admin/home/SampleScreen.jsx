@@ -170,11 +170,7 @@ export default function SampleScreen() {
 						{ __( 'I want to write a post first', 'plume' ) }
 					</Button>
 				</div>
-				{ step && (
-					<p className="plume-home-muted">
-						{ step }
-					</p>
-				) }
+				{ step && <p className="plume-home-muted">{ step }</p> }
 			</div>
 		</Screen>
 	);

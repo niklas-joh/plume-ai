@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Reads and writes the seven options Plan my week keeps. Every option starts with `plume_pro_`, so
+ * Reads and writes the options Plan my week keeps. Every option starts with `plume_pro_`, so
  * uninstalling Plume Pro removes them with the rest of its data.
  *
  * @since 2.5.0
@@ -70,6 +70,20 @@ final class PlanMyWeekSettings {
 	 * @since 2.6.0
 	 */
 	public const HOUR = 'plume_pro_plan_week_hour';
+
+	/**
+	 * Option: the Unix time of the weekly plan the owner chose to skip, or 0.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SKIPPED = 'plume_pro_plan_week_skipped';
+
+	/**
+	 * Option: '1' while the weekly plan is off because the owner paused it in Activity.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const HELD = 'plume_pro_plan_week_held';
 
 	/**
 	 * Day of the week when nothing is saved: Sunday, as PHP counts it.
@@ -174,6 +188,8 @@ final class PlanMyWeekSettings {
 		update_option( self::ENABLED, $on ? '1' : '0', false );
 		update_option( self::USER, $on ? max( 0, $user_id ) : 0, false );
 		self::set_paused( '' );
+		self::set_held( false );
+		self::set_skipped( 0 );
 	}
 
 	/**
@@ -195,7 +211,12 @@ final class PlanMyWeekSettings {
 	 * @return void
 	 */
 	public static function set_day( int $day ): void {
-		update_option( self::DAY, max( 0, min( 6, $day ) ), false );
+		$day = max( 0, min( 6, $day ) );
+		if ( self::day() !== $day ) {
+			// A skipped week belongs to the old schedule.
+			self::set_skipped( 0 );
+		}
+		update_option( self::DAY, $day, false );
 	}
 
 	/**
@@ -206,7 +227,11 @@ final class PlanMyWeekSettings {
 	 * @return void
 	 */
 	public static function set_hour( int $hour ): void {
-		update_option( self::HOUR, max( 0, min( 23, $hour ) ), false );
+		$hour = max( 0, min( 23, $hour ) );
+		if ( self::hour() !== $hour ) {
+			self::set_skipped( 0 );
+		}
+		update_option( self::HOUR, $hour, false );
 	}
 
 	/**
@@ -239,6 +264,48 @@ final class PlanMyWeekSettings {
 	 */
 	public static function set_charged( bool $charged ): void {
 		update_option( self::CHARGED, $charged ? '1' : '0', false );
+	}
+
+	/**
+	 * The Unix time of the weekly plan being skipped, or 0. A time that has passed skips nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	public static function skipped(): int {
+		return max( 0, (int) get_option( self::SKIPPED, 0 ) );
+	}
+
+	/**
+	 * Skip the weekly plan due at this time, or clear the skip with 0.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $time Unix time.
+	 * @return void
+	 */
+	public static function set_skipped( int $time ): void {
+		update_option( self::SKIPPED, max( 0, $time ), false );
+	}
+
+	/**
+	 * Whether the owner paused the weekly plan in Activity.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function held(): bool {
+		return '1' === (string) get_option( self::HELD, '0' );
+	}
+
+	/**
+	 * Remember, or forget, that the owner paused the weekly plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $held Whether it is paused.
+	 * @return void
+	 */
+	public static function set_held( bool $held ): void {
+		update_option( self::HELD, $held ? '1' : '0', false );
 	}
 
 	/**

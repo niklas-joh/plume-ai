@@ -94,6 +94,15 @@ export function creditsText( run ) {
 }
 
 /**
+ * Message shown after an approval is undone.
+ *
+ * @return {string} "Undone. The post is in the Trash."
+ */
+export function undoneText() {
+	return __( 'Undone. The post is in the Trash.', 'plume-pro' );
+}
+
+/**
  * What a finished run used.
  *
  * @param {number} spent Credits the run reported as spent.

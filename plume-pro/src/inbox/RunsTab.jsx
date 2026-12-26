@@ -4,12 +4,24 @@ import { speak } from '@wordpress/a11y';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { getErrorMessage } from '../../../src/shared/errors';
 import RunRow from './RunRow';
+import ScheduleRow from './ScheduleRow';
+import { undoProposal } from './useInbox';
 import { PER_PAGE, useRuns } from './useRuns';
+import { undoneText } from './activityText';
 
 const TITLES = {
 	upcoming: () => __( 'Upcoming', 'plume-pro' ),
 	running: () => __( 'Running now', 'plume-pro' ),
 	history: () => __( 'History', 'plume-pro' ),
+};
+
+const DONE = {
+	plan_now: () => __( 'Planning has started.', 'plume-pro' ),
+	plan_overnight: () => __( 'Planning has started.', 'plume-pro' ),
+	skip: () => __( 'Skipped.', 'plume-pro' ),
+	unskip: () => __( 'No longer skipped.', 'plume-pro' ),
+	pause: () => __( 'Paused.', 'plume-pro' ),
+	resume: () => __( 'Resumed.', 'plume-pro' ),
 };
 
 const EMPTY = {
@@ -21,18 +33,21 @@ const EMPTY = {
 /**
  * One of the run tabs of Activity: Upcoming, Running now or History.
  *
- * The runs are read-only except for Stop (Cancel on Upcoming). Stop asks the server, which checks who is
- * asking again; the button here decides nothing. After a stop the row leaves the list, focus moves to the
- * tab's heading and the result is announced. A step that was already running may still finish.
+ * The runs are read-only except for Stop (Cancel on Upcoming) and, in History, Undo on an applied change.
+ * Upcoming also has the weekly plan's row. Every button asks the server, which checks who is asking again;
+ * a button here decides nothing. Afterwards focus moves to the tab's heading and the result is announced.
+ * A step that was already running may still finish.
  *
- * @param {Object}  props
- * @param {string}  props.view   upcoming, running or history.
- * @param {boolean} props.active Whether this tab is on screen. When false nothing is requested and nothing is timed.
+ * @param {Object}   props
+ * @param {string}   props.view     upcoming, running or history.
+ * @param {boolean}  props.active   Whether this tab is on screen. When false nothing is requested and nothing is timed.
+ * @param {Function} [props.onUndo] Called after an approval is undone, so the review tab can reload.
  * @return {ReactElement} The tab's content.
  */
-export default function RunsTab( { view, active } ) {
+export default function RunsTab( { view, active, onUndo } ) {
 	const runs = useRuns( view, active );
 	const [ notice, setNotice ] = useState( null );
+	const [ undoing, setUndoing ] = useState( 0 );
 	const headingId = `plume-activity-heading-${ view }`;
 
 	const tell = useCallback( ( status, message ) => {
@@ -70,7 +85,50 @@ export default function RunsTab( { view, active } ) {
 		}
 	};
 
-	const empty = ! runs.loading && ! runs.error && 0 === runs.items.length;
+	const act = async ( action ) => {
+		try {
+			if ( null === ( await runs.act( action ) ) ) {
+				return;
+			}
+			document.getElementById( headingId )?.focus();
+			tell( 'success', DONE[ action ]() );
+		} catch ( error ) {
+			// The plan was changed elsewhere, or cannot do this now: show where things stand.
+			runs.reload( true );
+			tell(
+				'error',
+				getErrorMessage(
+					error,
+					__( 'Could not change the weekly plan.', 'plume-pro' )
+				)
+			);
+		}
+	};
+
+	const undo = async ( link ) => {
+		setUndoing( link.proposalId );
+		try {
+			await undoProposal( link.proposalId );
+			document.getElementById( headingId )?.focus();
+			tell( 'success', undoneText() );
+			onUndo?.();
+		} catch ( error ) {
+			tell(
+				'error',
+				getErrorMessage(
+					error,
+					__( 'Could not undo that change.', 'plume-pro' )
+				)
+			);
+		} finally {
+			await runs.reload( true );
+			setUndoing( 0 );
+		}
+	};
+
+	const schedule = 'upcoming' === view ? runs.schedule : null;
+	const empty =
+		! runs.loading && ! runs.error && 0 === runs.items.length && ! schedule;
 	const more = runs.items.length < runs.total;
 	const retention = window.plumeData?.activity?.retentionDays ?? 0;
 
@@ -144,11 +202,18 @@ export default function RunsTab( { view, active } ) {
 			{ empty && (
 				<p className="plume-activity__empty">{ EMPTY[ view ]() }</p>
 			) }
-			{ runs.items.length > 0 && (
+			{ ( runs.items.length > 0 || schedule ) && (
 				<ul
 					className="plume-activity__list"
 					aria-labelledby={ headingId }
 				>
+					{ schedule && (
+						<ScheduleRow
+							schedule={ schedule }
+							busy={ runs.scheduling }
+							onAction={ act }
+						/>
+					) }
 					{ runs.items.map( ( run ) => (
 						<RunRow
 							key={ run.id }
@@ -156,6 +221,8 @@ export default function RunsTab( { view, active } ) {
 							run={ run }
 							busy={ Boolean( runs.busy[ run.id ] ) }
 							onStop={ stop }
+							undoing={ undoing }
+							onUndo={ undo }
 						/>
 					) ) }
 				</ul>

@@ -164,6 +164,48 @@ class InboxTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Undo moves the post to the Trash and the change waits again, even while housekeeping runs, and an
+	 * edited post is left alone.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_undo_bins_the_post_and_the_change_waits_again(): void {
+		$owner = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$id    = $this->propose( $owner, 'plan_post', $this->post_args() );
+
+		$approved = $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_data();
+		$this->assertTrue( $approved['canUndo'] );
+		$this->assertSame( 404, $this->call( 'POST', "/proposals/{$id}/undo", $other )->get_status() );
+
+		// An approval made long ago must not be read as an interrupted apply while it is being undone.
+		global $wpdb;
+		$wpdb->update( Schema::table( 'proposals' ), [ 'decided_at' => '2020-01-01 00:00:00' ], [ 'id' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->assertTrue( $this->store->take_back_proposal( $id, $owner ) );
+		RunRetention::settle();
+		$this->assertSame( RunStore::PROPOSAL_APPROVED, $this->store->proposal( $id )['status'] );
+		$this->store->finish_proposal( $id, RunStore::PROPOSAL_APPLIED, '', $this->store->proposal( $id )['result'] );
+
+		$this->assertSame( 200, $this->call( 'POST', "/proposals/{$id}/undo", $owner )->get_status() );
+		$this->assertSame( 'trash', get_post_status( $approved['postId'] ) );
+		$this->assertSame( RunStore::PROPOSAL_WAITING, $this->store->proposal( $id )['status'] );
+		$this->assertSame( 409, $this->call( 'POST', "/proposals/{$id}/undo", $owner )->get_status(), 'Nothing left to undo.' );
+
+		$again = $this->call( 'POST', "/proposals/{$id}/approve", $owner )->get_data();
+		wp_update_post(
+			[
+				'ID'         => $again['postId'],
+				'post_title' => 'Edited by hand',
+			]
+		);
+		$wpdb->update( $wpdb->posts, [ 'post_modified_gmt' => '2031-01-01 00:00:00' ], [ 'ID' => $again['postId'] ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		clean_post_cache( $again['postId'] );
+		$this->assertSame( 409, $this->call( 'POST', "/proposals/{$id}/undo", $owner )->get_status() );
+		$this->assertSame( 'future', get_post_status( $again['postId'] ) );
+	}
+
+	/**
 	 * Keys a model slipped into the arguments cannot choose a date, a status or the kind of change.
 	 *
 	 * @since NEXT_VERSION

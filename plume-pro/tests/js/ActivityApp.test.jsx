@@ -127,6 +127,7 @@ describe( 'ActivityApp', () => {
 	let pages;
 	let waiting;
 	let stopError;
+	let scheduleAfter;
 	let hidden;
 
 	const mount = async ( search = '' ) => {
@@ -159,6 +160,7 @@ describe( 'ActivityApp', () => {
 		mockSpeak.mockClear();
 		waiting = [];
 		stopError = null;
+		scheduleAfter = null;
 		hidden = false;
 		Object.defineProperty( document, 'hidden', {
 			configurable: true,
@@ -176,6 +178,9 @@ describe( 'ActivityApp', () => {
 			if ( 'POST' === method ) {
 				if ( stopError ) {
 					throw stopError;
+				}
+				if ( path.endsWith( '/activity/schedule' ) ) {
+					return { schedule: scheduleAfter };
 				}
 				return { stopped: true, id: Number( path.split( '/' ).at( -2 ) ) };
 			}
@@ -344,6 +349,71 @@ describe( 'ActivityApp', () => {
 			expect( container.textContent ).toContain( 'Run 21' );
 			expect( container.querySelectorAll( 'li.plume-activity__row' ) ).toHaveLength( 21 );
 			expect( button( 'Load more' ) ).toBeUndefined();
+		} );
+	} );
+
+	describe( 'the weekly plan on Upcoming', () => {
+		const plan = ( extra = {} ) => ( {
+			label: 'Plan my week',
+			state: 'on',
+			nextRunAt: '2030-12-21T09:00:00Z',
+			skipped: false,
+			running: false,
+			notice: '',
+			planChoices: [ 'overnight', 'now' ],
+			canResume: false,
+			editUrl: 'https://example.test/wp-admin/admin.php?page=plume-plan-week',
+			...extra,
+		} );
+		const withPlan = ( schedule ) => {
+			pages.upcoming = { items: [], total: 0, queueAvailable: true, schedule };
+		};
+		const sent = () =>
+			apiFetch.mock.calls.filter( ( [ a ] ) => 'POST' === a.method ).map( ( [ a ] ) => a );
+		const labels = () =>
+			[ ...container.querySelectorAll( '.plume-activity__row--schedule .plume-activity__actions > *' ) ].map(
+				( b ) => b.textContent
+			);
+
+		it( 'shows when it runs next and the buttons of a plan that is on, in place of the empty text', async () => {
+			withPlan( plan() );
+			await mount( '?tab=upcoming' );
+			expect( container.textContent ).toContain( 'Runs on Saturday 21 December 2030' );
+			expect( labels() ).toEqual( [ 'Plan overnight', 'Plan now', 'Skip next', 'Pause', 'Edit schedule' ] );
+			expect( container.textContent ).not.toContain( 'Nothing is scheduled.' );
+		} );
+
+		it( 'sends the button, shows the plan as the server now has it and says so', async () => {
+			withPlan( plan() );
+			await mount( '?tab=upcoming' );
+			scheduleAfter = plan( { skipped: true, nextRunAt: '2030-12-28T09:00:00Z' } );
+			await click( button( 'Skip next' ) );
+
+			expect( sent() ).toEqual( [
+				{ path: '/plume-pro/v1/activity/schedule', method: 'POST', data: { action: 'skip' } },
+			] );
+			expect( container.textContent ).toContain( 'Runs on Saturday 28 December 2030' );
+			expect( button( 'Undo skip' ) ).not.toBeUndefined();
+			expect( mockSpeak ).toHaveBeenCalledWith( 'Skipped.', 'polite' );
+		} );
+
+		it( 'offers Resume only when the server says so, and shows why the plan is paused', async () => {
+			withPlan( plan( { state: 'paused', nextRunAt: '', planChoices: [], canResume: true, notice: 'Planning is paused.' } ) );
+			await mount( '?tab=upcoming' );
+			expect( labels() ).toEqual( [ 'Resume', 'Edit schedule' ] );
+			expect( container.textContent ).toContain( 'Paused' );
+			expect( container.textContent ).toContain( 'Planning is paused.' );
+			expect( container.textContent ).not.toContain( 'Runs on' );
+		} );
+
+		it( 'shows the server message and reads the plan again when a button no longer fits', async () => {
+			withPlan( plan() );
+			await mount( '?tab=upcoming' );
+			stopError = { code: 'plan_week_changed', message: 'The weekly plan has changed.' };
+			await click( button( 'Pause' ) );
+
+			expect( container.textContent ).toContain( 'The weekly plan has changed.' );
+			expect( runReads( 'upcoming' ) ).toHaveLength( 2 );
 		} );
 	} );
 
@@ -595,6 +665,32 @@ describe( 'ActivityApp', () => {
 			expect( container.textContent ).toContain( 'No credits used' );
 			// The raw code is never printed.
 			expect( container.textContent ).not.toContain( 'budget_reached' );
+		} );
+
+		it( 'offers Undo only on a change the server says can be undone, sends it and says where the post went', async () => {
+			pages.history = {
+				items: [
+					finished( 1, {
+						links: [
+							{ proposalId: 5, summary: 'Draft: Spring menu', url: '', canUndo: true },
+							{ proposalId: 6, summary: 'Draft: Old', url: '', canUndo: false },
+						],
+					} ),
+				],
+				total: 1,
+				queueAvailable: true,
+			};
+			await mount( '?tab=history' );
+			const undos = container.querySelectorAll( 'button[aria-label^="Undo"]' );
+			expect( undos ).toHaveLength( 1 );
+			expect( undos[ 0 ].getAttribute( 'aria-label' ) ).toBe( 'Undo: Draft: Spring menu' );
+			await click( undos[ 0 ] );
+
+			expect(
+				apiFetch.mock.calls.filter( ( [ a ] ) => 'POST' === a.method ).map( ( [ a ] ) => a.path )
+			).toEqual( [ '/plume-pro/v1/inbox/proposals/5/undo' ] );
+			expect( container.textContent ).toContain( 'Undone. The post is in the Trash' );
+			expect( runReads( 'history' ) ).toHaveLength( 2 );
 		} );
 
 		it( 'links to a post only when the server sent a URL, and says how many more there are', async () => {

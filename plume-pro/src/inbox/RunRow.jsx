@@ -141,13 +141,15 @@ function facts( { view, run } ) {
  * Stop (Cancel, for a run that has not started) is drawn only when the server says the person may.
  *
  * @param {Object}   props
- * @param {string}   props.view   upcoming, running or history.
- * @param {Object}   props.run    A run from the activity route.
- * @param {boolean}  props.busy   Whether Stop is being sent.
- * @param {Function} props.onStop Called with the run.
+ * @param {string}   props.view    upcoming, running or history.
+ * @param {Object}   props.run     A run from the activity route.
+ * @param {boolean}  props.busy    Whether Stop is being sent.
+ * @param {Function} props.onStop  Called with the run.
+ * @param {number}   props.undoing The proposal being undone, or 0.
+ * @param {Function} props.onUndo  Called with an applied change.
  * @return {ReactElement} The row.
  */
-export default function RunRow( { view, run, busy, onStop } ) {
+export default function RunRow( { view, run, busy, onStop, undoing, onUndo } ) {
 	const history = 'history' === view;
 	const name = run.label;
 	const shown = facts( { view, run } );
@@ -219,6 +221,31 @@ export default function RunRow( { view, run, busy, onStop } ) {
 													'plume-pro'
 												) }
 											</a>
+										</>
+									) }
+									{ link.canUndo && (
+										<>
+											{ ' ' }
+											<Button
+												variant="link"
+												isDestructive
+												isBusy={
+													undoing === link.proposalId
+												}
+												disabled={ Boolean( undoing ) }
+												accessibleWhenDisabled
+												aria-label={ sprintf(
+													/* translators: %s: what the change was. */
+													__(
+														'Undo: %s',
+														'plume-pro'
+													),
+													link.summary
+												) }
+												onClick={ () => onUndo( link ) }
+											>
+												{ __( 'Undo', 'plume-pro' ) }
+											</Button>
 										</>
 									) }
 								</li>

@@ -103,7 +103,7 @@ class ActivityRestControllerTest extends TestCase {
 
 	// ── permission ──────────────────────────────────────────────────────────────
 
-	public function test_both_routes_use_the_inbox_permission_check(): void {
+	public function test_the_run_routes_use_the_inbox_check_and_the_weekly_plan_route_its_own(): void {
 		$registered = [];
 		Functions\when( 'register_rest_route' )->alias(
 			static function ( string $namespace, string $route, array $args ) use ( &$registered ): void {
@@ -113,13 +113,24 @@ class ActivityRestControllerTest extends TestCase {
 
 		ActivityRestController::register_routes();
 
-		$this->assertSame( [ '/activity/runs', '/activity/runs/(?P<id>\d+)/stop' ], array_keys( $registered ) );
-		foreach ( $registered as [ $namespace, $args ] ) {
+		$this->assertSame( [ '/activity/runs', '/activity/schedule', '/activity/runs/(?P<id>\d+)/stop' ], array_keys( $registered ) );
+		foreach ( $registered as $route => [ $namespace, $args ] ) {
 			$this->assertSame( 'plume-pro/v1', $namespace );
-			$this->assertSame( [ InboxRestController::class, 'check_permission' ], $args['permission_callback'] );
+			$expected = '/activity/schedule' === $route ? [ ActivityRestController::class, 'check_schedule_permission' ] : [ InboxRestController::class, 'check_permission' ];
+			$this->assertSame( $expected, $args['permission_callback'] );
 		}
 		$this->assertSame( 'GET', $registered['/activity/runs'][1]['methods'] );
 		$this->assertSame( 'POST', $registered['/activity/runs/(?P<id>\d+)/stop'][1]['methods'] );
+	}
+
+	public function test_the_weekly_plan_needs_someone_who_manages_the_site(): void {
+		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => $value );
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ) => 'edit_posts' === $cap );
+
+		$this->assertInstanceOf( \WP_Error::class, ActivityRestController::check_schedule_permission() );
+
+		Functions\when( 'current_user_can' )->justReturn( true );
+		$this->assertTrue( ActivityRestController::check_schedule_permission() );
 	}
 
 	public function test_the_list_takes_a_required_view_and_a_page_size_of_at_most_20(): void {

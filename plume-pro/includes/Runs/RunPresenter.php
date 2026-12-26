@@ -283,7 +283,7 @@ final class RunPresenter {
 	 * @since 2.5.0
 	 * @param array<int,array<string,mixed>> $applied Applied proposals of one run.
 	 * @param int                            $viewer  The person looking.
-	 * @return array<int,array{proposalId: int, summary: string, url: string}>
+	 * @return array<int,array{proposalId: int, summary: string, url: string, canUndo: bool}>
 	 */
 	private function links( array $applied, int $viewer ): array {
 		$links = [];
@@ -298,6 +298,7 @@ final class RunPresenter {
 				'proposalId' => (int) $proposal['id'],
 				'summary'    => $this->text( (string) $proposal['summary'], self::MAX_LINK_SUMMARY_CHARS ),
 				'url'        => $url,
+				'canUndo'    => null === ( new ProposalApplier() )->undo_blocker( $proposal, $viewer ),
 			];
 		}
 		return $links;

@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Runs;
 
+use Plume\Pro\Skills\PlanMyWeekControls;
 use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
@@ -19,9 +20,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Lists background runs for the Activity screen and stops one.
+ * Lists background runs for the Activity screen, stops one and works the weekly plan's buttons.
  *
- * Both routes use the inbox's permission check: the inbox switched on and `edit_posts`. A person sees
+ * The run routes use the inbox's permission check: the inbox switched on and `edit_posts`. The weekly
+ * plan's route also asks for `manage_options`, as the Plan my week tab does. A person sees
  * the runs that act as them, and a user who manages the site sees every run. A run someone may not see
  * answers 404, as if it did not exist, because run ids can be counted.
  *
@@ -88,6 +90,23 @@ final class ActivityRestController {
 
 		\register_rest_route(
 			InboxRestController::API_NAMESPACE,
+			'/activity/schedule',
+			[
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => [ self::class, 'schedule' ],
+				'permission_callback' => [ self::class, 'check_schedule_permission' ],
+				'args'                => [
+					'action' => [
+						'type'     => 'string',
+						'enum'     => PlanMyWeekControls::ACTIONS,
+						'required' => true,
+					],
+				],
+			]
+		);
+
+		\register_rest_route(
+			InboxRestController::API_NAMESPACE,
 			'/activity/runs/(?P<id>\d+)/stop',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -98,6 +117,40 @@ final class ActivityRestController {
 	}
 
 	/**
+	 * Whether the person may work the weekly plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @return true|WP_Error
+	 */
+	public static function check_schedule_permission(): bool|WP_Error {
+		$allowed = InboxRestController::check_permission();
+		if ( true !== $allowed ) {
+			return $allowed;
+		}
+		if ( ! \current_user_can( 'manage_options' ) ) {
+			return new WP_Error( 'rest_forbidden', \__( 'You are not allowed to change the weekly plan.', 'plume-pro' ), [ 'status' => \rest_authorization_required_code() ] );
+		}
+		return true;
+	}
+
+	/**
+	 * POST /activity/schedule: one button of the weekly plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request Request with `action`, one of PlanMyWeekControls::ACTIONS.
+	 * @return WP_REST_Response|WP_Error `{ schedule }`, the plan as it now stands.
+	 */
+	public static function schedule( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$user  = \get_current_user_id();
+		$error = PlanMyWeekControls::perform( (string) $request->get_param( 'action' ), $user );
+		if ( null !== $error ) {
+			return $error;
+		}
+
+		return new WP_REST_Response( [ 'schedule' => PlanMyWeekControls::overview( $user ) ] );
+	}
+
+	/**
 	 * GET /activity/runs.
 	 *
 	 * Read only: unlike the inbox list it does not expire proposals, so a count of proposals here can lag
@@ -105,7 +158,7 @@ final class ActivityRestController {
 	 *
 	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
-	 * @return WP_REST_Response `{ view, items, total, totalPages, queueAvailable }`.
+	 * @return WP_REST_Response `{ view, items, total, totalPages, queueAvailable, schedule }`, the last on Upcoming only.
 	 */
 	public static function index( WP_REST_Request $request ): WP_REST_Response {
 		$user     = \get_current_user_id();
@@ -167,6 +220,7 @@ final class ActivityRestController {
 				'total'          => $found['total'],
 				'totalPages'     => (int) ceil( $found['total'] / max( 1, $per_page ) ),
 				'queueAvailable' => RunPresenter::queue_available(),
+				'schedule'       => 'upcoming' === $view ? PlanMyWeekControls::overview( $user ) : null,
 			]
 		);
 	}

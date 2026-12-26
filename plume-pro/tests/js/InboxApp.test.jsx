@@ -29,7 +29,9 @@ jest.mock( '@wordpress/components', () => {
 				{ role: 'alert', 'data-status': status },
 				children,
 				actions.map( ( a ) =>
-					R.createElement( 'a', { key: a.label, href: a.url }, a.label )
+					a.url
+						? R.createElement( 'a', { key: a.label, href: a.url }, a.label )
+						: R.createElement( 'button', { key: a.label, onClick: a.onClick }, a.label )
 				)
 			),
 	};
@@ -168,6 +170,26 @@ describe( 'InboxApp', () => {
 		expect( calls.some( ( c ) => c.path.endsWith( '/proposals/1/approve' ) && 'POST' === c.method ) ).toBe( true );
 		expect( container.textContent ).toContain( 'Approved. The change has been made.' );
 		expect( container.querySelectorAll( 'li' ) ).toHaveLength( 1 );
+	} );
+
+	it( 'offers Undo after an approval the server says can be undone, and sends it', async () => {
+		apiFetch.mockImplementation( async ( { path, method } ) => {
+			calls.push( { path, method } );
+			if ( 'POST' === method && /\/approve$/.test( path ) ) {
+				return { item: null, postId: 55, editUrl: '', canUndo: true };
+			}
+			if ( 'POST' === method ) {
+				return { undone: true };
+			}
+			return { items: waiting, total: waiting.length, totalPages: 1 };
+		} );
+		await mount();
+		await click( button( 'Approve' ) );
+		await click( button( 'Undo' ) );
+
+		expect( calls.some( ( c ) => c.path.endsWith( '/proposals/1/undo' ) ) ).toBe( true );
+		expect( container.textContent ).toContain( 'Undone. The post is in the Trash' );
+		expect( button( 'Undo' ) ).toBeUndefined();
 	} );
 
 	it( 'sends back the date it showed when approving a scheduled post', async () => {

@@ -6,6 +6,7 @@ import { getErrorMessage } from '../../../src/shared/errors';
 import { isSafeHref } from '../../../src/shared/safeHref';
 import ProposalCard from './ProposalCard';
 import ReviewPanel from './ReviewPanel';
+import { undoProposal } from './useInbox';
 
 const HEADING_ID = 'plume-inbox-heading';
 
@@ -77,7 +78,12 @@ export default function InboxApp( { inbox } ) {
 			tell(
 				'success',
 				__( 'Approved. The change has been made.', 'plume-pro' ),
-				isSafeHref( body.editUrl ) ? { editUrl: body.editUrl } : {}
+				{
+					...( isSafeHref( body.editUrl )
+						? { editUrl: body.editUrl }
+						: {} ),
+					...( body.canUndo ? { undoId: id } : {} ),
+				}
 			);
 		} catch ( error ) {
 			tell(
@@ -111,6 +117,30 @@ export default function InboxApp( { inbox } ) {
 			);
 			inbox.reload();
 		}
+	};
+
+	const undo = async ( id ) => {
+		setNotice( null );
+		try {
+			await undoProposal( id );
+			document.getElementById( HEADING_ID )?.focus();
+			tell(
+				'success',
+				__(
+					'Undone. The post is in the Trash and the change is waiting for your review again.',
+					'plume-pro'
+				)
+			);
+		} catch ( error ) {
+			tell(
+				'error',
+				getErrorMessage(
+					error,
+					__( 'Could not undo that change.', 'plume-pro' )
+				)
+			);
+		}
+		inbox.reload();
 	};
 
 	const bulk = async ( action ) => {
@@ -164,8 +194,8 @@ export default function InboxApp( { inbox } ) {
 						status={ notice.status }
 						spokenMessage={ null }
 						onRemove={ () => setNotice( null ) }
-						actions={
-							notice.editUrl
+						actions={ [
+							...( notice.editUrl
 								? [
 										{
 											label: __(
@@ -175,8 +205,18 @@ export default function InboxApp( { inbox } ) {
 											url: notice.editUrl,
 										},
 									]
-								: []
-						}
+								: [] ),
+							...( notice.undoId
+								? [
+										{
+											label: __( 'Undo', 'plume-pro' ),
+											variant: 'secondary',
+											onClick: () =>
+												undo( notice.undoId ),
+										},
+									]
+								: [] ),
+						] }
 					>
 						{ notice.message }
 					</Notice>

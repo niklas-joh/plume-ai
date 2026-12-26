@@ -29,7 +29,26 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		delete_option( PlanMyWeekSettings::PER_WEEK );
 		delete_option( PlanMyWeekSettings::USER );
 		delete_option( PlanMyWeekSettings::PAUSED );
+		delete_option( PlanMyWeekSettings::SKIPPED );
+		delete_option( PlanMyWeekSettings::HELD );
 		parent::tear_down();
+	}
+
+	public function test_a_skipped_week_stays_skipped_through_the_repair(): void {
+		set_current_screen( 'dashboard' );
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		PlanMyWeekSettings::set_enabled( true, $admin );
+		PlanMyWeekSchedule::arm();
+		$first = PlanMyWeekSchedule::pending();
+
+		PlanMyWeekSettings::set_skipped( (int) $first );
+		PlanMyWeekSchedule::arm();
+		$after = PlanMyWeekSchedule::pending();
+		PlanMyWeekSchedule::disarm();
+		PlanMyWeekSchedule::heal();
+
+		$this->assertGreaterThan( $first, $after );
+		$this->assertSame( $after, PlanMyWeekSchedule::pending() );
 	}
 
 	public function test_the_skill_is_offered_to_the_run_engine_when_plume_supports_it(): void {

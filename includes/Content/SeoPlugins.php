@@ -58,6 +58,13 @@ final class SeoPlugins {
 	];
 
 	/**
+	 * Post types Squirrly hashes by ID alone (others get the type prepended).
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const SQUIRRLY_STANDARD_TYPES = [ 'post', 'page', 'product', 'attachment', 'cartflows_step' ];
+
+	/**
 	 * Meta keys per plugin, in the order they are read.
 	 *
 	 * All in One SEO renders from a table of its own and mirrors these two keys, so
@@ -211,13 +218,13 @@ final class SeoPlugins {
 	public static function has_value_sql( string $field ): array {
 		global $wpdb;
 
-		$active = self::active();
-		$keys   = self::read_keys( $field );
-		$any    = [];
-		$args   = [];
+		$active     = self::active();
+		$keys       = self::read_keys( $field );
+		$conditions = [];
+		$args       = [];
 
 		if ( [] !== $keys ) {
-			$any[] = 'EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID AND m.meta_key IN ( '
+			$conditions[] = 'EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID AND m.meta_key IN ( '
 				. implode( ', ', array_fill( 0, count( $keys ), '%s' ) ) . " ) AND m.meta_value NOT IN ( '', '0' ) )";
 			array_push( $args, $wpdb->postmeta, ...$keys );
 		}
@@ -227,17 +234,17 @@ final class SeoPlugins {
 		$blank  = '%"' . self::RECORD_FIELDS[ $field ] . '";s:0:"";%';
 
 		if ( in_array( 'slim-seo', $active, true ) ) {
-			$any[] = 'EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID AND m.meta_key = %s AND m.meta_value LIKE %s AND m.meta_value NOT LIKE %s )';
+			$conditions[] = 'EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID AND m.meta_key = %s AND m.meta_value LIKE %s AND m.meta_value NOT LIKE %s )';
 			array_push( $args, $wpdb->postmeta, self::SLIM_SEO_KEY, $filled, $blank );
 		}
 
 		if ( in_array( 'squirrly', $active, true ) ) {
 			// Squirrly finds a post's or page's record by the MD5 of its ID.
-			$any[] = 'EXISTS ( SELECT 1 FROM %i q WHERE q.blog_id = %d AND q.url_hash = MD5( p.ID ) AND q.seo LIKE %s AND q.seo NOT LIKE %s )';
+			$conditions[] = 'EXISTS ( SELECT 1 FROM %i q WHERE q.blog_id = %d AND q.url_hash = MD5( p.ID ) AND q.seo LIKE %s AND q.seo NOT LIKE %s )';
 			array_push( $args, $wpdb->prefix . 'qss', get_current_blog_id(), $filled, $blank );
 		}
 
-		return [ '( ' . implode( ' OR ', $any ) . ' )', $args ];
+		return [ '( ' . implode( ' OR ', $conditions ) . ' )', $args ];
 	}
 
 	/**
@@ -410,6 +417,7 @@ final class SeoPlugins {
 	/**
 	 * The fields under the names the plugins' own records use.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array<string,string> $fields 'meta_title' and/or 'og_description'.
 	 * @return array<string,string> 'title' and/or 'description'.
 	 */
@@ -425,6 +433,7 @@ final class SeoPlugins {
 	/**
 	 * A title or description from Squirrly's record of a post, as plain text.
 	 *
+	 * @since NEXT_VERSION
 	 * @param int    $post_id Post ID.
 	 * @param string $name    'title' or 'description'.
 	 * @return string
@@ -434,7 +443,7 @@ final class SeoPlugins {
 
 		// As Squirrly names a record: only custom post types add the type to the ID.
 		$type = (string) get_post_type( $post_id );
-		$hash = md5( in_array( $type, [ 'post', 'page', 'product', 'attachment', 'cartflows_step' ], true ) ? (string) $post_id : $type . $post_id );
+		$hash = md5( in_array( $type, self::SQUIRRLY_STANDARD_TYPES, true ) ? (string) $post_id : $type . $post_id );
 
 		$stored = $wpdb->get_var( $wpdb->prepare( 'SELECT seo FROM %i WHERE blog_id = %d AND url_hash = %s', $wpdb->prefix . 'qss', get_current_blog_id(), $hash ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Squirrly's table has no WP API, and a save must be read back at once.
 		if ( ! is_string( $stored ) || ! is_serialized( $stored ) ) {

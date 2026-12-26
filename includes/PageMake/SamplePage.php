@@ -148,7 +148,7 @@ final class SamplePage {
 		// The designer's adjustments to the look. The nonce does not cover them: each is one of a few
 		// fixed values, and anything else counts as empty.
 		$design = [ 'style' => $look ];
-		foreach ( [ 'colour', 'corners', 'spacing', 'headings' ] as $setting ) {
+		foreach ( array_merge( [ 'colour' ], array_keys( DesignSettings::CHOICES ) ) as $setting ) {
 			$design[ $setting ] = isset( $_GET[ 'plume_' . $setting ] ) ? sanitize_text_field( wp_unslash( $_GET[ 'plume_' . $setting ] ) ) : '';
 		}
 

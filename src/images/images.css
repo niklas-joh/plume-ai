@@ -112,21 +112,6 @@
 	}
 }
 
-/* The note takes its own line on a phone so the buttons never overflow. */
-.plume-images-note {
-	flex: 1 1 100%;
-	margin: 0;
-	font-size: var(--plume-text-sm);
-	color: var(--plume-color-text-secondary);
-}
-
-@media (min-width: 600px) {
-
-	.plume-images-note {
-		flex: 1 1 0;
-	}
-}
-
 /* Missing-key notice above the list. Core's Notice ships margins meant for the
    block editor header; align it with the page column instead. */
 .plume-images-key-notice {

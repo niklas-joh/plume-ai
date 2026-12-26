@@ -628,7 +628,6 @@ function Chat() {
 				onOpenChat={ selectConversation }
 				onShowHistory={ () => setHistoryOpen( true ) }
 				links={ links }
-				canMakePage={ canWritePage }
 				showOwnKeyLine={ connection.usesPlume && connection.hasOwnKey }
 				settingsUrl={ settingsUrl }
 			/>

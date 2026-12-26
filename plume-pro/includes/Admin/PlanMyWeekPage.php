@@ -172,7 +172,6 @@ final class PlanMyWeekPage {
 
 			<section>
 				<h2><?php echo esc_html__( 'Plan the coming week', 'plume-pro' ); ?></h2>
-				<p><?php echo esc_html__( 'Plume finds the free days on your calendar and drafts a post for each one. Every draft waits for your review, so nothing is published until you say yes.', 'plume-pro' ); ?></p>
 				<?php if ( $charged ) : ?>
 					<input type="hidden" name="seen_charge" value="1" />
 					<div class="notice notice-warning inline"><p><?php echo esc_html( PlanMyWeek::charge_notice() ); ?></p></div>
@@ -180,8 +179,7 @@ final class PlanMyWeekPage {
 					<div class="notice notice-warning inline"><p><?php echo esc_html( $paused ); ?></p></div>
 				<?php endif; ?>
 				<label class="plume-plan-week__label" for="plume-pro-plan-week-per-week"><?php echo esc_html__( 'Posts to draft', 'plume-pro' ); ?></label>
-				<input type="number" id="plume-pro-plan-week-per-week" name="per_week" class="small-text" min="1" max="<?php echo esc_attr( (string) PlanMyWeekSettings::MAX_PER_WEEK ); ?>" step="1" required value="<?php echo esc_attr( (string) PlanMyWeekSettings::per_week() ); ?>" aria-describedby="plume-pro-plan-week-most" />
-				<p id="plume-pro-plan-week-most" class="description"><?php echo esc_html( sprintf( /* translators: %d: the most posts one plan can draft. */ __( 'Up to %d each time.', 'plume-pro' ), PlanMyWeekSettings::MAX_PER_WEEK ) ); ?></p>
+				<input type="number" id="plume-pro-plan-week-per-week" name="per_week" class="small-text" min="1" max="<?php echo esc_attr( (string) PlanMyWeekSettings::MAX_PER_WEEK ); ?>" step="1" required value="<?php echo esc_attr( (string) PlanMyWeekSettings::per_week() ); ?>" />
 				<?php
 				if ( ! $licensed ) {
 					self::render_licence_line();
@@ -251,7 +249,6 @@ final class PlanMyWeekPage {
 		if ( false === $uses_allowance ) {
 			?>
 			<p class="plume-plan-week__buttons"><button type="submit" name="when" value="overnight" class="button button-primary"><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button></p>
-			<p class="description"><?php echo esc_html__( 'This usually takes a few minutes.', 'plume-pro' ); ?></p>
 			<?php
 			return;
 		}
@@ -260,16 +257,14 @@ final class PlanMyWeekPage {
 			<button type="submit" name="when" value="overnight" class="button button-primary"><?php echo esc_html__( 'Plan overnight', 'plume-pro' ); ?></button>
 			<button type="submit" name="when" value="now" class="button"><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
 		</p>
+		<?php if ( $uses_allowance ) : ?>
 		<p class="description">
 			<?php
-			if ( $uses_allowance ) {
-				echo esc_html__( 'Overnight uses less of your included allowance and is usually ready in a few hours. Plan now takes a few minutes.', 'plume-pro' );
-				echo ' ' . esc_html__( 'Plans you start yourself and weekly plans share the same monthly allowance.', 'plume-pro' );
-			} else {
-				echo esc_html__( 'Overnight is usually ready in a few hours. Plan now takes a few minutes.', 'plume-pro' );
-			}
+			echo esc_html__( 'Overnight uses less of your included allowance.', 'plume-pro' );
+			echo ' ' . esc_html__( 'Plans you start yourself and weekly plans share the same monthly allowance.', 'plume-pro' );
 			?>
 		</p>
+		<?php endif; ?>
 		<?php
 	}
 

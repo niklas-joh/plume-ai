@@ -195,10 +195,7 @@ export default function InboxApp( { inbox } ) {
 				{ inbox.loading && <Spinner /> }
 				{ empty && (
 					<p className="plume-inbox__empty">
-						{ __(
-							'Nothing needs your review. When Plume works in the background, anything it wants to change waits here until you say yes.',
-							'plume-pro'
-						) }
+						{ __( 'Nothing needs your review.', 'plume-pro' ) }
 					</p>
 				) }
 				{ selected.length > 0 && (

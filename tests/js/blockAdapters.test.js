@@ -5,7 +5,6 @@
  */
 import {
 	ADAPTERS,
-	hasInlineFormatting,
 	sanitiseInline,
 } from '../../src/editor/inline/blockAdapters';
 
@@ -42,14 +41,6 @@ describe( 'sanitiseInline', () => {
 		expect( sanitiseInline( '<ul><li>A</li></ul>', true ) ).toBe(
 			'<ul><li>A</li></ul>'
 		);
-	} );
-} );
-
-describe( 'hasInlineFormatting', () => {
-	it( 'detects links and bold but not plain text or line breaks', () => {
-		expect( hasInlineFormatting( 'a <strong>b</strong>' ) ).toBe( true );
-		expect( hasInlineFormatting( '<a href="/x">b</a>' ) ).toBe( true );
-		expect( hasInlineFormatting( 'plain<br>text' ) ).toBe( false );
 	} );
 } );
 

@@ -178,10 +178,6 @@ export default function ChangeBox( { postId } ) {
 							)
 						: __( 'Ask Plume to change this page', 'plume' )
 				}
-				help={ __(
-					'For example new opening hours, a different button or a new order.',
-					'plume'
-				) }
 				value={ state.request }
 				onChange={ setRequest }
 				maxLength={ 2000 }

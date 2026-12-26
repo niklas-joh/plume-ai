@@ -347,18 +347,12 @@ export default function DesignerModal( {
 			<legend className="screen-reader-text">
 				{ __( 'Designs', 'plume' ) }
 			</legend>
-			{ ( canSave || all.some( ( one ) => one.saved ) ) && (
+			{ all.some( ( one ) => one.saved ) && (
 				<>
 					<p className="plume-designer__heading">
 						{ __( 'Your designs', 'plume' ) }
 					</p>
-					{ all.some( ( one ) => one.saved ) ? (
-						all.filter( ( one ) => one.saved ).map( item )
-					) : (
-						<p className="plume-designer__empty">
-							{ __( 'Designs you save appear here.', 'plume' ) }
-						</p>
-					) }
+					{ all.filter( ( one ) => one.saved ).map( item ) }
 					<p className="plume-designer__heading">
 						{ __( 'Plume designs', 'plume' ) }
 					</p>
@@ -418,15 +412,6 @@ export default function DesignerModal( {
 			// Closing half way through a save would leave the choice in doubt.
 			onRequestClose={ () => ! isSaving && onClose() }
 		>
-			<p className="plume-designer__intro">
-				{ __( 'Used when Plume makes a page.', 'plume' ) }
-				{ hasPreviews &&
-					' ' +
-						__(
-							'Shown in your theme, with example words.',
-							'plume'
-						) }
-			</p>
 			{ loadError && (
 				<div className="plume-designer__problem" role="alert">
 					<p>{ loadError }</p>

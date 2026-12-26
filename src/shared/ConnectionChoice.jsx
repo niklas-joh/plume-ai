@@ -122,12 +122,9 @@ export default function ConnectionChoice( {
 			description: (
 				<>
 					{ __(
-						'Your messages and the site content they need go to Anthropic, through the connection set up in Settings, Connectors. Anthropic bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with Anthropic.',
+						'Your messages and the site content they need go to Anthropic. Anthropic bills you for everyone who uses Plume on this site. Uses no Plume credits.',
 						'plume'
 					) }
-					<span className="plume-connection-choice__line">
-						{ __( 'Replies arrive all at once.', 'plume' ) }
-					</span>
 					{ isPro && (
 						<span className="plume-connection-choice__line">
 							{ __(
@@ -174,10 +171,6 @@ export default function ConnectionChoice( {
 				? {
 						value: 'own_key',
 						label: __( 'My Ollama server', 'plume' ),
-						description: __(
-							'Plume writes with the Ollama server set in Settings.',
-							'plume'
-						),
 					}
 				: {
 						value: 'own_key',
@@ -210,10 +203,6 @@ export default function ConnectionChoice( {
 			) }
 			{ ! providerReady && connectorsUrl && (
 				<p className="plume-connection-choice__setup">
-					{ __(
-						'Want to use your own Claude account instead?',
-						'plume'
-					) }{ ' ' }
 					<a href={ connectorsUrl }>
 						{ __( 'Connect Claude in WordPress', 'plume' ) }
 					</a>

@@ -89,9 +89,9 @@ describe( 'LookStrip', () => {
 	it( 'invites a choice when no Look is set', async () => {
 		await mount();
 
-		expect( container.textContent ).toContain(
-			"Choose a Look for your site's images"
-		);
+		expect(
+			container.querySelector( '.plume-look-strip__current' ).textContent
+		).toBe( 'No Look' );
 		const radios = container.querySelectorAll( 'input[type="radio"]' );
 		expect( radios ).toHaveLength( 9 );
 		expect( radios[ 0 ].closest( 'label' ).textContent ).toBe( 'No Look' );
@@ -102,7 +102,6 @@ describe( 'LookStrip', () => {
 		await mount( { look: WATERCOLOUR } );
 
 		expect( container.textContent ).toContain( 'Watercolour' );
-		expect( container.textContent ).toContain( 'Used for every post.' );
 		expect( radio( 'watercolour' ).checked ).toBe( true );
 	} );
 
@@ -286,16 +285,14 @@ describe( 'LookStrip', () => {
 		expect( change.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
 	} );
 
-	it( 'shows palette dots with names, or says there is no palette', async () => {
+	it( 'shows palette dots with names, and none without a palette', async () => {
 		await mount();
 		expect(
 			container.querySelector( 'li span[role="img"][aria-label="Navy"]' )
 		).not.toBeNull();
 
 		await mount( { palette: [] } );
-		expect( container.textContent ).toContain(
-			'Your theme has no colour palette'
-		);
+		expect( container.querySelector( '.plume-look-palette' ) ).toBeNull();
 	} );
 
 	it( 'shows no prices', async () => {

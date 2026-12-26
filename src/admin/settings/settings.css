@@ -57,6 +57,12 @@
 	line-height: 1.5;
 }
 
+.plume-settings-section fieldset {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-4);
+}
+
 /* Field rows */
 .plume-field-row {
 	display: flex;

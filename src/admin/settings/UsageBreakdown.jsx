@@ -50,10 +50,7 @@ export default function UsageBreakdown( { breakdown, isByok } ) {
 			) : (
 				<>
 					<p className="plume-usage__breakdown-intro">
-						{ __(
-							'Credits and actions for the whole site, by feature, for this month and the two before. The figures are approximate, so they may not add up exactly to the credits used above.',
-							'plume'
-						) }
+						{ __( 'Figures are approximate.', 'plume' ) }
 					</p>
 					<div className="plume-usage__months">
 						{ months.map( ( month, index ) => (
@@ -94,10 +91,7 @@ function UsageMonth( { month, isCurrent } ) {
 	if ( true !== month.recorded ) {
 		body = (
 			<p className="plume-usage__breakdown-note">
-				{ __(
-					'Not recorded. Plume started keeping this breakdown after this month.',
-					'plume'
-				) }
+				{ __( 'Not recorded.', 'plume' ) }
 			</p>
 		);
 	} else if ( isCurrent && ! formatProducedList( month ) ) {

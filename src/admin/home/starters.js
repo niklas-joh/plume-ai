@@ -86,6 +86,12 @@ export function buildStarters(
 					text: `${ __( 'Create a page about', 'plume' ) } `,
 					page: true,
 				},
+				{
+					id: 'change-page',
+					label: __( 'Change a page', 'plume' ),
+					text: `${ __( 'Change my page called', 'plume' ) } `,
+					page: true,
+				},
 			].filter(
 				( row ) =>
 					( canDraft || ! row.starter ) &&

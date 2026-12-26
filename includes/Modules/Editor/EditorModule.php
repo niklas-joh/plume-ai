@@ -17,6 +17,7 @@ use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
 use Plume\Core\OwnKeyEnding;
 use Plume\DB\ConversationStore;
+use Plume\PageEdit\PageEditing;
 use Plume\PageMake\PageLinks;
 use Plume\PageMake\PageMaker;
 use Plume\Tiers\CreditStatus;
@@ -67,6 +68,8 @@ class EditorModule {
 				'ownKeyEnding'  => OwnKeyEnding::for_credit_actions(),
 				'inlineRewrite' => $inline_rewrite,
 				'pageCheck'     => self::page_check(),
+				// Set on a page that may be changed by asking.
+				'pageEdit'      => PageEditing::editor_data( isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0 ),
 			]
 		);
 

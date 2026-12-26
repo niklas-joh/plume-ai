@@ -195,6 +195,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	// Plume's own translated sentences, going out as JSON, so nothing to escape.
 	// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped
 
+	// phpcs:disable Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- Conversation::unsupported() returns ProviderException; PHPCS follows the class name, not the return type.
 	/**
 	 * Write text, or continue a conversation, through the AI Client.
 	 *
@@ -208,11 +209,11 @@ final class WordPressAiProvider extends AbstractProvider {
 	 *                           The request is never re-sent to another provider.
 	 */
 	protected function do_complete( CompletionRequest $request ): CompletionResponse {
+		// phpcs:enable Squiz.Commenting.FunctionCommentThrowTag.WrongNumber
 		// Text is only ever written by Claude, the one provider a site can choose in WordPress. An
 		// unpinned instance is for pictures, so it must never leave core to pick who reads a prompt.
 		if ( Connectors::ROUTE_PROVIDER !== $this->only_provider ) {
-			$refusal = Conversation::unsupported();
-			throw $refusal;
+			throw Conversation::unsupported();
 		}
 
 		$message    = $request->messages[0] ?? null;

@@ -244,6 +244,41 @@ class ThemeTitleTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A second post_class call while in the loop does not re-arm the title filter.
+	 *
+	 * @dataProvider themes_without_a_title_hook
+	 *
+	 * @param string $theme Theme folder.
+	 * @return void
+	 */
+	public function test_post_class_firing_twice_does_not_re_blank_the_title( string $theme ): void {
+		$this->use_theme( $theme );
+		$id = $this->made();
+		$this->show( $id );
+
+		the_post();
+		get_post_class( '', $id );
+		$this->assertSame( '', get_the_title( $id ) );
+		get_post_class( '', $id );
+
+		$this->assertSame( 'Contact us', get_the_title( $id ) );
+	}
+
+	/**
+	 * Twenty Seventeen is told to use a one-column layout on a made page.
+	 *
+	 * @return void
+	 */
+	public function test_twenty_seventeen_made_page_uses_one_column_layout(): void {
+		$this->use_theme( 'twentyseventeen' );
+		$id = $this->made();
+		$this->show( $id );
+		ThemePages::fit_page();
+
+		$this->assertSame( 'one-column', get_theme_mod( 'page_layout' ) );
+	}
+
+	/**
 	 * A made page keeps Twenty Twenty-One's title when it was built to sit under it, and still
 	 * gets wide columns.
 	 *

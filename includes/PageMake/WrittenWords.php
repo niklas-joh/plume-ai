@@ -43,13 +43,62 @@ final class WrittenWords {
 	private const FIXED = [ 'type', 'tone', 'layout' ];
 
 	/**
-	 * An email address, a web address with or without its scheme, or something dialled.
+	 * Letters of scripts written without spaces between words. They end an address as a space does,
+	 * or the words around one would be read as part of it.
 	 */
-	private const ADDRESS = '~(?<email>[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+)'
-		. '|(?<web>(?i:https?://)[^\s<>"\'\[\]]+'
-		. '|(?<![\p{L}\p{N}_@.\-/])(?:(?i:www)\.[^\s<>"\'\[\]]+'
-		. '|(?:[\p{L}\p{N}\-]+\.)*(?=[\p{N}\-]*\p{L})[\p{L}\p{N}\-]+\.(?:\p{Ll}{2,24}|\p{Lu}{2,24})(?![\p{L}\p{N}_@\-])(?:[/?#][^\s<>"\'\[\]]*)?))'
-		. '|(?<phone>(?<![\p{L}\p{N}])(?:\+|\(\+?)?\p{Nd}(?:[\p{Zs}\-\x{2010}-\x{2015}./()]{0,2}\p{Nd}){6,14}(?![\p{L}\p{N}]))~u';
+	private const SPACELESS = '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}\x{30FC}\x{FF70}]';
+
+	/**
+	 * A letter or digit that can be part of a word in an address.
+	 */
+	private const CHAR = '(?:(?!' . self::SPACELESS . ')[\p{L}\p{M}\p{N}])';
+
+	/**
+	 * One part of a domain, between its dots.
+	 */
+	private const LABEL = '(?:' . self::CHAR . '|\-)+';
+
+	/**
+	 * What may follow the start of a web address. Punctuation beyond ASCII ends it.
+	 */
+	private const REST = '(?:(?!' . self::SPACELESS . '|(?![\x00-\x7F])\p{P})[^\s<>"\'\[\]])';
+
+	private const EMAIL = '(?:' . self::CHAR . '|[._%+\-])+@' . self::LABEL . '(?:\.' . self::LABEL . ')+';
+
+	/**
+	 * A domain with no scheme. Its ending is all one case, so that "open.We" is not one, but
+	 * the three best known may be capitalised.
+	 */
+	private const DOMAIN = '(?<!' . self::CHAR . ')(?<![_@.\-/])(?:(?i:www)\.' . self::SPACELESS . '*' . self::REST . '+'
+		. '|(?:' . self::LABEL . '\.)*(?=[\p{N}\-]*\p{L})' . self::LABEL . '\.(?:(?i:com|net|org)|\p{Ll}{2,24}|\p{Lu}{2,24})'
+		. '(?!' . self::CHAR . '|[_@\-])(?:[/?#]' . self::REST . '*)?)';
+
+	/**
+	 * With a scheme or "www.", a domain may begin in one of those scripts and still be an address.
+	 */
+	private const WEB = '(?i:https?://)' . self::SPACELESS . '*' . self::REST . '+|' . self::DOMAIN;
+
+	private const DASH = '[\-\x{2010}-\x{2015}]';
+
+	private const GAP = '[\p{Zs}\-\x{2010}-\x{2015}./()]{0,2}';
+
+	private const FIRST_DIGIT = '(?:\+|\(\+?)?\p{Nd}';
+
+	/**
+	 * Something dialled, of 7 to 15 digits. Only one that starts like a number to dial may hold a
+	 * dash with a space on each side, so that two prices or years are not read as one number.
+	 */
+	private const PHONE = '(?<!' . self::CHAR . ')(?:'
+		. '(?=[+(]|0)(?<!\p{Nd}[\p{Zs}.,])' . self::FIRST_DIGIT . '(?:(?:\)?\p{Zs}' . self::DASH . '\p{Zs}|' . self::GAP . ')\p{Nd}){6,14}'
+		. '|' . self::FIRST_DIGIT . '(?:' . self::GAP . '\p{Nd}){6,14}'
+		. ')(?!' . self::CHAR . ')';
+
+	private const ADDRESS = '~(?<email>' . self::EMAIL . ')|(?<web>' . self::WEB . ')|(?<phone>' . self::PHONE . ')~u';
+
+	/**
+	 * Endings of file names, which dots make look like domains.
+	 */
+	private const FILE_ENDINGS = [ 'js', 'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'webp', 'zip', 'html', 'php', 'txt' ];
 
 	/**
 	 * What is wrong with a section list, said so that the model can correct it.
@@ -182,7 +231,9 @@ final class WrittenWords {
 	 * @return array<int|string, mixed>
 	 */
 	private static function picture( array $picture, array &$state ): array {
-		if ( null === $state['known'] || ! \is_int( $picture['id'] ?? null ) || '' !== ( $picture['alt'] ?? '' ) ) {
+		$alt = $picture['alt'] ?? '';
+		// One of only spaces counts as none, as it does when the page is drawn.
+		if ( null === $state['known'] || ! \is_int( $picture['id'] ?? null ) || ! \is_string( $alt ) || '' !== trim( $alt ) ) {
 			return $picture;
 		}
 		$stored = \get_post_meta( $picture['id'], '_wp_attachment_image_alt', true );
@@ -240,6 +291,9 @@ final class WrittenWords {
 			static function ( array $found ) use ( $text, &$state, &$made ): string {
 				[ $token, $at ]  = $found[0];
 				[ $kind, $core ] = self::kind( $found );
+				if ( 'web' === $kind && self::is_word( $core ) ) {
+					return $token;
+				}
 				if ( 'phone' === $kind && self::is_figure( $core, substr( $text, 0, $at ), substr( $text, $at + strlen( $token ) ) ) ) {
 					return $token;
 				}
@@ -364,6 +418,24 @@ final class WrittenWords {
 	}
 
 	/**
+	 * Whether what looks like a web address is a short form such as "t.ex." or a name such as
+	 * "Node.js". Only a bare domain can be: not one with a scheme, "www." or a path.
+	 *
+	 * @param string $address What was found.
+	 * @return bool
+	 */
+	private static function is_word( string $address ): bool {
+		if ( 1 === preg_match( '~^(?:https?://|www\.)|[/?#]~i', $address ) ) {
+			return false;
+		}
+		$labels = explode( '.', $address );
+		$ending = strtolower( (string) array_pop( $labels ) );
+
+		return \in_array( $ending, self::FILE_ENDINGS, true )
+			|| ( mb_strlen( (string) end( $labels ) ) < 3 && ! \in_array( $ending, [ 'com', 'net', 'org' ], true ) );
+	}
+
+	/**
 	 * Whether digits are a date, hours, years or an amount and not a number to dial.
 	 *
 	 * @param string $digits What was found.
@@ -379,9 +451,11 @@ final class WrittenWords {
 		$time = '(?:[01]?\d|2[0-4])[.:h]?[0-5]\d';
 		$year = '(?:19|20)\d\d';
 		$date = '\d{4}[\-./]\d{1,2}[\-./]\d{1,2}|\d{1,2}[\-./]\d{1,2}[\-./]\d{4}';
+		// Day and month, with or without a year, from one to another.
+		$day = '(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])(?:[./](?:19|20)?\d\d)?';
 		// Thousands: a short first group, or a round last one, which numbers to dial do not have.
 		$amount = '[1-9]\d?(?:[\p{Zs}.]\d{3})+|[1-9]\d{2}(?:[\p{Zs}.]\d{3})*[\p{Zs}.]000';
-		if ( 1 === preg_match( "~^(?:{$time}{$dash}{$time}|{$year}{$dash}{$year}|{$date}|{$amount})$~u", $digits ) ) {
+		if ( 1 === preg_match( "~^(?:{$time}{$dash}{$time}|{$year}{$dash}{$year}|{$date}|{$day}\.?{$dash}{$day}|{$amount})$~u", $digits ) ) {
 			return true;
 		}
 		$money = '[£$€¥₹]|SEK|USD|EUR|GBP|NOK|DKK|CHF|kr';

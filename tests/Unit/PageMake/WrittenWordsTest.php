@@ -72,6 +72,17 @@ class WrittenWordsTest extends TestCase {
 			'sizes and short forms'          => [ 'Boards of 3.5mm, e.g. oak. Come at 9 a.m.' ],
 			'two sentences run together'     => [ 'We are open.We are here.' ],
 			'a bracket that is not a link'   => [ 'Prices \[sic](see below)' ],
+			'short forms with dots'          => [ 'Ek, t.ex. till bord m.fl. saker, f.eks. her, p.ex. aqui, Dr.med. Berg.' ],
+			'names of files and tools'       => [ 'Built with Node.js, see meny.pdf or photo.JPG? Yes.' ],
+			'a range of dates'               => [ 'Vom 12.05.–15.08. geschlossen.' ],
+			'a range of full dates'          => [ 'Open 1.5.2026–31.8.2026 and 01.05.2027 - 31.08.2027.' ],
+			'hours with spaced dashes'       => [ 'Open 8.00 - 17.00 and 08.00 - 17.00.' ],
+			'years with a spaced dash'       => [ 'We were there 1998 - 2024.' ],
+			'prices with spaced dashes'      => [ 'From 1 000 - 2 000 or 500 - 1500 each, 100 000 - 200 000 kr.' ],
+			'typed site before Japanese'     => [ '詳しくはhttps://mine.exampleをご覧ください' ],
+			'typed site before marks'        => [ 'https://mine.example。 https://mine.example” https://mine.example» https://mine.example— https://mine.example،' ],
+			// Letters of scripts without spaces are never read as part of a domain, so this passes typed or not.
+			'a domain in such a script'      => [ '詳しくは例え.jpへ' ],
 		];
 	}
 
@@ -102,6 +113,21 @@ class WrittenWordsTest extends TestCase {
 			'a bare domain'                   => [ 'Visit evil.shop/buy today', 'Visit [web address] today' ],
 			'words that show an address'      => [ '[www.evil.example](/plume-page-p2/)', '[web address]' ],
 			'a link after an escaped bracket' => [ '\[a]([x](http://evil.example))', '\[a](x)' ],
+			'a domain inside Japanese'        => [ '詳しくはevil.comをご覧ください', '詳しくは[web address]をご覧ください' ],
+			'an address inside Japanese'      => [ '詳しくはhttps://evil.example/aをご覧ください', '詳しくは[web address]をご覧ください' ],
+			'a mailbox inside Japanese'       => [ 'メールはbob@evil.comです', 'メールは[email address]です' ],
+			'a number inside Japanese'        => [ '電話番号は03-1234-5678です', '電話番号は[phone number]です' ],
+			'a number inside Chinese'         => [ '请致电13812345678联系', '请致电[phone number]联系' ],
+			'a number inside Thai'            => [ 'โทร0812345678ครับ', 'โทร[phone number]ครับ' ],
+			'a domain after a long vowel'     => [ 'サーバーevil.comです', 'サーバー[web address]です' ],
+			'a link to a domain in such a script' => [ '詳しくはhttps://偽サイト.jp', '詳しくは[web address]' ],
+			'a spaced dash after a bracket'   => [ 'Ring (0701) - 23 45 67', 'Ring [phone number]' ],
+			'a capitalised domain'            => [ 'Visit Evil.Com today', 'Visit [web address] today' ],
+			'a short name with a path'        => [ 'See x.com/foo now', 'See [web address] now' ],
+			'a domain not typed'              => [ 'See other.example now', 'See [web address] now' ],
+			'a spaced dash after a prefix'    => [ 'Ring 0701 - 234567', 'Ring [phone number]' ],
+			'spaced dashes between pairs'     => [ 'Ring 01 - 23 - 45 - 67 - 89.', 'Ring [phone number].' ],
+			'a spaced dash and spaces'        => [ 'Ring 070 - 123 45 67 today', 'Ring [phone number] today' ],
 		];
 	}
 
@@ -158,6 +184,20 @@ class WrittenWordsTest extends TestCase {
 		// The library's own description would otherwise be used as it is.
 		$this->assertSame( 'Call [phone number]', $got['picture']['alt'] );
 		$this->assertSame( 'picture_left', $got['layout'] );
+	}
+
+	public function test_a_description_of_only_spaces_is_none(): void {
+		$sections = [
+			[
+				'type'    => 'media',
+				'picture' => [
+					'id'  => 4,
+					'alt' => " \n ",
+				],
+			],
+		];
+
+		$this->assertSame( 'Call [phone number]', WrittenWords::mend( $sections, [], '' )['sections'][0]['picture']['alt'] );
 	}
 
 	public function test_a_call_to_action_without_its_button_becomes_text_or_goes(): void {

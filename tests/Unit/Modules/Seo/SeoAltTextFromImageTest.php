@@ -809,6 +809,24 @@ class SeoAltTextFromImageTest extends TestCase {
 		$this->assertSame( 'post', $result['alt_text_source'] );
 	}
 
+	public function test_one_alt_text_uses_seo_request_when_there_is_no_featured_image(): void {
+		$this->stub_site(
+			[
+				'thumb'   => 0,
+				'replies' => [ self::claude_reply( '{"alt_text":"Alt text from post"}' ) ],
+			],
+			$requests
+		);
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'alt_text' );
+
+		$this->assertCount( 1, $requests );
+		$this->assertFalse( self::has_image( $requests[0] ) );
+		$this->assertSame( 'Alt text from post', $result['alt_text'] );
+		$this->assertSame( 'post', $result['alt_text_source'] );
+		$this->assertFalse( $result['has_featured_image'] );
+	}
+
 	public function test_one_field_the_model_left_out_is_an_error_not_a_blank(): void {
 		$this->stub_site( [ 'replies' => [ self::claude_reply( '{"meta_title":"   "}' ) ] ], $requests );
 

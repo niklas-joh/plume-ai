@@ -7,6 +7,7 @@ import { isSafeHref } from '../../../src/shared/safeHref';
 import ProposalCard from './ProposalCard';
 import ReviewPanel from './ReviewPanel';
 import { undoProposal } from './useInbox';
+import { undoneText } from './activityText';
 
 const HEADING_ID = 'plume-inbox-heading';
 
@@ -124,10 +125,7 @@ export default function InboxApp( { inbox } ) {
 		try {
 			await undoProposal( id );
 			document.getElementById( HEADING_ID )?.focus();
-			tell(
-				'success',
-				__( 'Undone. The post is in the Trash.', 'plume-pro' )
-			);
+			tell( 'success', undoneText() );
 		} catch ( error ) {
 			tell(
 				'error',

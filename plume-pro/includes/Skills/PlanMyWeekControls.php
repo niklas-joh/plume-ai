@@ -133,7 +133,7 @@ final class PlanMyWeekControls {
 			'notice'      => $notice,
 			'planChoices' => $choices,
 			'canResume'   => ! $on && null === $refusal,
-			'editUrl'     => admin_url( 'admin.php?page=' . PlanMyWeekPage::SLUG ),
+			'editUrl'     => \esc_url_raw( \admin_url( 'admin.php?page=' . PlanMyWeekPage::SLUG ) ),
 		];
 	}
 

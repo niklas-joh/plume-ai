@@ -7,6 +7,7 @@ import RunRow from './RunRow';
 import ScheduleRow from './ScheduleRow';
 import { undoProposal } from './useInbox';
 import { PER_PAGE, useRuns } from './useRuns';
+import { undoneText } from './activityText';
 
 const TITLES = {
 	upcoming: () => __( 'Upcoming', 'plume-pro' ),
@@ -121,10 +122,7 @@ export default function RunsTab( { view, active, onUndo } ) {
 		try {
 			await undoProposal( link.proposalId );
 			document.getElementById( headingId )?.focus();
-			tell(
-				'success',
-				__( 'Undone. The post is in the Trash.', 'plume-pro' )
-			);
+			tell( 'success', undoneText() );
 			onUndo?.();
 		} catch ( error ) {
 			tell(

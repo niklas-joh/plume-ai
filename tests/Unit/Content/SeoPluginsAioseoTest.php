@@ -41,6 +41,14 @@ class SeoPluginsAioseoTest extends TestCase {
 		$this->assertTrue( SeoPlugins::aioseo_allows() );
 	}
 
+	public function test_nothing_is_refused_without_it_or_its_capability_check(): void {
+		$this->assertTrue( SeoPlugins::aioseo_allows() );
+
+		Functions\when( 'aioseo' )->justReturn( (object) [ 'access' => new \stdClass() ] );
+
+		$this->assertTrue( SeoPlugins::aioseo_allows() );
+	}
+
 	public function test_only_the_fields_given_change_in_its_record(): void {
 		$record = new class() {
 			public static object $record;

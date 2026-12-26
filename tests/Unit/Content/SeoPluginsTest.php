@@ -93,7 +93,7 @@ class SeoPluginsTest extends TestCase {
 	 * @param string[] $read_desc  Description keys read.
 	 * @param string[] $write_desc Description keys written.
 	 */
-	public function test_a_title_is_read_and_written_where_the_site_looks( array $active, array $read, array $written, array $read_desc, array $write_desc ): void {
+	public function test_a_field_is_read_and_written_where_the_site_looks( array $active, array $read, array $written, array $read_desc, array $write_desc ): void {
 		$this->site_runs( ...$active );
 
 		$this->assertSame( $read, SeoPlugins::read_keys( 'meta_title' ) );
@@ -102,36 +102,5 @@ class SeoPluginsTest extends TestCase {
 		$this->assertSame( $read_desc, SeoPlugins::read_keys( 'og_description' ) );
 		$this->assertSame( $write_desc, SeoPlugins::write_keys( 'og_description' ) );
 		$this->assertSame( [], array_diff( $write_desc, SeoPlugins::all_keys() ) );
-	}
-
-	public function test_aioseo_allows_when_function_not_defined(): void {
-		$this->assertTrue( SeoPlugins::aioseo_allows() );
-	}
-
-	public function test_aioseo_allows_when_access_lacks_capability_method(): void {
-		$plugin         = new \stdClass();
-		$plugin->access = new \stdClass();
-		Monkey\Functions\when( 'aioseo' )->justReturn( $plugin );
-
-		$this->assertTrue( SeoPlugins::aioseo_allows() );
-	}
-
-	public function test_aioseo_allows_delegates_to_has_capability(): void {
-		$access = new class {
-			public function hasCapability( string $cap ): bool {
-				return 'aioseo_page_general_settings' === $cap;
-			}
-		};
-		$plugin         = new \stdClass();
-		$plugin->access = $access;
-		Monkey\Functions\when( 'aioseo' )->justReturn( $plugin );
-
-		$this->assertTrue( SeoPlugins::aioseo_allows() );
-	}
-
-	public function test_save_to_aioseo_returns_early_without_aioseo_version(): void {
-		// AIOSEO_VERSION is not defined in unit tests; the method returns before calling the model.
-		SeoPlugins::save_to_aioseo( 1, [ 'meta_title' => 'T' ] );
-		$this->addToAssertionCount( 1 );
 	}
 }

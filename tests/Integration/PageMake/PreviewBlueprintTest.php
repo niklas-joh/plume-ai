@@ -22,6 +22,7 @@ class PreviewBlueprintTest extends IntegrationTestCase {
 
 		// The preview loads WordPress itself. The test run already has.
 		$code = str_replace( "require '/wordpress/wp-load.php';", '', $steps['runPHP']['code'] );
+		$this->assertStringNotContainsString( 'wp-load.php', $code );
 		$file = get_temp_dir() . 'plume-preview-seed.php';
 		file_put_contents( $file, $code );
 		require $file;
@@ -40,5 +41,10 @@ class PreviewBlueprintTest extends IntegrationTestCase {
 			);
 			$this->assertCount( 1, $found, $title . ' was not made' );
 		}
+	}
+
+	protected function tearDown(): void {
+		parent::tearDown();
+		remove_added_uploads();
 	}
 }

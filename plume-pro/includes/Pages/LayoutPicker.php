@@ -50,7 +50,7 @@ final class LayoutPicker {
 			}
 			// Plume AI's own layout is one of the choices.
 			$choices = array_merge( [ '' ], $fitting );
-			$at      = crc32( "{$title}|{$index}|{$type}" ) % count( $choices );
+			$at      = abs( crc32( "{$title}|{$index}|{$type}" ) ) % count( $choices );
 			if ( ( $last[ $type ] ?? null ) === $choices[ $at ] ) {
 				++$at;
 				$at %= count( $choices );

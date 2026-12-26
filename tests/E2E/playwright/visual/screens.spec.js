@@ -651,13 +651,16 @@ async function captureReview( args, id, plan, preview, ready ) {
 			},
 			{
 				method: 'GET',
-				route: new RegExp( `^/plans/${ plan.id }/preview$` ),
+				route: new RegExp( `^/plans/${ plan.id.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) }/preview$` ),
 				reply: json( 200, preview ),
 			},
 		],
 		( page ) => ready( page.locator( '.plume-review-drawer' ) )
 	);
 }
+
+/** Number of Plume designs shown as small thumbnails in the designer. */
+const DESIGN_COUNT = 3;
 
 /**
  * Waits until the designer's sample pages are drawn: one small one for each of
@@ -669,7 +672,7 @@ async function captureReview( args, id, plan, preview, ready ) {
  */
 async function expectSamples( dialog ) {
 	const small = dialog.locator( '.plume-sample-thumb iframe' );
-	await expect( small ).toHaveCount( 3, { timeout: READY_TIMEOUT } );
+	await expect( small ).toHaveCount( DESIGN_COUNT, { timeout: READY_TIMEOUT } );
 	// Each is hidden until its page has arrived and can be shown. No scrolling
 	// to them: that moves the dialog's title out of the shot.
 	for ( const frame of await small.all() ) {

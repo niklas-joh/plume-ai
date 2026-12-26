@@ -8,6 +8,7 @@ Proposed change
 Reject
 Review
 Save changes
+Saved.
 Status
 Stop
 Try again

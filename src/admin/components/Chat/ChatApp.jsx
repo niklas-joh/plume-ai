@@ -27,6 +27,7 @@ import {
 	toErrorMessage,
 	toUserMessage,
 } from './turnResult';
+import { CHAT_ACTIONS } from './chatPostActions';
 import sendChatMessage from './sendChatMessage';
 import useComposerBox from './useComposerBox';
 import useConversations from './useConversations';
@@ -114,11 +115,13 @@ function Chat() {
 		settingsUrl = '',
 		voice,
 		canDraftPosts,
+		canWriteSeo: seoWritable,
 		canMakePage,
 		draftCredits,
 	} = window.plumeData ?? {};
 	// Tested for truth: wp_localize_script sends true as '1' and false as ''.
 	const canDraft = Boolean( canDraftPosts );
+	const canWriteSeo = Boolean( seoWritable );
 	const canWritePage = Boolean( canMakePage );
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const [ historyOpen, setHistoryOpen ] = useState( false );
@@ -154,7 +157,7 @@ function Chat() {
 		handlePickerClose,
 	} = useComposerBox();
 	// An error just leaves the plain starters in place.
-	const { data: gapsData } = useContentGaps();
+	const { data: gapsData, retry: refreshGaps } = useContentGaps();
 	const gapFirstPost = gapsData?.gaps?.seo_fields?.firstPost;
 	// Same gate as the chat next-step links: no SEO flow URL means the SEO
 	// module is off, or the post type is not one the SEO screen lists.
@@ -173,6 +176,31 @@ function Chat() {
 		[ gapsData, seoEnabled, canDraft, canWritePage ]
 	);
 	const hasNoPosts = getContentGapsState( gapsData ) === 'no_posts';
+	// The newest reply's follow-ups: what they are worked out from, and the box
+	// they fill. Both stay the same between renders, so bubbles stay memoised.
+	const isPostAttached = Boolean( attachedPost );
+	const followUp = useMemo( () => {
+		// Not offered where chat may not write them: it would cost and save nothing.
+		const post = seoEnabled && canWriteSeo ? gapFirstPost : null;
+		return {
+			canDraft,
+			isPostAttached,
+			nextSeoPost: post
+				? {
+						id: post.id,
+						title: post.title,
+						type: post.type,
+						edit_link: post.editUrl,
+					}
+				: null,
+		};
+	}, [ canDraft, isPostAttached, seoEnabled, canWriteSeo, gapFirstPost ] );
+	const chooseStarterRef = useRef( chooseStarter );
+	chooseStarterRef.current = chooseStarter;
+	const fillPrompt = useCallback(
+		( prompt ) => chooseStarterRef.current( prompt ),
+		[]
+	);
 	const {
 		creditStatus,
 		updateFrom: updateCreditStatus,
@@ -504,6 +532,14 @@ function Chat() {
 			);
 		}
 		showReply( body, convId );
+		// A saved change can change which post lacks SEO details.
+		if (
+			body.post_actions?.some(
+				( item ) => CHAT_ACTIONS.POST_READ !== item.action
+			)
+		) {
+			refreshGaps();
+		}
 	}
 
 	// The send in progress is shown only in its own chat. One that is still
@@ -650,6 +686,9 @@ function Chat() {
 						onRetry={ retryMessage }
 						retryDisabled={ busyElsewhere }
 						onPlanDismiss={ handlePlanDismiss }
+						followUp={ followUp }
+						onPrompt={ fillPrompt }
+						onPostChanged={ refreshGaps }
 					/>
 				</PageDesignContext.Provider>
 				<div className="plume-chat__notices">{ notices }</div>
@@ -709,6 +748,7 @@ function Chat() {
 								...prev,
 								toAppliedPlanMessage( applied ),
 							] );
+							refreshGaps();
 						} }
 						onClose={ () => setDrawerPlan( null ) }
 						onMessagesRefresh={ () => loadMessages( activeConvId ) }

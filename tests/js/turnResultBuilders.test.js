@@ -27,6 +27,15 @@ describe( 'toAssistantMessage', () => {
 		expect( msg.credits ).toBe( 5 );
 	} );
 
+	it( 'keeps the mark of a reply that stopped short', () => {
+		expect(
+			toAssistantMessage( { content: '', unfinished: true } ).unfinished
+		).toBe( true );
+		expect( toAssistantMessage( { content: '' } ) ).not.toHaveProperty(
+			'unfinished'
+		);
+	} );
+
 	it( 'keeps the steps of the turn', () => {
 		const steps = [
 			{ tool: 'get_post_content', label: 'Reading “Hi”', ok: true },
@@ -87,6 +96,19 @@ describe( 'toAssistantMessage', () => {
 } );
 
 describe( 'toAppliedPlanMessage', () => {
+	it( 'keeps the post as the server described it', () => {
+		const postAction = {
+			action: 'post_updated',
+			post_id: 7,
+			needs: [ 'seo' ],
+		};
+
+		expect(
+			toAppliedPlanMessage( { changes: '', postId: 7, postAction } )
+				.post_actions
+		).toEqual( [ postAction ] );
+	} );
+
 	it( 'builds the "changes applied" message with a post_updated action', () => {
 		expect(
 			toAppliedPlanMessage( {

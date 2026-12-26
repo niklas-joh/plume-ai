@@ -11,7 +11,6 @@ module.exports = {
 			'src/admin/settings/index.js'
 		),
 		'editor/index': path.resolve( __dirname, 'src/editor/index.js' ),
-		'usage/index': path.resolve( __dirname, 'src/usage/index.js' ),
 		'seo/index': path.resolve( __dirname, 'src/seo/index.js' ),
 		'images/index': path.resolve( __dirname, 'src/images/index.js' ),
 		'commands/index': path.resolve( __dirname, 'src/commands/index.js' ),
@@ -20,7 +19,7 @@ module.exports = {
 		...defaultConfig.output,
 		path: path.resolve( __dirname, 'assets' ),
 		clean: {
-			keep: /plume-admin-widgets\.css|fonts[\\/]OFL\.txt/,
+			keep: /plume-admin-widgets\.css|fonts[\\/]OFL\.txt|samples[\\/]/,
 		},
 	},
 };

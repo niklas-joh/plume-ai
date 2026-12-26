@@ -20,14 +20,14 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 = Why choose Plume Pro =
 
 * **Your month at a glance**: see your posts on a calendar, spot any that missed their publish time, drag a post to a new day, and start a post for any free day.
-* **One place to review**: the posts Plume drafts for you wait on the Activity screen until you approve or reject them.
+* **One place to review**: the posts Plume drafts for you wait under Calendar, Activity until you approve or reject them.
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
-* **Plan my week**: switch it on and, every week, on the day and at the time you choose (Sunday at 6 pm unless you change it), or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, from one to four a week. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
+* **Plan my week**: press a button and Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, up to four each time. Or let it plan every week by itself, on the day and at the time you choose (Sunday at 6 pm unless you change it), or soon after. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
 
-Choose **Get Plume Pro** on the Upgrade screen in Plume AI. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI, activate it. On the Plan and Usage screen in Plume AI you can enter your licence key and manage your subscription.
+Choose **Get Plume Pro** in Plume AI, under Settings, Plan and usage. After you buy, your licence and the download arrive by email. Install the Plume Pro zip next to Plume AI and activate it. Under Settings, Plan and usage you can then enter your licence key and manage your subscription.
 
 You can read more about Plume Pro at [wpaimind.com/pro](https://wpaimind.com/pro/). Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
 
@@ -49,15 +49,15 @@ Yes. Plume AI works with your own OpenAI or Google Gemini key, or with your own 
 
 = How does my licence reach the managed service? =
 
-When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance that comes with it. Plume Pro checks again once a day and whenever your licence changes. The details are under External services below.
+When you activate your licence, Plume Pro tells the Plume managed service which licence your site uses. The service checks it with Freemius and applies the larger allowance that comes with it. Plume Pro checks again when an administrator changes the licence, and when an administrator opens a Plume screen: at most once a day after a check that applied the larger allowance, and at most once an hour otherwise. A change of licence or AI connection ends that wait. The details are under External services below.
 
 = How does Plan my week work? =
 
-Open Plan my week under the Plume AI menu and switch it on. Every week, on the day and at the time you choose on that page (Sunday at 6 pm by your site's clock unless you change it), or soon after, Plume finds the free days in the coming week of your calendar and writes a post for each one, up to the number you choose (one to four). The posts appear in your review inbox, where you can approve, edit or reject them. Nothing is scheduled or published until you say so. The weekly plan runs in the background, usually finishing within a few hours, and a notice tells you when your posts are ready. You can also plan at any time: Plan overnight is the default and uses less of your included allowance, and Plan now waits for the answers and uses more.
+Open Calendar under the Plume AI menu, then the Plan my week tab, and press a button to plan. Plume finds the free days in the coming week of your calendar and writes a post for each one, up to the number you choose (one to four). The posts appear in your review inbox, where you can approve, edit or reject them. Nothing is scheduled or published until you say so. When Plume uses Plume credits you choose between Plan overnight, which uses less of your included allowance and usually finishes within a few hours, and Plan now, which waits for the answers and uses more. To have it done for you every week, tick the box on that page and choose a day and time (Sunday at 6 pm by your site's clock unless you change it). A notice tells you when the posts of a weekly plan are ready.
 
 = Where do I manage my licence? =
 
-On the Account page under the Plume AI menu, or in your Freemius customer dashboard.
+In Plume AI, under Settings, Plan and usage, or in your Freemius customer dashboard.
 
 = Why does Plume Pro share its version number with Plume AI? =
 
@@ -134,7 +134,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 `api.freemius.com`, `wp.freemius.com`
 
 * **Used for:** Activating your Plume Pro licence and delivering updates. This lets you manage where the licence is used and makes sure updates only go to sites you authorise.
-* **Sent, and when:** When you activate a licence, the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards, whether Plume Pro is active, deactivated or uninstalled. Diagnostic info (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters.
+* **Sent, and when:** When you activate a licence, the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, your site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards, whether Plume Pro is active, deactivated or uninstalled. About once a day, the Freemius software in Plume Pro also checks your licence, using WordPress's scheduled tasks, and sends your site address, the site identifier and the Plume Pro and Freemius software versions again. It also looks for updates when WordPress checks for plugin updates. Diagnostic info (WordPress and PHP versions, site title and language) and the list of plugins and themes are off by default and only sent if you turn them on. Plume Pro does not sign you up for Freemius newsletters.
 * **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 
 = Plume managed service =
@@ -142,13 +142,13 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 `plume-proxy.plumewp.workers.dev`
 
 * **Used for:** Confirming your licence and applying the Pro allowance.
-* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again once a day and whenever the licence changes. If the site is not yet registered, it is registered first (see the Plume AI readme). While Plume uses Claude through WordPress, nothing is sent.
+* **Sent, and when:** After activation, the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius. It checks again when an administrator changes the licence, and when an administrator opens a Plume screen: at most once a day after a check that applied the Pro allowance, and at most once an hour otherwise. A change of licence or AI connection ends that wait. If the site is not yet registered, it is registered first (see the Plume AI readme). While Plume uses Claude through WordPress, nothing is sent.
 * **Links:** [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html).
 
 = Your text provider =
 
 The connection Plume AI is set to use: the Plume managed service above, an API key or Ollama server you added, or a provider connected in WordPress. While Plume AI waits for an administrator to choose a connection, Plan my week waits too and nothing is sent.
 
-* **Used for:** Plan my week, if you switch it on.
-* **Sent, and when:** Once a week, and when you press Plan now, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps its settings on your site, together with a record of each background run and the posts it proposes, including who approved or rejected each one and when. Every post waits as a proposal until you approve it. While Plume Pro is active, a proposal nobody decides expires after 30 days, and finished runs and decided proposals are deleted after 90 days.
+* **Used for:** Plan my week, if you use it.
+* **Sent, and when:** When you press Plan now or Plan overnight, and once a week if you switch the weekly plan on, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps its settings on your site, together with a record of each background run and the posts it proposes, including who approved or rejected each one and when. Every post waits as a proposal until you approve it. While Plume Pro is active, a proposal nobody decides expires after 30 days, and finished runs and decided proposals are deleted after 90 days.
 * **Links:** The terms and privacy policy of the provider your site uses. For the managed service and for Anthropic, OpenAI and Gemini accounts, see the links in the Plume AI readme.

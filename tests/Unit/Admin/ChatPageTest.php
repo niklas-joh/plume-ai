@@ -427,7 +427,7 @@ class ChatPageTest extends TestCase {
 	public function test_links_cover_the_screens_the_person_can_open(): void {
 		$links = $this->data_for( [ 'plume_connection' => 'managed' ] )['links'];
 
-		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-usage', $links['usage'] );
+		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage', $links['usage'] );
 		// Anything more comes from an add-on.
 		$this->assertSame( [], $links['extra'] );
 		$this->assertNull( $links['notice'] );

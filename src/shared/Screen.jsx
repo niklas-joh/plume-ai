@@ -5,7 +5,7 @@ import './page-header.css';
  * Layout wrapper that gives a screen its header and one shared content width.
  *
  * `page` (default) is a centred column capped at `--plume-screen-max`, used by
- * SEO, Images, Usage and Settings. `app` is a full-height flex
+ * SEO, Images and Settings. `app` is a full-height flex
  * column for app-like screens whose body must fill the viewport.
  *
  * Uses its own `.plume-screen` class, not `.plume-page`: PHP mount points
@@ -18,7 +18,7 @@ import './page-header.css';
  * @param {ReactNode}    props.children     Screen body.
  * @return {ReactElement} The screen.
  * @example
- * <Screen header={ <PageHeader title={ __( 'Usage', 'plume' ) } /> }>
+ * <Screen header={ <PageHeader title={ __( 'Settings', 'plume' ) } /> }>
  *   …
  * </Screen>
  */

@@ -20,7 +20,9 @@ use Plume\Content\ProviderFailure;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
+use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderInterface;
+use Plume\Settings\ProviderSettings;
 use Plume\Proxy\ProxyClient;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\WorkerConfig;
@@ -262,6 +264,19 @@ final class BackgroundText {
 				);
 			}
 		);
+	}
+
+	/**
+	 * Whether text written here would use the allowance that comes with Plume, rather than the site's own AI
+	 * account. A display read that sends nothing.
+	 *
+	 * Capability: 'background.allowance'.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function uses_allowance(): bool {
+		return 'managed' === ( new ProviderFactory( new ProviderSettings() ) )->default_text_route( TierManager::get_user_tier() );
 	}
 
 	/**

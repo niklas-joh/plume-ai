@@ -8,15 +8,17 @@ SCRIPT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)/bin/check-wporg-zi
 setup() {
   WORK="$(mktemp -d /tmp/check-wporg-zip-XXXXXX)"
   mkdir -p "$WORK/plume/includes/Proxy"
-  for entry in admin settings editor usage seo images commands; do
+  for entry in admin settings editor seo images commands; do
     mkdir -p "$WORK/plume/assets/$entry"
     printf 'console.log(1);\n' > "$WORK/plume/assets/$entry/index.js"
     printf '<?php return [];\n' > "$WORK/plume/assets/$entry/index.asset.php"
   done
-  for entry in admin settings editor usage seo images; do
+  for entry in admin settings editor seo images; do
     printf '.a{}\n' > "$WORK/plume/assets/$entry/index.css"
     printf '.a{}\n' > "$WORK/plume/assets/$entry/index-rtl.css"
   done
+  mkdir -p "$WORK/plume/assets/samples"
+  printf 'x' > "$WORK/plume/assets/samples/cafe.webp"
   mkdir -p "$WORK/plume/assets/fonts"
   printf 'x' > "$WORK/plume/assets/fonts/fraunces-latin-600.0a1b2c3d.woff2"
   printf 'x' > "$WORK/plume/assets/fonts/OFL.txt"
@@ -62,6 +64,14 @@ make_zip() {
   make_zip
   run "$SCRIPT" "$WORK/plume.zip"
   [ "$status" -eq 1 ]
+}
+
+@test "fails when the sample page's photo is missing" {
+  rm "$WORK/plume/assets/samples/cafe.webp"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/samples/cafe.webp is missing"* ]]
 }
 
 @test "fails when the zip contains the Freemius SDK folder" {

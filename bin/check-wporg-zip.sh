@@ -22,7 +22,7 @@ FAILED=0
 # treated as proof the build ran. Some screens, like commands, emit no CSS, but where there is an
 # index.css there must be an index-rtl.css, which replaces it on right to left sites.
 ZIP_LIST=$(unzip -Z1 "$ZIP")
-for ENTRY in admin settings editor usage seo images commands; do
+for ENTRY in admin settings editor seo images commands; do
     for FILE in index.js index.asset.php; do
         REQUIRED="assets/${ENTRY}/${FILE}"
         PATTERN="^[^/]+/${REQUIRED//./\\.}\$"
@@ -38,6 +38,12 @@ for ENTRY in admin settings editor usage seo images commands; do
         FAILED=1
     fi
 done
+
+# The photo on the first screen's sample page, which is not built but must travel with the plugin.
+if ! grep -qE '^[^/]+/assets/samples/cafe\.webp$' <<< "$ZIP_LIST"; then
+    echo "check-wporg-zip: assets/samples/cafe.webp is missing." >&2
+    FAILED=1
+fi
 
 # The display font (its file name may carry a content hash) and its licence, which must travel with it.
 for PATTERN in '^[^/]+/assets/fonts/fraunces-latin-600(\.[a-f0-9]+)?\.woff2$' '^[^/]+/assets/fonts/OFL\.txt$'; do

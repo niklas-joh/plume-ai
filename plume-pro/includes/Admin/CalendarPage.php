@@ -40,7 +40,9 @@ class CalendarPage {
 		}
 
 		self::enqueue_assets();
-		echo '<div id="plume-calendar" class="plume-page"></div>';
+		CalendarScreen::open( 'plume-calendar' );
+		echo '<div id="plume-calendar" class="plume-screen__body"></div>';
+		CalendarScreen::close();
 	}
 
 	/**

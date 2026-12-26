@@ -57,7 +57,7 @@ msgid "Freemius privacy policy"
 msgstr ""
 
 #: includes/Licensing/PrivacyPolicy.php:64
-msgid "This site uses Plume Pro, which is sold and licensed through Freemius (api.freemius.com, wp.freemius.com). When a licence is activated, Plume Pro sends Freemius the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, the site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards it reports whether Plume Pro is active, deactivated or uninstalled. This lets the licence owner manage where the licence is used and makes sure updates only go to authorised sites."
+msgid "This site uses Plume Pro, which is sold and licensed through Freemius (api.freemius.com, wp.freemius.com). When a licence is activated, Plume Pro sends Freemius the first name, last name and email address of the WordPress user who activates it (this may be someone other than the buyer, for example an agency), a random site identifier, the site address, whether the site looks like a local or staging site, and the Plume Pro and Freemius software versions. Afterwards it reports whether Plume Pro is active, deactivated or uninstalled. About once a day, the Freemius software in Plume Pro also checks the licence, using WordPress's scheduled tasks, and sends the site address, the site identifier and the Plume Pro and Freemius software versions again. It also looks for updates when WordPress checks for plugin updates. This lets the licence owner manage where the licence is used and makes sure updates only go to authorised sites."
 msgstr ""
 
 #: includes/Licensing/PrivacyPolicy.php:65
@@ -65,7 +65,7 @@ msgid "\"Diagnostic info\" (WordPress and PHP versions, site title and language)
 msgstr ""
 
 #: includes/Licensing/PrivacyPolicy.php:66
-msgid "After activation, Plume Pro sends the Plume managed service (plume-proxy.plumewp.workers.dev) the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius and apply the Pro allowance. It checks again once a day and whenever the licence changes."
+msgid "After activation, Plume Pro sends the Plume managed service (plume-proxy.plumewp.workers.dev) the site's Plume token with the Freemius install and licence numbers, so the service can confirm the licence with Freemius and apply the Pro allowance. It checks again when an administrator changes the licence, and when an administrator opens a Plume screen: at most once a day after a check that applied the Pro allowance, and at most once an hour otherwise. A change of licence or AI connection ends that wait."
 msgstr ""
 
 #. translators: %s: links to the Freemius terms and privacy policy.

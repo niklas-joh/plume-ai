@@ -1,6 +1,6 @@
-=== Plume AI - Write and Design ===
+=== Plume AI - AI Writing, Pages and SEO ===
 Contributors: niklasjohansson
-Tags: ai, writing, content, images, chatbot
+Tags: ai, ai writer, content generator, seo, gutenberg
 Requires at least: 6.9
 Tested up to: 7.2
 Stable tag: 2.7.0
@@ -8,7 +8,7 @@ Requires PHP: 8.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-AI-powered writing, image generation, and content design tools for WordPress. Plume writes in your site's language by default.
+AI writer for WordPress: ask for a page in your theme's look or a blog post, review it before it is saved, and write SEO titles and descriptions.
 
 == Description ==
 
@@ -27,7 +27,7 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 * **Editor sidebar and block toolbar**: chat about the post you are editing, check a quick SEO checklist, and ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, with a before-and-after preview to accept or reject.
 * **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
 * **AI images**: create a featured image from a text prompt and set it in one click (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).
-* **Plan and usage**: see how many credits you have used this month.
+* **Plan and usage**, a tab in Settings: see how many credits you have used this month.
 
 = Plans =
 
@@ -37,7 +37,7 @@ Credits are the monthly allowance on the Plume managed service. Requests that go
 
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
 * **Your own Claude account** (free): on WordPress 7.0 and later, Plume writes through Claude (Anthropic) set up under Settings → Connectors, with no Plume credits. You pay Anthropic directly.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Settings, Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 * **Your own API key** (free): add an OpenAI or Google Gemini key and requests go straight to your provider with no credit limit. You pay your provider directly. Claude keys and Ollama servers already saved in Plume keep working in this version, and stop only in version 3.0, which is still to come and planned for the end of January 2027. New ones can be added only on WordPress 6.9.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
@@ -51,6 +51,7 @@ Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.
 = Bundled software =
 
 * [league/commonmark](https://commonmark.thephpleague.com/), licensed BSD-3-Clause, turns the assistant's Markdown into post content.
+* The coffee photo on the sample page is from the [WordPress Photo Directory](https://wordpress.org/photos/photo/4856abf5d4/), licensed CC0.
 
 == Installation ==
 
@@ -105,12 +106,12 @@ All source code, including the uncompiled React files, is at [github.com/niklas-
 
 == Screenshots ==
 
-1. The home: ask for what you need, pick a starter and return to recent chats.
-2. A chat with the assistant, with your saved voice and language.
-3. Write a post from chat: describe it, then review the full draft before anything is saved.
-4. AI SEO: see which posts are missing metadata and generate it in one click.
-5. AI images: create a featured image from a text prompt with your own OpenAI or Gemini key, or an AI provider connected in WordPress.
-6. Settings: choose your default AI and image providers, or add your own API keys.
+1. Ask for a page and preview it before it is saved.
+2. The page opens in the WordPress editor, where Plume lists details to fill in and where each link goes.
+3. The home screen: ask for what you need, pick a starter or return to a recent chat.
+4. Ask for a blog post and review the full draft before it is saved.
+5. Ask Plume to rewrite a paragraph and compare before and after in the editor.
+6. AI SEO: see which posts are missing details, then write them on the same screen.
 
 == Changelog ==
 
@@ -359,7 +360,7 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 `checkout.freemius.com`, `customers.freemius.com`, `dashboard.freemius.com`
 
 * **Used for:** Checkout, the customer portal and licence recovery for the separate Plume Pro add-on. Payment is handled by Freemius, and the plugin never stores payment details.
-* **Sent, and when:** Only if you follow a link on Plan and usage (Get Plume Pro, or manage your subscription, downloads and invoices, or get your licence key by email). Plume sends nothing about your site or account with these links.
+* **Sent, and when:** Only if you follow a link in Settings, Plan and usage (Get Plume Pro, or manage your subscription, downloads and invoices, or get your licence key by email). Plume sends nothing about your site or account with these links.
 * **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 
 = Ollama =

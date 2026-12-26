@@ -8,6 +8,7 @@ module.exports = {
 	entry: {
 		'calendar/index': path.resolve( __dirname, 'src/calendar/index.js' ),
 		'inbox/index': path.resolve( __dirname, 'src/inbox/index.js' ),
+		'plan-week/index': path.resolve( __dirname, 'src/plan-week/index.js' ),
 	},
 	output: {
 		...defaultConfig.output,

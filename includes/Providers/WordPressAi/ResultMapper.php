@@ -78,6 +78,7 @@ final class ResultMapper {
 		$files = $result->toFiles();
 
 		if ( ! is_array( $files ) || [] === $files ) {
+			self::refuse_failed_answer( $result );
 			throw self::invalid_response( __( 'The AI did not return an image. Please try again.', 'plume' ) );
 		}
 
@@ -161,6 +162,8 @@ final class ResultMapper {
 		$calls    = [];
 		$texts    = [];
 		$cut_off  = false;
+
+		self::refuse_failed_answer( $result );
 
 		foreach ( $result->getCandidates() as $candidate ) {
 			$cut_off = $cut_off || self::stopped_at_limit( $candidate );
@@ -255,6 +258,9 @@ final class ResultMapper {
 			throw self::invalid_response( 'The WordPress AI Client returned a result Plume does not recognise' );
 		}
 
+		// Before toText(), which raises when a failed answer carries no text.
+		self::refuse_failed_answer( $result );
+
 		$text = $result->toText();
 
 		if ( ! is_string( $text ) ) {
@@ -290,7 +296,39 @@ final class ResultMapper {
 	 * @return bool
 	 */
 	private static function stopped_at_limit( object $candidate ): bool {
-		return method_exists( $candidate, 'getFinishReason' ) && 'length' === $candidate->getFinishReason()->value;
+		return 'length' === self::finish_reason( $candidate );
+	}
+
+	/**
+	 * A candidate's finish reason, or '' when it does not say.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $candidate A Candidate from the AI Client.
+	 * @return string
+	 */
+	private static function finish_reason( object $candidate ): string {
+		return method_exists( $candidate, 'getFinishReason' ) ? (string) $candidate->getFinishReason()->value : '';
+	}
+
+	/**
+	 * Refuse an answer that ended in an error.
+	 *
+	 * A provider plugin that fails may return instead of throwing, with its own error sentence as
+	 * the reply, which would be read as written text. Partial text is refused too: half a reply must
+	 * not become a post. The provider's words are not passed on, as they can carry a URL or other
+	 * private detail.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $result A GenerativeAiResult from the AI Client.
+	 * @return void
+	 * @throws ProviderException When a candidate's finish reason is an error.
+	 */
+	private static function refuse_failed_answer( object $result ): void {
+		foreach ( method_exists( $result, 'getCandidates' ) ? $result->getCandidates() : [] as $candidate ) {
+			if ( 'error' === self::finish_reason( $candidate ) ) {
+				throw new ProviderException( __( 'The AI connected in WordPress reported an error instead of answering. Please try again, or check it under Settings → Connectors in WordPress.', 'plume' ), self::SLUG, 0, [], null, 'provider_unavailable' );
+			}
+		}
 	}
 
 	/**

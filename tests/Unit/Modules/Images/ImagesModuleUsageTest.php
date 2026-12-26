@@ -210,12 +210,15 @@ class ImagesModuleUsageTest extends TestCase {
 	}
 
 	/**
-	 * A 16:9 request reaches OpenAI as the closest documented wide size.
+	 * The chosen shape reaches OpenAI as a size of exactly that shape.
 	 *
 	 * @since NEXT_VERSION
+	 * @dataProvider shapes
+	 * @param string $ratio Shape picked on the Images screen.
+	 * @param string $size  Size OpenAI is asked for.
 	 * @return void
 	 */
-	public function test_wide_aspect_ratio_is_sent_as_wide_size(): void {
+	public function test_chosen_shape_is_sent_as_a_size_of_that_shape( string $ratio, string $size ): void {
 		$this->stub_generation( [ true ] );
 		$sent = [];
 		Functions\when( 'wp_remote_post' )->alias(
@@ -225,11 +228,28 @@ class ImagesModuleUsageTest extends TestCase {
 			}
 		);
 		$request = $this->request( 1 );
-		$request->set_param( 'aspect_ratio', '16:9' );
+		$request->set_param( 'aspect_ratio', $ratio );
 
 		ImagesModule::handle_generate( $request );
 
-		$this->assertSame( '1536x1024', $sent['size'] );
+		$this->assertSame( $size, $sent['size'] );
+		[ $ratio_width, $ratio_height ] = array_map( 'intval', explode( ':', $ratio ) );
+		[ $width, $height ]             = array_map( 'intval', explode( 'x', $sent['size'] ) );
+		$this->assertSame( $width * $ratio_height, $height * $ratio_width );
+	}
+
+	/**
+	 * Each shape the Images screen offers, with the size asked of OpenAI.
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public static function shapes(): array {
+		return [
+			'square'   => [ '1:1', '1024x1024' ],
+			'wide'     => [ '16:9', '1536x864' ],
+			'standard' => [ '4:3', '1216x912' ],
+			'tall'     => [ '9:16', '864x1536' ],
+		];
 	}
 
 	/**

@@ -37,12 +37,14 @@ class OpenAIProvider extends AbstractProvider {
 	private const IMAGE_QUALITY = 'medium';
 
 	/**
-	 * Sizes documented for the GPT Image models; anything else falls back to square.
+	 * Sizes Plume may ask for; anything else falls back to square. The image model also takes
+	 * custom sizes: both edges multiples of 16, no edge over 3840, a ratio from 1:3 to 3:1 and
+	 * 655,360 to 8,294,400 pixels.
 	 *
 	 * @since 2.4.0
 	 * @var string[]
 	 */
-	private const ALLOWED_IMAGE_SIZES = [ '1024x1024', '1536x1024', '1024x1536' ];
+	private const ALLOWED_IMAGE_SIZES = [ '1024x1024', '1536x1024', '1024x1536', '1536x864', '1216x912', '864x1536' ];
 
 	/**
 	 * Models offered in the selector.

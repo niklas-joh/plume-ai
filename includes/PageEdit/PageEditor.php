@@ -20,8 +20,8 @@ use Plume\Tools\ToolRegistry;
  * A block editor page, as far as Plume may change it by asking.
  *
  * Everything runs as the current user. Nothing here saves: the block editor applies a
- * change and the person presses Save. A caller must set the page from what the person
- * has open, never from an ID a model supplied. Saving from the server, with a proposal
+ * change and the person presses Save. A page ID a model supplied only ever reaches this
+ * through access() or readable(), and a change to it waits for the person to apply. Saving from the server, with a proposal
  * approved first, is in the history up to commit 839197b, for changing many pages.
  *
  * @since 2.7.0
@@ -54,6 +54,37 @@ final class PageEditor {
 	 * @return \WP_Post|\WP_Error
 	 */
 	public function access( int $post_id ): \WP_Post|\WP_Error {
+		$post = $this->readable( $post_id );
+		if ( \is_wp_error( $post ) ) {
+			return $post;
+		}
+		$refusal = PageWrites::may_change( $post );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+		if ( ! function_exists( 'use_block_editor_for_post' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/post.php';
+		}
+		if ( ! \use_block_editor_for_post( $post ) ) {
+			return $this->refuse( 'plume_page_classic', \__( 'Only pages made in the WordPress editor can be changed here.', 'plume' ) );
+		}
+		if ( $this->is_listing_page( $post->ID ) || ! $this->template_shows_content( $post ) ) {
+			return $this->refuse( 'plume_page_template', \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' ) );
+		}
+
+		return PageWrites::locked_by_someone( $post ) ?? $post;
+	}
+
+	/**
+	 * Whether the current user may have this page's words read, and the page when so. A new
+	 * version is written from it, and the page itself is not touched, so it may be in the
+	 * classic editor.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return \WP_Post|\WP_Error
+	 */
+	public function readable( int $post_id ): \WP_Post|\WP_Error {
 		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
 			return $this->forbidden();
 		}
@@ -69,16 +100,6 @@ final class PageEditor {
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
 			return $this->refuse( 'plume_page_type', \__( 'Plume is not allowed to change this kind of content. You can allow it in the Plume settings.', 'plume' ) );
 		}
-		$refusal = PageWrites::may_change( $post );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-		if ( ! function_exists( 'use_block_editor_for_post' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/post.php';
-		}
-		if ( ! \use_block_editor_for_post( $post ) ) {
-			return $this->refuse( 'plume_page_classic', \__( 'Only pages made in the WordPress editor can be changed here.', 'plume' ) );
-		}
 		$builder = LayoutGuard::page_builder( $post );
 		if ( null !== $builder ) {
 			return $this->refuse(
@@ -87,11 +108,8 @@ final class PageEditor {
 				\sprintf( \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ), $builder )
 			);
 		}
-		if ( $this->is_listing_page( $post->ID ) || ! $this->template_shows_content( $post ) ) {
-			return $this->refuse( 'plume_page_template', \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' ) );
-		}
 
-		return PageWrites::locked_by_someone( $post ) ?? $post;
+		return $post;
 	}
 
 	/**

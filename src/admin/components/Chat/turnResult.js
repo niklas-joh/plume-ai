@@ -50,7 +50,7 @@ export function toUserMessage( content ) {
  * @param {Array}    [body.steps]          Tool calls of the turn, `{tool, label, ok}` (ChatSteps::hydrate()).
  * @param {Array}    [body.post_actions]   Posts the turn changed (ChatPostActions::hydrate()).
  * @param {Object}   [body.page_card]      A page the turn wrote, `{id, title, sections}`.
- * @param {Object}   [body.edit_card]      A change to make in the page editor, `{id, title, request, edit_url}`.
+ * @param {Object}   [body.edit_card]      A change to make in the page editor, `{id, title, request, edit_url}`, with `change` and `preview` when chat worked it out.
  * @return {Object} Message for the conversation state.
  */
 export function toAssistantMessage( body ) {

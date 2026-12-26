@@ -1,0 +1,21 @@
+/* The changes to a page, beside the editor and on a chat card. */
+
+.plume-change-list {
+	margin: 0 0 20px;
+}
+
+.plume-change-list li {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin-bottom: 12px;
+	overflow-wrap: anywhere;
+}
+
+.plume-change-list__before {
+	color: var(--plume-color-text-secondary, #50575e);
+}
+
+.plume-change-list__warning {
+	color: #b32d2e;
+}

@@ -52,3 +52,14 @@
 .plume-page-card__error {
 	color: #b32d2e;
 }
+
+/* What chat will change on a page. */
+.plume-page-card__body h3 {
+	margin: 0;
+	font-size: var(--plume-text-sm, 13px);
+}
+
+.plume-page-card__body .plume-change-list {
+	align-self: stretch;
+	margin: 0;
+}

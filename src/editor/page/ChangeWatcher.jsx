@@ -3,15 +3,35 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { askKey } from '../../shared/askKey';
+import { pageRoot } from './applyChange';
 import { STORE_NAME } from './store';
 
 const NOTICE_ID = 'plume-page-changed';
 const SIDEBAR = 'plume/plume-sidebar';
 
 /**
+ * What chat left for this page: the person's words, and the change it worked
+ * out when there is one.
+ *
+ * @param {string} stored As kept in session storage.
+ * @return {{request: string, change?: string}}
+ */
+function readAsk( stored ) {
+	try {
+		const kept = JSON.parse( stored );
+		if ( 'string' === typeof kept?.request ) {
+			return kept;
+		}
+	} catch {
+		// The words on their own.
+	}
+	return { request: stored };
+}
+
+/**
  * What a change needs while the sidebar is closed: on a narrow screen it gets
- * out of the way of the page and says what happened, and words chat left for
- * this page are put in the box.
+ * out of the way of the page and says what happened. What chat left for this
+ * page is applied, or its words are put in the box.
  *
  * @example
  * registerPlugin( 'plume-change', {
@@ -42,8 +62,13 @@ export default function ChangeWatcher( { postId } ) {
 			select( 'core/interface' ).getActiveComplementaryArea( 'core' ),
 		[]
 	);
+	// A change can only be applied once the editor holds the page.
+	const hasBlocks = useSelect( ( select ) => {
+		const blockEditor = select( 'core/block-editor' );
+		return blockEditor.getBlocks( pageRoot( blockEditor ) ).length > 0;
+	}, [] );
 	const isWide = useViewportMatch( 'medium' );
-	const { setRequest } = useDispatch( STORE_NAME );
+	const { setRequest, applyKept } = useDispatch( STORE_NAME );
 	const { openGeneralSidebar, closeGeneralSidebar } =
 		useDispatch( 'core/edit-post' );
 	const { undo } = useDispatch( 'core/editor' );
@@ -52,22 +77,35 @@ export default function ChangeWatcher( { postId } ) {
 	const hasAsked = useRef( false );
 
 	useEffect( () => {
-		if ( ! isEditorSettled || hasAsked.current ) {
+		if ( ! isEditorSettled || ! hasBlocks || hasAsked.current ) {
 			return;
 		}
 		hasAsked.current = true;
-		let asked = null;
+		let stored = null;
 		try {
-			asked = window.sessionStorage.getItem( askKey( postId ) );
+			stored = window.sessionStorage.getItem( askKey( postId ) );
 			window.sessionStorage.removeItem( askKey( postId ) );
 		} catch {
 			// Storage is blocked: the person types it again.
 		}
-		if ( asked ) {
-			setRequest( asked );
-			openGeneralSidebar( SIDEBAR );
+		if ( ! stored ) {
+			return;
 		}
-	}, [ isEditorSettled, postId, setRequest, openGeneralSidebar ] );
+		const { request, change } = readAsk( stored );
+		openGeneralSidebar( SIDEBAR );
+		if ( change ) {
+			applyKept( postId, request, change );
+		} else {
+			setRequest( request );
+		}
+	}, [
+		isEditorSettled,
+		hasBlocks,
+		postId,
+		setRequest,
+		applyKept,
+		openGeneralSidebar,
+	] );
 
 	// Once per change. An address that came or went has to be read, so the list is
 	// shown even when the sidebar was closed. Otherwise a narrow screen makes room.
@@ -90,30 +128,34 @@ export default function ChangeWatcher( { postId } ) {
 			removeNotice( NOTICE_ID );
 			return;
 		}
-		createNotice(
-			'success',
-			sprintf(
-				/* translators: %d: number of changes. */
-				_n(
-					'Changed %d thing. Press Save to make it live.',
-					'Changed %d things. Press Save to make it live.',
-					result.changes.length,
-					'plume'
-				),
-				result.changes.length
-			),
-			{
-				id: NOTICE_ID,
-				isDismissible: true,
-				actions: [
-					{ label: __( 'Undo', 'plume' ), onClick: () => undo() },
-					{
-						label: __( 'See what changed', 'plume' ),
-						onClick: () => openGeneralSidebar( SIDEBAR ),
-					},
-				],
-			}
+		const count = result.changes.length;
+		/* translators: %d: number of changes. */
+		let message = _n(
+			'Changed %d thing. Press Save to make it live.',
+			'Changed %d things. Press Save to make it live.',
+			count,
+			'plume'
 		);
+		if ( result.changes.some( ( { gone } ) => gone?.length ) ) {
+			/* translators: %d: number of changes. */
+			message = _n(
+				'Changed %d thing and left some details out. Check them before you press Save.',
+				'Changed %d things and left some details out. Check them before you press Save.',
+				count,
+				'plume'
+			);
+		}
+		createNotice( 'success', sprintf( message, count ), {
+			id: NOTICE_ID,
+			isDismissible: true,
+			actions: [
+				{ label: __( 'Undo', 'plume' ), onClick: () => undo() },
+				{
+					label: __( 'See what changed', 'plume' ),
+					onClick: () => openGeneralSidebar( SIDEBAR ),
+				},
+			],
+		} );
 	}, [
 		isWide,
 		stands,

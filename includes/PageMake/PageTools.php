@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\Tools\ToolCall;
 use Plume\PageKit\SectionKit;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -24,11 +25,41 @@ final class PageTools {
 
 	private const PICTURE_RESULTS = 10;
 
-	private const CHECKS = 12;
+	/**
+	 * How many details to fill in a page lists.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CHECKS = 12;
 
 	private const LABEL_MAX = 60;
 
 	private const DETAIL_MAX = 200;
+
+	/**
+	 * JSON Schema for one `to_check` item — `{label, text}` — shared across the page-change and
+	 * new-version tools and `plan_page` so the shape cannot drift between them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	public static function check_item_schema(): array {
+		return [
+			'type'                 => 'object',
+			'properties'           => [
+				'label' => [
+					'type'        => 'string',
+					'description' => 'What is missing, in a few words.',
+				],
+				'text'  => [
+					'type'        => 'string',
+					'description' => 'The placeholder words exactly as written on the page.',
+				],
+			],
+			'required'             => [ 'label', 'text' ],
+			'additionalProperties' => false,
+		];
+	}
 
 	/**
 	 * Check a page the model wrote, and keep it for the card.
@@ -44,29 +75,65 @@ final class PageTools {
 			return [ 'error' => PageCreation::message( $refusal ) ];
 		}
 
-		$title = is_string( $args['title'] ?? null ) ? trim( $args['title'] ) : '';
-		if ( ! PageMaker::title_is_usable( $title ) ) {
+		$title   = is_string( $args['title'] ?? null ) ? trim( $args['title'] ) : '';
+		$from    = (int) ( $args['from_page'] ?? 0 );
+		$version = null;
+		// A new version is named after its page when the model gives no usable name.
+		if ( $from <= 0 && ! PageMaker::title_is_usable( $title ) ) {
 			return [
 				/* translators: %d: the most characters a page title may have. */
 				'error' => \sprintf( \__( 'The title needs to be one line of plain words, at most %d characters.', 'plume' ), PageMaker::TITLE_MAX ),
 			];
 		}
 
-		// Built once now, so that a list that cannot be built is refused while the model can still fix it.
 		$sections = $args['sections'] ?? null;
-		$content  = ( new SectionKit() )->page( [ 'sections' => $sections ], ThemePages::for_page()['shows_title'] );
+		$to_check = $args['to_check'] ?? [];
+		if ( $from > 0 ) {
+			if ( ! empty( $sections ) ) {
+				return [ 'error' => \__( 'Send from_page or sections, not both.', 'plume' ) ];
+			}
+			// Only in the person's own chat: the new version is written from their words.
+			if ( null === ToolCall::current_context() || \get_current_user_id() !== $user_id ) {
+				return [ 'error' => \__( 'A new version of a page can only be written from the chat.', 'plume' ) ];
+			}
+			$version = NewVersion::write( $from, ToolCall::request() );
+			if ( isset( $version['error'] ) ) {
+				return [
+					'error'        => $version['error'],
+					'credits_used' => $version['credits'],
+				];
+			}
+			$sections = $version['sections'];
+			$to_check = $version['to_check'];
+			if ( ! PageMaker::title_is_usable( $title ) ) {
+				$title = mb_substr( $version['from'], 0, PageMaker::TITLE_MAX );
+				$title = PageMaker::title_is_usable( $title ) ? $title : \__( 'New page', 'plume' );
+			}
+		}
+
+		// Built once now, so that a list that cannot be built is refused while the model can still fix it.
+		$content = ( new SectionKit() )->page( [ 'sections' => $sections ], ThemePages::for_page()['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return [ 'error' => $content->get_error_message() ];
 		}
 
-		$id = PageList::add( $user_id, $title, (array) $sections, self::checks( $args['to_check'] ?? [], $content ) );
+		$id = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ) );
 
-		return [
+		$result = [
 			'status'   => 'page_ready',
 			'id'       => $id,
 			'title'    => $title,
 			'sections' => count( (array) $sections ),
 		];
+		if ( null !== $version ) {
+			$result['from']         = $version['from'];
+			$result['credits_used'] = $version['credits'];
+			if ( $version['synced'] ) {
+				$result['note'] = 'synced_left_out';
+			}
+		}
+
+		return $result;
 	}
 
 	/**
@@ -121,7 +188,7 @@ final class PageTools {
 	 * @param string $content The page's markup.
 	 * @return array<int, array{label: string, text: string}>
 	 */
-	private static function checks( mixed $sent, string $content ): array {
+	public static function checks( mixed $sent, string $content ): array {
 		$words = self::words( $content );
 		$kept  = [];
 		foreach ( is_array( $sent ) ? $sent : [] as $entry ) {

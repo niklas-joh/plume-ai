@@ -24,6 +24,7 @@ let mockWide;
 const mockActions = {
 	setRequest: jest.fn(),
 	ask: jest.fn(),
+	applyKept: jest.fn(),
 	cancel: jest.fn(),
 	putBack: jest.fn(),
 	undo: jest.fn(),
@@ -63,9 +64,13 @@ jest.mock(
 	{ virtual: true }
 );
 jest.mock( '@wordpress/blocks', () => ( {} ), { virtual: true } );
-jest.mock( '@wordpress/compose', () => ( { useViewportMatch: () => mockWide } ), {
-	virtual: true,
-} );
+jest.mock(
+	'@wordpress/compose',
+	() => ( { useViewportMatch: () => mockWide } ),
+	{
+		virtual: true,
+	}
+);
 jest.mock(
 	'@wordpress/components',
 	() => ( {
@@ -99,7 +104,12 @@ const IDLE = {
 const RESULT = {
 	answer: 'Changed the hours.',
 	changes: [
-		{ op: 'text', part: 1, before: 'Open [daily](/a)', after: '**9 to 5**' },
+		{
+			op: 'text',
+			part: 1,
+			before: 'Open [daily](/a)',
+			after: '**9 to 5**',
+		},
 		{
 			op: 'move',
 			side: 'before',
@@ -236,8 +246,14 @@ describe( 'ChangeBox', () => {
 				},
 				{
 					op: 'table',
-					before: [ [ 'Mon', 'Open' ], [ 'Sun', 'Closed' ] ],
-					after: [ [ 'Mon', 'Open' ], [ 'Sun', 'Open' ] ],
+					before: [
+						[ 'Mon', 'Open' ],
+						[ 'Sun', 'Closed' ],
+					],
+					after: [
+						[ 'Mon', 'Open' ],
+						[ 'Sun', 'Open' ],
+					],
 				},
 			],
 		};
@@ -257,6 +273,33 @@ describe( 'ChangeBox', () => {
 
 		act( () => button( 'Undo' ).click() );
 		expect( mockActions.undo ).not.toHaveBeenCalled();
+	} );
+
+	it( 'shows a new section, and what a swapped one left out', () => {
+		mockState.result = {
+			...RESULT,
+			changes: [
+				{
+					op: 'add_section',
+					side: 'after',
+					target_words: 'Welcome',
+					after: 'Our prices',
+				},
+				{
+					op: 'swap_section',
+					before: 'Ring 020 7946',
+					after: 'Ring us',
+					gone: [ '020 7946' ],
+				},
+			],
+		};
+		render( <ChangeBox postId={ 7 } /> );
+
+		const text = container.textContent;
+		expect( text ).toContain( 'New section below “Welcome”' );
+		expect( text ).toContain( 'Now: Our prices' );
+		expect( text ).toContain( 'Before: Ring 020 7946' );
+		expect( text ).toContain( 'Left out: 020 7946' );
 	} );
 
 	it( 'stops asking for Save once the page is saved', () => {
@@ -323,6 +366,44 @@ describe( 'ChangeWatcher', () => {
 			expect( mockActions.closeGeneralSidebar ).not.toHaveBeenCalled();
 		}
 	);
+
+	it( 'applies the change chat worked out, once', () => {
+		window.sessionStorage.setItem(
+			'plume_ask_7',
+			JSON.stringify( { request: 'New hours', change: 'kept-1' } )
+		);
+		render( <ChangeWatcher postId={ 7 } /> );
+		render( <ChangeWatcher postId={ 7 } /> );
+
+		expect( mockActions.applyKept ).toHaveBeenCalledTimes( 1 );
+		expect( mockActions.applyKept ).toHaveBeenCalledWith(
+			7,
+			'New hours',
+			'kept-1'
+		);
+		expect( mockActions.setRequest ).not.toHaveBeenCalled();
+		expect( window.sessionStorage.getItem( 'plume_ask_7' ) ).toBeNull();
+	} );
+
+	it( 'says on a narrow screen when a change left details out', () => {
+		mockWide = false;
+		mockState.result = {
+			...result(),
+			changes: [
+				{
+					op: 'swap_section',
+					before: 'Call 123',
+					after: 'Call us',
+					gone: [ '123' ],
+				},
+			],
+		};
+		render( <ChangeWatcher postId={ 7 } /> );
+
+		expect( mockActions.createNotice.mock.calls[ 0 ][ 1 ] ).toContain(
+			'left some details out'
+		);
+	} );
 
 	it( 'puts the words chat left for this page in the box, once', () => {
 		window.sessionStorage.setItem( 'plume_ask_7', 'New hours' );

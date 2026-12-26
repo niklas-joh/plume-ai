@@ -234,6 +234,71 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A draft page can be found by name, and comes without a link.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_get_pages_lists_drafts_apart_from_published_pages(): void {
+		$live  = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'Live page',
+			]
+		);
+		$draft = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_title'  => 'Draft page',
+				'post_status' => 'draft',
+				'post_author' => self::$editor_user_id,
+			]
+		);
+		$tools = new ToolExecutor( new ToolRegistry() );
+
+		\wp_set_current_user( self::$editor_user_id );
+		$pages = $tools->execute( 'get_pages', [ 'count' => 20 ], self::$editor_user_id );
+
+		$this->assertContains( $live, array_column( $pages['pages'], 'id' ) );
+		$this->assertNotContains( $draft, array_column( $pages['pages'], 'id' ) );
+		$unpublished = array_column( $pages['unpublished'], null, 'id' );
+		$this->assertSame( 'Draft page', $unpublished[ $draft ]['title'] );
+		$this->assertArrayNotHasKey( 'permalink', $unpublished[ $draft ] );
+
+		$author = self::factory()->user->create( [ 'role' => 'author' ] );
+		$own    = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+				'post_author' => $author,
+			]
+		);
+		// Their own, but behind a password, which an author may not open on a page.
+		$locked = self::factory()->post->create(
+			[
+				'post_type'     => 'page',
+				'post_status'   => 'draft',
+				'post_author'   => $author,
+				'post_password' => 'door',
+			]
+		);
+		$secret = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'private',
+				'post_author' => self::$editor_user_id,
+			]
+		);
+		\wp_set_current_user( $author );
+		$theirs = array_column( $tools->execute( 'get_pages', [], $author )['unpublished'], 'id' );
+
+		$this->assertContains( $own, $theirs );
+		$this->assertNotContains( $draft, $theirs );
+		$this->assertNotContains( $secret, $theirs );
+		$this->assertNotContains( $locked, $theirs );
+	}
+
+	/**
 	 * A plan staged through the executor passes the output schema, and a call without `analysis` still runs.
 	 *
 	 * @since NEXT_VERSION

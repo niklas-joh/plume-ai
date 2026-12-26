@@ -143,6 +143,10 @@ final class PageMaker {
 			'title'    => (string) ( $card['title'] ?? '' ),
 			'sections' => (int) ( $card['sections'] ?? 0 ),
 		];
+		// The page a new version was written from.
+		if ( ! empty( $card['from'] ) ) {
+			$shown['from'] = (string) $card['from'];
+		}
 		// The page's number stays on the message, so the card opens it after the kept list has gone.
 		if ( ! empty( $card['post_id'] ) ) {
 			$state  = self::state_of( (int) $card['post_id'] );

@@ -73,6 +73,9 @@ final class ChatSteps {
 		$subject = '';
 
 		switch ( $tool ) {
+			case 'page_change':
+				$subject = is_string( $result['title'] ?? null ) ? $result['title'] : '';
+				break;
 			case 'get_post_content':
 				$subject = $ok && is_string( $result['title'] ?? null ) ? $result['title'] : '';
 				break;
@@ -139,6 +142,9 @@ final class ChatSteps {
 			case 'open_page':
 				/* translators: %s: name of a page. */
 				return $has ? sprintf( __( 'Finding the “%s” page', 'plume' ), $subject ) : __( 'Finding your page', 'plume' );
+			case 'page_change':
+				/* translators: %s: name of a page. */
+				return $has ? sprintf( __( 'Working out the change to “%s”', 'plume' ), $subject ) : __( 'Working out the change', 'plume' );
 			case 'find_pictures':
 				return __( 'Looking through your pictures', 'plume' );
 			case 'plan_page':

@@ -50,9 +50,10 @@ final class EditCard {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<mixed> $card As stored.
-	 * @return array{id: int, title: string, request: string, edit_url: string}|null
-	 *         Null for a card that is not one. `edit_url` is empty while the change box
-	 *         would not be offered on the page.
+	 * @return array<string, mixed>|null Null for a card that is not one: otherwise `id`, `title`,
+	 *         `request` and `edit_url`, which is empty while the change box would not be
+	 *         offered on the page. While a change worked out from chat can still be applied
+	 *         by this person, also `change`, its ID, and `preview`, what it would do.
 	 */
 	public static function for_reader( array $card ): ?array {
 		$post_id = (int) ( $card['id'] ?? 0 );
@@ -60,13 +61,25 @@ final class EditCard {
 			return null;
 		}
 
-		return [
+		$shown  = [
 			'id'       => $post_id,
 			'title'    => (string) ( $card['title'] ?? '' ),
 			'request'  => (string) ( $card['request'] ?? '' ),
 			// Without the box, the words waiting for it would be lost.
 			'edit_url' => PageEditing::offers( $post_id ) ? (string) \get_edit_post_link( $post_id, 'raw' ) : '',
 		];
+		$change = '' === $shown['edit_url'] ? null : KeptChange::find( $card['change'] ?? null, \get_current_user_id(), $post_id );
+		// The words of the change are read from where it is kept, never stored with the message.
+		if ( null !== $change ) {
+			$shown['change']  = $card['change'];
+			$shown['preview'] = [
+				'answer'    => $change['answer'],
+				'changes'   => $change['changes'],
+				'addresses' => $change['addresses'],
+			];
+		}
+
+		return $shown;
 	}
 
 	/**
@@ -74,7 +87,7 @@ final class EditCard {
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed $meta The message's meta column.
-	 * @return array{id: int, title: string, request: string, edit_url: string}|null
+	 * @return array<string, mixed>|null
 	 */
 	public static function from_meta( mixed $meta ): ?array {
 		$meta = is_string( $meta ) ? \json_decode( $meta, true ) : $meta;

@@ -4,7 +4,7 @@ import { useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import ChangeBox from '../page/ChangeBox';
-import { PageCheck } from '../page/PagePanel';
+import { PageCheck, PageDetails } from '../page/PagePanel';
 import MiniChat from './MiniChat';
 import SeoPanel from './SeoPanel';
 import PlumeLogo from '../../shared/PlumeLogo';
@@ -57,16 +57,21 @@ function PlumeSidebar() {
 								{ __( 'Change this page', 'plume' ) }
 							</h3>
 							<ChangeBox postId={ postId } />
-							{ pageCheck ? (
+							{ pageCheck && false !== pageCheck.opened ? (
 								<PageCheck check={ pageCheck } />
 							) : (
-								<Button
-									__next40pxDefaultSize
-									variant="link"
-									href={ pageEdit.chatUrl }
-								>
-									{ __( 'Back to chat', 'plume' ) }
-								</Button>
+								<>
+									<PageDetails
+										details={ pageCheck?.details }
+									/>
+									<Button
+										__next40pxDefaultSize
+										variant="link"
+										href={ pageEdit.chatUrl }
+									>
+										{ __( 'Back to chat', 'plume' ) }
+									</Button>
+								</>
 							) }
 						</div>
 					) : (

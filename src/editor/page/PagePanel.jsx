@@ -5,11 +5,13 @@ import { useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { PluginPrePublishPanel, PluginSidebar } from '@wordpress/editor';
 import openDetails from './openDetails';
+import { STORE_NAME } from './storeName';
 import './page-panel.css';
 
 const NOTICE_ID = 'plume-page-details';
 const SIDEBAR = 'plume-page/plume-page-check';
 const PLUME_SIDEBAR = 'plume/plume-sidebar';
+const NONE = [];
 
 /**
  * The details still to fill in, as a list.
@@ -41,19 +43,55 @@ function Details( { details } ) {
 }
 
 /**
- * The details still on the page, followed as it is edited.
+ * The details still on the page, followed as it is edited, with any that a
+ * change asked for has brought.
  *
- * @param {Array} details `{label, text}` the page was made with.
+ * @param {Array} details `{label, text}` the page had when the editor opened.
  * @return {Array} Those still to fill in.
  */
-function useOpenDetails( details ) {
+function useOpenDetails( details = NONE ) {
 	const content = useSelect(
 		( select ) => select( 'core/editor' ).getEditedPostContent(),
 		[]
 	);
-	return useMemo(
-		() => openDetails( details, content ),
-		[ details, content ]
+	// The store is only there on a page that may be changed by asking.
+	const added = useSelect(
+		( select ) => select( STORE_NAME )?.getState?.().toCheck ?? NONE,
+		[]
+	);
+	return useMemo( () => {
+		const all = new Map(
+			[ ...details, ...added ].map( ( detail ) => [
+				detail.text,
+				detail,
+			] )
+		);
+		return openDetails( [ ...all.values() ], content );
+	}, [ details, added, content ] );
+}
+
+/**
+ * The details to fill in, on a page that was not opened from a Plume card.
+ * Nothing shows when there are none.
+ *
+ * @example
+ * <PageDetails details={ window.plumeData.pageCheck.details } />
+ *
+ * @param {Object} props
+ * @param {Array}  props.details `{label, text}` the page has.
+ * @return {ReactElement|null}
+ */
+export function PageDetails( { details } ) {
+	const open = useOpenDetails( details );
+
+	if ( ! open.length ) {
+		return null;
+	}
+	return (
+		<div className="plume-page-check">
+			<h3>{ __( 'Fill in before you publish', 'plume' ) }</h3>
+			<Details details={ open } />
+		</div>
 	);
 }
 
@@ -133,9 +171,9 @@ export function PageCheck( { check } ) {
 }
 
 /**
- * What to check before publishing a page Plume made: the details to fill in,
- * where each link goes and anything that was left out. Nothing here calls a
- * provider or changes the page.
+ * What to check before publishing a page: the details to fill in and, when the
+ * page was opened from a Plume card, where each link goes and anything that was
+ * left out. Nothing here calls a provider or changes the page.
  *
  * @example
  * <PagePanel check={ window.plumeData.pageCheck } />
@@ -144,6 +182,8 @@ export function PageCheck( { check } ) {
  * @param {boolean} [props.embedded]    Whether the check sits in the Plume sidebar,
  *                                      on a page that may be changed by asking.
  * @param {Object}  props.check         What the server read when the editor opened.
+ * @param {boolean} [props.check.opened] False when the page was not opened from a
+ *                                      Plume card: nothing opens by itself.
  * @param {Array}  props.check.details `{label, text}` the page was made with.
  * @param {Array}  props.check.links   `{words, url, found}` on the page.
  * @param {Array}  props.check.leftOut Sentences about what was left out.
@@ -154,6 +194,7 @@ export function PageCheck( { check } ) {
 export default function PagePanel( { check, embedded = false } ) {
 	const open = useOpenDetails( check.details );
 	const count = open.length;
+	const opened = false !== check.opened;
 	const sidebarName = embedded ? PLUME_SIDEBAR : SIDEBAR;
 	// The editor puts its own sidebar up as it loads, so ours waits for that.
 	const isEditorSettled = useSelect(
@@ -170,14 +211,14 @@ export default function PagePanel( { check, embedded = false } ) {
 	// Beside the page where there is room. On a phone it would cover the page,
 	// so a notice offers it instead.
 	useEffect( () => {
-		if ( isWide && isEditorSettled && ! hasOpened.current ) {
+		if ( opened && isWide && isEditorSettled && ! hasOpened.current ) {
 			hasOpened.current = true;
 			openGeneralSidebar( sidebarName );
 		}
-	}, [ isWide, isEditorSettled, openGeneralSidebar, sidebarName ] );
+	}, [ opened, isWide, isEditorSettled, openGeneralSidebar, sidebarName ] );
 
 	useEffect( () => {
-		if ( isWide || ( ! count && ! embedded ) ) {
+		if ( ! opened || isWide || ( ! count && ! embedded ) ) {
 			removeNotice( NOTICE_ID );
 			return;
 		}
@@ -228,6 +269,7 @@ export default function PagePanel( { check, embedded = false } ) {
 			}
 		);
 	}, [
+		opened,
 		isWide,
 		count,
 		embedded,

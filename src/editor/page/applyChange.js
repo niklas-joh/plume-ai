@@ -59,7 +59,8 @@ export function readSections( blocks, serialize ) {
  *
  * @param {Object}   sent            What readSections() gave when the request went out.
  * @param {Object[]} blocks          The page's top-level blocks now.
- * @param {Object[]} reply           The server's `sections`: `{from, markup}` in the new order.
+ * @param {Object[]} reply           The server's `sections`: `{from, markup}` in the new order,
+ *                                   `from` null for a new one.
  * @param {Object}   tools
  * @param {Function} tools.parse     From `@wordpress/blocks`.
  * @param {Function} tools.serialize From `@wordpress/blocks`.
@@ -76,8 +77,9 @@ export function applySections( sent, blocks, reply, { parse, serialize } ) {
 		return { problem: 'moved' };
 	}
 
+	// A new section comes from nowhere on the page, so its `from` is null.
 	const changed = reply
-		.filter( ( { markup } ) => null !== markup )
+		.filter( ( { from, markup } ) => null !== from && null !== markup )
 		.map( ( { from } ) => from );
 	const removed = sent.ids
 		.map( ( id, i ) => i )

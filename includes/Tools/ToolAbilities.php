@@ -9,8 +9,10 @@ declare( strict_types=1 );
 
 namespace Plume\Tools;
 
+use Plume\PageEdit\PageEditing;
 use Plume\PageKit\SectionList;
 use Plume\PageMake\PageCreation;
+use Plume\PageMake\PageTools;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -522,7 +524,7 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'get_pages',
-				'description'     => 'Get a list of pages on the WordPress site. Each page includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL.',
+				'description'     => 'Get a list of pages on the WordPress site. Each published page includes its real `permalink` — use that verbatim when linking to it; never construct or guess the URL. `unpublished` lists drafts and other pages not live, to find one the user names; never link to them.',
 				'parameters'      => [
 					'properties' => [
 						'count' => [
@@ -538,11 +540,12 @@ final class ToolAbilities {
 				'category'        => 'plume-content',
 				'writes'          => false,
 				'reversible'      => true,
-				'personal_data'   => false,
+				'personal_data'   => true,
 				'untrusted_input' => true,
 				'output'          => [
-					'pages' => [ 'type' => 'array' ],
-					'error' => [ 'type' => 'string' ],
+					'pages'       => [ 'type' => 'array' ],
+					'unpublished' => [ 'type' => 'array' ],
+					'error'       => [ 'type' => 'string' ],
 				],
 			],
 			[
@@ -652,38 +655,36 @@ final class ToolAbilities {
 		$check    = [
 			'type'        => 'array',
 			'description' => 'Up to 8 details the user still has to fill in.',
-			'items'       => [
-				'type'                 => 'object',
-				'properties'           => [
-					'label' => [
-						'type'        => 'string',
-						'description' => 'What is missing, in a few words.',
-					],
-					'text'  => [
-						'type'        => 'string',
-						'description' => 'The placeholder words exactly as written on the page.',
-					],
-				],
-				'required'             => [ 'label', 'text' ],
-				'additionalProperties' => false,
-			],
+			'items'       => PageTools::check_item_schema(),
 		];
 		$outline  = [
 			'type'  => 'array',
 			'items' => [ 'type' => 'object' ],
 		];
 
+		// A new version of a page that exists is written from that page, not from sections sent here.
+		$versions = PageEditing::is_on();
+		$from     = $versions ? [
+			'from_page' => [
+				'type'        => 'integer',
+				'description' => 'ID of an existing page to write a new version of.',
+			],
+		] : [];
+		$required = $versions ? [ 'analysis', 'title' ] : [ 'analysis', 'title', 'sections' ];
+
 		return [
 			'name'             => 'plan_page',
-			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next. Link only to addresses from the request or the site. Look everything up, such as pictures, in one go before calling it. If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.' . "\n\n" . SectionList::guide(),
+			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next. Link only to addresses from the request or the site. Look everything up, such as pictures, in one go before calling it. If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.'
+				. ( $versions ? ' To make a new version of an existing page, send its ID in from_page and no sections: Plume reads that page and writes the new sections as a separate draft, and the page stays as it is.' : '' )
+				. "\n\n" . SectionList::guide(),
 			'parameters'       => [
 				'properties' => [
 					'analysis' => $analysis,
 					'title'    => $title,
 					'sections' => $outline,
 					'to_check' => $outline,
-				],
-				'required'   => [ 'analysis', 'title', 'sections' ],
+				] + $from,
+				'required'   => $required,
 			],
 			'model_parameters' => [
 				'properties' => [
@@ -694,8 +695,8 @@ final class ToolAbilities {
 					// schema strict, Claude refuses the whole request as too complex to compile, so no chat works.
 					'sections' => SectionList::schema()['properties']['sections'] + [ 'title' => 'Sections' ],
 					'to_check' => $check,
-				],
-				'required'   => [ 'analysis', 'title', 'sections' ],
+				] + $from,
+				'required'   => $required,
 			],
 			'capability'       => 'edit_pages',
 			'label'            => \__( 'Write a new page', 'plume' ),
@@ -707,11 +708,14 @@ final class ToolAbilities {
 			'personal_data'    => false,
 			'untrusted_input'  => false,
 			'output'           => [
-				'status'   => [ 'type' => 'string' ],
-				'id'       => [ 'type' => 'string' ],
-				'title'    => [ 'type' => 'string' ],
-				'sections' => [ 'type' => 'integer' ],
-				'error'    => [ 'type' => 'string' ],
+				'status'       => [ 'type' => 'string' ],
+				'id'           => [ 'type' => 'string' ],
+				'title'        => [ 'type' => 'string' ],
+				'sections'     => [ 'type' => 'integer' ],
+				'error'        => [ 'type' => 'string' ],
+				'from'         => [ 'type' => 'string' ],
+				'note'         => [ 'type' => 'string' ],
+				'credits_used' => [ 'type' => 'integer' ],
 			],
 		];
 	}

@@ -69,9 +69,10 @@ class ToolExecutor {
 	 * @param int    $user_id    WordPress user ID performing the call.
 	 * @param string $surface    Plugin screen the chat turn came from (Surface::VALUES or ''),
 	 *                           for usage statistics only.
+	 * @param string $request    What the person typed in the chat turn; since NEXT_VERSION.
 	 * @return array
 	 */
-	public function execute( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
+	public function execute( string $tool_name, array $args, int $user_id, string $surface = '', string $request = '' ): array {
 		$checked = $this->gate->check( $tool_name, $args, $user_id );
 		if ( isset( $checked['error'] ) ) {
 			return [ 'error' => $checked['error'] ];
@@ -89,7 +90,7 @@ class ToolExecutor {
 			];
 		}
 
-		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this );
+		$result = ToolCall::as_user( $user_id, static fn() => $ability->execute( $checked['args'] ), $surface, $this, $request );
 		if ( \is_wp_error( $result ) ) {
 			return [ 'error' => $result->get_error_message() ];
 		}
@@ -304,14 +305,15 @@ class ToolExecutor {
 	}
 
 	/**
-	 * Retrieve a list of published pages.
+	 * Retrieve the published pages, and apart from them the unpublished ones the person may read.
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Unpublished pages are listed too, without a link.
 	 * @param array $args    Tool arguments from the AI provider.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return array
 	 */
-	private function get_pages( array $args, int $user_id ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- Every tool shares one call signature; the gate has already checked the user.
+	private function get_pages( array $args, int $user_id ): array {
 		if ( ! \in_array( 'page', $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
@@ -337,9 +339,35 @@ class ToolExecutor {
 				'permalink' => \get_permalink( $post->ID ),
 			];
 		}
+		// A draft has no address to give out, so it is listed on its own for finding it by name:
+		// the 20 changed last, whatever number of published pages was asked for.
+		$query = new \WP_Query(
+			[
+				'post_type'      => 'page',
+				'posts_per_page' => 20,
+				'post_status'    => [ 'draft', 'pending', 'future', 'private' ],
+				'orderby'        => 'modified',
+				'no_found_rows'  => true,
+			] + ( \user_can( $user_id, 'edit_others_pages' ) ? [] : [ 'author' => $user_id ] )
+		);
+
+		$unpublished = [];
+		foreach ( $query->posts as $post ) {
+			if ( ! $this->user_can_read( $user_id, $post ) ) {
+				continue;
+			}
+			$unpublished[] = [
+				'id'     => $post->ID,
+				'title'  => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+				'status' => $post->post_status,
+			];
+		}
 		\wp_reset_postdata();
 
-		return [ 'pages' => $pages ];
+		return [
+			'pages'       => $pages,
+			'unpublished' => $unpublished,
+		];
 	}
 
 	/**

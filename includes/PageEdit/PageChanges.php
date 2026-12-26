@@ -14,16 +14,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\SaveCheck;
+use Plume\PageKit\SectionKit;
+use Plume\PageKit\ThemeColours;
 
 /**
  * Works out the new content for a list of changes, without saving anything.
  *
- * The changes are a fixed set: `text`, `link`, `picture` and `table` on a part, `move` and
- * `remove` on a section. Only the bytes a change needs are replaced, so every block
- * nobody asked about stays exactly as it was.
+ * The changes are a fixed set: `text`, `link`, `picture` and `table` on a part, `move`,
+ * `remove` and `swap_section` on a section, and `add_section` beside one. Only the bytes a
+ * change needs are replaced, so every block nobody asked about stays exactly as it was. A new
+ * section's markup is built by the section kit, never taken from the model.
  *
  * A change is an array with `op`, `part` (a number from PageParts) and, by operation:
- * `text`; `url`; `image_id` and optionally `alt`; `rows`; `before` or `after` (a section number).
+ * `text`; `url`; `image_id` and optionally `alt`; `rows`; `before` or `after` (a section number);
+ * `section` (one section as SectionList describes it). `add_section` has no `part`.
  *
  * @since 2.7.0
  */
@@ -62,16 +66,17 @@ final class PageChanges {
 	 *
 	 * `addresses` lists every link and picture address that a change takes away or brings in,
 	 * worked out here so nothing is left to the description of the change. `sections` is the
-	 * new order of the top-level blocks: where each came from and, only for one that changed,
-	 * its new markup.
+	 * new order of the top-level blocks: where each came from (null for a new one) and, only
+	 * for one that changed or is new, its markup.
 	 *
 	 * @since 2.7.0
 	 * @param string $content Page content as stored.
 	 * @param array  $changes List of changes. Pictures are looked up as the current user.
 	 * @param bool   $locked  Whether the post type locks its whole template.
-	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int, markup: string|null}>}|\WP_Error
+	 * @param string $look    The look new sections are drawn in, one of SectionKit::LOOKS.
+	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int|null, markup: string|null}>}|\WP_Error
 	 */
-	public static function apply( string $content, array $changes, bool $locked = false ): array|\WP_Error {
+	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear' ): array|\WP_Error {
 		$tree = BlockTree::parse( $content );
 		if ( null === $tree ) {
 			return new \WP_Error( 'plume_page_broken', \__( 'This page\'s blocks are not complete, so it cannot be changed safely. Open it in the block editor first.', 'plume' ) );
@@ -90,6 +95,14 @@ final class PageChanges {
 		foreach ( $changes as $change ) {
 			$op   = \is_array( $change ) ? ( $change['op'] ?? '' ) : '';
 			$part = \is_array( $change ) ? ( $parts[ (int) ( $change['part'] ?? 0 ) ] ?? null ) : null;
+			if ( 'add_section' === $op || 'swap_section' === $op ) {
+				$refusal = self::new_section_refusal( $op, $change, $part, $parts, $locked );
+				if ( null !== $refusal ) {
+					return $refusal;
+				}
+				$structural[] = [ $part, $change ];
+				continue;
+			}
 			if ( null === $part || ! \in_array( $op, [ 'text', 'link', 'picture', 'table', 'move', 'remove' ], true ) ) {
 				return self::refuse( \__( 'A change does not name a part of this page and something that can be done to it.', 'plume' ) );
 			}
@@ -102,6 +115,16 @@ final class PageChanges {
 				return self::refuse( \__( 'The same part is changed twice in one go.', 'plume' ) );
 			}
 			$fields[ $part['part'] ][ $op ] = $change;
+		}
+
+		$swapped = [];
+		foreach ( $structural as [ $part, $change ] ) {
+			if ( 'swap_section' === $change['op'] ) {
+				$swapped[] = $part['section'];
+			}
+		}
+		if ( [] !== $swapped && self::touches( $swapped, $parts, array_keys( $fields ), $structural ) ) {
+			return self::refuse( \__( 'A section that is swapped cannot be changed or moved in the same go.', 'plume' ) );
 		}
 
 		$done      = [];
@@ -140,16 +163,19 @@ final class PageChanges {
 		}
 
 		if ( [] !== $structural ) {
-			$arranged = self::arrange( $content, $result, $edited, $parts, $structural, array_keys( $fields ) );
+			$arranged = self::arrange( $content, $result, $edited, $parts, $structural, array_keys( $fields ), $look );
 			if ( \is_wp_error( $arranged ) ) {
 				return $arranged;
 			}
 			$result = $arranged['content'];
 			$order  = $arranged['order'];
+			$markup = $arranged['markup'] + $markup;
 			array_push( $done, ...$arranged['changes'] );
-			foreach ( array_diff( array_keys( $tree ), $order ) as $gone ) {
+			foreach ( array_diff( array_keys( $tree ), $order, $swapped ) as $gone ) {
 				self::compare_addresses( self::addresses( $bytes( $content, $tree[ $gone ] ) ), [], $addresses );
 			}
+			array_push( $addresses['added'], ...$arranged['added'] );
+			array_push( $addresses['removed'], ...$arranged['removed'] );
 		}
 
 		if ( $result === $content ) {
@@ -164,13 +190,80 @@ final class PageChanges {
 				'removed' => array_values( array_unique( $addresses['removed'] ) ),
 			],
 			'sections'  => array_map(
+				// A new section has a number below 0, as it came from nowhere on the page.
 				static fn( int $from ): array => [
-					'from'   => $from,
+					'from'   => $from < 0 ? null : $from,
 					'markup' => $markup[ $from ],
 				],
 				$order
 			),
 		];
+	}
+
+	/**
+	 * Why a new section cannot be added or swapped in, before any is built.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string     $op     `add_section` or `swap_section`.
+	 * @param array      $change Change.
+	 * @param array|null $part   The part it names, for a swap.
+	 * @param array      $parts  Parts of the page.
+	 * @param bool       $locked Whether the post type locks its whole template.
+	 * @return \WP_Error|null
+	 */
+	private static function new_section_refusal( string $op, array $change, ?array $part, array $parts, bool $locked ): ?\WP_Error {
+		if ( $locked ) {
+			return self::refuse( \__( 'The layout of this page is locked, so sections cannot be added or swapped.', 'plume' ) );
+		}
+		if ( ! \is_array( $change['section'] ?? null ) ) {
+			return self::refuse( \__( 'The new section is missing.', 'plume' ) );
+		}
+		if ( 'add_section' === $op ) {
+			$sides  = array_values( array_intersect( [ 'before', 'after' ], array_keys( $change ) ) );
+			$target = 1 === \count( $sides ) ? ( $parts[ (int) $change[ $sides[0] ] ] ?? null ) : null;
+
+			return null === $target || null === $target['section']
+				? self::refuse( \__( 'A new section goes before or after another section. Name one of them.', 'plume' ) )
+				: null;
+		}
+		if ( null === $part || null === $part['section'] ) {
+			return self::refuse( \__( 'Only a whole section can be swapped.', 'plume' ) );
+		}
+
+		return SectionChange::may_swap( $part, $parts )
+			? null
+			: new \WP_Error(
+				'plume_page_locked',
+				/* translators: %d: the number of a part of the page. */
+				\sprintf( \__( 'Section %d holds something that cannot be carried into another layout, so it stays as it is.', 'plume' ), $part['part'] )
+			);
+	}
+
+	/**
+	 * Whether another change falls inside a section that is being swapped.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int[] $swapped    Sections being swapped.
+	 * @param array $parts      Parts of the page.
+	 * @param int[] $changed    Numbers of the parts whose fields change.
+	 * @param array $structural Pairs of part and change.
+	 * @return bool
+	 */
+	private static function touches( array $swapped, array $parts, array $changed, array $structural ): bool {
+		foreach ( $structural as [ $part, $change ] ) {
+			if ( 'move' === $change['op'] || 'remove' === $change['op'] ) {
+				$changed[] = $part['part'];
+			}
+		}
+		$section = null;
+		foreach ( $parts as $number => $part ) {
+			$section = $part['section'] ?? $section;
+			if ( \in_array( $number, $changed, true ) && \in_array( $section, $swapped, true ) ) {
+				return true;
+			}
+		}
+
+		return \count( array_unique( $swapped ) ) !== \count( $swapped );
 	}
 
 	/**
@@ -574,7 +667,7 @@ final class PageChanges {
 	// phpcs:enable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase
 
 	/**
-	 * Move and remove sections of the content that already has the field changes.
+	 * Move, remove, add and swap sections of the content that already has the field changes.
 	 *
 	 * The space between sections stays where it was, so only the sections change places.
 	 *
@@ -585,15 +678,72 @@ final class PageChanges {
 	 * @param array  $parts    Parts of the original.
 	 * @param array  $wanted   Pairs of part and change, in order.
 	 * @param int[]  $changed  Numbers of the parts whose fields changed.
-	 * @return array{content: string, changes: array, order: int[]}|\WP_Error `order` is the sections that stay, by their first position.
+	 * @param string $look     The look new sections are drawn in.
+	 * @return array{content: string, changes: array, order: int[], markup: array<int, string>, added: string[], removed: string[]}|\WP_Error
+	 *         `order` is the sections of the page, by their first position, a new one below 0.
+	 *         `markup` is that of the new ones, and `added` and `removed` their addresses.
 	 */
-	private static function arrange( string $original, string $content, array $tree, array $parts, array $wanted, array $changed ): array|\WP_Error {
+	private static function arrange( string $original, string $content, array $tree, array $parts, array $wanted, array $changed, string $look ): array|\WP_Error {
 		$order   = array_keys( $tree );
 		$removed = [];
 		$done    = [];
+		// New sections by their number below 0, and the ones swapped out by theirs.
+		$fresh    = [];
+		$replaced = [];
 		foreach ( $wanted as [ $part, $change ] ) {
+			$op = $change['op'];
+			if ( 'add_section' === $op ) {
+				$side   = isset( $change['before'] ) ? 'before' : 'after';
+				$target = $parts[ (int) $change[ $side ] ];
+				$to     = array_search( $replaced[ $target['section'] ] ?? $target['section'], $order, true );
+				if ( false === $to ) {
+					return self::refuse( \__( 'A new section cannot go beside one that is being removed.', 'plume' ) );
+				}
+				$key = -1 - \count( $fresh );
+				$at  = 'before' === $side ? $to : $to + 1;
+				// Sections added after the same one keep the order they were asked in.
+				while ( 'after' === $side && isset( $order[ $at ] ) && ( $fresh[ $order[ $at ] ]['after'] ?? null ) === $target['section'] ) {
+					++$at;
+				}
+				array_splice( $order, $at, 0, [ $key ] );
+				$fresh[ $key ] = [
+					'after'   => 'after' === $side ? $target['section'] : null,
+					'change'  => $change,
+					'done'    => \count( $done ),
+					'swapped' => null,
+				];
+				$done[]        = [
+					'op'           => $op,
+					'part'         => $target['part'],
+					'side'         => $side,
+					'target'       => $target['part'],
+					'target_words' => self::words( $original, $target['node'] ),
+				];
+				continue;
+			}
+
 			$section = $part['section'];
-			$op      = $change['op'];
+			if ( 'swap_section' === $op ) {
+				$from = array_search( $section, $order, true );
+				if ( false === $from ) {
+					return self::refuse( \__( 'A section cannot be changed after it has been removed.', 'plume' ) );
+				}
+				$key                  = -1 - \count( $fresh );
+				$order[ $from ]       = $key;
+				$replaced[ $section ] = $key;
+				$fresh[ $key ]        = [
+					'change'  => $change,
+					'done'    => \count( $done ),
+					'swapped' => $part,
+				];
+				$done[]               = [
+					'op'     => $op,
+					'part'   => $part['part'],
+					'type'   => $part['type'],
+					'before' => self::words( $original, $part['node'], 0 ),
+				];
+				continue;
+			}
 			if ( null === $section ) {
 				return self::refuse( \__( 'Only a whole section can be moved or removed.', 'plume' ) );
 			}
@@ -626,7 +776,7 @@ final class PageChanges {
 
 			$side   = isset( $change['before'] ) ? 'before' : 'after';
 			$target = $parts[ (int) ( $change[ $side ] ?? 0 ) ] ?? null;
-			$to     = null === $target || null === $target['section'] ? false : array_search( $target['section'], $order, true );
+			$to     = null === $target || null === $target['section'] ? false : array_search( $replaced[ $target['section'] ] ?? $target['section'], $order, true );
 			if ( false === $to ) {
 				return self::refuse( \__( 'A section can only be moved before or after another section.', 'plume' ) );
 			}
@@ -652,7 +802,12 @@ final class PageChanges {
 			}
 		}
 
-		$sections = [];
+		$built = self::build_sections( $original, $content, $tree, $order, $fresh, $done, $look );
+		if ( \is_wp_error( $built ) ) {
+			return $built;
+		}
+
+		$sections = $built['markup'];
 		$gaps     = [];
 		foreach ( $tree as $index => $node ) {
 			$sections[ $index ] = substr( $content, $node['start'], $node['end'] - $node['start'] );
@@ -663,14 +818,127 @@ final class PageChanges {
 
 		$result = substr( $content, 0, $tree[0]['start'] );
 		foreach ( $order as $position => $index ) {
-			$result .= ( 0 === $position ? '' : $gaps[ $position - 1 ] ) . $sections[ $index ];
+			// A page that grew has more spaces between sections than it had before.
+			$result .= ( 0 === $position ? '' : $gaps[ $position - 1 ] ?? "\n\n" ) . $sections[ $index ];
 		}
 		$result .= substr( $content, $tree[ count( $tree ) - 1 ]['end'] );
 
 		return [
 			'content' => $result,
-			'changes' => $done,
+			'changes' => $built['done'],
 			'order'   => $order,
+			'markup'  => array_intersect_key( $built['markup'], $fresh ),
+			'added'   => $built['added'],
+			'removed' => $built['removed'],
+		];
+	}
+
+	/**
+	 * Build the new sections, now that their neighbours are known.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $original Content before any change.
+	 * @param string $content  Content with the field changes made.
+	 * @param array  $tree     BlockTree::parse() of that content.
+	 * @param int[]  $order    Sections of the page, a new one below 0.
+	 * @param array  $fresh    New sections by their number: change, place in `$done`, and the part swapped out.
+	 * @param array  $done     Changes so far.
+	 * @param string $look     The look to draw them in.
+	 * @return array{markup: array<int, string>, done: array, added: string[], removed: string[]}|\WP_Error
+	 */
+	private static function build_sections( string $original, string $content, array $tree, array $order, array $fresh, array $done, string $look ): array|\WP_Error {
+		$markup = [];
+		$added  = [];
+		$lost   = [];
+		if ( [] === $fresh ) {
+			return [
+				'markup'  => $markup,
+				'done'    => $done,
+				'added'   => $added,
+				'removed' => $lost,
+			];
+		}
+
+		$surfaces = ThemeColours::surfaces();
+		$kit      = SectionKit::for_look( $look );
+		$tone     = static function ( ?int $key ) use ( &$fresh, $tree, $surfaces ): ?string {
+			if ( null === $key ) {
+				return null;
+			}
+			if ( $key >= 0 ) {
+				return SectionChange::tone( $tree[ $key ], $surfaces );
+			}
+			$section = $fresh[ $key ]['change']['section'];
+
+			// A new section may not have been checked yet, so its tone may be anything.
+			$tone = $section['tone'] ?? null;
+
+			return 'picture_behind' === ( $section['layout'] ?? '' ) || ! \is_string( $tone ) ? null : $tone;
+		};
+
+		// Added sections get their tones first, so that each is drawn knowing its neighbours'.
+		// A swap keeps the tone asked for, as it may be what the person wanted changed.
+		foreach ( $order as $position => $key ) {
+			if ( $key >= 0 || null !== $fresh[ $key ]['swapped'] ) {
+				continue;
+			}
+			$below   = $order[ $position + 1 ] ?? null;
+			$settled = null === $below || $below >= 0 || null !== $fresh[ $below ]['swapped'];
+
+			$fresh[ $key ]['change']['section'] = SectionChange::set_apart(
+				$fresh[ $key ]['change']['section'],
+				$tone( $order[ $position - 1 ] ?? null ),
+				$settled ? $tone( $below ) : null
+			);
+		}
+
+		foreach ( $order as $position => $key ) {
+			if ( $key >= 0 ) {
+				continue;
+			}
+			[ 'change' => $change, 'done' => $at, 'swapped' => $swapped ] = $fresh[ $key ];
+
+			$level = null !== $swapped && SectionChange::holds_main_heading( $swapped['node'] ) ? 1 : 2;
+			$built = $kit->section(
+				$change['section'],
+				[
+					'level'  => $level,
+					'before' => $tone( $order[ $position - 1 ] ?? null ),
+					'after'  => $tone( $order[ $position + 1 ] ?? null ),
+				]
+			);
+			if ( \is_wp_error( $built ) ) {
+				return self::refuse( $built->get_error_message() );
+			}
+			$markup[ $key ] = $built;
+
+			$node                 = [
+				'start' => 0,
+				'end'   => \strlen( $built ),
+			];
+			$done[ $at ]['after'] = self::words( $built, $node, 0 );
+			$addresses            = self::addresses( $built );
+			if ( null === $swapped ) {
+				$done[ $at ]['type'] = (string) $change['section']['type'];
+				array_push( $added, ...$addresses );
+				continue;
+			}
+			$old = self::addresses( substr( $original, $swapped['node']['start'], $swapped['node']['end'] - $swapped['node']['start'] ) );
+			array_push( $added, ...array_diff( $addresses, $old ) );
+			array_push( $lost, ...array_diff( $old, $addresses ) );
+			$done[ $at ]['gone'] = SectionChange::gone( $done[ $at ]['before'], $done[ $at ]['after'], $addresses );
+		}
+
+		// Sections that stay are what is already in the content.
+		foreach ( $tree as $index => $node ) {
+			$markup[ $index ] = substr( $content, $node['start'], $node['end'] - $node['start'] );
+		}
+
+		return [
+			'markup'  => $markup,
+			'done'    => $done,
+			'added'   => $added,
+			'removed' => $lost,
 		];
 	}
 
@@ -680,14 +948,16 @@ final class PageChanges {
 	 * @since 2.7.0
 	 * @param string $content Page content.
 	 * @param array  $node    Block.
+	 * @param int    $limit   Most characters, or 0 for all of them.
 	 * @return string
 	 */
-	private static function words( string $content, array $node ): string {
+	private static function words( string $content, array $node, int $limit = self::WORDS_MAX_LENGTH ): string {
 		$html = substr( $content, $node['start'], $node['end'] - $node['start'] );
-		// So that a heading and table cells do not run into each other.
-		$html = (string) preg_replace( '#</(?:h[1-6]|p|td|th|li|figcaption)>#', '$0 ', $html );
+		// So that a heading, table cells and buttons do not run into each other.
+		$html = (string) preg_replace( '#</(?:h[1-6]|p|td|th|li|figcaption|summary|cite|a|div)>#', '$0 ', $html );
+		$text = trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $html ) ) );
 
-		return mb_substr( trim( preg_replace( '/\s+/', ' ', \wp_strip_all_tags( $html ) ) ), 0, self::WORDS_MAX_LENGTH );
+		return 0 === $limit ? $text : mb_substr( $text, 0, $limit );
 	}
 
 	/**

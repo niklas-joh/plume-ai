@@ -1,7 +1,7 @@
 /**
  * Ask from Plume home for a new section on a draft page, naming the page by its title only.
  * The real model has to find the draft itself. Chat then hands the change to the page editor,
- * where the owner confirms it, and the scenario shows what the page looks like afterwards.
+ * and the scenario saves it and shows what the page looks like to a visitor.
  */
 'use strict';
 
@@ -12,13 +12,25 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	);
 	await shot( 'chat-reply' );
 
-	await page.getByText( 'Open the page to change it' ).click();
-	await page.getByRole( 'button', { name: 'Make the change' } ).click();
-	const spinner = page.locator( '.components-spinner' ).first();
-	await spinner
-		.waitFor( { state: 'visible', timeout: 10000 } )
-		.catch( () => {} );
-	await spinner.waitFor( { state: 'hidden' } );
-	await page.waitForTimeout( 3000 );
+	// A change chat has already worked out is put in as the page opens. Otherwise
+	// the editor waits for the person to ask.
+	const open = page.getByRole( 'link', { name: /^Open the page/ } );
+	const applies = ( await open.textContent() ).includes( 'apply' );
+	await open.click();
+	if ( ! applies ) {
+		await page.getByRole( 'button', { name: 'Make the change' } ).click();
+	}
+	await page.locator( '.plume-page-change__result' ).waitFor();
 	await shot( 'page-changed' );
+
+	await page.keyboard.press( 'Control+s' );
+	await page.waitForFunction( () => {
+		const editor = window.wp.data.select( 'core/editor' );
+		return ! editor.isEditedPostDirty() && ! editor.isSavingPost();
+	} );
+	const id = await page.evaluate( () =>
+		window.wp.data.select( 'core/editor' ).getCurrentPostId()
+	);
+	await page.goto( `${ url }/?page_id=${ id }&preview=true` );
+	await shot( 'page-saved' );
 };

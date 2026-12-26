@@ -120,7 +120,7 @@ function plume_try_guard( callable $step ): void {
 	flock( $lock, LOCK_EX );
 
 	$file   = PLUME_TRY_RELAY . '/guard.ser';
-	$models = [ ...\Plume\Providers\WordPressAi\ModelChoice::MODELS['claude'], 'claude-haiku-5-5' ];
+	$models = \Plume\Providers\WordPressAi\ModelChoice::claude_models();
 	$guard  = is_readable( $file )
 		? unserialize( (string) file_get_contents( $file ) ) // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions, WordPress.WP.AlternativeFunctions
 		: new \Plume\Tests\RealTasks\SpendGuard( $models, PLUME_TRY_BUDGET );

@@ -17,6 +17,7 @@ use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PlanChanges;
+use Plume\Tools\PostSaver;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolExecutor;
@@ -84,7 +85,7 @@ class PlansRestController {
 					],
 					'content'        => [
 						'type'              => 'string',
-						'sanitize_callback' => 'wp_kses_post',
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
 					],
 					'changes'        => [
 						'type'              => 'string',
@@ -92,7 +93,7 @@ class PlansRestController {
 					],
 					'new_content'    => [
 						'type'              => 'string',
-						'sanitize_callback' => 'wp_kses_post',
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
 					],
 					'new_title'      => [
 						'type'              => 'string',
@@ -138,15 +139,20 @@ class PlansRestController {
 			'/plans/(?P<id>[a-f0-9]+)/preview',
 			[ $this, 'check_execute_permission' ],
 			[
-				'methods'  => \WP_REST_Server::READABLE,
+				// POST carries the body of a new post the person has edited, too long for an address.
+				'methods'  => \WP_REST_Server::READABLE . ', ' . \WP_REST_Server::CREATABLE,
 				'callback' => [ $this, 'preview_plan' ],
 				'args'     => [
-					'id'     => [
+					'id'      => [
 						'required'          => true,
 						'sanitize_callback' => 'sanitize_key',
 					],
+					'content' => [
+						'type'              => 'string',
+						'sanitize_callback' => [ PostSaver::class, 'validate_draft_text' ],
+					],
 					// Read by the permission check, which refuses a status the user may not set.
-					'status' => [
+					'status'  => [
 						'type' => 'string',
 						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
 					],
@@ -276,6 +282,7 @@ class PlansRestController {
 	 * Say what executing a pending plan would change. Nothing is written and the plan is kept.
 	 *
 	 * @since 2.6.0
+	 * @since NEXT_VERSION Takes the edited body of a new post as `content`.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -284,6 +291,11 @@ class PlansRestController {
 		$plan    = $this->load_plan( $user_id, (string) $request->get_param( 'id' ) );
 		if ( $plan instanceof \WP_Error ) {
 			return $plan;
+		}
+
+		$content = $request->get_param( 'content' );
+		if ( null !== $content ) {
+			$plan['content'] = $content;
 		}
 
 		$preview = $this->applier->preview( $plan, $user_id );

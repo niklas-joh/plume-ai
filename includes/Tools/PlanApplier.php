@@ -126,14 +126,17 @@ final class PlanApplier {
 		$meta = $this->post_writer->resolve_meta( $args, $post_type, $user_id, $is_update ? (int) $post->ID : 0 );
 
 		return [
-			'post'    => $is_update
+			'post'     => $is_update
 				? [
 					'type'    => $post->post_type,
 					'content' => $post->post_content,
 				]
 				: null,
-			'changes' => PlanChanges::describe( $post, $fields, $meta['write'] ),
-			'skipped' => PlanChanges::skipped( $meta['skipped'] ),
+			// The draft as it would be saved. A review drawn from the draft itself can
+			// hide a tag's text or link that saving keeps.
+			'proposed' => $this->post_writer->saved_content( (string) ( $args['content'] ?? '' ) ),
+			'changes'  => PlanChanges::describe( $post, $fields, $meta['write'] ),
+			'skipped'  => PlanChanges::skipped( $meta['skipped'] ),
 		];
 	}
 

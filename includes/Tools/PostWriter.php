@@ -148,6 +148,17 @@ class PostWriter {
 	}
 
 	/**
+	 * What a body would be once saved, so a review can show exactly that.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $given Body as written by the model.
+	 * @return string Content as create() or update() would store it.
+	 */
+	public function saved_content( string $given ): string {
+		return $this->saver->content( $given );
+	}
+
+	/**
 	 * Update an existing post or page.
 	 *
 	 * @since 1.9.0

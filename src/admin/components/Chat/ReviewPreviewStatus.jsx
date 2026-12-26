@@ -2,7 +2,7 @@ import { __ } from '@wordpress/i18n';
 import { Loader2 } from 'lucide-react';
 
 /**
- * What stands in for the current version while it loads, or when it cannot be read.
+ * What stands in for the preview while it loads, or when it cannot be read.
  *
  * @param {Object}   props
  * @param {string}   props.status   'loading' or 'error'.
@@ -23,7 +23,7 @@ export default function ReviewPreviewStatus( {
 				<span>
 					{ error ||
 						__(
-							'The current version could not be loaded, so nothing can be applied.',
+							'The preview could not be loaded, so nothing can be applied.',
 							'plume'
 						) }
 				</span>

@@ -78,18 +78,24 @@ function sanitiseRestricted( html, tags ) {
  *        anything else that loads an address, as in Chat. When set, links keep
  *        only `href` and get `rel="noopener noreferrer"`; `style`, `class`, `src`,
  *        `srcset` and `target` are always removed.
+ * @param {boolean}  [props.isHtml] `content` is saved HTML or block markup, not Markdown.
  * @return {ReactElement}
  *
  * @example
  * <MarkdownContent content={ message.content } className="plume-bubble__markdown" />
  */
-export default function MarkdownContent( { content, className, allowedTags } ) {
+export default function MarkdownContent( {
+	content,
+	className,
+	allowedTags,
+	isHtml = false,
+} ) {
 	const html = useMemo( () => {
-		const parsed = marked.parse( content || '' );
+		const parsed = isHtml ? content || '' : marked.parse( content || '' );
 		return allowedTags?.length
 			? sanitiseRestricted( parsed, allowedTags )
 			: DOMPurify.sanitize( parsed, MARKDOWN );
-	}, [ content, allowedTags ] );
+	}, [ content, allowedTags, isHtml ] );
 	return (
 		<div
 			className={ className }

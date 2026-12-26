@@ -158,6 +158,43 @@ class LayoutTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( self::MARK, $result['content'] );
 	}
 
+	public function test_words_kept_as_plain_text_are_escaped_in_a_layout(): void {
+		$this->draws_every_part();
+		$stats = [
+			'type'  => 'stats',
+			'tone'  => 'soft',
+			'items' => [
+				[
+					'title' => '12',
+					'text'  => 'Loaves <img src=x onerror=alert(1)>',
+				],
+				[
+					'title' => '3',
+					'text'  => 'Ovens.',
+				],
+			],
+		];
+
+		$page = (string) ( new SectionKit() )->section( [ 'variant' => 'test-parts' ] + $stats );
+
+		$this->assertStringContainsString( self::MARK, $page );
+		$this->assertStringNotContainsString( '<img', $page );
+		$this->assertStringContainsString( '&lt;img', $page );
+	}
+
+	public function test_a_section_that_loses_its_picture_loses_the_layout_chosen_for_it(): void {
+		[ $sections ] = PageMaker::still_usable(
+			[
+				[
+					'picture' => [ 'id' => 999999 ],
+					'variant' => 'test-parts',
+				] + self::cards(),
+			]
+		);
+
+		$this->assertArrayNotHasKey( 'variant', $sections[0] );
+	}
+
 	/** A class only the test layout puts on the page. */
 	private const MARK = 'plume-test-layout';
 

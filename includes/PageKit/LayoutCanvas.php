@@ -190,7 +190,7 @@ final class LayoutCanvas implements SectionCanvas {
 
 	/** {@inheritDoc} */
 	public function item_words( int $index, string $align = '' ): string {
-		$text = $this->section['items'][ $index ]['text'] ?? '';
+		$text = $this->item_text( $index );
 
 		return '' === $text ? '' : Blocks::paragraph( $text, [ 'align' => $this->align( $align ) ] );
 	}
@@ -226,7 +226,7 @@ final class LayoutCanvas implements SectionCanvas {
 		}
 
 		return Blocks::quote(
-			$item['text'],
+			$this->item_text( $index ),
 			SectionKit::text( $item['citation'] ),
 			$large ? $this->surface : $this->kit->layout_card( $this->section['tone'], false )['surface'],
 			$this->style['quote_radius'],
@@ -285,6 +285,18 @@ final class LayoutCanvas implements SectionCanvas {
 	}
 
 	// phpcs:enable Squiz.Commenting.FunctionComment.MissingParamTag
+
+	/**
+	 * An item's words, ready for a page.
+	 *
+	 * @param int $index Item.
+	 * @return string
+	 */
+	private function item_text( int $index ): string {
+		$text = $this->section['items'][ $index ]['text'] ?? '';
+
+		return SectionList::has_plain_items( $this->section['type'] ) ? SectionKit::text( $text ) : $text;
+	}
 
 	/**
 	 * Draw something in a card's colours.

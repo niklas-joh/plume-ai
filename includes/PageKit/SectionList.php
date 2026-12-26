@@ -408,7 +408,8 @@ GUIDE;
 		if ( false === $json ) {
 			return self::refuse( 0, 'sections', \__( 'the list holds text that is not valid UTF-8, or is nested too deeply.', 'plume' ) );
 		}
-		if ( strlen( $json ) > self::MAX_BYTES ) {
+		// An add-on's layout names do not count against the words a list may hold.
+		if ( strlen( (string) preg_replace( '/"variant":"[a-z0-9-]{1,40}",?/', '', $json ) ) > self::MAX_BYTES ) {
 			return self::refuse( 0, 'sections', \__( 'the list is too long. Send fewer sections or shorter text.', 'plume' ) );
 		}
 
@@ -534,6 +535,30 @@ GUIDE;
 			'form'    => $form,
 			'variant' => $variant,
 		];
+	}
+
+	/**
+	 * Sections as a model sent them, without any layout it named: only an add-on may.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $sections Anything.
+	 * @return mixed
+	 */
+	public static function without_layouts( mixed $sections ): mixed {
+		return is_array( $sections )
+			? array_map( static fn( mixed $section ): mixed => is_array( $section ) ? array_diff_key( $section, [ 'variant' => true ] ) : $section, $sections )
+			: $sections;
+	}
+
+	/**
+	 * Whether a type's item words are kept as plain text, for whoever draws them to escape.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $type Section type.
+	 * @return bool
+	 */
+	public static function has_plain_items( string $type ): bool {
+		return ! empty( self::TYPES[ $type ]['item']['plain'] );
 	}
 
 	/**

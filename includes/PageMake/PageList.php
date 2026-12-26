@@ -108,13 +108,7 @@ final class PageList {
 	 * @return array<int, mixed>
 	 */
 	private static function with_layouts( array $sections, string $title ): array {
-		// Only an add-on may name a layout.
-		foreach ( $sections as &$section ) {
-			if ( \is_array( $section ) ) {
-				unset( $section['variant'] );
-			}
-		}
-		unset( $section );
+		$sections = SectionList::without_layouts( $sections );
 
 		/**
 		 * Choose a layout for each section of a new page.

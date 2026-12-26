@@ -117,7 +117,7 @@ final class NewVersion {
 				],
 			],
 			static function ( array $input ): array|\WP_Error {
-				$built = ( new SectionKit() )->page( [ 'sections' => $input['sections'] ?? null ], ThemePages::for_page()['shows_title'] );
+				$built = ( new SectionKit() )->page( [ 'sections' => SectionList::without_layouts( $input['sections'] ?? null ) ], ThemePages::for_page()['shows_title'] );
 
 				return \is_wp_error( $built ) ? $built : $input;
 			}

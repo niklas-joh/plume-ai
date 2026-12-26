@@ -66,7 +66,7 @@ class PreviewBlueprintTest extends IntegrationTestCase {
 		unlink( $file );
 	}
 
-	protected function tearDown(): void {
+	public function tearDown(): void {
 		parent::tearDown();
 		$this->remove_added_uploads();
 	}

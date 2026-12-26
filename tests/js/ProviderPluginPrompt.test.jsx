@@ -72,6 +72,9 @@ describe( 'ProviderPluginPrompt', () => {
 		} );
 
 		expect( container.textContent ).toContain( 'Not set up yet?' );
-		expect( container.textContent ).toContain( 'Choose Automatic.' );
+		// The link and the next sentence are kept apart.
+		expect( container.textContent ).toContain(
+			'Connectors. Choose Automatic.'
+		);
 	} );
 } );

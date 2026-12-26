@@ -141,7 +141,7 @@ class ProviderFactory {
 
 		// Core's connector ids only, so a class name cannot stand in for one. Companies with
 		// a choice of their own are picked by that choice.
-		return 1 === preg_match( '/^[a-z0-9_-]+$/', $id )
+		return 1 === preg_match( '/\A[a-z0-9_-]+\z/', $id )
 			&& ! in_array( $id, Connectors::PROVIDERS, true )
 			&& Client::provider_registered( $id );
 	}

@@ -217,7 +217,7 @@ export default function ProvidersTab( {
 					'plume'
 				)
 			: __(
-					'With a Gemini API key saved here, AI SEO describes image alt text with Gemini.',
+					'With a Gemini API key saved here, AI SEO describes image alt text with Gemini when your default AI provider cannot see images.',
 					'plume'
 				);
 	}

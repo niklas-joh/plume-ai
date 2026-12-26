@@ -17,6 +17,7 @@ use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PlanChanges;
+use Plume\Tools\PostSaver;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolExecutor;
@@ -84,7 +85,7 @@ class PlansRestController {
 					],
 					'content'        => [
 						'type'              => 'string',
-						'sanitize_callback' => 'wp_kses_post',
+						'sanitize_callback' => [ PostSaver::class, 'draft' ],
 					],
 					'changes'        => [
 						'type'              => 'string',
@@ -92,7 +93,7 @@ class PlansRestController {
 					],
 					'new_content'    => [
 						'type'              => 'string',
-						'sanitize_callback' => 'wp_kses_post',
+						'sanitize_callback' => [ PostSaver::class, 'draft' ],
 					],
 					'new_title'      => [
 						'type'              => 'string',

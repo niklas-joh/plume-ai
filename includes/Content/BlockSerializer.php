@@ -203,14 +203,19 @@ class BlockSerializer {
 	 * Builds a wp:code block from pre element inner HTML.
 	 *
 	 * If the inner content does not already begin with a `<code` tag, it is
-	 * wrapped in `<code>…</code>` to satisfy Gutenberg's block structure.
+	 * wrapped in `<code>…</code>` to satisfy Gutenberg's block structure. A tag
+	 * that is there loses its attributes, such as the `language-js` class of a
+	 * fenced block: the editor reports a code block that has them as broken.
 	 *
 	 * @since 1.9.0
+	 * @since NEXT_VERSION Drops the attributes of the `<code>` tag.
 	 * @param string $inner Inner HTML of the pre element.
 	 * @return string Gutenberg code block markup.
 	 */
 	private function code_block( string $inner ): string {
-		$content = str_starts_with( ltrim( $inner ), '<code' ) ? $inner : "<code>{$inner}</code>";
+		$content = str_starts_with( ltrim( $inner ), '<code' )
+			? (string) preg_replace( '~^(\s*)<code\b[^>]*>~', '$1<code>', $inner )
+			: "<code>{$inner}</code>";
 		return "<!-- wp:code -->\n<pre class=\"wp-block-code\">{$content}</pre>\n<!-- /wp:code -->";
 	}
 

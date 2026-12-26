@@ -1,0 +1,201 @@
+<?php
+/**
+ * Integration tests for the text of a chat draft, from the model's tool call to the saved post.
+ *
+ * @package Plume\Tests\Integration\Chat
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Integration\Chat;
+
+use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tools\ToolExecutor;
+use Plume\Tools\ToolRegistry;
+
+/**
+ * Only real kses shows whether "<" and ">" survive, so these go through the plan builder, the
+ * approval route and the database.
+ *
+ * @since NEXT_VERSION
+ */
+class DraftTextTest extends IntegrationTestCase {
+
+	/** Markdown that was damaged when it was filtered as HTML before it was converted. */
+	private const MARKDOWN = <<<'MARKDOWN'
+> A quoted line
+
+Use `if (a > b)` here.
+
+```
+if (i < 10 && j > 2) { s = 'x'; }
+```
+
+We take orders < 50 euros and > 20 euros.
+
+See <https://example.com/page> or write to <hello@example.com>.
+MARKDOWN;
+
+	/** Markup that must never reach a saved post. */
+	private const UNSAFE = <<<'MARKDOWN'
+Safe words.
+
+<script>alert(1)</script>
+
+<p onclick="alert(2)">Tap <img src="x.png" onerror="alert(3)"> here</p>
+
+<iframe src="https://example.com/frame"></iframe>
+
+<form action="https://example.com/steal"><input type="password" name="pw"></form>
+
+[click](javascript:alert(4)) and <a href="javascript:alert(5)">this</a>
+MARKDOWN;
+
+	/**
+	 * The people a draft is saved for: WordPress filters an author's post a second time.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{string}>
+	 */
+	public static function roles(): array {
+		return [
+			'editor, who may save any HTML' => [ 'editor' ],
+			'author, who may not'           => [ 'author' ],
+		];
+	}
+
+	/**
+	 * Sign in as a new user of a role.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $role Role name.
+	 * @return int User ID.
+	 */
+	private function sign_in( string $role ): int {
+		$user_id = self::factory()->user->create( [ 'role' => $role ] );
+		wp_set_current_user( $user_id );
+
+		return $user_id;
+	}
+
+	/**
+	 * Propose a new post or a rewrite, then approve it as the review card does.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $tool    `plan_post` or `plan_update`.
+	 * @param string $content Body the model wrote.
+	 * @param int    $user_id Person approving.
+	 * @return string The saved post content.
+	 */
+	private function save( string $tool, string $content, int $user_id ): string {
+		$args = [
+			'title'   => 'Draft',
+			'content' => $content,
+		];
+		if ( 'plan_update' === $tool ) {
+			$args = [
+				'post_id' => self::factory()->post->create( [ 'post_author' => $user_id ] ),
+				'changes' => 'Rewrite it.',
+				'content' => $content,
+			];
+		}
+
+		$plan = ( new ToolExecutor( new ToolRegistry() ) )->execute( $tool, $args, $user_id );
+		$this->assertArrayHasKey( 'id', $plan, $plan['error'] ?? 'The plan was not staged.' );
+
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+		// The card sends the body of a new post back; a rewrite is applied from the stored plan.
+		if ( 'plan_post' === $tool ) {
+			$request->set_param( 'content', $plan['content'] );
+		}
+		$response = rest_do_request( $request );
+		$this->assertSame( 200, $response->get_status() );
+
+		$post_id = $response->get_data()['post_id'];
+		clean_post_cache( $post_id );
+
+		return get_post( $post_id )->post_content;
+	}
+
+	/**
+	 * Quotes, code, comparisons and addresses are saved as they were written.
+	 *
+	 * @dataProvider roles
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $role Role of the person approving.
+	 * @return void
+	 */
+	public function test_saving_a_draft_keeps_its_words_and_formatting( string $role ): void {
+		$user_id = $this->sign_in( $role );
+
+		foreach ( [ 'plan_post', 'plan_update' ] as $tool ) {
+			$saved = $this->save( $tool, self::MARKDOWN, $user_id );
+
+			$this->assertStringContainsString( '<!-- wp:quote -->', $saved, $tool );
+			$this->assertStringContainsString( '<code>if (a &gt; b)</code>', $saved, $tool );
+			$this->assertStringContainsString( 'if (i &lt; 10 &amp;&amp; j &gt; 2)', $saved, $tool );
+			$this->assertStringContainsString( 'orders &lt; 50 euros and &gt; 20 euros', $saved, $tool );
+			$this->assertStringContainsString( '<a href="https://example.com/page">', $saved, $tool );
+			$this->assertStringContainsString( '<a href="mailto:hello@example.com">hello@example.com</a>', $saved, $tool );
+		}
+	}
+
+	/**
+	 * Scripts, event handlers, frames, forms and script addresses are removed on saving.
+	 *
+	 * @dataProvider roles
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $role Role of the person approving.
+	 * @return void
+	 */
+	public function test_saving_a_draft_removes_unsafe_html( string $role ): void {
+		$user_id = $this->sign_in( $role );
+
+		foreach ( [ 'plan_post', 'plan_update' ] as $tool ) {
+			$saved = $this->save( $tool, self::UNSAFE, $user_id );
+
+			$this->assertStringContainsString( 'Safe words.', $saved, $tool );
+			foreach ( [ '<script', 'onclick', 'onerror', '<iframe', '<form', '<input', 'javascript:' ] as $unsafe ) {
+				$this->assertStringNotContainsString( $unsafe, $saved, "$tool kept $unsafe" );
+			}
+			$this->assertDoesNotMatchRegularExpression( '/<!-- wp:html -->\s*<!-- \/wp:html -->/', $saved, "$tool left an empty block" );
+		}
+	}
+
+	/**
+	 * A body that is not text is refused, so it cannot empty a post.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_body_that_is_not_text_is_refused(): void {
+		$user_id = $this->sign_in( 'editor' );
+		$post_id = self::factory()->post->create(
+			[
+				'post_author'  => $user_id,
+				'post_content' => 'Original',
+			]
+		);
+		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_update',
+			[
+				'post_id' => $post_id,
+				'changes' => 'Rewrite it.',
+				'content' => 'Replaced',
+			],
+			$user_id
+		);
+
+		foreach ( [ [ 'a' ], "broken \xC3 bytes" ] as $body ) {
+			$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+			$request->set_param( 'new_content', $body );
+
+			$this->assertSame( 400, rest_do_request( $request )->get_status() );
+		}
+
+		clean_post_cache( $post_id );
+		$this->assertSame( 'Original', get_post( $post_id )->post_content );
+	}
+}

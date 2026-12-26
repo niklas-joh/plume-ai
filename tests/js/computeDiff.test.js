@@ -754,3 +754,17 @@ describe( 'computeDiff, changes that keep the same words', () => {
 		expect( JSON.stringify( block ) ).not.toContain( '<style' );
 	} );
 } );
+
+describe( 'computeDiff: what a model wrote', () => {
+	it( 'shows no forms, form fields or styles from the proposed text', () => {
+		const [ block ] = computeDiff(
+			'A',
+			'<form action="https://example.com"><p style="position:fixed">Sign in</p><input type="password"><textarea>x</textarea><select><option>y</option></select></form>'
+		);
+
+		expect( block.addedText ).toContain( '<p>Sign in</p>' );
+		expect( block.addedText ).not.toMatch(
+			/<(form|input|textarea|select|option)\b|style=/
+		);
+	} );
+} );

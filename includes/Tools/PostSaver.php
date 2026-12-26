@@ -40,17 +40,41 @@ final class PostSaver {
 	) {}
 
 	/**
+	 * The text of a draft that is waiting to be saved, exactly as it was written.
+	 *
+	 * A draft is Markdown, so it must not be filtered as HTML here: that reads "<" and ">"
+	 * as tags and loses words before the text is converted. Nothing is stored from it
+	 * without passing through content(), which runs wp_kses_post() on the converted HTML.
+	 * Also the REST sanitiser for the draft text a review card sends back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $value Draft text from the model or from a request.
+	 * @return string|\WP_Error The text unchanged, or an error for anything that is not UTF-8 text.
+	 */
+	public static function draft( mixed $value ): string|\WP_Error {
+		if ( ! is_string( $value ) || 1 !== preg_match( '//u', $value ) ) {
+			return new \WP_Error( 'plume_invalid_content', \__( 'The content is not readable text.', 'plume' ), [ 'status' => 400 ] );
+		}
+
+		return $value;
+	}
+
+	/**
 	 * Turn model text into the sanitised content that is stored.
 	 *
 	 * The text is normalised to blocks first and wp_kses_post() runs last, so it stays the
 	 * security boundary, as ContentNormaliser's contract says.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Drops a custom HTML block that the sanitiser left empty.
 	 * @param string $model_output Markdown, HTML or block markup written by the model.
 	 * @return string Sanitised content, ready for post_content.
 	 */
 	public function content( string $model_output ): string {
-		return \wp_kses_post( $this->normaliser->normalise( $model_output ) );
+		$content = \wp_kses_post( $this->normaliser->normalise( $model_output ) );
+
+		// A form, say, is removed whole, which would leave an empty block in the post.
+		return (string) preg_replace( '/<!-- wp:html -->\s*<!-- \/wp:html -->\n*/', '', $content );
 	}
 
 	/**

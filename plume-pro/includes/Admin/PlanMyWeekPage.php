@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Admin;
 
+use Plume\Extension\Api;
+use Plume\Extension\BackgroundText;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunPresenter;
@@ -21,11 +23,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * A small page under the Plume menu: a switch, how many posts a week, the day and time of the weekly run, and a "Plan now" button.
+ * The Plan my week tab of the Calendar: plan the coming week once, or have it planned every week.
  *
- * Plain WordPress form markup and `admin-post.php`, so there is no script to build. Every handler
- * checks the person's capability first, then the nonce, then cleans each field it reads. The person
- * a run acts as is always the logged in person, never a field of the form.
+ * Plain WordPress form markup and `admin-post.php`, so there is no script to build. It is one form, so a button
+ * always acts on what is on screen. The handler checks the person's capability first, then the nonce, then cleans
+ * each field it reads. The person a run acts as is always the logged in person, never a field of the form.
  *
  * @since 2.5.0
  */
@@ -39,21 +41,14 @@ final class PlanMyWeekPage {
 	public const SLUG = 'plume-plan-week';
 
 	/**
-	 * The `admin-post.php` action that saves the settings.
+	 * The `admin-post.php` action behind every button of the form.
 	 *
 	 * @since 2.5.0
 	 */
 	public const ACTION_SAVE = 'plume_pro_plan_week_save';
 
 	/**
-	 * The `admin-post.php` action behind the "Plan now" button.
-	 *
-	 * @since 2.5.0
-	 */
-	public const ACTION_NOW = 'plume_pro_plan_week_now';
-
-	/**
-	 * Hook the menu entry and the two form handlers.
+	 * Hook the page and its form handler.
 	 *
 	 * @since 2.5.0
 	 * @return void
@@ -61,11 +56,10 @@ final class PlanMyWeekPage {
 	public static function register(): void {
 		add_action( 'admin_menu', [ self::class, 'add_menu' ], 20 );
 		add_action( 'admin_post_' . self::ACTION_SAVE, [ self::class, 'handle_save' ] );
-		add_action( 'admin_post_' . self::ACTION_NOW, [ self::class, 'handle_now' ] );
 	}
 
 	/**
-	 * Add the page under the Plume menu.
+	 * Add the page under the Plume menu. Menu::hide_unlisted() takes its entry out again, because it is a tab.
 	 *
 	 * @since 2.5.0
 	 * @return void
@@ -82,7 +76,10 @@ final class PlanMyWeekPage {
 	}
 
 	/**
-	 * Save the switch, the number of posts and the day and time of the weekly run.
+	 * Save what is on the form, then plan if a plan button was pressed.
+	 *
+	 * Plan overnight lets the run wait for batch results, which uses less of the allowance. Plan now asks for
+	 * every answer straight away. Any other value only saves.
 	 *
 	 * @since 2.5.0
 	 * @return void
@@ -90,63 +87,57 @@ final class PlanMyWeekPage {
 	public static function handle_save(): void {
 		self::guard( self::ACTION_SAVE );
 
-		$want_on  = isset( $_POST['enabled'] ) && is_string( $_POST['enabled'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['enabled'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
-		$per_week = isset( $_POST['per_week'] ) ? absint( wp_unslash( $_POST['per_week'] ) ) : PlanMyWeekSettings::DEFAULT_PER_WEEK; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Checked in guard(); cleaned by absint().
 		$user_id  = get_current_user_id();
-		$result   = 'saved';
+		$weekly   = '1' === self::posted( 'enabled' );
+		$when     = self::posted( 'when' );
+		$plan     = in_array( $when, [ 'overnight', 'now' ], true );
+		$switched = $weekly && ! PlanMyWeekSettings::enabled();
 
-		PlanMyWeekSettings::set_per_week( $per_week );
+		if ( $plan || $switched ) {
+			if ( PlanMyWeekSettings::charged() && '1' !== self::posted( 'seen_charge' ) ) {
+				// The form was open before the charge, so this person has not been warned yet. The page does that.
+				self::back( '' );
+			}
+			if ( ! PlanMyWeek::has_licence() ) {
+				self::back( 'unlicensed' );
+			}
+			if ( ! user_can( $user_id, 'publish_posts' ) ) {
+				self::back( 'forbidden' );
+			}
+			PlanMyWeekSettings::set_charged( false );
+		}
 
-		// A field that is missing or is not a number leaves the saved day or time as it was.
-		$day  = self::posted_whole_number( 'day' );
-		$hour = self::posted_whole_number( 'hour' );
+		// A field that is missing or is not a number leaves what was saved as it was.
+		$per_week = self::posted_whole_number( 'per_week' );
+		$day      = self::posted_whole_number( 'day' );
+		$hour     = self::posted_whole_number( 'hour' );
+		if ( null !== $per_week ) {
+			PlanMyWeekSettings::set_per_week( $per_week );
+		}
 		if ( null !== $day ) {
 			PlanMyWeekSettings::set_day( $day );
 		}
 		if ( null !== $hour ) {
 			PlanMyWeekSettings::set_hour( $hour );
 		}
-
-		if ( $want_on && ! PlanMyWeekSettings::enabled() ) {
-			if ( user_can( $user_id, 'publish_posts' ) ) {
-				PlanMyWeekSettings::set_enabled( true, $user_id );
-			} else {
-				$result = 'forbidden';
-			}
-		} elseif ( ! $want_on && PlanMyWeekSettings::enabled() ) {
-			PlanMyWeekSettings::set_enabled( false, 0 );
+		if ( PlanMyWeekSettings::enabled() !== $weekly ) {
+			PlanMyWeekSettings::set_enabled( $weekly, $weekly ? $user_id : 0 );
 		}
-
 		PlanMyWeekSchedule::arm();
-		self::back( $result );
-	}
 
-	/**
-	 * Start a run, as the person who pressed a button.
-	 *
-	 * Plan overnight (the default, and what anything unexpected means) lets the run wait for batch results at
-	 * half the credits. Plan now asks for every answer straight away. A plan that is already under way is refused
-	 * here, whatever the page showed.
-	 *
-	 * @since 2.5.0
-	 * @return void
-	 */
-	public static function handle_now(): void {
-		self::guard( self::ACTION_NOW );
-
-		if ( PlanMyWeek::is_planning() ) {
+		if ( ! $plan ) {
+			self::back( 'saved' );
+		}
+		// Whatever the page showed, a second plan never starts beside one that is under way.
+		if ( PlanMyWeek::is_under_way() ) {
 			self::back( 'busy' );
 		}
-
-		$when = isset( $_POST['when'] ) && is_string( $_POST['when'] ) ? sanitize_key( wp_unslash( $_POST['when'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
-		$sync = 'now' === ( in_array( $when, [ 'overnight', 'now' ], true ) ? $when : 'overnight' );
-
-		$run = PlanMyWeekSchedule::start_run( true, get_current_user_id(), $sync );
-		if ( is_wp_error( $run ) ) {
+		$sync = 'now' === $when;
+		if ( is_wp_error( PlanMyWeekSchedule::start_run( true, $user_id, $sync ) ) ) {
 			self::back( 'refused' );
 		}
 
-		self::back( $sync ? 'started' : 'started_overnight' );
+		self::back( $sync || false === self::uses_allowance() ? 'started' : 'started_overnight' );
 	}
 
 	/**
@@ -161,90 +152,151 @@ final class PlanMyWeekPage {
 		}
 
 		$enabled  = PlanMyWeekSettings::enabled();
-		$per_week = PlanMyWeekSettings::per_week();
+		$licensed = PlanMyWeek::has_licence();
+		$charged  = PlanMyWeekSettings::charged();
 		$paused   = PlanMyWeekSettings::paused();
-		$planning = PlanMyWeek::is_planning();
 		$day      = PlanMyWeekSettings::day();
 		$hour     = PlanMyWeekSettings::hour();
 		// An int only for an action waiting for its time.
 		$next = $enabled && RunPresenter::queue_available() ? as_next_scheduled_action( PlanMyWeekSchedule::HOOK, null, RunEngine::GROUP ) : false;
+
+		self::enqueue_assets();
+		CalendarScreen::open( self::SLUG );
+		self::render_notice();
 		?>
-		<div class="wrap">
-			<h1><?php echo esc_html__( 'Plan my week', 'plume-pro' ); ?></h1>
-			<?php self::render_notice(); ?>
-			<p><?php echo esc_html__( 'Every week, on the day and at the time you choose below, or soon after, Plume looks at the coming week of your calendar, finds the free days and writes a post for each one. Each post waits in your review inbox, so nothing is scheduled or published until you approve it.', 'plume-pro' ); ?></p>
-			<?php if ( '' !== $paused ) : ?>
-				<div class="notice notice-warning inline"><p><?php echo esc_html( $paused ); ?></p></div>
-			<?php endif; ?>
+		<form class="plume-plan-week<?php echo $enabled ? ' is-weekly' : ''; ?>" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_SAVE ); ?>" />
+			<?php wp_nonce_field( self::ACTION_SAVE ); ?>
+			<?php // The first button is the one Enter presses, and Enter in a field must only save. ?>
+			<button type="submit" class="screen-reader-text" tabindex="-1" aria-hidden="true"><?php echo esc_html__( 'Save changes', 'plume-pro' ); ?></button>
 
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_SAVE ); ?>" />
-				<?php wp_nonce_field( self::ACTION_SAVE ); ?>
-				<table class="form-table" role="presentation">
-					<tr>
-						<th scope="row"><?php echo esc_html__( 'Plan my week', 'plume-pro' ); ?></th>
-						<td>
-							<label for="plume-pro-plan-week-enabled">
-								<input type="checkbox" id="plume-pro-plan-week-enabled" name="enabled" value="1" <?php checked( $enabled ); ?> />
-								<?php echo esc_html__( 'Plan a week of posts automatically', 'plume-pro' ); ?>
-							</label>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><?php echo esc_html__( 'Plan on', 'plume-pro' ); ?></th>
-						<td>
-							<label for="plume-pro-plan-week-day" class="screen-reader-text"><?php echo esc_html__( 'Day of the week', 'plume-pro' ); ?></label>
-							<select id="plume-pro-plan-week-day" name="day">
-								<?php foreach ( range( 0, 6 ) as $option ) : ?>
-									<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $day, $option ); ?>><?php echo esc_html( self::day_label( $option ) ); ?></option>
-								<?php endforeach; ?>
-							</select>
-							<label for="plume-pro-plan-week-hour" class="screen-reader-text"><?php echo esc_html__( 'Time of day', 'plume-pro' ); ?></label>
-							<select id="plume-pro-plan-week-hour" name="hour">
-								<?php foreach ( range( 0, 23 ) as $option ) : ?>
-									<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $hour, $option ); ?>><?php echo esc_html( self::hour_label( $option ) ); ?></option>
-								<?php endforeach; ?>
-							</select>
-							<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the site's time zone, for example Europe/Luxembourg. */ __( 'On your site\'s clock (%s). Plume plans the seven days that start two days after it runs.', 'plume-pro' ), wp_timezone_string() ) ); ?></p>
-							<?php if ( is_int( $next ) ) : ?>
-								<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the date and time of the next planned run. */ __( 'Next plan: %s, or soon after.', 'plume-pro' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), (int) $next ) ) ); ?></p>
-							<?php endif; ?>
-						</td>
-					</tr>
-					<tr>
-						<th scope="row"><label for="plume-pro-plan-week-per-week"><?php echo esc_html__( 'Posts per week', 'plume-pro' ); ?></label></th>
-						<td>
-							<input type="number" id="plume-pro-plan-week-per-week" name="per_week" class="small-text" min="1" max="<?php echo esc_attr( (string) PlanMyWeekSettings::MAX_PER_WEEK ); ?>" step="1" value="<?php echo esc_attr( (string) $per_week ); ?>" />
-							<p class="description"><?php echo esc_html( sprintf( /* translators: %d: the most posts a week. */ __( 'From 1 to %d. Plume uses the free days on your calendar.', 'plume-pro' ), PlanMyWeekSettings::MAX_PER_WEEK ) ); ?></p>
-						</td>
-					</tr>
-				</table>
-				<?php submit_button( __( 'Save changes', 'plume-pro' ) ); ?>
-			</form>
-
-			<h2><?php echo esc_html__( 'Plan this week', 'plume-pro' ); ?></h2>
-			<?php if ( $planning ) : ?>
-				<p><?php echo esc_html__( 'A plan may already be under way. See Activity for its progress. If it was stopped, you can plan again within two hours.', 'plume-pro' ); ?></p>
-			<?php else : ?>
-				<p><?php echo esc_html__( 'Plan the coming week once, outside the weekly schedule. The posts appear in your review inbox.', 'plume-pro' ); ?></p>
-			<?php endif; ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-				<input type="hidden" name="action" value="<?php echo esc_attr( self::ACTION_NOW ); ?>" />
-				<?php wp_nonce_field( self::ACTION_NOW ); ?>
-				<?php $off = ! $enabled || $planning ? ' disabled="disabled"' : ''; ?>
-				<button type="submit" name="when" value="overnight" class="button button-primary"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan overnight (recommended)', 'plume-pro' ); ?></button>
-				<button type="submit" name="when" value="now" class="button"<?php echo $off; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- A fixed attribute chosen above. ?>><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
-				<p class="description"><?php echo esc_html__( 'Overnight starts straight away and runs in the background. It usually finishes within a few hours. Plan now waits for the answers and takes a few minutes. With Plume credits, overnight uses less of your included allowance. Sites that use their own AI key, or an AI provider connected in WordPress, always plan straight away and use none of it.', 'plume-pro' ); ?></p>
-				<?php if ( ! $enabled ) : ?>
-					<p class="description"><?php echo esc_html__( 'Switch Plan my week on first.', 'plume-pro' ); ?></p>
+			<section>
+				<h2><?php echo esc_html__( 'Plan the coming week', 'plume-pro' ); ?></h2>
+				<p><?php echo esc_html__( 'Plume finds the free days on your calendar and drafts a post for each one. Every draft waits for your review, so nothing is published until you say yes.', 'plume-pro' ); ?></p>
+				<?php if ( $charged ) : ?>
+					<input type="hidden" name="seen_charge" value="1" />
+					<div class="notice notice-warning inline"><p><?php echo esc_html( PlanMyWeek::charge_notice() ); ?></p></div>
+				<?php elseif ( '' !== $paused ) : ?>
+					<div class="notice notice-warning inline"><p><?php echo esc_html( $paused ); ?></p></div>
 				<?php endif; ?>
-			</form>
+				<label class="plume-plan-week__label" for="plume-pro-plan-week-per-week"><?php echo esc_html__( 'Posts to draft', 'plume-pro' ); ?></label>
+				<input type="number" id="plume-pro-plan-week-per-week" name="per_week" class="small-text" min="1" max="<?php echo esc_attr( (string) PlanMyWeekSettings::MAX_PER_WEEK ); ?>" step="1" required value="<?php echo esc_attr( (string) PlanMyWeekSettings::per_week() ); ?>" aria-describedby="plume-pro-plan-week-most" />
+				<p id="plume-pro-plan-week-most" class="description"><?php echo esc_html( sprintf( /* translators: %d: the most posts one plan can draft. */ __( 'Up to %d each time.', 'plume-pro' ), PlanMyWeekSettings::MAX_PER_WEEK ) ); ?></p>
+				<?php
+				if ( ! $licensed ) {
+					self::render_licence_line();
+				} elseif ( PlanMyWeek::is_under_way() ) {
+					echo '<p>' . esc_html__( 'A plan is under way. See Activity for its progress. If it was stopped, you can plan again within two hours.', 'plume-pro' ) . '</p>';
+				} else {
+					self::render_plan_buttons();
+				}
+				?>
+			</section>
 
-			<p>
-				<a href="<?php echo esc_url( admin_url( 'admin.php?page=plume-activity' ) ); ?>"><?php echo esc_html__( 'See what Plume has planned in Activity', 'plume-pro' ); ?></a>
-			</p>
-		</div>
+			<?php if ( $licensed || $enabled ) : ?>
+				<section class="plume-plan-week__weekly">
+					<h2><?php echo esc_html__( 'Do this every week', 'plume-pro' ); ?></h2>
+					<label for="plume-pro-plan-week-enabled">
+						<input type="checkbox" id="plume-pro-plan-week-enabled" name="enabled" value="1" <?php checked( $enabled ); ?> />
+						<?php echo esc_html__( 'Plan my week automatically', 'plume-pro' ); ?>
+					</label>
+					<fieldset class="plume-plan-week__when">
+						<legend class="plume-plan-week__label"><?php echo esc_html__( 'Plan on', 'plume-pro' ); ?></legend>
+						<label for="plume-pro-plan-week-day" class="screen-reader-text"><?php echo esc_html__( 'Day of the week', 'plume-pro' ); ?></label>
+						<select id="plume-pro-plan-week-day" name="day">
+							<?php foreach ( range( 0, 6 ) as $option ) : ?>
+								<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $day, $option ); ?>><?php echo esc_html( self::day_label( $option ) ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<label for="plume-pro-plan-week-hour" class="screen-reader-text"><?php echo esc_html__( 'Time of day', 'plume-pro' ); ?></label>
+						<select id="plume-pro-plan-week-hour" name="hour">
+							<?php foreach ( range( 0, 23 ) as $option ) : ?>
+								<option value="<?php echo esc_attr( (string) $option ); ?>" <?php selected( $hour, $option ); ?>><?php echo esc_html( self::hour_label( $option ) ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<?php if ( is_int( $next ) ) : ?>
+							<p class="description"><?php echo esc_html( sprintf( /* translators: %s: the date and time of the next planned run. */ __( 'Next plan: %s, or soon after.', 'plume-pro' ), wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next ) ) ); ?></p>
+						<?php endif; ?>
+					</fieldset>
+					<p class="plume-plan-week__save"><button type="submit" class="button"><?php echo esc_html__( 'Save changes', 'plume-pro' ); ?></button></p>
+				</section>
+			<?php endif; ?>
+		</form>
 		<?php
+		CalendarScreen::close();
+	}
+
+	/**
+	 * Load the page's stylesheet.
+	 *
+	 * @return void
+	 */
+	private static function enqueue_assets(): void {
+		$asset_file = PLUME_PRO_DIR . 'assets/build/plan-week/index.asset.php';
+		$asset      = file_exists( $asset_file ) ? require $asset_file : [ 'version' => PLUME_PRO_VERSION ];
+
+		wp_enqueue_style( 'plume-plan-week', plugins_url( 'assets/build/plan-week/index.css', PLUME_PRO_FILE ), [], $asset['version'] );
+		wp_style_add_data( 'plume-plan-week', 'rtl', 'replace' );
+	}
+
+	/**
+	 * The buttons that plan the coming week once, and what each one means.
+	 *
+	 * Overnight only differs from Plan now where Plume's own service writes the posts, so other sites get one button.
+	 *
+	 * @return void
+	 */
+	private static function render_plan_buttons(): void {
+		$uses_allowance = self::uses_allowance();
+		if ( false === $uses_allowance ) {
+			?>
+			<p class="plume-plan-week__buttons"><button type="submit" name="when" value="overnight" class="button button-primary"><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button></p>
+			<p class="description"><?php echo esc_html__( 'This usually takes a few minutes.', 'plume-pro' ); ?></p>
+			<?php
+			return;
+		}
+		?>
+		<p class="plume-plan-week__buttons">
+			<button type="submit" name="when" value="overnight" class="button button-primary"><?php echo esc_html__( 'Plan overnight', 'plume-pro' ); ?></button>
+			<button type="submit" name="when" value="now" class="button"><?php echo esc_html__( 'Plan now', 'plume-pro' ); ?></button>
+		</p>
+		<p class="description">
+			<?php
+			if ( $uses_allowance ) {
+				echo esc_html__( 'Overnight uses less of your included allowance and is usually ready in a few hours. Plan now takes a few minutes.', 'plume-pro' );
+				echo ' ' . esc_html__( 'Plans you start yourself and weekly plans share the same monthly allowance.', 'plume-pro' );
+			} else {
+				echo esc_html__( 'Overnight is usually ready in a few hours. Plan now takes a few minutes.', 'plume-pro' );
+			}
+			?>
+		</p>
+		<?php
+	}
+
+	/**
+	 * What to do without an active licence, in place of the buttons.
+	 *
+	 * @return void
+	 */
+	private static function render_licence_line(): void {
+		$url = Freemius::licence_page_url();
+		?>
+		<p>
+			<?php echo esc_html__( 'Planning needs an active Plume Pro licence.', 'plume-pro' ); ?>
+			<?php if ( '' !== $url ) : ?>
+				<a href="<?php echo esc_url( $url ); ?>"><?php echo esc_html__( 'Go to your licence', 'plume-pro' ); ?></a>
+			<?php endif; ?>
+		</p>
+		<?php
+	}
+
+	/**
+	 * Whether a plan would use the allowance that comes with Plume, or null when this Plume AI cannot say.
+	 *
+	 * @return bool|null
+	 */
+	private static function uses_allowance(): ?bool {
+		return Api::supports( 'background.allowance' ) ? BackgroundText::uses_allowance() : null;
 	}
 
 	/**
@@ -273,16 +325,26 @@ final class PlanMyWeekPage {
 	}
 
 	/**
-	 * A whole number from the form, or null when the field is missing or is not a number.
+	 * A cleaned text field from the form, or '' when it is missing.
 	 *
 	 * The caller has already checked the person and the nonce, in guard().
+	 *
+	 * @param string $field Name of the form field.
+	 * @return string
+	 */
+	private static function posted( string $field ): string {
+		return isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) ? sanitize_text_field( wp_unslash( $_POST[ $field ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
+	}
+
+	/**
+	 * A whole number from the form, or null when the field is missing or is not a number.
 	 *
 	 * @since 2.6.0
 	 * @param string $field Name of the form field.
 	 * @return int|null
 	 */
 	private static function posted_whole_number( string $field ): ?int {
-		$raw = isset( $_POST[ $field ] ) && is_string( $_POST[ $field ] ) ? sanitize_text_field( wp_unslash( $_POST[ $field ] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- Checked in guard().
+		$raw = self::posted( $field );
 
 		return 1 === preg_match( '/^\d{1,3}$/', $raw ) ? absint( $raw ) : null;
 	}
@@ -299,8 +361,9 @@ final class PlanMyWeekPage {
 			'started'           => [ 'success', __( 'Planning has started. See Activity for the result.', 'plume-pro' ) ],
 			'started_overnight' => [ 'success', __( 'Planning has started. If it runs in the background it usually finishes within a few hours. You will see a notice here when it is done, and Activity shows its progress and anything that stops it.', 'plume-pro' ) ],
 			'busy'              => [ 'warning', __( 'A plan may already be under way. See Activity for its progress.', 'plume-pro' ) ],
-			'refused'           => [ 'error', __( 'Planning could not start. Check that Plan my week is switched on, that your Plume Pro licence is active and that you can publish posts.', 'plume-pro' ) ],
-			'forbidden'         => [ 'error', __( 'Only someone who can publish posts can switch Plan my week on.', 'plume-pro' ) ],
+			'refused'           => [ 'error', __( 'Planning could not start. Check that your Plume Pro licence is active and that you can publish posts.', 'plume-pro' ) ],
+			'unlicensed'        => [ 'error', __( 'Planning needs an active Plume Pro licence.', 'plume-pro' ) ],
+			'forbidden'         => [ 'error', __( 'Only someone who can publish posts can plan a week.', 'plume-pro' ) ],
 		];
 
 		$key = isset( $_GET['plan_week'] ) ? sanitize_key( wp_unslash( (string) $_GET['plan_week'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Chooses a fixed message, changes nothing.
@@ -332,11 +395,12 @@ final class PlanMyWeekPage {
 	 * Go back to the page with a notice.
 	 *
 	 * @since 2.5.0
-	 * @param string $result One of the keys of render_notice().
+	 * @param string $result One of the keys of render_notice(), or '' for none.
 	 * @return void
 	 */
 	private static function back( string $result ): void {
-		wp_safe_redirect( add_query_arg( 'plan_week', $result, admin_url( 'admin.php?page=' . self::SLUG ) ) );
+		$page = admin_url( 'admin.php?page=' . self::SLUG );
+		wp_safe_redirect( '' === $result ? $page : add_query_arg( 'plan_week', $result, $page ) );
 		exit;
 	}
 }

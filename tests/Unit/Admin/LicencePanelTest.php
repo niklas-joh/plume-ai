@@ -51,7 +51,7 @@ class LicencePanelTest extends TestCase {
 		$this->assertStringContainsString( '<ol>', $html );
 		$this->assertStringContainsString( 'https://dashboard.freemius.com/license-recovery/47394/plume-pro/', $html );
 		$this->assertStringContainsString( 'https://customers.freemius.com/store/23302/', $html );
-		$this->assertStringNotContainsString( 'Enter or change your licence key', $html );
+		$this->assertStringNotContainsString( 'class="button"', $html );
 		$this->assertStringNotContainsString( 'button-primary', $html, 'The card must stay quieter than "Get Plume Pro".' );
 	}
 
@@ -67,10 +67,17 @@ class LicencePanelTest extends TestCase {
 
 		$this->assertStringContainsString( 'Your Plume Pro licence', $html );
 		$this->assertStringContainsString( 'href="https://example.test/wp-admin/admin.php?page=plume-pro-account"', $html );
-		$this->assertStringContainsString( 'Enter or change your licence key', $html );
+		$this->assertStringContainsString( 'Manage your licence and renewal', $html );
 		$this->assertStringNotContainsString( '<ol>', $html );
 		$this->assertStringContainsString( 'https://customers.freemius.com/store/23302/', $html );
 		$this->assertStringNotContainsString( 'license-recovery', $html );
+	}
+
+	public function test_before_the_licence_is_entered_the_button_asks_for_the_key(): void {
+		$html = $this->render_with( 'https://example.test/wp-admin/plugins.php?fs_action=activate' );
+
+		$this->assertStringContainsString( 'Enter your licence key', $html );
+		$this->assertStringNotContainsString( 'renewal', $html );
 	}
 
 	/**
@@ -82,7 +89,7 @@ class LicencePanelTest extends TestCase {
 
 		$this->assertStringContainsString( 'Already bought Plume Pro?', $html );
 		$this->assertStringNotContainsString( 'evil.test', $html );
-		$this->assertStringNotContainsString( 'Enter or change your licence key', $html );
+		$this->assertStringNotContainsString( 'class="button"', $html );
 	}
 
 	/** @return array<string, array{mixed}> */

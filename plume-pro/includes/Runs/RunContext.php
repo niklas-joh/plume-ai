@@ -154,6 +154,16 @@ final class RunContext {
 	}
 
 	/**
+	 * The note its starter left on the run, or ''.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public function trigger_ref(): string {
+		return (string) ( $this->run['trigger_ref'] ?? '' );
+	}
+
+	/**
 	 * The user the run acts as.
 	 *
 	 * @since 2.5.0

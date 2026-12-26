@@ -11,7 +11,6 @@ namespace Plume\Tests\Integration\Admin;
 
 use Plume\Admin\ChatPage;
 use Plume\Admin\SettingsPage;
-use Plume\Admin\TierStatusPage;
 use Plume\Core\Connection;
 use Plume\Extension\Hooks;
 use Plume\Tests\Integration\IntegrationTestCase;
@@ -105,17 +104,46 @@ class ScreenAssetsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The plan sections ask for the usage stylesheet themselves, so they stay styled with the Usage module off.
+	 * Settings prints the plan sections for its Plan and usage tab: hidden, unless the
+	 * address asks for that tab, and for administrators only.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_plan_and_usage_is_styled_by_the_usage_stylesheet_alone(): void {
-		TierStatusPage::enqueue_styles( 'plume-ai_page_plume-usage' );
+	public function test_settings_prints_the_plan_for_its_tab(): void {
+		$render = static function (): string {
+			ob_start();
+			SettingsPage::render();
+			return (string) ob_get_clean();
+		};
 
-		$this->assertTrue( wp_style_is( 'plume-usage' ) );
-		$this->assertFalse( wp_style_is( 'plume-admin' ) );
-		$this->assertFalse( wp_script_is( 'plume-usage' ) );
+		$html = $render();
+		$this->assertStringContainsString( '<section id="plume-plan" tabindex="-1" hidden>', $html );
+		$this->assertStringContainsString( 'Current plan', $html );
+
+		$_GET['tab'] = 'usage';
+		$open        = $render();
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$editor = $render();
+		unset( $_GET['tab'] );
+
+		$this->assertStringContainsString( '<section id="plume-plan" tabindex="-1">', $open );
+		$this->assertStringNotContainsString( 'plume-plan', $editor );
+	}
+
+	/**
+	 * The credit actions in Plan and usage get their addresses from the page data.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_settings_hands_the_script_what_plan_and_usage_needs(): void {
+		SettingsPage::enqueue_assets();
+
+		$data = (string) wp_scripts()->get_data( 'plume-settings', 'data' );
+		foreach ( [ 'hasUsage', 'websiteUrl', 'settingsUrl', 'ownKeyEnding' ] as $key ) {
+			$this->assertStringContainsString( '"' . $key . '":', $data );
+		}
 	}
 
 	/**

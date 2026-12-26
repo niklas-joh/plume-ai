@@ -771,6 +771,21 @@ class RunStore {
 	}
 
 	/**
+	 * Whether a run of this skill is queued or working now.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $skill Skill slug.
+	 * @return bool
+	 */
+	public function has_live_run( string $skill ): bool {
+		if ( ! $this->in_use() ) {
+			return false;
+		}
+		global $wpdb;
+		return [] !== $this->ids( $wpdb->prepare( 'SELECT id FROM %i WHERE skill = %s AND status IN (%s, %s) LIMIT 1', Schema::table( 'runs' ), $skill, self::QUEUED, self::RUNNING ) );
+	}
+
+	/**
 	 * Delete every run a user had, with their proposals, and forget that the user decided anything.
 	 *
 	 * @since 2.5.0

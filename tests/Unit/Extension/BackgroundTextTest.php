@@ -67,6 +67,21 @@ class BackgroundTextTest extends TestCase {
 		parent::tearDown();
 	}
 
+	public function test_the_allowance_pays_only_while_plume_credits_write(): void {
+		$options = [];
+		Functions\when( 'get_option' )->alias(
+			static function ( string $name, $default = false ) use ( &$options ) {
+				return $options[ $name ] ?? $default;
+			}
+		);
+
+		$options = [ 'plume_connection' => 'managed' ];
+		$this->assertTrue( BackgroundText::uses_allowance() );
+
+		$options = [ 'plume_connection' => 'connected' ];
+		$this->assertFalse( BackgroundText::uses_allowance() );
+	}
+
 	/**
 	 * Hand BackgroundText a route of the test's own.
 	 *

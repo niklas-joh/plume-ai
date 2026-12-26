@@ -1,6 +1,7 @@
 {
 	"api_major": 1,
 	"capabilities": [
+		"background.allowance",
 		"background.text",
 		"connection.choice",
 		"connection.chosen",
@@ -68,6 +69,7 @@
 					"collect": "collect(string $job, int $user_id, int $run_id): array",
 					"is_job": "is_job(mixed $id): bool",
 					"submit": "submit(array $task, int $user_id, int $run_id, int $remaining): array",
+					"uses_allowance": "uses_allowance(): bool",
 					"write": "write(array $task, int $user_id, int $run_id, int $remaining): array"
 				}
 			},

@@ -1,0 +1,39 @@
+/* The Plan my week tab. Mobile first; the text keeps a readable line length on a wide screen. */
+.plume-plan-week {
+	max-width: 640px;
+}
+
+.plume-plan-week h2 {
+	margin: 0 0 var(--plume-space-2);
+	font-size: var(--plume-text-lg);
+}
+
+.plume-plan-week__label {
+	display: block;
+	margin: var(--plume-space-4) 0 var(--plume-space-1);
+	padding: 0;
+	font-weight: 600;
+}
+
+.plume-plan-week__buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-2);
+	margin: var(--plume-space-4) 0 var(--plume-space-2);
+}
+
+.plume-plan-week__weekly {
+	margin-top: var(--plume-space-6);
+	padding-top: var(--plume-space-6);
+	border-top: 1px solid var(--plume-color-border);
+}
+
+/* The day and time only matter once the box is ticked. */
+.plume-plan-week__weekly:not(:has(#plume-pro-plan-week-enabled:checked)) .plume-plan-week__when {
+	display: none;
+}
+
+/* Nothing to save until the box is ticked, or unticked on a site that plans every week. */
+.plume-plan-week:not(.is-weekly) .plume-plan-week__weekly:not(:has(#plume-pro-plan-week-enabled:checked)) .plume-plan-week__save {
+	display: none;
+}

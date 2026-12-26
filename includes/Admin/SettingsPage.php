@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\Connection;
+use Plume\Core\ModuleRegistry;
+use Plume\Core\OwnKeyEnding;
 use Plume\Extension\Hooks;
 
 /**
@@ -24,9 +26,21 @@ use Plume\Extension\Hooks;
 class SettingsPage {
 
 	/**
+	 * Name of the Plan and usage tab in the address. The settings script knows it too.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PLAN_TAB = 'usage';
+
+	/**
 	 * Output the page markup and enqueue all required assets.
 	 *
+	 * The plan, connection and licence are printed here and moved into their tab by the
+	 * script, so that only PHP decides what they say. They are visible from the start when
+	 * the address asks for that tab, so they can be read without the script.
+	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Prints the plan sections of the Plan and usage tab.
 	 * @return void
 	 */
 	public static function render(): void {
@@ -34,6 +48,12 @@ class SettingsPage {
 		self::enqueue_assets( $connection );
 		self::announce_choice( $connection );
 		echo '<div id="plume-settings" class="plume-page"></div>';
+		if ( current_user_can( 'manage_options' ) ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read only: it decides what is shown first.
+			echo self::PLAN_TAB === ( $_GET['tab'] ?? '' ) ? '<section id="plume-plan" tabindex="-1">' : '<section id="plume-plan" tabindex="-1" hidden>';
+			TierStatusPage::render_sections();
+			echo '</section>';
+		}
 	}
 
 	/**
@@ -51,7 +71,12 @@ class SettingsPage {
 			'plume-settings',
 			'plumeData',
 			[
-				'connection' => [] === $connection ? ChatPage::connection_data() : $connection,
+				'connection'   => [] === $connection ? ChatPage::connection_data() : $connection,
+				'hasUsage'     => ( new ModuleRegistry() )->is_enabled( 'usage' ),
+				// For the credit actions (own key, more credits) in Plan and usage.
+				'websiteUrl'   => PLUME_WEBSITE_URL,
+				'settingsUrl'  => AdminMenu::settings_url(),
+				'ownKeyEnding' => OwnKeyEnding::for_credit_actions(),
 			]
 		);
 

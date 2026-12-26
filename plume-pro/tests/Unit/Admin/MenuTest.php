@@ -27,6 +27,13 @@ class MenuTest extends TestCase {
 	 */
 	private array $pages = [];
 
+	/**
+	 * Where each entry was asked to go, by slug.
+	 *
+	 * @var array<string,int|null>
+	 */
+	private array $positions = [];
+
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
@@ -39,8 +46,9 @@ class MenuTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 4 );
 		Functions\when( 'current_user_can' )->justReturn( true );
 		Functions\when( 'add_submenu_page' )->alias(
-			function ( string $parent_slug, string $page_title, string $menu_title, string $capability, string $slug ): string {
-				$this->pages[ $slug ] = $menu_title;
+			function ( string $parent_slug, string $page_title, string $menu_title, string $capability, string $slug, $callback, ?int $position = null ): string {
+				$this->pages[ $slug ]     = $menu_title;
+				$this->positions[ $slug ] = $position;
 				return $slug;
 			}
 		);
@@ -71,16 +79,48 @@ class MenuTest extends TestCase {
 		$this->assertArrayHasKey( 'plume-activity', $this->pages );
 	}
 
-	public function test_the_calendar_is_highlighted_while_activity_is_open(): void {
-		Functions\when( 'remove_submenu_page' )->justReturn( false );
-		$original = $GLOBALS['plugin_page'] ?? null;
+	public function test_the_calendar_comes_straight_after_chat(): void {
+		$this->inbox( false, 0 );
 
-		$GLOBALS['plugin_page'] = 'plume-activity';
-		$this->assertSame( 'plume-calendar', Menu::hide_activity( null ) );
-		$GLOBALS['plugin_page'] = 'plume-seo';
-		$this->assertSame( 'plume-seo', Menu::hide_activity( 'plume-seo' ) );
+		Menu::add_pages();
+
+		$this->assertSame( 1, $this->positions['plume-calendar'] );
+	}
+
+	/**
+	 * @dataProvider open_pages
+	 *
+	 * @param string      $open      The page that is open.
+	 * @param string|null $listed    What WordPress would highlight.
+	 * @param string|null $highlight What is highlighted instead.
+	 */
+	public function test_a_page_without_an_entry_highlights_the_one_it_belongs_to( string $open, ?string $listed, ?string $highlight ): void {
+		$removed = [];
+		Functions\when( 'remove_submenu_page' )->alias(
+			static function ( string $parent_slug, string $slug ) use ( &$removed ) {
+				$removed[] = $slug;
+				return false;
+			}
+		);
+		$original               = $GLOBALS['plugin_page'] ?? null;
+		$GLOBALS['plugin_page'] = $open;
+
+		$this->assertSame( $highlight, Menu::hide_unlisted( $listed ) );
+		$this->assertSame( [ 'plume-activity', 'plume-plan-week', 'plume-pro-account' ], $removed );
 
 		$GLOBALS['plugin_page'] = $original;
+	}
+
+	/**
+	 * @return array<string,array{0:string,1:string|null,2:string|null}>
+	 */
+	public static function open_pages(): array {
+		return [
+			'Activity'          => [ 'plume-activity', null, 'plume-calendar' ],
+			'Plan my week'      => [ 'plume-plan-week', null, 'plume-calendar' ],
+			'the account'       => [ 'plume-pro-account', null, 'plume-settings' ],
+			'a page of its own' => [ 'plume-seo', 'plume-seo', 'plume-seo' ],
+		];
 	}
 
 	public function test_without_anything_to_review_there_is_only_a_plain_calendar_entry(): void {

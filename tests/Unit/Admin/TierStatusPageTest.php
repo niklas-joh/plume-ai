@@ -54,7 +54,6 @@ class TierStatusPageTest extends TestCase {
 		Functions\when( 'esc_html__' )->returnArg();
 		Functions\when( 'esc_html_e' )->echoArg();
 		Functions\when( 'number_format_i18n' )->alias( fn( $n ) => (string) number_format( (int) $n ) );
-		Functions\when( 'get_admin_page_title' )->justReturn( 'Plume AI - Write and Design - Plan &amp; Usage' );
 		Functions\when( 'admin_url' )->alias( fn( $path = '' ) => 'http://example.com/wp-admin/' . ltrim( $path, '/' ) );
 		Functions\when( 'wp_nonce_url' )->alias( fn( $url, $action ) => $url . '&_wpnonce=nonce-' . $action );
 		// A site on UTC: the reset sentence names the day only.
@@ -420,43 +419,6 @@ class TierStatusPageTest extends TestCase {
 		$this->assertStringContainsString( 'no credit limit', $output );
 	}
 
-	// ── "Manage your API keys" link ───────────────────────────────────────────
-
-	public function test_render_shows_api_keys_link_for_pro_byok_tier(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'pro_byok', true );
-
-		ob_start();
-		TierStatusPage::render_sections();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'Manage your API keys', $output );
-		$this->assertStringContainsString( 'plume-settings', $output );
-	}
-
-	public function test_render_omits_api_keys_link_for_free_tier(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'free', false );
-
-		ob_start();
-		TierStatusPage::render_sections();
-		$output = ob_get_clean();
-
-		$this->assertStringNotContainsString( 'Manage your API keys', $output );
-	}
-
-	public function test_render_shows_api_keys_link_for_pro_managed_tier(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'pro_managed', true );
-
-		ob_start();
-		TierStatusPage::render_sections();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'Manage your API keys', $output );
-		$this->assertStringContainsString( 'plume-settings', $output );
-	}
-
 	// ── Credits reset row ─────────────────────────────────────────────────────
 
 	/**
@@ -571,25 +533,6 @@ class TierStatusPageTest extends TestCase {
 		$this->assertStringNotContainsString( '<b>', $output );
 	}
 
-	// ── Shared page header and screen layout ─────────────────────────────────
-
-	public function test_render_uses_the_shared_screen_and_page_header(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'free', true, 50 );
-
-		ob_start();
-		TierStatusPage::render_sections();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'plume-screen plume-screen--page', $output );
-		$this->assertStringContainsString( '<header class="plume-page-header">', $output );
-		$this->assertStringContainsString( 'class="plume-screen__body"', $output );
-		$this->assertStringContainsString( 'Your plan, credits and connection to the Plume service.', $output );
-		$this->assertSame( 1, substr_count( $output, '<h1' ) );
-		// No .wrap: core's common.js would move notices under `.wrap h1`.
-		$this->assertStringNotContainsString( 'class="wrap"', $output );
-	}
-
 	public function test_render_never_prints_a_plan_slug(): void {
 		$this->stub_display_functions();
 
@@ -657,14 +600,13 @@ class TierStatusPageTest extends TestCase {
 		$this->assertStringNotContainsString( 'Upgrade your plan', $this->sections( true ) );
 	}
 
-	public function test_the_credit_rows_and_header_are_left_to_the_usage_screen(): void {
+	public function test_the_credit_rows_are_left_to_the_usage_figures(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true, 50, null, true );
 
 		$output = $this->sections();
 
 		$this->assertStringNotContainsString( 'Credits used this month', $output );
-		$this->assertStringNotContainsString( '<h1', $output );
 		$this->assertStringContainsString( 'Service connection', $output );
 	}
 
@@ -696,58 +638,5 @@ class TierStatusPageTest extends TestCase {
 		$this->stub_tier_and_registration( 'free', true );
 
 		$this->assertStringNotContainsString( 'connect=1', $this->sections() );
-	}
-
-	// ── Stylesheet enqueue ───────────────────────────────────────────────────
-
-	/**
-	 * Hook suffixes of the Upgrade page; the prefix follows the (translated)
-	 * parent menu title.
-	 *
-	 * @return array<string, array{string}>
-	 */
-	public static function upgrade_hook_provider(): array {
-		return [
-			'English menu title'    => [ 'plume-ai_page_plume-usage' ],
-			'translated menu title' => [ 'plume-ki_page_plume-usage' ],
-		];
-	}
-
-	/**
-	 * @dataProvider upgrade_hook_provider
-	 */
-	public function test_enqueue_styles_loads_the_usage_stylesheet_on_the_upgrade_page( string $hook ): void {
-		Functions\expect( 'wp_enqueue_style' )
-			->once()
-			->with( 'plume-usage', PLUME_URL . 'assets/usage/index.css', [], \Mockery::type( 'string' ) );
-		Functions\expect( 'wp_style_add_data' )->once()->with( 'plume-usage', 'rtl', 'replace' );
-		Functions\expect( 'wp_enqueue_script' )->never();
-
-		TierStatusPage::enqueue_styles( $hook );
-
-		$this->addToAssertionCount( 1 );
-	}
-
-	/**
-	 * Hook suffixes of other Plume pages.
-	 *
-	 * @return array<string, array{string}>
-	 */
-	public static function other_hook_provider(): array {
-		return [
-			'dashboard' => [ 'toplevel_page_plume' ],
-			'old upgrade' => [ 'plume-ai_page_plume-upgrade' ],
-		];
-	}
-
-	/**
-	 * @dataProvider other_hook_provider
-	 */
-	public function test_enqueue_styles_does_nothing_on_other_pages( string $hook ): void {
-		Functions\expect( 'wp_enqueue_style' )->never();
-
-		TierStatusPage::enqueue_styles( $hook );
-
-		$this->addToAssertionCount( 1 );
 	}
 }

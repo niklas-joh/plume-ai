@@ -26,7 +26,7 @@ By default, Plume writes drafts, chat replies, SEO details and image alt text in
 * **Editor sidebar and block toolbar**: chat about the post you are editing, check a quick SEO checklist, and ask Plume to rewrite, shorten or expand a paragraph, heading or list from the block toolbar, with a before-and-after preview to accept or reject.
 * **AI SEO**: generate meta titles, meta descriptions, excerpts and image alt text from one overview of all your posts.
 * **AI images**: create a featured image from a text prompt and set it in one click (uses your own OpenAI or Gemini API key, or an AI provider connected in WordPress 7.0 and later).
-* **Plan and usage**: see how many credits you have used this month.
+* **Plan and usage**, a tab in Settings: see how many credits you have used this month.
 
 = Plans =
 
@@ -36,7 +36,7 @@ Credits are the monthly allowance on the Plume managed service. Requests that go
 
 * **Free**: a monthly allowance of credits on Claude Sonnet or Claude Haiku.
 * **Your own Claude account** (free): on WordPress 7.0 and later, Plume writes through Claude (Anthropic) set up under Settings → Connectors, with no Plume credits. You pay Anthropic directly.
-* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+* **Plume Pro** (optional paid add-on): a separate plugin you install next to Plume AI, bought from Settings, Plan and usage in Plume AI. It adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance of credits on the Plume managed service. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
 * **Your own API key** (free): add an OpenAI or Google Gemini key and requests go straight to your provider with no credit limit. You pay your provider directly. Claude keys and Ollama servers already saved in Plume keep working in this version, and stop only in version 3.0, which is still to come and planned for the end of January 2027. New ones can be added only on WordPress 6.9.
 
 Current prices and credit amounts are listed at [wpaimind.com](https://wpaimind.com/).
@@ -358,7 +358,7 @@ Plume AI connects to the services below only when you use an AI feature, choose 
 `checkout.freemius.com`, `customers.freemius.com`, `dashboard.freemius.com`
 
 * **Used for:** Checkout, the customer portal and licence recovery for the separate Plume Pro add-on. Payment is handled by Freemius, and the plugin never stores payment details.
-* **Sent, and when:** Only if you follow a link on Plan and usage (Get Plume Pro, or manage your subscription, downloads and invoices, or get your licence key by email). Plume sends nothing about your site or account with these links.
+* **Sent, and when:** Only if you follow a link in Settings, Plan and usage (Get Plume Pro, or manage your subscription, downloads and invoices, or get your licence key by email). Plume sends nothing about your site or account with these links.
 * **Links:** [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/).
 
 = Ollama =

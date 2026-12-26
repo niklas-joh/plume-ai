@@ -5,6 +5,7 @@ import apiFetch from '@wordpress/api-fetch';
 import ProvidersTab from './ProvidersTab';
 import VoiceTab from './VoiceTab';
 import FeaturesTab from './FeaturesTab';
+import PlanTab from './PlanTab';
 import { addToDraft, applyPatch, pruneDraft } from './draft';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
@@ -13,6 +14,8 @@ const TABS = [
 	{ name: 'providers', title: __( 'Providers', 'plume' ) },
 	{ name: 'voice', title: __( 'Voice', 'plume' ) },
 	{ name: 'features', title: __( 'Features', 'plume' ) },
+	// The name is SettingsPage::PLAN_TAB.
+	{ name: 'usage', title: __( 'Plan and usage', 'plume' ) },
 ];
 
 /** The settings each tab's Save button sends. */
@@ -57,12 +60,30 @@ function tabFromUrl() {
 }
 
 /**
- * Root settings application with tabbed navigation (Providers, Voice, Features).
+ * How the site connects, as text to compare. The Providers tab keeps it up to date.
+ *
+ * @return {string|undefined} Undefined without page data.
+ */
+const connectionNow = () => JSON.stringify( window.plumeData?.connection );
+
+/**
+ * Whether the Usage feature is on.
+ *
+ * @param {?Object} settings Settings, or null before they are loaded.
+ * @return {boolean} Whether it is.
+ */
+const showsUsage = ( settings ) =>
+	!! settings?.enabled_modules?.includes( 'usage' );
+
+/**
+ * Root settings application with tabbed navigation (Providers, Voice,
+ * Features, Plan and usage).
  *
  * Loads settings from the REST API on mount. The Providers tab saves as it goes,
  * through `saveSettings`. The Voice and Features tabs collect their changes in a
  * draft held here, so that it survives a switch of tab, and send it when the
- * person chooses "Save changes".
+ * person chooses "Save changes". Plan and usage does not need the settings, so it
+ * also opens when they could not be loaded.
  *
  * @return {ReactElement}
  */
@@ -75,12 +96,16 @@ export default function SettingsApp() {
 	// The names being saved, and those whose last save failed.
 	const [ savingDraft, setSavingDraft ] = useState( null );
 	const [ failedDraft, setFailedDraft ] = useState( null );
+	// What Plan and usage was printed for: the connection, and whether usage is on.
+	const [ firstConnection ] = useState( connectionNow );
+	const [ firstSettings, setFirstSettings ] = useState( null );
 
 	function loadSettings() {
 		setLoadFailed( false );
 		apiFetch( { path: '/plume/v1/settings' } )
 			.then( ( data ) => {
 				setSettings( data );
+				setFirstSettings( ( first ) => first ?? data );
 				setDraftState( ( current ) => pruneDraft( current, data ) );
 			} )
 			.catch( () => setLoadFailed( true ) );
@@ -206,6 +231,11 @@ export default function SettingsApp() {
 		return saved;
 	}
 
+	// Asked when the tab opens: a change of connection does not render this again.
+	const planIsOutdated = () =>
+		connectionNow() !== firstConnection ||
+		showsUsage( settings ) !== showsUsage( firstSettings );
+
 	const saveBarFor = ( names ) => ( {
 		dirty: names.some( ( name ) => name in draft ),
 		saving: savingDraft === names,
@@ -227,7 +257,7 @@ export default function SettingsApp() {
 				<PageHeader
 					title={ __( 'Settings', 'plume' ) }
 					description={ __(
-						'Connect AI providers and choose how Plume writes.',
+						'Connect AI providers, choose how Plume writes, and see your plan.',
 						'plume'
 					) }
 				/>
@@ -251,6 +281,9 @@ export default function SettingsApp() {
 				initialTabName={ tabFromUrl() }
 			>
 				{ ( tab ) => {
+					if ( tab.name === 'usage' ) {
+						return <PlanTab outdated={ planIsOutdated() } />;
+					}
 					if ( settings === null && loadFailed ) {
 						return (
 							<Notice status="error" isDismissible={ false }>

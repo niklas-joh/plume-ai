@@ -164,6 +164,9 @@ class CalendarPageTest extends TestCase {
 				$scripts[ $handle ] = $deps;
 			}
 		);
+		Functions\stubEscapeFunctions();
+		Functions\stubTranslationFunctions();
+		\Patchwork\redefine( \Plume\Pro\Runs\Inbox::class . '::listed', static fn() => true );
 		Functions\when( 'wp_set_script_translations' )->justReturn( true );
 		Functions\when( 'wp_localize_script' )->justReturn( true );
 		Functions\when( 'wp_style_add_data' )->justReturn( true );
@@ -177,7 +180,8 @@ class CalendarPageTest extends TestCase {
 		CalendarPage::render();
 		$html = ob_get_clean();
 
-		$this->assertSame( '<div id="plume-calendar" class="plume-page"></div>', $html );
+		$this->assertStringContainsString( '<div id="plume-calendar" class="plume-screen__body"></div>', $html );
+		$this->assertStringContainsString( 'href="http://example.test/wp-admin/admin.php?page=plume-calendar" aria-current="page"', $html );
 		$this->assertContains( 'wp-date', $scripts['plume-calendar'] );
 		$this->assertSame( [ 'wp-components' ], $styles['plume-calendar'] );
 	}

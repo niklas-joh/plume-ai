@@ -294,7 +294,7 @@ class OwnKeyEndingTest extends TestCase {
 			return (string) ob_get_clean();
 		};
 
-		$html = $render( 'plume-usage' );
+		$html = $render( 'plume-seo' );
 		$this->assertStringContainsString( 'Claude keys saved in Plume keep working in this version', $html );
 		$this->assertStringContainsString( 'Choose in Settings', $html );
 		$this->assertStringContainsString( 'action=plume_dismiss_own_key_notice&kind=claude&_wpnonce=n', $html );

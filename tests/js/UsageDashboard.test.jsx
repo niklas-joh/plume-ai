@@ -1,13 +1,13 @@
 /**
- * Unit tests for the Usage screen.
+ * Unit tests for the credits in Settings, Plan and usage.
  *
- * @see src/usage/components/UsageDashboard.jsx
+ * @see src/admin/settings/UsageDashboard.jsx
  */
 import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
-import UsageDashboard from '../../src/usage/components/UsageDashboard';
+import UsageDashboard from '../../src/admin/settings/UsageDashboard';
 
 jest.mock(
 	'lucide-react',
@@ -161,28 +161,6 @@ describe( 'UsageDashboard', () => {
 		).toBe( 'Credits reset on 1 December.' );
 	} );
 
-	it( 'shows the connected provider in place of credits, without a request', async () => {
-		window.plumeData = {
-			settingsUrl: '/wp-admin/admin.php?page=plume-settings',
-			connection: { usesConnected: true },
-		};
-
-		await act( async () => {
-			root.render( <UsageDashboard /> );
-		} );
-
-		expect( container.textContent ).toContain(
-			'Using Claude through your WordPress connection'
-		);
-		expect(
-			container.querySelector( 'a[href$="page=plume-settings"]' )
-		).not.toBeNull();
-		expect( container.querySelector( '.plume-usage__quota' ) ).toBeNull();
-		expect( container.querySelector( '.plume-usage__stats' ) ).toBeNull();
-		expect( container.textContent ).not.toContain( 'credits used' );
-		expect( apiFetch ).not.toHaveBeenCalled();
-	} );
-
 	it( 'offers the ways forward while credits are low', async () => {
 		apiFetch.mockResolvedValue( {
 			tier_label: 'Free',
@@ -257,27 +235,7 @@ describe( 'UsageDashboard', () => {
 		expect( container.querySelector( '.plume-usage__reset' ) ).toBeNull();
 	} );
 
-	it( 'shows the plan name, never the tier slug', async () => {
-		apiFetch.mockResolvedValue( {
-			tier: 'pro_managed',
-			tier_label: 'Pro',
-			used: 10,
-			limit: 100,
-			remaining: 90,
-		} );
-
-		await act( async () => {
-			root.render( <UsageDashboard /> );
-		} );
-
-		expect(
-			container.querySelector( '.plume-usage__period' ).textContent
-		).toBe( 'Pro' );
-		expect( container.textContent ).not.toContain( 'pro_managed' );
-		expect( container.textContent ).not.toContain( 'Tier:' );
-	} );
-
-	it( 'renders one h1, no inline styles, and an accessible quota bar', async () => {
+	it( 'renders no inline styles and an accessible quota bar', async () => {
 		apiFetch.mockResolvedValue( {
 			tier_label: 'Pro',
 			used: 40,
@@ -289,7 +247,6 @@ describe( 'UsageDashboard', () => {
 			root.render( <UsageDashboard /> );
 		} );
 
-		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
 		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
 		const bar = container.querySelector( 'progress' );
 		expect( bar.getAttribute( 'aria-label' ) ).toBe(
@@ -299,15 +256,18 @@ describe( 'UsageDashboard', () => {
 		expect( container.textContent ).toContain( '40 of 100 credits used' );
 	} );
 
-	it( 'keeps the header on the error state', async () => {
+	it( 'says so when the figures cannot be loaded', async () => {
+		const onReady = jest.fn();
 		apiFetch.mockRejectedValue( { message: 'offline' } );
 
 		await act( async () => {
-			root.render( <UsageDashboard /> );
+			root.render( <UsageDashboard onReady={ onReady } /> );
 		} );
 
-		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
-		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
+		expect(
+			container.querySelector( '.plume-usage__empty' ).textContent
+		).not.toBe( '' );
+		expect( onReady ).toHaveBeenCalledTimes( 1 );
 	} );
 	const BREAKDOWN = {
 		months: [
@@ -348,7 +308,6 @@ describe( 'UsageDashboard', () => {
 		expect(
 			container.querySelector( '.plume-usage__breakdown table' )
 		).not.toBeNull();
-		expect( container.querySelectorAll( 'h1' ) ).toHaveLength( 1 );
 		expect( container.querySelectorAll( '[style]' ) ).toHaveLength( 0 );
 	} );
 
@@ -409,28 +368,5 @@ describe( 'UsageDashboard', () => {
 
 		expect( container.querySelector( '.plume-usage__breakdown' ) ).toBeNull();
 		expect( container.textContent ).not.toContain( 'pro_byok' );
-	} );
-
-	it( 'returns to the plan section once usage has loaded', async () => {
-		apiFetch.mockResolvedValue( {
-			tier: 'free',
-			used: 10,
-			limit: 100,
-			remaining: 90,
-		} );
-		const plan = document.createElement( 'section' );
-		plan.id = 'plume-plan';
-		plan.scrollIntoView = jest.fn();
-		document.body.appendChild( plan );
-		window.history.replaceState( null, '', '#plume-plan' );
-
-		await act( async () => {
-			root.render( <UsageDashboard /> );
-		} );
-
-		expect( plan.scrollIntoView ).toHaveBeenCalledTimes( 1 );
-
-		window.history.replaceState( null, '', window.location.pathname );
-		document.body.removeChild( plan );
 	} );
 } );

@@ -19,6 +19,10 @@ jest.mock( '../../src/admin/settings/ProvidersTab', () => () => (
 	<div data-testid="providers-tab" />
 ) );
 
+jest.mock( '../../src/admin/settings/PlanTab', () => ( { outdated } ) => (
+	<div data-testid="plan-tab">{ outdated ? 'outdated' : 'current' }</div>
+) );
+
 describe( 'SettingsApp — loading settings', () => {
 	let container;
 	let root;
@@ -40,6 +44,20 @@ describe( 'SettingsApp — loading settings', () => {
 			'Your settings could not be loaded.'
 		);
 		expect( container.textContent ).not.toContain( 'Loading settings…' );
+	} );
+
+	it( 'still opens Plan and usage when the settings could not be loaded', async () => {
+		window.history.replaceState( null, '', '/?tab=usage' );
+		apiFetch.mockRejectedValue( { message: 'offline' } );
+
+		await act( async () => {
+			root.render( <SettingsApp /> );
+		} );
+		window.history.replaceState( null, '', '/' );
+
+		expect(
+			container.querySelector( '[data-testid="plan-tab"]' ).textContent
+		).toBe( 'current' );
 	} );
 
 	it( 'loads the settings when the user tries again', async () => {
@@ -220,6 +238,37 @@ describe( 'SettingsApp: saving the Voice and Features tabs', () => {
 		expect( unsaved() ).toBe( false );
 		expect( canSave() ).toBe( false );
 		expect( container.textContent ).toContain( 'Saved successfully' );
+	} );
+
+	it( 'has Plan and usage loaded again only after something it shows has changed', async () => {
+		const plan = async () => {
+			await open( 'Plan and usage' );
+			return container.querySelector( '[data-testid="plan-tab"]' )
+				.textContent;
+		};
+		window.plumeData = { connection: { route: 'managed' } };
+
+		await open( 'Features' );
+		await click( byName( 'SEO' ) );
+		expect( await plan() ).toBe( 'current' );
+
+		await open( 'Features' );
+		await click( byName( 'Usage' ) );
+		expect( await plan() ).toBe( 'current' );
+		await open( 'Features' );
+		await click( saveButton() );
+		expect( await plan() ).toBe( 'outdated' );
+
+		await open( 'Features' );
+		await click( byName( 'Usage' ) );
+		await click( saveButton() );
+		expect( await plan() ).toBe( 'current' );
+
+		// What the Providers tab does after a change of connection.
+		await open( 'Features' );
+		window.plumeData.connection = { route: 'connected' };
+		expect( await plan() ).toBe( 'outdated' );
+		delete window.plumeData;
 	} );
 
 	it( 'leaves nothing to save when a switch is put back', async () => {

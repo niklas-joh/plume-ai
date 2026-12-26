@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Core;
 
+use Plume\Extension\Api;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
@@ -19,6 +20,7 @@ use Plume\Pro\Runs\RunRetention;
 use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Runs\Schema;
 use Plume\Pro\Runs\Setup;
+use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\Skills;
 
@@ -129,6 +131,9 @@ final class Plugin {
 
 		PrivacyPolicy::register();
 		ManagedLink::register();
+		if ( Api::supports( 'pages.make' ) ) {
+			SiteSetup::register();
+		}
 		if ( Setup::available() ) {
 			Setup::register();
 			Skills::register();

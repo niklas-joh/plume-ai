@@ -35,6 +35,17 @@ final class SiteSetup {
 	private static $licence_check = null;
 
 	/**
+	 * Hook the routes and the carrying on. Call once Plume AI has loaded and offers 'pages.make'.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function register(): void {
+		\add_action( 'rest_api_init', [ SetupRestController::class, 'register_routes' ] );
+		\add_action( PageWriter::HOOK, [ PageWriter::class, 'carry_on' ] );
+	}
+
+	/**
 	 * Replace the licence check. For tests only.
 	 *
 	 * @internal

@@ -47,10 +47,6 @@ export default function ChangeWatcher( { postId } ) {
 		( select ) => select( STORE_NAME ).getState().result,
 		[]
 	);
-	const content = useSelect(
-		( select ) => select( 'core/editor' ).getEditedPostContent(),
-		[]
-	);
 	const isUnsaved = useSelect(
 		( select ) => select( 'core/editor' ).isEditedPostDirty(),
 		[]
@@ -74,6 +70,14 @@ export default function ChangeWatcher( { postId } ) {
 	const { undo } = useDispatch( 'core/editor' );
 	const { createNotice, removeNotice } = useDispatch( 'core/notices' );
 	const changed = result?.after ?? null;
+	// Reading the content writes out the whole page, so only while there is a change to compare.
+	const content = useSelect(
+		( select ) =>
+			null === changed
+				? null
+				: select( 'core/editor' ).getEditedPostContent(),
+		[ changed ]
+	);
 	const hasAsked = useRef( false );
 
 	useEffect( () => {
@@ -122,7 +126,7 @@ export default function ChangeWatcher( { postId } ) {
 	}, [ result ] ); // eslint-disable-line react-hooks/exhaustive-deps -- turning the phone must not close it again.
 
 	// Gone once the change is saved, or the page has moved on from it.
-	const stands = isUnsaved && content === changed;
+	const stands = null !== changed && isUnsaved && content === changed;
 	useEffect( () => {
 		if ( isWide || ! stands ) {
 			removeNotice( NOTICE_ID );

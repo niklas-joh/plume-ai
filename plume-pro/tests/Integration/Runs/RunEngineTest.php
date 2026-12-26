@@ -191,6 +191,45 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A run asked to wait is kept as a timed one, which is what lists it as upcoming.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_delayed_run_is_kept_as_timed(): void {
+		$this->skill( 'count', static fn(): StepResult => StepResult::done( 'x' ) );
+
+		$later = $this->engine->start( 'count', self::$editor_user_id, 10, 'now', '', 3600 );
+		$now   = $this->engine->start( 'count', self::$editor_user_id, 10 );
+
+		$this->assertSame( 'at', $this->store->get( $later )['trigger_type'] );
+		$this->assertSame( 'now', $this->store->get( $now )['trigger_type'] );
+	}
+
+	/**
+	 * The tables are looked for once an hour, not on every request.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_tables_are_looked_for_once_an_hour(): void {
+		global $wpdb;
+		set_current_screen( 'dashboard' );
+		delete_option( Schema::CHECK_AFTER_OPTION );
+		Schema::maybe_upgrade();
+		$this->assertGreaterThan( time(), (int) get_option( Schema::CHECK_AFTER_OPTION ) );
+
+		$queries = $wpdb->num_queries;
+		Schema::maybe_upgrade();
+		$this->assertSame( $queries, $wpdb->num_queries, 'Within the hour nothing is asked of the database.' );
+
+		update_option( Schema::CHECK_AFTER_OPTION, time() - 1 );
+		Schema::maybe_upgrade();
+		$this->assertGreaterThan( time(), (int) get_option( Schema::CHECK_AFTER_OPTION ) );
+		set_current_screen( 'front' );
+	}
+
+	/**
 	 * Starting is refused for an unknown skill, a bad trigger and a user without the capability.
 	 *
 	 * @since NEXT_VERSION

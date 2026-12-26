@@ -39,6 +39,34 @@ export function sanitiseInline( html, lists = false ) {
 }
 
 /**
+ * Whether a block holds something that no reply can carry back, so Accept
+ * would remove it: a picture, a colour, a footnote and the like.
+ *
+ * @param {string}  html    The block's HTML.
+ * @param {boolean} [lists] Whether list tags are part of the block.
+ * @return {boolean} True when the sanitiser would drop an element or attribute.
+ */
+export function losesOnAccept( html, lists = false ) {
+	const tags = new Set(
+		lists ? [ ...INLINE_TAGS, ...LIST_TAGS ] : INLINE_TAGS
+	);
+	const doc = new window.DOMParser().parseFromString(
+		String( html ?? '' ),
+		'text/html'
+	);
+	return Array.from( doc.body.querySelectorAll( '*' ) ).some(
+		( el ) =>
+			! tags.has( el.localName ) ||
+			Array.from( el.attributes ).some(
+				// The sanitiser keeps data and ARIA attributes.
+				( { name } ) =>
+					! INLINE_ATTRS.includes( name ) &&
+					! /^(data|aria)-/.test( name )
+			)
+	);
+}
+
+/**
  * Whether sanitised HTML carries formatting that the diff preview cannot draw.
  *
  * The diff sanitises its word-level output to `p`, `h1-h6`, `del` and `ins`,

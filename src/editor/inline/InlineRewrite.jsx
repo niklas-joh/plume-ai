@@ -557,6 +557,9 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 								dispatch={ dispatch }
 								onFixed={ askFixed }
 								onSubmit={ askFreeText }
+								losesContent={ adapter.loses(
+									readLiveBlock()
+								) }
 							/>
 						) }
 						{ state.status === 'loading' && (
@@ -580,6 +583,9 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 								onRefine={ refine }
 								onAccept={ accept }
 								onReject={ () => close() }
+								losesContent={ adapter.loses(
+									readLiveBlock()
+								) }
 							/>
 						) }
 						{ state.status === 'error' && (
@@ -596,6 +602,24 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
 }
 
 /**
+ * Says before Accept that the block holds things no reply can carry back.
+ *
+ * @return {ReactElement} The warning.
+ * @example
+ * <LossNote />
+ */
+function LossNote() {
+	return (
+		<Notice status="warning" isDismissible={ false }>
+			{ __(
+				'This block holds a picture, colour, footnote or other special formatting. Accepting a suggestion removes it. Undo brings it back.',
+				'plume'
+			) }
+		</Notice>
+	);
+}
+
+/**
  * The compose step: three fixed actions and a free-text instruction.
  *
  * @param {Object}   props
@@ -603,11 +627,13 @@ export default function InlineRewrite( { BlockEdit, blockProps } ) {
  * @param {Function} props.dispatch Reducer dispatch.
  * @param {Function} props.onFixed  Called with the chosen fixed action.
  * @param {Function} props.onSubmit Form submit handler for the free text.
+ * @param {boolean}  props.losesContent Whether accepting would remove something.
  * @return {ReactElement} The compose controls.
  */
-function Composing( { state, dispatch, onFixed, onSubmit } ) {
+function Composing( { state, dispatch, onFixed, onSubmit, losesContent } ) {
 	return (
 		<div className="plume-inline-rewrite__compose">
+			{ losesContent && <LossNote /> }
 			<div className="plume-inline-rewrite__actions">
 				{ FIXED_ACTIONS.map( ( action ) => (
 					<Button
@@ -734,9 +760,18 @@ function LoadingView( { onStop } ) {
  * @param {Function} props.onRefine Refine submit handler.
  * @param {Function} props.onAccept Accept handler.
  * @param {Function} props.onReject Reject handler.
+ * @param {boolean}  props.losesContent Whether accepting would remove something.
  * @return {ReactElement} The preview.
  */
-function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
+function Preview( {
+	state,
+	tooLong,
+	dispatch,
+	onRefine,
+	onAccept,
+	onReject,
+	losesContent,
+} ) {
 	const buttons = useRef( null );
 	// The compose controls just unmounted; without this focus falls to the page
 	// and a keyboard user would have to find the popover again.
@@ -756,6 +791,7 @@ function Preview( { state, tooLong, dispatch, onRefine, onAccept, onReject } ) {
 					/>
 				</div>
 			) }
+			{ losesContent && <LossNote /> }
 			{ hasInlineFormatting( state.after ) && (
 				<p className="plume-inline-rewrite__note">
 					{ __(

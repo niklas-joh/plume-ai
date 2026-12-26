@@ -249,7 +249,8 @@ final class PageMaker {
 		$left = $list['post_id'] ? \get_post( (int) $list['post_id'] ) : null;
 		if ( null !== $left ) {
 			if ( 'draft' === $left->post_status && $left->post_modified === $left->post_date ) {
-				\wp_delete_post( $left->ID, true );
+				// To the bin, not gone: WordPress moves a draft's date on every save, so an edited one can look untouched.
+				\wp_trash_post( $left->ID );
 			} else {
 				// Somebody has worked on it since, so it is theirs.
 				$this->record( $id, $list, $left->ID, [] );

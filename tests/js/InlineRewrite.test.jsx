@@ -363,6 +363,48 @@ describe( 'InlineRewrite', () => {
 		} );
 	} );
 
+	it( 'warns that Accept would remove what a reply cannot carry back', async () => {
+		const warning = 'Accepting a suggestion removes it.';
+		mockBlock.current = paragraph(
+			'The <mark style="background-color:#ff0">quick</mark> fox <img src="a.png" alt=""> jumps.'
+		);
+		mockApi( () =>
+			Promise.resolve( { content: rw( 'The fast fox jumps.' ) } )
+		);
+		await render();
+		await click( 'Ask Plume' );
+		expect( container.textContent ).toContain( warning );
+		await click( 'Rewrite' );
+		expect( container.textContent ).toContain( warning );
+	} );
+
+	it( 'warns about a list item with a setting of its own', async () => {
+		mockBlock.current = {
+			clientId: 'b1',
+			name: 'core/list',
+			attributes: { ordered: false },
+			innerBlocks: [
+				{ name: 'core/list-item', attributes: { content: 'Eggs', textColor: 'accent' }, innerBlocks: [] },
+			],
+		};
+		await render( { name: 'core/list' } );
+		await click( 'Ask Plume' );
+		expect( container.textContent ).toContain(
+			'Accepting a suggestion removes it.'
+		);
+	} );
+
+	it( 'gives no such warning for text with links and bold', async () => {
+		mockBlock.current = paragraph(
+			'The <strong>quick</strong> <a href="https://e.test" data-id="3" aria-label="Fox">fox</a>.'
+		);
+		await render();
+		await click( 'Ask Plume' );
+		expect( container.textContent ).not.toContain(
+			'Accepting a suggestion removes it.'
+		);
+	} );
+
 	it( 'strips scripts from a reply before it reaches the block', async () => {
 		mockApi( () =>
 			Promise.resolve( { content: rw( 'Safe<script>alert(1)</script> text.' ) } )

@@ -340,7 +340,7 @@ describe( 'ProvidersTab', () => {
 			} );
 
 			expect( help().textContent ).toContain(
-				'described with Gemini, using your own API key.'
+				'With a Gemini API key saved here'
 			);
 		} );
 

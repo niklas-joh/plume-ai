@@ -430,7 +430,13 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'get_current_user_id' )->justReturn( 1 );
         Functions\when( 'get_user_meta' )->alias( fn( $uid, $key, $single ) => $key === 'plume_tier' ? 'pro_byok' : null );
         Functions\when( '__' )->returnArg();
-        Functions\when( 'delete_transient' )->justReturn( true );
+        $deleted = [];
+        Functions\when( 'delete_transient' )->alias(
+            static function ( string $key ) use ( &$deleted ): bool {
+                $deleted[] = $key;
+                return true;
+            }
+        );
 
         $api_key_calls = [];
         $controller = new class( $api_key_calls ) extends SettingsRestController {
@@ -473,6 +479,8 @@ class SettingsRestControllerTest extends TestCase {
         // Options updated.
         $this->assertSame( 'claude',                     $stored['plume_default_provider'] );
         $this->assertSame( 'gemini',                     $stored['plume_image_provider'] );
+        // Saving the choice drops the kept answer about which AIs make pictures.
+        $this->assertContains( 'plume_wp_ai_image_available', $deleted );
         $this->assertSame( [ 'extra' => 'professional' ], $stored['plume_site_voice'] );
         $this->assertArrayHasKey( 'plume_modules', $stored );
         $modules_map = $stored['plume_modules'];

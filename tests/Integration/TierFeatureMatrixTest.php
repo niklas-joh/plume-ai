@@ -82,6 +82,7 @@ class TierFeatureMatrixTest extends IntegrationTestCase {
 		);
 		$this->set_user_tier( $user_id, $tier );
 		wp_set_current_user( $user_id );
+		update_option( 'plume_image_provider', 'gemini' );
 
 		$response = $this->rest_do( 'POST', '/plume/v1/images/generate', [ 'prompt' => 'A test image', 'count' => 1 ] );
 		$data     = $response->get_data();

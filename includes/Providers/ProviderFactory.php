@@ -139,8 +139,11 @@ class ProviderFactory {
 
 		$id = substr( $value, strlen( self::CONNECTOR_PREFIX ) );
 
-		// Companies with a choice of their own are picked by that choice.
-		return ! in_array( $id, Connectors::PROVIDERS, true ) && Client::provider_registered( $id );
+		// Core's connector ids only, so a class name cannot stand in for one. Companies with
+		// a choice of their own are picked by that choice.
+		return 1 === preg_match( '/^[a-z0-9_-]+$/', $id )
+			&& ! in_array( $id, Connectors::PROVIDERS, true )
+			&& Client::provider_registered( $id );
 	}
 
 	/**
@@ -379,7 +382,8 @@ class ProviderFactory {
 	 *
 	 * A site that never chose keeps its own Gemini key, and otherwise has chosen nothing: a
 	 * connection in WordPress is never used without a choice. `auto`, which earlier versions
-	 * stored for "whatever WordPress has connected", now means Gemini.
+	 * stored for "whatever WordPress has connected", means Gemini where the site has a Gemini
+	 * key or a Google connection, and otherwise nothing, so the owner is asked.
 	 *
 	 * @since NEXT_VERSION
 	 * @return string `gemini`, `openai`, `wp:<id>`, an older stored value, or '' for none.
@@ -388,7 +392,8 @@ class ProviderFactory {
 		$stored = (string) get_option( 'plume_image_provider', '' );
 
 		if ( 'auto' === $stored || self::AI_CLIENT_SLUG === $stored ) {
-			return 'gemini';
+			$google = $this->settings->has_key( 'gemini' ) || $this->may_use_connection( Connectors::PROVIDERS['gemini'] );
+			return $google ? 'gemini' : '';
 		}
 
 		if ( empty( $stored ) ) {

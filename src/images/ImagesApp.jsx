@@ -87,7 +87,7 @@ function notReadyText( ai ) {
 	return sprintf(
 		/* translators: %s: AI provider name, e.g. "OpenAI". */
 		__(
-			'AI images use your own API key, and no %s key has been added yet. Adding one is free; you pay the provider directly.',
+			'%s is not set up for pictures yet. You pay the provider directly, and no Plume credits are used.',
 			'plume'
 		),
 		ai.label

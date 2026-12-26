@@ -489,8 +489,11 @@ class ImagesModule {
 		if ( ProviderFactory::AI_CLIENT_SLUG !== $slug && ! $settings->has_key( $slug ) ) {
 			return self::error_response(
 				sprintf(
-					/* translators: %s: AI provider name, e.g. "OpenAI". */
-					__( '%s is not set up for pictures yet. Add its API key in Plume AI → Settings, or connect it in WordPress under Settings → Connectors.', 'plume' ),
+					$factory->ai_client_present()
+						/* translators: %s: AI provider name, e.g. "OpenAI". */
+						? __( '%s is not set up for pictures yet. Add its API key in Plume AI → Settings, or connect it in WordPress under Settings → Connectors.', 'plume' )
+						/* translators: %s: AI provider name, e.g. "OpenAI". */
+						: __( '%s is not set up for pictures yet. Add its API key in Plume AI → Settings.', 'plume' ),
 					$label
 				),
 				'image_key_missing',
@@ -1013,7 +1016,8 @@ class ImagesModule {
 		$choice  = $factory->image_choice();
 		$ready   = $factory->image_ready();
 
-		$others = $ready || Connection::must_choose() ? [] : ( new Connectors( $factory ) )->picture_ais();
+		// Only someone who can choose one is told which are connected.
+		$others = $ready || Connection::must_choose() || ! current_user_can( 'manage_options' ) ? [] : ( new Connectors( $factory ) )->picture_ais();
 		// Google and OpenAI go by the names Settings gives them, not their connector's.
 		foreach ( [ 'gemini', 'openai' ] as $slug ) {
 			$id = Connectors::PROVIDERS[ $slug ];

@@ -97,11 +97,28 @@ class ProviderFactoryForceLocalTest extends TestCase {
 	/** @return array<string, array{0: string, 1: string}> */
 	public static function company_choices(): array {
 		return [
-			'gemini'           => [ 'gemini', 'gemini' ],
-			'openai'           => [ 'openai', 'openai' ],
-			'former auto'      => [ 'auto', 'gemini' ],
-			'former wp_ai'     => [ 'wp_ai', 'gemini' ],
+			'gemini' => [ 'gemini', 'gemini' ],
+			'openai' => [ 'openai', 'openai' ],
 		];
+	}
+
+	/** @return array<string, array{0: string}> */
+	public static function former_automatic_values(): array {
+		return [
+			'former auto'  => [ 'auto' ],
+			'former wp_ai' => [ 'wp_ai' ],
+		];
+	}
+
+	/**
+	 * With connections off, only a Gemini key can stand for what used to be automatic.
+	 *
+	 * @dataProvider former_automatic_values
+	 * @param string $stored Stored value.
+	 */
+	public function test_force_local_reads_a_former_automatic_choice_from_the_own_key_only( string $stored ): void {
+		$this->assertSame( '', $this->make_factory( $stored )->resolve_image_slug() );
+		$this->assertSame( 'gemini', $this->make_factory( $stored, [ 'gemini' ] )->resolve_image_slug() );
 	}
 
 	/**

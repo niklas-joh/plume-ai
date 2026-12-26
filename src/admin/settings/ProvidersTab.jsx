@@ -207,7 +207,7 @@ export default function ProvidersTab( {
 		}
 		if ( ! imageProviderValue.startsWith( 'wp:' ) ) {
 			return __(
-				'Also describes the featured image for AI SEO alt text when your default AI provider cannot see images. This uses your own API key for this provider.',
+				'With its API key saved here, this AI also describes the featured image for AI SEO alt text when your default AI provider cannot see images.',
 				'plume'
 			);
 		}
@@ -217,7 +217,7 @@ export default function ProvidersTab( {
 					'plume'
 				)
 			: __(
-					'Image alt text for AI SEO is described with Gemini, using your own API key.',
+					'With a Gemini API key saved here, AI SEO describes image alt text with Gemini.',
 					'plume'
 				);
 	}

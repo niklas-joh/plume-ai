@@ -88,7 +88,7 @@ final class WordPressAiProvider extends AbstractProvider {
 	 *
 	 * @since 2.7.0
 	 * @since NEXT_VERSION Text needs the pin.
-	 * @param string $only_provider Connector id, or '' for pictures.
+	 * @param string $only_provider Connector id. Text and pictures are refused without one.
 	 */
 	public function __construct( private readonly string $only_provider = '' ) {}
 
@@ -297,6 +297,7 @@ final class WordPressAiProvider extends AbstractProvider {
 		return $this->image_ratio;
 	}
 
+	// phpcs:disable Squiz.Commenting.FunctionCommentThrowTag.WrongNumber -- Conversation::unsupported() returns ProviderException; PHPCS follows the class name, not the return type.
 	/**
 	 * Generate one image through the AI Client.
 	 *
@@ -310,9 +311,16 @@ final class WordPressAiProvider extends AbstractProvider {
 	 * @param string $prompt  The image prompt.
 	 * @param array  $options Image generation options; only `aspect_ratio` is used.
 	 * @return GeneratedImage
-	 * @throws ProviderException When the call is refused, fails, or answers with something unusable.
+	 * @throws ProviderException When the call is refused, fails, or answers with something unusable,
+	 *                           or the instance is not pinned to a provider.
 	 */
 	protected function do_generate_image( string $prompt, array $options ): GeneratedImage {
+		// phpcs:enable Squiz.Commenting.FunctionCommentThrowTag.WrongNumber
+		// Never leave core to pick who makes, and bills, a picture.
+		if ( '' === $this->only_provider ) {
+			throw Conversation::unsupported();
+		}
+
 		// Cleared first so a reused instance cannot report an earlier model.
 		$this->image_model = '';
 

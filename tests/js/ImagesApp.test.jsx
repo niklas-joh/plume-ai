@@ -113,7 +113,7 @@ describe( 'ImagesApp', () => {
 		it( 'explains that images need an own key and links to Settings', async () => {
 			await renderWith( GEMINI );
 
-			expect( warning().textContent ).toContain( 'your own API key' );
+			expect( warning().textContent ).toContain( 'is not set up for pictures yet' );
 			expect(
 				warning().querySelector( 'a' ).getAttribute( 'href' )
 			).toBe( SETTINGS_URL );

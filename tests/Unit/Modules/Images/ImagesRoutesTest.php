@@ -455,6 +455,13 @@ class ImagesRoutesTest extends TestCase {
 		$this->assertSame( 'OpenAI rejected the API key. Check it in Plume AI → Settings.', $message );
 	}
 
+	public function test_auth_error_through_wordpress_points_to_connectors(): void {
+		$e       = new ProviderException( 'Incorrect API key provided: sk-abc', 'wordpress-ai', 401 );
+		$message = ( new \ReflectionMethod( ImagesModule::class, 'friendly_provider_message' ) )->invoke( null, $e, 'OpenAI', true );
+
+		$this->assertSame( 'OpenAI rejected the API key. Check it in WordPress under Settings → Connectors.', $message );
+	}
+
 	public function test_other_errors_keep_the_raw_message(): void {
 		$this->assertSame( '', $this->friendly( new ProviderException( 'Server exploded', 'openai', 500 ), 'OpenAI' ) );
 	}

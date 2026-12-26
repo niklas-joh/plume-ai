@@ -355,6 +355,13 @@ class ProviderFactoryTest extends TestCase {
         $this->assertSame( 'google', $connected->image_connector() );
     }
 
+    /** A site that relied on another AI is asked, rather than told a Gemini key is missing. */
+    public function test_a_former_automatic_choice_with_no_way_to_gemini_is_no_choice(): void {
+        $factory = $this->make_factory( [], 'free', [ 'claude' ], 'claude', 'auto' );
+
+        $this->assertSame( '', $factory->image_choice() );
+    }
+
     public function test_an_own_key_is_used_before_the_same_companys_connection(): void {
         $factory = $this->make_connected_factory( [ 'openai' ], 'openai' );
         $this->assertSame( 'openai', $factory->resolve_image_slug() );
@@ -416,6 +423,7 @@ class ProviderFactoryTest extends TestCase {
             'openai by connector'     => [ 'wp:openai', false ],
             'anthropic by connector'  => [ 'wp:anthropic', false ],
             'an AI that is not there' => [ 'wp:not-installed', false ],
+            'a class name'            => [ 'wp:Some\\Provider\\ClassName', false ],
         ];
     }
 

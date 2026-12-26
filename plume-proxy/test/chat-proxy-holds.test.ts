@@ -142,6 +142,8 @@ describe( 'requests running at the same time', () => {
 
 	it.each( [
 		[ 'an image by address', { type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } } ],
+		[ 'an image sent inside the request', { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } } ],
+		[ 'a document held by another block', { type: 'web_fetch_tool_result', tool_use_id: 't', content: { type: 'web_fetch_result', content: { type: 'document', source: { type: 'url', url: 'https://example.com/a.pdf' } } } } ],
 		[ 'a document', { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: 'AA==' } } ],
 		[ 'an address inside a tool result', { type: 'tool_result', tool_use_id: 't', content: [ { type: 'image', source: { type: 'url', url: 'https://example.com/a.png' } } ] } ],
 	] )( 'refuses %s in chat, without calling the provider', async ( _name, block ) => {
@@ -155,17 +157,6 @@ describe( 'requests running at the same time', () => {
 		expect( response.status ).toBe( 400 );
 		expect( await response.json() ).toMatchObject( { code: 'unsupported_content' } );
 		expect( upstream ).not.toHaveBeenCalled();
-	} );
-
-	it( 'accepts an image sent inside the request', async () => {
-		const env = await siteEnv();
-		stubUpstream();
-
-		const { response } = await send( env, {
-			messages: [ { role: 'user', content: [ { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'AA==' } } ] } ],
-		} );
-
-		expect( response.status ).toBe( 200 );
 	} );
 
 	it( 'ends and charges a stream nobody reads before its hold can lapse', async () => {
@@ -187,6 +178,29 @@ describe( 'requests running at the same time', () => {
 		await flushWaitUntil();
 
 		expect( ( await readUsage( env, TOKEN ) ).total ).toBeGreaterThan( 0 );
+	} );
+
+	it( 'tells a reader whose stream ran out of time that it failed', async () => {
+		vi.useFakeTimers( { toFake: [ 'setTimeout', 'clearTimeout', 'Date' ] } );
+		const env = await siteEnv();
+		vi.spyOn( console, 'log' ).mockImplementation( () => {} );
+		vi.stubGlobal(
+			'fetch',
+			vi.fn( async ( _url: string, init: RequestInit ) =>
+				sseResponse( sseText( claudeSseMessages( FIXTURES.plain ).slice( 0, -2 ) ), {
+					hang: true,
+					signal: init.signal,
+				} )
+			)
+		);
+		const { response, flushWaitUntil } = await send( env, { stream: true } );
+		const text = response.text();
+
+		await vi.advanceTimersByTimeAsync( HOLD_LAPSE_MS - 30_000 );
+		await flushWaitUntil();
+
+		expect( await text ).toContain( 'event: error' );
+		expect( await text ).not.toContain( 'event: done' );
 	} );
 
 	it( 'lets one call through while anything is left, however large it is', async () => {

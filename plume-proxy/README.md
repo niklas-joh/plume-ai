@@ -762,11 +762,11 @@ to KV.
   site's direct calls are running. Otherwise it gets `429 rate_limit_exceeded` when the
   charged total alone has reached the limit, or `403 requests_busy` when it has to wait. The
   charge ends the reservation in the same step, and a call that is not charged releases it.
-  One nobody ends lapses after ten minutes, and a stream still open after nine is ended and
-  billed for what it wrote. Chat content has to be in the request itself: a `document` block,
-  or a `source` that is not `base64`, is `400 unsupported_content`. The estimate only limits
-  what runs side by side: the site is charged what the call used, and the last call admitted
-  can still pass the limit.
+  One nobody ends lapses after ten minutes, and a stream still open after nine is ended with
+  an `error` event and billed for what it wrote. Chat takes no attachments: a block with a
+  `source`, such as an image or a document, is `400 unsupported_content`. The estimate only
+  limits what runs side by side: the site is charged what the call used, and the last call
+  admitted can still pass the limit.
 - **The breakdown is display-only.** Nothing enforces or bills against it.
 - **A failed charge** still delivers the reply and logs `usage_write_failed`. It is not
   retried, because a retry could charge twice.

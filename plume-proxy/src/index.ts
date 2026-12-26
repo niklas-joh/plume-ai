@@ -1091,30 +1091,23 @@ async function readChatBody(
 }
 
 /**
- * Whether chat content holds anything but what is sent in the request itself:
- * a document block, or a source that points somewhere else. The size of a
- * request is what its cost is estimated from.
+ * Whether chat content carries an image, a document or anything else with a
+ * `source`. The size of a request is what its cost is estimated from, and an
+ * attachment's size does not say what it costs. Chat sends none.
  *
  * @since NEXT_VERSION
- * @param {unknown} content Messages, or a block's own content.
- * @return {boolean} True when such a block is found.
+ * @param {unknown} content Messages, a block, or a block's own content.
+ * @return {boolean} True when an attachment is found.
  */
-function hasUnsupportedContent( content: unknown ): boolean {
-	if ( ! Array.isArray( content ) ) {
+function hasAttachment( content: unknown ): boolean {
+	if ( Array.isArray( content ) ) {
+		return content.some( hasAttachment );
+	}
+	if ( typeof content !== 'object' || content === null ) {
 		return false;
 	}
-	return content.some( ( item ) => {
-		const block = item as {
-			type?: unknown;
-			source?: { type?: unknown };
-			content?: unknown;
-		} | null;
-		return (
-			block?.type === 'document' ||
-			( block?.source !== undefined && block.source?.type !== 'base64' ) ||
-			hasUnsupportedContent( block?.content )
-		);
-	} );
+	const block = content as { source?: unknown; content?: unknown };
+	return block.source !== undefined || hasAttachment( block.content );
 }
 
 /**
@@ -1164,7 +1157,7 @@ function refuseRequest(
 
 	// The other features are rebuilt by limitFlatRequest(), which keeps only what
 	// they send.
-	if ( parsed.feature === 'chat' && hasUnsupportedContent( parsed.messages ) ) {
+	if ( parsed.feature === 'chat' && hasAttachment( parsed.messages ) ) {
 		metric.errorCode = 'unsupported_content';
 		return refusal(
 			400,
@@ -2171,9 +2164,11 @@ function buildSseResponse(
 	// (measured: about a fifth of a streamed reply's CPU). The behaviour is the
 	// same: a cancel from the client cancels `events`, which settles the bill.
 	const eventReader = up.events.getReader();
+	let timedOut = false;
 	const deadline = setTimeout( () => {
+		timedOut = true;
 		void eventReader.cancel().catch( () => undefined );
-	}, STREAM_MAX_MS );
+	}, Math.max( 0, upstreamStart + STREAM_MAX_MS - Date.now() ) );
 	void settlement.finally( () => clearTimeout( deadline ) );
 	let clientGone = false;
 	const body = new ReadableStream< Uint8Array >(
@@ -2229,7 +2224,11 @@ function buildSseResponse(
 								error: EMPTY_ANSWER_TEXT,
 							} )
 						);
-					} else if ( closing ) {
+					} else if (
+						closing &&
+						// A reply cut off by the deadline has no text to close with.
+						! ( timedOut && kind === 'cancelled' )
+					) {
 						controller.enqueue( encode( 'done', closing ) );
 					} else {
 						controller.enqueue(

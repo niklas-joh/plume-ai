@@ -1217,11 +1217,14 @@ const CAPTURE = {
 			handlers: chatHandlers( json( 200, fx.REPLY_SEO_APPLIED ) ),
 		} );
 		await sendPrompt( page );
-		await expect(
-			page
-				.locator( '.plume-bubble__next-steps' )
-				.getByRole( 'group', { name: 'Next steps' } )
-		).toContainText( 'SEO fields saved', { timeout: READY_TIMEOUT } );
+		// Two groups of steps share this box. The offer for another post is
+		// drawn later, once the site has been counted again, so wait for both.
+		const steps = page.locator( '.plume-bubble__next-steps' );
+		for ( const text of [ 'SEO fields saved', 'Write SEO details for' ] ) {
+			await expect( steps ).toContainText( text, {
+				timeout: READY_TIMEOUT,
+			} );
+		}
 		await expectRenamed( log );
 		await shoot( page, testInfo, log, {
 			id: 'chat-next-steps',

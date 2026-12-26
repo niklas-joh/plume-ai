@@ -105,9 +105,10 @@ final class FrameView {
 				$design[ $setting ] = isset( $_GET[ 'plume_' . $setting ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ 'plume_' . $setting ] ) ) : '';
 			}
 		}
-		$page = self::page( $setup, \sanitize_key( \wp_unslash( $_GET[ self::QUERY ] ) ), $design );
+		$name = \sanitize_key( \wp_unslash( $_GET[ self::QUERY ] ) );
+		$page = self::page( $setup, $name, $design );
 		if ( null !== $page && Pages::show( $wp, $page ) ) {
-			FrameMenu::preview( $setup );
+			FrameMenu::preview( $setup, $name, (int) $wp->query_vars['page_id'] );
 		}
 	}
 

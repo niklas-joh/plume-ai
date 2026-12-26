@@ -14,8 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Shows the menu at the top of a framed page as it will be once the pages are published, so that
- * the site can be walked through before then.
+ * Shows a framed page's site as it will be once the pages are published: the header's menu, the
+ * lists of pages a theme draws by itself, the front page and Sample Page gone, so that the site can
+ * be walked through before then.
  *
  * It only filters what is drawn in this one request: nothing is saved. FrameView hooks it in after
  * it has checked who is asking.
@@ -30,37 +31,192 @@ final class FrameMenu {
 	private const ITEM_ID = 1900000000;
 
 	/**
-	 * Draw the header's menu of this request with the new pages in it.
+	 * Lowest ID of a stand-in for a page that has no draft yet.
+	 */
+	private const PAGE_ID = 1950000000;
+
+	/**
+	 * Draw this request as the site will be.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $setup Set-up.
+	 * @param array<string, mixed> $setup  Set-up.
+	 * @param string               $shown  Name of the page framed.
+	 * @param int                  $framed ID of the page framed.
 	 * @return void
 	 */
-	public static function preview( array $setup ): void {
+	public static function preview( array $setup, string $shown, int $framed ): void {
+		$pages = self::pages( $setup );
+		$goes  = self::sample_that_goes( $setup );
+		self::page_lists( $setup, $pages, $goes );
+		self::front_page( $setup, $pages, $shown, $framed );
+		self::without_links_to( $goes );
+
 		$found = SiteMenu::find();
 		// Adding to a menu is a choice, and takes a right. A list of pages grows by itself.
-		if ( 'adds' === $found['status'] && ( false === $setup['menu'] || ! \current_user_can( 'edit_theme_options' ) ) ) {
+		if ( 'adds' !== $found['status'] || false === $setup['menu'] || ! \current_user_can( 'edit_theme_options' ) ) {
 			return;
 		}
-		if ( 'block' === $found['type'] && 'screen' !== $found['status'] ) {
-			self::block( $setup, $found['status'] );
-		} elseif ( 'classic' === $found['type'] && 'adds' === $found['status'] ) {
-			self::classic( $setup, (int) $found['id'] );
+		if ( 'block' === $found['type'] ) {
+			self::block( $setup, $pages );
+		} else {
+			self::classic( $setup, $pages, (int) $found['id'] );
 		}
 	}
 
 	/**
-	 * Filter the first navigation block drawn, which is the header's.
+	 * Sample Page, where publishing will take it offline.
 	 *
-	 * @param array<string, mixed> $setup  Set-up.
-	 * @param string               $status `adds` or `none`, from SiteMenu::find().
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return int Its ID, or 0.
+	 */
+	private static function sample_that_goes( array $setup ): int {
+		$sample = ( $setup['sample_page'] ?? true ) ? SiteSetup::sample_page_id() : 0;
+
+		return $sample && Publisher::may_take_offline( $sample ) ? $sample : 0;
+	}
+
+	/**
+	 * Have every list of pages hold what it will: the theme draws it, so that it looks right. This
+	 * covers the Page List block and a classic header without a menu.
+	 *
+	 * @param array<string, mixed>                                                             $setup Set-up.
+	 * @param array<int, array{name: string, id: int, title: string, url: string, home: bool}> $pages From pages().
+	 * @param int                                                                              $goes  Sample Page to leave out, or 0.
 	 * @return void
 	 */
-	private static function block( array $setup, string $status ): void {
+	private static function page_lists( array $setup, array $pages, int $goes ): void {
+		$ours = [];
+		$urls = [];
+		foreach ( $pages as $index => $page ) {
+			$draft = Drafts::post( $setup['pages'][ $page['name'] ] );
+			$post  = null === $draft ? self::stand_in( $index, $page['title'] ) : clone $draft;
+
+			$post->post_status = 'publish';
+			$post->post_title  = $page['title'];
+			$ours[]            = $post;
+			$urls[ $post->ID ] = $page['url'];
+		}
+		\add_filter(
+			'page_link',
+			static fn( string $link, int $id ): string => $urls[ $id ] ?? $link,
+			10,
+			2
+		);
+		\add_filter(
+			'get_pages',
+			static function ( array $listed, array $args ) use ( $ours, $goes ): array {
+				// Only a list of the whole site's pages: not the children of one, nor a picked few.
+				if ( 'page' !== $args['post_type'] || $args['include'] || $args['child_of'] || $args['parent'] > 0 || $args['meta_key'] || $args['authors']
+					|| ! \in_array( 'publish', \wp_parse_list( $args['post_status'] ), true )
+				) {
+					return $listed;
+				}
+				$out = array_merge( \wp_parse_id_list( $args['exclude'] ), \wp_parse_id_list( $args['exclude_tree'] ), [ $goes ] );
+				$all = array_column( $listed, null, 'ID' );
+				foreach ( $ours as $post ) {
+					$all[ $post->ID ] = $post;
+				}
+				$by_order = \str_contains( (string) $args['sort_column'], 'menu_order' );
+				$all      = array_values( array_filter( $all, static fn( object $post ): bool => ! \in_array( $post->ID, $out, true ) ) );
+				usort(
+					$all,
+					static fn( object $a, object $b ): int => [ $by_order ? $a->menu_order : 0, $a->post_title ] <=> [ $by_order ? $b->menu_order : 0, $b->post_title ]
+				);
+
+				return $args['number'] ? \array_slice( $all, 0, (int) $args['number'] ) : $all;
+			},
+			10,
+			2
+		);
+	}
+
+	/**
+	 * A page that has no draft yet, for the lists to name. It is in the object cache until the
+	 * request ends, and never in the database.
+	 *
+	 * @param int    $index Place in the order of the site.
+	 * @param string $title Title.
+	 * @return \WP_Post
+	 */
+	private static function stand_in( int $index, string $title ): \WP_Post {
+		$id   = self::PAGE_ID + $index;
+		$post = new \WP_Post(
+			(object) [
+				'ID'          => $id,
+				'post_type'   => 'page',
+				'post_title'  => $title,
+				'post_name'   => "plume-page-{$index}",
+				'post_parent' => 0,
+				'menu_order'  => $index + 1,
+				'filter'      => 'raw',
+			]
+		);
+		\wp_cache_set( $id, $post, 'posts', MINUTE_IN_SECONDS );
+		\add_action( 'shutdown', static fn() => \wp_cache_delete( $id, 'posts' ) );
+
+		return $post;
+	}
+
+	/**
+	 * With the front page ticked, frame the homepage as the front page, and let themes that treat
+	 * the front page apart, such as with a "Home" link of their own, do so on the other pages.
+	 *
+	 * @param array<string, mixed>                                                             $setup  Set-up.
+	 * @param array<int, array{name: string, id: int, title: string, url: string, home: bool}> $pages  From pages().
+	 * @param string                                                                           $shown  Name of the page framed.
+	 * @param int                                                                              $framed ID of the page framed.
+	 * @return void
+	 */
+	private static function front_page( array $setup, array $pages, string $shown, int $framed ): void {
+		$home = array_search( true, array_column( $pages, 'home' ), true );
+		if ( false === $home || ! Publisher::front( $setup )['ticked'] ) {
+			return;
+		}
+		$id = $framed;
+		if ( $pages[ $home ]['name'] !== $shown ) {
+			$id = $pages[ $home ]['id'] ? $pages[ $home ]['id'] : self::PAGE_ID + $home;
+		}
+		\add_filter( 'pre_option_show_on_front', static fn(): string => 'page' );
+		\add_filter( 'pre_option_page_on_front', static fn(): int => $id );
+	}
+
+	/**
+	 * Leave the menu links to a page out.
+	 *
+	 * @param int $page_id Page, or 0.
+	 * @return void
+	 */
+	private static function without_links_to( int $page_id ): void {
+		if ( ! $page_id ) {
+			return;
+		}
+		\add_filter(
+			'wp_nav_menu_objects',
+			static fn( array $items ): array => array_filter(
+				$items,
+				static fn( object $item ): bool => 'post_type' !== $item->type || (int) $item->object_id !== $page_id
+			)
+		);
+		\add_filter(
+			'pre_render_block',
+			static fn( ?string $html, array $block ): ?string => 'core/navigation-link' === $block['blockName'] && (int) ( $block['attrs']['id'] ?? 0 ) === $page_id ? '' : $html,
+			10,
+			2
+		);
+	}
+
+	/**
+	 * Add the new pages to the first navigation block drawn, which is the header's.
+	 *
+	 * @param array<string, mixed>                                                             $setup Set-up.
+	 * @param array<int, array{name: string, id: int, title: string, url: string, home: bool}> $pages From pages().
+	 * @return void
+	 */
+	private static function block( array $setup, array $pages ): void {
 		$drawn = false;
 		\add_filter(
 			'block_core_navigation_render_inner_blocks',
-			static function ( \WP_Block_List $inner ) use ( $setup, $status, &$drawn ): \WP_Block_List {
+			static function ( \WP_Block_List $inner ) use ( $setup, $pages, &$drawn ): \WP_Block_List {
 				if ( $drawn ) {
 					return $inner;
 				}
@@ -69,22 +225,9 @@ final class FrameMenu {
 				foreach ( $inner as $block ) {
 					$blocks[] = $block->parsed_block;
 				}
-				if ( 'adds' === $status ) {
-					$added  = self::missing( $setup, $blocks );
-					$blocks = array_merge( $blocks, array_map( [ self::class, 'link' ], $added ) );
-				} else {
-					$lists = array_keys( array_column( $blocks, 'blockName' ), 'core/page-list', true );
-					if ( ! $lists ) {
-						return $inner;
-					}
-					array_splice( $blocks, $lists[0], 1, array_map( [ self::class, 'link' ], array_merge( self::pages( $setup ), self::staying( $setup ) ) ) );
-				}
-				// The list is changed in place, as only it knows the context its blocks are drawn in.
-				foreach ( array_keys( iterator_to_array( $inner ) ) as $offset ) {
-					unset( $inner[ $offset ] );
-				}
-				foreach ( $blocks as $block ) {
-					$inner[] = $block;
+				// Appended in place, as only this list knows the context its blocks are drawn in.
+				foreach ( self::missing( $setup, $pages, $blocks ) as $page ) {
+					$inner[] = self::link( $page );
 				}
 
 				return $inner;
@@ -95,21 +238,22 @@ final class FrameMenu {
 	/**
 	 * Add the new pages to the classic menu of the header as it is drawn.
 	 *
-	 * @param array<string, mixed> $setup   Set-up.
-	 * @param int                  $menu_id The header's menu.
+	 * @param array<string, mixed>                                                             $setup   Set-up.
+	 * @param array<int, array{name: string, id: int, title: string, url: string, home: bool}> $pages   From pages().
+	 * @param int                                                                              $menu_id The header's menu.
 	 * @return void
 	 */
-	private static function classic( array $setup, int $menu_id ): void {
+	private static function classic( array $setup, array $pages, int $menu_id ): void {
 		\add_filter(
 			'wp_nav_menu_objects',
-			static function ( array $items, object $args ) use ( $setup, $menu_id ): array {
+			static function ( array $items, object $args ) use ( $setup, $pages, $menu_id ): array {
 				if ( ! \in_array( $args->theme_location ?? '', SiteMenu::HEADER_LOCATIONS, true )
 					|| (int) ( \get_nav_menu_locations()[ $args->theme_location ] ?? 0 ) !== $menu_id
 				) {
 					return $items;
 				}
 				$home = Publisher::front( $setup )['ticked'] && SiteMenu::has_home_item( $menu_id );
-				foreach ( self::pages( $setup ) as $index => $page ) {
+				foreach ( $pages as $index => $page ) {
 					if ( ( $page['home'] && $home ) || ( $page['id'] && SiteMenu::item_for( $menu_id, $page['id'] ) ) ) {
 						continue;
 					}
@@ -148,7 +292,7 @@ final class FrameMenu {
 	 * The new pages in the order of the site, Home first.
 	 *
 	 * @param array<string, mixed> $setup Set-up.
-	 * @return array<int, array{id: int, title: string, url: string, home: bool}>
+	 * @return array<int, array{name: string, id: int, title: string, url: string, home: bool}>
 	 */
 	private static function pages( array $setup ): array {
 		$links = FrameView::links( $setup );
@@ -156,7 +300,8 @@ final class FrameMenu {
 		foreach ( SitePlan::ordered( $setup['pages'] ) as $name => $page ) {
 			if ( isset( $links[ $name ] ) ) {
 				$pages[] = [
-					'id'    => (int) $page['post_id'],
+					'name'  => $name,
+					'id'    => Drafts::post( $page ) ? (int) $page['post_id'] : 0,
 					'title' => Drafts::title( $page ),
 					'url'   => $links[ $name ],
 					'home'  => 'home' === $page['kind'],
@@ -170,11 +315,12 @@ final class FrameMenu {
 	/**
 	 * The new pages a menu does not link to yet.
 	 *
-	 * @param array<string, mixed>             $setup  Set-up.
-	 * @param array<int, array<string, mixed>> $blocks The menu's blocks.
-	 * @return array<int, array{id: int, title: string, url: string, home: bool}>
+	 * @param array<string, mixed>                                                             $setup  Set-up.
+	 * @param array<int, array{name: string, id: int, title: string, url: string, home: bool}> $pages  From pages().
+	 * @param array<int, array<string, mixed>>                                                 $blocks The menu's blocks.
+	 * @return array<int, array{name: string, id: int, title: string, url: string, home: bool}>
 	 */
-	private static function missing( array $setup, array $blocks ): array {
+	private static function missing( array $setup, array $pages, array $blocks ): array {
 		$linked = [];
 		$home   = false;
 		foreach ( $blocks as $block ) {
@@ -185,41 +331,11 @@ final class FrameMenu {
 
 		return array_values(
 			array_filter(
-				self::pages( $setup ),
+				$pages,
 				static fn( array $page ): bool => ! ( $page['home'] && $home ) && ! ( $page['id'] && \in_array( $page['id'], $linked, true ) )
 			)
 		);
 	}
-
-	/**
-	 * The published pages a list of pages shows now and will still show.
-	 *
-	 * @param array<string, mixed> $setup Set-up.
-	 * @return array<int, array{id: int, title: string, url: string, home: bool}>
-	 */
-	private static function staying( array $setup ): array {
-		$sample = ( $setup['sample_page'] ?? true ) ? SiteSetup::sample_page_id() : 0;
-		$ours   = array_map( 'intval', array_column( $setup['pages'], 'post_id' ) );
-		$pages  = [];
-		foreach ( (array) \get_pages(
-			[
-				'parent'      => 0,
-				'sort_column' => 'menu_order,post_title',
-			]
-		) as $page ) {
-			if ( $page->ID !== $sample && ! \in_array( $page->ID, $ours, true ) ) {
-				$pages[] = [
-					'id'    => $page->ID,
-					'title' => $page->post_title,
-					'url'   => (string) \get_permalink( $page ),
-					'home'  => false,
-				];
-			}
-		}
-
-		return $pages;
-	}
-
 	/**
 	 * A menu link: its words and its address only, as a link with the ID of a draft is not drawn.
 	 *

@@ -128,9 +128,8 @@ class FrameViewTest extends SetupTestCase {
 		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
 		$labels = $this->labels( $this->header() );
 
-		$this->assertSame( [ ...$this->titles( $setup ), 'Kept page' ], array_values( array_intersect( $labels, [ ...$this->titles( $setup ), 'Kept page' ] ) ) );
-		// Only the first menu drawn, which is the header's.
-		$this->assertNotContains( $this->titles( $setup )[1], $this->labels( $this->footer_menu() ) );
+		// By their place in the order of pages, as after publishing.
+		$this->assertSame( [ 'Kept page', ...$this->titles( $setup ) ], array_values( array_intersect( $labels, [ ...$this->titles( $setup ), 'Kept page' ] ) ) );
 	}
 
 	public function test_links_are_added_after_the_ones_a_menu_holds_unless_no_menu_is_chosen(): void {
@@ -192,5 +191,79 @@ class FrameViewTest extends SetupTestCase {
 		$this->assertSame( [ 'Elsewhere', ...$this->titles( $setup ) ], $draw( 'primary' ) );
 		$this->assertSame( [ 'Elsewhere' ], $draw( 'footer' ) );
 		$this->assertCount( 1, wp_get_nav_menu_items( $menu ) );
+	}
+
+	public function test_a_classic_header_without_a_menu_lists_what_it_will_after_publishing(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->editor = get_current_user_id();
+		$this->use_classic_theme( [ 'primary' ] );
+		self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'sample-page',
+			]
+		);
+		$setup = $this->written_setup();
+		$menu  = fn(): array => $this->labels( (string) wp_page_menu( [ 'echo' => false ] ) );
+		$this->assertCount( 1, $menu() );
+
+		$this->shown( FrameView::url( $setup['id'], 'p2' ) );
+
+		$this->assertSame( $this->titles( $setup ), $menu() );
+	}
+
+	public function test_the_homepage_is_framed_as_the_front_page_also_before_it_has_a_draft(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->editor = get_current_user_id();
+		update_option( 'show_on_front', 'posts' );
+		$setup = $this->written_setup();
+
+		$home = $this->shown( FrameView::url( $setup['id'], 'p1' ) );
+		$main = $this->main_query();
+		$main->query( [ 'page_id' => $home->ID ] );
+
+		$this->assertTrue( $main->is_front_page() );
+		remove_all_filters( 'pre_option_show_on_front' );
+		remove_all_filters( 'pre_option_page_on_front' );
+		$this->assertSame( 'posts', get_option( 'show_on_front' ) );
+	}
+
+	public function test_a_framed_page_leaves_out_sample_page_in_a_menu(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->editor = get_current_user_id();
+		$this->use_classic_theme( [ 'primary' ] );
+		$sample = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_name'  => 'sample-page',
+				'post_title' => 'Sample Page',
+			]
+		);
+		$menu   = wp_create_nav_menu( 'Main' );
+		wp_update_nav_menu_item(
+			$menu,
+			0,
+			[
+				'menu-item-object-id' => $sample,
+				'menu-item-object'    => 'page',
+				'menu-item-type'      => 'post_type',
+				'menu-item-status'    => 'publish',
+			]
+		);
+		set_theme_mod( 'nav_menu_locations', [ 'primary' => $menu ] );
+		$setup = $this->written_setup();
+
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+		$labels = $this->labels(
+			(string) wp_nav_menu(
+				[
+					'theme_location' => 'primary',
+					'echo'           => false,
+				]
+			)
+		);
+
+		$this->assertNotContains( 'Sample Page', $labels );
+		$this->assertContains( 'About', $labels );
 	}
 }

@@ -19,9 +19,13 @@ jest.mock( '../../src/admin/settings/ProvidersTab', () => () => (
 	<div data-testid="providers-tab" />
 ) );
 
-jest.mock( '../../src/admin/settings/PlanTab', () => ( { outdated } ) => (
-	<div data-testid="plan-tab">{ outdated ? 'outdated' : 'current' }</div>
-) );
+jest.mock( '../../src/admin/settings/PlanTab', () => ( {
+	__esModule: true,
+	...jest.requireActual( '../../src/admin/settings/PlanTab' ),
+	default: ( { outdated } ) => (
+		<div data-testid="plan-tab">{ outdated ? 'outdated' : 'current' }</div>
+	),
+} ) );
 
 describe( 'SettingsApp — loading settings', () => {
 	let container;
@@ -528,6 +532,17 @@ describe( 'SettingsApp: tab named in the address', () => {
 	it( 'opens the tab named by ?tab=', async () => {
 		window.history.replaceState( null, '', '/?page=plume-settings&tab=voice' );
 		expect( await selectedTab() ).toBe( 'Voice' );
+	} );
+
+	it( 'drops the link to the plan once another tab is chosen', async () => {
+		window.history.replaceState( null, '', '/?tab=usage#plume-plan' );
+		expect( await selectedTab() ).toBe( 'Plan and usage' );
+		expect( window.location.hash ).toBe( '#plume-plan' );
+
+		await act( async () => {
+			container.querySelector( '[role="tab"]' ).click();
+		} );
+		expect( window.location.hash ).toBe( '' );
 	} );
 
 	it.each( [ [ 'an unknown tab', 'nope' ], [ 'markup', '<script>' ], [ 'nothing', '' ] ] )(

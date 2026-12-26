@@ -6,7 +6,9 @@
 import React from 'react';
 import { act } from 'react';
 import apiFetch from '@wordpress/api-fetch';
-import PlanTab from '../../src/admin/settings/PlanTab';
+import PlanTab, {
+	forgetPlanLink,
+} from '../../src/admin/settings/PlanTab';
 import mountRoot from './helpers/mountRoot';
 
 describe( 'PlanTab', () => {
@@ -81,7 +83,7 @@ describe( 'PlanTab', () => {
 		expect( container.textContent ).toBe( 'Current plan' );
 	} );
 
-	it( 'leads to the plan, again once the figures above it have loaded, and only once', async () => {
+	it( 'leads to the plan, again once the figures above it have loaded, until another tab is chosen', async () => {
 		window.history.replaceState( null, '', '/?tab=usage#plume-plan' );
 
 		await show( <PlanTab outdated={ false } /> );
@@ -89,10 +91,17 @@ describe( 'PlanTab', () => {
 		expect( section.scrollIntoView ).toHaveBeenCalledTimes( 2 );
 		expect( document.activeElement ).toBe( section );
 
+		// WordPress's tabs open a panel twice when the page loads.
 		await show( null );
-		expect( window.location.href ).toMatch( /\?tab=usage$/ );
 		await show( <PlanTab outdated={ false } /> );
-		expect( section.scrollIntoView ).toHaveBeenCalledTimes( 2 );
+		expect( document.activeElement ).toBe( section );
+
+		await show( null );
+		forgetPlanLink();
+		expect( window.location.href ).toMatch( /\?tab=usage$/ );
+		section.scrollIntoView.mockClear();
+		await show( <PlanTab outdated={ false } /> );
+		expect( section.scrollIntoView ).not.toHaveBeenCalled();
 	} );
 
 	it( 'stays where it is without the link to the plan', async () => {

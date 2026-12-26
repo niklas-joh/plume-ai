@@ -5,7 +5,7 @@ import apiFetch from '@wordpress/api-fetch';
 import ProvidersTab from './ProvidersTab';
 import VoiceTab from './VoiceTab';
 import FeaturesTab from './FeaturesTab';
-import PlanTab from './PlanTab';
+import PlanTab, { forgetPlanLink } from './PlanTab';
 import { addToDraft, applyPatch, pruneDraft } from './draft';
 import PageHeader from '../../shared/PageHeader';
 import Screen from '../../shared/Screen';
@@ -279,6 +279,7 @@ export default function SettingsApp() {
 				tabs={ TABS }
 				className="plume-settings-tabpanel"
 				initialTabName={ tabFromUrl() }
+				onSelect={ ( name ) => name !== 'usage' && forgetPlanLink() }
 			>
 				{ ( tab ) => {
 					if ( tab.name === 'usage' ) {

@@ -12,6 +12,21 @@ const PLAN_ID = 'plume-plan';
 const PLAN_HASH = `#${ PLAN_ID }`;
 
 /**
+ * Take `#plume-plan` off the address, so that coming back to the tab is not following the link again.
+ *
+ * @return {void}
+ */
+export function forgetPlanLink() {
+	if ( PLAN_HASH === window.location.hash ) {
+		window.history.replaceState(
+			window.history.state,
+			'',
+			window.location.pathname + window.location.search
+		);
+	}
+}
+
+/**
  * Settings tab for the monthly credits, the plan, the connection and the licence.
  *
  * The credits come from the REST API when the tab opens. The rest is printed by
@@ -87,14 +102,6 @@ function PlanSections( { showUsage } ) {
 		return () => {
 			section.hidden = true;
 			parentNode.insertBefore( section, nextSibling );
-			if ( PLAN_HASH === window.location.hash ) {
-				// Coming back to the tab is not following the link again.
-				window.history.replaceState(
-					window.history.state,
-					'',
-					window.location.pathname + window.location.search
-				);
-			}
 		};
 	}, [] );
 

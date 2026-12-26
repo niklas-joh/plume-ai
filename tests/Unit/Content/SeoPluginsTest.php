@@ -1,4 +1,10 @@
 <?php
+/**
+ * Tests for SeoPlugins.
+ *
+ * @package Plume\Tests\Unit
+ */
+
 declare( strict_types=1 );
 
 namespace Plume\Tests\Unit\Content;

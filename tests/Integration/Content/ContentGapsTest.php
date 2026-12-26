@@ -96,9 +96,9 @@ class ContentGapsTest extends IntegrationTestCase {
 			'A' => $this->make(
 				[ 'post_date' => '2026-01-03 10:00:00' ],
 				[
-					'_plume_seo_title'    => 'Title',
+					'_plume_seo_title'       => 'Title',
 					'_plume_seo_description' => 'Description',
-					'_thumbnail_id'         => (string) $thumb,
+					'_thumbnail_id'          => (string) $thumb,
 				]
 			),
 			'C' => $this->make( [ 'post_date' => '2026-01-04 10:00:00' ], [ '_plume_seo_description' => '0' ] ),

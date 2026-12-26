@@ -32,6 +32,14 @@ class SectionKit {
 	public const LOOKS = [ 'clear', 'editorial', 'bold' ];
 
 	/**
+	 * In place of a look, for a section added to a page made by hand: drawn as the first
+	 * look, but with the theme's writing width and text sizes, to sit with what is there.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const AS_PAGE = 'page';
+
+	/**
 	 * Space above and below a section, and half of it for one that touches the same tone.
 	 *
 	 * @since 2.7.0
@@ -76,17 +84,26 @@ class SectionKit {
 	protected ?array $surfaces = null;
 
 	/**
+	 * Set up a kit.
+	 *
+	 * @since NEXT_VERSION
+	 * @param bool $as_page Whether to take the page's width and text sizes, as AS_PAGE does.
+	 */
+	public function __construct( private bool $as_page = false ) {}
+
+	/**
 	 * The kit that draws a look.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $look One of LOOKS. Anything else gives the first.
+	 * @param string $look One of LOOKS, or AS_PAGE. Anything else gives the first look.
 	 * @return SectionKit
 	 */
 	public static function for_look( string $look ): SectionKit {
 		return match ( $look ) {
-			'editorial' => new EditorialLook(),
-			'bold'      => new BoldLook(),
-			default     => new self(),
+			'editorial'   => new EditorialLook(),
+			'bold'        => new BoldLook(),
+			self::AS_PAGE => new self( true ),
+			default       => new self(),
 		};
 	}
 
@@ -302,13 +319,45 @@ class SectionKit {
 			[
 				'full'         => true,
 				'surface'      => 'plain' === $tone ? [] : $surface,
-				'padding'      => [ $before === $tone ? $half : $full, self::SIDE, $after === $tone ? $half : $full, self::SIDE ],
+				'padding'      => [ $before === $tone ? $half : $full, $this->side(), $after === $tone ? $half : $full, $this->side() ],
 				'flush'        => true,
 				'gap'          => '1.5rem',
-				'content_size' => $width,
+				'content_size' => $this->width( $width ),
 				'metadata'     => self::name_of( $s['type'] ),
 			]
 		);
+	}
+
+	/**
+	 * The width to write for a part of a section. On a page made by hand, the narrow widths
+	 * give way to the theme's own (written as an empty width), so that the words line up
+	 * with what is already there. A theme that states no width keeps the kit's, as the words
+	 * would otherwise run across the whole screen.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $width One of the kit's widths.
+	 * @return string
+	 */
+	private function width( string $width ): string {
+		if ( ! $this->as_page || self::WIDE === $width ) {
+			return $width;
+		}
+		$layout = \wp_get_global_settings( [ 'layout' ] );
+
+		return empty( $layout['contentSize'] ) ? $width : '';
+	}
+
+	/**
+	 * The space to write at each side of a section. A theme with its own space at the sides
+	 * of the page is left to add it to a page made by hand, so that the words start where
+	 * the rest of the page's do.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string|null Null to write none.
+	 */
+	private function side(): ?string {
+		// Compared with true: for a setting a theme does not have, WordPress returns them all.
+		return $this->as_page && true === \wp_get_global_settings( [ 'useRootPaddingAwareAlignments' ] ) ? null : self::SIDE;
 	}
 
 	/**
@@ -480,7 +529,7 @@ class SectionKit {
 		$heading = $this->heading( $s['title'], $level, $ink, self::SECTION_SIZE, 'center' );
 		$words   = $this->paragraphs( $s['text'], 'center' );
 
-		return Blocks::join( [ $heading, '' === $words ? '' : Blocks::group( $words, [ 'content_size' => self::INTRO ] ) ] );
+		return Blocks::join( [ $heading, '' === $words ? '' : Blocks::group( $words, [ 'content_size' => $this->width( self::INTRO ) ] ) ] );
 	}
 
 	/**
@@ -706,13 +755,16 @@ class SectionKit {
 	 * @return string
 	 */
 	protected function heading( string $title, int $level, ?array $colour, string $size, string $align = '' ): string {
+		// On a page made by hand, only the main heading of an opening keeps a size of its own.
+		$theme_size = $this->as_page && self::MAIN_SIZE !== $size;
+
 		return '' === $title ? '' : Blocks::heading(
 			self::text( $title ),
 			$level,
 			[
 				'align'  => $align,
 				'colour' => $colour,
-				'size'   => $size,
+				'size'   => $theme_size ? null : $size,
 			]
 		);
 	}
@@ -728,7 +780,8 @@ class SectionKit {
 	 */
 	protected function paragraphs( array $paragraphs, string $align = '', string $size = '' ): string {
 		$options = [ 'align' => $align ];
-		if ( '' !== $size ) {
+		// On a page made by hand the words are the size of the rest of the page.
+		if ( '' !== $size && ! $this->as_page ) {
 			$options['size'] = $size;
 		}
 

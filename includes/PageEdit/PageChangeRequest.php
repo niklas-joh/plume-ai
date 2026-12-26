@@ -18,7 +18,6 @@ use Plume\PageKit\ContactForms;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
-use Plume\PageMake\PageLooks;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageTools;
 use Plume\Providers\ProviderFactory;
@@ -394,8 +393,8 @@ final class PageChangeRequest {
 				'selected' => $input['section'],
 				// Which section each part sits in.
 				'section'  => self::sections_of( $parts ),
-				// New sections match a page Plume made, and otherwise the last look picked.
-				'look'     => \in_array( $look, SectionKit::LOOKS, true ) ? $look : PageLooks::choose(),
+				// New sections match a page Plume made, and otherwise the page as it is.
+				'look'     => \in_array( $look, SectionKit::LOOKS, true ) ? $look : SectionKit::AS_PAGE,
 			],
 		];
 	}

@@ -47,6 +47,13 @@ final class ThemeColours {
 	private const MAX_VARIABLE_DEPTH = 6;
 
 	/**
+	 * Contrast with the page below which a colour is a light tint of it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const TINT = 1.25;
+
+	/**
 	 * Theme palette, kebab-case name to `[ 'slug', 'hex' ]`.
 	 *
 	 * @var array<string, array{slug: string, hex: string}>
@@ -92,6 +99,52 @@ final class ThemeColours {
 	 */
 	public static function surfaces(): array {
 		return ( new self() )->build();
+	}
+
+	/**
+	 * A background as it looks on the page, a see-through one blended over it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string|null $slug  Theme colour name, as in a block's backgroundColor.
+	 * @param mixed       $value Otherwise the colour as written in the block.
+	 * @param string      $page  The page's colour, as `#rrggbb`.
+	 * @return string|null `#rrggbb`, or null when it cannot be worked out.
+	 */
+	public static function seen( ?string $slug, mixed $value, string $page ): ?string {
+		$colours = new self();
+		$colours->read_palette();
+		if ( null !== $slug ) {
+			$value = $colours->variables[ '--wp--preset--color--' . \_wp_to_kebab_case( $slug ) ] ?? null;
+		}
+
+		return $colours->hex( $value ) ?? self::blended( $value, $page );
+	}
+
+	/**
+	 * A see-through `#rrggbbaa` or `rgba()` colour over the page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed  $value The colour.
+	 * @param string $page  The page's colour, as `#rrggbb`.
+	 * @return string|null Null for anything else.
+	 */
+	private static function blended( mixed $value, string $page ): ?string {
+		if ( ! is_string( $value ) || strlen( $value ) > 200 ) {
+			return null;
+		}
+		$value = strtolower( trim( $value ) );
+
+		if ( 1 === preg_match( '/^(#[0-9a-f]{6})([0-9a-f]{2})\z/', $value, $match ) ) {
+			return self::mix( $page, $match[1], hexdec( $match[2] ) / 255 );
+		}
+		if ( 1 === preg_match( '/^rgba\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(0?\.\d+|0)\s*\)\z/', $value, $match ) ) {
+			[ , $red, $green, $blue ] = array_map( 'intval', $match );
+			if ( $red <= 255 && $green <= 255 && $blue <= 255 ) {
+				return self::mix( $page, sprintf( '#%02x%02x%02x', $red, $green, $blue ), (float) $match[4] );
+			}
+		}
+
+		return null;
 	}
 
 	/**
@@ -387,7 +440,7 @@ final class ThemeColours {
 		$tints = array_filter(
 			$this->palette,
 			fn( array $colour ): bool => $colour['hex'] !== $page
-				&& self::contrast( $colour['hex'], $page ) < 1.25
+				&& self::contrast( $colour['hex'], $page ) < self::TINT
 				&& self::saturation( $colour['hex'] ) < 0.2
 				&& self::contrast( $colour['hex'], $this->ink['hex'] ) >= self::READABLE
 		);

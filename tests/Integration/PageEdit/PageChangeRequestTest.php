@@ -47,6 +47,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	 */
 	private array $made = [];
 
+	private ?\Closure $theme = null;
+
 	private int $editor;
 
 	/**
@@ -65,6 +67,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->replies = [];
 		$this->calls   = [];
 		$this->made    = [];
+		$this->theme   = null;
 		add_filter( 'pre_http_request', [ $this, 'service' ], 10, 3 );
 	}
 
@@ -75,6 +78,11 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		remove_filter( 'pre_http_request', [ $this, 'service' ], 10 );
 		foreach ( $this->made as $id ) {
 			wp_delete_post( $id, true );
+		}
+		if ( null !== $this->theme ) {
+			remove_filter( 'wp_theme_json_data_theme', $this->theme );
+			wp_clean_theme_json_cache();
+			$this->theme = null;
 		}
 		self::commit_transaction();
 		parent::tearDown();
@@ -714,6 +722,44 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$kept = get_post_meta( $id, PageMaker::META, true );
 		$this->assertSame( [ '[price]', '[street]' ], array_column( $kept['to_check'], 'text' ) );
 		$this->assertSame( 'bold', $kept['look'] );
+	}
+
+	public function test_a_new_section_on_a_hand_made_page_is_drawn_as_the_page(): void {
+		$this->theme = static fn( $data ) => $data->update_with(
+			[
+				'version'  => 3,
+				'settings' => [ 'layout' => [ 'contentSize' => '640px' ] ],
+			]
+		);
+		add_filter( 'wp_theme_json_data_theme', $this->theme );
+		wp_clean_theme_json_cache();
+		$id = $this->page( [ self::WORDS ] );
+		// What a change leaves on a page Plume did not make: details to check, and no look.
+		update_post_meta( $id, PageMaker::META, [ 'to_check' => [] ] );
+		$this->replies = [
+			$this->proposes(
+				[
+					[
+						'op'      => 'add_section',
+						'after'   => 1,
+						'section' => [
+							'type'  => 'text',
+							'tone'  => 'plain',
+							'title' => 'Prices',
+							'text'  => 'Ask at the counter.',
+						],
+					],
+				]
+			),
+		];
+
+		$response = $this->ask( $id, [ self::WORDS ] );
+
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$markup = $response->get_data()['sections'][1]['markup'];
+		$this->assertStringContainsString( 'Prices', $markup );
+		$this->assertStringNotContainsString( 'contentSize', $markup );
+		$this->assertStringNotContainsString( 'font-size', $markup );
 	}
 
 	/**

@@ -25,8 +25,8 @@ function plain( words ) {
  * @return {string}
  */
 function start( words ) {
-	const [ all ] = String( words ?? '' ).split( '\n' );
-	return all.length > 40 ? `${ all.slice( 0, 40 ).trim() }…` : all;
+	const [ first ] = String( words ?? '' ).split( '\n' );
+	return first.length > 40 ? `${ first.slice( 0, 40 ).trim() }…` : first;
 }
 
 /**

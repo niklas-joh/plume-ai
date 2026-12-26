@@ -233,8 +233,9 @@ final class PageChangeRequest {
 		return self::alone(
 			static function () use ( $choice, $data, $request, $prepared, $metadata ): array|\WP_Error {
 				// The reply is read before the change is applied, unlike one in the editor.
-				$page   = [ 'proposed' => true ] + $prepared['page'];
-				$result = self::ask( $choice, $data, $request, $page, $metadata + [ 'post_id' => $page['post_id'] ] );
+				$page             = $prepared['page'];
+				$page['proposed'] = true;
+				$result           = self::ask( $choice, $data, $request, $page, $metadata + [ 'post_id' => $page['post_id'] ] );
 
 				return \is_wp_error( $result ) ? $result : $result + [ 'shape' => self::shape( $prepared ) ];
 			}

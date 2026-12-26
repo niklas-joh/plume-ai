@@ -144,6 +144,28 @@ it( 'shows bracketed gaps and links as words, not as marks', () => {
 	);
 } );
 
+it( 'places a multi-line before value under its label', () => {
+	render( {
+		...CARD,
+		change: 'kept-1',
+		preview: {
+			answer: '',
+			changes: [
+				{
+					op: 'swap_section',
+					before: 'Heading\nBody text.',
+					after: 'Gift vouchers',
+				},
+			],
+			addresses: { added: [], removed: [] },
+		},
+	} );
+
+	expect( container.textContent ).toContain(
+		'Before: \nHeading\nBody text.'
+	);
+} );
+
 it( 'offers nothing once the page cannot be changed', () => {
 	render( { ...CARD, edit_url: '' } );
 

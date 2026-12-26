@@ -35,13 +35,14 @@ final class PagePreview {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $lookup A list from PageList.
-	 * @param string               $look   One of SectionKit::LOOKS.
+	 * @param string               $look   One of PageLooks::ids().
 	 * @return string|null
 	 */
 	public static function document( array $lookup, string $look ): ?string {
 		[ $sections ] = PageMaker::still_usable( (array) $lookup['sections'] );
 		$theme        = ThemePages::for_page();
-		$content      = SectionKit::for_look( $look )->page( [ 'sections' => $sections ], $theme['shows_title'] );
+		$design       = PageLooks::settings( $look );
+		$content      = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], $theme['shows_title'] );
 
 		return \is_wp_error( $content ) ? null : self::of_content( $content, $theme['shows_title'], (string) $lookup['title'] );
 	}

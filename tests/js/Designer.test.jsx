@@ -8,13 +8,27 @@ import apiFetch from '@wordpress/api-fetch';
 import DesignButton from '../../src/admin/components/Design/DesignButton';
 import DesignerModal from '../../src/admin/components/Design/DesignerModal';
 import mountRoot from './helpers/mountRoot';
+import { chosen, design, designChoice } from './helpers/designChoice';
 
 const PREVIEWS = {
 	clear: '/?plume_sample=clear',
 	editorial: '/?plume_sample=editorial',
 	bold: '/?plume_sample=bold',
 };
-const CHOICE = { design: 'editorial', swatch: '#123456', previews: PREVIEWS };
+const CHOICE = designChoice( { design: 'editorial', previews: PREVIEWS } );
+const MINE = design( 'd0123456789', {
+	name: 'Nursery',
+	saved: true,
+	style: 'bold',
+	corners: 'square',
+} );
+// What someone who may keep designs is told, with one design already kept.
+const KEEPER = {
+	...CHOICE,
+	canSave: true,
+	colours: [ { slug: 'accent-2', name: 'Plum', hex: '#503aa8' } ],
+	designs: [ MINE, ...CHOICE.designs ],
+};
 
 describe( 'DesignButton', () => {
 	let container;
@@ -24,7 +38,7 @@ describe( 'DesignButton', () => {
 	const render = () =>
 		act( () => {
 			root.render(
-				<DesignButton design="bold" swatch="#123456" onClick={ () => {} } />
+				<DesignButton name="Bold" swatch="#123456" onClick={ () => {} } />
 			);
 		} );
 
@@ -72,7 +86,9 @@ describe( 'DesignerModal', () => {
 	const press = ( label ) => act( async () => button( label ).click() );
 
 	it( 'opens on the design in use and keeps nothing until it is used', async () => {
-		apiFetch.mockResolvedValueOnce( CHOICE ).mockResolvedValueOnce( {} );
+		apiFetch
+			.mockResolvedValueOnce( CHOICE )
+			.mockResolvedValueOnce( chosen( 'bold' ) );
 		await render();
 		expect( checked() ).toBe( 'editorial' );
 		expect( container.textContent ).toContain( 'uses no credits' );
@@ -87,7 +103,10 @@ describe( 'DesignerModal', () => {
 			method: 'POST',
 			data: { design: 'bold' },
 		} );
-		expect( onUsed ).toHaveBeenCalledWith( 'bold', '#123456' );
+		expect( onUsed ).toHaveBeenCalledWith(
+			'bold',
+			{ name: 'Bold', swatch: '#111' }
+		);
 		expect( onClose ).toHaveBeenCalled();
 	} );
 
@@ -223,5 +242,172 @@ describe( 'DesignerModal', () => {
 
 		expect( onClose ).toHaveBeenCalled();
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	// The radios of the adjustments, by what is written beside them.
+	const option = ( label ) =>
+		[ ...container.querySelectorAll( '.plume-adjust__group label' ) ].find(
+			( found ) => label === found.textContent
+		);
+	const adjust = ( label ) =>
+		act( async () => option( label ).querySelector( 'input' ).click() );
+	const pick = ( id ) =>
+		act( async () =>
+			container.querySelector( `[type="radio"][value="${ id }"]` ).click()
+		);
+	// Opens the adjustments where they take the designs' place, as in jsdom.
+	const openAdjustments = () => press( 'Adjust colour, corners and more' );
+	const typeName = ( value ) =>
+		act( async () => {
+			const input = container.querySelector( 'input[type="text"]' );
+			Object.getOwnPropertyDescriptor(
+				window.HTMLInputElement.prototype,
+				'value'
+			).set.call( input, value );
+			input.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+		} );
+	const sent = () => apiFetch.mock.calls.at( -1 )[ 0 ];
+
+	it( 'offers no adjustments to someone who cannot keep designs', async () => {
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		await render();
+
+		expect( button( 'Adjust colour, corners and more' ) ).toBeUndefined();
+		expect( container.textContent ).not.toContain( 'Your designs' );
+	} );
+
+	it( 'previews an adjustment without saving it', async () => {
+		apiFetch.mockResolvedValueOnce( KEEPER );
+		const width = jest
+			.spyOn( window.HTMLElement.prototype, 'clientWidth', 'get' )
+			.mockReturnValue( 600 );
+		await render( { selected: 'bold' } );
+		await openAdjustments();
+
+		await adjust( 'Round' );
+		await adjust( 'Plum' );
+		await adjust( 'Roomy' );
+
+		expect(
+			[ ...container.querySelectorAll( '.plume-designer__preview iframe' ) ]
+				.at( -1 )
+				.getAttribute( 'src' )
+		).toBe(
+			`${ PREVIEWS.bold }&plume_colour=accent-2&plume_corners=round&plume_spacing=roomy&plume_wide=1`
+		);
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		width.mockRestore();
+	} );
+
+	it( 'saves an adjusted design under a free name and uses it', async () => {
+		const made = design( 'dabcdefghij', {
+			name: 'My Bold',
+			saved: true,
+			style: 'bold',
+			corners: 'round',
+		} );
+		apiFetch
+			.mockResolvedValueOnce( KEEPER )
+			.mockResolvedValueOnce( {
+				id: made.id,
+				designs: [ MINE, made, ...CHOICE.designs ],
+			} )
+			.mockResolvedValueOnce( {
+				design: made.id,
+				name: 'My Bold',
+				swatch: '#111',
+			} );
+		await render( { selected: 'bold' } );
+		await openAdjustments();
+		await adjust( 'Round' );
+		// Choosing what the look already does is no adjustment.
+		await adjust( 'Large' );
+		await adjust( 'Regular' );
+
+		await press( 'Save and use' );
+
+		expect( apiFetch.mock.calls[ 1 ][ 0 ] ).toEqual( {
+			path: '/plume/v1/page-designs',
+			method: 'POST',
+			data: {
+				name: 'My Bold',
+				style: 'bold',
+				colour: '',
+				corners: 'round',
+				spacing: '',
+				headings: '',
+			},
+		} );
+		expect( sent().data ).toEqual( { design: made.id } );
+		expect( onUsed ).toHaveBeenCalledWith(
+			made.id,
+			{ name: 'My Bold', swatch: '#111' }
+		);
+	} );
+
+	it( 'does not use a design that could not be saved', async () => {
+		apiFetch
+			.mockResolvedValueOnce( KEEPER )
+			.mockRejectedValueOnce( { message: 'That name is taken.' } );
+		await render( { selected: 'bold' } );
+		await openAdjustments();
+		await adjust( 'Round' );
+		await typeName( 'Nursery' );
+
+		await press( 'Save and use' );
+
+		expect( container.textContent ).toContain( 'That name is taken.' );
+		expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
+	it( 'changes a saved design, or keeps it and saves a copy', async () => {
+		apiFetch.mockResolvedValueOnce( KEEPER ).mockResolvedValue( {
+			id: MINE.id,
+			designs: KEEPER.designs,
+		} );
+		await render( { selected: MINE.id } );
+		await openAdjustments();
+		await adjust( 'Soft' );
+
+		await press( 'Save changes' );
+		expect( sent().path ).toBe( `/plume/v1/page-designs/${ MINE.id }` );
+		expect( sent().data.corners ).toBe( 'soft' );
+
+		await press( 'Save as a new design' );
+		expect( sent().path ).toBe( '/plume/v1/page-designs' );
+		expect( sent().data.name ).toBe( 'Nursery 2' );
+	} );
+
+	it( 'asks before deleting a saved design', async () => {
+		const onChanged = jest.fn();
+		apiFetch
+			.mockResolvedValueOnce( { ...KEEPER, design: MINE.id } )
+			.mockResolvedValueOnce( { id: MINE.id, designs: CHOICE.designs } );
+		await render( { onChanged } );
+		await openAdjustments();
+
+		await press( 'Delete' );
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		await press( 'Delete design' );
+
+		expect( sent() ).toEqual( {
+			path: `/plume/v1/page-designs/${ MINE.id }`,
+			method: 'DELETE',
+		} );
+		// The design it was based on takes its place, and the opener is told
+		// what its own design is now.
+		expect( container.textContent ).toContain( 'Adjust Bold' );
+		expect( onChanged ).toHaveBeenCalledWith( 'clear', {
+			name: 'Clear',
+			swatch: '#111',
+		} );
+	} );
+
+	it( 'falls back to the person’s design where the one asked for has gone', async () => {
+		apiFetch.mockResolvedValueOnce( CHOICE );
+		await render( { selected: 'dgone000000' } );
+
+		expect( checked() ).toBe( 'editorial' );
 	} );
 } );

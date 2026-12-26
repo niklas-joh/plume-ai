@@ -762,6 +762,47 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( 'font-size', $markup );
 	}
 
+	public function test_a_new_section_keeps_the_adjustments_the_page_was_made_with(): void {
+		$id = $this->page( [ self::WORDS ] );
+		update_post_meta(
+			$id,
+			PageMaker::META,
+			[
+				'look'   => 'clear',
+				'design' => [
+					'style'   => 'clear',
+					'corners' => 'round',
+				],
+			]
+		);
+		$this->replies = [
+			$this->proposes(
+				[
+					[
+						'op'      => 'add_section',
+						'after'   => 1,
+						'section' => [
+							'type'    => 'call_to_action',
+							'tone'    => 'plain',
+							'title'   => 'Visit us',
+							'buttons' => [
+								[
+									'label' => 'Find us',
+									'link'  => 'https://example.org/find',
+								],
+							],
+						],
+					],
+				]
+			),
+		];
+
+		$response = $this->ask( $id, [ self::WORDS ] );
+
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
+		$this->assertStringContainsString( 'border-radius:999px', $response->get_data()['sections'][1]['markup'] );
+	}
+
 	/**
 	 * An editor who may not post any HTML, as on a multisite.
 	 */

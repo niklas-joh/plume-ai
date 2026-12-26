@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\PageMake;
 
 use Plume\Core\ModuleRegistry;
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -144,7 +145,14 @@ final class SamplePage {
 			return;
 		}
 
-		$page = self::stand_in( $look );
+		// The designer's adjustments to the look. The nonce does not cover them: each is one of a few
+		// fixed values, and anything else counts as empty.
+		$design = [ 'style' => $look ];
+		foreach ( array_merge( [ 'colour' ], array_keys( DesignSettings::CHOICES ) ) as $setting ) {
+			$design[ $setting ] = isset( $_GET[ 'plume_' . $setting ] ) ? sanitize_text_field( wp_unslash( $_GET[ 'plume_' . $setting ] ) ) : '';
+		}
+
+		$page = self::stand_in( DesignSettings::clean( $design ) );
 		if ( null === $page ) {
 			return;
 		}
@@ -325,10 +333,10 @@ final class SamplePage {
 	 * They sit in the object cache so that the theme's own lookups find them, and their meta is
 	 * answered here. Nothing reaches the database, and writes to their meta are refused.
 	 *
-	 * @param string $look One of SectionKit::LOOKS.
+	 * @param array<string, string> $design As DesignSettings::clean() leaves it.
 	 * @return \WP_Post|null The page, or null when the words cannot be built, as a translation might cause.
 	 */
-	private static function stand_in( string $look ): ?\WP_Post {
+	private static function stand_in( array $design ): ?\WP_Post {
 		// Different on every request, so that one request never removes another's posts.
 		$page_id    = wp_rand( self::ID_FLOOR, self::ID_FLOOR + self::ID_SPAN );
 		$picture_id = $page_id + 1;
@@ -382,7 +390,7 @@ final class SamplePage {
 				'post_mime_type' => 'image/webp',
 			]
 		);
-		$content = SectionKit::for_look( $look )->page( [ 'sections' => self::sections( $picture->ID ) ], $theme['shows_title'] );
+		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => self::sections( $picture->ID ) ], $theme['shows_title'] );
 		if ( is_wp_error( $content ) ) {
 			return null;
 		}

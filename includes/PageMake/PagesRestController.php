@@ -32,8 +32,8 @@ final class PagesRestController {
 	 */
 	public function register_routes(): void {
 		$look = [
-			'type' => 'string',
-			'enum' => PageLooks::ids(),
+			'type'    => 'string',
+			'pattern' => PageLooks::ID_PATTERN,
 		];
 
 		RestApi::register(
@@ -103,7 +103,7 @@ final class PagesRestController {
 				: [
 					'state'   => 'ready',
 					'preview' => $preview,
-				] + ( PageLooks::enabled() ? self::design( $look ) : [] ) )
+				] + ( PageLooks::enabled() ? [ 'look' => $look ] + PageLooks::label( $look ) : [] ) )
 		);
 	}
 
@@ -135,20 +135,6 @@ final class PagesRestController {
 		$drawn = ( new PageRedraw() )->redraw( $id, \get_current_user_id(), (string) $request['look'] );
 
 		return \is_wp_error( $drawn ) ? $drawn : $this->made_card( $id, (array) PageList::get( $id ) );
-	}
-
-	/**
-	 * What the card's design button shows.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $look The page's design.
-	 * @return array{look: string, swatch: string}
-	 */
-	private static function design( string $look ): array {
-		return [
-			'look'   => $look,
-			'swatch' => PageLooks::swatch(),
-		];
 	}
 
 	/**
@@ -185,8 +171,9 @@ final class PagesRestController {
 		$found = 'made' === $state['state'] && PageLooks::enabled() ? PageRedraw::check( $id, \get_current_user_id() ) : null;
 		if ( \is_array( $found ) ) {
 			$card['can_change'] = true;
-			$card              += self::design( $found['meta']['look'] );
-			$card['preview']    = PagePreview::of_content( $found['post']->post_content, (bool) $found['meta']['shows_title'], $found['post']->post_title );
+			// The colour the page was drawn with, which its saved design may no longer have.
+			$card           += [ 'look' => $found['meta']['look'] ] + PageLooks::label( $found['meta']['look'], $found['meta']['design']['colour'] ?? null );
+			$card['preview'] = PagePreview::of_content( $found['post']->post_content, (bool) $found['meta']['shows_title'], $found['post']->post_title );
 		}
 
 		return new \WP_REST_Response( $card );

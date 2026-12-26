@@ -54,6 +54,27 @@ final class ThemeColours {
 	public const TINT = 1.25;
 
 	/**
+	 * Contrast with the page that a chosen brand colour needs, so that its buttons can be seen.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const DISTINCT = 3.0;
+
+	/**
+	 * Most colours a design is offered.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const MAX_CHOICES = 12;
+
+	/**
+	 * The name people see for each palette colour, by its kebab-case name.
+	 *
+	 * @var array<string, string>
+	 */
+	private array $names = [];
+
+	/**
 	 * Theme palette, kebab-case name to `[ 'slug', 'hex' ]`.
 	 *
 	 * @var array<string, array{slug: string, hex: string}>
@@ -95,10 +116,41 @@ final class ThemeColours {
 	 * itself: its `bg` is for cards that sit on a toned section.
 	 *
 	 * @since 2.7.0
+	 * @param string $colour Name of a theme colour to use as the brand colour. One the theme no longer
+	 *                       has, or that does not stand out from the page, gives the theme's own.
 	 * @return array<string, array{bg: array, text: array, link: array, button: array{bg: array, text: array}}>
 	 */
-	public static function surfaces(): array {
-		return ( new self() )->build();
+	public static function surfaces( string $colour = '' ): array {
+		return ( new self() )->build( $colour );
+	}
+
+	/**
+	 * The colours a design can be given: the theme's own brand colour, and every theme colour that
+	 * stands out from the page.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{own: string, colours: array<int, array{slug: string, name: string, hex: string}>}
+	 *         `own` and each `hex` are `#rrggbb`.
+	 */
+	public static function choices(): array {
+		$colours = new self();
+		$own     = $colours->build()['accent']['bg']['hex'];
+		$offered = [];
+		foreach ( $colours->palette as $kebab => $entry ) {
+			// One swatch for each shade, and none that repeats the theme's own.
+			if ( $own !== $entry['hex'] && self::contrast( $entry['hex'], $colours->page['hex'] ) >= self::DISTINCT ) {
+				$offered[ $entry['hex'] ] ??= [
+					'slug' => $entry['slug'],
+					'name' => $colours->names[ $kebab ] ?? $entry['slug'],
+					'hex'  => $entry['hex'],
+				];
+			}
+		}
+
+		return [
+			'own'     => $own,
+			'colours' => array_slice( array_values( $offered ), 0, self::MAX_CHOICES ),
+		];
 	}
 
 	/**
@@ -166,9 +218,10 @@ final class ThemeColours {
 	 * Read the theme and choose the colours.
 	 *
 	 * @since 2.7.0
+	 * @param string $colour As for surfaces().
 	 * @return array<string, array<string, array>>
 	 */
-	private function build(): array {
+	private function build( string $colour = '' ): array {
 		$theme = $this->theme_values();
 		$this->read_palette();
 		$this->read_styles();
@@ -187,7 +240,11 @@ final class ThemeColours {
 
 		$soft   = $this->soft();
 		$strong = $this->strong();
-		$accent = [ 'hex' => $this->accent( $strong )['hex'] ];
+		$chosen = $this->palette[ \_wp_to_kebab_case( $colour ) ] ?? null;
+		if ( null === $chosen || self::contrast( $chosen['hex'], $this->page['hex'] ) < self::DISTINCT ) {
+			$chosen = $this->accent( $strong );
+		}
+		$accent = [ 'hex' => $chosen['hex'] ];
 
 		$plain_button = $this->pair( $accent, $this->on( $accent['hex'] ) );
 		$toned_button = $this->pair( $this->page, $this->on( $this->page['hex'] ) );
@@ -295,6 +352,9 @@ final class ThemeColours {
 					'slug' => $entry['slug'],
 					'hex'  => $hex,
 				];
+				if ( is_string( $entry['name'] ?? null ) ) {
+					$this->names[ $kebab ] = \sanitize_text_field( $entry['name'] );
+				}
 			}
 		}
 	}

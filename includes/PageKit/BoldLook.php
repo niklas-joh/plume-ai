@@ -42,8 +42,7 @@ final class BoldLook extends SectionKit {
 	 * @return string
 	 */
 	protected function build( array $s, int $level, ?string $before, ?string $after ): string {
-		$this->surfaces ??= ThemeColours::surfaces();
-		$soft             = $this->surfaces['soft'];
+		$soft = $this->surfaces()['soft'];
 
 		switch ( $s['type'] ) {
 			case 'hero':
@@ -69,7 +68,7 @@ final class BoldLook extends SectionKit {
 				break;
 			case 'questions':
 				$answers = array_map(
-					static fn( array $item ): string => self::tile(
+					fn( array $item ): string => $this->tile(
 						Blocks::details( self::text( $item['title'] ), $item['text'] ),
 						$soft,
 						'1.4rem'
@@ -85,22 +84,22 @@ final class BoldLook extends SectionKit {
 						$this->paragraphs( $s['text'] ),
 					]
 				);
-				$inner = self::tile(
+				$inner = $this->tile(
 					// Inside a panel a phone has less room for two words side by side.
 					Blocks::columns( [ $head, Blocks::table( self::fact_rows( $s ), 22 ) ], 'top', '2rem', [ [ 'width' => '38%' ], [ 'width' => '62%' ] ] ),
 					$soft,
-					self::PANEL
+					$this->space( self::PANEL )
 				);
 				break;
 			case 'text':
-				$inner = self::tile(
+				$inner = $this->tile(
 					Blocks::join( [ $this->heading( $s['title'], $level, $soft['text'], self::SECTION_SIZE ), $this->paragraphs( $s['text'] ) ] ),
 					$soft,
-					self::PANEL
+					$this->space( self::PANEL )
 				);
 				break;
 			case 'form':
-				$inner = self::tile(
+				$inner = $this->tile(
 					Blocks::join(
 						[
 							$this->heading( $s['title'], $level, $soft['text'], self::SECTION_SIZE ),
@@ -109,12 +108,12 @@ final class BoldLook extends SectionKit {
 						]
 					),
 					$soft,
-					self::PANEL
+					$this->space( self::PANEL )
 				);
 				break;
 			default: // The call to action.
-				$strong = $this->surfaces['strong'];
-				$inner  = self::tile(
+				$strong = $this->surfaces()['strong'];
+				$inner  = $this->tile(
 					Blocks::join(
 						[
 							$this->heading( $s['title'], $level, $strong['text'], 'clamp(2.2rem, 5.4vw, 4rem)', 'center' ),
@@ -123,7 +122,7 @@ final class BoldLook extends SectionKit {
 						]
 					),
 					$strong,
-					'clamp(2.5rem, 7vw, 5.5rem)'
+					$this->space( 'clamp(2.5rem, 7vw, 5.5rem)' )
 				);
 		}
 
@@ -143,10 +142,10 @@ final class BoldLook extends SectionKit {
 		$width = in_array( $s['type'], [ 'questions', 'text', 'form' ], true ) ? self::NARROW : self::PAGE;
 
 		return Blocks::group(
-			self::wrapping( $s, $inner ),
+			$this->wrapping( $s, $inner ),
 			[
 				'full'         => true,
-				'padding'      => [ $space, self::SIDE, $space, self::SIDE ],
+				'padding'      => [ $this->space( $space ), self::SIDE, $this->space( $space ), self::SIDE ],
 				'flush'        => true,
 				'gap'          => self::GAP,
 				'content_size' => $width,
@@ -164,12 +163,12 @@ final class BoldLook extends SectionKit {
 	 * @param string               $padding Space inside.
 	 * @return string
 	 */
-	private static function tile( string $inner, array $surface, string $padding = self::TILE ): string {
+	private function tile( string $inner, array $surface, string $padding = self::TILE ): string {
 		return Blocks::box(
 			$inner,
 			[
 				'surface' => $surface,
-				'radius'  => self::RADIUS,
+				'radius'  => $this->radius( self::RADIUS ),
 				'padding' => $padding,
 			]
 		);
@@ -184,7 +183,7 @@ final class BoldLook extends SectionKit {
 	 * @param string[]                         $widths   Width of each column, or none for equal ones.
 	 * @return string
 	 */
-	private static function panels( array $cells, array $surfaces, array $widths = [] ): string {
+	private function panels( array $cells, array $surfaces, array $widths = [] ): string {
 		$each = [];
 		foreach ( $cells as $index => $cell ) {
 			// A cell that only fills up a row has no panel.
@@ -192,7 +191,7 @@ final class BoldLook extends SectionKit {
 				? []
 				: [
 					'surface' => $surfaces[ $index ],
-					'radius'  => self::RADIUS,
+					'radius'  => $this->radius( self::RADIUS ),
 					'padding' => self::TILE,
 				];
 			if ( isset( $widths[ $index ] ) ) {
@@ -213,10 +212,10 @@ final class BoldLook extends SectionKit {
 	 * @param int                              $across   Panels in a row.
 	 * @return string[]
 	 */
-	private static function panel_rows( array $cells, array $surfaces, int $across ): array {
+	private function panel_rows( array $cells, array $surfaces, int $across ): array {
 		$rows = [];
 		foreach ( array_chunk( $cells, max( 1, $across ) ) as $number => $row ) {
-			$rows[] = self::panels( array_pad( $row, $across, '' ), array_slice( $surfaces, $number * $across, $across ) );
+			$rows[] = $this->panels( array_pad( $row, $across, '' ), array_slice( $surfaces, $number * $across, $across ) );
 		}
 
 		return $rows;
@@ -252,8 +251,8 @@ final class BoldLook extends SectionKit {
 	 * @return string
 	 */
 	private function opener( array $s, int $level ): string {
-		$accent = $this->surfaces['accent'];
-		$words  = self::tile(
+		$accent = $this->surfaces()['accent'];
+		$words  = $this->tile(
 			Blocks::join(
 				[
 					'' === $s['detail'] ? '' : Blocks::paragraph( '<strong>' . self::text( $s['detail'] ) . '</strong>', [ 'size' => '0.95rem' ] ),
@@ -263,12 +262,12 @@ final class BoldLook extends SectionKit {
 				]
 			),
 			$accent,
-			self::PANEL
+			$this->space( self::PANEL )
 		);
 		if ( null === $s['picture'] ) {
 			return $words;
 		}
-		$picture = Blocks::image( $this->picture( $s['picture'] ), '4/5', self::RADIUS, true );
+		$picture = Blocks::image( $this->picture( $s['picture'] ), '4/5', $this->radius( self::RADIUS ), true );
 
 		return self::picture_beside( $s, $picture, $words, 'center', self::GAP, 40 );
 	}
@@ -289,11 +288,11 @@ final class BoldLook extends SectionKit {
 		$cells    = [];
 		$surfaces = [];
 		foreach ( $s['items'] as $index => $item ) {
-			$surface    = $this->surfaces[ ! $pictured && ( 0 === $index || ( $mosaic && 3 === $index ) ) ? 'strong' : 'soft' ];
+			$surface    = $this->surfaces()[ ! $pictured && ( 0 === $index || ( $mosaic && 3 === $index ) ) ? 'strong' : 'soft' ];
 			$surfaces[] = $surface;
 			$cells[]    = Blocks::join(
 				[
-					$pictured ? Blocks::image( $this->picture( $item['picture'] ), '4/3', '16px', true ) : '',
+					$pictured ? Blocks::image( $this->picture( $item['picture'] ), '4/3', $this->radius( '16px' ), true ) : '',
 					$this->heading( $item['title'], $below, $surface['text'], self::TILE_SIZE ),
 					'' === $item['text'] ? '' : Blocks::paragraph( $item['text'] ),
 				]
@@ -302,13 +301,13 @@ final class BoldLook extends SectionKit {
 
 		if ( $mosaic ) {
 			return [
-				self::panels( array_slice( $cells, 0, 2 ), array_slice( $surfaces, 0, 2 ), [ '60%', '40%' ] ),
-				self::panels( array_slice( $cells, 2 ), array_slice( $surfaces, 2 ), [ '40%', '60%' ] ),
+				$this->panels( array_slice( $cells, 0, 2 ), array_slice( $surfaces, 0, 2 ), [ '60%', '40%' ] ),
+				$this->panels( array_slice( $cells, 2 ), array_slice( $surfaces, 2 ), [ '40%', '60%' ] ),
 			];
 		}
 
 		// Four sit two by two, so that none is left on a row of its own.
-		return self::panel_rows( $cells, $surfaces, 4 === $count ? 2 : min( $s['columns'], 3 ) );
+		return $this->panel_rows( $cells, $surfaces, 4 === $count ? 2 : min( $s['columns'], 3 ) );
 	}
 
 	/**
@@ -321,7 +320,7 @@ final class BoldLook extends SectionKit {
 	 */
 	private function numbered( array $s, int $level ): array {
 		$below = self::item_level( $s, $level );
-		$soft  = $this->surfaces['soft'];
+		$soft  = $this->surfaces()['soft'];
 		$cells = [];
 		foreach ( $s['items'] as $index => $item ) {
 			$cells[] = Blocks::join(
@@ -339,7 +338,7 @@ final class BoldLook extends SectionKit {
 			);
 		}
 
-		return [ self::panels( $cells, array_fill( 0, count( $cells ), $soft ) ) ];
+		return [ $this->panels( $cells, array_fill( 0, count( $cells ), $soft ) ) ];
 	}
 
 	/**
@@ -351,8 +350,8 @@ final class BoldLook extends SectionKit {
 	 * @return string
 	 */
 	private function feature( array $s, int $level ): string {
-		$soft  = $this->surfaces['soft'];
-		$words = self::tile(
+		$soft  = $this->surfaces()['soft'];
+		$words = $this->tile(
 			Blocks::join(
 				[
 					$this->heading( $s['title'], $level, $soft['text'], self::SECTION_SIZE ),
@@ -362,12 +361,12 @@ final class BoldLook extends SectionKit {
 				]
 			),
 			$soft,
-			self::PANEL
+			$this->space( self::PANEL )
 		);
 		if ( null === $s['picture'] ) {
 			return $words;
 		}
-		$picture = Blocks::image( $this->picture( $s['picture'] ), '1', self::RADIUS, true );
+		$picture = Blocks::image( $this->picture( $s['picture'] ), '1', $this->radius( self::RADIUS ), true );
 
 		return self::picture_beside( $s, $picture, $words, 'center', self::GAP, 45 );
 	}
@@ -384,7 +383,7 @@ final class BoldLook extends SectionKit {
 		$cells    = [];
 		$surfaces = [];
 		foreach ( $s['items'] as $index => $item ) {
-			$surfaces[] = $this->surfaces[ $tones[ $index % 3 ] ];
+			$surfaces[] = $this->surfaces()[ $tones[ $index % 3 ] ];
 			$cells[]    = Blocks::join(
 				[
 					Blocks::paragraph(
@@ -401,7 +400,7 @@ final class BoldLook extends SectionKit {
 
 		$per_row = 4 === count( $cells ) ? 2 : count( $cells );
 
-		return self::panel_rows( $cells, $surfaces, $per_row );
+		return $this->panel_rows( $cells, $surfaces, $per_row );
 	}
 
 	/**
@@ -417,7 +416,7 @@ final class BoldLook extends SectionKit {
 		$cells    = [];
 		$surfaces = [];
 		foreach ( $s['items'] as $item ) {
-			$surface    = $this->surfaces[ $item['featured'] ? 'strong' : 'soft' ];
+			$surface    = $this->surfaces()[ $item['featured'] ? 'strong' : 'soft' ];
 			$surfaces[] = $surface;
 			$cells[]    = Blocks::join(
 				[
@@ -436,7 +435,7 @@ final class BoldLook extends SectionKit {
 			);
 		}
 
-		return [ self::panels( $cells, $surfaces ) ];
+		return [ $this->panels( $cells, $surfaces ) ];
 	}
 
 	/**
@@ -447,13 +446,13 @@ final class BoldLook extends SectionKit {
 	 * @return string[]
 	 */
 	private function sayings( array $s ): array {
-		$soft  = $this->surfaces['soft'];
+		$soft  = $this->surfaces()['soft'];
 		$cells = array_map(
 			static fn( array $item ): string => Blocks::quote( $item['text'], self::text( $item['citation'] ), $soft ),
 			$s['items']
 		);
 		$count = count( $cells );
 
-		return self::panel_rows( $cells, array_fill( 0, $count, $soft ), $count <= 3 ? $count : ( 4 === $count ? 2 : 3 ) );
+		return $this->panel_rows( $cells, array_fill( 0, $count, $soft ), $count <= 3 ? $count : ( 4 === $count ? 2 : 3 ) );
 	}
 }

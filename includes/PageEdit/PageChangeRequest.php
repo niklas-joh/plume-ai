@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Content\SaveCheck;
 use Plume\PageKit\ContactForms;
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
@@ -380,7 +381,9 @@ final class PageChangeRequest {
 		$locked_template = $this->editor->is_template_locked( $post );
 		$parts           = PageParts::of( $content, $tree, $locked_template );
 		$check           = \get_post_meta( $post->ID, PageMaker::META, true );
-		$look            = \is_array( $check ) ? ( $check['look'] ?? null ) : null;
+		// A page Plume made keeps its design's settings. One made before designs had any keeps only a look.
+		$design = \is_array( $check ) && \is_array( $check['design'] ?? null ) ? DesignSettings::clean( $check['design'] ) : [];
+		$look   = $design['style'] ?? ( \is_array( $check ) ? ( $check['look'] ?? null ) : null );
 
 		return [
 			'parts' => $parts,
@@ -395,6 +398,7 @@ final class PageChangeRequest {
 				'section'  => self::sections_of( $parts ),
 				// New sections match a page Plume made, and otherwise the page as it is.
 				'look'     => \in_array( $look, SectionKit::LOOKS, true ) ? $look : SectionKit::AS_PAGE,
+				'design'   => $design,
 			],
 		];
 	}
@@ -526,7 +530,7 @@ final class PageChangeRequest {
 			}
 		}
 
-		$result = PageChanges::apply( $page['content'], $changes, $page['template'], $page['look'] );
+		$result = PageChanges::apply( $page['content'], $changes, $page['template'], $page['look'], $page['design'] );
 		if ( \is_wp_error( $result ) ) {
 			return 'plume_page_no_change' === $result->get_error_code() ? self::unchanged( $answer, $credits ) : $result;
 		}
@@ -616,7 +620,7 @@ final class PageChangeRequest {
 	private static function page_data( array $parts, array $page, array $input ): array {
 		$shown = [];
 		// Backgrounds, so that a new or swapped section can be chosen to fit.
-		$surfaces = $page['template'] ? [] : ThemeColours::surfaces();
+		$surfaces = $page['template'] ? [] : ThemeColours::surfaces( $page['design']['colour'] ?? '' );
 		foreach ( $parts as $number => $part ) {
 			$tone    = [] !== $surfaces && null !== $part['section'] ? SectionChange::tone( $part['node'], $surfaces ) : null;
 			$section = $page['section'][ $number ];

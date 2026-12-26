@@ -1,19 +1,78 @@
-import { useCallback, useEffect, useId, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import {
+	useCallback,
+	useEffect,
+	useId,
+	useRef,
+	useState,
+} from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
 import { Button, Modal, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../../shared/errors';
 import { PHONE_LAYOUT_QUERY, useMediaQuery } from '../../utils/useMediaQuery';
-import { designName, designs } from './designs';
+import { freeName, sameSettings, sampleUrl, settingsOf } from './designs';
+import AdjustPanel from './AdjustPanel';
 import SampleFrame, { SampleThumbnail } from './SampleFrame';
 import './designer.css';
 
 const PATH = '/plume/v1/design-choice';
+const SAVED_PATH = '/plume/v1/page-designs';
+// Wide enough for the designs, the preview and the adjustments side by side.
+const WIDE_QUERY = '(min-width: 1080px)';
 
 /**
- * Where a design is chosen for the pages Plume makes: each one by name and
- * picture, and a large preview of the one picked. Nothing is kept until "Use
- * this design" is pressed. No AI is called.
+ * One design in the list: its picture and its name.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.design   The design from the server.
+ * @param {string}   props.group    Name shared by the list's radios.
+ * @param {boolean}  props.selected Whether it is the one picked.
+ * @param {?string}  props.url      Address of its sample, where there is one.
+ * @param {Function} props.onPick   Called with its ID.
+ * @param {Function} props.onFail   Called with its ID when its sample cannot be shown.
+ * @return {ReactElement}
+ */
+function DesignItem( { design, group, selected, url, onPick, onFail } ) {
+	return (
+		// The radio is the control; this only widens its target.
+		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+		<div
+			className={ `plume-designer__item${
+				selected ? ' is-selected' : ''
+			}` }
+			onClick={ () => onPick( design.id ) }
+		>
+			{ url && (
+				<SampleThumbnail
+					key={ url }
+					look={ design.id }
+					url={ url }
+					onFail={ onFail }
+				/>
+			) }
+			<label
+				htmlFor={ group + design.id }
+				className="plume-designer__name"
+			>
+				<input
+					id={ group + design.id }
+					type="radio"
+					name={ group }
+					value={ design.id }
+					checked={ selected }
+					onChange={ () => onPick( design.id ) }
+				/>
+				<span>{ design.name }</span>
+			</label>
+		</div>
+	);
+}
+
+/**
+ * Where a design is chosen and adjusted for the pages Plume makes: the site's
+ * own designs and Plume's, each by name and picture, and a large preview of the
+ * one picked. Which design is used is kept only when the main button is
+ * pressed. No AI is called.
  *
  * @example
  * <DesignerModal onUsed={ remember } onClose={ close } />
@@ -22,7 +81,8 @@ const PATH = '/plume/v1/design-choice';
  * @param {string}   [props.selected]     Design picked on opening; the person's own when not given.
  * @param {string}   [props.pageId]       Kept page the designer was opened from.
  * @param {boolean}  [props.changesDraft] Whether choosing redraws a saved draft.
- * @param {Function} props.onUsed         Called with the design and its swatch once kept.
+ * @param {Function} props.onUsed         Called once kept with the design and `{ name, swatch }`.
+ * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
  * @param {Function} props.onClose        Called when the dialog is closed.
  * @return {ReactElement}
  */
@@ -31,15 +91,27 @@ export default function DesignerModal( {
 	pageId,
 	changesDraft = false,
 	onUsed,
+	onChanged = () => {},
 	onClose,
 } ) {
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
+	const isWide = useMediaQuery( WIDE_QUERY );
 	const group = useId();
 	const [ choice, setChoice ] = useState( null );
 	const [ selected, setSelected ] = useState( initial );
 	const [ loadError, setLoadError ] = useState( '' );
 	const [ saveError, setSaveError ] = useState( '' );
 	const [ isSaving, setIsSaving ] = useState( false );
+	const [ saved, setSaved ] = useState( '' );
+	// Adjustments not yet saved and names as typed, each by design.
+	const [ drafts, setDrafts ] = useState( {} );
+	const [ names, setNames ] = useState( {} );
+	// Where there is no room for the adjustments beside the designs, they take
+	// the designs' place.
+	const [ isAdjusting, setIsAdjusting ] = useState( false );
+	const adjustButtonRef = useRef( null );
+	const backButtonRef = useRef( null );
+	const movedFocus = useRef( false );
 	// Designs whose sample could not be shown, small or large.
 	const [ noThumbnail, setNoThumbnail ] = useState( [] );
 	const [ noPreview, setNoPreview ] = useState( [] );
@@ -58,7 +130,12 @@ export default function DesignerModal( {
 		apiFetch( { path: PATH } )
 			.then( ( answer ) => {
 				setChoice( answer );
-				setSelected( ( before ) => before ?? answer.design );
+				// A page can name a design that has since been deleted.
+				setSelected( ( before ) =>
+					answer.designs.some( ( design ) => design.id === before )
+						? before
+						: answer.design
+				);
 			} )
 			.catch( ( e ) =>
 				setLoadError(
@@ -73,33 +150,262 @@ export default function DesignerModal( {
 		load();
 	}, [ load ] );
 
-	async function apply() {
-		setIsSaving( true );
-		setSaveError( '' );
-		try {
-			await apiFetch( {
-				path: PATH,
-				method: 'POST',
-				data: { design: selected, ...( pageId && { page: pageId } ) },
-			} );
-			onUsed( selected, choice.swatch );
-			onClose();
-		} catch ( e ) {
-			setSaveError(
-				getErrorMessage(
-					e,
-					__(
-						'Your choice could not be saved. Please try again.',
-						'plume'
-					)
-				)
-			);
-			setIsSaving( false );
+	useEffect( () => {
+		if ( movedFocus.current ) {
+			( isAdjusting ? backButtonRef : adjustButtonRef ).current?.focus();
 		}
-	}
+		movedFocus.current = true;
+	}, [ isAdjusting ] );
 
 	const previews = choice?.previews ?? {};
 	const hasPreviews = Object.keys( previews ).length > 0;
+	const all = choice?.designs ?? [];
+	const design = all.find( ( { id } ) => id === selected );
+	const settings = design && ( drafts[ selected ] ?? settingsOf( design ) );
+	const canSave = Boolean( choice?.canSave );
+	const isChanged = Boolean(
+		design && ! sameSettings( settings, settingsOf( design ) )
+	);
+	const name =
+		design &&
+		( names[ selected ] ??
+			( design.saved
+				? design.name
+				: freeName(
+						sprintf(
+							/* translators: %s: name of a page design, such as Bold. */
+							__( 'My %s', 'plume' ),
+							design.name
+						),
+						all
+					) ) );
+	const beside = isWide && hasPreviews;
+
+	function pick( id ) {
+		setSelected( id );
+		setSaveError( '' );
+		setSaved( '' );
+	}
+
+	function adjust( key, value ) {
+		setSaved( '' );
+		setDrafts( ( before ) => ( {
+			...before,
+			[ selected ]: { ...settings, [ key ]: value },
+		} ) );
+	}
+
+	function fail( e, fallback ) {
+		setSaveError( getErrorMessage( e, fallback ) );
+		setIsSaving( false );
+	}
+
+	const forget = ( record, id ) => {
+		const rest = { ...record };
+		delete rest[ id ];
+		return rest;
+	};
+
+	// Takes in the designs as they are after a change, and tells the opener what
+	// its own design is now called.
+	function take( answer, from ) {
+		setChoice( ( before ) => ( { ...before, designs: answer.designs } ) );
+		setDrafts( ( before ) => forget( before, from ) );
+		setNames( ( before ) => forget( before, from ) );
+		const own =
+			answer.designs.find( ( { id } ) => id === choice.design ) ??
+			answer.designs.find( ( { id } ) => 'clear' === id );
+		onChanged( own.id, { name: own.name, swatch: own.swatch } );
+	}
+
+	/**
+	 * Saves the design picked as adjusted.
+	 *
+	 * @param {boolean} asNew Whether to keep the one picked as it was.
+	 * @return {Promise<?string>} The saved design's ID, null when it failed.
+	 */
+	async function keep( asNew ) {
+		setIsSaving( true );
+		setSaveError( '' );
+		setSaved( '' );
+		const update = design.saved && ! asNew;
+		// A copy cannot share its original's name.
+		const wanted = asNew ? freeName( name, all ) : name;
+		try {
+			const answer = await apiFetch( {
+				path: update ? `${ SAVED_PATH }/${ selected }` : SAVED_PATH,
+				method: 'POST',
+				data: { name: wanted, ...settings },
+			} );
+			take( answer, selected );
+			setSelected( answer.id );
+			setSaved(
+				sprintf(
+					/* translators: %s: name of a saved page design. */
+					__( 'Saved “%s” in your designs.', 'plume' ),
+					answer.designs.find( ( { id } ) => id === answer.id )
+						?.name ?? wanted
+				)
+			);
+			setIsSaving( false );
+			return answer.id;
+		} catch ( e ) {
+			fail(
+				e,
+				__(
+					'The design could not be saved. Please try again.',
+					'plume'
+				)
+			);
+			return null;
+		}
+	}
+
+	async function remove() {
+		setIsSaving( true );
+		setSaveError( '' );
+		setSaved( '' );
+		try {
+			const answer = await apiFetch( {
+				path: `${ SAVED_PATH }/${ selected }`,
+				method: 'DELETE',
+			} );
+			take( answer, selected );
+			setSelected( design.style );
+			setSaved( __( 'Design deleted.', 'plume' ) );
+			setIsSaving( false );
+		} catch ( e ) {
+			fail(
+				e,
+				__(
+					'The design could not be deleted. Please try again.',
+					'plume'
+				)
+			);
+		}
+	}
+
+	async function apply() {
+		// Adjustments not yet saved are saved first, as a page is drawn from a
+		// design that is kept.
+		const id = isChanged ? await keep( false ) : selected;
+		if ( ! id ) {
+			return;
+		}
+		setIsSaving( true );
+		setSaveError( '' );
+		try {
+			const answer = await apiFetch( {
+				path: PATH,
+				method: 'POST',
+				data: { design: id, ...( pageId && { page: pageId } ) },
+			} );
+			onUsed( id, { name: answer.name, swatch: answer.swatch } );
+			onClose();
+		} catch ( e ) {
+			fail(
+				e,
+				__(
+					'Your choice could not be saved. Please try again.',
+					'plume'
+				)
+			);
+		}
+	}
+
+	let action = __( 'Use this design', 'plume' );
+	if ( isChanged ) {
+		action = design.saved
+			? __( 'Save changes and use', 'plume' )
+			: __( 'Save and use', 'plume' );
+	} else if ( isPhone && design ) {
+		action = sprintf(
+			/* translators: %s: name of a page design, such as Bold. */
+			__( 'Use %s', 'plume' ),
+			design.name
+		);
+	}
+
+	const item = ( one ) => (
+		<DesignItem
+			key={ one.id }
+			design={ one }
+			group={ group }
+			selected={ selected === one.id }
+			url={
+				noThumbnail.includes( one.id )
+					? null
+					: sampleUrl( previews, settingsOf( one ) )
+			}
+			onPick={ pick }
+			onFail={ hideThumbnail }
+		/>
+	);
+
+	const list = choice && (
+		<fieldset className="plume-designer__list">
+			<legend className="screen-reader-text">
+				{ __( 'Designs', 'plume' ) }
+			</legend>
+			{ ( canSave || all.some( ( one ) => one.saved ) ) && (
+				<>
+					<p className="plume-designer__heading">
+						{ __( 'Your designs', 'plume' ) }
+					</p>
+					{ all.some( ( one ) => one.saved ) ? (
+						all.filter( ( one ) => one.saved ).map( item )
+					) : (
+						<p className="plume-designer__empty">
+							{ __( 'Designs you save appear here.', 'plume' ) }
+						</p>
+					) }
+					<p className="plume-designer__heading">
+						{ __( 'Plume designs', 'plume' ) }
+					</p>
+				</>
+			) }
+			{ all.filter( ( one ) => ! one.saved ).map( item ) }
+		</fieldset>
+	);
+
+	const panel = canSave && design && (
+		<div className="plume-designer__adjust">
+			{ ! beside && (
+				<Button
+					__next40pxDefaultSize
+					ref={ backButtonRef }
+					className="plume-designer__back"
+					variant="tertiary"
+					onClick={ () => setIsAdjusting( false ) }
+				>
+					{ __( 'Back to designs', 'plume' ) }
+				</Button>
+			) }
+			<AdjustPanel
+				// A half made deletion does not follow to another design.
+				key={ selected }
+				design={ design }
+				settings={ settings }
+				defaults={ choice.styles[ settings.style ] }
+				own={ choice.own }
+				colours={ choice.colours }
+				name={ name }
+				isBusy={ isSaving }
+				onChange={ adjust }
+				onName={ ( value ) =>
+					setNames( ( before ) => ( {
+						...before,
+						[ selected ]: value,
+					} ) )
+				}
+				onSave={ () => keep( false ) }
+				onCopy={ () => keep( true ) }
+				onDelete={ remove }
+			/>
+		</div>
+	);
+
+	const previewUrl = settings && sampleUrl( previews, settings );
 
 	return (
 		<Modal
@@ -138,56 +444,17 @@ export default function DesignerModal( {
 				<div
 					className={ `plume-designer__body${
 						hasPreviews ? '' : ' plume-designer__body--names'
-					}` }
+					}${ beside && panel ? ' plume-designer__body--beside' : '' }` }
 				>
-					<fieldset className="plume-designer__list">
-						<legend className="screen-reader-text">
-							{ __( 'Designs', 'plume' ) }
-						</legend>
-						{ designs().map( ( { value, label } ) => (
-							// The radio is the control; this only widens its target.
-							// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-							<div
-								key={ value }
-								className={ `plume-designer__item${
-									selected === value ? ' is-selected' : ''
-								}` }
-								onClick={ () => setSelected( value ) }
-							>
-								{ previews[ value ] &&
-									! noThumbnail.includes( value ) && (
-										<SampleThumbnail
-											look={ value }
-											url={ previews[ value ] }
-											onFail={ hideThumbnail }
-										/>
-									) }
-								<label
-									htmlFor={ `${ group }${ value }` }
-									className="plume-designer__name"
-								>
-									<input
-										id={ `${ group }${ value }` }
-										type="radio"
-										name={ group }
-										value={ value }
-										checked={ selected === value }
-										onChange={ () => setSelected( value ) }
-									/>
-									{ label }
-								</label>
-							</div>
-						) ) }
-					</fieldset>
+					{ beside || ! isAdjusting || ! panel ? list : panel }
 					{ hasPreviews ? (
 						<div className="plume-designer__preview">
-							{ previews[ selected ] &&
-							! noPreview.includes( selected ) ? (
+							{ previewUrl && ! noPreview.includes( selected ) ? (
 								<SampleFrame
 									key={ selected }
 									look={ selected }
-									url={ previews[ selected ] }
-									name={ designName( selected ) }
+									url={ previewUrl }
+									name={ design.name }
 									showName={ false }
 									isPhone={ isPhone }
 									onFail={ hidePreview }
@@ -221,8 +488,12 @@ export default function DesignerModal( {
 									) }
 						</p>
 					) }
+					{ beside && panel }
 				</div>
 			) }
+			<p className="plume-designer__saved" role="status">
+				{ saved }
+			</p>
 			{ saveError && (
 				<p className="plume-designer__error" role="alert">
 					{ saveError }
@@ -230,7 +501,12 @@ export default function DesignerModal( {
 			) }
 			<div className="plume-designer__footer">
 				<p className="plume-designer__note">
-					{ __( 'Choosing a design uses no credits.', 'plume' ) }
+					{ canSave
+						? __(
+								'Choosing and adjusting use no credits.',
+								'plume'
+							)
+						: __( 'Choosing a design uses no credits.', 'plume' ) }
 					{ changesDraft &&
 						' ' +
 							__(
@@ -238,6 +514,17 @@ export default function DesignerModal( {
 								'plume'
 							) }
 				</p>
+				{ ! beside && ! isAdjusting && panel && (
+					<Button
+						__next40pxDefaultSize
+						ref={ adjustButtonRef }
+						className="plume-designer__open-adjust"
+						variant="secondary"
+						onClick={ () => setIsAdjusting( true ) }
+					>
+						{ __( 'Adjust colour, corners and more', 'plume' ) }
+					</Button>
+				) }
 				<Button
 					__next40pxDefaultSize
 					variant="tertiary"
@@ -251,10 +538,12 @@ export default function DesignerModal( {
 					variant="primary"
 					onClick={ apply }
 					isBusy={ isSaving }
-					disabled={ ! choice || isSaving }
+					disabled={
+						! design || isSaving || ( isChanged && ! name.trim() )
+					}
 					accessibleWhenDisabled
 				>
-					{ __( 'Use this design', 'plume' ) }
+					{ action }
 				</Button>
 			</div>
 		</Modal>

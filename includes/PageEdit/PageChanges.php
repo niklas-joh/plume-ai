@@ -74,9 +74,10 @@ final class PageChanges {
 	 * @param array  $changes List of changes. Pictures are looked up as the current user.
 	 * @param bool   $locked  Whether the post type locks its whole template.
 	 * @param string $look    The look new sections are drawn in, one of SectionKit::LOOKS or SectionKit::AS_PAGE.
+	 * @param array  $design  The adjustments to that look, where the page was made in a design.
 	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int|null, markup: string|null}>}|\WP_Error
 	 */
-	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear' ): array|\WP_Error {
+	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear', array $design = [] ): array|\WP_Error {
 		$tree = BlockTree::parse( $content );
 		if ( null === $tree ) {
 			return new \WP_Error( 'plume_page_broken', \__( 'This page\'s blocks are not complete, so it cannot be changed safely. Open it in the block editor first.', 'plume' ) );
@@ -163,7 +164,7 @@ final class PageChanges {
 		}
 
 		if ( [] !== $structural ) {
-			$arranged = self::arrange( $content, $result, $edited, $parts, $structural, array_keys( $fields ), $look );
+			$arranged = self::arrange( $content, $result, $edited, $parts, $structural, array_keys( $fields ), $look, $design );
 			if ( \is_wp_error( $arranged ) ) {
 				return $arranged;
 			}
@@ -679,11 +680,12 @@ final class PageChanges {
 	 * @param array  $wanted   Pairs of part and change, in order.
 	 * @param int[]  $changed  Numbers of the parts whose fields changed.
 	 * @param string $look     The look new sections are drawn in.
+	 * @param array  $design   Its adjustments.
 	 * @return array{content: string, changes: array, order: int[], markup: array<int, string>, added: string[], removed: string[]}|\WP_Error
 	 *         `order` is the sections of the page, by their first position, a new one below 0.
 	 *         `markup` is that of the new ones, and `added` and `removed` their addresses.
 	 */
-	private static function arrange( string $original, string $content, array $tree, array $parts, array $wanted, array $changed, string $look ): array|\WP_Error {
+	private static function arrange( string $original, string $content, array $tree, array $parts, array $wanted, array $changed, string $look, array $design ): array|\WP_Error {
 		$order   = array_keys( $tree );
 		$removed = [];
 		$done    = [];
@@ -802,7 +804,7 @@ final class PageChanges {
 			}
 		}
 
-		$built = self::build_sections( $original, $content, $tree, $order, $fresh, $done, $look );
+		$built = self::build_sections( $original, $content, $tree, $order, $fresh, $done, $look, $design );
 		if ( \is_wp_error( $built ) ) {
 			return $built;
 		}
@@ -844,9 +846,10 @@ final class PageChanges {
 	 * @param array  $fresh    New sections by their number: change, place in `$done`, and the part swapped out.
 	 * @param array  $done     Changes so far.
 	 * @param string $look     The look to draw them in.
+	 * @param array  $design   Its adjustments.
 	 * @return array{markup: array<int, string>, done: array, added: string[], removed: string[]}|\WP_Error
 	 */
-	private static function build_sections( string $original, string $content, array $tree, array $order, array $fresh, array $done, string $look ): array|\WP_Error {
+	private static function build_sections( string $original, string $content, array $tree, array $order, array $fresh, array $done, string $look, array $design ): array|\WP_Error {
 		$markup = [];
 		$added  = [];
 		$lost   = [];
@@ -859,8 +862,8 @@ final class PageChanges {
 			];
 		}
 
-		$surfaces = ThemeColours::surfaces();
-		$kit      = SectionKit::for_look( $look );
+		$surfaces = ThemeColours::surfaces( $design['colour'] ?? '' );
+		$kit      = SectionKit::for_look( $look, $design );
 		$tone     = static function ( ?int $key ) use ( &$fresh, $tree, $surfaces ): ?string {
 			if ( null === $key ) {
 				return null;

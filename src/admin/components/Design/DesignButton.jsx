@@ -1,30 +1,27 @@
 import { Button } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import { ChevronDown } from 'lucide-react';
-import { designName } from './designs';
 import './design-button.css';
 
 /**
  * Names the design in use and opens the designer.
  *
  * @example
- * <DesignButton design="clear" swatch="#3858e9" onClick={ open } />
+ * <DesignButton name="Clear" swatch="#3858e9" onClick={ open } />
  *
  * @param {Object}   props
- * @param {string}   props.design     Design ID.
+ * @param {string}   props.name       The design's name.
  * @param {string}   props.swatch     Colour shown beside the name.
  * @param {boolean}  [props.disabled] While a choice is being saved.
  * @param {Function} props.onClick    Opens the designer.
  * @return {ReactElement}
  */
 export default function DesignButton( {
-	design,
+	name,
 	swatch,
 	disabled = false,
 	onClick,
 } ) {
-	const name = designName( design );
-
 	return (
 		<Button
 			className="plume-design-button"

@@ -86,7 +86,7 @@ final class Blocks {
 			$styles['border-color']            = $options['border'];
 			$styles['border-width']            = '1px';
 		}
-		if ( isset( $options['radius'] ) ) {
+		if ( ! empty( $options['radius'] ) ) {
 			$attrs['style']['border']['radius'] = $options['radius'];
 			$styles['border-radius']            = $options['radius'];
 		}
@@ -192,9 +192,11 @@ final class Blocks {
 	 * @param array{fill: array{bg: array, text: array}, outline: array{bg: array, text: array}} $colours Colours of each
 	 *        kind. The outlined one states its background too, because some themes would otherwise fill it with theirs.
 	 * @param bool                                                                               $centred Whether the row is centred.
+	 * @param string                                                                             $radius  Corner radius, or '' for
+	 *                                                                                                    the theme's.
 	 * @return string Empty when there are no buttons.
 	 */
-	public static function buttons( array $buttons, array $colours, bool $centred = false ): string {
+	public static function buttons( array $buttons, array $colours, bool $centred = false, string $radius = '' ): string {
 		if ( ! $buttons ) {
 			return '';
 		}
@@ -219,6 +221,11 @@ final class Blocks {
 					$classes[]                         = 'has-border-color';
 					$styles                            = [ 'border-color' => $edge['hex'] ] + $styles;
 				}
+			}
+			// The editor writes this with the other inline styles, without a class of its own.
+			if ( '' !== $radius ) {
+				$attrs['style']['border']['radius'] = $radius;
+				$styles['border-radius']            = $radius;
 			}
 			$classes[] = 'wp-element-button';
 
@@ -354,7 +361,7 @@ final class Blocks {
 		if ( isset( $options['width'] ) ) {
 			$attrs['width'] = $options['width'];
 		}
-		if ( isset( $options['radius'] ) ) {
+		if ( ! empty( $options['radius'] ) ) {
 			$attrs['style']['border']['radius'] = $options['radius'];
 			$styles['border-radius']            = $options['radius'];
 		}
@@ -408,12 +415,17 @@ final class Blocks {
 	 * @param string               $quote    Converted text.
 	 * @param string               $citation Escaped name, with their role if any.
 	 * @param array<string, mixed> $surface  `text`, `bg` and `link` colours.
+	 * @param string               $radius   Corner radius, or '' for square corners.
 	 * @return string
 	 */
-	public static function quote( string $quote, string $citation, array $surface ): string {
+	public static function quote( string $quote, string $citation, array $surface, string $radius = '' ): string {
 		$attrs   = [];
 		$classes = [ 'wp-block-quote' ];
 		$styles  = [];
+		if ( '' !== $radius ) {
+			$attrs['style']['border']['radius'] = $radius;
+			$styles['border-radius']            = $radius;
+		}
 
 		self::colours( $attrs, $classes, $styles, $surface );
 		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {

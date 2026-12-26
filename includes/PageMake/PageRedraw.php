@@ -85,7 +85,7 @@ final class PageRedraw {
 	 * @since NEXT_VERSION
 	 * @param string $id      List ID.
 	 * @param int    $user_id The person who clicked.
-	 * @param string $look    One of SectionKit::LOOKS.
+	 * @param string $look    One of PageLooks::ids().
 	 * @return true|\WP_Error
 	 */
 	public function redraw( string $id, int $user_id, string $look ): bool|\WP_Error {
@@ -93,6 +93,10 @@ final class PageRedraw {
 		$found = self::check( $id, $user_id );
 		if ( \is_wp_error( $found ) ) {
 			return $found;
+		}
+		// A design deleted since the card was drawn must not quietly become another.
+		if ( ! \in_array( $look, PageLooks::ids(), true ) ) {
+			return PageDesigns::gone();
 		}
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		// The same lock as making, so that two clicks never write at once.
@@ -115,7 +119,7 @@ final class PageRedraw {
 	 * @since NEXT_VERSION
 	 * @param string $id      List ID.
 	 * @param int    $user_id The person who clicked.
-	 * @param string $look    One of SectionKit::LOOKS.
+	 * @param string $look    One of PageLooks::ids().
 	 * @return true|\WP_Error
 	 */
 	private function redraw_locked( string $id, int $user_id, string $look ): bool|\WP_Error {
@@ -129,7 +133,8 @@ final class PageRedraw {
 			'sections' => $sections,
 		] = $found;
 
-		$content = SectionKit::for_look( $look )->page( [ 'sections' => $sections ], (bool) $meta['shows_title'] );
+		$design  = PageLooks::settings( $look );
+		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], (bool) $meta['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return self::kept();
 		}
@@ -151,13 +156,14 @@ final class PageRedraw {
 				array_merge(
 					$meta,
 					[
-						'look'  => $look,
-						'built' => md5( $content ),
+						'look'   => $look,
+						'design' => $design,
+						'built'  => md5( $content ),
 					]
 				)
 			)
 		);
-		PageSource::redrawn( $post->ID, $look );
+		PageSource::redrawn( $post->ID, $design );
 		PageLooks::remember( $look, $user_id );
 
 		return true;

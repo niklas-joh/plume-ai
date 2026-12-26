@@ -115,6 +115,12 @@ class ChatPage {
 			}
 		}
 
+		$chosen_design = null;
+		if ( $can_make_page && PageLooks::enabled() ) {
+			$chosen_id     = PageLooks::choose();
+			$chosen_design = [ 'current' => $chosen_id ] + PageLooks::label( $chosen_id );
+		}
+
 		wp_localize_script(
 			'plume-admin',
 			'plumeData',
@@ -141,12 +147,7 @@ class ChatPage {
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
 				'canMakePage'     => $can_make_page,
-				'pageDesign'      => $can_make_page && PageLooks::enabled()
-					? [
-						'current' => PageLooks::choose(),
-						'swatch'  => PageLooks::swatch(),
-					]
-					: null,
+				'pageDesign'      => $chosen_design,
 				// No price is stated for a draft that Claude connected in WordPress writes.
 				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
 			]

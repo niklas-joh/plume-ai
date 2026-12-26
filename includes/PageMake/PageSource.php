@@ -44,12 +44,12 @@ final class PageSource {
 	 * Keep what a new page was drawn from.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int               $post_id  The page.
-	 * @param array<int, mixed> $sections Sections as drawn.
-	 * @param string            $look     Its design.
+	 * @param int                   $post_id  The page.
+	 * @param array<int, mixed>     $sections Sections as drawn.
+	 * @param array<string, string> $design   Its design's settings.
 	 * @return void
 	 */
-	public static function keep( int $post_id, array $sections, string $look ): void {
+	public static function keep( int $post_id, array $sections, array $design ): void {
 		\update_post_meta(
 			$post_id,
 			self::META_KEY,
@@ -57,7 +57,7 @@ final class PageSource {
 				[
 					'post_id'  => $post_id,
 					'sections' => $sections,
-					'design'   => [ 'style' => $look ],
+					'design'   => $design,
 					'kit'      => PLUME_VERSION,
 				]
 			)
@@ -69,7 +69,7 @@ final class PageSource {
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id The page.
-	 * @return array{post_id: int, sections: array<int, mixed>, design: array{style: string}, kit: string}|null
+	 * @return array{post_id: int, sections: array<int, mixed>, design: array<string, string>, kit: string}|null
 	 *         Null for a page with none, such as one copied from another by a plugin.
 	 */
 	public static function of( int $post_id ): ?array {
@@ -82,14 +82,14 @@ final class PageSource {
 	 * Note the design a page was drawn again in.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int    $post_id The page.
-	 * @param string $look    Its new design.
+	 * @param int                   $post_id The page.
+	 * @param array<string, string> $design  Its new design's settings.
 	 * @return void
 	 */
-	public static function redrawn( int $post_id, string $look ): void {
+	public static function redrawn( int $post_id, array $design ): void {
 		$kept = self::of( $post_id );
 		if ( null !== $kept ) {
-			$kept['design'] = [ 'style' => $look ];
+			$kept['design'] = $design;
 			\update_post_meta( $post_id, self::META_KEY, \wp_slash( $kept ) );
 		}
 	}

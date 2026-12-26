@@ -43,8 +43,6 @@ final class EditorialLook extends SectionKit {
 	 * @return string
 	 */
 	protected function build( array $s, int $level, ?string $before, ?string $after ): string {
-		$this->surfaces ??= ThemeColours::surfaces();
-
 		switch ( $s['type'] ) {
 			case 'hero':
 				return $this->shell( $s, $this->opener( $s, $level ), 'clamp(2rem, 5vw, 4rem)' );
@@ -79,7 +77,7 @@ final class EditorialLook extends SectionKit {
 				$inner = $this->aside( $s, $level, Blocks::shortcode( ContactForms::shortcode( $s['form']['plugin'], $s['form']['id'] ) ) );
 				break;
 			default: // The call to action, the one section in colour.
-				$surface = $this->surfaces['strong'];
+				$surface = $this->surfaces()['strong'];
 				$heading = $this->heading( $s['title'], $level, $surface['text'], self::LARGE_SIZE );
 				$rest    = Blocks::join(
 					[
@@ -107,11 +105,11 @@ final class EditorialLook extends SectionKit {
 	 */
 	private function shell( array $s, string $inner, string $space, array $surface = [] ): string {
 		return Blocks::group(
-			self::wrapping( $s, $inner ),
+			$this->wrapping( $s, $inner ),
 			[
 				'full'         => true,
 				'surface'      => $surface,
-				'padding'      => [ $space, self::SIDE, $space, self::SIDE ],
+				'padding'      => [ $this->space( $space ), self::SIDE, $this->space( $space ), self::SIDE ],
 				'flush'        => true,
 				'gap'          => '1.5rem',
 				'content_size' => self::WIDE,
@@ -131,8 +129,8 @@ final class EditorialLook extends SectionKit {
 		return Blocks::box(
 			$inner,
 			[
-				'rule'    => $this->surfaces['plain']['text']['hex'],
-				'padding' => [ '2rem', '0', '0', '0' ],
+				'rule'    => $this->surfaces()['plain']['text']['hex'],
+				'padding' => [ $this->space( '2rem' ), '0', '0', '0' ],
 			]
 		);
 	}
@@ -173,7 +171,7 @@ final class EditorialLook extends SectionKit {
 	 */
 	private function opener( array $s, int $level ): string {
 		$words   = $this->paragraphs( $s['text'], '', '1.25rem' );
-		$buttons = $this->actions( $s['buttons'], $this->surfaces['plain'] );
+		$buttons = $this->actions( $s['buttons'], $this->surfaces()['plain'] );
 		$under   = '' !== $words && '' !== $buttons
 			? Blocks::columns( [ $words, $buttons ], 'bottom', '2rem', [ [ 'width' => '60%' ], [ 'width' => '40%' ] ] )
 			: $words . $buttons;
@@ -183,7 +181,7 @@ final class EditorialLook extends SectionKit {
 				'' === $s['detail'] ? '' : Blocks::paragraph( '<strong>' . self::text( $s['detail'] ) . '</strong>', [ 'size' => '0.95rem' ] ),
 				$this->heading( $s['title'], $level, null, self::HERO_SIZE ),
 				$under,
-				null === $s['picture'] ? '' : Blocks::image( $this->picture( $s['picture'] ), '16/9', '', true ),
+				null === $s['picture'] ? '' : Blocks::image( $this->picture( $s['picture'] ), '16/9', $this->radius( '' ), true ),
 			]
 		);
 	}
@@ -238,7 +236,7 @@ final class EditorialLook extends SectionKit {
 		foreach ( $s['items'] as $item ) {
 			$cells[] = Blocks::join(
 				[
-					Blocks::image( $this->picture( $item['picture'] ), '1', '', true ),
+					Blocks::image( $this->picture( $item['picture'] ), '1', $this->radius( '' ), true ),
 					$this->heading( $item['title'], $below, null, self::ITEM_SIZE ),
 					'' === $item['text'] ? '' : Blocks::paragraph( $item['text'] ),
 				]
@@ -261,14 +259,14 @@ final class EditorialLook extends SectionKit {
 		$words = [
 			$this->paragraphs( $s['text'], '', '1.1rem' ),
 			Blocks::list_of( $s['points'] ),
-			$this->actions( $s['buttons'], $this->surfaces['plain'] ),
+			$this->actions( $s['buttons'], $this->surfaces()['plain'] ),
 		];
 		if ( null === $s['picture'] ) {
 			return $this->aside( $s, $level, Blocks::join( $words ), false );
 		}
 
 		$words   = Blocks::join( array_merge( [ $this->heading( $s['title'], $level, null, 'clamp(1.8rem, 3.6vw, 3rem)' ) ], $words ) );
-		$picture = Blocks::image( $this->picture( $s['picture'] ), '3/4', '', true );
+		$picture = Blocks::image( $this->picture( $s['picture'] ), '3/4', $this->radius( '' ), true );
 
 		return self::picture_beside( $s, $picture, $words, 'bottom', '3.5rem', 41 );
 	}
@@ -313,7 +311,7 @@ final class EditorialLook extends SectionKit {
 		$head  = Blocks::join( [ $this->heading( $s['title'], $level, null, self::SIDE_SIZE ), $this->paragraphs( $s['text'] ) ] );
 		$rows  = [];
 		foreach ( $s['items'] as $item ) {
-			$surface = $this->surfaces[ $item['featured'] ? 'strong' : 'plain' ];
+			$surface = $this->surfaces()[ $item['featured'] ? 'strong' : 'plain' ];
 			$ink     = $item['featured'] ? $surface['text'] : null;
 			$rows[]  = Blocks::box(
 				Blocks::columns(
@@ -345,6 +343,7 @@ final class EditorialLook extends SectionKit {
 				$item['featured']
 					? [
 						'surface' => $surface,
+						'radius'  => $this->radius( '' ),
 						'padding' => '2rem',
 					]
 					: [
@@ -365,10 +364,10 @@ final class EditorialLook extends SectionKit {
 	 * @return string
 	 */
 	private function sayings( array $s ): string {
-		$surface = $this->surfaces['plain'];
+		$surface = $this->surfaces()['plain'];
 		$quotes  = array_map(
-			static fn( array $item ): string => Blocks::box(
-				Blocks::quote( $item['text'], self::text( $item['citation'] ), $surface ),
+			fn( array $item ): string => Blocks::box(
+				Blocks::quote( $item['text'], self::text( $item['citation'] ), $surface, $this->radius( '' ) ),
 				[
 					'rule'    => self::ITEM_RULE,
 					'padding' => [ '0.5rem', '0', '0', '0' ],

@@ -84,27 +84,99 @@ class SectionKit {
 	protected ?array $surfaces = null;
 
 	/**
+	 * The adjustments of the design being drawn, as DesignSettings::clean() leaves them.
+	 *
+	 * @var array{style: string, colour: string, corners: string, spacing: string, headings: string}
+	 */
+	private array $design;
+
+	/**
 	 * Set up a kit.
 	 *
 	 * @since NEXT_VERSION
-	 * @param bool $as_page Whether to take the page's width and text sizes, as AS_PAGE does.
+	 * @param bool                  $as_page Whether to take the page's width and text sizes, as AS_PAGE does.
+	 * @param array<string, string> $design  A design's adjustments. None draws the look as it is.
 	 */
-	public function __construct( private bool $as_page = false ) {}
+	public function __construct( private bool $as_page = false, array $design = [] ) {
+		$this->design = DesignSettings::clean( $design );
+	}
 
 	/**
 	 * The kit that draws a look.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $look One of LOOKS, or AS_PAGE. Anything else gives the first look.
+	 * @param string                $look   One of LOOKS, or AS_PAGE. Anything else gives the first look.
+	 * @param array<string, string> $design Adjustments to the look, as DesignSettings::clean() leaves them.
 	 * @return SectionKit
 	 */
-	public static function for_look( string $look ): SectionKit {
+	public static function for_look( string $look, array $design = [] ): SectionKit {
+		// Which values count as the look's own depends on the look.
+		$design = [ 'style' => $look ] + $design;
+
 		return match ( $look ) {
-			'editorial'   => new EditorialLook(),
-			'bold'        => new BoldLook(),
+			'editorial'   => new EditorialLook( false, $design ),
+			'bold'        => new BoldLook( false, $design ),
 			self::AS_PAGE => new self( true ),
-			default       => new self(),
+			default       => new self( false, $design ),
 		};
+	}
+
+	/**
+	 * The theme's colours, with the design's colour as the brand colour.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array<string, array>>
+	 */
+	protected function surfaces(): array {
+		return $this->surfaces ??= ThemeColours::surfaces( $this->design['colour'] );
+	}
+
+	/**
+	 * Space around a section, tighter or wider where the design asks for that.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $size The look's own space.
+	 * @return string
+	 */
+	protected function space( string $size ): string {
+		return self::scaled(
+			$size,
+			[
+				'compact' => 0.6,
+				'roomy'   => 1.6,
+			][ $this->design['spacing'] ] ?? 1.0
+		);
+	}
+
+	/**
+	 * The corner radius of a picture, card or panel.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $own The look's own radius, or '' for none.
+	 * @return string '' for square corners.
+	 */
+	protected function radius( string $own ): string {
+		return match ( $this->design['corners'] ) {
+			'square' => '',
+			'soft'   => '8px',
+			'round'  => '24px',
+			default  => $own,
+		};
+	}
+
+	/**
+	 * Sizes with every rem and vw figure multiplied.
+	 *
+	 * @param string $size   A CSS length or clamp().
+	 * @param float  $factor 1 leaves it exactly as written.
+	 * @return string
+	 */
+	private static function scaled( string $size, float $factor ): string {
+		return 1.0 === $factor ? $size : (string) preg_replace_callback(
+			'/(\d*\.?\d+)(rem|vw)/',
+			static fn( array $found ): string => round( (float) $found[1] * $factor, 3 ) . $found[2],
+			$size
+		);
 	}
 
 	/**
@@ -217,10 +289,8 @@ class SectionKit {
 	 * @return string
 	 */
 	protected function build( array $s, int $level, ?string $before, ?string $after ): string {
-		$this->surfaces ??= ThemeColours::surfaces();
-
 		$tone    = $s['tone'];
-		$surface = $this->surfaces[ $tone ];
+		$surface = $this->surfaces()[ $tone ];
 		// A plain section keeps the theme's own colours.
 		$ink = 'plain' === $tone ? null : $surface['text'];
 
@@ -309,10 +379,10 @@ class SectionKit {
 
 		// A picture section is columns already.
 		if ( null === $s['picture'] ) {
-			$inner = self::wrapping( $s, $inner );
+			$inner = $this->wrapping( $s, $inner );
 		}
 
-		[ $full, $half ] = $space;
+		[ $full, $half ] = array_map( [ $this, 'space' ], $space );
 
 		return Blocks::group(
 			$inner,
@@ -403,7 +473,7 @@ class SectionKit {
 	 * @param string               $inner The section's blocks.
 	 * @return string
 	 */
-	protected static function wrapping( array $s, string $inner ): string {
+	protected function wrapping( array $s, string $inner ): string {
 		$words = array_merge( [ $s['title'], $s['detail'] ], $s['text'], $s['points'], array_column( $s['buttons'], 'label' ) );
 		// Items sit in columns or a table, which break words themselves. Questions do not.
 		if ( 'questions' === $s['type'] ) {
@@ -411,7 +481,10 @@ class SectionKit {
 		}
 		$words = html_entity_decode( \wp_strip_all_tags( str_replace( '<', ' <', implode( ' ', $words ) ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 
-		return 1 === preg_match( '/[^\s-]{16,}/u', $words ) ? Blocks::columns( [ $inner ] ) : $inner;
+		// Large headings run out of room with shorter words.
+		$long = 'large' === $this->design['headings'] ? 13 : 16;
+
+		return 1 === preg_match( '/[^\s-]{' . $long . ',}/u', $words ) ? Blocks::columns( [ $inner ] ) : $inner;
 	}
 
 	/**
@@ -465,7 +538,7 @@ class SectionKit {
 			],
 		];
 		$inner  = Blocks::group(
-			self::wrapping( $s, $this->opening( $s, $level, $white, $behind, 'center' ) ),
+			$this->wrapping( $s, $this->opening( $s, $level, $white, $behind, 'center' ) ),
 			[
 				'surface' => [
 					'text' => $white,
@@ -488,7 +561,7 @@ class SectionKit {
 	 * @return string
 	 */
 	private function beside( array $s, string $words, string $ratio ): string {
-		$picture = Blocks::image( $this->picture( $s['picture'] ), $ratio );
+		$picture = Blocks::image( $this->picture( $s['picture'] ), $ratio, $this->radius( Blocks::CARD_RADIUS ) );
 
 		return Blocks::columns( 'picture_left' === $s['layout'] ? [ $picture, $words ] : [ $words, $picture ], true, '3rem' );
 	}
@@ -555,12 +628,12 @@ class SectionKit {
 				]
 			);
 			$cells[]  = $pictured
-				? Blocks::join( [ Blocks::image( $this->picture( $item['picture'] ), '4/3' ), $words ] )
+				? Blocks::join( [ Blocks::image( $this->picture( $item['picture'] ), '4/3', $this->radius( Blocks::CARD_RADIUS ) ), $words ] )
 				: Blocks::group(
 					$words,
 					[
 						'surface' => $card,
-						'radius'  => Blocks::CARD_RADIUS,
+						'radius'  => $this->radius( Blocks::CARD_RADIUS ),
 						'padding' => [ '1.75rem', '1.75rem', '1.75rem', '1.75rem' ],
 						'gap'     => '0.75rem',
 					]
@@ -578,7 +651,7 @@ class SectionKit {
 	 * @return array<string, array>
 	 */
 	private function card_surface( string $tone ): array {
-		return $this->on_section( $tone, $this->surfaces[ 'plain' === $tone ? 'soft' : 'plain' ] );
+		return $this->on_section( $tone, $this->surfaces()[ 'plain' === $tone ? 'soft' : 'plain' ] );
 	}
 
 	/**
@@ -593,7 +666,7 @@ class SectionKit {
 	 * @return array<string, mixed>
 	 */
 	private function on_section( string $tone, array $card ): array {
-		if ( 'plain' === $tone || isset( $this->surfaces[ $tone ]['bg']['slug'] ) ) {
+		if ( 'plain' === $tone || isset( $this->surfaces()[ $tone ]['bg']['slug'] ) ) {
 			return $card;
 		}
 		$plain = static fn( array $colour ): array => [ 'hex' => $colour['hex'] ];
@@ -670,7 +743,7 @@ class SectionKit {
 		$below = self::item_level( $s, $level );
 		$cells = [];
 		foreach ( $s['items'] as $item ) {
-			$card    = $this->on_section( $s['tone'], $this->surfaces[ $item['featured'] ? 'strong' : 'plain' ] );
+			$card    = $this->on_section( $s['tone'], $this->surfaces()[ $item['featured'] ? 'strong' : 'plain' ] );
 			$cells[] = Blocks::group(
 				Blocks::join(
 					[
@@ -684,7 +757,7 @@ class SectionKit {
 				[
 					'surface' => $card,
 					'border'  => '#8888884d',
-					'radius'  => Blocks::CARD_RADIUS,
+					'radius'  => $this->radius( Blocks::CARD_RADIUS ),
 					'padding' => [ '2rem', '2rem', '2rem', '2rem' ],
 					'gap'     => '1rem',
 				]
@@ -704,7 +777,7 @@ class SectionKit {
 	private function quotes( array $s ): array {
 		$card  = $this->card_surface( $s['tone'] );
 		$cells = array_map(
-			static fn( array $item ): string => Blocks::quote( $item['text'], self::text( $item['citation'] ), $card ),
+			fn( array $item ): string => Blocks::quote( $item['text'], self::text( $item['citation'] ), $card, $this->radius( '' ) ),
 			$s['items']
 		);
 		if ( 1 === count( $cells ) ) {
@@ -764,7 +837,7 @@ class SectionKit {
 			[
 				'align'  => $align,
 				'colour' => $colour,
-				'size'   => $theme_size ? null : $size,
+				'size'   => $theme_size ? null : self::scaled( $size, 'large' === $this->design['headings'] ? 1.2 : 1.0 ),
 			]
 		);
 	}
@@ -872,7 +945,12 @@ class SectionKit {
 					'text' => $surface['text'],
 				],
 			],
-			$centred
+			$centred,
+			[
+				'square' => '0px',
+				'soft'   => '8px',
+				'round'  => '999px',
+			][ $this->design['corners'] ] ?? ''
 		);
 	}
 

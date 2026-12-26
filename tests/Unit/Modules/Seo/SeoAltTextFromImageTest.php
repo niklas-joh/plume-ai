@@ -737,4 +737,111 @@ class SeoAltTextFromImageTest extends TestCase {
 
 		$this->assertSame( 'A grey heron in the reeds.', SeoModule::generate_for_post( 1, 1, 'admin_seo', true )['alt_text'] );
 	}
+
+	// ── One field at a time ──────────────────────────────────────────────────
+
+	public function test_one_field_asks_for_and_returns_that_field_only(): void {
+		$this->stub_site( [ 'replies' => [ self::claude_reply( self::seo_json() ) ] ], $requests );
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'meta_title' );
+
+		$this->assertCount( 1, $requests );
+		$this->assertFalse( self::has_image( $requests[0] ), 'A title needs no picture.' );
+		$prompt = $requests[0]['body']['messages'][0]['content'];
+		$this->assertStringContainsString( 'exactly this one key', $prompt );
+		$this->assertStringContainsString( 'Write the value in British English.', $prompt );
+		$this->assertStringNotContainsString( '"og_description"', $prompt );
+		$this->assertSame( [ 'meta_title', 'tokens_used' ], array_keys( $result ) );
+		$this->assertSame( 'Herons of the Thames', $result['meta_title'] );
+	}
+
+	public function test_one_alt_text_goes_with_the_image_in_one_request(): void {
+		$this->stub_site(
+			[ 'replies' => [ self::claude_reply( '{"alt_text":"A grey heron in shallow water."}' ) ] ],
+			$requests
+		);
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'alt_text' );
+
+		$this->assertCount( 1, $requests );
+		$this->assertTrue( self::has_image( $requests[0] ) );
+		$this->assertSame( 'A grey heron in shallow water.', $result['alt_text'] );
+		$this->assertSame( 'image', $result['alt_text_source'] );
+		$this->assertArrayNotHasKey( 'meta_title', $result );
+	}
+
+	public function test_one_alt_text_from_the_image_provider_makes_no_seo_request(): void {
+		$this->stub_site(
+			[
+				'default'  => 'ollama',
+				'keys'     => [ 'gemini' ],
+				'replies'  => [ self::gemini_reply( 'A grey heron in shallow water.' ) ],
+			],
+			$requests
+		);
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'alt_text' );
+
+		$this->assertCount( 1, $requests );
+		$this->assertTrue( self::has_image( $requests[0] ) );
+		$this->assertSame( 'A grey heron in shallow water.', $result['alt_text'] );
+		$this->assertSame( 'image', $result['alt_text_source'] );
+	}
+
+	public function test_one_alt_text_is_written_from_the_post_when_the_image_provider_fails(): void {
+		$this->stub_site(
+			[
+				'default' => 'ollama',
+				'keys'    => [ 'gemini' ],
+				'replies' => [
+					self::http_error( 400, [ 'error' => [ 'message' => 'Could not process image' ] ] ),
+					self::ollama_reply( '{"alt_text":"Alt text guessed from the post"}' ),
+				],
+			],
+			$requests
+		);
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'alt_text' );
+
+		$this->assertCount( 2, $requests, 'The image provider is asked once, then the post is used.' );
+		$this->assertFalse( self::has_image( $requests[1] ) );
+		$this->assertSame( 'Alt text guessed from the post', $result['alt_text'] );
+		$this->assertSame( 'post', $result['alt_text_source'] );
+	}
+
+	public function test_one_alt_text_uses_seo_request_when_there_is_no_featured_image(): void {
+		$this->stub_site(
+			[
+				'thumb'   => 0,
+				'replies' => [ self::claude_reply( '{"alt_text":"Alt text from post"}' ) ],
+			],
+			$requests
+		);
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'alt_text' );
+
+		$this->assertCount( 1, $requests );
+		$this->assertFalse( self::has_image( $requests[0] ) );
+		$this->assertSame( 'Alt text from post', $result['alt_text'] );
+		$this->assertSame( 'post', $result['alt_text_source'] );
+		$this->assertFalse( $result['has_featured_image'] );
+	}
+
+	public function test_a_direct_call_for_an_unknown_field_sends_nothing(): void {
+		$this->stub_site( [ 'replies' => [] ], $requests );
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'slug' );
+
+		$this->assertSame( 'invalid_field', $result->get_error_code() );
+		$this->assertEmpty( $requests );
+	}
+
+	public function test_one_field_the_model_left_out_is_an_error_not_a_blank(): void {
+		$this->stub_site( [ 'replies' => [ self::claude_reply( '{"meta_title":"   "}' ) ] ], $requests );
+
+		$result = SeoModule::generate_for_post( 1, 1, 'admin_seo', true, 'meta_title' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'empty_suggestion', $result->get_error_code() );
+	}
 }

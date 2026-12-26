@@ -73,17 +73,7 @@ const SEO_AFTER_APPLY = {
  */
 export default function SeoApp() {
 	return (
-		<Screen
-			header={
-				<PageHeader
-					title={ __( 'SEO', 'plume' ) }
-					description={ __(
-						'Generate meta titles, descriptions, excerpts and image alt text for your posts.',
-						'plume'
-					) }
-				/>
-			}
-		>
+		<Screen header={ <PageHeader title={ __( 'SEO', 'plume' ) } /> }>
 			<PostList
 				tabs={ SEO_TABS }
 				WorkArea={ SeoWorkArea }

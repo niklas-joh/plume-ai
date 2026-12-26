@@ -32,6 +32,8 @@ abstract class ChatControllerTestCase extends TestCase {
     protected function setUp(): void {
         parent::setUp();
         Monkey\setUp();
+        // The post's state has its own integration tests.
+        \Patchwork\redefine( 'Plume\\Content\\PostState::of', fn() => [] );
         $this->allowed_post_types = [ 'post', 'page' ];
         \Plume\Tiers\WorkerConfig::reset_memo();
         WorkerAnswers::unreachable();

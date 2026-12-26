@@ -29,14 +29,14 @@ function connectUrl( extra ) {
 }
 
 /**
- * What the next screen will ask.
+ * What the free allowance is, said before the person connects.
  *
  * @param {Object} connection `plumeData.connection`.
- * @return {string} One sentence.
+ * @return {string} One sentence, or '' where no free credits are on offer.
  */
 export function nextStep( connection ) {
 	if ( connection.paidPlan || connection.creditsRefused ) {
-		return __( 'Next, you choose how Plume connects.', 'plume' );
+		return '';
 	}
 	return offersConnectionChoice( connection )
 		? sprintf(
@@ -93,6 +93,7 @@ export default function SampleScreen() {
 	const several = shown.length > 1;
 	const names = designs();
 	const drawing = shown.some( ( { look } ) => ! loaded.includes( look ) );
+	const step = nextStep( connection );
 
 	return (
 		<Screen
@@ -117,17 +118,6 @@ export default function SampleScreen() {
 							'plume'
 						) }
 					</h2>
-					<p>
-						{ several
-							? __(
-									'The same sample home page in different designs, drawn in your own theme. Plume has sent nothing and saved nothing.',
-									'plume'
-								)
-							: __(
-									'A sample home page, drawn in your own theme. Plume has sent nothing and saved nothing.',
-									'plume'
-								) }
-					</p>
 				</div>
 
 				<p className="screen-reader-text" role="status">
@@ -159,18 +149,6 @@ export default function SampleScreen() {
 						/>
 					) ) }
 				</div>
-				<p className="plume-home-muted">
-					{ several
-						? __(
-								'The words and photo are examples. You can choose the design when Plume makes your page, and use pictures you have added to your media library.',
-								'plume'
-							)
-						: __(
-								'The words and photo are examples. Your own pages can use pictures you have added to your media library.',
-								'plume'
-							) }
-				</p>
-
 				<div className="plume-sample__actions">
 					<Button
 						variant="primary"
@@ -192,7 +170,7 @@ export default function SampleScreen() {
 						{ __( 'I want to write a post first', 'plume' ) }
 					</Button>
 				</div>
-				<p className="plume-home-muted">{ nextStep( connection ) }</p>
+				{ step && <p className="plume-home-muted">{ step }</p> }
 			</div>
 		</Screen>
 	);

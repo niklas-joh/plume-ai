@@ -722,13 +722,9 @@ class ProxyClient {
 		}
 
 		if ( 401 === $code ) {
-			// Token may be stale — clear it so maybe_register() re-issues on the next proxy call.
 			// Re-registration is async; the current request cannot be retried transparently.
 			// TODO #326: inline register() + retry once to avoid user-visible auth errors.
-			delete_option( SiteRegistration::OPTION_TOKEN );
-			if ( ! has_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] ) ) {
-				add_action( 'shutdown', [ SiteRegistration::class, 'maybe_register' ] );
-			}
+			SiteRegistration::forget_token();
 			// This code is one of REGISTRATION_RETRY_CODES in src/admin/components/Chat/ChatApp.jsx,
 			// which silently retries the request instead of surfacing this to the user immediately.
 			return new WP_Error( 'auth_failed', __( 'Reconnecting this site to Plume AI. Please try sending your message again in a moment.', 'plume' ) );

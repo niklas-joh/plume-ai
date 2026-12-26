@@ -468,6 +468,25 @@ class ConversationsRestControllerTest extends ChatControllerTestCase {
         $this->assertSame( 'gpt-6-luna-2026-04-14', $rows[1]['model'], 'The raw id stays for compatibility.' );
     }
 
+    public function test_get_messages_marks_a_reply_that_stopped_short(): void {
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
+
+        $store_mock = $this->createMock( \Plume\DB\ConversationStore::class );
+        $store_mock->method( 'get_conversation' )->willReturn( [ 'user_id' => 1 ] );
+        $store_mock->method( 'get_messages' )->willReturn( [
+            [ 'role' => 'assistant', 'content' => 'Half a', 'meta' => '{"unfinished":true}' ],
+            [ 'role' => 'assistant', 'content' => 'A whole one.', 'meta' => null ],
+        ] );
+
+        $request = new \WP_REST_Request( 'GET' );
+        $request->set_url_params( [ 'id' => '42' ] );
+
+        $rows = $this->make_controller_with_store( $store_mock )->get_messages( $request )->data;
+
+        $this->assertTrue( $rows[0]['unfinished'] );
+        $this->assertArrayNotHasKey( 'unfinished', $rows[1] );
+    }
+
     /**
      * Reloaded replies get their post actions rebuilt for the reader; the raw
      * meta column never leaves the server.

@@ -113,6 +113,7 @@ final class TurnRunner {
 		$tools_called             = [];
 		$steps                    = [];
 		$post_actions             = [];
+		$post_reads               = []; // Apart from the changes, which other paths report as saved.
 		$credits_accumulated      = 0;
 		$prompt_tokens_total      = 0;
 		$completion_tokens_total  = 0;
@@ -284,6 +285,10 @@ final class TurnRunner {
 				$post_action    = ChatPostActions::from_tool_result( $tool_name, $result );
 				if ( null !== $post_action ) {
 					$post_actions[] = $post_action;
+				}
+				$post_read = ChatPostActions::read_from_tool_result( $tool_name, $result );
+				if ( null !== $post_read ) {
+					$post_reads[] = $post_read;
 				}
 
 				$status        = $result['status'] ?? '';
@@ -457,6 +462,10 @@ final class TurnRunner {
 			$turn_status
 		);
 		array_push( $post_actions, ...$guard_actions );
+		// A card waiting for the person is the next step, and a turn that stopped short has none.
+		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && null === $page_card && null === $edit_card ) {
+			array_push( $post_actions, ...$post_reads );
+		}
 
 		// A model can end a turn with no words after a tool result. A fixed line that claims
 		// nothing replaces the empty bubble, without another paid call.

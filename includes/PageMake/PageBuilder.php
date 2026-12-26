@@ -87,10 +87,10 @@ final class PageBuilder {
 	 * Set what the theme needs on a draft, and check that the page was stored as built.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int                                                                     $post_id The draft.
-	 * @param string                                                                  $content Content as built.
-	 * @param string                                                                  $title   Title as it should be stored.
-	 * @param array{shows_title: bool, template: string, meta: array<string, string>} $theme   From ThemePages.
+	 * @param int                                                                                           $post_id The draft.
+	 * @param string                                                                                        $content Content as built.
+	 * @param string                                                                                        $title   Title as it should be stored.
+	 * @param array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>} $theme   From ThemePages.
 	 * @return bool False when the caller should not keep what it saved.
 	 */
 	public static function finish( int $post_id, string $content, string $title, array $theme ): bool {

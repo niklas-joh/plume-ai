@@ -4,6 +4,16 @@ import apiFetch from '@wordpress/api-fetch';
 const BASE = '/plume-pro/v1/inbox/proposals';
 
 /**
+ * Take back an approval: the post Plume made goes to the Trash and the change waits for review again.
+ *
+ * @param {number} id Proposal id.
+ * @return {Promise<Object>} The server's answer.
+ */
+export function undoProposal( id ) {
+	return apiFetch( { path: `${ BASE }/${ id }/undo`, method: 'POST' } );
+}
+
+/**
  * The proposals waiting for a decision, and the ways to decide them.
  *
  * One decision runs at a time per proposal, so a double click cannot send a second request. Every

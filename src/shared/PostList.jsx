@@ -189,11 +189,14 @@ export default function PostList( {
 	const matchesSearch = ( p ) =>
 		p.title.rendered.toLowerCase().includes( search.toLowerCase() );
 	const inView = ( p ) => activeFilter( p ) && matchesSearch( p );
-	// The just-finished post stays listed even once it leaves the filter (it is
-	// no longer "Missing", say), so its done panel does not vanish.
-	const filtered = posts.filter( ( p ) => p.id === doneId || inView( p ) );
+	// The open and the just-finished posts stay listed even once they leave the
+	// filter (no longer "Missing", say), so neither the work area nor its done
+	// panel vanishes under the person.
+	const filtered = posts.filter(
+		( p ) => p.id === doneId || p.id === expandedId || inView( p )
+	);
 
-	// Count only posts still matching the filter: a pinned done row can linger
+	// Count only posts still matching the filter: a pinned row can linger
 	// after leaving the filter and must not inflate the "of N" total or page count.
 	const inViewCount = filtered.filter( inView ).length;
 	const totalPages = Math.ceil( inViewCount / PER_PAGE );

@@ -99,10 +99,10 @@ final class FrontFrame {
 	 * An unsaved page, with the meta the theme needs.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int                                                  $id      From new_id().
-	 * @param string                                               $title   Page title.
-	 * @param string                                               $content Block content.
-	 * @param array{template: string, meta: array<string, string>} $theme From ThemePages.
+	 * @param int                                                                                           $id      From new_id().
+	 * @param string                                                                                        $title   Page title.
+	 * @param string                                                                                        $content Block content.
+	 * @param array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>} $theme   From ThemePages.
 	 * @return \WP_Post
 	 */
 	public static function page( int $id, string $title, string $content, array $theme ): \WP_Post {
@@ -110,6 +110,8 @@ final class FrontFrame {
 		if ( '' !== $theme['template'] ) {
 			$meta['_wp_page_template'] = $theme['template'];
 		}
+		// As on a made page, for themes whose title is turned off while the page is shown.
+		$meta[ PageMaker::META ] = [ 'shows_title' => $theme['shows_title'] ];
 		self::hold_meta( $id, $meta );
 
 		return self::post(
@@ -128,8 +130,8 @@ final class FrontFrame {
 	 * Answer a stand-in post's meta, and refuse writes to it, until the request ends.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int                   $post_id The stand-in.
-	 * @param array<string, string> $meta    Its meta.
+	 * @param int                                $post_id The stand-in.
+	 * @param array<string, string|array<mixed>> $meta    Its meta.
 	 * @return void
 	 */
 	public static function hold_meta( int $post_id, array $meta ): void {
@@ -140,7 +142,8 @@ final class FrontFrame {
 					return $value;
 				}
 				if ( '' === $key ) {
-					return array_map( static fn( string $stored ): array => [ $stored ], $meta );
+					// Every value of a post is read back as stored, so an array comes serialised.
+					return array_map( static fn( string|array $stored ): array => [ maybe_serialize( $stored ) ], $meta );
 				}
 				if ( ! isset( $meta[ $key ] ) ) {
 					return $single ? '' : [];

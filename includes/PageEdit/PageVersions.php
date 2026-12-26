@@ -16,9 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Keeps a copy of the saved page before every request, and gives it back.
  *
- * Revisions would not do on their own: a site can switch them off, and WordPress counts
- * autosaves towards a revision limit, so the one wanted can be gone after two saves.
- * Nothing here checks permissions: the caller does.
+ * BeforeCopies decides where the content lives: a WordPress revision where the site keeps
+ * them all, private meta otherwise. Nothing here checks permissions: the caller does.
  *
  * @since NEXT_VERSION
  */
@@ -74,6 +73,6 @@ final class PageVersions {
 	private static function newest( int $post_id ): ?string {
 		$copies = BeforeCopies::all( $post_id );
 
-		return [] === $copies ? null : (string) end( $copies )['before'];
+		return [] === $copies ? null : BeforeCopies::content( end( $copies ) );
 	}
 }

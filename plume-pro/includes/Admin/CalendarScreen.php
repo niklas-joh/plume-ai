@@ -52,7 +52,6 @@ final class CalendarScreen {
 					<?php // Product name, deliberately not translated; outside the h1. ?>
 					<span class="plume-page-header__brand">Plume</span>
 					<h1 class="plume-page-header__title"><?php echo esc_html__( 'Calendar', 'plume-pro' ); ?></h1>
-					<p class="plume-page-header__description"><?php echo esc_html__( 'See what is scheduled, published and still a draft.', 'plume-pro' ); ?></p>
 				</div>
 			</header>
 			<?php if ( count( $tabs ) > 1 ) : ?>

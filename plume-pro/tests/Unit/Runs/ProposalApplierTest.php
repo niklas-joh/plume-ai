@@ -252,4 +252,102 @@ class ProposalApplierTest extends TestCase {
 		$moved = ( new ProposalApplier( $store ) )->reschedule( 7, 1, gmdate( 'Y-m-d\TH:i', time() + 40 * 86400 ) );
 		$this->assertSame( ProposalApplier::CODE_DATE_INVALID, $moved['code'] );
 	}
+
+	/**
+	 * An applied proposal whose post was made at a known moment.
+	 *
+	 * @param array<string,mixed> $extra Values that replace the defaults.
+	 * @return array<string,mixed>
+	 */
+	private function applied( array $extra = [] ): array {
+		return $extra + [
+			'id'         => 7,
+			'status'     => 'applied',
+			'created_at' => gmdate( 'Y-m-d H:i:s' ),
+			'result'     => [
+				'post_id'  => 41,
+				'modified' => '2026-12-20 10:00:00',
+			],
+		];
+	}
+
+	/**
+	 * Stand in for the post and the right to delete it.
+	 */
+	private function stub_post( string $status = 'future', string $modified = '2026-12-20 10:00:00', bool $may_delete = true ): void {
+		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => $value );
+		Functions\when( 'get_post' )->justReturn(
+			(object) [
+				'post_status'       => $status,
+				'post_modified_gmt' => $modified,
+			]
+		);
+		Functions\when( 'user_can' )->justReturn( $may_delete );
+		defined( 'DAY_IN_SECONDS' ) || define( 'DAY_IN_SECONDS', 86400 );
+	}
+
+	public function test_a_post_plume_made_and_nobody_touched_can_be_undone(): void {
+		foreach ( [ 'future', 'draft', 'pending' ] as $status ) {
+			$this->stub_post( $status );
+			$this->assertNull( $this->applier()->undo_blocker( $this->applied(), 3 ), $status );
+		}
+	}
+
+	public function test_a_published_edited_trashed_or_forbidden_post_is_left_alone(): void {
+		$cases = [
+			[ 'publish', '2026-12-20 10:00:00', true, ProposalApplier::CODE_CANNOT_UNDO ],
+			[ 'trash', '2026-12-20 10:00:00', true, ProposalApplier::CODE_CANNOT_UNDO ],
+			[ 'future', '2026-12-21 08:00:00', true, ProposalApplier::CODE_CANNOT_UNDO ],
+			[ 'future', '2026-12-20 10:00:00', false, ProposalApplier::CODE_FORBIDDEN ],
+		];
+		foreach ( $cases as [ $status, $modified, $may_delete, $code ] ) {
+			$this->stub_post( $status, $modified, $may_delete );
+			$this->assertSame( $code, $this->applier()->undo_blocker( $this->applied(), 3 )['code'], $status . ' ' . $modified );
+		}
+	}
+
+	public function test_only_an_applied_change_young_enough_to_wait_again_can_be_undone(): void {
+		$this->stub_post();
+
+		$this->assertSame( ProposalApplier::CODE_NOT_APPLIED, $this->applier()->undo_blocker( $this->applied( [ 'status' => 'waiting' ] ), 3 )['code'] );
+		$this->assertSame( ProposalApplier::CODE_CANNOT_UNDO, $this->applier()->undo_blocker( $this->applied( [ 'created_at' => gmdate( 'Y-m-d H:i:s', time() - 31 * 86400 ) ] ), 3 )['code'] );
+		$this->assertSame( ProposalApplier::CODE_CANNOT_UNDO, $this->applier()->undo_blocker( $this->applied( [ 'result' => [ 'post_id' => 41 ] ] ), 3 )['code'], 'Applied before Plume kept the time.' );
+	}
+
+	public function test_undo_bins_the_post_and_puts_the_change_back_to_wait(): void {
+		$this->stub_post();
+		Functions\expect( 'wp_trash_post' )->once()->with( 41 )->andReturn( (object) [] );
+		Functions\when( 'get_post_status' )->justReturn( 'trash' );
+		$store = $this->createMock( RunStore::class );
+		$store->method( 'proposal' )->willReturn( $this->applied() );
+		$store->expects( $this->once() )->method( 'take_back_proposal' )->with( 7, 3 )->willReturn( true );
+		$store->expects( $this->once() )->method( 'release_proposal' )->with( 7, '', [] );
+		$store->expects( $this->never() )->method( 'finish_proposal' );
+
+		$this->assertSame( [ 'post_id' => 41 ], ( new ProposalApplier( $store ) )->undo( 7, 3 ) );
+	}
+
+	public function test_a_post_that_did_not_reach_the_trash_leaves_the_change_applied(): void {
+		$this->stub_post();
+		// Another plugin answered for the call, so it looks like a success while the post stays put.
+		Functions\when( 'wp_trash_post' )->justReturn( true );
+		Functions\when( 'get_post_status' )->justReturn( 'future' );
+		$store = $this->createMock( RunStore::class );
+		$store->method( 'proposal' )->willReturn( $this->applied() );
+		$store->method( 'take_back_proposal' )->willReturn( true );
+		$store->expects( $this->once() )->method( 'finish_proposal' )->with( 7, 'applied', '', $this->applied()['result'] );
+		$store->expects( $this->never() )->method( 'release_proposal' );
+
+		$this->assertSame( ProposalApplier::CODE_CANNOT_UNDO, ( new ProposalApplier( $store ) )->undo( 7, 3 )['code'] );
+	}
+
+	public function test_only_one_of_two_presses_undoes(): void {
+		$this->stub_post();
+		Functions\expect( 'wp_trash_post' )->never();
+		$store = $this->createMock( RunStore::class );
+		$store->method( 'proposal' )->willReturn( $this->applied() );
+		$store->method( 'take_back_proposal' )->willReturn( false );
+
+		$this->assertSame( ProposalApplier::CODE_ALREADY_TAKEN, ( new ProposalApplier( $store ) )->undo( 7, 3 )['code'] );
+	}
 }

@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostState;
 use Plume\DB\ConversationStore;
 
 /**
@@ -49,11 +50,18 @@ final class ChatPostActions {
 	public const POST_UPDATED = 'post_updated';
 
 	/**
+	 * Action recorded when a turn read one post and changed nothing.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const POST_READ = 'post_read';
+
+	/**
 	 * Every action the client knows how to offer next steps for.
 	 *
 	 * @since 2.3.0
 	 */
-	public const ACTIONS = [ self::SEO_APPLIED, self::POST_CREATED, self::POST_UPDATED ];
+	public const ACTIONS = [ self::SEO_APPLIED, self::POST_CREATED, self::POST_UPDATED, self::POST_READ ];
 
 	/**
 	 * Most actions kept per message; one turn can call generate_seo_meta several times.
@@ -110,9 +118,33 @@ final class ChatPostActions {
 	}
 
 	/**
+	 * The post a tool call read, if any.
+	 *
+	 * Kept apart from from_tool_result(), whose actions mean that something was saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $tool   Tool name.
+	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
+	 * @return array{action:string,post_id:int}|null
+	 */
+	public static function read_from_tool_result( string $tool, array $result ): ?array {
+		if ( 'get_post_content' !== $tool || isset( $result['error'] ) || 0 === \absint( $result['id'] ?? 0 ) ) {
+			return null;
+		}
+		return [
+			'action'  => self::POST_READ,
+			'post_id' => \absint( $result['id'] ),
+		];
+	}
+
+	/**
 	 * Keep only well-formed actions, the last one per action and post, at most MAX_PER_MESSAGE.
 	 *
+	 * A read is kept only when it is all that happened: no change, and one post. A reply
+	 * that compared several posts is about none of them in particular.
+	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Drops reads beside changes or other reads.
 	 * @param mixed $actions Candidate list, e.g. decoded from a message's meta.
 	 * @return array<int, array{action:string,post_id:int}> Oldest first.
 	 */
@@ -137,7 +169,12 @@ final class ChatPostActions {
 				'post_id' => $post_id,
 			];
 		}
-		return array_slice( array_values( $kept ), -self::MAX_PER_MESSAGE );
+		$kept    = array_values( $kept );
+		$changes = array_values( array_filter( $kept, static fn( array $item ): bool => self::POST_READ !== $item['action'] ) );
+		if ( [] === $changes ) {
+			return 1 === count( $kept ) ? $kept : [];
+		}
+		return array_slice( $changes, -self::MAX_PER_MESSAGE );
 	}
 
 	/**
@@ -225,21 +262,25 @@ final class ChatPostActions {
 	 * Deleted and trashed posts are dropped as well.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Adds post_status, needs and rewritable (see PostState).
 	 * @param array<int, array{action:string,post_id:int}> $actions Stored actions.
 	 * @param int                                          $user_id User the response is for; must be the
 	 *                                                              current user, as edit_url below is built
 	 *                                                              from get_edit_post_link(), which checks the
 	 *                                                              current user rather than $user_id.
-	 * @return array<int, array{action:string,post_id:int,post_type:string,title:string,edit_url:string}>
+	 * @param PostState|null                               $state   Shared by callers that hydrate many
+	 *                                                              messages, so each post is read once.
+	 * @return array<int, array{action:string,post_id:int,post_type:string,title:string,edit_url:string,post_status:string,needs:string[],rewritable:bool}>
 	 */
-	public static function hydrate( array $actions, int $user_id ): array {
+	public static function hydrate( array $actions, int $user_id, ?PostState $state = null ): array {
 		$out     = [];
 		$actions = self::dedupe( $actions );
 		if ( [] === $actions ) {
 			return [];
 		}
-		// One query for every post instead of one get_post() each.
-		\_prime_post_caches( array_column( $actions, 'post_id' ), false, false );
+		// One query for every post instead of one get_post() each, with the meta their state reads.
+		\_prime_post_caches( array_column( $actions, 'post_id' ), false, true );
+		$state ??= new PostState( $user_id );
 		foreach ( $actions as $item ) {
 			$post = \get_post( $item['post_id'] );
 			if ( ! $post instanceof \WP_Post || 'trash' === $post->post_status ) {
@@ -255,7 +296,7 @@ final class ChatPostActions {
 				'title'     => self::title( $post ),
 				// null without edit_post for the current user; '' when the type has no edit screen.
 				'edit_url'  => (string) ( \get_edit_post_link( $item['post_id'], 'raw' ) ?? '' ),
-			];
+			] + $state->of( $post );
 		}
 		return $out;
 	}

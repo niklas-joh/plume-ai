@@ -122,9 +122,9 @@ describe( 'SeoWorkArea — out-of-credits handling', () => {
 		expect(
 			container.querySelector( '.plume-out-of-credits-banner' )
 		).toBeNull();
-		expect( container.querySelector( '[data-status="error"]' ).textContent ).toBe(
-			'Network error.'
-		);
+		expect(
+			container.querySelector( '[data-status="error"]' ).textContent
+		).toBe( 'Network error.' );
 	} );
 
 	it( 'shows the server text sent in the `error` field', async () => {
@@ -149,9 +149,9 @@ describe( 'SeoWorkArea — out-of-credits handling', () => {
 			generateButton.click();
 		} );
 
-		expect( container.querySelector( '[data-status="error"]' ).textContent ).toBe(
-			'Post not found.'
-		);
+		expect(
+			container.querySelector( '[data-status="error"]' ).textContent
+		).toBe( 'Post not found.' );
 	} );
 } );
 
@@ -159,7 +159,7 @@ describe( 'SeoWorkArea — after "Apply all"', () => {
 	let container;
 	let root;
 
-	// An existing meta title enables "Apply all" without generating first.
+	// A saved meta title, edited below so there is something to apply.
 	const SEEDED_POST = {
 		...POST,
 		plume_seo_status: {
@@ -171,16 +171,20 @@ describe( 'SeoWorkArea — after "Apply all"', () => {
 
 	beforeEach( () => {
 		apiFetch.mockReset();
-		apiFetch.mockResolvedValue( { updated: [ 'meta_title' ], skipped: {} } );
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: {},
+		} );
 	} );
 
 	const applyAll = async ( props ) => {
 		await act( async () => {
 			root.render( <SeoWorkArea post={ SEEDED_POST } { ...props } /> );
 		} );
-		const button = Array.from( container.querySelectorAll( 'button' ) ).find(
-			( b ) => b.textContent.includes( 'Apply all' )
-		);
+		typeInto( field( 'Meta title' ), 'A better title' );
+		const button = Array.from(
+			container.querySelectorAll( 'button' )
+		).find( ( b ) => b.textContent.includes( 'Apply all' ) );
 		await act( async () => {
 			button.click();
 		} );
@@ -245,7 +249,9 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 		} );
 	};
 
+	// "Apply all" needs something that differs from what is saved.
 	const clickApply = async () => {
+		typeInto( field( 'Excerpt' ), 'Edited excerpt' );
 		await act( async () => {
 			findButton( 'Apply all' ).click();
 		} );
@@ -259,7 +265,6 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 		const onUpdate = jest.fn();
 		await render( { onUpdate } );
 		// An edit the server did not save must not show as saved.
-		typeInto( field( 'Excerpt' ), 'Edited excerpt' );
 		await clickApply();
 
 		expect( onUpdate ).toHaveBeenCalledWith( {
@@ -434,12 +439,17 @@ describe( 'SeoWorkArea: server reply after Apply all', () => {
 
 		await clickApply();
 
-		expect( container.querySelector( '.plume-seo-not-saved' ) ).toBe( region );
+		expect( container.querySelector( '.plume-seo-not-saved' ) ).toBe(
+			region
+		);
 		expect( region.textContent ).not.toBe( '' );
 	} );
 
 	it( 'treats an empty `skipped` array (old reply shape) as nothing skipped', async () => {
-		apiFetch.mockResolvedValue( { updated: [ 'meta_title' ], skipped: [] } );
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: [],
+		} );
 		const onDone = jest.fn();
 		await render( { onDone } );
 		await clickApply();
@@ -523,7 +533,10 @@ describe( 'SeoWorkArea: note when the alt text is not from the image', () => {
 			alt_text_source: 'post',
 			has_featured_image: true,
 		} );
-		typeInto( field( 'Featured image alt text' ), 'A heron I photographed' );
+		typeInto(
+			field( 'Featured image alt text' ),
+			'A heron I photographed'
+		);
 
 		expect( hint() ).toBeNull();
 		expect( description( 'Featured image alt text' ) ).toBe( '' );
@@ -590,9 +603,7 @@ describe( 'SeoWorkArea — fields readable on a phone', () => {
 	} );
 
 	it( 'says how long a field is, in words', () => {
-		expect( description( 'OG description' ) ).toBe(
-			'5 of 160 characters'
-		);
+		expect( description( 'OG description' ) ).toBe( '5 of 160 characters' );
 		expect( description( 'Meta title' ) ).toBe(
 			'61 characters. Search engines may cut it after 60.'
 		);
@@ -688,9 +699,7 @@ describe( 'SeoWorkArea: what is on the site, beside a new suggestion', () => {
 		await render();
 
 		expect( container.querySelector( '.plume-field-before' ) ).toBeNull();
-		expect( field( 'Meta title' ).value ).toBe(
-			'Old title'
-		);
+		expect( field( 'Meta title' ).value ).toBe( 'Old title' );
 	} );
 
 	it( 'shows no Before row after a failed generation', async () => {
@@ -698,7 +707,9 @@ describe( 'SeoWorkArea: what is on the site, beside a new suggestion', () => {
 		await render();
 		await generate();
 
-		expect( container.querySelector( '[data-status="error"]' ) ).not.toBeNull();
+		expect(
+			container.querySelector( '[data-status="error"]' )
+		).not.toBeNull();
 		expect( container.querySelector( '.plume-field-before' ) ).toBeNull();
 	} );
 
@@ -733,9 +744,7 @@ describe( 'SeoWorkArea: what is on the site, beside a new suggestion', () => {
 		await generate();
 		await generate();
 
-		expect( field( 'Meta title' ).value ).toBe(
-			'Second title'
-		);
+		expect( field( 'Meta title' ).value ).toBe( 'Second title' );
 		expect( before( 'Meta title' ).textContent ).toContain( 'Old title' );
 		expect( before( 'Meta title' ).textContent ).not.toContain(
 			'New title'
@@ -954,5 +963,278 @@ describe( 'SeoWorkArea: asking before writing over what is there', () => {
 		expect( button( 'Apply all' ).hasAttribute( 'aria-disabled' ) ).toBe(
 			false
 		);
+	} );
+} );
+
+describe( 'SeoWorkArea: one field at a time', () => {
+	let container;
+	let root;
+
+	const SEEDED = {
+		...POST,
+		plume_seo_status: {
+			meta_title: { status: 'filled', value: 'Old title' },
+			og_description: { status: 'empty', value: '' },
+			excerpt: { status: 'filled', value: 'Old excerpt' },
+			alt_text: { status: 'empty', value: '' },
+		},
+	};
+
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
+	let onClose;
+	let onDone;
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		onClose = jest.fn();
+		onDone = jest.fn();
+	} );
+
+	// Merges patches into the post like the list's handlePostUpdate.
+	const Host = () => {
+		const [ post, setPost ] = React.useState( SEEDED );
+		return (
+			<SeoWorkArea
+				post={ post }
+				onClose={ onClose }
+				onDone={ onDone }
+				onUpdate={ ( patch ) =>
+					setPost( ( p ) => ( { ...p, ...patch } ) )
+				}
+			/>
+		);
+	};
+	const render = () =>
+		act( async () => {
+			root.render( <Host /> );
+		} );
+
+	// A button by its accessible name, else by its text.
+	const button = ( name ) =>
+		Array.from( document.querySelectorAll( 'button' ) ).find(
+			( b ) =>
+				( b.getAttribute( 'aria-label' ) ?? b.textContent ) === name
+		);
+	const click = ( name ) =>
+		act( async () => {
+			button( name ).click();
+		} );
+	const off = ( name ) =>
+		button( name ).getAttribute( 'aria-disabled' ) === 'true';
+
+	it( 'writes the one field and leaves the others', async () => {
+		apiFetch.mockResolvedValue( { meta_title: 'New title' } );
+		await render();
+		await click( 'Generate meta title' );
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			post_id: POST.id,
+			surface: 'admin_seo',
+			field: 'meta_title',
+		} );
+		expect( field( 'Meta title' ).value ).toBe( 'New title' );
+		expect( field( 'Excerpt' ).value ).toBe( 'Old excerpt' );
+	} );
+
+	it( 'offers Accept and Decline only for a field that differs', async () => {
+		await render();
+
+		expect( button( 'Accept meta title' ) ).toBeUndefined();
+		expect( button( 'Decline meta title' ) ).toBeUndefined();
+
+		typeInto( field( 'Meta title' ), 'New title' );
+
+		expect( button( 'Accept meta title' ) ).toBeDefined();
+		expect( button( 'Decline meta title' ) ).toBeDefined();
+		expect( button( 'Accept excerpt' ) ).toBeUndefined();
+	} );
+
+	it( 'saves only the accepted field and keeps the other suggestions', async () => {
+		await render();
+		typeInto( field( 'Meta title' ), 'New title' );
+		typeInto( field( 'Excerpt' ), 'New excerpt' );
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: {},
+		} );
+		await click( 'Accept meta title' );
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			post_id: POST.id,
+			meta_title: 'New title',
+		} );
+		expect( container.textContent ).toContain( 'Saved.' );
+		expect( button( 'Accept meta title' ) ).toBeUndefined();
+		expect( field( 'Excerpt' ).value ).toBe( 'New excerpt' );
+		expect( button( 'Accept excerpt' ) ).toBeDefined();
+		expect( document.activeElement ).toBe(
+			button( 'Generate meta title' )
+		);
+	} );
+
+	it( 'shows what the server kept, not what was typed', async () => {
+		await render();
+		typeInto( field( 'Meta title' ), 'A <b>bold</b> title' );
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: {},
+			values: { meta_title: 'A bold title' },
+		} );
+		await click( 'Accept meta title' );
+
+		expect( field( 'Meta title' ).value ).toBe( 'A bold title' );
+		expect( button( 'Accept meta title' ) ).toBeUndefined();
+	} );
+
+	it( 'says why, not "Saved.", when an accepted field was skipped', async () => {
+		await render();
+		typeInto( field( 'Meta title' ), 'New title' );
+		apiFetch.mockResolvedValue( {
+			updated: [],
+			skipped: { meta_title: 'cannot_edit_field' },
+		} );
+		await click( 'Accept meta title' );
+
+		expect( container.textContent ).toContain(
+			'Meta title not saved: you do not have permission to edit this field.'
+		);
+		expect( container.textContent ).not.toContain( 'Saved.' );
+		expect( button( 'Accept meta title' ) ).toBeDefined();
+	} );
+
+	it( 'says a field was not saved when the reply names it nowhere', async () => {
+		await render();
+		typeInto( field( 'Meta title' ), '<b></b>' );
+		apiFetch.mockResolvedValue( { updated: [], skipped: {} } );
+		await click( 'Accept meta title' );
+
+		expect( container.textContent ).toContain( 'A field was not saved.' );
+		expect( container.textContent ).not.toContain( 'Saved.' );
+	} );
+
+	it( 'puts the saved value back on Decline, and does not send it later', async () => {
+		await render();
+		typeInto( field( 'Meta title' ), 'New title' );
+		typeInto( field( 'Excerpt' ), 'New excerpt' );
+		await click( 'Decline meta title' );
+
+		expect( field( 'Meta title' ).value ).toBe( 'Old title' );
+
+		apiFetch.mockResolvedValue( { updated: [ 'excerpt' ], skipped: {} } );
+		await click( 'Apply all' );
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+			post_id: POST.id,
+			excerpt: 'New excerpt',
+		} );
+	} );
+
+	it( 'never offers to save an emptied field', async () => {
+		await render();
+		typeInto( field( 'Meta title' ), '' );
+
+		expect( button( 'Accept meta title' ) ).toBeUndefined();
+		expect( button( 'Decline meta title' ) ).toBeDefined();
+		expect( off( 'Apply all' ) ).toBe( true );
+		expect( button( 'Close' ) ).toBeDefined();
+	} );
+
+	it( 'closes with "Discard", then finishes with "Done" once something is saved', async () => {
+		await render();
+		expect( button( 'Close' ) ).toBeDefined();
+
+		typeInto( field( 'Meta title' ), 'New title' );
+		expect( button( 'Discard' ) ).toBeDefined();
+
+		apiFetch.mockResolvedValue( {
+			updated: [ 'meta_title' ],
+			skipped: {},
+		} );
+		await click( 'Accept meta title' );
+		await click( 'Done' );
+
+		expect( onDone ).toHaveBeenCalledTimes( 1 );
+		expect( onClose ).not.toHaveBeenCalled();
+	} );
+
+	it( 'asks before writing over text the person typed', async () => {
+		await render();
+		typeInto( field( 'Meta title' ), 'My own title' );
+		await click( 'Generate meta title' );
+
+		expect( apiFetch ).not.toHaveBeenCalled();
+		expect(
+			document.querySelector( '[role="dialog"]' ).textContent
+		).toContain( 'Write over your text?' );
+
+		apiFetch.mockResolvedValue( { meta_title: 'New title' } );
+		await click( 'Write new' );
+
+		expect( field( 'Meta title' ).value ).toBe( 'New title' );
+	} );
+
+	it( 'writes over an earlier suggestion without asking', async () => {
+		apiFetch.mockResolvedValueOnce( { meta_title: 'First try' } );
+		apiFetch.mockResolvedValueOnce( { meta_title: 'Second try' } );
+		await render();
+		await click( 'Generate meta title' );
+		await click( 'Generate meta title' );
+
+		expect( document.querySelector( '[role="dialog"]' ) ).toBeNull();
+		expect( field( 'Meta title' ).value ).toBe( 'Second try' );
+	} );
+
+	it( 'holds the other buttons while one field is being written', async () => {
+		let reply;
+		apiFetch.mockReturnValue(
+			new Promise( ( resolve ) => ( reply = resolve ) )
+		);
+		await render();
+		await click( 'Generate meta title' );
+
+		expect( button( 'Generate meta title' ).textContent ).toBe(
+			'Generating…'
+		);
+		expect( button( 'Generate excerpt' ).textContent ).toBe( 'Generate' );
+		expect( off( 'Generate excerpt' ) ).toBe( true );
+		expect( off( 'Generate SEO' ) ).toBe( true );
+		expect( field( 'Meta title' ).readOnly ).toBe( true );
+		expect( field( 'Excerpt' ).readOnly ).toBe( false );
+
+		await act( async () => reply( { meta_title: 'New title' } ) );
+
+		expect( off( 'Generate excerpt' ) ).toBe( false );
+		expect( field( 'Meta title' ).readOnly ).toBe( false );
+	} );
+
+	it( 'shows a failure under the field that was asked for, and keeps its text', async () => {
+		apiFetch.mockRejectedValue( { message: 'Network error.' } );
+		await render();
+		await click( 'Generate excerpt' );
+
+		const row = field( 'Excerpt' ).closest( '.plume-seo-field' );
+		expect( row.querySelector( '[data-status="error"]' ).textContent ).toBe(
+			'Network error.'
+		);
+		expect( field( 'Excerpt' ).value ).toBe( 'Old excerpt' );
+	} );
+
+	it( 'holds the box while its own Accept is saving', async () => {
+		let reply;
+		apiFetch.mockResolvedValueOnce( { meta_title: 'New title' } );
+		await render();
+		await click( 'Generate meta title' );
+		apiFetch.mockReturnValue(
+			new Promise( ( resolve ) => ( reply = resolve ) )
+		);
+		await click( 'Accept meta title' );
+
+		expect( field( 'Meta title' ).readOnly ).toBe( true );
+		expect( field( 'Excerpt' ).readOnly ).toBe( false );
+
+		await act( async () => reply( { updated: [ 'meta_title' ] } ) );
+
+		expect( field( 'Meta title' ).readOnly ).toBe( false );
 	} );
 } );

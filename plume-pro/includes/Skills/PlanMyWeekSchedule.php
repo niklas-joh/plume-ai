@@ -83,6 +83,8 @@ final class PlanMyWeekSchedule {
 	/**
 	 * Put exactly one future event in place, when Plan my week is on. Otherwise remove it.
 	 *
+	 * A skipped week is passed over: the event goes in the first slot after it.
+	 *
 	 * @since 2.5.0
 	 * @return void
 	 */
@@ -94,7 +96,22 @@ final class PlanMyWeekSchedule {
 		if ( ! RunPresenter::queue_available() ) {
 			return;
 		}
-		as_schedule_single_action( self::next_time(), self::HOOK, [], RunEngine::GROUP );
+		as_schedule_single_action( self::next_time( max( time(), PlanMyWeekSettings::skipped() ) ), self::HOOK, [], RunEngine::GROUP );
+	}
+
+	/**
+	 * When the waiting weekly event is due, or null when none waits for a later time.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int|null Unix time.
+	 */
+	public static function pending(): ?int {
+		if ( ! PlanMyWeekSettings::enabled() || ! RunPresenter::queue_available() ) {
+			return null;
+		}
+		$next = as_next_scheduled_action( self::HOOK, null, RunEngine::GROUP );
+
+		return is_int( $next ) ? $next : null;
 	}
 
 	/**

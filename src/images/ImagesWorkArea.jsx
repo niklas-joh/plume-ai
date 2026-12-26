@@ -178,19 +178,22 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				__( 'Generation failed.', 'plume' )
 			);
 		} else if ( failures.length ) {
-			setWarning(
-				sprintf(
-					/* translators: 1: number of images that failed, 2: number of images requested. */
-					_n(
-						'%1$d of %2$d image failed to generate.',
-						'%1$d of %2$d images failed to generate.',
-						results.length,
-						'plume'
-					),
-					failures.length,
-					results.length
-				)
+			const failed = sprintf(
+				/* translators: 1: number of images that failed, 2: number of images requested. */
+				_n(
+					'%1$d of %2$d image failed to generate.',
+					'%1$d of %2$d images failed to generate.',
+					results.length,
+					'plume'
+				),
+				failures.length,
+				results.length
 			);
+			// Part of a batch can meet the hourly limit: say so, or the count reads as a fault.
+			const limit = failures
+				.map( ( r ) => getThrottleMessage( r.reason ) )
+				.find( Boolean );
+			setWarning( limit ? `${ failed } ${ limit }` : failed );
 		}
 	};
 
@@ -435,10 +438,6 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					__nextHasNoMarginBottom
 					className="plume-images-alt"
 					label={ __( 'Alt text', 'plume' ) }
-					help={ __(
-						'Describe the image for people who cannot see it',
-						'plume'
-					) }
 					value={ altText }
 					maxLength={ ALT_TEXT_MAX_LENGTH }
 					onChange={ setAltText }
@@ -459,12 +458,6 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 			) }
 
 			<div className="plume-work-actions">
-				<p className="plume-images-note">
-					{ __(
-						'Nothing is added to your media library until you choose an image.',
-						'plume'
-					) }
-				</p>
 				<Button
 					variant="tertiary"
 					size="compact"

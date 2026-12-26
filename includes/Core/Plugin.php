@@ -143,6 +143,7 @@ class Plugin {
 		\Plume\PageMake\PageList::register_hooks();
 		\Plume\PageMake\PageSource::register_hooks();
 		\Plume\PageMake\SamplePage::register_hooks();
+		\Plume\PageMake\ThemePages::register_hooks();
 		add_filter( 'plugin_action_links_' . PLUME_BASENAME, [ \Plume\Admin\AdminMenu::class, 'action_links' ] );
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\UsageWidget::register_hooks();

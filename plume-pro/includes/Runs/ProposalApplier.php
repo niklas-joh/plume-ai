@@ -111,6 +111,20 @@ final class ProposalApplier {
 	public const CODE_FORBIDDEN = 'proposal_forbidden';
 
 	/**
+	 * There is nothing applied to undo.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CODE_NOT_APPLIED = 'proposal_not_applied';
+
+	/**
+	 * The approval can no longer be undone.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const CODE_CANNOT_UNDO = 'proposal_cannot_undo';
+
+	/**
 	 * Tools that can be applied.
 	 *
 	 * @since 2.5.0
@@ -331,6 +345,7 @@ final class ProposalApplier {
 
 		$post_id  = (int) ( $result['post_id'] ?? 0 );
 		$edit_url = (string) ( $result['edit_url'] ?? '' );
+		$post     = \get_post( $post_id );
 		$this->store->finish_proposal(
 			$proposal_id,
 			RunStore::PROPOSAL_APPLIED,
@@ -338,6 +353,8 @@ final class ProposalApplier {
 			[
 				'post_id'  => $post_id,
 				'edit_url' => $edit_url,
+				// What the post looked like when Plume made it, so undo never bins someone's later edits.
+				'modified' => null === $post ? '' : (string) $post->post_modified_gmt,
 			]
 		);
 
@@ -345,6 +362,82 @@ final class ProposalApplier {
 			'post_id'  => $post_id,
 			'edit_url' => $edit_url,
 		];
+	}
+
+	/**
+	 * Why this person cannot undo an approval now, or null when they can.
+	 *
+	 * Only a post Plume made that has not been published or edited since, and only while the proposal is
+	 * young enough to wait for review again. The post goes to the Trash, so a site without one has no undo.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $proposal A proposal with `status`, `created_at` and `result`.
+	 * @param int                 $user_id  The person.
+	 * @return array{code: string, message: string}|null
+	 */
+	public function undo_blocker( array $proposal, int $user_id ): ?array {
+		if ( RunStore::PROPOSAL_APPLIED !== ( $proposal['status'] ?? '' ) ) {
+			return $this->refusal( self::CODE_NOT_APPLIED, \__( 'There is nothing to undo for this change.', 'plume-pro' ) );
+		}
+		$post_id  = (int) ( $proposal['result']['post_id'] ?? 0 );
+		$modified = (string) ( $proposal['result']['modified'] ?? '' );
+		if ( $post_id <= 0 || '' === $modified || ( defined( 'EMPTY_TRASH_DAYS' ) && ! EMPTY_TRASH_DAYS ) ) {
+			return $this->refusal( self::CODE_CANNOT_UNDO, \__( 'This change can no longer be undone.', 'plume-pro' ) );
+		}
+		if ( (int) strtotime( ( $proposal['created_at'] ?? '' ) . ' UTC' ) + RunRetention::proposal_expiry_seconds() <= time() ) {
+			return $this->refusal( self::CODE_CANNOT_UNDO, \__( 'This change can no longer be undone.', 'plume-pro' ) );
+		}
+		$post = \get_post( $post_id );
+		if ( null === $post || 'trash' === $post->post_status ) {
+			return $this->refusal( self::CODE_CANNOT_UNDO, \__( 'The post is no longer there.', 'plume-pro' ) );
+		}
+		if ( ! \in_array( $post->post_status, [ 'future', 'draft', 'pending' ], true ) ) {
+			return $this->refusal( self::CODE_CANNOT_UNDO, \__( 'The post has been published, so this cannot be undone here.', 'plume-pro' ) );
+		}
+		if ( (string) $post->post_modified_gmt !== $modified ) {
+			return $this->refusal( self::CODE_CANNOT_UNDO, \__( 'The post has been edited since, so this cannot be undone here.', 'plume-pro' ) );
+		}
+		if ( ! \user_can( $user_id, 'delete_post', $post_id ) ) {
+			return $this->refusal( self::CODE_FORBIDDEN, \__( 'You do not have permission to delete this post.', 'plume-pro' ) );
+		}
+
+		return null;
+	}
+
+	/**
+	 * Undo an approval: the post goes to the Trash and the proposal waits for review again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $proposal_id Proposal id.
+	 * @param int $user_id     The person undoing it.
+	 * @return array{post_id: int}|array{error: string, code: string}
+	 */
+	public function undo( int $proposal_id, int $user_id ): array {
+		$proposal = $this->store->proposal( $proposal_id );
+		if ( null === $proposal ) {
+			return $this->error( $this->refusal( self::CODE_NOT_FOUND, \__( 'That change does not exist.', 'plume-pro' ) ) );
+		}
+		$blocked = $this->undo_blocker( $proposal, $user_id );
+		if ( null !== $blocked ) {
+			return $this->error( $blocked );
+		}
+		if ( ! $this->store->take_back_proposal( $proposal_id, $user_id ) ) {
+			return $this->error( $this->refusal( self::CODE_ALREADY_TAKEN, \__( 'Someone else has just changed this.', 'plume-pro' ) ) );
+		}
+
+		$post_id = (int) $proposal['result']['post_id'];
+		try {
+			\wp_trash_post( $post_id );
+		} catch ( \Throwable $e ) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedCatch -- The status check below says where the post ended up.
+		}
+		// Another plugin can answer for the call without moving the post, so only its status counts.
+		if ( 'trash' !== \get_post_status( $post_id ) ) {
+			$this->store->finish_proposal( $proposal_id, RunStore::PROPOSAL_APPLIED, '', (array) $proposal['result'] );
+			return $this->error( $this->refusal( self::CODE_CANNOT_UNDO, \__( 'The post could not be moved to the Trash.', 'plume-pro' ) ) );
+		}
+		$this->store->release_proposal( $proposal_id, '', [] );
+
+		return [ 'post_id' => $post_id ];
 	}
 
 	/**

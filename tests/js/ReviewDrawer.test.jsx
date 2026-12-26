@@ -1131,7 +1131,7 @@ describe( 'ReviewDrawer for an update', () => {
 		);
 		await renderDrawer();
 
-		expect( subtitle() ).toContain( '1 change ' );
+		expect( subtitle() ).toBe( '1 change' );
 	} );
 
 	it( 'asks for the summary to be read when there is nothing to list, and leaves Apply on', async () => {

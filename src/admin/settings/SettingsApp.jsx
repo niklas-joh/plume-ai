@@ -253,15 +253,7 @@ export default function SettingsApp() {
 	return (
 		<Screen
 			className="plume-settings-shell"
-			header={
-				<PageHeader
-					title={ __( 'Settings', 'plume' ) }
-					description={ __(
-						'Connect AI providers, choose how Plume writes, and see your plan.',
-						'plume'
-					) }
-				/>
-			}
+			header={ <PageHeader title={ __( 'Settings', 'plume' ) } /> }
 		>
 			{ saveResult && (
 				<Notice

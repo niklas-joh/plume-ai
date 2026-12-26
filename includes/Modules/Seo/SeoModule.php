@@ -69,6 +69,19 @@ class SeoModule {
 	];
 
 	/**
+	 * What the prompt asks for under each SEO field's key. The alt text line
+	 * depends on whether the image is sent, so the caller fills it in.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const VALUE_LINES = [
+		'meta_title'     => 'SEO title, maximum ' . self::META_TITLE_MAX . ' characters, compelling and keyword-rich',
+		'og_description' => 'Open Graph description, maximum ' . self::DESCRIPTION_MAX . ' characters, engaging summary',
+		'excerpt'        => '1-3 sentence post summary for internal WordPress excerpt field',
+		'alt_text'       => 'descriptive alt text for the featured image based on the post topic',
+	];
+
+	/**
 	 * Register WordPress hooks for this module.
 	 *
 	 * @since 1.0.0
@@ -123,6 +136,12 @@ class SeoModule {
 						'sanitize_callback' => 'absint',
 					],
 					'surface' => Surface::rest_arg(),
+					// No sanitize_callback, so core checks the type and the enum itself.
+					'field'   => [
+						'required' => false,
+						'type'     => 'string',
+						'enum'     => array_keys( self::VALUE_LINES ),
+					],
 				],
 			]
 		);
@@ -209,6 +228,10 @@ class SeoModule {
 	 * as a second, small request to the image provider otherwise. That second request
 	 * is a normal SEO call (one managed credit), and its failure never fails Generate.
 	 *
+	 * With $field, only that value is written and returned. The image is then sent for
+	 * alt text alone, and when it has to go to the image provider that is the only
+	 * request made unless it returns nothing.
+	 *
 	 * **Authorization:** This method performs a post-level capability check.
 	 * It verifies that $user_id holds 'edit_post' for $post_id and returns a
 	 * 'forbidden' WP_Error if not. The REST path enforces the same post-level
@@ -229,15 +252,18 @@ class SeoModule {
 	 * @since 2.5.0 All four values are written in the resolved content language
 	 *                     (see ContentLanguage), on every path rather than the alt text alone.
 	 * @since 2.6.0 meta_title and og_description are cut to the search result limits.
+	 * @since NEXT_VERSION Accepts $field.
 	 * @param int    $post_id        Post ID to generate metadata for.
 	 * @param int    $user_id        WordPress user ID on whose behalf generation is performed; must hold edit_post for $post_id.
 	 * @param string $surface        Plugin screen the request came from (Surface::VALUES), for usage
 	 *                               statistics only; anything else is reported as ''.
 	 * @param bool   $describe_image Send the featured image so the alt text describes it. Only
 	 *                               when $user_id may also edit the image.
+	 * @param string $field          One of meta_title, og_description, excerpt or alt_text to
+	 *                               write only that value, or '' for all four.
 	 * @return array<string,mixed>|\WP_Error
 	 */
-	public static function generate_for_post( int $post_id, int $user_id, string $surface = '', bool $describe_image = false ): array|\WP_Error {
+	public static function generate_for_post( int $post_id, int $user_id, string $surface = '', bool $describe_image = false, string $field = '' ): array|\WP_Error {
 		$post = \get_post( $post_id );
 
 		if ( ! $post ) {
@@ -246,6 +272,10 @@ class SeoModule {
 
 		if ( ! \user_can( $user_id, 'edit_post', $post_id ) ) {
 			return new \WP_Error( 'forbidden', __( 'Forbidden.', 'plume' ) );
+		}
+
+		if ( '' !== $field && ! array_key_exists( $field, self::VALUE_LINES ) ) {
+			return new \WP_Error( 'invalid_field', __( 'Unknown field.', 'plume' ) );
 		}
 
 		$title   = $post->post_title;
@@ -257,7 +287,8 @@ class SeoModule {
 		$has_featured_image = $thumb_id > 0 && 'attachment' === \get_post_type( $thumb_id );
 
 		// Sending an image the user can never save alt text for would spend a credit for nothing.
-		$wants_image = $describe_image && $has_featured_image && \user_can( $user_id, 'edit_post', $thumb_id );
+		$wants_image = $describe_image && $has_featured_image && \user_can( $user_id, 'edit_post', $thumb_id )
+			&& ( '' === $field || 'alt_text' === $field );
 
 		// One ID for every call of this Generate, so usage statistics group them.
 		$turn_id  = Telemetry::new_turn_id();
@@ -277,11 +308,11 @@ class SeoModule {
 			$language = ContentLanguage::resolve( $post_id, 'seo', (string) ( SiteVoice::get()['language'] ?? '' ) );
 			// phrase() always names something, falling back to the locale code, so there
 			// is no empty case to guard against here.
-			$all_in_phrase = 'Write all four values in ' . $language->phrase() . '.';
-			$text_prompt   = self::seo_prompt( $title, $excerpt, $content, "descriptive alt text for the featured image based on the post topic\n", $all_in_phrase );
-			$text_msg      = [
+			$lines       = '' === $field ? self::VALUE_LINES : [ $field => self::VALUE_LINES[ $field ] ];
+			$in_language = ( '' === $field ? 'Write all four values in ' : 'Write the value in ' ) . $language->phrase() . '.';
+			$text_msg    = [
 				'role'    => 'user',
-				'content' => $text_prompt,
+				'content' => self::seo_prompt( $title, $excerpt, $content, $lines, $in_language ),
 			];
 
 			$factory  = new ProviderFactory( new ProviderSettings() );
@@ -296,13 +327,31 @@ class SeoModule {
 			$vision       = $combined ? $provider : ( $wants_image && ! $on_ai_client ? self::fallback_image_provider( $factory ) : null );
 			$image        = null !== $vision ? SeoImagePayload::for_attachment( $thumb_id ) : null;
 
-			$image_msg = null !== $image && $combined
-				? $provider->image_message(
-					self::seo_prompt( $title, $excerpt, $content, 'alt text for the attached image. ' . self::alt_instructions( '', $language->instruction() ) . "\n", $all_in_phrase ),
+			$image_msg = null;
+			if ( null !== $image && $combined ) {
+				$lines['alt_text'] = 'alt text for the attached image. ' . self::alt_instructions( '', $language->instruction() );
+				$image_msg         = $provider->image_message(
+					self::seo_prompt( $title, $excerpt, $content, $lines, $in_language ),
 					$image['mime'],
 					$image['base64']
-				)
-				: null;
+				);
+			}
+
+			// Alt text on its own needs no SEO request when the image provider can write it.
+			if ( 'alt_text' === $field && null !== $image && ! $combined ) {
+				$alt     = self::generate_alt_from_image( $vision, $image, $title, $language->instruction(), $metadata );
+				$written = null !== $alt ? \sanitize_text_field( $alt['alt_text'] ) : '';
+				if ( '' !== $written ) {
+					return [
+						'alt_text'           => $written,
+						'alt_text_source'    => 'image',
+						'has_featured_image' => true,
+						'tokens_used'        => $alt['tokens_used'],
+					];
+				}
+				// It gave nothing, so write it from the post and do not ask it again.
+				$image = null;
+			}
 
 			[ $response, $alt_text_source ] = self::complete_seo( $provider, $factory, $image_msg, $text_msg, $metadata );
 		} catch ( \Throwable $e ) {
@@ -331,37 +380,55 @@ class SeoModule {
 			}
 		}
 
-		return [
-			'meta_title'         => self::fit_length( \sanitize_text_field( $data['meta_title'] ?? '' ), self::META_TITLE_MAX ),
-			'og_description'     => self::fit_length( \sanitize_text_field( $data['og_description'] ?? '' ), self::DESCRIPTION_MAX ),
-			'excerpt'            => \sanitize_textarea_field( $data['excerpt'] ?? '' ),
-			'alt_text'           => \sanitize_text_field( $alt_text ),
+		$values    = [
+			'meta_title'     => self::fit_length( \sanitize_text_field( $data['meta_title'] ?? '' ), self::META_TITLE_MAX ),
+			'og_description' => self::fit_length( \sanitize_text_field( $data['og_description'] ?? '' ), self::DESCRIPTION_MAX ),
+			'excerpt'        => \sanitize_textarea_field( $data['excerpt'] ?? '' ),
+			'alt_text'       => \sanitize_text_field( $alt_text ),
+		];
+		$about_alt = [
 			'alt_text_source'    => $alt_text_source,
 			'has_featured_image' => $has_featured_image,
-			'tokens_used'        => $tokens_used,
 		];
+
+		if ( '' === $field ) {
+			return $values + $about_alt + [ 'tokens_used' => $tokens_used ];
+		}
+
+		// An empty value would blank what the person has in the field.
+		if ( '' === $values[ $field ] ) {
+			return new \WP_Error( 'empty_suggestion', __( 'The AI did not write this field. Please try again.', 'plume' ) );
+		}
+
+		return [ $field => $values[ $field ] ]
+			+ ( 'alt_text' === $field ? $about_alt : [] )
+			+ [ 'tokens_used' => $tokens_used ];
 	}
 
 	/**
-	 * Build the SEO prompt with the given instruction for the alt_text key.
+	 * Build the SEO prompt for the wanted keys.
 	 *
 	 * @since 2.4.0
 	 * @since 2.5.0 Accepts $language_sentence, so all four values are written in
 	 *                     the resolved language on every path, image or no image.
-	 * @param string $title             Post title.
-	 * @param string $excerpt           Current excerpt.
-	 * @param string $content           Post text, already cut to 2000 characters.
-	 * @param string $alt_line          What the alt_text value should be, ending in a line break.
-	 * @param string $language_sentence Sentence naming the language to write in, or '' to say nothing.
+	 * @since NEXT_VERSION Takes the wanted keys, so one field can be asked for.
+	 * @param string               $title             Post title.
+	 * @param string               $excerpt           Current excerpt.
+	 * @param string               $content           Post text, already cut to 2000 characters.
+	 * @param array<string,string> $lines             What each wanted value should be, keyed by field.
+	 * @param string               $language_sentence Sentence naming the language to write in.
 	 * @return string
 	 */
-	private static function seo_prompt( string $title, string $excerpt, string $content, string $alt_line, string $language_sentence = '' ): string {
-		return "You are an SEO specialist. Analyse this blog post and return a JSON object with exactly these four keys:\n"
-			. '- "meta_title": SEO title, maximum ' . self::META_TITLE_MAX . " characters, compelling and keyword-rich\n"
-			. '- "og_description": Open Graph description, maximum ' . self::DESCRIPTION_MAX . " characters, engaging summary\n"
-			. "- \"excerpt\": 1-3 sentence post summary for internal WordPress excerpt field\n"
-			. "- \"alt_text\": {$alt_line}\n"
-			. ( '' !== $language_sentence ? $language_sentence . "\n" : '' )
+	private static function seo_prompt( string $title, string $excerpt, string $content, array $lines, string $language_sentence ): string {
+		$keys = 1 === count( $lines ) ? 'this one key' : 'these four keys';
+
+		$prompt = "You are an SEO specialist. Analyse this blog post and return a JSON object with exactly {$keys}:\n";
+		foreach ( $lines as $key => $line ) {
+			$prompt .= "- \"{$key}\": {$line}\n";
+		}
+
+		return $prompt
+			. $language_sentence . "\n"
 			. "Post title: {$title}\n"
 			. "Current excerpt: {$excerpt}\n"
 			. "Post content (first 2000 chars): {$content}\n\n"
@@ -624,6 +691,7 @@ class SeoModule {
 	 *                     `alt_text_source` and `has_featured_image`.
 	 * @since 2.7.0 A timeout is reported as 'request_timeout', and a missing own key
 	 *                     as 422 'provider_key_missing'.
+	 * @since NEXT_VERSION Accepts `field`, to write one value only.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -638,7 +706,8 @@ class SeoModule {
 		}
 
 		// The SEO screen always asks for alt text that describes the featured image.
-		$result = self::generate_for_post( $post_id, $user_id, is_string( $surface ) ? $surface : '', true );
+		$field  = (string) $request->get_param( 'field' );
+		$result = self::generate_for_post( $post_id, $user_id, is_string( $surface ) ? $surface : '', true, $field );
 		if ( \is_wp_error( $result ) ) {
 			$code     = (string) $result->get_error_code();
 			$code_map = [
@@ -767,6 +836,7 @@ class SeoModule {
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 The reply carries apply_for_post()'s 'skipped' map of field => reason code.
+	 * @since NEXT_VERSION The reply carries 'values', each saved field as it was cleaned.
 	 * @param \WP_REST_Request $request Incoming REST request.
 	 * @return \WP_REST_Response
 	 */
@@ -790,6 +860,9 @@ class SeoModule {
 		];
 
 		$result = self::apply_for_post( $post_id, $fields );
+
+		// What was saved after cleaning, so the screen can show it rather than what was typed.
+		$result['values'] = (object) array_intersect_key( $fields, array_flip( $result['updated'] ) );
 
 		return new \WP_REST_Response( $result, 200 );
 	}

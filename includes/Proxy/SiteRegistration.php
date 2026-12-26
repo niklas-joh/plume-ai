@@ -103,6 +103,22 @@ class SiteRegistration {
 	}
 
 	/**
+	 * Drop a token the service no longer accepts, and register again once this request ends.
+	 *
+	 * Registering at shutdown keeps the caller from waiting for it, so the current request
+	 * still fails and the next one uses the new token.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function forget_token(): void {
+		delete_option( self::OPTION_TOKEN );
+		// A late priority: the refusal can arrive during a shutdown task, and WordPress only runs a
+		// callback added at a later priority than the one that is running.
+		add_action( 'shutdown', [ self::class, 'maybe_register' ], 200 );
+	}
+
+	/**
 	 * Return true when a site token is present.
 	 *
 	 * @since 1.2.0

@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Core\Connection;
 use Plume\Pro\SiteSetup\SetupStore;
 use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Proxy\SiteRegistration;
@@ -24,8 +25,11 @@ class SiteSetupTest extends \WP_UnitTestCase {
 
 	public function set_up(): void {
 		parent::set_up();
+		update_option( Connection::OPTION, Connection::MANAGED );
 		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );
 		SiteSetup::check_licence_with( static fn(): bool => true );
+		// The service would answer the made up token with a refusal, and Plume then drops it.
+		add_filter( 'pre_http_request', static fn(): \WP_Error => new \WP_Error( 'offline' ) );
 		$this->editor = self::factory()->user->create( [ 'role' => 'editor' ] );
 		wp_set_current_user( $this->editor );
 		foreach ( get_posts(

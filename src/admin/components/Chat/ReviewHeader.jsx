@@ -33,12 +33,7 @@ export default function ReviewHeader( {
 } ) {
 	const reviewingSubtitle = sprintf(
 		/* translators: %d: number of proposed changes */
-		_n(
-			'%d change — drag to select text and comment',
-			'%d changes — drag to select text and comment',
-			changeCount,
-			'plume'
-		),
+		_n( '%d change', '%d changes', changeCount, 'plume' ),
 		changeCount
 	);
 
@@ -87,14 +82,9 @@ export default function ReviewHeader( {
 						) }
 					</p>
 				) }
-				{ drawerState === 'reviewing' && (
+				{ drawerState === 'reviewing' && ! isCreate && (
 					<p className="plume-review-drawer__subtitle">
-						{ isCreate
-							? __(
-									'Read the whole post, change it if you like, then create it',
-									'plume'
-								)
-							: getUpdateSubtitle() }
+						{ getUpdateSubtitle() }
 					</p>
 				) }
 				{ drawerState === 'commenting' && (

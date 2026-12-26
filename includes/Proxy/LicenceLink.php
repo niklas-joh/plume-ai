@@ -79,6 +79,10 @@ final class LicenceLink {
 		$body   = json_decode( wp_remote_retrieve_body( $response ), true );
 		$body   = is_array( $body ) ? $body : [];
 
+		if ( 401 === $status ) {
+			SiteRegistration::forget_token();
+		}
+
 		if ( 200 === $status ) {
 			$tier = isset( $body['tier'] ) && is_string( $body['tier'] ) ? $body['tier'] : '';
 			if ( ! array_key_exists( 'linked', $body ) || ! is_bool( $body['linked'] ) || ! in_array( $tier, TierConfig::get_valid_tiers(), true ) ) {

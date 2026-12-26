@@ -538,7 +538,7 @@ final class Pages {
 			if ( \is_array( $meta ) && PageLooks::fingerprint( $kept['sections'] ) === ( $meta['sections'] ?? '' ) ) {
 				$meta['sections'] = PageLooks::fingerprint( $sections );
 			}
-			PageSource::keep( $post_id, $sections, $kept['design'] );
+			PageSource::replace_sections( $post_id, $sections );
 		}
 		if ( \is_array( $meta ) ) {
 			if ( $ours ) {
@@ -906,7 +906,7 @@ final class Pages {
 	 * Draw a page that is saved nowhere.
 	 *
 	 * @param array<string, mixed> $page As for show().
-	 * @return array{title: string, content: string, theme: array{shows_title: bool, template: string, meta: array<string, string>}}|null
+	 * @return array{title: string, content: string, theme: array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}}|null
 	 */
 	private static function drawn( array $page ): ?array {
 		if ( null !== self::refusal() ) {

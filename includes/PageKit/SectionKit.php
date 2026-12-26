@@ -122,6 +122,20 @@ class SectionKit {
 	}
 
 	/**
+	 * The same kit drawing with colours read earlier, such as those a page was made with.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, array<string, array>> $surfaces As ThemeColours::surfaces() gave them.
+	 * @return static
+	 */
+	public function with_surfaces( array $surfaces ): static {
+		$kit           = clone $this;
+		$kit->surfaces = $surfaces;
+
+		return $kit;
+	}
+
+	/**
 	 * The theme's colours, with the design's colour as the brand colour.
 	 *
 	 * @since NEXT_VERSION

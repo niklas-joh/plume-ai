@@ -14,11 +14,6 @@ const CONNECTOR_NAMES = {
 };
 
 /**
- * Providers that can make images, so a connection can serve pictures. Anthropic cannot.
- */
-const IMAGE_PROVIDERS = [ 'openai', 'gemini' ];
-
-/**
  * Loads which providers WordPress's Connectors screen has set up.
  *
  * Best effort: a failed request, or a site without the AI Client, leaves the
@@ -60,71 +55,18 @@ export function useConnectors( waiting ) {
 }
 
 /**
- * The sentence shown under a provider's key field when WordPress also has it.
+ * The line shown under a provider's key field when WordPress also has it.
  *
- * Says only what is true on every site: an OpenAI or Google connection serves
- * pictures when that AI is the Image Provider and no key for it is saved. No connection writes text unless
- * the administrator chose Claude through WordPress (route 'connected'): then
- * Claude runs chat and text. Credits are mentioned only on a site that chose
- * them. It does not say the key above is needed, because a site on the Plume
- * service has none. The answer can be up to a minute old, so it does not say
- * "now". The server only says where a key lives when it is the server's own, so
- * that is all this mentions.
- *
- * @param {string}  slug    Plume provider slug: claude, openai or gemini.
- * @param {?Object} state   `{ connected, source }` for that provider.
- * @param {string}  [route] 'connected' when chat runs on Claude through WordPress,
- *                          'credits' when text is written with Plume credits.
+ * @param {string}  slug  Plume provider slug: claude, openai or gemini.
+ * @param {?Object} state `{ connected }` for that provider.
  * @return {string} The status text, or '' when there is nothing to say.
  */
-export function connectorLine( slug, state, route = '' ) {
-	if ( ! state?.connected || ! CONNECTOR_NAMES[ slug ] ) {
-		return '';
-	}
-
-	const name = CONNECTOR_NAMES[ slug ];
-	const makesImages = IMAGE_PROVIDERS.includes( slug );
-	let text;
-	if ( 'credits' === route ) {
-		text = makesImages
-			? /* translators: %1$s: AI provider name, e.g. "OpenAI". */
-				__(
-					'%1$s is also connected in WordPress. Plume uses this connection only for images, when %1$s is your Image Provider and there is no key for it above. Your text uses Plume credits.',
-					'plume'
-				)
-			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
-				__(
-					'%s is also connected in WordPress. Plume does not use this connection now. Your text uses Plume credits.',
-					'plume'
-				);
-	} else if ( 'connected' === route ) {
-		text = makesImages
-			? /* translators: %1$s: AI provider name, e.g. "OpenAI". */
-				__(
-					'%1$s is also connected in WordPress. Plume uses it for images when %1$s is your Image Provider and there is no key for it above. Chat, posts and SEO text run on Claude through WordPress when your site has no API key of its own, so those do not use your Plume credits.',
-					'plume'
-				)
-			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
-				__(
-					'%s is also connected in WordPress. Chat, posts and SEO text run on it when your site has no API key of its own, so those do not use your Plume credits. Images do not use this connection.',
-					'plume'
-				);
-	} else {
-		text = makesImages
-			? /* translators: %1$s: AI provider name, e.g. "OpenAI". */
-				__(
-					'%1$s is also connected in WordPress. Plume uses this connection only for images, when %1$s is your Image Provider and there is no key for it above.',
-					'plume'
-				)
-			: /* translators: %s: AI provider name, e.g. "Claude (Anthropic)". */
-				__(
-					'%s is also connected in WordPress. Plume does not use this connection now.',
-					'plume'
-				);
-	}
-	const line = sprintf( text, name );
-
-	return state.source === 'env' || state.source === 'constant'
-		? `${ line } ${ __( 'Its key is set by the server.', 'plume' ) }`
-		: line;
+export function connectorLine( slug, state ) {
+	return state?.connected && CONNECTOR_NAMES[ slug ]
+		? sprintf(
+				/* translators: %s: AI provider name, e.g. "OpenAI". */
+				__( '%s is also connected in WordPress.', 'plume' ),
+				CONNECTOR_NAMES[ slug ]
+			)
+		: '';
 }

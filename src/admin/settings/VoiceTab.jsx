@@ -44,16 +44,11 @@ export default function VoiceTab( { values, setDraft, disabled, saveBar } ) {
 					<h3 className="plume-settings-section-title">
 						{ __( 'Site Voice & Persona', 'plume' ) }
 					</h3>
-					<p className="plume-settings-section-desc">
-						{ __(
-							'Define the writing style, tone, and persona the AI should adopt across all features. These instructions are applied site-wide.',
-							'plume'
-						) }
-					</p>
 				</div>
 
 				<TextareaControl
 					label={ __( 'Your site’s voice', 'plume' ) }
+					hideLabelFromVision
 					help={ countText }
 					rows={ 10 }
 					value={ value }

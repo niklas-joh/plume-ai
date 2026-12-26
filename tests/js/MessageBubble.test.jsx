@@ -272,6 +272,88 @@ describe( 'MessageBubble post plan', () => {
 		expect( container.textContent ).not.toContain( 'New post' );
 	} );
 
+	it( 'offers the next post once the SEO card is approved', async () => {
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			updated: [ 'meta_title' ],
+			post_action: { action: 'seo_applied', post_id: 7 },
+		} );
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'Here are the details.',
+						steps: [ { tool: 'generate_seo_meta', ok: true } ],
+						pending_plan: createPlan,
+					} }
+					isNewest
+					followUp={ {
+						nextSeoPost: { id: 9, title: 'Winter plan' },
+					} }
+					onPrompt={ () => {} }
+				/>
+			);
+		} );
+		const chip = () =>
+			Array.from(
+				container.querySelectorAll( '.plume-next-step-chip' )
+			).find( ( el ) => el.textContent.includes( 'Winter plan' ) );
+		expect( chip() ).toBeUndefined();
+
+		await act( async () => {
+			Array.from( container.querySelectorAll( 'button' ) )
+				.find( ( el ) => /Apply/.test( el.textContent ) )
+				.click();
+		} );
+
+		expect( chip() ).toBeDefined();
+	} );
+
+	it( 'fills the box from a step on the approved SEO card', async () => {
+		apiFetch.mockResolvedValue( {
+			post_id: 7,
+			updated: [ 'meta_title' ],
+			post_action: {
+				action: 'seo_applied',
+				post_id: 7,
+				post_type: 'post',
+				title: 'Spring herbs',
+				needs: [ 'links' ],
+				rewritable: true,
+			},
+		} );
+		const onPrompt = jest.fn();
+		act( () => {
+			root.render(
+				<MessageBubble
+					message={ {
+						role: 'assistant',
+						content: 'Here are the details.',
+						pending_plan: createPlan,
+					} }
+					onPrompt={ onPrompt }
+				/>
+			);
+		} );
+		const press = async ( label ) => {
+			await act( async () => {
+				Array.from( container.querySelectorAll( 'button' ) )
+					.find( ( el ) => label.test( el.textContent ) )
+					.click();
+			} );
+		};
+
+		await press( /Apply/ );
+		await press( /Add links/ );
+
+		expect( onPrompt ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				post: expect.objectContaining( { id: 7 } ),
+			} )
+		);
+	} );
+
 	it( 'still hides a dismissed plan when the server call fails', async () => {
 		apiFetch.mockRejectedValue( { message: 'offline' } );
 		act( () => {
@@ -453,6 +535,7 @@ describe( 'MessageBubble next steps', () => {
 					post_id: 9,
 					post_type: 'post',
 					edit_url: EDIT_URL,
+					needs: [ 'seo' ],
 				},
 			],
 		} );
@@ -536,7 +619,9 @@ describe( 'MessageBubble next steps', () => {
 		const stop = ( event ) => event.preventDefault();
 		document.addEventListener( 'click', stop );
 		renderReply( {
-			post_actions: [ { action, post_id: 9, edit_url: EDIT_URL } ],
+			post_actions: [
+				{ action, post_id: 9, edit_url: EDIT_URL, needs: [ 'seo' ] },
+			],
 		} );
 		const link = Array.from(
 			container.querySelectorAll( '.plume-bubble__next-steps a' )
@@ -551,6 +636,114 @@ describe( 'MessageBubble next steps', () => {
 			event: 'next_step_click',
 			props: { surface: 'admin_chat', step, trigger: action },
 		} );
+	} );
+
+	const chips = () =>
+		Array.from(
+			container.querySelectorAll( '.plume-bubble__next-steps button' )
+		);
+
+	const readReply = {
+		post_actions: [
+			{
+				action: 'post_read',
+				post_id: 9,
+				title: 'Spring plan',
+				edit_url: EDIT_URL,
+				rewritable: true,
+			},
+		],
+	};
+
+	it( 'shows the steps for a post that was only read on the newest reply', () => {
+		const render = ( isNewest ) =>
+			act( () => {
+				root.render(
+					<MessageBubble
+						message={ {
+							role: 'assistant',
+							content: 'It is about spring.',
+							...readReply,
+						} }
+						isNewest={ isNewest }
+						onPrompt={ () => {} }
+					/>
+				);
+			} );
+
+		render( false );
+		expect(
+			container.querySelector( '.plume-bubble__next-steps' )
+		).toBeNull();
+
+		render( true );
+		expect( chips().map( ( b ) => b.textContent ) ).toEqual( [
+			'Make it easier to read',
+		] );
+	} );
+
+	it.each( [
+		[
+			'a step for a post',
+			readReply,
+			'Make this post easier to read.',
+			'post_read',
+		],
+		[
+			'a follow-up',
+			{ content: 'a'.repeat( 500 ) },
+			'Turn your last answer into a draft post.',
+			'chat_reply',
+		],
+	] )(
+		'only fills the message box from %s, and records the click',
+		( _label, message, text, trigger ) => {
+			apiFetch.mockReset();
+			apiFetch.mockResolvedValue( null );
+			const onPrompt = jest.fn();
+			act( () => {
+				root.render(
+					<MessageBubble
+						message={ {
+							role: 'assistant',
+							content: 'Done.',
+							...message,
+						} }
+						isNewest
+						followUp={ { canDraft: true } }
+						onPrompt={ onPrompt }
+					/>
+				);
+			} );
+
+			act( () => {
+				chips()[ 0 ].click();
+			} );
+
+			expect( onPrompt ).toHaveBeenCalledTimes( 1 );
+			expect( onPrompt.mock.calls[ 0 ][ 0 ].text ).toBe( text );
+			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+			expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
+				event: 'next_step_click',
+				props: { surface: 'admin_chat', step: 'chat', trigger },
+			} );
+		}
+	);
+
+	it( 'leaves out the steps that need the message box where there is none', () => {
+		renderReply( {
+			post_actions: [
+				{
+					action: 'post_updated',
+					post_id: 9,
+					edit_url: EDIT_URL,
+					needs: [ 'links' ],
+				},
+			],
+		} );
+
+		expect( chips() ).toHaveLength( 0 );
+		expect( links() ).toEqual( [ [ 'Open in editor', EDIT_URL ] ] );
 	} );
 
 	it( 'shows nothing for a user message', () => {

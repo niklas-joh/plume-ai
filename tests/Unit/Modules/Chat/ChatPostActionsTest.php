@@ -18,6 +18,8 @@ class ChatPostActionsTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// The post's state has its own integration tests.
+		\Patchwork\redefine( 'Plume\\Content\\PostState::of', fn() => [] );
 		Functions\when( 'absint' )->alias( static fn( $v ) => abs( (int) $v ) );
 	}
 
@@ -96,6 +98,27 @@ class ChatPostActionsTest extends TestCase {
 				[ 'action' => 'seo_applied', 'post_id' => 4 ],
 			],
 			ChatPostActions::dedupe( $actions )
+		);
+	}
+
+	public function test_a_read_post_is_noted(): void {
+		$this->assertSame(
+			[ 'action' => 'post_read', 'post_id' => 7 ],
+			ChatPostActions::read_from_tool_result( 'get_post_content', [ 'id' => 7, 'title' => 'Hi' ] )
+		);
+		$this->assertNull( ChatPostActions::read_from_tool_result( 'get_post_content', [ 'error' => 'Post not found.' ] ) );
+		$this->assertNull( ChatPostActions::read_from_tool_result( 'search_site', [ 'id' => 7 ] ) );
+	}
+
+	public function test_a_read_post_gets_next_steps_only_when_it_is_the_one_thing_that_happened(): void {
+		$read = [ 'action' => 'post_read', 'post_id' => 1 ];
+
+		$this->assertSame( [ $read ], ChatPostActions::dedupe( [ $read, $read ] ), 'Read twice is still one post.' );
+		$this->assertSame( [], ChatPostActions::dedupe( [ $read, [ 'action' => 'post_read', 'post_id' => 2 ] ] ), 'Several reads are a search, not a subject.' );
+		$this->assertSame(
+			[ [ 'action' => 'post_updated', 'post_id' => 3 ] ],
+			ChatPostActions::dedupe( [ $read, [ 'action' => 'post_updated', 'post_id' => 3 ] ] ),
+			'A change outranks a read.'
 		);
 	}
 
@@ -311,7 +334,7 @@ class ChatPostActionsTest extends TestCase {
 	}
 
 	public function test_hydrate_primes_the_post_cache_once_for_all_posts(): void {
-		Functions\expect( '_prime_post_caches' )->once()->with( [ 1, 2 ], false, false );
+		Functions\expect( '_prime_post_caches' )->once()->with( [ 1, 2 ], false, true );
 		Functions\when( 'get_post' )->justReturn( null );
 
 		ChatPostActions::hydrate(

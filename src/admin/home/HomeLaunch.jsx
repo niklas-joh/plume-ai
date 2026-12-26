@@ -86,7 +86,7 @@ export function HomeCard( { card } ) {
 }
 
 /**
- * What the chat screen shows before a chat: what Plume does, the box to ask in,
+ * What the chat screen shows before a chat: the heading, the box to ask in,
  * starters, recent chats and the other screens.
  *
  * @param {Object}    props
@@ -98,7 +98,6 @@ export function HomeCard( { card } ) {
  * @param {Function}  props.onOpenChat       Called with a chat ID.
  * @param {Function}  props.onShowHistory    Opens the history.
  * @param {Object}    [props.links]          `plumeData.links`.
- * @param {boolean}   [props.canMakePage]    Whether chat may write a page here.
  * @param {boolean}   [props.showOwnKeyLine] Chat spends Plume credits although the site has a key.
  * @param {string}    [props.settingsUrl]    Settings screen, or '' when the person cannot open it.
  * @return {ReactElement} The home.
@@ -115,7 +114,6 @@ export default function HomeLaunch( {
 	onOpenChat,
 	onShowHistory,
 	links = {},
-	canMakePage = false,
 	showOwnKeyLine = false,
 	settingsUrl = '',
 } ) {
@@ -124,11 +122,6 @@ export default function HomeLaunch( {
 	const fallback = startOpen ? lists[ 0 ]?.id : null;
 	const openId = undefined === chosen ? fallback : chosen;
 	const open = lists.find( ( list ) => list.id === openId );
-
-	const ownKeyHow = __(
-		'To use your own API key, choose that provider as your default in Settings.',
-		'plume'
-	);
 
 	return (
 		<div className="plume-home">
@@ -140,33 +133,20 @@ export default function HomeLaunch( {
 							'plume'
 						) }
 					</h2>
-					<p className="plume-home-muted">
-						{ canMakePage
-							? __(
-									'I write, improve and check your posts and make new pages, showing each step.',
-									'plume'
-								)
-							: __(
-									'I write, improve and check your posts, and show each step.',
-									'plume'
-								) }{ ' ' }
-						{ /* SEO details default to being written without a card, so "anything" would not be true. */ }
-						{ __(
-							"Unless Plume's settings say otherwise, I ask before saving posts and pages, but save SEO details straight away.",
-							'plume'
-						) }
-					</p>
 				</div>
 
 				<div className="plume-home-ask">
 					{ askBox }
 					{ showOwnKeyLine && (
 						<p className="plume-home-muted plume-home-note">
-							{ __( 'Chat uses Plume credits.', 'plume' ) }{ ' ' }
-							{ settingsUrl ? (
-								<a href={ settingsUrl }>{ ownKeyHow }</a>
-							) : (
-								ownKeyHow
+							{ __( 'Chat uses Plume credits.', 'plume' ) }
+							{ settingsUrl && (
+								<>
+									{ ' ' }
+									<a href={ settingsUrl }>
+										{ __( 'Change in Settings', 'plume' ) }
+									</a>
+								</>
 							) }
 						</p>
 					) }

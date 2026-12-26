@@ -248,17 +248,6 @@ describe( 'ImagesApp', () => {
 			} );
 		};
 
-		it( 'uses the new header description', async () => {
-			await mount();
-
-			expect(
-				container.querySelector( '.plume-page-header__description' )
-					.textContent
-			).toBe(
-				"Give every post a featured image in your site's own style."
-			);
-		} );
-
 		it( 'opens on No image, with filters in order All, No image, Has image', async () => {
 			await mount();
 

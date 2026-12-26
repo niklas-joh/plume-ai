@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Core\Connection;
 use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupStore;
@@ -46,6 +47,7 @@ abstract class SetupTestCase extends \WP_UnitTestCase {
 		WorkerConfig::reset_memo();
 		// The rewrite object outlives a test's rolled back options.
 		$this->set_permalink_structure( '' );
+		update_option( Connection::OPTION, Connection::MANAGED );
 		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );
 		SiteSetup::check_licence_with( static fn(): bool => true );
 		$this->editor = self::factory()->user->create( [ 'role' => 'editor' ] );

@@ -169,7 +169,7 @@ final class EventSchema {
 			],
 			'trigger' => [
 				'type'   => 'enum',
-				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter' ],
+				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter', 'post_read', 'chat_reply' ],
 			],
 		],
 		'heartbeat'       => [

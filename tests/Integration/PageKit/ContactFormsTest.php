@@ -114,4 +114,35 @@ class ContactFormsTest extends IntegrationTestCase {
 		$this->assertSame( [], $kept );
 		$this->assertCount( 1, $notes );
 	}
+
+	/**
+	 * Themes style form fields for the page's background, so a form is never drawn on a tint.
+	 *
+	 * @return void
+	 */
+	public function test_a_form_is_never_drawn_on_a_tint(): void {
+		if ( ! defined( 'WPCF7_VERSION' ) ) {
+			define( 'WPCF7_VERSION', 'test' );
+		}
+		$form = [
+			'type'  => 'form',
+			'tone'  => 'soft',
+			'title' => 'Write to us',
+			'form'  => self::factory()->post->create( [ 'post_type' => 'wpcf7_contact_form' ] ),
+		];
+		$text = [
+			'type'  => 'text',
+			'tone'  => 'soft',
+			'title' => 'Visit',
+			'text'  => 'Mill Lane.',
+		];
+
+		// The two looks that tint a soft section.
+		foreach ( [ 'clear', 'bold' ] as $look ) {
+			$kit = SectionKit::for_look( $look );
+			preg_match( '#has-[a-z0-9-]+-background-color|background-color:\#[0-9a-f]+#i', $kit->section( $text ), $tint );
+			$this->assertNotEmpty( $tint, $look );
+			$this->assertStringNotContainsString( $tint[0], $kit->section( $form ), $look );
+		}
+	}
 }

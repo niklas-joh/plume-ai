@@ -32,7 +32,6 @@ describe( 'ProviderPluginPrompt', () => {
 		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
 			'https://example.test/c'
 		);
-		expect( container.textContent ).toContain( 'OpenAI or Google' );
 	} );
 
 	it( 'says set up, never install, because core may hide its Install buttons', async () => {
@@ -54,24 +53,12 @@ describe( 'ProviderPluginPrompt', () => {
 		expect( container.textContent ).toContain( 'Choose Automatic.' );
 	} );
 
-	it( 'uses a given lead sentence in place of the default', async () => {
+	it( 'keeps the link and a followUp apart', async () => {
 		await mount( {
 			connectorsUrl: 'https://example.test/c',
-			lead: 'Not set up yet?',
-		} );
-
-		expect( container.textContent ).toContain( 'Not set up yet?' );
-		expect( container.textContent ).not.toContain( 'No key to hand?' );
-	} );
-
-	it( 'renders both a custom lead and a followUp', async () => {
-		await mount( {
-			connectorsUrl: 'https://example.test/c',
-			lead: 'Not set up yet?',
 			followUp: 'Choose Automatic.',
 		} );
 
-		expect( container.textContent ).toContain( 'Not set up yet?' );
 		// The link and the next sentence are kept apart.
 		expect( container.textContent ).toContain(
 			'Connectors. Choose Automatic.'

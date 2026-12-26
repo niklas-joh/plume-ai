@@ -228,7 +228,7 @@ class RunPresenterTest extends TestCase {
 			array_keys( $run )
 		);
 		$this->assertSame( 12, $run['id'] );
-		$this->assertSame( 'Weekly Briefing', $run['label'] );
+		$this->assertSame( 'Weekly briefing', $run['label'] );
 		$this->assertSame( 'Sam Editor', $run['ownerName'] );
 		$this->assertSame( '2026-12-16T09:05:00Z', $run['finishedAt'] );
 		$this->assertSame( '2026-12-16T09:00:00Z', $run['startedAt'] );
@@ -335,7 +335,7 @@ class RunPresenterTest extends TestCase {
 
 		$this->assertSame( 'cut', $run['summary'] );
 		$this->assertContains( [ '<script>alert(1)</script>Hi', 240, '…' ], $seen );
-		$this->assertContains( [ 'Weekly Briefing', 60, '…' ], $seen );
+		$this->assertContains( [ 'Weekly briefing', 60, '…' ], $seen );
 		$this->assertContains( [ '<i>Sam</i>', 60, '…' ], $seen );
 	}
 
@@ -391,7 +391,7 @@ class RunPresenterTest extends TestCase {
 			],
 			array_column( $run['links'], 'url' )
 		);
-		$this->assertSame( [ 'proposalId', 'summary', 'url' ], array_keys( $run['links'][0] ) );
+		$this->assertSame( [ 'proposalId', 'summary', 'url', 'canUndo' ], array_keys( $run['links'][0] ) );
 		$this->assertSame( 0, $run['moreLinks'] );
 	}
 

@@ -29,7 +29,46 @@ class PlanMyWeekScheduleTest extends \WP_UnitTestCase {
 		delete_option( PlanMyWeekSettings::PER_WEEK );
 		delete_option( PlanMyWeekSettings::USER );
 		delete_option( PlanMyWeekSettings::PAUSED );
+		delete_option( PlanMyWeekSettings::SKIPPED );
+		delete_option( PlanMyWeekSettings::HELD );
 		parent::tear_down();
+	}
+
+	public function test_a_skipped_week_stays_skipped_through_the_repair(): void {
+		set_current_screen( 'dashboard' );
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		PlanMyWeekSettings::set_enabled( true, $admin );
+		PlanMyWeekSchedule::arm();
+		$first = PlanMyWeekSchedule::pending();
+
+		PlanMyWeekSettings::set_skipped( (int) $first );
+		PlanMyWeekSchedule::arm();
+		$after = PlanMyWeekSchedule::pending();
+		PlanMyWeekSchedule::disarm();
+		PlanMyWeekSchedule::heal();
+
+		$this->assertGreaterThan( $first, $after );
+		$this->assertSame( $after, PlanMyWeekSchedule::pending() );
+	}
+
+	public function test_the_skip_button_answers_with_the_plan_as_it_now_stands(): void {
+		if ( ! Skills::plan_my_week_available() ) {
+			$this->markTestSkipped( 'This copy of Plume AI predates the background capabilities.' );
+		}
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $admin );
+		PlanMyWeekSettings::set_enabled( true, $admin );
+		PlanMyWeekSchedule::arm();
+		$first = PlanMyWeekSchedule::pending();
+
+		$request = new \WP_REST_Request( 'POST', '/plume-pro/v1/activity/schedule' );
+		$request->set_param( 'action', 'skip' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( $response->get_data()['schedule']['skipped'] );
+		$this->assertSame( gmdate( 'Y-m-d\TH:i:s\Z', (int) PlanMyWeekSchedule::pending() ), $response->get_data()['schedule']['nextRunAt'] );
+		$this->assertGreaterThan( $first, PlanMyWeekSchedule::pending() );
 	}
 
 	public function test_the_skill_is_offered_to_the_run_engine_when_plume_supports_it(): void {

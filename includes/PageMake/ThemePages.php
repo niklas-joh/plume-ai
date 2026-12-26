@@ -213,11 +213,11 @@ final class ThemePages {
 	 * @return void
 	 */
 	public static function hide_title(): void {
-		$page = self::made_page();
+		$made = null;
+		$page = self::made_page( $made );
 		if ( null === $page ) {
 			return;
 		}
-		$made = \get_post_meta( $page->ID, PageMaker::META, true );
 		// Only a page recorded as built without a theme title. No record of it either way keeps the title.
 		if ( false !== ( $made['shows_title'] ?? null )
 			|| ! ( new \WP_HTML_Tag_Processor( $page->post_content ) )->next_tag( [ 'tag_name' => 'H1' ] )
@@ -275,18 +275,19 @@ final class ThemePages {
 	 * The made page being viewed.
 	 *
 	 * @since NEXT_VERSION
+	 * @param array<string, mixed>|null $meta Receives PageMaker::META for the page when non-null is returned.
 	 * @return \WP_Post|null Null for any other view, for the card other sites embed, and for a page
 	 *                       still behind its password.
 	 */
-	private static function made_page(): ?\WP_Post {
+	private static function made_page( &$meta = null ): ?\WP_Post {
 		$page = \is_page() && ! \is_embed() ? \get_queried_object() : null;
 		if ( ! $page instanceof \WP_Post || \post_password_required( $page ) ) {
 			return null;
 		}
 		// A change asked for in chat notes details to check on any page, so that alone does not make it ours.
-		$made = \get_post_meta( $page->ID, PageMaker::META, true );
+		$meta = \get_post_meta( $page->ID, PageMaker::META, true );
 
-		return \is_array( $made ) && ( isset( $made['conversation'] ) || isset( $made['shows_title'] ) ) ? $page : null;
+		return \is_array( $meta ) && ( isset( $meta['conversation'] ) || isset( $meta['shows_title'] ) ) ? $page : null;
 	}
 
 	/**
@@ -336,6 +337,7 @@ final class ThemePages {
 			return '';
 		};
 
+		// Left registered for the full request; harmless once in_the_loop() is false.
 		$armed = false;
 		\add_filter(
 			'post_class',
@@ -360,7 +362,7 @@ final class ThemePages {
 	 */
 	public static function for_page(): array {
 		$theme  = \wp_get_theme();
-		$themes = [ $theme->get_stylesheet(), $theme->get_template() ];
+		$themes = self::active_themes();
 
 		foreach ( self::NO_TITLE_TEMPLATES as $name => $template ) {
 			if ( \in_array( $name, $themes, true )

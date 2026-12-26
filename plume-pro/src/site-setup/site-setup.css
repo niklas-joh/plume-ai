@@ -355,10 +355,9 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	line-height: inherit;
 }
 
-/* A tick and a box take the same room, so that every row's words start on one line. */
-.plume-setup-rows .components-checkbox-control__input-container {
-	width: 24px;
-	margin-inline-end: var(--plume-space-3);
+/* The words under a box sit right below its own, as under a tick. */
+.plume-setup-rows__text .components-base-control__help {
+	margin-top: 0;
 }
 
 .plume-setup-rows__pages {
@@ -544,6 +543,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	position: absolute;
 	inset: 0;
 	justify-content: center;
+	gap: var(--plume-space-3);
 	margin: 0;
 	color: var(--plume-color-text-primary);
 }
@@ -572,6 +572,15 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 
 .plume-setup-shape > span:last-of-type {
 	width: 35%;
+}
+
+/* As large as WordPress's box at each width, so every row's words start on one line. */
+@media (min-width: 600px) {
+
+	.plume-setup-tick {
+		width: 20px;
+		height: 20px;
+	}
 }
 
 @media (min-width: 861px) {

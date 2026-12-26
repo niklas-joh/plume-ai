@@ -167,6 +167,45 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Themes that print the page title unless a page says otherwise, with the setting that says so.
+	 *
+	 * @return array<string, array{string, string, string|null, string}>
+	 */
+	public static function themes_with_a_title_setting(): array {
+		return [
+			'Blocksy' => [ 'blocksy', 'blocksy_post_meta_options', 'has_hero_section', 'disabled' ],
+			'Neve'    => [ 'neve', 'neve_meta_disable_title', null, 'on' ],
+			'Sydney'  => [ 'sydney', '_sydney_page_disable_title', null, '1' ],
+			'Zakra'   => [ 'zakra', 'zakra_page_header', null, '' ],
+		];
+	}
+
+	/**
+	 * A page made on such a theme has the theme's title hidden, so its opening is the main heading.
+	 *
+	 * @dataProvider themes_with_a_title_setting
+	 *
+	 * @param string      $theme  Theme folder.
+	 * @param string      $key    Page setting.
+	 * @param string|null $inside Entry of the setting, where the theme keeps them all in one.
+	 * @param string      $hidden The stored value that hides the title.
+	 * @return void
+	 */
+	public function test_the_theme_title_is_hidden_on_a_made_page( string $theme, string $key, ?string $inside, string $hidden ): void {
+		add_filter( 'pre_option_template', static fn(): string => $theme );
+		add_filter( 'pre_option_stylesheet', static fn(): string => $theme );
+		$id = $this->planned();
+
+		$this->assertNotWPError( ( new PageMaker() )->make( $id, self::$editor_user_id ) );
+
+		$post    = get_post( (int) PageList::get( $id )['post_id'] );
+		$setting = get_post_meta( $post->ID, $key, true );
+		$this->assertTrue( metadata_exists( 'post', $post->ID, $key ) );
+		$this->assertSame( $hidden, null === $inside ? $setting : ( $setting[ $inside ] ?? null ) );
+		$this->assertMatchesRegularExpression( '#<h1[^>]*>Get in touch</h1>#', $post->post_content );
+	}
+
+	/**
 	 * A draft left by a request that died half way is binned, so anything on it can be had back.
 	 *
 	 * @since NEXT_VERSION

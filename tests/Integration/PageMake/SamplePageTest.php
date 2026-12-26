@@ -212,6 +212,16 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertSame( 10, has_action( 'wp_head', [ SamplePage::class, 'marker' ] ) );
 	}
 
+	public function test_the_sample_can_be_drawn_where_a_theme_keeps_an_array_of_settings(): void {
+		add_filter( 'pre_option_template', static fn(): string => 'blocksy' );
+		add_filter( 'pre_option_stylesheet', static fn(): string => 'blocksy' );
+		$this->go_to( SamplePage::urls( self::NEW_SITE )[0]['url'] );
+
+		$all = get_post_meta( get_queried_object_id() );
+
+		$this->assertSame( 'disabled', maybe_unserialize( $all['blocksy_post_meta_options'][0] )['has_hero_section'] );
+	}
+
 	public function test_drawing_the_sample_saves_and_sends_nothing(): void {
 		global $wpdb;
 		$url    = SamplePage::urls( self::NEW_SITE )[2]['url'];

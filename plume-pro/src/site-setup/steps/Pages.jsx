@@ -106,15 +106,17 @@ export default function Pages( {
 		return '';
 	};
 
+	// The leading page is shown in the designs, so it is written without a tick too.
+	const writable = ( page ) => page.wanted || page === lead;
 	const mayRetry = ( page ) =>
 		state.can.write &&
-		page.wanted &&
+		writable( page ) &&
 		'failed' === page.state &&
 		! isWriting( page );
 	const mayRewrite = ( page ) =>
 		state.can.write &&
 		! active &&
-		page.wanted &&
+		writable( page ) &&
 		'written' === page.state &&
 		( ! page.edited || isVersion( page ) ) &&
 		! page.live &&

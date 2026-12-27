@@ -379,6 +379,23 @@ test( 'each row says what becomes of the page, and a page that stays shows today
 	expect( thumbs ).toEqual( [ '/new-p1', '/today-p2', '/today-p3' ] );
 } );
 
+test( 'the leading page can be written again without its tick, and no other can', async () => {
+	await open(
+		setup( {
+			step: 'pages',
+			pages: [
+				written( 'p1', 'Home', { wanted: false, loses: [ 'video' ] } ),
+				written( 'p2', 'Services', { wanted: false } ),
+			],
+		} )
+	);
+
+	expect( button( 'Write Services again' ) ).toBeUndefined();
+	apiFetch.mockResolvedValueOnce( setup( { step: 'pages' } ) );
+	await press( button( 'Write Home again' ) );
+	expect( sent().pop().path ).toContain( '/pages/p1' );
+} );
+
 test( 'a missing detail is typed on the check, and holds publishing until then', async () => {
 	const missing = setup( {
 		step: 'check',

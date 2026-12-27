@@ -103,6 +103,96 @@ class NewVersionTest extends ExistingSiteTestCase {
 		);
 	}
 
+	public function test_a_leading_page_without_a_tick_is_written_and_shown_but_published_only_when_ticked(): void {
+		$this->editor = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $this->editor );
+		[ $home ] = self::bakery();
+		$content  = self::paragraph( self::ABOUT ) . '<!-- wp:video --><figure class="wp-block-video"><video src="a.mp4"></video></figure><!-- /wp:video -->';
+		wp_update_post(
+			[
+				'ID'           => $home,
+				'post_content' => wp_slash( $content ),
+			]
+		);
+		$this->replies = [ self::reading() ];
+		$state         = self::call( 'POST', '/read' )[1];
+		$state         = self::call(
+			'POST',
+			'/answers',
+			[
+				'version'  => $state['version'],
+				'sentence' => 'We are a bakery in Ely.',
+				'answers'  => [],
+			]
+		)[1];
+		$this->assertFalse( $state['pages'][0]['wanted'] );
+
+		[ $status, $state ] = self::call( 'POST', '/pages/p1' );
+		$this->assertSame( 200, $status );
+		$this->assertSame( 'written', $state['pages'][0]['state'] );
+		$this->assertNotSame( '', $state['designs'][0]['preview'], 'It is shown in the designs.' );
+
+		[ $status, $state ] = self::call(
+			'POST',
+			'/pages/p1',
+			[
+				'again' => true,
+				'hash'  => $state['pages'][0]['hash'],
+			]
+		);
+		$this->assertSame( 200, $status, 'It can be written again.' );
+		$this->assertFalse( $state['pages'][0]['wanted'] );
+
+		$state = self::call(
+			'POST',
+			'/choices',
+			[
+				'version' => $state['version'],
+				'design'  => $state['design'],
+			]
+		)[1];
+		self::call( 'POST', '/pages/p2' );
+		$this->assertSame( 200, self::call( 'POST', '/publish', array_filter( $this->request(), static fn( $value ): bool => null !== $value ) )[0] );
+		$this->assertSame( $content, self::contents( [ $home ] )[0], 'Without its tick it stays as it was.' );
+	}
+
+	public function test_a_leading_page_is_published_once_it_is_ticked(): void {
+		$this->editor = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $this->editor );
+		[ $home ] = self::bakery();
+		$content  = self::paragraph( self::ABOUT ) . '<!-- wp:video --><figure class="wp-block-video"><video src="a.mp4"></video></figure><!-- /wp:video -->';
+		wp_update_post(
+			[
+				'ID'           => $home,
+				'post_content' => wp_slash( $content ),
+			]
+		);
+		$this->replies = [ self::reading() ];
+		$state         = self::call( 'POST', '/read' )[1];
+		$state         = self::call(
+			'POST',
+			'/answers',
+			[
+				'version'  => $state['version'],
+				'sentence' => 'We are a bakery in Ely.',
+				'answers'  => [],
+			]
+		)[1];
+		self::call( 'POST', '/pages/p1' );
+		$state = self::call( 'GET' )[1];
+		self::call(
+			'POST',
+			'/choices',
+			[
+				'version' => $state['version'],
+				'design'  => $state['design'],
+				'pages'   => [ 'p1' => true ],
+			]
+		);
+		$this->assertSame( 200, self::call( 'POST', '/publish', array_filter( $this->request(), static fn( $value ): bool => null !== $value ) )[0] );
+		$this->assertNotSame( $content, self::contents( [ $home ] )[0] );
+	}
+
 	public function test_a_new_version_is_written_from_the_page_and_saved_nowhere(): void {
 		$pages = self::bakery();
 		$was   = self::contents( $pages );

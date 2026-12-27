@@ -132,7 +132,9 @@ final class PageWriter {
 				if ( $scheduled && ( '' !== $page['claim'] || self::writing( $setup ) || ! \in_array( $name, self::left( $setup ), true ) ) ) {
 					return null;
 				}
-				if ( ! $page['wanted'] ) {
+				// The leading page is what the designs are shown with, so it is written without a tick
+				// too, as when a new version would lose something. Only a ticked page is published.
+				if ( ! $page['wanted'] && $name !== $setup['lead'] ) {
 					return new WP_Error( 'plume_setup_unwanted', \__( 'This page is not ticked.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
 				if ( SetupStore::is_live( $page['claim'], (int) $page['claimed_at'] ) ) {

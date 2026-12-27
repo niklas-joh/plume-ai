@@ -78,6 +78,79 @@ class PageRedesignTest extends IntegrationTestCase {
 		$this->assertSame( $sections, $this->after( $drawn, $back ) );
 	}
 
+	/**
+	 * @dataProvider quote_lines
+	 * @param string $line The line under the first quote, as it stands on the page.
+	 */
+	public function test_the_line_under_a_quote_changes_design_whatever_commas_it_holds( string $line ): void {
+		[ $id, $content ] = $this->page(
+			[
+				[
+					'type'  => 'quotes',
+					'tone'  => 'soft',
+					'title' => 'What neighbours say',
+					'items' => [
+						[
+							'title'  => 'Ann Holt',
+							'detail' => 'Back garden, Littleport',
+							'text'   => 'They listened first.',
+						],
+						[
+							'title' => 'Sam',
+							'text'  => 'Lovely bread.',
+						],
+					],
+				],
+			]
+		);
+		$sections         = $this->sections( str_replace( 'Ann Holt, Back garden, Littleport', $line, $content ) );
+
+		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
+
+		$this->assertSame( [], $bold['left'] );
+		$drawn = $this->after( $sections, $bold );
+		$this->assertStringContainsString( $line . '<', end( $drawn ) );
+		$this->assertNotSame( end( $sections ), end( $drawn ) );
+		$this->assertSame( $sections, $this->after( $drawn, $this->redesign( $id, 'clear', $drawn )->get_data() ) );
+	}
+
+	public function test_words_typed_behind_a_quotes_name_move_into_the_new_design(): void {
+		[ $id, $content ] = $this->page(
+			[
+				[
+					'type'  => 'quotes',
+					'tone'  => 'soft',
+					'items' => [
+						[
+							'title' => 'Ann Holt',
+							'text'  => 'They listened first.',
+						],
+					],
+				],
+			]
+		);
+		// The editor puts them after the coloured text.
+		$sections = $this->sections( str_replace( 'Ann Holt</mark>', 'Ann Holt</mark>, Ely', $content, $edits ) );
+		$this->assertSame( 1, $edits );
+
+		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
+
+		$this->assertSame( [], $bold['left'] );
+		$drawn = $this->after( $sections, $bold );
+		$this->assertStringContainsString( 'Ann Holt, Ely</mark></cite>', end( $drawn ) );
+	}
+
+	/**
+	 * @return array<string, string[]>
+	 */
+	public static function quote_lines(): array {
+		return [
+			'as written'     => [ 'Ann Holt, Back garden, Littleport' ],
+			'one more comma' => [ 'Ann Holt, Back garden, Littleport, Ely' ],
+			'only a name'    => [ 'Ann Holt' ],
+		];
+	}
+
 	public function test_moved_sections_and_the_persons_own_blocks_stay_where_they_are(): void {
 		[ $id, $content ] = $this->page();
 		$sections         = $this->sections( $content );

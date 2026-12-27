@@ -104,6 +104,7 @@ $T/site.sh start                        # this checkout, on http://127.0.0.1:889
 $T/site.sh start --theme twentytwentyfive   # repeat on a second theme when the change affects pages
 $T/site.sh start --pro                  # with Plume Pro and a stand-in licence
 $T/site.sh start --empty                # a new site with no pages of its own
+$T/site.sh start --site                 # a small finished site: front page, menu, pictures
 $T/site.sh stop
 ```
 

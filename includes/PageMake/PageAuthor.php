@@ -278,7 +278,7 @@ final class PageAuthor {
 				SectionList::section_types(),
 				SectionList::word_rules(),
 				SectionList::no_inventing(),
-				'left_out, when it is there, names details the person was asked for and did not give. Never mention them and never send visitors to them: no "call us" without a phone number, no placeholder.',
+				'left_out, when it is there, names details the person was asked for and left empty. Unless their own words give one after all, never mention it and never send visitors to it: no "call us" without a phone number, no placeholder.',
 				'Write around anything else you do not know: leave out the sentence, the question or the fact that needs it. Only where the page makes no sense without a detail, write plain placeholder words as an entry or a paragraph of their own, never inside a sentence and never in square brackets, at most two on a page. to_check lists those placeholder words and nothing else.',
 			]
 		);

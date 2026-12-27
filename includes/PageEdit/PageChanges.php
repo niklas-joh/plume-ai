@@ -92,6 +92,13 @@ final class PageChanges {
 			return $too_much;
 		}
 
+		// Only an add-on may name a layout, and only when a new page's list is kept.
+		foreach ( $changes as $index => $change ) {
+			if ( \is_array( $change ) && \is_array( $change['section'] ?? null ) ) {
+				unset( $changes[ $index ]['section']['variant'] );
+			}
+		}
+
 		$parts      = PageParts::of( $content, $tree, $locked );
 		$fields     = [];
 		$structural = [];

@@ -388,6 +388,30 @@ class PagesTest extends IntegrationTestCase {
 		$this->assertStringContainsString( '"name":"Say hello"', $sent );
 	}
 
+	public function test_a_layout_named_by_the_ai_is_not_kept(): void {
+		$named               = self::sections( 'Come in.' );
+		$named[0]['variant'] = 'cards-rows';
+		$this->replies       = [
+			self::answer(
+				'plan_page',
+				[
+					'sections' => $named,
+					'to_check' => [],
+				],
+				5
+			),
+		];
+
+		$got = Pages::write(
+			[
+				'title' => 'Home',
+				'links' => [ 'p2' => 'Services' ],
+			]
+		);
+
+		$this->assertArrayNotHasKey( 'variant', $got['sections'][0] );
+	}
+
 	public function test_a_reserved_page_has_an_address_of_its_own_with_the_site_folder(): void {
 		// Before the option is read, as a WP_HOME constant would win over the option.
 		add_filter( 'pre_option_home', static fn() => 'http://example.org/blog' );

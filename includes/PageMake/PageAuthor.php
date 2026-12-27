@@ -112,7 +112,7 @@ final class PageAuthor {
 		$calls = 0;
 		$check = static function ( array $input ) use ( $links, $known, &$calls ): array|\WP_Error {
 			++$calls;
-			$sections = \is_array( $input['sections'] ?? null ) ? $input['sections'] : [];
+			$sections = \is_array( $input['sections'] ?? null ) ? SectionList::without_layouts( $input['sections'] ) : [];
 			$to_check = \is_array( $input['to_check'] ?? null ) ? $input['to_check'] : [];
 			$problems = WrittenWords::problems( $sections, $links, $known );
 			// The AI gets one chance to put its words right. After that they are mended here, because

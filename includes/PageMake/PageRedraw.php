@@ -66,6 +66,11 @@ final class PageRedraw {
 			return self::kept();
 		}
 
+		// Nor may a layout be swapped for another because what drew it has gone.
+		if ( ! SectionKit::can_draw( $sections ) ) {
+			return new \WP_Error( 'plume_page_look_kept', \__( 'This page uses a layout that is no longer available, so its design stays as it is.', 'plume' ), [ 'status' => 409 ] );
+		}
+
 		return [
 			'post'     => $post,
 			'meta'     => $meta,

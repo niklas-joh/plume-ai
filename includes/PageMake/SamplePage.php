@@ -261,22 +261,7 @@ final class SamplePage {
 		$theme_fits = ! in_array( get_template(), self::NARROW_THEMES, true )
 			&& ( wp_is_block_theme() || current_theme_supports( 'align-wide' ) || [] !== ThemePages::for_page()['meta'] );
 
-		return $theme_fits && self::same_origin();
-	}
-
-	/**
-	 * Whether the admin screens can read a frame holding a front end page.
-	 *
-	 * @return bool
-	 */
-	private static function same_origin(): bool {
-		$origin = static function ( string $url ): string {
-			$parts = (array) wp_parse_url( $url );
-
-			return strtolower( ( $parts['scheme'] ?? '' ) . '://' . ( $parts['host'] ?? '' ) . ':' . ( $parts['port'] ?? '' ) );
-		};
-
-		return $origin( home_url() ) === $origin( admin_url() );
+		return $theme_fits && FrontFrame::same_origin();
 	}
 
 	/**

@@ -92,6 +92,22 @@ describe( 'ChatApp with a new post waiting', () => {
 		expect( composer() ).not.toBeNull();
 	} );
 
+	it( 'shows the last message once the draft moves the chat aside', async () => {
+		// As in a browser where the move cuts the smooth scroll short.
+		window.HTMLElement.prototype.scrollTo = jest.fn();
+		const height = jest
+			.spyOn( window.HTMLElement.prototype, 'scrollHeight', 'get' )
+			.mockReturnValue( 500 );
+
+		await mount();
+
+		expect( container.querySelector( '.plume-messages' ).scrollTop ).toBe(
+			500
+		);
+		height.mockRestore();
+		delete window.HTMLElement.prototype.scrollTo;
+	} );
+
 	it( 'keeps the review drawer while the view is switched off', async () => {
 		window.plumeData.draftView = '';
 

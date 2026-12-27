@@ -177,12 +177,17 @@ export function markChanges( doc, runs ) {
 }
 
 /**
- * Bring the first changed part into view.
+ * Bring the first changed part into view. One that is already there is left, so
+ * the title above it stays on screen.
  *
  * @param {Document} doc The frame's document.
  * @param {number}   top Where its line starts.
  */
 export function scrollToChange( doc, top ) {
+	const first = doc.querySelector( `.${ MARK }` );
+	if ( first?.getBoundingClientRect().bottom < doc.defaultView.innerHeight ) {
+		return;
+	}
 	const isStill = window.matchMedia?.(
 		'(prefers-reduced-motion: reduce)'
 	).matches;

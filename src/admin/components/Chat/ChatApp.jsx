@@ -279,6 +279,16 @@ function Chat() {
 		setDraftGone( false );
 	}, [ activeConvId ] );
 
+	// Moving the chat aside for a draft stops a scroll in progress, so the last
+	// message is shown again.
+	const hasDraftBeside = Boolean( besidePlan );
+	useEffect( () => {
+		const list = chatRef.current?.querySelector( '.plume-messages' );
+		if ( hasDraftBeside && list ) {
+			list.scrollTop = list.scrollHeight;
+		}
+	}, [ hasDraftBeside ] );
+
 	// The draft's buttons went with it, so the message box takes the focus.
 	useEffect( () => {
 		if ( ! besidePlan && focusBoxRef.current ) {

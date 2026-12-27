@@ -10,7 +10,11 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Core;
 
 use Plume\Admin\AdminMenu;
+use Plume\Admin\CommandPalette;
 use Plume\Core\Access;
+use Plume\Extension\BackgroundText;
+use Plume\Modules\Editor\EditorModule;
+use Plume\PageMake\PageCreation;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
@@ -199,6 +203,34 @@ class AccessTest extends IntegrationTestCase {
 
 		$this->assertArrayHasKey( 'error', $executor->execute( 'get_recent_posts', [], self::$users['author'] ) );
 		$this->assertArrayHasKey( 'posts', $executor->execute( 'get_recent_posts', [], self::$users['editor'] ) );
+	}
+
+	/**
+	 * The editor, the command palette, background text and page making ask too, of someone who may edit.
+	 *
+	 * @return void
+	 */
+	public function test_the_other_ways_in_ask_too(): void {
+		$editor = self::$users['editor'];
+		wp_set_current_user( $editor );
+		set_current_screen( 'dashboard' );
+		$offered = static function (): array {
+			wp_dequeue_script( 'plume-editor' );
+			wp_dequeue_script( 'plume-commands' );
+			EditorModule::enqueue_assets();
+			CommandPalette::enqueue_assets();
+			return [ wp_script_is( 'plume-editor' ), wp_script_is( 'plume-commands' ) ];
+		};
+		$this->assertSame( [ true, true ], $offered() );
+		$this->assertNull( PageCreation::refusal( $editor ) );
+		$write = static fn(): array => BackgroundText::write( [ 'kind' => 'text', 'prompt' => 'T' ], $editor, 1, 100 );
+		$this->assertNotSame( 'background_unavailable', $write()['error'] ?? '' );
+
+		Access::set( 'administrator' );
+
+		$this->assertSame( [ false, false ], $offered() );
+		$this->assertSame( PageCreation::NOT_PERMITTED, PageCreation::refusal( $editor ) );
+		$this->assertSame( 'background_unavailable', $write()['error'] );
 	}
 
 	/**

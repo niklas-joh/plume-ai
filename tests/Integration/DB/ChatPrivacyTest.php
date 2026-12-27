@@ -124,14 +124,20 @@ class ChatPrivacyTest extends IntegrationTestCase {
 			$this->markTestSkipped( 'Test requires multisite.' );
 		}
 
-		$person  = self::factory()->user->create();
-		$chat_id = $this->chat( $person, 'Network chat' );
+		$person = self::factory()->user->create();
+		$site   = self::factory()->blog->create();
+		add_user_to_blog( $site, $person, 'author' );
+		switch_to_blog( $site );
+		Schema::create_tables();
+		$chat_id = $this->chat( $person, 'Other site' );
+		restore_current_blog();
 
 		\Plume\DB\ChatPrivacy::delete_across_network( $person );
 
-		$store = new ConversationStore();
-		$this->assertSame( [], $store->ids_for_user( $person, 100 ) );
-		$this->assertSame( [], $store->get_messages( $chat_id ) );
+		switch_to_blog( $site );
+		$left = ( new ConversationStore() )->get_messages( $chat_id );
+		restore_current_blog();
+		$this->assertSame( [], $left );
 	}
 
 	/**

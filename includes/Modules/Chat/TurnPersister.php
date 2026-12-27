@@ -34,6 +34,31 @@ final class TurnPersister {
 	public const UNFINISHED_KEY = 'unfinished';
 
 	/**
+	 * Meta key of a stored reply whose chat has read someone else's writing by then.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const READ_OTHERS_KEY = 'read_others';
+
+	/**
+	 * Whether any stored message of a chat carries READ_OTHERS_KEY.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $history Stored messages.
+	 * @return bool
+	 */
+	public static function has_read_others( array $history ): bool {
+		foreach ( $history as $message ) {
+			$meta = json_decode( (string) ( $message['meta'] ?? '' ), true );
+			if ( ! empty( $meta[ self::READ_OTHERS_KEY ] ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Whether a stored reply was marked as stopped short.
 	 *
 	 * @since NEXT_VERSION
@@ -84,7 +109,8 @@ final class TurnPersister {
 		$edit_meta = null === $result->edit_card ? [] : [ EditCard::META_KEY => $result->edit_card ];
 		// A reply that stopped short is marked, so nothing is offered as if it were whole.
 		$unfinished = TurnResult::COMPLETE === $result->turn_status ? [] : [ self::UNFINISHED_KEY => true ];
-		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta, $unfinished ), $usage );
+		$read_meta  = $result->read_others ? [ self::READ_OTHERS_KEY => true ] : [];
+		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta, $unfinished, $read_meta ), $usage );
 		// The tool knows neither the chat nor the message, and the kept page is dropped with its chat.
 		if ( null !== $result->page_card && $message_id > 0 ) {
 			PageList::update(

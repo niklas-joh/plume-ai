@@ -227,5 +227,31 @@ class OthersWritingTest extends IntegrationTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( [], get_posts( [ 'title' => 'From chat', 'post_status' => 'any' ] ) );
 		$this->assertSame( 'pending_approval', $response->get_data()['pending_plan']['status'] );
+
+		// The next message has nothing open, but the earlier reply is still in front of the model.
+		$next = $this->rest_do( 'POST', '/plume/v1/conversations/' . $chat . '/messages', [ 'content' => 'Yes, go on.' ] );
+		$this->assertSame( 'pending_approval', $next->get_data()['pending_plan']['status'] );
+
+		$new_chat = $this->rest_do( 'POST', '/plume/v1/conversations' )->get_data()['id'];
+		$this->rest_do( 'POST', '/plume/v1/conversations/' . $new_chat . '/messages', [ 'content' => 'Write a follow-up.' ] );
+		$this->assertCount( 1, get_posts( [ 'title' => 'From chat', 'post_status' => 'any' ] ) );
+	}
+
+	/**
+	 * A post of their own that lists other people's posts shows their writing too.
+	 *
+	 * @return void
+	 */
+	public function test_a_post_that_lists_other_posts_counts(): void {
+		wp_update_post(
+			[
+				'ID'           => $this->mine,
+				'post_content' => wp_slash( '<!-- wp:group --><div class="wp-block-group"><!-- wp:latest-posts /--></div><!-- /wp:group -->' ),
+			]
+		);
+
+		$this->run_tool( 'get_post_content', [ 'post_id' => $this->mine ] );
+
+		$this->assertSame( 'pending_approval', $this->new_draft()['status'] );
 	}
 }

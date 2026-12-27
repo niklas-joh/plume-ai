@@ -36,7 +36,7 @@ class ToolExecutor {
 	private ToolGate $gate;
 
 	/**
-	 * Whether writing by someone other than the person chatting has reached the model this turn.
+	 * Whether writing by someone other than the person chatting has reached the model in this chat.
 	 *
 	 * While this holds, a change waits on its card for the person to look at.
 	 *
@@ -65,10 +65,21 @@ class ToolExecutor {
 	 * @since NEXT_VERSION
 	 * @param \WP_Post|null $open_post Post open in the editor, whose title the model is told, or null.
 	 * @param int           $user_id   WordPress user ID of the person chatting.
+	 * @param bool          $earlier   Whether an earlier message of the same chat read someone else's writing.
 	 * @return void
 	 */
-	public function start_turn( ?\WP_Post $open_post, int $user_id ): void {
-		$this->read_others = null !== $open_post && (int) $open_post->post_author !== $user_id;
+	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false ): void {
+		$this->read_others = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
+	}
+
+	/**
+	 * Whether this turn, or an earlier one of its chat, read someone else's writing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function has_read_others(): bool {
+		return $this->read_others;
 	}
 
 	// -------------------------------------------------------------------------
@@ -156,11 +167,38 @@ class ToolExecutor {
 				return true;
 			}
 			$ids = [ $id ];
+
+			// A post of their own can still show other people's writing inside it.
+			if ( isset( $result['content'] ) && $this->shows_other_writing( (int) $id ) ) {
+				return true;
+			}
 		}
 
 		foreach ( $ids as $id ) {
 			$post = \get_post( (int) $id );
 			if ( null !== $post && (int) $post->post_author !== $user_id ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a post has a block that fills itself with writing kept elsewhere.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id The post.
+	 * @return bool
+	 */
+	private function shows_other_writing( int $post_id ): bool {
+		$post = \get_post( $post_id );
+		if ( null === $post ) {
+			return false;
+		}
+
+		foreach ( [ 'core/block', 'core/query', 'core/latest-posts', 'core/latest-comments', 'core/comments' ] as $block ) {
+			if ( \has_block( $block, $post ) ) {
 				return true;
 			}
 		}

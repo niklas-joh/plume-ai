@@ -357,6 +357,7 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => $v );
 		Functions\when( 'get_permalink' )->justReturn( 'https://example.com/p' );
 		Functions\when( 'get_post' )->justReturn( $this->make_post( 42, 'private', 3 ) );
+		Functions\when( 'has_block' )->justReturn( false );
 
 		$checked = [];
 		Functions\when( 'user_can' )->alias(

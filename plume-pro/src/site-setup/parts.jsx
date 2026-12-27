@@ -288,11 +288,132 @@ export function missingDetails( pages ) {
 }
 
 /**
+ * The page the designs are shown on, and the one written first: the homepage,
+ * unless the site keeps its own.
+ *
+ * @param {Object} state The set-up.
+ * @return {?Object} Page of the set-up.
+ */
+export const leadOf = ( state ) =>
+	state.pages.find( ( page ) => page.name === state.lead ) ??
+	state.pages[ 0 ];
+
+/**
+ * Whether a page is a new version of one that exists.
+ *
+ * @param {Object} page Page of the set-up or of the record.
+ * @return {boolean} True for one that is written over.
+ */
+export const isVersion = ( page ) => 'replace' === page.mode;
+
+/**
+ * Words in a row, the last one joined by "and".
+ *
+ * @param {string[]} items Words.
+ * @return {string} "a, b and c".
+ */
+export function inWords( items ) {
+	if ( items.length < 2 ) {
+		return items[ 0 ] ?? '';
+	}
+	return sprintf(
+		/* translators: 1: words separated by commas. 2: the last one. */
+		__( '%1$s and %2$s', 'plume-pro' ),
+		items.slice( 0, -1 ).join( ', ' ),
+		items[ items.length - 1 ]
+	);
+}
+
+// What a new version would not have, by the codes of the server.
+const LOSSES = {
+	video: () => __( 'a video', 'plume-pro' ),
+	map: () => __( 'a map', 'plume-pro' ),
+	gallery: () => __( 'a gallery', 'plume-pro' ),
+	sound: () => __( 'sound', 'plume-pro' ),
+	download: () => __( 'a download', 'plume-pro' ),
+	posts: () => __( 'a list of posts', 'plume-pro' ),
+	table: () => __( 'a wider table', 'plume-pro' ),
+	code: () => __( 'hand-written code', 'plume-pro' ),
+	form: () => __( 'a form', 'plume-pro' ),
+	shortcode: () => __( 'a shortcode', 'plume-pro' ),
+	shared: () => __( 'a part shared with other pages', 'plume-pro' ),
+	plugin: () => __( 'something another plugin adds', 'plume-pro' ),
+	pictures: () =>
+		__( 'pictures from outside your media library', 'plume-pro' ),
+	links: () => __( 'links that cannot be kept', 'plume-pro' ),
+	other: () => __( 'something else', 'plume-pro' ),
+};
+
+/**
+ * What a new version would not have, in words.
+ *
+ * @param {string[]} [codes] Codes from the server.
+ * @return {string} "a map and a video", '' when nothing is lost.
+ */
+export const losses = ( codes = [] ) =>
+	inWords( codes.map( ( code ) => ( LOSSES[ code ] ?? LOSSES.other )() ) );
+
+/**
+ * Today's site in the frame, for the screens that only look at it. Any link to
+ * the site changes the picture.
+ *
+ * @example
+ * <TodayStage state={ state } url={ url } onGo={ setUrl } />
+ *
+ * @param {Object}   props
+ * @param {Object}   props.state The set-up.
+ * @param {string}   props.url   Page shown, '' for the homepage.
+ * @param {Function} props.onGo  Called with another address of the site.
+ * @return {ReactElement} The side.
+ */
+export function TodayStage( { state, url, onGo } ) {
+	const [ width, setWidth ] = useState( deviceWidth );
+	const shown = url || state.view_url;
+	const follow = ( href, full ) => {
+		const to = address( full );
+		if ( ! to || href.startsWith( '#' ) ) {
+			return;
+		}
+		if ( to.origin === address( state.view_url )?.origin ) {
+			onGo( to.href );
+		} else if ( [ 'http:', 'https:' ].includes( to.protocol ) ) {
+			window.open( to.href, '_blank', 'noopener' );
+		}
+	};
+	const label = __( 'Your site today', 'plume-pro' );
+
+	return (
+		<Stage
+			label={ label }
+			className={ PHONE === width ? 'is-phone' : '' }
+			bar={
+				<>
+					<b className="plume-setup-bar__name">{ label }</b>
+					<Device width={ width } onChange={ setWidth } />
+				</>
+			}
+		>
+			<SiteFrame
+				key={ shown }
+				url={ shown }
+				name="today"
+				title={ label }
+				width={ width }
+				sameOrigin={ state.frame_same_origin }
+				plain
+				onLink={ follow }
+			/>
+		</Stage>
+	);
+}
+
+/**
  * The pages of the set, one at a time in a frame, with a button for each. A link
  * to another of them switches to it, and any other opens in a new tab.
  *
  * @param {Object}   props
- * @param {Array}    props.pages      `{ name, title, url, openUrl, path, hash }` of each.
+ * @param {Array}    props.pages      `{ name, title, url, openUrl, path, hash, today }` of each. `today`
+ *                                    is the address of the page as it is, for one that gets a new version.
  * @param {string}   props.shown      Name of the page shown.
  * @param {Function} props.onShow     Called with a name.
  * @param {boolean}  props.sameOrigin Whether a frame of the site can be read.
@@ -301,7 +422,11 @@ export function missingDetails( pages ) {
  */
 export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 	const [ width, setWidth ] = useState( deviceWidth );
+	const [ today, setToday ] = useState( false );
 	const page = pages.find( ( one ) => one.name === shown ) ?? pages[ 0 ];
+	const old = today && !! page?.today;
+	// A new version has no address of its own to open: that one shows today's.
+	const openUrl = page?.today && ! old ? '' : page?.openUrl;
 
 	const follow = ( href, full ) => {
 		const to = address( full );
@@ -342,12 +467,32 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 								{ one.title }
 							</Button>
 						) ) }
+					{ page?.today && (
+						<span
+							className="plume-setup-version"
+							role="group"
+							aria-label={ __( 'Version', 'plume-pro' ) }
+						>
+							<Button
+								isPressed={ ! old }
+								onClick={ () => setToday( false ) }
+							>
+								{ __( 'New', 'plume-pro' ) }
+							</Button>
+							<Button
+								isPressed={ old }
+								onClick={ () => setToday( true ) }
+							>
+								{ __( 'Today', 'plume-pro' ) }
+							</Button>
+						</span>
+					) }
 					<Device width={ width } onChange={ setWidth } />
-					{ page?.openUrl && (
+					{ openUrl && (
 						<Button
 							icon="external"
 							label={ __( 'Open in a new tab', 'plume-pro' ) }
-							href={ page.openUrl }
+							href={ openUrl }
 							target="_blank"
 							rel="noopener"
 						/>
@@ -357,8 +502,8 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 		>
 			{ page && (
 				<SiteFrame
-					key={ page.url + page.hash }
-					url={ page.url }
+					key={ ( old ? page.today : page.url ) + page.hash }
+					url={ old ? page.today : page.url }
 					name={ page.name }
 					title={ page.title }
 					width={ width }

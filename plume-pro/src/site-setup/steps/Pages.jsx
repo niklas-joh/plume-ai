@@ -7,7 +7,17 @@ import {
 	TextControl,
 } from '@wordpress/components';
 import PageThumb from '../PageThumb';
-import { Cost, notWritten, OpenPage, Spent, Stage, Why } from '../parts';
+import {
+	Cost,
+	isVersion,
+	leadOf,
+	losses,
+	notWritten,
+	OpenPage,
+	Spent,
+	Stage,
+	Why,
+} from '../parts';
 
 /**
  * Which pages the site gets, and their writing.
@@ -36,6 +46,8 @@ export default function Pages( {
 	const isWriting = ( page ) =>
 		writing.current === page.name || state.writing.includes( page.name );
 	const active = writing.queue.length > 0 && ! writing.halt;
+	const existing = 'existing' === state.kind;
+	const lead = leadOf( state );
 	const [ stopped, setStopped ] = useState( false );
 	// Before anything has stopped or failed, writing what is ticked comes first.
 	const halted =
@@ -45,8 +57,7 @@ export default function Pages( {
 		wanted.some( ( page ) => 'failed' === page.state ) ||
 		( ! state.asked.length &&
 			wanted.some(
-				( page ) =>
-					page !== state.pages[ 0 ] && 'written' === page.state
+				( page ) => page !== lead && 'written' === page.state
 			) );
 	const canCheck =
 		! active &&
@@ -70,8 +81,23 @@ export default function Pages( {
 		if ( isWriting( page ) ) {
 			return __( 'Writing…', 'plume-pro' );
 		}
+		if ( page.problem ) {
+			return page.problem;
+		}
 		if ( 'written' === page.state ) {
-			return page.edited ? __( 'Changed by you', 'plume-pro' ) : '';
+			if ( ! page.edited ) {
+				return '';
+			}
+			return isVersion( page )
+				? sprintf(
+						/* translators: %s: page title. */
+						__(
+							'%s has changed since Plume wrote it.',
+							'plume-pro'
+						),
+						page.title
+					)
+				: __( 'Changed by you', 'plume-pro' );
 		}
 		if ( 'failed' === page.state ) {
 			return notWritten( page.title );
@@ -89,9 +115,153 @@ export default function Pages( {
 		! active &&
 		page.wanted &&
 		'written' === page.state &&
-		! page.edited &&
+		( ! page.edited || isVersion( page ) ) &&
 		! page.live &&
 		! isWriting( page );
+
+	// What a row says under its title.
+	const said = ( page ) => {
+		if ( isVersion( page ) ) {
+			const lost = losses( page.loses );
+			return [
+				page.wanted
+					? status( page )
+					: __( 'Stays as it is', 'plume-pro' ),
+				lost &&
+					sprintf(
+						/* translators: %s: what would be lost, such as "a map and a video". */
+						__(
+							'Has %s that a new version would not have',
+							'plume-pro'
+						),
+						lost
+					),
+				page.note,
+			];
+		}
+		return [
+			'failed' === page.state || 'written' === page.state
+				? status( page )
+				: page.purpose,
+			page.takes_posts &&
+				__( 'Would take the place of your latest posts', 'plume-pro' ),
+			page.note,
+		];
+	};
+
+	const row = ( page ) => {
+		// A new site keeps its homepage. While pages are written no tick moves.
+		const fixed = active || ( ! existing && page === lead );
+		const done = 'written' === page.state;
+		return (
+			<li key={ page.name }>
+				{ fixed ? (
+					<>
+						<span
+							className={ `plume-setup-tick${
+								done && page.wanted ? ' is-on' : ''
+							}` }
+							{ ...( done && page.wanted
+								? {
+										role: 'img',
+										'aria-label': __(
+											'Written',
+											'plume-pro'
+										),
+									}
+								: { 'aria-hidden': true } ) }
+						>
+							{ isWriting( page ) && <Spinner /> }
+							{ done && page.wanted && '✓' }
+						</span>
+						<span className="plume-setup-rows__text">
+							<b>{ page.title }</b>
+							{ status( page ) && (
+								<small>{ status( page ) }</small>
+							) }
+							{ page.note && <small>{ page.note }</small> }
+						</span>
+					</>
+				) : (
+					<CheckboxControl
+						__nextHasNoMarginBottom
+						className="plume-setup-rows__text"
+						label={ page.title }
+						help={
+							said( page ).filter( Boolean ).join( ' ' ) ||
+							undefined
+						}
+						checked={ page.wanted }
+						onChange={ ( ticked ) =>
+							choose( { pages: { [ page.name ]: ticked } } )
+						}
+					/>
+				) }
+				{ mayRetry( page ) && (
+					<Button
+						variant="link"
+						// A click while another page is being written would be lost.
+						disabled={ !! writing.current }
+						accessibleWhenDisabled
+						aria-label={ sprintf(
+							/* translators: %s: page title. */
+							__( 'Try again: %s', 'plume-pro' ),
+							page.title
+						) }
+						onClick={ () => writing.write( page.name ) }
+					>
+						{ __( 'Try again', 'plume-pro' ) }
+					</Button>
+				) }
+				{ mayRewrite( page ) && (
+					<Button
+						variant="link"
+						disabled={ !! writing.current }
+						accessibleWhenDisabled
+						aria-label={ sprintf(
+							/* translators: %s: page title. */
+							__( 'Write %s again', 'plume-pro' ),
+							page.title
+						) }
+						onClick={ () =>
+							writing.write(
+								page.name,
+								true,
+								isVersion( page ) ? page.hash : ''
+							)
+						}
+					>
+						{ __( 'Write again', 'plume-pro' ) }
+					</Button>
+				) }
+				{ page.edited && ! isVersion( page ) && (
+					<OpenPage page={ page } />
+				) }
+			</li>
+		);
+	};
+
+	const list = ( pages ) => (
+		<ul className="plume-setup-rows">{ pages.map( row ) }</ul>
+	);
+	const versions = state.pages.filter( isVersion );
+	const added = state.pages.filter( ( page ) => ! isVersion( page ) );
+	const rewritable = state.pages.filter(
+		( page ) => mayRetry( page ) || mayRewrite( page )
+	);
+	// Each new version has a price of its own, so the lines say the range.
+	const costs = rewritable.map( ( page ) => page.cost ).filter( Boolean );
+	const each = costs.length
+		? {
+				low: Math.min( ...costs.map( ( cost ) => cost.low ) ),
+				high: Math.max( ...costs.map( ( cost ) => cost.high ) ),
+			}
+		: state.page_estimate;
+	// Today's picture, for a page that stays or is not written yet.
+	const picture = ( page ) =>
+		'written' === page.state && page.wanted
+			? page.frame_url
+			: page.today_url;
 
 	let go = null;
 	if ( ! active && state.can.write && unwritten.length ) {
@@ -128,128 +298,47 @@ export default function Pages( {
 						? __( 'Writing your pages', 'plume-pro' )
 						: __( 'Your pages', 'plume-pro' ) }
 				</h1>
-				<ul className="plume-setup-rows">
-					{ state.pages.map( ( page, index ) => {
-						// The homepage stays. While pages are written no tick moves.
-						const fixed = 0 === index || active;
-						const done = 'written' === page.state;
-						const said = [
-							'failed' === page.state || done
-								? status( page )
-								: page.purpose,
-							page.note,
-						]
-							.filter( Boolean )
-							.join( ' ' );
-						return (
-							<li key={ page.name }>
-								{ fixed ? (
-									<>
-										<span
-											className={ `plume-setup-tick${
-												done ? ' is-on' : ''
-											}` }
-											{ ...( done
-												? {
-														role: 'img',
-														'aria-label': __(
-															'Written',
-															'plume-pro'
-														),
-													}
-												: { 'aria-hidden': true } ) }
-										>
-											{ isWriting( page ) && <Spinner /> }
-											{ done && '✓' }
-										</span>
-										<span className="plume-setup-rows__text">
-											<b>{ page.title }</b>
-											{ status( page ) && (
-												<small>
-													{ status( page ) }
-												</small>
-											) }
-											{ page.note && (
-												<small>{ page.note }</small>
-											) }
-										</span>
-									</>
-								) : (
-									<CheckboxControl
-										__nextHasNoMarginBottom
-										className="plume-setup-rows__text"
-										label={ page.title }
-										help={ said || undefined }
-										checked={ page.wanted }
-										onChange={ ( ticked ) =>
-											choose( {
-												pages: {
-													[ page.name ]: ticked,
-												},
-											} )
-										}
-									/>
-								) }
-								{ mayRetry( page ) && (
-									<Button
-										variant="link"
-										// A click while another page is being written would be lost.
-										disabled={ !! writing.current }
-										accessibleWhenDisabled
-										aria-label={ sprintf(
-											/* translators: %s: page title. */
-											__( 'Try again: %s', 'plume-pro' ),
-											page.title
-										) }
-										onClick={ () =>
-											writing.write( page.name )
-										}
-									>
-										{ __( 'Try again', 'plume-pro' ) }
-									</Button>
-								) }
-								{ mayRewrite( page ) && (
-									<Button
-										variant="link"
-										disabled={ !! writing.current }
-										accessibleWhenDisabled
-										aria-label={ sprintf(
-											/* translators: %s: page title. */
-											__( 'Write %s again', 'plume-pro' ),
-											page.title
-										) }
-										onClick={ () =>
-											writing.write( page.name, true )
-										}
-									>
-										{ __( 'Write again', 'plume-pro' ) }
-									</Button>
-								) }
-								{ page.edited && <OpenPage page={ page } /> }
-							</li>
-						);
-					} ) }
-				</ul>
+				{ existing ? (
+					<>
+						{ versions.length > 0 && (
+							<>
+								<h2>{ __( 'New versions', 'plume-pro' ) }</h2>
+								{ list( versions ) }
+							</>
+						) }
+						{ added.length > 0 && (
+							<>
+								<h2>{ __( 'New pages', 'plume-pro' ) }</h2>
+								{ list( added ) }
+							</>
+						) }
+					</>
+				) : (
+					list( state.pages )
+				) }
 				{ /* The price of one page only where no total is shown. */ }
 				{ state.uses_credits &&
 					! estimated &&
-					state.pages.some(
-						( page ) => mayRetry( page ) || mayRewrite( page )
-					) && (
-						<Cost
-							state={ state }
-							estimate={ state.page_estimate }
-							each
-						/>
+					rewritable.length > 0 && (
+						<Cost state={ state } estimate={ each } each />
 					) }
 				{ ! active && (
 					<AddPage choose={ choose } busy={ busy.choose } />
 				) }
+				<Others others={ state.others } />
 				<Why
 					refusal={ writing.halt ?? state.refusal }
 					error={ error }
 				/>
 				<div className="plume-setup__foot">
+					{ estimated && existing && ! state.read && (
+						<p className="plume-setup__cost">
+							{ __(
+								'The words on these pages go to the AI you chose.',
+								'plume-pro'
+							) }
+						</p>
+					) }
 					{ estimated ? (
 						<Cost state={ state } estimate={ state.estimate } />
 					) : (
@@ -298,35 +387,98 @@ export default function Pages( {
 				className="is-grid"
 			>
 				<ul className="plume-setup-tiles">
-					{ wanted.map( ( page ) => (
-						<li key={ page.name }>
-							{ 'written' === page.state && page.frame_url ? (
-								<PageThumb
-									key={
-										page.frame_url +
-										state.design +
-										page.hash
-									}
-									url={ page.frame_url }
-									name={ page.name }
-									sameOrigin={ state.frame_same_origin }
-								/>
-							) : (
-								<span
-									className="plume-setup-thumb is-todo"
-									aria-hidden="true"
-								>
-									{ isWriting( page ) && <Spinner /> }
-								</span>
-							) }
-							<b>{ page.title }</b>
-							{ status( page ) && (
-								<small>{ status( page ) }</small>
-							) }
-						</li>
-					) ) }
+					{ state.pages
+						// A new page that is not wanted has no picture at all.
+						.filter( ( page ) => page.wanted || isVersion( page ) )
+						.map( ( page ) => (
+							<li key={ page.name }>
+								{ picture( page ) ? (
+									<PageThumb
+										key={
+											picture( page ) +
+											state.design +
+											page.hash
+										}
+										url={ picture( page ) }
+										name={ page.name }
+										sameOrigin={ state.frame_same_origin }
+									/>
+								) : (
+									<span
+										className="plume-setup-thumb is-todo"
+										aria-hidden="true"
+									>
+										{ isWriting( page ) && <Spinner /> }
+									</span>
+								) }
+								<b>{ page.title }</b>
+								{ isVersion( page ) && ! page.wanted ? (
+									<small>
+										{ __( 'Stays as it is', 'plume-pro' ) }
+									</small>
+								) : (
+									status( page ) && (
+										<small>{ status( page ) }</small>
+									)
+								) }
+							</li>
+						) ) }
 				</ul>
 			</Stage>
+		</>
+	);
+}
+
+/**
+ * The pages of the site that are not offered.
+ *
+ * @param {Object} props
+ * @param {Object} [props.others] `{ count, builder }`, none on a new site.
+ * @return {?ReactElement} The lines.
+ */
+function Others( { others } ) {
+	const { count = 0, builder } = others ?? {};
+	const rest = count - ( builder?.count ?? 0 );
+	return (
+		<>
+			{ builder && (
+				<p>
+					{ builder.count > 1
+						? sprintf(
+								/* translators: 1: a page title. 2: how many further pages. 3: page builder, such as Elementor. */
+								__(
+									'%1$s and %2$d more are made with %3$s and stay as they are.',
+									'plume-pro'
+								),
+								builder.title,
+								builder.count - 1,
+								builder.name
+							)
+						: sprintf(
+								/* translators: 1: a page title. 2: page builder, such as Elementor. */
+								__(
+									'%1$s is made with %2$s and stays as it is.',
+									'plume-pro'
+								),
+								builder.title,
+								builder.name
+							) }
+				</p>
+			) }
+			{ rest > 0 && (
+				<p>
+					{ sprintf(
+						/* translators: %d: number of pages. */
+						_n(
+							'%d other page stays as it is.',
+							'%d other pages stay as they are.',
+							rest,
+							'plume-pro'
+						),
+						rest
+					) }
+				</p>
+			) }
 		</>
 	);
 }

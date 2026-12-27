@@ -1,7 +1,16 @@
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
-import { Button, Spinner } from '@wordpress/components';
-import { missingDetails, OpenPage, Row, Shape, SiteStage, Why } from '../parts';
+import { __, sprintf } from '@wordpress/i18n';
+import { Button, Spinner, TextControl } from '@wordpress/components';
+import {
+	Cost,
+	isVersion,
+	missingDetails,
+	OpenPage,
+	Row,
+	Shape,
+	SiteStage,
+	Why,
+} from '../parts';
 
 /**
  * The pages of the set as they are drawn, for the frames.
@@ -19,6 +28,7 @@ export const framed = ( state ) =>
 			openUrl: page.open_url,
 			path: page.path,
 			hash: page.hash,
+			today: page.today_url,
 		} ) );
 
 /**
@@ -32,6 +42,10 @@ export const framed = ( state ) =>
  * @param {Function} props.onNext    On to publishing.
  * @param {Function} props.onDesign  Back to the designs.
  * @param {Function} props.onRedraw  Draws the drafts.
+ * @param {Object}   props.writing   From useWriting().
+ * @param {Function} props.choose    Sends choices.
+ * @param {Function} props.send      From useSetup().
+ * @param {Function} props.onPages   Back to the pages.
  * @return {ReactElement} Both sides.
  */
 export default function Check( {
@@ -42,6 +56,10 @@ export default function Check( {
 	onNext,
 	onDesign,
 	onRedraw,
+	writing,
+	choose,
+	send,
+	onPages,
 } ) {
 	const [ shown, setShown ] = useState( '' );
 	const pages = framed( state );
@@ -54,8 +72,32 @@ export default function Check( {
 	// The editor is offered once, beside the page the frame shows.
 	const openAt = [ ...details.keys() ].find( ( label ) =>
 		[ ...details.get( label ) ].some(
-			( page ) => page.name === current?.name
+			( page ) => page.name === current?.name && ! isVersion( page )
 		)
+	);
+	const versions = written.filter( isVersion );
+	const active = writing.queue.length > 0 && ! writing.halt;
+	// A new version with something left to see to cannot be published.
+	const waits = versions.some(
+		( page ) => page.to_check.length || page.edited || page.problem
+	);
+	// One that was locked or refused has not been drawn.
+	const undrawn = versions.some( ( page ) =>
+		page.hash.startsWith( 'undrawn-' )
+	);
+	const costs = versions.map( ( page ) => page.cost ).filter( Boolean );
+	const leave = ( page ) => (
+		<Button
+			variant="link"
+			aria-label={ sprintf(
+				/* translators: %s: page title. */
+				__( 'Leave as it is: %s', 'plume-pro' ),
+				page.title
+			) }
+			onClick={ () => choose( { pages: { [ page.name ]: false } } ) }
+		>
+			{ __( 'Leave as it is', 'plume-pro' ) }
+		</Button>
 	);
 	return (
 		<>
@@ -66,8 +108,20 @@ export default function Check( {
 				<ul className="plume-setup-rows">
 					{ [ ...details ].map( ( [ label, missing ] ) => (
 						<li key={ label }>
+							{ [ ...missing ].some( isVersion ) && (
+								<Detail
+									label={ label }
+									pages={ [ ...missing ].filter( isVersion ) }
+									state={ state }
+									send={ send }
+									busy={ busy.details }
+									leave={ leave }
+								/>
+							) }
 							<span className="plume-setup-rows__text">
-								<b>{ label }</b>
+								{ ! [ ...missing ].some( isVersion ) && (
+									<b>{ label }</b>
+								) }
 								<span className="plume-setup-rows__pages">
 									{ [ ...missing ].map( ( page ) => (
 										<Button
@@ -96,6 +150,62 @@ export default function Check( {
 							) }
 						</li>
 					) ) }
+					{ versions.map( ( page ) => (
+						<li key={ page.name }>
+							<span className="plume-setup-rows__text">
+								<Button
+									variant="link"
+									aria-current={
+										page.name === current?.name
+											? 'page'
+											: undefined
+									}
+									onClick={ () => setShown( page.name ) }
+								>
+									{ page.title }
+								</Button>
+								{ page.edited && (
+									<small>
+										{ sprintf(
+											/* translators: %s: page title. */
+											__(
+												'%s has changed since Plume wrote it.',
+												'plume-pro'
+											),
+											page.title
+										) }
+									</small>
+								) }
+								{ page.problem && (
+									<small>{ page.problem }</small>
+								) }
+							</span>
+							{ state.can.write && (
+								<Button
+									variant="link"
+									disabled={ active || !! writing.current }
+									accessibleWhenDisabled
+									aria-label={ sprintf(
+										/* translators: %s: page title. */
+										__( 'Write %s again', 'plume-pro' ),
+										page.title
+									) }
+									onClick={ () =>
+										writing.write(
+											page.name,
+											true,
+											page.hash
+										)
+									}
+								>
+									{ writing.current === page.name
+										? __( 'Writing…', 'plume-pro' )
+										: __( 'Write again', 'plume-pro' ) }
+								</Button>
+							) }
+							{ ( page.edited || page.problem ) && leave( page ) }
+						</li>
+					) ) }
 					{ rows
 						.filter( ( page ) => 'written' !== page.state )
 						.map( ( page ) => (
@@ -109,7 +219,9 @@ export default function Check( {
 							/>
 						) ) }
 					{ written
-						.filter( ( page ) => page.edited )
+						.filter(
+							( page ) => page.edited && ! isVersion( page )
+						)
 						.map( ( page ) => (
 							<Row
 								key={ page.name }
@@ -140,7 +252,24 @@ export default function Check( {
 						</Row>
 					) }
 				</ul>
-				<Why refusal={ state.refusal } error={ error } />
+				{ costs.length > 0 && state.can.write && (
+					<Cost
+						state={ state }
+						estimate={ {
+							low: Math.min(
+								...costs.map( ( cost ) => cost.low )
+							),
+							high: Math.max(
+								...costs.map( ( cost ) => cost.high )
+							),
+						} }
+						each
+					/>
+				) }
+				<Why
+					refusal={ writing.halt ?? state.refusal }
+					error={ error }
+				/>
 				<div className="plume-setup__foot">
 					{ drawing && (
 						<p role="status">
@@ -157,13 +286,35 @@ export default function Check( {
 							{ __( 'Draw my pages', 'plume-pro' ) }
 						</Button>
 					) }
-					{ ! drawing && ! state.drafts_stale && (
+					{ ! drawing && ! state.drafts_stale && undrawn && (
+						<Button
+							__next40pxDefaultSize
+							variant="secondary"
+							onClick={ onRedraw }
+						>
+							{ __( 'Draw my pages', 'plume-pro' ) }
+						</Button>
+					) }
+					{ ! drawing &&
+						! state.drafts_stale &&
+						!! written.length && (
+							<Button
+								__next40pxDefaultSize
+								variant="primary"
+								disabled={ waits }
+								accessibleWhenDisabled
+								onClick={ onNext }
+							>
+								{ __( 'Get ready to publish', 'plume-pro' ) }
+							</Button>
+						) }
+					{ ! drawing && ! written.length && (
 						<Button
 							__next40pxDefaultSize
 							variant="primary"
-							onClick={ onNext }
+							onClick={ onPages }
 						>
-							{ __( 'Get ready to publish', 'plume-pro' ) }
+							{ __( 'Back', 'plume-pro' ) }
 						</Button>
 					) }
 					<Button
@@ -190,5 +341,71 @@ export default function Check( {
 				</section>
 			) }
 		</>
+	);
+}
+
+/**
+ * A detail the new versions miss: the box it is typed in, and for each page the
+ * other way on.
+ *
+ * @param {Object}   props
+ * @param {string}   props.label What is missing, such as "Phone number".
+ * @param {Array}    props.pages New versions that miss it.
+ * @param {Object}   props.state The set-up.
+ * @param {Function} props.send  From useSetup().
+ * @param {boolean}  props.busy  Whether it is being saved.
+ * @param {Function} props.leave Draws "Leave as it is" for a page.
+ * @return {ReactElement} The box.
+ */
+function Detail( { label, pages, state, send, busy, leave } ) {
+	const [ value, setValue ] = useState( '' );
+	return (
+		<form
+			className="plume-setup-detail"
+			onSubmit={ ( event ) => {
+				event.preventDefault();
+				send( 'details', {
+					path: `/pages/${ pages[ 0 ].name }/details`,
+					data: {
+						version: state.version,
+						details: { [ label ]: value },
+					},
+				} );
+			} }
+		>
+			<TextControl
+				__nextHasNoMarginBottom
+				__next40pxDefaultSize
+				className="plume-setup-field"
+				label={ label }
+				maxLength={ 200 }
+				value={ value }
+				onChange={ setValue }
+			/>
+			<Button
+				__next40pxDefaultSize
+				variant="secondary"
+				type="submit"
+				disabled={ ! value.trim() }
+				accessibleWhenDisabled
+				isBusy={ busy }
+			>
+				{ __( 'Save', 'plume-pro' ) }
+			</Button>
+			{ pages.map( ( page ) => (
+				<p key={ page.name } className="plume-setup-detail__or">
+					{ sprintf(
+						/* translators: 1: what is missing, such as Phone number. 2: page title. */
+						__(
+							'Fill in %1$s, or leave %2$s as it is.',
+							'plume-pro'
+						),
+						label,
+						page.title
+					) }{ ' ' }
+					{ leave( page ) }
+				</p>
+			) ) }
+		</form>
 	);
 }

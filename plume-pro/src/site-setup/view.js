@@ -19,7 +19,9 @@ export function viewOf( state, override ) {
 	if ( state.record?.current ) {
 		return state.record.undoing ? 'live' : 'publish';
 	}
-	if ( ! state.sentence && state.refusal ) {
+	// A reading that was refused is said on the screen that asked for it.
+	const reading = 'existing' === state.kind && state.can?.write;
+	if ( ! state.sentence && state.refusal && ! reading ) {
 		return 'closed';
 	}
 	if ( ! state.pages.length || 'business' === state.step ) {

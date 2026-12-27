@@ -94,7 +94,7 @@ export function useSetup() {
 			} catch ( thrown ) {
 				if (
 					isLost( thrown ) &&
-					[ 'plan', 'write' ].includes( kind )
+					[ 'plan', 'read', 'write' ].includes( kind )
 				) {
 					return { lost: true };
 				}

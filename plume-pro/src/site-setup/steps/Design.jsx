@@ -2,7 +2,17 @@ import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import PageThumb from '../PageThumb';
-import { Cost, Shape, SiteStage, Spent, Why, notWritten } from '../parts';
+import {
+	address,
+	Cost,
+	isVersion,
+	leadOf,
+	Shape,
+	SiteStage,
+	Spent,
+	Why,
+	notWritten,
+} from '../parts';
 
 /**
  * The designs as pictures of the person's own homepage.
@@ -17,7 +27,12 @@ import { Cost, Shape, SiteStage, Spent, Why, notWritten } from '../parts';
  */
 export default function Design( { state, busy, error, writing, onUse } ) {
 	const [ picked, setPicked ] = useState( state.design );
-	const home = state.pages[ 0 ];
+	const home = leadOf( state );
+	// Where the site keeps its front page, another page leads and is named.
+	const isHome =
+		! state.lead ||
+		! isVersion( home ) ||
+		address( home.path )?.pathname === address( state.view_url )?.pathname;
 	const design =
 		state.designs.find( ( one ) => one.id === picked ) ??
 		state.designs[ 0 ];
@@ -27,11 +42,22 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 	const canAdjust =
 		window.plumeDesigner && Object.keys( state.previews ).length > 0;
 
+	// The homepage is named as such, any other lead by its title.
+	const named = ( ownWords, sentence ) =>
+		isHome ? ownWords : sprintf( sentence, home.title );
 	let heading = __( 'Which design suits you?', 'plume-pro' );
 	if ( ! written && pending ) {
-		heading = __( 'Writing your homepage', 'plume-pro' );
+		heading = named(
+			__( 'Writing your homepage', 'plume-pro' ),
+			/* translators: %s: page title. */
+			__( 'Writing %s', 'plume-pro' )
+		);
 	} else if ( ! written ) {
-		heading = __( 'Your homepage is not written yet', 'plume-pro' );
+		heading = named(
+			__( 'Your homepage is not written yet', 'plume-pro' ),
+			/* translators: %s: page title. */
+			__( '%s is not written yet', 'plume-pro' )
+		);
 	}
 
 	return (
@@ -69,7 +95,7 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 					{ ! written && ! pending && state.can.write ? (
 						<Cost
 							state={ state }
-							estimate={ state.page_estimate }
+							estimate={ home.cost ?? state.page_estimate }
 						/>
 					) : (
 						<Spent state={ state } />
@@ -114,7 +140,11 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 						>
 							{ 'failed' === home.state
 								? __( 'Try again', 'plume-pro' )
-								: __( 'Write my homepage', 'plume-pro' ) }
+								: named(
+										__( 'Write my homepage', 'plume-pro' ),
+										/* translators: %s: page title. */
+										__( 'Write %s', 'plume-pro' )
+									) }
 						</Button>
 					) }
 				</div>
@@ -128,6 +158,7 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 							url: design.preview,
 							path: home.path,
 							hash: design.id,
+							today: home.today_url,
 						},
 					] }
 					shown={ home.name }

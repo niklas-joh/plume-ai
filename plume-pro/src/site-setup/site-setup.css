@@ -265,6 +265,18 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	flex: none;
 }
 
+.plume-setup-bar__name {
+	margin-inline-end: var(--plume-space-2);
+	color: var(--plume-color-text-primary);
+}
+
+/* First on a phone, so that a long row of pages never scrolls it away. */
+.plume-setup-version {
+	display: flex;
+	order: -1;
+	margin-inline-end: var(--plume-space-2);
+}
+
 /* A phone already shows the phone's layout, so it has no choice to make. */
 .plume-setup-bar__end {
 	display: none;
@@ -442,6 +454,46 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 
 .plume-setup-tick .components-spinner {
 	margin: 0;
+}
+
+.plume-setup-found {
+	margin-bottom: var(--plume-space-3);
+}
+
+.plume-setup-found .plume-setup-field {
+	margin-bottom: 0;
+}
+
+.plume-setup-found__from {
+	margin: var(--plume-space-1) 0 0;
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+/* A missing detail's box, its button beside it and the other way on under it. */
+.plume-setup-detail {
+	display: flex;
+	flex: 1 1 100%;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--plume-space-2);
+}
+
+.plume-setup-detail .plume-setup-field {
+	flex: 1 1 180px;
+	margin: 0;
+}
+
+.plume-setup-detail__or {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+/* A detail's box names it, so its pages take no line of their own above. */
+.plume-setup-rows li > .plume-setup-detail + .plume-setup-rows__text {
+	flex-basis: 100%;
 }
 
 .plume-setup-links {
@@ -646,6 +698,15 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	.plume-setup-bar__end,
 	.plume-setup-bar:has(> .plume-setup-bar__end:only-child) {
 		display: flex;
+	}
+
+	.plume-setup-version {
+		order: 0;
+		margin-inline: auto 0;
+	}
+
+	.plume-setup-version ~ .plume-setup-bar__end {
+		margin-inline-start: var(--plume-space-2);
 	}
 
 	.plume-setup__main {

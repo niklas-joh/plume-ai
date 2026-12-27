@@ -6,9 +6,13 @@ import {
 	TextareaControl,
 	TextControl,
 } from '@wordpress/components';
-import { Cost, Shape, Stage, Why } from '../parts';
+import { Cost, leadOf, Shape, Stage, TodayStage, Why } from '../parts';
+import { ReadStart, Understood } from './Read';
 
 const LIMIT = 600;
+
+// Refusals of a reading after which a sentence is the way on.
+const TELL = [ 'too_little', 'no_answer' ];
 
 /**
  * The first sentence, then one question at a time.
@@ -30,39 +34,117 @@ export default function Business( {
 	onDone,
 	onLost,
 } ) {
+	const existing = 'existing' === state.kind;
+	const refused = TELL.includes( state.refusal?.code );
+	const [ tell, setTell ] = useState( refused );
+	// The page shown on the right, '' for the homepage.
+	const [ url, setUrl ] = useState( '' );
+	useEffect( () => {
+		if ( refused ) {
+			setTell( true );
+		}
+	}, [ refused ] );
+
+	let screen;
+	// Whether the site as it is stands beside the panel.
+	let today = false;
+	let asking = true;
+	if ( state.pages.length && state.read && ! state.understood ) {
+		today = true;
+		asking = false;
+		screen = (
+			<Understood
+				state={ state }
+				busy={ busy }
+				send={ send }
+				onDone={ onDone }
+				onShow={ setUrl }
+			/>
+		);
+	} else if ( state.pages.length ) {
+		screen = (
+			<Questions
+				state={ state }
+				busy={ busy }
+				send={ send }
+				onDone={ onDone }
+			/>
+		);
+	} else if (
+		existing &&
+		! busy.plan &&
+		( busy.read ||
+			( state.planning && ! state.sentence ) ||
+			( ! tell && ! state.sentence && state.site?.can_read ) )
+	) {
+		today = true;
+		asking = false;
+		screen = (
+			<ReadStart
+				state={ state }
+				busy={ busy }
+				send={ send }
+				onLost={ onLost }
+				onTell={ () => setTell( true ) }
+			/>
+		);
+	} else {
+		screen = (
+			<Sentence
+				state={ state }
+				busy={ busy }
+				send={ send }
+				onLost={ onLost }
+				onBack={
+					existing && state.site?.can_read && ! refused
+						? () => setTell( false )
+						: null
+				}
+			/>
+		);
+	}
+
 	return (
 		<>
 			{ /* A short question keeps its buttons right below the answer. */ }
-			<section className="plume-setup__panel is-asking">
-				{ state.pages.length ? (
-					<Questions
-						state={ state }
-						busy={ busy }
-						send={ send }
-						onDone={ onDone }
-					/>
-				) : (
-					<Sentence
-						state={ state }
-						busy={ busy }
-						send={ send }
-						onLost={ onLost }
-					/>
-				) }
+			<section
+				className={ `plume-setup__panel${
+					asking ? ' is-asking' : ''
+				}` }
+			>
+				{ screen }
 				<Why refusal={ state.refusal } error={ error } />
+				{ [ 'not_seen', 'not_offered' ].includes(
+					state.refusal?.code
+				) && (
+					<Button
+						__next40pxDefaultSize
+						variant="tertiary"
+						href={ state.refusal.url }
+					>
+						{ __( 'Open chat', 'plume-pro' ) }
+					</Button>
+				) }
 			</section>
-			<Stage label={ __( 'Your homepage', 'plume-pro' ) }>
-				<Shape
-					text={ __( 'Your homepage takes shape here', 'plume-pro' ) }
-					sample={ state.sample }
-					sameOrigin={ state.frame_same_origin }
-				/>
-			</Stage>
+			{ today ? (
+				<TodayStage state={ state } url={ url } onGo={ setUrl } />
+			) : (
+				<Stage label={ __( 'Your homepage', 'plume-pro' ) }>
+					<Shape
+						text={ __(
+							'Your homepage takes shape here',
+							'plume-pro'
+						) }
+						sample={ state.sample }
+						sameOrigin={ state.frame_same_origin }
+					/>
+				</Stage>
+			) }
 		</>
 	);
 }
 
-function Sentence( { state, busy, send, onLost } ) {
+function Sentence( { state, busy, send, onLost, onBack } ) {
 	const [ sentence, setSentence ] = useState( state.sentence );
 
 	if ( busy.plan || state.planning ) {
@@ -106,10 +188,22 @@ function Sentence( { state, busy, send, onLost } ) {
 			/>
 			{ state.note && <p>{ state.note }</p> }
 			<div className="plume-setup__foot">
-				<Cost state={ state } estimate={ state.estimate } />
+				<Cost
+					state={ state }
+					estimate={ state.site?.plan_estimate ?? state.estimate }
+				/>
 				<Button __next40pxDefaultSize variant="primary" type="submit">
 					{ __( 'Carry on', 'plume-pro' ) }
 				</Button>
+				{ onBack && (
+					<Button
+						__next40pxDefaultSize
+						variant="tertiary"
+						onClick={ onBack }
+					>
+						{ __( 'Back', 'plume-pro' ) }
+					</Button>
+				) }
 			</div>
 		</form>
 	);
@@ -173,6 +267,7 @@ function Questions( { state, busy, send, onDone } ) {
 				state={ state }
 				onAnswer={ answer }
 				focus={ moved.current }
+				last={ last }
 			>
 				{ index > 0 && (
 					<Button
@@ -195,6 +290,7 @@ function Question( {
 	state,
 	onAnswer,
 	focus,
+	last,
 	children,
 } ) {
 	const title = useRef( null );
@@ -206,6 +302,30 @@ function Question( {
 	);
 	const [ fields, setFields ] = useState(
 		'boxes' === question.type ? { ...given } : {}
+	);
+
+	const boxes = 'boxes' === question.type;
+	const existing = 'existing' === state.kind;
+	// The last answer has the first page written, so its price stands here.
+	const paid = ( existing ? last : boxes ) && state.can.write && (
+		<>
+			{ existing && ! state.read && (
+				<p className="plume-setup__cost">
+					{ sprintf(
+						/* translators: %s: title of the homepage. */
+						__(
+							'The words on %s go to the AI you chose.',
+							'plume-pro'
+						),
+						leadOf( state )?.title
+					) }
+				</p>
+			) }
+			<Cost
+				state={ state }
+				estimate={ existing ? state.estimate : state.page_estimate }
+			/>
+		</>
 	);
 
 	const skip = (
@@ -238,14 +358,13 @@ function Question( {
 					) ) }
 				</div>
 				<div className="plume-setup__foot">
+					{ paid }
 					{ skip }
 					{ children }
 				</div>
 			</>
 		);
 	}
-
-	const boxes = 'boxes' === question.type;
 
 	return (
 		<form
@@ -295,9 +414,7 @@ function Question( {
 				/>
 			) }
 			<div className="plume-setup__foot">
-				{ boxes && state.can.write && (
-					<Cost state={ state } estimate={ state.page_estimate } />
-				) }
+				{ paid }
 				<Button
 					__next40pxDefaultSize
 					variant="primary"

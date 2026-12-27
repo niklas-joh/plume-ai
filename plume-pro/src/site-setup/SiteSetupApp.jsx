@@ -19,7 +19,7 @@ import Pages from './steps/Pages';
 import Check from './steps/Check';
 import Publish from './steps/Publish';
 import Live from './steps/Live';
-import { Why } from './parts';
+import { isVersion, leadOf, Why } from './parts';
 
 const STEPS = [
 	[ 'business', () => __( 'Your business', 'plume-pro' ) ],
@@ -29,13 +29,29 @@ const STEPS = [
 ];
 
 /**
+ * Whether publishing made pages, which putting back makes drafts.
+ *
+ * @param {Object} record What was published.
+ * @return {boolean} True also for a record that lists no page.
+ */
+const madePages = ( record ) =>
+	! record.pages?.length ||
+	record.pages.some( ( page ) => ! isVersion( page ) );
+
+/**
  * What putting everything back changes on this site.
  *
- * @param {Object} record `{ front, menu, sample }`, whether publishing changed each.
+ * @param {Object} record `{ front, menu, sample, pages }`, whether publishing changed each.
  * @return {string} Plain sentences.
  */
 const putBack = ( record ) => {
-	const said = [ __( 'Your new pages become drafts.', 'plume-pro' ) ];
+	const said = [];
+	if ( record.pages?.some( isVersion ) ) {
+		said.push( __( 'Your pages go back to how they were.', 'plume-pro' ) );
+	}
+	if ( madePages( record ) ) {
+		said.push( __( 'Your new pages become drafts.', 'plume-pro' ) );
+	}
 	if ( record.front && record.menu ) {
 		said.push(
 			__(
@@ -107,6 +123,8 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 	const [ note, setNote ] = useState( '' );
 	// Whether putting back moved every draft to the bin.
 	const [ binned, setBinned ] = useState( false );
+	// Whether what was put back had made pages of its own.
+	const [ made, setMade ] = useState( true );
 	// Why publishing went back to the check, until the person does something.
 	const [ sentBack, setSentBack ] = useState( '' );
 	const root = useRef( null );
@@ -246,6 +264,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 
 	const undo = async ( trash ) => {
 		setModal( '' );
+		setMade( madePages( state.record ) );
 		const got = await send( 'undo', {
 			path: '/undo',
 			data: {
@@ -302,7 +321,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 				send={ send }
 				onLost={ writing.recover }
 				onDone={ ( answered ) => {
-					const home = answered.pages[ 0 ];
+					const home = leadOf( answered );
 					if ( home && 'planned' === home.state ) {
 						writing.write( home.name );
 					}
@@ -341,6 +360,10 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 					setSentBack( '' );
 					draw();
 				} }
+				writing={ writing }
+				choose={ choose }
+				send={ send }
+				onPages={ () => setOverride( 'pages' ) }
 			/>
 		),
 		publish: () => (
@@ -353,12 +376,22 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 						path: '/publish',
 						data: { version: state.version, ...data },
 					} );
-					// A page changed since goes back to the check first.
+					// A page changed since goes back to the check first, and so
+					// does a new version that misses a detail: its box is there.
+					const code = got?.error?.code;
+					const unfilled =
+						'plume_setup_gaps' === code &&
+						state.pages.some(
+							( page ) =>
+								isVersion( page ) &&
+								got.error.data?.names?.includes( page.title )
+						);
 					if (
+						unfilled ||
 						[
 							'plume_setup_redraw',
 							'plume_setup_changed',
-						].includes( got?.error?.code )
+						].includes( code )
 					) {
 						setSentBack( getErrorMessage( got.error ) );
 						setOverride( '' );
@@ -371,6 +404,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 				{ ...shared }
 				left={ left }
 				binned={ binned }
+				made={ made }
 				chatUrl={ chatUrl }
 				onUndo={ () => setModal( 'undo' ) }
 			/>
@@ -482,7 +516,9 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 								variant="primary"
 								href={ state.refusal.url }
 							>
-								{ 'not_empty' === state.refusal.code
+								{ [ 'not_empty', 'none' ].includes(
+									state.refusal.code
+								)
 									? __( 'Open chat', 'plume-pro' )
 									: __( 'Put it right', 'plume-pro' ) }
 							</Button>
@@ -577,7 +613,9 @@ function PutBack( { record, onClose, onConfirm } ) {
 			onConfirm={ () => onConfirm( trash ) }
 		>
 			<p>{ putBack( record ) }</p>
-			<DraftsChoice checked={ trash } onChange={ setTrash } />
+			{ madePages( record ) && (
+				<DraftsChoice checked={ trash } onChange={ setTrash } />
+			) }
 		</Confirm>
 	);
 }

@@ -84,6 +84,7 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {string}   [props.selected]     Design picked on opening; the person's own when not given.
  * @param {string}   [props.pageId]       Kept page the designer was opened from.
  * @param {boolean}  [props.changesDraft] Whether choosing redraws a saved draft.
+ * @param {Object}   [props.previews]     Sample address by look, in place of the server's.
  * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
  * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
  * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
@@ -94,6 +95,7 @@ export default function DesignerModal( {
 	selected: initial,
 	pageId,
 	changesDraft = false,
+	previews: givenPreviews,
 	page,
 	onUsed,
 	onChanged = () => {},
@@ -162,7 +164,7 @@ export default function DesignerModal( {
 		movedFocus.current = true;
 	}, [ isAdjusting ] );
 
-	const previews = choice?.previews ?? {};
+	const previews = givenPreviews ?? choice?.previews ?? {};
 	const hasPreviews = Object.keys( previews ).length > 0;
 	const all = choice?.designs ?? [];
 	const design = all.find( ( { id } ) => id === selected );

@@ -8,6 +8,7 @@
  * This is a review aid: it asserts only what is needed to know the screen is
  * in the intended state before the shot. Run: npm run test:e2e:screens
  */
+const path = require( 'path' );
 const { test, expect } = require( '@playwright/test' );
 const { prepare, shoot, json, sseFrame } = require( './stabilise' );
 const fx = require( './fixtures' );
@@ -966,12 +967,216 @@ const LIST_BLOCK = {
 };
 
 /**
+ * Waits until that many frames are shown and have their fonts.
+ *
+ * @param {import('@playwright/test').Page}    page
+ * @param {import('@playwright/test').Locator} frames The iframes.
+ * @param {number}                             count  How many.
+ * @return {Promise<void>}
+ */
+async function expectFrames( page, frames, count ) {
+	await expect( frames ).toHaveCount( count, { timeout: READY_TIMEOUT } );
+	for ( const frame of await frames.all() ) {
+		await expect( frame ).toBeVisible( { timeout: READY_TIMEOUT } );
+	}
+	await expect
+		.poll(
+			() =>
+				page.evaluate( () =>
+					Array.from( document.querySelectorAll( 'iframe' ) ).every(
+						( frame ) =>
+							'complete' === frame.contentDocument?.readyState &&
+							'loaded' === frame.contentDocument.fonts.status
+					)
+				),
+			{ timeout: READY_TIMEOUT }
+		)
+		.toBe( true );
+}
+
+/**
+ * Captures the new site set-up at one step. The state is a fixture, and the
+ * visual-state mu-plugin loads the screen and draws the pages in its frames.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id    Screen id.
+ * @param {string}                                    state Key of fx.SETUP_STATES.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the step.
+ * @return {Promise<void>}
+ */
+async function captureSetup( { page, baseURL, testInfo }, id, state, ready ) {
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/site-setup$/,
+				reply: json( 200, fx.SETUP_STATES[ state ] ),
+			},
+		],
+	} );
+	await page.context().addCookies( [
+		{
+			name: 'plume_visual_setup',
+			value: '1',
+			url: new URL( baseURL ).origin,
+		},
+	] );
+	await page.goto( `${ ADMIN }plume-site-setup` );
+	await ready( page );
+	// `ready` has waited for the pictures. Their frames are swapped as they load, after which
+	// Playwright sometimes never reports the network as idle.
+	await shoot( page, testInfo, log, {
+		id,
+		fullPage: false,
+		networkIdle: false,
+	} );
+}
+
+/**
+ * Waits for a heading of the set-up's left side.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string}                          name Heading.
+ * @return {Promise<void>}
+ */
+const expectHeading = ( page, name ) =>
+	expect( page.getByRole( 'heading', { level: 1, name } ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+
+/**
+ * Waits for the blurred example page beside the first questions.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<void>}
+ */
+async function expectExamplePage( page ) {
+	await expect( page.locator( '.plume-setup-shape.is-sample' ) ).toBeVisible(
+		{
+			timeout: READY_TIMEOUT,
+		}
+	);
+	await expectFrames( page, page.locator( '.plume-setup-shape__page' ), 1 );
+}
+
+/**
+ * Waits for the large picture of the site.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number}                          [pictures] Small pictures that must show too.
+ * @return {Promise<void>}
+ */
+async function expectSite( page, pictures = 0 ) {
+	await expectFrames(
+		page,
+		page.locator(
+			'.plume-setup-frame__page iframe, .plume-setup-thumb iframe'
+		),
+		1 + pictures
+	);
+}
+
+/**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
  *
  * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
  */
 const CAPTURE = {
+	// The card Plume Pro puts on the chat home of an empty site.
+	async 'setup-home'( args ) {
+		// wp-env maps the checkout to a plugin folder of the same name.
+		const plugin = path.basename(
+			path.resolve( __dirname, '../../../..' )
+		);
+		await captureHome( args, 'setup-home', {
+			plumeData: {
+				links: {
+					...fx.PLUME_DATA.links,
+					card: {
+						title: 'Set up my new site',
+						text: '',
+						url: '/wp-admin/admin.php?page=plume-site-setup',
+						image: `/wp-content/plugins/${ plugin }/plume-pro/assets/img/site-setup-card.webp`,
+					},
+				},
+			},
+			ready: async ( page ) => {
+				await expect(
+					page.locator( '.plume-home-card img' )
+				).toBeVisible( { timeout: READY_TIMEOUT } );
+			},
+		} );
+	},
+
+	async 'setup-start'( args ) {
+		await captureSetup( args, 'setup-start', 'start', async ( page ) => {
+			await expectHeading( page, 'Tell me about your business' );
+			await expectExamplePage( page );
+		} );
+	},
+
+	async 'setup-question'( args ) {
+		await captureSetup(
+			args,
+			'setup-question',
+			'question',
+			async ( page ) => {
+				await expectHeading( page, 'What should visitors do first?' );
+				await expectExamplePage( page );
+			}
+		);
+	},
+
+	async 'setup-design'( args ) {
+		await captureSetup( args, 'setup-design', 'design', async ( page ) => {
+			await expectHeading( page, 'Which design suits you?' );
+			await expect(
+				page.getByRole( 'button', { name: 'Adjust' } )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+			await expectSite( page, 3 );
+		} );
+	},
+
+	async 'setup-pages'( args ) {
+		await captureSetup( args, 'setup-pages', 'pages', async ( page ) => {
+			await expectHeading( page, 'Your pages' );
+			await expectFrames(
+				page,
+				page.locator( '.plume-setup-thumb iframe' ),
+				1
+			);
+		} );
+	},
+
+	async 'setup-check'( args ) {
+		await captureSetup( args, 'setup-check', 'check', async ( page ) => {
+			await expectHeading( page, 'Walk through your site' );
+			await expectSite( page );
+		} );
+	},
+
+	async 'setup-publish'( args ) {
+		await captureSetup( args, 'setup-publish', 'check', async ( page ) => {
+			await page
+				.getByRole( 'button', { name: 'Get ready to publish' } )
+				.click();
+			await expectHeading( page, 'What changes when you publish' );
+			await expectSite( page );
+		} );
+	},
+
+	async 'setup-live'( args ) {
+		await captureSetup( args, 'setup-live', 'live', async ( page ) => {
+			await expectHeading( page, 'Your site is live' );
+			await expectSite( page );
+		} );
+	},
+
 	async connect( args ) {
 		await captureConnect( args, 'connect', fx.CONNECT );
 	},

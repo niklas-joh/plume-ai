@@ -27,6 +27,7 @@
  * | /settings, /providers, /usage, posts…   | REST                                | fixtures below (router) |
  * | GET /design-choice (the designer)       | real PHP: its sample addresses carry a nonce | passed through by the router; theme and site title are the wp-env ones |
  * | The page the editor shots open          | a draft with a fixed ID             | visual-setup.js (draftPageCommand) |
+ * | The new site set-up and its frames      | plume-pro/, fixed pages             | SETUP_STATES (router) + mu-plugin (cookie plume_visual_setup); no licence, no stored state |
  */
 
 'use strict';
@@ -954,7 +955,207 @@ const PLAN_CREATE_PREVIEW = {
 	skipped: [],
 };
 
+/*
+ * The new site set-up: what GET /plume-pro/v1/site-setup answers at each step. The frames show the
+ * fixed pages of the visual-state mu-plugin.
+ */
+const setupFrame = ( name, look = 'clear' ) =>
+	`/?plume_visual_page=${ name }&plume_look=${ look }`;
+
+const SETUP_LOOKS = [
+	[ 'clear', 'Clear', '#1d4ed8' ],
+	[ 'editorial', 'Editorial', '#8a3b12' ],
+	[ 'bold', 'Bold', '#111827' ],
+];
+
+const SETUP_GAP = {
+	label: 'Add your email address',
+	text: '[email address]',
+};
+
+/**
+ * One page of the set.
+ *
+ * @param {string} name  p1 to p4.
+ * @param {string} title Page title.
+ * @param {string} slug  Which fixed page its frame shows.
+ * @param {string} state planned or written.
+ * @param {Object} more  Overrides.
+ * @return {Object} As the state holds it.
+ */
+const setupPage = ( name, title, slug, state, more = {} ) => ( {
+	name,
+	title,
+	purpose: '',
+	added: false,
+	wanted: true,
+	state,
+	note: '',
+	credits: 0,
+	path: `/${ slug }/`,
+	edited: false,
+	to_check: [],
+	live: false,
+	links: [],
+	contacts: [],
+	hash: 'written' === state ? name : '',
+	frame_url: 'written' === state ? setupFrame( slug ) : '',
+	open_url: 'written' === state ? setupFrame( slug ) : '',
+	edit_url:
+		'written' === state ? '/wp-admin/post.php?post=1&action=edit' : '',
+	...more,
+} );
+
+const SETUP_PURPOSES = {
+	services: 'Garden plans, planting days and seasonal care',
+	about: 'How the nursery started',
+	contact: 'Address, opening hours and email',
+};
+
+const SETUP_WRITTEN = [
+	setupPage( 'p1', 'Home', 'home', 'written' ),
+	setupPage( 'p2', 'Services', 'services', 'written' ),
+	setupPage( 'p3', 'About', 'about', 'written' ),
+	setupPage( 'p4', 'Contact', 'contact', 'written', {
+		to_check: [ SETUP_GAP ],
+		contacts: [ { words: 'Ring us', url: 'tel:01353000000' } ],
+	} ),
+];
+
+const SETUP = {
+	step: 'business',
+	version: 1,
+	mine: true,
+	owner_name: '',
+	sentence: '',
+	business: '',
+	summary: '',
+	planning: false,
+	note: '',
+	questions: [],
+	answers: {},
+	design: 'clear',
+	sample: setupFrame( 'home' ),
+	designs: SETUP_LOOKS.map( ( [ id, name, swatch ] ) => ( {
+		id,
+		name,
+		swatch,
+		settings: { style: id },
+		preview: setupFrame( 'home', id ),
+	} ) ),
+	pages: [],
+	writing: [],
+	asked: [],
+	uses_credits: true,
+	credits_left: 100,
+	spent: 0,
+	spent_at_least: false,
+	estimate: { low: 2, high: 2 },
+	page_estimate: { low: 4, high: 8 },
+	previews: Object.fromEntries(
+		SETUP_LOOKS.map( ( [ id ] ) => [ id, setupFrame( 'home', id ) ] )
+	),
+	frame_same_origin: true,
+	drafts_stale: false,
+	footer_examples: false,
+	front: null,
+	menu: null,
+	record: null,
+	view_url: '/',
+	sample_page: { offer: false, ticked: false },
+	can: {
+		write: true,
+		publish: true,
+		front: true,
+		menu: true,
+		undo: true,
+		restart: true,
+	},
+	refusal: null,
+};
+
+const SETUP_STARTED = {
+	...SETUP,
+	sentence: 'We are a plant nursery in Ely, and we plant gardens for people.',
+};
+
+const SETUP_CHECK = {
+	...SETUP_STARTED,
+	step: 'check',
+	spent: 31,
+	pages: SETUP_WRITTEN,
+	footer_examples: true,
+	front: { offer: true, ticked: true, warning: '' },
+	menu: { status: 'adds', reason: '', url: '', ticked: true },
+	sample_page: { offer: true, ticked: true },
+};
+
+const SETUP_STATES = {
+	start: SETUP,
+	question: {
+		...SETUP_STARTED,
+		questions: [
+			{
+				id: 'first_step',
+				ask: 'What should visitors do first?',
+				type: 'choice',
+				choices: [
+					{ id: 'call', label: 'Call or write to us' },
+					{ id: 'book', label: 'Book a time' },
+					{ id: 'buy', label: 'Buy something' },
+					{ id: 'visit', label: 'Come by' },
+				],
+			},
+			{ id: 'story', ask: 'How did it start?', type: 'box', example: '' },
+		],
+		pages: [ setupPage( 'p1', 'Home', 'home', 'planned' ) ],
+	},
+	design: {
+		...SETUP_STARTED,
+		step: 'design',
+		spent: 9,
+		pages: [ SETUP_WRITTEN[ 0 ] ],
+	},
+	pages: {
+		...SETUP_STARTED,
+		step: 'pages',
+		spent: 9,
+		estimate: { low: 12, high: 24 },
+		pages: [
+			SETUP_WRITTEN[ 0 ],
+			...[
+				[ 'p2', 'Services', 'services' ],
+				[ 'p3', 'About', 'about' ],
+				[ 'p4', 'Contact', 'contact' ],
+			].map( ( [ name, title, slug ] ) =>
+				setupPage( name, title, slug, 'planned', {
+					purpose: SETUP_PURPOSES[ slug ],
+				} )
+			),
+		],
+	},
+	check: SETUP_CHECK,
+	live: {
+		...SETUP_CHECK,
+		step: 'live',
+		record: {
+			done: true,
+			at: 1768471200,
+			front: true,
+			menu: true,
+			sample: true,
+			pages: SETUP_WRITTEN.map( ( page ) => ( {
+				title: page.title,
+				live: true,
+				url: page.frame_url,
+				edit_url: page.edit_url,
+			} ) ),
+		},
+	},
+};
+
 module.exports = {
+	SETUP_STATES,
 	DRAFT_PAGE_ID,
 	DRAFT_PAGE_TITLE,
 	DRAFT_PAGE_SECTIONS,

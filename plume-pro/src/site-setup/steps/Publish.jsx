@@ -1,0 +1,285 @@
+import { useState } from '@wordpress/element';
+import { __ } from '@wordpress/i18n';
+import { Button, CheckboxControl } from '@wordpress/components';
+import { address, missingDetails, Row, SiteStage, Why } from '../parts';
+import { framed } from './Check';
+
+/**
+ * Names in bold, each with the titles of the pages it is on.
+ *
+ * @param {Object} props
+ * @param {Map}    props.rows Name to a set of pages.
+ * @return {ReactElement} The list.
+ */
+function OnPages( { rows } ) {
+	return (
+		<ul className="plume-setup-links">
+			{ [ ...rows ].map( ( [ name, on ] ) => (
+				<li key={ name }>
+					<b>{ name }</b>
+					<span>
+						{ [ ...on ].map( ( page ) => page.title ).join( ', ' ) }
+					</span>
+				</li>
+			) ) }
+		</ul>
+	);
+}
+
+/**
+ * Everything that changes when the site is published, and the one button.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.state     The set-up.
+ * @param {Object}   props.busy      Requests running.
+ * @param {string}   props.error     Message of the last failed request.
+ * @param {Function} props.onPublish Called with `{ front, menu, sample_page, gaps_seen, hashes }`.
+ * @param {Function} props.onBack    Back to the check.
+ * @param {Function} props.onUndo    Opens "Put everything back".
+ * @return {ReactElement} Both sides.
+ */
+export default function Publish( {
+	state,
+	busy,
+	error,
+	onPublish,
+	onBack,
+	onUndo,
+} ) {
+	const [ front, setFront ] = useState( !! state.front?.ticked );
+	const [ menu, setMenu ] = useState( !! state.menu?.ticked );
+	const [ sample, setSample ] = useState( state.sample_page.ticked );
+	const [ seen, setSeen ] = useState( false );
+	const [ shown, setShown ] = useState( '' );
+
+	const pages = state.pages.filter(
+		( page ) => page.wanted && 'written' === page.state
+	);
+	const gaps = pages.filter( ( page ) => page.to_check.length );
+	const missing = missingDetails( gaps );
+	// Links between the new pages are Plume's own. Any other address, and every
+	// email address and phone number, is for the person to read.
+	const own = state.pages
+		.filter( ( page ) => page.path )
+		.map( ( page ) => address( page.path )?.href );
+	const inSet = ( url ) =>
+		/^\/plume-page-[^/]+\/$/.test( url ) ||
+		own.includes( address( url )?.href ?? url );
+	const addresses = new Map();
+	pages.forEach( ( page ) =>
+		[
+			...page.contacts,
+			...page.links.filter( ( link ) => ! inSet( link.url ) ),
+		].forEach( ( { url } ) => {
+			const shownAs = url.replace( /^(mailto|tel):/i, '' );
+			addresses.set(
+				shownAs,
+				( addresses.get( shownAs ) ?? new Set() ).add( page )
+			);
+		} )
+	);
+	// Published by an earlier press, or by the person in WordPress.
+	const live = [
+		...new Set(
+			[
+				...( state.record?.pages ?? [] ).filter( ( one ) => one.live ),
+				...pages.filter( ( one ) => one.live ),
+			].map( ( one ) => one.title )
+		),
+	];
+	const titles = pages
+		.filter( ( page ) => ! live.includes( page.title ) )
+		.map( ( page ) => page.title )
+		.join( ', ' );
+	const menuNote =
+		'adds' === state.menu?.status
+			? ! state.can.menu &&
+				__(
+					'An administrator can add the pages to your menu.',
+					'plume-pro'
+				)
+			: state.menu?.reason;
+
+	// By this tab or another request.
+	const running = busy.publish || state.publishing;
+	const unfinished = state.record?.current && ! running;
+
+	const publish = () =>
+		onPublish( {
+			hashes: Object.fromEntries(
+				pages.map( ( page ) => [ page.name, page.hash ] )
+			),
+			front,
+			menu,
+			sample_page: sample,
+			gaps_seen: seen,
+		} );
+
+	return (
+		<>
+			<section className="plume-setup__panel">
+				<h1 tabIndex={ -1 }>
+					{ __( 'What changes when you publish', 'plume-pro' ) }
+				</h1>
+				{ unfinished && (
+					<p>{ __( 'Publishing did not finish.', 'plume-pro' ) }</p>
+				) }
+				<ul className="plume-setup-rows">
+					{ titles && (
+						<Row
+							title={ titles }
+							note={ __( 'These pages go live', 'plume-pro' ) }
+						/>
+					) }
+					{ live.length > 0 && (
+						<Row
+							title={ live.join( ', ' ) }
+							note={ __( 'Already live', 'plume-pro' ) }
+						/>
+					) }
+					{ state.front?.offer && (
+						<li>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								className="plume-setup-rows__text"
+								label={ __(
+									'Make Home your front page',
+									'plume-pro'
+								) }
+								help={ state.front.warning || undefined }
+								checked={ front }
+								onChange={ setFront }
+							/>
+						</li>
+					) }
+					{ state.front && ! state.can.front && (
+						<Row
+							note={ __(
+								'An administrator can make Home your front page.',
+								'plume-pro'
+							) }
+						/>
+					) }
+					{ 'adds' === state.menu?.status && state.can.menu && (
+						<li>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								className="plume-setup-rows__text"
+								label={ __(
+									'Add the new pages to your menu',
+									'plume-pro'
+								) }
+								checked={ menu }
+								onChange={ setMenu }
+							/>
+						</li>
+					) }
+					{ menuNote && (
+						<Row note={ menuNote }>
+							{ state.menu.url && (
+								<Button
+									variant="link"
+									href={ state.menu.url }
+									target="_blank"
+								>
+									{ __( 'Open the menu', 'plume-pro' ) }
+								</Button>
+							) }
+						</Row>
+					) }
+					{ state.sample_page.offer && (
+						<li>
+							<CheckboxControl
+								__nextHasNoMarginBottom
+								className="plume-setup-rows__text"
+								label={ __(
+									'Take Sample Page offline',
+									'plume-pro'
+								) }
+								checked={ sample }
+								onChange={ setSample }
+							/>
+						</li>
+					) }
+				</ul>
+				{ addresses.size > 0 && (
+					<>
+						<h2>
+							{ __( 'Links and contact details', 'plume-pro' ) }
+						</h2>
+						<OnPages rows={ addresses } />
+					</>
+				) }
+				{ gaps.length > 0 && (
+					<>
+						<h2>{ __( 'Still to fill in', 'plume-pro' ) }</h2>
+						<OnPages rows={ missing } />
+					</>
+				) }
+				{ state.record?.done && ! state.record.current && (
+					<p>
+						{ __(
+							'Publishing again replaces what “Put everything back” can undo.',
+							'plume-pro'
+						) }
+					</p>
+				) }
+				<Why refusal={ state.refusal } error={ error } />
+				<div className="plume-setup__foot">
+					{ gaps.length > 0 && (
+						<CheckboxControl
+							__nextHasNoMarginBottom
+							className="plume-setup__seen"
+							label={ __(
+								'Publish with these gaps',
+								'plume-pro'
+							) }
+							checked={ seen }
+							onChange={ setSeen }
+						/>
+					) }
+					<Button
+						__next40pxDefaultSize
+						variant="primary"
+						isBusy={ running }
+						disabled={
+							running ||
+							! state.can.publish ||
+							( gaps.length > 0 && ! seen )
+						}
+						accessibleWhenDisabled
+						onClick={ publish }
+					>
+						{ running
+							? __( 'Publishing…', 'plume-pro' )
+							: __( 'Publish my site', 'plume-pro' ) }
+					</Button>
+					{ ! running && ! unfinished && (
+						<Button
+							__next40pxDefaultSize
+							variant="tertiary"
+							onClick={ onBack }
+						>
+							{ __( 'Back', 'plume-pro' ) }
+						</Button>
+					) }
+					{ ! running && state.record && state.can.undo && (
+						<Button
+							__next40pxDefaultSize
+							variant="tertiary"
+							onClick={ onUndo }
+						>
+							{ __( 'Put everything back', 'plume-pro' ) }
+						</Button>
+					) }
+				</div>
+			</section>
+			<SiteStage
+				pages={ framed( state ) }
+				shown={ shown }
+				onShow={ setShown }
+				sameOrigin={ state.frame_same_origin }
+			/>
+		</>
+	);
+}

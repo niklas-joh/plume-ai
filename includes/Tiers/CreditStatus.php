@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * reach editors (edit_posts) on Chat/SEO/Images/editor, who must not
  * see the site's raw used/limit/plan (manage_options-only on the Usage screen).
  * The chat home is the one exception: its badge shows credits left of the
- * monthly allowance (see ChatPage), without the plan.
+ * monthly allowance (see left()), without the plan.
  *
  * The percentage comes from UsageTracker::get_usage(): the site-wide figure the
  * Worker last reported (#1107), since the Worker enforces the limit per site. It is
@@ -69,6 +69,25 @@ final class CreditStatus {
 			'is_low'       => $percent >= UsageTracker::LOW_CREDITS_THRESHOLD && self::is_metered(),
 			'reset_at'     => UsageTracker::get_reset_at_iso(),
 		];
+	}
+
+	/**
+	 * Credits left of the monthly allowance. Callers decide whether to show them: it says nothing
+	 * about which connection is in use.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{left:int, limit:int}|null Null when the site has no credit limit.
+	 */
+	public static function left(): ?array {
+		$usage = UsageTracker::get_usage();
+		$limit = (int) ( $usage['limit'] ?? 0 );
+
+		return $limit > 0
+			? [
+				'left'  => (int) $usage['remaining'],
+				'limit' => $limit,
+			]
+			: null;
 	}
 
 	/**

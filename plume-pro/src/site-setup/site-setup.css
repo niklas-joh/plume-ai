@@ -1,0 +1,712 @@
+/* The guided set-up: talk on the left, the site on the right. Grey fills and
+   space tell the parts apart, so there are no borders and no boxes in boxes. */
+
+body.wp-admin[class*="_page_plume-site-setup"] #wpcontent {
+	padding-inline-start: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-setup"] #wpbody-content {
+	padding-bottom: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
+	display: none;
+}
+
+.plume-setup {
+	display: flex;
+	flex-direction: column;
+	height: calc(100vh - var(--plume-setup-top, 32px));
+	min-height: 480px;
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-size: 15px;
+}
+
+@supports (height: 100dvh) {
+
+	.plume-setup {
+		height: calc(100dvh - var(--plume-setup-top, 32px));
+	}
+}
+
+.plume-setup.is-loading {
+	align-items: center;
+	justify-content: center;
+}
+
+.plume-setup__header {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2) var(--plume-space-3);
+	padding: 2px var(--plume-space-3);
+}
+
+.plume-setup__header strong,
+.plume-setup h1 {
+	font-family: var(--plume-font-display);
+	font-weight: 600;
+	color: var(--plume-brand-ink);
+}
+
+.plume-setup__header strong {
+	font-size: 19px;
+}
+
+/* A phone has room for one of the two on its line: the step, or the screen's name. */
+.plume-setup__header.has-step strong {
+	display: none;
+}
+
+.plume-setup__header ol {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-5);
+	margin: 0;
+	color: var(--plume-color-text-secondary);
+	list-style: none;
+}
+
+.plume-setup__header li {
+	display: none;
+	margin: 0;
+}
+
+.plume-setup__header li[aria-current] {
+	display: block;
+	color: var(--plume-color-text-primary);
+	font-weight: 600;
+}
+
+.plume-setup__header-end {
+	display: flex;
+	margin-inline-start: auto;
+}
+
+/* The site on top, the talk below, as on a phone. */
+.plume-setup__main {
+	display: flex;
+	flex: 1;
+	flex-direction: column-reverse;
+	min-height: 0;
+}
+
+.plume-setup__panel {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	margin-top: calc(-1 * var(--plume-radius-lg));
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+	background: var(--plume-color-bg);
+	max-height: 62%;
+	overflow-y: auto;
+	padding: var(--plume-space-4);
+}
+
+/* A question's fields must not hide under the edge of a phone, so its panel
+   may grow higher. :where() lets the wider layout below still win. */
+.plume-setup__panel:where(.is-asking) {
+	max-height: 82%;
+}
+
+.plume-setup__panel.is-alone {
+	max-height: none;
+	margin: auto;
+	align-items: center;
+	gap: var(--plume-space-3);
+	text-align: center;
+}
+
+.plume-setup__panel > form {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+.plume-setup h1 {
+	margin: 0 0 var(--plume-space-4);
+	padding: 0;
+	font-size: 23px;
+	line-height: 1.2;
+	text-wrap: balance;
+}
+
+.plume-setup h1:focus {
+	outline: none;
+}
+
+.plume-setup h2 {
+	margin: var(--plume-space-5) 0 var(--plume-space-2);
+	font-size: var(--plume-text-base);
+}
+
+.plume-setup__count {
+	margin: 0 0 var(--plume-space-1);
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-setup__foot {
+	position: sticky;
+	bottom: calc(-1 * var(--plume-space-4));
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2) var(--plume-space-4);
+	margin-top: auto;
+	margin-bottom: calc(-1 * var(--plume-space-4));
+	padding-block: var(--plume-space-4);
+	background: var(--plume-color-bg);
+}
+
+/* A screen on its own keeps its buttons with its words, not at the foot. */
+.plume-setup__panel.is-alone .plume-setup__foot {
+	position: static;
+	margin: 0;
+}
+
+.plume-setup__panel.is-asking > form {
+	flex-grow: 0;
+}
+
+.plume-setup__panel.is-asking .plume-setup__foot {
+	margin-top: 0;
+}
+
+.plume-setup__seen {
+	flex-basis: 100%;
+}
+
+.plume-setup__cost {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+.plume-setup .components-button {
+	min-height: var(--plume-tap-target);
+}
+
+.plume-setup .components-button.is-link {
+	min-height: 32px;
+}
+
+/* On a phone a tick and a link take a finger's height, without looking bigger. */
+.plume-setup .components-checkbox-control__label,
+.plume-setup .components-button.is-link {
+	position: relative;
+}
+
+.plume-setup .components-checkbox-control__label::after,
+.plume-setup .components-button.is-link::after {
+	position: absolute;
+	top: 50%;
+	height: max(100%, var(--plume-tap-target));
+	transform: translateY(-50%);
+	content: "";
+	inset-inline: 0;
+}
+
+/* The box in front of the words is part of the same press. */
+.plume-setup .components-checkbox-control__label::after {
+	inset-inline-start: -36px;
+}
+
+/* Ticks under each other need a finger's height each, or one takes the other's press. */
+.plume-setup-rows > :has(> .components-checkbox-control) {
+	box-sizing: border-box;
+	min-height: var(--plume-tap-target);
+}
+
+/* The foot would otherwise lie over the lower part of the link's press. */
+.plume-setup .components-button.plume-setup-add {
+	margin-block-end: var(--plume-space-2);
+}
+
+/* Fields are grey fills, not outlines. */
+.plume-setup-field {
+	margin-bottom: var(--plume-space-3);
+}
+
+.plume-setup .plume-setup-field textarea,
+.plume-setup .plume-setup-field input[type="text"] {
+	width: 100%;
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border: 0;
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-surface-2);
+	font-size: var(--plume-touch-font-size);
+}
+
+.plume-setup .plume-setup-field textarea:focus,
+.plume-setup .plume-setup-field input[type="text"]:focus {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 0;
+	box-shadow: none;
+}
+
+.plume-setup-bar {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: var(--plume-space-1);
+	min-height: 44px;
+	margin-bottom: var(--plume-space-2);
+	overflow-x: auto;
+	color: var(--plume-color-text-secondary);
+	scrollbar-width: none;
+}
+
+.plume-setup-bar > * {
+	flex: none;
+}
+
+/* A phone already shows the phone's layout, so it has no choice to make. */
+.plume-setup-bar__end {
+	display: none;
+	margin-inline-start: auto;
+}
+
+/* Without that choice a bar can be empty on a phone. */
+.plume-setup-bar:has(> .plume-setup-bar__end:only-child) {
+	display: none;
+}
+
+.plume-setup-bar .components-button.is-pressed,
+.plume-setup-bar .components-button.is-pressed:hover:not(:disabled) {
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-weight: 600;
+}
+
+.plume-setup-thumb {
+	position: relative;
+	display: block;
+	height: 130px;
+	overflow: hidden;
+	border-radius: var(--plume-radius-md);
+	background: #fff;
+}
+
+/* Grey lines for a page that is not written yet. */
+.plume-setup-thumb.is-todo {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background:
+		linear-gradient(var(--plume-color-surface-2) 0 0) 50% 12% / 80% 30% no-repeat,
+		linear-gradient(var(--plume-color-surface-2) 0 0) 20% 56% / 55% 6% no-repeat,
+		linear-gradient(var(--plume-color-surface-2) 0 0) 20% 70% / 40% 6% no-repeat,
+		#fff;
+}
+
+.plume-setup-chips {
+	display: flex;
+	flex-direction: column;
+	gap: var(--plume-space-2);
+}
+
+.plume-setup-chips .components-button {
+	justify-content: flex-start;
+	padding: var(--plume-space-3) var(--plume-space-4);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-primary);
+}
+
+/* Another container than the bar, so no order between them. */
+/* stylelint-disable no-descending-specificity */
+.plume-setup-chips .components-button:hover,
+.plume-setup-chips .components-button.is-pressed {
+	background: var(--plume-color-border-subtle);
+	color: var(--plume-color-text-primary);
+}
+/* stylelint-enable no-descending-specificity */
+
+/* One family of corners, the chat home's: buttons, chips and fields. */
+.plume-setup .components-button:not(.is-link),
+.plume-setup-modal .components-button:not(.is-link) {
+	border-radius: var(--plume-radius-lg);
+}
+
+.plume-setup-looks {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--plume-space-2);
+}
+
+.plume-setup-looks .plume-setup-look {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--plume-space-2);
+	height: auto;
+	padding: var(--plume-space-2);
+	border-radius: var(--plume-radius-lg);
+	background: transparent;
+	color: var(--plume-color-text-primary);
+	font-weight: 600;
+	text-align: center;
+}
+
+.plume-setup-looks .plume-setup-look.is-pressed {
+	background: var(--plume-color-surface-2);
+}
+
+.plume-setup-look .plume-setup-thumb {
+	height: 60px;
+}
+
+.plume-setup-rows {
+	margin: 0 0 var(--plume-space-2);
+	padding: 0;
+	list-style: none;
+}
+
+.plume-setup-rows li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--plume-space-3);
+	margin: 0;
+	padding: var(--plume-space-2) 0;
+}
+
+/* A title on its own is level with its tick and its button. */
+.plume-setup-rows li:where(:has(> span.plume-setup-rows__text > b:only-child), :has(> .components-checkbox-control):not(:has(.components-base-control__help))) {
+	align-items: center;
+}
+
+.plume-setup-rows__text {
+	flex: 1 1 0;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* A name and what is said of it, one under the other. */
+.plume-setup-rows__text :where(b, small),
+.plume-setup-links :where(b, span),
+.plume-setup-tiles :where(b, small) {
+	display: block;
+}
+
+.plume-setup-rows__text small,
+.plume-setup-rows__text .components-base-control__help,
+.plume-setup-links span {
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+.plume-setup-rows__text .components-checkbox-control__label {
+	font-size: inherit;
+	font-weight: 600;
+	line-height: inherit;
+}
+
+/* The words under a box sit right below its own, as under a tick. */
+.plume-setup-rows__text .components-base-control__help {
+	margin-top: 0;
+}
+
+.plume-setup-rows__pages {
+	display: flex;
+	flex-wrap: wrap;
+
+	/* Links that wrap need room for each other's press. */
+	gap: var(--plume-space-3);
+}
+
+.plume-setup-rows__pages .components-button[aria-current] {
+	font-weight: 600;
+}
+
+.plume-setup-tick {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--plume-color-surface-2);
+	color: #fff;
+	font-size: 13px;
+}
+
+.plume-setup-tick.is-on {
+	background: var(--plume-color-success-text);
+}
+
+.plume-setup-tick .components-spinner {
+	margin: 0;
+}
+
+.plume-setup-links {
+	margin: 0 0 var(--plume-space-3);
+	padding: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.plume-setup__stage {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	padding: var(--plume-space-2) var(--plume-space-3) 0;
+	background: var(--plume-color-surface-2);
+}
+
+.plume-setup__view {
+	flex: 1;
+	min-height: 0;
+	overflow: hidden auto;
+}
+
+.plume-setup__view.is-phone {
+	align-self: center;
+	width: 390px;
+	max-width: 100%;
+}
+
+.plume-setup-frame {
+	min-height: 100%;
+	overflow: hidden;
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+	background: #fff;
+}
+
+.plume-setup-frame__note {
+	margin: 0;
+	padding: var(--plume-space-2) var(--plume-space-4);
+	background: var(--plume-color-surface);
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-setup-frame__loading {
+	display: flex;
+	justify-content: center;
+	padding: var(--plume-space-8);
+}
+
+.plume-setup-frame__page {
+	position: relative;
+	margin: 0 auto;
+	overflow: hidden;
+}
+
+.plume-setup-frame__page iframe,
+.plume-setup-thumb iframe,
+.plume-setup-shape__page {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: block;
+	border: 0;
+	transform-origin: top left;
+	pointer-events: none;
+}
+
+.plume-setup-frame__layer {
+	position: absolute;
+	inset: 0;
+}
+
+.plume-setup-tiles {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+	gap: var(--plume-space-3);
+	margin: 0;
+	padding: 0 0 var(--plume-space-4);
+	list-style: none;
+}
+
+.plume-setup-tiles li {
+	min-width: 0;
+	margin: 0;
+}
+
+.plume-setup-tiles b {
+	margin-top: var(--plume-space-1);
+}
+
+.plume-setup-tiles small {
+	color: var(--plume-color-text-secondary);
+}
+
+/* Where the homepage will be: an example page, blurred, or else grey lines. */
+.plume-setup-shape {
+	position: relative;
+	height: 100%;
+	overflow: hidden;
+	padding: var(--plume-space-8);
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+	background: #fff;
+}
+
+.plume-setup-shape__page {
+	filter: blur(6px);
+	opacity: 0;
+	transition: opacity 0.3s;
+}
+
+.plume-setup-shape.is-sample .plume-setup-shape__page {
+	opacity: 0.45;
+}
+
+.plume-setup-shape__over {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	margin-bottom: var(--plume-space-6);
+	color: var(--plume-color-text-secondary);
+	text-align: center;
+}
+
+.plume-setup-shape__over p {
+	margin: 0;
+}
+
+/* Over the picture the words need their own ground to be read on. */
+.plume-setup-shape.is-sample .plume-setup-shape__over {
+	position: absolute;
+	inset: 0;
+	justify-content: center;
+	gap: var(--plume-space-3);
+	margin: 0;
+	color: var(--plume-color-text-primary);
+}
+
+.plume-setup-shape.is-sample .plume-setup-shape__over p {
+	max-width: 90%;
+	padding: var(--plume-space-3) var(--plume-space-5);
+	border-radius: var(--plume-radius-lg);
+	background: #fff;
+	font-weight: 600;
+}
+
+.plume-setup-shape > span {
+	display: block;
+	height: 18px;
+	width: 55%;
+	margin-bottom: var(--plume-space-4);
+	border-radius: var(--plume-radius);
+	background: var(--plume-color-surface-2);
+}
+
+.plume-setup-shape > span:first-of-type {
+	height: 220px;
+	width: 100%;
+}
+
+.plume-setup-shape > span:last-of-type {
+	width: 35%;
+}
+
+/* As large as WordPress's box at each width, so every row's words start on one line. */
+@media (min-width: 600px) {
+
+	.plume-setup-tick {
+		width: 20px;
+		height: 20px;
+	}
+}
+
+@media (min-width: 861px) {
+
+	/* A pointer needs no more than what is drawn. */
+	.plume-setup .components-checkbox-control__label::after,
+	.plume-setup .components-button.is-link::after {
+		content: none;
+	}
+
+	.plume-setup-rows > :has(> .components-checkbox-control) {
+		min-height: 0;
+	}
+
+	.plume-setup__header {
+		column-gap: var(--plume-space-6);
+		padding-block: var(--plume-space-2);
+		padding-inline: var(--plume-space-6);
+	}
+
+	.plume-setup__header.has-step strong {
+		display: inline;
+	}
+
+	.plume-setup__header li {
+		display: block;
+	}
+
+	.plume-setup-bar__end,
+	.plume-setup-bar:has(> .plume-setup-bar__end:only-child) {
+		display: flex;
+	}
+
+	.plume-setup__main {
+		display: grid;
+		grid-template-columns: 410px minmax(0, 1fr);
+		grid-template-rows: minmax(0, 1fr);
+	}
+
+	.plume-setup__panel {
+		max-height: none;
+		margin-top: 0;
+		border-radius: 0;
+		padding: var(--plume-space-6) var(--plume-space-8) var(--plume-space-4);
+	}
+
+	.plume-setup__panel.is-alone {
+		grid-column: 1 / -1;
+		justify-content: center;
+		margin: 0 auto;
+		max-width: 680px;
+	}
+
+	.plume-setup h1 {
+		font-size: 28px;
+	}
+
+	.plume-setup-thumb {
+		height: 260px;
+	}
+
+	.plume-setup-looks {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.plume-setup-looks .plume-setup-look {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--plume-space-3);
+		text-align: start;
+	}
+
+	.plume-setup-look .plume-setup-thumb {
+		width: 104px;
+		height: 76px;
+		flex: none;
+	}
+
+	.plume-setup__stage {
+		padding: var(--plume-space-4) var(--plume-space-6) 0;
+	}
+
+	.plume-setup-tiles {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--plume-space-5);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+	.plume-setup * {
+		transition: none !important;
+		animation: none !important;
+	}
+}

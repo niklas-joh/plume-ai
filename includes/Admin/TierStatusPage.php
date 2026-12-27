@@ -51,6 +51,7 @@ class TierStatusPage {
 	 * @since 2.7.0 Offers Claude through WordPress in place of an own key where new keys are
 	 *                     not taken, and says Plume Pro will need a newer WordPress on an old one.
 	 * @since NEXT_VERSION Part of Settings, so without a header and the link to the API keys.
+	 * @since NEXT_VERSION The upgrade card shows the set-up of a new site, with a picture.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -64,7 +65,7 @@ class TierStatusPage {
 
 		// The allowance is Plume credits, so it does nothing for text that goes another way.
 		$allowance_note = Connection::CONNECTED === Connection::get() || Connection::writes_own_route() || Connection::must_choose()
-			? __( 'The larger allowance applies when Plume uses Plume credits. Plan my week works with either.', 'plume' )
+			? __( 'The larger allowance applies when Plume uses Plume credits. Plan my week and setting up a new site work with either.', 'plume' )
 			: '';
 
 		$ending = OwnKeyEnding::for_credit_actions();
@@ -83,10 +84,14 @@ class TierStatusPage {
 			<?php if ( 'free' === $tier && ! $pro_active ) : ?>
 			<div class="card plume-upgrade-card">
 				<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-				<p><?php esc_html_e( 'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance.', 'plume' ); ?> <?php echo esc_html( $ending['useConnector'] ? __( 'Plume AI stays free either way, and your own Claude account, connected in WordPress, uses no Plume credits.', 'plume' ) : __( 'Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ) ); ?></p>
+				<p><?php esc_html_e( 'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, a guided set-up for a new site, which writes your main pages together in one design, and a larger monthly allowance.', 'plume' ); ?> <?php echo esc_html( $ending['useConnector'] ? __( 'Plume AI stays free either way, and your own Claude account, connected in WordPress, uses no Plume credits.', 'plume' ) : __( 'Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ) ); ?></p>
 				<?php if ( '' !== $allowance_note ) : ?>
 				<p><?php echo esc_html( $allowance_note ); ?></p>
 				<?php endif; ?>
+				<div class="plume-upgrade-feature">
+					<img src="<?php echo esc_url( PLUME_URL . 'assets/samples/site-setup.webp' ); ?>" alt="<?php echo esc_attr__( 'One homepage in three designs', 'plume' ); ?>" width="560" height="315">
+					<p><?php esc_html_e( 'Starting a new site? Answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. For sites without pages of their own yet, in the WordPress editor (Gutenberg), not Elementor or Divi. It does not work with an Ollama server.', 'plume' ); ?></p>
+				</div>
 				<div class="plume-upgrade-actions">
 					<?php if ( '' !== $ending['needsUpdate'] ) : ?>
 					<span>

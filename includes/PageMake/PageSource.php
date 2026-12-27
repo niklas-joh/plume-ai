@@ -127,6 +127,22 @@ final class PageSource {
 	}
 
 	/**
+	 * Put changed sections in place of the kept ones, such as after a link in them moved. The
+	 * designs the page has been drawn in stay.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int               $post_id  The page. One with nothing kept stays so.
+	 * @param array<int, mixed> $sections Sections, in the order they were kept.
+	 * @return void
+	 */
+	public static function replace_sections( int $post_id, array $sections ): void {
+		$kept = self::of( $post_id );
+		if ( null !== $kept ) {
+			self::write( $post_id, [ 'sections' => $sections ] + $kept );
+		}
+	}
+
+	/**
 	 * A design with the theme's colours as they are now, so that a page drawn with them can
 	 * still be matched after the theme changes.
 	 *

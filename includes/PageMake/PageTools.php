@@ -144,12 +144,28 @@ final class PageTools {
 	 * @return array<string, mixed>
 	 */
 	public function pictures( array $args ): array {
-		$words = trim( \sanitize_text_field( (string) ( $args['words'] ?? '' ) ) );
+		$pictures = [];
+		foreach ( self::library( trim( \sanitize_text_field( (string) ( $args['words'] ?? '' ) ) ), self::PICTURE_RESULTS ) as $picture ) {
+			$pictures[] = self::picture_data( $picture ) + [ 'file' => \wp_basename( (string) \get_attached_file( $picture->ID ) ) ];
+		}
+
+		return [ 'pictures' => $pictures ];
+	}
+
+	/**
+	 * Library pictures the current person may read, newest first.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $words Words to search for, or '' for any picture.
+	 * @param int    $limit Most pictures looked at.
+	 * @return \WP_Post[]
+	 */
+	public static function library( string $words, int $limit ): array {
 		$query = [
 			'post_type'      => 'attachment',
 			'post_mime_type' => 'image',
 			'post_status'    => 'inherit',
-			'posts_per_page' => self::PICTURE_RESULTS,
+			'posts_per_page' => $limit,
 			'no_found_rows'  => true,
 		];
 		if ( '' !== $words ) {
@@ -161,20 +177,22 @@ final class PageTools {
 		$found = ( new \WP_Query( $query ) )->posts;
 		\remove_filter( 'wp_allow_query_attachment_by_filename', '__return_true' );
 
-		$pictures = [];
-		foreach ( $found as $picture ) {
-			if ( ! \current_user_can( 'read_post', $picture->ID ) ) {
-				continue;
-			}
-			$pictures[] = [
-				'id'          => $picture->ID,
-				'title'       => self::plain( $picture->post_title ),
-				'description' => self::plain( (string) \get_post_meta( $picture->ID, '_wp_attachment_image_alt', true ) ),
-				'file'        => \wp_basename( (string) \get_attached_file( $picture->ID ) ),
-			];
-		}
+		return array_values( array_filter( $found, static fn( \WP_Post $picture ): bool => \current_user_can( 'read_post', $picture->ID ) ) );
+	}
 
-		return [ 'pictures' => $pictures ];
+	/**
+	 * A picture as a model is told of it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $picture Attachment.
+	 * @return array{id: int, title: string, description: string}
+	 */
+	public static function picture_data( \WP_Post $picture ): array {
+		return [
+			'id'          => $picture->ID,
+			'title'       => self::plain( $picture->post_title ),
+			'description' => self::plain( (string) \get_post_meta( $picture->ID, '_wp_attachment_image_alt', true ) ),
+		];
 	}
 
 	/**

@@ -20,7 +20,7 @@ setup() {
   printf '=== Plume Pro ===\n' > "$WORK/plume-pro/readme.txt"
   printf '<?php\n' > "$WORK/plume-pro/vendor/autoload.php"
   printf '<?php\n' > "$WORK/plume-pro/vendor/freemius/wordpress-sdk/start.php"
-  for entry in calendar inbox plan-week; do
+  for entry in calendar inbox plan-week site-setup; do
     mkdir -p "$WORK/plume-pro/assets/build/$entry"
     printf 'console.log(1);\n' > "$WORK/plume-pro/assets/build/$entry/index.js"
     printf '.a{}\n' > "$WORK/plume-pro/assets/build/$entry/index.css"
@@ -79,6 +79,14 @@ zip_file() {
   unzip -q "$(zip_file)" -d "$unpacked"
   run grep -rIE "(^|[^A-Za-z0-9_])sk_[^'\"[:space:]]{20,}" "$unpacked"
   [ "$status" -eq 1 ]
+}
+
+@test "ships the committed pictures in assets/img" {
+  mkdir -p "$WORK/plume-pro/assets/img"
+  cp "$REPO_ROOT/plume-pro/assets/img/site-setup-card.webp" "$WORK/plume-pro/assets/img/"
+  build
+  [ "$status" -eq 0 ]
+  unzip -l "$(zip_file)" | grep -qF "plume-pro/assets/img/site-setup-card.webp"
 }
 
 @test "the build log prints the product id but not the public key" {
@@ -151,7 +159,7 @@ zip_file() {
 }
 
 @test "fails and leaves no zip when a Pro bundle is missing" {
-  for file in calendar/index.js calendar/index.css inbox/index.asset.php inbox/index-rtl.css plan-week/index.css; do
+  for file in calendar/index.js calendar/index.css inbox/index.asset.php inbox/index-rtl.css plan-week/index.css site-setup/index.js; do
     mv "$WORK/plume-pro/assets/build/$file" "$TMP/held"
     build
     [ "$status" -eq 1 ]

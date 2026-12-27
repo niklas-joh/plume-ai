@@ -167,7 +167,8 @@ final class PlainWriting {
 	 */
 	private static function accepts_block( array $block ): bool {
 		$rules = self::BLOCKS[ $block['blockName'] ] ?? null;
-		if ( null === $rules ) {
+		// Attributes are null when the block comment does not hold valid JSON.
+		if ( null === $rules || ! is_array( $block['attrs'] ) ) {
 			return false;
 		}
 
@@ -184,77 +185,91 @@ final class PlainWriting {
 			}
 		}
 
-		return self::accepts_html( $block['innerHTML'], $rules );
+		return self::accepts_html( $block['innerContent'], $rules );
 	}
 
 	/**
-	 * The HTML of one block, without its inner blocks.
+	 * The HTML of one block around its inner blocks.
 	 *
-	 * @param string               $html  The block's own HTML.
-	 * @param array<string, mixed> $rules The block's entry in BLOCKS.
+	 * @param array<int, string|null> $chunks The block's own HTML in order, null where a block sits.
+	 * @param array<string, mixed>    $rules  The block's entry in BLOCKS.
 	 * @return bool
 	 */
-	private static function accepts_html( string $html, array $rules ): bool {
-		$tags    = new \WP_HTML_Tag_Processor( $html );
+	private static function accepts_html( array $chunks, array $rules ): bool {
 		$allowed = array_merge( $rules['tags'], self::INLINE );
 		// Null outside a link; inside one, whether it has shown anything yet.
 		$link = null;
 		// The tags still open. Each must be closed in turn, so that none runs on into the page.
 		$open = [];
 
-		while ( $tags->next_token() ) {
-			$type = $tags->get_token_type();
-
-			if ( '#text' === $type ) {
-				$text = $tags->get_modifiable_text();
-				if ( ! self::is_visible_text( $text ) ) {
+		foreach ( $chunks as $html ) {
+			// A tag left open here would wrap the inner block, which is checked without it.
+			if ( null === $html ) {
+				if ( array_intersect( self::INLINE, $open ) ) {
 					return false;
 				}
-				// Spaces, joiners and direction marks alone are not something to see.
-				if ( null !== $link && '' !== preg_replace( '/[\s\p{Z}\p{C}]+/u', '', $text ) ) {
+				continue;
+			}
+
+			$tags = new \WP_HTML_Tag_Processor( $html );
+			while ( $tags->next_token() ) {
+				$type = $tags->get_token_type();
+
+				if ( '#text' === $type ) {
+					$text = $tags->get_modifiable_text();
+					if ( ! self::is_visible_text( $text ) ) {
+						return false;
+					}
+					// Spaces, joiners and direction marks alone are not something to see.
+					if ( null !== $link && '' !== preg_replace( '/[\s\p{Z}\p{C}]+/u', '', $text ) ) {
+						$link = true;
+					}
+					continue;
+				}
+
+				// A comment here is a block delimiter the parser did not take, or a page break.
+				if ( '#tag' !== $type ) {
+					return false;
+				}
+
+				$tag = strtolower( (string) $tags->get_tag() );
+				if ( ! in_array( $tag, $allowed, true ) ) {
+					return false;
+				}
+
+				if ( $tags->is_tag_closer() ) {
+					if ( array_pop( $open ) !== $tag || ( 'a' === $tag && false === $link ) ) {
+						return false;
+					}
+					$link = 'a' === $tag ? null : $link;
+					continue;
+				}
+
+				// Words raised or lowered twice, or a tag inside itself, can shrink to nothing.
+				$raised = 'sup' === $tag || 'sub' === $tag;
+				if ( ( $raised && array_intersect( [ 'sup', 'sub' ], $open ) )
+					|| ( in_array( $tag, self::INLINE, true ) && in_array( $tag, $open, true ) )
+					|| ! self::accepts_attributes( $tags, $tag, $rules['classes'][ $tag ] ?? [] )
+				) {
+					return false;
+				}
+
+				if ( ! in_array( $tag, self::VOID_TAGS, true ) ) {
+					$open[] = $tag;
+				}
+				$link = 'a' === $tag ? false : $link;
+
+				if ( 'img' === $tag && null !== $link ) {
 					$link = true;
 				}
-				continue;
 			}
 
-			// A comment here is a block delimiter the parser did not take, or a page break.
-			if ( '#tag' !== $type ) {
+			if ( $tags->paused_at_incomplete_token() ) {
 				return false;
-			}
-
-			$tag = strtolower( (string) $tags->get_tag() );
-			if ( ! in_array( $tag, $allowed, true ) ) {
-				return false;
-			}
-
-			if ( $tags->is_tag_closer() ) {
-				if ( array_pop( $open ) !== $tag || ( 'a' === $tag && false === $link ) ) {
-					return false;
-				}
-				$link = 'a' === $tag ? null : $link;
-				continue;
-			}
-
-			// Words raised or lowered twice, or a tag inside itself, can shrink to nothing.
-			$raised = 'sup' === $tag || 'sub' === $tag;
-			if ( ( $raised && array_intersect( [ 'sup', 'sub' ], $open ) )
-				|| ( in_array( $tag, self::INLINE, true ) && in_array( $tag, $open, true ) )
-				|| ! self::accepts_attributes( $tags, $tag, $rules['classes'][ $tag ] ?? [] )
-			) {
-				return false;
-			}
-
-			if ( ! in_array( $tag, self::VOID_TAGS, true ) ) {
-				$open[] = $tag;
-			}
-			$link = 'a' === $tag ? false : $link;
-
-			if ( 'img' === $tag && null !== $link ) {
-				$link = true;
 			}
 		}
 
-		return [] === $open && ! $tags->paused_at_incomplete_token();
+		return [] === $open;
 	}
 
 	/**

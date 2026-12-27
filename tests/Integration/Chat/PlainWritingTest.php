@@ -158,6 +158,9 @@ MD;
 
 		return [
 			'a tag opened before each part' => [ "<!-- wp:paragraph -->\n<sup><p>a</p>\n<!-- /wp:paragraph -->" ],
+			'a tag around an inner block'   => [ '<!-- wp:list --><ul><!-- wp:list-item --><li><sup>a<!-- wp:list --><ul><!-- wp:list-item --><li>b</li><!-- /wp:list-item --></ul><!-- /wp:list --></sup></li><!-- /wp:list-item --></ul><!-- /wp:list -->' ],
+			'a tag around a quoted block'   => [ '<!-- wp:quote --><blockquote><sub><!-- wp:paragraph --><p>a</p><!-- /wp:paragraph --></sub></blockquote><!-- /wp:quote -->' ],
+			'a block comment that is broken' => [ '<!-- wp:paragraph {not json} --><p>a</p><!-- /wp:paragraph -->' ],
 			'raw HTML'                    => [ "<!-- wp:html -->\n<p>a</p>\n<!-- /wp:html -->" ],
 			'a block that fills itself'   => [ '<!-- wp:latest-posts /-->' ],
 			'a block inside another'      => [ '<!-- wp:list --><ul><!-- wp:latest-posts /--></ul><!-- /wp:list -->' ],

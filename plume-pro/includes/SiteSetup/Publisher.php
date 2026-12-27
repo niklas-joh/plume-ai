@@ -157,7 +157,9 @@ final class Publisher {
 	 * pages, which become drafts again and are never deleted. What somebody has changed since is
 	 * left as it is and named. Can be pressed again, also after it stopped halfway.
 	 *
-	 * The record goes when nothing is left to put back, and a finished set-up with it.
+	 * What the person changed or published themselves stays as it is on purpose: it is named, and
+	 * no longer counts as waiting to be put back. The record goes when nothing else is left, and a
+	 * finished set-up with it. Until then it keeps the list, for coming back to.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int|null $version Version of the set-up the person saw, null where there is none.
@@ -194,12 +196,13 @@ final class Publisher {
 				$record['undoing'] = true;
 				SetupStore::save_record( $record );
 
-				$left = array_merge(
+				$left           = array_merge(
 					self::undo_front( $record ),
 					self::undo_menus( $record ),
 					self::undo_sample( $record ),
 					self::undo_pages( $record )
 				);
+				$record['left'] = $left;
 				// What is still published stays where it is.
 				$drafts = Drafts::trash( array_filter( $made, static fn( array $page ): bool => 'draft' === \get_post_status( $page['post_id'] ) ) );
 
@@ -209,6 +212,8 @@ final class Publisher {
 						SetupStore::delete();
 						$ours = false;
 					}
+				} else {
+					SetupStore::save_record( $record );
 				}
 				if ( $ours ) {
 					// A binned page gets a new draft from its kept words.
@@ -737,7 +742,6 @@ final class Publisher {
 					$unchanged = $id ? SiteMenu::item_unchanged( $menu['id'], $id, $item['page'], $item['title'] ) : null;
 					if ( false === $unchanged ) {
 						$left[] = self::left( (string) \get_post_field( 'post_title', $item['page'], 'raw' ), $reason, \admin_url( 'nav-menus.php' ) );
-						continue;
 					}
 					if ( $unchanged ) {
 						\wp_delete_post( $id, true );
@@ -756,10 +760,12 @@ final class Publisher {
 						]
 						: SiteMenu::without_links( $nav->post_content, $items );
 					$saved   = SiteMenu::save_block( $nav->ID, $without['content'] );
-					$items   = $saved ? array_intersect_key( $items, array_flip( $without['left'] ) ) : $items;
-					foreach ( $items as $item ) {
+					$stay    = $saved ? array_intersect_key( $items, array_flip( $without['left'] ) ) : $items;
+					foreach ( $stay as $item ) {
 						$left[] = self::left( $item['label'], $saved ? $reason : \__( 'The menu could not be saved.', 'plume-pro' ), \admin_url( 'site-editor.php?postType=wp_navigation' ) );
 					}
+					// A link changed since stays for good. After a failed save it can be tried again.
+					$items = $saved ? [] : $items;
 				}
 			}
 			if ( $items ) {
@@ -852,16 +858,18 @@ final class Publisher {
 		foreach ( $record['pages'] as $name => $page ) {
 			$post = \get_post( $page['id'] );
 			if ( $post && 'publish' === $post->post_status ) {
-				$reason = \__( 'You have changed this page since, so it stays published.', 'plume-pro' );
+				$edit = (string) \get_edit_post_link( $post->ID, 'raw' );
 				if ( ! empty( $page['theirs'] ) ) {
-					$left[] = self::left( $page['title'], \__( 'You published it yourself, so it stays published.', 'plume-pro' ), (string) \get_edit_post_link( $post->ID, 'raw' ) );
-				} elseif ( md5( $post->post_content ) === $page['hash'] ) {
-					$got    = Pages::set_status( $post->ID, 'draft' );
-					$reason = $got['message'] ?? '';
-				}
-				if ( '' !== $reason && empty( $page['theirs'] ) ) {
-					$left[] = self::left( $page['title'], $reason, (string) \get_edit_post_link( $post->ID, 'raw' ) );
-					continue;
+					$left[] = self::left( $page['title'], \__( 'You published it yourself, so it stays published.', 'plume-pro' ), $edit );
+				} elseif ( md5( $post->post_content ) !== $page['hash'] ) {
+					$left[] = self::left( $page['title'], \__( 'You have changed this page since, so it stays published.', 'plume-pro' ), $edit );
+				} else {
+					$got = Pages::set_status( $post->ID, 'draft' );
+					// Refused: it stays in the record, to be tried again.
+					if ( isset( $got['code'] ) ) {
+						$left[] = self::left( $page['title'], $got['message'], $edit );
+						continue;
+					}
 				}
 			}
 			unset( $record['pages'][ $name ] );

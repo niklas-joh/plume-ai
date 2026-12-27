@@ -199,7 +199,7 @@ final class SetupState {
 	 *
 	 * @param array<string, mixed>|null $record Put back record.
 	 * @param array<string, mixed>|null $setup  The set-up there is.
-	 * @return array{done: bool, undoing: bool, current: bool, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>}|null
+	 * @return array{done: bool, undoing: bool, current: bool, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>, left: array<int, array{title: string, reason: string, url: string}>}|null
 	 */
 	private static function record( ?array $record, ?array $setup ): ?array {
 		if ( null === $record ) {
@@ -235,6 +235,8 @@ final class SetupState {
 			'menu'    => $record['menus'] || ! empty( $record['sample']['items'] ),
 			'sample'  => (bool) $record['sample']['done'],
 			'pages'   => $pages,
+			// What the last try to put back left, to be listed again on coming back.
+			'left'    => $record['left'] ?? [],
 		];
 	}
 

@@ -598,6 +598,54 @@ test( 'a half published set-up with nothing live can be put back and carried on'
 	expect( heading() ).toBe( 'Walk through your site' );
 } );
 
+test( 'what stayed is still said when the set-up goes on after putting back', async () => {
+	await open( { ...written, record: { done: false, pages: [] } } );
+	await press( button( 'Get ready to publish' ) );
+	await press( button( 'Put everything back' ) );
+	apiFetch.mockResolvedValueOnce( {
+		...written,
+		version: 6,
+		left: [ { title: 'About', reason: 'It stays published.', url: '' } ],
+	} );
+	await press(
+		[ ...document.querySelectorAll( 'button' ) ]
+			.filter( ( el ) => el.textContent === 'Put everything back' )
+			.pop()
+	);
+
+	expect( heading() ).toBe( 'Walk through your site' );
+	expect( container.textContent ).toContain( 'About: It stays published.' );
+} );
+
+test( 'pages that stayed published after putting back are listed with why', async () => {
+	await open(
+		setup( {
+			step: 'live',
+			sentence: 'x',
+			record: { done: true, pages: [] },
+		} )
+	);
+	await press( button( 'Put everything back' ) );
+	apiFetch.mockResolvedValueOnce(
+		setup( {
+			left: [
+				{ title: 'About', reason: 'You changed it.', url: '/edit' },
+			],
+		} )
+	);
+	await press(
+		[ ...document.querySelectorAll( 'button' ) ]
+			.filter( ( el ) => el.textContent === 'Put everything back' )
+			.pop()
+	);
+
+	expect( heading() ).toBe( 'Everything else is back as it was' );
+	expect( container.textContent ).toContain( 'You changed it.' );
+	expect( container.textContent ).toContain(
+		'New pages not listed here are drafts again.'
+	);
+} );
+
 test( 'another person sees a finished site as live', async () => {
 	await open(
 		setup( {
@@ -781,6 +829,25 @@ test( 'what is still published after putting back is listed on coming back', asy
 
 	expect( heading() ).toBe( 'Not everything is back yet' );
 	expect( container.textContent ).toContain( 'Still published' );
+} );
+
+test( 'whatever was left is listed with its reason on coming back', async () => {
+	await open(
+		half( {
+			undoing: true,
+			left: [
+				{
+					title: 'Front page',
+					reason: 'The menu could not be saved.',
+					url: '',
+				},
+			],
+		} )
+	);
+
+	expect( container.textContent ).toContain( 'Front page' );
+	expect( container.textContent ).toContain( 'The menu could not be saved.' );
+	expect( container.textContent ).not.toContain( 'Still published' );
 } );
 
 test( 'putting back can move the drafts to the bin, and leaves one way to chat', async () => {

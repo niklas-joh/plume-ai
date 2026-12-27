@@ -47,29 +47,39 @@ export default function Live( {
 	} else if ( ! record.done ) {
 		heading = __( 'Publishing did not finish', 'plume-pro' );
 	}
-	// On coming back, what is still published is what is left to put back.
-	const rows =
-		left ??
-		( record?.undoing ? record.pages : [] )
+	// On coming back, the server still has what was left and why. Putting back
+	// that was cut off has no such list: then it is what is still published.
+	let rows = left ?? record?.left ?? [];
+	if ( ! left && ! rows.length && record?.undoing ) {
+		rows = record.pages
 			.filter( ( page ) => page.live )
 			.map( ( page ) => ( {
 				title: page.title,
 				reason: __( 'Still published', 'plume-pro' ),
 				url: page.edit_url,
 			} ) );
+	}
+	let drafts = binned
+		? __( 'Your new pages are in the bin.', 'plume-pro' )
+		: __( 'Your new pages are drafts again.', 'plume-pro' );
+	if ( ! record && rows.length ) {
+		heading = __( 'Everything else is back as it was', 'plume-pro' );
+		drafts = binned
+			? __( 'New pages not listed here are in the bin.', 'plume-pro' )
+			: __( 'New pages not listed here are drafts again.', 'plume-pro' );
+	}
 
 	const body = (
 		<>
 			<h1 tabIndex={ -1 }>{ heading }</h1>
-			{ ! record && binned && (
-				<p>{ __( 'Your new pages are in the bin.', 'plume-pro' ) }</p>
-			) }
-			{ ! record && ! binned && (
+			{ ! record && (
 				<p>
-					{ __( 'Your new pages are drafts again.', 'plume-pro' ) }{ ' ' }
-					<a href={ state.drafts_url }>
-						{ __( 'See your drafts', 'plume-pro' ) }
-					</a>
+					{ drafts }{ ' ' }
+					{ ! binned && (
+						<a href={ state.drafts_url }>
+							{ __( 'See your drafts', 'plume-pro' ) }
+						</a>
+					) }
 				</p>
 			) }
 			{ rows.length > 0 && (

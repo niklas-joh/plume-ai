@@ -186,7 +186,7 @@ class PutBackTest extends SetupTestCase {
 		$this->assertSame( 'check', SetupStore::read()['step'] );
 	}
 
-	public function test_what_was_changed_by_hand_is_left_and_named_and_a_second_press_finishes(): void {
+	public function test_what_the_person_changed_stays_is_named_and_leaves_nothing_to_finish(): void {
 		Publisher::publish( $this->ready( false ) );
 		$setup = SetupStore::read();
 		$about = $setup['pages']['p2']['post_id'];
@@ -196,20 +196,36 @@ class PutBackTest extends SetupTestCase {
 				'post_content' => 'My own words.',
 			]
 		);
+
+		$left = Publisher::undo()['left'];
+
+		$this->assertSame( [ 'About' ], array_column( $left, 'title' ) );
+		$this->assertSame( 'publish', get_post_status( $about ) );
+		$this->assertSame( 'draft', get_post_status( $setup['pages']['p1']['post_id'] ) );
+		$this->assertNull( SetupStore::read_record() );
+		$this->assertNull( SetupStore::read() );
+		$this->assertNull( SiteSetup::card() );
+	}
+
+	public function test_what_was_refused_is_listed_on_return_and_a_second_press_finishes(): void {
+		Publisher::publish( $this->ready( false ) );
+		$about = SetupStore::read()['pages']['p2']['post_id'];
+		// WordPress keeps the front page published.
 		update_option( 'page_on_front', $about );
 
 		$left = Publisher::undo()['left'];
 
 		$this->assertSame( [ 'Front page', 'About' ], array_column( $left, 'title' ) );
 		$this->assertSame( 'publish', get_post_status( $about ) );
-		$this->assertSame( 'draft', get_post_status( $setup['pages']['p1']['post_id'] ) );
+		$this->assertSame( 'Not everything is back yet', SiteSetup::card()['title'] );
+		$state = SetupState::build( SetupStore::read() );
+		$this->assertTrue( $state['record']['undoing'] );
+		$this->assertTrue( $state['record']['current'] );
+		$this->assertSame( $left, $state['record']['left'] );
 		$this->assertSame( 'plume_setup_undoing', Publisher::publish( $this->publish_request() )->get_error_code() );
-		wp_update_post(
-			[
-				'ID'          => $about,
-				'post_status' => 'draft',
-			]
-		);
+
+		update_option( 'show_on_front', 'posts' );
+
 		$this->assertSame( [], Publisher::undo()['left'] );
 		$this->assertNull( SetupStore::read_record() );
 	}
@@ -400,25 +416,19 @@ class PutBackTest extends SetupTestCase {
 	public function test_a_draft_changed_by_hand_stays_out_of_the_bin(): void {
 		$this->use_block_theme();
 		Publisher::publish( $this->checked_setup() );
-		$setup = SetupStore::read();
-		$about = (int) $setup['pages']['p2']['post_id'];
+		$about = (int) SetupStore::read()['pages']['p2']['post_id'];
 		wp_update_post(
 			[
 				'ID'           => $about,
 				'post_content' => 'My own words.',
-			]
-		);
-		Publisher::undo( null, true );
-		wp_update_post(
-			[
-				'ID'          => $about,
-				'post_status' => 'draft',
+				'post_status'  => 'draft',
 			]
 		);
 
 		$got = Publisher::undo( null, true );
 
 		$this->assertSame( 'draft', get_post_status( $about ) );
+		$this->assertSame( [ 'About' ], $got['kept'] );
 		$this->assertNotContains( 'About', $got['trashed'] );
 	}
 
@@ -439,22 +449,4 @@ class PutBackTest extends SetupTestCase {
 		$this->assertTrue( $setup['pages']['p2']['wanted'] );
 		$this->assertTrue( SetupState::build( $setup )['drafts_stale'] );
 	}
-
-	public function test_after_putting_only_part_back_the_card_leads_to_the_rest(): void {
-		Publisher::publish( $this->ready( false ) );
-		wp_update_post(
-			[
-				'ID'           => SetupStore::read()['pages']['p2']['post_id'],
-				'post_content' => 'My own words.',
-			]
-		);
-
-		Publisher::undo();
-
-		$this->assertSame( 'Not everything is back yet', SiteSetup::card()['title'] );
-		$state = SetupState::build( SetupStore::read() );
-		$this->assertTrue( $state['record']['undoing'] );
-		$this->assertTrue( $state['record']['current'] );
-	}
-
 }

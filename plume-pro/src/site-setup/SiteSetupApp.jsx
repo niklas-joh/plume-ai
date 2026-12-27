@@ -72,6 +72,22 @@ const notBinned = ( kept ) =>
 		: '';
 
 /**
+ * One thing that was not put back, in a sentence.
+ *
+ * @param {Object} item        What was left.
+ * @param {string} item.title  Its name.
+ * @param {string} item.reason Why it was left.
+ * @return {string} The title and why.
+ */
+const named = ( { title, reason } ) =>
+	sprintf(
+		/* translators: 1: page title or what was left. 2: why, a sentence. */
+		__( '%1$s: %2$s', 'plume-pro' ),
+		title,
+		reason
+	);
+
+/**
  * The guided set-up of a new site. What it shows comes from the server's state.
  *
  * @example
@@ -249,11 +265,17 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 			step: now,
 			record,
 		} = got.answer;
-		setNote( notBinned( kept ) );
+		// With nothing left to put back, a set-up under way is gone on with.
+		const stays = ! sentence || 'live' === now || record;
+		// The set-up's own screens have no list, so what was left is said on top.
+		setNote(
+			[ ...( stays ? [] : not.map( named ) ), notBinned( kept ) ]
+				.filter( Boolean )
+				.join( ' ' )
+		);
 		setBinned( trashed.length > 0 && ! kept.length );
 		setOverride( '' );
-		// With nothing left to put back, a set-up under way is gone on with.
-		if ( ! sentence || 'live' === now || record ) {
+		if ( stays ) {
 			setLeft( not );
 		}
 	};

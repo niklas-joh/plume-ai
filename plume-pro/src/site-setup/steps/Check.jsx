@@ -3,6 +3,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { Button, Spinner, TextControl } from '@wordpress/components';
 import {
 	Cost,
+	costRange,
 	isVersion,
 	missingDetails,
 	OpenPage,
@@ -273,14 +274,7 @@ export default function Check( {
 				{ costs.length > 0 && state.can.write && (
 					<Cost
 						state={ state }
-						estimate={ {
-							low: Math.min(
-								...costs.map( ( cost ) => cost.low )
-							),
-							high: Math.max(
-								...costs.map( ( cost ) => cost.high )
-							),
-						} }
+						estimate={ costRange( costs ) }
 						each
 					/>
 				) }

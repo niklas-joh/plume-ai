@@ -440,8 +440,8 @@ final class SetupState {
 		$paths = FrameView::links( $setup );
 		// Compared without the site's own address, a trailing slash or how HTML writes them.
 		$same  = static fn( string $url ): string => \untrailingslashit( \str_replace( \untrailingslashit( \home_url() ), '', \html_entity_decode( $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
-		$today = \array_map( $same, \array_column( self::links( $post )['links'], 'url' ) );
-		$today = [ ...$today, ...\array_map( $same, \array_column( self::links( $post )['contacts'], 'url' ) ) ];
+		$has   = self::links( $post );
+		$today = \array_map( $same, \array_column( [ ...$has['links'], ...$has['contacts'] ], 'url' ) );
 		$links = [
 			'links'    => [],
 			'contacts' => [],

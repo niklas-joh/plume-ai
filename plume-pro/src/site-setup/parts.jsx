@@ -16,6 +16,12 @@ import SiteFrame, {
 	withoutAdminBar,
 } from './SiteFrame';
 
+/** The `{ low, high }` that holds several estimates. */
+export const costRange = ( costs ) => ( {
+	low: Math.min( ...costs.map( ( cost ) => cost.low ) ),
+	high: Math.max( ...costs.map( ( cost ) => cost.high ) ),
+} );
+
 /**
  * What a button that spends is likely to cost.
  *

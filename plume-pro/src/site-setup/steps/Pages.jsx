@@ -9,6 +9,7 @@ import {
 import PageThumb from '../PageThumb';
 import {
 	Cost,
+	costRange,
 	isVersion,
 	leadOf,
 	losses,
@@ -262,12 +263,7 @@ export default function Pages( {
 	);
 	// Each new version has a price of its own, so the lines say the range.
 	const costs = rewritable.map( ( page ) => page.cost ).filter( Boolean );
-	const each = costs.length
-		? {
-				low: Math.min( ...costs.map( ( cost ) => cost.low ) ),
-				high: Math.max( ...costs.map( ( cost ) => cost.high ) ),
-			}
-		: state.page_estimate;
+	const each = costs.length ? costRange( costs ) : state.page_estimate;
 	// Today's picture, for a page that stays or is not written yet.
 	const picture = ( page ) =>
 		'written' === page.state && page.wanted

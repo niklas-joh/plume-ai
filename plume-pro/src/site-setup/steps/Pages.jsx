@@ -338,7 +338,11 @@ function AddPage( { choose, busy } ) {
 
 	if ( ! open ) {
 		return (
-			<Button variant="link" onClick={ () => setOpen( true ) }>
+			<Button
+				className="plume-setup-add"
+				variant="link"
+				onClick={ () => setOpen( true ) }
+			>
 				{ __( 'Add another page', 'plume-pro' ) }
 			</Button>
 		);

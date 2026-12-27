@@ -216,6 +216,17 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	inset-inline-start: -36px;
 }
 
+/* Ticks under each other need a finger's height each, or one takes the other's press. */
+.plume-setup-rows > :has(> .components-checkbox-control) {
+	box-sizing: border-box;
+	min-height: var(--plume-tap-target);
+}
+
+/* The foot would otherwise lie over the lower part of the link's press. */
+.plume-setup .components-button.plume-setup-add {
+	margin-block-end: var(--plume-space-2);
+}
+
 /* Fields are grey fills, not outlines. */
 .plume-setup-field {
 	margin-bottom: var(--plume-space-3);
@@ -612,6 +623,10 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	.plume-setup .components-checkbox-control__label::after,
 	.plume-setup .components-button.is-link::after {
 		content: none;
+	}
+
+	.plume-setup-rows > :has(> .components-checkbox-control) {
+		min-height: 0;
 	}
 
 	.plume-setup__header {

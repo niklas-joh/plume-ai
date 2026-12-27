@@ -177,6 +177,35 @@ describe( 'SiteWordsApp', () => {
 		] );
 	} );
 
+	it( 'says what could not be put back and offers to try again', async () => {
+		await show( {
+			step: 'none',
+			blocked: null,
+			chat: '',
+			record: {
+				id: 'r',
+				from: '14 Mill Lane',
+				to: '3 Station Road',
+				back: true,
+				unfinished: false,
+				canUndo: true,
+				kept: [],
+				held: [
+					{ title: 'Sourdough', reason: 'Somebody has it open' },
+				],
+			},
+		} );
+		apiFetch.mockResolvedValueOnce( review() );
+
+		expect( container.textContent ).toContain( 'Only partly put back' );
+		expect( container.textContent ).toContain(
+			'Sourdough: Somebody has it open'
+		);
+		await press( button( 'Try again' ) );
+
+		expect( posts()[ 0 ].data ).toEqual( { id: 'r' } );
+	} );
+
 	it( 'shows a failure and what the server now has', async () => {
 		await show( review() );
 		apiFetch

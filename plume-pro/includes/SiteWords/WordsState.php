@@ -44,7 +44,18 @@ final class WordsState {
 			'chat'    => \admin_url( 'admin.php?page=plume' ),
 		];
 		if ( null !== $record && Review::may_undo( $record ) ) {
-			$left           = array_column( array_filter( $record['entries'], static fn( array $entry ): bool => in_array( $entry['status'], [ 'edited' ], true ) ), 'title' );
+			$kept = [];
+			$held = [];
+			foreach ( $record['entries'] as $entry ) {
+				if ( 'edited' === $entry['status'] ) {
+					$kept[] = $entry['title'];
+				} elseif ( 'held' === $entry['status'] ) {
+					$held[] = [
+						'title'  => $entry['title'],
+						'reason' => self::reason( $entry['reason'], $record ),
+					];
+				}
+			}
 			$view['record'] = [
 				'id'         => $record['id'],
 				'kind'       => $record['kind'],
@@ -52,9 +63,11 @@ final class WordsState {
 				'to'         => $record['to'],
 				'back'       => (bool) $record['back'],
 				'unfinished' => Changes::half_done( $record ),
-				'canUndo'    => [] !== array_intersect( array_column( $record['entries'], 'status' ), [ 'done', 'trying' ] ),
+				'canUndo'    => [] !== array_intersect( array_column( $record['entries'], 'status' ), [ 'done', 'trying', 'held' ] ),
 				// Items left as they are because somebody has worked on them since.
-				'kept'       => $left,
+				'kept'       => $kept,
+				// Items that could not be saved just now, to try again.
+				'held'       => $held,
 			];
 		}
 		if ( null === $review ) {
@@ -146,7 +159,8 @@ final class WordsState {
 					// Found and unticked.
 					$row['group'] = 'left';
 				}
-				if ( 'changed' !== $row['group'] && ! $row['done'] ) {
+				// A map may be the old one still, whatever its address says, so only the person ticks it off.
+				if ( 'changed' !== $row['group'] && ! $row['done'] && 'map' !== $place['reason'] ) {
 					$row['done'] = self::gone( $review, $item );
 				}
 				$row['tickable'] = false;
@@ -253,6 +267,8 @@ final class WordsState {
 				return \__( 'WordPress would not save it as written', 'plume-pro' );
 			case 'not_allowed':
 				return \__( 'Your account cannot change this', 'plume-pro' );
+			case 'gone':
+				return \__( 'In the bin or deleted', 'plume-pro' );
 			case 'changed':
 				return \__( 'Changed since it was found', 'plume-pro' );
 			case 'locked':

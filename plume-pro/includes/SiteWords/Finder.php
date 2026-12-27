@@ -344,7 +344,7 @@ final class Finder {
 					'hash' => $values,
 				] + $item,
 				$found,
-				null
+				'' !== $post->post_password ? [ 'code' => 'protected' ] : null
 			);
 		}
 	}

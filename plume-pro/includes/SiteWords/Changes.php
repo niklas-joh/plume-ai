@@ -123,7 +123,8 @@ final class Changes {
 	}
 
 	/**
-	 * Put the next items back as they were.
+	 * Put the next items back as they were. One that cannot be saved just now is `held`: it is not
+	 * asked again until the person presses once more.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $record Record.
@@ -132,14 +133,17 @@ final class Changes {
 	public static function step_back( array &$record ): bool {
 		$record['back'] = true;
 		$left           = self::ITEMS;
+		// A new press, with nothing else left to try: what could not be put back before is tried again.
+		$again = ! self::half_done( $record );
 		foreach ( $record['entries'] as &$entry ) {
+			if ( $again && 'held' === $entry['status'] ) {
+				$entry['status'] = 'done';
+			}
 			if ( 'waiting' === $entry['status'] ) {
 				$entry['status'] = 'back';
 				continue;
 			}
-			// One that was only busy the last time is tried again.
-			$busy = 'edited' === $entry['status'] && in_array( $entry['reason'], [ 'locked', 'unsaved', 'due' ], true );
-			if ( ( ! $busy && ! in_array( $entry['status'], [ 'done', 'trying' ], true ) ) || 0 === $left ) {
+			if ( ! in_array( $entry['status'], [ 'done', 'trying' ], true ) || 0 === $left ) {
 				continue;
 			}
 			--$left;
@@ -222,7 +226,7 @@ final class Changes {
 	private static function restore( array $entry ): array {
 		$now = self::read( $entry );
 		if ( null === $now || null === $entry['before'] ) {
-			return [ 'done', 'not_allowed' ];
+			return [ 'held', self::unreadable( $entry ) ];
 		}
 		if ( $now === $entry['before'] ) {
 			return [ 'back', '' ];
@@ -233,7 +237,19 @@ final class Changes {
 		}
 		$refused = self::write( $entry, $now, $entry['before'] );
 
-		return null === $refused ? [ 'back', '' ] : [ 'edited', $refused ];
+		return null === $refused ? [ 'back', '' ] : [ 'held', $refused ];
+	}
+
+	/**
+	 * Why an item cannot be read any more.
+	 *
+	 * @param array<string, mixed> $entry Entry.
+	 * @return string
+	 */
+	private static function unreadable( array $entry ): string {
+		$status = in_array( $entry['kind'], [ 'post', 'seo' ], true ) ? \get_post_status( (int) $entry['id'] ) : false;
+
+		return false === $status || 'trash' === $status ? 'gone' : 'not_allowed';
 	}
 
 	/**

@@ -115,16 +115,16 @@ final class Reader {
 		foreach ( $read['attributes'] as $attribute ) {
 			if ( 'src' === $attribute['name'] || 'href' === $attribute['name'] ) {
 				$url = Text::decode( $attribute['value'] )['plain'];
-				if ( $this->matcher->on_map( $url ) || ( 'iframe' === $attribute['tag'] && str_contains( $url, 'map' ) ) ) {
-					$maps   = true;
-					$framed = $framed || 'iframe' === $attribute['tag'];
-				}
+				// Its address shows the old one.
+				$maps   = $maps || $this->matcher->on_map( $url );
+				$framed = $framed || ( 'iframe' === $attribute['tag'] && ( $this->matcher->on_map( $url ) || str_contains( $url, 'map' ) ) );
 			}
 		}
 		foreach ( $read['attributes'] as $attribute ) {
 			$id = $attribute['segment'];
 			// A framed map's own name moves with the map, so it is not a second thing to do.
 			if ( $framed && 'iframe' === $attribute['tag'] && 'title' === $attribute['name'] && Fact::ADDRESS === $this->matcher->kind() ) {
+				$maps = $maps || [] !== $this->matcher->find( Text::decode( $attribute['value'] )['plain'] );
 				continue;
 			}
 			if ( 'src' === $attribute['name'] || 'href' === $attribute['name'] ) {
@@ -159,8 +159,9 @@ final class Reader {
 		foreach ( $read['comments'] as $comment ) {
 			$places = $this->comment_places( $places, $comment, $field );
 		}
-		// A map or directions for the old address is the person's to move.
-		if ( $maps && ( [] !== $places || 'html' === $form ) && Fact::ADDRESS === $this->matcher->kind() ) {
+		// A map or directions for the old address is the person's to move. A frame that shows no sign
+		// of whose map it is counts only beside the old address in words.
+		if ( ( $maps || ( $framed && [] !== $places ) ) && Fact::ADDRESS === $this->matcher->kind() ) {
 			$places['map'] = [
 				'field'   => $field,
 				'verdict' => 'person',
@@ -227,7 +228,7 @@ final class Reader {
 				'sentence' => $sentence,
 				'before'   => trim(
 					'' === trim( $before ) ? '' : substr(
-						$plain,
+						$before,
 						self::sentence(
 							$before,
 							[
@@ -236,8 +237,7 @@ final class Reader {
 									'length' => 1,
 								],
 							]
-						)[0],
-						$from
+						)[0]
 					)
 				),
 				'after'    => trim(

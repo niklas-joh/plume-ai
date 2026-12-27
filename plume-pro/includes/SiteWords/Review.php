@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\SiteWords;
 
+use Plume\Extension\Pages;
+use Plume\Pro\SiteSetup\SiteSetup;
 use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -19,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * What the screen's buttons and the chat tool do. The caller has checked who is asking.
  *
  * A review is `{id, version, user, created, step, kind, from, to, items, places, read, hidden,
- * ask, record, claim, claimed_at, spent, stopped}` with `step` one of `ask`, `review`, `changing`
+ * ask, record, claim, claimed_at, stopped}` with `step` one of `ask`, `review`, `changing`
  * and `done`. `version` goes up when the person changes something.
  *
  * @since NEXT_VERSION
@@ -31,10 +33,11 @@ final class Review {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const CLAIM_LIFE = 120;
+	public const CLAIM_LIFE = 600;
 
 	/**
-	 * Look for a detail and keep what is found.
+	 * Look for a detail and keep what is found. The same search again keeps what the AI has already
+	 * said, so that nothing is paid for twice.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $kind  One of Fact::KINDS.
@@ -58,6 +61,12 @@ final class Review {
 				}
 				$previous = WordsStore::review();
 				$review   = self::search( $kind, $from, $to, $confirmed );
+				if ( null !== $previous && self::repeats( $review, $previous ) ) {
+					if ( self::is_judging( $previous ) ) {
+						return $previous;
+					}
+					$review = self::keep_verdicts( $review, $previous );
+				}
 
 				$review['version'] = (int) ( $previous['version'] ?? 0 ) + 1;
 				WordsStore::save_review( $review );
@@ -65,6 +74,76 @@ final class Review {
 				return $review;
 			}
 		);
+	}
+
+	/**
+	 * Whether a search is the one the person already has open.
+	 *
+	 * @param array<string, mixed> $review   The new one.
+	 * @param array<string, mixed> $previous The stored one.
+	 * @return bool
+	 */
+	private static function repeats( array $review, array $previous ): bool {
+		$of = static fn( array $one ): array => [ (int) $one['user'], $one['step'], $one['kind'], $one['from'], $one['to'] ];
+
+		return 'review' === $review['step'] && $of( $review ) === $of( $previous );
+	}
+
+	/**
+	 * Carry over what the AI said about sentences that are just as they were.
+	 *
+	 * @param array<string, mixed> $review   The new search.
+	 * @param array<string, mixed> $previous The same search from before.
+	 * @return array<string, mixed>
+	 */
+	private static function keep_verdicts( array $review, array $previous ): array {
+		$asked = static fn( array $one ): array => [ $one['item'], $one['field'], $one['judge'] ];
+		foreach ( $review['places'] as $key => $place ) {
+			if ( 'unjudged' !== $place['verdict'] ) {
+				continue;
+			}
+			foreach ( $previous['places'] as $old ) {
+				if ( $asked( $old ) !== $asked( $place )
+					|| 'unjudged' === $old['verdict'] || 'unjudged' === $old['reason'] ) {
+					continue;
+				}
+				$review['places'][ $key ] = array_merge(
+					$place,
+					array_intersect_key( $old, array_flip( empty( $old['rewritten'] ) ? [ 'verdict', 'reason' ] : [ 'verdict', 'reason', 'edits', 'parts', 'rewritten' ] ) ),
+					'person' === $old['verdict'] ? [ 'edits' => [] ] : []
+				);
+				break;
+			}
+		}
+
+		return $review;
+	}
+
+	/**
+	 * Take from the AI's list any sentence whose page has been binned or given a password since it
+	 * was found.
+	 *
+	 * @param array<string, mixed> $review Review.
+	 * @return array<string, mixed>
+	 */
+	private static function withdrawn( array $review ): array {
+		foreach ( $review['places'] as &$place ) {
+			$item = $review['items'][ $place['item'] ];
+			if ( 'unjudged' !== $place['verdict'] || ! in_array( $item['kind'], [ 'post', 'seo' ], true ) ) {
+				continue;
+			}
+			$post = \get_post( (int) $item['id'] );
+			if ( null !== $post && 'trash' !== $post->post_status && '' === $post->post_password ) {
+				continue;
+			}
+			$place['verdict'] = 'person';
+			$place['reason']  = null !== $post && '' !== $post->post_password ? 'protected' : 'changed';
+			$place['edits']   = [];
+			$place['judge']   = null;
+		}
+		unset( $place );
+
+		return $review;
 	}
 
 	/**
@@ -119,7 +198,6 @@ final class Review {
 			'record'     => '',
 			'claim'      => '',
 			'claimed_at' => 0,
-			'spent'      => 0,
 			'stopped'    => '',
 		];
 		$problem = '' === $from ? null : Fact::problem( $kind, $from );
@@ -235,8 +313,16 @@ final class Review {
 
 					return [ $review, [] ];
 				}
-				$batch = Judge::batch( $review['places'] );
-				if ( [] === $batch || self::is_judging( $review ) ) {
+				if ( self::is_judging( $review ) ) {
+					return [ $review, [] ];
+				}
+				$checked = self::withdrawn( $review );
+				$batch   = Judge::batch( $checked['places'] );
+				if ( $checked !== $review ) {
+					$review = $checked;
+					WordsStore::save_review( $review );
+				}
+				if ( [] === $batch ) {
 					return [ $review, [] ];
 				}
 				$review['claim']      = $claim;
@@ -273,12 +359,14 @@ final class Review {
 				if ( null === $now || $now['id'] !== $review['id'] || $now['claim'] !== $claim ) {
 					return $now ?? WordsStore::none();
 				}
-				$now['claim']  = '';
-				$now['spent'] += (int) ( $answer['credits'] ?? 0 );
+				$now['claim'] = '';
 				if ( isset( $answer['answer'] ) ) {
 					$now = Judge::apply( $now, $batch, (array) $answer['answer'] );
 				} else {
 					$now['stopped'] = (string) ( $answer['message'] ?? '' );
+					if ( Pages::uses_credits() && SiteSetup::may_have_charged( $answer ) ) {
+						$now['stopped'] .= ' ' . \__( 'It may still have used some credits.', 'plume-pro' );
+					}
 					// Paid for and unreadable: those are the person's, rather than paid for again.
 					if ( 'no_answer' === ( $answer['code'] ?? '' ) && (int) ( $answer['credits'] ?? 0 ) > 0 ) {
 						$now = Judge::apply( $now, $batch, [] );

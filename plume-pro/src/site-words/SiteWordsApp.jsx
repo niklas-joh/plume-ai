@@ -19,11 +19,40 @@ import { titleOf } from './words';
  */
 function Last( { record, busy, send } ) {
 	if ( record.back ) {
+		const left = !! record.held.length;
+
 		return (
 			<>
-				<Notice status="success" isDismissible={ false }>
-					{ __( 'Put back', 'plume-pro' ) }
+				<Notice
+					status={ left ? 'warning' : 'success' }
+					isDismissible={ false }
+				>
+					{ left
+						? __( 'Only partly put back', 'plume-pro' )
+						: __( 'Put back', 'plume-pro' ) }
 				</Notice>
+				{ left && (
+					<div className="plume-words-last">
+						<ul>
+							{ record.held.map( ( one, index ) => (
+								<li key={ index }>
+									<strong>{ one.title }</strong>:{ ' ' }
+									{ one.reason }
+								</li>
+							) ) }
+						</ul>
+						<Button
+							variant="primary"
+							isBusy={ 'put-back' === busy }
+							disabled={ !! busy }
+							onClick={ () =>
+								send( 'put-back', { id: record.id } )
+							}
+						>
+							{ __( 'Try again', 'plume-pro' ) }
+						</Button>
+					</div>
+				) }
 				{ !! record.kept.length && (
 					<p>
 						{ sprintf(

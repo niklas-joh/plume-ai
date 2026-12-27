@@ -249,6 +249,109 @@ class ChangeTest extends WordsTestCase {
 		$this->assertSame( $before, $this->stored() );
 	}
 
+	public function test_put_back_holds_what_it_cannot_save_and_tries_again_when_asked(): void {
+		$this->plant();
+		$before = $this->stored();
+		$this->change( $this->reviewed() );
+		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
+		update_post_meta( $this->ids['orders'], '_edit_lock', time() . ':' . $other );
+		wp_trash_post( $this->ids['nbsp'] );
+
+		$view = $this->put_back();
+
+		$this->assertEqualsCanonicalizing(
+			[
+				[
+					'title'  => 'Christmas orders',
+					'reason' => 'Somebody has it open',
+				],
+				[
+					'title'  => 'Sourdough',
+					'reason' => 'In the bin or deleted',
+				],
+			],
+			$view['record']['held']
+		);
+		$this->assertSame( [], $view['record']['kept'] );
+		$this->assertTrue( $view['record']['canUndo'] );
+		// A new search is not held up by what cannot be saved yet.
+		$this->assertNull( Review::may_begin() );
+
+		delete_post_meta( $this->ids['orders'], '_edit_lock' );
+		wp_untrash_post( $this->ids['nbsp'] );
+		$view = $this->put_back();
+
+		$this->assertSame( [], $view['record']['held'] );
+		$this->assertFalse( $view['record']['canUndo'] );
+		$this->assertSame( $before['orders'][1], get_post( $this->ids['orders'] )->post_content );
+		$this->assertSame( $before['nbsp'][1], get_post( $this->ids['nbsp'] )->post_content );
+	}
+
+	public function test_a_password_protected_post_and_its_search_words_are_left_to_the_person(): void {
+		$id = $this->planted( 'Members', [ 'Meet at 14 Mill Lane.' ], [ 'post_password' => 'crumb' ] );
+		update_post_meta( $id, '_plume_seo_description', 'Members meet at 14 Mill Lane on Fridays.' );
+
+		$view = $this->reviewed();
+
+		$this->assertSame( [ 'Members', 'Members' ], self::titles( $view, 'you' ) );
+		$this->assertSame( [], self::ticked( $view ) );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_a_post_given_a_password_after_the_search_is_never_sent(): void {
+		$id     = $this->planted( 'Members', [ 'Meet at 14 Mill Lane.' ] );
+		$review = Review::start( 'address', self::OLD, self::NEW );
+		wp_update_post(
+			[
+				'ID'            => $id,
+				'post_password' => 'crumb',
+			]
+		);
+
+		Review::judge( (int) $review['version'] );
+
+		$this->assertSame( [], $this->calls );
+		$this->assertSame( [ 'Members' ], self::titles( WordsState::view(), 'you' ) );
+	}
+
+	public function test_a_map_is_listed_only_where_it_looks_like_the_old_places(): void {
+		$map = static fn( string $src ): string => "\n\n<!-- wp:html -->\n<iframe src=\"{$src}\"></iframe>\n<!-- /wp:html -->";
+		$this->planted( 'Sitemap', [], [ 'post_content' => $map( 'https://example.test/sitemap-viewer' ) ] );
+		$this->planted(
+			'Visit',
+			[],
+			[ 'post_content' => self::paragraphs( [ 'Come to 14 Mill Lane.' ] ) . $map( 'https://www.openstreetmap.org/export/embed.html?bbox=1,2,3,4' ) ]
+		);
+
+		$view = $this->change( $this->reviewed() );
+
+		$this->assertNotContains( 'Sitemap', array_column( $view['rows'], 'title' ) );
+		// The words have changed, and the map may still show the old place.
+		$open = array_filter( $view['rows'], static fn( array $row ): bool => 'you' === $row['group'] && ! $row['done'] );
+		$this->assertSame( [ 'Visit' ], array_values( array_column( $open, 'title' ) ) );
+	}
+
+	public function test_the_same_search_again_keeps_what_the_ai_said(): void {
+		$this->plant();
+		$first = $this->reviewed();
+
+		$again = $this->reviewed();
+
+		$this->assertSame( 1, count( $this->calls ) );
+		$this->assertSame( array_column( $first['rows'], 'group' ), array_column( $again['rows'], 'group' ) );
+	}
+
+	public function test_a_question_to_the_ai_is_not_asked_again_while_it_may_still_be_answered(): void {
+		$this->assertTrue(
+			Review::is_judging(
+				[
+					'claim'      => 'a',
+					'claimed_at' => time() - 5 * MINUTE_IN_SECONDS,
+				]
+			)
+		);
+	}
+
 	public function test_a_reload_never_pays_twice_for_the_same_sentences(): void {
 		$this->plant();
 		$view = $this->reviewed();

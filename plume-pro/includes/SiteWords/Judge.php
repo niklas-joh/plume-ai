@@ -281,7 +281,7 @@ Answer for every number.';
 		$old   = self::words( $sentence );
 		$new   = self::words( $rewrite );
 		$known = $old . ' ' . $review['to'];
-		foreach ( [ '/[0-9]+/', '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/', '~(?:https?://|www\.)\S+|\b[A-Za-z0-9-]+\.(?:com|net|org|info|io|co|uk|de|fr|se|test|example|biz|shop|online|site|xyz|ru|cn)\b~i' ] as $pattern ) {
+		foreach ( [ '/[0-9]+/', '/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+/', '~(?:https?://|www\.)\S+|[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.\p{L}{2,}~iu' ] as $pattern ) {
 			preg_match_all( $pattern, $new, $in_new );
 			preg_match_all( $pattern, $known, $in_known );
 			if ( [] !== array_udiff( $in_new[0], $in_known[0], 'strcasecmp' ) ) {

@@ -70,6 +70,7 @@ class JudgeTest extends TestCase {
 			'a block comment'     => [ $start . '<!-- wp:html -->.' ],
 			'a phone number'      => [ $start . 'call 0900 123456.' ],
 			'a web address'       => [ $start . 'see bad-offers.com.' ],
+			'another ending'      => [ $start . 'see bad-offers.club.' ],
 			'an email address'    => [ $start . 'write to me@bad.example.' ],
 			'the old address'     => [ 'Find us at <strong>3 Station Road</strong>, once 14 Mill Lane.' ],
 			'no new street'       => [ 'Find us at <strong>our shop</strong>.' ],

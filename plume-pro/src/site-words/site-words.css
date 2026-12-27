@@ -202,8 +202,6 @@ body.wp-admin[class*="_page_plume-site-words"] #wpfooter {
 
 .plume-words__foot {
 	position: sticky;
-	/* Above the boxes of the rows that scroll under it. */
-	z-index: 1;
 	bottom: calc(-1 * var(--plume-space-4));
 	display: flex;
 	flex-wrap: wrap;
@@ -213,6 +211,9 @@ body.wp-admin[class*="_page_plume-site-words"] #wpfooter {
 	margin-bottom: calc(-1 * var(--plume-space-4));
 	padding-block: var(--plume-space-4);
 	background: var(--plume-color-bg);
+
+	/* Above the boxes of the rows that scroll under it. */
+	z-index: 1;
 }
 
 .plume-words__foot.is-static,

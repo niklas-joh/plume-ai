@@ -272,6 +272,11 @@ final class PublicWords {
 	/**
 	 * The lines of a page's words, as squashed() leaves them.
 	 *
+	 * An email address is not required to be seen, also one that stands alone in a paragraph:
+	 * services that hide addresses from robots change it in what comes back, and the page would
+	 * then count as not seen. So an address a plugin keeps from visitors can be read with its
+	 * page. The person sees it before it is used.
+	 *
 	 * @param string $content Saved content.
 	 * @return string[]
 	 */

@@ -607,14 +607,14 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		wp_set_current_user( $admin );
 		$table         = "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr><td>01632 960123</td><td>Monday to Friday</td></tr></tbody></table></figure>\n<!-- /wp:table -->";
-		$id            = $this->page( [ $table ], [ 'post_title' => 'Contact' ] );
+		$id            = $this->page( [ self::in_columns( $table ) ], [ 'post_title' => 'Contact' ] );
 		$this->replies = [
 			$this->revises( $id ),
 			$this->proposes(
 				[
 					[
 						'op'   => 'table',
-						'part' => 1,
+						'part' => 3,
 						'rows' => [ [ '01632 960999', 'Monday to Friday' ] ],
 					],
 				]
@@ -632,7 +632,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		wp_set_current_user( $admin );
 		$phone_block   = "<!-- wp:paragraph -->\n<p>Call 01632 960123.</p>\n<!-- /wp:paragraph -->";
-		$id            = $this->page( [ $phone_block ], [ 'post_title' => 'Contact' ] );
+		$id            = $this->page( [ self::in_columns( $phone_block ) ], [ 'post_title' => 'Contact' ] );
 		$this->replies = [
 			$this->revises( $id ),
 			$this->proposes(
@@ -664,14 +664,14 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$old           = $this->image( 'phone-old.jpg', 'Call 01632 960123' );
 		$new           = $this->image( 'phone-new.jpg', 'Call 01632 960999' );
 		$picture       = '<!-- wp:image {"id":' . $old . '} -->' . "\n" . '<figure class="wp-block-image"><img src="https://example.org/phone-old.jpg" alt="Call 01632 960123" class="wp-image-' . $old . '"/></figure>' . "\n" . '<!-- /wp:image -->';
-		$id            = $this->page( [ $picture ], [ 'post_title' => 'Contact' ] );
+		$id            = $this->page( [ self::in_columns( $picture ) ], [ 'post_title' => 'Contact' ] );
 		$this->replies = [
 			$this->revises( $id ),
 			$this->proposes(
 				[
 					[
 						'op'       => 'picture',
-						'part'     => 1,
+						'part'     => 3,
 						'image_id' => $new,
 					],
 				]
@@ -1053,7 +1053,11 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	}
 
 	private static function columns( string $words ): string {
-		return "<!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\"><!-- wp:paragraph -->\n<p>{$words}</p>\n<!-- /wp:paragraph --></div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->";
+		return self::in_columns( "<!-- wp:paragraph -->\n<p>{$words}</p>\n<!-- /wp:paragraph -->" );
+	}
+
+	private static function in_columns( string $block ): string {
+		return "<!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\">{$block}</div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->";
 	}
 
 	private function words( int $part, string $text ): array {

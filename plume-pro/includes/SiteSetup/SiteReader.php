@@ -86,6 +86,12 @@ final class SiteReader {
 	private const ALL_BYTES   = 12000;
 
 	/**
+	 * Longest answer to the reading. A site with much to tell fills it, and an answer cut off is
+	 * paid for and lost.
+	 */
+	private const READ_TOKENS = 2500;
+
+	/**
 	 * Most titles of further pages sent.
 	 */
 	private const MAX_TITLES = 48;
@@ -210,7 +216,7 @@ final class SiteReader {
 	 */
 	public static function estimate( int $bytes ): array {
 		// Our own instructions, three bytes to a token, and the answer, as the service counts them.
-		$high = (int) \ceil( ( 2300 + $bytes / 3 + 1000 ) * 2.1 / 2000 );
+		$high = (int) \ceil( ( 2300 + $bytes / 3 + self::READ_TOKENS ) * 2.1 / 2000 );
 
 		return [
 			'low'  => 4,
@@ -528,7 +534,7 @@ final class SiteReader {
 				'additionalProperties' => false,
 			],
 			'check'      => static fn( array $answer ): array|WP_Error => self::check( $answer, $full ),
-			'max_tokens' => 1600,
+			'max_tokens' => self::READ_TOKENS,
 		];
 	}
 
@@ -542,7 +548,7 @@ final class SiteReader {
 	 *         An error, in English for the AI, when there is no sentence.
 	 */
 	public static function check( array $answer, array $words ): array|WP_Error {
-		$sentence = self::sentence( $answer['sentence'] ?? '' );
+		$sentence = self::unaddressed( $answer['sentence'] ?? '', 200 );
 		if ( '' === $sentence ) {
 			return new WP_Error( 'plume_pro_read', 'Give the sentence that says who they are and what they do, without any address or number.' );
 		}
@@ -558,14 +564,15 @@ final class SiteReader {
 		}
 		$missing = [];
 		foreach ( (array) ( $answer['missing'] ?? [] ) as $page ) {
-			$title = SitePlan::line( \is_array( $page ) ? ( $page['title'] ?? '' ) : '', 60 );
-			if ( '' === $title || 1 === \preg_match( SitePlan::NOT_PLANNED, $title ) ) {
+			// Words on a page may have steered the AI, and a title goes to the page and the menu.
+			$title = self::unaddressed( \is_array( $page ) ? ( $page['title'] ?? '' ) : '', 60 );
+			if ( 0 === self::letters( $title ) || 1 === \preg_match( SitePlan::NOT_PLANNED, $title ) ) {
 				continue;
 			}
 			$missing[] = [
 				'kind'    => \is_string( $page['kind'] ?? null ) && isset( $kinds[ $page['kind'] ] ) ? $page['kind'] : 'other',
 				'title'   => $title,
-				'purpose' => SitePlan::line( $page['purpose'] ?? '', 120 ),
+				'purpose' => self::unaddressed( $page['purpose'] ?? '', 120 ),
 			];
 		}
 
@@ -936,14 +943,15 @@ final class SiteReader {
 	}
 
 	/**
-	 * The AI's sentence: one line, with no address or number in it.
+	 * A line the AI wrote from the pages, with no address or number left in it.
 	 *
-	 * @param mixed $value What was sent.
+	 * @param mixed $value  What was sent.
+	 * @param int   $length Most characters.
 	 * @return string
 	 */
-	private static function sentence( mixed $value ): string {
+	private static function unaddressed( mixed $value, int $length ): string {
 		// Plume AI's own rule for what an address is, so that none slips through here and is linked later.
-		$text = Pages::without_addresses( SitePlan::line( $value, 200 ) );
+		$text = Pages::without_addresses( SitePlan::line( $value, $length ) );
 
 		return \trim( (string) \preg_replace( [ '/\s+/u', '/\s+(?=[.,!?])/u' ], [ ' ', '' ], $text ) );
 	}

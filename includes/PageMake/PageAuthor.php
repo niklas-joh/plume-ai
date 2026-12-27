@@ -30,7 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class PageAuthor {
 
-	private const ASK_TOKENS   = 2000;
+	private const ASK_TOKENS   = 2500;
 	private const WRITE_TOKENS = 4000;
 	private const LONG_TOKENS  = 8000;
 	private const PICTURES     = 20;

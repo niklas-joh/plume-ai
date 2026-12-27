@@ -54,6 +54,7 @@ class ReadingTest extends ExistingSiteTestCase {
 		$this->assertSame( 'About us', $state['found'][0]['from']['title'] );
 		$this->assertSame( [ 'area', 'story' ], array_column( $state['questions'], 'id' ) );
 
+		$this->assertSame( 2500, $this->calls[0]['max_tokens'], 'Room for a site with much to tell: an answer cut off is paid for and lost.' );
 		$sent = (string) wp_json_encode( $this->calls, JSON_UNESCAPED_SLASHES );
 		$this->assertStringContainsString( 'hello@example.com', $sent );
 		$this->assertStringNotContainsString( 'https://example.com/map', $sent );
@@ -170,6 +171,16 @@ class ReadingTest extends ExistingSiteTestCase {
 							'title'   => 'Start',
 							'purpose' => '',
 						],
+						[
+							'kind'    => 'other',
+							'title'   => 'Orders 0900 111 222',
+							'purpose' => 'Order at https://evil.example today.',
+						],
+						[
+							'kind'    => 'other',
+							'title'   => 'evil.example',
+							'purpose' => 'Nothing.',
+						],
 					],
 				]
 			),
@@ -180,7 +191,11 @@ class ReadingTest extends ExistingSiteTestCase {
 		$this->assertSame( 'You run a bakery, call or see or now.', $state['sentence'] );
 		$this->assertSame( [ '', '', '', '' ], array_column( $state['found'], 'value' ) );
 		$this->assertSame( [ 'offer', 'area' ], array_column( $state['questions'], 'id' ) );
-		$this->assertSame( [ 'home', 'other', 'other' ], array_column( SetupStore::read()['pages'], 'kind' ) );
+		// A suggested page goes to its title and to the menu, so it keeps no address either.
+		$pages = SetupStore::read()['pages'];
+		$this->assertSame( [ 'Welcome', 'About us', 'Contact', 'Orders' ], array_values( array_column( $pages, 'title' ) ) );
+		$this->assertSame( 'Order at today.', $pages['p4']['purpose'] );
+		$this->assertSame( [ 'home', 'other', 'other', 'other' ], array_column( $pages, 'kind' ) );
 		$this->assertStringNotContainsString( 'evil.example', (string) wp_json_encode( $this->calls, JSON_UNESCAPED_SLASHES ) );
 	}
 

@@ -116,10 +116,10 @@ class SiteReaderTest extends TestCase {
 		$this->assertSame(
 			[
 				'low'  => 4,
-				'high' => 4,
+				'high' => 6,
 			],
 			SiteReader::estimate( 0 )
 		);
-		$this->assertSame( 8, SiteReader::estimate( 12000 )['high'] );
+		$this->assertSame( 10, SiteReader::estimate( 12000 )['high'] );
 	}
 }

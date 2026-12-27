@@ -294,7 +294,7 @@ final class Pages {
 	 *     @type array    $schema     JSON Schema of the answer, an object.
 	 *     @type callable $check      Takes the answer as an array. Returns it cleaned, or a WP_Error whose
 	 *                                message the AI is told. Never trust an answer it has not passed.
-	 *     @type int      $max_tokens Optional. Longest answer, at most 2000.
+	 *     @type int      $max_tokens Optional. Longest answer, at most 2500.
 	 * }
 	 * @return array{answer: mixed, credits: int}|array{code: string, message: string, credits?: int}
 	 *         `answer` is what `check` returned. Codes as refusal() and writing_refusal(), `out_of_credits`,

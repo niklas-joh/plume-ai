@@ -175,13 +175,14 @@ final class TurnPersister {
 	 * The replaced version is deleted, or it could still be saved for as long as drafts are
 	 * kept. The day asked for on the Calendar is kept with the draft, so a reload and a later
 	 * version still have it. It is only a suggestion: the person's own button schedules.
+	 * Where drafts are not shown beside the chat, nothing changes.
 	 *
 	 * @param TurnContext $context The turn.
 	 * @param array       $plan    The plan the reply proposes.
 	 * @return array The plan as it is now stored.
 	 */
 	private static function keep_draft( TurnContext $context, array $plan ): array {
-		if ( ! ToolExecutor::is_post_draft( $plan ) ) {
+		if ( ! ToolExecutor::is_post_draft( $plan ) || ! DraftPage::enabled() ) {
 			return $plan;
 		}
 

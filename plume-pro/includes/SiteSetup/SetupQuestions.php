@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\SiteSetup;
 
+use Plume\Extension\Pages;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -309,7 +311,7 @@ final class SetupQuestions {
 			if ( '' === $value
 				|| ( 'email' === $id && ! \is_email( $value ) )
 				|| ( 'phone' === $id && 1 !== preg_match( '/^(?=(?:\D*\d){5})[\p{Nd}+()\s.\-\/]+$/u', $value ) )
-				|| ! self::stands_in( $value, $pages[ $page ] )
+				|| ! Pages::stands_in( $value, $pages[ $page ] )
 			) {
 				continue;
 			}
@@ -524,37 +526,6 @@ final class SetupQuestions {
 	 */
 	private static function text( mixed $value ): string {
 		return \is_string( $value ) ? \mb_substr( self::plain( $value ), 0, self::BOX_LIMIT ) : '';
-	}
-
-	/**
-	 * Whether each comma- or newline-separated part of an answer stands on the page as written.
-	 * Punctuation between two digits is kept as part of the token (e.g. "4.50" stays together).
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $answer The answer to check.
-	 * @param string $words  The page's plain words.
-	 * @return bool
-	 */
-	private static function stands_in( string $answer, string $words ): bool {
-		$spaced = static function ( string $text ): string {
-			preg_match_all(
-				'~[\p{L}\p{M}\p{N}]+(?:(?<=\p{N})[\p{P}\p{S}](?=\p{N})[\p{L}\p{M}\p{N}]+)*~u',
-				\mb_strtolower( $text ),
-				$found
-			);
-			return implode( ' ', $found[0] );
-		};
-		$page  = ' ' . $spaced( $words ) . ' ';
-		$parts = array_filter(
-			array_map( $spaced, (array) preg_split( '/(?<!\p{Nd}),|,(?!\p{Nd})|\R/u', $answer ) ),
-			static fn( string $part ): bool => '' !== $part
-		);
-		foreach ( $parts as $part ) {
-			if ( ! str_contains( $page, " {$part} " ) ) {
-				return false;
-			}
-		}
-		return [] !== $parts;
 	}
 
 	/**

@@ -113,7 +113,16 @@ class AccessTest extends IntegrationTestCase {
 			'rest_api_init',
 			static function (): void {
 				register_rest_route(
-					'plume-pro/v1',
+					'plume-addon/v1',
+					'/anything',
+					[
+						'methods'             => 'GET',
+						'permission_callback' => '__return_true',
+						'callback'            => [ self::class, 'answer' ],
+					]
+				);
+				register_rest_route(
+					'someone-else/v1',
 					'/anything',
 					[
 						'methods'             => 'GET',
@@ -125,19 +134,30 @@ class AccessTest extends IntegrationTestCase {
 		);
 
 		wp_set_current_user( self::$users['author'] );
-		foreach ( [ '/plume/v1/conversations', '/Plume/V1/conversations', '/plume-pro/v1/anything' ] as $route ) {
+		foreach ( [ '/plume/v1/conversations', '/Plume/V1/conversations', '/plume-addon/v1/anything' ] as $route ) {
 			$response = $this->rest_do( 'GET', $route );
 			$this->assertSame( 403, $response->get_status(), $route );
 			$this->assertSame( 'plume_no_access', $response->as_error()->get_error_code(), $route );
 		}
 
+		$this->assertSame( 200, $this->rest_do( 'GET', '/someone-else/v1/anything' )->get_status() );
+
 		wp_set_current_user( self::$users['editor'] );
 		$this->assertSame( 200, $this->rest_do( 'GET', '/plume/v1/conversations' )->get_status() );
-		$this->assertSame( 200, $this->rest_do( 'GET', '/plume-pro/v1/anything' )->get_status() );
+		$this->assertSame( 200, $this->rest_do( 'GET', '/plume-addon/v1/anything' )->get_status() );
 
 		// The Plume service calls signed out; each route's own rule still decides.
 		wp_set_current_user( 0 );
-		$this->assertSame( 200, $this->rest_do( 'GET', '/plume-pro/v1/anything' )->get_status() );
+		$this->assertSame( 200, $this->rest_do( 'GET', '/plume-addon/v1/anything' )->get_status() );
+	}
+
+	/**
+	 * The handler of the add-on route: a class in Plume's namespace.
+	 *
+	 * @return bool
+	 */
+	public static function answer(): bool {
+		return true;
 	}
 
 	/**

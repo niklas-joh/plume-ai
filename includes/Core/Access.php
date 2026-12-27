@@ -49,9 +49,9 @@ final class Access {
 	];
 
 	/**
-	 * The REST namespaces of Plume and of its add-on.
+	 * Plume's own REST namespace.
 	 */
-	private const ROUTE_PREFIXES = [ '/plume/v1/', '/plume-pro/v1/' ];
+	private const ROUTE_PREFIX = '/plume/v1/';
 
 	/**
 	 * Every level an administrator can choose.
@@ -158,21 +158,25 @@ final class Access {
 	 * @param \WP_REST_Request $request  Request.
 	 * @return mixed
 	 */
-	public static function check_route( $response, $handler, $request ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- Fixed signature of the filter.
+	public static function check_route( $response, $handler, $request ) {
 		if ( \is_wp_error( $response ) ) {
 			return $response;
 		}
 
 		// Lower case, because core matches routes without regard to case.
-		$route = \strtolower( (string) $request->get_route() );
-		foreach ( self::ROUTE_PREFIXES as $prefix ) {
-			if ( \str_starts_with( $route, $prefix ) && \is_user_logged_in() && ! self::allows() ) {
-				return new \WP_Error(
-					'plume_no_access',
-					\__( 'Your role may not use Plume on this site.', 'plume' ),
-					[ 'status' => 403 ]
-				);
-			}
+		$ours = \str_starts_with( \strtolower( (string) $request->get_route() ), self::ROUTE_PREFIX );
+
+		// An add-on keeps its own namespace, so it is known by the class that answers.
+		$callback = $handler['callback'] ?? null;
+		$owner    = \is_array( $callback ) ? $callback[0] : '';
+		$ours     = $ours || \str_starts_with( \is_object( $owner ) ? \get_class( $owner ) : (string) $owner, 'Plume\\' );
+
+		if ( $ours && \is_user_logged_in() && ! self::allows() ) {
+			return new \WP_Error(
+				'plume_no_access',
+				\__( 'Your role may not use Plume on this site.', 'plume' ),
+				[ 'status' => 403 ]
+			);
 		}
 
 		return $response;

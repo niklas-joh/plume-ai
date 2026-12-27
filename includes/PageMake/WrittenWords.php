@@ -523,9 +523,11 @@ final class WrittenWords {
 			if ( ! isset( $found[ $kind ] ) ) {
 				continue;
 			}
+			// Only the words beside it say whether it is money, and a long text is not copied for each.
+			// Brackets come off, or years in them would not read as years.
 			if ( 'phone' === $kind
 				&& ( 1 !== preg_match( '/^[+(0]|\p{Nd}[\p{Zs}\-\x{2010}-\x{2015}.\/()]+\p{Nd}/u', $core )
-					|| self::is_figure( $core, substr( $text, 0, $at ), substr( $text, $at + strlen( $token ) ) ) ) ) {
+					|| self::is_figure( trim( $core, '()' ), mb_strcut( $text, max( 0, $at - 16 ), min( 16, $at ) ), mb_strcut( $text, $at + strlen( $token ), 16 ) ) ) ) {
 				continue;
 			}
 			$found[ $kind ][] = self::same_form( $kind, $core );

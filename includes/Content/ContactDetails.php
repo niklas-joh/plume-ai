@@ -24,9 +24,10 @@ final class ContactDetails {
 
 	/**
 	 * Postcodes of the United Kingdom, the Netherlands, Canada and, with its state, the United States.
-	 * Digits alone are left out, as years and prices read the same.
+	 * Digits alone are left out, as years and prices read the same. So is a Dutch one whose letters
+	 * are a unit or an era.
 	 */
-	private const POSTCODE = '/(?<![\p{L}\p{N}])(?:[A-Z]{1,2}[0-9][A-Z0-9]?[ \x{00A0}]?[0-9][A-Z]{2}|[0-9]{4}[ \x{00A0}]?[A-Z]{2}|[A-Z][0-9][A-Z][ \x{00A0}]?[0-9][A-Z][0-9]|[A-Z]{2}[ \x{00A0}][0-9]{5}(?:-[0-9]{4})?)(?![\p{L}\p{N}])/u';
+	private const POSTCODE = '/(?<![\p{L}\p{N}])(?:[A-Z]{1,2}[0-9][A-Z0-9]?[ \x{00A0}]?[0-9][A-Z]{2}|[0-9]{4}[ \x{00A0}]?(?!(?:MB|GB|KB|TB|KG|KM|CM|MM|ML|AD|BC)(?![\p{L}\p{N}]))[A-Z]{2}|[A-Z][0-9][A-Z][ \x{00A0}]?[0-9][A-Z][0-9]|[A-Z]{2}[ \x{00A0}][0-9]{5}(?:-[0-9]{4})?)(?![\p{L}\p{N}])/u';
 
 	/**
 	 * Whether a detail that was there is gone and another of its kind is new. Writing the same

@@ -56,6 +56,10 @@ class ContactDetailsTest extends TestCase {
 			'opening hours'                => [ 'Open 09.00 - 17.00', 'Open 10.00 - 18.00' ],
 			'a date'                       => [ 'From 01-02-2026', 'From 03-04-2027' ],
 			'a price'                      => [ 'Costs 1 250,00', 'Costs 1 500,00' ],
+			'a sum after its currency'     => [ 'Price SEK 4500 1200', 'Price SEK 4700 1200' ],
+			'years in brackets'            => [ 'Our story (2019-2025)', 'Our story (2019-2026)' ],
+			'a size'                       => [ 'Up to 1500 MB', 'Up to 2000 MB' ],
+			'a year and its era'           => [ 'Founded 1998 AD', 'Founded 1999 AD' ],
 			'a product code'               => [ 'Model 100200300', 'Model 100200999' ],
 			"a picture's file name"        => [ '<img src="IMG-0412-555123.jpg" alt="Shop">', '<img src="IMG-0413-555999.jpg" alt="Shop">' ],
 		];

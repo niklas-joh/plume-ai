@@ -97,6 +97,35 @@ class ContactHintTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A change the site lets the assistant apply itself is followed by the line too.
+	 *
+	 * @return void
+	 */
+	public function test_a_change_applied_without_asking_is_remembered(): void {
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_ALLOW );
+		$page = $this->page();
+		wp_update_post(
+			[
+				'ID'          => $page,
+				'post_status' => 'draft',
+			]
+		);
+
+		$result = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_update',
+			[
+				'post_id' => $page,
+				'changes' => 'New number',
+				'content' => self::AFTER,
+			],
+			$this->administrator
+		);
+
+		$this->assertSame( 'applied', $result['status'] );
+		$this->assertTrue( ChatPostActions::from_tool_result( 'plan_update', $result )['contact'] );
+	}
+
+	/**
 	 * Somebody who cannot manage the site is told nothing about Plume Pro.
 	 *
 	 * @return void

@@ -122,7 +122,9 @@ export default function SampleScreen() {
 
 				<p className="screen-reader-text" role="status">
 					{ drawing
-						? _n(
+						? // The words show no number, and _n() keeps every language's plural forms.
+							// eslint-disable-next-line @wordpress/i18n-plural-placeholder
+							_n(
 								'Drawing your sample page…',
 								'Drawing your sample pages…',
 								shown.length,

@@ -166,9 +166,11 @@ class ReadableSectionsTest extends IntegrationTestCase {
 
 		$preview = PagePreview::of_content( self::SECTION, false, 'Contact us' );
 
-		$theme = strpos( $preview, '.theme-stand-in' );
+		$theme       = strpos( $preview, '.theme-stand-in' );
+		$readablePos = strpos( $preview, ThemePages::readable_css() );
 		$this->assertNotFalse( $theme );
-		$this->assertGreaterThan( $theme, (int) strpos( $preview, ThemePages::readable_css() ) );
+		$this->assertNotFalse( $readablePos );
+		$this->assertGreaterThan( $theme, $readablePos );
 	}
 
 	/**

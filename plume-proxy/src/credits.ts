@@ -26,10 +26,8 @@ export function generatorCancelCreditUnits( rawTokenUnits: number ): number {
 }
 export const SEO_CREDITS = 1;
 /**
- * The `images` feature makes no picture: it is the one-sentence image
- * description behind "Write from post", so it is priced like an SEO text.
- *
- * @since NEXT_VERSION
+ * The `images` feature makes no picture: it writes the short image prompt and
+ * alt text behind "Write from post", so it is priced like an SEO text.
  */
 export const IMAGE_CREDITS = 1;
 

@@ -304,6 +304,16 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
 
+/* The build does not turn a gradient round, and here the row starts on the right.
+   With both sides faded it is the same either way. */
+[dir="rtl"] .plume-setup-bar__pages.is-more-before:not(.is-more-after) {
+	mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+
+[dir="rtl"] .plume-setup-bar__pages.is-more-after:not(.is-more-before) {
+	mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+
 .plume-setup-bar__name {
 	margin-inline-end: var(--plume-space-2);
 	color: var(--plume-color-text-primary);

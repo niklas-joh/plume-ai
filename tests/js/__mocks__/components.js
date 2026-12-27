@@ -137,10 +137,11 @@ module.exports = {
 				React.createElement( 'option', { key: o.value, value: o.value }, o.label )
 			)
 		),
-	TextControl: ( { label, value, onChange, type, placeholder, disabled, help, maxLength } ) => {
+	TextControl: ( { label, value, onChange, type, placeholder, disabled, help, maxLength, dir } ) => {
 		const input = React.createElement( 'input', {
 			'aria-label': label,
 			maxLength,
+			dir,
 			value,
 			onChange: ( e ) => onChange( e.target.value ),
 			type: type ?? 'text',

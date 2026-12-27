@@ -81,7 +81,7 @@ final class Publisher {
 					return [ 'refusal' => SiteSetup::with_url( SiteSetup::one_at_a_time() ) ];
 				}
 				if ( ! $record && ( ! $names || Drafts::fingerprint( $setup ) !== $setup['drawn'] ) ) {
-					return self::redraw();
+					return self::redraw( $setup );
 				}
 
 				$versions = [];
@@ -302,29 +302,32 @@ final class Publisher {
 	}
 
 	/**
-	 * Whether the new homepage can be shown in front, and whether that is ticked.
+	 * Whether the new homepage can be shown in front, and whether that is ticked. `for_admin` says
+	 * that it could be, but not by this person.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $setup Set-up.
-	 * @return array{offer: bool, ticked: bool, warning: string}
+	 * @return array{offer: bool, ticked: bool, warning: string, for_admin: bool}
 	 */
 	public static function front( array $setup ): array {
-		$offer = \current_user_can( 'manage_options' ) && ! self::theme_owns_front();
+		$possible = ! self::theme_owns_front();
 		// On a site with pages only a new Home can be put in front: a new version of it is there already.
-		if ( $offer && 'existing' === ( $setup['kind'] ?? '' ) ) {
-			$offer = (bool) \array_filter(
+		if ( $possible && 'existing' === ( $setup['kind'] ?? '' ) ) {
+			$possible = (bool) \array_filter(
 				$setup['pages'],
 				static fn( array $page ): bool => 'home' === $page['kind'] && ! Drafts::replaces( $page ) && Drafts::wanted( $setup, $page )
 			);
 		}
+		$offer = $possible && \current_user_can( 'manage_options' );
 		$posts = self::has_posts();
 
 		return [
-			'offer'   => $offer,
+			'offer'     => $offer,
 			// On a site with pages a new Home is only there to take the place of the latest posts,
 			// and is ticked by hand.
-			'ticked'  => $offer && ( $setup['front'] ?? ( 'page' !== \get_option( 'show_on_front' ) && ( ! $posts || 'existing' === ( $setup['kind'] ?? '' ) ) ) ),
-			'warning' => $offer && $posts ? \__( 'Your latest posts will no longer be on your front page.', 'plume-pro' ) : '',
+			'ticked'    => $offer && ( $setup['front'] ?? ( 'page' !== \get_option( 'show_on_front' ) && ( ! $posts || 'existing' === ( $setup['kind'] ?? '' ) ) ) ),
+			'warning'   => $offer && $posts ? \__( 'Your latest posts will no longer be on your front page.', 'plume-pro' ) : '',
+			'for_admin' => $possible && ! $offer,
 		];
 	}
 
@@ -383,6 +386,11 @@ final class Publisher {
 				} elseif ( 'changed' === ( $may['code'] ?? '' ) || ( ! isset( $may['code'] ) && ( $hashes[ $name ] ?? '' ) !== $may['hash'] ) ) {
 					$changed[] = Drafts::title( $page );
 				} elseif ( isset( $may['code'] ) ) {
+					// Plume AI speaks of one page. Here none has been published yet.
+					if ( 'unsaved' === $may['code'] ) {
+						$may['message'] = \__( 'This page has changes that are not saved yet, so nothing was published yet.', 'plume-pro' );
+					}
+
 					return Drafts::named( $may, Drafts::title( $page ) );
 				} else {
 					$versions[ $name ] = $may;
@@ -1069,6 +1077,9 @@ final class Publisher {
 						continue;
 					}
 					$record['kept'][] = $entry;
+				} elseif ( $page['begun'] && 'publish' !== \get_post_status( $page['id'] ) ) {
+					// Its status is the person's own, so it stays, and its address shows nothing.
+					$record['kept'][] = self::left( $title, self::hidden_as( (string) \get_post_status( $page['id'] ) ), (string) \get_edit_post_link( $page['id'], 'raw' ) );
 				}
 			} elseif ( $post && 'publish' === $post->post_status ) {
 				$edit = (string) \get_edit_post_link( $post->ID, 'raw' );
@@ -1090,6 +1101,20 @@ final class Publisher {
 		}
 
 		return $left;
+	}
+
+	/**
+	 * What is said of a page that got its words back and that visitors do not see.
+	 *
+	 * @param string $status Its status.
+	 * @return string
+	 */
+	private static function hidden_as( string $status ): string {
+		return match ( $status ) {
+			'trash' => \__( 'Its words are back, but it is in the bin, so visitors do not see it.', 'plume-pro' ),
+			'draft' => \__( 'Its words are back, but it is a draft, so visitors do not see it.', 'plume-pro' ),
+			default => \__( 'Its words are back, but it is not published, so visitors do not see it.', 'plume-pro' ),
+		};
 	}
 
 	/**
@@ -1151,11 +1176,22 @@ final class Publisher {
 	}
 
 	/**
-	 * The error for drafts that are behind the person's choices.
+	 * The error for drafts that are behind the person's choices. It names the pages that were to be
+	 * published and have been thrown away since, as they are gone from the screen.
 	 *
+	 * @param array<string, mixed> $setup Set-up.
 	 * @return WP_Error
 	 */
-	private static function redraw(): WP_Error {
-		return new WP_Error( 'plume_setup_redraw', \__( 'Something has changed since you last looked, so your pages were made again. Have another look.', 'plume-pro' ), [ 'status' => 409 ] );
+	private static function redraw( array $setup ): WP_Error {
+		$gone    = \array_filter(
+			$setup['pages'],
+			static fn( array $page ): bool => $page['wanted'] && PageWriter::written( $page ) && Drafts::thrown_away( $setup, $page )
+		);
+		$message = $gone
+			/* translators: %s: page titles. */
+			? \sprintf( \__( 'Left out, as they are now in the bin, deleted, a draft or behind a password: %s. Have another look.', 'plume-pro' ), \implode( ', ', \array_map( [ Drafts::class, 'title' ], $gone ) ) )
+			: \__( 'Something has changed since you last looked, so your pages were made again. Have another look.', 'plume-pro' );
+
+		return new WP_Error( 'plume_setup_redraw', $message, [ 'status' => 409 ] );
 	}
 }

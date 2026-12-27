@@ -539,4 +539,26 @@ class ReadingTest extends ExistingSiteTestCase {
 
 		$this->assertSame( 'Our story', PageWriter::brief( SetupStore::read(), 'p1' )['links']['p2'] );
 	}
+
+	public function test_no_second_home_is_offered_beside_a_page_of_that_name(): void {
+		self::page( 'Home' );
+		$this->replies = [ self::reading( [ 'found' => [], 'kinds' => [], 'missing' => [] ] ) ];
+
+		$state = self::call( 'POST', '/read' )[1];
+
+		$this->assertSame( [ 'replace' ], array_column( $state['pages'], 'mode' ) );
+	}
+
+	public function test_an_editor_is_not_told_of_a_front_page_that_is_set_already(): void {
+		self::bakery();
+		$setup = [
+			'kind'  => 'existing',
+			'pages' => [],
+			'front' => null,
+		];
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$this->assertFalse( Publisher::front( $setup )['for_admin'] );
+		$this->assertTrue( Publisher::front( [ 'kind' => 'new' ] + $setup )['for_admin'] );
+	}
 }

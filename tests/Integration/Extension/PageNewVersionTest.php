@@ -132,7 +132,7 @@ class PageNewVersionTest extends IntegrationTestCase {
 		$this->assertSame(
 			[
 				'title'      => 'Gardens',
-				'words'      => 'Open since 1998. Ring [01353 000000](tel:+441353000000) or see our gardens and prices .',
+				'words'      => 'Open since 1998. Ring [01353 000000](tel:+441353000000) or see our gardens and prices.',
 				'too_long'   => false,
 				'links_lost' => [ 'prices' ],
 			],
@@ -211,10 +211,19 @@ class PageNewVersionTest extends IntegrationTestCase {
 			],
 			$got['paths']
 		);
-		$this->assertSame( [ 'k1' => '01353 000000' ], $got['links_left'] );
+		$this->assertSame( [ 'k1' => '01353 000000', 0 => 'prices' ], $got['links_left'] );
 		$this->assertSame( [ '250' ], $got['figures'] );
 		$this->assertStringContainsString( 'Ring 01353 000000.', $got['sections'][0]['text'] );
 		$this->assertStringNotContainsString( 'k9', $got['sections'][0]['text'] );
+	}
+
+	public function test_a_link_that_cannot_be_kept_is_told_with_those_left_out(): void {
+		$this->replies = [ self::text( 'Gardens.' ) ];
+		$content       = '<!-- wp:paragraph --><p>We plant gardens. <a href="sms:+441353000000">Text us</a></p><!-- /wp:paragraph -->';
+
+		$got = Pages::write( [ 'post_id' => $this->published( $content ) ] );
+
+		$this->assertSame( [ 'Text us' ], array_values( $got['links_left'] ) );
 	}
 
 	public function test_a_long_page_gets_a_longer_answer_and_a_longer_one_is_refused(): void {

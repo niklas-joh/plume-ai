@@ -346,4 +346,10 @@ class NewVersionTest extends IntegrationTestCase {
 
 		$this->assertSame( [ false, true ], $paid );
 	}
+
+	public function test_no_space_comes_between_a_link_and_its_full_stop(): void {
+		$content = '<p>Write to <a href="mailto:a@b.example">a@b.example</a>. See <a href="/work/">our work</a>, please.</p>';
+
+		$this->assertSame( 'Write to [a@b.example](mailto:a@b.example). See [our work](/work/), please.', \Plume\PageMake\NewVersion::words( $content ) );
+	}
 }

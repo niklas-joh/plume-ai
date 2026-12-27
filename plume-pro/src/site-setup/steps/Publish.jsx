@@ -9,6 +9,7 @@ import {
 	missingDetails,
 	Row,
 	SiteStage,
+	Slow,
 	Why,
 } from '../parts';
 import { framed } from './Check';
@@ -130,6 +131,9 @@ export default function Publish( {
 	const titlesOf = ( list ) =>
 		list.map( ( page ) => page.title ).join( ', ' );
 	const titles = titlesOf( due.filter( ( page ) => ! isVersion( page ) ) );
+	// Each lost link is named in a row of its own.
+	const gone = ( page ) =>
+		losses( page.loses.filter( ( code ) => 'links' !== code ) );
 	const versions = due.filter( isVersion );
 	// A new version keeps its place in the menu, so only new pages are added.
 	const adds = pages.some( ( page ) => ! isVersion( page ) );
@@ -182,19 +186,17 @@ export default function Publish( {
 							) }
 						/>
 					) }
-					{ versions
-						.filter( ( page ) => losses( page.loses ) )
-						.map( ( page ) => (
-							<Row
-								key={ `lost-${ page.name }` }
-								title={ page.title }
-								note={ sprintf(
-									/* translators: %s: what is lost, such as "a map and a video". */
-									__( 'Will no longer have %s', 'plume-pro' ),
-									losses( page.loses )
-								) }
-							/>
-						) ) }
+					{ versions.filter( gone ).map( ( page ) => (
+						<Row
+							key={ `lost-${ page.name }` }
+							title={ page.title }
+							note={ sprintf(
+								/* translators: %s: what is lost, such as "a map and a video". */
+								__( 'Will no longer have %s', 'plume-pro' ),
+								gone( page )
+							) }
+						/>
+					) ) }
 					{ versions
 						.filter( ( page ) => page.links_left?.length )
 						.map( ( page ) => (
@@ -247,7 +249,7 @@ export default function Publish( {
 							/>
 						</li>
 					) }
-					{ state.front && ! state.can.front && (
+					{ state.front?.for_admin && (
 						<Row
 							note={ __(
 								'An administrator can make Home your front page.',
@@ -369,6 +371,7 @@ export default function Publish( {
 							? __( 'Publishing…', 'plume-pro' )
 							: __( 'Publish my site', 'plume-pro' ) }
 					</Button>
+					<Slow busy={ running || busy.undo } />
 					{ ! running && ! unfinished && (
 						<Button
 							__next40pxDefaultSize

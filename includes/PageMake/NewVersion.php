@@ -288,8 +288,9 @@ final class NewVersion {
 			$html
 		);
 		$html = (string) preg_replace_callback(
-			'#<a\b[^>]*?\shref\s*=\s*("|\')(.*?)\1[^>]*>(.*?)</a>#is',
-			static fn( array $found ): string => ' ' . $link( trim( \wp_strip_all_tags( $found[3] ) ), $found[2] ) . ' ',
+			'#<a\b[^>]*?\shref\s*=\s*("|\')(.*?)\1[^>]*>(.*?)</a>([.,;:!?])?#is',
+			// No space before a full stop or comma, or the new version may copy it.
+			static fn( array $found ): string => ' ' . $link( trim( \wp_strip_all_tags( $found[3] ) ), $found[2] ) . ( $found[4] ?? ' ' ),
 			$html
 		);
 		$html = (string) preg_replace( '/<h([1-6])\b[^>]*>/i', "\n## ", $html );

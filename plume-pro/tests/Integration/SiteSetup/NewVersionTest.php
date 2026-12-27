@@ -532,8 +532,10 @@ class NewVersionTest extends ExistingSiteTestCase {
 			);
 		}
 
-		$this->assertSame( [], Publisher::undo()['left'] );
+		$left = Publisher::undo()['left'];
 
+		$this->assertSame( [ 'About us' ], array_column( $left, 'title' ) );
+		$this->assertStringContainsString( 'trash' === $status ? 'in the bin' : 'a draft', $left[0]['reason'] );
 		$this->assertSame( $status, get_post_status( $pages[1] ) );
 		$this->assertSame( $was, self::contents( $pages ) );
 		$this->assertNull( SetupStore::read_record() );
@@ -633,5 +635,46 @@ class NewVersionTest extends ExistingSiteTestCase {
 			],
 			PageWriter::version_estimate( $id )
 		);
+	}
+
+	public function test_a_page_that_can_no_longer_be_written_over_says_so_on_the_check(): void {
+		$pages   = $this->versions();
+		$request = $this->request();
+		update_post_meta( $pages[1], '_elementor_edit_mode', 'builder' );
+		update_post_meta( $pages[1], '_elementor_data', '[{"id":"a"}]' );
+
+		$this->assertSame( 'page_builder', Publisher::publish( $request )['refusal']['code'] );
+
+		$state = SetupState::build( SetupStore::read() );
+		$this->assertSame( 'This page is made with Elementor, so it was left as it is.', $state['pages'][1]['problem'] );
+		$this->assertSame( '', $state['pages'][0]['problem'] );
+	}
+
+	public function test_a_page_thrown_away_after_the_check_is_named(): void {
+		$pages   = $this->versions();
+		$request = $this->request();
+		wp_trash_post( $pages[1] );
+
+		$got = Publisher::publish( $request );
+
+		$this->assertSame( 'plume_setup_redraw', $got->get_error_code() );
+		$this->assertStringContainsString( 'About us', $got->get_error_message() );
+	}
+
+	public function test_unsaved_work_is_said_to_have_stopped_everything(): void {
+		$pages   = $this->versions();
+		$request = $this->request();
+		wp_create_post_autosave(
+			[
+				'post_ID'      => $pages[1],
+				'post_type'    => 'page',
+				'post_content' => 'Half typed.',
+				'post_title'   => 'About us',
+			]
+		);
+
+		$got = Publisher::publish( $request );
+
+		$this->assertSame( 'About us: This page has changes that are not saved yet, so nothing was published yet.', $got['refusal']['message'] );
 	}
 }

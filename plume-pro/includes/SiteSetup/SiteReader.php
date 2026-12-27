@@ -848,7 +848,7 @@ final class SiteReader {
 		}
 		$setup['lead'] = $offered ? 'p1' : '';
 
-		if ( 'page' !== \get_option( 'show_on_front' ) ) {
+		if ( 'page' !== \get_option( 'show_on_front' ) && ! self::has_page( $all['home']['title'] ) ) {
 			$setup = SitePlan::with_page( $setup, 'home', $all['home']['title'], $all['home']['purpose'] );
 		}
 		$added = [];

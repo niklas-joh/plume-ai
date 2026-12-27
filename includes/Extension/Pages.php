@@ -408,7 +408,8 @@ final class Pages {
 	 *         `sections` in the shape fill() takes. `to_check` lists what the person still has to fill
 	 *         in. Codes as ask(). With `post_id` also `hash` of the content that was read, `paths`
 	 *         (name => address of the page's own links, to merge into `links` for show() and replace()),
-	 *         `links_left` (name => words of the links the answer does not have) and `figures` (numbers
+	 *         `links_left` (the words of the links the new version will not have: by name where the
+	 *         answer left one out, then those that could not be kept) and `figures` (numbers
 	 *         that are neither on the page nor typed); and the codes of page_state() and page_words(),
 	 *         `locked`, `unsaved`, `changed` and `too_long`.
 	 */
@@ -458,7 +459,7 @@ final class Pages {
 		return $written + [
 			'hash'       => md5( $post->post_content ),
 			'paths'      => $read['paths'],
-			'links_left' => NewVersion::links_left( $written['sections'], $read['labels'] ),
+			'links_left' => array_merge( NewVersion::links_left( $written['sections'], $read['labels'] ), $read['lost'] ),
 			'figures'    => WrittenWords::figures( $written['sections'], implode( "\n", [ $today['title'], $known, (string) ( $page['known'] ?? '' ) ] ) ),
 		];
 	}

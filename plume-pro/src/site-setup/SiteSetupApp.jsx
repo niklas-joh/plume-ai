@@ -115,7 +115,8 @@ const named = ( { title, reason } ) =>
  * @return {ReactElement} The screen.
  */
 export default function SiteSetupApp( { chatUrl, footerUrl } ) {
-	const { state, busy, error, send, refresh, clearError } = useSetup();
+	const { state, busy, error, send, tick, saving, refresh, clearError } =
+		useSetup();
 	const writing = useWriting( state, send, refresh );
 	const [ override, setOverride ] = useState( '' );
 	const [ modal, setModal ] = useState( '' );
@@ -207,10 +208,21 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 	}, [ shownState ] );
 
 	const choose = ( data, alone = false ) =>
-		send( alone ? 'stop' : 'choose', {
-			path: '/choices',
-			data: alone ? data : { version: state.version, ...data },
-		} );
+		data.pages
+			? tick( data.pages )
+			: send( alone ? 'stop' : 'choose', {
+					path: '/choices',
+					data: alone ? data : { version: state.version, ...data },
+				} );
+	const leave = async ( event ) => {
+		const ticks = saving();
+		if ( ticks ) {
+			event.preventDefault();
+			if ( await ticks ) {
+				window.location.assign( chatUrl );
+			}
+		}
+	};
 	const draw = () =>
 		send( 'drafts', { path: '/drafts', data: { version: state.version } } );
 	const check = async () => {
@@ -377,7 +389,8 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 						data: { version: state.version, ...data },
 					} );
 					// A page changed since goes back to the check first, and so
-					// does a new version that misses a detail: its box is there.
+					// does a new version that misses a detail or that can no
+					// longer be written over: the way on is there.
 					const code = got?.error?.code;
 					const unfilled =
 						'plume_setup_gaps' === code &&
@@ -386,7 +399,13 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 								isVersion( page ) &&
 								got.error.data?.names?.includes( page.title )
 						);
-					if (
+					const stuck = got?.answer?.pages?.some(
+						( page ) =>
+							isVersion( page ) && page.wanted && page.problem
+					);
+					if ( stuck ) {
+						setOverride( '' );
+					} else if (
 						unfilled ||
 						[
 							'plume_setup_redraw',
@@ -484,7 +503,11 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 				<div className="plume-setup__header-end">
 					{ /* After putting back, the screen's own button is the way. */ }
 					{ ( 'live' !== shownView || state.record ) && (
-						<Button variant="tertiary" href={ chatUrl }>
+						<Button
+							variant="tertiary"
+							href={ chatUrl }
+							onClick={ leave }
+						>
 							{ 'live' === shownView
 								? __( 'Back to chat', 'plume-pro' )
 								: __( 'Save and leave', 'plume-pro' ) }

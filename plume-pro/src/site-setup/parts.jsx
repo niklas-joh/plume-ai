@@ -111,6 +111,42 @@ export function Spent( { state } ) {
 	);
 }
 
+// How long a busy button stands before something is said about it.
+const SLOW_MS = 20000;
+
+/**
+ * A word for somebody watching a button that stays busy, as after a request the
+ * server never finished.
+ *
+ * @example
+ * <Slow busy={ running } />
+ *
+ * @param {Object}  props
+ * @param {boolean} [props.busy] Whether the button is busy.
+ * @return {?ReactElement} The line, after a while.
+ */
+export function Slow( { busy } ) {
+	const [ slow, setSlow ] = useState( false );
+	useEffect( () => {
+		if ( ! busy ) {
+			return undefined;
+		}
+		const timer = window.setTimeout( () => setSlow( true ), SLOW_MS );
+		return () => {
+			window.clearTimeout( timer );
+			setSlow( false );
+		};
+	}, [ busy ] );
+	return slow && busy ? (
+		<p role="status">
+			{ __(
+				'If this stays, you can carry on from here in a few minutes.',
+				'plume-pro'
+			) }
+		</p>
+	) : null;
+}
+
 /**
  * An address as the browser reads it, or null for one it cannot, such as a
  * half typed one somebody left on a page.

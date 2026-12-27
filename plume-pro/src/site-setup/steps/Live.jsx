@@ -1,7 +1,7 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import { Row, SiteStage, Why } from '../parts';
+import { Row, SiteStage, Slow, Why } from '../parts';
 
 /**
  * The published site, or what was just put back. Without a published page to
@@ -112,6 +112,7 @@ export default function Live( {
 			) }
 			<Why error={ error } />
 			<div className="plume-setup__foot">
+				<Slow busy={ busy.undo } />
 				{ record ? (
 					<>
 						<Button

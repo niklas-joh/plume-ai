@@ -26,7 +26,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * plugin leaves out of the text, not a page it only guards by sending visitors elsewhere.
  *
  * Both methods send requests to the site itself, so call them only for something a person asked for.
- * Each address is asked for once in a request, and after one page gives no answer no other page is.
+ * Each address is asked for once in a request, after one page gives no answer no other page is, and
+ * after 20 seconds of asking nothing more is: what was not asked for counts as not seen.
  *
  * @since NEXT_VERSION
  */
@@ -41,6 +42,21 @@ final class PublicWords {
 	 * Seconds to wait for the site.
 	 */
 	private const TIMEOUT = 10;
+
+	/**
+	 * Seconds of asking in one request, so that a slow site does not outlast the host's time limit.
+	 */
+	private const BUDGET = 20;
+
+	/**
+	 * Cache key of the seconds spent asking.
+	 */
+	private const SPENT = 'seconds-spent';
+
+	/**
+	 * The `code` of an address that was not asked for, as the time was used up.
+	 */
+	private const NOT_ASKED = -1;
 
 	/**
 	 * Most bytes taken of an answer.
@@ -80,6 +96,9 @@ final class PublicWords {
 		// A site that cannot reach itself would otherwise be waited for again with every page.
 		if ( ! \is_array( $home ) || 0 !== $home['code'] ) {
 			$got = self::fetch( (string) \get_permalink( $page ), true );
+			if ( self::NOT_ASKED === $got['code'] ) {
+				return false;
+			}
 			if ( $got['code'] > 0 && $got['code'] < 400 && self::holds( $got['text'], $lines ) && self::shows( $got['html'], $pictures ) ) {
 				return true;
 			}
@@ -100,6 +119,9 @@ final class PublicWords {
 	 */
 	public static function closed( \WP_Post $page ): bool {
 		$home = self::fetch( \home_url( '/' ) );
+		if ( self::NOT_ASKED === $home['code'] ) {
+			return false;
+		}
 		if ( 0 === $home['code'] || $home['code'] >= 400 ) {
 			return true;
 		}
@@ -109,7 +131,12 @@ final class PublicWords {
 			return false;
 		}
 
-		return $home['text'] === $missing['text'] && self::fetch( (string) \get_permalink( $page ), true )['text'] === $home['text'];
+		if ( self::NOT_ASKED === $missing['code'] || $home['text'] !== $missing['text'] ) {
+			return false;
+		}
+		$at_page = self::fetch( (string) \get_permalink( $page ), true );
+
+		return self::NOT_ASKED !== $at_page['code'] && $at_page['text'] === $home['text'];
 	}
 
 	/**
@@ -131,7 +158,8 @@ final class PublicWords {
 	 *
 	 * @param string $url     Address on this site.
 	 * @param bool   $of_page Whether it is the address of the page being judged.
-	 * @return array{code: int, url: string, text: string, html: string} `code` 0 without an answer, `url` where
+	 * @return array{code: int, url: string, text: string, html: string} `code` 0 without an answer and
+	 *         NOT_ASKED once the time is used up, `url` where
 	 *         redirects ended, `text` the words, as squashed() leaves them, and `html` the answer as sent.
 	 */
 	private static function fetch( string $url, bool $of_page = false ): array {
@@ -150,6 +178,11 @@ final class PublicWords {
 		if ( $of_page && ( self::host( $url ) !== self::host( \home_url( '/' ) ) || \wp_cache_get( self::SILENT, self::CACHE ) ) ) {
 			return $none;
 		}
+		$spent = (float) \wp_cache_get( self::SPENT, self::CACHE );
+		if ( $spent >= self::BUDGET ) {
+			return [ 'code' => self::NOT_ASKED ] + $none;
+		}
+		$from = microtime( true );
 		// The safe request checks the address of each redirect as well.
 		$response = \wp_safe_remote_get(
 			$url,
@@ -161,7 +194,8 @@ final class PublicWords {
 				'sslverify'           => \apply_filters( 'https_local_ssl_verify', false ),
 			]
 		);
-		$got      = $none;
+		\wp_cache_set( self::SPENT, $spent + microtime( true ) - $from, self::CACHE );
+		$got = $none;
 		if ( ! \is_wp_error( $response ) ) {
 			$html = (string) \wp_remote_retrieve_body( $response );
 			$got  = [
@@ -296,7 +330,7 @@ final class PublicWords {
 	 * @return string
 	 */
 	private static function squashed( string $html ): string {
-		$html = (string) preg_replace( '#<!--.*?-->|<(script|style|noscript)\b.*?</\1\s*>#is', '', $html );
+		$html = (string) preg_replace( '#<!--.*?-->|<(head|script|style|noscript)\b.*?</\1\s*>#is', '', $html );
 		$text = html_entity_decode( \wptexturize( \wp_strip_all_tags( $html ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 
 		return (string) preg_replace( '/[^\p{L}\p{N}]+/u', '', mb_strtolower( \wp_check_invalid_utf8( $text, true ) ) );

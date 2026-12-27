@@ -162,6 +162,7 @@ export function Understood( { state, busy, send, onDone, onShow } ) {
 				className="plume-setup-field"
 				label={ __( 'Your business, in a sentence', 'plume-pro' ) }
 				hideLabelFromVision
+				dir="auto"
 				maxLength={ LIMIT }
 				rows={ 3 }
 				value={ sentence }
@@ -191,6 +192,8 @@ export function Understood( { state, busy, send, onDone, onShow } ) {
 										)
 									: undefined
 							}
+							// Right to left would turn a number's groups round.
+							dir={ 'phone' === one.id ? 'ltr' : 'auto' }
 							rows={ 2 }
 							maxLength={ LIMIT }
 							value={ values[ one.id ] ?? '' }

@@ -569,3 +569,188 @@ test( 'a site whose pages may none be written again offers chat', async () => {
 	expect( heading() ).toBe( 'Your pages are made with Elementor.' );
 	expect( button( 'Open chat' ).getAttribute( 'href' ) ).toBe( '/chat' );
 } );
+
+// Answers when the test says so.
+const later = () => {
+	let answer;
+	let fail;
+	apiFetch.mockReturnValueOnce(
+		new Promise( ( resolve, reject ) => {
+			answer = resolve;
+			fail = reject;
+		} )
+	);
+	return {
+		answer: async ( value ) => {
+			await act( async () => answer( value ) );
+			await flush();
+		},
+		fail: async ( error ) => {
+			await act( async () => fail( error ) );
+			await flush();
+		},
+	};
+};
+const box = ( name ) =>
+	container.querySelector( `input[aria-label="${ name }"]` );
+const ticking = ( ...wanted ) =>
+	setup( {
+		step: 'pages',
+		pages: [ 'Home', 'Services', 'About' ].map( ( title, index ) =>
+			page( `p${ index + 1 }`, title, {
+				wanted: wanted[ index ] ?? false,
+			} )
+		),
+	} );
+
+test( 'a tick shows at once, and later ones wait their turn to be saved', async () => {
+	await open( ticking() );
+	const first = later();
+
+	await press( box( 'Home' ) );
+	await press( box( 'Services' ) );
+	await press( box( 'About' ) );
+
+	expect( box( 'Services' ).checked ).toBe( true );
+	expect( button( 'Write 3 pages' ) ).toBeDefined();
+	expect( sent() ).toHaveLength( 2 );
+
+	const second = later();
+	await first.answer( { ...ticking( true ), version: 2 } );
+
+	expect( sent()[ 2 ].data ).toEqual( {
+		version: 2,
+		pages: { p2: true, p3: true },
+	} );
+
+	apiFetch.mockResolvedValue( { ...ticking( true, true, true ), version: 4 } );
+	await press( button( 'Write 3 pages' ) );
+
+	// Writing waits for the last save, and then names the set-up as it is.
+	expect( sent() ).toHaveLength( 3 );
+
+	await second.answer( { ...ticking( true, true, true ), version: 3 } );
+
+	expect( sent()[ 3 ].data ).toEqual( { version: 3, asked: true } );
+} );
+
+test( 'a tick that cannot be saved is taken back, and nothing that waited is sent', async () => {
+	await open( ticking( true ) );
+	const save = later();
+
+	await press( box( 'Services' ) );
+	await press( button( 'Write 2 pages' ) );
+	const leaving = new window.MouseEvent( 'click', {
+		bubbles: true,
+		cancelable: true,
+	} );
+	await act( async () => button( 'Save and leave' ).dispatchEvent( leaving ) );
+
+	expect( leaving.defaultPrevented ).toBe( true );
+
+	await save.fail( {
+		code: 'plume_setup_stale',
+		message: 'This was changed in another tab.',
+		data: { status: 409, state: { ...ticking( true ), version: 2 } },
+	} );
+
+	expect( box( 'Services' ).checked ).toBe( false );
+	expect( container.textContent ).toContain(
+		'This was changed in another tab.'
+	);
+	expect( sent() ).toHaveLength( 2 );
+} );
+
+test( 'a button that stays busy says that the person can carry on later', async () => {
+	jest.useFakeTimers();
+	try {
+		apiFetch.mockResolvedValue(
+			setup( {
+				step: 'check',
+				publishing: true,
+				pages: [ written( 'p1', 'Services' ) ],
+			} )
+		);
+		await act( async () => {
+			root.render( <SiteSetupApp chatUrl="/chat" footerUrl="" /> );
+		} );
+		await press( button( 'Get ready to publish' ) );
+
+		expect( container.textContent ).not.toContain( 'If this stays' );
+
+		await act( async () => jest.advanceTimersByTime( 20000 ) );
+
+		expect( container.textContent ).toContain(
+			'If this stays, you can carry on from here in a few minutes.'
+		);
+	} finally {
+		jest.useRealTimers();
+	}
+} );
+
+test( 'a page that can no longer be written over sends publishing back to the check', async () => {
+	const ready = setup( {
+		step: 'check',
+		pages: [ written( 'p1', 'Services', { loses: [ 'links' ] } ) ],
+	} );
+	await open( ready );
+	await press( button( 'Get ready to publish' ) );
+	// Each lost link has a row of its own.
+	expect( container.textContent ).not.toContain( 'Will no longer have' );
+	apiFetch.mockResolvedValueOnce( {
+		...ready,
+		refusal: {
+			code: 'page_builder',
+			message: 'Services: made with Elementor.',
+			url: '',
+		},
+		pages: [
+			written( 'p1', 'Services', { problem: 'Made with Elementor.' } ),
+		],
+	} );
+
+	await press( button( 'Publish my site' ) );
+
+	expect( heading() ).toBe( 'Walk through your site' );
+	expect( button( 'Leave as it is: Services' ) ).toBeDefined();
+} );
+
+test( 'only somebody else is told that an administrator can set the front page', async () => {
+	const publish = async ( forAdmin ) => {
+		await open(
+			setup( {
+				step: 'check',
+				front: {
+					offer: false,
+					ticked: false,
+					warning: '',
+					for_admin: forAdmin,
+				},
+				can: { write: true, publish: true, front: false },
+				pages: [ written( 'p1', 'Services' ) ],
+			} )
+		);
+		await press( button( 'Get ready to publish' ) );
+		return container.textContent;
+	};
+
+	expect( await publish( true ) ).toContain(
+		'An administrator can make Home your front page.'
+	);
+	await act( async () => root.render( null ) );
+	expect( await publish( false ) ).not.toContain( 'An administrator can' );
+} );
+
+test( 'a found phone number is read from the left in every language', async () => {
+	await open(
+		setup( {
+			understood: false,
+			found: [
+				{ id: 'phone', label: 'Phone', value: '01632 1', from: null },
+			],
+			pages: [ page( 'p1', 'Home' ) ],
+		} )
+	);
+
+	expect( box( 'Phone' ).getAttribute( 'dir' ) ).toBe( 'ltr' );
+} );

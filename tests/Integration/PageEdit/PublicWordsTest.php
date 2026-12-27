@@ -292,4 +292,21 @@ class PublicWordsTest extends IntegrationTestCase {
 		$this->assertFalse( PublicWords::seen( $this->page ) );
 		$this->assertSame( [], $this->asked );
 	}
+
+	public function test_titles_alone_do_not_make_a_closed_site_look_open(): void {
+		foreach ( [ 'home', 'page', 'missing' ] as $which ) {
+			$this->site[ $which ] = [ 200, "<head><title>{$which}</title></head><h1>Coming soon</h1>" ];
+		}
+
+		$this->assertTrue( PublicWords::closed( $this->page ) );
+	}
+
+	public function test_a_page_is_not_asked_for_once_a_slow_site_has_used_the_time(): void {
+		wp_cache_add_non_persistent_groups( 'plume_public_words' );
+		wp_cache_set( 'seconds-spent', 20.0, 'plume_public_words' );
+
+		$this->assertFalse( PublicWords::seen( $this->page ) );
+		$this->assertFalse( PublicWords::closed( $this->page ) );
+		$this->assertSame( [], $this->asked );
+	}
 }

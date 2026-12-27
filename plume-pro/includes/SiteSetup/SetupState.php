@@ -24,6 +24,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class SetupState {
 
 	/**
+	 * Refusals of Pages::page_state() that are about one page and do not pass by themselves.
+	 */
+	private const LASTING = [ 'not_allowed', 'not_published', 'not_public', 'page_builder', 'template', 'would_alter', 'in_use' ];
+
+	/**
 	 * Build the state.
 	 *
 	 * `id` tells one set-up from the next, whose version starts again. `publishing` says that another
@@ -103,6 +108,10 @@ final class SetupState {
 				? $entry && ( $entry['published'] || ( $entry['begun'] && $post && md5( $post->post_content ) === $entry['hash'] ) )
 				: null !== $post && 'publish' === $post->post_status;
 			$written = PageWriter::written( $page );
+			// Said on the check, where the page can be left out, rather than at every press of publish.
+			$stuck   = $checking && $replaces && $written && ! $live && ! $publishing && Drafts::wanted( $setup, $page )
+				? Pages::page_state( (int) $page['from'] )
+				: [];
 			$pages[] = [
 				'name'        => $name,
 				'title'       => Drafts::title( $page ),
@@ -114,9 +123,9 @@ final class SetupState {
 				'path'        => $page['path'],
 				'mode'        => $page['mode'],
 				'loses'       => $page['loses'],
-				'links_left'  => array_values( $page['links_left'] ),
+				'links_left'  => array_values( array_unique( $page['links_left'] ) ),
 				'figures'     => $page['figures'],
-				'problem'     => $live ? '' : $page['problem'],
+				'problem'     => $live ? '' : ( \in_array( $stuck['code'] ?? '', self::LASTING, true ) ? $stuck['message'] : $page['problem'] ),
 				'cost'        => $metered && $replaces ? PageWriter::version_estimate( (int) $page['from'] ) : null,
 				// A new Home on a site whose front page lists posts would take their place.
 				'takes_posts' => ! $replaces && 'existing' === $setup['kind'] && 'home' === $page['kind'] && 'page' !== \get_option( 'show_on_front' ),

@@ -67,7 +67,7 @@ final class PlanMyWeek implements StepHandler {
 	public const POST_TIME = '09:00';
 
 	/**
-	 * Credits one run may spend: four posts at 10 credits and the ideas at about 3, with room to spare.
+	 * Credits one run may spend: four posts at 8 credits and the ideas at about 3, with room to spare.
 	 * The Worker's Pro run limit is the same figure.
 	 *
 	 * @since 2.5.0

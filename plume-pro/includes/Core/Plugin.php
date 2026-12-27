@@ -14,6 +14,7 @@ use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
 use Plume\Pro\Licensing\UpdateGuard;
+use Plume\Pro\Pages\PageLayouts;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunPrivacy;
 use Plume\Pro\Runs\RunRetention;
@@ -134,6 +135,8 @@ final class Plugin {
 
 		PrivacyPolicy::register();
 		ManagedLink::register();
+		// Needs none of the run engine below.
+		PageLayouts::register();
 		if ( Api::supports( 'pages.make' ) ) {
 			SiteSetup::register();
 		}

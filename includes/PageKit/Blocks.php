@@ -255,9 +255,10 @@ final class Blocks {
 	 * @param string                                   $ratio   Aspect ratio such as '4/3'.
 	 * @param string                                   $radius  Corner radius, or '' for square corners.
 	 * @param bool                                     $fill    Stretch to the full width, also a picture smaller than that.
+	 * @param array<string, string>                    $margin  Room around it, side ('top' or 'bottom') => space.
 	 * @return string
 	 */
-	public static function image( array $picture, string $ratio, string $radius = self::CARD_RADIUS, bool $fill = false ): string {
+	public static function image( array $picture, string $ratio, string $radius = self::CARD_RADIUS, bool $fill = false, array $margin = [] ): string {
 		$attrs   = [
 			'id'          => $picture['id'],
 			'aspectRatio' => $ratio,
@@ -277,6 +278,12 @@ final class Blocks {
 			$classes                           .= ' has-custom-border';
 			$styles['border-radius']            = $radius;
 		}
+		// The editor puts a margin on the figure and everything else here on the picture.
+		$outer = [];
+		foreach ( $margin as $side => $space ) {
+			$attrs['style']['spacing']['margin'][ $side ] = $space;
+			$outer[ 'margin-' . $side ]                   = $space;
+		}
 		$styles['aspect-ratio'] = $ratio;
 		$styles['object-fit']   = 'cover';
 		if ( $fill ) {
@@ -285,7 +292,7 @@ final class Blocks {
 		}
 		// Attributes in alphabetical order and no closing slash: WordPress rewrites a picture that way for
 		// people who cannot post any HTML, and the page is only saved if it comes through unchanged.
-		$html = '<figure class="' . $classes . '"><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
+		$html = '<figure class="' . $classes . '"' . ( $outer ? ' style="' . self::css( $outer ) . '"' : '' ) . '><img alt="' . $picture['alt'] . '" class="wp-image-' . $picture['id']
 			. '" src="' . $picture['url'] . '" style="' . self::css( $styles ) . '"></figure>';
 
 		return self::wrap( 'image', $attrs, $html );
@@ -416,9 +423,11 @@ final class Blocks {
 	 * @param string               $citation Escaped name, with their role if any.
 	 * @param array<string, mixed> $surface  `text`, `bg` and `link` colours.
 	 * @param string               $radius   Corner radius, or '' for square corners.
+	 * @param string               $size     Font size of the quotation.
+	 * @param string               $align    'center', or '' for none.
 	 * @return string
 	 */
-	public static function quote( string $quote, string $citation, array $surface, string $radius = '' ): string {
+	public static function quote( string $quote, string $citation, array $surface, string $radius = '', string $size = '1.15rem', string $align = '' ): string {
 		$attrs   = [];
 		$classes = [ 'wp-block-quote' ];
 		$styles  = [];
@@ -427,13 +436,20 @@ final class Blocks {
 			$styles['border-radius']            = $radius;
 		}
 
+		self::align( 'core/quote', 'textAlign', $align, $attrs, $classes );
 		self::colours( $attrs, $classes, $styles, $surface );
 		foreach ( [ 'top', 'right', 'bottom', 'left' ] as $side ) {
 			$attrs['style']['spacing']['padding'][ $side ] = '1.5rem';
 			$styles[ 'padding-' . $side ]                  = '1.5rem';
 		}
 
-		$inner = self::paragraph( $quote, [ 'size' => '1.15rem' ] );
+		$inner = self::paragraph(
+			$quote,
+			[
+				'align' => $align,
+				'size'  => $size,
+			]
+		);
 		$cite  = '' === $citation ? '' : '<cite>' . self::inked( $citation, $surface['text'] ) . '</cite>';
 
 		return self::wrap( 'quote', $attrs, '<blockquote' . self::class_and_style( $classes, $styles ) . ">{$inner}{$cite}</blockquote>" );

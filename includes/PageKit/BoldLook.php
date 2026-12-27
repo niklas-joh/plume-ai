@@ -131,16 +131,83 @@ final class BoldLook extends SectionKit {
 	}
 
 	/**
+	 * Bold's own sizes and rounded shapes, on the page's colours.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param string $tone The section's tone, which this look does not use.
+	 * @return array<string, mixed>
+	 */
+	public function layout_style( string $tone ): array {
+		return [
+			'sizes'          => [
+				'main'    => self::HERO_SIZE,
+				'section' => self::HEAD_SIZE,
+				'item'    => self::TILE_SIZE,
+				'price'   => 'clamp(2.2rem, 4vw, 3.2rem)',
+				'lead'    => '1.2rem',
+			],
+			'surface'        => $this->surfaces()['plain'],
+			'ink'            => null,
+			'picture_radius' => $this->radius( self::RADIUS ),
+			'quote_radius'   => $this->radius( self::RADIUS ),
+			'gap'            => self::GAP,
+			'intro'          => self::INTRO,
+			'centres'        => true,
+		];
+	}
+
+	/**
+	 * A rounded panel.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param string $tone     The section's tone, which this look does not use.
+	 * @param bool   $featured Whether it stands out.
+	 * @return array{options: array<string, mixed>, surface: array<string, mixed>, ink: array<string, string>|null}
+	 */
+	public function layout_card( string $tone, bool $featured ): array {
+		$surface = $this->surfaces()[ $featured ? 'strong' : 'soft' ];
+
+		return [
+			'options' => [
+				'surface' => $surface,
+				'radius'  => $this->radius( self::RADIUS ),
+				'padding' => self::TILE,
+			],
+			'surface' => $surface,
+			'ink'     => $surface['text'],
+		];
+	}
+
+	/**
+	 * A layout on the page's own background, as wide as the other sections.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s      A checked section.
+	 * @param string               $inner  The layout's blocks.
+	 * @param string|null          $before Tone of the section above, which this look does not use.
+	 * @param string|null          $after  Tone of the section below, which this look does not use.
+	 * @param bool                 $narrow Whether the layout asks for a narrow column.
+	 * @return string
+	 */
+	public function layout_shell( array $s, string $inner, ?string $before, ?string $after, bool $narrow ): string {
+		return $this->shell( $s, $inner, $narrow ? self::NARROW : null );
+	}
+
+	/**
 	 * The full width block of a section, on the page's own background.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $s     Checked section.
 	 * @param string               $inner Its blocks.
+	 * @param string|null          $width Content width, or null for the section type's own.
 	 * @return string
 	 */
-	private function shell( array $s, string $inner ): string {
-		$space = 'clamp(0.75rem, 2.5vw, 2rem)';
-		$width = in_array( $s['type'], [ 'questions', 'text', 'form' ], true ) ? self::NARROW : self::PAGE;
+	private function shell( array $s, string $inner, ?string $width = null ): string {
+		$space   = 'clamp(0.75rem, 2.5vw, 2rem)';
+		$width ??= in_array( $s['type'], [ 'questions', 'text', 'form' ], true ) ? self::NARROW : self::PAGE;
 
 		return Blocks::group(
 			$this->wrapping( $s, $inner ),

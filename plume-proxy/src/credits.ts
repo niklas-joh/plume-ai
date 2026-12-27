@@ -9,7 +9,7 @@ import type {
 	SiteTier,
 } from './types';
 
-export const GENERATOR_CREDITS = 10;
+export const GENERATOR_CREDITS = 8;
 
 /**
  * Raw credit units for a generator stream the user stopped (owner decision
@@ -110,9 +110,9 @@ export const BACKGROUND_INFLIGHT_SECONDS = 180;
 
 /**
  * Pro's larger background pool. 240 credits carries Plume Pro's "Plan my week"
- * at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas,
- * so 43 a week) across a month with five Sundays (215), with 25 to spare. The
- * default of 3 posts a week needs 144 a month, so most sites use well under the
+ * at its cap of 4 posts a week (8 credits a post plus about 3 for the ideas,
+ * so 35 a week) across a month with five Sundays (175), with 65 to spare. The
+ * default of 3 posts a week needs 118 a month, so most sites use well under the
  * pool. Change the pool and that cap together.
  * The run cap of 60 fits one week of 4 posts with room for the ideas.
  *

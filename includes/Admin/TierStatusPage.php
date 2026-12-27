@@ -93,7 +93,7 @@ class TierStatusPage {
 					<p><strong><?php esc_html_e( 'Give your site a new look', 'plume' ); ?></strong><br><?php esc_html_e( 'Compare it with today’s pages, publish it in one go, and put everything back with one press.', 'plume' ); ?></p>
 					<p class="plume-upgrade-limits"><?php esc_html_e( 'Up to eight pages, once per site. Not for Elementor, Divi or other page builders.', 'plume' ); ?></p>
 				</div>
-				<p><?php esc_html_e( 'Also in Plume Pro: a guided start for a new site, a calendar for your posts, Plan my week and a larger monthly allowance.', 'plume' ); ?></p>
+				<p><?php esc_html_e( 'Also in Plume Pro: a guided start for a new site, more page layouts, a calendar for your posts, Plan my week and a larger monthly allowance.', 'plume' ); ?></p>
 				<?php if ( '' !== $allowance_note ) : ?>
 				<p><?php echo esc_html( $allowance_note ); ?></p>
 				<?php endif; ?>

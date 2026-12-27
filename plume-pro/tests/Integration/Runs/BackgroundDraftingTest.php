@@ -230,15 +230,15 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		$claude                       = new FakeTextProvider( 'claude' );
 		$claude->credits              = 3;
 		$this->text_factory->provider = $claude;
-		$context                      = $this->context( 14 );
+		$context                      = $this->context( 13 );
 
 		$context->ideas( [ $this->day( 2 ) ] );
 		$this->assertSame( 3, $context->charged() );
-		$this->assertSame( 11, $context->remaining() );
+		$this->assertSame( 10, $context->remaining() );
 
 		$context->draft( 'Winter gardening tips' );
 		$this->assertSame( 6, $context->charged() );
-		$this->assertSame( 8, $context->remaining() );
+		$this->assertSame( 7, $context->remaining() );
 
 		$refused = $context->draft( 'Another post' );
 		$this->assertSame( 'background_run_limit', $refused['error'] );

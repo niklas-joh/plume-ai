@@ -232,7 +232,9 @@ function MessageBubble( {
 								]
 									.filter( Boolean )
 									.join( ', ' )
-							: `${ message.credits } ${ _n(
+							: // The number is printed just before the word.
+								// eslint-disable-next-line @wordpress/i18n-plural-placeholder
+								`${ message.credits } ${ _n(
 									'credit',
 									'credits',
 									message.credits,

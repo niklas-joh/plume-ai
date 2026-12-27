@@ -148,7 +148,7 @@ deploy the Worker before the plugin asks for more. A PHPUnit test
 **Replies with no text.** An SEO or Generator reply with no text is not charged.
 Each one adds the fee it would have cost to a monthly count in the site's usage
 counter, shared by both features and by the background lane. At
-`UNCHARGED_LIMIT` (100: 10 drafts or 100 SEO replies) both features pause until
+`UNCHARGED_LIMIT` (100: 13 drafts or 100 SEO replies) both features pause until
 the next month: `403 empty_answer_limit`, or `429 background_unbilled_limit` on
 the background lane. Nothing is sent to the provider or charged. Images and chat
 carry on. If the count cannot be read, the request goes ahead. Batch jobs have
@@ -516,7 +516,7 @@ Defaults, in `src/credits.ts`. Only `pro_managed` has a background pool; every o
 | Model | The plan's default, never a dearer one, and Claude only |
 | Calls in flight | One per site, expiring after 180 seconds |
 
-The Pro figures are sized for "Plan my week" at its cap of 4 posts a week (10 credits a post plus about 3 for the ideas) across a month with five Sundays: 43 credits a week, 215 in the month, with 25 to spare. Change the pool and that cap together. The tier is read from the Worker's own record at each call, so a site lowered to free (refund, expiry) is refused at once, and its month's total waits for it to be Pro again. The free plan has no pool because no free feature runs in the background; give it one only when one does.
+The Pro figures are sized for "Plan my week" at its cap of 4 posts a week (8 credits a post plus about 3 for the ideas) across a month with five Sundays: 35 credits a week, 175 in the month, with 65 to spare. Change the pool and that cap together. The tier is read from the Worker's own record at each call, so a site lowered to free (refund, expiry) is refused at once, and its month's total waits for it to be Pro again. The free plan has no pool because no free feature runs in the background; give it one only when one does.
 
 `stream: true` is ignored. A pool that is used up refuses the call and never falls back to the
 interactive allowance, and an empty interactive allowance never stops background calls.
@@ -579,7 +579,7 @@ Anthropic promises 24 hours; a batch past that expires and costs nothing.
 * **Credits.** A job is charged once, when its batch has succeeded, with the function the
   synchronous route uses (`rawCreditsFor`) times `BATCH_CREDIT_FACTOR` (0.5, in `src/credits.ts`),
   so a batch call costs a site half of what the same call costs directly, the generator's flat fee
-  included (5 instead of 10). Anthropic's batch price is exactly half the normal price for every
+  included (4 instead of 8). Anthropic's batch price is exactly half the normal price for every
   Claude model, so the whole saving goes to the site (owner decision, 19 Dec 2026, replacing the
   same-credits choice of 18 Dec). If the batch discount ever changes, that one number changes. A
   refused, errored, cancelled, expired or empty answer charges nothing.
@@ -697,8 +697,8 @@ Billing:
   from `waitUntil()`, using the `message_start` input and cache counts and
   `max(output_tokens, ceil(streamed_chars / 4))`, capped at the request's max tokens. With no
   usage reported yet, the input is estimated from the request size.
-- A stopped `generator` is billed by its tokens, never more than its flat 10
-  credits (owner decision Q1). A completed one costs the flat 10.
+- A stopped `generator` is billed by its tokens, never more than its flat 8
+  credits (owner decision Q1). A completed one costs the flat 8.
 - An upstream failure after the stream started is not billed, like a failed JSON
   call. The metric records `upstream_stream` (status 503). This includes a body that
   ends before Claude's `message_stop`: it gets an `error` event and never `done`.

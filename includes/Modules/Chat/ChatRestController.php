@@ -114,6 +114,11 @@ class ChatRestController {
 							'default' => '',
 							'enum'    => [ '', StarterRunner::WRITE_POST ],
 						],
+						// The message carries the person's own version of the draft that waits.
+						'has_own_draft'   => [
+							'type'    => 'boolean',
+							'default' => false,
+						],
 					],
 				],
 			]
@@ -162,6 +167,8 @@ class ChatRestController {
 	 * @since NEXT_VERSION With a `request_id` this conversation already holds, returns 409
 	 *                     `message_already_received` and runs nothing, so a send repeated after
 	 *                     a dropped connection is not run or charged twice.
+	 * @since NEXT_VERSION A new post draft waiting for review is sent to the AI with the message
+	 *                     (see WaitingDraft), unless `has_own_draft` says the message holds it.
 	 * @throws \Throwable Rethrown after the unanswered message is removed. A ProviderException is
 	 *                    caught and mapped to a response instead (see fail_turn()).
 	 */
@@ -336,7 +343,8 @@ class ChatRestController {
 			fn(): string => $this->site_brief( $provider->supports_tools() )
 		) )->build( $user_id, $surface, $context_post_id, $context_post );
 
-		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
+		$plan_intent   = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
+		$waiting_draft = $is_text_edit || $request->get_param( 'has_own_draft' ) ? '' : WaitingDraft::of( $user_id, $conv_id );
 
 		return new TurnContext(
 			conv_id:         $conv_id,
@@ -350,6 +358,7 @@ class ChatRestController {
 			system:          $system,
 			messages:        $messages,
 			plan_intent:     $plan_intent,
+			waiting_draft:   $waiting_draft,
 		);
 	}
 

@@ -187,6 +187,10 @@ final class PageMaker {
 				$section['items'] = array_map( static fn( array $item ): array => array_diff_key( $item, [ 'picture' => true ] ), $items );
 				$changed          = true;
 			}
+			if ( $changed ) {
+				// A layout was chosen for the pictures the section had.
+				unset( $section['variant'] );
+			}
 			if ( $changed && \is_wp_error( SectionList::check_section( $section ) ) ) {
 				$notes[] = \__( 'A picture is no longer available, and the section that needed it was left out.', 'plume' );
 				continue;

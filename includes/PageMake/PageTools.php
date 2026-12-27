@@ -11,6 +11,7 @@ namespace Plume\PageMake;
 
 use Plume\Tools\ToolCall;
 use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -111,6 +112,7 @@ final class PageTools {
 			}
 		}
 
+		$sections = SectionList::without_layouts( $sections );
 		// Built once now, so that a list that cannot be built is refused while the model can still fix it.
 		$content = ( new SectionKit() )->page( [ 'sections' => $sections ], ThemePages::for_page()['shows_title'] );
 		if ( \is_wp_error( $content ) ) {

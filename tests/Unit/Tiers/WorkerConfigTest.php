@@ -285,8 +285,8 @@ class WorkerConfigTest extends TestCase {
 
 		$this->assertSame(
 			[
-				'generator'       => 10,
-				'generator_batch' => 5,
+				'generator'       => 8,
+				'generator_batch' => 4,
 				'seo'             => 1,
 				'images'          => 15,
 			],

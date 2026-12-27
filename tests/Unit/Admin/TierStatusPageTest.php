@@ -582,7 +582,7 @@ class TierStatusPageTest extends TestCase {
 			'Give your site a new look',
 			'Compare it with today’s pages, publish it in one go, and put everything back with one press.',
 			'Up to eight pages, once per site. Not for Elementor, Divi or other page builders.',
-			'Also in Plume Pro: a guided start for a new site, a calendar for your posts, Plan my week and a larger monthly allowance.',
+			'Also in Plume Pro: a guided start for a new site, more page layouts, a calendar for your posts, Plan my week and a larger monthly allowance.',
 		] as $words ) {
 			$this->assertStringContainsString( $words, $html );
 		}

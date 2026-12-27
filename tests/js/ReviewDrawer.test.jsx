@@ -422,6 +422,12 @@ describe( 'ReviewDrawer for a new post', () => {
 			button( 'Request revision' ).click();
 		} );
 
+		// Without edits of their own, the server adds the draft it holds.
+		const sent = apiFetch.mock.calls.find( ( [ args ] ) =>
+			args.path.endsWith( '/messages' )
+		)[ 0 ].data;
+		expect( sent ).not.toHaveProperty( 'has_own_draft' );
+
 		expect( container.textContent ).toContain( 'Revised widgets' );
 		expect( schedule() ).toEqual( [ 'future', '2026-12-24T09:00' ] );
 	} );
@@ -465,6 +471,7 @@ describe( 'ReviewDrawer for a new post', () => {
 		expect( call[ 0 ].data.content ).toContain( '# Better widgets' );
 		// The body is also appended so the assistant can see any edits.
 		expect( call[ 0 ].data.content ).toContain( plan.content );
+		expect( call[ 0 ].data.has_own_draft ).toBe( true );
 		// The revised draft replaces what was on screen.
 		expect( container.textContent ).toContain( 'Revised widgets' );
 		// Editing mode is reset — the read-only view is shown, not the input.

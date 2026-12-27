@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Gives new pages the extra layouts while the licence is paid for.
+ * Gives pages the extra layouts when they are written, while the licence is paid for.
  *
  * Drawing them does not ask about the licence: a page already made with one has to be drawn
  * the same way, for example when its design is changed.
@@ -49,7 +49,7 @@ final class PageLayouts {
 	}
 
 	/**
-	 * Choose layouts for a new page.
+	 * Choose layouts for a page that has been written.
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed  $sections The page's sections.
@@ -58,7 +58,7 @@ final class PageLayouts {
 	 */
 	public static function choose( mixed $sections, string $title ): mixed {
 		/**
-		 * Turn the extra page layouts off for new pages.
+		 * Turn the extra page layouts off for pages written from now on.
 		 *
 		 * @since NEXT_VERSION
 		 * @param bool $enabled True by default.

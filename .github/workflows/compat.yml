@@ -126,7 +126,7 @@ jobs:
           npx playwright install --with-deps chromium
 
       - name: Popular plugins, before and after
-        run: node tests/Compat/run.mjs plugins --base "$RUNNER_TEMP/base" --out "$RUNNER_TEMP/compat" --workers 4
+        run: node tests/Compat/run.mjs plugins --base "$RUNNER_TEMP/base" --out "$RUNNER_TEMP/compat"
 
       - name: Keep the report and the pictures of what failed
         if: ${{ !cancelled() }}

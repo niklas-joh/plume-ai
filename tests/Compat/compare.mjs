@@ -7,6 +7,29 @@
 const MOST_NOT_CHECKED = 0.25;
 
 /**
+ * Whether a theme or plugin needs a newer WordPress than the one it would run on.
+ *
+ * @param {string} [requires]  What it says it needs, such as 7.1.
+ * @param {string} [wordpress] The WordPress version, such as 6.9.12 or 7.3-beta1.
+ * @return {boolean} True when it does.
+ */
+export function newerThan( requires, wordpress ) {
+	const parts = ( version ) =>
+		String( version || '' )
+			.split( '-' )[ 0 ]
+			.split( '.' )
+			.map( ( n ) => Number( n ) || 0 );
+	const need = parts( requires );
+	const have = parts( wordpress );
+	for ( let i = 0; i < Math.max( need.length, have.length ); i++ ) {
+		if ( ( need[ i ] || 0 ) !== ( have[ i ] || 0 ) ) {
+			return ( need[ i ] || 0 ) > ( have[ i ] || 0 );
+		}
+	}
+	return false;
+}
+
+/**
  * A message without what differs between the two sides: folders, ports, versions, line numbers.
  *
  * @param {string}   message Browser or PHP message.

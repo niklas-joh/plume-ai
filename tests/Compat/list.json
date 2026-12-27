@@ -30,5 +30,53 @@
 		"google-site-kit",
 		"advanced-custom-fields",
 		"polylang"
-	]
+	],
+	"full": {
+		"themes": [
+			"twentytwentyfive",
+			"twentytwentyfour",
+			"twentytwentyone",
+			"twentyseventeen",
+			"astra",
+			"blocksy",
+			"colormag",
+			"extendable",
+			"generatepress",
+			"go",
+			"hello-elementor",
+			"hestia",
+			"ipsum",
+			"kadence",
+			"kubio",
+			"lightning",
+			"neve",
+			"oceanwp",
+			"storefront",
+			"sydney",
+			"zakra"
+		],
+		"plugins": [
+			"wordpress-seo",
+			"seo-by-rank-math",
+			"all-in-one-seo-pack",
+			"elementor",
+			"woocommerce",
+			"contact-form-7",
+			"litespeed-cache",
+			"classic-editor",
+			"advanced-custom-fields",
+			"all-in-one-wp-security-and-firewall",
+			"code-snippets",
+			"google-site-kit",
+			"jetpack",
+			"polylang",
+			"really-simple-ssl",
+			"redirection",
+			"sg-cachepress",
+			"ultimate-addons-for-gutenberg",
+			"wordfence",
+			"wp-super-cache",
+			"wpforms-lite"
+		]
+	}
 }

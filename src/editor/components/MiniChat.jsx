@@ -451,7 +451,7 @@ export default function MiniChat( { postId } ) {
 						m.role === 'user' ? 'user' : 'ai'
 					}` }
 				>
-					{ m.role === 'assistant' ? (
+					{ m.role === 'assistant' && ! m.link_card ? (
 						<MarkdownContent content={ m.content } />
 					) : (
 						( revision && renderRevision( revision ) ) || m.content

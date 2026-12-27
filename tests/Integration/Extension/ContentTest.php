@@ -124,6 +124,44 @@ class ContentTest extends IntegrationTestCase {
 		$this->assertSame( 'Someone else wrote this', get_post( $post->ID )->post_title );
 	}
 
+	public function test_words_something_else_changes_as_they_are_saved_are_put_back(): void {
+		$post   = $this->post();
+		$before = Content::state( $post->ID );
+		$spoil  = static function ( array $data ): array {
+			if ( str_contains( $data['post_title'], self::NEW ) ) {
+				$data['post_title'] .= ' (spoilt)';
+				$data['post_status'] = 'pending';
+			}
+
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $spoil );
+
+		$result = Content::save( $post->ID, self::moved( $before ), $before['hash'] );
+		remove_filter( 'wp_insert_post_data', $spoil );
+
+		$this->assertSame( 'altered', $result['code'] );
+		$this->assertSame( $before, Content::state( $post->ID ) );
+	}
+
+	public function test_seo_details_are_all_put_back_when_one_cannot_be_saved(): void {
+		$post = $this->post();
+		update_post_meta( $post->ID, '_plume_seo_title', 'Title at ' . self::OLD );
+		update_post_meta( $post->ID, '_plume_seo_description', 'About ' . self::OLD );
+		$seen  = Content::seo( $post->ID );
+		$spoil = static function ( mixed $check, int $id, string $key, mixed $value ): mixed {
+			// Says it saved the new description, and did not.
+			return '_plume_seo_description' === $key && str_contains( (string) $value, self::NEW ) ? true : $check;
+		};
+		add_filter( 'update_post_metadata', $spoil, 10, 4 );
+
+		$result = Content::save_seo( $post->ID, str_replace( self::OLD, self::NEW, $seen ), $seen );
+		remove_filter( 'update_post_metadata', $spoil, 10 );
+
+		$this->assertSame( 'altered', $result['code'] );
+		$this->assertSame( $seen, Content::seo( $post->ID ) );
+	}
+
 	/**
 	 * @dataProvider theme_types
 	 * @param string $type Post type.
@@ -163,6 +201,17 @@ class ContentTest extends IntegrationTestCase {
 		$this->assertSame( 'writes_off', Content::refusal()['code'] );
 		$this->assertSame( 'writes_off', Content::refusal( $post->ID )['code'] );
 		$this->assertSame( 'writes_off', Content::refusal( Content::TAGLINE )['code'] );
+		$this->assertSame(
+			'writes_off',
+			Content::ask(
+				[
+					'task'   => 'x',
+					'data'   => [],
+					'schema' => [],
+					'check'  => static fn( array $answer ): array => $answer,
+				]
+			)['code']
+		);
 		$this->assertArrayHasKey( 'hash', Content::state( $post->ID ), 'Reading goes on.' );
 	}
 
@@ -421,11 +470,17 @@ class ContentTest extends IntegrationTestCase {
 			. do_blocks( '<!-- wp:template-part {"slug":"plume-test-footer","theme":"' . get_stylesheet() . '"} /-->' )
 			. get_bloginfo( 'description' ) . get_option( 'widget_block' )[2]['content'];
 
+		update_option( 'blogdescription', 'Written back while shown' );
+		update_option( 'widget_block', get_option( 'widget_block' ) );
 		$this->assertStringNotContainsString( self::OLD, $drawn );
 		foreach ( [ 'Find us at', 'At ', 'We are at', 'Footer', 'Visit', 'Post to', 'Bread from' ] as $words ) {
 			$this->assertStringContainsString( $words, $drawn );
 		}
+		remove_all_filters( 'pre_option_blogdescription' );
+		remove_all_filters( 'option_widget_block' );
 		wp_cache_flush();
+		$this->assertSame( 'Bread from ' . self::OLD, get_option( 'blogdescription' ) );
+		$this->assertSame( '<p>' . self::OLD . '</p>', get_option( 'widget_block' )[2]['content'] );
 		foreach ( array_keys( $site['items'] ) as $post_id ) {
 			$this->assertStringNotContainsString( self::NEW, get_post( $post_id )->post_content );
 		}
@@ -445,6 +500,11 @@ class ContentTest extends IntegrationTestCase {
 			],
 			$request->query_vars
 		);
+		$request->query_posts();
+		$this->assertTrue( have_posts() );
+		the_post();
+		$this->assertSame( $post->ID, get_the_ID() );
+		wp_reset_postdata();
 	}
 
 	public function test_nothing_is_shown_to_someone_who_could_not_save_all_of_it(): void {

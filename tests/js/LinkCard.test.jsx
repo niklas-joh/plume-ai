@@ -6,6 +6,7 @@
 import React from 'react';
 import { act } from 'react';
 import LinkCard from '../../src/admin/components/Chat/LinkCard';
+import MessageBubble from '../../src/admin/components/Chat/MessageBubble';
 import mountRoot from './helpers/mountRoot';
 
 const CARD = {
@@ -42,4 +43,18 @@ it( 'is only the button when there is nothing to compare', () => {
 	render( { button: CARD.button, url: CARD.url } );
 
 	expect( container.textContent ).toBe( CARD.button );
+} );
+
+it( 'reads the reply above the card as plain words, not Markdown', () => {
+	const content = '[Sign in again](https://example.org/x)';
+	act( () => {
+		root.render(
+			<MessageBubble
+				message={ { role: 'assistant', content, link_card: CARD } }
+			/>
+		);
+	} );
+
+	expect( container.textContent ).toContain( content );
+	expect( container.querySelectorAll( 'a' ) ).toHaveLength( 1 );
 } );

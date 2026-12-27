@@ -245,8 +245,17 @@ final class TurnRunner {
 			$change_failed = false;
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
+				// The turn ends at a card, so nothing asked for beside it is run, or paid for.
+				if ( null !== $link_card ) {
+					$plan_held_back            = $plan_held_back || 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true );
+					$refusal                   = [ 'error' => __( 'The person has another screen to go to first, so this was not run.', 'plume' ) ];
+					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
+					$tool_results[ $tu['id'] ] = $refusal;
+					$tools_called[]            = $tool_name;
+					continue;
+				}
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
-				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card || null !== $link_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
+				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
 					$plan_held_back            = true;
 					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
 					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
@@ -281,6 +290,11 @@ final class TurnRunner {
 					$credits_accumulated += (int) $result['credits_used'];
 					unset( $result['credits_used'] );
 				}
+				$card = Content::CARD === ( $result['status'] ?? '' ) ? ChatCard::clean( $result['card'] ?? null ) : null;
+				if ( null === $card && Content::CARD === ( $result['status'] ?? '' ) ) {
+					// A card that cannot be shown is a failed call, so the model is told that nothing changed.
+					$result = [ 'error' => __( 'The next step could not be shown. Nothing was changed.', 'plume' ) ];
+				}
 				$step = ChatSteps::entry( $tool_name, $tu['input'], $result );
 				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $step['tool'], $step['subject'] ) );
 				$steps[] = $step;
@@ -311,8 +325,8 @@ final class TurnRunner {
 				}
 				$tool_results[ $tu['id'] ] = $result;
 
-				if ( Content::CARD === $status ) {
-					$link_card ??= ChatCard::clean( $result['card'] ?? null );
+				if ( null !== $card ) {
+					$link_card = $card;
 				} elseif ( 'open_page' === $status ) {
 					$edit_card = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
 				} elseif ( 'page_ready' === $status ) {

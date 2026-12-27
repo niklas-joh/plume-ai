@@ -150,6 +150,10 @@ function MessageBubble( {
 	 * @return {ReactElement} Bubble content.
 	 */
 	function renderContent() {
+		// A card's title is an add-on's plain words, so it is not read as Markdown.
+		if ( isAI && message.link_card ) {
+			return <p className="plume-bubble__plain">{ message.content }</p>;
+		}
 		if ( isAI ) {
 			return (
 				<MarkdownContent

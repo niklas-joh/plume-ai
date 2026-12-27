@@ -30,6 +30,27 @@ class LinkCardTest extends IntegrationTestCase {
 	private int $calls = 0;
 
 	/**
+	 * The last request made of the AI service.
+	 *
+	 * @var string
+	 */
+	private string $asked = '';
+
+	/**
+	 * Times the model asks for the tool in one reply.
+	 *
+	 * @var int
+	 */
+	private int $asked_for = 1;
+
+	/**
+	 * Times the tool ran.
+	 *
+	 * @var int
+	 */
+	private int $runs = 0;
+
+	/**
 	 * The card the tool answers with.
 	 *
 	 * @var array<string, string>
@@ -44,8 +65,10 @@ class LinkCardTest extends IntegrationTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
-		$this->calls = 0;
-		$this->card  = [
+		$this->calls     = 0;
+		$this->runs      = 0;
+		$this->asked_for = 1;
+		$this->card      = [
 			'title'  => 'Your old address is in 15 places.',
 			'from'   => "14 Mill Lane\nHopton",
 			'to'     => '3 Station Road',
@@ -61,11 +84,15 @@ class LinkCardTest extends IntegrationTestCase {
 					'description'         => 'Change a contact detail across the site.',
 					'category'            => 'plume-content',
 					'input_schema'        => [ 'type' => 'object' ],
-					'execute_callback'    => fn() => [
-						'status' => Content::CARD,
-						'card'   => $this->card,
-						'places' => 15,
-					],
+					'execute_callback'    => function (): array {
+						++$this->runs;
+
+						return [
+							'status' => Content::CARD,
+							'card'   => $this->card,
+							'places' => 15,
+						];
+					},
 					'permission_callback' => '__return_true',
 					'meta'                => [
 						'plume' => [
@@ -103,15 +130,17 @@ class LinkCardTest extends IntegrationTestCase {
 		$reply = [];
 		if ( str_ends_with( $url, '/v1/chat' ) ) {
 			++$this->calls;
+			$this->asked = (string) $args['body'];
 			$reply = 1 === $this->calls
 				? [
-					'tool_calls' => [
-						[
-							'id'        => 'call_1',
+					'tool_calls' => array_map(
+						static fn( int $number ): array => [
+							'id'        => "call_{$number}",
 							'name'      => 'change_contact_detail',
 							'arguments' => [ 'from' => '14 Mill Lane' ],
 						],
-					],
+						range( 1, $this->asked_for )
+					),
 				]
 				: [ 'content' => 'I have changed it everywhere.' ];
 		}
@@ -163,6 +192,20 @@ class LinkCardTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The turn ends at the card, so a tool asked for beside it is not run.
+	 *
+	 * @return void
+	 */
+	public function test_only_the_first_card_tool_in_a_reply_runs(): void {
+		$this->asked_for = 2;
+
+		[ $reply ] = $this->send();
+
+		$this->assertSame( 1, $this->runs );
+		$this->assertSame( 'Your old address is in 15 places.', $reply['content'] );
+	}
+
+	/**
 	 * A card that would lead anywhere but a Plume screen of this site is not shown.
 	 *
 	 * @dataProvider other_addresses
@@ -177,6 +220,7 @@ class LinkCardTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'link_card', $reply );
 		$this->assertArrayNotHasKey( 'link_card', $stored );
 		$this->assertSame( 2, $this->calls, 'With no card to show, the turn goes on.' );
+		$this->assertStringContainsString( 'Nothing was changed.', $this->asked );
 	}
 
 	/**

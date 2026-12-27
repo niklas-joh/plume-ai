@@ -55,6 +55,12 @@
 	color: #b32d2e;
 }
 
+/* The reply above a card that leads to a Plume screen. */
+.plume-bubble__plain {
+	margin: 0;
+	white-space: pre-line;
+}
+
 /* What is old and what is new, on the card that leads to a Plume screen. */
 .plume-page-card__from,
 .plume-page-card__to {

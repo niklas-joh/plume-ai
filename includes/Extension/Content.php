@@ -340,7 +340,10 @@ final class Content {
 
 	/**
 	 * Turn this front end request into a page or post as it would look with some words changed. Nothing
-	 * is saved or cached. Check your own nonce first, in a `parse_request` handler.
+	 * is saved: WordPress is kept from adding to its object cache, and the title, tagline and widgets
+	 * cannot be written during the request. A theme or plugin that keeps its own copy of what it draws,
+	 * in a transient for example, could still keep the new words. Check your own nonce first, in a
+	 * `parse_request` handler.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP   $request The request.
@@ -377,6 +380,10 @@ final class Content {
 		foreach ( $settings as $option => $value ) {
 			\add_filter( "pre_option_{$option}", static fn(): string => $value );
 		}
+		// Code that writes back what it has read must not store words that are only being shown.
+		foreach ( [ self::SITE_TITLE, self::TAGLINE, self::WIDGETS ] as $option ) {
+			\add_filter( "pre_update_option_{$option}", static fn( mixed $value, mixed $old ): mixed => $old, PHP_INT_MAX, 2 );
+		}
 		if ( [] !== $widgets ) {
 			\add_filter(
 				'option_' . self::WIDGETS,
@@ -412,7 +419,7 @@ final class Content {
 	private static function post( int $post_id ): ?\WP_Post {
 		$post = $post_id > 0 ? \get_post( $post_id ) : null;
 
-		return null !== $post && \in_array( $post->post_status, self::STATUSES, true ) && \current_user_can( 'edit_post', $post->ID )
+		return null !== $post && \in_array( $post->post_status, self::STATUSES, true ) && \current_user_can( 'edit_post', $post->ID ) && Access::allows()
 			? $post
 			: null;
 	}

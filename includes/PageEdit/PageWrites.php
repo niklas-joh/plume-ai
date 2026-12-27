@@ -128,7 +128,8 @@ final class PageWrites {
 			return true;
 		}
 
-		self::write( $post, $before );
+		// The status is put back too, where saving moved it.
+		self::write( $post, $before + [ 'post_status' => $post->post_status ] );
 		if ( self::holds( $post, $before ) ) {
 			return self::refuse( 'plume_page_altered', \__( 'Something on this site changes the page as it is saved, so it was left as it was.', 'plume' ) );
 		}
@@ -163,8 +164,8 @@ final class PageWrites {
 	 * Save a page's fields through WordPress.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \WP_Post                                                                 $post   Page.
-	 * @param array{post_title?: string, post_content?: string, post_excerpt?: string} $fields Values by post field.
+	 * @param \WP_Post                                                                                       $post   Page.
+	 * @param array{post_title?: string, post_content?: string, post_excerpt?: string, post_status?: string} $fields Values by post field.
 	 * @return int|\WP_Error
 	 */
 	private static function write( \WP_Post $post, array $fields ): int|\WP_Error {

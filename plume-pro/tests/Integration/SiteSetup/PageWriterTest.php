@@ -11,10 +11,13 @@ namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use Plume\Core\Access;
 use Plume\Extension\Pages;
+use Plume\Pro\Licensing\Freemius;
+use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupState;
 use Plume\Pro\SiteSetup\SetupStore;
 use Plume\Pro\SiteSetup\SiteSetup;
+use Plume\Pro\Tests\Integration\Pages\LicenceStandIn;
 
 /**
  * With the real free plugin, Action Scheduler and lock.
@@ -40,6 +43,90 @@ class PageWriterTest extends SetupTestCase {
 
 	private static function page( string $name ): array {
 		return SetupStore::read()['pages'][ $name ];
+	}
+
+	public function tear_down(): void {
+		self::licence( null );
+		remove_all_filters( 'plume_pro_page_layouts_enabled' );
+		parent::tear_down();
+	}
+
+	/**
+	 * The licence the extra layouts ask for. null takes the stand-in away.
+	 */
+	private static function licence( ?bool $paying ): void {
+		$sdk = null;
+		if ( null !== $paying ) {
+			$sdk         = ( new \ReflectionClass( LicenceStandIn::class ) )->newInstanceWithoutConstructor();
+			$sdk->paying = $paying;
+		}
+		( new \ReflectionProperty( Freemius::class, 'instance' ) )->setValue( null, $sdk );
+	}
+
+	private static function content( string $name ): string {
+		return get_post( self::page( $name )['post_id'] )->post_content;
+	}
+
+	public function test_a_written_page_keeps_the_layout_pro_chose_for_it(): void {
+		$setup         = $this->stored();
+		$quotes        = self::reply(
+			'plan_page',
+			[
+				'sections' => [
+					[
+						'type'  => 'quotes',
+						'tone'  => 'plain',
+						'title' => 'What our lead baker hears',
+						'items' => array_fill(
+							0,
+							3,
+							[
+								'title' => 'Ann',
+								'text'  => 'Good bread.',
+							]
+						),
+					],
+				],
+				'to_check' => [],
+			],
+			6
+		);
+		$this->replies = [ $quotes, $quotes, $quotes ];
+		self::licence( true );
+		PageWriter::write( $setup['id'], 'p1' );
+		add_filter( 'plume_pro_page_layouts_enabled', '__return_false' );
+		PageWriter::write( $setup['id'], 'p2' );
+		remove_all_filters( 'plume_pro_page_layouts_enabled' );
+		self::licence( false );
+		PageWriter::write( $setup['id'], 'p3' );
+
+		$this->assertSame( 'quotes-lead', self::page( 'p1' )['sections'][0]['variant'] );
+		$this->assertArrayNotHasKey( 'variant', self::page( 'p2' )['sections'][0], 'Switched off.' );
+		$this->assertArrayNotHasKey( 'variant', self::page( 'p3' )['sections'][0], 'No licence.' );
+		$written = PageWriter::brief( SetupStore::read(), 'p2' )['data']['already_written'];
+		$this->assertStringNotContainsString( 'quotes-lead', $written );
+
+		$filled = 0;
+		$gap    = [
+			'label' => 'Town',
+			'text'  => 'lead',
+		];
+		$typed  = PageWriter::filled( [ 'to_check' => [ $gap ] ] + self::page( 'p1' ), 'Town', 'Ely', $filled );
+		$this->assertSame( 'What our Ely baker hears', $typed['sections'][0]['title'] );
+		$this->assertSame( 'quotes-lead', $typed['sections'][0]['variant'] );
+
+		foreach ( [ 'clear', 'bold' ] as $design ) {
+			SetupStore::save(
+				[
+					'design' => $design,
+					'step'   => 'pages',
+				] + SetupStore::read()
+			);
+			Drafts::make( (int) SetupStore::read()['version'] );
+
+			$this->assertNotSame( self::content( 'p2' ), self::content( 'p1' ), "Drawn in the layout: {$design}." );
+			$this->assertSame( self::content( 'p2' ), self::content( 'p3' ) );
+		}
 	}
 
 	public function test_a_page_is_written_once_and_again_only_on_request(): void {

@@ -82,10 +82,10 @@ final class Hooks {
 	public const HOME_LINKS = 'plume_home_links';
 
 	/**
-	 * Filter that lets an add-on choose a layout for each section of a new page, once, when
-	 * the page's list is kept.
+	 * Filter that lets an add-on choose a layout for each section of a page, once, when the
+	 * page has been written.
 	 *
-	 * Arguments: `array $sections` as the model sent them, and `string $title`. An add-on sets
+	 * Arguments: `array $sections` as written, checked by Plume, and `string $title`. An add-on sets
 	 * `variant`, a name of lower case letters, numbers and hyphens, on a section and returns
 	 * the list in the same order. Nothing else it changes is kept. Capability: 'pages.layouts'.
 	 *

@@ -1,6 +1,6 @@
 <?php
 /**
- * Chooses a layout for each section of a new page.
+ * Chooses a layout for each section of a page that has been written.
  *
  * @package Plume\Pro
  */
@@ -17,8 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Picks by the number of items, the length of the words and the pictures a section has. No AI
  * is asked. The same page title and sections always give the same choice.
  *
- * The sections are as the model sent them, checked by Plume AI but not tidied, so every field
- * may be missing.
+ * The sections are as written, checked by Plume AI but not tidied, so every field may be missing.
  *
  * @since NEXT_VERSION
  */
@@ -91,7 +90,7 @@ final class LayoutPicker {
 			'hero'    => [
 				'hero-picture-over' => $picture && $title <= 90,
 				'hero-centred-over' => $picture && $title <= 70 && $text <= 240,
-				'hero-split'        => ! $picture && $title <= 60 && ( $text > 0 || ! empty( $section['buttons'] ) ),
+				'hero-split'        => ! $picture && $title <= 60 && $text > 0,
 			],
 			'media'   => [
 				'media-picture-over' => $picture && $title <= 90,

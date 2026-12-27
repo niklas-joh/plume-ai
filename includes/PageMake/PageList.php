@@ -100,21 +100,22 @@ final class PageList {
 	}
 
 	/**
-	 * The sections with the layouts an add-on chooses for them. The choice is kept with the list,
-	 * so that the page is drawn the same way every time.
+	 * The sections with the layouts an add-on chooses for them. The choice is kept with the
+	 * sections, so that the page is drawn the same way every time.
 	 *
-	 * @param array<int, mixed> $sections Sections as the model sent them.
+	 * @since NEXT_VERSION
+	 * @param array<int, mixed> $sections Sections as written.
 	 * @param string            $title    Page title.
 	 * @return array<int, mixed>
 	 */
-	private static function with_layouts( array $sections, string $title ): array {
+	public static function with_layouts( array $sections, string $title ): array {
 		$sections = SectionList::without_layouts( $sections );
 
 		/**
-		 * Choose a layout for each section of a new page.
+		 * Choose a layout for each section of a page, once, when the page has been written.
 		 *
 		 * @since NEXT_VERSION
-		 * @param array<int, mixed> $sections Sections as the model sent them.
+		 * @param array<int, mixed> $sections Sections as written, checked by Plume.
 		 * @param string            $title    Page title.
 		 */
 		$chosen = \apply_filters( Hooks::PAGE_LAYOUT_CHOICE, $sections, $title ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hooks::PAGE_LAYOUT_CHOICE is 'plume_page_section_layouts'.

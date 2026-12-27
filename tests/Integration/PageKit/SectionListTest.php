@@ -239,6 +239,24 @@ class SectionListTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A layout's name is put on after the words were accepted, so it must not push them over.
+	 *
+	 * @return void
+	 */
+	public function test_layout_names_do_not_count_against_the_size_of_a_list(): void {
+		$sections = array_fill( 0, 20, self::section( [ 'text' => '' ] ) );
+		$spare    = 40000 - strlen( (string) wp_json_encode( [ 'sections' => $sections ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );
+		foreach ( $sections as $index => $section ) {
+			$sections[ $index ]['text'] = str_repeat( 'a', intdiv( $spare, 20 ) + ( $index < $spare % 20 ? 1 : 0 ) );
+		}
+		$this->assertNotWPError( SectionList::check( [ 'sections' => $sections ] ), 'At the limit.' );
+
+		$named = array_map( static fn( array $section ): array => $section + [ 'variant' => 'quotes-lead' ], $sections );
+
+		$this->assertNotWPError( SectionList::check( [ 'sections' => $named ] ) );
+	}
+
+	/**
 	 * A strict tool call sends every field, so a picture numbered 0 is no picture.
 	 *
 	 * @return void

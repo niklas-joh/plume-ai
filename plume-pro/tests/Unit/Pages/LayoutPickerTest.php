@@ -44,6 +44,19 @@ class LayoutPickerTest extends TestCase {
 		$this->assertSame( [], LayoutPicker::fitting( $hero ) );
 	}
 
+	/**
+	 * A button to a page that is not made is taken out, and the split layout would draw nothing.
+	 */
+	public function test_an_opening_is_not_split_for_its_buttons_alone(): void {
+		$hero = [
+			'type'    => 'hero',
+			'title'   => 'Fresh bread',
+			'buttons' => [ [ 'label' => 'Find us' ] ],
+		];
+
+		$this->assertSame( [], LayoutPicker::fitting( $hero ) );
+	}
+
 	public function test_anything_the_model_leaves_out_is_left_as_it_is(): void {
 		$sections = [ 'not a section', [], [ 'type' => 'quotes' ] ];
 

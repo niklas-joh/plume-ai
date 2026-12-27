@@ -45,14 +45,14 @@ final class PageWriter {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const CREDITS_LOW = 5;
+	public const CREDITS_LOW = 4;
 
 	/**
 	 * The high end of a page's estimate. Higher when the AI needs a second try.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const CREDITS_HIGH = 9;
+	public const CREDITS_HIGH = 8;
 
 	/**
 	 * Credits planning the site usually takes.

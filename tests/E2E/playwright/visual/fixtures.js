@@ -1051,7 +1051,7 @@ const SETUP = {
 	spent: 0,
 	spent_at_least: false,
 	estimate: { low: 2, high: 2 },
-	page_estimate: { low: 5, high: 9 },
+	page_estimate: { low: 4, high: 8 },
 	previews: Object.fromEntries(
 		SETUP_LOOKS.map( ( [ id ] ) => [ id, setupFrame( 'home', id ) ] )
 	),
@@ -1120,7 +1120,7 @@ const SETUP_STATES = {
 		...SETUP_STARTED,
 		step: 'pages',
 		spent: 9,
-		estimate: { low: 15, high: 27 },
+		estimate: { low: 12, high: 24 },
 		pages: [
 			SETUP_WRITTEN[ 0 ],
 			...[

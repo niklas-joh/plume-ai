@@ -107,8 +107,8 @@ class SetupRestTest extends SetupTestCase {
 		$this->assertSame( [ 'p4', 'p5', 'p3' ], $state['asked'] );
 		$this->assertSame(
 			[
-				'low'  => 15,
-				'high' => 27,
+				'low'  => 12,
+				'high' => 24,
 			],
 			$state['estimate']
 		);

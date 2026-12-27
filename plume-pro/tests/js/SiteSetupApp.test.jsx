@@ -77,7 +77,7 @@ const setup = ( more = {} ) => ( {
 	credits_left: 100,
 	spent: 0,
 	estimate: { low: 2, high: 2 },
-	page_estimate: { low: 5, high: 9 },
+	page_estimate: { low: 4, high: 8 },
 	sample_page: { offer: false, ticked: false },
 	front: null,
 	menu: null,
@@ -582,7 +582,7 @@ test( 'each button that writes has its estimate beside it', async () => {
 	await open( pagesStep() );
 
 	expect( labelled( 'Write About again' ) ).not.toBeNull();
-	expect( container.textContent ).toContain( 'About 5 to 9 credits a page.' );
+	expect( container.textContent ).toContain( 'About 4 to 8 credits a page.' );
 } );
 
 test( 'a row button names its page', async () => {

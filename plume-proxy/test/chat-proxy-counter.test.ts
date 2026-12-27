@@ -38,7 +38,11 @@ async function makeCounterEnv(
 	overrides: Partial< Env > = {},
 	tier: SiteRecord[ 'tier' ] = 'free'
 ): Promise< Env > {
-	const env = makeEnv( { DEV_ENDPOINTS_ENABLED: '1', ...overrides } );
+	const env = makeEnv( {
+		DEV_ENDPOINTS_ENABLED: '1',
+		DEV_ENDPOINTS_SITES: 'example.com',
+		...overrides,
+	} );
 	const record: SiteRecord = {
 		site_url: 'https://example.com',
 		tier,

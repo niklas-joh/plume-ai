@@ -175,7 +175,8 @@ REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
 
 # ── Dev environment ───────────────────────────────────────────────────────────
 # Deployed separately as "plume-proxy-dev" — exposes /dev/* endpoints.
-# Used by localhost (Docker) and staging4 installs only.
+# For the project's own test sites. The /dev/* routes also require the site to be
+# listed in DEV_ENDPOINTS_SITES.
 # Production Worker does NOT have DEV_ENDPOINTS_ENABLED, so /dev/* routes
 # return 404 there regardless of auth.
 #
@@ -194,6 +195,8 @@ name = "plume-proxy-dev"
 
 [env.dev.vars]
 DEV_ENDPOINTS_ENABLED = "1"
+# Sites that may change their own plan or usage here; each host includes its subdomains.
+DEV_ENDPOINTS_SITES = "njohansson.eu,localhost"
 # Vars are not inherited by environments, so the Freemius ones are repeated here.
 # Dev runs the full licence link (route and webhook) so a sandbox purchase, cancel, refund and
 # renewal can be proven here first. Production runs it too, for live licences only.

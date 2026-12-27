@@ -52,6 +52,7 @@ async function setup(
 	const points: AnalyticsEngineDataPoint[] = [];
 	const env = makeEnv( {
 		DEV_ENDPOINTS_ENABLED: '1',
+		DEV_ENDPOINTS_SITES: 'example.com',
 		PLUME_METRICS: {
 			writeDataPoint: ( dp: AnalyticsEngineDataPoint ) => {
 				points.push( dp );

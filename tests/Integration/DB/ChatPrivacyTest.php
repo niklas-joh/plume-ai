@@ -114,6 +114,27 @@ class ChatPrivacyTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Deleting a network user removes their chats from every site they belong to.
+	 *
+	 * @group ms-required
+	 * @return void
+	 */
+	public function test_deleting_a_network_user_deletes_chats_across_all_sites(): void {
+		if ( ! \is_multisite() ) {
+			$this->markTestSkipped( 'Test requires multisite.' );
+		}
+
+		$person  = self::factory()->user->create();
+		$chat_id = $this->chat( $person, 'Network chat' );
+
+		\Plume\DB\ChatPrivacy::delete_across_network( $person );
+
+		$store = new ConversationStore();
+		$this->assertSame( [], $store->ids_for_user( $person, 100 ) );
+		$this->assertSame( [], $store->get_messages( $chat_id ) );
+	}
+
+	/**
 	 * Deleting an account deletes its chats, however many pages of them there are.
 	 *
 	 * @return void

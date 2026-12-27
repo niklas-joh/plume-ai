@@ -143,8 +143,9 @@ class ToolExecutor {
 
 		$lists = \array_intersect_key( $result, \array_flip( [ 'posts', 'pages', 'unpublished', 'pictures' ] ) );
 		if ( $lists ) {
-			$items = \array_merge( ...\array_values( \array_map( static fn( $entries ): array => \array_values( (array) $entries ), $lists ) ) );
-			$ids   = \array_column( $items, 'id' );
+			$flat_entries = \array_map( static fn( $entries ): array => \array_values( (array) $entries ), $lists );
+			$items        = \array_merge( ...\array_values( $flat_entries ) );
+			$ids          = \array_column( $items, 'id' );
 			if ( \count( $ids ) < \count( $items ) ) {
 				return true;
 			}

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Access;
 use Plume\Core\Connection;
 use Plume\Core\OwnKeyEnding;
 use Plume\Core\RestApi;
@@ -62,6 +63,11 @@ class SettingsRestController {
 					'methods'  => \WP_REST_Server::CREATABLE,
 					'callback' => [ $this, 'save_settings' ],
 					'args'     => [
+						// Core refuses any other value with a 400. No `default`, as below.
+						'who_can_use'      => [
+							'type' => 'string',
+							'enum' => Access::levels(),
+						],
 						// The choices include whichever AIs are connected in WordPress, so this is a
 						// callback and not an `enum`. No `default`: save_settings() guards on null,
 						// so a default would rewrite the option on every unrelated save.
@@ -131,6 +137,7 @@ class SettingsRestController {
 	 *                     includes modules enabled by default.
 	 * @since 2.4.0 Adds `api_key_sources` ('env', 'stored' or '' per provider).
 	 * @since 2.7.0 A key a choice of connection set aside still reads as set.
+	 * @since NEXT_VERSION Adds `who_can_use`.
 	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
@@ -175,6 +182,8 @@ class SettingsRestController {
 			'enable_write_tools'   => (bool) \get_option( 'plume_enable_write_tools', true ),
 			// The assistant's permission list: one row per action with its mode (never, ask or allow).
 			'tool_permissions'     => $this->tool_permission_rows(),
+			// Who may use Plume: one of Access::levels().
+			'who_can_use'          => Access::level(),
 			'share_usage_stats'    => ProxyClient::shares_usage_stats(),
 			// Note: intentionally snake_case to match WP REST convention; JS reads this as `settings.is_paid`.
 			'is_paid'              => TierManager::is_paid(),
@@ -298,6 +307,11 @@ class SettingsRestController {
 			foreach ( $params['tool_permissions'] as $action => $mode ) {
 				ToolPermissions::set( (string) $action, (string) $mode );
 			}
+		}
+
+		$who_can_use = $request->get_param( 'who_can_use' );
+		if ( null !== $who_can_use ) {
+			Access::set( (string) $who_can_use );
 		}
 
 		if ( isset( $params['share_usage_stats'] ) ) {

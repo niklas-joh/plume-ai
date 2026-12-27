@@ -187,14 +187,15 @@ class AdminMenuTest extends TestCase {
 		];
 	}
 
-	public function test_an_administrator_sees_four_entries_and_an_editor_three(): void {
+	public function test_an_administrator_sees_four_entries_and_images_takes_uploading(): void {
 		$menu = $this->visible_menu()['menu'];
 
 		$this->assertSame( [ 'plume', 'plume-seo', 'plume-images', 'plume-settings' ], array_keys( $menu ) );
 		$this->assertSame(
-			[ 'plume', 'plume-seo', 'plume-images' ],
+			[ 'plume', 'plume-seo' ],
 			array_keys( array_filter( $menu, static fn( string $cap ): bool => 'edit_posts' === $cap ) )
 		);
+		$this->assertSame( 'upload_files', $menu['plume-images'] );
 	}
 
 	public function test_only_the_redirect_addresses_go_before_the_palette_is_built(): void {
@@ -419,7 +420,7 @@ class AdminMenuTest extends TestCase {
 	 */
 	public function test_flow_urls_returns_seo_and_images_screens_for_editors(): void {
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
-		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'edit_posts' === $cap );
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => in_array( $cap, [ 'edit_posts', 'use_plume', 'upload_files' ], true ) );
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
 		Functions\when( 'esc_url_raw' )->returnArg();
 
@@ -427,6 +428,27 @@ class AdminMenuTest extends TestCase {
 			[
 				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
 				'images' => 'https://example.test/wp-admin/admin.php?page=plume-images',
+			],
+			AdminMenu::flow_urls()
+		);
+	}
+
+	/**
+	 * Someone who cannot upload files is not sent to the Images screen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_flow_urls_leave_images_out_without_uploading(): void {
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => in_array( $cap, [ 'edit_posts', 'use_plume' ], true ) );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
+		Functions\when( 'esc_url_raw' )->returnArg();
+
+		$this->assertSame(
+			[
+				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				'images' => '',
 			],
 			AdminMenu::flow_urls()
 		);

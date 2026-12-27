@@ -67,6 +67,20 @@ describe( 'FeaturesTab', () => {
 		} );
 	} );
 
+	it( 'shows who can use Plume and adds a new choice to the draft', async () => {
+		const setDraft = jest.fn();
+		await render( { who_can_use: 'contributor' }, { setDraft } );
+		const select = container.querySelector( 'select' );
+		expect( select.value ).toBe( 'contributor' );
+
+		await act( async () => {
+			select.value = 'editor';
+			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+
+		expect( setDraft ).toHaveBeenCalledWith( { who_can_use: 'editor' } );
+	} );
+
 	// ── Usage sharing ────────────────────────────────────────────────────────
 
 	const usageToggle = () =>

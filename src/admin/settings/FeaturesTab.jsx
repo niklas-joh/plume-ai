@@ -20,6 +20,17 @@ const PERMISSION_MODES = [
 	{ value: 'allow', label: __( 'Approve all', 'plume' ) },
 ];
 
+/**
+ * Who may use Plume on this site. The values are the ones the server stores
+ * (Access::levels()).
+ */
+const ACCESS_LEVELS = [
+	{ value: 'contributor', label: __( 'Everyone who can write', 'plume' ) },
+	{ value: 'author', label: __( 'Authors and up', 'plume' ) },
+	{ value: 'editor', label: __( 'Editors and up', 'plume' ) },
+	{ value: 'administrator', label: __( 'Administrators only', 'plume' ) },
+];
+
 const MODULES = [
 	{
 		slug: 'chat',
@@ -106,7 +117,7 @@ function SharingToggle( { label, help, checked, disabled, onSave } ) {
  *
  * Every module is available on every tier — credit exhaustion is enforced
  * by the Worker, not a PHP/JS-side feature gate, so no module is ever locked.
- * Features, post types, the write-tools switch and the permissions are changes
+ * Features, who may use Plume, post types, the write-tools switch and the permissions are changes
  * to the draft, saved together with "Save changes".
  *
  * The "Usage sharing" section holds both statistics switches: managed-service
@@ -207,6 +218,27 @@ export default function FeaturesTab( {
 					) ) }
 				</section>
 
+				<section className="plume-settings-section plume-permission-list">
+					<div className="plume-settings-section-header">
+						<h3 className="plume-settings-section-title">
+							{ __( 'Who can use Plume', 'plume' ) }
+						</h3>
+					</div>
+
+					<SelectControl
+						label={ __( 'Who can use Plume', 'plume' ) }
+						hideLabelFromVision
+						value={ values?.who_can_use ?? 'contributor' }
+						options={ ACCESS_LEVELS }
+						onChange={ ( level ) =>
+							setDraft( { who_can_use: level } )
+						}
+						disabled={ disabled }
+						__next40pxDefaultSize
+						__nextHasNoMarginBottom
+					/>
+				</section>
+
 				<section className="plume-settings-section">
 					<div className="plume-settings-section-header">
 						<h3 className="plume-settings-section-title">
@@ -257,12 +289,6 @@ export default function FeaturesTab( {
 							<h3 className="plume-settings-section-title">
 								{ __( 'What the assistant may do', 'plume' ) }
 							</h3>
-							<p className="plume-settings-section-desc">
-								{ __(
-									'Approve all makes the change straight away.',
-									'plume'
-								) }
-							</p>
 							{ writeToolsNote && (
 								<p className="plume-settings-section-desc">
 									{ writeToolsNote }

@@ -291,7 +291,7 @@ final class Pages {
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Page.
-	 * @return array{title: string, hash: string, as_built: bool}|array{code: string, message: string}
+	 * @return array{title: string, hash: string, as_built: bool}|array{code: string, message: string, builder?: string}
 	 *         `hash` is of the content. `as_built` is whether that is still what Plume built. Codes
 	 *         `not_allowed`, `writes_off`, `not_published`, `not_public`, `in_use`, `page_builder`,
 	 *         `template` and `would_alter`.

@@ -25,8 +25,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is live nothing else asks for that page. The answer is kept only if the claim is still there,
  * and storing it waits for the lock, so a page that was paid for is not dropped.
  *
- * Once writing stops, or the screen is told it has, what was asked for is forgotten. Nothing is
- * then written without another press, which is made beside an estimate.
+ * Once writing stops, or the screen is told it has, what was asked for is forgotten. So is a page
+ * that could not be written, after the tries the scheduled action has for it. Nothing is then
+ * written without another press.
  *
  * @since NEXT_VERSION
  */
@@ -166,7 +167,7 @@ final class PageWriter {
 
 		return SetupStore::locked(
 			static function () use ( $setup_id, $name, $claim, $got, $scheduled ): array {
-				$kept = self::keep( $setup_id, $name, $claim, $got );
+				$kept = self::keep( $setup_id, $name, $claim, $got, $scheduled );
 				// The screen stops at a refusal, so nothing may carry on behind it.
 				if ( ! $scheduled && null !== $kept['refusal'] ) {
 					self::forget_asked( $setup_id );
@@ -401,10 +402,11 @@ final class PageWriter {
 	 * @param string               $setup_id Set-up.
 	 * @param string               $name     Page name.
 	 * @param string               $claim    The claim made before asking.
-	 * @param array<string, mixed> $got      What Pages::write() returned.
+	 * @param array<string, mixed> $got       What Pages::write() returned.
+	 * @param bool                 $scheduled Written without the screen.
 	 * @return array{refusal: array{code: string, message: string, url: string}|null}
 	 */
-	private static function keep( string $setup_id, string $name, string $claim, array $got ): array {
+	private static function keep( string $setup_id, string $name, string $claim, array $got, bool $scheduled ): array {
 		$setup = SetupStore::read();
 		if ( null === $setup || $setup['id'] !== $setup_id ) {
 			return [ 'refusal' => null ];
@@ -426,6 +428,12 @@ final class PageWriter {
 				if ( 'service_fault' === $got['code'] ) {
 					/* translators: %s: page title. */
 					$refusal = $page['sections'] ? SiteSetup::with_url( [ 'message' => \sprintf( \__( '%s could not be written. Try again.', 'plume-pro' ), $page['title'] ) ] + $got ) : null;
+				}
+				if ( 'failed' === $page['state'] && ( ! $scheduled || $page['tries'] >= self::MAX_TRIES ) ) {
+					$setup['asked'] = array_values( array_diff( $setup['asked'], [ $name ] ) );
+					if ( ! self::left( $setup ) ) {
+						self::cancel();
+					}
 				}
 			} else {
 				$page['state']    = 'written';

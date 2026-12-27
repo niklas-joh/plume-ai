@@ -89,7 +89,7 @@ final class SetupState {
 				'title'     => Drafts::title( $page ),
 				'purpose'   => $page['purpose'],
 				'wanted'    => Drafts::wanted( $setup, $page ),
-				'state'     => PageWriter::written( $page ) ? 'written' : ( $interrupted ? 'failed' : $page['state'] ),
+				'state'     => self::page_state( $setup, $name, $page, $interrupted ),
 				'note'      => $interrupted ? self::interrupted() : '',
 				'path'      => $page['path'],
 				'edited'    => ! $live && PageWriter::hand_edited( $page ),
@@ -169,6 +169,27 @@ final class SetupState {
 			],
 			'refusal'           => $refusal,
 		];
+	}
+
+	/**
+	 * A page's state as the screen shows it. A failed page the scheduled action is still to try
+	 * again is not offered as failed, so that it is not both waiting and asking for a press.
+	 *
+	 * @param array<string, mixed> $setup       Set-up.
+	 * @param string               $name        Page name.
+	 * @param array<string, mixed> $page        Page of the set-up.
+	 * @param bool                 $interrupted Whether its writing was cut off.
+	 * @return string
+	 */
+	private static function page_state( array $setup, string $name, array $page, bool $interrupted ): string {
+		if ( PageWriter::written( $page ) ) {
+			return 'written';
+		}
+		if ( $interrupted ) {
+			return 'failed';
+		}
+
+		return 'failed' === $page['state'] && \in_array( $name, PageWriter::left( $setup ), true ) ? 'planned' : $page['state'];
 	}
 
 	/**

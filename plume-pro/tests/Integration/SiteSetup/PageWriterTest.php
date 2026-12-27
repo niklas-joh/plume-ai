@@ -11,6 +11,7 @@ namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use Plume\Extension\Pages;
 use Plume\Pro\SiteSetup\PageWriter;
+use Plume\Pro\SiteSetup\SetupState;
 use Plume\Pro\SiteSetup\SetupStore;
 use Plume\Pro\SiteSetup\SiteSetup;
 
@@ -318,6 +319,35 @@ class PageWriterTest extends SetupTestCase {
 
 		$this->assertSame( [], SetupStore::read()['asked'] );
 		$this->assertSame( 0, self::booked() );
+	}
+
+	public function test_a_page_the_screen_could_not_have_written_waits_for_a_press(): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1' ] ] );
+		PageWriter::book( $setup['id'] );
+		$this->replies = [ 500 ];
+
+		PageWriter::write( $setup['id'], 'p1' );
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertCount( 1, $this->calls );
+		$this->assertSame( [], SetupStore::read()['asked'] );
+		$this->assertSame( 0, self::booked() );
+	}
+
+	public function test_the_scheduled_action_gives_up_on_a_page_after_its_tries(): void {
+		$setup         = $this->stored( [ 'asked' => [ 'p1', 'p2' ] ] );
+		$this->replies = [ 500, 500 ];
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertSame( [ 'p1', 'p2' ], SetupStore::read()['asked'] );
+		$this->assertSame( 'planned', SetupState::build( SetupStore::read() )['pages'][0]['state'], 'Not offered to try again while it is still to be tried.' );
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertSame( [ 'p2' ], SetupStore::read()['asked'] );
+		$this->assertSame( 'failed', SetupState::build( SetupStore::read() )['pages'][0]['state'] );
+		$this->assertSame( 1, self::booked(), 'The next page is still to be written.' );
 	}
 
 	public function test_a_request_that_failed_says_credits_may_have_been_used(): void {

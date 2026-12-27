@@ -18,14 +18,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * The words of a published page are only used when a visitor gets them. WordPress has no question
  * for that, since membership plugins filter, redirect or replace. So the page's address is asked for
- * without cookies, and every line of its words must stand in what comes back.
+ * without cookies, and every line of its words and each picture from the library must stand in what
+ * comes back.
  *
  * Some sites show a visitor nothing at all: a staging copy behind a password, "coming soon", a site
  * that cannot reach itself. Such a page is judged from inside, as nobody signed in. That finds what a
  * plugin leaves out of the text, not a page it only guards by sending visitors elsewhere.
  *
  * Both methods send requests to the site itself, so call them only for something a person asked for.
- * Each address is asked for once in a request.
+ * Each address is asked for once in a request, and after one page gives no answer no other page is.
  *
  * @since NEXT_VERSION
  */
@@ -42,6 +43,16 @@ final class PublicWords {
 	private const TIMEOUT = 10;
 
 	/**
+	 * Most bytes taken of an answer.
+	 */
+	private const MAX_ANSWER = 4 * MB_IN_BYTES;
+
+	/**
+	 * Cache key saying that a page gave no answer.
+	 */
+	private const SILENT = 'page-silent';
+
+	/**
 	 * An address on the site that leads to nothing.
 	 */
 	private const MISSING = 'plume-no-such-page-7f3a9c';
@@ -52,8 +63,8 @@ final class PublicWords {
 	private const POST_GLOBALS = [ 'post', 'id', 'authordata', 'currentday', 'currentmonth', 'page', 'pages', 'multipage', 'more', 'numpages' ];
 
 	/**
-	 * Whether the words of a published page may be used: a visitor gets every line of them, or the
-	 * site is closed to visitors and the page shows them to nobody signed in.
+	 * Whether the words of a published page may be used: a visitor gets every line and picture of
+	 * them, or the site is closed to visitors and the page shows them to nobody signed in.
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP_Post $page Published page without a password.
@@ -64,16 +75,17 @@ final class PublicWords {
 		if ( ! $lines ) {
 			return false;
 		}
-		$home = \wp_cache_get( \home_url( '/' ), self::CACHE );
+		$home     = \wp_cache_get( \home_url( '/' ), self::CACHE );
+		$pictures = self::pictures( $page->post_content );
 		// A site that cannot reach itself would otherwise be waited for again with every page.
 		if ( ! \is_array( $home ) || 0 !== $home['code'] ) {
-			$got = self::fetch( (string) \get_permalink( $page ) );
-			if ( $got['code'] > 0 && $got['code'] < 400 && self::holds( $got['text'], $lines ) ) {
+			$got = self::fetch( (string) \get_permalink( $page ), true );
+			if ( $got['code'] > 0 && $got['code'] < 400 && self::holds( $got['text'], $lines ) && self::shows( $got['html'], $pictures ) ) {
 				return true;
 			}
 		}
 
-		return self::closed( $page ) && self::seen_inside( $page, $lines );
+		return self::closed( $page ) && self::seen_inside( $page, $lines, $pictures );
 	}
 
 	/**
@@ -97,46 +109,69 @@ final class PublicWords {
 			return false;
 		}
 
-		return $home['text'] === $missing['text'] && self::fetch( (string) \get_permalink( $page ) )['text'] === $home['text'];
+		return $home['text'] === $missing['text'] && self::fetch( (string) \get_permalink( $page ), true )['text'] === $home['text'];
 	}
 
 	/**
 	 * Ask for an address as a visitor does.
 	 *
-	 * @param string $url Address on this site.
-	 * @return array{code: int, url: string, text: string} `code` 0 without an answer, `url` where redirects
-	 *         ended and `text` the words, as squashed() leaves them.
+	 * @param string $url     Address on this site.
+	 * @param bool   $of_page Whether it is the address of the page being judged.
+	 * @return array{code: int, url: string, text: string, html: string} `code` 0 without an answer, `url` where
+	 *         redirects ended, `text` the words, as squashed() leaves them, and `html` the answer as sent.
 	 */
-	private static function fetch( string $url ): array {
+	private static function fetch( string $url, bool $of_page = false ): array {
 		\wp_cache_add_non_persistent_groups( self::CACHE );
 		$got = \wp_cache_get( $url, self::CACHE );
 		if ( \is_array( $got ) ) {
 			return $got;
 		}
-		$response = \wp_remote_get(
-			$url,
-			[
-				'timeout'   => self::TIMEOUT,
-				// As WordPress does for its own requests to itself, where a certificate may be self-signed.
-				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter.
-				'sslverify' => \apply_filters( 'https_local_ssl_verify', false ),
-			]
-		);
-		$got      = [
+		$none = [
 			'code' => 0,
 			'url'  => $url,
 			'text' => '',
+			'html' => '',
 		];
+		// A plugin can point a page's address anywhere, and no other host is this page.
+		if ( $of_page && ( self::host( $url ) !== self::host( \home_url( '/' ) ) || \wp_cache_get( self::SILENT, self::CACHE ) ) ) {
+			return $none;
+		}
+		// The safe request checks the address of each redirect as well.
+		$response = \wp_safe_remote_get(
+			$url,
+			[
+				'timeout'             => self::TIMEOUT,
+				'limit_response_size' => self::MAX_ANSWER,
+				// As WordPress does for its own requests to itself, where a certificate may be self-signed.
+				// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter.
+				'sslverify'           => \apply_filters( 'https_local_ssl_verify', false ),
+			]
+		);
+		$got      = $none;
 		if ( ! \is_wp_error( $response ) ) {
-			$got = [
+			$html = (string) \wp_remote_retrieve_body( $response );
+			$got  = [
 				'code' => (int) \wp_remote_retrieve_response_code( $response ),
 				'url'  => self::ended_at( $response, $url ),
-				'text' => self::squashed( (string) \wp_remote_retrieve_body( $response ) ),
+				'text' => self::squashed( $html ),
+				'html' => $html,
 			];
+		} elseif ( $of_page ) {
+			\wp_cache_set( self::SILENT, true, self::CACHE );
 		}
 		\wp_cache_set( $url, $got, self::CACHE );
 
 		return $got;
+	}
+
+	/**
+	 * The host of an address, with "www." or without.
+	 *
+	 * @param string $url Address.
+	 * @return string
+	 */
+	private static function host( string $url ): string {
+		return (string) preg_replace( '/^www\./', '', strtolower( (string) \wp_parse_url( $url, PHP_URL_HOST ) ) );
 	}
 
 	/**
@@ -157,11 +192,12 @@ final class PublicWords {
 	/**
 	 * Whether the page shows its words to nobody signed in, asked without a request.
 	 *
-	 * @param \WP_Post $page  Page.
-	 * @param string[] $lines From lines().
+	 * @param \WP_Post           $page     Page.
+	 * @param string[]           $lines    From lines().
+	 * @param array<int, string> $pictures From pictures().
 	 * @return bool
 	 */
-	private static function seen_inside( \WP_Post $page, array $lines ): bool {
+	private static function seen_inside( \WP_Post $page, array $lines, array $pictures ): bool {
 		$user   = \get_current_user_id();
 		$before = array_intersect_key( $GLOBALS, array_flip( self::POST_GLOBALS ) );
 		try {
@@ -172,7 +208,7 @@ final class PublicWords {
 			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core's own filter.
 			$shown = (string) \apply_filters( 'the_content', $page->post_content );
 
-			return self::holds( self::squashed( $shown ), $lines );
+			return self::holds( self::squashed( $shown ), $lines ) && self::shows( $shown, $pictures );
 		} finally {
 			foreach ( self::POST_GLOBALS as $name ) {
 				if ( \array_key_exists( $name, $before ) ) {
@@ -197,6 +233,45 @@ final class PublicWords {
 		$lines = (array) preg_split( '/\n|[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+/u', $text );
 
 		return array_values( array_filter( array_map( [ self::class, 'squashed' ], $lines ), static fn( string $line ): bool => '' !== $line ) );
+	}
+
+	/**
+	 * The library pictures that are named with a page's words.
+	 *
+	 * @param string $content Saved content.
+	 * @return array<int, string> ID => the file's name without size and ending, or '' when it is not known.
+	 */
+	private static function pictures( string $content ): array {
+		preg_match_all( '/\[picture (\d+):/', NewVersion::words( $content ), $named );
+		$pictures = array_fill_keys( array_map( 'intval', $named[1] ), '' );
+		$tags     = new \WP_HTML_Tag_Processor( $content );
+		while ( $tags->next_tag( [ 'tag_name' => 'IMG' ] ) ) {
+			if ( preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $tags->get_attribute( 'class' ), $found ) && isset( $pictures[ (int) $found[1] ] ) ) {
+				$file = (string) preg_replace( '#^.*/|[?\#].*$#s', '', (string) $tags->get_attribute( 'src' ) );
+
+				$pictures[ (int) $found[1] ] = (string) preg_replace( '/(?:-\d+x\d+|-scaled|-rotated)*\.[A-Za-z0-9]+$/', '', $file );
+			}
+		}
+
+		return $pictures;
+	}
+
+	/**
+	 * Whether every picture stands in a page's HTML, by its class or its file's name.
+	 *
+	 * @param string             $html     HTML as sent.
+	 * @param array<int, string> $pictures From pictures().
+	 * @return bool
+	 */
+	private static function shows( string $html, array $pictures ): bool {
+		foreach ( $pictures as $id => $name ) {
+			$file = '/(?<![\w\-])' . preg_quote( $name, '/' ) . '(?:-\d+x\d+|-scaled|-rotated)*\.[A-Za-z0-9]/';
+			if ( ! preg_match( "/wp-image-{$id}(?!\d)/", $html ) && ( '' === $name || ! preg_match( $file, $html ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

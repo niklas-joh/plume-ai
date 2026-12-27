@@ -42,6 +42,13 @@ class PublicWordsTest extends IntegrationTestCase {
 	 */
 	private array $asked = [];
 
+	/**
+	 * Arguments of the last request.
+	 *
+	 * @var array<string, mixed>
+	 */
+	private array $args = [];
+
 	public function setUp(): void {
 		parent::setUp();
 		$this->set_permalink_structure( '/%postname%/' );
@@ -69,6 +76,7 @@ class PublicWordsTest extends IntegrationTestCase {
 
 	public function answer( $preempt, array $args, string $url ): array|\WP_Error {
 		$this->asked[] = $url;
+		$this->args    = $args;
 		$which         = 'page';
 		if ( home_url( '/' ) === $url ) {
 			$which = 'home';
@@ -203,6 +211,79 @@ class PublicWordsTest extends IntegrationTestCase {
 		} finally {
 			remove_filter( 'the_content', $break );
 		}
+	}
+
+	public function test_requests_are_safe_ones_of_a_limited_size(): void {
+		PublicWords::seen( $this->page );
+
+		$this->assertTrue( $this->args['reject_unsafe_urls'] );
+		$this->assertGreaterThan( 0, (int) $this->args['limit_response_size'] );
+	}
+
+	public function test_a_page_pointed_at_another_host_is_not_asked_for(): void {
+		$elsewhere = 'http://169.254.169.254/latest/meta-data/';
+		add_filter( 'page_link', static fn(): string => $elsewhere );
+
+		$this->assertFalse( PublicWords::seen( $this->page ) );
+		$this->assertNotContains( $elsewhere, $this->asked );
+	}
+
+	public function test_a_page_address_with_www_is_the_same_site(): void {
+		add_filter( 'page_link', static fn(): string => 'http://www.example.org/beds/' );
+
+		$this->assertTrue( PublicWords::seen( $this->page ) );
+	}
+
+	public function test_after_a_page_gives_no_answer_the_next_is_not_asked_for(): void {
+		unset( $this->site['page'] );
+		$other = self::factory()->post->create_and_get(
+			[
+				'post_type'    => 'page',
+				'post_title'   => 'More beds',
+				'post_content' => wp_slash( self::PAGE ),
+			]
+		);
+
+		$this->assertFalse( PublicWords::seen( $this->page ) );
+		$this->assertFalse( PublicWords::seen( $other ) );
+		$this->assertContains( get_permalink( $this->page ), $this->asked );
+		$this->assertNotContains( get_permalink( $other ), $this->asked );
+	}
+
+	/**
+	 * The page with a picture from the library.
+	 */
+	private function pictured(): void {
+		$this->page->post_content .= "\n\n<!-- wp:image {\"id\":55} -->\n<figure class=\"wp-block-image\"><img src=\"http://example.org/wp-content/uploads/the-vault-300x200.jpg\" alt=\"\" class=\"wp-image-55\"/></figure>\n<!-- /wp:image -->";
+	}
+
+	public function test_a_picture_a_visitor_does_not_get_stops_the_page(): void {
+		$this->pictured();
+		// Another picture, whose class and name only begin or end the same.
+		$this->site['page'][1] .= '<img class="wp-image-555" src="/uploads/open-the-vault.jpg">';
+
+		$this->assertFalse( PublicWords::seen( $this->page ) );
+	}
+
+	public function test_a_picture_is_known_by_its_class_or_its_file_name(): void {
+		$this->pictured();
+		foreach ( [ '<img class="size-full wp-image-55" src="/x.png">', '<img data-src="https://cdn.example/uploads/the-vault-1024x683.webp">' ] as $shown ) {
+			$this->site['page'] = [ 200, self::SHOWN . $shown ];
+			wp_cache_flush();
+
+			$this->assertTrue( PublicWords::seen( $this->page ), $shown );
+		}
+	}
+
+	public function test_on_a_closed_site_a_hidden_picture_is_not_seen_either(): void {
+		$this->pictured();
+		$this->site = [];
+		$hide       = static fn( string $content ): string => (string) preg_replace( '#<img[^>]*>#', '', $content );
+		add_filter( 'the_content', $hide, 99 );
+
+		$this->assertFalse( PublicWords::seen( $this->page ) );
+		remove_filter( 'the_content', $hide, 99 );
+		$this->assertTrue( PublicWords::seen( $this->page ) );
 	}
 
 	public function test_a_page_without_words_is_not_seen(): void {

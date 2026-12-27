@@ -126,21 +126,23 @@ class DraftKeptTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Only posts are shown beside the chat, so a page waits as before.
+	 * Only new posts are shown beside the chat, so a change to a saved one waits as before.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_a_new_page_waits_an_hour(): void {
+	public function test_a_change_to_a_saved_post_waits_an_hour(): void {
+		$post = self::factory()->post->create( [ 'post_author' => self::$editor_user_id ] );
 		$plan = ( new ToolExecutor( new ToolRegistry() ) )->execute(
-			'plan_post',
+			'plan_update',
 			[
-				'title'     => 'About us',
-				'content'   => 'We bake bread.',
-				'post_type' => 'page',
+				'post_id' => $post,
+				'changes' => 'Tighter opening',
+				'content' => 'Rewritten body.',
 			],
 			self::$editor_user_id
 		);
+		$this->assertArrayHasKey( 'id', $plan, (string) wp_json_encode( $plan ) );
 
 		$this->assertLessThanOrEqual( HOUR_IN_SECONDS, $this->time_left( $plan['id'] ) );
 	}

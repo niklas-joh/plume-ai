@@ -54,7 +54,7 @@ class WordsPrivacyTest extends WordsTestCase {
 		$result = self::run_tool( 'export', 'owner@example.org' );
 		$this->assertTrue( $result['done'] );
 		$this->assertCount( 2, $result['data'] );
-		$values = array_column( $result['data'][0]['data'], 'value' );
+		$values = array_merge( ...array_map( static fn( array $item ): array => array_column( $item['data'], 'value' ), $result['data'] ) );
 		$this->assertContains( $from, $values );
 		$this->assertContains( $to, $values );
 		$this->assertNotEmpty(

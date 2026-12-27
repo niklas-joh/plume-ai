@@ -48,7 +48,7 @@ final class Judge {
 	private const ANSWER_ROW = 40;
 
 	/**
-	 * Fixed tokens per place for page, date and key fields in the request JSON.
+	 * Bytes per place for the page, date and key fields in the request.
 	 */
 	private const BYTES_PER_PLACE = 80;
 

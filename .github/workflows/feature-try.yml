@@ -68,9 +68,12 @@ jobs:
       # No key in this step.
       - name: Build the try-out site
         if: steps.plan.outputs.run == 'true'
+        env:
+          SITE: ${{ steps.plan.outputs.site }}
         run: |
           npm ci --no-audit --no-fund
           composer install --no-dev --no-interaction --no-progress
+          [[ " $SITE " != *" --pro "* ]] || composer install --no-dev --no-interaction --no-progress --working-dir=plume-pro
           npx playwright install --with-deps chromium
           .claude/skills/plume-verify/try-site/site.sh prepare --real-ai
 
@@ -78,7 +81,11 @@ jobs:
         if: steps.plan.outputs.run == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.CLAUDE_API_KEY }}
-        run: .claude/skills/plume-verify/try-site/site.sh start --real-ai --prepared
+          # What feature-try.mjs says these scenarios need beside the usual site.
+          SITE: ${{ steps.plan.outputs.site }}
+        run: |
+          read -ra options <<< "$SITE"
+          .claude/skills/plume-verify/try-site/site.sh start --real-ai --prepared "${options[@]}"
 
       - name: Ask the real AI
         id: ask

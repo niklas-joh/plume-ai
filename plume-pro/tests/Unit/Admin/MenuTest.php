@@ -38,6 +38,11 @@ class MenuTest extends TestCase {
 		Functions\when( 'admin_url' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 4 );
 		Functions\when( 'current_user_can' )->justReturn( true );
+		// A site with a page of its own and no set-up under way, so no card is offered.
+		Functions\when( 'get_option' )->justReturn( false );
+		Functions\when( 'get_page_by_path' )->justReturn( null );
+		Functions\when( 'get_post' )->justReturn( null );
+		Functions\when( 'get_posts' )->justReturn( [ 7 ] );
 		Functions\when( 'add_submenu_page' )->alias(
 			function ( string $parent_slug, string $page_title, string $menu_title, string $capability, string $slug, $callback ): string {
 				$this->pages[ $slug ] = $menu_title;
@@ -90,7 +95,7 @@ class MenuTest extends TestCase {
 		$GLOBALS['plugin_page'] = $open;
 
 		$this->assertSame( $highlight, Menu::hide_unlisted( $listed ) );
-		$this->assertSame( [ 'plume-activity', 'plume-plan-week', 'plume-pro-account' ], $removed );
+		$this->assertSame( [ 'plume-activity', 'plume-plan-week', 'plume-pro-account', 'plume-site-setup' ], $removed );
 
 		$GLOBALS['plugin_page'] = $original;
 	}

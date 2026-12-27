@@ -9,11 +9,11 @@ Requires Plugins: plume
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-A content calendar, Plan my week, more page section layouts and a larger monthly allowance for Plume AI. Needs Plume AI to be installed and active.
+A content calendar, Plan my week, new site set-up, more page layouts and a larger monthly allowance for Plume AI. Needs Plume AI to be active.
 
 == Description ==
 
-Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, a wider mix of layouts for the pages Plume makes, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later.
+Plan and write more, with nothing to set up. Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, a wider mix of layouts for pages made in chat, a guided set-up for a new site, which writes your main pages together in one design, and a larger monthly allowance on the Plume managed service for Chat, post drafts and AI SEO. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude (Anthropic) set up under Settings → Connectors on WordPress 7.0 and later. Setting up a new site works with those too, and with your own OpenAI, Google Gemini or Claude key.
 
 Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and active.
 
@@ -23,7 +23,8 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 * **One place to review**: the posts Plume drafts for you wait under Calendar, Activity until you approve or reject them.
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
 * **Plan my week**: press a button and Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, up to four each time. Or let it plan every week by itself, on the day and at the time you choose (Sunday at 6 pm unless you change it), or soon after. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
-* **More layouts for your pages**: when you ask Plume for a page, its openings, picture sections, cards, prices and quotes come in a wider mix of layouts, chosen to suit your words and pictures and drawn in the design you picked. It uses no extra credits, and pages you have made keep their layout if your licence ends.
+* **More layouts for your pages**: when you ask for a page in chat, its openings, picture sections, cards, prices and quotes come in a wider mix of layouts, chosen to suit your words and pictures and drawn in the design you picked. It uses no extra credits, and pages you have made keep their layout if your licence ends.
+* **Set up a new site**: answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. Publish them together, and put everything back with one press. For sites without pages of their own yet, in the WordPress editor (Gutenberg), not Elementor or Divi. With Plume credits, planning and writing use your monthly credits, and you see an estimate before each step. It does not work with an Ollama server.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
@@ -42,7 +43,7 @@ No. Plume Pro adds to Plume AI and needs it to be installed and active.
 
 = What does Plume Pro change? =
 
-It adds a calendar for your posts, Plan my week and a wider mix of layouts for the pages Plume makes, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either.
+It adds a calendar for your posts, Plan my week, a wider mix of layouts for pages made in chat and a guided set-up for a new site, which writes your main pages together in one design, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude set up in WordPress. Setting up a new site also works with your own OpenAI, Google Gemini or Claude key.
 
 = Can I use my own API key with Plume Pro? =
 
@@ -66,7 +67,8 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Bundled software ==
 
-* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, runs the background work behind Plan my week. It is a library for plugins, the same one WooCommerce uses.
+* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, runs the background work behind Plan my week and carries on writing the pages of a new site. It is a library for plugins, the same one WooCommerce uses.
+* The photos in the picture of the new site set-up are from WordPress's Twenty Twenty-Five theme, licensed CC0.
 
 == Changelog ==
 
@@ -148,8 +150,9 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 
 = Your text provider =
 
-The connection Plume AI is set to use: the Plume managed service above, an API key or Ollama server you added, or Claude connected in WordPress. While Plume AI waits for an administrator to choose a connection, Plan my week waits too and nothing is sent.
+The connection Plume AI is set to use: the Plume managed service above, an API key or Ollama server you added, or Claude connected in WordPress. While Plume AI waits for an administrator to choose a connection, Plan my week and setting up a new site wait too and nothing is sent.
 
-* **Used for:** Plan my week, if you use it.
+* **Used for:** Plan my week and setting up a new site, if you use them.
 * **Sent, and when:** When you press Plan now or Plan overnight, and once a week if you switch the weekly plan on, Plume Pro asks Plume AI to suggest and write posts. Plume AI sends your category names, recent post titles and writing voice settings, then each chosen title, to the provider your site already uses, exactly as when you write a post yourself. Plume Pro keeps its settings on your site, together with a record of each background run and the posts it proposes, including who approved or rejected each one and when. Every post waits as a proposal until you approve it. While Plume Pro is active, a proposal nobody decides expires after 30 days, and finished runs and decided proposals are deleted after 90 days.
+* **Sent for a new site, and when:** When you set up a new site, Plume Pro asks Plume AI to send, to the connection your site uses: what you wrote about your business, your answers (with any contact details you type), your site's name, tagline and language, whether WooCommerce is active, your writing voice settings, the names of your contact forms, the titles and descriptions of up to 20 pictures from your media library, and the pages already planned or written in this set-up. This happens when you press the button that starts each part. Once you have asked for your pages, Plume carries on writing the ones you ticked if you leave the screen, until they are written, it cannot go on, or you press Stop here. What you typed and the planned pages are kept on your site until you start again, put a published site back or delete Plume Pro. Once you publish, Plume Pro also keeps a record of what it changed, so that you can put it back.
 * **Links:** The terms and privacy policy of the provider your site uses. For the managed service and for Anthropic, OpenAI and Gemini accounts, see the links in the Plume AI readme.

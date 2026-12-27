@@ -21,7 +21,11 @@ const TEST_SECRET =
  * @return {Env} Env fixture with DEV_ENDPOINTS_ENABLED set.
  */
 function makeDevEnv( overrides: Partial< ReturnType< typeof makeEnv > > = {} ) {
-	return makeEnv( { DEV_ENDPOINTS_ENABLED: '1', ...overrides } );
+	return makeEnv( {
+		DEV_ENDPOINTS_ENABLED: '1',
+		DEV_ENDPOINTS_SITES: 'example.com',
+		...overrides,
+	} );
 }
 
 function makeCtx(): ExecutionContext {
@@ -113,6 +117,67 @@ describe( 'dev endpoints env gate', () => {
 } );
 
 // ── authenticateDevRequest ────────────────────────────────────────────────────
+
+describe( 'sites that may use the dev routes', () => {
+	/**
+	 * A correctly signed request from one site, under one list.
+	 *
+	 * @param {string|undefined} list    DEV_ENDPOINTS_SITES value.
+	 * @param {string}           siteUrl Address in the site's record.
+	 * @return {Promise<number>} Response status.
+	 */
+	async function statusFor(
+		list: string | undefined,
+		siteUrl: string
+	): Promise< number > {
+		const env = makeDevEnv( { DEV_ENDPOINTS_SITES: list } );
+		await seedSite( env, { site_url: siteUrl } );
+		const res = await worker.fetch(
+			makeDevRequest( '/dev/reset-usage', '{}' ),
+			env,
+			makeCtx()
+		);
+		return res.status;
+	}
+
+	it.each( [
+		'https://example.com',
+		'https://staging.blog.example.com/shop',
+		'HTTPS://Blog.Example.COM',
+		'https://example.com./',
+		'http://localhost:8080',
+	] )( 'accepts the listed site %s', async ( siteUrl ) => {
+		expect(
+			await statusFor( ' Example.com , localhost', siteUrl )
+		).toBe( 200 );
+	} );
+
+	it.each( [
+		[ 'example.com', 'https://example.org' ],
+		[ 'example.com', 'https://evilexample.com' ],
+		[ 'example.com', 'https://example.com.evil.test' ],
+		[ 'example.com', 'https://evil.test/example.com' ],
+		[ 'example.com,', 'https://evil.test.' ],
+		[ 'example.com', 'not an address' ],
+		[ '', 'https://example.com' ],
+		[ undefined, 'https://example.com' ],
+	] )( 'with the list %s refuses %s', async ( list, siteUrl ) => {
+		expect( await statusFor( list, siteUrl ) ).toBe( 403 );
+	} );
+
+	it( 'leaves the plan of an unlisted site as it was', async () => {
+		const env = makeDevEnv();
+		await seedSite( env, { site_url: 'https://example.org' } );
+		const res = await worker.fetch(
+			makeDevRequest( '/dev/set-tier', '{"tier":"pro_managed"}' ),
+			env,
+			makeCtx()
+		);
+		expect( res.status ).toBe( 403 );
+		const stored = await env.USAGE_KV.get( `site:${ TEST_TOKEN }` );
+		expect( JSON.parse( stored as string ).tier ).toBe( 'free' );
+	} );
+} );
 
 describe( 'authenticateDevRequest', () => {
 	it( 'returns 401 when Authorization header is missing', async () => {

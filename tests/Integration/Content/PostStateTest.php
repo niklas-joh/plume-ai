@@ -69,18 +69,18 @@ class PostStateTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Both SEO fields must be filled, whichever SEO plugin holds them.
+	 * Both SEO fields must be filled, in the keys the page reads (Plume's own with no SEO plugin).
 	 *
 	 * @return void
 	 */
-	public function test_seo_details_from_an_seo_plugin_count(): void {
+	public function test_seo_details_count_only_when_both_are_filled(): void {
 		$post_id = self::factory()->post->create();
-		update_post_meta( $post_id, '_yoast_wpseo_title', 'A title' );
+		update_post_meta( $post_id, '_plume_seo_title', 'A title' );
 		$state = new PostState( self::$editor_user_id );
 
 		$this->assertContains( 'seo', $state->of( get_post( $post_id ) )['needs'], 'A description is still missing.' );
 
-		update_post_meta( $post_id, '_yoast_wpseo_metadesc', 'A description' );
+		update_post_meta( $post_id, '_plume_seo_description', 'A description' );
 
 		$this->assertNotContains( 'seo', ( new PostState( self::$editor_user_id ) )->of( get_post( $post_id ) )['needs'] );
 	}

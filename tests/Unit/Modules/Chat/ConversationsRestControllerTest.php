@@ -9,6 +9,11 @@ use Plume\Modules\Chat\ConversationsRestController;
 
 class ConversationsRestControllerTest extends ChatControllerTestCase {
 
+    protected function setUp(): void {
+        parent::setUp();
+        Functions\when( '_prime_post_caches' )->justReturn( null );
+    }
+
     // ── update_conversation ───────────────────────────────────────────────────
 
     /**

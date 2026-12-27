@@ -53,7 +53,7 @@ import {
 	type ChatMetric,
 } from './metrics';
 import { verifyHmac } from './signature';
-import { readSharedConfig } from './blocklist';
+import { isHostBlocked, readSharedConfig } from './blocklist';
 import { jsonResponse } from './http';
 import { refusal, type BackgroundCode } from './errors';
 import { allowed } from './rateLimit';
@@ -641,9 +641,27 @@ type DevAuthResult =
 	| { authenticated: false; error: string; status: number };
 
 /**
+ * Whether a registered site may use the dev routes: its host is one of
+ * DEV_ENDPOINTS_SITES or a subdomain of one. No list means no site.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}    env     Worker environment bindings.
+ * @param {string} siteUrl Address held in the site's record, checked at registration.
+ * @return {boolean} True when the site is listed.
+ */
+function isDevSite( env: Env, siteUrl: string ): boolean {
+	const listed = ( env.DEV_ENDPOINTS_SITES ?? '' )
+		.split( ',' )
+		.map( ( entry ) => entry.trim().toLowerCase() )
+		.filter( Boolean );
+	// The blocklist's matcher: exact host or a subdomain of an entry.
+	return isHostBlocked( listed, siteUrl );
+}
+
+/**
  * Verify a dev endpoint request: Bearer token + HMAC-signed timestamp.
  *
- * Two-factor check:
+ * Two-factor check, then the site must be one the environment lists:
  *   1. Bearer token lookup (site identity, same as /v1/chat).
  *   2. HMAC-SHA-256 over `${timestamp}.${rawBodyText}` using the site's
  *      tier_sync_secret. Mirrors the TierUpdateWebhookController.php pattern
@@ -715,6 +733,14 @@ async function authenticateDevRequest(
 			authenticated: false,
 			error: 'Invalid dev signature',
 			status: 401,
+		};
+	}
+
+	if ( ! isDevSite( env, auth.record.site_url ) ) {
+		return {
+			authenticated: false,
+			error: 'This site may not change its plan or usage here',
+			status: 403,
 		};
 	}
 

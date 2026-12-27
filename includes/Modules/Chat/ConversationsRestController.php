@@ -201,7 +201,10 @@ class ConversationsRestController {
 			return new \WP_REST_Response( [ 'message' => __( 'Forbidden.', 'plume' ) ], 403 );
 		}
 
-		$state    = new PostState( $user_id );
+		$state = new PostState( $user_id );
+		$rows  = $store->get_messages( $conv_id );
+		// One query for the revisions the "See what changed" links point at.
+		\_prime_post_caches( ChatPostActions::revision_ids( $rows ), false, false );
 		$messages = array_map(
 			static function ( $message ) use ( $user_id, $state ) {
 				// Reply rows carry the provider's own model id (possibly a dated snapshot);
@@ -236,7 +239,7 @@ class ConversationsRestController {
 				}
 				return $message;
 			},
-			$store->get_messages( $conv_id )
+			$rows
 		);
 
 		return rest_ensure_response( $messages );

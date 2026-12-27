@@ -17,6 +17,8 @@ class ContentGapsRestControllerTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// These tests are about a site running Yoast SEO and Rank Math.
+		\Patchwork\redefine( 'Plume\Content\SeoPlugins::active', static fn() => [ 'yoast', 'rank-math' ] );
 		ContentGaps::reset_request_state();
 		Functions\when( '__' )->returnArg();
 		$this->stub_modules( [] );
@@ -63,7 +65,7 @@ class ContentGapsRestControllerTest extends TestCase {
 			'gaps'        => array_merge( ContentGaps::parse_row( null )['gaps'], $gaps ),
 			'computed_at' => $computed_at,
 		];
-		$key   = md5( (string) json_encode( ContentGaps::build_scope( 1 ) ) );
+		$key   = md5( (string) json_encode( [ ContentGaps::build_scope( 1 ), [ 'yoast', 'rank-math' ] ] ) );
 		Functions\when( 'get_transient' )->justReturn( [ $key => $entry ] );
 	}
 

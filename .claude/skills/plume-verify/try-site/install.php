@@ -2,13 +2,17 @@
 /**
  * Install the try-out site and give it the kind of content a real site has.
  *
- * Run by `site.sh start`. Arguments: the WordPress folder, the site address, "pro" or "free", and
- * "real" for a site on Claude connected in WordPress.
+ * Run by `site.sh start`. Arguments: the WordPress folder, the site address, "pro" or "free",
+ * "real" for a site on Claude connected in WordPress, and "empty" for a new site with no pages of
+ * its own, only what WordPress itself adds.
  *
  * @package Plume
  */
 
-[ , $wp_dir, $url, $edition, $real ] = $argv;
+// A command line script of its own process, so its variables cannot collide with a plugin's.
+// phpcs:disable WordPress.NamingConventions.PrefixAllGlobals, WordPress.WP.GlobalVariablesOverride
+
+[ , $wp_dir, $url, $edition, $real, $content_kind ] = $argv;
 
 define( 'WP_INSTALLING', true );
 $_SERVER['HTTP_HOST'] = (string) parse_url( $url, PHP_URL_HOST ) . ':' . parse_url( $url, PHP_URL_PORT ); // phpcs:ignore
@@ -60,6 +64,11 @@ update_user_meta(
 		'_modified'      => gmdate( 'c' ),
 	]
 );
+
+// The set-up of a new site only offers itself where there is nothing to overwrite.
+if ( 'empty' === $content_kind ) {
+	exit( 0 );
+}
 
 /**
  * One full-width section, with a background on every other one, as real pages often have.

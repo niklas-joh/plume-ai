@@ -78,10 +78,37 @@ const STATES = [
 	],
 ];
 
+/**
+ * Loads Plume Pro's classes from the checkout (plume-pro/ sits inside the mapped plugin folder),
+ * without Freemius or Composer.
+ *
+ * @return bool False when Plume Pro is active, so has loaded itself, or when it is not there.
+ */
+function load_pro(): bool {
+	$pro = PLUME_DIR . 'plume-pro/';
+	if ( defined( 'PLUME_PRO_VERSION' ) || ! is_dir( $pro . 'includes' ) ) {
+		return false;
+	}
+	define( 'PLUME_PRO_VERSION', PLUME_VERSION );
+	define( 'PLUME_PRO_FILE', $pro . 'plume-pro.php' );
+	define( 'PLUME_PRO_DIR', $pro );
+	spl_autoload_register(
+		static function ( $class_name ) use ( $pro ) {
+			if ( str_starts_with( $class_name, 'Plume\\Pro\\' ) ) {
+				$file = $pro . 'includes/' . str_replace( '\\', '/', substr( $class_name, strlen( 'Plume\\Pro\\' ) ) ) . '.php';
+				if ( is_readable( $file ) ) {
+					require_once $file;
+				}
+			}
+		}
+	);
+
+	return true;
+}
+
 /*
  * The Calendar and Activity screens, which Plume Pro owns. The capture runs Plume AI alone, so the
- * cookie `plume_visual_runs` loads those screens from the checkout (plume-pro/ sits inside the mapped
- * plugin folder) without Freemius or Composer, and registers a background skill that is never run:
+ * cookie `plume_visual_runs` loads those screens from the checkout, and registers a background skill that is never run:
  * Activity and the proposed posts only show once a skill can run, and every Plume REST call the
  * screens make is mocked by the browser. It is its own cookie so it can sit beside a
  * `plume_visual_state` one, and it is inert outside a `local` admin request.
@@ -91,24 +118,7 @@ if ( 'local' === wp_get_environment_type() && is_admin() && isset( $_COOKIE['plu
 		'plume_loaded',
 		static function () {
 			// An installed and active Plume Pro has already loaded its own screens.
-			if ( ! defined( 'PLUME_PRO_VERSION' ) ) {
-				$pro = PLUME_DIR . 'plume-pro/';
-				if ( ! is_dir( $pro . 'includes' ) ) {
-					return;
-				}
-				define( 'PLUME_PRO_VERSION', PLUME_VERSION );
-				define( 'PLUME_PRO_FILE', $pro . 'plume-pro.php' );
-				define( 'PLUME_PRO_DIR', $pro );
-				spl_autoload_register(
-					static function ( $class_name ) use ( $pro ) {
-						if ( str_starts_with( $class_name, 'Plume\\Pro\\' ) ) {
-							$file = $pro . 'includes/' . str_replace( '\\', '/', substr( $class_name, strlen( 'Plume\\Pro\\' ) ) ) . '.php';
-							if ( is_readable( $file ) ) {
-								require_once $file;
-							}
-						}
-					}
-				);
+			if ( load_pro() ) {
 				if ( ! \Plume\Pro\Runs\Setup::available() ) {
 					return;
 				}
@@ -144,6 +154,129 @@ if ( 'local' === wp_get_environment_type() && is_admin() && isset( $_COOKIE['plu
 		// After Plume Pro's own start, when it is active.
 		20
 	);
+}
+
+/*
+ * The new site set-up (cookie `plume_visual_setup`). The browser answers the screen's REST requests,
+ * so here there is only the screen itself, and the pages its frames show: fixed sections drawn
+ * through the real theme by Pages::show(). Nothing is written to the site, no licence is asked for
+ * and no AI is called.
+ */
+if ( 'local' === wp_get_environment_type() && isset( $_COOKIE['plume_visual_setup'] ) ) {
+	if ( is_admin() ) {
+		add_action(
+			'plume_loaded',
+			static function () {
+				if ( ! load_pro() ) {
+					return;
+				}
+				\Plume\Pro\Admin\SiteSetupPage::register();
+				// Plume Pro's menu, which is not loaded here, keeps the page out of the menu.
+				add_filter(
+					'submenu_file',
+					static function () {
+						remove_submenu_page( 'plume', \Plume\Pro\Admin\SiteSetupPage::SLUG );
+						return 'plume';
+					}
+				);
+			},
+			20
+		);
+	} elseif ( isset( $_GET['plume_visual_page'] ) ) {
+		// The site's name and menu in the frame, whatever the test site holds.
+		add_filter( 'pre_option_blogname', static fn() => 'Marsh Lane Plants' );
+		// A header without a menu makes WordPress save one on first view; the shots write nothing.
+		add_filter( 'wp_navigation_should_create_fallback', '__return_false' );
+		// The title's dotted underline is drawn a little differently from run to run in a small picture.
+		add_action(
+			'wp_head',
+			static function () {
+				echo '<style>.wp-block-site-title a{text-decoration:none!important}</style>';
+			},
+			100
+		);
+		add_filter(
+			'block_core_navigation_render_inner_blocks',
+			static function () {
+				$links = '';
+				foreach ( [ 'Home', 'Services', 'About', 'Contact' ] as $label ) {
+					$links .= '<!-- wp:navigation-link ' . wp_json_encode(
+						[
+							'label' => $label,
+							'url'   => '#',
+						]
+					) . ' /-->';
+				}
+				return new \WP_Block_List( parse_blocks( $links ) );
+			}
+		);
+		add_action(
+			'parse_request',
+			static function ( \WP $wp ) {
+				$name = sanitize_key( wp_unslash( $_GET['plume_visual_page'] ) );
+				\Plume\Extension\Pages::show(
+					$wp,
+					[
+						'title'    => ucfirst( $name ),
+						'sections' => sections( $name ),
+						'links'    => [ 'p2' => '/services/' ],
+						'design'   => sanitize_key( wp_unslash( $_GET['plume_look'] ?? 'clear' ) ),
+					]
+				);
+			}
+		);
+	}
+}
+
+/**
+ * The fixed sections of one page of the set.
+ *
+ * @param string $name home, services, about or contact.
+ * @return array<int, array<string, mixed>>
+ */
+function sections( string $name ): array {
+	$headings = [
+		'home'     => 'Hardy plants for real gardens',
+		'services' => 'What we can do for your garden',
+		'about'    => 'A nursery on Marsh Lane',
+		'contact'  => 'Come and see us',
+	];
+	$section  = static fn( string $type, string $tone, string $title, string $text, array $items = [], array $buttons = [] ) => [
+		'type'    => $type,
+		'tone'    => $tone,
+		'title'   => $title,
+		'text'    => $text,
+		'detail'  => '',
+		'items'   => $items,
+		'buttons' => $buttons,
+	];
+	$item     = static fn( string $title, string $text ) => [
+		'title'  => $title,
+		'text'   => $text,
+		'detail' => '',
+	];
+	$button   = [
+		[
+			'label' => 'See what we do',
+			'link'  => '/plume-page-p2/',
+		],
+	];
+
+	return [
+		$section( 'hero', 'soft', $headings[ $name ] ?? $headings['home'], 'Grown on site, planned with you, planted by us.', [], $button ),
+		$section(
+			'cards',
+			'plain',
+			'How we can help',
+			'',
+			[
+				$item( 'Garden plans', 'Drawn for your soil and light.' ),
+				$item( 'Planting days', 'We bring it all and plant it with you.' ),
+				$item( 'Seasonal care', 'Two visits a year.' ),
+			]
+		),
+		$section( 'call_to_action', 'strong', 'Come and see us', 'The kettle is on.', [], $button ),
+	];
 }
 
 if ( 'local' !== wp_get_environment_type() || ! is_admin() || ! isset( $_COOKIE['plume_visual_state'] ) ) {

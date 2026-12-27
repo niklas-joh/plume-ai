@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ASK_STEP, JOB, decide, scenarios } from './feature-try.mjs';
+import {
+	ASK_STEP,
+	JOB,
+	SITES,
+	decide,
+	scenarios,
+	siteOptions,
+} from './feature-try.mjs';
 
 const current = { runId: 9, attempt: 1 };
 const job = ( runId, conclusion, ask = conclusion, attempt = 1 ) => ( {
@@ -76,4 +83,17 @@ test( 'a scenario name that could break the command line is refused', () => {
 	] ) {
 		assert.throws( () => scenarios( [ { filename, status: 'added' } ] ) );
 	}
+} );
+
+test( 'a scenario keeps the usual site and limit unless it has its own', () => {
+	assert.deepEqual( siteOptions( [ 'tests/FeatureTry/post-draft.js' ] ), [] );
+	assert.deepEqual( siteOptions( [] ), [] );
+} );
+
+test( 'a scenario with a site of its own is tried alone', () => {
+	const own = Object.keys( SITES )[ 0 ];
+	assert.deepEqual( siteOptions( [ own ] ), SITES[ own ] );
+	assert.throws( () =>
+		siteOptions( [ own, 'tests/FeatureTry/post-draft.js' ] )
+	);
 } );

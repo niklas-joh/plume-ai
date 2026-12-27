@@ -1238,3 +1238,36 @@ describe( 'SeoWorkArea: one field at a time', () => {
 		expect( field( 'Meta title' ).readOnly ).toBe( false );
 	} );
 } );
+
+describe( 'SeoWorkArea — text saved earlier', () => {
+	let container;
+	let root;
+
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
+	it( 'offers it for applying when the site no longer shows it', () => {
+		const post = {
+			...POST,
+			plume_seo_status: {
+				meta_title: {
+					status: 'empty',
+					value: '',
+					earlier: 'Saved before',
+				},
+			},
+		};
+
+		act( () => {
+			root.render( <SeoWorkArea post={ post } onClose={ () => {} } /> );
+		} );
+
+		const button = ( name ) =>
+			Array.from( container.querySelectorAll( 'button' ) ).find(
+				( b ) => b.textContent === name
+			);
+		expect( field( 'Meta title' ).value ).toBe( 'Saved before' );
+		expect(
+			button( 'Apply all' ).getAttribute( 'aria-disabled' )
+		).not.toBe( 'true' );
+	} );
+} );

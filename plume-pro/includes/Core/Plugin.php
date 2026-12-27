@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Core;
 
+use Plume\Extension\Api;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
@@ -20,6 +21,9 @@ use Plume\Pro\Runs\RunRetention;
 use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Runs\Schema;
 use Plume\Pro\Runs\Setup;
+use Plume\Pro\SiteSetup\PageWriter;
+use Plume\Pro\SiteSetup\SetupPrivacy;
+use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\Skills;
 
@@ -70,6 +74,7 @@ final class Plugin {
 		add_action( 'deactivate_' . PLUME_PRO_BASENAME, [ self::class, 'deactivate' ] );
 		// Also before the compatibility check: stored runs hold personal data whatever Plume AI is doing.
 		RunPrivacy::register();
+		SetupPrivacy::register();
 		add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
 	}
 
@@ -132,6 +137,9 @@ final class Plugin {
 		ManagedLink::register();
 		// Needs none of the run engine below.
 		PageLayouts::register();
+		if ( Api::supports( 'pages.make' ) ) {
+			SiteSetup::register();
+		}
 		if ( Setup::available() ) {
 			Setup::register();
 			Skills::register();
@@ -236,7 +244,7 @@ final class Plugin {
 		if ( ! RunPresenter::queue_available() ) {
 			return;
 		}
-		foreach ( [ RunEngine::STEP_HOOK, RunRetention::HOOK, PlanMyWeekSchedule::HOOK ] as $hook ) {
+		foreach ( [ RunEngine::STEP_HOOK, RunRetention::HOOK, PlanMyWeekSchedule::HOOK, PageWriter::HOOK ] as $hook ) {
 			as_unschedule_all_actions( $hook );
 		}
 	}

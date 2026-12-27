@@ -35,21 +35,28 @@ final class ScreenAssets {
 	 * @return void
 	 */
 	public static function enqueue_script( string $bundle, array $deps = [] ): void {
-		$asset  = self::asset( $bundle );
+		wp_enqueue_script( ...self::script( $bundle, $deps ) );
+		wp_set_script_translations( 'plume-' . $bundle, 'plume', PLUME_DIR . 'languages' );
+	}
+
+	/**
+	 * Register a bundle's script and stylesheet under one handle, for whoever enqueues them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string   $bundle     Bundle folder name.
+	 * @param string[] $style_deps Stylesheets to load first.
+	 * @return string The handle.
+	 */
+	public static function register( string $bundle, array $style_deps = [] ): string {
 		$handle = 'plume-' . $bundle;
 
-		// The built asset file lists these already; they matter without a build.
-		$deps = array_merge( $asset['dependencies'], [ 'wp-element', 'wp-i18n', 'wp-api-fetch' ], $deps );
-
-		wp_enqueue_script(
-			$handle,
-			PLUME_URL . 'assets/' . $bundle . '/index.js',
-			array_values( array_unique( $deps ) ),
-			$asset['version'],
-			true
-		);
-
+		wp_register_script( ...self::script( $bundle ) );
 		wp_set_script_translations( $handle, 'plume', PLUME_DIR . 'languages' );
+
+		wp_register_style( $handle, PLUME_URL . 'assets/' . $bundle . '/index.css', $style_deps, self::asset( $bundle )['version'] );
+		wp_style_add_data( $handle, 'rtl', 'replace' );
+
+		return $handle;
 	}
 
 	/**
@@ -69,6 +76,27 @@ final class ScreenAssets {
 		);
 		// The build writes index-rtl.css beside it, for right to left languages.
 		wp_style_add_data( 'plume-' . $bundle, 'rtl', 'replace' );
+	}
+
+	/**
+	 * What registers or enqueues a bundle's script.
+	 *
+	 * @param string   $bundle Bundle folder name.
+	 * @param string[] $deps   Dependencies the screen needs beyond the built ones.
+	 * @return array{0: string, 1: string, 2: string[], 3: string, 4: bool} Handle, address, dependencies, version, in footer.
+	 */
+	private static function script( string $bundle, array $deps = [] ): array {
+		$asset = self::asset( $bundle );
+		// The built asset file lists these already; they matter without a build.
+		$deps = array_merge( $asset['dependencies'], [ 'wp-element', 'wp-i18n', 'wp-api-fetch' ], $deps );
+
+		return [
+			'plume-' . $bundle,
+			PLUME_URL . 'assets/' . $bundle . '/index.js',
+			array_values( array_unique( $deps ) ),
+			$asset['version'],
+			true,
+		];
 	}
 
 	/**

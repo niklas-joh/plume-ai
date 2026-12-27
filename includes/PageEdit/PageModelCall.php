@@ -17,6 +17,7 @@ use Plume\Content\ProviderFailure;
 use Plume\Modules\Chat\AnsweringProvider;
 use Plume\Modules\Chat\ToolExchange;
 use Plume\Providers\CompletionRequest;
+use Plume\Providers\ProviderException;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\ProviderInterface;
 use Plume\Tiers\CreditStatus;
@@ -108,7 +109,9 @@ final class PageModelCall {
 			} catch ( \Throwable $e ) {
 				[ $message, $code, $status ] = ProviderFailure::describe( $e );
 
-				return self::failed( $code, $message, $status, $credits );
+				$fault = $e instanceof ProviderException && ( 'service_error' === $e->get_error_code() || $e->get_http_status() >= 500 );
+
+				return self::failed( $code, $message, $status, $credits, $fault );
 			}
 			$credits += $response->credits_charged;
 
@@ -166,9 +169,10 @@ final class PageModelCall {
 	 * @param string $message Message for the person.
 	 * @param int    $status  HTTP status.
 	 * @param int    $credits Credits used.
+	 * @param bool   $fault   Whether the AI service failed by itself, so that its message helps nobody.
 	 * @return \WP_Error
 	 */
-	private static function failed( string $code, string $message, int $status, int $credits ): \WP_Error {
+	private static function failed( string $code, string $message, int $status, int $credits, bool $fault = false ): \WP_Error {
 		return new \WP_Error(
 			$code,
 			$message,
@@ -176,6 +180,7 @@ final class PageModelCall {
 				'status'        => $status,
 				'credits'       => $credits,
 				'credit_status' => CreditStatus::for_user(),
+				'fault'         => $fault,
 			]
 		);
 	}

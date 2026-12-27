@@ -58,6 +58,7 @@ class UsesOnlyManifestTest extends TestCase {
 	 */
 	private const CONTRACT_CLASSES = [
 		'BackgroundText' => 'background.text',
+		'Pages'          => 'pages.make',
 		'ScheduledPosts' => 'posts.schedule',
 		'SectionCanvas'  => 'pages.layouts',
 	];
@@ -67,7 +68,7 @@ class UsesOnlyManifestTest extends TestCase {
 	 *
 	 * @var string[]
 	 */
-	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php' ];
+	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php', 'includes/Admin/SiteSetupPage.php' ];
 
 	public function test_references_only_pro_and_extension_namespaces(): void {
 		foreach ( self::sources() as $path => $source ) {
@@ -83,6 +84,10 @@ class UsesOnlyManifestTest extends TestCase {
 		$later    = [ 'uses_allowance' => 'background.allowance' ];
 
 		foreach ( self::CONTRACT_CLASSES as $name => $capability ) {
+			// An older Plume AI without pages is no reason to leave the other classes unchecked.
+			if ( 'pages.make' === $capability && null !== $manifest && ! in_array( $capability, $manifest['capabilities'], true ) ) {
+				continue;
+			}
 			if ( null === $manifest || ! in_array( $capability, $manifest['capabilities'], true ) ) {
 				// An older Plume AI, and Pro asks for the capability before it uses the class.
 				continue;

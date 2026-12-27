@@ -7,7 +7,8 @@
  *
  * | Situation                        | Steps, at most three                               |
  * | -------------------------------- | -------------------------------------------------- |
- * | Post created or updated          | Open in editor, then what the post lacks: SEO      |
+ * | Post created or updated          | Open in editor, See what changed (an update whose  |
+ * |                                  | revisions are kept), then what the post lacks: SEO |
  * |                                  | fields, featured image, links to other posts       |
  * | SEO fields saved                 | Review SEO fields, Open in editor, image or links  |
  * | One post read, nothing changed   | What it lacks, or else Make it easier to read,     |
@@ -125,6 +126,7 @@ function statusLine( { action, title, post_status: status } ) {
  * @param {string}   [action.post_type]   Post type; defaults to 'post'.
  * @param {string}   [action.title]       Post title as plain text.
  * @param {string}   [action.edit_url]    Block editor URL from the server; '' without `edit_post`.
+ * @param {string}   [action.changes_url] Where the server shows what an update changed, if it still can.
  * @param {string}   [action.post_status] Post status.
  * @param {string[]} [action.needs]       What the post lacks: 'seo', 'image', 'links'.
  * @param {boolean}  [action.rewritable]  Whether chat can rewrite the body.
@@ -217,6 +219,16 @@ export function stepsForAction( action ) {
 			];
 		}
 		steps = [ ...offers.slice( 0, MAX_STEPS - 1 ), openEditor ];
+	} else if ( CHAT_ACTIONS.POST_UPDATED === action.action ) {
+		const seeChanges = {
+			...link(
+				'changes',
+				__( 'See what changed', 'plume' ),
+				action.changes_url
+			),
+			track: 'generic',
+		};
+		steps = [ openEditor, seeChanges, ...gaps() ];
 	} else {
 		steps = [ openEditor, ...gaps() ];
 	}

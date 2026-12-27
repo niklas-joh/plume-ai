@@ -30,8 +30,23 @@ describe( 'getErrorMessage', () => {
 		expect( getErrorMessage( { message: '' }, 'Fallback' ) ).toBe(
 			'Fallback'
 		);
-		expect( getErrorMessage( { error: { nested: true } }, 'Fallback' ) ).toBe(
-			'Fallback'
-		);
+		expect(
+			getErrorMessage( { error: { nested: true } }, 'Fallback' )
+		).toBe( 'Fallback' );
+	} );
+
+	it( 'does not show a server’s HTML', () => {
+		expect(
+			getErrorMessage(
+				{ message: '<p>There has been a critical error.</p>' },
+				'Fallback'
+			)
+		).toBe( 'Fallback' );
+	} );
+
+	it( 'keeps words that only mention a sign', () => {
+		expect(
+			getErrorMessage( { message: 'Use fewer than <5 pages.' } )
+		).toBe( 'Use fewer than <5 pages.' );
 	} );
 } );

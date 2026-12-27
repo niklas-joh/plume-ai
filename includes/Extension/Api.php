@@ -60,6 +60,7 @@ final class Api {
 		'licence.account',
 		'licence.link',
 		'pages.layouts',
+		'pages.make',
 		'posts.schedule',
 		'registration.ensure',
 		'tier.sync',

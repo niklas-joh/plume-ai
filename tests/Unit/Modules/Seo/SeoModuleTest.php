@@ -595,6 +595,35 @@ class SeoModuleTest extends TestCase {
 		];
 	}
 
+	public function test_apply_for_post_saves_nowhere_what_the_seo_plugin_refuses(): void {
+		$checks = [];
+		$saved  = [];
+		$slim   = null;
+		$this->stub_field_permissions( [], $checks, $saved );
+		\Patchwork\redefine( 'Plume\Content\SeoPlugins::save_to_squirrly', static fn() => [ 'meta_title' ] );
+		\Patchwork\redefine(
+			'Plume\Content\SeoPlugins::save_to_slim_seo',
+			static function ( int $post_id, array $fields ) use ( &$slim ): void {
+				$slim = $fields;
+			}
+		);
+
+		$result = SeoModule::apply_for_post(
+			1,
+			[
+				'meta_title'     => 'T',
+				'og_description' => 'D',
+			],
+			9
+		);
+
+		$this->assertSame( [ 'meta_title' => 'save_failed' ], (array) $result['skipped'] );
+		$this->assertSame( [ 'og_description' ], $result['updated'] );
+		$this->assertNotContains( '_plume_seo_title', $saved );
+		$this->assertContains( '_plume_seo_description', $saved );
+		$this->assertSame( [ 'og_description' => 'D' ], $slim );
+	}
+
 	public function test_apply_for_post_checks_fields_against_the_current_user_when_none_is_named(): void {
 		$checks = [];
 		$saved  = [];

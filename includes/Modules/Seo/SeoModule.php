@@ -727,8 +727,9 @@ class SeoModule {
 	 * saving differs, for example because another plugin changed it in a hook).
 	 *
 	 * The meta title and description are each saved to every key SeoPlugins::write_keys()
-	 * names, and to All in One SEO's own record, or to none: when the user may not edit one
-	 * of them, the field is skipped as 'cannot_edit_field'.
+	 * names, and to the active SEO plugin's own record, or to none: when the user may not edit
+	 * one of them, the field is skipped as 'cannot_edit_field', and when Squirrly refuses it,
+	 * as 'save_failed'.
 	 *
 	 * @since 1.0.0
 	 * @since 1.14.0 Added $user_id; alt text requires edit_post on the attachment.
@@ -738,6 +739,7 @@ class SeoModule {
 	 * @since 2.6.0 Takes unslashed values and keeps their backslashes.
 	 * @since NEXT_VERSION The title and description also reach All in One SEO, SEOPress,
 	 *                     The SEO Framework and sites with no SEO plugin.
+	 * @since NEXT_VERSION The same for Slim SEO, SmartCrawl, Squirrly and Jetpack SEO tools.
 	 * @param int                  $post_id Post ID to apply metadata to.
 	 * @param array<string,string> $fields  Associative array of SEO field values. Callers are responsible
 	 *                                      for sanitising values before passing them in — this method writes
@@ -768,7 +770,7 @@ class SeoModule {
 			$updated[] = 'excerpt';
 		}
 
-		$for_aioseo = [];
+		$allowed = [];
 		foreach ( array_keys( SeoPlugins::OWN_KEYS ) as $field ) {
 			$value = $fields[ $field ] ?? null;
 			if ( null === $value || '' === $value ) {
@@ -778,21 +780,29 @@ class SeoModule {
 				$skipped[ $field ] = 'cannot_edit_field';
 				continue;
 			}
-			$keys = SeoPlugins::write_keys( $field );
 			// All are checked before any is written, so the plugins never disagree.
-			foreach ( $keys as $key ) {
+			foreach ( SeoPlugins::guarded_keys( $field ) as $key ) {
 				if ( ! MetaAccess::may_edit( $user_id, $post_id, $key ) ) {
 					$skipped[ $field ] = 'cannot_edit_field';
 					continue 2;
 				}
 			}
-			foreach ( $keys as $key ) {
+			$allowed[ $field ] = $value;
+		}
+
+		// Squirrly can refuse, so it goes first: what it refuses is not saved anywhere.
+		foreach ( SeoPlugins::save_to_squirrly( $post_id, $allowed ) as $field ) {
+			$skipped[ $field ] = 'save_failed';
+			unset( $allowed[ $field ] );
+		}
+		foreach ( $allowed as $field => $value ) {
+			foreach ( SeoPlugins::write_keys( $field ) as $key ) {
 				\update_post_meta( $post_id, $key, \wp_slash( $value ) );
 			}
-			$for_aioseo[ $field ] = $value;
-			$updated[]            = $field;
+			$updated[] = $field;
 		}
-		SeoPlugins::save_to_aioseo( $post_id, $for_aioseo );
+		SeoPlugins::save_to_slim_seo( $post_id, $allowed );
+		SeoPlugins::save_to_aioseo( $post_id, $allowed );
 
 		$alt_text = $fields['alt_text'] ?? null;
 		if ( null !== $alt_text && '' !== $alt_text ) {
@@ -968,8 +978,8 @@ class SeoModule {
 		// Read meta directly: core's post_meta object cache already caches these values,
 		// primes them for REST collections and invalidates them on every meta add/update/delete.
 		// A separate plugin cache only served stale values under persistent object caches (#1105).
-		$meta_title     = self::first_meta( $post_id, SeoPlugins::read_keys( 'meta_title' ) );
-		$og_description = self::first_meta( $post_id, SeoPlugins::read_keys( 'og_description' ) );
+		$meta_title     = SeoPlugins::value( $post_id, 'meta_title' );
+		$og_description = SeoPlugins::value( $post_id, 'og_description' );
 
 		$thumb_id = \get_post_thumbnail_id( $post_id );
 		$alt_text = (string) ( $thumb_id
@@ -1009,32 +1019,12 @@ class SeoModule {
 			'value'  => $value,
 		];
 
-		$earlier = $value ? '' : self::first_meta( $post_id, SeoPlugins::earlier_keys( $field ) );
+		$earlier = $value ? '' : SeoPlugins::first_meta( $post_id, SeoPlugins::earlier_keys( $field ) );
 		// Another plugin's placeholders (%title%, %%sitename%%) would be printed as they stand.
 		if ( '' !== $earlier && ! preg_match( '/%%?[a-z][a-z0-9_()-]*%%?/i', $earlier ) ) {
 			$status['earlier'] = $earlier;
 		}
 
 		return $status;
-	}
-
-	/**
-	 * Return the first non-empty meta value among the keys.
-	 *
-	 * @since 2.3.0
-	 * @since NEXT_VERSION Takes the list of keys.
-	 * @param int      $post_id Post whose meta is read.
-	 * @param string[] $keys    Meta keys, tried in order.
-	 * @return string The first value found, or an empty string when none is set.
-	 */
-	private static function first_meta( int $post_id, array $keys ): string {
-		foreach ( $keys as $key ) {
-			$value = (string) \get_post_meta( $post_id, $key, true );
-			if ( '' !== $value && '0' !== $value ) {
-				return $value;
-			}
-		}
-
-		return '';
 	}
 }

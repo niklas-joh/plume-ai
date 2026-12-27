@@ -76,7 +76,8 @@ final class PagePreview {
 		$css = 'body{margin:0}img{max-width:100%;height:auto}'
 			. $library_css
 			. \wp_get_global_stylesheet()
-			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' );
+			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' )
+			. ThemePages::columns_css();
 
 		$meta = ThemePages::for_page()['meta'];
 		$site = self::as_on_the_site( $title, $meta );

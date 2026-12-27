@@ -89,7 +89,7 @@ class PostState {
 
 		// The SEO and Images screens list posts and pages only.
 		if ( in_array( $post->post_type, ContentGaps::POST_TYPES, true ) ) {
-			if ( ! $this->has_meta( $post->ID, SeoPlugins::read_keys( 'meta_title' ) ) || ! $this->has_meta( $post->ID, SeoPlugins::read_keys( 'og_description' ) ) ) {
+			if ( '' === SeoPlugins::value( $post->ID, 'meta_title' ) || '' === SeoPlugins::value( $post->ID, 'og_description' ) ) {
 				$needs[] = 'seo';
 			}
 			if ( $this->lacks_image( $post ) ) {
@@ -109,22 +109,6 @@ class PostState {
 			'needs'       => $needs,
 			'rewritable'  => $rewritable,
 		];
-	}
-
-	/**
-	 * Whether any of the meta keys holds a value.
-	 *
-	 * @param int      $post_id Post ID.
-	 * @param string[] $keys    Meta keys, one per SEO plugin.
-	 * @return bool
-	 */
-	private function has_meta( int $post_id, array $keys ): bool {
-		foreach ( $keys as $key ) {
-			if ( ! in_array( (string) \get_post_meta( $post_id, $key, true ), [ '', '0' ], true ) ) {
-				return true;
-			}
-		}
-		return false;
 	}
 
 	/**

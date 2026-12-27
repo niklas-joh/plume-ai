@@ -147,7 +147,12 @@ class FrameViewTest extends SetupTestCase {
 		$setup = $this->written_setup();
 		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
 
-		$this->assertSame( [ 'Elsewhere', ...$this->titles( $setup ) ], array_values( array_intersect( $this->labels( $this->header() ), [ 'Elsewhere', ...$this->titles( $setup ) ] ) ) );
+		// Only the first menu drawn in a request gets the links, so it is drawn once.
+		$header = $this->header();
+
+		$this->assertSame( [ 'Elsewhere', ...$this->titles( $setup ) ], array_values( array_intersect( $this->labels( $header ), [ 'Elsewhere', ...$this->titles( $setup ) ] ) ) );
+
+		$this->assertMatchesRegularExpression( '/current-menu-item[^>]*><a[^>]*><span[^>]*>' . $this->titles( $setup )[0] . '</', $header );
 
 		remove_all_filters( 'block_core_navigation_render_inner_blocks' );
 		$setup['menu'] = false;
@@ -190,6 +195,15 @@ class FrameViewTest extends SetupTestCase {
 
 		$this->assertSame( [ 'Elsewhere', ...$this->titles( $setup ) ], $draw( 'primary' ) );
 		$this->assertSame( [ 'Elsewhere' ], $draw( 'footer' ) );
+		$this->assertMatchesRegularExpression(
+			'/current-menu-item[^>]*><a[^>]*>' . $this->titles( $setup )[0] . '</',
+			(string) wp_nav_menu(
+				[
+					'theme_location' => 'primary',
+					'echo'           => false,
+				]
+			)
+		);
 		$this->assertCount( 1, wp_get_nav_menu_items( $menu ) );
 	}
 

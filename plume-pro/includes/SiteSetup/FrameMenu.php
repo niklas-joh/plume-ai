@@ -64,9 +64,9 @@ final class FrameMenu {
 			return;
 		}
 		if ( 'block' === $found['type'] ) {
-			self::block( $setup, $pages );
+			self::block( $setup, $pages, $shown );
 		} else {
-			self::classic( $setup, $pages, (int) $found['id'] );
+			self::classic( $setup, $pages, (int) $found['id'], $shown );
 		}
 	}
 
@@ -270,13 +270,14 @@ final class FrameMenu {
 	 *
 	 * @param array<string, mixed>                                                             $setup Set-up.
 	 * @param array<int, array{name: string, id: int, title: string, url: string, home: bool}> $pages From pages().
+	 * @param string                                                                           $shown Name of the page framed.
 	 * @return void
 	 */
-	private static function block( array $setup, array $pages ): void {
+	private static function block( array $setup, array $pages, string $shown ): void {
 		$drawn = false;
 		\add_filter(
 			'block_core_navigation_render_inner_blocks',
-			static function ( \WP_Block_List $inner ) use ( $setup, $pages, &$drawn ): \WP_Block_List {
+			static function ( \WP_Block_List $inner ) use ( $setup, $pages, $shown, &$drawn ): \WP_Block_List {
 				if ( $drawn ) {
 					return $inner;
 				}
@@ -287,7 +288,7 @@ final class FrameMenu {
 				}
 				// Appended in place, as only this list knows the context its blocks are drawn in.
 				foreach ( self::missing( $setup, $pages, $blocks ) as $page ) {
-					$inner[] = self::link( $page );
+					$inner[] = self::link( $page, $page['name'] === $shown );
 				}
 
 				return $inner;
@@ -301,12 +302,13 @@ final class FrameMenu {
 	 * @param array<string, mixed>                                                             $setup   Set-up.
 	 * @param array<int, array{name: string, id: int, title: string, url: string, home: bool}> $pages   From pages().
 	 * @param int                                                                              $menu_id The header's menu.
+	 * @param string                                                                           $shown   Name of the page framed.
 	 * @return void
 	 */
-	private static function classic( array $setup, array $pages, int $menu_id ): void {
+	private static function classic( array $setup, array $pages, int $menu_id, string $shown ): void {
 		\add_filter(
 			'wp_nav_menu_objects',
-			static function ( array $items, object $args ) use ( $setup, $pages, $menu_id ): array {
+			static function ( array $items, object $args ) use ( $setup, $pages, $menu_id, $shown ): array {
 				if ( ! \in_array( $args->theme_location ?? '', SiteMenu::HEADER_LOCATIONS, true )
 					|| (int) ( \get_nav_menu_locations()[ $args->theme_location ] ?? 0 ) !== $menu_id
 				) {
@@ -317,7 +319,9 @@ final class FrameMenu {
 					if ( ( $page['home'] && $home ) || ( $page['id'] && SiteMenu::item_for( $menu_id, $page['id'] ) ) ) {
 						continue;
 					}
-					$id      = self::ITEM_ID + $index;
+					$id = self::ITEM_ID + $index;
+					// Themes mark the link to the page being read, as they will once it is live.
+					$current = $page['name'] === $shown;
 					$items[] = (object) [
 						'ID'                    => $id,
 						'db_id'                 => $id,
@@ -334,8 +338,8 @@ final class FrameMenu {
 						'attr_title'            => '',
 						'description'           => '',
 						'xfn'                   => '',
-						'classes'               => [ 'menu-item', 'menu-item-type-custom' ],
-						'current'               => false,
+						'classes'               => array_merge( [ 'menu-item', 'menu-item-type-custom' ], $current ? [ 'current-menu-item' ] : [] ),
+						'current'               => $current,
 						'current_item_parent'   => false,
 						'current_item_ancestor' => false,
 					];
@@ -395,16 +399,17 @@ final class FrameMenu {
 	/**
 	 * A menu link: its words and its address only, as a link with the ID of a draft is not drawn.
 	 *
-	 * @param array{title: string, url: string} $page Page.
+	 * @param array{title: string, url: string} $page    Page.
+	 * @param bool                              $current Whether it is the page framed.
 	 * @return array<string, mixed> A parsed block.
 	 */
-	private static function link( array $page ): array {
+	private static function link( array $page, bool $current ): array {
 		return [
 			'blockName'    => 'core/navigation-link',
 			'attrs'        => [
 				'label' => \esc_html( $page['title'] ),
 				'url'   => $page['url'],
-			],
+			] + ( $current ? [ 'className' => 'current-menu-item' ] : [] ),
 			'innerBlocks'  => [],
 			'innerHTML'    => '',
 			'innerContent' => [],

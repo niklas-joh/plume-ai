@@ -136,8 +136,12 @@ export async function wordpressVersions( { minimum, all, exists } ) {
 	for ( const stage of [ 'RC', 'beta' ] ) {
 		for ( let n = 6; n > 0; n-- ) {
 			const beta = slot( 'beta', `${ next }-${ stage }${ n }` );
-			if ( await exists( beta.url ) ) {
-				return [ ...slots, beta ];
+			try {
+				if ( await exists( beta.url ) ) {
+					return [ ...slots, beta ];
+				}
+			} catch {
+				// A transient error on a best-effort probe counts as not found.
 			}
 		}
 	}

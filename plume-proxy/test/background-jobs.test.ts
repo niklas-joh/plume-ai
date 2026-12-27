@@ -409,7 +409,7 @@ describe( 'submitting a job', () => {
 describe( 'what a job reserves and how many may wait', () => {
 	it( 'refuses a fourth pending job with background_jobs_limit', async () => {
 		const { env } = await setup();
-		// Generator jobs hold 10 credits each, so the pool is not what stops the fourth.
+		// Generator jobs hold 4 credits each, so the pool is not what stops the fourth.
 		for ( let i = 0; i < 3; i++ ) {
 			await open(
 				env,
@@ -532,7 +532,7 @@ describe( 'collecting a job', () => {
 		anthropic.succeed( batchIdOf() );
 		advance( GAP_MS );
 		const res = await poll( env, jobId );
-		expect( res.json.credits_charged ).toBe( 5 );
+		expect( res.json.credits_charged ).toBe( 4 );
 	} );
 
 	it( 'charges once however many polls arrive together', async () => {
@@ -800,7 +800,7 @@ describe( 'review findings', () => {
 		expect( jobReservation( 'chat', 2.1 ) ).toBe( 10 );
 		expect( jobReservation( 'chat', 3 ) ).toBe( 14 );
 		expect( jobReservation( 'chat', 5 ) ).toBe( 23 );
-		expect( jobReservation( 'generator', 5 ) ).toBe( 5 );
+		expect( jobReservation( 'generator', 5 ) ).toBe( 4 );
 	} );
 
 	it.each( [

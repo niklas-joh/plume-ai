@@ -100,7 +100,7 @@ final class PlanMyWeekSettings {
 	public const DEFAULT_HOUR = 18;
 
 	/**
-	 * Most posts a week. The Worker's Pro background pool is sized for this: 4 posts are 43 credits a week.
+	 * Most posts a week. The Worker's Pro background pool is sized for this: 4 posts are 35 credits a week.
 	 * Change the two together.
 	 *
 	 * @since 2.5.0

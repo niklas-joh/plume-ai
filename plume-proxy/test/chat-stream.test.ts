@@ -550,7 +550,7 @@ describe( 'stream: cancel (WordPress Stop) bills the partial call', () => {
 
 // ── Q1 ───────────────────────────────────────────────────────────────────────
 
-describe( 'stream: Q1 — a stopped generator is billed by tokens, at most 10 credits', () => {
+describe( 'stream: Q1 — a stopped generator is billed by tokens, at most the flat fee', () => {
 	async function cancelGenerator( input: number, chars: number, prior: number ) {
 		vi.spyOn( console, 'log' ).mockImplementation( () => undefined );
 		stubSse(
@@ -577,20 +577,20 @@ describe( 'stream: Q1 — a stopped generator is billed by tokens, at most 10 cr
 		expect( charged ).toBe( 1 );
 	} );
 
-	it( 'huge output → exactly 10 with prior 0', async () => {
+	it( 'huge output → exactly the flat fee with prior 0', async () => {
 		const { env, charged } = await cancelGenerator( 50_000, 16_000, 0 );
 		expect( await stored( env ) ).toBe( GENERATOR_CREDITS );
-		expect( charged ).toBe( 10 );
+		expect( charged ).toBe( GENERATOR_CREDITS );
 	} );
 
-	it( 'huge output → at most 10 with a fractional prior', async () => {
+	it( 'huge output → at most the flat fee with a fractional prior', async () => {
 		const { charged } = await cancelGenerator( 50_000, 16_000, 0.7 );
-		expect( charged ).toBeLessThanOrEqual( 10 );
+		expect( charged ).toBeLessThanOrEqual( GENERATOR_CREDITS );
 	} );
 
-	it( 'never charges more than 10 for any prior and raw amount', () => {
+	it( 'never charges more than the flat fee for any prior and raw amount', () => {
 		for ( const prior of [ 0, 0.3, 0.7, 0.999, 41.5 ] ) {
-			for ( const raw of [ 0.1, 9.99, 10, 25 ] ) {
+			for ( const raw of [ 0.1, 7.99, 8, 25 ] ) {
 				const units = generatorCancelCreditUnits( raw );
 				expect( units ).toBeLessThanOrEqual( GENERATOR_CREDITS );
 				const charged = Math.ceil( prior + units ) - Math.ceil( prior );

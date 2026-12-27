@@ -27,7 +27,7 @@ $out = [];
  * A page or post, published.
  */
 $publish = static function ( string $type, string $title, string $content ): int {
-	return (int) wp_insert_post(
+	$id = wp_insert_post(
 		wp_slash(
 			[
 				'post_type'    => $type,
@@ -38,6 +38,12 @@ $publish = static function ( string $type, string $title, string $content ): int
 		),
 		true
 	);
+	// A page that was not made must stop the case, not be looked at as some other page.
+	if ( is_wp_error( $id ) ) {
+		fwrite( STDERR, "Could not publish $title: " . $id->get_error_code() . "\n" );
+		exit( 1 );
+	}
+	return $id;
 };
 
 /**

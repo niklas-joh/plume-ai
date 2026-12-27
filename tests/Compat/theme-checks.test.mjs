@@ -14,7 +14,7 @@ const seen = ( overrides = {} ) => ( {
 	...overrides,
 } );
 
-test( 'faultsOn reports sideways scroll when scroll exceeds 1', () => {
+test( 'a page that scrolls sideways is a fault', () => {
 	assert.ok(
 		faultsOn( seen( { sideways: 2 } ), false, false, 'laptop' ).some(
 			( [ check ] ) => check === 'sideways'
@@ -22,7 +22,7 @@ test( 'faultsOn reports sideways scroll when scroll exceeds 1', () => {
 	);
 } );
 
-test( 'faultsOn does not report sideways when scroll is 1 or less', () => {
+test( 'a single pixel of sideways scroll is not a fault', () => {
 	assert.ok(
 		! faultsOn( seen( { sideways: 1 } ), false, false, 'laptop' ).some(
 			( [ check ] ) => check === 'sideways'
@@ -30,7 +30,7 @@ test( 'faultsOn does not report sideways when scroll is 1 or less', () => {
 	);
 } );
 
-test( 'faultsOn reports title count greater than zero on a made page', () => {
+test( 'a made page that shows the theme title is a fault', () => {
 	assert.ok(
 		faultsOn( seen( { titles: 2 } ), true, false, 'laptop' ).some(
 			( [ check ] ) => check === 'title'
@@ -38,7 +38,7 @@ test( 'faultsOn reports title count greater than zero on a made page', () => {
 	);
 } );
 
-test( 'faultsOn does not report title on an unmade page', () => {
+test( 'an ordinary page may show its title', () => {
 	assert.ok(
 		! faultsOn( seen( { titles: 2 } ), false, false, 'laptop' ).some(
 			( [ check ] ) => check === 'title'
@@ -46,7 +46,7 @@ test( 'faultsOn does not report title on an unmade page', () => {
 	);
 } );
 
-test( 'faultsOn reports opening when not exactly one', () => {
+test( 'a made page needs exactly one opening', () => {
 	assert.ok(
 		faultsOn( seen( { openings: 0 } ), true, false, 'laptop' ).some(
 			( [ check ] ) => check === 'opening'
@@ -64,7 +64,7 @@ test( 'faultsOn reports opening when not exactly one', () => {
 	);
 } );
 
-test( 'faultsOn reports squeezed only on laptop', () => {
+test( 'a narrow opening is a fault on a laptop only', () => {
 	const narrow = seen( { openings: 1, openingWidth: 100 } );
 	assert.ok(
 		faultsOn( narrow, true, false, 'laptop' ).some(
@@ -78,7 +78,7 @@ test( 'faultsOn reports squeezed only on laptop', () => {
 	);
 } );
 
-test( 'faultsOn form checks are gated on the form flag', () => {
+test( 'form fields are only judged when the page has a form', () => {
 	const noFields = seen( { fields: 0 } );
 	assert.ok(
 		! faultsOn( noFields, false, false, 'laptop' ).some(
@@ -92,7 +92,7 @@ test( 'faultsOn form checks are gated on the form flag', () => {
 	);
 } );
 
-test( 'faultsOn reports form-unseen and form-outside when form is present', () => {
+test( 'unreadable or overflowing form fields are faults', () => {
 	assert.ok(
 		faultsOn( seen( { unseen: 1 } ), false, true, 'laptop' ).some(
 			( [ check ] ) => check === 'form-unseen'

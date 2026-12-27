@@ -2,10 +2,17 @@
  * Whether Plume still works beside the active plugins. Compared with the same plugins on the base
  * version, so a fault another plugin has by itself never fails.
  */
-import { context, goto, shot, firstLine, blockedRequest } from './browser.mjs';
+import {
+	SCREENS,
+	context,
+	goto,
+	shot,
+	firstLine,
+	blockedRequest,
+} from './browser.mjs';
 import { normalise } from './compare.mjs';
 
-const SCREENS = [
+const PLUME_SCREENS = [
 	[ 'plume', 'plume-chat', 'Chat' ],
 	[ 'plume-seo', 'plume-seo', 'SEO' ],
 	[ 'plume-images', 'plume-images', 'Images' ],
@@ -219,10 +226,13 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 			] )
 		);
 		faults.splice( 0, faults.length, ...once.values() );
-		const picture = faults.length
-			? await shot( page, dir, where.replace( /[^a-z]+/gi, '-' ) )
-			: '';
-		for ( const [ check, text, blocked ] of faults ) {
+		// Taken even with no fault, so that a new one has a picture from the base beside it.
+		const picture = await shot(
+			page,
+			dir,
+			where.replace( /[^a-z]+/gi, '-' )
+		);
+		for ( const [ check, text, blocked, count ] of faults ) {
 			const key =
 				check === 'script' || check === 'request'
 					? `${ check }/${ text }`
@@ -233,6 +243,7 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 				text,
 				picture,
 				blocked,
+				count,
 			} );
 		}
 	};
@@ -241,7 +252,7 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 	// After the sign-in, so plugins that finish installing on the first admin page have done so.
 	const seeded = await seed();
 
-	for ( const [ slug, root, name ] of SCREENS ) {
+	for ( const [ slug, root, name ] of PLUME_SCREENS ) {
 		await step( `${ name } screen`, async () => {
 			const status = await goto(
 				page,
@@ -333,8 +344,10 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 		return added
 			? [
 					[
-						`plume-${ added }`,
+						'plume-added',
 						`Plume adds ${ added } thing(s) to an ordinary page`,
+						false,
+						added,
 					],
 				]
 			: [];
@@ -364,7 +377,7 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 	);
 
 	if ( seeded.form_page ) {
-		await page.setViewportSize( { width: 390, height: 844 } );
+		await page.setViewportSize( SCREENS.phone );
 		await visit( 'Contact form, phone', seeded.form_page, () =>
 			page.evaluate( () => {
 				const fields = [
@@ -383,7 +396,7 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 					: [];
 			} )
 		);
-		await page.setViewportSize( { width: 1280, height: 900 } );
+		await page.setViewportSize( SCREENS.laptop );
 	}
 
 	if ( seeded.built_page ) {

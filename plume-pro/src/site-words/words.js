@@ -65,7 +65,8 @@ export function markWords( doc, words ) {
 	}
 	const style = doc.createElement( 'style' );
 	style.textContent =
-		'mark.plume-new{background:#e1efe1;color:inherit;border-radius:3px;box-shadow:0 0 0 2px #e1efe1}';
+		// The page's own white or gradient text cannot be read on the highlight.
+		'mark.plume-new{background:#e1efe1!important;color:#14261a!important;-webkit-text-fill-color:#14261a!important;text-shadow:none!important;border-radius:3px;box-shadow:0 0 0 2px #e1efe1}';
 	doc.body.appendChild( style );
 
 	const walker = doc.createTreeWalker( doc.body, 4 /* Text nodes. */ );

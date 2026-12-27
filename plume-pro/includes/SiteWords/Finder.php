@@ -59,6 +59,12 @@ final class Finder {
 	private const TYPES = [ 'post', 'page', 'wp_block', 'wp_navigation', 'wp_template_part', 'wp_template' ];
 
 	/**
+	 * Where headers, footers and templates made with Elementor are kept: its own library, and the
+	 * header and footer plugins Ultimate Addons and ElementsKit.
+	 */
+	private const ELEMENTOR_TYPES = [ 'elementor_library', 'elementor-hf', 'elementskit_template' ];
+
+	/**
 	 * Where page builders keep their own copy of a page.
 	 */
 	private const BUILDER_KEYS = [ '_elementor_data', '_fl_builder_data', '_bricks_page_content_2', '_breakdance_data', 'ct_builder_shortcodes' ];
@@ -105,7 +111,9 @@ final class Finder {
 	public function run(): array {
 		$this->settings();
 		$this->widgets();
-		$this->posts();
+		// Before the pages: headers and footers stand on many of them, so they are listed first and not cut off.
+		$this->posts( array_values( array_filter( self::ELEMENTOR_TYPES, 'post_type_exists' ) ) );
+		$this->posts( self::TYPES );
 		$this->media();
 		$this->classic();
 		$this->theme_files();
@@ -267,14 +275,19 @@ final class Finder {
 	/**
 	 * Posts, pages and what themes and menus are made of, newest change first.
 	 *
+	 * @param string[] $types Post types.
 	 * @return void
 	 */
-	private function posts(): void {
+	private function posts( array $types ): void {
+		// Asking for no type would be answered with posts.
+		if ( [] === $types ) {
+			return;
+		}
 		$paged = 1;
 		do {
 			$posts = \get_posts(
 				[
-					'post_type'              => self::TYPES,
+					'post_type'              => $types,
 					'post_status'            => self::STATUSES,
 					'posts_per_page'         => self::BATCH,
 					'paged'                  => $paged,
@@ -305,13 +318,18 @@ final class Finder {
 	 * @return void
 	 */
 	private function post( WP_Post $post ): void {
+		$elementor = in_array( $post->post_type, self::ELEMENTOR_TYPES, true );
+		// A header plugin also keeps ones made in the block editor, which are not Elementor's.
+		if ( $elementor && 'builder' !== \get_post_meta( $post->ID, '_elementor_edit_mode', true ) ) {
+			return;
+		}
 		$theme  = ! in_array( $post->post_type, [ 'post', 'page' ], true );
 		$places = array_merge(
 			$this->reader->places( 'title', $post->post_title, 'line' ),
 			$this->reader->places( 'content', $post->post_content, 'html' ),
 			$this->reader->places( 'excerpt', $post->post_excerpt, 'line' )
 		);
-		$meta   = [] === $places && ! $theme ? $this->builder_copy( $post ) : [];
+		$meta   = [] === $places && ( ! $theme || $elementor ) ? $this->builder_copy( $post ) : [];
 		$seo    = $theme || ! \current_user_can( 'edit_post', $post->ID ) ? [] : Content::seo( $post->ID );
 		$values = [];
 		$found  = [];
@@ -332,6 +350,13 @@ final class Finder {
 			$refusal = Content::refusal( $post->ID );
 			if ( '' !== $post->post_password ) {
 				$refusal = [ 'code' => 'protected' ];
+			}
+			// Never written, whatever else is true of it.
+			if ( $elementor ) {
+				$refusal = [
+					'code'    => 'page_builder',
+					'builder' => 'Elementor',
+				];
 			}
 			$state = Content::state( $post->ID );
 			$this->add( $item + [ 'hash' => (string) ( $state['hash'] ?? '' ) ], [] === $places ? $meta : $places, $refusal );
@@ -360,10 +385,10 @@ final class Finder {
 		$title = '' === trim( $post->post_title ) ? \__( '(no title)', 'plume-pro' ) : \wp_strip_all_tags( html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5 ) );
 		$note  = match ( $post->post_type ) {
 			'wp_template_part', 'wp_navigation' => \__( 'Every page', 'plume-pro' ),
-			'wp_template'                       => \__( 'Template', 'plume-pro' ),
 			'wp_block'                          => \__( 'Synced pattern', 'plume-pro' ),
 			'page'                              => \__( 'Page', 'plume-pro' ),
-			default                             => \__( 'Post', 'plume-pro' ),
+			'post'                              => \__( 'Post', 'plume-pro' ),
+			default                             => \__( 'Template', 'plume-pro' ),
 		};
 		if ( 'future' === $post->post_status ) {
 			/* translators: %s: a date, such as 1 January. */
@@ -387,6 +412,12 @@ final class Finder {
 			$url = \admin_url( 'site-editor.php' );
 		}
 
+		$view = in_array( $post->post_type, [ 'post', 'page' ], true ) ? $post->ID : self::front_id();
+		// An Elementor template may be shown anywhere or nowhere, so no page is offered as its own.
+		if ( in_array( $post->post_type, self::ELEMENTOR_TYPES, true ) ) {
+			$view = 0;
+		}
+
 		return [
 			'key'   => 'p' . $post->ID,
 			'kind'  => 'post',
@@ -395,7 +426,7 @@ final class Finder {
 			'note'  => $note,
 			'url'   => (string) $url,
 			'date'  => (string) \get_the_date( 'Y-m-d', $post ),
-			'view'  => in_array( $post->post_type, [ 'post', 'page' ], true ) ? $post->ID : self::front_id(),
+			'view'  => $view,
 			'spot'  => $spot,
 		];
 	}

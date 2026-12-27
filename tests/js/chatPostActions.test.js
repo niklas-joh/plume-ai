@@ -98,6 +98,39 @@ describe( 'stepsForAction', () => {
 		).toEqual( [ 'open_editor', 'seo', 'images' ] );
 	} );
 
+	it( 'offers the approved change second after an update, and no more than three steps', () => {
+		const changesUrl = `${ EDIT_URL }&revision=12`;
+		const { steps } = stepsForAction( {
+			action: CHAT_ACTIONS.POST_UPDATED,
+			post_id: 7,
+			edit_url: EDIT_URL,
+			changes_url: changesUrl,
+			needs: [ 'seo', 'image' ],
+		} );
+
+		expect( steps.map( ( s ) => [ s.key, s.label ] ) ).toEqual( [
+			[ 'open_editor', 'Open in editor' ],
+			[ 'changes', 'See what changed' ],
+			[ 'seo', 'Write SEO fields' ],
+		] );
+		expect( steps[ 1 ] ).toMatchObject( {
+			href: changesUrl,
+			newTab: true,
+			track: 'generic',
+		} );
+	} );
+
+	it( 'offers no changes link for a new post', () => {
+		expect(
+			keys( {
+				action: CHAT_ACTIONS.POST_CREATED,
+				post_id: 7,
+				edit_url: EDIT_URL,
+				changes_url: EDIT_URL,
+			} )
+		).toEqual( [ 'open_editor' ] );
+	} );
+
 	it( 'says a draft is a draft', () => {
 		expect(
 			stepsForAction( {

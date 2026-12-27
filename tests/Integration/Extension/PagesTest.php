@@ -389,7 +389,8 @@ class PagesTest extends IntegrationTestCase {
 	}
 
 	public function test_a_reserved_page_has_an_address_of_its_own_with_the_site_folder(): void {
-		update_option( 'home', 'http://example.org/blog' );
+		// Before the option is read, as a WP_HOME constant would win over the option.
+		add_filter( 'pre_option_home', static fn() => 'http://example.org/blog' );
 		$this->set_permalink_structure( '/%postname%/' );
 		$first  = Pages::reserve( 'Services', 2 );
 		$second = Pages::reserve( 'Services' );

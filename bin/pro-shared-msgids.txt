@@ -1,16 +1,27 @@
 # Everyday words and labels that Plume AI and Plume Pro may both use, one msgid per line.
 # Keep this short: any other Pro string found in the free plugin fails bin/check-pro-msgids.sh.
+Back to chat
 Cancel
 Change
+Check
 Close
+Design
 History
+Home
+Open
+Prices
 Proposed change
+Questions
 Reject
 Review
 Save changes
 Saved.
+Saving…
+Someone else
 Status
 Stop
 Try again
 Undo
+Use %s
 Write a post
+Writing…

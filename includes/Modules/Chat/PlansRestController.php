@@ -246,7 +246,7 @@ class PlansRestController {
 		};
 		// SEO details where every field was refused changed nothing, so nothing is recorded.
 		if ( ! $is_seo || [] !== $result['updated'] ) {
-			ChatPostActions::record_plan_executed( $this->make_store(), $user_id, (string) $plan_id, $action, (int) $result['post_id'] );
+			ChatPostActions::record_plan_executed( $this->make_store(), $user_id, (string) $plan_id, $action, (int) $result['post_id'], $result['revisions'] ?? null );
 		}
 
 		$response = [
@@ -258,8 +258,9 @@ class PlansRestController {
 		$changed = ChatPostActions::hydrate(
 			[
 				[
-					'action'  => $action,
-					'post_id' => (int) $result['post_id'],
+					'action'    => $action,
+					'post_id'   => (int) $result['post_id'],
+					'revisions' => $result['revisions'] ?? null,
 				],
 			],
 			$user_id

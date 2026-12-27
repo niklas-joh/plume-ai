@@ -416,6 +416,91 @@ final class SeoPlugins {
 	}
 
 	/**
+	 * What a post's title or description says now, taking All in One SEO's own record first
+	 * where that plugin runs, because it draws the page from it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post ID.
+	 * @param string $field   'meta_title' or 'og_description'.
+	 * @return string
+	 */
+	public static function current( int $post_id, string $field ): string {
+		$record = self::aioseo_record( $post_id );
+		$value  = null === $record ? '' : (string) $record->{self::RECORD_FIELDS[ $field ]};
+
+		return '' !== $value ? $value : self::value( $post_id, $field );
+	}
+
+	/**
+	 * The meta keys, in any plugin's name, that hold exactly this text for a field.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post ID.
+	 * @param string $field   'meta_title' or 'og_description'.
+	 * @param string $text    Text.
+	 * @return string[]
+	 */
+	public static function keys_holding( int $post_id, string $field, string $text ): array {
+		$keys = array_unique( array_merge( [ self::OWN_KEYS[ $field ] ], array_column( self::KEYS, $field ) ) );
+		$held = array_values( array_filter( $keys, static fn( string $key ): bool => (string) get_post_meta( $post_id, $key, true ) === $text ) );
+
+		$details = get_post_meta( $post_id, self::SLIM_SEO_KEY, true );
+		if ( is_array( $details ) && (string) ( $details[ self::RECORD_FIELDS[ $field ] ] ?? '' ) === $text ) {
+			$held[] = self::SLIM_SEO_KEY;
+		}
+
+		return $held;
+	}
+
+	/**
+	 * Write new text wherever exactly the old text is kept for a field. Nothing that says
+	 * something else is touched and no new copy is made, so swapping back restores what was
+	 * there. The caller checks the person's rights on keys_holding() first.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int      $post_id Post ID.
+	 * @param string   $field   'meta_title' or 'og_description'.
+	 * @param string   $from    Text kept now, not empty.
+	 * @param string   $to      Text to keep instead.
+	 * @param string[] $keep  Meta keys to leave as they are.
+	 * @return void
+	 */
+	public static function replace( int $post_id, string $field, string $from, string $to, array $keep = [] ): void {
+		$name = self::RECORD_FIELDS[ $field ];
+		if ( in_array( 'squirrly', self::active(), true ) && self::squirrly_value( $post_id, $name ) === $from ) {
+			self::save_to_squirrly( $post_id, [ $field => $to ] );
+		}
+
+		foreach ( array_diff( self::keys_holding( $post_id, $field, $from ), $keep ) as $key ) {
+			if ( self::SLIM_SEO_KEY === $key ) {
+				$details          = (array) get_post_meta( $post_id, $key, true );
+				$details[ $name ] = $to;
+				update_post_meta( $post_id, $key, wp_slash( $details ) );
+				continue;
+			}
+			update_post_meta( $post_id, $key, wp_slash( $to ) );
+		}
+
+		$record = self::aioseo_record( $post_id );
+		if ( null !== $record && (string) $record->$name === $from ) {
+			self::save_to_aioseo( $post_id, [ $field => $to ] );
+		}
+	}
+
+	/**
+	 * All in One SEO's record of a post, when that plugin runs.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post ID.
+	 * @return object|null
+	 */
+	private static function aioseo_record( int $post_id ): ?object {
+		$model = 'AIOSEO\\Plugin\\Common\\Models\\Post';
+
+		return is_callable( [ $model, 'getPost' ] ) ? $model::getPost( $post_id ) : null;
+	}
+
+	/**
 	 * The fields under the names the plugins' own records use.
 	 *
 	 * @since NEXT_VERSION

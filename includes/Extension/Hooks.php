@@ -77,6 +77,10 @@ final class Hooks {
 	 * the same rule as a link's. Its `image` is the address of a picture file inside this site's plugins folder;
 	 * with any other address the card shows without a picture. Its `text` may be '', and then only the title shows.
 	 *
+	 * Since NEXT_VERSION, `starters` adds up to three rows to the home's lists, with capability 'content.words':
+	 * `array<int,array{list: 'write'|'improve'|'check', label: string, text: string}>`. A row puts its `text` in
+	 * the chat box for the person to finish and send. It never sends anything by itself.
+	 *
 	 * @since 2.6.0
 	 */
 	public const HOME_LINKS = 'plume_home_links';

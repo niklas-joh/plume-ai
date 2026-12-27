@@ -525,10 +525,43 @@ class AdminMenuTest extends TestCase {
 			[
 				'usage'  => 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage',
 				'extra'  => [],
-				'notice' => null,
-				'card'   => null,
+				'notice'   => null,
+				'card'     => null,
+				'starters' => [],
 			],
 			$this->home_links()
+		);
+	}
+
+	public function test_an_add_on_adds_at_most_three_starters_in_plain_words(): void {
+		$row = [
+			'list'  => 'improve',
+			'label' => '<b>We moved</b>',
+			'text'  => 'We moved to ',
+		];
+
+		$starters = $this->home_links(
+			[
+				'starters' => [
+					[ 'list' => 'other', 'label' => 'No list', 'text' => 'x' ],
+					[ 'list' => 'write', 'label' => 'No words' ],
+					'nonsense',
+					$row,
+					$row,
+					$row,
+					$row,
+				],
+			]
+		)['starters'];
+
+		$this->assertCount( 3, $starters );
+		$this->assertSame(
+			[
+				'list'  => 'improve',
+				'label' => 'We moved',
+				'text'  => 'We moved to ',
+			],
+			$starters[0]
 		);
 	}
 

@@ -63,6 +63,7 @@ final class TurnResult {
 	 * @param array<int, array<string, mixed>>                     $steps             Tool calls of the turn, in order, as ChatSteps::entry() builds them; since NEXT_VERSION.
 	 * @param array{id: string, title: string, sections: int}|null $page_card A page written this turn, waiting behind its card; since NEXT_VERSION.
 	 * @param array{id: int, title: string, request: string}|null  $edit_card A change to make on the page itself; since NEXT_VERSION.
+	 * @param array<string, string>|null                           $link_card A card from ChatCard that leads to a Plume screen; since NEXT_VERSION.
 	 * @param bool                                                 $read_others Whether the chat has read someone else's writing; since NEXT_VERSION.
 	 */
 	public function __construct(
@@ -79,6 +80,7 @@ final class TurnResult {
 		public readonly array $steps = [],
 		public readonly ?array $page_card = null,
 		public readonly ?array $edit_card = null,
+		public readonly ?array $link_card = null,
 		public readonly bool $read_others = false,
 	) {}
 }

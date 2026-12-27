@@ -55,6 +55,34 @@
 	color: #b32d2e;
 }
 
+/* The reply above a card that leads to a Plume screen. */
+.plume-bubble__plain {
+	margin: 0;
+	white-space: pre-line;
+}
+
+/* What is old and what is new, on the card that leads to a Plume screen. */
+.plume-page-card__from,
+.plume-page-card__to {
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.plume-page-card__from {
+	color: #50575e;
+}
+
+.plume-page-card__to {
+	font-weight: 600;
+}
+
+.plume-page-card__way {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-3, 12px);
+}
+
 /* What chat will change on a page. */
 .plume-page-card__body h3 {
 	margin: 0;

@@ -15,6 +15,8 @@ import { WRITE_POST } from '../components/Chat/starterFromUrl';
  * @param {boolean} [options.canDraft]   Whether the person may have a post drafted. Without it the
  *                                       rows that write a whole post are left out.
  * @param {boolean} [options.canMakePage] Whether chat may write a page here; adds that starter.
+ * @param {Array}   [options.added]       Rows an add-on offers, `{list, label, text}`, put at the end of
+ *                                        their list.
  * @return {Array<{id: string, label: string, icon: Function, rows: Array<Object>}>} Lists in display order.
  *
  * @example
@@ -23,7 +25,12 @@ import { WRITE_POST } from '../components/Chat/starterFromUrl';
  */
 export function buildStarters(
 	gapsData,
-	{ seoEnabled = false, canDraft = true, canMakePage = false } = {}
+	{
+		seoEnabled = false,
+		canDraft = true,
+		canMakePage = false,
+		added = [],
+	} = {}
 ) {
 	const gap = gapsData?.gaps?.seo_fields;
 	const first =
@@ -56,7 +63,7 @@ export function buildStarters(
 		};
 	}
 
-	return [
+	const lists = [
 		{
 			id: 'write',
 			label: __( 'Write', 'plume' ),
@@ -150,4 +157,18 @@ export function buildStarters(
 			],
 		},
 	];
+
+	return lists.map( ( list ) => ( {
+		...list,
+		rows: [
+			...list.rows,
+			...added
+				.filter( ( row ) => row.list === list.id )
+				.map( ( { label, text }, index ) => ( {
+					id: `added-${ list.id }-${ index }`,
+					label,
+					text,
+				} ) ),
+		],
+	} ) );
 }

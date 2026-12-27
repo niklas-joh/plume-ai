@@ -308,17 +308,17 @@ describe( 'a served background call', () => {
 		);
 	} );
 
-	it( 'gives a pro_managed run 60 credits: six generator posts, then the run cap', async () => {
+	it( 'gives a pro_managed run 60 credits: eight generator posts, then the run cap', async () => {
 		const { env } = await setup( { tier: 'pro_managed' } );
 		const fetchMock = stubClaude();
 		const generator = () => lane( laneBody( { feature: 'generator' } ) );
-		for ( let i = 0; i < 6; i++ ) {
+		for ( let i = 0; i < 8; i++ ) {
 			expect( ( await send( env, generator() ) ).status ).toBe( 200 );
 		}
-		const seventh = await send( env, generator() );
-		expect( seventh.status ).toBe( 429 );
-		expect( seventh.json.code ).toBe( 'background_run_limit' );
-		expect( fetchMock ).toHaveBeenCalledTimes( 6 );
+		const ninth = await send( env, generator() );
+		expect( ninth.status ).toBe( 429 );
+		expect( ninth.json.code ).toBe( 'background_run_limit' );
+		expect( fetchMock ).toHaveBeenCalledTimes( 8 );
 	} );
 
 	it( 'reads the tier at each call: a site lowered to free after using 100 is refused at once', async () => {
@@ -573,13 +573,13 @@ describe( 'run ids and run rules', () => {
 		const { env } = await setup();
 		const fetchMock = stubClaude();
 		const generator = () => lane( laneBody( { feature: 'generator' } ) );
-		for ( let i = 0; i < 6; i++ ) {
-			expect( ( await send( env, generator() ) ).status ).toBe( 200 ); // 10 each
+		for ( let i = 0; i < 8; i++ ) {
+			expect( ( await send( env, generator() ) ).status ).toBe( 200 ); // 8 each
 		}
-		const seventh = await send( env, generator() );
-		expect( seventh.status ).toBe( 429 );
-		expect( seventh.json.code ).toBe( 'background_run_limit' );
-		expect( fetchMock ).toHaveBeenCalledTimes( 6 );
+		const ninth = await send( env, generator() );
+		expect( ninth.status ).toBe( 429 );
+		expect( ninth.json.code ).toBe( 'background_run_limit' );
+		expect( fetchMock ).toHaveBeenCalledTimes( 8 );
 		expect( BACKGROUND_PRO_RUN_CREDITS ).toBe( 60 );
 	} );
 
@@ -629,12 +629,12 @@ describe( 'run ids and run rules', () => {
 		stubClaude();
 		const generator = ( id: string ) =>
 			lane( laneBody( { feature: 'generator', run_id: id } ) );
-		for ( const id of [ 'a', 'b', 'c', 'd' ] ) {
+		for ( const id of [ 'a', 'b', 'c', 'd', 'e' ] ) {
 			for ( let i = 0; i < 6; i++ ) {
 				expect( ( await send( env, generator( id ) ) ).status ).toBe( 200 );
 			}
 		}
-		const refused = await send( env, generator( 'e' ) );
+		const refused = await send( env, generator( 'f' ) );
 		expect( refused.status ).toBe( 429 );
 		expect( refused.json.code ).toBe( 'background_budget_exhausted' );
 	} );

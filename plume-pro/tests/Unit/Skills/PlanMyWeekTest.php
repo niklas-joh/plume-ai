@@ -89,8 +89,8 @@ class PlanMyWeekTest extends TestCase {
 	}
 
 	public function test_a_run_cannot_spend_less_than_a_full_week(): void {
-		// Four posts at the Worker's flat 10 credits, and the ideas at about 3.
-		$this->assertGreaterThanOrEqual( 4 * 10 + 3, PlanMyWeek::RUN_BUDGET );
+		// Four posts at the Worker's flat 8 credits, and the ideas at about 3.
+		$this->assertGreaterThanOrEqual( 4 * 8 + 3, PlanMyWeek::RUN_BUDGET );
 	}
 
 	public function test_register_gives_the_engine_the_skill(): void {

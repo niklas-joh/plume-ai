@@ -150,7 +150,7 @@ class BackgroundTextTest extends TestCase {
 	public function test_a_draft_on_plumes_service_is_refused_with_no_request_when_the_run_cannot_pay_for_it(): void {
 		$this->route( $this->silent_provider(), true );
 
-		$result = BackgroundText::write( self::DRAFT_TASK, 1, 7, 9 );
+		$result = BackgroundText::write( self::DRAFT_TASK, 1, 7, 7 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'text', $result );
@@ -328,7 +328,7 @@ class BackgroundTextTest extends TestCase {
 	public function test_a_batch_draft_is_refused_with_no_request_when_the_run_cannot_pay_the_batch_fee(): void {
 		$this->route( $this->silent_provider(), true, true );
 
-		$result = BackgroundText::submit( self::DRAFT_TASK, 1, 7, 4 );
+		$result = BackgroundText::submit( self::DRAFT_TASK, 1, 7, 3 );
 
 		$this->assertSame( 'background_run_limit', $result['error'] );
 		$this->assertArrayNotHasKey( 'use_sync', $result );

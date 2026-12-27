@@ -136,6 +136,8 @@ final class ContentGaps {
 		add_action( 'added_post_meta', [ self::class, 'on_meta_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ self::class, 'on_meta_change' ], 10, 3 );
 		add_action( 'deleted_post_meta', [ self::class, 'on_meta_change' ], 10, 3 );
+		// Squirrly keeps titles and descriptions in a table of its own.
+		add_action( 'sq_save_seo_after', [ self::class, 'invalidate' ] );
 	}
 
 	/**
@@ -157,8 +159,8 @@ final class ContentGaps {
 			return self::entry( $scope, self::parse_row( null ), $now );
 		}
 
-		// The keys too: switching SEO plugins changes what counts as filled.
-		$key = md5( (string) wp_json_encode( [ $scope, SeoPlugins::read_keys( 'meta_title' ) ] ) );
+		// The SEO plugins too: switching them changes what counts as filled.
+		$key = md5( (string) wp_json_encode( [ $scope, SeoPlugins::active() ] ) );
 		$map = get_transient( self::TRANSIENT );
 
 		if ( is_array( $map ) && isset( $map[ $key ] ) && self::is_fresh( $map[ $key ], $now ) ) {
@@ -409,8 +411,8 @@ final class ContentGaps {
 		}
 
 		// Where the plugin that prints this site's tags looks, so a gap is what a page lacks.
-		$title_keys = SeoPlugins::read_keys( 'meta_title' );
-		$desc_keys  = SeoPlugins::read_keys( 'og_description' );
+		[ $has_title, $title_args ] = SeoPlugins::has_value_sql( 'meta_title' );
+		[ $has_desc, $desc_args ]   = SeoPlugins::has_value_sql( 'og_description' );
 
 		$sql = 'SELECT COUNT(*) AS total,'
 			. ' COALESCE( SUM( g.no_title ), 0 ) AS seo_title,'
@@ -423,10 +425,8 @@ final class ContentGaps {
 			. ' MAX( CASE WHEN g.no_thumb THEN g.sort_key END ) AS featured_image_first'
 			. ' FROM ( SELECT'
 			. " CONCAT( p.post_modified_gmt, LPAD( p.ID, 20, '0' ) ) AS sort_key,"
-			. ' NOT EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID'
-			. ' AND m.meta_key IN ( ' . self::placeholders( $title_keys ) . " ) AND m.meta_value NOT IN ( '', '0' ) ) AS no_title,"
-			. ' NOT EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID'
-			. ' AND m.meta_key IN ( ' . self::placeholders( $desc_keys ) . " ) AND m.meta_value NOT IN ( '', '0' ) ) AS no_desc,"
+			. ' NOT ' . $has_title . ' AS no_title,'
+			. ' NOT ' . $has_desc . ' AS no_desc,'
 			. ' NOT EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID'
 			. ' AND m.meta_key = %s AND CAST( m.meta_value AS UNSIGNED ) > 0 ) AS no_thumb'
 			. ' FROM %i p'
@@ -438,10 +438,8 @@ final class ContentGaps {
 			. ' ) g';
 
 		$args = array_merge(
-			[ $wpdb->postmeta ],
-			$title_keys,
-			[ $wpdb->postmeta ],
-			$desc_keys,
+			$title_args,
+			$desc_args,
 			[ $wpdb->postmeta, self::THUMB_KEY, $wpdb->posts ],
 			$scope_args
 		);

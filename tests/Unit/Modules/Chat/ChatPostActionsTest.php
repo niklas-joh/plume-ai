@@ -132,6 +132,32 @@ class ChatPostActionsTest extends TestCase {
 		$this->assertSame( [], ChatPostActions::from_meta( '{"post_actions":"x"}' ) );
 	}
 
+	public function test_only_an_update_keeps_the_revisions_of_its_change(): void {
+		$pair = [ 'before' => 11, 'after' => 12 ];
+
+		$updated = [ 'action' => 'post_updated', 'post_id' => 9, 'revisions' => $pair ];
+		$this->assertSame(
+			$updated,
+			ChatPostActions::from_tool_result( 'plan_update', [ 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 9, 'revisions' => $pair ] )
+		);
+		$this->assertSame( [ $updated ], ChatPostActions::from_meta( json_encode( ChatPostActions::to_meta( [ $updated ] ) ) ) );
+		$this->assertSame(
+			[ [ 'action' => 'post_updated', 'post_id' => 9 ], [ 'action' => 'post_created', 'post_id' => 8 ] ],
+			ChatPostActions::dedupe(
+				[
+					[ 'action' => 'post_updated', 'post_id' => 9, 'revisions' => [ 'before' => 11 ] ],
+					[ 'action' => 'post_created', 'post_id' => 8, 'revisions' => $pair ],
+				]
+			)
+		);
+	}
+
+	public function test_the_revisions_of_a_whole_chat_are_listed_once(): void {
+		$meta = json_encode( ChatPostActions::to_meta( [ [ 'action' => 'post_updated', 'post_id' => 9, 'revisions' => [ 'before' => 11, 'after' => 12 ] ] ] ) );
+
+		$this->assertSame( [ 11, 12 ], ChatPostActions::revision_ids( [ [ 'meta' => $meta ], [ 'meta' => null ], [], [ 'meta' => $meta ] ] ) );
+	}
+
 	// ── hydrate ─────────────────────────────────────────────────────────────
 
 	public function test_hydrate_adds_the_decoded_title_type_and_editor_link(): void {

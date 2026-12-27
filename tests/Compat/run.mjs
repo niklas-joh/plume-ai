@@ -539,9 +539,13 @@ try {
 } finally {
 	await browser.close();
 	for ( const site of sites ) {
-		await sh( siteScript( site.side ), [ 'stop' ], site.env ).catch(
-			() => {}
-		);
+		// The checkout was open to the downloaded code, so its script gets no keys either.
+		await sh(
+			siteScript( site.side ),
+			[ 'stop' ],
+			site.env,
+			siteEnvironment()
+		).catch( () => {} );
 	}
 }
 
@@ -566,7 +570,7 @@ if ( process.env.GITHUB_STEP_SUMMARY ) {
 	fs.appendFileSync( process.env.GITHUB_STEP_SUMMARY, `${ text }\n` );
 }
 console.log( `\n${ text }\nTook ${ since( started ) }` );
-for ( const { subject, why } of verdict.notChecked ) {
+for ( const { subject, why } of [ ...verdict.notChecked, ...verdict.partly ] ) {
 	console.log( `::warning::${ subject } was not checked: ${ why }` );
 }
 process.exitCode = verdict.failed.length ? 1 : 0;

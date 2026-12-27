@@ -40,8 +40,8 @@ before and after, are in the run's downloads.
 
 **Not checked** means something could not be downloaded, loaded or set up on either version, such
 as a screen that does not open on both. It is never counted as a pass. The run fails if more than a
-quarter of the list could not be checked at all, or if the built-in case could not be checked in
-full.
+quarter of the list could not be checked at all, or if something on the built-in theme, or with no
+plugins, could not be loaded or set up.
 
 A new page design has no page on the base to compare with, so a fault that the ordinary page on the
 same theme also has is not counted for it.
@@ -59,9 +59,9 @@ node tests/Compat/run.mjs themes --base /tmp/base
 node tests/Compat/run.mjs plugins --base /tmp/base --only woocommerce,wordpress-seo
 ```
 
-The downloaded themes and plugins run on your machine. The test sites are started without the
-shell's keys and tokens, but that does not protect files, so run this only where no credentials are
-stored.
+The downloaded themes and plugins run on your machine, as you. The test sites are started without
+the shell's keys and tokens, but code running as you can still read them, and your files. Run this
+only where no credentials are stored in files or exported in the shell.
 
 The report and pictures are written to `.artifacts/compat/`. In a cloud session, set
 `COMPAT_CHROMIUM=/opt/pw-browsers/chromium` to use the browser already there.

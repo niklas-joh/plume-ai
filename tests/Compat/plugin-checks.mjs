@@ -124,6 +124,7 @@ async function readRoutes( page ) {
 				[
 					`index/${ status }`,
 					`Plume's REST routes cannot be listed (${ status })`,
+					true,
 				],
 			];
 		}

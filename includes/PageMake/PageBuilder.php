@@ -94,10 +94,7 @@ final class PageBuilder {
 	 * @return bool False when the caller should not keep what it saved.
 	 */
 	public static function finish( int $post_id, string $content, string $title, array $theme ): bool {
-		$meta = $theme['meta'];
-		if ( '' !== $theme['template'] ) {
-			$meta['_wp_page_template'] = $theme['template'];
-		}
+		$meta = ThemePages::meta_of( $theme );
 		foreach ( $meta as $key => $value ) {
 			\update_post_meta( $post_id, $key, \wp_slash( $value ) );
 		}

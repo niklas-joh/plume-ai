@@ -86,14 +86,15 @@ final class PageWrites {
 	 * never removed.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \WP_Post $post    Page.
-	 * @param string   $content Content about to be saved.
+	 * @param \WP_Post             $post    Page.
+	 * @param string               $content Content about to be saved.
+	 * @param array<string,string> $changes Optional. Other post fields about to be saved with it.
 	 * @return \WP_Error|null
 	 */
-	public static function would_alter( \WP_Post $post, string $content ): ?\WP_Error {
-		$fields = [ 'post_content' => $content ];
+	public static function would_alter( \WP_Post $post, string $content, array $changes = [] ): ?\WP_Error {
+		$fields = [ 'post_content' => $content ] + $changes;
 		foreach ( self::RESAVED_FIELDS as $field ) {
-			$fields[ $field ] = (string) $post->$field;
+			$fields[ $field ] ??= (string) $post->$field;
 		}
 
 		return SaveCheck::would_alter( $fields, $post->ID )
@@ -102,26 +103,33 @@ final class PageWrites {
 	}
 
 	/**
-	 * Save new content, and put the old back if something on the site altered it on the way in.
+	 * Save new fields, and put the old back if something on the site altered them on the way in.
+	 * The status, the date and the address are not changed.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \WP_Post $post    Page as it is now.
-	 * @param string   $content New content.
+	 * @param \WP_Post                                                                        $post    Page as it is now.
+	 * @param string|array{post_title?: string, post_content?: string, post_excerpt?: string} $changes New content, or
+	 *        new values by post field.
 	 * @return bool|\WP_Error True on success. `plume_page_not_restored` when the page is left altered.
 	 */
-	public static function save( \WP_Post $post, string $content ): bool|\WP_Error {
+	public static function save( \WP_Post $post, string|array $changes ): bool|\WP_Error {
+		$changes = \is_string( $changes ) ? [ 'post_content' => $changes ] : $changes;
+		$before  = [];
+		foreach ( \array_keys( $changes ) as $field ) {
+			$before[ $field ] = (string) $post->$field;
+		}
 		\wp_save_post_revision( $post->ID );
 
-		$result = self::write( $post->ID, $content );
+		$result = self::write( $post, $changes );
 		if ( \is_wp_error( $result ) ) {
 			return $result;
 		}
-		if ( \get_post( $post->ID )->post_content === $content ) {
+		if ( self::holds( $post, $changes ) ) {
 			return true;
 		}
 
-		self::write( $post->ID, $post->post_content );
-		if ( \get_post( $post->ID )->post_content === $post->post_content ) {
+		self::write( $post, $before );
+		if ( self::holds( $post, $before ) ) {
 			return self::refuse( 'plume_page_altered', \__( 'Something on this site changes the page as it is saved, so it was left as it was.', 'plume' ) );
 		}
 
@@ -129,19 +137,45 @@ final class PageWrites {
 	}
 
 	/**
-	 * Save a page's content through WordPress.
+	 * Whether the page now has these values, and the status and date it had before.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int    $post_id Page.
-	 * @param string $content Content.
+	 * @param \WP_Post             $post   Page as it was.
+	 * @param array<string,string> $fields Values by post field.
+	 * @return bool
+	 */
+	private static function holds( \WP_Post $post, array $fields ): bool {
+		$saved    = \get_post( $post->ID );
+		$expected = $fields + [
+			'post_status' => $post->post_status,
+			'post_date'   => $post->post_date,
+		];
+		foreach ( $expected as $field => $value ) {
+			if ( (string) $saved->$field !== $value ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Save a page's fields through WordPress.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post                                                                 $post   Page.
+	 * @param array{post_title?: string, post_content?: string, post_excerpt?: string} $fields Values by post field.
 	 * @return int|\WP_Error
 	 */
-	private static function write( int $post_id, string $content ): int|\WP_Error {
+	private static function write( \WP_Post $post, array $fields ): int|\WP_Error {
 		return \wp_update_post(
 			\wp_slash(
-				[
-					'ID'            => $post_id,
-					'post_content'  => $content,
+				$fields + [
+					'ID'            => $post->ID,
+					// Without this, WordPress moves the date of a draft that never had one to now.
+					'edit_date'     => true,
+					'post_date'     => $post->post_date,
+					'post_date_gmt' => $post->post_date_gmt,
 					// Empty leaves the template as it is. Naming one the theme no longer has fails after the save.
 					'page_template' => '',
 				]

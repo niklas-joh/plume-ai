@@ -56,6 +56,7 @@ final class Api {
 		'background.text',
 		'connection.choice',
 		'connection.chosen',
+		'content.words',
 		'home.links',
 		'licence.account',
 		'licence.link',

@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Extension\Content;
 use Plume\PageEdit\ChatChange;
 use Plume\PageEdit\EditCard;
 use Plume\Providers\CompletionRequest;
@@ -101,8 +102,10 @@ final class TurnRunner {
 		$pending_plan   = null;
 		$applied_plan   = false;
 		// A new page, or a change made on the page itself, waiting behind its card. Nothing is saved yet.
-		$page_card                = null;
-		$edit_card                = null;
+		$page_card = null;
+		$edit_card = null;
+		// A card that leads to a Plume screen. The tool that answered with it changed nothing.
+		$link_card                = null;
 		$pictures_read            = false;
 		$version_tried            = false;
 		$synced_left_out          = false;
@@ -243,7 +246,7 @@ final class TurnRunner {
 			foreach ( $all_tool_uses as $tu ) {
 				$tool_name = $tu['name'];
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
-				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
+				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card || null !== $link_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
 					$plan_held_back            = true;
 					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
 					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
@@ -308,7 +311,9 @@ final class TurnRunner {
 				}
 				$tool_results[ $tu['id'] ] = $result;
 
-				if ( 'open_page' === $status ) {
+				if ( Content::CARD === $status ) {
+					$link_card ??= ChatCard::clean( $result['card'] ?? null );
+				} elseif ( 'open_page' === $status ) {
 					$edit_card = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
 				} elseif ( 'page_ready' === $status ) {
 					$page_card = [
@@ -422,6 +427,17 @@ final class TurnRunner {
 				break;
 			}
 
+			// The card's title is the reply. What the model said while asking is dropped.
+			if ( null !== $link_card ) {
+				$observer->on_text_reset();
+				$message = $link_card['title'];
+				if ( $plan_held_back ) {
+					$message .= "\n\n" . __( 'Nothing else was prepared. Ask me for the rest once you have finished there.', 'plume' );
+				}
+				$final_response = $response->with_text( $message . $failed_line );
+				break;
+			}
+
 			// Counted per response, so two bad calls at once still leave one correction.
 			if ( $plan_refused ) {
 				++$refused_plan_rounds;
@@ -462,20 +478,20 @@ final class TurnRunner {
 			$final_response,
 			$pending_plan,
 			// A card is something done too, so the guard must not stage a post beside it.
-			$applied_plan || null !== $page_card || null !== $edit_card,
+			$applied_plan || null !== $page_card || null !== $edit_card || null !== $link_card,
 			$tools_called,
 			$tools_full,
 			$turn_status
 		);
 		array_push( $post_actions, ...$guard_actions );
 		// A card waiting for the person is the next step, and a turn that stopped short has none.
-		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && null === $page_card && null === $edit_card ) {
+		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && null === $page_card && null === $edit_card && null === $link_card ) {
 			array_push( $post_actions, ...$post_reads );
 		}
 
 		// A model can end a turn with no words after a tool result. A fixed line that claims
 		// nothing replaces the empty bubble, without another paid call.
-		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && null === $page_card && null === $edit_card && '' === trim( $final_response->content ) ) {
+		if ( TurnResult::COMPLETE === $turn_status && null === $pending_plan && ! $applied_plan && null === $page_card && null === $edit_card && null === $link_card && '' === trim( $final_response->content ) ) {
 			$final_response = $final_response->with_text(
 				[] === $steps
 					? __( 'I had no answer for that. Please try asking in another way.', 'plume' )
@@ -504,6 +520,7 @@ final class TurnRunner {
 			steps:              $steps,
 			page_card:          $page_card,
 			edit_card:          $edit_card,
+			link_card:          $link_card,
 			read_others:        $this->tool_executor->has_read_others(),
 		);
 	}

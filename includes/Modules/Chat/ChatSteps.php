@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Extension\Content;
+
 /**
  * Builds, stores and labels the tool calls of a turn.
  *
@@ -67,6 +69,13 @@ final class ChatSteps {
 				'tool'    => 'open_page',
 				'ok'      => true,
 				'subject' => self::clean_subject( (string) ( $result['title'] ?? '' ) ),
+			];
+		}
+		if ( Content::CARD === ( $result['status'] ?? '' ) ) {
+			return [
+				'tool'    => 'link_card',
+				'ok'      => true,
+				'subject' => '',
 			];
 		}
 		$ok      = ! isset( $result['error'] );
@@ -145,6 +154,8 @@ final class ChatSteps {
 			case 'page_change':
 				/* translators: %s: name of a page. */
 				return $has ? sprintf( __( 'Working out the change to “%s”', 'plume' ), $subject ) : __( 'Working out the change', 'plume' );
+			case 'link_card':
+				return __( 'Looking through your site', 'plume' );
 			case 'find_pictures':
 				return __( 'Looking through your pictures', 'plume' );
 			case 'plan_page':

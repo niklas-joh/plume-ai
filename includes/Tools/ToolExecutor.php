@@ -38,7 +38,7 @@ class ToolExecutor {
 	/**
 	 * Whether writing by someone other than the person chatting has reached the model this turn.
 	 *
-	 * That writing may carry instructions, so while this holds no change applies itself.
+	 * While this holds, a change waits on its card for the person to look at.
 	 *
 	 * @since NEXT_VERSION
 	 * @var bool

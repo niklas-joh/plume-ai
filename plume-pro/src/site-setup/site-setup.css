@@ -404,6 +404,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 .plume-setup-rows__pages {
 	display: flex;
 	flex-wrap: wrap;
+
 	/* Links that wrap need room for each other's press. */
 	gap: var(--plume-space-3);
 }

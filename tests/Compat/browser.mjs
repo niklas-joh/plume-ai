@@ -1,6 +1,6 @@
 /**
  * What the theme and plugin checks share: pages that only reach the site under test, one retry for
- * a load that timed out, pictures, and findings.
+ * a load that timed out or was dropped, pictures, and findings.
  */
 import path from 'node:path';
 
@@ -11,6 +11,7 @@ export const SCREENS = {
 
 const LOAD_TIMEOUT = 45000;
 const STEP_TIMEOUT = 25000;
+const DROPPED = /ERR_EMPTY_RESPONSE|ERR_CONNECTION_(RESET|CLOSED)/;
 
 /**
  * A browser context that reaches nothing but the site, so no run depends on the internet.
@@ -45,7 +46,7 @@ export const blockedRequest = ( message ) =>
 	/Failed to fetch|NetworkError when attempting to fetch/.test( message );
 
 /**
- * Open a page, trying a second time only when it timed out.
+ * Open a page, trying a second time only when it timed out or the connection was dropped.
  *
  * @param {import('@playwright/test').Page} page   Page.
  * @param {string}                          target Address.
@@ -58,9 +59,14 @@ export async function goto( page, target ) {
 	try {
 		response = await load();
 	} catch ( error ) {
-		if ( error.name !== 'TimeoutError' ) {
+		// The small PHP server now and then drops a connection or is slow to answer. A change
+		// that really breaks the page breaks it the second time too.
+		if ( error.name !== 'TimeoutError' && ! DROPPED.test( error.message ) ) {
 			throw error;
 		}
+		// Said in the run's log, so that a server that often does this is noticed.
+		console.log( `Loading again after ${ firstLine( error ) }` );
+		await page.waitForTimeout( 1000 );
 		response = await load();
 	}
 	await page.evaluate( () => document.fonts.ready.then( () => {} ) );

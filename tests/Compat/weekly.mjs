@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { SCREENS } from './browser.mjs';
+import { MOST_NOT_CHECKED } from './compare.mjs';
 import { STEPS } from './plugin-checks.mjs';
 
 const ROOT = path.resolve(
@@ -25,9 +26,8 @@ const ROOT = path.resolve(
 );
 const MODES = [ 'themes', 'plugins' ];
 const BUILT_IN = { themes: 'twentytwentyfive', plugins: 'none' };
-/** A list is not trusted as checked when more than this share of it could not be had. */
-const MOST_NOT_AVAILABLE = 0.25;
 /** GitHub refuses an issue body over 65536 characters. */
+const MOST_ROWS_TOTAL = 65536;
 const MOST_ROWS = 100;
 const WORKFLOW = 'compat-weekly.yml';
 const REPORT_JOB = 'Report';
@@ -367,7 +367,7 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 			`${ missing } of the ${ mode } have no result (${ slot }).`
 		);
 	}
-	if ( unavailable > ( cases.length - tooNew ) * MOST_NOT_AVAILABLE ) {
+	if ( unavailable > ( cases.length - tooNew ) * MOST_NOT_CHECKED ) {
 		out.incomplete.push(
 			`Too many of the ${ mode } could not be had (${ slot }).`
 		);
@@ -695,7 +695,13 @@ export function issueBody(
 			...proposals
 		);
 	}
-	return `${ lines.join( '\n' ) }\n`;
+	const body = lines.join( '\n' ) + '\n';
+	if ( body.length > MOST_ROWS_TOTAL ) {
+		const footer =
+			'\n\n_... and more in the run\'s downloads (body limit reached)._\n';
+		return body.slice( 0, MOST_ROWS_TOTAL - footer.length ) + footer;
+	}
+	return body;
 }
 
 /**

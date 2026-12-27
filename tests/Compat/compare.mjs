@@ -4,7 +4,7 @@
  */
 
 /** A list is not trusted as checked when more than this share of it could not be. */
-const MOST_NOT_CHECKED = 0.25;
+export const MOST_NOT_CHECKED = 0.25;
 
 /**
  * Whether a theme or plugin needs a newer WordPress than the one it would run on.

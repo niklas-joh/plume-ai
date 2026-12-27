@@ -30,6 +30,8 @@ const green = Object.fromEntries(
 		`PHP Compat ${ D } 8.1`,
 		'PHP Integration Tests (core)',
 		'WordPress.org zip guard',
+		'Theme compatibility',
+		'Plugin compatibility',
 		`E2E ${ D } Playwright (wp-env on Ubuntu)`,
 		`Vitest ${ D } Proxy unit tests`,
 		`Auto-fix status script ${ D } unit tests`,
@@ -392,6 +394,14 @@ test( 'a PR with a feature scenario waits for its real AI try to have run', () =
 		checks: { ...green, 'Feature try (real AI)': 'success' },
 	} );
 	assert.equal( tried.state, 'success' );
+} );
+
+test( 'a change to the plugin expects the theme and plugin checks', () => {
+	for ( const skipped of [ 'Theme compatibility', 'Plugin compatibility' ] ) {
+		const v = run( { checks: { ...green, [ skipped ]: 'skipped' } } );
+		assert.equal( v.state, 'failure' );
+		assert.match( v.description, /Skipped but should have run/ );
+	}
 } );
 
 test( 'src changes expect the end-to-end tests to have run', () => {

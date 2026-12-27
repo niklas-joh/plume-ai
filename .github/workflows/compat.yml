@@ -1,0 +1,140 @@
+name: Compatibility checks
+
+# Does the change break Plume on a popular theme, or beside a popular plugin? tests/Compat
+# tries each one on the base and on the pull request, on throwaway sites, and fails only for
+# what is new. No AI calls.
+#
+# The themes and plugins are other people's code, downloaded from wordpress.org and run
+# here, so these jobs can write nothing, hold no secret and have no Actions cache.
+#
+# They wait for the pull request to be marked ready. The jobs are not a matrix, because a
+# skipped matrix job is reported under its unexpanded name and the merge gate expects these
+# two by name (EXPECTED_CHECKS in .github/scripts/merge-gate.mjs, which lists only paths
+# that are also listed below).
+on:
+  pull_request:
+    branches:
+      - main
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'includes/**'
+      - 'src/**'
+      - 'assets/**'
+      - 'plume.php'
+      - 'uninstall.php'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'webpack.config.js'
+      - 'tests/Compat/**'
+      - 'tests/fixtures/page-kit/**'
+      - '.claude/skills/plume-verify/try-site/**'
+      - '.github/workflows/compat.yml'
+
+permissions:
+  contents: read
+
+# Only a push cancels an older run, as in pr-checks.yml.
+concurrency:
+  group: compat-${{ github.ref }}
+  cancel-in-progress: ${{ github.event.action == 'synchronize' }}
+
+jobs:
+  themes:
+    name: Theme compatibility
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    cache-mode: none
+    steps:
+      # The checkout is the pull request merged into its base, so the first parent is the base.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check out the base beside it
+        run: git worktree add "$RUNNER_TEMP/base" HEAD^1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install the browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Check how the comparison itself works
+        run: node --test tests/Compat/*.test.mjs
+
+      - name: Popular themes, before and after
+        run: node tests/Compat/run.mjs themes --base "$RUNNER_TEMP/base" --out "$RUNNER_TEMP/compat"
+
+      - name: Keep the report and the pictures of what failed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: theme-compatibility
+          path: |
+            ${{ runner.temp }}/compat/*/report.md
+            ${{ runner.temp }}/compat/*/pictures/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  plugins:
+    name: Plugin compatibility
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    cache-mode: none
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Check out the base beside it
+        run: git worktree add "$RUNNER_TEMP/base" HEAD^1
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install the browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Popular plugins, before and after
+        run: node tests/Compat/run.mjs plugins --base "$RUNNER_TEMP/base" --out "$RUNNER_TEMP/compat"
+
+      - name: Keep the report and the pictures of what failed
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-compatibility
+          path: |
+            ${{ runner.temp }}/compat/*/report.md
+            ${{ runner.temp }}/compat/*/pictures/
+          if-no-files-found: ignore
+          retention-days: 14

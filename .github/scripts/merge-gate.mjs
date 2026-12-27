@@ -143,6 +143,11 @@ export const EXPECTED_CHECKS = [
 	// The e2e filter in pr-checks.yml also covers these, and a draft run skips E2E.
 	{ when: /^(includes|tests\/E2E)\//, jobs: [ /^E2E / ] },
 	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
+	// compat.yml, which also skips on a draft.
+	{
+		when: /^(includes|src|assets|tests\/Compat)\/|^(plume|uninstall)\.php$/,
+		jobs: [ /^Theme compatibility$/, /^Plugin compatibility$/ ],
+	},
 	{
 		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate|feature-try)/,
 		jobs: [ /^Auto-fix status script / ],

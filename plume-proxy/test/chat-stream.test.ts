@@ -725,7 +725,7 @@ describe( 'stream: an answer with no text ends in an error event and is not bill
 		expect( only( events, 'done' )[ 0 ].data.stop_reason ).toBe( 'max_tokens' );
 	} );
 
-	it( 'regression guard: a generator stream with text still ends in done and is billed 10', async () => {
+	it( 'regression guard: a generator stream with text still ends in done and is billed the flat fee', async () => {
 		stubSse(
 			msgs( [
 				claudeStart( 100 ),

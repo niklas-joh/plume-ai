@@ -110,6 +110,7 @@ export function useSetup() {
 				if ( 'ticks' !== kind && kept.current ) {
 					// The failed save has said why, and put the boxes back.
 					if ( ! ( await kept.current ) ) {
+						// Sentinel: setError already surfaced the message; .error.code is intentionally absent.
 						return { error: {} };
 					}
 					if ( body?.version !== undefined ) {

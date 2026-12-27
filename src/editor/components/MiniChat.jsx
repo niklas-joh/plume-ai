@@ -454,7 +454,7 @@ export default function MiniChat( { postId } ) {
 					{ m.role === 'assistant' && ! m.link_card ? (
 						<MarkdownContent content={ m.content } />
 					) : (
-						( revision && renderRevision( revision ) ) || m.content
+						( revision && renderRevision( revision ) ) || ( m.link_card ? <p className="plume-bubble__plain">{ m.content }</p> : m.content )
 					) }
 				</div>
 				{ m.page_card && <PageCard card={ m.page_card } inEditor /> }

@@ -86,6 +86,7 @@ export default function Preview( { base, row, ticks, words, done = false } ) {
 				title={ row.title }
 				width={ 'computer' === device ? DESKTOP : PHONE }
 				words={ today ? [] : words }
+				spot={ row.spot }
 			/>
 		</section>
 	);

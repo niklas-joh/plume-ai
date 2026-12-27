@@ -233,6 +233,7 @@ final class Finder {
 					'note'  => \__( 'Sidebar or footer', 'plume-pro' ),
 					'url'   => \admin_url( 'widgets.php' ),
 					'view'  => self::front_id(),
+					'spot'  => 'end',
 					'hash'  => md5( $content ),
 				],
 				$places,
@@ -375,6 +376,12 @@ final class Finder {
 			$note = \__( 'Private', 'plume-pro' );
 		}
 
+		// Where on a page the preview looks: in its own words, or at its foot.
+		$spot = in_array( $post->post_type, [ 'post', 'page' ], true ) ? 'content' : '';
+		if ( 'wp_template_part' === $post->post_type && \has_term( 'footer', 'wp_template_part_area', $post ) ) {
+			$spot = 'end';
+		}
+
 		$url = \get_edit_post_link( $post->ID, 'raw' );
 		if ( in_array( $post->post_type, [ 'wp_template_part', 'wp_template' ], true ) ) {
 			$url = \admin_url( 'site-editor.php' );
@@ -389,6 +396,7 @@ final class Finder {
 			'url'   => (string) $url,
 			'date'  => (string) \get_the_date( 'Y-m-d', $post ),
 			'view'  => in_array( $post->post_type, [ 'post', 'page' ], true ) ? $post->ID : self::front_id(),
+			'spot'  => $spot,
 		];
 	}
 

@@ -212,8 +212,8 @@ body.wp-admin[class*="_page_plume-site-words"] #wpfooter {
 	padding-block: var(--plume-space-4);
 	background: var(--plume-color-bg);
 
-	/* Above the boxes of the rows that scroll under it. */
-	z-index: 1;
+	/* Above the boxes of the rows that scroll under it, and their ticks. */
+	z-index: 3;
 }
 
 .plume-words__foot.is-static,

@@ -104,3 +104,24 @@ export function markWords( doc, words ) {
 		}
 	} );
 }
+
+/**
+ * The marked words the preview brings into view: the header and the menu carry
+ * the same words on every page, so the first mark is often not the chosen place.
+ *
+ * @param {?Document} doc  Page, with its words marked.
+ * @param {string}    spot `content` for a page's own words, `end` for its foot, else ''.
+ * @return {?Element} The mark, or nothing.
+ */
+export function markAt( doc, spot ) {
+	const marks = [ ...( doc?.querySelectorAll( 'mark.plume-new' ) ?? [] ) ];
+	if ( 'end' === spot ) {
+		return marks[ marks.length - 1 ] ?? null;
+	}
+	const own =
+		'content' === spot &&
+		marks.find( ( mark ) =>
+			mark.closest( '.wp-block-post-content, .entry-content' )
+		);
+	return own || marks[ 0 ] || null;
+}

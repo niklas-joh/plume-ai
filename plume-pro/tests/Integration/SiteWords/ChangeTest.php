@@ -76,6 +76,7 @@ class ChangeTest extends WordsTestCase {
 			)
 		);
 		wp_set_object_terms( $this->ids['footer'], get_stylesheet(), 'wp_theme' );
+		wp_set_object_terms( $this->ids['footer'], 'footer', 'wp_template_part_area' );
 	}
 
 	/**
@@ -113,6 +114,17 @@ class ChangeTest extends WordsTestCase {
 		}
 		$this->assertNotContains( 'Neighbours', array_column( $view['rows'], 'title' ) );
 		$this->assertSame( 1, count( $this->calls ) );
+	}
+
+	public function test_the_preview_looks_where_each_place_stands(): void {
+		$this->plant();
+
+		$spots = array_column( $this->reviewed()['rows'], 'spot', 'title' );
+
+		$this->assertSame( 'content', $spots['Christmas orders'] );
+		$this->assertSame( 'end', $spots['Footer'] );
+		$this->assertSame( 'end', $spots['Widget'] );
+		$this->assertSame( '', $spots['Tagline'] );
 	}
 
 	public function test_looking_and_judging_change_nothing(): void {

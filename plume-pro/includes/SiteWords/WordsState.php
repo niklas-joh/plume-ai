@@ -131,6 +131,7 @@ final class WordsState {
 				'note'      => $item['note'],
 				'url'       => $item['url'],
 				'view'      => $item['view'],
+				'spot'      => (string) ( $item['spot'] ?? '' ),
 				'parts'     => $place['parts'],
 				'rewritten' => ! empty( $place['rewritten'] ),
 				'tickable'  => [] !== $place['edits'],

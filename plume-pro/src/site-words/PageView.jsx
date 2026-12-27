@@ -7,7 +7,7 @@ import {
 	useWidth,
 	withoutAdminBar,
 } from '../shared/frame';
-import { markWords } from './words';
+import { markAt, markWords } from './words';
 
 const MEASURE = 600;
 const MAX_HEIGHT = 12000;
@@ -24,9 +24,10 @@ const MAX_HEIGHT = 12000;
  * @param {string}   props.title Page title.
  * @param {number}   props.width Width the page is laid out at.
  * @param {string[]} props.words Words to mark, and to bring into view.
+ * @param {string}   [props.spot] Where the chosen place stands: `content`, `end` or ''.
  * @return {ReactElement} The frame.
  */
-export default function PageView( { url, title, width, words } ) {
+export default function PageView( { url, title, width, words, spot } ) {
 	const boxRef = useRef( null );
 	const frameRef = useRef( null );
 	const room = useWidth( boxRef );
@@ -58,7 +59,7 @@ export default function PageView( { url, title, width, words } ) {
 		).forEach( ( element ) => element.setAttribute( 'tabindex', '-1' ) );
 		markWords( doc, words );
 		measure();
-		const mark = doc?.querySelector( 'mark.plume-new' );
+		const mark = markAt( doc, spot );
 		setMarkedAt( mark ? mark.getBoundingClientRect().top : null );
 	};
 

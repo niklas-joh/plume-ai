@@ -197,7 +197,7 @@ class ToolExecutor {
 			return false;
 		}
 
-		foreach ( [ 'core/block', 'core/query', 'core/latest-posts', 'core/latest-comments', 'core/comments' ] as $block ) {
+		foreach ( [ 'core/block', 'core/query', 'core/latest-posts', 'core/latest-comments', 'core/comments', 'core/page-list', 'core/rss' ] as $block ) {
 			if ( \has_block( $block, $post ) ) {
 				return true;
 			}

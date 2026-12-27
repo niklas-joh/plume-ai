@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Core\Access;
 use Plume\Extension\Pages;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupState;
@@ -251,6 +252,18 @@ class PageWriterTest extends SetupTestCase {
 
 		$this->assertSame( 'written', self::page( 'p3' )['state'] );
 		$this->assertSame( 'planned', self::page( 'p1' )['state'], 'Never asked for.' );
+		$this->assertSame( 0, self::booked() );
+	}
+
+	public function test_someone_shut_out_since_asking_has_nothing_more_written(): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1', 'p2' ] ] );
+		PageWriter::book( $setup['id'] );
+		Access::set( 'administrator' );
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertCount( 0, $this->calls );
+		$this->assertSame( [], SetupStore::read()['asked'] );
 		$this->assertSame( 0, self::booked() );
 	}
 

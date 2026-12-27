@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tools;
 
+use Plume\Core\Access;
 use Plume\PageEdit\PageEditing;
 use Plume\PageKit\SectionList;
 use Plume\PageMake\PageCreation;
@@ -227,8 +228,8 @@ final class ToolAbilities {
 	/**
 	 * The permission rule of every Plume ability.
 	 *
-	 * The user the call runs as holds the tool's capability, and the site has not switched the
-	 * tool off (write tools off, module off). Flags are passed in so this check never
+	 * The user the call runs as may use Plume and holds the tool's capability, and the site has not
+	 * switched the tool off (write tools off, module off). Flags are passed in so this check never
 	 * rebuilds the registry.
 	 *
 	 * @since 2.5.0
@@ -239,7 +240,8 @@ final class ToolAbilities {
 	 * @return bool
 	 */
 	private static function permitted( string $capability, bool $writes, ?string $module, ?string $action = null ): bool {
-		return \user_can( ToolCall::user_id(), $capability )
+		return Access::allows( ToolCall::user_id() )
+			&& \user_can( ToolCall::user_id(), $capability )
 			&& null === ToolPermissions::tool_refusal( $writes, $action, $module );
 	}
 

@@ -289,6 +289,29 @@ class ConversationStore {
 	}
 
 	/**
+	 * One page of the ids of every conversation a user owns, oldest first.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $user_id WordPress user ID.
+	 * @param int $limit   Maximum ids to return.
+	 * @param int $offset  Rows to skip.
+	 * @return int[]
+	 */
+	public function ids_for_user( int $user_id, int $limit, int $offset = 0 ): array {
+		global $wpdb;
+		$ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'SELECT id FROM %i WHERE user_id = %d ORDER BY id ASC LIMIT %d OFFSET %d',
+				Schema::table( 'conversations' ),
+				$user_id,
+				$limit,
+				$offset
+			)
+		);
+		return array_map( 'intval', $ids );
+	}
+
+	/**
 	 * Fetch a single conversation row by ID.
 	 *
 	 * @since 1.0.0
@@ -311,14 +334,15 @@ class ConversationStore {
 	 * foreign-key relationship (no DB constraint enforces this ordering).
 	 *
 	 * @since 1.0.0
+	 * @since NEXT_VERSION Returns whether it worked.
 	 * @param int $conversation_id The conversation record ID.
-	 * @return void
+	 * @return bool False when the database refused.
 	 */
-	public function delete( int $conversation_id ): void {
+	public function delete( int $conversation_id ): bool {
 		global $wpdb;
 		// $wpdb->delete handles its own preparation; no direct SQL string involved.
 		$wpdb->delete( Schema::table( 'messages' ), [ 'conversation_id' => $conversation_id ], [ '%d' ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		$wpdb->delete( Schema::table( 'conversations' ), [ 'id' => $conversation_id ], [ '%d' ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		return false !== $wpdb->delete( Schema::table( 'conversations' ), [ 'id' => $conversation_id ], [ '%d' ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	}
 
 	/**

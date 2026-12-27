@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Access;
 use Plume\Core\ModuleRegistry;
 use Plume\Extension\Hooks;
 
@@ -64,7 +65,7 @@ class AdminMenu {
 			add_submenu_page( 'plume', __( 'SEO', 'plume' ), __( 'SEO', 'plume' ), 'edit_posts', 'plume-seo', [ SeoPage::class, 'render' ] );
 		}
 		if ( $modules->is_enabled( 'images' ) ) {
-			add_submenu_page( 'plume', __( 'Images', 'plume' ), __( 'Images', 'plume' ), 'edit_posts', 'plume-images', [ ImagesPage::class, 'render' ] );
+			add_submenu_page( 'plume', __( 'Images', 'plume' ), __( 'Images', 'plume' ), 'upload_files', 'plume-images', [ ImagesPage::class, 'render' ] );
 		}
 		add_submenu_page( 'plume', __( 'Settings', 'plume' ), __( 'Settings', 'plume' ), 'manage_options', 'plume-settings', [ SettingsPage::class, 'render' ] );
 
@@ -90,7 +91,7 @@ class AdminMenu {
 	 * @return array<int|string, string>
 	 */
 	public static function action_links( array $links ): array {
-		if ( ! current_user_can( 'edit_posts' ) ) {
+		if ( ! current_user_can( 'edit_posts' ) || ! Access::allows() ) {
 			return $links;
 		}
 		$open = sprintf(
@@ -364,16 +365,15 @@ class AdminMenu {
 	 * @return array{seo: string, images: string} Screen key => admin URL, or '' when unavailable.
 	 */
 	public static function flow_urls(): array {
-		// Both screens are registered with `edit_posts` in register(), so this one
-		// capability check matches what the menu offers. Registration (and this
-		// mapping) is also conditional on is_enabled('seo'|'images'), so a disabled
-		// module's screen maps to '' even for a user with `edit_posts`.
-		$can     = current_user_can( 'edit_posts' );
+		// The same checks as the menu: both screens need the writing capability, Images also
+		// needs uploading, and a disabled module's screen is not registered.
+		$can     = current_user_can( 'edit_posts' ) && Access::allows();
+		$images  = $can && current_user_can( 'upload_files' );
 		$modules = new ModuleRegistry();
 
 		return [
 			'seo'    => ( $can && $modules->is_enabled( 'seo' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-seo' ) ) : '',
-			'images' => ( $can && $modules->is_enabled( 'images' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-images' ) ) : '',
+			'images' => ( $images && $modules->is_enabled( 'images' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-images' ) ) : '',
 		];
 	}
 

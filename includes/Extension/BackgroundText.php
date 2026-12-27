@@ -17,6 +17,7 @@ use Plume\Background\BackgroundRoute;
 use Plume\Background\BackgroundScope;
 use Plume\Content\PostDrafting;
 use Plume\Content\ProviderFailure;
+use Plume\Core\Access;
 use Plume\Providers\ClaudeProvider;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\ProviderException;
@@ -303,7 +304,7 @@ final class BackgroundText {
 	 * @return array<string,mixed>
 	 */
 	private static function in_scope( int $user_id, int $run_id, \Closure $call ): array {
-		if ( $run_id <= 0 || ! \user_can( $user_id, 'edit_posts' ) ) {
+		if ( $run_id <= 0 || ! Access::allows( $user_id ) || ! \user_can( $user_id, 'edit_posts' ) ) {
 			return self::failed( 'background_unavailable', 0, false );
 		}
 		BackgroundScope::enter( $run_id );

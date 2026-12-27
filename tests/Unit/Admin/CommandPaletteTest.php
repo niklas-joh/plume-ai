@@ -174,7 +174,7 @@ class CommandPaletteTest extends TestCase {
 	}
 
 	public function test_data_empties_settings_without_manage_options(): void {
-		$this->stub_caps( [ 'edit_posts' ] );
+		$this->stub_caps( [ 'edit_posts', 'use_plume' ] );
 
 		$urls = CommandPalette::data()['urls'];
 

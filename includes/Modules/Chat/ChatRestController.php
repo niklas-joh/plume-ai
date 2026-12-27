@@ -330,6 +330,7 @@ class ChatRestController {
 			$context_post    = null;
 			$context_post_id = 0;
 		}
+		$this->tool_executor->start_turn( $context_post, $user_id );
 
 		$system = ( new ChatSystemPrompt(
 			$injector,

@@ -12,8 +12,10 @@ namespace Plume\Extension;
 use Plume\Admin\ScreenAssets;
 use Plume\Content\LayoutGuard;
 use Plume\PageEdit\PageWrites;
+use Plume\PageEdit\PublicWords;
 use Plume\PageKit\DesignSettings;
 use Plume\PageMake\FrontFrame;
+use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageAuthor;
 use Plume\PageMake\PageBuilder;
 use Plume\PageMake\PageCreation;
@@ -21,6 +23,7 @@ use Plume\PageMake\PageLinks;
 use Plume\PageMake\PageLooks;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PagePreview;
+use Plume\PageMake\PageReplacement;
 use Plume\PageMake\SamplePage;
 use Plume\PageMake\PageSource;
 use Plume\PageMake\PageTools;
@@ -63,9 +66,20 @@ if ( ! defined( 'ABSPATH' ) ) {
  * - `not_a_draft`: the page is not a plain draft (pending, private, dated ahead, binned or with a password).
  * - `not_put_aside`: set_status() did not take this page offline, or it has changed since.
  * - `in_use`: the page is the front page or the posts page.
+ * - `changed`: the page is not as it was when it was read.
+ * - `unsaved`: the page has changes waiting that are not saved.
+ * - `not_published`: the page is not published.
+ * - `not_public`: the page has a password, or a visitor does not get its words.
+ * - `template`: the page has a template of its own.
+ * - `too_long`: the page holds more than one answer can write again.
+ * - `gaps`: details are still to be filled in.
+ *
+ * A refusal with `page_builder` also has `builder`, the builder's name.
  *
  * Nothing here ever publishes a page except publish(), and set_status() for a page it took offline
- * itself. There is no way to write over a page that somebody has edited.
+ * itself. There is no way to write over a page that somebody has edited, with one exception:
+ * replace() writes a new version over a published page, and put_back() undoes it (capability
+ * 'pages.replace').
  *
  * @since NEXT_VERSION
  */
@@ -273,6 +287,62 @@ final class Pages {
 	}
 
 	/**
+	 * Whether a published page may be given a new version by this person. Sends nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return array{title: string, hash: string, as_built: bool}|array{code: string, message: string}
+	 *         `hash` is of the content. `as_built` is whether that is still what Plume built. Codes
+	 *         `not_allowed`, `writes_off`, `not_published`, `not_public`, `in_use`, `page_builder`,
+	 *         `template` and `would_alter`.
+	 */
+	public static function page_state( int $post_id ): array {
+		$post = PageReplacement::page( $post_id );
+		if ( \is_array( $post ) ) {
+			return $post;
+		}
+		$meta = \get_post_meta( $post_id, PageMaker::META, true );
+		$hash = md5( $post->post_content );
+
+		return [
+			'title'    => \wp_strip_all_tags( $post->post_title ),
+			'hash'     => $hash,
+			'as_built' => \is_array( $meta ) && ( $meta['built'] ?? '' ) === $hash,
+		];
+	}
+
+	/**
+	 * The words of a published page, when a visitor gets them. Requests the page from the site
+	 * itself, so call it only for something a person asked for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return array{title: string, words: string, too_long: bool, links_lost: string[]}|array{code: string, message: string}
+	 *         `words` leave out what stands in shortcodes and hold no link addresses, except email
+	 *         addresses and phone numbers, as `[words](tel:...)`. `too_long` is whether write() would
+	 *         refuse the page for its length. `links_lost` has the words (or else the address) of each
+	 *         link that a new version cannot keep. Codes `not_allowed`, `not_published`, `not_public` and
+	 *         `page_builder`.
+	 */
+	public static function page_words( int $post_id ): array {
+		$post = PageReplacement::readable( $post_id );
+		if ( \is_array( $post ) ) {
+			return $post;
+		}
+		if ( ! PublicWords::seen( $post ) ) {
+			return PageAuthor::no( 'not_public', \__( 'Plume could not see the words of this page the way a visitor does, so it leaves it as it is.', 'plume' ) );
+		}
+		$read = NewVersion::read( $post->post_content, true );
+
+		return [
+			'title'      => \wp_strip_all_tags( $post->post_title ),
+			'words'      => NewVersion::told( $post->post_content ),
+			'too_long'   => NewVersion::too_long( $read['words'], $post->post_content ),
+			'links_lost' => $read['lost'],
+		];
+	}
+
+	/**
 	 * Have the AI write the sections of one page. Nothing is saved. Billed as chat.
 	 *
 	 * The answer links to other pages as `/plume-page-<name>/`, which fill(), show() and preview()
@@ -290,17 +360,115 @@ final class Pages {
 	 *                           around: never mentioned, and no placeholder stands in for it.
 	 *     @type array  $links   Pages it may link to: name (letters, digits, `-`, `_`) => title.
 	 *     @type string $known   What the person typed themselves, and nothing an AI or the library supplied.
+	 *     @type int    $post_id Optional. A published page to write a new version of. It is read here: its
+	 *                           title stands for `title`, its words are sent as `page_today`, and its
+	 *                           links are named `k1`, `k2` and so on, so a name of that form in `links` is
+	 *                           left out. `left_out` in `data` is not sent.
+	 *     @type string $seen    Optional, with `post_id`: a `hash` from page_state(). Refused when the page
+	 *                           has changed since.
 	 * }
 	 * @return array{sections: array<int, mixed>, to_check: array<int, array{label: string, text: string}>, credits: int}|array{code: string, message: string, credits?: int}
 	 *         `sections` in the shape fill() takes. `to_check` lists what the person still has to fill
-	 *         in. Codes as ask().
+	 *         in. Codes as ask(). With `post_id` also `hash` of the content that was read, `paths`
+	 *         (name => address of the page's own links, to merge into `links` for show() and replace()),
+	 *         `links_left` (name => words of the links the answer does not have) and `figures` (numbers
+	 *         that are neither on the page nor typed); and the codes of page_state() and page_words(),
+	 *         `locked`, `unsaved`, `changed` and `too_long`.
 	 */
 	public static function write( array $page ): array {
-		$refusal = self::refusal() ?? self::writing_refusal();
+		$refusal = self::refusal();
 		if ( null !== $refusal ) {
 			return $refusal;
 		}
-		return PageAuthor::write( $page );
+		if ( ! isset( $page['post_id'] ) ) {
+			return self::writing_refusal() ?? PageAuthor::write( $page );
+		}
+
+		$post = PageReplacement::page( (int) $page['post_id'] );
+		if ( \is_array( $post ) ) {
+			return $post;
+		}
+		$refusal = PageReplacement::busy( $post );
+		if ( null === $refusal && isset( $page['seen'] ) && md5( $post->post_content ) !== $page['seen'] ) {
+			$refusal = PageReplacement::changed();
+		}
+		$refusal ??= self::writing_refusal();
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+		$today = self::page_words( $post->ID );
+		if ( isset( $today['code'] ) ) {
+			return $today;
+		}
+		if ( $today['too_long'] ) {
+			return PageAuthor::no( 'too_long', \__( 'This page is too long to write again in one go, so it was left as it is.', 'plume' ) );
+		}
+
+		$read    = NewVersion::read( $post->post_content, true );
+		$written = PageAuthor::write( $page, [ 'title' => $today['title'] ] + $read );
+		if ( isset( $written['code'] ) ) {
+			return $written;
+		}
+		// A picture's or form's number is no figure of the page.
+		$known = (string) preg_replace( '/\[(?:picture|form) \d+/', '[', $read['words'] );
+
+		return $written + [
+			'hash'       => md5( $post->post_content ),
+			'paths'      => $read['paths'],
+			'links_left' => NewVersion::links_left( $written['sections'], $read['labels'] ),
+			'figures'    => WrittenWords::figures( $written['sections'], implode( "\n", [ $today['title'], $known, (string) ( $page['known'] ?? '' ) ] ) ),
+		];
+	}
+
+	/**
+	 * Whether a new version may be written over a published page now. Saves nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id Page.
+	 * @param array $page {
+	 *     The new version: what show() takes, and these two.
+	 *
+	 *     @type array  $to_check Details to fill in, from write().
+	 *     @type string $seen     The `hash` from write(): the content the new version was written from.
+	 * }
+	 * @return array{hash: string, before: array{content: string, settings: array<string, mixed>}}|array{code: string, message: string}
+	 *         `hash` is of the content that would be saved. `before` is all that put_back() needs: keep it
+	 *         until the page is put back. Codes as page_state(), and `locked`, `unsaved`, `changed` and `gaps`.
+	 */
+	public static function may_replace( int $post_id, array $page ): array {
+		return PageReplacement::may_replace( $post_id, $page, self::drawn( $page ) );
+	}
+
+	/**
+	 * Write a new version over a published page. It stays published, at the same address, and only its
+	 * content and the settings for its theme and design change. Call again with the same arguments
+	 * after a request that was cut off.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                  $post_id Page.
+	 * @param array<string, mixed> $page    As for may_replace().
+	 * @param array<string, mixed> $before  From may_replace(), stored by the caller before this call.
+	 * @return array{url: string, hash: string}|array{code: string, message: string} `hash` is of the saved
+	 *         content. Codes as may_replace(). Where a save fails the page is as it was.
+	 */
+	public static function replace( int $post_id, array $page, array $before ): array {
+		return PageReplacement::replace( $post_id, $page, self::drawn( $page ), $before );
+	}
+
+	/**
+	 * Make a replaced page what it was. Its status stays as it is. The writes and publishing settings
+	 * do not stop it, because it only gives back what was there.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                  $post_id Page.
+	 * @param array<string, mixed> $before  The one replace() was called with.
+	 * @return array{url: string, hash: string}|array{code: string, message: string} Codes `not_allowed`,
+	 *         `page_builder`, `locked`, `unsaved`, `changed` (`before` is not what replace() found),
+	 *         `edited` (somebody has changed the page since, and the earlier content is kept among its
+	 *         copies) and `would_alter`.
+	 */
+	public static function put_back( int $post_id, array $before ): array {
+		return PageReplacement::put_back( $post_id, $before );
 	}
 
 	/**
@@ -578,27 +746,34 @@ final class Pages {
 	 *
 	 * @since NEXT_VERSION
 	 * @param \WP   $request The request.
-	 * @param array $page    Either `post_id` of a saved page, or a page not saved: `title`, `sections` (from
+	 * @param array $page    `post_id` of a saved page, or a page not saved: `title`, `sections` (from
 	 *                       write()), `links` (name => path) and `design` (an id from designs(), or settings).
+	 *                       `post_id` together with `sections` shows that page with that content instead,
+	 *                       in the theme's menu and place.
 	 * @return bool False when nothing was changed, because the person may not see it or it cannot be built.
 	 */
 	public static function show( \WP $request, array $page ): bool {
 		if ( \is_admin() ) {
 			return false;
 		}
-		if ( isset( $page['post_id'] ) ) {
-			$saved = self::page( (int) $page['post_id'] );
-			if ( null !== $saved ) {
-				FrontFrame::serve( $request, $saved );
-			}
+		$saved = isset( $page['post_id'] ) ? self::page( (int) $page['post_id'] ) : null;
+		if ( isset( $page['post_id'] ) && null === $saved ) {
+			return false;
+		}
+		if ( null !== $saved && ! isset( $page['sections'] ) ) {
+			FrontFrame::serve( $request, $saved );
 
-			return null !== $saved;
+			return true;
 		}
 		$drawn = self::drawn( $page );
 		if ( null === $drawn ) {
 			return false;
 		}
-		FrontFrame::serve( $request, FrontFrame::page( FrontFrame::new_id(), $drawn['title'], $drawn['content'], $drawn['theme'] ) );
+		if ( null === $saved ) {
+			FrontFrame::serve( $request, FrontFrame::page( FrontFrame::new_id(), $drawn['title'], $drawn['content'], $drawn['theme'] ) );
+		} else {
+			FrontFrame::swap( $request, $saved, $drawn['content'], $drawn['theme'] );
+		}
 
 		return true;
 	}
@@ -618,6 +793,9 @@ final class Pages {
 				'content' => $saved->post_content,
 				'theme'   => ThemePages::for_page(),
 			];
+			if ( null !== $saved && isset( $page['sections'] ) ) {
+				$drawn = self::drawn( [ 'title' => $saved->post_title ] + $page );
+			}
 		} else {
 			$drawn = self::drawn( $page );
 		}
@@ -837,22 +1015,28 @@ final class Pages {
 	 * Draw a page that is saved nowhere.
 	 *
 	 * @param array<string, mixed> $page As for show().
-	 * @return array{title: string, content: string, theme: array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}}|null
+	 * @return array{title: string, content: string, theme: array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}, sections: array<int, mixed>, left_out: string[], look: string, settings: array<string, string>}|null
 	 */
 	private static function drawn( array $page ): ?array {
 		if ( null !== self::refusal() ) {
 			return null;
 		}
-		$design       = $page['design'] ?? '';
-		$settings     = \is_array( $design ) ? DesignSettings::clean( $design ) : PageLooks::settings( PageLooks::choose( (string) $design ) );
-		[ $sections ] = PageMaker::still_usable( self::linked( (array) ( $page['sections'] ?? [] ), (array) ( $page['links'] ?? [] ) ) );
-		$theme        = ThemePages::for_page();
-		$content      = PageBuilder::draw( $sections, $settings, $theme['shows_title'] );
+		$design   = $page['design'] ?? '';
+		$look     = \is_array( $design ) ? '' : PageLooks::choose( (string) $design );
+		$settings = \is_array( $design ) ? DesignSettings::clean( $design ) : PageLooks::settings( $look );
+
+		[ $sections, $left_out ] = PageMaker::still_usable( self::linked( (array) ( $page['sections'] ?? [] ), (array) ( $page['links'] ?? [] ) ) );
+		$theme                   = ThemePages::for_page();
+		$content                 = PageBuilder::draw( $sections, $settings, $theme['shows_title'] );
 
 		return \is_wp_error( $content ) ? null : [
-			'title'   => \sanitize_text_field( (string) ( $page['title'] ?? '' ) ),
-			'content' => $content,
-			'theme'   => $theme,
+			'title'    => \sanitize_text_field( (string) ( $page['title'] ?? '' ) ),
+			'content'  => $content,
+			'theme'    => $theme,
+			'sections' => $sections,
+			'left_out' => $left_out,
+			'look'     => '' === $look ? $settings['style'] : $look,
+			'settings' => $settings,
 		];
 	}
 

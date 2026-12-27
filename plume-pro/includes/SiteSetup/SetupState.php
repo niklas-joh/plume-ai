@@ -68,7 +68,14 @@ final class SetupState {
 		$setup   ??= SetupStore::blank( $user );
 		$kind      = $exists ? $setup['kind'] : SiteReader::kind();
 		// What the first screen of a site with pages shows. No page is asked for here.
-		$site     = 'existing' === $kind && ! $setup['pages'] ? SiteReader::listed() : null;
+		$site = 'existing' === $kind && ! $setup['pages'] ? SiteReader::listed() : null;
+		if ( $site ) {
+			// What planning from a sentence costs instead of a reading.
+			$site['plan_estimate'] = [
+				'low'  => PageWriter::CREDITS_PLAN,
+				'high' => PageWriter::CREDITS_PLAN,
+			];
+		}
 		$metered  = Pages::uses_credits();
 		$designs  = Pages::designs();
 		$planning = SetupStore::is_live( $setup['plan_claim'], (int) $setup['plan_claimed_at'] );

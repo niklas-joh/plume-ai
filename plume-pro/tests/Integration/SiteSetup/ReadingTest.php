@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\SiteSetup\SetupPrivacy;
@@ -33,6 +34,8 @@ class ReadingTest extends ExistingSiteTestCase {
 		$this->assertSame( 'existing', $first['kind'] );
 		$this->assertSame( [ 'Welcome', 'About us', 'Contact' ], array_column( $first['site']['pages'], 'title' ) );
 		$this->assertTrue( $first['site']['can_read'] );
+		// The sentence in place of a reading has its own price.
+		$this->assertSame( [ 'low' => PageWriter::CREDITS_PLAN, 'high' => PageWriter::CREDITS_PLAN ], $first['site']['plan_estimate'] );
 		$this->assertSame( [], $this->calls );
 
 		$state = self::call( 'POST', '/read' )[1];

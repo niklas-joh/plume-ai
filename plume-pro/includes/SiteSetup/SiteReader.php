@@ -59,6 +59,13 @@ final class SiteReader {
 	private const MAX_MISSING = 3;
 
 	/**
+	 * The most bytes of words a page may have to be written again, as Plume AI limits it.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_BYTES_WRITTEN = 9000;
+
+	/**
 	 * Letters and digits a page must have to be worth reading the site for.
 	 */
 	private const ENOUGH = 200;
@@ -671,9 +678,10 @@ final class SiteReader {
 	/**
 	 * The main language of a site in several.
 	 *
+	 * @since NEXT_VERSION
 	 * @return string|null Null on a site in one.
 	 */
-	private static function main_language(): ?string {
+	public static function main_language(): ?string {
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's filter, which Polylang answers too.
 		$main = \apply_filters( 'wpml_default_language', null );
 

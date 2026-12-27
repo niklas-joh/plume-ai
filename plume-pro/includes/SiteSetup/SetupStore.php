@@ -81,7 +81,10 @@ final class SetupStore {
 		'links_left' => [],
 		'figures'    => [],
 		'loses'      => [],
+		// Label of a missing detail => what the person typed for it.
 		'typed'      => [],
+		// Why it could not be written or drawn, to say on its row.
+		'problem'    => '',
 	];
 
 	/**
@@ -217,6 +220,7 @@ final class SetupStore {
 			$record['pages'][ $name ] = $page + [
 				'mode'   => 'new',
 				'before' => null,
+				'begun'  => false,
 			];
 		}
 

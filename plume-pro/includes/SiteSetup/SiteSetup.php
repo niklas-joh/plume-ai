@@ -153,7 +153,8 @@ final class SiteSetup {
 	public static function start_refusal(): ?array {
 		$kind = SiteReader::kind();
 		if ( 'none' !== $kind ) {
-			return self::blocked();
+			// The way back holds one set of pages, so it is put back before pages are written over again.
+			return self::blocked() ?? ( 'existing' === $kind && null !== SetupStore::read_record() ? self::with_url( self::one_at_a_time() ) : null );
 		}
 		$chat = \admin_url( 'admin.php?page=plume' );
 		// An older Plume AI beside this one can only set up a new site.
@@ -163,6 +164,19 @@ final class SiteSetup {
 
 		// Switched off or without a licence, no page passes, and that reason comes first.
 		return self::blocked() ?? self::reason( 'none', SiteReader::none_reason(), $chat );
+	}
+
+	/**
+	 * Why a site with something to put back gets no further set-up of its pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{code: string, message: string}
+	 */
+	public static function one_at_a_time(): array {
+		return [
+			'code'    => 'not_put_back',
+			'message' => \__( 'Put everything back before you give your site another new look. Single pages can be changed in chat.', 'plume-pro' ),
+		];
 	}
 
 	/**

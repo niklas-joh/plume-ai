@@ -376,7 +376,16 @@ final class Drafts {
 		$refusal = null;
 		foreach ( $names as $name ) {
 			$page = $setup['pages'][ $name ];
+			// A new version is not saved anywhere: it is only checked, for the hash of what would go live.
 			if ( self::replaces( $page ) ) {
+				$may  = PagePublisher::check( $setup, $name );
+				$code = $may['code'] ?? '';
+				// A changed page and a missing detail are said from the page itself. Anything else is
+				// said on the page's row and stops nothing else from being drawn.
+				$said = 'changed' === $code || ( 'gaps' === $code && $page['to_check'] ) ? '' : (string) ( $may['message'] ?? '' );
+
+				$setup['pages'][ $name ]['hash']    = (string) ( $may['hash'] ?? '' );
+				$setup['pages'][ $name ]['problem'] = $said;
 				continue;
 			}
 			$theirs = PageWriter::hand_edited( $page );

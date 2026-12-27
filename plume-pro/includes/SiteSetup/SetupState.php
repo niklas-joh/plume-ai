@@ -91,30 +91,37 @@ final class SetupState {
 			$live    = $replaces
 				? $record && $record['setup'] === $setup['id'] && ! empty( $record['pages'][ $name ]['published'] )
 				: null !== $post && 'publish' === $post->post_status;
+			$written = PageWriter::written( $page );
 			$pages[] = [
 				'name'        => $name,
 				'title'       => Drafts::title( $page ),
 				'purpose'     => $page['purpose'],
 				'wanted'      => Drafts::wanted( $setup, $page ),
 				// Asked about first: a page whose second writing was cut off still holds the first.
-				'state'       => PageWriter::written( $page ) ? 'written' : ( $interrupted ? 'failed' : $page['state'] ),
+				'state'       => $written ? 'written' : ( $interrupted ? 'failed' : $page['state'] ),
 				'note'        => $interrupted ? self::interrupted() : '',
 				'path'        => $page['path'],
 				'mode'        => $page['mode'],
 				'loses'       => $page['loses'],
-				'links_left'  => $page['links_left'],
+				'links_left'  => array_values( $page['links_left'] ),
 				'figures'     => $page['figures'],
+				'problem'     => $live ? '' : $page['problem'],
+				'cost'        => $metered && $replaces ? PageWriter::version_estimate( (int) $page['from'] ) : null,
 				// A new Home on a site whose front page lists posts would take their place.
 				'takes_posts' => ! $replaces && 'existing' === $setup['kind'] && 'home' === $page['kind'] && 'page' !== \get_option( 'show_on_front' ),
-				'edited'      => ! $live && PageWriter::hand_edited( $page ),
+				// A new page changed by hand, or a page changed since its new version was written.
+				'edited'      => ! $live && ( $replaces
+					? $written && $post && md5( $post->post_content ) !== $page['seen']
+					: PageWriter::hand_edited( $page ) ),
 				'to_check'    => Publisher::gaps( $page ),
 				'live'        => $live,
 				// For a new version, the hash of what it was drawn as, not of the page there is.
-				'hash'        => $replaces ? $page['hash'] : ( $post ? md5( $post->post_content ) : '' ),
+				'hash'        => $replaces ? PageWriter::shown_hash( $page ) : ( $post ? md5( $post->post_content ) : '' ),
 				'frame_url'   => FrameView::page( $setup, $name ) ? FrameView::url( $setup['id'], $name ) : '',
+				'today_url'   => $replaces && $post ? FrameView::today_url( $setup['id'], $name ) : '',
 				'open_url'    => $post ? (string) ( $live || $replaces ? \get_permalink( $post ) : \get_preview_post_link( $post ) ) : '',
 				'edit_url'    => $post ? (string) \get_edit_post_link( $post->ID, 'raw' ) : '',
-			] + self::links( $replaces ? null : $post );
+			] + ( $replaces ? self::new_links( $setup, $page, $post ) : self::links( $post ) );
 		}
 		$sample_id      = SiteSetup::sample_page_id();
 		$sample_offered = $sample_id && Publisher::may_take_offline( $sample_id );
@@ -160,6 +167,8 @@ final class SetupState {
 			'credits_left'      => Pages::credits_left(),
 			'spent'             => (int) $setup['spent'],
 			'spent_at_least'    => $setup['cut'] || $cut,
+			// The name of the one language that changes on a site in several, or ''.
+			'language'          => 'existing' === $kind ? self::language( $setup ) : '',
 			'estimate'          => $metered ? ( $site['estimate'] ?? self::estimate( $setup ) ) : null,
 			'page_estimate'     => $metered ? self::pages_estimate( 1 ) : null,
 			'previews'          => (object) $previews,
@@ -172,7 +181,7 @@ final class SetupState {
 				'status' => $menu['status'],
 				'reason' => $menu['reason'],
 				'url'    => \current_user_can( 'edit_theme_options' ) ? $menu['url'] : '',
-				'ticked' => 'adds' === $menu['status'] && \current_user_can( 'edit_theme_options' ) && ( $setup['menu'] ?? true ),
+				'ticked' => 'adds' === $menu['status'] && \current_user_can( 'edit_theme_options' ) && Publisher::menu_ticked( $setup ),
 			] : null,
 			'record'            => self::record( $record, $exists ? $setup : null ),
 			'view_url'          => \home_url( '/' ),
@@ -252,7 +261,7 @@ final class SetupState {
 	 *
 	 * @param array<string, mixed>|null $record Put back record.
 	 * @param array<string, mixed>|null $setup  The set-up there is.
-	 * @return array{done: bool, undoing: bool, current: bool, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>, left: array<int, array{title: string, reason: string, url: string}>}|null
+	 * @return array{done: bool, undoing: bool, current: bool, front: bool, menu: bool, sample: bool, kind: string, pages: array<int, array{mode: string, title: string, live: bool, url: string, edit_url: string}>, left: array<int, array{title: string, reason: string, url: string}>}|null
 	 */
 	private static function record( ?array $record, ?array $setup ): ?array {
 		if ( null === $record ) {
@@ -265,8 +274,10 @@ final class SetupState {
 			if ( null === $post ) {
 				continue;
 			}
-			$live    = 'publish' === $post->post_status;
+			// A page written again is published all along: live means its new version is there.
+			$live    = 'publish' === $post->post_status && ( ! Drafts::replaces( $page ) || $page['published'] );
 			$pages[] = [
+				'mode'     => $page['mode'],
 				'title'    => Drafts::title(
 					[
 						'post_id' => $post->ID,
@@ -287,6 +298,7 @@ final class SetupState {
 			'front'   => null !== $record['front']['before'],
 			'menu'    => $record['menus'] || ! empty( $record['sample']['items'] ),
 			'sample'  => (bool) $record['sample']['done'],
+			'kind'    => $record['kind'],
 			'pages'   => $pages,
 			// What the last try to put back left, to be listed again on coming back.
 			'left'    => $record['left'] ?? [],
@@ -360,6 +372,81 @@ final class SetupState {
 	}
 
 	/**
+	 * The one language whose pages change, on a site in several.
+	 *
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return string Its name, or ''.
+	 */
+	private static function language( array $setup ): string {
+		$main = SiteReader::main_language();
+		if ( null === $main ) {
+			return '';
+		}
+		$page = \array_column( $setup['pages'], 'from' );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WPML's filter, which Polylang answers too.
+		$details = \apply_filters( 'wpml_post_language_details', null, (int) \max( [ 0, ...$page ] ) );
+		$name    = \is_array( $details ) ? (string) ( $details['display_name'] ?? $details['native_name'] ?? '' ) : '';
+
+		return '' === $name ? $main : $name;
+	}
+
+	/**
+	 * The links of a new version that are not links on the page today: to other pages of the set,
+	 * and addresses the person typed.
+	 *
+	 * @param array<string, mixed> $setup Set-up.
+	 * @param array<string, mixed> $page  Page of the set-up.
+	 * @param \WP_Post|null        $post  The page today.
+	 * @return array{links: array<int, array{words: string, url: string}>, contacts: array<int, array{words: string, url: string}>}
+	 */
+	private static function new_links( array $setup, array $page, ?\WP_Post $post ): array {
+		$found = [];
+		$walk  = static function ( array $node ) use ( &$walk, &$found ): void {
+			if ( \is_string( $node['link'] ?? null ) ) {
+				$found[] = [ (string) ( $node['label'] ?? '' ), $node['link'] ];
+			}
+			foreach ( $node as $value ) {
+				if ( \is_array( $value ) ) {
+					$walk( $value );
+				} elseif ( \is_string( $value ) && \preg_match_all( '/\[([^\]]*)\]\(([^)\s]+)\)/', $value, $matches, PREG_SET_ORDER ) ) {
+					foreach ( $matches as [ , $words, $url ] ) {
+						$found[] = [ $words, $url ];
+					}
+				}
+			}
+		};
+		$walk( $page['sections'] );
+
+		$paths = FrameView::links( $setup );
+		// Compared without the site's own address, a trailing slash or how HTML writes them.
+		$same  = static fn( string $url ): string => \untrailingslashit( \str_replace( \untrailingslashit( \home_url() ), '', \html_entity_decode( $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		$today = \array_map( $same, \array_column( self::links( $post )['links'], 'url' ) );
+		$today = [ ...$today, ...\array_map( $same, \array_column( self::links( $post )['contacts'], 'url' ) ) ];
+		$links = [
+			'links'    => [],
+			'contacts' => [],
+		];
+		foreach ( $found as [ $words, $url ] ) {
+			// Its own links, by name, were all on the page.
+			if ( 1 === \preg_match( '#^/plume-page-k\d+/$#', $url ) ) {
+				continue;
+			}
+			if ( 1 === \preg_match( '#^/plume-page-(p\d+)/$#', $url, $named ) ) {
+				$url = $paths[ $named[1] ] ?? '';
+			}
+			if ( '' === $url || \in_array( $same( $url ), $today, true ) ) {
+				continue;
+			}
+			$links[ \preg_match( '/^(mailto|tel):/i', $url ) ? 'contacts' : 'links' ][ "{$words} {$url}" ] = [
+				'words' => $words,
+				'url'   => $url,
+			];
+		}
+
+		return \array_map( 'array_values', $links );
+	}
+
+	/**
 	 * What the button of the present step usually costs.
 	 *
 	 * @param array<string, mixed> $setup Set-up.
@@ -372,13 +459,21 @@ final class SetupState {
 				'high' => PageWriter::CREDITS_PLAN,
 			];
 		}
+		$pages = \array_filter( $setup['pages'], static fn( array $page ): bool => Drafts::wanted( $setup, $page ) && ! PageWriter::written( $page ) );
 		// The last question writes the first page.
 		if ( 'business' === $setup['step'] ) {
-			return self::pages_estimate( 1 );
-		}
-		$unwritten = array_filter( $setup['pages'], static fn( array $page ): bool => $page['wanted'] && ! PageWriter::written( $page ) );
+			$first = $setup['pages'][ $setup['lead'] ] ?? null;
 
-		return self::pages_estimate( \count( $unwritten ) );
+			return $first && Drafts::replaces( $first ) ? PageWriter::version_estimate( (int) $first['from'] ) : self::pages_estimate( 1 );
+		}
+		$total = self::pages_estimate( \count( \array_filter( $pages, static fn( array $page ): bool => ! Drafts::replaces( $page ) ) ) );
+		foreach ( \array_filter( $pages, [ Drafts::class, 'replaces' ] ) as $page ) {
+			$cost           = PageWriter::version_estimate( (int) $page['from'] );
+			$total['low']  += $cost['low'];
+			$total['high'] += $cost['high'];
+		}
+
+		return $total;
 	}
 
 	/**

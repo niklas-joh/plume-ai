@@ -213,6 +213,54 @@ final class Drafts {
 	}
 
 	/**
+	 * Move the drafts that are still as Plume built them to the bin. Nothing is deleted for good,
+	 * so where the bin is switched off they stay.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $pages Pages, each with `post_id`, `hash` and `title`.
+	 * @return array{trashed: array<int, string>, kept: array<int, string>} Page ID => title.
+	 */
+	public static function trash( array $pages ): array {
+		$done = [
+			'trashed' => [],
+			'kept'    => [],
+		];
+		foreach ( $pages as $page ) {
+			$post = self::post( $page );
+			if ( null === $post ) {
+				continue;
+			}
+			// With the bin switched off WordPress would delete the page at once.
+			$title = self::title( $page );
+			$may   = EMPTY_TRASH_DAYS && ! PageWriter::hand_edited( $page )
+				&& \current_user_can( 'delete_post', $post->ID ) && \wp_trash_post( $post->ID );
+
+			$done[ $may ? 'trashed' : 'kept' ][ $post->ID ] = $title;
+		}
+
+		return $done;
+	}
+
+	/**
+	 * A page of the set-up with no draft any more.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $page Page of the set-up.
+	 * @return array<string, mixed>
+	 */
+	public static function without( array $page ): array {
+		return array_replace(
+			$page,
+			[
+				'post_id' => 0,
+				'path'    => '',
+				'linked'  => [],
+				'hash'    => '',
+			]
+		);
+	}
+
+	/**
 	 * Note where every page is now. Somebody may have changed an address since it was held.
 	 *
 	 * @since NEXT_VERSION

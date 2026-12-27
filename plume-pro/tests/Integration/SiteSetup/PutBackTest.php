@@ -353,4 +353,108 @@ class PutBackTest extends SetupTestCase {
 		$this->assertSame( [ 'refusal' => null ], Publisher::publish( [ 'sample_page' => true ] + $this->publish_request() ) );
 		$this->assertSame( 'publish', get_post_status( $sample ) );
 	}
+
+	public function test_a_custom_link_to_sample_page_goes_offline_with_it_and_returns(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$sample = self::factory()->post->create(
+			[
+				'post_type' => 'page',
+				'post_name' => 'sample-page',
+			]
+		);
+		update_option( 'show_on_front', 'posts' );
+		$this->use_classic_theme( [ 'primary' ] );
+		$menu = wp_create_nav_menu( 'Mine' );
+		$item = (int) wp_update_nav_menu_item(
+			$menu,
+			0,
+			[
+				'menu-item-title'  => 'Sample',
+				'menu-item-url'    => get_permalink( $sample ),
+				'menu-item-status' => 'publish',
+			]
+		);
+
+		Publisher::publish( $this->checked_setup() );
+
+		$this->assertSame( 'draft', get_post_status( $item ), 'No link to a page that is not there.' );
+		Publisher::undo();
+		$this->assertSame( 'publish', get_post_status( $item ) );
+	}
+
+	public function test_putting_back_with_the_drafts_binned_frees_their_addresses(): void {
+		$this->set_permalink_structure( '/%postname%/' );
+		$this->use_block_theme();
+		Publisher::publish( $this->checked_setup() );
+		$about = (int) SetupStore::read()['pages']['p2']['post_id'];
+
+		$got = Publisher::undo( null, true );
+
+		$this->assertSame( [ 'Home', 'About', 'Contact' ], $got['trashed'] );
+		$this->assertSame( [], $got['kept'] );
+		$this->assertSame( 'trash', get_post_status( $about ) );
+		Publisher::publish( $this->checked_setup() );
+		$this->assertSame( 'about', get_post_field( 'post_name', SetupStore::read()['pages']['p2']['post_id'] ) );
+	}
+
+	public function test_a_draft_changed_by_hand_stays_out_of_the_bin(): void {
+		$this->use_block_theme();
+		Publisher::publish( $this->checked_setup() );
+		$setup = SetupStore::read();
+		$about = (int) $setup['pages']['p2']['post_id'];
+		wp_update_post(
+			[
+				'ID'           => $about,
+				'post_content' => 'My own words.',
+			]
+		);
+		Publisher::undo( null, true );
+		wp_update_post(
+			[
+				'ID'          => $about,
+				'post_status' => 'draft',
+			]
+		);
+
+		$got = Publisher::undo( null, true );
+
+		$this->assertSame( 'draft', get_post_status( $about ) );
+		$this->assertNotContains( 'About', $got['trashed'] );
+	}
+
+	public function test_a_set_up_that_goes_on_after_binning_gets_new_drafts(): void {
+		$request = $this->ready( false );
+		$stop    = $this->die_after( 'the front page', false );
+		try {
+			Publisher::publish( $request );
+			$this->fail( 'It was meant to die.' );
+		} catch ( \RuntimeException ) {
+			$stop();
+		}
+
+		Publisher::undo( null, true );
+
+		$setup = SetupStore::read();
+		$this->assertSame( [ 0, 0, 0 ], array_column( $setup['pages'], 'post_id' ) );
+		$this->assertTrue( $setup['pages']['p2']['wanted'] );
+		$this->assertTrue( SetupState::build( $setup )['drafts_stale'] );
+	}
+
+	public function test_after_putting_only_part_back_the_card_leads_to_the_rest(): void {
+		Publisher::publish( $this->ready( false ) );
+		wp_update_post(
+			[
+				'ID'           => SetupStore::read()['pages']['p2']['post_id'],
+				'post_content' => 'My own words.',
+			]
+		);
+
+		Publisher::undo();
+
+		$this->assertSame( 'Not everything is back yet', SiteSetup::card()['title'] );
+		$state = SetupState::build( SetupStore::read() );
+		$this->assertTrue( $state['record']['undoing'] );
+		$this->assertTrue( $state['record']['current'] );
+	}
+
 }

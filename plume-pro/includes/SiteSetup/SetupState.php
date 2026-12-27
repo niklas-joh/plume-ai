@@ -26,7 +26,10 @@ final class SetupState {
 	/**
 	 * Build the state.
 	 *
-	 * To a person whose set-up it is not, it says only who has it and how far it is: `mine`,
+	 * `id` tells one set-up from the next, whose version starts again. `publishing` says that another
+	 * request is publishing this set-up now.
+	 *
+	 * To a person whose set-up it is not, it says only who has it and how far it is: `id`, `mine`,
 	 * `owner_name`, `version`, `step`, `can.restart`, and what was published: `record`, `can.undo`
 	 * and what the screen needs to show the live site.
 	 *
@@ -44,6 +47,7 @@ final class SetupState {
 			$owner = \get_userdata( (int) $setup['user'] );
 
 			$other = [
+				'id'                => $setup['id'],
 				'mine'              => false,
 				'owner_name'        => $owner ? $owner->display_name : \__( 'Someone else', 'plume-pro' ),
 				'version'           => (int) $setup['version'],
@@ -56,7 +60,7 @@ final class SetupState {
 				],
 			];
 
-			return $record ? $other + [ 'record' => self::record( $record ) ] : $other;
+			return $record ? $other + [ 'record' => self::record( $record, $setup ) ] : $other;
 		}
 
 		$refusal ??= null === $setup ? SiteSetup::start_refusal() : SiteSetup::blocked();
@@ -103,6 +107,8 @@ final class SetupState {
 		$example = array_column( $designs['designs'] ?? [], 'sample', 'id' )[ $chosen ] ?? '';
 
 		return [
+			'id'                => $exists ? $setup['id'] : '',
+			'publishing'        => $record && 'live' !== $setup['step'] && $record['setup'] === $setup['id'] && empty( $record['undoing'] ) && SetupStore::busy(),
 			'step'              => $setup['step'],
 			'version'           => (int) $setup['version'],
 			'mine'              => true,
@@ -146,7 +152,7 @@ final class SetupState {
 				'url'    => \current_user_can( 'edit_theme_options' ) ? $menu['url'] : '',
 				'ticked' => 'adds' === $menu['status'] && \current_user_can( 'edit_theme_options' ) && ( $setup['menu'] ?? true ),
 			] : null,
-			'record'            => self::record( $record ),
+			'record'            => self::record( $record, $exists ? $setup : null ),
 			'view_url'          => \home_url( '/' ),
 			'drafts_url'        => \admin_url( 'edit.php?post_status=draft&post_type=page' ),
 			'sample_page'       => [
@@ -167,12 +173,14 @@ final class SetupState {
 
 	/**
 	 * What was published and can be put back. Its presence also says that publishing another set
-	 * of pages would replace it.
+	 * of pages would replace it. `current` says that it is this set-up's, and `undoing` that
+	 * putting back has begun.
 	 *
 	 * @param array<string, mixed>|null $record Put back record.
-	 * @return array{done: bool, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>}|null
+	 * @param array<string, mixed>|null $setup  The set-up there is.
+	 * @return array{done: bool, undoing: bool, current: bool, front: bool, menu: bool, sample: bool, pages: array<int, array{title: string, live: bool, url: string, edit_url: string}>}|null
 	 */
-	private static function record( ?array $record ): ?array {
+	private static function record( ?array $record, ?array $setup ): ?array {
 		if ( null === $record ) {
 			return null;
 		}
@@ -198,12 +206,14 @@ final class SetupState {
 		}
 
 		return [
-			'done'   => $record['done'] && empty( $record['undoing'] ),
+			'done'    => $record['done'] && empty( $record['undoing'] ),
+			'undoing' => ! empty( $record['undoing'] ),
+			'current' => null !== $setup && $setup['id'] === $record['setup'],
 			// What putting back changes besides the pages.
-			'front'  => null !== $record['front']['before'],
-			'menu'   => $record['menus'] || ! empty( $record['sample']['items'] ),
-			'sample' => (bool) $record['sample']['done'],
-			'pages'  => $pages,
+			'front'   => null !== $record['front']['before'],
+			'menu'    => $record['menus'] || ! empty( $record['sample']['items'] ),
+			'sample'  => (bool) $record['sample']['done'],
+			'pages'   => $pages,
 		];
 	}
 

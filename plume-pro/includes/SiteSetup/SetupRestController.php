@@ -126,7 +126,15 @@ final class SetupRestController {
 				'gaps_seen'   => $boolean,
 			]
 		);
-		$post( '/undo', 'undo', 'may_undo', [ 'version' => [ 'type' => 'integer' ] ] );
+		$post(
+			'/undo',
+			'undo',
+			'may_undo',
+			[
+				'version' => [ 'type' => 'integer' ],
+				'trash'   => $boolean,
+			]
+		);
 		$post( '/hide', 'hide', 'may_undo' );
 		$post(
 			'/choices',
@@ -354,16 +362,18 @@ final class SetupRestController {
 	 * POST /site-setup/undo: put everything back.
 	 *
 	 * @since NEXT_VERSION
-	 * @param WP_REST_Request $request `version`, where there is a set-up.
-	 * @return WP_REST_Response|WP_Error The state, with `left`: what could not be put back.
+	 * @param WP_REST_Request $request `version`, where there is a set-up, and `trash`: move the drafts
+	 *                                 to the bin, by the same rule as when starting again.
+	 * @return WP_REST_Response|WP_Error The state, with `left`: what could not be put back, and
+	 *         `trashed` and `kept`, both lists of titles.
 	 */
 	public static function undo( WP_REST_Request $request ): WP_REST_Response|WP_Error {
 		$version = $request->get_param( 'version' );
-		$got     = Publisher::undo( null === $version ? null : (int) $version );
+		$got     = Publisher::undo( null === $version ? null : (int) $version, (bool) $request->get_param( 'trash' ) );
 
 		return \is_wp_error( $got )
 			? self::with_state( $got )
-			: new WP_REST_Response( SetupState::build( SetupStore::read() ) + [ 'left' => $got['left'] ] );
+			: new WP_REST_Response( SetupState::build( SetupStore::read() ) + array_diff_key( $got, [ 'refusal' => null ] ) );
 	}
 
 	/**
@@ -466,7 +476,7 @@ final class SetupRestController {
 					// Their drafts stay, and the answer says which.
 					$drafts['kept'] = array_values( array_map( [ Drafts::class, 'title' ], array_filter( $setup['pages'], static fn( array $page ): bool => null !== Drafts::post( $page ) ) ) );
 				} elseif ( $request->get_param( 'trash' ) ) {
-					$drafts = self::trash( $setup );
+					$drafts = array_map( 'array_values', Drafts::trash( $setup['pages'] ) );
 				}
 				PageWriter::cancel();
 				SetupStore::delete();
@@ -534,15 +544,7 @@ final class SetupRestController {
 			}
 			// Ticked again after its draft was thrown away: it gets a new one from its kept words.
 			if ( Drafts::thrown_away( $setup, $page ) ) {
-				$setup['pages'][ $name ] = array_replace(
-					$page,
-					[
-						'post_id' => 0,
-						'path'    => '',
-						'linked'  => [],
-						'hash'    => '',
-					]
-				);
+				$setup['pages'][ $name ] = Drafts::without( $page );
 			}
 			$setup['pages'][ $name ]['ticked'] = $ticked;
 		}
@@ -578,31 +580,6 @@ final class SetupRestController {
 		}
 
 		return null;
-	}
-
-	/**
-	 * Move the drafts that are still as they were built to the bin.
-	 *
-	 * @param array<string, mixed> $setup Set-up.
-	 * @return array{trashed: string[], kept: string[]}
-	 */
-	private static function trash( array $setup ): array {
-		$done = [
-			'trashed' => [],
-			'kept'    => [],
-		];
-		foreach ( $setup['pages'] as $page ) {
-			$post = $page['post_id'] ? \get_post( $page['post_id'] ) : null;
-			if ( null === $post || 'trash' === $post->post_status ) {
-				continue;
-			}
-			// With the bin switched off WordPress would delete the page at once.
-			$may                                 = EMPTY_TRASH_DAYS && ! PageWriter::hand_edited( $page )
-				&& \current_user_can( 'delete_post', $post->ID ) && \wp_trash_post( $post->ID );
-			$done[ $may ? 'trashed' : 'kept' ][] = Drafts::title( $page );
-		}
-
-		return $done;
 	}
 
 	/**

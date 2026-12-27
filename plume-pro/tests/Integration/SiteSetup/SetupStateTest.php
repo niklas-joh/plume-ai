@@ -10,6 +10,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Pro\SiteSetup\SetupState;
+use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\Core\Plugin;
 use Plume\Pro\SiteSetup\SetupPrivacy;
 use Plume\Pro\SiteSetup\SetupStore;
@@ -108,4 +110,33 @@ class SetupStateTest extends SetupTestCase {
 		wp_cache_flush();
 		$this->assertNull( SetupStore::read_record() );
 	}
+
+	public function test_the_screen_is_told_while_another_request_is_publishing(): void {
+		$this->use_block_theme();
+		$request = $this->checked_setup();
+		$seen    = null;
+		add_action(
+			'transition_post_status',
+			static function ( string $to, string $from ) use ( &$seen ): void {
+				if ( 'publish' === $to && 'publish' !== $from ) {
+					$seen ??= SetupState::build( SetupStore::read() );
+				}
+			},
+			10,
+			2
+		);
+
+		Publisher::publish( $request );
+
+		$this->assertTrue( $seen['publishing'] );
+		$this->assertFalse( $seen['record']['done'] );
+		$this->assertFalse( SetupState::build( SetupStore::read() )['publishing'] );
+	}
+
+	public function test_the_state_names_its_set_up_so_that_an_old_screen_can_tell_a_new_one(): void {
+		$this->assertSame( '', SetupState::build( null )['id'] );
+		$setup = $this->stored();
+		$this->assertSame( $setup['id'], SetupState::build( $setup )['id'] );
+	}
+
 }

@@ -160,7 +160,7 @@ class SetupRestTest extends SetupTestCase {
 		foreach ( [ $other, $admin ] as $user ) {
 			wp_set_current_user( $user );
 			$seen = self::call( 'GET' )[1];
-			$this->assertSame( [ 'mine', 'owner_name', 'version', 'step', 'view_url', 'frame_same_origin', 'can' ], array_keys( $seen ) );
+			$this->assertSame( [ 'id', 'mine', 'owner_name', 'version', 'step', 'view_url', 'frame_same_origin', 'can' ], array_keys( $seen ) );
 			$this->assertSame( $user === $admin, $seen['can']['restart'] );
 			foreach ( $writes as $write ) {
 				$this->assertSame( 403, self::call( ...$write )[0] );

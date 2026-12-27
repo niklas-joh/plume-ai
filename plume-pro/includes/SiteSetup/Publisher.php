@@ -161,13 +161,15 @@ final class Publisher {
 	 *
 	 * @since NEXT_VERSION
 	 * @param int|null $version Version of the set-up the person saw, null where there is none.
-	 * @return array{refusal: null, left: array<int, array{title: string, reason: string, url: string}>}|WP_Error
+	 * @param bool     $trash   Move the drafts that are still as they were built to the bin, so that
+	 *                          their addresses are free again.
+	 * @return array{refusal: null, left: array<int, array{title: string, reason: string, url: string}>, trashed: string[], kept: string[]}|WP_Error
 	 *         A WP_Error (`plume_setup_none`, `plume_setup_forbidden`, `plume_setup_stale`,
 	 *         `plume_setup_busy`) means nothing was changed.
 	 */
-	public static function undo( ?int $version = null ): array|WP_Error {
+	public static function undo( ?int $version = null, bool $trash = false ): array|WP_Error {
 		return SetupStore::locked(
-			static function () use ( $version ): array|WP_Error {
+			static function () use ( $version, $trash ): array|WP_Error {
 				$record = SetupStore::read_record();
 				if ( null === $record ) {
 					return new WP_Error( 'plume_setup_none', \__( 'There is nothing to put back.', 'plume-pro' ), [ 'status' => 404 ] );
@@ -181,6 +183,8 @@ final class Publisher {
 					return SetupStore::stale();
 				}
 				PageWriter::cancel();
+				// Noted now: a page that is put back leaves the record.
+				$made = $trash ? self::made( $record, $ours ? $setup['pages'] : [] ) : [];
 				// Links WordPress added by itself may not be noted yet, where publishing stopped halfway.
 				// Once it got through, or was put back once, a link found now is the person's.
 				foreach ( $record['done'] || ! empty( $record['undoing'] ) ? [] : SiteMenu::auto_menus() as $menu ) {
@@ -196,6 +200,8 @@ final class Publisher {
 					self::undo_sample( $record ),
 					self::undo_pages( $record )
 				);
+				// What is still published stays where it is.
+				$drafts = Drafts::trash( array_filter( $made, static fn( array $page ): bool => 'draft' === \get_post_status( $page['post_id'] ) ) );
 
 				if ( ! $record['pages'] && ! $record['menus'] && null === $record['front']['before'] && ! $record['sample']['id'] ) {
 					SetupStore::delete_record();
@@ -205,6 +211,12 @@ final class Publisher {
 					}
 				}
 				if ( $ours ) {
+					// A binned page gets a new draft from its kept words.
+					foreach ( $setup['pages'] as $name => $page ) {
+						if ( isset( $drafts['trashed'][ $page['post_id'] ] ) ) {
+							$setup['pages'][ $name ] = Drafts::without( $page );
+						}
+					}
 					++$setup['version'];
 					SetupStore::save( $setup );
 				}
@@ -212,9 +224,33 @@ final class Publisher {
 				return [
 					'refusal' => null,
 					'left'    => $left,
-				];
+				] + array_map( 'array_values', $drafts );
 			}
 		);
+	}
+
+	/**
+	 * The pages Plume made, as Drafts::trash() takes them.
+	 *
+	 * @param array<string, mixed>                $record Record.
+	 * @param array<string, array<string, mixed>> $pages  Pages of the set-up, where it is the record's.
+	 * @return array<int, array<string, mixed>>
+	 */
+	private static function made( array $record, array $pages ): array {
+		$made = [];
+		foreach ( $record['pages'] as $page ) {
+			// Not one publishing never got to, nor one the person published themselves.
+			if ( '' !== $page['hash'] && empty( $page['theirs'] ) ) {
+				$made[ $page['id'] ] = [ 'post_id' => $page['id'] ] + $page;
+			}
+		}
+		foreach ( $pages as $page ) {
+			if ( $page['post_id'] ) {
+				$made[ $page['post_id'] ] = $page;
+			}
+		}
+
+		return $made;
 	}
 
 	/**
@@ -605,6 +641,9 @@ final class Publisher {
 			}
 			$record['sample']['hash']   = md5( (string) \get_post_field( 'post_content', $sample['id'], 'raw' ) );
 			$record['sample']['moving'] = true;
+			// Read while it is published: a draft has another address, which a link typed by hand
+			// would not be found by.
+			$record['sample']['items'] = self::sample_links( $record['sample'] );
 			// Putting back restores these, so that it counts as never changed again.
 			$record['sample']['dates'] = [
 				'post_modified'     => (string) \get_post_field( 'post_modified', $sample['id'], 'raw' ),
@@ -619,7 +658,7 @@ final class Publisher {
 			$record['sample']['marked'] = true;
 		}
 		// Its links in classic menus would lead to an error now. A block menu hides them itself.
-		$items                     = array_values( array_unique( array_merge( $record['sample']['items'] ?? [], SiteMenu::links_to( $sample['id'] ) ) ) );
+		$items                     = self::sample_links( $record['sample'] );
 		$record['sample']['items'] = $items;
 		SetupStore::save_record( $record );
 		foreach ( $items as $item ) {
@@ -634,6 +673,16 @@ final class Publisher {
 		SetupStore::save_record( $record );
 
 		return null;
+	}
+
+	/**
+	 * The links to Sample Page in classic menus: those noted, and those there now.
+	 *
+	 * @param array<string, mixed> $sample What the record holds of it.
+	 * @return int[] Item IDs.
+	 */
+	private static function sample_links( array $sample ): array {
+		return array_values( array_unique( array_merge( $sample['items'] ?? [], SiteMenu::links_to( $sample['id'] ) ) ) );
 	}
 
 	/**
@@ -886,6 +935,6 @@ final class Publisher {
 	 * @return WP_Error
 	 */
 	private static function redraw(): WP_Error {
-		return new WP_Error( 'plume_setup_redraw', \__( 'Your pages have changed since the drafts were made. Look at them again before you publish.', 'plume-pro' ), [ 'status' => 409 ] );
+		return new WP_Error( 'plume_setup_redraw', \__( 'Something has changed since you last looked, so your pages were made again. Have another look.', 'plume-pro' ), [ 'status' => 409 ] );
 	}
 }

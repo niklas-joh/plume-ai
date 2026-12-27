@@ -334,6 +334,16 @@ class ConversationsRestController {
 		}
 
 		$store->delete( $conv_id );
+
+		// Whatever was waiting for review in this chat goes with it.
+		$owner   = (int) $conv['user_id'];
+		$pointer = TurnPersister::conv_pending_plan_key( $owner, $conv_id );
+		$plan_id = \get_transient( $pointer );
+		if ( is_string( $plan_id ) && '' !== $plan_id ) {
+			\delete_transient( \Plume\Tools\ToolExecutor::plan_transient_key( $owner, $plan_id ) );
+			\delete_transient( $pointer );
+		}
+
 		PageList::drop_conversation( (int) $conv['user_id'], $conv_id );
 		return rest_ensure_response( [ 'deleted' => true ] );
 	}

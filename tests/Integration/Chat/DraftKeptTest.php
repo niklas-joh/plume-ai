@@ -165,6 +165,21 @@ class DraftKeptTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Or its words would be kept for days after the chat that showed them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_deleting_the_chat_removes_its_waiting_draft(): void {
+		$chat = $this->conversation();
+		$plan = $this->draft( $chat );
+
+		$this->assertSame( 200, $this->rest_do( 'DELETE', "/plume/v1/conversations/{$chat}" )->get_status() );
+
+		$this->assertSame( 404, $this->rest_do( 'GET', "/plume/v1/plans/{$plan['id']}/preview" )->get_status() );
+	}
+
+	/**
 	 * The day chosen on the Calendar is offered again, and nothing is scheduled by it.
 	 *
 	 * @since NEXT_VERSION

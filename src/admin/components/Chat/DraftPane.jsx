@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from '@wordpress/element';
+import { useCallback, useEffect, useState, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	Button,
@@ -87,9 +87,14 @@ export default function DraftPane( {
 		} );
 	}, [ preview ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
+	// The plan on screen now, for answers that arrive after it was replaced.
+	const planId = useRef( plan.id );
 	useEffect( () => {
+		planId.current = plan.id;
 		setError( null );
 		setDialog( null );
+		// A newer version starts with its buttons free, whatever the last one was doing.
+		setIsSaving( false );
 	}, [ plan.id ] );
 
 	useEffect( () => {
@@ -113,7 +118,10 @@ export default function DraftPane( {
 
 	function report( err ) {
 		if ( err?.data?.status === 404 ) {
-			onGone();
+			// A version replaced while it was saving is gone as it should be.
+			if ( planId.current === plan.id ) {
+				onGone();
+			}
 			return;
 		}
 		setError(

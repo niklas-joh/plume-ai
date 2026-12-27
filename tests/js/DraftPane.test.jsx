@@ -217,6 +217,24 @@ describe( 'DraftPane', () => {
 		).toBe( null );
 	} );
 
+	it( 'frees the buttons for a newer version that arrives mid-save', async () => {
+		let refuse;
+		answer = () =>
+			new Promise( ( resolve, reject ) => {
+				refuse = reject;
+			} );
+		await show();
+		await press( 'Save as draft' );
+
+		await show( { ...PLAN, id: 'p2' } );
+		await act( async () => refuse( { data: { status: 404 } } ) );
+
+		expect(
+			button( 'Save as draft' ).getAttribute( 'aria-disabled' )
+		).toBe( null );
+		expect( handlers.onGone ).not.toHaveBeenCalled();
+	} );
+
 	it( 'says when the draft is no longer kept', async () => {
 		apiFetch.mockImplementation( () =>
 			Promise.reject( { message: 'Not found.', data: { status: 404 } } )

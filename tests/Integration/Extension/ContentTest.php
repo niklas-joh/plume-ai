@@ -148,6 +148,8 @@ class ContentTest extends IntegrationTestCase {
 		$post = $this->post();
 		update_post_meta( $post->ID, '_plume_seo_title', 'Title at ' . self::OLD );
 		update_post_meta( $post->ID, '_plume_seo_description', 'About ' . self::OLD );
+		// Left behind by a plugin that is off, and already saying the new words.
+		update_post_meta( $post->ID, '_yoast_wpseo_title', 'Title at ' . self::NEW );
 		$seen  = Content::seo( $post->ID );
 		$spoil = static function ( mixed $check, int $id, string $key, mixed $value ): mixed {
 			// Says it saved the new description, and did not.
@@ -160,6 +162,7 @@ class ContentTest extends IntegrationTestCase {
 
 		$this->assertSame( 'altered', $result['code'] );
 		$this->assertSame( $seen, Content::seo( $post->ID ) );
+		$this->assertSame( 'Title at ' . self::NEW, get_post_meta( $post->ID, '_yoast_wpseo_title', true ) );
 	}
 
 	/**

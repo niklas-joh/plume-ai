@@ -154,7 +154,7 @@ final class ChatSteps {
 			case 'page_change':
 				/* translators: %s: name of a page. */
 				return $has ? sprintf( __( 'Working out the change to “%s”', 'plume' ), $subject ) : __( 'Working out the change', 'plume' );
-			case 'link_card':
+			case ChatCard::META_KEY:
 				return __( 'Looking through your site', 'plume' );
 			case 'find_pictures':
 				return __( 'Looking through your pictures', 'plume' );

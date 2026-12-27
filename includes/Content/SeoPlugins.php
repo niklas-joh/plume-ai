@@ -458,19 +458,20 @@ final class SeoPlugins {
 	 * there. The caller checks the person's rights on keys_holding() first.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int    $post_id Post ID.
-	 * @param string $field   'meta_title' or 'og_description'.
-	 * @param string $from    Text kept now, not empty.
-	 * @param string $to      Text to keep instead.
+	 * @param int      $post_id Post ID.
+	 * @param string   $field   'meta_title' or 'og_description'.
+	 * @param string   $from    Text kept now, not empty.
+	 * @param string   $to      Text to keep instead.
+	 * @param string[] $keep  Meta keys to leave as they are.
 	 * @return void
 	 */
-	public static function replace( int $post_id, string $field, string $from, string $to ): void {
+	public static function replace( int $post_id, string $field, string $from, string $to, array $keep = [] ): void {
 		$name = self::RECORD_FIELDS[ $field ];
 		if ( in_array( 'squirrly', self::active(), true ) && self::squirrly_value( $post_id, $name ) === $from ) {
 			self::save_to_squirrly( $post_id, [ $field => $to ] );
 		}
 
-		foreach ( self::keys_holding( $post_id, $field, $from ) as $key ) {
+		foreach ( array_diff( self::keys_holding( $post_id, $field, $from ), $keep ) as $key ) {
 			if ( self::SLIM_SEO_KEY === $key ) {
 				$details          = (array) get_post_meta( $post_id, $key, true );
 				$details[ $name ] = $to;

@@ -296,7 +296,10 @@ final class Content {
 		}
 
 		$done = [];
+		$kept = [];
 		foreach ( $changes as $field => [ $from, $to ] ) {
+			// Keys that already say the new text are not this change's to put back.
+			$kept[ $field ] = SeoPlugins::keys_holding( $post_id, $field, $to );
 			SeoPlugins::replace( $post_id, $field, $from, $to );
 			$done[ $field ] = [ $from, $to ];
 			if ( SeoPlugins::current( $post_id, $field ) === $to ) {
@@ -305,7 +308,7 @@ final class Content {
 
 			$restored = true;
 			foreach ( $done as $name => [ $old, $new ] ) {
-				SeoPlugins::replace( $post_id, $name, $new, $old );
+				SeoPlugins::replace( $post_id, $name, $new, $old, $kept[ $name ] );
 				$restored = SeoPlugins::current( $post_id, $name ) === $old && $restored;
 			}
 

@@ -226,7 +226,73 @@ class PutBackTest extends SetupTestCase {
 
 		update_option( 'show_on_front', 'posts' );
 
-		$this->assertSame( [], Publisher::undo()['left'] );
+		$this->assertSame( [ 'Front page' ], array_column( Publisher::undo()['left'], 'title' ), 'Theirs is still named.' );
+		$this->assertNull( SetupStore::read_record() );
+	}
+
+	public function test_what_stays_for_good_is_named_on_every_press_until_the_record_goes(): void {
+		Publisher::publish( $this->ready( false ) );
+		$setup   = SetupStore::read();
+		$about   = $setup['pages']['p2']['post_id'];
+		$contact = $setup['pages']['p3']['post_id'];
+		wp_update_post(
+			[
+				'ID'           => $about,
+				'post_content' => 'My own words.',
+			]
+		);
+		// Somebody has Contact open, so it cannot be put back now.
+		wp_set_post_lock( $contact );
+		update_post_meta( $contact, '_edit_lock', time() . ':' . self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+
+		$first = Publisher::undo()['left'];
+
+		$this->assertSame( [ 'About', 'Contact' ], array_column( $first, 'title' ) );
+		$this->assertNotNull( SetupStore::read_record() );
+
+		delete_post_meta( $contact, '_edit_lock' );
+		$second = Publisher::undo()['left'];
+
+		$this->assertSame( [ $first[0] ], $second );
+		$this->assertSame( 'draft', get_post_status( $contact ) );
+		$this->assertSame( 'publish', get_post_status( $about ) );
+		$this->assertNull( SetupStore::read_record() );
+	}
+
+	public function test_a_menu_link_the_person_changed_is_named_once_and_leaves_the_record(): void {
+		Publisher::publish( $this->ready( true ) );
+		$about = (int) SetupStore::read()['pages']['p2']['post_id'];
+		$item  = SiteMenu::item_for( $this->menu, $about );
+		wp_update_post(
+			[
+				'ID'         => $item,
+				'post_title' => 'Who we are',
+			]
+		);
+		// WordPress keeps the front page published, so the record stays.
+		update_option( 'page_on_front', $about );
+
+		$left = Publisher::undo()['left'];
+
+		$this->assertContains( 'Its menu link has been changed since, so it was left in the menu.', array_column( $left, 'reason' ) );
+		$this->assertSame( [], SetupStore::read_record()['menus'] );
+		$this->assertNotNull( get_post( $item ) );
+	}
+
+	public function test_a_sample_page_draft_the_person_edited_is_named_once_and_does_not_hold_the_record(): void {
+		Publisher::publish( $this->ready( false ) );
+		$sample = SetupStore::read_record()['sample']['id'];
+		wp_update_post(
+			[
+				'ID'           => $sample,
+				'post_content' => 'Words of my own.',
+			]
+		);
+
+		$left = Publisher::undo()['left'];
+
+		$this->assertSame( [ 'You have changed this page since, so it stays offline.' ], array_column( $left, 'reason' ) );
+		$this->assertSame( 'draft', get_post_status( $sample ) );
 		$this->assertNull( SetupStore::read_record() );
 	}
 

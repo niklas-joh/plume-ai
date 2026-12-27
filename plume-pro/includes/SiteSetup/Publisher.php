@@ -157,9 +157,10 @@ final class Publisher {
 	 * pages, which become drafts again and are never deleted. What somebody has changed since is
 	 * left as it is and named. Can be pressed again, also after it stopped halfway.
 	 *
-	 * What the person changed or published themselves stays as it is on purpose: it is named, and
-	 * no longer counts as waiting to be put back. The record goes when nothing else is left, and a
-	 * finished set-up with it. Until then it keeps the list, for coming back to.
+	 * What the person changed or published themselves stays as it is on purpose: it is named on this
+	 * and every later press, and no longer counts as waiting to be put back. The record goes when
+	 * nothing else is left, and a finished set-up with it. Until then it keeps the list, for coming
+	 * back to.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int|null $version Version of the set-up the person saw, null where there is none.
@@ -196,12 +197,13 @@ final class Publisher {
 				$record['undoing'] = true;
 				SetupStore::save_record( $record );
 
-				$left           = array_merge(
+				$failed         = array_merge(
 					self::undo_front( $record ),
 					self::undo_menus( $record ),
 					self::undo_sample( $record ),
 					self::undo_pages( $record )
 				);
+				$left           = array_merge( $record['kept'], $failed );
 				$record['left'] = $left;
 				// What is still published stays where it is.
 				$drafts = Drafts::trash( array_filter( $made, static fn( array $page ): bool => 'draft' === \get_post_status( $page['post_id'] ) ) );
@@ -413,6 +415,8 @@ final class Publisher {
 				'at'     => 0,
 				'hidden' => false,
 				'order'  => $names,
+				// What putting back leaves because it is the person's own.
+				'kept'   => [],
 				'home'   => '',
 				'pages'  => [],
 				'front'  => [
@@ -694,21 +698,20 @@ final class Publisher {
 	 * Give the front page its earlier setting.
 	 *
 	 * @param array<string, mixed> $record Record.
-	 * @return array<int, array{title: string, reason: string, url: string}> What was left.
+	 * @return array<int, array{title: string, reason: string, url: string}> What could not be put back.
 	 */
 	private static function undo_front( array &$record ): array {
 		$before = $record['front']['before'];
 		if ( null === $before ) {
 			return [];
 		}
-		$left = [];
 		$home = $record['pages'][ $record['home'] ]['id'] ?? 0;
 		if ( (int) \get_option( 'page_on_front' ) === $home ) {
 			// This one last, so that a second press still knows the setting is ours.
 			\update_option( 'show_on_front', $before['show_on_front'] );
 			\update_option( 'page_on_front', $before['page_on_front'] );
 		} elseif ( (int) \get_option( 'page_on_front' ) !== $before['page_on_front'] || \get_option( 'show_on_front' ) !== $before['show_on_front'] ) {
-			$left[] = self::left(
+			$record['kept'][] = self::left(
 				\__( 'Front page', 'plume-pro' ),
 				\__( 'It has been changed since, so it was left as it is.', 'plume-pro' ),
 				\admin_url( 'options-reading.php' )
@@ -721,7 +724,7 @@ final class Publisher {
 		];
 		SetupStore::save_record( $record );
 
-		return $left;
+		return [];
 	}
 
 	/**
@@ -741,7 +744,7 @@ final class Publisher {
 					$id        = $item['item'] ? $item['item'] : SiteMenu::item_for( $menu['id'], $item['page'] );
 					$unchanged = $id ? SiteMenu::item_unchanged( $menu['id'], $id, $item['page'], $item['title'] ) : null;
 					if ( false === $unchanged ) {
-						$left[] = self::left( (string) \get_post_field( 'post_title', $item['page'], 'raw' ), $reason, \admin_url( 'nav-menus.php' ) );
+						$record['kept'][] = self::left( (string) \get_post_field( 'post_title', $item['page'], 'raw' ), $reason, \admin_url( 'nav-menus.php' ) );
 					}
 					if ( $unchanged ) {
 						\wp_delete_post( $id, true );
@@ -762,7 +765,12 @@ final class Publisher {
 					$saved   = SiteMenu::save_block( $nav->ID, $without['content'] );
 					$stay    = $saved ? array_intersect_key( $items, array_flip( $without['left'] ) ) : $items;
 					foreach ( $stay as $item ) {
-						$left[] = self::left( $item['label'], $saved ? $reason : \__( 'The menu could not be saved.', 'plume-pro' ), \admin_url( 'site-editor.php?postType=wp_navigation' ) );
+						$entry = self::left( $item['label'], $saved ? $reason : \__( 'The menu could not be saved.', 'plume-pro' ), \admin_url( 'site-editor.php?postType=wp_navigation' ) );
+						if ( $saved ) {
+							$record['kept'][] = $entry;
+						} else {
+							$left[] = $entry;
+						}
 					}
 					// A link changed since stays for good. After a failed save it can be tried again.
 					$items = $saved ? [] : $items;
@@ -810,7 +818,12 @@ final class Publisher {
 				}
 			}
 			if ( isset( $got['code'] ) ) {
-				return [ self::left( \get_the_title( $id ), $got['message'], (string) \get_edit_post_link( $id, 'raw' ) ) ];
+				$edit = (string) \get_edit_post_link( $id, 'raw' );
+				// Changed since it went offline, so it is theirs now and nothing is left to do.
+				if ( 'not_put_aside' !== $got['code'] ) {
+					return [ self::left( \get_the_title( $id ), $got['message'], $edit ) ];
+				}
+				$record['kept'][] = self::left( \get_the_title( $id ), \__( 'You have changed this page since, so it stays offline.', 'plume-pro' ), $edit );
 			}
 		}
 		if ( 'publish' === \get_post_status( $id ) ) {
@@ -860,9 +873,9 @@ final class Publisher {
 			if ( $post && 'publish' === $post->post_status ) {
 				$edit = (string) \get_edit_post_link( $post->ID, 'raw' );
 				if ( ! empty( $page['theirs'] ) ) {
-					$left[] = self::left( $page['title'], \__( 'You published it yourself, so it stays published.', 'plume-pro' ), $edit );
+					$record['kept'][] = self::left( $page['title'], \__( 'You published it yourself, so it stays published.', 'plume-pro' ), $edit );
 				} elseif ( md5( $post->post_content ) !== $page['hash'] ) {
-					$left[] = self::left( $page['title'], \__( 'You have changed this page since, so it stays published.', 'plume-pro' ), $edit );
+					$record['kept'][] = self::left( $page['title'], \__( 'You have changed this page since, so it stays published.', 'plume-pro' ), $edit );
 				} else {
 					$got = Pages::set_status( $post->ID, 'draft' );
 					// Refused: it stays in the record, to be tried again.

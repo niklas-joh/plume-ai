@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Plume\Extension\Pages;
 use Plume\PageMake\WrittenWords;
 
 /**
@@ -246,5 +247,83 @@ class WrittenWordsTest extends TestCase {
 		$got = WrittenWords::mend( self::section( $text ), self::LINKS, null )['sections'][0]['text'];
 
 		$this->assertSame( 'Ring 0701234567, [mail](mailto:a@b.example), prices or [work](/plume-page-p2/).', $got );
+	}
+
+	public function test_a_detail_that_stands_on_the_page_may_stay_as_words_and_makes_no_link(): void {
+		$here = 'Ring 01353 555 123 or write to shop@mine.example.';
+		$text = 'Ring 01353 555123, shop@mine.example or [ring](tel:01353555123).';
+
+		$this->assertSame( 'Ring 01353 555123, shop@mine.example or ring.', WrittenWords::mend( self::section( $text ), [], '', $here )['sections'][0]['text'] );
+		$this->assertCount( 1, WrittenWords::problems( self::section( 'Ring 01353 555123.' ), [], '' ) );
+		$this->assertSame( [], WrittenWords::problems( self::section( 'Ring 01353 555123.' ), [], '', $here ) );
+		$this->assertStringContainsString( 'page_today', WrittenWords::problems( self::section( 'Ring 0701234567.' ), [], '', $here )[0] );
+	}
+
+	/**
+	 * @return array<string, array{string, string}>
+	 */
+	public static function found(): array {
+		return [
+			'in another case'             => [ 'oak tables', 'We build Oak Tables to order.' ],
+			'a list, part by part'        => [ "chairs, oak tables\nrepairs", 'Repairs. Oak tables and chairs.' ],
+			'a price as written'          => [ '4.50', 'Coffee is £4.50 here.' ],
+			'an amount with a comma'      => [ '1,200', 'Over 1,200 trees.' ],
+			'words around a link'         => [ 'see our menu today', 'See [our menu](/plume-page-k1/) today' ],
+			'an email only in a link'     => [ 'anna@mine.example', '[Email us](mailto:anna@mine.example)' ],
+			'a number to dial'            => [ '01353 555 123', 'Call 01353 555 123.' ],
+			'letters written unspaced'    => [ '植物', 'イーリーの植物園です' ],
+			'greek'                       => [ 'καφές', 'Ο ΚΑΦΈς μας είναι καλός, καφές.' ],
+		];
+	}
+
+	#[DataProvider( 'found' )]
+	public function test_an_answer_that_stands_on_the_page_is_found( string $answer, string $words ): void {
+		$this->assertTrue( Pages::stands_in( $answer, $words ) );
+	}
+
+	/**
+	 * @return array<string, array{string, string}>
+	 */
+	public static function not_found(): array {
+		return [
+			'digits without their dot'    => [ '450', 'Coffee is 4.50 here.' ],
+			'a moved dot'                 => [ '45.0', 'Coffee is 4.50 here.' ],
+			'joined digits'               => [ '450', 'Buy 4 50 packs.' ],
+			'part of a word'              => [ 'oak', 'We like soaking.' ],
+			'another order'               => [ 'tables oak', 'Oak tables.' ],
+			'one part of a list missing'  => [ 'oak tables, chairs', 'Oak tables.' ],
+			'a site read into an email'   => [ 'example.com', 'Ana at ana@example.com.' ],
+			'a number that is not whole'  => [ '353 555 123', 'Call 01353 555 123.' ],
+			'nothing'                     => [ ' , ', 'Oak tables.' ],
+		];
+	}
+
+	#[DataProvider( 'not_found' )]
+	public function test_an_answer_that_does_not_stand_on_the_page_is_not_found( string $answer, string $words ): void {
+		$this->assertFalse( Pages::stands_in( $answer, $words ) );
+	}
+
+	public function test_ana_at_a_site_is_no_email_address(): void {
+		$this->assertFalse( Pages::stands_in( 'ana@example.com', 'Ana at example.com' ) );
+	}
+
+	public function test_only_figures_that_are_new_are_listed(): void {
+		$sections = [
+			[
+				'type'    => 'text',
+				'tone'    => 'plain',
+				'title'   => 'Since 1998',
+				'text'    => 'Trees from £45, [see all](/plume-page-k1/). Over 300 kinds, 2 sites.',
+				'columns' => 3,
+				'buttons' => [
+					[
+						'label' => 'Ring 7 days',
+						'link'  => '/plume-page-k2/',
+					],
+				],
+			],
+		];
+
+		$this->assertSame( [ '300', '2', '7' ], WrittenWords::figures( $sections, 'Open since 1998, [prices](/plume-page-k2/). Trees 45.' ) );
 	}
 }

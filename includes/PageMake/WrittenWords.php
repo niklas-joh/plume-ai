@@ -105,6 +105,17 @@ final class WrittenWords {
 	private const ADDRESS = '~(?<email>' . self::EMAIL . ')|(?<web>' . self::WEB . ')|(?<hours>' . self::HOURS . ')|(?<phone>' . self::PHONE . ')~u';
 
 	/**
+	 * One word, or one letter of a script written without spaces. Punctuation between two digits is
+	 * part of the word, so that "450" is not found in "4.50".
+	 */
+	private const WORD = '~' . self::SPACELESS . '|' . self::CHAR . '+(?:(?<=\p{N})[\p{P}\p{S}](?=\p{N})' . self::CHAR . '+)*~u';
+
+	/**
+	 * A figure, with any marks between its digits.
+	 */
+	private const FIGURE = '/\p{Nd}+(?:[.,:\'’]\p{Nd}+)*/u';
+
+	/**
 	 * Endings of file names, which dots make look like domains.
 	 */
 	private const FILE_ENDINGS = [ 'js', 'pdf', 'doc', 'docx', 'jpg', 'jpeg', 'png', 'webp', 'zip', 'html', 'php', 'txt' ];
@@ -121,10 +132,13 @@ final class WrittenWords {
 	 * @param array<int|string, mixed> $sections Sections as the model sent them.
 	 * @param array<string, mixed>     $links    Keyed by the names of the pages that may be linked.
 	 * @param string                   $known    What the person typed.
+	 * @param string                   $here     The words of the page being written again. An address or number in
+	 *                                           them may stay as words, since every visitor reads it there today.
+	 *                                           It makes no link allowed.
 	 * @return string[] One sentence for each fault, in English. Empty when there is none.
 	 */
-	public static function problems( array $sections, array $links, string $known ): array {
-		return self::read( $sections, $links, $known )['problems'];
+	public static function problems( array $sections, array $links, string $known, string $here = '' ): array {
+		return self::read( $sections, $links, $known, $here )['problems'];
 	}
 
 	/**
@@ -137,10 +151,11 @@ final class WrittenWords {
 	 * @param array<string, mixed>     $links    Keyed by the names of the pages that may be linked.
 	 * @param string|null              $known    What the person typed. Null when the words have been judged already
 	 *                                           and only links to pages that are no longer wanted are to go.
+	 * @param string                   $here     As for problems().
 	 * @return array{sections: array<int, mixed>, to_check: array<int, array{label: string, text: string}>}
 	 */
-	public static function mend( array $sections, array $links, ?string $known ): array {
-		$read = self::read( $sections, $links, $known );
+	public static function mend( array $sections, array $links, ?string $known, string $here = '' ): array {
+		$read = self::read( $sections, $links, $known, $here );
 
 		return [
 			'sections' => $read['sections'],
@@ -149,17 +164,92 @@ final class WrittenWords {
 	}
 
 	/**
+	 * Whether an answer stands in a page's words: the same whole words in the same order, in any case.
+	 * A list is taken apart at commas and line ends, and each part must stand there. An email address,
+	 * phone number or web address in the answer must besides be one that is in the words as a whole.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $answer What the AI says it found.
+	 * @param string $words  The page's words.
+	 * @return bool
+	 */
+	public static function stands_in( string $answer, string $words ): bool {
+		// A link's address goes to the end, so that the words around the link still follow each other.
+		preg_match_all( '/\]\(([^\s]*)\)/', $words, $targets );
+		$page  = ' ' . self::spaced( (string) preg_replace( '/\]\([^\s]*\)/', ']', $words ) . "\n" . implode( "\n", $targets[1] ) ) . ' ';
+		$parts = array_filter( array_map( [ self::class, 'spaced' ], (array) preg_split( '/(?<!\p{Nd}),|,(?!\p{Nd})|\R/u', $answer ) ), static fn( string $part ): bool => '' !== $part );
+		foreach ( $parts as $part ) {
+			if ( ! str_contains( $page, " {$part} " ) ) {
+				return false;
+			}
+		}
+
+		$known = self::known( $words );
+		preg_match_all( self::ADDRESS, $answer, $matches, PREG_SET_ORDER );
+		foreach ( $matches as $match ) {
+			[ $kind, $core ] = self::kind( $match );
+			if ( 'hours' !== $kind && ! ( 'web' === $kind && self::is_word( $core ) ) && ! isset( $known[ $kind ][ self::same_form( $kind, $core ) ] ) ) {
+				return false;
+			}
+		}
+
+		return [] !== $parts;
+	}
+
+	/**
+	 * The figures in written sections that are neither on the old page nor typed, for the person to
+	 * check. A link's address is not words.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int|string, mixed> $sections Sections.
+	 * @param string                   $known    The old page's words and what the person typed.
+	 * @return string[] Each figure once, as written.
+	 */
+	public static function figures( array $sections, string $known ): array {
+		$written = [];
+		array_walk_recursive(
+			$sections,
+			static function ( mixed $value, int|string $key ) use ( &$written ): void {
+				if ( \is_string( $value ) && 'link' !== $key && ! \in_array( $key, self::FIXED, true ) ) {
+					$written[] = $value;
+				}
+			}
+		);
+		$figures = static function ( string $text ): array {
+			preg_match_all( self::FIGURE, (string) preg_replace( '/\]\([^\s]*\)/', ']', $text ), $found );
+
+			return $found[0];
+		};
+
+		return array_values( array_unique( array_diff( $figures( implode( "\n", $written ) ), $figures( $known ) ) ) );
+	}
+
+	/**
+	 * The words of a text, in one case, with one space between them.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function spaced( string $text ): string {
+		preg_match_all( self::WORD, mb_strtolower( $text ), $found );
+
+		return implode( ' ', $found[0] );
+	}
+
+	/**
 	 * Read a whole list once, noting each fault and mending it.
 	 *
 	 * @param array<int|string, mixed> $sections Sections.
 	 * @param array<string, mixed>     $links    Pages that may be linked.
 	 * @param string|null              $known    What the person typed.
+	 * @param string                   $here     As for problems().
 	 * @return array{sections: array<int, mixed>, problems: string[], to_check: array<int, array{label: string, text: string}>}
 	 */
-	private static function read( array $sections, array $links, ?string $known ): array {
+	private static function read( array $sections, array $links, ?string $known, string $here ): array {
 		$state = [
 			'links'    => $links,
 			'known'    => null === $known ? null : self::known( $known ),
+			'here'     => '' === $here ? null : self::known( $here ),
 			'problems' => [],
 			'to_check' => [],
 			'number'   => 0,
@@ -311,7 +401,8 @@ final class WrittenWords {
 				if ( 'phone' === $kind && self::is_figure( $core, substr( $text, 0, $at ), substr( $text, $at + strlen( $token ) ) ) ) {
 					return $token;
 				}
-				if ( isset( $state['known'][ $kind ][ self::same_form( $kind, $core ) ] ) ) {
+				$form = self::same_form( $kind, $core );
+				if ( isset( $state['known'][ $kind ][ $form ] ) || isset( $state['here'][ $kind ][ $form ] ) ) {
 					return $token;
 				}
 				[ $label, $placeholder ]           = self::placeholder( $kind );
@@ -320,7 +411,7 @@ final class WrittenWords {
 					'label' => $label,
 					'text'  => $placeholder,
 				];
-				$state['problems'][]               = \sprintf( 'Section %d: the words hold a phone number, email address or web address that the person did not type. Leave out the sentence that needs it.', $state['number'] );
+				$state['problems'][]               = \sprintf( 'Section %1$d: the words hold a phone number, email address or web address that the person did not type%2$s. Leave out the sentence that needs it.', $state['number'], null === $state['here'] ? '' : ' and that page_today does not hold' );
 
 				return $placeholder . substr( $token, strlen( $core ) );
 			},

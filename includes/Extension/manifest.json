@@ -93,6 +93,7 @@
 					"reserve": "reserve(string $title, int $order = 0): array",
 					"set_status": "set_status(int $post_id, string $status): array",
 					"show": "show(WP $request, array $page): bool",
+					"stands_in": "stands_in(string $answer, string $words): bool",
 					"use_design": "use_design(string $id): bool",
 					"uses_credits": "uses_credits(): bool",
 					"write": "write(array $page): array",

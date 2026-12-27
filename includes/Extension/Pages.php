@@ -97,6 +97,21 @@ final class Pages {
 	}
 
 	/**
+	 * Whether an answer an AI says it found on a page stands there: the same whole words in the same
+	 * order, in any case, with punctuation between two digits counted. A list is taken apart at commas
+	 * and line ends, and each part must stand there. An email address, phone number or web address in
+	 * the answer must besides be one that is in the words as a whole. Reads and changes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $answer The answer.
+	 * @param string $words  The page's words.
+	 * @return bool
+	 */
+	public static function stands_in( string $answer, string $words ): bool {
+		return WrittenWords::stands_in( $answer, $words );
+	}
+
+	/**
 	 * Why no page can be published here now, whoever asks and whichever page: changes or publishing
 	 * are switched off in the settings.
 	 *
@@ -798,7 +813,8 @@ final class Pages {
 	private static function repointed( array $sections, array $paths ): array {
 		$marks = [];
 		foreach ( $paths as $old => $new ) {
-			$marks[ "]({$old})" ] = "]({$new})";
+			// An unmatched bracket in an address would end the link early.
+			$marks[ "]({$old})" ] = '](' . addcslashes( $new, '\\()' ) . ')';
 		}
 
 		return array_map(

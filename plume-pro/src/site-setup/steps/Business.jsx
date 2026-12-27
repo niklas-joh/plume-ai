@@ -78,11 +78,10 @@ export default function Business( {
 	let whyBelow = why;
 
 	let screen;
-	// Whether the site as it is stands beside the panel.
-	let today = false;
+	// A site that has pages stands beside the panel as it is today, so that
+	// nothing there looks like somebody else's.
 	let asking = true;
 	if ( state.pages.length && state.read && ! state.understood ) {
-		today = true;
 		asking = false;
 		screen = (
 			<Understood
@@ -109,7 +108,6 @@ export default function Business( {
 			( state.planning && ! state.sentence ) ||
 			( ! tell && ! state.sentence && state.site?.can_read ) )
 	) {
-		today = true;
 		asking = false;
 		whyBelow = null;
 		screen = (
@@ -151,7 +149,7 @@ export default function Business( {
 				{ screen }
 				{ whyBelow }
 			</section>
-			{ today ? (
+			{ existing ? (
 				<TodayStage state={ state } url={ url } onGo={ setUrl } />
 			) : (
 				<Stage label={ __( 'Your homepage', 'plume-pro' ) }>

@@ -174,7 +174,12 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 								'Your homepage takes shape here',
 								'plume-pro'
 							) }
-							sample={ state.sample }
+							sample={
+								'existing' === state.kind
+									? state.view_url
+									: state.sample
+							}
+							plain={ 'existing' === state.kind }
 							sameOrigin={ state.frame_same_origin }
 						/>
 					</div>

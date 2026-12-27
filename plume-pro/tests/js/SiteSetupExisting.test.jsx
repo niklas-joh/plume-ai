@@ -306,6 +306,8 @@ test( 'the last question of the sentence way says where the homepage words go', 
 		'The words on Welcome go to the AI you chose.'
 	);
 	expect( container.textContent ).toContain( 'About 8 to 10 credits.' );
+	// Their own site stands beside the question, never an example of another.
+	expect( frames() ).toEqual( [ '/' ] );
 } );
 
 test( 'New and Today switch the large picture between the two pages', async () => {

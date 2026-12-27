@@ -1,9 +1,20 @@
-import { useRef, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __, sprintf, _n } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { isGoodSample } from '../../../src/admin/components/Design/SampleFrame';
 import { documentOf, frameSrc } from './frames';
-import SiteFrame, { DESKTOP, PHONE, useWidth } from './SiteFrame';
+import SiteFrame, {
+	DESKTOP,
+	PHONE,
+	useWidth,
+	withoutAdminBar,
+} from './SiteFrame';
 
 /**
  * What a button that spends is likely to cost.
@@ -407,6 +418,89 @@ export function TodayStage( { state, url, onGo } ) {
 	);
 }
 
+// How far the fade reaches over the row, which the chosen page stays clear of.
+const FADE = 24;
+
+/**
+ * A button for each page, in one row that scrolls. The chosen one is brought
+ * into view whole, and a faded edge says that there is more.
+ *
+ * @param {Object}   props
+ * @param {Array}    props.pages  `{ name, title }` of each.
+ * @param {string}   props.shown  Name of the page shown.
+ * @param {Function} props.onShow Called with a name.
+ * @return {ReactElement} The row.
+ */
+function PageRow( { pages, shown, onShow } ) {
+	const ref = useRef( null );
+	const [ more, setMore ] = useState( '' );
+
+	const measure = useCallback( () => {
+		const row = ref.current;
+		// Negative where text runs from the right.
+		const at = Math.abs( row.scrollLeft );
+		setMore(
+			( at > 1 ? ' is-more-before' : '' ) +
+				( at < row.scrollWidth - row.clientWidth - 1
+					? ' is-more-after'
+					: '' )
+		);
+	}, [] );
+
+	const reveal = useCallback( ( button ) => {
+		const row = ref.current;
+		if ( ! button ) {
+			return;
+		}
+		const box = row.getBoundingClientRect();
+		const at = button.getBoundingClientRect();
+		// Only the row moves: scrollIntoView would move the screen as well.
+		if ( at.left < box.left + FADE ) {
+			row.scrollLeft -= box.left + FADE - at.left;
+		} else if ( at.right > box.right - FADE ) {
+			row.scrollLeft += at.right - box.right + FADE;
+		}
+	}, [] );
+
+	useLayoutEffect( () => {
+		reveal( ref.current.querySelector( '[aria-pressed="true"]' ) );
+		measure();
+	}, [ shown, pages.length, reveal, measure ] );
+
+	useEffect( () => {
+		if ( ! window.ResizeObserver ) {
+			return undefined;
+		}
+		const sizes = new window.ResizeObserver( () => {
+			reveal( ref.current.querySelector( '[aria-pressed="true"]' ) );
+			measure();
+		} );
+		sizes.observe( ref.current );
+		return () => sizes.disconnect();
+	}, [ reveal, measure ] );
+
+	return (
+		<span
+			ref={ ref }
+			className={ `plume-setup-bar__pages${ more }` }
+			onScroll={ measure }
+		>
+			{ pages.map( ( one ) => (
+				<Button
+					key={ one.name }
+					isPressed={ one.name === shown }
+					onFocus={ ( event ) => reveal( event.currentTarget ) }
+					onClick={ () => onShow( one.name ) }
+				>
+					<span className="plume-setup-bar__title">
+						{ one.title }
+					</span>
+				</Button>
+			) ) }
+		</span>
+	);
+}
+
 /**
  * The pages of the set, one at a time in a frame, with a button for each. A link
  * to another of them switches to it, and any other opens in a new tab.
@@ -457,16 +551,13 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 			className={ PHONE === width ? 'is-phone' : '' }
 			bar={
 				<>
-					{ pages.length > 1 &&
-						pages.map( ( one ) => (
-							<Button
-								key={ one.name }
-								isPressed={ one.name === page?.name }
-								onClick={ () => onShow( one.name ) }
-							>
-								{ one.title }
-							</Button>
-						) ) }
+					{ pages.length > 1 && (
+						<PageRow
+							pages={ pages }
+							shown={ page?.name }
+							onShow={ onShow }
+						/>
+					) }
 					{ page?.today && (
 						<span
 							className="plume-setup-version"
@@ -518,8 +609,9 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
 
 /**
  * Where a page will be, before there is one: an example page in the person's
- * design on their own site, blurred so that nobody reads it as theirs. Grey
- * lines where there is no example to show.
+ * design on their own site, or on a site that has pages its homepage as it is
+ * today, blurred so that nobody reads it as the new one. Grey lines where there
+ * is nothing to show.
  *
  * @example
  * <Shape sample={ state.sample } sameOrigin text="Your homepage takes shape here" />
@@ -528,10 +620,11 @@ export function SiteStage( { pages, shown, onShow, sameOrigin, plain } ) {
  * @param {string}  [props.text]       Said over it.
  * @param {boolean} [props.busy]       Whether the page is being written.
  * @param {string}  [props.sample]     Address of the example page.
+ * @param {boolean} [props.plain]      A published page, loaded by its own address.
  * @param {boolean} [props.sameOrigin] Whether the screen may read a frame of the site.
  * @return {ReactElement} The picture.
  */
-export function Shape( { text, busy, sample, sameOrigin } ) {
+export function Shape( { text, busy, sample, plain, sameOrigin } ) {
 	const ref = useRef( null );
 	const room = useWidth( ref );
 	const [ device ] = useState( deviceWidth );
@@ -551,16 +644,22 @@ export function Shape( { text, busy, sample, sameOrigin } ) {
 				<iframe
 					key={ sample }
 					className="plume-setup-shape__page"
-					title={ __( 'Example page', 'plume-pro' ) }
+					title={
+						plain
+							? __( 'Your site today', 'plume-pro' )
+							: __( 'Example page', 'plume-pro' )
+					}
 					aria-hidden="true"
-					src={ frameSrc( sample, device ) }
+					src={ plain ? sample : frameSrc( sample, device ) }
 					// Never add allow-scripts: together the two undo the sandbox.
 					sandbox="allow-same-origin"
 					tabIndex={ -1 }
 					onLoad={ ( { currentTarget } ) => {
-						if (
-							isGoodSample( documentOf( currentTarget ), device )
-						) {
+						const doc = documentOf( currentTarget );
+						if ( plain ? !! doc : isGoodSample( doc, device ) ) {
+							if ( plain ) {
+								withoutAdminBar( doc );
+							}
 							setLoaded( sample );
 						} else {
 							setFailed( sample );

@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Plume\Extension\Pages;
 use Plume\Pro\SiteSetup\SetupQuestions;
 use Plume\Pro\SiteSetup\SiteReader;
 
@@ -55,6 +56,9 @@ class SiteReaderTest extends TestCase {
 
 	#[DataProvider( 'answers' )]
 	public function test_an_answer_counts_as_found_only_where_it_stands_on_its_page( string $id, string $words, string $page, bool $counts ): void {
+		if ( ! method_exists( Pages::class, 'stands_in' ) ) {
+			$this->markTestSkipped( 'This copy of Plume AI cannot replace pages, so sites are never read.' );
+		}
 		Functions\stubTranslationFunctions();
 
 		$found = SetupQuestions::found(

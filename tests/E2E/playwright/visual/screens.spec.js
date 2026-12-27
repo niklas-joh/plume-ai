@@ -660,6 +660,43 @@ async function captureReview( args, id, plan, preview, ready ) {
 	);
 }
 
+/**
+ * Captures a saved chat with a new post waiting beside it.
+ *
+ * @param {Object}                                                args   As captureThread().
+ * @param {string}                                                id     Screen id.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} [then] What to do once the draft shows.
+ * @return {Promise<void>}
+ */
+async function captureDraft( args, id, then ) {
+	await captureThread(
+		args,
+		id,
+		fx.CHAT_THREAD,
+		[
+			{
+				method: 'GET',
+				route: /^\/conversations\/\d+\/pending-plan$/,
+				reply: json( 200, { pending_plan: fx.PLAN_CREATE } ),
+			},
+			{
+				method: 'GET',
+				route: new RegExp( `^/plans/${ fx.PLAN_CREATE.id }/preview$` ),
+				reply: json( 200, fx.PLAN_CREATE_PREVIEW ),
+			},
+		],
+		async ( page ) => {
+			await expect(
+				page.getByRole( 'region', { name: 'Draft preview' } )
+			).toContainText( 'every loaf is shaped by hand', {
+				ignoreCase: true,
+				timeout: READY_TIMEOUT,
+			} );
+			await then?.( page );
+		}
+	);
+}
+
 /** Number of Plume designs shown as small thumbnails in the designer. */
 const DESIGN_COUNT = 3;
 
@@ -1594,21 +1631,28 @@ const CAPTURE = {
 		);
 	},
 
-	async 'review-new-post'( args ) {
-		await captureReview(
-			args,
-			'review-new-post',
-			fx.PLAN_CREATE,
-			fx.PLAN_CREATE_PREVIEW,
-			( drawer ) =>
-				expect( drawer ).toContainText(
-					'every loaf is shaped by hand',
-					{
-						ignoreCase: true,
-						timeout: READY_TIMEOUT,
-					}
-				)
-		);
+	async 'chat-draft'( args ) {
+		await captureDraft( args, 'chat-draft' );
+	},
+
+	async 'chat-draft-menu'( args ) {
+		await captureDraft( args, 'chat-draft-menu', async ( page ) => {
+			await page
+				.getByRole( 'button', { name: 'More ways to save' } )
+				.click();
+			await expect(
+				page.getByRole( 'menuitem', { name: 'Publish now' } )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+		} );
+	},
+
+	async 'chat-draft-tab'( args ) {
+		await captureDraft( args, 'chat-draft-tab', async ( page ) => {
+			await page.getByRole( 'tab', { name: 'Chat' } ).click();
+			await expect(
+				page.locator( '.plume-composer__input' )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+		} );
 	},
 
 	async 'editor-page'( args ) {

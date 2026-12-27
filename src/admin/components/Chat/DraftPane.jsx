@@ -117,11 +117,12 @@ export default function DraftPane( {
 	);
 
 	function report( err ) {
+		// Nothing about a version that was replaced belongs on the newer one.
+		if ( planId.current !== plan.id ) {
+			return;
+		}
 		if ( err?.data?.status === 404 ) {
-			// A version replaced while it was saving is gone as it should be.
-			if ( planId.current === plan.id ) {
-				onGone();
-			}
+			onGone();
 			return;
 		}
 		setError(

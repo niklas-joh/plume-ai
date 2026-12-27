@@ -227,12 +227,14 @@ describe( 'DraftPane', () => {
 		await press( 'Save as draft' );
 
 		await show( { ...PLAN, id: 'p2' } );
-		await act( async () => refuse( { data: { status: 404 } } ) );
+		await act( async () =>
+			refuse( { message: 'Refused.', data: { status: 403 } } )
+		);
 
 		expect(
 			button( 'Save as draft' ).getAttribute( 'aria-disabled' )
 		).toBe( null );
-		expect( handlers.onGone ).not.toHaveBeenCalled();
+		expect( container.textContent ).not.toContain( 'Refused.' );
 	} );
 
 	it( 'says when the draft is no longer kept', async () => {

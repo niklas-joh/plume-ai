@@ -97,6 +97,35 @@ class SetupQuestionsTest extends TestCase {
 		);
 	}
 
+	/**
+	 * @return array<string, array{0: array<string, mixed>, 1: string[]}>
+	 */
+	public static function contact_answers(): array {
+		$all = [ 'Email', 'Phone', 'Address', 'Opening hours' ];
+
+		return [
+			'question skipped' => [ [], $all ],
+			'none given'       => [ [ 'reach' => [ 'email' => ' ' ] ], $all ],
+			'some given'       => [ [ 'reach' => [ 'email' => 'a@example.net' ] ], [ 'Phone', 'Address', 'Opening hours' ] ],
+			'all given'        => [
+				[
+					'reach' => [
+						'email'   => 'a@example.net',
+						'phone'   => '0123',
+						'address' => 'High Street',
+						'hours'   => 'Monday',
+					],
+				],
+				[],
+			],
+		];
+	}
+
+	#[DataProvider( 'contact_answers' )]
+	public function test_contact_details_not_given_are_named_as_left_out( array $sent, array $left_out ): void {
+		$this->assertSame( $left_out, SetupQuestions::left_out( SetupQuestions::answer( [], [], $sent ) ) );
+	}
+
 	public function test_a_changed_or_emptied_answer_replaces_the_old_one(): void {
 		$asked   = [ 'prices', 'story' ];
 		$answers = SetupQuestions::answer(

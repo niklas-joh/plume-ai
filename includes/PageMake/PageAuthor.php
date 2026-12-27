@@ -271,14 +271,15 @@ final class PageAuthor {
 			[
 				'You write one page of a WordPress website for the person who owns it. <site_data> holds the page to write, what is known about the site, the other pages, pictures and contact forms.',
 				'- Link to another page only with its address from links, exactly as written there. Give a button nothing else unless the person typed the address.',
-				'- Never write an email address, phone number or web address that the person did not type. Write plain placeholder words such as "Your phone number" and list each in to_check.',
+				'- Never write an email address, phone number or web address that the person did not type.',
 				'- Use only pictures from pictures, by their id. A contact form goes in a form section, with its number from contact_forms.',
 				'- Answer by calling plan_page once.',
 				'',
 				SectionList::section_types(),
 				SectionList::word_rules(),
 				SectionList::no_inventing(),
-				'Where a detail is missing, write plain placeholder words, never square brackets, and list each one in to_check.',
+				'left_out, when it is there, names details the person was asked for and did not give. Never mention them and never send visitors to them: no "call us" without a phone number, no placeholder.',
+				'Write around anything else you do not know: leave out the sentence, the question or the fact that needs it. Only where the page makes no sense without a detail, write plain placeholder words as an entry or a paragraph of their own, never inside a sentence and never in square brackets, at most two on a page. to_check lists those placeholder words and nothing else.',
 			]
 		);
 	}

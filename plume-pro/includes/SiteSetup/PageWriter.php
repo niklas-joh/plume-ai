@@ -353,6 +353,7 @@ final class PageWriter {
 				$written         = array_merge( $written, self::words( $page['sections'] ) );
 			}
 		}
+		$left_out = SetupQuestions::left_out( $setup['answers'] );
 
 		return [
 			'title'   => $setup['pages'][ $name ]['title'],
@@ -362,7 +363,7 @@ final class PageWriter {
 				'summary'         => $setup['summary'],
 				'answers'         => SetupQuestions::said( $setup['answers'] ),
 				'already_written' => \mb_substr( implode( "\n", $written ), 0, self::MAX_WORDS ),
-			],
+			] + ( $left_out ? [ 'left_out' => $left_out ] : [] ),
 			'links'   => $links,
 			'known'   => implode( "\n", array_merge( [ $setup['sentence'] ], SetupQuestions::typed( $setup['answers'] ), $added ) ),
 		];

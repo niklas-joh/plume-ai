@@ -353,6 +353,18 @@ final class SetupQuestions {
 	}
 
 	/**
+	 * The contact details the person was asked for and did not give. All of them when the question
+	 * was skipped.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, array{value: mixed, typed: bool}> $answers Answers.
+	 * @return string[] Names, as the boxes are labelled.
+	 */
+	public static function left_out( array $answers ): array {
+		return array_values( array_diff_key( self::reach_fields(), (array) ( $answers[ self::REACH ]['value'] ?? [] ) ) );
+	}
+
+	/**
 	 * The kinds of page, each with what a page added by a rule is called and for.
 	 *
 	 * @since NEXT_VERSION

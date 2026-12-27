@@ -320,7 +320,7 @@ final class WrittenWords {
 					'label' => $label,
 					'text'  => $placeholder,
 				];
-				$state['problems'][]               = \sprintf( 'Section %d: the words hold a phone number, email address or web address that the person did not type. Leave it out, or write plain placeholder words.', $state['number'] );
+				$state['problems'][]               = \sprintf( 'Section %d: the words hold a phone number, email address or web address that the person did not type. Leave out the sentence that needs it.', $state['number'] );
 
 				return $placeholder . substr( $token, strlen( $core ) );
 			},

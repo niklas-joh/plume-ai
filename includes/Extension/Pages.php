@@ -270,7 +270,9 @@ final class Pages {
 	 *
 	 *     @type string $title   Its title.
 	 *     @type string $purpose What it is for, in a sentence.
-	 *     @type array  $data    What else the AI is told, sent as JSON.
+	 *     @type array  $data    What else the AI is told, sent as JSON. A `left_out` entry in it, a list of
+	 *                           names of details the person was asked for and did not give, is written
+	 *                           around: never mentioned, and no placeholder stands in for it.
 	 *     @type array  $links   Pages it may link to: name (letters, digits, `-`, `_`) => title.
 	 *     @type string $known   What the person typed themselves, and nothing an AI or the library supplied.
 	 * }

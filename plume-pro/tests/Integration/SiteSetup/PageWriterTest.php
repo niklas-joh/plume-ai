@@ -83,6 +83,29 @@ class PageWriterTest extends SetupTestCase {
 		$this->assertStringContainsString( 'We bake every morning.', $sent );
 		$this->assertStringContainsString( 'Call or write to us', $sent );
 		$this->assertSame( "A bakery in town.\n020 7946 0018", PageWriter::brief( SetupStore::read(), 'p2' )['known'] );
+		$this->assertStringContainsString( '"left_out":["Email","Address","Opening hours"]', $sent );
+	}
+
+	public function test_nothing_is_named_as_left_out_when_every_contact_detail_was_given(): void {
+		$setup = $this->stored(
+			[
+				'answers' => [
+					'reach' => [
+						'value' => [
+							'email'   => 'a@example.net',
+							'phone'   => '020 7946 0018',
+							'address' => '1 High Street',
+							'hours'   => 'Weekdays',
+						],
+						'typed' => true,
+					],
+				],
+			]
+		);
+
+		PageWriter::write( $setup['id'], 'p1' );
+
+		$this->assertStringNotContainsString( 'left_out', $this->calls[0]['messages'][0]['content'] );
 	}
 
 	public function test_a_second_tab_and_the_scheduled_action_never_pay_for_a_claimed_page(): void {

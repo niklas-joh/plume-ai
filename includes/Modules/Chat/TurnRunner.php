@@ -86,8 +86,8 @@ final class TurnRunner {
 		$surface       = $context->surface;
 		$system        = $context->system;
 		$user_id       = $context->user_id;
-		// Extended per iteration; $context->messages is the original history.
-		$messages = $context->messages;
+		// The provider's copy, extended per iteration; $context->messages stays as the person typed it.
+		$messages = WaitingDraft::ahead_of_request( $context->messages, $context->waiting_draft );
 
 		// editor_block gets no tools, so the provider's text comes
 		// back through the bare-text path below in a single call.

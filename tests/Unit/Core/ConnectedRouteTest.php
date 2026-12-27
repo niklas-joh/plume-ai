@@ -69,6 +69,8 @@ class ConnectedRouteTest extends TestCase {
 			SiteRegistration::OPTION_TOKEN => 'stored-token',
 		];
 		Functions\when( '__' )->returnArg();
+		// No draft waits for review.
+		Functions\when( 'get_transient' )->justReturn( false );
 		Functions\when( 'get_option' )->alias( fn( $key, $fallback = false ) => $this->options[ $key ] ?? $fallback );
 		Functions\when( 'update_option' )->alias(
 			function ( $key, $value ) {

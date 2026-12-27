@@ -325,7 +325,8 @@ export default function ReviewDrawer( {
 		setError( null );
 
 		let message = buildRevisionMessage( savedComments, generalNote );
-		if ( isCreate && draftEdited ) {
+		const sendsOwnDraft = isCreate && draftEdited;
+		if ( sendsOwnDraft ) {
 			// The assistant has not seen the person's own edits, so send them.
 			message += `\n\n${ ownDraftLabel() }\n\n# ${ draftTitle }\n\n${ draftContent }`;
 		}
@@ -340,6 +341,8 @@ export default function ReviewDrawer( {
 					model: selectedModel,
 					context_post_id: currentPlan.post_id ?? 0,
 					surface,
+					// So the server does not send the older, unedited draft too.
+					...( sendsOwnDraft && { has_own_draft: true } ),
 				},
 			} );
 			onReply?.( res );

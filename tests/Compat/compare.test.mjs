@@ -123,3 +123,23 @@ test( "a new design is not blamed for the theme's own fault", () => {
 		judged( on( 'clear' ), on( 'ordinary page' ) ).includes( 'clear' )
 	);
 } );
+
+test( 'a new fault on the ordinary page is not suppressed by judge()', () => {
+	const on = ( page ) => ( {
+		...fault( `${ page }/phone/sideways` ),
+		page,
+		check: 'phone/sideways',
+	} );
+	const judged = ( ...head ) =>
+		judge(
+			[
+				{
+					subject: 'own',
+					base: { pages: [ 'clear' ], findings: [] },
+					head: { pages: [ 'clear', 'new' ], findings: head },
+				},
+			],
+			'own'
+		).faults.map( ( f ) => f.page );
+	assert.ok( judged( on( 'ordinary page' ) ).includes( 'ordinary page' ) );
+} );

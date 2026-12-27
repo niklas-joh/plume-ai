@@ -22,6 +22,7 @@ const TABS = [
 const VOICE_SETTINGS = [ 'site_voice' ];
 const FEATURES_SETTINGS = [
 	'enabled_modules',
+	'who_can_use',
 	'allowed_post_types',
 	'enable_write_tools',
 	'tool_permissions',

@@ -307,6 +307,8 @@ class ChatRestController {
 
 		$user_message_id = $store->add_message( $conv_id, 'user', $content, '', 0, '' === $request_id ? [] : [ 'request_id' => $request_id ] );
 		$history         = $store->get_messages( $conv_id );
+		// Read before the history is shortened below, so an old reply still counts.
+		$read_others = TurnPersister::has_read_others( $history );
 		if ( ProviderFactory::AI_CLIENT_SLUG === $provider_slug ) {
 			// A chat that has started keeps its model.
 			$kept    = self::claude_model_of( $history );
@@ -337,6 +339,7 @@ class ChatRestController {
 			$context_post    = null;
 			$context_post_id = 0;
 		}
+		$this->tool_executor->start_turn( $context_post, $user_id, $read_others );
 
 		$system = ( new ChatSystemPrompt(
 			$injector,

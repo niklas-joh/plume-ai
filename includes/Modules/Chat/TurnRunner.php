@@ -504,6 +504,7 @@ final class TurnRunner {
 			steps:              $steps,
 			page_card:          $page_card,
 			edit_card:          $edit_card,
+			read_others:        $this->tool_executor->has_read_others(),
 		);
 	}
 

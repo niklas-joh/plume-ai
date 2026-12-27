@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\Core\Access;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
@@ -70,7 +71,8 @@ final class PageCreation {
 			return $setting;
 		}
 
-		return ToolPermissions::may_create( 'page', $user_id ) && \user_can( $user_id, 'edit_pages' )
+		// Pages can be written in the background, so the person is asked about here too.
+		return Access::allows( $user_id ) && ToolPermissions::may_create( 'page', $user_id ) && \user_can( $user_id, 'edit_pages' )
 			? null
 			: self::NOT_PERMITTED;
 	}

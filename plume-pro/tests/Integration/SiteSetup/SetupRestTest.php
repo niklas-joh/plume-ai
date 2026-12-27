@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\Core\Access;
 use Plume\Extension\Pages;
 use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\PageWriter;
@@ -45,6 +46,27 @@ class SetupRestTest extends SetupTestCase {
 		$this->replies[] = self::planned();
 
 		return self::call( 'POST', '', [ 'sentence' => self::SENTENCE ] )[1];
+	}
+
+	public function test_someone_the_site_keeps_out_of_plume_reaches_no_route(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$this->assertSame( 200, self::call( 'GET' )[0] );
+		Access::set( 'administrator' );
+
+		foreach ( [
+			[ 'GET', '', [] ],
+			[ 'POST', '', [ 'sentence' => self::SENTENCE ] ],
+			[ 'DELETE', '', [ 'version' => 1 ] ],
+			[ 'POST', '/read', [] ],
+			[ 'POST', '/pages/p1', [] ],
+			[ 'POST', '/drafts', [ 'version' => 1 ] ],
+			[ 'POST', '/undo', [] ],
+			[ 'GET', '/preview/p1', [] ],
+		] as [ $method, $path, $params ] ) {
+			[ $status, $body ] = self::call( $method, $path, $params );
+			$this->assertSame( [ 403, 'plume_no_access' ], [ $status, $body['code'] ], $method . $path );
+		}
+		$this->assertCount( 0, $this->calls );
 	}
 
 	public function test_from_one_sentence_to_every_ticked_page_written(): void {

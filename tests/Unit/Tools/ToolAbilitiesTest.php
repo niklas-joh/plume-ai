@@ -175,7 +175,7 @@ class ToolAbilitiesTest extends TestCase {
 		$registrations = ToolAbilities::registrations();
 
 		$this->assertTrue( ( $registrations['plume/get-recent-posts']['permission_callback'] )( [] ) );
-		$this->assertSame( [ [ 7, 'edit_posts' ] ], $checked );
+		$this->assertSame( [ [ 7, 'use_plume' ], [ 7, 'edit_posts' ] ], $checked );
 		// Writing is off, so a write tool is refused even for a user who holds the capability.
 		$this->assertFalse( ( $registrations['plume/plan-post']['permission_callback'] )( [] ) );
 	}

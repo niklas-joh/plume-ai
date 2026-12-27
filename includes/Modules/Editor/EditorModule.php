@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
+use Plume\Core\Access;
 use Plume\Core\OwnKeyEnding;
 use Plume\DB\ConversationStore;
 use Plume\PageEdit\PageEditing;
@@ -40,6 +41,10 @@ class EditorModule {
 	 * Enqueue the editor script and stylesheet.
 	 */
 	public static function enqueue_assets(): void {
+		if ( ! Access::allows() ) {
+			return;
+		}
+
 		ScreenAssets::enqueue_script( 'editor', [ 'wp-plugins', 'wp-editor', 'wp-data', 'wp-block-editor' ] );
 
 		/**

@@ -98,7 +98,7 @@ Content you submit is sent to the AI provider you choose, and, if you use Plume 
 
 = Who can use the AI features? =
 
-Users who can edit posts (Contributors and above) can use Chat, post drafts and SEO. AI images also need permission to upload files (Authors and above). Only Administrators can change plugin settings.
+Users who can edit posts (Contributors and above) can use Chat, post drafts and SEO. AI images also need permission to upload files (Authors and above). Administrators can limit this to Authors, Editors or Administrators in Settings. Only Administrators can change plugin settings.
 
 = Where is the source code? =
 

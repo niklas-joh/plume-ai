@@ -20,6 +20,7 @@ Save changes
 Saved.
 Saving…
 Someone else
+Started
 Status
 Stop
 Try again

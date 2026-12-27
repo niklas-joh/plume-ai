@@ -220,15 +220,19 @@ export function stepsForAction( action ) {
 		}
 		steps = [ ...offers.slice( 0, MAX_STEPS - 1 ), openEditor ];
 	} else if ( CHAT_ACTIONS.POST_UPDATED === action.action ) {
-		const seeChanges = {
-			...link(
-				'changes',
-				__( 'See what changed', 'plume' ),
-				action.changes_url
-			),
-			track: 'generic',
-		};
-		steps = [ openEditor, seeChanges, ...gaps() ];
+		const extra = action.changes_url
+			? [
+					{
+						...link(
+							'changes',
+							__( 'See what changed', 'plume' ),
+							action.changes_url
+						),
+						track: 'generic',
+					},
+			  ]
+			: [];
+		steps = [ openEditor, ...extra, ...gaps() ];
 	} else {
 		steps = [ openEditor, ...gaps() ];
 	}

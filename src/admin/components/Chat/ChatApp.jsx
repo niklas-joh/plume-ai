@@ -6,12 +6,14 @@ import {
 	useCallback,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { Button } from '@wordpress/components';
+import { Button, Notice } from '@wordpress/components';
 import { chatFromUrl, writeChatToUrl } from './chatAddress';
 import ChatHeader from './ChatHeader';
 import MessageList from './MessageList';
 import Composer from './Composer';
 import ReviewDrawer from './ReviewDrawer';
+import DraftPane from './DraftPane';
+import DraftTabs, { TAB_IDS, useDraftTabs } from './DraftTabs';
 import apiFetch from '@wordpress/api-fetch';
 import ChatOff from '../../home/ChatOff';
 import HistoryModal from '../../home/HistoryModal';
@@ -33,7 +35,7 @@ import useComposerBox from './useComposerBox';
 import useConversations from './useConversations';
 import useOpenConversation from './useOpenConversation';
 import useReplyStream from './useReplyStream';
-import { newRequestId, withFailedSend } from './chatMessages';
+import { isPostDraft, newRequestId, withFailedSend } from './chatMessages';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
 import {
@@ -260,6 +262,48 @@ function Chat() {
 		}
 	} );
 
+	// A new post waiting for review sits beside the chat; everything else, and
+	// every plan while that view is switched off, opens in the review drawer.
+	const besidePlan =
+		window.plumeData?.draftView && isPostDraft( drawerPlan )
+			? drawerPlan
+			: null;
+	const draftTabs = useDraftTabs( besidePlan?.id ?? null, isPhone );
+	const hasTabs = Boolean( besidePlan ) && isPhone;
+	const [ draftGone, setDraftGone ] = useState( false );
+	const chatRef = useRef( null );
+	const focusBoxRef = useRef( false );
+
+	useEffect( () => {
+		setDraftGone( false );
+	}, [ activeConvId ] );
+
+	// The draft's buttons went with it, so the message box takes the focus.
+	useEffect( () => {
+		if ( ! besidePlan && focusBoxRef.current ) {
+			focusBoxRef.current = false;
+			chatRef.current?.querySelector( '.plume-composer__input' )?.focus();
+		}
+	}, [ besidePlan ] );
+
+	/**
+	 * Take a draft off the screen once it is saved, removed or gone. A newer
+	 * version that has arrived meanwhile stays.
+	 *
+	 * @param {string} planId Plan that is finished with.
+	 */
+	function closeDraft( planId ) {
+		focusBoxRef.current = true;
+		setDrawerPlan( ( current ) =>
+			current?.id === planId ? null : current
+		);
+	}
+
+	function showApplied( applied ) {
+		setMessages( ( prev ) => [ ...prev, toAppliedPlanMessage( applied ) ] );
+		refreshGaps();
+	}
+
 	useEffect( () => {
 		loadConversations();
 		// The address names the chat to return to; the effect on activeConvId
@@ -359,6 +403,7 @@ function Chat() {
 			return;
 		}
 		runningRef.current = true;
+		setDraftGone( false );
 
 		let convId = activeConvRef.current;
 		const startedAt = openCountRef.current;
@@ -441,6 +486,7 @@ function Chat() {
 					surface: SURFACE_ADMIN_CHAT,
 					request_id: requestId,
 					...( draft && { starter: draft.name } ),
+					...( draft?.date && { schedule_at: draft.date } ),
 				},
 				stream,
 				startStream,
@@ -605,6 +651,14 @@ function Chat() {
 				}
 				creditStatus={ creditStatus }
 			/>
+			{ draftGone && (
+				<Notice
+					status="warning"
+					onRemove={ () => setDraftGone( false ) }
+				>
+					{ __( 'This draft is no longer available.', 'plume' ) }
+				</Notice>
+			) }
 		</>
 	);
 	const voiceText = voiceLine( voice );
@@ -701,11 +755,60 @@ function Chat() {
 		);
 	}
 
+	// On a phone the chat and the draft are tab panels, and one is hidden.
+	const panel = ( name, className ) =>
+		hasTabs
+			? {
+					className:
+						draftTabs.tab === name
+							? className
+							: `${ className } is-hidden`,
+					id: TAB_IDS[ name ].panel,
+					role: 'tabpanel',
+					'aria-labelledby': TAB_IDS[ name ].tab,
+				}
+			: { className };
+
 	return (
 		<Screen layout="app" className="plume-chat-screen" header={ header }>
 			{ /* Anchor for the review drawer. */ }
-			<div className="plume-chat">
-				{ view }
+			<div
+				ref={ chatRef }
+				className={
+					besidePlan ? 'plume-chat plume-chat--draft' : 'plume-chat'
+				}
+			>
+				{ hasTabs && (
+					<DraftTabs
+						tab={ draftTabs.tab }
+						unseen={ draftTabs.unseen }
+						onSelect={ draftTabs.select }
+					/>
+				) }
+				{ /* Always here, so a draft never rebuilds the chat beside it. */ }
+				<div { ...panel( 'chat', 'plume-chat__main' ) }>{ view }</div>
+				{ besidePlan && (
+					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
+						<DraftPane
+							key={ activeConvId }
+							plan={ besidePlan }
+							isBusy={ isLoading }
+							isPhone={ isPhone }
+							onSaved={ ( applied ) => {
+								// The person may have opened another chat while it saved.
+								if ( activeConvRef.current === activeConvId ) {
+									closeDraft( besidePlan.id );
+									showApplied( applied );
+								}
+							} }
+							onDiscarded={ () => closeDraft( besidePlan.id ) }
+							onGone={ () => {
+								closeDraft( besidePlan.id );
+								setDraftGone( true );
+							} }
+						/>
+					</div>
+				) }
 
 				{ historyOpen && (
 					<HistoryModal
@@ -728,7 +831,7 @@ function Chat() {
 					/>
 				) }
 
-				{ drawerPlan && (
+				{ drawerPlan && ! besidePlan && (
 					<ReviewDrawer
 						// A different plan, from a new reply or another conversation,
 						// must start from its own draft, not the one on screen.
@@ -744,11 +847,7 @@ function Chat() {
 						selectedModel={ model }
 						onApply={ ( applied ) => {
 							setDrawerPlan( null );
-							setMessages( ( prev ) => [
-								...prev,
-								toAppliedPlanMessage( applied ),
-							] );
-							refreshGaps();
+							showApplied( applied );
 						} }
 						onClose={ () => setDrawerPlan( null ) }
 						onMessagesRefresh={ () => loadMessages( activeConvId ) }

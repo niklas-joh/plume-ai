@@ -45,7 +45,7 @@ function sampleSrc( url, width ) {
  * @param {Element} element Element inside the frame.
  * @return {boolean} False when it is hidden.
  */
-function isShown( element ) {
+export function isShown( element ) {
 	const view = element.ownerDocument.defaultView;
 	for ( let node = element; node; node = node.parentElement ) {
 		const style = view.getComputedStyle( node );
@@ -89,7 +89,7 @@ export function isGoodSample( doc, width ) {
  * @param {HTMLIFrameElement} frame The frame.
  * @return {?Document} Null when it cannot be read.
  */
-function documentOf( frame ) {
+export function documentOf( frame ) {
 	try {
 		return frame.contentDocument;
 	} catch {

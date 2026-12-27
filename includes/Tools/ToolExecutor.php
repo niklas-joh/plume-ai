@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Modules\Chat\DraftPage;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;
@@ -862,7 +863,7 @@ class ToolExecutor {
 		if ( $this->read_others ) {
 			// The list already allows this change, so "Always allow" would change nothing.
 			$data['can_always_allow'] = false;
-			\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
+			\set_transient( self::plan_transient_key( $user_id, $id ), $data, self::plan_lifetime( $data ) );
 			return $data;
 		}
 
@@ -913,9 +914,34 @@ class ToolExecutor {
 		$data['status'] = 'pending_approval';
 		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
 		$data['can_always_allow'] = ToolPermissions::may_change_list( $user_id );
-		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
+		\set_transient( self::plan_transient_key( $user_id, $id ), $data, self::plan_lifetime( $data ) );
 
 		return $data;
+	}
+
+	/**
+	 * Whether a plan is a new post waiting to be saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
+	 * @return bool
+	 */
+	public static function is_post_draft( array $plan ): bool {
+		return 'create' === ( $plan['plan_type'] ?? '' ) && 'post' === ( $plan['post_type'] ?? 'post' );
+	}
+
+	/**
+	 * How long a plan waits for review.
+	 *
+	 * A new post shown beside the chat looks as if it will stay, so it is kept for a week.
+	 * Every other plan, and every plan where that view is switched off, is kept for an hour.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
+	 * @return int Seconds.
+	 */
+	public static function plan_lifetime( array $plan ): int {
+		return self::is_post_draft( $plan ) && DraftPage::enabled() ? 7 * DAY_IN_SECONDS : HOUR_IN_SECONDS;
 	}
 
 	/**

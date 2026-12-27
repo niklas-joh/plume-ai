@@ -229,6 +229,8 @@ class PublicWordsTest extends IntegrationTestCase {
 	}
 
 	public function test_a_page_address_with_www_is_the_same_site(): void {
+		// Before the option is read, as a WP_HOME constant would win over the option.
+		add_filter( 'pre_option_home', static fn(): string => 'http://example.org' );
 		add_filter( 'page_link', static fn(): string => 'http://www.example.org/beds/' );
 
 		$this->assertTrue( PublicWords::seen( $this->page ) );

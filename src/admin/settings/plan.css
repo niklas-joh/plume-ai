@@ -54,8 +54,8 @@
 	border-radius: var(--plume-radius-md);
 }
 
-/* The picture leads; what it can and cannot do reads as its small print. */
-.plume-upgrade-feature p {
+/* What the feature cannot do reads as its small print. */
+.plume-upgrade-limits {
 	color: var(--plume-color-text-secondary);
 	font-size: var(--plume-text-sm);
 }

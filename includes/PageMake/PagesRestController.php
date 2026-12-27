@@ -112,7 +112,7 @@ final class PagesRestController {
 			]
 		);
 
-		return \count( $pages ) < 2 ? '' : AdminMenu::plan_url();
+		return \count( $pages ) < 2 ? '' : AdminMenu::plan_url() . '#plume-plan';
 	}
 
 	/**

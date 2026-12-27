@@ -509,6 +509,7 @@ class PageMakeTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'pro_hint', self::ask( 'GET', $first )->get_data() );
 		self::ask( 'POST', $second );
 		$this->assertStringContainsString( 'page=plume-settings', self::ask( 'GET', $first )->get_data()['pro_hint'] );
+		$this->assertStringEndsWith( '#plume-plan', self::ask( 'GET', $first )->get_data()['pro_hint'], 'The offer, not the usage figures above it.' );
 
 		$this->assertSame( 200, self::ask( 'POST', 'hint' )->get_status() );
 		$this->assertArrayNotHasKey( 'pro_hint', self::ask( 'GET', $first )->get_data() );

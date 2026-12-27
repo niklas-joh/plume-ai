@@ -23,7 +23,7 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 * **One place to review**: the posts Plume drafts for you wait under Calendar, Activity until you approve or reject them.
 * **Room to keep writing**: a larger monthly allowance, so a busy month of drafts, rewrites and SEO suggestions has more room to run. Plume Pro passes your licence to the Plume managed service for you, which applies the larger allowance that comes with it.
 * **Plan my week**: press a button and Plume looks at the coming week of your calendar, finds the free days and writes a post for each one, up to four each time. Or let it plan every week by itself, on the day and at the time you choose (Sunday at 6 pm unless you change it), or soon after. Every post waits in your review inbox, so nothing is scheduled or published until you approve it.
-* **Set up your site**: answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. Publish them together, and put everything back with one press. On a site that has pages, Plume reads your main pages first and writes new versions at the same addresses, which you compare with today's before you publish. For pages made in the WordPress editor (Gutenberg), not Elementor or Divi. With Plume credits, planning and writing use your monthly credits, and you see an estimate before each step. It does not work with an Ollama server. Up to eight pages that exist, once for each site. To do it again, put everything back first. Pages made with a page builder, and very long pages, stay as they are.
+* **Set up your site**: answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. Publish them together, and put everything back with one press. On a site that has pages, Plume reads your main pages first and writes new versions at the same addresses, which you compare with today's before you publish. For pages made in the WordPress editor (Gutenberg), not Elementor or Divi. With Plume credits, planning and writing use your monthly credits, and you see an estimate before each step.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
@@ -43,6 +43,10 @@ No. Plume Pro adds to Plume AI and needs it to be installed and active.
 = What does Plume Pro change? =
 
 It adds a calendar for your posts, Plan my week and a guided set-up for a new site or the one you have, which writes your main pages together in one design, and gives you a larger monthly allowance on the Plume managed service, with your licence handled for you. The larger allowance applies when Plume uses Plume credits. Plan my week works with either Plume credits or Claude set up in WordPress. Setting up your site also works with your own OpenAI, Google Gemini or Claude key.
+
+= Which pages can get a new look? =
+
+Up to eight published pages made in the WordPress editor (Gutenberg), once for each site. Pages made with Elementor, Divi or another page builder, and very long pages, stay as they are. To give the site another new look, put everything back first. You can also ask for a new version of a single page in chat. Setting up your site does not work with an Ollama server.
 
 = Can I use my own API key with Plume Pro? =
 

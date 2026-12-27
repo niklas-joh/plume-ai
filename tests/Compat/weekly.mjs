@@ -102,6 +102,9 @@ export const listed = ( list, mode ) => {
 		: [ 'none', ...names, list.busy.join( '+' ) ];
 };
 
+/** No page has this many of one fault, so a larger count is not believed. */
+const MOST_OF_ONE = 1e6;
+
 /**
  * Add up one case's findings by place.
  *
@@ -127,7 +130,7 @@ function byPlace( findings ) {
 			const count = Number( finding.count );
 			place.counts[ key ] =
 				( place.counts[ key ] || 0 ) +
-				( Number.isFinite( count ) && count > 0 ? count : 1 );
+				( count > 0 && count < MOST_OF_ONE ? count : 1 );
 		}
 	}
 	return places;
@@ -266,6 +269,18 @@ export function compare( { previous, results, slots, list, lost } ) {
 function compareRun( { out, before, slot, mode, list, results } ) {
 	const run = results[ `${ mode }-${ slot }` ];
 	const cases = listed( list, mode );
+	// What a case lists when it got as far as being checked.
+	const tried = 'themes' === mode ? 'pages' : 'ran';
+	const triedSomewhere = ( subject ) =>
+		Object.entries( results ).some(
+			( [ name, other ] ) =>
+				name.startsWith( `${ mode }-` ) &&
+				other.results.some(
+					( r ) =>
+						r?.subject === subject &&
+						Array.isArray( r.head?.[ tried ] )
+				)
+		);
 	let missing = 0;
 	let unavailable = 0;
 	let tooNew = 0;
@@ -298,12 +313,17 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 		if ( result.tooNew ) {
 			tooNew++;
 			out.tooNew.push( row );
+			// A newer WordPress that did try it speaks for it. If none did, nothing has looked.
+			if ( ! triedSomewhere( subject ) ) {
+				carry();
+			}
 			continue;
 		}
 		const error = result.head?.error;
 		if (
 			result.skipped ||
-			String( error ).startsWith( 'could not be switched on' )
+			( 'string' === typeof error &&
+				error.startsWith( 'could not be switched on' ) )
 		) {
 			unavailable++;
 			out.unavailable.push( row );
@@ -315,7 +335,6 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 			carry();
 			continue;
 		}
-		const tried = 'themes' === mode ? 'pages' : 'ran';
 		if ( error || ! Array.isArray( result.head?.[ tried ] ) ) {
 			out.blocked.push( {
 				...row,
@@ -360,7 +379,10 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 function compareCase( { out, row, result, prior, keep, formless } ) {
 	const { mode } = row;
 	const places = byPlace( result.head.findings );
-	const looks = [ ...( result.head.pages || [] ), 'ordinary page' ];
+	const looks = [
+		...( Array.isArray( result.head.pages ) ? result.head.pages : [] ),
+		'ordinary page',
+	];
 	// A design that could not be made has no pages this week, so theirs are not looked at.
 	const refused = ( where ) =>
 		[ ...places.keys() ].some(

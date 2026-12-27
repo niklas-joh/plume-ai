@@ -274,12 +274,13 @@ export function issueBody(
 	}
 	const faults = grouped( found, list, found.faults );
 	const fresh = faults.filter( ( f ) => f.isNew ).length;
-	lines.push(
-		'',
-		needsAttention( found )
-			? `**Faults: ${ faults.length } (${ fresh } new).**`
-			: '**No faults, and everything was checked.**'
-	);
+	let headline = `**Faults: ${ faults.length } (${ fresh } new).**`;
+	if ( ! needsAttention( found ) ) {
+		headline = found.formless.length
+			? '**No faults in what was checked.**'
+			: '**No faults, and everything was checked.**';
+	}
+	lines.push( '', headline );
 	const table = ( title, rows, column ) => {
 		if ( ! rows.length ) {
 			return;

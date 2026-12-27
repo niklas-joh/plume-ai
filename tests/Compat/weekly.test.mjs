@@ -504,6 +504,33 @@ test( 'the oldest supported, newest and coming WordPress are tried', async () =>
 	] );
 } );
 
+test( 'a beta probe that fails stops the lookup', async () => {
+	await assert.rejects(
+		wordpressVersions( {
+			minimum: '6.9',
+			all: [ '6.9.12', '7.2' ],
+			exists: async () => {
+				throw new Error( 'answered 500' );
+			},
+		} )
+	);
+} );
+
+test( 'faults are kept when no WordPress can try the new release', () => {
+	const first = run(
+		week( { 'themes/astra': found( madeFault( 'sideways' ) ) } )
+	);
+	const tooNew = week( {
+		'themes/astra': { tooNew: '7.3', head: undefined },
+	} );
+	assert.equal( run( tooNew, keep( first ) ).rechecks.length, 1 );
+	// Another version that did try the theme speaks for it.
+	tooNew[ 'themes-beta' ] = {
+		results: [ { subject: 'astra', head: found().head } ],
+	};
+	assert.equal( run( tooNew, keep( first ) ).rechecks.length, 0 );
+} );
+
 test( 'a release is compared by its numbers, not its text', () => {
 	assert.equal( newerThan( '7.1', '6.9.12' ), true );
 	assert.equal( newerThan( '7.3', '7.3-beta1' ), false );

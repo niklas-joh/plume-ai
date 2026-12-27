@@ -13,9 +13,6 @@ on:
   schedule:
     - cron: '23 3 * * 6'
   workflow_dispatch:
-  pull_request:
-    paths:
-      - '.github/workflows/compat-weekly.yml'
 
 permissions:
   contents: read
@@ -101,7 +98,7 @@ jobs:
   report:
     name: Report
     needs: [versions, check]
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -154,7 +151,7 @@ jobs:
   preview:
     name: Preview
     needs: [versions, check]
-    if: ${{ !cancelled() && (github.ref != 'refs/heads/main' || github.event_name == 'pull_request') }}
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

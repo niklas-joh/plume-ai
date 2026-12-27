@@ -111,7 +111,7 @@ export default function Check( {
 	);
 	return (
 		<>
-			<section className="plume-setup__panel" ref={ panel }>
+			<section className="plume-setup__panel is-checking" ref={ panel }>
 				<h1 tabIndex={ -1 }>
 					{ __( 'Walk through your site', 'plume-pro' ) }
 				</h1>

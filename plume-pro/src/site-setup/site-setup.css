@@ -116,6 +116,11 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	max-height: 82%;
 }
 
+/* The check is made on the page itself, which gets more room than the panel. */
+.plume-setup__panel:where(.is-checking) {
+	max-height: 45%;
+}
+
 .plume-setup__panel.is-alone {
 	max-height: none;
 	margin: auto;
@@ -165,6 +170,17 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	background: var(--plume-color-bg);
 }
 
+/* Fields to confirm run on under the foot, so what is there fades out above it. */
+.plume-setup__foot.has-more::before {
+	position: absolute;
+	bottom: 100%;
+	height: var(--plume-space-6);
+	background: linear-gradient(transparent, var(--plume-color-bg));
+	content: "";
+	inset-inline: 0;
+	pointer-events: none;
+}
+
 /* A screen on its own keeps its buttons with its words, not at the foot. */
 .plume-setup__panel.is-alone .plume-setup__foot {
 	position: static;
@@ -177,6 +193,11 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 
 .plume-setup__panel.is-asking .plume-setup__foot {
 	margin-top: 0;
+}
+
+/* Room for the fade, so that the last box is clear once scrolled to. */
+.plume-setup__panel .plume-setup__foot.has-more {
+	margin-top: var(--plume-space-6);
 }
 
 .plume-setup__seen,

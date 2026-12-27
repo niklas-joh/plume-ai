@@ -82,7 +82,6 @@ export default function Business( {
 	// nothing there looks like somebody else's.
 	let asking = true;
 	if ( state.pages.length && state.read && ! state.understood ) {
-		asking = false;
 		screen = (
 			<Understood
 				state={ state }

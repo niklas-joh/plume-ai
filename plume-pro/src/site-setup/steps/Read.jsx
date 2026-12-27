@@ -228,7 +228,7 @@ export function Understood( { state, busy, send, onDone, onShow } ) {
 					</div>
 				);
 			} ) }
-			<div className="plume-setup__foot">
+			<div className="plume-setup__foot has-more">
 				{ ! state.questions.length && state.can.write && (
 					<Cost state={ state } estimate={ state.estimate } />
 				) }

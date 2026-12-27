@@ -90,13 +90,10 @@ class TierStatusPage {
 				<p><?php echo esc_html( $allowance_note ); ?></p>
 				<?php endif; ?>
 				<div class="plume-upgrade-feature">
-					<?php
-					// The picture goes here: today's page and its new version on the try-out site, as
-					// assets/samples/site-setup.webp at 1120 by 630, printed with width 560 and height 315.
-					?>
+					<img src="<?php echo esc_url( PLUME_URL . 'assets/samples/site-setup.webp' ); ?>" alt="<?php echo esc_attr__( 'A café homepage before and after: plain text with a small photo, then the new version with a large photo, a headline and a button to book a table.', 'plume' ); ?>" width="560" height="315">
 					<p><?php esc_html_e( 'Already have a site? Plume reads your main pages first, then writes new versions around your own facts, at the same addresses, up to eight pages, once for each site. To do it again, put everything back first. Compare new and today before you publish, and put everything back with one press. For pages made in the WordPress editor. Pages made with Elementor, Divi or another page builder, and very long pages, stay as they are. It does not work with an Ollama server.', 'plume' ); ?></p>
+					<p><?php esc_html_e( 'Starting a new site? Answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. For sites without pages of their own yet, in the WordPress editor (Gutenberg), not Elementor or Divi. It does not work with an Ollama server.', 'plume' ); ?></p>
 				</div>
-				<p><?php esc_html_e( 'Starting a new site? Answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. For sites without pages of their own yet, in the WordPress editor (Gutenberg), not Elementor or Divi. It does not work with an Ollama server.', 'plume' ); ?></p>
 				<div class="plume-upgrade-actions">
 					<?php if ( '' !== $ending['needsUpdate'] ) : ?>
 					<span>

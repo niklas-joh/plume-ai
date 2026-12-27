@@ -603,6 +603,88 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertSame( $reply['edit_card']['pro_hint'], end( $kept )['edit_card']['pro_hint'] );
 	}
 
+	public function test_a_table_cell_swap_of_a_phone_number_adds_the_pro_hint(): void {
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $admin );
+		$table         = "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><tbody><tr><td>01632 960123</td><td>Monday to Friday</td></tr></tbody></table></figure>\n<!-- /wp:table -->";
+		$id            = $this->page( [ $table ], [ 'post_title' => 'Contact' ] );
+		$this->replies = [
+			$this->revises( $id ),
+			$this->proposes(
+				[
+					[
+						'op'   => 'table',
+						'part' => 1,
+						'rows' => [ [ '01632 960999', 'Monday to Friday' ] ],
+					],
+				]
+			),
+		];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Phone' ] )->get_data()['id'];
+		$path          = "/plume/v1/conversations/{$conversation}/messages";
+
+		$reply = (array) $this->rest_do( 'POST', $path, [ 'content' => 'On Contact, the number changed.' ] )->get_data();
+
+		$this->assertStringEndsWith( '#plume-plan', $reply['edit_card']['pro_hint'] );
+	}
+
+	public function test_a_swap_section_with_a_new_phone_number_adds_the_pro_hint(): void {
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $admin );
+		$phone_block   = "<!-- wp:paragraph -->\n<p>Call 01632 960123.</p>\n<!-- /wp:paragraph -->";
+		$id            = $this->page( [ $phone_block ], [ 'post_title' => 'Contact' ] );
+		$this->replies = [
+			$this->revises( $id ),
+			$this->proposes(
+				[
+					[
+						'op'      => 'swap_section',
+						'part'    => 1,
+						'section' => [
+							'type'  => 'text',
+							'tone'  => 'plain',
+							'title' => 'Contact',
+							'text'  => 'Call 01632 960999.',
+						],
+					],
+				]
+			),
+		];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Phone' ] )->get_data()['id'];
+		$path          = "/plume/v1/conversations/{$conversation}/messages";
+
+		$reply = (array) $this->rest_do( 'POST', $path, [ 'content' => 'On Contact, the number changed.' ] )->get_data();
+
+		$this->assertStringEndsWith( '#plume-plan', $reply['edit_card']['pro_hint'] );
+	}
+
+	public function test_a_picture_alt_swap_of_a_phone_number_adds_the_pro_hint(): void {
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $admin );
+		$old           = $this->image( 'phone-old.jpg', 'Call 01632 960123' );
+		$new           = $this->image( 'phone-new.jpg', 'Call 01632 960999' );
+		$picture       = '<!-- wp:image {"id":' . $old . '} -->' . "\n" . '<figure class="wp-block-image"><img src="https://example.org/phone-old.jpg" alt="Call 01632 960123" class="wp-image-' . $old . '"/></figure>' . "\n" . '<!-- /wp:image -->';
+		$id            = $this->page( [ $picture ], [ 'post_title' => 'Contact' ] );
+		$this->replies = [
+			$this->revises( $id ),
+			$this->proposes(
+				[
+					[
+						'op'       => 'picture',
+						'part'     => 1,
+						'image_id' => $new,
+					],
+				]
+			),
+		];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Photo' ] )->get_data()['id'];
+		$path          = "/plume/v1/conversations/{$conversation}/messages";
+
+		$reply = (array) $this->rest_do( 'POST', $path, [ 'content' => 'On Contact, the picture changed.' ] )->get_data();
+
+		$this->assertStringEndsWith( '#plume-plan', $reply['edit_card']['pro_hint'] );
+	}
+
 	public function test_a_reply_with_no_change_is_shown_on_the_card_and_stays_out_of_the_chat(): void {
 		$id            = $this->page( [ self::columns( 'Monday to Friday.' ) ], [ 'post_title' => 'Visit us' ] );
 		$asked         = $this->proposes( [] );

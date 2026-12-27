@@ -35,6 +35,11 @@ final class PlainWriting {
 	private const INLINE = [ 'a', 'strong', 'em', 'b', 'i', 'u', 's', 'del', 'ins', 'mark', 'kbd', 'q', 'cite', 'code', 'sup', 'sub', 'br', 'img' ];
 
 	/**
+	 * Tags that hold nothing and are never closed.
+	 */
+	private const VOID_TAGS = [ 'br', 'img', 'hr' ];
+
+	/**
 	 * Each block: its own tags, the attributes of its comment, and the class core writes on a tag.
 	 */
 	private const BLOCKS = [
@@ -193,8 +198,9 @@ final class PlainWriting {
 		$tags    = new \WP_HTML_Tag_Processor( $html );
 		$allowed = array_merge( $rules['tags'], self::INLINE );
 		// Null outside a link; inside one, whether it has shown anything yet.
-		$link  = null;
-		$raise = 0;
+		$link = null;
+		// The tags still open. Each must be closed in turn, so that none runs on into the page.
+		$open = [];
 
 		while ( $tags->next_token() ) {
 			$type = $tags->get_token_type();
@@ -221,36 +227,34 @@ final class PlainWriting {
 				return false;
 			}
 
-			if ( 'sup' === $tag || 'sub' === $tag ) {
-				$raise += $tags->is_tag_closer() ? -1 : 1;
-				// Each level is smaller than the last.
-				if ( $raise > 1 ) {
-					return false;
-				}
-			}
-
-			// A link ends at its closing tag, or where the next one starts.
-			if ( 'a' === $tag ) {
-				if ( false === $link ) {
-					return false;
-				}
-				$link = $tags->is_tag_closer() ? null : false;
-			}
-
 			if ( $tags->is_tag_closer() ) {
+				if ( array_pop( $open ) !== $tag || ( 'a' === $tag && false === $link ) ) {
+					return false;
+				}
+				$link = 'a' === $tag ? null : $link;
 				continue;
 			}
 
-			if ( ! self::accepts_attributes( $tags, $tag, $rules['classes'][ $tag ] ?? [] ) ) {
+			// Words raised or lowered twice, or a tag inside itself, can shrink to nothing.
+			$raised = 'sup' === $tag || 'sub' === $tag;
+			if ( ( $raised && array_intersect( [ 'sup', 'sub' ], $open ) )
+				|| ( in_array( $tag, self::INLINE, true ) && in_array( $tag, $open, true ) )
+				|| ! self::accepts_attributes( $tags, $tag, $rules['classes'][ $tag ] ?? [] )
+			) {
 				return false;
 			}
+
+			if ( ! in_array( $tag, self::VOID_TAGS, true ) ) {
+				$open[] = $tag;
+			}
+			$link = 'a' === $tag ? false : $link;
 
 			if ( 'img' === $tag && null !== $link ) {
 				$link = true;
 			}
 		}
 
-		return null === $link && ! $tags->paused_at_incomplete_token();
+		return [] === $open && ! $tags->paused_at_incomplete_token();
 	}
 
 	/**
@@ -322,7 +326,14 @@ final class PlainWriting {
 
 		$id = \attachment_url_to_postid( $src );
 		if ( 0 === $id && 1 === preg_match( '/-\d+x\d+(\.\w+)$/', $src, $size ) ) {
-			$id    = \attachment_url_to_postid( substr( $src, 0, -strlen( $size[0] ) ) . $size[1] );
+			// A very large or turned photo is stored under a marked name, its sizes under the plain one.
+			$original = substr( $src, 0, -strlen( $size[0] ) );
+			foreach ( [ '', '-scaled', '-rotated' ] as $mark ) {
+				$id = \attachment_url_to_postid( $original . $mark . $size[1] );
+				if ( 0 !== $id ) {
+					break;
+				}
+			}
 			$sizes = 0 === $id ? [] : (array) ( \wp_get_attachment_metadata( $id )['sizes'] ?? [] );
 			if ( ! in_array( \wp_basename( $src ), array_column( $sizes, 'file' ), true ) ) {
 				return false;

@@ -88,7 +88,7 @@ final class DraftPage {
 	 */
 	public static function view( string $plan_id, array $plan, string $proposed ): array {
 		return [
-			'draft_url' => self::url( $plan_id, $plan ),
+			'draft_url' => self::url( $plan_id, $plan, $proposed ),
 			'parts'     => array_map( 'serialize_block', self::blocks( $proposed ) ),
 		] + self::named( $proposed );
 	}
@@ -119,14 +119,14 @@ final class DraftPage {
 		}
 
 		\remove_filter( 'the_content', [ $GLOBALS['wp_embed'], 'autoembed' ], 8 );
-		// At PHP_INT_MAX priority so this runs after everything else has had its chance to produce output.
+		// Run last, so that another plugin has sent its own headers and cannot replace these.
 		\add_filter( 'template_include', [ self::class, 'send_headers' ], PHP_INT_MAX );
 
 		FrontFrame::serve( $wp, self::stand_in( $draft['title'], $draft['content'] ), self::MARKER );
 	}
 
 	/**
-	 * Add the draft's own headers, beside any the site sends. Without them it is not drawn at all.
+	 * Add the draft's own headers, beside any the site sends. Without them no template is used.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $template Template about to be used.
@@ -145,12 +145,13 @@ final class DraftPage {
 	/**
 	 * The address of the draft in the theme.
 	 *
-	 * @param string $plan_id The waiting plan.
-	 * @param array  $plan    The stored plan.
+	 * @param string $plan_id  The waiting plan.
+	 * @param array  $plan     The stored plan.
+	 * @param string $proposed Its body as it would be saved.
 	 * @return string '' when it cannot be shown that way.
 	 */
-	private static function url( string $plan_id, array $plan ): string {
-		if ( ! FrontFrame::same_origin() || null === self::drawable( $plan ) ) {
+	private static function url( string $plan_id, array $plan, string $proposed ): string {
+		if ( ! FrontFrame::same_origin() || null === self::drawable( $plan, $proposed ) ) {
 			return '';
 		}
 
@@ -176,10 +177,11 @@ final class DraftPage {
 	/**
 	 * The title and body to draw, if the current user's plan may be drawn at all.
 	 *
-	 * @param array $plan The stored plan.
+	 * @param array       $plan     The stored plan.
+	 * @param string|null $proposed Its body as it would be saved, when the caller already has it.
 	 * @return array{title: string, content: string}|null
 	 */
-	private static function drawable( array $plan ): ?array {
+	private static function drawable( array $plan, ?string $proposed = null ): ?array {
 		if ( ! self::enabled()
 			|| 'create' !== ( $plan['plan_type'] ?? '' )
 			|| 'post' !== ( $plan['post_type'] ?? 'post' )
@@ -191,13 +193,13 @@ final class DraftPage {
 		}
 
 		// The same body the review shows and saving would store.
-		$applier = new PlanApplier( new PostWriter( new ToolRegistry() ) );
-		$preview = $applier->preview( $plan, \get_current_user_id() );
-		$content = (string) ( $preview['proposed'] ?? '' );
+		$content = $proposed ?? (string) ( ( new PlanApplier( new PostWriter( new ToolRegistry() ) ) )->preview( $plan, \get_current_user_id() )['proposed'] ?? '' );
 		// Cleaned as saving cleans it, because themes print a title as it is.
 		$title = \sanitize_text_field( (string) ( $plan['title'] ?? '' ) );
 
-		if ( '' === $title || '' === $content || ! PlainWriting::is_visible_text( $title ) || ! PlainWriting::accepts( $content ) ) {
+		// A theme's browser reads "&#8238;" in a title as the character it names.
+		$read = \WP_HTML_Decoder::decode_text_node( $title );
+		if ( '' === $title || '' === $content || ! PlainWriting::is_visible_text( $read ) || ! PlainWriting::accepts( $content ) ) {
 			return null;
 		}
 
@@ -307,7 +309,7 @@ final class DraftPage {
 				continue;
 			}
 			// Anything that points somewhere, whatever the tag.
-			foreach ( [ 'href', 'xlink:href', 'src' ] as $name ) {
+			foreach ( [ 'href', 'xlink:href', 'src', 'poster' ] as $name ) {
 				$url = $tags->get_attribute( $name );
 				if ( is_string( $url ) && '' !== $url ) {
 					$links[] = [

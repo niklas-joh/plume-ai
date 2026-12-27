@@ -143,6 +143,33 @@ class DraftPageTest extends IntegrationTestCase {
 		$this->assertNull( $wpdb->get_var( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE ID = %d", $post->ID ) ) );
 	}
 
+	public function test_the_review_names_every_address_and_picture(): void {
+		$id      = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$picture = wp_get_attachment_url( $id );
+		$view    = $this->preview( $this->stage( [ 'content' => "[![A field]({$picture})](https://example.com/field)" ] ) );
+
+		$this->assertNotSame( '', $view['draft_url'] );
+		$this->assertSame(
+			[
+				[
+					'url' => $picture,
+					'alt' => 'A field',
+				],
+			],
+			$view['pictures']
+		);
+		$this->assertSame( 'https://example.com/field', $view['links'][0]['url'] );
+
+		$video = $this->preview( $this->stage( [ 'content' => '<video poster="https://elsewhere.example/p.png"></video>' ] ) );
+		$this->assertSame( '', $video['draft_url'] );
+		$this->assertContains( 'https://elsewhere.example/p.png', wp_list_pluck( $video['links'], 'url' ) );
+	}
+
+	public function test_a_title_that_reads_as_hidden_characters_is_not_drawn(): void {
+		$this->assertSame( '', $this->preview( $this->stage( [ 'title' => 'Bread &#8238;daerb' ] ) )['draft_url'] );
+		$this->assertNotSame( '', $this->preview( $this->stage( [ 'title' => 'Bread &amp; butter' ] ) )['draft_url'] );
+	}
+
 	public function test_comments_show_as_they_would_on_the_saved_post(): void {
 		$url = $this->preview( $this->stage() )['draft_url'];
 

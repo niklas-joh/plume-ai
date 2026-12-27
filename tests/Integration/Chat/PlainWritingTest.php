@@ -84,6 +84,18 @@ MD;
 		$this->assertFalse( PlainWriting::accepts( "<!-- wp:paragraph -->\n<p><img src=\"{$full}\" srcset=\"{$full} 2x\"></p>\n<!-- /wp:paragraph -->" ) );
 	}
 
+	public function test_the_sizes_of_a_very_large_photo_pass_too(): void {
+		add_filter( 'big_image_size_threshold', static fn(): int => 400 );
+		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		// The stored file is now the scaled one, and its sizes keep the uploaded name.
+		$this->assertStringContainsString( '-scaled', (string) wp_get_attachment_url( $id ) );
+		$sized = (string) wp_get_attachment_image_url( $id, 'medium' );
+		$this->assertStringNotContainsString( '-scaled', $sized );
+
+		$saved = ( new PostSaver() )->content( "![A field]({$sized})" );
+		$this->assertTrue( PlainWriting::accepts( $saved ), $saved );
+	}
+
 	/**
 	 * @dataProvider refused_html
 	 *
@@ -107,6 +119,12 @@ MD;
 			'a span'                    => [ '<span>words</span>' ],
 			'small print'               => [ '<small>words</small>' ],
 			'text raised twice'         => [ '<sup><sup>words</sup></sup>' ],
+			'raised then lowered'       => [ '<sup><sub>words</sub></sup>' ],
+			'raised after stray ends'   => [ '</sup></sup><sup><sup>words</sup></sup>' ],
+			'a tag inside itself'       => [ '<kbd><em><kbd>words</kbd></em></kbd>' ],
+			'a tag left open'           => [ '<sup>words' ],
+			'a link left open'          => [ '<a href="https://example.com">words' ],
+			'ends in the wrong order'   => [ '<em><strong>words</em></strong>' ],
 			'a script'                  => [ '<script>document.title=1</script>' ],
 			'a drawing'                 => [ '<svg><text>words</text></svg>' ],
 			'a comment'                 => [ 'a <!-- hidden --> b' ],
@@ -139,6 +157,7 @@ MD;
 		$paragraph = "<!-- wp:paragraph -->\n<p>a</p>\n<!-- /wp:paragraph -->";
 
 		return [
+			'a tag opened before each part' => [ "<!-- wp:paragraph -->\n<sup><p>a</p>\n<!-- /wp:paragraph -->" ],
 			'raw HTML'                    => [ "<!-- wp:html -->\n<p>a</p>\n<!-- /wp:html -->" ],
 			'a block that fills itself'   => [ '<!-- wp:latest-posts /-->' ],
 			'a block inside another'      => [ '<!-- wp:list --><ul><!-- wp:latest-posts /--></ul><!-- /wp:list -->' ],

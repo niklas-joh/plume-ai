@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\SiteSetup;
 
+use Plume\Extension\Pages;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -50,7 +52,8 @@ final class SetupQuestions {
 	 * @since NEXT_VERSION
 	 * @return array<string, array<string, mixed>> ID => `fits` (when to pick it, for the AI only), `ask`,
 	 *         `why` ('' where the question says it all), then either `choices` (ID => label) with
-	 *         `rules` (choice => [ 'add'|'drop', kind ]), or `example` with `adds` (a kind, or '').
+	 *         `rules` (choice => [ 'add'|'drop', kind ]), or `example` with `short` (its name beside an
+	 *         answer found on the site) and `adds` (a kind, or '').
 	 */
 	public static function all(): array {
 		$yes_no = [
@@ -59,7 +62,7 @@ final class SetupQuestions {
 		];
 
 		return [
-			'offer'      => self::box( 'Most businesses and organisations.', \__( 'What can people buy, book or ask for?', 'plume-pro' ), \__( 'This is the heart of your pages.', 'plume-pro' ), \__( 'Bread, cakes and coffee to take away', 'plume-pro' ) ),
+			'offer'      => self::box( 'Most businesses and organisations.', \__( 'What can people buy, book or ask for?', 'plume-pro' ), \__( 'This is the heart of your pages.', 'plume-pro' ), \__( 'Bread, cakes and coffee to take away', 'plume-pro' ), \__( 'What you offer', 'plume-pro' ) ),
 			'first_step' => self::choice(
 				'Most sites that want visitors to act.',
 				\__( 'What should visitors do first?', 'plume-pro' ),
@@ -86,9 +89,9 @@ final class SetupQuestions {
 					'none'    => [ 'drop', 'prices' ],
 				]
 			),
-			'area'       => self::box( 'Work done where the customer is, or for a local area.', \__( 'Which area do you cover?', 'plume-pro' ), \__( 'People look for someone near them.', 'plume-pro' ), \__( 'Bristol and up to 30 miles around', 'plume-pro' ) ),
-			'story'      => self::box( 'A business or group with a history worth telling.', \__( 'How did it start?', 'plume-pro' ), \__( 'A short story builds trust.', 'plume-pro' ), \__( 'My grandmother opened the shop in a spare room', 'plume-pro' ), 'about' ),
-			'people'     => self::box( 'Visitors meet particular people, as at a clinic or a small firm.', \__( 'Who will people meet?', 'plume-pro' ), \__( 'People like to know who they are dealing with.', 'plume-pro' ), \__( 'Sam, who has been a gardener for twelve years', 'plume-pro' ), 'about' ),
+			'area'       => self::box( 'Work done where the customer is, or for a local area.', \__( 'Which area do you cover?', 'plume-pro' ), \__( 'People look for someone near them.', 'plume-pro' ), \__( 'Bristol and up to 30 miles around', 'plume-pro' ), \__( 'Area', 'plume-pro' ) ),
+			'story'      => self::box( 'A business or group with a history worth telling.', \__( 'How did it start?', 'plume-pro' ), \__( 'A short story builds trust.', 'plume-pro' ), \__( 'My grandmother opened the shop in a spare room', 'plume-pro' ), \__( 'How it started', 'plume-pro' ), 'about' ),
+			'people'     => self::box( 'Visitors meet particular people, as at a clinic or a small firm.', \__( 'Who will people meet?', 'plume-pro' ), \__( 'People like to know who they are dealing with.', 'plume-pro' ), \__( 'Sam, who has been a gardener for twelve years', 'plume-pro' ), \__( 'People', 'plume-pro' ), 'about' ),
 			'customers'  => self::choice(
 				'Services that could be for households or for firms.',
 				\__( 'Who do you work for?', 'plume-pro' ),
@@ -150,12 +153,12 @@ final class SetupQuestions {
 					'no'  => [ 'drop', 'work' ],
 				]
 			),
-			'courses'    => self::box( 'Teaching, classes or training.', \__( 'What do you teach, and to whom?', 'plume-pro' ), '', \__( 'Piano lessons for children and adults', 'plume-pro' ), 'courses' ),
-			'rooms'      => self::box( 'Places where people stay, or rooms and spaces to rent.', \__( 'What can people stay in or rent?', 'plume-pro' ), '', \__( 'Three double rooms and a meeting room', 'plume-pro' ), 'rooms' ),
-			'events'     => self::box( 'Groups, venues and businesses with events or set times.', \__( 'Do you have events or set times?', 'plume-pro' ), '', \__( 'Choir practice every Tuesday at seven', 'plume-pro' ), 'events' ),
-			'join'       => self::box( 'Clubs, societies and associations with members.', \__( 'How do people join?', 'plume-pro' ), '', \__( 'Come to a session, then fill in a form', 'plume-pro' ), 'join' ),
-			'support'    => self::box( 'Charities and projects that accept help or gifts.', \__( 'How can people help you?', 'plume-pro' ), '', \__( 'Give money, or help on a Saturday', 'plume-pro' ), 'support' ),
-			'common'     => self::box( 'Businesses that hear the same questions often.', \__( 'What do people ask you most often?', 'plume-pro' ), \__( 'Answering here saves you both time.', 'plume-pro' ), \__( 'Is there parking? Do you come at weekends?', 'plume-pro' ), 'questions' ),
+			'courses'    => self::box( 'Teaching, classes or training.', \__( 'What do you teach, and to whom?', 'plume-pro' ), '', \__( 'Piano lessons for children and adults', 'plume-pro' ), \__( 'Courses', 'plume-pro' ), 'courses' ),
+			'rooms'      => self::box( 'Places where people stay, or rooms and spaces to rent.', \__( 'What can people stay in or rent?', 'plume-pro' ), '', \__( 'Three double rooms and a meeting room', 'plume-pro' ), \__( 'Rooms', 'plume-pro' ), 'rooms' ),
+			'events'     => self::box( 'Groups, venues and businesses with events or set times.', \__( 'Do you have events or set times?', 'plume-pro' ), '', \__( 'Choir practice every Tuesday at seven', 'plume-pro' ), \__( 'Events', 'plume-pro' ), 'events' ),
+			'join'       => self::box( 'Clubs, societies and associations with members.', \__( 'How do people join?', 'plume-pro' ), '', \__( 'Come to a session, then fill in a form', 'plume-pro' ), \__( 'How to join', 'plume-pro' ), 'join' ),
+			'support'    => self::box( 'Charities and projects that accept help or gifts.', \__( 'How can people help you?', 'plume-pro' ), '', \__( 'Give money, or help on a Saturday', 'plume-pro' ), \__( 'How to help', 'plume-pro' ), 'support' ),
+			'common'     => self::box( 'Businesses that hear the same questions often.', \__( 'What do people ask you most often?', 'plume-pro' ), \__( 'Answering here saves you both time.', 'plume-pro' ), \__( 'Is there parking? Do you come at weekends?', 'plume-pro' ), \__( 'Common questions', 'plume-pro' ), 'questions' ),
 		];
 	}
 
@@ -189,11 +192,13 @@ final class SetupQuestions {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string[] $asked IDs picked for this site.
+	 * @param bool     $reach Whether to ask how people reach the business. Not of a site that was
+	 *                        read, where the contact details are shown with what was found.
 	 * @return array<int, array<string, mixed>> Each `id`, `ask`, `why`, `type` (`choice`, `box` or `boxes`),
 	 *         then `choices` as `{id, label}` pairs, `example`, or `fields` as `{id, label}` pairs.
 	 *         The question about how people reach the business comes last.
 	 */
-	public static function for_screen( array $asked ): array {
+	public static function for_screen( array $asked, bool $reach = true ): array {
 		$all   = self::all();
 		$shown = [];
 		foreach ( $asked as $id ) {
@@ -215,13 +220,15 @@ final class SetupQuestions {
 					'example' => $all[ $id ]['example'],
 				];
 		}
-		$shown[] = [
-			'id'     => self::REACH,
-			'ask'    => \__( 'How do people reach you?', 'plume-pro' ),
-			'why'    => \__( 'Only what you type here goes on your pages.', 'plume-pro' ),
-			'type'   => 'boxes',
-			'fields' => self::pairs( self::reach_fields() ),
-		];
+		if ( $reach ) {
+			$shown[] = [
+				'id'     => self::REACH,
+				'ask'    => \__( 'How do people reach you?', 'plume-pro' ),
+				'why'    => \__( 'Only what you type here goes on your pages.', 'plume-pro' ),
+				'type'   => 'boxes',
+				'fields' => self::pairs( self::reach_fields() ),
+			];
+		}
 
 		return $shown;
 	}
@@ -274,6 +281,65 @@ final class SetupQuestions {
 		}
 
 		return $answers;
+	}
+
+	/**
+	 * The answers the AI says it found on the site, cut down to those that stand there.
+	 *
+	 * Only a question answered in a box, or a contact field, can be found. The words must stand on
+	 * the page named, and so must every email address, phone number and web address in them.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<mixed>       $sent  Each `id`, `words` and `page`, as the AI sent them.
+	 * @param array<int, string> $pages Page number => the page's words.
+	 * @return array<string, array{value: string, page: int}> The first that holds for each ID.
+	 */
+	public static function found( array $sent, array $pages ): array {
+		$all   = self::all();
+		$reach = self::reach_fields();
+		$found = [];
+		foreach ( $sent as $one ) {
+			$id   = \is_array( $one ) ? ( $one['id'] ?? null ) : null;
+			$page = \is_array( $one ) ? ( $one['page'] ?? null ) : null;
+			if ( ! \is_string( $id ) || isset( $found[ $id ] ) || ! \is_int( $page ) || ! isset( $pages[ $page ] )
+				|| ! ( isset( $reach[ $id ] ) || ( isset( $all[ $id ] ) && ! isset( $all[ $id ]['choices'] ) ) )
+			) {
+				continue;
+			}
+			$value = trim( self::text( $one['words'] ?? '' ) );
+			// "Ana at example.com" is no email address, and words are no phone number.
+			if ( '' === $value
+				|| ( 'email' === $id && ! \is_email( $value ) )
+				|| ( 'phone' === $id && 1 !== preg_match( '/^(?=(?:\D*\d){5})[\p{Nd}+()\s.\-\/]+$/u', $value ) )
+				|| ! Pages::stands_in( $value, $pages[ $page ] )
+			) {
+				continue;
+			}
+			$found[ $id ] = [
+				'value' => $value,
+				'page'  => $page,
+			];
+		}
+
+		return $found;
+	}
+
+	/**
+	 * The questions still worth asking after a reading. What the site offers is asked first where
+	 * no page said it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string[] $picked   IDs the AI picked.
+	 * @param string[] $answered Tapped questions the pages settle.
+	 * @param string[] $found    IDs an answer was found for.
+	 * @return string[] At most SitePlan::MAX_QUESTIONS.
+	 */
+	public static function left_to_ask( array $picked, array $answered, array $found ): array {
+		if ( ! \in_array( 'offer', $found, true ) ) {
+			array_unshift( $picked, 'offer' );
+		}
+
+		return \array_slice( array_values( array_diff( array_unique( $picked ), $answered, $found ) ), 0, SitePlan::MAX_QUESTIONS );
 	}
 
 	/**
@@ -401,15 +467,17 @@ final class SetupQuestions {
 	 * @param string $ask     The question.
 	 * @param string $why     Why it is asked.
 	 * @param string $example Example answer.
+	 * @param string $short   Short name.
 	 * @param string $adds    Kind of page an answer adds, or ''.
 	 * @return array<string, mixed>
 	 */
-	private static function box( string $fits, string $ask, string $why, string $example, string $adds = '' ): array {
+	private static function box( string $fits, string $ask, string $why, string $example, string $short, string $adds = '' ): array {
 		return [
 			'fits'    => $fits,
 			'ask'     => $ask,
 			'why'     => $why,
 			'example' => $example,
+			'short'   => $short,
 			'adds'    => $adds,
 		];
 	}

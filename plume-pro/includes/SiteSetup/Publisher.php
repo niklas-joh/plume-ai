@@ -75,6 +75,13 @@ final class Publisher {
 					return [ 'refusal' => SiteSetup::with_url( $off ) ];
 				}
 				$names = $record ? $record['order'] : Drafts::names( $setup );
+				// Publishing only the new pages would leave the ticked ones of theirs as they are, without
+				// saying so. Refused until new versions can be written over them, before anything is changed.
+				foreach ( $setup['pages'] as $page ) {
+					if ( $page['wanted'] && Drafts::replaces( $page ) ) {
+						return [ 'refusal' => SiteSetup::with_url( self::not_yet() ) ];
+					}
+				}
 				if ( ! $record && ( ! $names || Drafts::fingerprint( $setup ) !== $setup['drawn'] ) ) {
 					return self::redraw();
 				}
@@ -247,7 +254,7 @@ final class Publisher {
 		$made = [];
 		foreach ( $record['pages'] as $page ) {
 			// Not one publishing never got to, nor one the person published themselves.
-			if ( '' !== $page['hash'] && empty( $page['theirs'] ) ) {
+			if ( ! Drafts::replaces( $page ) && '' !== $page['hash'] && empty( $page['theirs'] ) ) {
 				$made[ $page['id'] ] = [ 'post_id' => $page['id'] ] + $page;
 			}
 		}
@@ -291,7 +298,9 @@ final class Publisher {
 
 		return [
 			'offer'   => $offer,
-			'ticked'  => $offer && ( $setup['front'] ?? ( ! $posts && 'page' !== \get_option( 'show_on_front' ) ) ),
+			// On a site with pages a new Home is only there to take the place of the latest posts,
+			// and is ticked by hand.
+			'ticked'  => $offer && ( $setup['front'] ?? ( 'page' !== \get_option( 'show_on_front' ) && ( ! $posts || 'existing' === ( $setup['kind'] ?? '' ) ) ) ),
 			'warning' => $offer && $posts ? \__( 'Your latest posts will no longer be on your front page.', 'plume-pro' ) : '',
 		];
 	}
@@ -386,7 +395,7 @@ final class Publisher {
 	private static function relink( array &$setup, array $names ): ?array {
 		$paths = Drafts::paths( $setup, $names );
 		foreach ( $names as $name ) {
-			if ( 'draft' !== \get_post_status( $setup['pages'][ $name ]['post_id'] ) ) {
+			if ( Drafts::replaces( $setup['pages'][ $name ] ) || 'draft' !== \get_post_status( $setup['pages'][ $name ]['post_id'] ) ) {
 				continue;
 			}
 			$refusal = Drafts::relink( $setup, $name, $paths );
@@ -410,6 +419,7 @@ final class Publisher {
 		if ( null === $record ) {
 			$record = [
 				'setup'  => $setup['id'],
+				'kind'   => $setup['kind'],
 				'user'   => (int) $setup['user'],
 				'done'   => false,
 				'at'     => 0,
@@ -433,12 +443,15 @@ final class Publisher {
 			foreach ( $names as $name ) {
 				$page                     = $setup['pages'][ $name ];
 				$record['pages'][ $name ] = [
-					'id'        => (int) $page['post_id'],
+					'id'        => (int) ( Drafts::replaces( $page ) ? $page['from'] : $page['post_id'] ),
+					'mode'      => $page['mode'],
+					'before'    => null,
 					'title'     => Drafts::title( $page ),
 					'hash'      => '',
 					'published' => false,
 				];
-				if ( 'home' === $page['kind'] ) {
+				// A new version of the homepage is in front already.
+				if ( 'home' === $page['kind'] && ! Drafts::replaces( $page ) ) {
 					$record['home'] = $name;
 				}
 			}
@@ -461,6 +474,10 @@ final class Publisher {
 		// Contact first and Home last, so that a homepage never goes live with links to nothing.
 		foreach ( array_reverse( $record['order'] ) as $name ) {
 			$page = $record['pages'][ $name ];
+			// Live already, which here does not mean done.
+			if ( Drafts::replaces( $page ) ) {
+				return Drafts::named( self::not_yet(), $page['title'] );
+			}
 			$post = \get_post( $page['id'] );
 			// One put in the bin since and restored is a draft again, and goes live once more.
 			if ( $page['published'] && 'publish' === ( $post->post_status ?? '' ) ) {
@@ -531,6 +548,10 @@ final class Publisher {
 
 		$pages = [];
 		foreach ( $record['order'] as $name ) {
+			// The owner's menu links to the page already, or does not on purpose.
+			if ( Drafts::replaces( $record['pages'][ $name ] ) ) {
+				continue;
+			}
 			$pages[ $name ] = [
 				'id'    => $record['pages'][ $name ]['id'],
 				'title' => $record['pages'][ $name ]['title'],
@@ -582,7 +603,7 @@ final class Publisher {
 		$key   = 'classic:' . $menu;
 		$items = [];
 		foreach ( $record['order'] as $name ) {
-			if ( ! isset( $record['pages'][ $name ] ) ) {
+			if ( ! isset( $record['pages'][ $name ] ) || Drafts::replaces( $record['pages'][ $name ] ) ) {
 				continue;
 			}
 			// A link already noted keeps what was noted, so that a change to it still shows.
@@ -870,6 +891,11 @@ final class Publisher {
 		$left = [];
 		foreach ( $record['pages'] as $name => $page ) {
 			$post = \get_post( $page['id'] );
+			// Never made a draft. It stays in the record until it can be put back.
+			if ( Drafts::replaces( $page ) ) {
+				$left[] = self::left( $page['title'], self::not_yet()['message'], (string) \get_edit_post_link( $page['id'], 'raw' ) );
+				continue;
+			}
 			if ( $post && 'publish' === $post->post_status ) {
 				$edit = (string) \get_edit_post_link( $post->ID, 'raw' );
 				if ( ! empty( $page['theirs'] ) ) {
@@ -948,6 +974,18 @@ final class Publisher {
 		}
 
 		return false;
+	}
+
+	/**
+	 * Why a new version of a page is neither published nor put back.
+	 *
+	 * @return array{code: string, message: string}
+	 */
+	private static function not_yet(): array {
+		return [
+			'code'    => 'not_yet',
+			'message' => \__( 'Plume cannot publish new versions of your pages yet.', 'plume-pro' ),
+		];
 	}
 
 	/**

@@ -257,13 +257,14 @@ class SetupRestTest extends SetupTestCase {
 
 		self::factory()->post->create(
 			[
-				'post_type'   => 'page',
-				'post_status' => 'publish',
+				'post_type'     => 'page',
+				'post_status'   => 'publish',
+				'post_password' => 'secret',
 			]
 		);
 		$state = self::call( 'POST', '', [ 'sentence' => self::SENTENCE ] )[1];
 
-		$this->assertSame( 'not_empty', $state['refusal']['code'] );
+		$this->assertSame( 'none', $state['refusal']['code'] );
 		$this->assertNull( SetupStore::read() );
 		$this->assertSame( [], $this->calls );
 	}

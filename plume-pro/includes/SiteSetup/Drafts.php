@@ -72,7 +72,8 @@ final class Drafts {
 	/**
 	 * Whether a page's draft was binned or deleted by hand. Such a page counts as unticked, so that
 	 * what somebody threw away never goes live. Not the homepage, which gets a new draft instead,
-	 * and not once publishing has begun, when no draft can be made again.
+	 * and not once publishing has begun, when no draft can be made again. A page to be written
+	 * again counts as thrown away once it is no longer published without a password.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $setup Set-up.
@@ -80,6 +81,13 @@ final class Drafts {
 	 * @return bool
 	 */
 	public static function thrown_away( array $setup, array $page ): bool {
+		if ( self::replaces( $page ) ) {
+			// No page can be written again that a visitor no longer gets, and none is made in its place.
+			$post = self::real( $page );
+
+			return ( null === $post || 'publish' !== $post->post_status || '' !== $post->post_password ) && ! SetupStore::publishing( $setup );
+		}
+
 		return 'home' !== $page['kind'] && 0 < $page['post_id'] && null === self::post( $page ) && ! SetupStore::publishing( $setup );
 	}
 
@@ -96,6 +104,28 @@ final class Drafts {
 	}
 
 	/**
+	 * Whether a page of the set-up is a new version of a page that exists.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $page Page of the set-up, or of the put back record.
+	 * @return bool
+	 */
+	public static function replaces( array $page ): bool {
+		return 'replace' === ( $page['mode'] ?? 'new' );
+	}
+
+	/**
+	 * The page WordPress has for a page of the set-up: its draft, or the page it writes again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $page Page of the set-up.
+	 * @return \WP_Post|null Null when there is none, or it was deleted or binned.
+	 */
+	public static function real( array $page ): ?\WP_Post {
+		return self::post( self::replaces( $page ) ? [ 'post_id' => $page['from'] ] : $page );
+	}
+
+	/**
 	 * A page's title: the one WordPress has, once it has a draft, as somebody may have renamed it.
 	 *
 	 * @since NEXT_VERSION
@@ -103,7 +133,7 @@ final class Drafts {
 	 * @return string Plain text.
 	 */
 	public static function title( array $page ): string {
-		$post  = self::post( $page );
+		$post  = self::real( $page );
 		$title = null === $post ? '' : trim( html_entity_decode( \wp_strip_all_tags( $post->post_title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 
 		return '' === $title ? $page['title'] : $title;
@@ -194,7 +224,8 @@ final class Drafts {
 	private static function reserve( array &$setup, array $names ): ?array {
 		foreach ( $names as $order => $name ) {
 			$page = $setup['pages'][ $name ];
-			if ( null !== self::post( $page ) ) {
+			// A new version has a page already, and is drawn over it only on publishing.
+			if ( self::replaces( $page ) || null !== self::post( $page ) ) {
 				continue;
 			}
 			$got = Pages::reserve( $page['title'], $order + 1 );
@@ -269,13 +300,14 @@ final class Drafts {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $setup Set-up.
-	 * @param string[]             $names Pages, each with a draft.
+	 * @param string[]             $names Pages, each with a draft or a page to write again.
 	 * @return array<string, string> Name => path.
 	 */
 	public static function paths( array &$setup, array $names ): array {
 		$paths = [];
 		foreach ( $names as $name ) {
-			$path = Pages::path( $setup['pages'][ $name ]['post_id'] );
+			$page = $setup['pages'][ $name ];
+			$path = Pages::path( self::replaces( $page ) ? $page['from'] : $page['post_id'] );
 			if ( '' !== $path ) {
 				$setup['pages'][ $name ]['path'] = $path;
 			}
@@ -343,7 +375,10 @@ final class Drafts {
 		$links   = self::paths( $setup, $names );
 		$refusal = null;
 		foreach ( $names as $name ) {
-			$page   = $setup['pages'][ $name ];
+			$page = $setup['pages'][ $name ];
+			if ( self::replaces( $page ) ) {
+				continue;
+			}
 			$theirs = PageWriter::hand_edited( $page );
 			// Asked for every page: one filled just before a request died only looks changed by hand,
 			// and fill() itself never writes over a page somebody edited.

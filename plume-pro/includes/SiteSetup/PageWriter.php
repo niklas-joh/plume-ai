@@ -109,6 +109,13 @@ final class PageWriter {
 					return $scheduled ? null : SetupStore::published();
 				}
 				$page = $setup['pages'][ $name ];
+				// What was found on the site is not the person's word until they have confirmed it.
+				if ( $setup['read'] && ! $setup['understood'] ) {
+					return new WP_Error( 'plume_setup_unconfirmed', \__( 'Check what Plume understood about you first.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
+				if ( Drafts::replaces( $page ) ) {
+					return new WP_Error( 'plume_setup_unavailable', \__( 'Plume cannot write new versions of your pages yet.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
 				// A claim means the page has had its request, also one that was killed since.
 				if ( $scheduled && ( '' !== $page['claim'] || self::writing( $setup ) || ! \in_array( $name, self::left( $setup ), true ) ) ) {
 					return null;
@@ -271,7 +278,8 @@ final class PageWriter {
 	public static function left( array $setup ): array {
 		$left = array_filter(
 			SitePlan::ordered( $setup['pages'] ),
-			static fn( array $page, string $name ): bool => $page['wanted'] && ! self::written( $page )
+			// New versions are left to the screen until they can be written.
+			static fn( array $page, string $name ): bool => $page['wanted'] && ! Drafts::replaces( $page ) && ! self::written( $page )
 				&& \in_array( $name, $setup['asked'], true ) && ! self::hand_edited( $page ),
 			ARRAY_FILTER_USE_BOTH
 		);

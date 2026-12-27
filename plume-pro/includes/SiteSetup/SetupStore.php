@@ -65,6 +65,39 @@ final class SetupStore {
 	public const CLAIM_LIFE = 600;
 
 	/**
+	 * What a page of the set-up holds since a set-up can write new versions of pages that exist.
+	 * A set-up stored before has none of it, and reads as a set-up of new pages.
+	 *
+	 * `mode` is `new` or `replace`. A `replace` page never gets a draft: `post_id` stays 0 and
+	 * `from` is the page it writes again.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PAGE_EXISTING = [
+		'mode'       => 'new',
+		'from'       => 0,
+		'seen'       => '',
+		'paths'      => [],
+		'links_left' => [],
+		'figures'    => [],
+		'loses'      => [],
+		'typed'      => [],
+	];
+
+	/**
+	 * The same for the set-up itself.
+	 */
+	private const SETUP_EXISTING = [
+		'kind'       => 'new',
+		'read'       => false,
+		'understood' => false,
+		// Question or contact field => the page its answer was found on.
+		'found'      => [],
+		'lead'       => '',
+		'others'     => [],
+	];
+
+	/**
 	 * Whether this request holds the lock.
 	 *
 	 * @var bool
@@ -87,8 +120,15 @@ final class SetupStore {
 	public static function read(): ?array {
 		self::forget( self::OPTION );
 		$setup = \get_option( self::OPTION );
+		if ( ! \is_array( $setup ) ) {
+			return null;
+		}
+		$setup += self::SETUP_EXISTING;
+		foreach ( (array) ( $setup['pages'] ?? [] ) as $name => $page ) {
+			$setup['pages'][ $name ] = $page + self::PAGE_EXISTING;
+		}
 
-		return \is_array( $setup ) ? $setup : null;
+		return $setup;
 	}
 
 	/**
@@ -170,8 +210,17 @@ final class SetupStore {
 	public static function read_record(): ?array {
 		self::forget( self::UNDO );
 		$record = \get_option( self::UNDO );
+		if ( ! \is_array( $record ) ) {
+			return null;
+		}
+		foreach ( (array) ( $record['pages'] ?? [] ) as $name => $page ) {
+			$record['pages'][ $name ] = $page + [
+				'mode'   => 'new',
+				'before' => null,
+			];
+		}
 
-		return \is_array( $record ) ? $record : null;
+		return $record + [ 'kind' => 'new' ];
 	}
 
 	/**
@@ -247,7 +296,7 @@ final class SetupStore {
 			'sample_page'     => null,
 			// What the drafts were drawn from.
 			'drawn'           => '',
-		];
+		] + self::SETUP_EXISTING;
 	}
 
 	/**

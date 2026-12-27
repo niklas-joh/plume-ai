@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Admin\Menu;
 use Plume\Pro\Runs\Inbox;
+use Plume\Pro\SiteSetup\SiteSetup;
 
 /**
  * Covers what is listed, and how many waiting changes are reported.
@@ -38,11 +39,8 @@ class MenuTest extends TestCase {
 		Functions\when( 'admin_url' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 4 );
 		Functions\when( 'current_user_can' )->justReturn( true );
-		// A site with a page of its own and no set-up under way, so no card is offered.
-		Functions\when( 'get_option' )->justReturn( false );
-		Functions\when( 'get_page_by_path' )->justReturn( null );
-		Functions\when( 'get_post' )->justReturn( null );
-		Functions\when( 'get_posts' )->justReturn( [ 7 ] );
+		// No set-up card: which sites get one is the set-up's own tests.
+		\Patchwork\redefine( SiteSetup::class . '::card', static fn() => null );
 		Functions\when( 'add_submenu_page' )->alias(
 			function ( string $parent_slug, string $page_title, string $menu_title, string $capability, string $slug, $callback ): string {
 				$this->pages[ $slug ] = $menu_title;

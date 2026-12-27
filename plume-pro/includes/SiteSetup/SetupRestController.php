@@ -102,13 +102,15 @@ final class SetupRestController {
 			'type'     => 'object',
 			'required' => true,
 		];
+		$post( '/read', 'read', 'may_change' );
 		$post(
 			'/answers',
 			'answers',
 			'may_change',
 			[
-				'version' => $version,
-				'answers' => $object,
+				'version'  => $version,
+				'answers'  => $object,
+				'sentence' => [ 'type' => 'string' ],
 			]
 		);
 		$post( '/pages/(?P<name>p[0-9]{1,2})', 'write', 'may_change', [ 'again' => $boolean ] );
@@ -255,10 +257,32 @@ final class SetupRestController {
 	}
 
 	/**
+	 * POST /site-setup/read: read a site that has pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_REST_Response|WP_Error The state.
+	 */
+	public static function read(): WP_REST_Response|WP_Error {
+		if ( null === SetupStore::read() ) {
+			$refusal = SiteSetup::start_refusal();
+			if ( null !== $refusal ) {
+				return self::state( $refusal );
+			}
+		}
+		if ( 'existing' !== SiteReader::kind() ) {
+			return self::with_state( new WP_Error( 'plume_setup_new', \__( 'There are no pages here to read.', 'plume-pro' ), [ 'status' => 409 ] ) );
+		}
+		SiteSetup::allow_time();
+
+		return self::after( SiteReader::run( \get_current_user_id() ) );
+	}
+
+	/**
 	 * POST /site-setup/answers.
 	 *
 	 * @since NEXT_VERSION
-	 * @param WP_REST_Request $request `version`, `answers`.
+	 * @param WP_REST_Request $request `version`, `answers`, and `sentence` to confirm what was
+	 *                                 understood of a site that was read.
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
 	public static function answers( WP_REST_Request $request ): WP_REST_Response|WP_Error {
@@ -268,10 +292,22 @@ final class SetupRestController {
 				if ( ! $setup['pages'] ) {
 					return new WP_Error( 'plume_setup_unplanned', \__( 'Your pages have not been planned yet.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
-				$setup['answers'] = SetupQuestions::answer( $setup['questions'], $setup['answers'], (array) $request->get_param( 'answers' ) );
+				$sent     = (array) $request->get_param( 'answers' );
+				$sentence = $request->get_param( 'sentence' );
+				if ( $setup['read'] && ! $setup['understood'] ) {
+					return self::confirm( $setup, $sentence, $sent );
+				}
+				if ( null !== $sentence ) {
+					return new WP_Error( 'plume_setup_confirmed', \__( 'You have already checked what Plume understood.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
+				$setup['answers'] = SetupQuestions::answer( $setup['questions'], $setup['answers'], $sent );
 				$setup            = SitePlan::apply_rules( $setup );
-				// The question about how people reach you is the last one.
-				if ( 'business' === $setup['step'] && isset( $setup['answers'][ SetupQuestions::REACH ] ) ) {
+				// The question about how people reach you is the last one. A site that was read is not
+				// asked it, so its last question is the last one picked.
+				$last = $setup['read']
+					? \array_key_exists( (string) \end( $setup['questions'] ), $sent )
+					: isset( $setup['answers'][ SetupQuestions::REACH ] );
+				if ( 'business' === $setup['step'] && $last ) {
 					$setup['step'] = 'design';
 				}
 
@@ -486,6 +522,44 @@ final class SetupRestController {
 		);
 
 		return \is_wp_error( $got ) ? self::with_state( $got ) : new WP_REST_Response( SetupState::build( SetupStore::read() ) + $got );
+	}
+
+	/**
+	 * "That's right": what was found on the site, as the person leaves it, becomes theirs.
+	 *
+	 * @param array<string, mixed> $setup    Set-up.
+	 * @param mixed                $sentence The sentence as they leave it.
+	 * @param array<mixed>         $sent     The boxes they sent, and `reach` => field => text.
+	 * @return WP_Error|null
+	 */
+	private static function confirm( array &$setup, mixed $sentence, array $sent ): ?WP_Error {
+		if ( ! \is_string( $sentence ) ) {
+			return new WP_Error( 'plume_setup_unconfirmed', \__( 'Check what Plume understood about you first.', 'plume-pro' ), [ 'status' => 409 ] );
+		}
+		$sentence = \mb_substr( SetupQuestions::plain( $sentence ), 0, SetupQuestions::BOX_LIMIT );
+		if ( '' !== trim( $sentence ) ) {
+			$setup['sentence'] = trim( $sentence );
+		}
+
+		$values = \array_map( static fn( array $answer ): mixed => $answer['value'], $setup['answers'] );
+		$reach  = \array_replace(
+			(array) ( $values[ SetupQuestions::REACH ] ?? [] ),
+			(array) ( $sent[ SetupQuestions::REACH ] ?? [] )
+		);
+		$boxes  = \array_diff_key( \array_replace( $values, \array_intersect_key( $sent, $values ) ), [ SetupQuestions::REACH => true ] );
+
+		$setup['answers'] = SetupQuestions::answer( \array_keys( $boxes ), [], $boxes + [ SetupQuestions::REACH => $reach ] );
+		// An emptied box was not right, so it is no longer said to stand on a page.
+		$given               = $setup['answers'] + (array) $setup['answers'][ SetupQuestions::REACH ]['value'];
+		$setup['found']      = \array_intersect_key( $setup['found'], $given );
+		$setup['summary']    = $setup['sentence'];
+		$setup['understood'] = true;
+		$setup               = SitePlan::apply_rules( $setup );
+		if ( 'business' === $setup['step'] && ! $setup['questions'] ) {
+			$setup['step'] = 'design';
+		}
+
+		return null;
 	}
 
 	/**

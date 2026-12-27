@@ -1027,7 +1027,13 @@ async function captureSetup( { page, baseURL, testInfo }, id, state, ready ) {
 	] );
 	await page.goto( `${ ADMIN }plume-site-setup` );
 	await ready( page );
-	await shoot( page, testInfo, log, { id, fullPage: false } );
+	// `ready` has waited for the pictures. Their frames are swapped as they load, after which
+	// Playwright sometimes never reports the network as idle.
+	await shoot( page, testInfo, log, {
+		id,
+		fullPage: false,
+		networkIdle: false,
+	} );
 }
 
 /**

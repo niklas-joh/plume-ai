@@ -610,7 +610,8 @@ async function captureThread(
 	id,
 	thread,
 	handlers,
-	ready
+	ready,
+	options = {}
 ) {
 	const log = await prepare( page, {
 		baseURL,
@@ -626,7 +627,7 @@ async function captureThread(
 	} );
 	await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
 	await ready( page );
-	await shoot( page, testInfo, log, { id, fullPage: false } );
+	await shoot( page, testInfo, log, { id, fullPage: false, ...options } );
 }
 
 /**
@@ -666,9 +667,10 @@ async function captureReview( args, id, plan, preview, ready ) {
  * @param {Object}                                                args   As captureThread().
  * @param {string}                                                id     Screen id.
  * @param {(page: import('@playwright/test').Page) => Promise<void>} [then] What to do once the draft shows.
+ * @param {Object}                                                [options] Passed on to shoot().
  * @return {Promise<void>}
  */
-async function captureDraft( args, id, then ) {
+async function captureDraft( args, id, then, options ) {
 	await captureThread(
 		args,
 		id,
@@ -693,7 +695,8 @@ async function captureDraft( args, id, then ) {
 				timeout: READY_TIMEOUT,
 			} );
 			await then?.( page );
-		}
+		},
+		options
 	);
 }
 
@@ -1636,14 +1639,19 @@ const CAPTURE = {
 	},
 
 	async 'chat-draft-menu'( args ) {
-		await captureDraft( args, 'chat-draft-menu', async ( page ) => {
-			await page
-				.getByRole( 'button', { name: 'More ways to save' } )
-				.click();
-			await expect(
-				page.getByRole( 'menuitem', { name: 'Publish now' } )
-			).toBeVisible( { timeout: READY_TIMEOUT } );
-		} );
+		await captureDraft(
+			args,
+			'chat-draft-menu',
+			async ( page ) => {
+				await page
+					.getByRole( 'button', { name: 'More ways to save' } )
+					.click();
+				await expect(
+					page.getByRole( 'menuitem', { name: 'Publish now' } )
+				).toBeVisible( { timeout: READY_TIMEOUT } );
+			},
+			{ keepFocus: true }
+		);
 	},
 
 	async 'chat-draft-tab'( args ) {

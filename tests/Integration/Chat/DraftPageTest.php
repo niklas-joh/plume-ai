@@ -225,7 +225,7 @@ class DraftPageTest extends IntegrationTestCase {
 
 	public function test_the_page_is_not_sent_without_its_headers(): void {
 		if ( ! headers_sent() ) {
-			$this->markTestSkipped( 'Needs output to have started, as it has on a command line run.' );
+			$this->markTestSkipped( 'Needs headers_sent() to return true: only runs when output buffering is off and output has already been flushed.' );
 		}
 
 		$this->assertSame( '', DraftPage::send_headers( 'single.php' ) );

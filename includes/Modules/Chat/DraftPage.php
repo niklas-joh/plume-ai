@@ -119,7 +119,7 @@ final class DraftPage {
 		}
 
 		\remove_filter( 'the_content', [ $GLOBALS['wp_embed'], 'autoembed' ], 8 );
-		// As late as there is, so that another plugin's headers do not replace these.
+		// At PHP_INT_MAX priority so this runs after everything else has had its chance to produce output.
 		\add_filter( 'template_include', [ self::class, 'send_headers' ], PHP_INT_MAX );
 
 		FrontFrame::serve( $wp, self::stand_in( $draft['title'], $draft['content'] ), self::MARKER );

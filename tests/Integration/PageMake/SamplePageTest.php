@@ -210,7 +210,9 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Good coffee and fresh bakes, every morning', $content );
 		$this->assertStringContainsString( SamplePage::PICTURE, $content );
 		$this->assertEmpty( get_edit_post_link() );
-		$this->assertSame( 10, has_action( 'wp_head', [ FrontFrame::class, 'marker' ] ) );
+		ob_start();
+		do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+		$this->assertStringContainsString( '<meta name="plume-sample" content="1">', ob_get_clean() );
 	}
 
 	/**

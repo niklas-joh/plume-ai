@@ -169,6 +169,7 @@ class Plugin {
 		if ( $this->modules->is_enabled( 'chat' ) ) {
 			add_action( 'plugins_loaded', [ \Plume\Modules\Chat\ChatModule::class, 'register' ], 20 );
 			\Plume\Modules\Editor\EditorModule::register();
+			\Plume\Modules\Chat\DraftPage::register_hooks();
 			\Plume\PageEdit\PageEditing::register_hooks();
 		}
 		if ( $this->modules->is_enabled( 'usage' ) ) {

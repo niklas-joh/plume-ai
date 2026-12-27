@@ -14,8 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Lets a Plume screen frame a page with the theme's header, fonts and colours. The request is not
- * cached or indexed and has no admin bar.
+ * Lets a Plume screen frame a page or a post with the theme's header, fonts and colours. The request
+ * is not cached or indexed and has no admin bar.
  *
  * Nothing here checks a nonce or a right: each caller does both first.
  *
@@ -42,11 +42,12 @@ final class FrontFrame {
 	 * this person may see it.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \WP      $wp   The request.
-	 * @param \WP_Post $page A saved page, or one from page().
+	 * @param \WP      $wp     The request.
+	 * @param \WP_Post $page   A saved page, one from page(), or a post from post().
+	 * @param string   $marker Name of the meta tag that tells the frame what it holds.
 	 * @return void
 	 */
-	public static function serve( \WP $wp, \WP_Post $page ): void {
+	public static function serve( \WP $wp, \WP_Post $page, string $marker = 'plume-sample' ): void {
 		nocache_headers();
 		if ( ! headers_sent() ) {
 			header( 'X-Robots-Tag: noindex, nofollow' );
@@ -63,7 +64,12 @@ final class FrontFrame {
 		// Themes print an "Edit" link for a signed in person, and a frame is not the place to edit from.
 		add_filter( 'get_edit_post_link', '__return_empty_string' );
 		remove_action( 'template_redirect', 'redirect_canonical' );
-		add_action( 'wp_head', [ self::class, 'marker' ] );
+		add_action(
+			'wp_head',
+			static function () use ( $marker ): void {
+				echo '<meta name="' . esc_attr( $marker ) . '" content="1">' . "\n";
+			}
+		);
 		add_filter(
 			'posts_pre_query',
 			static fn( ?array $posts, \WP_Query $query ): ?array => $query->is_main_query() ? [ $page ] : $posts,
@@ -71,17 +77,48 @@ final class FrontFrame {
 			2
 		);
 
-		$wp->query_vars = [ 'page_id' => $page->ID ];
+		$wp->query_vars = [ 'post' === $page->post_type ? 'p' : 'page_id' => $page->ID ];
 	}
 
 	/**
-	 * Lets a Plume screen tell the framed page from anything else its frame might load.
+	 * Whether the admin screens can read a frame holding a front end page.
 	 *
 	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function same_origin(): bool {
+		$origin = static function ( string $url ): string {
+			$parts = (array) wp_parse_url( $url );
+
+			return strtolower( ( $parts['scheme'] ?? '' ) . '://' . ( $parts['host'] ?? '' ) . ':' . ( $parts['port'] ?? '' ) );
+		};
+
+		return $origin( home_url() ) === $origin( admin_url() );
+	}
+
+	/**
+	 * Answer a stand-in post's categories, tags and the like, so that none is looked up or left in
+	 * a persistent cache.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                            $post_id   The stand-in.
+	 * @param string                         $post_type Its post type.
+	 * @param array<string, array<int, int>> $terms     Term IDs by taxonomy. Any other taxonomy has none.
 	 * @return void
 	 */
-	public static function marker(): void {
-		echo '<meta name="plume-sample" content="1">' . "\n";
+	public static function hold_terms( int $post_id, string $post_type, array $terms ): void {
+		$taxonomies = get_object_taxonomies( $post_type );
+		foreach ( $taxonomies as $taxonomy ) {
+			wp_cache_set( $post_id, $terms[ $taxonomy ] ?? [], "{$taxonomy}_relationships", MINUTE_IN_SECONDS );
+		}
+		add_action(
+			'shutdown',
+			static function () use ( $post_id, $taxonomies ): void {
+				foreach ( $taxonomies as $taxonomy ) {
+					wp_cache_delete( $post_id, "{$taxonomy}_relationships" );
+				}
+			}
+		);
 	}
 
 	/**

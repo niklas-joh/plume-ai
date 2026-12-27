@@ -297,7 +297,8 @@ class PlansRestController {
 	 * Say what executing a pending plan would change. Nothing is written and the plan is kept.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Takes the edited body of a new post as `content`.
+	 * @since NEXT_VERSION Takes the edited body of a new post as `content`, and says for a new post
+	 *                     where to see it in the theme and what it links to (see DraftPage::view()).
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -316,6 +317,14 @@ class PlansRestController {
 		$preview = $this->applier->preview( $plan, $user_id );
 		if ( isset( $preview['error'] ) ) {
 			return $this->applier_error( $preview );
+		}
+
+		if ( 'create' === ( $plan['plan_type'] ?? 'create' ) && 'post' === ( $plan['post_type'] ?? 'post' ) ) {
+			$preview += DraftPage::view( (string) $request->get_param( 'id' ), $plan, (string) $preview['proposed'] );
+			// The theme view draws the stored draft, not a text the person has edited since.
+			if ( null !== $content ) {
+				$preview['draft_url'] = '';
+			}
 		}
 
 		return new \WP_REST_Response( $preview, 200 );
@@ -380,48 +389,67 @@ class PlansRestController {
 		}
 
 		$status_override = $request->get_param( 'status' );
-		$status          = null !== $status_override ? $status_override : ( $plan['post_status'] ?? 'draft' );
+		$status          = (string) ( $status_override ?? $plan['post_status'] ?? 'draft' );
 
-		if ( 'update' === ( $plan['plan_type'] ?? 'create' ) ) {
-			$post_id = \absint( $plan['post_id'] ?? 0 );
-			$post    = 0 !== $post_id ? \get_post( $post_id ) : null;
-			if ( null === $post ) {
-				return true;
-			}
-
-			if ( ! \current_user_can( 'edit_post', $post_id ) ) {
-				return $this->forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to edit this content.', 'plume' ) );
-			}
-
-			$post_type = $post->post_type;
-		} else {
-			$post_type = \sanitize_key( $plan['post_type'] ?? 'post' );
-			if ( ! ToolPermissions::may_create( $post_type ) ) {
-				return $this->forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to create content of this type.', 'plume' ) );
-			}
+		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) ) {
+			return $this->always_allow_refusal( $request, $plan ) ?? self::create_refusal( $plan, $status ) ?? true;
 		}
 
+		$post_id = \absint( $plan['post_id'] ?? 0 );
+		$post    = 0 !== $post_id ? \get_post( $post_id ) : null;
+		if ( null === $post ) {
+			return true;
+		}
+
+		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
+			return $this->forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to edit this content.', 'plume' ) );
+		}
+
+		return $this->always_allow_refusal( $request, $plan ) ?? self::change_refusal( $post->post_type, $plan, $status ) ?? true;
+	}
+
+	/**
+	 * Why the current user may not make the new content a plan describes.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array  $plan   Stored plan of a new post.
+	 * @param string $status Status it would be saved with.
+	 * @return \WP_Error|null A 403, or null when they may.
+	 */
+	public static function create_refusal( array $plan, string $status ): ?\WP_Error {
+		$post_type = \sanitize_key( $plan['post_type'] ?? 'post' );
+		if ( ! ToolPermissions::may_create( $post_type ) ) {
+			return self::forbidden( 'rest_forbidden', \__( 'Sorry, you are not allowed to create content of this type.', 'plume' ) );
+		}
+
+		return self::change_refusal( $post_type, $plan, $status );
+	}
+
+	/**
+	 * What the site's settings and the user's role say about any change to content.
+	 *
+	 * @param string $post_type Post type.
+	 * @param array  $plan      Stored plan.
+	 * @param string $status    Status it would be saved with.
+	 * @return \WP_Error|null A 403, or null when allowed.
+	 */
+	private static function change_refusal( string $post_type, array $plan, string $status ): ?\WP_Error {
 		// A card made before the site owner switched this kind of change off must not get around it.
 		if ( ToolPermissions::is_off( ToolPermissions::action_for_plan( $plan ) ) ) {
-			return $this->forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
-		}
-
-		$always_allow_refusal = $this->always_allow_refusal( $request, $plan );
-		if ( null !== $always_allow_refusal ) {
-			return $always_allow_refusal;
+			return self::forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );
 		}
 
 		// The site owner can switch publishing from chat off altogether; the card honours that too.
-		if ( ToolPermissions::publishing_is_off( (string) $status ) ) {
-			return $this->forbidden( 'rest_publish_switched_off', \__( 'Publishing and scheduling from chat is switched off in the Plume settings.', 'plume' ) );
+		if ( ToolPermissions::publishing_is_off( $status ) ) {
+			return self::forbidden( 'rest_publish_switched_off', \__( 'Publishing and scheduling from chat is switched off in the Plume settings.', 'plume' ) );
 		}
 
 		// Scheduling makes the post public later, so it needs the publish capability too.
 		if ( \in_array( $status, ToolPermissions::PUBLIC_STATUSES, true ) && ! ToolPermissions::may_publish( $post_type ) ) {
-			return $this->forbidden( 'rest_cannot_publish', \__( 'Sorry, you are not allowed to publish this content.', 'plume' ) );
+			return self::forbidden( 'rest_cannot_publish', \__( 'Sorry, you are not allowed to publish this content.', 'plume' ) );
 		}
 
-		return true;
+		return null;
 	}
 
 	/**
@@ -533,7 +561,7 @@ class PlansRestController {
 	 * @param string $message Translated, user-facing message.
 	 * @return \WP_Error
 	 */
-	private function forbidden( string $code, string $message ): \WP_Error {
+	private static function forbidden( string $code, string $message ): \WP_Error {
 		return new \WP_Error( $code, $message, [ 'status' => 403 ] );
 	}
 }

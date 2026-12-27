@@ -371,6 +371,7 @@ test( 'a form fault is kept when the form plugin cannot run', () => {
 	const formless = week();
 	formless[ 'themes-newest' ].forms = false;
 	const second = run( formless, keep( first ) );
+	assert.match( body( run( formless ) ), /No faults in what was checked/ );
 	assert.equal( second.rechecks.length, 1 );
 	assert.equal( Object.keys( second.units ).length, 1 );
 } );

@@ -63,7 +63,7 @@ new release of WordPress, a theme or a plugin broken Plume?
   page has too is the theme's, not Plume's, and only what is new there is listed, for information.
 - What could not be checked this week keeps last week's faults, so a failed download never looks like
   a fix.
-- The issue holds only words written in `weekly-issue.mjs`, names from `list.json` and version numbers. The
+- The issue holds only words written in `weekly-issue.mjs` and `weekly.mjs`, names from `list.json` and version numbers. The
   messages and pictures are in the run's downloads. They come from other people's code, so read them
   as data.
 

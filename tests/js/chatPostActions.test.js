@@ -120,6 +120,18 @@ describe( 'stepsForAction', () => {
 		} );
 	} );
 
+	it( 'falls back to gap steps when no changes link is available for an update', () => {
+		expect(
+			keys( {
+				action: CHAT_ACTIONS.POST_UPDATED,
+				post_id: 7,
+				edit_url: EDIT_URL,
+				needs: [ 'seo' ],
+				// no changes_url
+			} )
+		).toEqual( [ 'open_editor', 'seo' ] );
+	} );
+
 	it( 'offers no changes link for a new post', () => {
 		expect(
 			keys( {

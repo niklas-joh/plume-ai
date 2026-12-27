@@ -165,8 +165,8 @@ final class ChatPrivacy {
 		$store = new ConversationStore();
 		do {
 			$removed = self::delete_chats( $store, (int) $user_id, self::ids( $store, (int) $user_id, 0 ) );
-			// A short page was the last one, and so is one where nothing could be deleted.
-		} while ( self::PER_PAGE === $removed );
+			// Stop as soon as a pass removes nothing: either all done, or a row cannot be deleted.
+		} while ( $removed > 0 );
 	}
 
 	/**

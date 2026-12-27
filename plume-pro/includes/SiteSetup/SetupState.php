@@ -102,10 +102,10 @@ final class SetupState {
 				'edit_url'  => $post ? (string) \get_edit_post_link( $post->ID, 'raw' ) : '',
 			] + self::links( $post );
 		}
-		$sample  = SiteSetup::sample_page_id();
-		$sample  = $sample && Publisher::may_take_offline( $sample );
-		$chosen  = $setup['design'] ? $setup['design'] : (string) ( $designs['current'] ?? '' );
-		$example = array_column( $designs['designs'] ?? [], 'sample', 'id' )[ $chosen ] ?? '';
+		$sample_id      = SiteSetup::sample_page_id();
+		$sample_offered = $sample_id && Publisher::may_take_offline( $sample_id );
+		$chosen         = $setup['design'] ? $setup['design'] : (string) ( $designs['current'] ?? '' );
+		$example        = array_column( $designs['designs'] ?? [], 'sample', 'id' )[ $chosen ] ?? '';
 
 		return [
 			'id'                => $exists ? $setup['id'] : '',
@@ -157,8 +157,8 @@ final class SetupState {
 			'view_url'          => \home_url( '/' ),
 			'drafts_url'        => \admin_url( 'edit.php?post_status=draft&post_type=page' ),
 			'sample_page'       => [
-				'offer'  => $sample,
-				'ticked' => $sample && ( $setup['sample_page'] ?? true ),
+				'offer'  => $sample_offered,
+				'ticked' => $sample_offered && ( $setup['sample_page'] ?? true ),
 			],
 			'can'               => [
 				'write'   => null === SiteSetup::blocked(),

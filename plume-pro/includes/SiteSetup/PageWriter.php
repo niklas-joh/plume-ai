@@ -55,6 +55,13 @@ final class PageWriter {
 	public const CREDITS_HIGH = 8;
 
 	/**
+	 * The low end of the estimate for a new version of a page.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const VERSION_LOW = 6;
+
+	/**
 	 * Credits planning the site usually takes.
 	 *
 	 * @since NEXT_VERSION
@@ -69,9 +76,14 @@ final class PageWriter {
 	public const DELAY = 180;
 
 	/**
-	 * Most characters of written pages given to the writer of the next.
+	 * Most bytes of written pages given to the writer of the next.
 	 */
-	private const MAX_WORDS = 6000;
+	private const MAX_WRITTEN = 6000;
+
+	/**
+	 * Refusals of a new version that are about its page, which is then named.
+	 */
+	private const ABOUT_A_PAGE = [ 'not_allowed', 'not_published', 'not_public', 'page_builder', 'template', 'would_alter', 'too_long', 'locked', 'unsaved', 'changed', 'in_use' ];
 
 	/**
 	 * Write one page, or write it again.
@@ -84,11 +96,14 @@ final class PageWriter {
 	 * @param bool   $again     Write a page that is written already.
 	 * @param bool   $scheduled Writing without the screen: only a page still asked for that has had no
 	 *                          request, and only while nothing else is being written.
+	 * @param string $hash      With $again, on a page that is written again: shown_hash() as the person
+	 *                          saw it. Another one now means it was written since, and nothing is paid.
 	 * @return array{refusal: array{code: string, message: string, url: string}|null}|WP_Error `refusal` says
 	 *         why it was not written. A WP_Error (`plume_setup_none`, `plume_setup_unwanted`,
-	 *         `plume_setup_writing`, `plume_setup_edited`, `plume_setup_busy`) means the AI was not asked.
+	 *         `plume_setup_writing`, `plume_setup_edited`, `plume_setup_stale`, `plume_setup_busy`) means the
+	 *         AI was not asked.
 	 */
-	public static function write( string $setup_id, string $name, bool $again = false, bool $scheduled = false ): array|WP_Error {
+	public static function write( string $setup_id, string $name, bool $again = false, bool $scheduled = false, string $hash = '' ): array|WP_Error {
 		$blocked = SiteSetup::blocked();
 		if ( null !== $blocked ) {
 			if ( ! $scheduled ) {
@@ -100,7 +115,7 @@ final class PageWriter {
 
 		$claim = \wp_generate_uuid4();
 		$brief = SetupStore::locked(
-			static function () use ( $setup_id, $name, $again, $scheduled, $claim ): array|WP_Error|null {
+			static function () use ( $setup_id, $name, $again, $scheduled, $claim, $hash ): array|WP_Error|null {
 				$setup = SetupStore::read();
 				if ( null === $setup || $setup['id'] !== $setup_id || ! isset( $setup['pages'][ $name ] ) ) {
 					return new WP_Error( 'plume_setup_none', \__( 'That page is not part of your set-up.', 'plume-pro' ), [ 'status' => 404 ] );
@@ -109,11 +124,17 @@ final class PageWriter {
 					return $scheduled ? null : SetupStore::published();
 				}
 				$page = $setup['pages'][ $name ];
+				// What was found on the site is not the person's word until they have confirmed it.
+				if ( $setup['read'] && ! $setup['understood'] ) {
+					return new WP_Error( 'plume_setup_unconfirmed', \__( 'Check what Plume understood about you first.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
 				// A claim means the page has had its request, also one that was killed since.
 				if ( $scheduled && ( '' !== $page['claim'] || self::writing( $setup ) || ! \in_array( $name, self::left( $setup ), true ) ) ) {
 					return null;
 				}
-				if ( ! $page['wanted'] ) {
+				// The leading page is what the designs are shown with, so it is written without a tick
+				// too, as when a new version would lose something. Only a ticked page is published.
+				if ( ! $page['wanted'] && $name !== $setup['lead'] ) {
 					return new WP_Error( 'plume_setup_unwanted', \__( 'This page is not ticked.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
 				if ( SetupStore::is_live( $page['claim'], (int) $page['claimed_at'] ) ) {
@@ -121,6 +142,9 @@ final class PageWriter {
 				}
 				if ( self::written( $page ) && ! $again ) {
 					return null;
+				}
+				if ( $again && Drafts::replaces( $page ) && self::shown_hash( $page ) !== $hash ) {
+					return new WP_Error( 'plume_setup_stale', \__( 'This page has been written again since this screen showed it. Here it is as it is now.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
 				if ( self::hand_edited( $page ) ) {
 					return new WP_Error( 'plume_setup_edited', \__( 'You have changed this page in the editor, so it was left as it is.', 'plume-pro' ), [ 'status' => 409 ] );
@@ -294,6 +318,81 @@ final class PageWriter {
 	}
 
 	/**
+	 * What tells one writing of a new version from the next: the hash of what it was drawn as, or,
+	 * while it has not been drawn, one of its words. The first is what publishing compares.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $page Page of the set-up that is written again.
+	 * @return string '' while it has no words.
+	 */
+	public static function shown_hash( array $page ): string {
+		return $page['hash'] || ! $page['sections'] ? $page['hash'] : 'undrawn-' . md5( (string) \wp_json_encode( [ $page['sections'], $page['seen'] ] ) );
+	}
+
+	/**
+	 * A page with a typed detail put where its new version misses it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $page   Page of the set-up.
+	 * @param string               $label  The missing detail's label.
+	 * @param string               $words  What the person typed, one plain line.
+	 * @param int                  $filled Counted up for each detail put in.
+	 * @return array<string, mixed>
+	 */
+	public static function filled( array $page, string $label, string $words, int &$filled ): array {
+		foreach ( $page['to_check'] as $index => $gap ) {
+			if ( 0 !== \strcasecmp( $gap['label'], $label ) ) {
+				continue;
+			}
+			// However the words of the gap are spaced or capitalised in the section.
+			$pattern          = '/' . \implode( '\s+', \array_map( static fn( string $part ): string => \preg_quote( $part, '/' ), \explode( ' ', $gap['text'] ) ) ) . '/iu';
+			$count            = 0;
+			$put              = static function ( array $node ) use ( &$put, &$count, $pattern, $words ): array {
+				foreach ( $node as $key => $value ) {
+					if ( \is_array( $value ) ) {
+						$node[ $key ] = $put( $value );
+					} elseif ( \is_string( $value ) && ! \in_array( $key, [ 'type', 'tone', 'layout', 'link' ], true ) ) {
+						$node[ $key ] = (string) \preg_replace_callback( $pattern, static fn(): string => $words, $value, -1, $found );
+						$count       += $found;
+					}
+				}
+
+				return $node;
+			};
+			$page['sections'] = $put( $page['sections'] );
+			if ( $count ) {
+				unset( $page['to_check'][ $index ] );
+				$page['typed'][ $gap['label'] ] = $words;
+				$page['hash']                   = '';
+				++$filled;
+			}
+		}
+		$page['to_check'] = \array_values( $page['to_check'] );
+
+		return $page;
+	}
+
+	/**
+	 * What writing a new version of a page usually costs, from the bytes of its words.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return array{low: int, high: int}
+	 */
+	public static function version_estimate( int $post_id ): array {
+		$words = \trim( \wp_strip_all_tags( \strip_shortcodes( (string) \get_post_field( 'post_content', $post_id, 'raw' ) ) ) );
+		$bytes = \min( \strlen( $words ), SiteReader::MAX_BYTES_WRITTEN );
+		// Our own instructions, the page at three bytes to a token, the answer and its thinking, as the
+		// service counts them.
+		$high = (int) \ceil( ( 6200 + $bytes / 3 + ( $bytes + 2150 ) / 1.84 + 500 ) * 2.1 / 2000 );
+
+		return [
+			'low'  => self::VERSION_LOW,
+			'high' => \max( self::VERSION_LOW, $high ),
+		];
+	}
+
+	/**
 	 * The pages being written now.
 	 *
 	 * @since NEXT_VERSION
@@ -344,29 +443,47 @@ final class PageWriter {
 		$links   = [];
 		$written = [];
 		$added   = [];
+		// What was typed for a missing detail, on any page.
+		$typed = [];
 		foreach ( SitePlan::ordered( $setup['pages'] ) as $other => $page ) {
 			if ( $page['added'] ) {
 				$added[] = $page['title'];
 			}
+			$typed = array_merge( $typed, $page['typed'] );
 			if ( $other !== $name && $page['wanted'] ) {
-				$links[ $other ] = $page['title'];
+				// The title the page has now, not the one it had when the site was planned.
+				$links[ $other ] = Drafts::title( $page );
 				$written         = array_merge( $written, self::words( $page['sections'] ) );
 			}
 		}
+		// Another page's own links carry names that would mean something else on this one.
+		$written = (string) preg_replace( '/\]\(\/plume-page-k\d+\/\)/', ']', implode( "\n", $written ) );
+		$said    = SetupQuestions::said( $setup['answers'] );
+		foreach ( $typed as $label => $words ) {
+			$said[] = [
+				'question' => (string) $label,
+				'answer'   => $words,
+			];
+		}
+		$page     = $setup['pages'][ $name ];
 		$left_out = SetupQuestions::left_out( $setup['answers'] );
 
 		return [
-			'title'   => $setup['pages'][ $name ]['title'],
-			'purpose' => $setup['pages'][ $name ]['purpose'],
+			'title'   => $page['title'],
+			'purpose' => $page['purpose'],
 			'data'    => [
 				'business'        => $setup['business'],
 				'summary'         => $setup['summary'],
-				'answers'         => SetupQuestions::said( $setup['answers'] ),
-				'already_written' => \mb_substr( implode( "\n", $written ), 0, self::MAX_WORDS ),
-			] + ( $left_out ? [ 'left_out' => $left_out ] : [] ),
+				'answers'         => $said,
+				'already_written' => SiteReader::cut( $written, self::MAX_WRITTEN ),
+			] + ( $left_out && ! Drafts::replaces( $page ) ? [ 'left_out' => $left_out ] : [] ),
 			'links'   => $links,
-			'known'   => implode( "\n", array_merge( [ $setup['sentence'] ], SetupQuestions::typed( $setup['answers'] ), $added ) ),
-		];
+			'known'   => implode( "\n", array_merge( [ $setup['sentence'] ], SetupQuestions::typed( $setup['answers'] ), array_values( $typed ), $added ) ),
+		] + ( Drafts::replaces( $page ) ? [
+			// Plume AI reads the page itself, so that no other words can be sent as "the page".
+			'post_id' => $page['from'],
+			'seen'    => md5( (string) \get_post_field( 'post_content', $page['from'], 'raw' ) ),
+		] : [] );
 	}
 
 	/**
@@ -459,6 +576,14 @@ final class PageWriter {
 				// A rewrite that failed leaves the page as it was.
 				$page['state'] = $page['sections'] ? 'written' : 'failed';
 				$refusal       = SiteSetup::with_url( $got );
+				if ( Drafts::replaces( $page ) && \in_array( $got['code'], self::ABOUT_A_PAGE, true ) ) {
+					$page['problem']    = $got['message'];
+					$refusal['message'] = Drafts::named( $refusal, Drafts::title( $page ) )['message'];
+					// The page's row says so and the rest goes on. A lost right stops everything.
+					if ( 'not_allowed' !== $got['code'] && ! $page['sections'] ) {
+						$refusal = null;
+					}
+				}
 				// Nothing to act on: the page's row says so and the rest goes on. A page kept as it was needs words.
 				if ( 'service_fault' === $got['code'] ) {
 					/* translators: %s: page title. */
@@ -472,6 +597,15 @@ final class PageWriter {
 				$page['state']    = 'written';
 				$page['sections'] = $got['sections'];
 				$page['to_check'] = $got['to_check'];
+				$page['problem']  = '';
+				if ( Drafts::replaces( $page ) ) {
+					// Not drawn yet, so it has no hash until the drafts are made.
+					$page['hash']       = '';
+					$page['seen']       = $got['hash'];
+					$page['paths']      = $got['paths'];
+					$page['links_left'] = $got['links_left'];
+					$page['figures']    = $got['figures'];
+				}
 			}
 			unset( $page );
 		}

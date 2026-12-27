@@ -133,6 +133,9 @@ final class PageTools {
 			if ( $version['synced'] ) {
 				$result['note'] = 'synced_left_out';
 			}
+			if ( $version['shortcodes'] ) {
+				$result['shortcodes_left_out'] = true;
+			}
 		}
 
 		return $result;
@@ -206,9 +209,11 @@ final class PageTools {
 	 * @since NEXT_VERSION
 	 * @param mixed  $sent    What the model sent: a list of label and text.
 	 * @param string $content The page's markup.
+	 * @param string $as_is   The markup of the page being written again. Words in brackets that stand on it
+	 *                        are its own and no detail to fill in, unless they are Plume's placeholders.
 	 * @return array<int, array{label: string, text: string}>
 	 */
-	public static function checks( mixed $sent, string $content ): array {
+	public static function checks( mixed $sent, string $content, string $as_is = '' ): array {
 		$words = self::words( $content );
 		$kept  = [];
 		foreach ( is_array( $sent ) ? $sent : [] as $entry ) {
@@ -243,6 +248,16 @@ final class PageTools {
 				'label' => $label,
 				'text'  => $text,
 			];
+		}
+
+		if ( '' !== $as_is ) {
+			$stands = mb_strtolower( self::words( $as_is ) );
+			$ours   = array_map( 'mb_strtolower', WrittenWords::placeholders() );
+			$kept   = array_filter(
+				$kept,
+				static fn( string $key ): bool => \in_array( $key, $ours, true ) || 1 !== preg_match( '/^\[.*\]$/su', $key ) || ! \str_contains( $stands, $key ),
+				ARRAY_FILTER_USE_KEY
+			);
 		}
 
 		return \array_slice( \array_values( $kept ), 0, self::CHECKS );

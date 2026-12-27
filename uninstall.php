@@ -57,6 +57,8 @@ $plume_uninstall_site = static function (): void {
 
 	// Which pages Plume took offline for an add-on (literal name, as above).
 	delete_post_meta_by_key( '_plume_page_aside' );
+	// What a page was before an add-on wrote a new version over it, as hashes.
+	delete_post_meta_by_key( '_plume_page_replaced' );
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_img_draft_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_img_draft_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$plume_uploads = wp_upload_dir( null, false );
 	if ( empty( $plume_uploads['error'] ) ) {

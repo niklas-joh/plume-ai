@@ -4,6 +4,7 @@
 #
 #   site.sh start [--pro] [--theme <slug>]   build the site and serve it on $TRY_URL
 #     --empty                                a new site with no pages of its own
+#     --site                                 a small finished site: front page, menu, pictures
 #     --budget <units>                       a real AI site with its own limit for the spend guard
 #   site.sh start --real-ai [--prepared]     the same, asking the real AI through a spend guard
 #   site.sh prepare [--real-ai]              only download and build, which needs no AI key
@@ -107,6 +108,7 @@ start() {
 		--real-ai) real=real ;;
 		--prepared) prepared=1 ;;
 		--empty) content=empty ;;
+		--site) content=site ;;
 		--budget)
 			budget="${2:-}"
 			[[ "$budget" =~ ^[1-9][0-9]*$ ]] || { echo "--budget takes a number of units." >&2; exit 2; }
@@ -267,5 +269,5 @@ reply)
 	answer "$2" 200 "$source"
 	;;
 fail) answer "$2" "$3" "" "${4:-}" ;;
-*) sed -n '2,16p' "$0"; exit 2 ;;
+*) sed -n '2,17p' "$0"; exit 2 ;;
 esac

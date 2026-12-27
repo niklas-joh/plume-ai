@@ -16,8 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Exports and erases what a set-up holds about a person, and drops it with their account.
  *
- * A set-up touches a person when it is theirs, or when something typed into it holds their email
- * address. The pages made from it are the site's and stay.
+ * A set-up touches a person when it is theirs, or when an answer in it, typed or found on the
+ * site, holds their email address. The pages made from it are the site's and stay.
  *
  * @since NEXT_VERSION
  */
@@ -99,6 +99,12 @@ final class SetupPrivacy {
 					'name'  => \__( 'Page', 'plume-pro' ),
 					'value' => $page['title'],
 				];
+				foreach ( $page['typed'] as $label => $words ) {
+					$fields[] = [
+						'name'  => (string) $label,
+						'value' => $words,
+					];
+				}
 			}
 			$items[] = self::item( 'plume-pro-site-setup', $fields );
 		}
@@ -239,8 +245,12 @@ final class SetupPrivacy {
 		if ( '' === $email ) {
 			return false;
 		}
-		$user  = \get_user_by( 'email', $email );
-		$typed = $setup['sentence'] . "\n" . \implode( "\n", SetupQuestions::typed( $setup['answers'] ) );
+		$user = \get_user_by( 'email', $email );
+		// Also what was found on the site and not confirmed, which may be an address of theirs.
+		$typed = $setup['sentence'] . "\n" . \implode( "\n", \array_column( SetupQuestions::said( $setup['answers'] ), 'answer' ) );
+		foreach ( $setup['pages'] as $page ) {
+			$typed .= "\n" . \implode( "\n", $page['typed'] );
+		}
 
 		// The whole address: not the end or the start of somebody else's.
 		$whole = '/(?<![A-Za-z0-9._%+-])' . preg_quote( $email, '/' ) . '(?![A-Za-z0-9-]|\.[A-Za-z0-9])/i';

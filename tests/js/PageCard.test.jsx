@@ -388,4 +388,27 @@ describe( 'PageCard', () => {
 		expect( button() ).toBeNull();
 		expect( container.querySelector( 'a' ) ).toBeNull();
 	} );
+
+	it( 'offers Plume Pro under a finished page until it is closed for good', async () => {
+		apiFetch.mockResolvedValue( {
+			state: 'made',
+			edit_url: '#',
+			pro_hint: 'admin.php?page=plume-settings&tab=usage',
+		} );
+		await render( { ...CARD, state: 'made', edit_url: '#' } );
+
+		expect( container.textContent ).toContain(
+			'Making more pages? Plume Pro can write your main pages together, in this design. See how.'
+		);
+		apiFetch.mockClear();
+		await act( async () =>
+			container.querySelector( '[aria-label="Close"]' ).click()
+		);
+
+		expect( container.textContent ).not.toContain( 'Making more pages?' );
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/pages/hint',
+			method: 'POST',
+		} );
+	} );
 } );

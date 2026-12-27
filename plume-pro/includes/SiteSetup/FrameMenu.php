@@ -60,7 +60,7 @@ final class FrameMenu {
 
 		$found = SiteMenu::find();
 		// Adding to a menu is a choice, and takes a right. A list of pages grows by itself.
-		if ( 'adds' !== $found['status'] || false === $setup['menu'] || ! \current_user_can( 'edit_theme_options' ) ) {
+		if ( 'adds' !== $found['status'] || ! Publisher::menu_ticked( $setup ) || ! \current_user_can( 'edit_theme_options' ) ) {
 			return;
 		}
 		if ( 'block' === $found['type'] ) {
@@ -362,7 +362,8 @@ final class FrameMenu {
 		$links = FrameView::links( $setup );
 		$pages = [];
 		foreach ( SitePlan::ordered( $setup['pages'] ) as $name => $page ) {
-			if ( isset( $links[ $name ] ) ) {
+			// A page written again is in the menus and lists as its owner has it.
+			if ( isset( $links[ $name ] ) && ! Drafts::replaces( $page ) ) {
 				$pages[] = [
 					'name'  => $name,
 					'id'    => Drafts::post( $page ) ? (int) $page['post_id'] : 0,

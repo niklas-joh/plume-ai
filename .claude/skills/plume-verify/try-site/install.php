@@ -4,7 +4,8 @@
  *
  * Run by `site.sh start`. Arguments: the WordPress folder, the site address, "pro" or "free",
  * "real" for a site on Claude connected in WordPress, and "empty" for a new site with no pages of
- * its own, only what WordPress itself adds.
+ * its own, only what WordPress itself adds, or "site" for a small finished site instead of the
+ * seeded pages.
  *
  * @package Plume
  */
@@ -67,6 +68,12 @@ update_user_meta(
 
 // The set-up of a new site only offers itself where there is nothing to overwrite.
 if ( 'empty' === $content_kind ) {
+	exit( 0 );
+}
+
+// A finished site, for the set-up that gives one a new look. It replaces the seeded pages.
+if ( 'site' === $content_kind ) {
+	require __DIR__ . '/finished-site.php';
 	exit( 0 );
 }
 

@@ -38,6 +38,19 @@ export function useWidth( ref ) {
 }
 
 /**
+ * Takes the admin bar out of a framed page: a visitor has none.
+ *
+ * @param {?Document} doc The frame's document.
+ */
+export function withoutAdminBar( doc ) {
+	const bar = doc?.getElementById( 'wpadminbar' );
+	if ( bar ) {
+		bar.remove();
+		doc.documentElement.style.setProperty( 'margin-top', '0', 'important' );
+	}
+}
+
+/**
  * One page of the site, as large as the room allows and as tall as it is. No
  * script runs in it. A layer on top finds the link under the pointer, because
  * Safari runs no listener inside a frame without scripts.
@@ -113,14 +126,8 @@ export default function SiteFrame( {
 			setFallback( true );
 			return;
 		}
-		// A visitor has no admin bar, so the picture of the public site has none.
-		if ( plain && doc?.getElementById( 'wpadminbar' ) ) {
-			doc.getElementById( 'wpadminbar' ).remove();
-			doc.documentElement.style.setProperty(
-				'margin-top',
-				'0',
-				'important'
-			);
+		if ( plain ) {
+			withoutAdminBar( doc );
 		}
 		doc?.querySelectorAll(
 			'a[href], area[href], button, input, select, textarea, summary, [tabindex]'

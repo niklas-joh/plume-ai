@@ -486,6 +486,15 @@ class PagesTest extends IntegrationTestCase {
 		$this->assertSame( 'not_a_draft', Pages::fill( $binned, self::sections(), 'clear', [], [] )['code'] );
 	}
 
+	public function test_an_address_with_a_bracket_stays_a_whole_link(): void {
+		$page    = Pages::reserve( 'Brackets' )['post_id'];
+		$address = 'https://elsewhere.example/a_(b';
+		$result  = Pages::fill( $page, self::sections( 'See [the map](/plume-page-p2/).' ), 'clear', [ 'p2' => $address ], [] );
+
+		$this->assertContains( $address, array_column( $result['links'], 'url' ) );
+		$this->assertStringNotContainsString( '](', get_post( $page )->post_content );
+	}
+
 	public function test_links_follow_a_changed_address_and_a_hand_edit_stays_marked(): void {
 		$this->set_permalink_structure( '/%postname%/' );
 		[ $page, $path ] = $this->filled();

@@ -11,7 +11,6 @@ namespace Plume\Tests\Integration\PageMake;
 
 use Plume\Admin\AdminMenu;
 use Plume\PageKit\SectionKit;
-use Plume\PageMake\FrontFrame;
 use Plume\PageMake\SamplePage;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -210,9 +209,7 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Good coffee and fresh bakes, every morning', $content );
 		$this->assertStringContainsString( SamplePage::PICTURE, $content );
 		$this->assertEmpty( get_edit_post_link() );
-		ob_start();
-		do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
-		$this->assertStringContainsString( '<meta name="plume-sample" content="1">', ob_get_clean() );
+		$this->assertStringContainsString( '<meta name="plume-sample" content="1">', $this->head() );
 	}
 
 	/**
@@ -297,6 +294,13 @@ class SamplePageTest extends IntegrationTestCase {
 		}
 	}
 
+	private function head(): string {
+		ob_start();
+		do_action( 'wp_head' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+		return (string) ob_get_clean();
+	}
+
 	/**
 	 * @dataProvider uninvited_visitors
 	 *
@@ -313,7 +317,7 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->go_to( $url );
 
 		$this->assertFalse( is_page() );
-		$this->assertFalse( has_action( 'wp_head', [ FrontFrame::class, 'marker' ] ) );
+		$this->assertStringNotContainsString( 'name="plume-sample"', $this->head() );
 	}
 
 	/**

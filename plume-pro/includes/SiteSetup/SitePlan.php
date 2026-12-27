@@ -53,8 +53,10 @@ final class SitePlan {
 
 	/**
 	 * Pages the site is not given, whatever the AI says: their words are a matter of law.
+	 *
+	 * @since NEXT_VERSION
 	 */
-	private const NOT_PLANNED = '/\b(privacy|cookies?|gdpr|disclaimer|impressum|imprint|datenschutz)\b|\bterms (and|&|of)\b|\blegal notice\b/iu';
+	public const NOT_PLANNED = '/\b(privacy|cookies?|gdpr|disclaimer|impressum|imprint|datenschutz)\b|\bterms (and|&|of)\b|\blegal notice\b/iu';
 
 	/**
 	 * Plan the site from the person's sentence, and keep the plan.
@@ -74,10 +76,15 @@ final class SitePlan {
 		if ( null !== $blocked ) {
 			return [ 'refusal' => $blocked ];
 		}
+		// An empty set-up left behind must not turn a site whose pages may not be written into a new one.
+		if ( ! ( SetupStore::read()['read'] ?? false ) && 'none' === SiteReader::kind() ) {
+			return [ 'refusal' => SiteSetup::start_refusal() ];
+		}
 
 		$claim = \wp_generate_uuid4();
+		$kind  = 'new';
 		$id    = SetupStore::locked(
-			static function () use ( $user_id, $sentence, $claim ): string|WP_Error {
+			static function () use ( $user_id, $sentence, $claim, &$kind ): string|WP_Error {
 				$setup = SetupStore::read() ?? SetupStore::blank( $user_id );
 				if ( (int) $setup['user'] !== $user_id ) {
 					return SetupStore::someone_else();
@@ -88,12 +95,16 @@ final class SitePlan {
 				if ( SetupStore::is_live( $setup['plan_claim'], (int) $setup['plan_claimed_at'] ) ) {
 					return new WP_Error( 'plume_setup_writing', \__( 'Your pages are still being planned.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
+				if ( ! $setup['read'] ) {
+					$setup['kind'] = 'existing' === SiteReader::kind() ? 'existing' : 'new';
+				}
 				$setup['cut']             = $setup['cut'] || '' !== $setup['plan_claim'];
 				$setup['sentence']        = $sentence;
 				$setup['plan_claim']      = $claim;
 				$setup['plan_claimed_at'] = \time();
 				++$setup['version'];
 				SetupStore::save( $setup );
+				$kind = $setup['kind'];
 
 				return $setup['id'];
 			}
@@ -102,14 +113,24 @@ final class SitePlan {
 			return $id;
 		}
 
+		$offered = [];
+		$others  = [];
 		try {
-			$got = Pages::ask( self::question( $sentence ) );
+			// On a site with pages the pages come first: with none to write again, nothing is paid.
+			$site    = 'existing' === $kind ? SiteReader::offered() : null;
+			$offered = $site['offered'] ?? [];
+			$got     = $site ? SiteReader::nothing_offered( $site ) : null;
+			if ( null === $got ) {
+				// Worked out first: nothing that can fail may stand between the paid answer and keeping it.
+				$others = $site ? [ 'home' => $site['home'] ] + SiteReader::rest( $offered ) : [];
+				$got    = Pages::ask( self::question( $sentence, $site ? \array_column( $offered, 'title' ) : null ) );
+			}
 		} catch ( \Throwable ) {
 			$got = SiteSetup::unreachable();
 		}
 
 		return SetupStore::locked(
-			static function () use ( $id, $claim, $got ): array {
+			static function () use ( $id, $claim, $got, $offered, $others ): array {
 				$setup = SetupStore::read();
 				if ( null === $setup || $setup['id'] !== $id ) {
 					return [ 'refusal' => null ];
@@ -119,10 +140,9 @@ final class SitePlan {
 				$refusal         = null;
 				if ( $setup['plan_claim'] === $claim ) {
 					$setup['plan_claim'] = '';
-					if ( ! isset( $got['code'] ) ) {
-						$setup = self::planned( $setup, $got['answer'] );
-					} elseif ( 'no_answer' === $got['code'] ) {
-						$setup = self::planned( $setup, self::fallback() );
+					if ( ! isset( $got['code'] ) || 'no_answer' === $got['code'] ) {
+						$setup['others'] = $others;
+						$setup           = self::planned( $setup, $got['answer'] ?? self::fallback(), $offered );
 					} else {
 						if ( 'service_fault' === $got['code'] ) {
 							$got['message'] = \__( 'Your pages could not be planned. Try again.', 'plume-pro' );
@@ -142,10 +162,11 @@ final class SitePlan {
 	 * The question for the AI, as Pages::ask() takes it.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $sentence What the business is.
+	 * @param string        $sentence What the business is.
+	 * @param string[]|null $titles   On a site with pages, the titles of those that can be written again.
 	 * @return array<string, mixed>
 	 */
-	public static function question( string $sentence ): array {
+	public static function question( string $sentence, ?array $titles = null ): array {
 		$fits = [];
 		foreach ( SetupQuestions::all() as $id => $question ) {
 			$fits[] = "{$id}: {$question['fits']}";
@@ -160,7 +181,9 @@ final class SitePlan {
 			'task'       => implode(
 				"\n",
 				[
-					'Plan a small website for a business or group that has none yet. <site_data> holds the sentence its owner wrote and the name of the site.',
+					null === $titles
+						? 'Plan a small website for a business or group that has none yet. <site_data> holds the sentence its owner wrote and the name of the site.'
+						: 'Plan a new look for the website of a business or group, which has pages. <site_data> holds the sentence its owner wrote, the name of the site and the titles of the pages that will be written again. Plan no page that one of those titles covers.',
 					'- business: what it is, in a few words. summary: one sentence about what the site should do.',
 					'- questions: the IDs of up to 3 of these questions that would help most to write this site:',
 					...$fits,
@@ -173,7 +196,7 @@ final class SitePlan {
 				'site_name'   => (string) \get_bloginfo( 'name' ),
 				'tagline'     => \in_array( $tagline, [ 'Just another WordPress site', \__( 'Just another WordPress site', 'default' ) ], true ) ? '' : $tagline, // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WordPress's own default tagline.
 				'woocommerce' => \class_exists( 'WooCommerce' ),
-			],
+			] + ( null === $titles ? [] : [ 'pages' => $titles ] ),
 			'schema'     => [
 				'type'                 => 'object',
 				'properties'           => [
@@ -315,7 +338,7 @@ final class SitePlan {
 				// Page name => address as the draft's links were written.
 				'linked'     => [],
 				'hash'       => '',
-			];
+			] + SetupStore::PAGE_EXISTING;
 		}
 
 		return $setup;
@@ -333,12 +356,19 @@ final class SitePlan {
 		$effects = SetupQuestions::effects( $setup['answers'] );
 		$kinds   = SetupQuestions::kinds();
 		foreach ( array_diff( $effects['add'], array_column( $setup['pages'], 'kind' ) ) as $kind ) {
+			// The site may have the page without it being one of those offered.
+			if ( 'existing' === ( $setup['kind'] ?? 'new' ) && SiteReader::has_page( $kinds[ $kind ]['title'] ) ) {
+				continue;
+			}
 			$setup = self::with_page( $setup, $kind, $kinds[ $kind ]['title'], $kinds[ $kind ]['purpose'], false, true );
 		}
+		// On a site with pages nothing is ticked for the person that they did not ask for: a new page
+		// only when an answer asks for it. A page that exists has its tick from when it was offered.
+		$existing = 'existing' === ( $setup['kind'] ?? 'new' );
 		foreach ( $setup['pages'] as &$page ) {
-			$page['wanted'] = 'home' === $page['kind'] || ( $page['ticked'] ?? (
+			$page['wanted'] = ( ! $existing && 'home' === $page['kind'] ) || ( $page['ticked'] ?? (
 				! \in_array( $page['kind'], $effects['drop'], true )
-				&& ( ! $page['ruled'] || \in_array( $page['kind'], $effects['add'], true ) )
+				&& ( ! ( $existing || $page['ruled'] ) || \in_array( $page['kind'], $effects['add'], true ) )
 			) );
 		}
 		unset( $page );
@@ -370,16 +400,27 @@ final class SitePlan {
 	/**
 	 * A set-up with a cleaned plan in it.
 	 *
-	 * @param array<string, mixed> $setup Set-up.
-	 * @param array<string, mixed> $plan  From check() or fallback().
+	 * @param array<string, mixed>             $setup   Set-up.
+	 * @param array<string, mixed>             $plan    From check() or fallback().
+	 * @param array<int, array<string, mixed>> $offered On a site with pages, from SiteReader::offered().
 	 * @return array<string, mixed>
 	 */
-	private static function planned( array $setup, array $plan ): array {
+	private static function planned( array $setup, array $plan, array $offered = [] ): array {
 		$setup['business']  = $plan['business'];
 		$setup['summary']   = $plan['summary'];
 		$setup['questions'] = $plan['questions'];
-		foreach ( $plan['pages'] as $page ) {
-			$setup = self::with_page( $setup, $page['kind'], $page['title'], $page['purpose'] );
+		if ( 'existing' === $setup['kind'] ) {
+			// The pages offered keep their titles. Of the plan, only what no page covers is added.
+			$front = SiteReader::front_id();
+			$kinds = [];
+			foreach ( $offered as $page ) {
+				$kinds[] = $page['id'] === $front ? 'home' : 'other';
+			}
+			$setup = SiteReader::with_pages( $setup, $offered, $kinds, $plan['pages'] );
+		} else {
+			foreach ( $plan['pages'] as $page ) {
+				$setup = self::with_page( $setup, $page['kind'], $page['title'], $page['purpose'] );
+			}
 		}
 
 		return self::apply_rules( $setup );

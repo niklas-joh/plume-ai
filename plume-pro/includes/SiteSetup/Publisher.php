@@ -75,11 +75,17 @@ final class Publisher {
 					return [ 'refusal' => SiteSetup::with_url( $off ) ];
 				}
 				$names = $record ? $record['order'] : Drafts::names( $setup );
+				// The way back holds one set of pages. Writing another over it would lose what was there.
+				$earlier = $record ? null : SetupStore::read_record();
+				if ( $earlier && ( 'existing' === $setup['kind'] || \array_filter( $earlier['pages'], [ Drafts::class, 'replaces' ] ) ) ) {
+					return [ 'refusal' => SiteSetup::with_url( SiteSetup::one_at_a_time() ) ];
+				}
 				if ( ! $record && ( ! $names || Drafts::fingerprint( $setup ) !== $setup['drawn'] ) ) {
-					return self::redraw();
+					return self::redraw( $setup );
 				}
 
-				$checked = self::check( $setup, $names, (array) $asked['hashes'], ! empty( $asked['gaps_seen'] ) );
+				$versions = [];
+				$checked  = self::check( $setup, $names, (array) $asked['hashes'], ! empty( $asked['gaps_seen'] ), $versions );
 				if ( null !== $checked ) {
 					return \is_wp_error( $checked ) ? $checked : [ 'refusal' => SiteSetup::with_url( $checked ) ];
 				}
@@ -94,11 +100,28 @@ final class Publisher {
 				$setup['asked'] = [];
 				++$setup['version'];
 				PageWriter::cancel();
-				$record = self::intend( $setup, $names, $record );
+				$fresh  = null === $record;
+				$record = self::intend( $setup, $names, $record, $versions );
 				SetupStore::save_record( $record );
+				// Nothing is written over a page unless what was there has been read back from storage.
+				if ( $fresh && \array_column( $record['pages'], 'before' ) !== \array_column( (array) ( SetupStore::read_record()['pages'] ?? [] ), 'before' ) ) {
+					SetupStore::delete_record();
+					if ( $earlier ) {
+						SetupStore::save_record( $earlier );
+					}
+
+					return [
+						'refusal' => SiteSetup::with_url(
+							[
+								'code'    => 'no_way_back',
+								'message' => \__( 'The way back could not be kept, so nothing was changed.', 'plume-pro' ),
+							]
+						),
+					];
+				}
 				SetupStore::save( $setup );
 
-				$refusal = self::carry_out( $record );
+				$refusal = self::carry_out( $setup, $record );
 				if ( null === $refusal ) {
 					$record['done'] = true;
 					$record['at']   = \time();
@@ -247,7 +270,7 @@ final class Publisher {
 		$made = [];
 		foreach ( $record['pages'] as $page ) {
 			// Not one publishing never got to, nor one the person published themselves.
-			if ( '' !== $page['hash'] && empty( $page['theirs'] ) ) {
+			if ( ! Drafts::replaces( $page ) && '' !== $page['hash'] && empty( $page['theirs'] ) ) {
 				$made[ $page['id'] ] = [ 'post_id' => $page['id'] ] + $page;
 			}
 		}
@@ -279,21 +302,45 @@ final class Publisher {
 	}
 
 	/**
-	 * Whether the new homepage can be shown in front, and whether that is ticked.
+	 * Whether the new homepage can be shown in front, and whether that is ticked. `for_admin` says
+	 * that it could be, but not by this person.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $setup Set-up.
-	 * @return array{offer: bool, ticked: bool, warning: string}
+	 * @return array{offer: bool, ticked: bool, warning: string, for_admin: bool}
 	 */
 	public static function front( array $setup ): array {
-		$offer = \current_user_can( 'manage_options' ) && ! self::theme_owns_front();
+		$possible = ! self::theme_owns_front();
+		// On a site with pages only a new Home can be put in front: a new version of it is there already.
+		if ( $possible && 'existing' === ( $setup['kind'] ?? '' ) ) {
+			$possible = (bool) \array_filter(
+				$setup['pages'],
+				static fn( array $page ): bool => 'home' === $page['kind'] && ! Drafts::replaces( $page ) && Drafts::wanted( $setup, $page )
+			);
+		}
+		$offer = $possible && \current_user_can( 'manage_options' );
 		$posts = self::has_posts();
 
 		return [
-			'offer'   => $offer,
-			'ticked'  => $offer && ( $setup['front'] ?? ( ! $posts && 'page' !== \get_option( 'show_on_front' ) ) ),
-			'warning' => $offer && $posts ? \__( 'Your latest posts will no longer be on your front page.', 'plume-pro' ) : '',
+			'offer'     => $offer,
+			// On a site with pages a new Home is only there to take the place of the latest posts,
+			// and is ticked by hand.
+			'ticked'    => $offer && ( $setup['front'] ?? ( 'page' !== \get_option( 'show_on_front' ) && ( ! $posts || 'existing' === ( $setup['kind'] ?? '' ) ) ) ),
+			'warning'   => $offer && $posts ? \__( 'Your latest posts will no longer be on your front page.', 'plume-pro' ) : '',
+			'for_admin' => $possible && ! $offer,
 		];
+	}
+
+	/**
+	 * Whether the new pages are to be added to the menu: as the person ticked it. Where they have
+	 * not, not on a site in several languages, as one menu may serve them all.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return bool
+	 */
+	public static function menu_ticked( array $setup ): bool {
+		return (bool) ( $setup['menu'] ?? ! ( 'existing' === ( $setup['kind'] ?? '' ) && null !== SiteReader::main_language() ) );
 	}
 
 	/**
@@ -303,29 +350,57 @@ final class Publisher {
 	 * @param string[]              $names     Pages.
 	 * @param array<string, string> $hashes    What the person saw.
 	 * @param bool                  $gaps_seen Whether they have seen the gaps.
+	 * @param array<string, mixed>  $versions  Filled with what Pages::may_replace() answers for each new
+	 *                                         version, on the first press.
 	 * @return WP_Error|array<string, mixed>|null A WP_Error for the screen, a refusal from Pages, or null.
 	 */
-	private static function check( array $setup, array $names, array $hashes, bool $gaps_seen ): WP_Error|array|null {
-		$pending = [];
-		$changed = [];
-		$gaps    = [];
-		$begun   = SetupStore::publishing( $setup );
+	private static function check( array $setup, array $names, array $hashes, bool $gaps_seen, array &$versions ): WP_Error|array|null {
+		$pending    = [];
+		$changed    = [];
+		$gaps       = [];
+		$unfinished = [];
+		$begun      = SetupStore::publishing( $setup );
+		$seen       = $begun ? ( SetupStore::read_record()['pages'] ?? [] ) : [];
 		foreach ( $names as $name ) {
 			$page = $setup['pages'][ $name ];
+			// Publishing that was cut off is finished by replace(), which knows a page it half changed.
+			if ( Drafts::replaces( $page ) ) {
+				if ( $begun ) {
+					$entry = $seen[ $name ] ?? null;
+					// Not started yet, so it may still go live only as the person saw it.
+					$may = $entry && ! $entry['begun'] && ! $entry['published'] ? PagePublisher::check( $setup, $name ) : [];
+					if ( isset( $may['hash'] ) && $may['hash'] !== $entry['hash'] ) {
+						return Drafts::named(
+							[
+								'code'    => 'changed',
+								'message' => \__( 'Put everything back, then publish again.', 'plume-pro' ),
+							],
+							Drafts::title( $page )
+						);
+					}
+					continue;
+				}
+				$may = PagePublisher::check( $setup, $name );
+				if ( 'gaps' === ( $may['code'] ?? '' ) ) {
+					$unfinished[] = Drafts::title( $page );
+				} elseif ( 'changed' === ( $may['code'] ?? '' ) || ( ! isset( $may['code'] ) && ( $hashes[ $name ] ?? '' ) !== $may['hash'] ) ) {
+					$changed[] = Drafts::title( $page );
+				} elseif ( isset( $may['code'] ) ) {
+					// Plume AI speaks of one page. Here none has been published yet.
+					if ( 'unsaved' === $may['code'] ) {
+						$may['message'] = \__( 'This page has changes that are not saved yet, so nothing was published yet.', 'plume-pro' );
+					}
+
+					return Drafts::named( $may, Drafts::title( $page ) );
+				} else {
+					$versions[ $name ] = $may;
+				}
+				continue;
+			}
 			// Once publishing has begun no draft can be made again, so say which page and why.
-			$status = \get_post_status( $page['post_id'] );
-			if ( $begun && ( false === $status || 'trash' === $status ) ) {
-				return [
-					'code'    => 'in_bin',
-					'message' => \sprintf(
-						false === $status
-							/* translators: %s: page title. */
-							? \__( '%s has been deleted. Put everything back.', 'plume-pro' )
-							/* translators: %s: page title. */
-							: \__( '%s is in the bin. Restore it, or put everything back.', 'plume-pro' ),
-						Drafts::title( $page )
-					),
-				];
+			$gone = $begun ? PagePublisher::gone( (int) $page['post_id'], Drafts::title( $page ) ) : null;
+			if ( $gone ) {
+				return $gone;
 			}
 			$post = Drafts::post( $page );
 			// Live already: by an earlier press, or because the person published it themselves.
@@ -349,6 +424,17 @@ final class Publisher {
 				[
 					'status' => 409,
 					'names'  => $changed,
+				]
+			);
+		}
+		// A new version never goes over a page with a detail missing: visitors read that page today.
+		if ( $unfinished ) {
+			return new WP_Error(
+				'plume_setup_gaps',
+				\__( 'Some new versions still miss details. Fill them in, or leave those pages as they are.', 'plume-pro' ),
+				[
+					'status' => 409,
+					'names'  => $unfinished,
 				]
 			);
 		}
@@ -386,7 +472,7 @@ final class Publisher {
 	private static function relink( array &$setup, array $names ): ?array {
 		$paths = Drafts::paths( $setup, $names );
 		foreach ( $names as $name ) {
-			if ( 'draft' !== \get_post_status( $setup['pages'][ $name ]['post_id'] ) ) {
+			if ( Drafts::replaces( $setup['pages'][ $name ] ) || 'draft' !== \get_post_status( $setup['pages'][ $name ]['post_id'] ) ) {
 				continue;
 			}
 			$refusal = Drafts::relink( $setup, $name, $paths );
@@ -403,13 +489,15 @@ final class Publisher {
 	 *
 	 * @param array<string, mixed>      $setup  Set-up.
 	 * @param string[]                  $names  Pages in the order of the site.
-	 * @param array<string, mixed>|null $record From an earlier press.
+	 * @param array<string, mixed>|null $record   From an earlier press.
+	 * @param array<string, mixed>      $versions From check().
 	 * @return array<string, mixed>
 	 */
-	private static function intend( array $setup, array $names, ?array $record ): array {
+	private static function intend( array $setup, array $names, ?array $record, array $versions ): array {
 		if ( null === $record ) {
 			$record = [
 				'setup'  => $setup['id'],
+				'kind'   => $setup['kind'],
 				'user'   => (int) $setup['user'],
 				'done'   => false,
 				'at'     => 0,
@@ -433,34 +521,67 @@ final class Publisher {
 			foreach ( $names as $name ) {
 				$page                     = $setup['pages'][ $name ];
 				$record['pages'][ $name ] = [
-					'id'        => (int) $page['post_id'],
+					'id'        => (int) ( Drafts::replaces( $page ) ? $page['from'] : $page['post_id'] ),
+					'mode'      => $page['mode'],
+					'home'      => 'home' === $page['kind'],
+					'before'    => $versions[ $name ]['before'] ?? null,
+					// Whether a change to it was ever started. Without one there is nothing to put back.
+					'begun'     => false,
 					'title'     => Drafts::title( $page ),
-					'hash'      => '',
+					'hash'      => $versions[ $name ]['hash'] ?? '',
 					'published' => false,
 				];
-				if ( 'home' === $page['kind'] ) {
+				// A new version of the homepage is in front already.
+				if ( 'home' === $page['kind'] && ! Drafts::replaces( $page ) ) {
 					$record['home'] = $name;
 				}
 			}
 		}
 		// Asked nothing this time: the default would by now follow from what was already changed.
 		$record['front']['do']  = null === $setup['front'] && isset( $record['front']['do'] ) ? $record['front']['do'] : self::front( $setup )['ticked'];
-		$record['menu_do']      = (bool) ( $setup['menu'] ?? true );
+		$record['menu_do']      = self::menu_ticked( $setup );
 		$record['sample']['do'] = (bool) ( $setup['sample_page'] ?? true );
 
 		return $record;
 	}
 
 	/**
+	 * The pages in the order they are changed: the new ones, so that no page links to one that is
+	 * not there, then the new versions, and the homepage last. Contact goes first.
+	 *
+	 * @param array<string, mixed> $record Record.
+	 * @return string[] Names.
+	 */
+	private static function order( array $record ): array {
+		$names = array_reverse( $record['order'] );
+		$rank  = static function ( string $name ) use ( $record ): int {
+			$page = $record['pages'][ $name ] ?? [];
+
+			return ( $page['home'] ?? $name === $record['home'] ) ? 2 : (int) Drafts::replaces( $page );
+		};
+		usort( $names, static fn( string $a, string $b ): int => $rank( $a ) <=> $rank( $b ) );
+
+		return $names;
+	}
+
+	/**
 	 * Make the changes the record holds: pages, front page, menu, Sample Page.
 	 *
+	 * @param array<string, mixed> $setup  Set-up, with the sections of the new versions.
 	 * @param array<string, mixed> $record Record, saved as it goes.
 	 * @return array<string, mixed>|null The first refusal.
 	 */
-	private static function carry_out( array &$record ): ?array {
-		// Contact first and Home last, so that a homepage never goes live with links to nothing.
-		foreach ( array_reverse( $record['order'] ) as $name ) {
+	private static function carry_out( array $setup, array &$record ): ?array {
+		foreach ( self::order( $record ) as $name ) {
 			$page = $record['pages'][ $name ];
+			// Live already, which here does not mean done.
+			if ( Drafts::replaces( $page ) ) {
+				$refusal = self::replace( $setup, $name, $record );
+				if ( null !== $refusal ) {
+					return $refusal;
+				}
+				continue;
+			}
 			$post = \get_post( $page['id'] );
 			// One put in the bin since and restored is a draft again, and goes live once more.
 			if ( $page['published'] && 'publish' === ( $post->post_status ?? '' ) ) {
@@ -488,6 +609,70 @@ final class Publisher {
 		$refusal = self::set_menu( $record );
 
 		return self::put_sample_aside( $record ) ?? $refusal;
+	}
+
+	/**
+	 * Write one new version over its page, noting it before and after.
+	 *
+	 * @param array<string, mixed> $setup  Set-up.
+	 * @param string               $name   Page.
+	 * @param array<string, mixed> $record Record, saved as it goes.
+	 * @return array<string, mixed>|null A refusal that names the page.
+	 */
+	private static function replace( array $setup, string $name, array &$record ): ?array {
+		$page = $record['pages'][ $name ];
+		if ( $page['published'] ) {
+			return null;
+		}
+		$title = self::title_now( $page );
+		$gone  = PagePublisher::gone( $page['id'], $title );
+		if ( $gone ) {
+			return $gone;
+		}
+		// Not in the record of an earlier press, so nothing is known of what it was.
+		if ( ! $page['before'] ) {
+			return Drafts::named(
+				[
+					'code'    => 'changed',
+					'message' => \__( 'Put everything back, then publish again.', 'plume-pro' ),
+				],
+				$title
+			);
+		}
+		// From an earlier press that was cut off.
+		$half                              = $page['begun'];
+		$record['pages'][ $name ]['begun'] = true;
+		SetupStore::save_record( $record );
+		$got = PagePublisher::replace( $setup, $name, $page['before'] );
+		if ( isset( $got['code'] ) ) {
+			// A refusal comes before any change, or after the page was given back what it was. Only a
+			// save that could not be undone leaves something to put back, and a page somebody else
+			// has changed is not ours to speak of.
+			$record['pages'][ $name ]['begun'] = $half || ( 'would_alter' === $got['code'] && ! PagePublisher::untouched( $page['id'], $page['before'] ) );
+			SetupStore::save_record( $record );
+
+			return Drafts::named( $got, $title );
+		}
+		$record['pages'][ $name ]['hash']      = $got['hash'];
+		$record['pages'][ $name ]['published'] = true;
+		SetupStore::save_record( $record );
+
+		return null;
+	}
+
+	/**
+	 * A recorded page's title as it is now.
+	 *
+	 * @param array<string, mixed> $page Page of the record.
+	 * @return string
+	 */
+	private static function title_now( array $page ): string {
+		return Drafts::title(
+			[
+				'post_id' => $page['id'],
+				'title'   => $page['title'],
+			]
+		);
 	}
 
 	/**
@@ -531,6 +716,11 @@ final class Publisher {
 
 		$pages = [];
 		foreach ( $record['order'] as $name ) {
+			// The owner's menu links to the page already, or does not on purpose. A page that was put
+			// back has left the record.
+			if ( ! isset( $record['pages'][ $name ] ) || Drafts::replaces( $record['pages'][ $name ] ) ) {
+				continue;
+			}
 			$pages[ $name ] = [
 				'id'    => $record['pages'][ $name ]['id'],
 				'title' => $record['pages'][ $name ]['title'],
@@ -582,7 +772,7 @@ final class Publisher {
 		$key   = 'classic:' . $menu;
 		$items = [];
 		foreach ( $record['order'] as $name ) {
-			if ( ! isset( $record['pages'][ $name ] ) ) {
+			if ( ! isset( $record['pages'][ $name ] ) || Drafts::replaces( $record['pages'][ $name ] ) ) {
 				continue;
 			}
 			// A link already noted keeps what was noted, so that a change to it still shows.
@@ -861,26 +1051,47 @@ final class Publisher {
 	}
 
 	/**
-	 * Make the published pages drafts again.
+	 * Put the pages back, in the opposite order to publishing: the new versions give way to what
+	 * was there, then the new pages become drafts again.
 	 *
 	 * @param array<string, mixed> $record Record.
 	 * @return array<int, array{title: string, reason: string, url: string}> What was left.
 	 */
 	private static function undo_pages( array &$record ): array {
 		$left = [];
-		foreach ( $record['pages'] as $name => $page ) {
-			$post = \get_post( $page['id'] );
-			if ( $post && 'publish' === $post->post_status ) {
+		foreach ( array_reverse( self::order( $record ) ) as $name ) {
+			$page = $record['pages'][ $name ] ?? null;
+			if ( null === $page ) {
+				continue;
+			}
+			$post  = \get_post( $page['id'] );
+			$title = self::title_now( $page );
+			// Never made a draft: it was published before Plume came to it.
+			if ( Drafts::replaces( $page ) ) {
+				$got = $page['begun'] ? PagePublisher::put_back( $page['id'], $page['before'] ) : null;
+				if ( $got ) {
+					$entry = self::left( $title, $got['reason'], (string) \get_edit_post_link( $page['id'], 'raw' ) );
+					// Otherwise it stays in the record, to be tried again. The others are still put back.
+					if ( ! $got['stays'] ) {
+						$left[] = $entry;
+						continue;
+					}
+					$record['kept'][] = $entry;
+				} elseif ( $page['begun'] && 'publish' !== \get_post_status( $page['id'] ) ) {
+					// Its status is the person's own, so it stays, and its address shows nothing.
+					$record['kept'][] = self::left( $title, self::hidden_as( (string) \get_post_status( $page['id'] ) ), (string) \get_edit_post_link( $page['id'], 'raw' ) );
+				}
+			} elseif ( $post && 'publish' === $post->post_status ) {
 				$edit = (string) \get_edit_post_link( $post->ID, 'raw' );
 				if ( ! empty( $page['theirs'] ) ) {
-					$record['kept'][] = self::left( $page['title'], \__( 'You published it yourself, so it stays published.', 'plume-pro' ), $edit );
+					$record['kept'][] = self::left( $title, \__( 'You published it yourself, so it stays published.', 'plume-pro' ), $edit );
 				} elseif ( md5( $post->post_content ) !== $page['hash'] ) {
-					$record['kept'][] = self::left( $page['title'], \__( 'You have changed this page since, so it stays published.', 'plume-pro' ), $edit );
+					$record['kept'][] = self::left( $title, \__( 'You have changed this page since, so it stays published.', 'plume-pro' ), $edit );
 				} else {
 					$got = Pages::set_status( $post->ID, 'draft' );
 					// Refused: it stays in the record, to be tried again.
 					if ( isset( $got['code'] ) ) {
-						$left[] = self::left( $page['title'], $got['message'], $edit );
+						$left[] = self::left( $title, $got['message'], $edit );
 						continue;
 					}
 				}
@@ -890,6 +1101,20 @@ final class Publisher {
 		}
 
 		return $left;
+	}
+
+	/**
+	 * What is said of a page that got its words back and that visitors do not see.
+	 *
+	 * @param string $status Its status.
+	 * @return string
+	 */
+	private static function hidden_as( string $status ): string {
+		return match ( $status ) {
+			'trash' => \__( 'Its words are back, but it is in the bin, so visitors do not see it.', 'plume-pro' ),
+			'draft' => \__( 'Its words are back, but it is a draft, so visitors do not see it.', 'plume-pro' ),
+			default => \__( 'Its words are back, but it is not published, so visitors do not see it.', 'plume-pro' ),
+		};
 	}
 
 	/**
@@ -951,11 +1176,22 @@ final class Publisher {
 	}
 
 	/**
-	 * The error for drafts that are behind the person's choices.
+	 * The error for drafts that are behind the person's choices. It names the pages that were to be
+	 * published and have been thrown away since, as they are gone from the screen.
 	 *
+	 * @param array<string, mixed> $setup Set-up.
 	 * @return WP_Error
 	 */
-	private static function redraw(): WP_Error {
-		return new WP_Error( 'plume_setup_redraw', \__( 'Something has changed since you last looked, so your pages were made again. Have another look.', 'plume-pro' ), [ 'status' => 409 ] );
+	private static function redraw( array $setup ): WP_Error {
+		$gone    = \array_filter(
+			$setup['pages'],
+			static fn( array $page ): bool => $page['wanted'] && PageWriter::written( $page ) && Drafts::thrown_away( $setup, $page )
+		);
+		$message = $gone
+			/* translators: %s: page titles. */
+			? \sprintf( \__( 'Left out, as they are now in the bin, deleted, a draft or behind a password: %s. Have another look.', 'plume-pro' ), \implode( ', ', \array_map( [ Drafts::class, 'title' ], $gone ) ) )
+			: \__( 'Something has changed since you last looked, so your pages were made again. Have another look.', 'plume-pro' );
+
+		return new WP_Error( 'plume_setup_redraw', $message, [ 'status' => 409 ] );
 	}
 }

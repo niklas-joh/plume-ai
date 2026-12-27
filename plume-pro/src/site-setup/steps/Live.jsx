@@ -1,7 +1,7 @@
 import { useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
-import { Row, SiteStage, Why } from '../parts';
+import { Row, SiteStage, Slow, Why } from '../parts';
 
 /**
  * The published site, or what was just put back. Without a published page to
@@ -13,6 +13,7 @@ import { Row, SiteStage, Why } from '../parts';
  * @param {string}   props.error   Message of the last failed request.
  * @param {?Array}   props.left    What could not be put back, null before trying.
  * @param {boolean}  props.binned  Whether the drafts went to the bin.
+ * @param {boolean}  props.made    Whether what was put back had made pages.
  * @param {string}   props.chatUrl The Plume home.
  * @param {Function} props.onUndo  Opens "Put everything back".
  * @return {ReactElement} Both sides.
@@ -23,6 +24,7 @@ export default function Live( {
 	error,
 	left,
 	binned,
+	made,
 	chatUrl,
 	onUndo,
 } ) {
@@ -72,7 +74,7 @@ export default function Live( {
 	const body = (
 		<>
 			<h1 tabIndex={ -1 }>{ heading }</h1>
-			{ ! record && (
+			{ ! record && made && (
 				<p>
 					{ drafts }{ ' ' }
 					{ ! binned && (
@@ -110,6 +112,7 @@ export default function Live( {
 			) }
 			<Why error={ error } />
 			<div className="plume-setup__foot">
+				<Slow busy={ busy.undo } />
 				{ record ? (
 					<>
 						<Button

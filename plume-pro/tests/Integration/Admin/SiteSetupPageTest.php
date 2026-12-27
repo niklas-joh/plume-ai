@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\Admin;
 
+use Plume\Admin\AdminMenu;
+use Plume\Core\Access;
 use Plume\Pro\Admin\Menu;
 use Plume\Pro\Admin\SiteSetupPage;
 use Plume\Pro\SiteSetup\SetupStore;
@@ -31,6 +33,20 @@ class SiteSetupPageTest extends SetupTestCase {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
 
 		$this->assertArrayNotHasKey( 'card', Menu::home_links( [] ) );
+	}
+
+	public function test_the_screen_asks_whether_the_person_may_use_plume(): void {
+		global $menu, $submenu;
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		Access::set( 'administrator' );
+		$menu    = []; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+		$submenu = []; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+
+		AdminMenu::register();
+		SiteSetupPage::add_menu();
+		Access::lock_menu();
+
+		$this->assertSame( Access::CAPABILITY, array_column( $submenu['plume'], 1, 2 )[ SiteSetupPage::SLUG ] );
 	}
 
 	public function test_the_plugins_row_links_back_only_while_there_is_something_to_finish(): void {

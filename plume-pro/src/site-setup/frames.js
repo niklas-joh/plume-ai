@@ -69,6 +69,7 @@ export function previewPath( name, url ) {
 			( key ) =>
 				`${ key }=${ encodeURIComponent( from.get( `plume_${ key }` ) ) }`
 		)
+		.concat( from.get( 'plume_today' ) ? [ 'today=1' ] : [] )
 		.join( '&' );
 	return `${ PATH }/preview/${ name }${ query ? `?${ query }` : '' }`;
 }

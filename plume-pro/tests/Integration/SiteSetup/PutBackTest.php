@@ -204,7 +204,8 @@ class PutBackTest extends SetupTestCase {
 		$this->assertSame( 'draft', get_post_status( $setup['pages']['p1']['post_id'] ) );
 		$this->assertNull( SetupStore::read_record() );
 		$this->assertNull( SetupStore::read() );
-		$this->assertNull( SiteSetup::card() );
+		// Nothing is left of the set-up, so the page the person kept may get a new look.
+		$this->assertSame( 'A new look for my site', SiteSetup::card()['title'] );
 	}
 
 	public function test_what_was_refused_is_listed_on_return_and_a_second_press_finishes(): void {

@@ -102,16 +102,35 @@ final class SetupRestController {
 			'type'     => 'object',
 			'required' => true,
 		];
+		$post( '/read', 'read', 'may_change' );
 		$post(
 			'/answers',
 			'answers',
 			'may_change',
 			[
-				'version' => $version,
-				'answers' => $object,
+				'version'  => $version,
+				'answers'  => $object,
+				'sentence' => [ 'type' => 'string' ],
 			]
 		);
-		$post( '/pages/(?P<name>p[0-9]{1,2})', 'write', 'may_change', [ 'again' => $boolean ] );
+		$post(
+			'/pages/(?P<name>p[0-9]{1,2})',
+			'write',
+			'may_change',
+			[
+				'again' => $boolean,
+				'hash'  => [ 'type' => 'string' ],
+			]
+		);
+		$post(
+			'/pages/(?P<name>p[0-9]{1,2})/details',
+			'details',
+			'may_change',
+			[
+				'version' => $version,
+				'details' => $object,
+			]
+		);
 		$post( '/drafts', 'drafts', 'may_change', [ 'version' => $version ] );
 		$post(
 			'/publish',
@@ -158,7 +177,7 @@ final class SetupRestController {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => [ self::class, 'preview' ],
 				'permission_callback' => $own,
-				'args'                => array_fill_keys( [ 'look', ...FrameView::ADJUSTMENTS ], [ 'type' => 'string' ] ),
+				'args'                => array_fill_keys( [ 'look', 'today', ...FrameView::ADJUSTMENTS ], [ 'type' => 'string' ] ),
 			]
 		);
 	}
@@ -255,10 +274,32 @@ final class SetupRestController {
 	}
 
 	/**
+	 * POST /site-setup/read: read a site that has pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_REST_Response|WP_Error The state.
+	 */
+	public static function read(): WP_REST_Response|WP_Error {
+		if ( null === SetupStore::read() ) {
+			$refusal = SiteSetup::start_refusal();
+			if ( null !== $refusal ) {
+				return self::state( $refusal );
+			}
+		}
+		if ( 'existing' !== SiteReader::kind() ) {
+			return self::with_state( new WP_Error( 'plume_setup_new', \__( 'There are no pages here to read.', 'plume-pro' ), [ 'status' => 409 ] ) );
+		}
+		SiteSetup::allow_time();
+
+		return self::after( SiteReader::run( \get_current_user_id() ) );
+	}
+
+	/**
 	 * POST /site-setup/answers.
 	 *
 	 * @since NEXT_VERSION
-	 * @param WP_REST_Request $request `version`, `answers`.
+	 * @param WP_REST_Request $request `version`, `answers`, and `sentence` to confirm what was
+	 *                                 understood of a site that was read.
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
 	public static function answers( WP_REST_Request $request ): WP_REST_Response|WP_Error {
@@ -268,10 +309,22 @@ final class SetupRestController {
 				if ( ! $setup['pages'] ) {
 					return new WP_Error( 'plume_setup_unplanned', \__( 'Your pages have not been planned yet.', 'plume-pro' ), [ 'status' => 409 ] );
 				}
-				$setup['answers'] = SetupQuestions::answer( $setup['questions'], $setup['answers'], (array) $request->get_param( 'answers' ) );
+				$sent     = (array) $request->get_param( 'answers' );
+				$sentence = $request->get_param( 'sentence' );
+				if ( $setup['read'] && ! $setup['understood'] ) {
+					return self::confirm( $setup, $sentence, $sent );
+				}
+				if ( null !== $sentence ) {
+					return new WP_Error( 'plume_setup_confirmed', \__( 'You have already checked what Plume understood.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
+				$setup['answers'] = SetupQuestions::answer( $setup['questions'], $setup['answers'], $sent );
 				$setup            = SitePlan::apply_rules( $setup );
-				// The question about how people reach you is the last one.
-				if ( 'business' === $setup['step'] && isset( $setup['answers'][ SetupQuestions::REACH ] ) ) {
+				// The question about how people reach you is the last one. A site that was read is not
+				// asked it, so its last question is the last one picked.
+				$last = $setup['read']
+					? \array_key_exists( (string) \end( $setup['questions'] ), $sent )
+					: isset( $setup['answers'][ SetupQuestions::REACH ] );
+				if ( 'business' === $setup['step'] && $last ) {
 					$setup['step'] = 'design';
 				}
 
@@ -284,7 +337,8 @@ final class SetupRestController {
 	 * POST /site-setup/pages/{name}: write a page, or write it again.
 	 *
 	 * @since NEXT_VERSION
-	 * @param WP_REST_Request $request `name`, `again`.
+	 * @param WP_REST_Request $request `name`, `again`, and `hash`: with `again` on a page that is written
+	 *                                 again, the hash the person saw.
 	 * @return WP_REST_Response|WP_Error The state.
 	 */
 	public static function write( WP_REST_Request $request ): WP_REST_Response|WP_Error {
@@ -294,7 +348,48 @@ final class SetupRestController {
 		}
 		SiteSetup::allow_time();
 
-		return self::after( PageWriter::write( $setup['id'], (string) $request['name'], (bool) $request->get_param( 'again' ) ) );
+		return self::after( PageWriter::write( $setup['id'], (string) $request['name'], (bool) $request->get_param( 'again' ), false, (string) $request->get_param( 'hash' ) ) );
+	}
+
+	/**
+	 * POST /site-setup/pages/{name}/details: put a detail the person typed where new versions miss it.
+	 *
+	 * What is typed goes into every new version that misses a detail of that label, and counts as
+	 * typed. No AI is asked, so it is free.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request `name` of the page the box is on, `version`, and `details`: label => words.
+	 * @return WP_REST_Response|WP_Error The state.
+	 */
+	public static function details( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		return self::change(
+			$request,
+			static function ( array &$setup ) use ( $request ): ?WP_Error {
+				$page = $setup['pages'][ (string) $request['name'] ] ?? null;
+				if ( null === $page || ! Drafts::replaces( $page ) ) {
+					return new WP_Error( 'plume_setup_none', \__( 'That page is not part of your set-up.', 'plume-pro' ), [ 'status' => 404 ] );
+				}
+				// A page being written would be stored over what is typed here.
+				if ( PageWriter::writing( $setup ) ) {
+					return new WP_Error( 'plume_setup_writing', \__( 'A page is still being written.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
+				$filled = 0;
+				foreach ( (array) $request->get_param( 'details' ) as $label => $words ) {
+					// Brackets and tags go, so that what is typed stays words.
+					$words = SitePlan::line( $words, 200 );
+					if ( '' === $words ) {
+						continue;
+					}
+					foreach ( $setup['pages'] as $name => $other ) {
+						if ( Drafts::replaces( $other ) ) {
+							$setup['pages'][ $name ] = PageWriter::filled( $other, (string) $label, $words, $filled );
+						}
+					}
+				}
+
+				return $filled ? null : new WP_Error( 'plume_setup_details', \__( 'Plume could not put that in. Write the page again, or leave it as it is.', 'plume-pro' ), [ 'status' => 400 ] );
+			}
+		);
 	}
 
 	/**
@@ -321,8 +416,12 @@ final class SetupRestController {
 		$design = $request->get_param( 'look' )
 			? FrameView::design( (string) $request->get_param( 'look' ), static fn( string $setting ): string => (string) $request->get_param( $setting ) )
 			: [];
-		$page   = null === $setup ? null : FrameView::page( $setup, (string) $request['name'], $design );
-		$html   = null === $page ? '' : Pages::preview( $page );
+		$name   = (string) $request['name'];
+		$page   = null === $setup ? null : FrameView::page( $setup, $name, $design );
+		if ( $page && $request->get_param( 'today' ) && Drafts::replaces( $setup['pages'][ $name ] ) ) {
+			$page = [ 'post_id' => $setup['pages'][ $name ]['from'] ];
+		}
+		$html = null === $page ? '' : Pages::preview( $page );
 
 		return '' === $html
 			? new WP_Error( 'plume_setup_preview', \__( 'This page cannot be shown yet.', 'plume-pro' ), [ 'status' => 404 ] )
@@ -489,6 +588,44 @@ final class SetupRestController {
 	}
 
 	/**
+	 * "That's right": what was found on the site, as the person leaves it, becomes theirs.
+	 *
+	 * @param array<string, mixed> $setup    Set-up.
+	 * @param mixed                $sentence The sentence as they leave it.
+	 * @param array<mixed>         $sent     The boxes they sent, and `reach` => field => text.
+	 * @return WP_Error|null
+	 */
+	private static function confirm( array &$setup, mixed $sentence, array $sent ): ?WP_Error {
+		if ( ! \is_string( $sentence ) ) {
+			return new WP_Error( 'plume_setup_unconfirmed', \__( 'Check what Plume understood about you first.', 'plume-pro' ), [ 'status' => 409 ] );
+		}
+		$sentence = \mb_substr( SetupQuestions::plain( $sentence ), 0, SetupQuestions::BOX_LIMIT );
+		if ( '' !== trim( $sentence ) ) {
+			$setup['sentence'] = trim( $sentence );
+		}
+
+		$values = \array_map( static fn( array $answer ): mixed => $answer['value'], $setup['answers'] );
+		$reach  = \array_replace(
+			(array) ( $values[ SetupQuestions::REACH ] ?? [] ),
+			(array) ( $sent[ SetupQuestions::REACH ] ?? [] )
+		);
+		$boxes  = \array_diff_key( \array_replace( $values, \array_intersect_key( $sent, $values ) ), [ SetupQuestions::REACH => true ] );
+
+		$setup['answers'] = SetupQuestions::answer( \array_keys( $boxes ), [], $boxes + [ SetupQuestions::REACH => $reach ] );
+		// An emptied box was not right, so it is no longer said to stand on a page.
+		$given               = $setup['answers'] + (array) $setup['answers'][ SetupQuestions::REACH ]['value'];
+		$setup['found']      = \array_intersect_key( $setup['found'], $given );
+		$setup['summary']    = $setup['sentence'];
+		$setup['understood'] = true;
+		$setup               = SitePlan::apply_rules( $setup );
+		if ( 'business' === $setup['step'] && ! $setup['questions'] ) {
+			$setup['step'] = 'design';
+		}
+
+		return null;
+	}
+
+	/**
 	 * Stop here. A page being written now is still kept.
 	 *
 	 * @return WP_REST_Response|WP_Error
@@ -543,7 +680,7 @@ final class SetupRestController {
 				continue;
 			}
 			// Ticked again after its draft was thrown away: it gets a new one from its kept words.
-			if ( Drafts::thrown_away( $setup, $page ) ) {
+			if ( ! Drafts::replaces( $page ) && Drafts::thrown_away( $setup, $page ) ) {
 				$setup['pages'][ $name ] = Drafts::without( $page );
 			}
 			$setup['pages'][ $name ]['ticked'] = $ticked;

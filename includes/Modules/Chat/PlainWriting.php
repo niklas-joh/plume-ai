@@ -35,6 +35,12 @@ final class PlainWriting {
 	private const INLINE = [ 'a', 'strong', 'em', 'b', 'i', 'u', 's', 'del', 'ins', 'mark', 'kbd', 'q', 'cite', 'code', 'sup', 'sub', 'br', 'img' ];
 
 	/**
+	 * Tags that may sit inside their own kind, and the only ones that may wrap an inner block. Any
+	 * other, such as a heading inside a heading, can shrink words a little more at each level.
+	 */
+	private const NESTABLE = [ 'ul', 'ol', 'li', 'blockquote' ];
+
+	/**
 	 * Tags that hold nothing and are never closed.
 	 */
 	private const VOID_TAGS = [ 'br', 'img', 'hr' ];
@@ -205,7 +211,7 @@ final class PlainWriting {
 		foreach ( $chunks as $html ) {
 			// A tag left open here would wrap the inner block, which is checked without it.
 			if ( null === $html ) {
-				if ( array_intersect( self::INLINE, $open ) ) {
+				if ( array_diff( $open, self::NESTABLE ) ) {
 					return false;
 				}
 				continue;
@@ -246,9 +252,11 @@ final class PlainWriting {
 				}
 
 				// Words raised or lowered twice, or a tag inside itself, can shrink to nothing.
-				$raised = 'sup' === $tag || 'sub' === $tag;
+				$raised  = 'sup' === $tag || 'sub' === $tag;
+				$heading = in_array( $tag, self::HEADINGS, true );
 				if ( ( $raised && array_intersect( [ 'sup', 'sub' ], $open ) )
-					|| ( in_array( $tag, self::INLINE, true ) && in_array( $tag, $open, true ) )
+					|| ( $heading && array_intersect( self::HEADINGS, $open ) )
+					|| ( in_array( $tag, $open, true ) && ! in_array( $tag, self::NESTABLE, true ) )
 					|| ! self::accepts_attributes( $tags, $tag, $rules['classes'][ $tag ] ?? [] )
 				) {
 					return false;

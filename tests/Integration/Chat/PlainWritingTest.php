@@ -96,6 +96,19 @@ MD;
 		$this->assertTrue( PlainWriting::accepts( $saved ), $saved );
 	}
 
+	public function test_the_sizes_of_a_turned_photo_pass_too(): void {
+		// Copied to a name that does not itself say "rotated".
+		$photo = get_temp_dir() . 'turned.jpg';
+		copy( DIR_TESTDATA . '/images/test-image-rotated-90ccw.jpg', $photo );
+		$id = self::factory()->attachment->create_upload_object( $photo );
+		$this->assertStringContainsString( '-rotated', (string) wp_get_attachment_url( $id ) );
+		$sized = (string) wp_get_attachment_image_url( $id, 'medium' );
+		$this->assertStringNotContainsString( '-rotated', $sized );
+
+		$saved = ( new PostSaver() )->content( "![A field]({$sized})" );
+		$this->assertTrue( PlainWriting::accepts( $saved ), $saved );
+	}
+
 	/**
 	 * @dataProvider refused_html
 	 *
@@ -161,6 +174,8 @@ MD;
 			'a tag around an inner block'   => [ '<!-- wp:list --><ul><!-- wp:list-item --><li><sup>a<!-- wp:list --><ul><!-- wp:list-item --><li>b</li><!-- /wp:list-item --></ul><!-- /wp:list --></sup></li><!-- /wp:list-item --></ul><!-- /wp:list -->' ],
 			'a tag around a quoted block'   => [ '<!-- wp:quote --><blockquote><sub><!-- wp:paragraph --><p>a</p><!-- /wp:paragraph --></sub></blockquote><!-- /wp:quote -->' ],
 			'a block comment that is broken' => [ '<!-- wp:paragraph {not json} --><p>a</p><!-- /wp:paragraph -->' ],
+			'a heading inside a heading'  => [ '<!-- wp:quote --><blockquote><h6><blockquote><h5>a</h5></blockquote></h6></blockquote><!-- /wp:quote -->' ],
+			'a heading around a block'    => [ '<!-- wp:quote --><blockquote><h6><!-- wp:paragraph --><p>a</p><!-- /wp:paragraph --></h6></blockquote><!-- /wp:quote -->' ],
 			'raw HTML'                    => [ "<!-- wp:html -->\n<p>a</p>\n<!-- /wp:html -->" ],
 			'a block that fills itself'   => [ '<!-- wp:latest-posts /-->' ],
 			'a block inside another'      => [ '<!-- wp:list --><ul><!-- wp:latest-posts /--></ul><!-- /wp:list -->' ],

@@ -58,6 +58,7 @@ class UsesOnlyManifestTest extends TestCase {
 	 */
 	private const CONTRACT_CLASSES = [
 		'BackgroundText' => 'background.text',
+		'Content'        => 'content.words',
 		'Pages'          => 'pages.make',
 		'ScheduledPosts' => 'posts.schedule',
 		'SectionCanvas'  => 'pages.layouts',
@@ -68,7 +69,7 @@ class UsesOnlyManifestTest extends TestCase {
 	 *
 	 * @var string[]
 	 */
-	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php', 'includes/Admin/SiteSetupPage.php' ];
+	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php', 'includes/Admin/SiteSetupPage.php', 'includes/Admin/SiteWordsPage.php' ];
 
 	public function test_references_only_pro_and_extension_namespaces(): void {
 		foreach ( self::sources() as $path => $source ) {

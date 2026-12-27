@@ -7,48 +7,17 @@ import {
 import { __ } from '@wordpress/i18n';
 import { Spinner } from '@wordpress/components';
 import { isGoodSample } from '../../../src/admin/components/Design/SampleFrame';
-import { documentOf, frameSrc, usePreview } from './frames';
+import { usePreview } from './frames';
+import {
+	documentOf,
+	frameSrc,
+	useWidth,
+	withoutAdminBar,
+} from '../shared/frame';
 
-export const DESKTOP = 1280;
-export const PHONE = 390;
 const MEASURE = 600;
 const MAX_HEIGHT = 12000;
 const LOAD_TIMEOUT = 20000;
-
-/**
- * The width of an element, kept up to date.
- *
- * @param {Object} ref Ref to the element.
- * @return {number} 0 until measured.
- */
-export function useWidth( ref ) {
-	const [ width, setWidth ] = useState( 0 );
-	useLayoutEffect( () => {
-		const element = ref.current;
-		const measure = () => setWidth( element.clientWidth );
-		measure();
-		if ( ! window.ResizeObserver ) {
-			return undefined;
-		}
-		const observer = new window.ResizeObserver( measure );
-		observer.observe( element );
-		return () => observer.disconnect();
-	}, [ ref ] );
-	return width;
-}
-
-/**
- * Takes the admin bar out of a framed page: a visitor has none.
- *
- * @param {?Document} doc The frame's document.
- */
-export function withoutAdminBar( doc ) {
-	const bar = doc?.getElementById( 'wpadminbar' );
-	if ( bar ) {
-		bar.remove();
-		doc.documentElement.style.setProperty( 'margin-top', '0', 'important' );
-	}
-}
 
 /**
  * One page of the site, as large as the room allows and as tall as it is. No

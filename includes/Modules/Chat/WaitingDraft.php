@@ -49,11 +49,6 @@ final class WaitingDraft {
 			return '';
 		}
 
-		$type = $plan['plan_type'] ?? '';
-		if ( 'create' !== $type && ( 'update' !== $type || ! self::could_still_be_approved( $plan, $user_id ) ) ) {
-			return '';
-		}
-
 		/**
 		 * Filters whether chat sends the AI the unsaved draft, or the proposed change to a
 		 * saved post, that it may be asked to change.
@@ -62,6 +57,11 @@ final class WaitingDraft {
 		 * @param bool $send Default true.
 		 */
 		if ( ! \apply_filters( 'plume_send_waiting_draft', true ) ) {
+			return '';
+		}
+
+		$type = $plan['plan_type'] ?? '';
+		if ( 'create' !== $type && ( 'update' !== $type || ! self::could_still_be_approved( $plan, $user_id ) ) ) {
 			return '';
 		}
 
@@ -75,8 +75,8 @@ final class WaitingDraft {
 	 * count as made from the newer version, and approving it would undo that save.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array $plan    Stored plan of an update.
-	 * @param int   $user_id WordPress user ID who owns it.
+	 * @param array<string, mixed> $plan    Stored plan of an update.
+	 * @param int                  $user_id WordPress user ID who owns it.
 	 * @return bool
 	 */
 	private static function could_still_be_approved( array $plan, int $user_id ): bool {
@@ -96,7 +96,7 @@ final class WaitingDraft {
 	 * A new post that is not saved yet.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array $plan Stored plan of a new post.
+	 * @param array<string, mixed> $plan Stored plan of a new post.
 	 * @return string
 	 */
 	private static function new_post( array $plan ): string {
@@ -122,7 +122,7 @@ final class WaitingDraft {
 	 * A change to a saved post that is not approved yet.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array $plan Stored plan of an update.
+	 * @param array<string, mixed> $plan Stored plan of an update.
 	 * @return string
 	 */
 	private static function change( array $plan ): string {
@@ -154,7 +154,7 @@ final class WaitingDraft {
 	 * The line for a plan's extra fields.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array $plan Stored plan.
+	 * @param array<string, mixed> $plan Stored plan.
 	 * @return string '' when it has none.
 	 */
 	private static function extra_fields( array $plan ): string {

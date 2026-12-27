@@ -85,6 +85,7 @@ export function newFindings( base, head ) {
 function fromTheTheme( finding, base, head ) {
 	return (
 		Boolean( finding.page && base.pages ) &&
+		'ordinary page' !== finding.page &&
 		! base.pages.includes( finding.page ) &&
 		onOrdinaryPage( finding, head )
 	);

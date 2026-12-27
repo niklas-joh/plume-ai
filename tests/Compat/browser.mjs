@@ -11,7 +11,7 @@ export const SCREENS = {
 
 const LOAD_TIMEOUT = 45000;
 const STEP_TIMEOUT = 25000;
-const DROPPED = /ERR_EMPTY_RESPONSE|ERR_CONNECTION_(RESET|CLOSED)/;
+export const DROPPED = /ERR_EMPTY_RESPONSE|ERR_CONNECTION_(RESET|CLOSED)/;
 
 /**
  * A browser context that reaches nothing but the site, so no run depends on the internet.
@@ -61,7 +61,10 @@ export async function goto( page, target ) {
 	} catch ( error ) {
 		// The small PHP server now and then drops a connection or is slow to answer. A change
 		// that really breaks the page breaks it the second time too.
-		if ( error.name !== 'TimeoutError' && ! DROPPED.test( error.message ) ) {
+		if (
+			error.name !== 'TimeoutError' &&
+			! DROPPED.test( error.message )
+		) {
 			throw error;
 		}
 		// Said in the run's log, so that a server that often does this is noticed.

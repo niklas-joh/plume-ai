@@ -1,30 +1,31 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 
 import { newerThan } from './compare.mjs';
 import {
 	compare,
-	issueBody,
 	issuePlan,
 	lastRun,
-	needsAttention,
+	listed,
 	notListed,
 	readState,
 	wordpressVersions,
 } from './weekly.mjs';
+import { issueBody, needsAttention } from './weekly-issue.mjs';
 
 const list = {
-	full: {
-		themes: [ 'twentytwentyfive', 'astra', 'kadence', 'go', 'neve' ],
-		plugins: [ 'contact-form-7', 'elementor', 'akismet', 'jetpack' ],
+	themes: [ 'twentytwentyfive', 'astra' ],
+	plugins: [ 'contact-form-7', 'elementor' ],
+	more: {
+		themes: [ 'kadence', 'go', 'neve' ],
+		plugins: [ 'akismet', 'jetpack' ],
 	},
 	busy: [ 'contact-form-7', 'elementor' ],
 };
 const slots = [ { slot: 'newest', version: '7.2' } ];
 const SUBJECTS = {
-	themes: list.full.themes,
-	plugins: [ 'none', ...list.full.plugins, 'contact-form-7+elementor' ],
+	themes: listed( list, 'themes' ),
+	plugins: listed( list, 'plugins' ),
 };
 
 const madeFault = ( check, more = {} ) => ( {
@@ -315,6 +316,118 @@ test( 'a very bad week still fits in an issue', () => {
 	assert.ok( text.length < 65000 );
 } );
 
+test( 'one fault is one row, wherever it shows', () => {
+	const sideways = [ 'clear', 'bold' ].flatMap( ( design ) =>
+		[ 'laptop', 'phone' ].map( ( screen ) => ( {
+			key: `${ design }/${ screen }/sideways`,
+			where: `${ design } design, ${ screen }`,
+		} ) )
+	);
+	const text = body(
+		run( week( { 'themes/astra': found( ...sideways ) } ) )
+	);
+	assert.match( text, /Faults: 1 \(1 new\)/ );
+	assert.match( text, /bold, clear designs \(laptop, phone\)/ );
+} );
+
+test( 'one theme that could not be had is not a clean week', () => {
+	const result = run(
+		week( { 'themes/go': { skipped: 'could not be downloaded' } } )
+	);
+	assert.equal( needsAttention( result ), true );
+} );
+
+test( 'the faults of a design that could not be made are kept', () => {
+	const first = run(
+		week( { 'themes/astra': found( madeFault( 'sideways' ) ) } )
+	);
+	const second = run(
+		week( {
+			'themes/astra': {
+				head: {
+					pages: [],
+					findings: [
+						{
+							key: 'clear/make/refused',
+							where: 'clear design',
+							blocked: true,
+						},
+					],
+				},
+			},
+		} ),
+		keep( first )
+	);
+	assert.equal( second.rechecks.length, 1 );
+	assert.equal( Object.keys( second.units ).length, 1 );
+} );
+
+test( 'a form fault is kept when the form plugin cannot run', () => {
+	const first = run(
+		week( {
+			'themes/astra': found( madeFault( 'form-outside' ) ),
+		} )
+	);
+	const formless = week();
+	formless[ 'themes-newest' ].forms = false;
+	const second = run( formless, keep( first ) );
+	assert.equal( second.rechecks.length, 1 );
+	assert.equal( Object.keys( second.units ).length, 1 );
+} );
+
+test( 'lost or unmade results are said, never left to look clean', () => {
+	const lost = compare( {
+		previous: null,
+		results: week(),
+		slots,
+		list,
+		lost: true,
+	} );
+	assert.equal( needsAttention( lost ), true );
+	assert.match( body( lost ), /could not be read/ );
+	const first = run(
+		week( { 'themes/astra': found( madeFault( 'sideways' ) ) } )
+	);
+	const noVersions = compare( {
+		previous: keep( first ),
+		results: {},
+		slots: [],
+		list,
+	} );
+	assert.equal( noVersions.rechecks.length, 1 );
+	assert.equal( Object.keys( noVersions.units ).length, 1 );
+} );
+
+test( 'a theme that was not made ready says so in words', () => {
+	const text = body(
+		run(
+			week( {
+				'themes/astra': found( {
+					key: 'not-made/contact form',
+					where: 'setting up',
+					blocked: true,
+				} ),
+				'themes/go': { head: { error: 'boom' } },
+			} )
+		)
+	);
+	assert.match( text, /Something the check needed was not made/ );
+	assert.match( text, /This part could not be done/ );
+} );
+
+test( 'a forged result cannot pass words off as a version or break next week', () => {
+	const results = week( {
+		'themes/astra': found(
+			{ key: 'constructor', where: 'clear design, phone' },
+			madeFault( 'sideways', { count: '1e999' } )
+		),
+	} );
+	results[ 'themes-newest' ].versions = { astra: '1.delete-main-now' };
+	const result = run( results );
+	assert.ok( ! body( result ).includes( 'delete' ) );
+	assert.notEqual( keep( result ), null );
+} );
+
 test( 'the new version of a theme shows beside the old one', () => {
 	const faulty = week( { 'themes/astra': found( madeFault( 'sideways' ) ) } );
 	const previous = keep( run( faulty ) );
@@ -322,10 +435,9 @@ test( 'the new version of a theme shows beside the old one', () => {
 	assert.match( body( run( faulty, previous ) ), /astra 4\.8\.0 → 4\.9\.0/ );
 } );
 
-test( 'a state that is not one is said to be unreadable', () => {
+test( 'a state that is not one is not used', () => {
 	assert.equal( readState( 'not json' ), null );
 	assert.equal( readState( '{"schema":1,"units":{"x":{}}}' ), null );
-	assert.match( body( run( week() ), { lost: true } ), /could not be read/ );
 } );
 
 test( 'the last week is the newest report from main that was written', () => {
@@ -397,15 +509,4 @@ test( 'a release is compared by its numbers, not its text', () => {
 	assert.equal( newerThan( '7.3', '7.3-beta1' ), false );
 	assert.equal( newerThan( '6.10', '6.9' ), true );
 	assert.equal( newerThan( '', '6.9' ), false );
-} );
-
-test( 'the full lists hold everything the change checks use', () => {
-	const real = JSON.parse(
-		fs.readFileSync( new URL( 'list.json', import.meta.url ), 'utf8' )
-	);
-	for ( const mode of [ 'themes', 'plugins' ] ) {
-		for ( const slug of real[ mode ] ) {
-			assert.ok( real.full[ mode ].includes( slug ), slug );
-		}
-	}
 } );

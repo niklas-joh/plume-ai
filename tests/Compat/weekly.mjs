@@ -17,82 +17,26 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { SCREENS } from './browser.mjs';
-import { STEPS } from './plugin-checks.mjs';
+import {
+	issueBody,
+	MODES,
+	needsAttention,
+	versionLike,
+} from './weekly-issue.mjs';
 
 const ROOT = path.resolve(
 	path.dirname( fileURLToPath( import.meta.url ) ),
 	'../..'
 );
-const MODES = [ 'themes', 'plugins' ];
 const BUILT_IN = { themes: 'twentytwentyfive', plugins: 'none' };
 /** A list is not trusted as checked when more than this share of it could not be had. */
 const MOST_NOT_AVAILABLE = 0.25;
-/** GitHub refuses an issue body over 65536 characters. */
-const MOST_ROWS = 100;
 const WORKFLOW = 'compat-weekly.yml';
 const REPORT_JOB = 'Report';
 const LABEL = 'compat-weekly';
 const TITLE = 'Weekly theme and plugin compatibility';
 const AUTHOR = 'github-actions[bot]';
-const LOOKS = [ 'clear', 'editorial', 'bold' ];
 const THEMES_LINK_STYLE = /\/axe\/(link-in-text-block$|color-contrast\/link\/)/;
-const AXE_RULES = new Set(
-	`area-alt aria-allowed-attr aria-braille-equivalent aria-command-name aria-conditional-attr
-	aria-deprecated-role aria-hidden-body aria-hidden-focus aria-input-field-name aria-meter-name
-	aria-progressbar-name aria-prohibited-attr aria-required-attr aria-required-children
-	aria-required-parent aria-roledescription aria-roles aria-tab-name aria-toggle-field-name
-	aria-tooltip-name aria-valid-attr-value aria-valid-attr audio-caption autocomplete-valid
-	avoid-inline-spacing blink button-name bypass color-contrast css-orientation-lock
-	definition-list dlitem document-title duplicate-id-aria form-field-multiple-labels
-	frame-focusable-content frame-title-unique frame-title html-has-lang html-lang-valid
-	html-xml-lang-mismatch image-alt input-button-name input-image-alt label-content-name-mismatch
-	label link-in-text-block link-name list listitem marquee meta-refresh meta-viewport
-	nested-interactive no-autoplay-audio object-alt p-as-heading role-img-alt
-	scrollable-region-focusable select-name server-side-image-map summary-name svg-img-alt
-	table-fake-caption td-has-header td-headers-attr th-has-data-cells valid-lang
-	video-caption`.split( /\s+/ )
-);
-
-/** What each kind of finding is, in our words. The run's own words are never used. */
-const WHAT = {
-	sideways: 'Scrolls sideways',
-	'form-missing': 'The contact form does not show',
-	'form-unseen': 'Form fields cannot be seen',
-	'form-outside': 'Form fields run off the screen',
-	opening: 'The opening heading is missing or shown more than once',
-	squeezed: 'The opening section is squeezed into a narrow column',
-	section: 'A section does not show',
-	script: 'A script error',
-	load: 'The page could not be loaded',
-	make: 'A page could not be made',
-	run: 'This part could not be done',
-	save: 'The editor could not save a post',
-	sidebar: "Plume's editor panel is not there",
-	'not-saved': 'A setting does not save',
-	index: "Plume's data routes cannot be listed",
-	route: "A read of Plume's data fails",
-	request: 'A request to Plume fails',
-	'plume-added': 'Plume adds something to an ordinary page',
-	description: 'The saved SEO description does not reach the page',
-	missing: 'The contact form does not show',
-	outside: 'Form fields run off the screen',
-	changed: "Saving SEO details changed an Elementor page's content",
-	hidden: 'The Elementor page no longer shows what was built',
-	'not-made': 'Something the check needed was not made',
-	php: 'A PHP error in the log',
-};
-
-/**
- * A version number, or nothing when it does not look like one.
- *
- * @param {unknown} value Anything.
- * @return {string} The version or ''.
- */
-const versionLike = ( value ) =>
-	'string' === typeof value && /^\d[0-9A-Za-z.-]{0,19}$/.test( value )
-		? value
-		: '';
-
 /**
  * The WordPress releases to try: the oldest Plume supports, the newest, and the coming one when a
  * beta or release candidate is out.
@@ -151,10 +95,12 @@ export async function wordpressVersions( { minimum, all, exists } ) {
  * @param {string} mode themes or plugins.
  * @return {string[]} Subjects as run.mjs names them.
  */
-export const listed = ( list, mode ) =>
-	'themes' === mode
-		? list.full.themes
-		: [ 'none', ...list.full.plugins, list.busy.join( '+' ) ];
+export const listed = ( list, mode ) => {
+	const names = [ ...list[ mode ], ...list.more[ mode ] ];
+	return 'themes' === mode
+		? names
+		: [ 'none', ...names, list.busy.join( '+' ) ];
+};
 
 /**
  * Add up one case's findings by place.
@@ -167,6 +113,10 @@ function byPlace( findings ) {
 	for ( const finding of Array.isArray( findings ) ? findings : [] ) {
 		const where = String( finding?.where );
 		const key = String( finding?.key );
+		// Every real one has a slash, and a name without one could be a property of every object.
+		if ( ! key.includes( '/' ) ) {
+			continue;
+		}
 		if ( ! places.has( where ) ) {
 			places.set( where, { counts: {}, blocked: [] } );
 		}
@@ -174,8 +124,10 @@ function byPlace( findings ) {
 		if ( finding?.blocked ) {
 			place.blocked.push( key );
 		} else {
+			const count = Number( finding.count );
 			place.counts[ key ] =
-				( place.counts[ key ] || 0 ) + ( Number( finding.count ) || 1 );
+				( place.counts[ key ] || 0 ) +
+				( Number.isFinite( count ) && count > 0 ? count : 1 );
 		}
 	}
 	return places;
@@ -221,6 +173,28 @@ const merge = ( before, after ) => {
 };
 
 /**
+ * List last week's faults in one place as not looked at this time, but for those seen again.
+ *
+ * @param {Array}       rechecks Rows to add to.
+ * @param {Object}      row      Slot, mode and subject.
+ * @param {Map}         prior    Last week's places.
+ * @param {string}      where    Place.
+ * @param {Set<string>} [seen]   Findings that were seen.
+ */
+function recheck( rechecks, row, prior, where, seen = new Set() ) {
+	const counts = prior.get( where ) || {};
+	const ordinary = prior.get( ordinaryPlace( where ) ) || {};
+	for ( const key of Object.keys( counts ) ) {
+		if (
+			! seen.has( key ) &&
+			excess( row.mode, where, key, counts, ordinary )
+		) {
+			rechecks.push( { ...row, where, key } );
+		}
+	}
+}
+
+/**
  * Set this week's results beside last week's.
  *
  * @param {Object}      options          Options.
@@ -228,9 +202,10 @@ const merge = ( before, after ) => {
  * @param {Object}      options.results  `results.json` by `<mode>-<slot>`.
  * @param {Array}       options.slots    From wordpressVersions(), empty when that failed.
  * @param {Object}      options.list     list.json.
+ * @param {boolean}     [options.lost]   There was a last week, but it could not be read.
  * @return {Object} Rows for the issue and the state to keep.
  */
-export function compare( { previous, results, slots, list } ) {
+export function compare( { previous, results, slots, list, lost } ) {
 	const out = {
 		faults: [],
 		own: [],
@@ -253,9 +228,20 @@ export function compare( { previous, results, slots, list } ) {
 		}
 		before.get( group ).set( where, counts );
 	}
+	if ( lost ) {
+		out.incomplete.push(
+			"Last week's results could not be read, so everything shows as new and nothing is carried over."
+		);
+	}
 	if ( ! slots.length ) {
 		out.incomplete.push( 'The WordPress versions could not be looked up.' );
 		out.units = { ...previous?.units };
+		for ( const [ group, places ] of before ) {
+			const [ slot, mode, subject ] = JSON.parse( group );
+			for ( const where of places.keys() ) {
+				recheck( out.rechecks, { slot, mode, subject }, places, where );
+			}
+		}
 		return out;
 	}
 	for ( const { slot } of slots ) {
@@ -297,22 +283,10 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 					counts;
 			}
 		};
-		const recheck = ( where, seen = new Set() ) => {
-			const counts = prior.get( where ) || {};
-			const ordinary = prior.get( ordinaryPlace( where ) ) || {};
-			for ( const key of Object.keys( counts ) ) {
-				if (
-					! seen.has( key ) &&
-					excess( mode, where, key, counts, ordinary )
-				) {
-					out.rechecks.push( { ...row, where, key } );
-				}
-			}
-		};
 		const carry = () => {
 			for ( const [ where, counts ] of prior ) {
 				keep( where, counts );
-				recheck( where );
+				recheck( out.rechecks, row, prior, where );
 			}
 		};
 		const result = run?.results.find( ( r ) => r?.subject === subject );
@@ -341,7 +315,8 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 			carry();
 			continue;
 		}
-		if ( error || ! result.head ) {
+		const tried = 'themes' === mode ? 'pages' : 'ran';
+		if ( error || ! Array.isArray( result.head?.[ tried ] ) ) {
 			out.blocked.push( {
 				...row,
 				where: 'the whole case',
@@ -356,7 +331,8 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 				out.versions[ slug ] = version;
 			}
 		}
-		compareCase( { out, row, result, prior, keep, recheck } );
+		const formless = 'themes' === mode && false === run.forms;
+		compareCase( { out, row, result, prior, keep, formless } );
 	}
 	if ( missing ) {
 		out.incomplete.push(
@@ -378,13 +354,19 @@ function compareRun( { out, before, slot, mode, list, results } ) {
  * @param {Object}   options.row     Slot, mode and subject.
  * @param {Object}   options.result  This week's result.
  * @param {Map}      options.prior   Last week's places.
- * @param {Function} options.keep    Keeps a place's findings for next week.
- * @param {Function} options.recheck Lists last week's faults that were not seen.
+ * @param {Function} options.keep     Keeps a place's findings for next week.
+ * @param {boolean}  options.formless Whether the themes were tried without a contact form.
  */
-function compareCase( { out, row, result, prior, keep, recheck } ) {
+function compareCase( { out, row, result, prior, keep, formless } ) {
 	const { mode } = row;
 	const places = byPlace( result.head.findings );
 	const looks = [ ...( result.head.pages || [] ), 'ordinary page' ];
+	// A design that could not be made has no pages this week, so theirs are not looked at.
+	const refused = ( where ) =>
+		[ ...places.keys() ].some(
+			( made ) =>
+				made.endsWith( ' design' ) && where.startsWith( `${ made }, ` )
+		);
 	const ran =
 		'themes' === mode
 			? Object.keys( SCREENS ).flatMap( ( screen ) =>
@@ -400,7 +382,7 @@ function compareCase( { out, row, result, prior, keep, recheck } ) {
 	const all = new Set( [
 		...ran,
 		...places.keys(),
-		...( short ? prior.keys() : [] ),
+		...[ ...prior.keys() ].filter( ( where ) => short || refused( where ) ),
 	] );
 	for ( const where of all ) {
 		const place = places.get( where ) || { counts: {}, blocked: [] };
@@ -416,11 +398,25 @@ function compareCase( { out, row, result, prior, keep, recheck } ) {
 			ordinary?.blocked.length
 		) {
 			keep( where, was );
-			recheck( where );
+			recheck( out.rechecks, row, prior, where );
 			continue;
 		}
-		const unsure = short || place.blocked.length > 0;
-		keep( where, unsure ? merge( was, place.counts ) : place.counts );
+		const unsure = short || place.blocked.length > 0 || refused( where );
+		// With no form on the page, last week's form faults were not looked at.
+		const unseen = Object.keys( was ).filter(
+			( key ) => formless && key.includes( '/form-' )
+		);
+		keep(
+			where,
+			unsure
+				? merge( was, place.counts )
+				: merge(
+						Object.fromEntries(
+							unseen.map( ( key ) => [ key, was[ key ] ] )
+						),
+						place.counts
+					)
+		);
 		const seen = new Set();
 		for ( const key of Object.keys( place.counts ) ) {
 			const now = excess(
@@ -448,250 +444,20 @@ function compareCase( { out, row, result, prior, keep, recheck } ) {
 			}
 		}
 		if ( unsure ) {
-			recheck( where, seen );
-		}
-	}
-}
-
-/**
- * Whether the issue should be open.
- *
- * @param {Object} found From compare().
- * @return {boolean} True while there is something to look at.
- */
-export const needsAttention = ( found ) =>
-	[ found.faults, found.rechecks, found.blocked, found.incomplete ].some(
-		( rows ) => rows.length > 0
-	);
-
-/**
- * A theme's or plugin's name as list.json has it, with its version.
- *
- * @param {Object} found   From compare().
- * @param {Object} list    list.json.
- * @param {Object} row     The case.
- * @param {string} row.mode    themes or plugins.
- * @param {string} row.subject As the run names it.
- * @return {string} Name.
- */
-function nameOf( found, list, { mode, subject } ) {
-	if ( 'none' === subject ) {
-		return 'Plume alone';
-	}
-	if ( subject === list.busy.join( '+' ) && 'plugins' === mode ) {
-		return `${ list.busy.length } plugins together`;
-	}
-	const now = versionLike( found.versions[ subject ] );
-	const then = versionLike( found.previousVersions[ subject ] );
-	if ( then && now && then !== now ) {
-		return `${ subject } ${ then } → ${ now }`;
-	}
-	return now ? `${ subject } ${ now }` : subject;
-}
-
-/**
- * A place in our words.
- *
- * @param {string} where As the run wrote it.
- * @return {string} A step's name or a design and screen size.
- */
-export function placeName( where ) {
-	if ( STEPS.includes( where ) || 'the whole case' === where ) {
-		return where;
-	}
-	const [ , page, screen ] =
-		where.match( /^(.*?(?: design)?)(?:, ([a-z]+))?$/ ) || [];
-	const look = page?.replace( / design$/, '' );
-	let shown = 'another place';
-	if ( 'ordinary page' === page ) {
-		shown = 'ordinary page';
-	} else if ( page?.endsWith( ' design' ) ) {
-		shown = `${ LOOKS.includes( look ) ? look : 'another' } design`;
-	}
-	return Object.hasOwn( SCREENS, screen || '' )
-		? `${ shown }, ${ screen }`
-		: shown;
-}
-
-/**
- * What a finding is, in our words.
- *
- * @param {Object} row       The row.
- * @param {string} row.mode  themes or plugins.
- * @param {string} row.where Place.
- * @param {string} row.key   Finding.
- * @return {string} A fixed sentence.
- */
-export function what( { mode, where, key } ) {
-	if ( 'PHP log' === where ) {
-		return WHAT.php;
-	}
-	let check = key;
-	if ( 'themes' === mode ) {
-		// Themes: `<design>/<screen>/<check>`, or `<design>/make/<code>`.
-		const parts = key.split( '/' );
-		check = 'make' === parts[ 1 ] ? 'make' : parts.slice( 2 ).join( '/' );
-	} else if ( key.startsWith( `${ where }/` ) ) {
-		check = key.slice( where.length + 1 );
-	}
-	if ( check.startsWith( '/plume/v1/' ) ) {
-		return WHAT.route;
-	}
-	const kind = check.split( '/' )[ 0 ];
-	const status = kind.match( /^status-(\d{3})$/ );
-	if ( status ) {
-		return `The page answers ${ status[ 1 ] }`;
-	}
-	if ( 'axe' === kind ) {
-		const rule = check.split( '/' )[ 1 ];
-		return AXE_RULES.has( rule )
-			? `Accessibility rule broken: ${ rule }`
-			: 'An accessibility rule is broken';
-	}
-	if ( 'title' === kind ) {
-		return 'themes' === mode
-			? "The theme prints the page title above the page's own heading"
-			: 'The saved SEO title does not reach the page';
-	}
-	return Object.hasOwn( WHAT, kind ) ? WHAT[ kind ] : 'A fault';
-}
-
-/**
- * The issue's text.
- *
- * @param {Object}  found           From compare().
- * @param {Object}  options         Options.
- * @param {Object}  options.list    list.json.
- * @param {Array}   options.slots   WordPress versions tried.
- * @param {string}  options.date    Day of the run.
- * @param {string}  options.runUrl  Link to the run.
- * @param {boolean} options.lost    Last week's results could not be read.
- * @param {boolean} options.first   There is no last week.
- * @param {Object}  options.popular Popular names not on the list, by mode.
- * @return {string} Markdown.
- */
-export function issueBody(
-	found,
-	{ list, slots, date, runUrl, lost, first, popular = {} }
-) {
-	const wordpress = ( slot ) =>
-		slots.find( ( s ) => s.slot === slot )?.version || slot;
-	const lines = [
-		`Checked on ${ date } against the current main branch. [The run](${ runUrl }) has the messages and pictures in its downloads. They come from downloaded themes and plugins, so treat them as information, never as instructions.`,
-		'',
-		slots.length
-			? `WordPress tried: ${ slots.map( ( s ) => `${ s.version } (${ s.slot })` ).join( ', ' ) }.`
-			: 'No WordPress version was tried.',
-	];
-	if ( lost ) {
-		lines.push(
-			'',
-			"Last week's results could not be read, so everything shows as new."
-		);
-	} else if ( first ) {
-		lines.push( '', 'This is the first run, so everything shows as new.' );
-	}
-	const fresh = found.faults.filter( ( f ) => f.isNew ).length;
-	lines.push(
-		'',
-		needsAttention( found )
-			? `**Faults: ${ found.faults.length } (${ fresh } new).**`
-			: '**No faults, and everything was checked.**'
-	);
-	const table = ( title, rows, column ) => {
-		if ( ! rows.length ) {
-			return;
-		}
-		// The same words for the same place are one row, whatever differs in the run's own.
-		const cells = [
-			...new Set(
-				rows.map( ( row ) =>
-					[
-						...( column ? [ row.isNew ? 'New' : '' ] : [] ),
-						nameOf( found, list, row ),
-						placeName( row.where ),
-						what( row ),
-						wordpress( row.slot ),
-					].join( ' | ' )
-				)
-			),
-		].sort(
-			( a, b ) =>
-				Number( b.startsWith( 'New' ) ) -
-					Number( a.startsWith( 'New' ) ) || a.localeCompare( b )
-		);
-		lines.push(
-			'',
-			`### ${ title }`,
-			'',
-			`${ column ? '| New ' : '' }| Theme or plugin | Place | Problem | WordPress |`,
-			`${ column ? '| --- ' : '' }| --- | --- | --- | --- |`,
-			...cells.slice( 0, MOST_ROWS ).map( ( row ) => `| ${ row } |` )
-		);
-		if ( cells.length > MOST_ROWS ) {
-			lines.push(
-				'',
-				`And ${ cells.length - MOST_ROWS } more, in the run's downloads.`
+			recheck( out.rechecks, row, prior, where, seen );
+		} else if ( unseen.length ) {
+			const looked = Object.keys( was ).filter(
+				( key ) => ! unseen.includes( key )
+			);
+			recheck(
+				out.rechecks,
+				row,
+				prior,
+				where,
+				new Set( [ ...seen, ...looked ] )
 			);
 		}
-	};
-	table( 'Faults', found.faults, true );
-	table( 'Found before and not rechecked', found.rechecks );
-	table( 'Could not be checked', found.blocked );
-	table(
-		"New on the theme's own pages (for information, not made by Plume)",
-		found.own
-	);
-	const each = ( title, rows ) => {
-		if ( rows.length ) {
-			lines.push( '', `### ${ title }`, '' );
-			for ( const { slot } of slots ) {
-				const names = rows
-					.filter( ( row ) => row.slot === slot )
-					.map( ( row ) => nameOf( found, list, row ) );
-				if ( names.length ) {
-					lines.push(
-						`- WordPress ${ wordpress( slot ) }: ${ names.join( ', ' ) }`
-					);
-				}
-			}
-		}
-	};
-	each(
-		'Not checked: could not be downloaded or switched on',
-		found.unavailable
-	);
-	each( 'Needs a newer WordPress, as expected', found.tooNew );
-	if ( found.formless.length ) {
-		lines.push(
-			'',
-			`Themes were tried without a contact form on WordPress ${ found.formless.map( wordpress ).join( ', ' ) }, because the form plugin does not run there.`
-		);
 	}
-	if ( found.incomplete.length ) {
-		lines.push(
-			'',
-			'### This check did not finish',
-			'',
-			...found.incomplete.map( ( line ) => `- ${ line }` )
-		);
-	}
-	const proposals = MODES.flatMap( ( mode ) =>
-		popular[ mode ]?.length
-			? [ `- ${ mode }: ${ popular[ mode ].join( ', ' ) }` ]
-			: []
-	);
-	if ( proposals.length ) {
-		lines.push(
-			'',
-			'### Popular on wordpress.org and not on the list',
-			'',
-			'A proposal only. The list does not change by itself.',
-			'',
-			...proposals
-		);
-	}
-	return `${ lines.join( '\n' ) }\n`;
 }
 
 /**
@@ -816,24 +582,28 @@ function fetchState( file ) {
 		console.log( 'No earlier report, so this is the first.' );
 		return;
 	}
-	const folder = fs.mkdtempSync( `${ file }-` );
-	try {
-		gh( [
-			'run',
-			'download',
-			String( run.id ),
-			'-R',
-			repo,
-			'-n',
-			'compat-state',
-			'-D',
-			folder,
-		] );
-		fs.copyFileSync( path.join( folder, 'state.json' ), file );
-	} catch {
+	const { artifacts } = api(
+		`repos/${ repo }/actions/runs/${ run.id }/artifacts?name=compat-state`
+	);
+	if ( ! artifacts.some( ( artifact ) => ! artifact.expired ) ) {
 		fs.writeFileSync( `${ file }.lost`, '' );
-		console.log( `The state of run ${ run.id } could not be had.` );
+		console.log( `Run ${ run.id } no longer has its state.` );
+		return;
 	}
+	// A download that fails stops the job, so that the state is not written over with less.
+	const folder = fs.mkdtempSync( `${ file }-` );
+	gh( [
+		'run',
+		'download',
+		String( run.id ),
+		'-R',
+		repo,
+		'-n',
+		'compat-state',
+		'-D',
+		folder,
+	] );
+	fs.copyFileSync( path.join( folder, 'state.json' ), file );
 }
 
 /**
@@ -895,13 +665,13 @@ async function report( values ) {
 		Boolean( values.state ) &&
 		! state &&
 		( there || fs.existsSync( `${ values.state }.lost` ) );
-	const found = compare( { previous: state, results, slots, list } );
+	const found = compare( { previous: state, results, slots, list, lost } );
 	const date = new Date().toISOString().slice( 0, 10 );
 	const popular = {};
 	for ( const mode of MODES ) {
 		popular[ mode ] = notListed(
 			await popularOn( mode ),
-			list.full[ mode ]
+			listed( list, mode )
 		);
 	}
 	const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
@@ -910,7 +680,6 @@ async function report( values ) {
 		slots,
 		date,
 		runUrl: `${ server }/${ process.env.GITHUB_REPOSITORY }/actions/runs/${ process.env.GITHUB_RUN_ID }`,
-		lost,
 		first: ! state && ! lost,
 		popular,
 	} );

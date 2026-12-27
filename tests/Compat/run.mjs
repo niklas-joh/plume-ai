@@ -27,7 +27,7 @@ import {
 } from './compare.mjs';
 import { checkTheme } from './theme-checks.mjs';
 import { checkPlugins } from './plugin-checks.mjs';
-import { firstLine } from './browser.mjs';
+import { DROPPED, firstLine } from './browser.mjs';
 
 const HERE = import.meta.dirname;
 const exec = promisify( execFile );
@@ -61,7 +61,11 @@ const out = path.resolve( values.out, mode );
 // WordPress would then take every other plugin there for part of Plume.
 const work = path.join( os.tmpdir(), 'plume-compat', mode );
 const list = JSON.parse( fs.readFileSync( values.list, 'utf8' ) );
-const names = values.full ? list.full : list;
+// The weekly run tries the longer lists: the everyday names and the rest.
+const names = ( key ) => [
+	...list[ key ],
+	...( values.full ? list.more[ key ] : [] ),
+];
 const BASELINE = 'themes' === mode ? 'twentytwentyfive' : 'none';
 const FORMS = 'contact-form-7';
 const PORT_BASE = 8901;
@@ -484,8 +488,8 @@ if ( values.wordpress ) {
 const wanted = values.only?.split( ',' );
 const subjects = (
 	'themes' === mode
-		? names.themes
-		: [ 'none', ...names.plugins, list.busy.join( '+' ) ]
+		? names( 'themes' )
+		: [ 'none', ...names( 'plugins' ), list.busy.join( '+' ) ]
 ).filter( ( s ) => ! wanted || wanted.includes( s ) || s === BASELINE );
 
 // Fetched once, so both sides get the same versions.
@@ -512,30 +516,28 @@ await Promise.all( [
 console.log( `Downloads took ${ since( started ) }` );
 
 // The same lock file means the same packages, so the base need not install them again.
-if ( sides.base ) {
-	const [ baseLock, headLock ] = SIDES.map( ( side ) =>
-		fs.readFileSync(
-			path.join( sides[ side ], 'package-lock.json' ),
-			'utf8'
+const basePackages = sides.base && path.join( sides.base, 'node_modules' );
+const sameLock =
+	sides.base &&
+	new Set(
+		SIDES.map( ( side ) =>
+			fs.readFileSync(
+				path.join( sides[ side ], 'package-lock.json' ),
+				'utf8'
+			)
 		)
-	);
-	const basePackages = path.join( sides.base, 'node_modules' );
-	if ( baseLock === headLock && ! fs.existsSync( basePackages ) ) {
-		// The head has to have installed them before they can be linked.
-		await sh( siteScript( 'head' ), [ 'prepare' ], {
-			TRY_DIR: path.join( work, 'prepare' ),
-			TRY_REPO: sides.head,
-		} );
+	).size === 1;
+
+// The head first, so that what it installed can be linked.
+for ( const side of [ ...SIDES ].reverse() ) {
+	const from = Date.now();
+	if ( 'base' === side && sameLock && ! fs.existsSync( basePackages ) ) {
 		await sh( 'cp', [
 			'-al',
 			path.join( sides.head, 'node_modules' ),
 			basePackages,
 		] );
 	}
-}
-
-for ( const side of [ ...SIDES ].reverse() ) {
-	const from = Date.now();
 	await sh( siteScript( side ), [ 'prepare' ], {
 		TRY_DIR: path.join( work, 'prepare' ),
 		TRY_REPO: sides[ side ],
@@ -627,15 +629,27 @@ async function worker( slot ) {
 		const from = Date.now();
 		const result = { subject };
 		for ( const side of SIDES ) {
-			result[ side ] = await runSide( {
-				site: pair[ side ],
-				subject,
-				browser,
-				packages,
-				versions,
-				forms,
-				dir: path.join( work, 'shots', side, subject.slice( 0, 60 ) ),
-			} );
+			const attempt = () =>
+				runSide( {
+					site: pair[ side ],
+					subject,
+					browser,
+					packages,
+					versions,
+					forms,
+					dir: path.join(
+						work,
+						'shots',
+						side,
+						subject.slice( 0, 60 )
+					),
+				} );
+			result[ side ] = await attempt();
+			// The test server now and then drops a connection, which says nothing about the case.
+			if ( DROPPED.test( result[ side ].error ) ) {
+				console.log( `${ subject }: connection dropped, trying again` );
+				result[ side ] = await attempt();
+			}
 		}
 		results.push( result );
 		console.log( `${ subject }: ${ since( from ) }` );

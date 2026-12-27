@@ -53,10 +53,12 @@ Plume Pro is not covered.
 The `Weekly compatibility` workflow runs every Saturday on main. It asks a different question: has a
 new release of WordPress, a theme or a plugin broken Plume?
 
-- It tries the `full` lists in `list.json`, with their newest releases, on the oldest WordPress Plume
+- It tries every theme and plugin in `list.json`, with their newest releases, on the oldest WordPress Plume
   supports, on the newest, and on the coming one when a beta or release candidate is out.
-- One issue labelled `compat-weekly` says what it found. It is open while there is a fault or
-  something could not be looked at, and closed when everything was checked and is clean.
+- One issue labelled `compat-weekly` says what it found, one row for each theme or plugin and
+  problem. It is open while there is a fault or something could not be looked at, and closed when
+  everything was checked and is clean. The repository's weekly maintenance run reads it and fixes
+  what it lists.
 - A fault is **new** when there is more of it than in last week's report. What a theme's own ordinary
   page has too is the theme's, not Plume's, and only what is new there is listed, for information.
 - What could not be checked this week keeps last week's faults, so a failed download never looks like
@@ -91,9 +93,9 @@ PHP, with no outside requests.
 
 ## Changing the list
 
-`list.json` holds the themes, the plugins and the ten that are tried together. The short lists run on
-every change and the `full` ones weekly, so a name in a short list belongs in its full list too. Add
-a wordpress.org folder name. The weekly issue names popular ones that are missing. A plugin that needs its own set-up before it does anything should get that set-up in
+`list.json` holds the themes, the plugins and the ten that are tried together. `themes` and
+`plugins` run on every change. The weekly run adds those under `more`. Add a wordpress.org folder
+name. The weekly issue names popular ones that are missing. A plugin that needs its own set-up before it does anything should get that set-up in
 `seed.php`, or the check passes without testing it.
 
 ## Things to know

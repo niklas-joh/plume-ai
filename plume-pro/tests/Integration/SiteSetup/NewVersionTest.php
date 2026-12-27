@@ -664,6 +664,10 @@ class NewVersionTest extends ExistingSiteTestCase {
 	public function test_unsaved_work_is_said_to_have_stopped_everything(): void {
 		$pages   = $this->versions();
 		$request = $this->request();
+		// An autosave counts only when it is later than the page, and both would fall in one second.
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, [ 'post_modified_gmt' => '2020-01-01 00:00:00' ], [ 'ID' => $pages[1] ] );
+		clean_post_cache( $pages[1] );
 		wp_create_post_autosave(
 			[
 				'post_ID'      => $pages[1],

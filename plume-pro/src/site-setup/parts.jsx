@@ -16,7 +16,10 @@ import SiteFrame, {
 	withoutAdminBar,
 } from './SiteFrame';
 
-/** The `{ low, high }` that holds several estimates. */
+/**
+ * @param {Object[]} costs One `{ low, high }` or more.
+ * @return {Object} The `{ low, high }` that holds them all.
+ */
 export const costRange = ( costs ) => ( {
 	low: Math.min( ...costs.map( ( cost ) => cost.low ) ),
 	high: Math.max( ...costs.map( ( cost ) => cost.high ) ),

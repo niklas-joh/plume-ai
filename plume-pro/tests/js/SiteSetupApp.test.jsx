@@ -367,9 +367,33 @@ test( 'before publishing only the links that leave the new pages are listed', as
 
 	const links = container.querySelector( '.plume-setup-links' ).textContent;
 	expect( links ).toContain( 'https://example.net/map' );
-	expect( links ).toContain( 'tel:0123' );
+	expect( links ).toContain( '0123' );
 	expect( links ).not.toContain( '/services/' );
 	expect( links ).not.toContain( 'plume-page-' );
+} );
+
+test( 'before publishing each address is listed once, with the pages it is on', async () => {
+	const mail = { words: 'Write to us', url: 'mailto:hello@example.net' };
+	await open( {
+		...twoPages,
+		pages: [
+			{ ...twoPages.pages[ 0 ], contacts: [ mail ], links: [] },
+			{
+				...twoPages.pages[ 1 ],
+				contacts: [ mail, { words: 'Write to us', url: 'tel:0123' } ],
+				links: [],
+			},
+		],
+	} );
+	await press( button( 'Get ready to publish' ) );
+
+	const rows = [
+		...container.querySelector( '.plume-setup-links' ).children,
+	].map( ( row ) => [ ...row.children ].map( ( part ) => part.textContent ) );
+	expect( rows ).toEqual( [
+		[ 'hello@example.net', 'Home, Services' ],
+		[ '0123', 'Services' ],
+	] );
 } );
 
 test( 'the check is offered beside unwritten pages only once writing has stopped', async () => {
@@ -757,7 +781,9 @@ test( 'a mistyped address on a draft does not break the screen', async () => {
 	} );
 	await press( button( 'Get ready to publish' ) );
 
-	expect( container.textContent ).toContain( 'Broken: http://' );
+	expect(
+		container.querySelector( '.plume-setup-links' ).textContent
+	).toContain( 'http://' );
 } );
 
 const half = ( record = {}, more = {} ) => ( {

@@ -1,8 +1,30 @@
 import { useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { Button, CheckboxControl } from '@wordpress/components';
 import { address, missingDetails, Row, SiteStage, Why } from '../parts';
 import { framed } from './Check';
+
+/**
+ * Names in bold, each with the titles of the pages it is on.
+ *
+ * @param {Object} props
+ * @param {Map}    props.rows Name to a set of pages.
+ * @return {ReactElement} The list.
+ */
+function OnPages( { rows } ) {
+	return (
+		<ul className="plume-setup-links">
+			{ [ ...rows ].map( ( [ name, on ] ) => (
+				<li key={ name }>
+					<b>{ name }</b>
+					<span>
+						{ [ ...on ].map( ( page ) => page.title ).join( ', ' ) }
+					</span>
+				</li>
+			) ) }
+		</ul>
+	);
+}
 
 /**
  * Everything that changes when the site is published, and the one button.
@@ -43,15 +65,19 @@ export default function Publish( {
 	const inSet = ( url ) =>
 		/^\/plume-page-[^/]+\/$/.test( url ) ||
 		own.includes( address( url )?.href ?? url );
-	const linked = pages
-		.map( ( page ) => ( {
-			...page,
-			shown: [
-				...page.contacts,
-				...page.links.filter( ( link ) => ! inSet( link.url ) ),
-			],
-		} ) )
-		.filter( ( page ) => page.shown.length );
+	const addresses = new Map();
+	pages.forEach( ( page ) =>
+		[
+			...page.contacts,
+			...page.links.filter( ( link ) => ! inSet( link.url ) ),
+		].forEach( ( { url } ) => {
+			const shownAs = url.replace( /^(mailto|tel):/i, '' );
+			addresses.set(
+				shownAs,
+				( addresses.get( shownAs ) ?? new Set() ).add( page )
+			);
+		} )
+	);
 	// Published by an earlier press, or by the person in WordPress.
 	const live = [
 		...new Set(
@@ -176,45 +202,18 @@ export default function Publish( {
 						</li>
 					) }
 				</ul>
-				{ linked.length > 0 && (
+				{ addresses.size > 0 && (
 					<>
 						<h2>
 							{ __( 'Links and contact details', 'plume-pro' ) }
 						</h2>
-						<ul className="plume-setup-links">
-							{ linked.map( ( page ) => (
-								<li key={ page.name }>
-									<b>{ page.title }</b>
-									{ page.shown.map( ( link, index ) => (
-										<span key={ index }>
-											{ sprintf(
-												/* translators: 1: words of a link, 2: where it goes. */
-												__( '%1$s: %2$s', 'plume-pro' ),
-												link.words,
-												link.url
-											) }
-										</span>
-									) ) }
-								</li>
-							) ) }
-						</ul>
+						<OnPages rows={ addresses } />
 					</>
 				) }
 				{ gaps.length > 0 && (
 					<>
 						<h2>{ __( 'Still to fill in', 'plume-pro' ) }</h2>
-						<ul className="plume-setup-links">
-							{ [ ...missing ].map( ( [ label, on ] ) => (
-								<li key={ label }>
-									<b>{ label }</b>
-									<span>
-										{ [ ...on ]
-											.map( ( page ) => page.title )
-											.join( ', ' ) }
-									</span>
-								</li>
-							) ) }
-						</ul>
+						<OnPages rows={ missing } />
 					</>
 				) }
 				{ state.record?.done && ! state.record.current && (

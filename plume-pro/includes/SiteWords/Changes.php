@@ -170,6 +170,11 @@ final class Changes {
 			return true;
 		};
 
+		// Cut off after the save: it is done, whatever may be said about the item now.
+		if ( 'trying' === $entry['status'] && self::read( $entry ) === $entry['after'] ) {
+			$record['entries'][ $index ]['status'] = 'done';
+			return true;
+		}
 		// A widget's id is its number, not a post's: write() checks settings and widgets.
 		if ( 'post' === $entry['kind'] ) {
 			$refusal = Content::refusal( (int) $entry['id'] );
@@ -180,11 +185,6 @@ final class Changes {
 		$now = self::read( $entry );
 		if ( null === $now ) {
 			return $skip( 'not_allowed' );
-		}
-		// Cut off after the save: it is done.
-		if ( 'trying' === $entry['status'] && $now === $entry['after'] ) {
-			$record['entries'][ $index ]['status'] = 'done';
-			return true;
 		}
 		if ( self::fingerprint( $entry, $now ) !== $entry['hash'] ) {
 			return $skip( 'changed' );

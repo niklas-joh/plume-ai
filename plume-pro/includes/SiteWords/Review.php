@@ -60,7 +60,11 @@ final class Review {
 					return $refused;
 				}
 				$previous = WordsStore::review();
-				$review   = self::search( $kind, $from, $to, $confirmed );
+				// Asked again with a detail left out: the open one stands.
+				if ( null !== $previous && self::already_open( $previous, $kind, $from, $to ) ) {
+					return $previous;
+				}
+				$review = self::search( $kind, $from, $to, $confirmed );
 				if ( null !== $previous && self::repeats( $review, $previous ) ) {
 					if ( self::is_judging( $previous ) ) {
 						return $previous;
@@ -74,6 +78,24 @@ final class Review {
 				return $review;
 			}
 		);
+	}
+
+	/**
+	 * Whether a request that lacks a detail is about what the person already has open.
+	 *
+	 * @param array<string, mixed> $previous The stored review.
+	 * @param string               $kind     Kind.
+	 * @param string               $from     Old, '' when left out.
+	 * @param string               $to       New, '' when left out.
+	 * @return bool
+	 */
+	private static function already_open( array $previous, string $kind, string $from, string $to ): bool {
+		return ( '' === $from || '' === $to )
+			&& 'review' === $previous['step']
+			&& \get_current_user_id() === (int) $previous['user']
+			&& $kind === $previous['kind']
+			&& in_array( $from, [ '', $previous['from'] ], true )
+			&& in_array( $to, [ '', $previous['to'] ], true );
 	}
 
 	/**

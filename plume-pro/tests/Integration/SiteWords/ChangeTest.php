@@ -352,6 +352,57 @@ class ChangeTest extends WordsTestCase {
 		);
 	}
 
+	public function test_asking_again_with_a_detail_left_out_keeps_the_open_review(): void {
+		$this->plant();
+		$first = $this->reviewed();
+
+		$again = Review::start( 'address', '', self::NEW );
+
+		$this->assertNotWPError( $again );
+		$this->assertSame( (int) $first['version'], (int) $again['version'] );
+		$this->assertSame( 'review', WordsState::view()['step'] );
+	}
+
+	public function test_a_lost_connection_says_credits_may_have_been_used(): void {
+		$this->plant();
+		$review = Review::start( 'address', self::OLD, self::NEW );
+		add_filter(
+			'pre_http_request',
+			static fn( $preempt, array $args, string $url ) => str_ends_with( $url, '/v1/chat' ) ? new \WP_Error( 'http_request_failed', 'Timed out' ) : $preempt,
+			20,
+			3
+		);
+
+		Review::judge( (int) $review['version'] );
+
+		$this->assertStringContainsString( 'may still have used some credits', WordsState::view()['stopped'] );
+	}
+
+	public function test_a_post_saved_just_before_a_cut_off_can_still_be_put_back_when_locked(): void {
+		$this->plant();
+		$before = $this->stored();
+		$view   = $this->reviewed();
+		$saved  = 0;
+		$die    = static function ( int $post_id ) use ( &$saved ): void {
+			$saved = $post_id;
+			throw new \RuntimeException( 'died' );
+		};
+		add_action( 'post_updated', $die );
+		try {
+			Review::change( (int) $view['version'], self::ticked( $view ) );
+		} catch ( \RuntimeException ) {
+			remove_action( 'post_updated', $die );
+		}
+		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
+		update_post_meta( $saved, '_edit_lock', time() . ':' . $other );
+		$this->change( WordsState::view() );
+		delete_post_meta( $saved, '_edit_lock' );
+
+		$this->put_back();
+
+		$this->assertSame( $before, $this->stored() );
+	}
+
 	public function test_a_reload_never_pays_twice_for_the_same_sentences(): void {
 		$this->plant();
 		$view = $this->reviewed();

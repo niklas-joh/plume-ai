@@ -38,9 +38,19 @@ final class Judge {
 	private const ANSWER_ROOM = 2300;
 
 	/**
+	 * Tokens in the request that are not the sentences: task, schema, change JSON.
+	 */
+	private const REQUEST_BASE = 2300;
+
+	/**
 	 * Tokens of an answer beside the sentence written again.
 	 */
 	private const ANSWER_ROW = 40;
+
+	/**
+	 * Fixed tokens per place for page, date and key fields in the request JSON.
+	 */
+	private const BYTES_PER_PLACE = 80;
 
 	/**
 	 * Why the AI left a sentence or passed it to the person.
@@ -96,10 +106,11 @@ Answer for every number.';
 			$bytes = 0;
 			foreach ( $batch as $key ) {
 				$judge  = $places[ $key ]['judge'];
-				$bytes += strlen( $judge['sentence'] . $judge['before'] . $judge['after'] ) + 80;
+				$bytes += strlen( $judge['sentence'] . $judge['before'] . $judge['after'] ) + self::BYTES_PER_PLACE;
 				unset( $places[ $key ] );
 			}
-			$credits += ( 2300 + $bytes / 3 + self::ANSWER_ROW * count( $batch ) ) * 2.1 / 2000;
+			// bytes/3 converts UTF-8 bytes to tokens; 2.1/2000 is the managed service's input credit rate.
+			$credits += ( self::REQUEST_BASE + $bytes / 3 + self::ANSWER_ROW * count( $batch ) ) * 2.1 / 2000;
 		}
 
 		return (int) ceil( $credits );

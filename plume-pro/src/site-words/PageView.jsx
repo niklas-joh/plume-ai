@@ -69,7 +69,7 @@ export default function PageView( { url, title, width, words } ) {
 			const at = markedAt * scale;
 			box.scrollTop = at > box.clientHeight - 40 ? at - 80 : 0;
 		}
-	}, [ height, markedAt ] ); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [ height, markedAt ] ); // eslint-disable-line react-hooks/exhaustive-deps -- scale omitted: scroll fires once on load, not on every resize
 
 	return (
 		<div ref={ boxRef } className="plume-words-frame">

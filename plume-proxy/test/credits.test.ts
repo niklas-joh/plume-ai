@@ -72,8 +72,8 @@ describe( 'chatCredits', () => {
 		expect( SEO_CREDITS ).toBe( 1 );
 	} );
 
-	it( 'IMAGE_CREDITS equals 15', () => {
-		expect( IMAGE_CREDITS ).toBe( 15 );
+	it( 'IMAGE_CREDITS equals 1', () => {
+		expect( IMAGE_CREDITS ).toBe( 1 );
 	} );
 
 	it( 'GENERATOR_CREDITS, SEO_CREDITS, and IMAGE_CREDITS are all positive integers', () => {

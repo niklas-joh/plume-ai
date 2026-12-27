@@ -195,6 +195,9 @@ final class Content {
 			return $refusal;
 		}
 		$post = self::post( $post_id );
+		if ( null === $post ) {
+			return self::not_allowed();
+		}
 		if ( self::hash( $post->post_title, $post->post_content, $post->post_excerpt ) !== $seen ) {
 			return self::changed_since();
 		}
@@ -214,6 +217,9 @@ final class Content {
 			}
 		}
 		$now = \get_post( $post_id );
+		if ( null === $now ) {
+			return PageAuthor::no( 'save_failed', \__( 'The post could not be read after saving.', 'plume' ) );
+		}
 
 		return [ 'hash' => self::hash( $now->post_title, $now->post_content, $now->post_excerpt ) ];
 	}

@@ -289,12 +289,6 @@ export default function FeaturesTab( {
 							<h3 className="plume-settings-section-title">
 								{ __( 'What the assistant may do', 'plume' ) }
 							</h3>
-							<p className="plume-settings-section-desc">
-								{ __(
-									'Approve all makes the change straight away.',
-									'plume'
-								) }
-							</p>
 							{ writeToolsNote && (
 								<p className="plume-settings-section-desc">
 									{ writeToolsNote }

@@ -415,7 +415,7 @@ GUIDE;
 			return self::refuse( 0, 'sections', \__( 'the list holds text that is not valid UTF-8, or is nested too deeply.', 'plume' ) );
 		}
 		// An add-on's layout names do not count against the words a list may hold.
-		if ( strlen( (string) preg_replace( '/"variant":"[a-z0-9-]{1,40}",?/', '', $json ) ) > self::MAX_BYTES ) {
+		if ( strlen( (string) preg_replace( '/,?"variant":"[a-z0-9-]{1,40}"/', '', $json ) ) > self::MAX_BYTES ) {
 			return self::refuse( 0, 'sections', \__( 'the list is too long. Send fewer sections or shorter text.', 'plume' ) );
 		}
 

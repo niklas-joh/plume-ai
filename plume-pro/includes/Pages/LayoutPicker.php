@@ -91,7 +91,7 @@ final class LayoutPicker {
 			'hero'    => [
 				'hero-picture-over' => $picture && $title <= 90,
 				'hero-centred-over' => $picture && $title <= 70 && $text <= 240,
-				'hero-split'        => ! $picture && $title <= 60 && ( $text > 0 || ! empty( $section['buttons'] ) ),
+				'hero-split'        => ! $picture && $title <= 60 && $text > 0,
 			],
 			'media'   => [
 				'media-picture-over' => $picture && $title <= 90,

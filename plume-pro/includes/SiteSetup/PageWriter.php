@@ -351,7 +351,7 @@ final class PageWriter {
 				foreach ( $node as $key => $value ) {
 					if ( \is_array( $value ) ) {
 						$node[ $key ] = $put( $value );
-					} elseif ( \is_string( $value ) && ! \in_array( $key, [ 'type', 'tone', 'layout', 'link' ], true ) ) {
+					} elseif ( \is_string( $value ) && ! \in_array( $key, [ 'type', 'tone', 'layout', 'variant', 'link' ], true ) ) {
 						$node[ $key ] = (string) \preg_replace_callback( $pattern, static fn(): string => $words, $value, -1, $found );
 						$count       += $found;
 					}
@@ -623,7 +623,7 @@ final class PageWriter {
 	private static function words( array $node ): array {
 		$words = [];
 		foreach ( $node as $key => $value ) {
-			if ( \in_array( $key, [ 'type', 'tone', 'layout', 'link', 'picture', 'form' ], true ) ) {
+			if ( \in_array( $key, [ 'type', 'tone', 'layout', 'variant', 'link', 'picture', 'form' ], true ) ) {
 				continue;
 			}
 			if ( \is_array( $value ) ) {

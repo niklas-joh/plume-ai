@@ -186,7 +186,13 @@ final class PageAuthor {
 			strlen( $here ) > NewVersion::SHORT_BYTES ? self::LONG_TOKENS : self::WRITE_TOKENS
 		);
 
-		return isset( $sent['code'] ) ? $sent : $sent['result'] + [ 'credits' => $sent['credits'] ];
+		if ( isset( $sent['code'] ) ) {
+			return $sent;
+		}
+		$written             = $sent['result'];
+		$written['sections'] = PageList::with_layouts( $written['sections'], $today['title'] ?? (string) ( $page['title'] ?? '' ) );
+
+		return $written + [ 'credits' => $sent['credits'] ];
 	}
 
 	/**

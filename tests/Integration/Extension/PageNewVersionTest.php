@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\Extension;
 
 use Plume\Extension\Api;
+use Plume\Extension\Hooks;
 use Plume\Extension\Pages;
 use Plume\PageMake\PageMaker;
 use Plume\Tests\Integration\IntegrationTestCase;
@@ -54,6 +55,7 @@ class PageNewVersionTest extends IntegrationTestCase {
 	public function tearDown(): void {
 		wp_suspend_cache_addition( false );
 		remove_filter( 'pre_http_request', [ $this, 'answer' ], 10 );
+		remove_all_filters( Hooks::PAGE_LAYOUT_CHOICE );
 		parent::tearDown();
 	}
 
@@ -173,6 +175,32 @@ class PageNewVersionTest extends IntegrationTestCase {
 		$this->assertSame( 'not_published', Pages::page_words( $id )['code'] );
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
 		$this->assertSame( 'not_allowed', Pages::page_words( $id )['code'] );
+	}
+
+	public function test_an_add_ons_layout_is_chosen_for_a_written_page_under_the_title_it_has(): void {
+		add_filter(
+			Hooks::PAGE_LAYOUT_CHOICE,
+			static function ( array $sections, string $title ): array {
+				$sections[0]['variant'] = 'for-' . strtolower( $title );
+
+				return $sections;
+			},
+			10,
+			2
+		);
+		$id            = $this->published();
+		$this->replies = [ self::text( 'We have planted gardens.' ), self::text( 'We have planted gardens.' ) ];
+
+		$new   = Pages::write( [ 'title' => 'Home' ] );
+		$again = Pages::write(
+			[
+				'post_id' => $id,
+				'title'   => 'Another title',
+			]
+		);
+
+		$this->assertSame( 'for-home', $new['sections'][0]['variant'] );
+		$this->assertSame( 'for-gardens', $again['sections'][0]['variant'] );
 	}
 
 	public function test_a_new_version_is_written_from_the_page_itself(): void {

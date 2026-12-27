@@ -40,7 +40,7 @@ final class WrittenWords {
 	/**
 	 * Fields that hold a fixed value, never words.
 	 */
-	private const FIXED = [ 'type', 'tone', 'layout' ];
+	private const FIXED = [ 'type', 'tone', 'layout', 'variant' ];
 
 	/**
 	 * Letters of scripts written without spaces between words. They end an address as a space does,

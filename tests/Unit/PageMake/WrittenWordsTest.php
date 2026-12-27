@@ -315,6 +315,8 @@ class WrittenWordsTest extends TestCase {
 				'title'   => 'Since 1998',
 				'text'    => 'Trees from £45, [see all](/plume-page-k1/). Over 300 kinds, 2 sites.',
 				'columns' => 3,
+				// A layout's name is not words.
+				'variant' => 'cards-9',
 				'buttons' => [
 					[
 						'label' => 'Ring 7 days',

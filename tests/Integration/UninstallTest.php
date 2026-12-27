@@ -35,6 +35,7 @@ class UninstallTest extends IntegrationTestCase {
 
 		$page_id = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		update_post_meta( $page_id, '_plume_page_sections', [ 'post_id' => $page_id ] );
+		update_post_meta( $page_id, '_plume_page_replaced', [ 'post_id' => $page_id ] );
 
 		if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 			define( 'WP_UNINSTALL_PLUGIN', 'plume/plume.php' );
@@ -44,6 +45,7 @@ class UninstallTest extends IntegrationTestCase {
 		wp_cache_flush();
 
 		$this->assertSame( '', get_post_meta( $page_id, '_plume_page_sections', true ) );
+		$this->assertSame( '', get_post_meta( $page_id, '_plume_page_replaced', true ) );
 		$this->assertNotNull( get_post( $page_id ), 'The page itself must stay.' );
 		foreach ( $kept as $name ) {
 			$this->assertSame( 'stored', get_option( $name ), "Option {$name} must stay." );

@@ -5,11 +5,17 @@
  */
 import React from 'react';
 import { act } from 'react';
+import apiFetch from '@wordpress/api-fetch';
+import { recordUpgradeClick } from '../../src/shared/telemetry';
 import MessageList from '../../src/admin/components/Chat/MessageList';
 import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
+} ) );
+jest.mock( '../../src/shared/telemetry', () => ( {
+	...jest.requireActual( '../../src/shared/telemetry' ),
+	recordUpgradeClick: jest.fn(),
 } ) );
 
 describe( 'MessageList — waiting for a reply', () => {
@@ -111,5 +117,113 @@ describe( 'MessageList — scrolling to the newest message', () => {
 		).toBe( 500 );
 
 		heightSpy.mockRestore();
+	} );
+} );
+
+describe( 'MessageList, the line about changing a detail everywhere', () => {
+	let container;
+	let root;
+
+	const LINE = 'Is the old one on other pages too?';
+	const changed = ( id, over = {} ) => ( {
+		id,
+		role: 'assistant',
+		content: `Changed ${ id }.`,
+		post_actions: [
+			{
+				action: 'post_updated',
+				post_id: id,
+				title: `Page ${ id }`,
+				edit_url: '#',
+				pro_hint: 'admin.php?page=plume-settings#plume-plan',
+			},
+		],
+		...over,
+	} );
+
+	mountRoot( ( view ) => ( { container, root } = view ) );
+
+	beforeEach( () => {
+		apiFetch.mockReset();
+		apiFetch.mockResolvedValue( {} );
+		recordUpgradeClick.mockReset();
+	} );
+
+	const show = ( messages ) =>
+		act( () => {
+			root.render(
+				<MessageList messages={ messages } isLoading={ false } />
+			);
+		} );
+
+	const lines = () => container.querySelectorAll( '.plume-pro-hint' );
+
+	it( 'shows it on the newest reply that swapped a detail, and only there', () => {
+		show( [
+			changed( 1 ),
+			changed( 2 ),
+			{ id: 3, role: 'assistant', content: 'Anything else?' },
+		] );
+
+		expect( lines() ).toHaveLength( 1 );
+		expect( lines()[ 0 ].textContent ).toContain( LINE );
+		expect(
+			lines()[ 0 ].closest( '.plume-bubble' ).textContent
+		).toContain( 'Changed 2.' );
+	} );
+
+	it( 'shows it under a change still to be applied', () => {
+		show( [
+			{
+				id: 1,
+				role: 'assistant',
+				content: 'Here is the change.',
+				edit_card: {
+					id: 7,
+					title: 'Contact',
+					request: 'New number',
+					edit_url: '#',
+					pro_hint: 'admin.php?page=plume-settings#plume-plan',
+				},
+			},
+		] );
+
+		expect( lines() ).toHaveLength( 1 );
+	} );
+
+	it( 'says nothing while a page card has its own line in the chat', () => {
+		show( [
+			{
+				id: 1,
+				role: 'assistant',
+				content: 'Your page.',
+				page_card: { id: 'abc', title: 'Contact us', sections: 3 },
+			},
+			changed( 2 ),
+		] );
+
+		expect( container.textContent ).not.toContain( LINE );
+	} );
+
+	it( 'records the click, and stays closed once closed', async () => {
+		show( [ changed( 1 ), changed( 2 ) ] );
+
+		act( () => lines()[ 0 ].querySelector( 'a' ).click() );
+		expect( recordUpgradeClick ).toHaveBeenCalledWith(
+			'chat_contact',
+			'chat'
+		);
+
+		await act( async () =>
+			container.querySelector( '[aria-label="Close"]' ).click()
+		);
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/plume/v1/chat/contact-hint',
+			method: 'POST',
+		} );
+
+		// An older reply still carries the link it was given before the close.
+		show( [ changed( 1 ) ] );
+		expect( container.textContent ).not.toContain( LINE );
 	} );
 } );

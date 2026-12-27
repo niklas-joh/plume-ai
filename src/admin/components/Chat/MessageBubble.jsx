@@ -11,6 +11,7 @@ import StepList from './StepList';
 import EditPageCard from './EditPageCard';
 import LinkCard from './LinkCard';
 import PageCard from './PageCard';
+import ProHint from './ProHint';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
 
@@ -49,6 +50,8 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Object}   [props.followUp]            Context for followUpsForReply(), given to the newest message only.
  * @param {Function} [props.onPrompt]            Fills the message box, for the next steps that need it.
  * @param {Function} [props.onPostChanged]       Called when an approval card in this bubble saved a change.
+ * @param {string}   [props.contactHint]         Link for the line about changing a detail everywhere, when this
+ *                                              reply is the one to show it (see MessageList).
  * @return {ReactElement}
  */
 function MessageBubble( {
@@ -60,6 +63,7 @@ function MessageBubble( {
 	followUp,
 	onPrompt,
 	onPostChanged,
+	contactHint = '',
 } ) {
 	// The post whose SEO details were approved on this bubble's card.
 	const [ savedSeo, setSavedSeo ] = useState( null );
@@ -308,6 +312,17 @@ function MessageBubble( {
 					}
 					isNewest={ isNewest }
 					onPrompt={ onPrompt }
+				/>
+			) }
+			{ isAI && contactHint && (
+				<ProHint
+					url={ contactHint }
+					text={ __(
+						'Is the old one on other pages too? Plume Pro can find them and change them together.',
+						'plume'
+					) }
+					placement="chat_contact"
+					closePath="/plume/v1/chat/contact-hint"
 				/>
 			) }
 		</div>

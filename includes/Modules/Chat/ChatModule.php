@@ -46,6 +46,7 @@ class ChatModule {
 				( new StreamingRestController() )->register_routes();
 				( new PagesRestController() )->register_routes();
 				( new DesignRestController() )->register_routes();
+				( new ContactHint() )->register_routes();
 			}
 		);
 	}

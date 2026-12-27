@@ -886,6 +886,9 @@ class ToolExecutor {
 		if ( isset( $applied['revisions'] ) ) {
 			$result['revisions'] = $applied['revisions'];
 		}
+		if ( ! empty( $applied['contact_changed'] ) ) {
+			$result['contact_changed'] = true;
+		}
 
 		// Nobody reviewed this change and the turn ends here, so the chat adds this to the reply.
 		$not_saved = PlanChanges::not_saved_message( $applied['skipped_fields'] ?? [] );

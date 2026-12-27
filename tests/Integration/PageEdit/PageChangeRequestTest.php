@@ -588,6 +588,21 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'change', end( $kept )['edit_card'] );
 	}
 
+	public function test_a_change_that_swaps_a_phone_number_says_where_plume_pro_is(): void {
+		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $admin );
+		$id            = $this->page( [ self::columns( 'Call 01632 960123.' ) ], [ 'post_title' => 'Visit us' ] );
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $this->words( 3, 'Call 01632 960999.' ) ] ) ];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Number' ] )->get_data()['id'];
+		$path          = "/plume/v1/conversations/{$conversation}/messages";
+
+		$reply = (array) $this->rest_do( 'POST', $path, [ 'content' => 'On Visit us, our number is now 01632 960999.' ] )->get_data();
+
+		$this->assertStringEndsWith( '#plume-plan', $reply['edit_card']['pro_hint'] );
+		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
+		$this->assertSame( $reply['edit_card']['pro_hint'], end( $kept )['edit_card']['pro_hint'] );
+	}
+
 	public function test_a_reply_with_no_change_is_shown_on_the_card_and_stays_out_of_the_chat(): void {
 		$id            = $this->page( [ self::columns( 'Monday to Friday.' ) ], [ 'post_title' => 'Visit us' ] );
 		$asked         = $this->proposes( [] );

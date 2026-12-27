@@ -1,0 +1,32 @@
+/* The line about Plume Pro under a finished piece of work: a grey fill, apart
+   from the card and from the reply, with its way on and its close. */
+.plume-pro-hint {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--plume-space-2, 8px);
+	margin-top: var(--plume-space-2, 8px);
+	border-radius: var(--plume-radius-lg, 12px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+	padding: var(--plume-space-1, 4px) var(--plume-space-1, 4px) var(--plume-space-1, 4px) var(--plume-space-3, 12px);
+	color: var(--plume-color-text-primary, #1e1e1e);
+	font-size: var(--plume-text-sm, 13px);
+}
+
+.plume-pro-hint p {
+	margin: 0;
+	padding: var(--plume-space-2, 8px) 0;
+}
+
+.plume-pro-hint a {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+/* A finger's size, without a bigger cross. */
+.plume-pro-hint .components-button {
+	flex: none;
+	justify-content: center;
+	min-width: var(--plume-tap-target, 44px);
+	min-height: var(--plume-tap-target, 44px);
+}

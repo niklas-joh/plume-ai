@@ -502,6 +502,39 @@ final class WrittenWords {
 	}
 
 	/**
+	 * The email addresses and phone numbers in some words, each in the form two writings of it share.
+	 *
+	 * A date, a price or opening hours is not a number to dial, and nor is a bare run of digits, so
+	 * that a product code does not pass for one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Words as a visitor reads them.
+	 * @return array{email: string[], phone: string[]}
+	 */
+	public static function contacts( string $text ): array {
+		$found = [
+			'email' => [],
+			'phone' => [],
+		];
+		preg_match_all( self::ADDRESS, $text, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
+		foreach ( $matches as $match ) {
+			[ $token, $at ]  = $match[0];
+			[ $kind, $core ] = self::kind( $match );
+			if ( ! isset( $found[ $kind ] ) ) {
+				continue;
+			}
+			if ( 'phone' === $kind
+				&& ( 1 !== preg_match( '/^[+(0]|\p{Nd}[\p{Zs}\-\x{2010}-\x{2015}.\/()]+\p{Nd}/u', $core )
+					|| self::is_figure( $core, substr( $text, 0, $at ), substr( $text, $at + strlen( $token ) ) ) ) ) {
+				continue;
+			}
+			$found[ $kind ][] = self::same_form( $kind, $core );
+		}
+
+		return $found;
+	}
+
+	/**
 	 * Every address the person typed, by kind.
 	 *
 	 * @param string $known What they typed.

@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\ContactDetails;
+use Plume\Modules\Chat\ContactHint;
+
 /**
  * Kept in the reply's meta, and opened from there with the person's words waiting in the box.
  *
@@ -53,7 +56,8 @@ final class EditCard {
 	 * @return array<string, mixed>|null Null for a card that is not one: otherwise `id`, `title`,
 	 *         `request` and `edit_url`, which is empty while the change box would not be
 	 *         offered on the page. While a change worked out from chat can still be applied
-	 *         by this person, also `change`, its ID, and `preview`, what it would do.
+	 *         by this person, also `change`, its ID, and `preview`, what it would do. `pro_hint`,
+	 *         where ContactHint leads, is added when that change swaps a contact detail.
 	 */
 	public static function for_reader( array $card ): ?array {
 		$post_id = (int) ( $card['id'] ?? 0 );
@@ -77,6 +81,10 @@ final class EditCard {
 				'changes'   => $change['changes'],
 				'addresses' => $change['addresses'],
 			];
+			$hint             = self::swaps_contact( $post_id, $change['changes'] ) ? ContactHint::url() : '';
+			if ( '' !== $hint ) {
+				$shown['pro_hint'] = $hint;
+			}
 		}
 
 		return $shown;
@@ -94,5 +102,43 @@ final class EditCard {
 		$card = is_array( $meta ) ? ( $meta[ self::META_KEY ] ?? null ) : null;
 
 		return is_array( $card ) ? self::for_reader( $card ) : null;
+	}
+
+	/**
+	 * Whether the prepared change to a page or post swaps a phone number, email address or
+	 * postcode. Only the words that are rewritten are compared: a section that is moved, taken
+	 * out or added is not a swap.
+	 *
+	 * @param int          $post_id Page.
+	 * @param array<mixed> $changes What PageChanges says would change.
+	 * @return bool
+	 */
+	private static function swaps_contact( int $post_id, array $changes ): bool {
+		if ( ! \in_array( \get_post_type( $post_id ), [ 'post', 'page' ], true ) ) {
+			return false;
+		}
+		$words = [
+			'before' => '',
+			'after'  => '',
+		];
+		foreach ( $changes as $change ) {
+			$op = $change['op'] ?? '';
+			if ( ! \in_array( $op, [ 'text', 'table', 'swap_section', 'picture' ], true ) ) {
+				continue;
+			}
+			foreach ( array_keys( $words ) as $side ) {
+				$value = 'picture' === $op ? ( $change[ $side ]['alt'] ?? '' ) : ( $change[ $side ] ?? '' );
+				// A table is rows of cells.
+				$cells = (array) $value;
+				array_walk_recursive(
+					$cells,
+					static function ( mixed $cell ) use ( &$words, $side ): void {
+						$words[ $side ] .= (string) $cell . "\n";
+					}
+				);
+			}
+		}
+
+		return ContactDetails::swapped( $words['before'], $words['after'] );
 	}
 }

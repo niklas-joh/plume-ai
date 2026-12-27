@@ -9,8 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
-use Plume\Admin\AdminMenu;
-use Plume\Admin\LicencePanel;
+use Plume\Admin\ProLine;
 use Plume\Core\RestApi;
 use Plume\Tiers\CreditStatus;
 
@@ -85,9 +84,7 @@ final class PagesRestController {
 	 * @return \WP_REST_Response
 	 */
 	public function close_hint(): \WP_REST_Response {
-		\update_user_meta( \get_current_user_id(), self::HINT_CLOSED, '1' );
-
-		return new \WP_REST_Response( [ 'closed' => true ] );
+		return ProLine::close( self::HINT_CLOSED );
 	}
 
 	/**
@@ -98,7 +95,8 @@ final class PagesRestController {
 	 */
 	private static function hint_url(): string {
 		$user = \get_current_user_id();
-		if ( ! \current_user_can( 'manage_options' ) || LicencePanel::pro_is_active() || \get_user_meta( $user, self::HINT_CLOSED, true ) ) {
+		$url  = ProLine::url( self::HINT_CLOSED );
+		if ( '' === $url ) {
 			return '';
 		}
 		$pages = \get_posts(
@@ -112,7 +110,7 @@ final class PagesRestController {
 			]
 		);
 
-		return \count( $pages ) < 2 ? '' : AdminMenu::plan_url() . '#plume-plan';
+		return \count( $pages ) < 2 ? '' : $url;
 	}
 
 	/**

@@ -3,16 +3,18 @@ import { __ } from '@wordpress/i18n';
 import { Button, CheckboxControl, VisuallyHidden } from '@wordpress/components';
 
 /**
- * A sentence with the old words struck out and the new ones beside them.
+ * A sentence with the old words struck out and the new ones beside them, or as it stands today
+ * where nothing is going to change it.
  *
  * @param {Object}   props
  * @param {Object[]} props.parts `{t}` for words that stay, `{o, n}` for words that change.
+ * @param {boolean}  props.swap  Whether to show the change.
  * @return {ReactElement} The sentence.
  */
-const Sentence = ( { parts } ) =>
+const Sentence = ( { parts, swap } ) =>
 	parts.map( ( part, index ) =>
-		undefined === part.o ? (
-			<Fragment key={ index }>{ part.t }</Fragment>
+		undefined === part.o || ! swap ? (
+			<Fragment key={ index }>{ part.t ?? part.o }</Fragment>
 		) : (
 			<Fragment key={ index }>
 				<del>{ part.o }</del>{ ' ' }
@@ -81,7 +83,10 @@ export default function Row( {
 				{ !! row.parts.length && (
 					<p>
 						{ person && '“' }
-						<Sentence parts={ row.parts } />
+						<Sentence
+							parts={ row.parts }
+							swap={ 'change' === row.group || ticked }
+						/>
 						{ person && '”' }
 					</p>
 				) }

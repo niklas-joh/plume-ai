@@ -18,6 +18,9 @@ add_action(
 		if ( class_exists( \Plume\Pro\SiteSetup\SiteSetup::class ) ) {
 			\Plume\Pro\SiteSetup\SiteSetup::check_licence_with( static fn(): bool => true );
 		}
+		if ( class_exists( \Plume\Pro\SiteWords\SiteWords::class ) ) {
+			\Plume\Pro\SiteWords\SiteWords::check_licence_with( static fn(): bool => true );
+		}
 	},
 	20
 );

@@ -165,9 +165,13 @@ export default function Found( { view, busy, send } ) {
 		);
 	}
 
-	const [ changes, person, left ] = [ 'change', 'you', 'left' ].map(
-		( group ) => rows.filter( ( one ) => one.group === group )
-	);
+	// `tick` rows are the person's to choose, where the sentences were not checked.
+	const [ changes, own, person, left ] = [
+		'change',
+		'tick',
+		'you',
+		'left',
+	].map( ( group ) => rows.filter( ( one ) => one.group === group ) );
 	const list = ( some ) => (
 		<ul className="plume-words-rows">
 			{ some.map( ( one ) => (
@@ -191,6 +195,10 @@ export default function Found( { view, busy, send } ) {
 		</ul>
 	);
 
+	const nothing = own.length
+		? __( 'Tick what to change', 'plume-pro' )
+		: __( 'Nothing ticked', 'plume-pro' );
+
 	return (
 		<>
 			<div className="plume-words__panel">
@@ -206,14 +214,14 @@ export default function Found( { view, busy, send } ) {
 								),
 								ticks.length
 							)
-						: __( 'Nothing ticked', 'plume-pro' ) }
+						: nothing }
 				</h1>
 				{ view.stopped && (
 					<Notice status="warning" isDismissible={ false }>
 						{ view.stopped }
 					</Notice>
 				) }
-				{ list( changes ) }
+				{ list( [ ...changes, ...own ] ) }
 				{ !! person.length && (
 					<>
 						<h2 ref={ you } tabIndex={ -1 }>

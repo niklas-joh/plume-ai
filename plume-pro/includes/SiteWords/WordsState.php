@@ -127,6 +127,9 @@ final class WordsState {
 			];
 			if ( 'person' === $place['verdict'] ) {
 				$row['reason'] = self::reason( $place['reason'], $review, (string) ( $item['builder'] ?? '' ) );
+			} elseif ( 'leave' === $place['verdict'] && 'unjudged' === $place['reason'] ) {
+				// The person chose to tick them themselves: nothing was proposed or left.
+				$row['group'] = 'tick';
 			} elseif ( 'leave' === $place['verdict'] || 'unjudged' === $place['verdict'] ) {
 				$row['reason'] = self::reason( 'unjudged' === $place['verdict'] ? 'unjudged' : $place['reason'], $review );
 			}
@@ -139,7 +142,7 @@ final class WordsState {
 					$row['reason'] = self::reason( $entry['reason'], $review );
 				} elseif ( null !== $entry ) {
 					continue;
-				} elseif ( 'change' === $row['group'] ) {
+				} elseif ( 'change' === $row['group'] || 'tick' === $row['group'] ) {
 					// Found and unticked.
 					$row['group'] = 'left';
 				}

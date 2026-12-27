@@ -21,7 +21,9 @@ function Last( { record, busy, send } ) {
 	if ( record.back ) {
 		return (
 			<>
-				<h1>{ __( 'Put back', 'plume-pro' ) }</h1>
+				<Notice status="success" isDismissible={ false }>
+					{ __( 'Put back', 'plume-pro' ) }
+				</Notice>
 				{ !! record.kept.length && (
 					<p>
 						{ sprintf(
@@ -158,6 +160,16 @@ export default function SiteWordsApp() {
 		<div className="plume-words" ref={ root }>
 			<header className="plume-words__header">
 				<strong>{ titleOf( view.kind ) }</strong>
+				{ 'review' === view.step && (
+					<Button
+						className="plume-words__again"
+						variant="tertiary"
+						disabled={ !! busy }
+						onClick={ () => send( 'forget' ) }
+					>
+						{ __( 'Start again', 'plume-pro' ) }
+					</Button>
+				) }
 				<Button variant="tertiary" href={ view.chat }>
 					{ open
 						? __( 'Finish later', 'plume-pro' )

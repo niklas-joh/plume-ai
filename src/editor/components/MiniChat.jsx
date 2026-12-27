@@ -11,6 +11,7 @@ import {
 import ReviewDrawer from '../../admin/components/Chat/ReviewDrawer';
 import SeoPlanCard from '../../admin/components/Chat/SeoPlanCard';
 import EditPageCard from '../../admin/components/Chat/EditPageCard';
+import LinkCard from '../../admin/components/Chat/LinkCard';
 import PageCard from '../../admin/components/Chat/PageCard';
 import ChatNextSteps from '../../admin/components/Chat/ChatNextSteps';
 import {
@@ -47,12 +48,21 @@ function toThread( rows ) {
 				( row.role === 'user' || row.role === 'assistant' ) &&
 				typeof row.content === 'string'
 		)
-		.map( ( { role, content, page_card: card, edit_card: edit } ) => ( {
-			role,
-			content,
-			...( card ? { page_card: card } : {} ),
-			...( edit ? { edit_card: edit } : {} ),
-		} ) );
+		.map(
+			( {
+				role,
+				content,
+				page_card: card,
+				edit_card: edit,
+				link_card: link,
+			} ) => ( {
+				role,
+				content,
+				...( card ? { page_card: card } : {} ),
+				...( edit ? { edit_card: edit } : {} ),
+				...( link ? { link_card: link } : {} ),
+			} )
+		);
 }
 
 /**
@@ -441,14 +451,20 @@ export default function MiniChat( { postId } ) {
 						m.role === 'user' ? 'user' : 'ai'
 					}` }
 				>
-					{ m.role === 'assistant' ? (
+					{ m.role === 'assistant' && ! m.link_card ? (
 						<MarkdownContent content={ m.content } />
 					) : (
-						( revision && renderRevision( revision ) ) || m.content
+						( revision && renderRevision( revision ) ) ||
+						( m.link_card ? (
+							<p className="plume-bubble__plain">{ m.content }</p>
+						) : (
+							m.content
+						) )
 					) }
 				</div>
 				{ m.page_card && <PageCard card={ m.page_card } inEditor /> }
 				{ m.edit_card && <EditPageCard card={ m.edit_card } /> }
+				{ m.link_card && <LinkCard card={ m.link_card } /> }
 				{ m.showNextSteps && (
 					<ChatNextSteps
 						actions={ m.post_actions }

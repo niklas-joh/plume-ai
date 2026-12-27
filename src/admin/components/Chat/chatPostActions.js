@@ -262,7 +262,8 @@ export function followUpsForReply(
 		message.outOfCredits ||
 		message.pending_plan ||
 		message.page_card ||
-		message.edit_card
+		message.edit_card ||
+		message.link_card
 	) {
 		return [];
 	}

@@ -312,6 +312,7 @@ describe( 'followUpsForReply', () => {
 		[ 'a plan is waiting', { ...long, pending_plan: {} }, {} ],
 		[ 'a new page is waiting', { ...long, page_card: {} }, {} ],
 		[ 'a page change is waiting', { ...long, edit_card: {} }, {} ],
+		[ 'a card leads to another screen', { ...long, link_card: {} }, {} ],
 		[ 'the reply is an error', { ...long, isError: true }, {} ],
 		[ 'credits ran out', { ...long, outOfCredits: true }, {} ],
 		[ 'the reply stopped short', { ...long, unfinished: true }, {} ],

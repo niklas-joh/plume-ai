@@ -174,8 +174,9 @@ function Chat() {
 				seoEnabled,
 				canDraft,
 				canMakePage: canWritePage,
+				added: links.starters,
 			} ),
-		[ gapsData, seoEnabled, canDraft, canWritePage ]
+		[ gapsData, seoEnabled, canDraft, canWritePage, links.starters ]
 	);
 	const hasNoPosts = getContentGapsState( gapsData ) === 'no_posts';
 	// The newest reply's follow-ups: what they are worked out from, and the box

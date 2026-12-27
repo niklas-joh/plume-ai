@@ -234,6 +234,10 @@ class ConversationsRestController {
 						if ( null !== $edit_card ) {
 							$message['edit_card'] = $edit_card;
 						}
+						$link_card = ChatCard::from_meta( $message['meta'] );
+						if ( null !== $link_card ) {
+							$message[ ChatCard::META_KEY ] = $link_card;
+						}
 					}
 					unset( $message['meta'] );
 				}

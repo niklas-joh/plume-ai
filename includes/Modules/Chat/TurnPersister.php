@@ -109,10 +109,11 @@ final class TurnPersister {
 		$step_meta = ChatSteps::to_meta( $result->steps );
 		$page_meta = null === $result->page_card ? [] : [ 'page_card' => $result->page_card ];
 		$edit_meta = null === $result->edit_card ? [] : [ EditCard::META_KEY => $result->edit_card ];
+		$link_meta = null === $result->link_card ? [] : [ ChatCard::META_KEY => $result->link_card ];
 		// A reply that stopped short is marked, so nothing is offered as if it were whole.
 		$unfinished = TurnResult::COMPLETE === $result->turn_status ? [] : [ self::UNFINISHED_KEY => true ];
 		$read_meta  = $result->read_others ? [ self::READ_OTHERS_KEY => true ] : [];
-		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta, $unfinished, $read_meta ), $usage );
+		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta, $link_meta, $unfinished, $read_meta ), $usage );
 		// The tool knows neither the chat nor the message, and the kept page is dropped with its chat.
 		if ( null !== $result->page_card && $message_id > 0 ) {
 			PageList::update(
@@ -161,6 +162,9 @@ final class TurnPersister {
 		}
 		if ( null !== $result->edit_card ) {
 			$body['edit_card'] = EditCard::for_reader( $result->edit_card );
+		}
+		if ( null !== $result->link_card ) {
+			$body[ ChatCard::META_KEY ] = $result->link_card;
 		}
 		// The stored reply's id, so the browser can key it like a reloaded row; absent when the insert failed.
 		if ( $message_id > 0 ) {

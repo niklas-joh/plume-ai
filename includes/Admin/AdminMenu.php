@@ -35,6 +35,16 @@ class AdminMenu {
 	private const MAX_HOME_LINKS = 4;
 
 	/**
+	 * Rows an add-on may add to the chat home's lists.
+	 */
+	private const MAX_HOME_STARTERS = 3;
+
+	/**
+	 * The home's lists, as `src/admin/home/starters.js` names them.
+	 */
+	private const STARTER_LISTS = [ 'write', 'improve', 'check' ];
+
+	/**
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
 	 *
 	 * @since 1.0.0
@@ -230,14 +240,15 @@ class AdminMenu {
 		 * Links, one notice and one card an add-on puts on the chat home. See Hooks::HOME_LINKS.
 		 *
 		 * @since 2.6.0
-		 * @param mixed $added `[ 'links' => [], 'notice' => null, 'card' => null ]`: nothing, to start with.
+		 * @param mixed $added `[ 'links' => [], 'notice' => null, 'card' => null, 'starters' => [] ]`: nothing, to start with.
 		 */
 		$added = apply_filters(
 			Hooks::HOME_LINKS, // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It is 'plume_home_links'.
 			[
-				'links'  => [],
-				'notice' => null,
-				'card'   => null,
+				'links'    => [],
+				'notice'   => null,
+				'card'     => null,
+				'starters' => [],
 			]
 		);
 		$added = is_array( $added ) ? $added : [];
@@ -251,11 +262,41 @@ class AdminMenu {
 		}
 
 		return [
-			'usage'  => current_user_can( 'manage_options' ) ? esc_url_raw( self::plan_url() ) : '',
-			'extra'  => $extra,
-			'notice' => self::home_link( $added['notice'] ?? null, 'text' ),
-			'card'   => self::home_card( $added['card'] ?? null ),
+			'usage'    => current_user_can( 'manage_options' ) ? esc_url_raw( self::plan_url() ) : '',
+			'extra'    => $extra,
+			'notice'   => self::home_link( $added['notice'] ?? null, 'text' ),
+			'card'     => self::home_card( $added['card'] ?? null ),
+			'starters' => self::home_starters( $added['starters'] ?? null ),
 		];
+	}
+
+	/**
+	 * The rows an add-on offered for the home's lists, as plain words.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $rows What the filter returned.
+	 * @return array<int, array{list: string, label: string, text: string}>
+	 */
+	private static function home_starters( mixed $rows ): array {
+		$kept = [];
+		foreach ( is_array( $rows ) ? $rows : [] as $row ) {
+			if ( ! is_array( $row ) || ! in_array( $row['list'] ?? null, self::STARTER_LISTS, true ) || ! is_string( $row['label'] ?? null ) || ! is_string( $row['text'] ?? null ) ) {
+				continue;
+			}
+			$label = sanitize_text_field( $row['label'] );
+			$text  = sanitize_text_field( $row['text'] );
+			if ( '' === $label || '' === $text || count( $kept ) >= self::MAX_HOME_STARTERS ) {
+				continue;
+			}
+			$kept[] = [
+				'list'  => $row['list'],
+				'label' => $label,
+				// A space at the end is where the person types on.
+				'text'  => str_ends_with( $row['text'], ' ' ) ? $text . ' ' : $text,
+			];
+		}
+
+		return $kept;
 	}
 
 	/**
@@ -326,11 +367,26 @@ class AdminMenu {
 		if ( ! is_array( $link ) || ! is_string( $link[ $key ] ?? null ) || ! is_string( $link['url'] ?? null ) ) {
 			return null;
 		}
-		$text    = sanitize_text_field( $link[ $key ] );
+		$text = sanitize_text_field( $link[ $key ] );
+		$url  = self::admin_address( $link['url'] );
+
+		return '' === $text || null === $url ? null : [
+			$key  => $text,
+			'url' => $url,
+		];
+	}
+
+	/**
+	 * An address, cleaned, only when it is inside this site's admin.
+	 *
+	 * @param string $address Address.
+	 * @return string|null
+	 */
+	private static function admin_address( string $address ): ?string {
 		$admin   = wp_parse_url( admin_url() );
-		$escaped = esc_url_raw( $link['url'] );
+		$escaped = esc_url_raw( $address );
 		$url     = wp_parse_url( $escaped );
-		if ( '' === $text || ! is_array( $admin ) || ! is_array( $url ) || str_contains( rawurldecode( $url['path'] ?? '' ), '..' ) ) {
+		if ( ! is_array( $admin ) || ! is_array( $url ) || str_contains( rawurldecode( $url['path'] ?? '' ), '..' ) ) {
 			return null;
 		}
 		foreach ( [ 'scheme', 'host', 'port' ] as $part ) {
@@ -338,14 +394,25 @@ class AdminMenu {
 				return null;
 			}
 		}
-		if ( ! str_starts_with( $url['path'] ?? '', $admin['path'] ?? '/' ) ) {
+
+		return str_starts_with( $url['path'] ?? '', $admin['path'] ?? '/' ) ? $escaped : null;
+	}
+
+	/**
+	 * An address, cleaned, only when it opens a Plume screen of this site.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $address Address.
+	 * @return string|null
+	 */
+	public static function plume_screen_url( string $address ): ?string {
+		$url = self::admin_address( $address );
+		if ( null === $url || wp_parse_url( $url, PHP_URL_PATH ) !== wp_parse_url( admin_url( 'admin.php' ), PHP_URL_PATH ) ) {
 			return null;
 		}
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
 
-		return [
-			$key  => $text,
-			'url' => $escaped,
-		];
+		return is_string( $query['page'] ?? null ) && str_starts_with( $query['page'], 'plume' ) ? $url : null;
 	}
 
 	/**

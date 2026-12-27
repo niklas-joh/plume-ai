@@ -9,6 +9,7 @@ import ChatNextSteps from './ChatNextSteps';
 import { followUpsForReply } from './chatPostActions';
 import StepList from './StepList';
 import EditPageCard from './EditPageCard';
+import LinkCard from './LinkCard';
 import PageCard from './PageCard';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
@@ -40,6 +41,7 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Array}    [props.message.post_actions] Posts the reply changed; renders next steps for each (see ChatNextSteps).
  * @param {Object}   [props.message.page_card]    A page the reply wrote; renders a PageCard.
  * @param {Object}   [props.message.edit_card]    A change to make on a page; renders an EditPageCard.
+ * @param {Object}   [props.message.link_card]    A way on to a Plume screen; renders a LinkCard.
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
  * @param {boolean}  [props.isLoading]           Disables "Try again" while a reply is on its way.
  * @param {Function} [props.onPlanDismiss]       Called with the plan id after the user dismisses its card.
@@ -148,6 +150,10 @@ function MessageBubble( {
 	 * @return {ReactElement} Bubble content.
 	 */
 	function renderContent() {
+		// A card's title is an add-on's plain words, so it is not read as Markdown.
+		if ( isAI && message.link_card ) {
+			return <p className="plume-bubble__plain">{ message.content }</p>;
+		}
 		if ( isAI ) {
 			return (
 				<MarkdownContent
@@ -270,6 +276,9 @@ function MessageBubble( {
 			) }
 			{ isAI && message.edit_card && (
 				<EditPageCard card={ message.edit_card } />
+			) }
+			{ isAI && message.link_card && (
+				<LinkCard card={ message.link_card } />
 			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
 				<SeoPlanCard

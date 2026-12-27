@@ -321,6 +321,37 @@ describe( 'MiniChat', () => {
 			} );
 		} );
 
+		it( 'shows a way on again, with the words as they were given', async () => {
+			mockApi( {
+				list: [ { id: 9 } ],
+				messages: [
+					{
+						id: 2,
+						role: 'assistant',
+						content: 'Change *Mill* Lane',
+						link_card: {
+							title: 'Change *Mill* Lane',
+							from: '',
+							to: '',
+							button: 'Check where it is used',
+							url: 'https://example.test/wp-admin/admin.php?page=plume-keep',
+							note: '',
+						},
+					},
+				],
+			} );
+			await act( async () => {
+				root.render( <MiniChat postId={ 12 } /> );
+			} );
+
+			expect(
+				container.querySelector( '.plume-bubble__plain' ).textContent
+			).toBe( 'Change *Mill* Lane' );
+			expect( container.querySelector( 'a' ).textContent ).toContain(
+				'Check where it is used'
+			);
+		} );
+
 		it( 'ignores rows the sidebar does not show', async () => {
 			mockApi( {
 				list: [ { id: 9 } ],

@@ -59,7 +59,7 @@ final class PageWriter {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const VERSION_LOW = 8;
+	public const VERSION_LOW = 6;
 
 	/**
 	 * Credits planning the site usually takes.

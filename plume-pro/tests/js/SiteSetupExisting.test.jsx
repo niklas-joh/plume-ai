@@ -64,7 +64,7 @@ const page = ( name, title, more = {} ) => ( {
 	links_left: [],
 	figures: [],
 	problem: '',
-	cost: { low: 8, high: 10 },
+	cost: { low: 6, high: 10 },
 	takes_posts: false,
 	edited: false,
 	to_check: [],
@@ -109,7 +109,7 @@ const setup = ( more = {} ) => ( {
 	uses_credits: true,
 	credits_left: 100,
 	spent: 0,
-	estimate: { low: 8, high: 10 },
+	estimate: { low: 6, high: 10 },
 	page_estimate: { low: 4, high: 8 },
 	sample_page: { offer: false, ticked: false },
 	front: null,
@@ -305,7 +305,7 @@ test( 'the last question of the sentence way says where the homepage words go', 
 	expect( container.textContent ).toContain(
 		'The words on Welcome go to the AI you chose.'
 	);
-	expect( container.textContent ).toContain( 'About 8 to 10 credits.' );
+	expect( container.textContent ).toContain( 'About 6 to 10 credits.' );
 	// Their own site stands beside the question, never an example of another.
 	expect( frames() ).toEqual( [ '/' ] );
 } );

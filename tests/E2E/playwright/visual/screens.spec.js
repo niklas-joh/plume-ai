@@ -1103,7 +1103,7 @@ const EXISTING_STATES = {
 	pages: {
 		...OLD_SITE_CHOSEN,
 		step: 'pages',
-		estimate: { low: 8, high: 16 },
+		estimate: { low: 6, high: 16 },
 		others: {
 			count: 2,
 			builder: { title: 'Shop', count: 1, name: 'Elementor' },

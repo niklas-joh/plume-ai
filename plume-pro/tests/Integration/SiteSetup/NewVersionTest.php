@@ -720,7 +720,7 @@ class NewVersionTest extends ExistingSiteTestCase {
 
 		$this->assertSame(
 			[
-				'low'  => 8,
+				'low'  => 6,
 				'high' => $high,
 			],
 			PageWriter::version_estimate( $id )

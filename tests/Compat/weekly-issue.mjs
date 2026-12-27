@@ -6,7 +6,9 @@ import { SCREENS } from './browser.mjs';
 import { STEPS } from './plugin-checks.mjs';
 
 export const MODES = [ 'themes', 'plugins' ];
-/** GitHub refuses an issue body over 65536 characters. */
+/** GitHub refuses an issue body over this many characters. */
+const MOST_CHARACTERS = 65536;
+/** Rows in one table, so that one bad week stays readable. */
 const MOST_ROWS = 100;
 const LOOKS = [ 'clear', 'editorial', 'bold' ];
 const AXE_RULES = new Set(
@@ -370,5 +372,10 @@ export function issueBody(
 			...proposals
 		);
 	}
-	return `${ lines.join( '\n' ) }\n`;
+	const body = `${ lines.join( '\n' ) }\n`;
+	if ( body.length <= MOST_CHARACTERS ) {
+		return body;
+	}
+	const footer = "\n\n_The rest is in the run's downloads._\n";
+	return body.slice( 0, MOST_CHARACTERS - footer.length ) + footer;
 }

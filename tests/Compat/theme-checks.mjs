@@ -165,10 +165,14 @@ async function axe( page ) {
 					fgColor &&
 					bgColor
 				) {
-					const [ r, g, b ] = bgColor
-						.match( /[0-9a-f]{2}/gi )
-						.map( ( part ) => parseInt( part, 16 ) );
-					const light = 0.2126 * r + 0.7152 * g + 0.0722 * b > 127;
+					const hex = bgColor.match( /[0-9a-f]{2}/gi );
+					const light =
+						hex && hex.length === 3
+							? 0.2126 * parseInt( hex[ 0 ], 16 ) +
+									0.7152 * parseInt( hex[ 1 ], 16 ) +
+									0.0722 * parseInt( hex[ 2 ], 16 ) >
+								127
+							: false;
 					rule = `${ id }/link/${ fgColor }/${ light ? 'light' : 'dark' }`;
 				}
 				const seen = found.get( rule ) || { id: rule, help, nodes: 0 };

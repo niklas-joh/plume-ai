@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 
 import { SCREENS } from './browser.mjs';
+import { MOST_NOT_CHECKED } from './compare.mjs';
 import {
 	issueBody,
 	MODES,
@@ -29,8 +30,6 @@ const ROOT = path.resolve(
 	'../..'
 );
 const BUILT_IN = { themes: 'twentytwentyfive', plugins: 'none' };
-/** A list is not trusted as checked when more than this share of it could not be had. */
-const MOST_NOT_AVAILABLE = 0.25;
 const WORKFLOW = 'compat-weekly.yml';
 const REPORT_JOB = 'Report';
 const LABEL = 'compat-weekly';
@@ -80,6 +79,7 @@ export async function wordpressVersions( { minimum, all, exists } ) {
 	for ( const stage of [ 'RC', 'beta' ] ) {
 		for ( let n = 6; n > 0; n-- ) {
 			const beta = slot( 'beta', `${ next }-${ stage }${ n }` );
+			// A probe that fails stops the run: with no beta slot its faults would be dropped unseen.
 			if ( await exists( beta.url ) ) {
 				return [ ...slots, beta ];
 			}
@@ -339,7 +339,7 @@ function compareRun( { out, before, slot, mode, list, results } ) {
 			`${ missing } of the ${ mode } have no result (${ slot }).`
 		);
 	}
-	if ( unavailable > ( cases.length - tooNew ) * MOST_NOT_AVAILABLE ) {
+	if ( unavailable > ( cases.length - tooNew ) * MOST_NOT_CHECKED ) {
 		out.incomplete.push(
 			`Too many of the ${ mode } could not be had (${ slot }).`
 		);

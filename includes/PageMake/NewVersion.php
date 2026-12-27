@@ -216,6 +216,21 @@ final class NewVersion {
 	}
 
 	/**
+	 * The page's words for an add-on to read: link addresses are left out, except email addresses and
+	 * phone numbers, which are details of the page. Pictures and forms are named as in words().
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $content Saved content.
+	 * @return string
+	 */
+	public static function told( string $content ): string {
+		$link     = static fn( string $label, string $href ): string => preg_match( '/^(?:mailto|tel):/i', $href ) ? "[{$label}]({$href})" : $label;
+		[ $text ] = self::text( $content, $link, true );
+
+		return ContactForms::numbered( $text )[0];
+	}
+
+	/**
 	 * Whether a page is too long to be written again in one answer, at its own address.
 	 *
 	 * @since NEXT_VERSION

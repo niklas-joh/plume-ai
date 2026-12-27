@@ -32,6 +32,7 @@ final class PageAuthor {
 
 	private const ASK_TOKENS   = 2000;
 	private const WRITE_TOKENS = 4000;
+	private const LONG_TOKENS  = 8000;
 	private const PICTURES     = 20;
 
 	/**
@@ -93,35 +94,55 @@ final class PageAuthor {
 	 * Pages::write(), once the caller has been checked.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $page As for Pages::write().
-	 * @return array<string, mixed> As Pages::write().
+	 * @param array<string, mixed>                                                                  $page  As for Pages::write().
+	 * @param array{title: string, words: string, forms: int[], labels: array<string, string>}|null $today The page
+	 *        being written again, from NewVersion::read() with links by name. Null for a new page.
+	 * @return array<string, mixed> As Pages::write(), without what only Pages knows of the page.
 	 */
-	public static function write( array $page ): array {
-		$links = [];
-		$pages = [];
+	public static function write( array $page, ?array $today = null ): array {
+		$named = [];
 		foreach ( (array) ( $page['links'] ?? [] ) as $name => $title ) {
-			if ( 1 === preg_match( '/^[A-Za-z0-9_-]{1,40}$/D', (string) $name ) ) {
-				$links[ $name ] = (string) $title;
-				$pages[]        = [
-					'title'   => (string) $title,
-					'address' => "/plume-page-{$name}/",
-				];
+			// The page's own links are named k1 and so on, and those names are its alone.
+			if ( 1 === preg_match( '/^[A-Za-z0-9_-]{1,40}$/D', (string) $name ) && ( null === $today || 1 !== preg_match( '/^k\d+$/D', (string) $name ) ) ) {
+				$named[ $name ] = (string) $title;
 			}
 		}
+		$links = $named + ( $today['labels'] ?? [] );
+		$pages = [];
+		foreach ( $links as $name => $title ) {
+			$pages[] = [
+				'title'   => $title,
+				'address' => "/plume-page-{$name}/",
+			];
+		}
 		$known = (string) ( $page['known'] ?? '' );
+		$here  = $today['words'] ?? '';
+		$forms = $today['forms'] ?? [];
+		$data  = (array) ( $page['data'] ?? [] );
+		if ( null !== $today ) {
+			// The page may hold the detail, and nothing that stands on it may be dropped.
+			unset( $data['left_out'] );
+		}
 		$calls = 0;
-		$check = static function ( array $input ) use ( $links, $known, &$calls ): array|\WP_Error {
+		$check = static function ( array $input ) use ( $links, $known, $here, $forms, &$calls ): array|\WP_Error {
 			++$calls;
 			$sections = \is_array( $input['sections'] ?? null ) ? $input['sections'] : [];
 			$to_check = \is_array( $input['to_check'] ?? null ) ? $input['to_check'] : [];
-			$problems = WrittenWords::problems( $sections, $links, $known );
+			$problems = WrittenWords::problems( $sections, $links, $known, $here );
 			// The AI gets one chance to put its words right. After that they are mended here, because
 			// a second refusal would throw away a page that has been paid for.
 			if ( $problems && $calls > 1 ) {
-				$mended   = WrittenWords::mend( $sections, $links, $known );
+				$mended   = WrittenWords::mend( $sections, $links, $known, $here );
 				$sections = $mended['sections'];
 				$to_check = array_merge( $mended['to_check'], $to_check );
 				$problems = [];
+			}
+			foreach ( array_diff( $forms, self::forms_in( $sections ) ) as $form ) {
+				if ( $calls > 1 ) {
+					$sections[] = self::form_section( $form );
+				} else {
+					$problems[] = \sprintf( 'The page has contact form %d. Add a form section with that number.', $form );
+				}
 			}
 			$built = ( new SectionKit() )->page( [ 'sections' => $sections ], ThemePages::for_page()['shows_title'] );
 			if ( \is_wp_error( $built ) ) {
@@ -136,24 +157,86 @@ final class PageAuthor {
 				];
 		};
 
-		$sent = self::send(
-			self::writing_task(),
-			[
+		$pictures = self::pictures( $here );
+		$sent     = self::send(
+			self::writing_task( null !== $today ),
+			( null === $today ? [] : [ 'page_today' => $here ] ) + [
 				'page'          => [
-					'title'   => (string) ( $page['title'] ?? '' ),
+					'title'   => $today['title'] ?? (string) ( $page['title'] ?? '' ),
 					'purpose' => (string) ( $page['purpose'] ?? '' ),
 				],
-				'site'          => (array) ( $page['data'] ?? [] ),
+				'site'          => $data,
 				'links'         => $pages,
-				'pictures'      => array_map( [ PageTools::class, 'picture_data' ], PageTools::library( '', self::PICTURES ) ),
-				'contact_forms' => ContactForms::for_model(),
+				'pictures'      => array_map( [ PageTools::class, 'picture_data' ], $pictures ),
+				'contact_forms' => ContactForms::for_model( $forms ),
 			],
 			'Write this page now.',
 			$check,
-			self::WRITE_TOKENS
+			strlen( $here ) > NewVersion::SHORT_BYTES ? self::LONG_TOKENS : self::WRITE_TOKENS
 		);
 
 		return isset( $sent['code'] ) ? $sent : $sent['result'] + [ 'credits' => $sent['credits'] ];
+	}
+
+	/**
+	 * The numbers of the forms that written sections show.
+	 *
+	 * @param array<int|string, mixed> $sections Sections.
+	 * @return int[]
+	 */
+	private static function forms_in( array $sections ): array {
+		$forms = [];
+		foreach ( $sections as $section ) {
+			if ( \is_array( $section ) && 'form' === ( $section['type'] ?? '' ) ) {
+				$forms[] = (int) ( $section['form'] ?? 0 );
+			}
+		}
+
+		return $forms;
+	}
+
+	/**
+	 * A section for a form the AI left out, titled in the site's language.
+	 *
+	 * @param int $form Form number.
+	 * @return array{type: string, tone: string, title: string, form: int}
+	 */
+	private static function form_section( int $form ): array {
+		$switched = \switch_to_locale( \get_locale() );
+		$title    = \__( 'Get in touch', 'plume' );
+		if ( $switched ) {
+			\restore_previous_locale();
+		}
+
+		return [
+			'type'  => 'form',
+			'tone'  => 'plain',
+			'title' => $title,
+			'form'  => $form,
+		];
+	}
+
+	/**
+	 * The pictures the AI may use: those on the page being written again, then the newest.
+	 *
+	 * @param string $here The page's words, which name its pictures. '' for a new page.
+	 * @return \WP_Post[]
+	 */
+	private static function pictures( string $here ): array {
+		preg_match_all( '/\[picture (\d+):/', $here, $found );
+		$pictures = [];
+		foreach ( $found[1] as $id ) {
+			$picture = \get_post( (int) $id );
+			if ( null !== $picture && \wp_attachment_is_image( $picture ) && \current_user_can( 'read_post', $picture->ID ) ) {
+				$pictures[ $picture->ID ] = $picture;
+			}
+		}
+		$most = max( self::PICTURES, count( $pictures ) );
+		foreach ( PageTools::library( '', self::PICTURES ) as $picture ) {
+			$pictures[ $picture->ID ] ??= $picture;
+		}
+
+		return \array_slice( array_values( $pictures ), 0, $most );
 	}
 
 	/**
@@ -263,15 +346,17 @@ final class PageAuthor {
 	/**
 	 * How one page is written.
 	 *
+	 * @param bool $again Whether it is a new version of a page that exists.
 	 * @return string
 	 */
-	private static function writing_task(): string {
+	private static function writing_task( bool $again ): string {
 		return implode(
 			"\n",
 			[
 				'You write one page of a WordPress website for the person who owns it. <site_data> holds the page to write, what is known about the site, the other pages, pictures and contact forms.',
 				'- Link to another page only with its address from links, exactly as written there. Give a button nothing else unless the person typed the address.',
-				'- Never write an email address, phone number or web address that the person did not type.',
+				'- Never write an email address, phone number or web address that the person did not type' . ( $again ? ' or that page_today does not hold.' : '.' ),
+				...( $again ? [ '- page_today is the page as it is. Write it again in better order and clearer words, not longer than it is. Keep every fact, name, figure and price it has, and add none. Keep its links, pictures and forms. Do not say that something is new.' ] : [] ),
 				'- Use only pictures from pictures, by their id. A contact form goes in a form section, with its number from contact_forms.',
 				'- Answer by calling plan_page once.',
 				'',

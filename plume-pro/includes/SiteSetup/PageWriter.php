@@ -69,11 +69,6 @@ final class PageWriter {
 	public const DELAY = 180;
 
 	/**
-	 * Most bytes of one page's sections.
-	 */
-	private const MAX_BYTES = 40000;
-
-	/**
 	 * Most characters of written pages given to the writer of the next.
 	 */
 	private const MAX_WORDS = 6000;
@@ -474,7 +469,7 @@ final class PageWriter {
 				}
 			} else {
 				$page['state']    = 'written';
-				$page['sections'] = self::fit( $got['sections'] );
+				$page['sections'] = $got['sections'];
 				$page['to_check'] = $got['to_check'];
 			}
 			unset( $page );
@@ -482,21 +477,6 @@ final class PageWriter {
 		SetupStore::save( $setup );
 
 		return [ 'refusal' => $refusal ];
-	}
-
-	/**
-	 * Sections cut to what is kept, from the end. Ordinary pages are far below the limit.
-	 *
-	 * @param array<int, mixed> $sections Sections.
-	 * @return array<int, mixed>
-	 */
-	private static function fit( array $sections ): array {
-		$size = static fn( array $kept ): int => \strlen( (string) \wp_json_encode( $kept ) );
-		while ( $sections && $size( $sections ) > self::MAX_BYTES ) {
-			array_pop( $sections );
-		}
-
-		return $sections;
 	}
 
 	/**

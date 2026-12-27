@@ -144,6 +144,28 @@ class PageWriterTest extends SetupTestCase {
 		$this->assertSame( 'written', self::page( 'p1' )['state'] );
 	}
 
+	public function test_a_long_page_in_another_alphabet_keeps_its_end(): void {
+		$setup           = $this->stored();
+		$section         = [
+			'type'  => 'text',
+			'tone'  => 'plain',
+			'title' => 'Хлеб',
+			'text'  => trim( str_repeat( 'Мы печём хлеб. ', 120 ) ),
+		];
+		$this->replies[] = self::reply(
+			'plan_page',
+			[
+				'sections' => array_fill( 0, 6, $section ),
+				'to_check' => [],
+			],
+			6
+		);
+
+		PageWriter::write( $setup['id'], 'p1' );
+
+		$this->assertCount( 6, self::page( 'p1' )['sections'] );
+	}
+
 	public function test_a_late_answer_without_its_claim_is_not_stored_but_is_counted(): void {
 		$setup           = $this->stored();
 		$this->replies[] = static function (): array {

@@ -1,0 +1,84 @@
+# Theme and plugin compatibility checks
+
+These checks answer one question: does a change break Plume on a popular theme, or beside a popular
+plugin?
+
+Each theme or plugin is tried twice, on the base version and then on the changed one, with the same
+download, the same content and a fresh copy of the test site's database. Only what is **new** with
+the change fails. A fault a theme or plugin has on its own is there both times, so it does not fail
+the pull request. The checks make no AI calls and need no keys.
+
+The `Compatibility checks` workflow runs them on every pull request that is ready for review and
+changes the plugin or these checks.
+
+## What is looked at
+
+**Themes** (with Contact Form 7 switched on): one page in each of Plume's designs and one ordinary
+page, on a laptop and a phone.
+
+- The page title is not printed above the page's own heading.
+- The opening heading shows once and is not squeezed into a narrow column.
+- Every section shows.
+- The page does not scroll sideways.
+- Form fields can be seen and fit the screen.
+- No script errors, and no new accessibility faults in the page's content.
+
+**Plugins** (one at a time, then ten together):
+
+- Plume's Chat, SEO, Images and Settings screens open.
+- A setting saves, the editor saves a post, and Plume's REST routes answer.
+- An ordinary public page is unchanged.
+- A saved SEO title and description reach the public page.
+- With Contact Form 7 the form shows and fits a phone; an Elementor page is left alone.
+- No PHP errors.
+
+## Reading a result
+
+The report is on the workflow run's summary page. Each row names the theme or plugin, where the
+fault shows, what it is, and how often it was seen before and now. Pictures of the failing cases,
+before and after, are in the run's downloads.
+
+**Not checked** means something could not be downloaded, loaded or set up on either version, such
+as a screen that does not open on both. It is never counted as a pass. The run fails if more than a
+quarter of the list could not be checked at all, or if something on the built-in theme, or with no
+plugins, could not be loaded or set up.
+
+A new page design has no page on the base to compare with, so a fault that the ordinary page on the
+same theme also has is not counted for it.
+
+Plume Pro is not covered.
+
+## Running them yourself
+
+You need PHP with SQLite and GD, Node, and a checkout of the version to compare with.
+
+```bash
+git worktree add /tmp/base origin/main
+npx playwright install chromium
+node tests/Compat/run.mjs themes --base /tmp/base
+node tests/Compat/run.mjs plugins --base /tmp/base --only woocommerce,wordpress-seo
+```
+
+The downloaded themes and plugins run on your machine, as you. The test sites are started without
+the shell's keys and tokens, but code running as you can still read them, and your files. Run this
+only where no credentials are stored in files or exported in the shell.
+
+The report and pictures are written to `.artifacts/compat/`. In a cloud session, set
+`COMPAT_CHROMIUM=/opt/pw-browsers/chromium` to use the browser already there.
+
+The test sites are the throwaway ones of the `plume-verify` skill: WordPress on SQLite, served by
+PHP, with no outside requests.
+
+## Changing the list
+
+`list.json` holds the themes, the plugins and the ten that are tried together. Add a wordpress.org
+folder name. A plugin that needs its own set-up before it does anything should get that set-up in
+`seed.php`, or the check passes without testing it.
+
+## Things to know
+
+- Versions are the current releases on wordpress.org, so a theme or plugin update can change what is
+  found. Both sides get the same download, so it does not fail a pull request by itself unless the
+  change and the update clash.
+- All in One SEO needs one MySQL function that SQLite lacks, which `sqlite-fixes.php` adds.
+- With Classic Editor on, Plume's design choice answers 403, because it cannot make pages there.

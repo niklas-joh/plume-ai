@@ -1,0 +1,34 @@
+{
+	"themes": [
+		"twentytwentyfive",
+		"astra",
+		"hello-elementor",
+		"kadence",
+		"generatepress",
+		"oceanwp",
+		"blocksy",
+		"storefront"
+	],
+	"plugins": [
+		"wordpress-seo",
+		"seo-by-rank-math",
+		"all-in-one-seo-pack",
+		"elementor",
+		"woocommerce",
+		"contact-form-7",
+		"litespeed-cache",
+		"classic-editor"
+	],
+	"busy": [
+		"wordpress-seo",
+		"woocommerce",
+		"elementor",
+		"contact-form-7",
+		"jetpack",
+		"litespeed-cache",
+		"wordfence",
+		"google-site-kit",
+		"advanced-custom-fields",
+		"polylang"
+	]
+}

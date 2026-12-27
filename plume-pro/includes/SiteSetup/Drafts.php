@@ -131,7 +131,9 @@ final class Drafts {
 	 */
 	public static function fingerprint( array $setup ): string {
 		// The theme too: a page drawn for one can be unreadable in another.
-		$from = [ \get_stylesheet(), self::design( $setup ), self::design_settings( self::design( $setup ) ) ];
+		$all    = Pages::designs();
+		$design = $setup['design'] ? $setup['design'] : (string) ( $all['current'] ?? '' );
+		$from   = [ \get_stylesheet(), $design, self::design_settings( $design, $all ) ];
 		foreach ( self::names( $setup ) as $name ) {
 			$page   = $setup['pages'][ $name ];
 			$from[] = [ $name, $page['title'], $page['sections'], (bool) self::post( $page ) ];
@@ -167,11 +169,13 @@ final class Drafts {
 	/**
 	 * Settings of a design, which change when it is adjusted.
 	 *
-	 * @param string $id Design.
+	 * @param string                    $id  Design.
+	 * @param array<string, mixed>|null $all Pre-fetched Pages::designs() result, or null to fetch now.
 	 * @return array<string, string>
 	 */
-	private static function design_settings( string $id ): array {
-		foreach ( Pages::designs()['designs'] ?? [] as $design ) {
+	private static function design_settings( string $id, ?array $all = null ): array {
+		$data = null === $all ? Pages::designs() : $all;
+		foreach ( $data['designs'] ?? [] as $design ) {
 			if ( $design['id'] === $id ) {
 				return $design['settings'];
 			}

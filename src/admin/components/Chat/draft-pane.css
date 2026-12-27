@@ -40,7 +40,7 @@
 	min-height: 0;
 	padding: var(--plume-space-2);
 	border-radius: var(--plume-radius-lg, 12px);
-	background: #f0f0f0;
+	background: var(--plume-color-surface-2, #f0f0f1);
 }
 
 .plume-draft-pane .components-notice {
@@ -73,7 +73,7 @@
 }
 
 .plume-draft-pane__actions .is-secondary {
-	background: #fff;
+	background: var(--plume-color-bg, #fff);
 }
 
 /* The button and its menu read as one control. On a narrow phone they take their own line. */
@@ -101,7 +101,7 @@
 	min-height: 0;
 	overflow: hidden;
 	border-radius: var(--plume-radius-md, 8px);
-	background: #fff;
+	background: var(--plume-color-bg, #fff);
 }
 
 .plume-draft-pane__frame {
@@ -151,7 +151,7 @@
 	overflow: auto;
 	overflow-wrap: anywhere;
 	border-radius: var(--plume-radius-md, 8px);
-	background: #fff;
+	background: var(--plume-color-bg, #fff);
 }
 
 .plume-draft-pane__extras summary {
@@ -185,7 +185,7 @@
 	margin: var(--plume-space-2) var(--plume-space-3) 0;
 	padding: var(--plume-space-1);
 	border-radius: var(--plume-radius-md, 8px);
-	background: #f0f0f0;
+	background: var(--plume-color-surface-2, #f0f0f1);
 }
 
 .plume-draft-tabs button {
@@ -205,7 +205,7 @@
 }
 
 .plume-draft-tabs button[aria-selected="true"] {
-	background: #fff;
+	background: var(--plume-color-bg, #fff);
 }
 
 .plume-draft-tabs button:focus-visible {

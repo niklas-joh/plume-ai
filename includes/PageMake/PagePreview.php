@@ -84,8 +84,12 @@ final class PagePreview {
 
 		// The card shows this in a frame that may not open windows, so a new window target leaves links dead.
 		// The theme's styles come last, to win over WordPress's as they do on the site.
+		$readable = ThemePages::readable_css();
 		return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>' . self::escape_css_content( $css )
-			. '</style>' . $site['styles'] . '</head><body class="' . \esc_attr( implode( ' ', $site['classes'] ) ) . '">'
+			// The readability rules come after the theme's styles, which they are there to beat.
+			. '</style>' . $site['styles']
+			. ( '' !== $readable ? '<style>' . self::escape_css_content( $readable ) . '</style>' : '' )
+			. '</head><body class="' . \esc_attr( implode( ' ', $site['classes'] ) ) . '">'
 			// The wrappers classic themes hang a page's background, type and spacing rules on.
 			. '<div class="wp-site-blocks site"><div class="site-main"><article class="content-bg"><div class="inside-article">'
 			. '<div class="entry-content single-content">' . $body . '</div></div></article></div></div></body></html>';

@@ -162,6 +162,122 @@ final class ThemePages {
 	public static function register_hooks(): void {
 		\add_action( 'template_redirect', [ self::class, 'fit_page' ] );
 		\add_action( 'template_redirect', [ self::class, 'hide_title' ] );
+		\add_action( 'template_redirect', [ self::class, 'keep_readable' ] );
+		\add_filter( 'block_editor_settings_all', [ self::class, 'keep_readable_in_editor' ], 10, 2 );
+	}
+
+	/**
+	 * Print `readable_css()` on a view of a page that holds sections Plume drew.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function keep_readable(): void {
+		$post = \is_singular() && ! \is_embed() ? \get_queried_object() : null;
+		$css  = self::readable_css();
+		if ( '' === $css || ! $post instanceof \WP_Post || \post_password_required( $post ) || ! self::has_sections( $post ) ) {
+			return;
+		}
+
+		self::add_style( $css );
+	}
+
+	/**
+	 * The same rules for the block editor, when the page being edited holds sections Plume drew.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>     $settings Editor settings.
+	 * @param \WP_Block_Editor_Context $context  What is being edited.
+	 * @return array<string, mixed>
+	 */
+	public static function keep_readable_in_editor( array $settings, \WP_Block_Editor_Context $context ): array {
+		$css = self::readable_css();
+		if ( '' !== $css && $context->post instanceof \WP_Post && self::has_sections( $context->post ) ) {
+			$settings['styles'][] = [ 'css' => $css ];
+		}
+
+		return $settings;
+	}
+
+	/**
+	 * Rules that keep words and links on coloured sections readable, for themes whose own colours
+	 * win over the section's. They change only how a page is shown, never what is saved in it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Rules, or '' for a theme that needs none.
+	 */
+	public static function readable_css(): string {
+		$themes = self::active_themes();
+		// The kit writes both classes wherever it sets colours. Buttons have their own.
+		$section = '.has-text-color.has-link-color';
+		$link    = $section . ' a:not(.wp-element-button)';
+		$css     = '';
+
+		if ( \array_intersect( [ 'kubio', 'twentytwentyone' ], $themes ) ) {
+			$own  = $link;
+			$over = $link;
+			if ( \in_array( 'twentytwentyone', $themes, true ) ) {
+				// It puts a light box behind a focused link, so the link keeps its own colour then. Away from
+				// a picture it only overrides where there is a background, and a chosen colour stays elsewhere.
+				$own  = '.has-background' . $link . ':not(:focus)';
+				$over = $link . ':not(:focus)';
+				// Over a picture nothing else sets the focused link's colour, leaving it light on that box.
+				$css .= ".wp-block-cover__inner-container {$link}:focus{color:var(--global--color-primary)}";
+			}
+			// It also has a stronger rule again for links over a picture.
+			$cover = '.wp-block-cover .wp-block-cover__inner-container ' . $over;
+			$css  .= "{$own},{$own}:hover,{$cover},{$cover}:hover{color:inherit;text-decoration:underline}";
+		} elseif ( \array_intersect( [ 'go', 'twentyseventeen' ], $themes ) ) {
+			// Their hover colour disappears on a dark section. Go marks its own as important.
+			$css .= "{$link}:hover{color:inherit!important}";
+		}
+		// Go colours an outline button like a link too. A filled one keeps its own colours.
+		if ( \in_array( 'go', $themes, true ) ) {
+			$css .= "{$section} .is-style-outline>a.wp-element-button:hover{color:inherit!important}";
+		}
+		// Kubio gives every paragraph the page's text colour.
+		if ( \in_array( 'kubio', $themes, true ) ) {
+			$css .= "{$section} p:not(.has-text-color){color:inherit}";
+		}
+		// Storefront gives table cells a light background of their own.
+		if ( \in_array( 'storefront', $themes, true ) ) {
+			$css .= "{$section} .wp-block-table td,{$section} .wp-block-table th{background-color:transparent!important}";
+		}
+		// ColorMag's editor makes links and italics in a quote white, on any background.
+		if ( \in_array( 'colormag', $themes, true ) ) {
+			// The quote may sit on a coloured section or carry the colours itself.
+			$quote = ":is({$section} blockquote,blockquote{$section}).block-editor-block-list__block";
+			$css  .= "{$quote} a:not(.wp-element-button),{$quote} em,{$quote} i{color:inherit}";
+		}
+		// Their editors paint blocks, or the lists inside them, with the theme's own text colour.
+		if ( \array_intersect( [ 'oceanwp', 'storefront' ], $themes ) ) {
+			$css .= "{$section} .block-editor-block-list__block:not(.has-text-color),{$section} .block-editor-block-list__layout:not(.has-text-color){color:inherit}";
+		}
+
+		return $css;
+	}
+
+	/**
+	 * Whether a page holds sections Plume drew: one it made, or any with a section added to it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Page or post.
+	 * @return bool
+	 */
+	private static function has_sections( \WP_Post $post ): bool {
+		return \str_contains( $post->post_content, '"patternName":"plume/' ) || self::was_made( \get_post_meta( $post->ID, PageMaker::META, true ) );
+	}
+
+	/**
+	 * Whether PageMaker::META says Plume made the page. A change asked for in chat notes details
+	 * to check on any page, so the value alone does not.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $meta The stored value.
+	 * @return bool
+	 */
+	private static function was_made( mixed $meta ): bool {
+		return \is_array( $meta ) && ( isset( $meta['conversation'] ) || isset( $meta['shows_title'] ) );
 	}
 
 	/**
@@ -284,10 +400,9 @@ final class ThemePages {
 		if ( ! $page instanceof \WP_Post || \post_password_required( $page ) ) {
 			return null;
 		}
-		// A change asked for in chat notes details to check on any page, so that alone does not make it ours.
 		$meta = \get_post_meta( $page->ID, PageMaker::META, true );
 
-		return \is_array( $meta ) && ( isset( $meta['conversation'] ) || isset( $meta['shows_title'] ) ) ? $page : null;
+		return self::was_made( $meta ) ? $page : null;
 	}
 
 	/**

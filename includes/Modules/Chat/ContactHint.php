@@ -83,21 +83,7 @@ final class ContactHint {
 	private static function has_builder_page(): bool {
 		$state = \get_current_blog_id() . ':' . \wp_cache_get_last_changed( 'posts' );
 
-		if ( ! isset( self::$built[ $state ] ) ) {
-			// A cross-request cache keyed on the same posts-last-changed state, so it
-			// self-invalidates whenever any post changes without an explicit flush.
-			$key    = 'plume_has_builder_page_' . md5( $state );
-			$cached = \get_transient( $key );
-			if ( false !== $cached ) {
-				self::$built[ $state ] = (bool) $cached;
-			} else {
-				$found                 = self::find_builder_page();
-				self::$built[ $state ] = $found;
-				\set_transient( $key, (int) $found, \DAY_IN_SECONDS );
-			}
-		}
-
-		return self::$built[ $state ];
+		return self::$built[ $state ] ??= self::find_builder_page();
 	}
 
 	/**

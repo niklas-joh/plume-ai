@@ -129,7 +129,10 @@ final class Finder {
 	 * @return bool
 	 */
 	public function still_holds( WP_Post $post ): bool {
-		return [] !== $this->plain_places( [ $post->post_title, $post->post_content, $post->post_excerpt ] )
+		// The same reading as the search, so that a map or a link still counts.
+		return [] !== $this->places( 'title', $post->post_title, 'line' )
+			|| [] !== $this->places( 'content', $post->post_content, 'html' )
+			|| [] !== $this->places( 'excerpt', $post->post_excerpt, 'line' )
 			|| [] !== $this->builder_copy( $post );
 	}
 
@@ -654,15 +657,25 @@ final class Finder {
 				$places[ $id ] = self::text_place( $field, $raw, $form, $segment, $hits );
 			}
 		}
+		$framed = false;
 		foreach ( $read['attributes'] as $attribute ) {
-			$id = $attribute['segment'];
 			if ( 'src' === $attribute['name'] || 'href' === $attribute['name'] ) {
 				$url = Text::decode( $attribute['value'] )['plain'];
 				if ( $this->matcher->on_map( $url ) || ( 'iframe' === $attribute['tag'] && str_contains( $url, 'map' ) ) ) {
-					$maps = true;
-					continue;
+					$maps   = true;
+					$framed = $framed || 'iframe' === $attribute['tag'];
 				}
-				if ( 'src' === $attribute['name'] ) {
+			}
+		}
+		foreach ( $read['attributes'] as $attribute ) {
+			$id = $attribute['segment'];
+			// A framed map's own name moves with the map, so it is not a second thing to do.
+			if ( $framed && 'iframe' === $attribute['tag'] && 'title' === $attribute['name'] && Fact::ADDRESS === $this->matcher->kind() ) {
+				continue;
+			}
+			if ( 'src' === $attribute['name'] || 'href' === $attribute['name'] ) {
+				$url = Text::decode( $attribute['value'] )['plain'];
+				if ( 'src' === $attribute['name'] || $this->matcher->on_map( $url ) ) {
 					continue;
 				}
 			}

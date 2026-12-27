@@ -85,7 +85,7 @@ export default function Row( {
 						{ person && '“' }
 						<Sentence
 							parts={ row.parts }
-							swap={ 'change' === row.group || ticked }
+							swap={ 'change' === row.group || ( ticked && ! person ) }
 						/>
 						{ person && '”' }
 					</p>

@@ -50,7 +50,7 @@ class ChangeTest extends WordsTestCase {
 					'post_type'    => 'page',
 					'post_status'  => 'publish',
 					'post_title'   => 'Find us',
-					'post_content' => self::paragraphs( [ 'We are open at 14 Mill Lane.' ] ) . "\n\n<!-- wp:html -->\n<iframe src=\"https://maps.google.com/maps?q=14+Mill+Lane+Hopton&amp;output=embed\"></iframe>\n<!-- /wp:html -->",
+					'post_content' => self::paragraphs( [ 'We are open at 14 Mill Lane.' ] ) . "\n\n<!-- wp:html -->\n<iframe title=\"Map of Mill Lane\" src=\"https://maps.google.com/maps?q=14+Mill+Lane+Hopton&amp;output=embed\"></iframe>\n<!-- /wp:html -->",
 					'post_excerpt' => 'Hopper and Daughters, 14 Mill Lane, Hopton.',
 				]
 			)
@@ -105,7 +105,8 @@ class ChangeTest extends WordsTestCase {
 		$you = self::titles( $view, 'you' );
 		$this->assertContains( 'Parking', $you );
 		$this->assertContains( 'Weddings', $you );
-		$this->assertContains( 'Find us', $you );
+		// The map is one thing to do, its own name included.
+		$this->assertSame( 1, count( array_keys( $you, 'Find us', true ) ) );
 		$change = self::titles( $view, 'change' );
 		foreach ( [ 'Christmas orders', 'Sourdough', 'New Year hours', 'Easter buns', 'Footer', 'Tagline', 'Widget' ] as $title ) {
 			$this->assertContains( $title, $change );
@@ -127,8 +128,12 @@ class ChangeTest extends WordsTestCase {
 		$this->plant();
 		$before = $this->stored();
 
-		$this->change( $this->reviewed() );
+		$view  = $this->change( $this->reviewed() );
 		$after = $this->stored();
+
+		// A map is still the old one after the words have changed, so it is not ticked off.
+		$open = array_filter( $view['rows'], static fn( array $row ): bool => 'you' === $row['group'] && ! $row['done'] );
+		$this->assertContains( 'Find us', array_column( $open, 'title' ) );
 
 		$this->assertStringContainsString( '3 Station Road, Hopton on Christmas Eve', $after['orders'][1] );
 		$this->assertStringContainsString( '3&nbsp;Station&nbsp;Road', $after['nbsp'][1] );
@@ -143,7 +148,7 @@ class ChangeTest extends WordsTestCase {
 			$this->assertSame( array_slice( $before[ $name ], 3 ), array_slice( $after[ $name ], 3 ), $name );
 		}
 		$this->assertSame( '0000-00-00 00:00:00', $after['draft'][5] );
-		$this->assertStringContainsString( '<iframe src="https://maps.google.com/maps?q=14+Mill+Lane', $after['find'][1] );
+		$this->assertStringContainsString( '<iframe title="Map of Mill Lane" src="https://maps.google.com/maps?q=14+Mill+Lane', $after['find'][1] );
 	}
 
 	public function test_put_back_gives_byte_identical_words(): void {

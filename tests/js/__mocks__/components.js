@@ -122,6 +122,29 @@ module.exports = {
 		React.createElement( 'div', { role: 'menu', className, 'aria-label': label }, children ),
 	MenuItem: ( { children, onClick, className } ) =>
 		React.createElement( 'button', { role: 'menuitem', onClick, className }, children ),
+	MenuGroup: ( { children } ) => React.createElement( 'div', null, children ),
+	// A named button that shows its menu, which the menu's items can close.
+	DropdownMenu: ( { label, toggleProps = {}, children } ) => {
+		const [ isOpen, setIsOpen ] = React.useState( false );
+		return React.createElement(
+			React.Fragment,
+			null,
+			React.createElement( 'button', {
+				type: 'button',
+				'aria-label': label,
+				'aria-expanded': isOpen,
+				'aria-disabled': toggleProps.disabled ? true : undefined,
+				onClick: toggleProps.disabled ? undefined : () => setIsOpen( ! isOpen ),
+			} ),
+			isOpen && React.createElement( 'div', { role: 'menu' }, children( { onClose: () => setIsOpen( false ) } ) )
+		);
+	},
+	DateTimePicker: ( { currentDate, onChange } ) =>
+		React.createElement( 'input', {
+			'aria-label': 'Date and time',
+			value: currentDate,
+			onChange: ( e ) => onChange( e.target.value ),
+		} ),
 	SelectControl: ( { label, help, value, onChange, options = [], disabled, 'aria-describedby': describedBy } ) =>
 		React.createElement(
 			'select',

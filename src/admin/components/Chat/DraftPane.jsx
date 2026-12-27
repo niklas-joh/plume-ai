@@ -297,13 +297,13 @@ export default function DraftPane( {
 
 			{ version && (
 				<DraftExtras
-					key={ version.plan.id }
+					key={ `extras-${ version.plan.id }` }
 					preview={ version.preview }
 				/>
 			) }
 
 			<DraftDialogs
-				key={ plan.id }
+				key={ `dialogs-${ plan.id }` }
 				open={ dialog }
 				date={ plan.suggested_date }
 				onClose={ () => setDialog( null ) }

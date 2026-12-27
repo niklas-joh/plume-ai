@@ -233,11 +233,10 @@ body:has(.plume-chat-screen) {
 	text-decoration: none;
 }
 
-/* WordPress fills the icons in its buttons; these are drawn with lines. */
+/* Keeps the icons at their size beside a long label. */
 .plume-chat .components-button svg,
 .plume-home-action.components-button svg {
 	flex: none;
-	fill: none;
 }
 
 /* Fills what the header leaves and anchors the review drawer. */

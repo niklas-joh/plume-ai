@@ -1,6 +1,8 @@
 /* Root tokens, shared by the admin screens and the block editor. Every name
    carries a plume- prefix, so it cannot clash with a theme's or another
    plugin's variables; the stylelint rule custom-property-pattern keeps it so. */
+@import "./icons.css";
+
 :root {
 
 	/* Neutrals — WP admin light palette */

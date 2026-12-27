@@ -1,0 +1,9 @@
+/*
+ * Plume's icons are line drawings (lucide), with fill="none" on the <svg>.
+ * Any stylesheet beats that attribute, and WordPress fills the icons in its
+ * buttons, so they would turn solid. Only icons inside Plume's own elements
+ * are reset, as this also loads in the editor beside other plugins' icons.
+ */
+[class*="plume-"] svg.lucide[fill="none"] {
+	fill: none;
+}

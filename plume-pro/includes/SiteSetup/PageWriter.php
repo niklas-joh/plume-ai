@@ -25,9 +25,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is live nothing else asks for that page. The answer is kept only if the claim is still there,
  * and storing it waits for the lock, so a page that was paid for is not dropped.
  *
- * Once writing stops, or the screen is told it has, what was asked for is forgotten. So is a page
- * that could not be written, after the tries the scheduled action has for it. Nothing is then
- * written without another press.
+ * Once writing stops, or the screen is told it has, what was asked for is forgotten. So is each page
+ * that could not be written, whether it was refused, met a fault or its request was killed. Nothing
+ * is then written without another press.
  *
  * @since NEXT_VERSION
  */
@@ -69,13 +69,6 @@ final class PageWriter {
 	public const DELAY = 180;
 
 	/**
-	 * Tries a page gets before the person has to ask again.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public const MAX_TRIES = 2;
-
-	/**
 	 * Most bytes of one page's sections.
 	 */
 	private const MAX_BYTES = 40000;
@@ -94,8 +87,8 @@ final class PageWriter {
 	 * @param string $setup_id  Set-up.
 	 * @param string $name      Page name.
 	 * @param bool   $again     Write a page that is written already.
-	 * @param bool   $scheduled Writing without the screen: only a page still asked for, with tries left,
-	 *                          and only while nothing else is being written.
+	 * @param bool   $scheduled Writing without the screen: only a page still asked for that has had no
+	 *                          request, and only while nothing else is being written.
 	 * @return array{refusal: array{code: string, message: string, url: string}|null}|WP_Error `refusal` says
 	 *         why it was not written. A WP_Error (`plume_setup_none`, `plume_setup_unwanted`,
 	 *         `plume_setup_writing`, `plume_setup_edited`, `plume_setup_busy`) means the AI was not asked.
@@ -121,7 +114,8 @@ final class PageWriter {
 					return $scheduled ? null : SetupStore::published();
 				}
 				$page = $setup['pages'][ $name ];
-				if ( $scheduled && ( self::writing( $setup ) || ! \in_array( $name, self::left( $setup ), true ) ) ) {
+				// A claim means the page has had its request, also one that was killed since.
+				if ( $scheduled && ( '' !== $page['claim'] || self::writing( $setup ) || ! \in_array( $name, self::left( $setup ), true ) ) ) {
 					return null;
 				}
 				if ( ! $page['wanted'] ) {
@@ -144,7 +138,6 @@ final class PageWriter {
 						'state'      => 'writing',
 						'claim'      => $claim,
 						'claimed_at' => \time(),
-						'tries'      => $page['tries'] + 1,
 					]
 				);
 				SetupStore::save( $setup );
@@ -167,7 +160,7 @@ final class PageWriter {
 
 		return SetupStore::locked(
 			static function () use ( $setup_id, $name, $claim, $got, $scheduled ): array {
-				$kept = self::keep( $setup_id, $name, $claim, $got, $scheduled );
+				$kept = self::keep( $setup_id, $name, $claim, $got );
 				// The screen stops at a refusal, so nothing may carry on behind it.
 				if ( ! $scheduled && null !== $kept['refusal'] ) {
 					self::forget_asked( $setup_id );
@@ -216,7 +209,11 @@ final class PageWriter {
 				self::stop( $setup_id );
 				return;
 			}
-			if ( ! self::left( $setup ) ) {
+			if ( self::cut_off( $setup ) ) {
+				$setup = self::give_up_cut_off( $setup_id );
+			}
+			if ( null === $setup || ! self::left( $setup ) ) {
+				self::cancel();
 				return;
 			}
 			// Booked first, so that writing goes on even if this request is killed.
@@ -274,13 +271,13 @@ final class PageWriter {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $setup Set-up.
-	 * @return string[] Names asked for, still ticked, not written, not changed by hand, with tries left.
+	 * @return string[] Names asked for, still ticked, not written and not changed by hand.
 	 */
 	public static function left( array $setup ): array {
 		$left = array_filter(
 			SitePlan::ordered( $setup['pages'] ),
 			static fn( array $page, string $name ): bool => $page['wanted'] && ! self::written( $page )
-				&& $page['tries'] < self::MAX_TRIES && \in_array( $name, $setup['asked'], true ) && ! self::hand_edited( $page ),
+				&& \in_array( $name, $setup['asked'], true ) && ! self::hand_edited( $page ),
 			ARRAY_FILTER_USE_BOTH
 		);
 
@@ -377,6 +374,49 @@ final class PageWriter {
 	}
 
 	/**
+	 * The pages asked for whose request was killed: claimed, and the claim no longer live.
+	 *
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return string[] Names.
+	 */
+	private static function cut_off( array $setup ): array {
+		return array_values(
+			array_filter(
+				$setup['asked'],
+				static function ( string $name ) use ( $setup ): bool {
+					$page = $setup['pages'][ $name ];
+
+					return '' !== $page['claim'] && ! SetupStore::is_live( $page['claim'], (int) $page['claimed_at'] );
+				}
+			)
+		);
+	}
+
+	/**
+	 * Give up the pages whose request was killed. They may have been paid for, so only the person
+	 * asks for them again.
+	 *
+	 * @param string $setup_id Set-up.
+	 * @return array<string, mixed>|null The set-up as it is now.
+	 */
+	private static function give_up_cut_off( string $setup_id ): ?array {
+		return SetupStore::locked(
+			static function () use ( $setup_id ): ?array {
+				$setup = SetupStore::read();
+				if ( null === $setup || $setup['id'] !== $setup_id ) {
+					return null;
+				}
+				$setup['cut']   = true;
+				$setup['asked'] = array_values( array_diff( $setup['asked'], self::cut_off( $setup ) ) );
+				SetupStore::save( $setup );
+
+				return $setup;
+			},
+			true
+		);
+	}
+
+	/**
 	 * Forget which pages were asked for, and the waiting action. Call only inside the lock.
 	 *
 	 * @param string $setup_id Set-up.
@@ -402,11 +442,10 @@ final class PageWriter {
 	 * @param string               $setup_id Set-up.
 	 * @param string               $name     Page name.
 	 * @param string               $claim    The claim made before asking.
-	 * @param array<string, mixed> $got       What Pages::write() returned.
-	 * @param bool                 $scheduled Written without the screen.
+	 * @param array<string, mixed> $got      What Pages::write() returned.
 	 * @return array{refusal: array{code: string, message: string, url: string}|null}
 	 */
-	private static function keep( string $setup_id, string $name, string $claim, array $got, bool $scheduled ): array {
+	private static function keep( string $setup_id, string $name, string $claim, array $got ): array {
 		$setup = SetupStore::read();
 		if ( null === $setup || $setup['id'] !== $setup_id ) {
 			return [ 'refusal' => null ];
@@ -429,11 +468,9 @@ final class PageWriter {
 					/* translators: %s: page title. */
 					$refusal = $page['sections'] ? SiteSetup::with_url( [ 'message' => \sprintf( \__( '%s could not be written. Try again.', 'plume-pro' ), $page['title'] ) ] + $got ) : null;
 				}
-				if ( 'failed' === $page['state'] && ( ! $scheduled || $page['tries'] >= self::MAX_TRIES ) ) {
-					$setup['asked'] = array_values( array_diff( $setup['asked'], [ $name ] ) );
-					if ( ! self::left( $setup ) ) {
-						self::cancel();
-					}
+				$setup['asked'] = array_values( array_diff( $setup['asked'], [ $name ] ) );
+				if ( ! self::left( $setup ) ) {
+					self::cancel();
 				}
 			} else {
 				$page['state']    = 'written';

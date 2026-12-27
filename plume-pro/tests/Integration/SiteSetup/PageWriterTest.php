@@ -103,29 +103,30 @@ class PageWriterTest extends SetupTestCase {
 		$this->assertSame( 'written', self::page( 'p1' )['state'] );
 	}
 
-	public function test_a_killed_request_is_paid_for_at_most_twice_without_a_press(): void {
-		$setup = $this->stored( [ 'asked' => [ 'p1' ] ] );
-		// A request that died leaves its claim and its count.
+	public function test_a_killed_browser_write_is_not_asked_for_again_and_the_next_page_is_written(): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1', 'p2' ] ] );
+		// A request that died leaves its claim.
 		$setup['pages']['p1'] = array_replace(
 			$setup['pages']['p1'],
 			[
 				'state'      => 'writing',
 				'claim'      => 'gone',
 				'claimed_at' => time() - SetupStore::CLAIM_LIFE - 1,
-				'tries'      => 1,
 			]
 		);
 		SetupStore::save( $setup );
-		$this->replies = [ 500, 500, 500 ];
 
-		PageWriter::carry_on( $setup['id'] );
 		PageWriter::carry_on( $setup['id'] );
 
 		$this->assertCount( 1, $this->calls );
-		$this->assertSame( 2, self::page( 'p1' )['tries'] );
-		$this->assertSame( 'failed', self::page( 'p1' )['state'] );
+		$this->assertSame( 'written', self::page( 'p2' )['state'] );
+		$this->assertSame( [], self::page( 'p1' )['sections'] );
+		$this->assertSame( [ 'p2' ], SetupStore::read()['asked'] );
 		$this->assertTrue( SetupStore::read()['cut'] );
-		$this->assertSame( 0, self::booked(), 'A page that failed twice books nothing.' );
+		$this->assertSame( 0, self::booked() );
+		$shown = SetupState::build( SetupStore::read() )['pages'][0];
+		$this->assertSame( 'failed', $shown['state'] );
+		$this->assertSame( 'This was interrupted and may still have used credits.', $shown['note'] );
 	}
 
 	public function test_a_fault_of_the_service_is_said_on_the_page_without_its_number(): void {
@@ -334,20 +335,21 @@ class PageWriterTest extends SetupTestCase {
 		$this->assertSame( 0, self::booked() );
 	}
 
-	public function test_the_scheduled_action_gives_up_on_a_page_after_its_tries(): void {
+	public function test_a_page_the_scheduled_action_could_not_write_waits_for_a_press(): void {
 		$setup         = $this->stored( [ 'asked' => [ 'p1', 'p2' ] ] );
-		$this->replies = [ 500, 500 ];
-
-		PageWriter::carry_on( $setup['id'] );
-
-		$this->assertSame( [ 'p1', 'p2' ], SetupStore::read()['asked'] );
-		$this->assertSame( 'planned', SetupState::build( SetupStore::read() )['pages'][0]['state'], 'Not offered to try again while it is still to be tried.' );
+		$this->replies = [ 500 ];
 
 		PageWriter::carry_on( $setup['id'] );
 
 		$this->assertSame( [ 'p2' ], SetupStore::read()['asked'] );
 		$this->assertSame( 'failed', SetupState::build( SetupStore::read() )['pages'][0]['state'] );
 		$this->assertSame( 1, self::booked(), 'The next page is still to be written.' );
+
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertCount( 2, $this->calls );
+		$this->assertSame( 'written', self::page( 'p2' )['state'] );
+		$this->assertSame( 0, self::booked() );
 	}
 
 	public function test_a_request_that_failed_says_credits_may_have_been_used(): void {

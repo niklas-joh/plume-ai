@@ -321,6 +321,32 @@ class SetupRestTest extends SetupTestCase {
 		$this->assertTrue( $state['spent_at_least'] );
 	}
 
+	public function test_asking_again_for_an_interrupted_page_lets_it_be_written_without_the_screen(): void {
+		$setup                = $this->stored();
+		$setup['pages']['p1'] = array_replace(
+			$setup['pages']['p1'],
+			[
+				'state'      => 'writing',
+				'claim'      => 'gone',
+				'claimed_at' => time() - SetupStore::CLAIM_LIFE - 1,
+			]
+		);
+		SetupStore::save( $setup );
+
+		$state = self::call(
+			'POST',
+			'/choices',
+			[
+				'version' => 0,
+				'asked'   => true,
+			]
+		)[1];
+		PageWriter::carry_on( $setup['id'] );
+
+		$this->assertTrue( $state['spent_at_least'] );
+		$this->assertSame( 'written', SetupStore::read()['pages']['p1']['state'] );
+	}
+
 	public function test_a_rewrite_that_was_cut_off_is_not_paid_for_again(): void {
 		$setup = $this->written_setup();
 

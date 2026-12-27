@@ -307,7 +307,6 @@ final class SitePlan {
 				'state'      => 'planned',
 				'claim'      => '',
 				'claimed_at' => 0,
-				'tries'      => 0,
 				'sections'   => [],
 				'to_check'   => [],
 				'credits'    => 0,

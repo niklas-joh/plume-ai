@@ -441,6 +441,64 @@ test( 'a page is not asked for again while another is being written', async () =
 	);
 } );
 
+test( 'a page the scheduled action writes is polled for until it shows how it ended', async () => {
+	jest.useFakeTimers();
+	const busy = setup( {
+		step: 'pages',
+		sentence: 'x',
+		asked: [ 'p1' ],
+		writing: [ 'p1' ],
+		pages: [ page( 'p1', 'Home', { state: 'writing' } ) ],
+	} );
+	await open( busy );
+	expect( heading() ).toBe( 'Writing your pages' );
+	apiFetch.mockResolvedValueOnce( {
+		...busy,
+		asked: [],
+		writing: [],
+		pages: [ page( 'p1', 'Home', { state: 'failed' } ) ],
+	} );
+
+	await act( async () => jest.advanceTimersByTime( POLL_MS ) );
+	await flush();
+
+	expect( heading() ).toBe( 'Your pages' );
+	expect( button( 'Try again' ) ).toBeDefined();
+	expect( sent().every( ( call ) => ! call.method ) ).toBe( true );
+} );
+
+test( 'a write the server turns away does not leave the pages showing as being written', async () => {
+	jest.useFakeTimers();
+	const state = setup( {
+		step: 'pages',
+		sentence: 'x',
+		asked: [ 'p1' ],
+		pages: [ page( 'p1', 'Home' ) ],
+	} );
+	apiFetch.mockResolvedValueOnce( state );
+	apiFetch.mockRejectedValueOnce( {
+		code: 'plume_setup_busy',
+		message: 'Still busy.',
+		data: { status: 409, state },
+	} );
+	await open();
+	await flush();
+	expect( heading() ).toBe( 'Your pages' );
+
+	// Still asked for, so what the server does with it later is shown.
+	apiFetch.mockResolvedValue( {
+		...state,
+		pages: [ page( 'p1', 'Home', { state: 'written' } ) ],
+	} );
+	await act( async () => jest.advanceTimersByTime( POLL_MS ) );
+	await flush();
+
+	expect( labelled( 'Written' ) ).not.toBeNull();
+	expect(
+		sent().filter( ( call ) => call.path.endsWith( '/pages/p1' ) )
+	).toHaveLength( 1 );
+} );
+
 test.each( [
 	[ 'the first sentence', setup(), 'Tell me about your business' ],
 	[

@@ -38,8 +38,16 @@ export function useWriting( state, send, refresh ) {
 	const [ lost, setLost ] = useState( false );
 	const tried = useRef( new Set() );
 	const [ again, setAgain ] = useState( [] );
-	const queue =
-		state?.asked && state.can?.write ? pending( state, again ) : [];
+	const due = state?.asked && state.can?.write ? pending( state, again ) : [];
+	// All that is asked for has been tried here and nothing is at work, as after a
+	// request the server turned away. Nothing is shown as being written then, and
+	// the state is still asked for, in case the server writes it later.
+	const stalled =
+		due.length > 0 &&
+		! current &&
+		! state.writing.length &&
+		due.every( ( name ) => tried.current.has( name ) );
+	const queue = stalled ? [] : due;
 
 	// Another set-up's pages share these names.
 	useEffect( () => {
@@ -98,6 +106,7 @@ export function useWriting( state, send, refresh ) {
 
 	const waiting =
 		lost ||
+		stalled ||
 		state?.planning ||
 		state?.publishing ||
 		( state?.writing?.length > 0 && ! current );

@@ -573,8 +573,13 @@ final class SetupRestController {
 			foreach ( $asked ? SitePlan::ordered( $setup['pages'] ) : [] as $name => $page ) {
 				if ( $page['wanted'] && ! PageWriter::written( $page ) ) {
 					$setup['asked'][] = $name;
-					// The person is asking again.
-					$setup['pages'][ $name ]['tries'] = 0;
+					// The person is asking again, also for a page whose request was killed.
+					$claimed = $setup['pages'][ $name ];
+					if ( '' !== $claimed['claim'] && ! SetupStore::is_live( $claimed['claim'], (int) $claimed['claimed_at'] ) ) {
+						$setup['cut']                     = true;
+						$setup['pages'][ $name ]['claim'] = '';
+						$setup['pages'][ $name ]['state'] = 'planned';
+					}
 				}
 			}
 		}

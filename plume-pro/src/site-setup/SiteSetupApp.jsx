@@ -57,6 +57,21 @@ const putBack = ( record ) => {
 };
 
 /**
+ * What is said of drafts that were to go to the bin and did not.
+ *
+ * @param {string[]} kept Page titles.
+ * @return {string} A sentence, '' when none stayed.
+ */
+const notBinned = ( kept ) =>
+	kept.length
+		? sprintf(
+				/* translators: %s: page titles. */
+				__( 'These pages were not moved to the bin: %s', 'plume-pro' ),
+				kept.join( ', ' )
+			)
+		: '';
+
+/**
  * The guided set-up of a new site. What it shows comes from the server's state.
  *
  * @example
@@ -74,6 +89,8 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 	const [ modal, setModal ] = useState( '' );
 	const [ left, setLeft ] = useState( null );
 	const [ note, setNote ] = useState( '' );
+	// Whether putting back moved every draft to the bin.
+	const [ binned, setBinned ] = useState( false );
 	// Why publishing went back to the check, until the person does something.
 	const [ sentBack, setSentBack ] = useState( '' );
 	const root = useRef( null );
@@ -81,8 +98,8 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 	const view = state ? viewOf( state, override ) : '';
 	const shownView = null !== left ? 'live' : view;
 
-	// A change of step on the server is where the person is now.
-	useEffect( () => setOverride( '' ), [ step ] );
+	// A change of step or of set-up on the server is where the person is now.
+	useEffect( () => setOverride( '' ), [ step, state?.id ] );
 	useEffect( () => clearError(), [ shownView, clearError ] );
 	useEffect( () => {
 		if ( 'check' !== shownView ) {
@@ -211,35 +228,32 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 		);
 	}
 
-	const undo = async () => {
+	const undo = async ( trash ) => {
 		setModal( '' );
 		const got = await send( 'undo', {
 			path: '/undo',
-			data: state.sentence ? { version: state.version } : {},
+			data: {
+				...( state.sentence ? { version: state.version } : {} ),
+				...( trash ? { trash } : {} ),
+			},
 			replace: true,
 		} );
 		if ( ! got?.answer ) {
 			return;
 		}
-		const { left: not, sentence, step: now } = got.answer;
-		if ( sentence && 'live' !== now ) {
-			// The set-up is still under way, so the person goes on with it.
-			setOverride( '' );
-			setNote(
-				not.length
-					? not
-							.map( ( item ) =>
-								sprintf(
-									/* translators: 1: what was not put back, 2: why. */
-									__( '%1$s: %2$s', 'plume-pro' ),
-									item.title,
-									item.reason
-								)
-							)
-							.join( ' ' )
-					: ''
-			);
-		} else {
+		const {
+			left: not,
+			kept = [],
+			trashed = [],
+			sentence,
+			step: now,
+			record,
+		} = got.answer;
+		setNote( notBinned( kept ) );
+		setBinned( trashed.length > 0 && ! kept.length );
+		setOverride( '' );
+		// With nothing left to put back, a set-up under way is gone on with.
+		if ( ! sentence || 'live' === now || record ) {
 			setLeft( not );
 		}
 	};
@@ -251,19 +265,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 			replace: true,
 		} );
 		if ( got?.answer ) {
-			const kept = got.answer.kept ?? [];
-			setNote(
-				kept.length
-					? sprintf(
-							/* translators: %s: page titles. */
-							__(
-								'These pages were not moved to the bin: %s',
-								'plume-pro'
-							),
-							kept.join( ', ' )
-						)
-					: ''
-			);
+			setNote( notBinned( got.answer.kept ?? [] ) );
 			setOverride( '' );
 			setLeft( null );
 			writing.resume();
@@ -346,6 +348,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 			<Live
 				{ ...shared }
 				left={ left }
+				binned={ binned }
 				chatUrl={ chatUrl }
 				onUndo={ () => setModal( 'undo' ) }
 			/>
@@ -362,6 +365,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 		state.mine &&
 		state.sentence &&
 		state.can.restart &&
+		! state.publishing &&
 		! state.record?.done
 	) {
 		menu.push( {
@@ -383,7 +387,8 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 
 	return (
 		<div className="plume-setup" ref={ root }>
-			<header
+			{ /* WordPress's page has its own banner and main already. */ }
+			<div
 				className={ `plume-setup__header${
 					at >= 0 ? ' has-step' : ''
 				}` }
@@ -401,7 +406,8 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 								{ index > 0 &&
 								index < reached &&
 								index !== at &&
-								'live' !== state.step ? (
+								'live' !== state.step &&
+								! state.record?.current ? (
 									<Button
 										variant="link"
 										onClick={ () =>
@@ -420,11 +426,14 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 					</ol>
 				) }
 				<div className="plume-setup__header-end">
-					<Button variant="tertiary" href={ chatUrl }>
-						{ 'live' === shownView
-							? __( 'Back to chat', 'plume-pro' )
-							: __( 'Save and leave', 'plume-pro' ) }
-					</Button>
+					{ /* After putting back, the screen's own button is the way. */ }
+					{ ( 'live' !== shownView || state.record ) && (
+						<Button variant="tertiary" href={ chatUrl }>
+							{ 'live' === shownView
+								? __( 'Back to chat', 'plume-pro' )
+								: __( 'Save and leave', 'plume-pro' ) }
+						</Button>
+					) }
 					{ menu.length > 0 && (
 						<DropdownMenu
 							icon="ellipsis"
@@ -433,13 +442,14 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 						/>
 					) }
 				</div>
-			</header>
+			</div>
 			{ note && (
 				<Notice status="info" onRemove={ () => setNote( '' ) }>
 					{ note }
 				</Notice>
 			) }
-			<main className="plume-setup__main">
+			{ /* Keyed, so that nothing typed for one set-up shows in the next. */ }
+			<div className="plume-setup__main" key={ state.id }>
 				{ screens[ shownView ]?.() }
 				{ 'closed' === shownView && (
 					<Closed>
@@ -490,7 +500,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 						) }
 					</Closed>
 				) }
-			</main>
+			</div>
 			{ 'restart' === modal && (
 				<StartAgain
 					mine={ state.mine }
@@ -499,29 +509,11 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 				/>
 			) }
 			{ 'undo' === modal && (
-				<Modal
-					className="plume-setup-modal"
-					title={ __( 'Put everything back?', 'plume-pro' ) }
-					onRequestClose={ () => setModal( '' ) }
-				>
-					<p>{ putBack( state.record ) }</p>
-					<div className="plume-setup__foot">
-						<Button
-							__next40pxDefaultSize
-							variant="primary"
-							onClick={ undo }
-						>
-							{ __( 'Put everything back', 'plume-pro' ) }
-						</Button>
-						<Button
-							__next40pxDefaultSize
-							variant="tertiary"
-							onClick={ () => setModal( '' ) }
-						>
-							{ __( 'Cancel', 'plume-pro' ) }
-						</Button>
-					</div>
-				</Modal>
+				<PutBack
+					record={ state.record }
+					onClose={ () => setModal( '' ) }
+					onConfirm={ undo }
+				/>
 			) }
 		</div>
 	);
@@ -533,31 +525,74 @@ function Closed( { children } ) {
 	);
 }
 
+/**
+ * The choice about the drafts, the same when starting again and when putting
+ * back. Pages changed by hand stay either way.
+ *
+ * @param {Object}   props
+ * @param {boolean}  props.checked  Whether they go to the bin.
+ * @param {Function} props.onChange Called with a choice.
+ * @return {ReactElement} The tick.
+ */
+function DraftsChoice( { checked, onChange } ) {
+	return (
+		<CheckboxControl
+			__nextHasNoMarginBottom
+			label={ __( 'Move the drafts to the bin', 'plume-pro' ) }
+			checked={ checked }
+			onChange={ onChange }
+		/>
+	);
+}
+
+function PutBack( { record, onClose, onConfirm } ) {
+	const [ trash, setTrash ] = useState( false );
+	return (
+		<Confirm
+			title={ __( 'Put everything back?', 'plume-pro' ) }
+			action={ __( 'Put everything back', 'plume-pro' ) }
+			onClose={ onClose }
+			onConfirm={ () => onConfirm( trash ) }
+		>
+			<p>{ putBack( record ) }</p>
+			<DraftsChoice checked={ trash } onChange={ setTrash } />
+		</Confirm>
+	);
+}
+
 function StartAgain( { mine, onClose, onConfirm } ) {
 	const [ trash, setTrash ] = useState( false );
 	return (
-		<Modal
-			className="plume-setup-modal"
+		<Confirm
 			title={ __( 'Start again?', 'plume-pro' ) }
-			onRequestClose={ onClose }
+			action={ __( 'Start again', 'plume-pro' ) }
+			onClose={ onClose }
+			onConfirm={ () => onConfirm( trash ) }
 		>
 			{ mine ? (
-				<CheckboxControl
-					__nextHasNoMarginBottom
-					label={ __( 'Move the drafts to the bin', 'plume-pro' ) }
-					checked={ trash }
-					onChange={ setTrash }
-				/>
+				<DraftsChoice checked={ trash } onChange={ setTrash } />
 			) : (
 				<p>{ __( 'Their drafts stay.', 'plume-pro' ) }</p>
 			) }
+		</Confirm>
+	);
+}
+
+function Confirm( { title, action, onClose, onConfirm, children } ) {
+	return (
+		<Modal
+			className="plume-setup-modal"
+			title={ title }
+			onRequestClose={ onClose }
+		>
+			{ children }
 			<div className="plume-setup__foot">
 				<Button
 					__next40pxDefaultSize
 					variant="primary"
-					onClick={ () => onConfirm( trash ) }
+					onClick={ onConfirm }
 				>
-					{ __( 'Start again', 'plume-pro' ) }
+					{ action }
 				</Button>
 				<Button
 					__next40pxDefaultSize

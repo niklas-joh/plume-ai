@@ -74,6 +74,10 @@ export default function Publish( {
 				)
 			: state.menu?.reason;
 
+	// By this tab or another request.
+	const running = busy.publish || state.publishing;
+	const unfinished = state.record?.current && ! running;
+
 	const publish = () =>
 		onPublish( {
 			hashes: Object.fromEntries(
@@ -91,6 +95,9 @@ export default function Publish( {
 				<h1 tabIndex={ -1 }>
 					{ __( 'What changes when you publish', 'plume-pro' ) }
 				</h1>
+				{ unfinished && (
+					<p>{ __( 'Publishing did not finish.', 'plume-pro' ) }</p>
+				) }
 				<ul className="plume-setup-rows">
 					{ titles && (
 						<Row
@@ -210,7 +217,7 @@ export default function Publish( {
 						</ul>
 					</>
 				) }
-				{ state.record?.done && (
+				{ state.record?.done && ! state.record.current && (
 					<p>
 						{ __(
 							'Publishing again replaces what “Put everything back” can undo.',
@@ -235,25 +242,29 @@ export default function Publish( {
 					<Button
 						__next40pxDefaultSize
 						variant="primary"
-						isBusy={ busy.publish }
+						isBusy={ running }
 						disabled={
-							! state.can.publish || ( gaps.length > 0 && ! seen )
+							running ||
+							! state.can.publish ||
+							( gaps.length > 0 && ! seen )
 						}
 						accessibleWhenDisabled
 						onClick={ publish }
 					>
-						{ busy.publish
+						{ running
 							? __( 'Publishing…', 'plume-pro' )
 							: __( 'Publish my site', 'plume-pro' ) }
 					</Button>
-					<Button
-						__next40pxDefaultSize
-						variant="tertiary"
-						onClick={ onBack }
-					>
-						{ __( 'Back', 'plume-pro' ) }
-					</Button>
-					{ state.record && state.can.undo && (
+					{ ! running && ! unfinished && (
+						<Button
+							__next40pxDefaultSize
+							variant="tertiary"
+							onClick={ onBack }
+						>
+							{ __( 'Back', 'plume-pro' ) }
+						</Button>
+					) }
+					{ ! running && state.record && state.can.undo && (
 						<Button
 							__next40pxDefaultSize
 							variant="tertiary"

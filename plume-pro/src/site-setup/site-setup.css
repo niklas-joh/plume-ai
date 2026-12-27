@@ -195,6 +195,27 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	min-height: 32px;
 }
 
+/* On a phone a tick and a link take a finger's height, without looking bigger. */
+.plume-setup .components-checkbox-control__label,
+.plume-setup .components-button.is-link {
+	position: relative;
+}
+
+.plume-setup .components-checkbox-control__label::after,
+.plume-setup .components-button.is-link::after {
+	position: absolute;
+	top: 50%;
+	height: max(100%, var(--plume-tap-target));
+	transform: translateY(-50%);
+	content: "";
+	inset-inline: 0;
+}
+
+/* The box in front of the words is part of the same press. */
+.plume-setup .components-checkbox-control__label::after {
+	inset-inline-start: -36px;
+}
+
 /* Fields are grey fills, not outlines. */
 .plume-setup-field {
 	margin-bottom: var(--plume-space-3);
@@ -383,7 +404,8 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 .plume-setup-rows__pages {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 0 var(--plume-space-3);
+	/* Links that wrap need room for each other's press. */
+	gap: var(--plume-space-3);
 }
 
 .plume-setup-rows__pages .components-button[aria-current] {
@@ -584,6 +606,12 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 @media (min-width: 861px) {
+
+	/* A pointer needs no more than what is drawn. */
+	.plume-setup .components-checkbox-control__label::after,
+	.plume-setup .components-button.is-link::after {
+		content: none;
+	}
 
 	.plume-setup__header {
 		column-gap: var(--plume-space-6);

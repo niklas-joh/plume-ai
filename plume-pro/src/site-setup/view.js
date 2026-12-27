@@ -14,6 +14,11 @@ export function viewOf( state, override ) {
 	if ( state.record && ( 'live' === state.step || ! state.sentence ) ) {
 		return 'live';
 	}
+	// Publishing began and did not finish: only finishing it or putting it back
+	// is left, and the person has to see what is live already.
+	if ( state.record?.current ) {
+		return state.record.undoing ? 'live' : 'publish';
+	}
 	if ( ! state.sentence && state.refusal ) {
 		return 'closed';
 	}

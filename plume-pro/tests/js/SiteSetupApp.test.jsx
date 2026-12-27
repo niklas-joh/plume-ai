@@ -417,7 +417,9 @@ test( 'a written page is marked by its tick, not by a line of text', async () =>
 		} )
 	);
 
-	expect( container.querySelector( '[aria-label="Written"]' ) ).not.toBeNull();
+	expect(
+		container.querySelector( '[aria-label="Written"]' )
+	).not.toBeNull();
 	expect( container.querySelector( 'small' ) ).toBeNull();
 } );
 
@@ -528,7 +530,11 @@ test( 'nothing is offered to write while writing is not possible', async () => {
 				page( 'p2', 'About' ),
 			],
 			can: { write: false, restart: true },
-			refusal: { code: 'writes_off', message: 'Switched off.', url: '/s' },
+			refusal: {
+				code: 'writes_off',
+				message: 'Switched off.',
+				url: '/s',
+			},
 		} )
 	);
 
@@ -646,4 +652,185 @@ test( 'a mistyped address on a draft does not break the screen', async () => {
 	await press( button( 'Get ready to publish' ) );
 
 	expect( container.textContent ).toContain( 'Broken: http://' );
+} );
+
+const half = ( record = {}, more = {} ) => ( {
+	...written,
+	record: {
+		done: false,
+		undoing: false,
+		current: true,
+		pages: [ { title: 'Home', live: true, url: '/', edit_url: '/edit/1' } ],
+		...record,
+	},
+	...more,
+} );
+
+test( 'a publishing that did not finish opens on what is live, with the way back', async () => {
+	await open( half() );
+
+	expect( heading() ).toBe( 'What changes when you publish' );
+	expect( container.textContent ).toContain( 'Publishing did not finish.' );
+	expect( container.textContent ).toContain( 'Already live' );
+	expect( button( 'Put everything back' ) ).toBeDefined();
+	expect( button( 'Back' ) ).toBeUndefined();
+} );
+
+test( 'while another request publishes, the screen waits and moves on by itself', async () => {
+	jest.useFakeTimers();
+	apiFetch.mockResolvedValueOnce( half( {}, { publishing: true } ) );
+	apiFetch.mockResolvedValue(
+		half( { done: true }, { step: 'live', publishing: false } )
+	);
+	await open();
+
+	expect( button( 'Publishing…' ) ).toBeDefined();
+	expect( button( 'Put everything back' ) ).toBeUndefined();
+	await act( async () => jest.advanceTimersByTime( POLL_MS ) );
+	await flush();
+
+	expect( heading() ).toBe( 'Your site is live' );
+} );
+
+test( 'a server’s error page is said in plain words, and what changed is asked for', async () => {
+	await open( written );
+	await press( button( 'Get ready to publish' ) );
+	await press( container.querySelector( 'input[type="checkbox"]' ) );
+	apiFetch.mockRejectedValueOnce( {
+		code: 'internal_server_error',
+		message:
+			'<p>There has been a critical error on this website.</p><p><a href="https://wordpress.org/">Learn more</a></p>',
+		data: { status: 500 },
+	} );
+	apiFetch.mockResolvedValueOnce( half() );
+	await press( button( 'Publish my site' ) );
+
+	expect( container.textContent ).toContain(
+		'Something went wrong on your site. Please try again.'
+	);
+	expect( container.textContent ).not.toContain( '<p>' );
+	expect( container.textContent ).toContain( 'Already live' );
+} );
+
+test( 'an answer with nothing in it is an error, not a blank screen', async () => {
+	await open( written );
+	apiFetch.mockResolvedValueOnce( null );
+	apiFetch.mockResolvedValueOnce( written );
+	await press( button( 'Change the design' ) );
+	await press( button( 'Use Clear' ) );
+
+	expect( container.textContent ).toContain(
+		'Your site sent back nothing. Please try again.'
+	);
+} );
+
+test( 'a tab left behind takes the set-up that replaced its own', async () => {
+	const asking = setup( {
+		id: 'old',
+		version: 9,
+		sentence: 'We sell plants.',
+		questions,
+		pages: [ page( 'p1', 'Home' ) ],
+	} );
+	await open( asking );
+	apiFetch.mockRejectedValueOnce( {
+		code: 'plume_setup_none',
+		message: 'There is no set-up under way.',
+		data: { status: 404, state: setup( { id: '', version: 0 } ) },
+	} );
+
+	await press( button( 'No prices' ) );
+
+	expect( heading() ).toBe( 'Tell me about your business' );
+} );
+
+test( 'Skip and Back take focus to the question they lead to', async () => {
+	await open(
+		setup( {
+			sentence: 'We sell plants.',
+			questions,
+			pages: [ page( 'p1', 'Home' ) ],
+		} )
+	);
+
+	await press( button( 'Skip' ) );
+	expect( document.activeElement.textContent ).toBe( 'How did it start?' );
+
+	await press( button( 'Back' ) );
+	expect( document.activeElement.textContent ).toBe(
+		'Would you like prices on the site?'
+	);
+} );
+
+test.each( [
+	[ 'never began to be put back', false, 'Publishing did not finish' ],
+	[ 'is half put back', true, 'Not everything is back yet' ],
+] )( 'a site that %s says so', async ( _what, undoing, expected ) => {
+	await open(
+		half(
+			{ undoing, current: false, pages: [] },
+			{ step: 'business', sentence: '', pages: [] }
+		)
+	);
+
+	expect( heading() ).toBe( expected );
+} );
+
+test( 'what is still published after putting back is listed on coming back', async () => {
+	await open( half( { undoing: true } ) );
+
+	expect( heading() ).toBe( 'Not everything is back yet' );
+	expect( container.textContent ).toContain( 'Still published' );
+} );
+
+test( 'putting back can move the drafts to the bin, and leaves one way to chat', async () => {
+	await open(
+		setup( {
+			step: 'live',
+			sentence: 'x',
+			record: { done: true, pages: [] },
+		} )
+	);
+	await press( button( 'Put everything back' ) );
+	await press( document.querySelector( '[role="dialog"] input' ) );
+	apiFetch.mockResolvedValueOnce(
+		setup( { left: [], trashed: [ 'Home' ], kept: [] } )
+	);
+	await press(
+		[ ...document.querySelectorAll( 'button' ) ]
+			.filter( ( el ) => el.textContent === 'Put everything back' )
+			.pop()
+	);
+
+	expect( sent()[ 1 ].data ).toMatchObject( { trash: true } );
+	expect( container.textContent ).toContain(
+		'Your new pages are in the bin.'
+	);
+	expect(
+		[ ...container.querySelectorAll( 'a, button' ) ].filter(
+			( el ) => el.textContent === 'Back to chat'
+		)
+	).toHaveLength( 1 );
+} );
+
+test( 'an interrupted page says so, and a total leaves out the price of one page', async () => {
+	await open(
+		setup( {
+			step: 'pages',
+			sentence: 'x',
+			pages: [
+				page( 'p1', 'Home', {
+					state: 'failed',
+					note: 'This was interrupted and may still have used credits.',
+				} ),
+				page( 'p2', 'About', { state: 'written' } ),
+			],
+		} )
+	);
+
+	expect( container.textContent ).toContain(
+		'This was interrupted and may still have used credits.'
+	);
+	expect( container.textContent ).toContain( 'About 2 credits.' );
+	expect( container.textContent ).not.toContain( 'credits a page' );
 } );

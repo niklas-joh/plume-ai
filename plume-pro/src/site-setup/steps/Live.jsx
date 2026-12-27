@@ -12,11 +12,20 @@ import { Row, SiteStage, Why } from '../parts';
  * @param {Object}   props.busy    Requests running.
  * @param {string}   props.error   Message of the last failed request.
  * @param {?Array}   props.left    What could not be put back, null before trying.
+ * @param {boolean}  props.binned  Whether the drafts went to the bin.
  * @param {string}   props.chatUrl The Plume home.
  * @param {Function} props.onUndo  Opens "Put everything back".
  * @return {ReactElement} Both sides.
  */
-export default function Live( { state, busy, error, left, chatUrl, onUndo } ) {
+export default function Live( {
+	state,
+	busy,
+	error,
+	left,
+	binned,
+	chatUrl,
+	onUndo,
+} ) {
 	const [ shown, setShown ] = useState( '' );
 	const { record } = state;
 	const pages = ( record?.pages ?? [] )
@@ -33,14 +42,29 @@ export default function Live( { state, busy, error, left, chatUrl, onUndo } ) {
 	let heading = __( 'Your site is live', 'plume-pro' );
 	if ( ! record ) {
 		heading = __( 'Your site is back as it was', 'plume-pro' );
-	} else if ( ! record.done ) {
+	} else if ( record.undoing ) {
 		heading = __( 'Not everything is back yet', 'plume-pro' );
+	} else if ( ! record.done ) {
+		heading = __( 'Publishing did not finish', 'plume-pro' );
 	}
+	// On coming back, what is still published is what is left to put back.
+	const rows =
+		left ??
+		( record?.undoing ? record.pages : [] )
+			.filter( ( page ) => page.live )
+			.map( ( page ) => ( {
+				title: page.title,
+				reason: __( 'Still published', 'plume-pro' ),
+				url: page.edit_url,
+			} ) );
 
 	const body = (
 		<>
 			<h1 tabIndex={ -1 }>{ heading }</h1>
-			{ ! record && (
+			{ ! record && binned && (
+				<p>{ __( 'Your new pages are in the bin.', 'plume-pro' ) }</p>
+			) }
+			{ ! record && ! binned && (
 				<p>
 					{ __( 'Your new pages are drafts again.', 'plume-pro' ) }{ ' ' }
 					<a href={ state.drafts_url }>
@@ -48,9 +72,9 @@ export default function Live( { state, busy, error, left, chatUrl, onUndo } ) {
 					</a>
 				</p>
 			) }
-			{ left?.length > 0 && (
+			{ rows.length > 0 && (
 				<ul className="plume-setup-rows">
-					{ left.map( ( item ) => (
+					{ rows.map( ( item ) => (
 						<Row
 							key={ item.title + item.reason }
 							title={ item.title }

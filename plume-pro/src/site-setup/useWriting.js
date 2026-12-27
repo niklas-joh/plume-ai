@@ -22,7 +22,7 @@ const pending = ( state, again ) =>
 
 /**
  * Has the pages asked for written one after the other, and keeps the state up to
- * date while something is written elsewhere. A page is never asked for again by
+ * date while something is written or published elsewhere. A page is never asked for again by
  * itself: a lost request shows as "still writing".
  *
  * @param {?Object}  state   The set-up.
@@ -40,6 +40,13 @@ export function useWriting( state, send, refresh ) {
 	const [ again, setAgain ] = useState( [] );
 	const queue =
 		state?.asked && state.can?.write ? pending( state, again ) : [];
+
+	// Another set-up's pages share these names.
+	useEffect( () => {
+		tried.current.clear();
+		setHalt( null );
+		setAgain( [] );
+	}, [ state?.id ] );
 
 	// A request was given up on while the server may still be at work.
 	const recover = useCallback(
@@ -90,7 +97,10 @@ export function useWriting( state, send, refresh ) {
 	} );
 
 	const waiting =
-		lost || state?.planning || ( state?.writing?.length > 0 && ! current );
+		lost ||
+		state?.planning ||
+		state?.publishing ||
+		( state?.writing?.length > 0 && ! current );
 
 	useEffect( () => {
 		if ( ! waiting ) {

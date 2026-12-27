@@ -133,10 +133,14 @@ export default function Pages( {
 						// The homepage stays. While pages are written no tick moves.
 						const fixed = 0 === index || active;
 						const done = 'written' === page.state;
-						const said =
+						const said = [
 							'failed' === page.state || done
 								? status( page )
-								: page.purpose;
+								: page.purpose,
+							page.note,
+						]
+							.filter( Boolean )
+							.join( ' ' );
 						return (
 							<li key={ page.name }>
 								{ fixed ? (
@@ -164,6 +168,9 @@ export default function Pages( {
 												<small>
 													{ status( page ) }
 												</small>
+											) }
+											{ page.note && (
+												<small>{ page.note }</small>
 											) }
 										</span>
 									</>
@@ -223,7 +230,9 @@ export default function Pages( {
 						);
 					} ) }
 				</ul>
+				{ /* The price of one page only where no total is shown. */ }
 				{ state.uses_credits &&
+					! estimated &&
 					state.pages.some(
 						( page ) => mayRetry( page ) || mayRewrite( page )
 					) && (

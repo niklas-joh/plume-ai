@@ -1,4 +1,4 @@
-import { useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	Button,
@@ -123,13 +123,20 @@ function Questions( { state, busy, send, onDone } ) {
 		);
 		return first < 0 ? questions.length - 1 : first;
 	} );
+	// Skip and Back show another question without a new state, so the question
+	// itself takes the focus. Not on arriving.
+	const moved = useRef( false );
+	const go = ( to ) => {
+		moved.current = true;
+		setIndex( to );
+	};
 	const question = questions[ index ];
 	const last = index === questions.length - 1;
 
 	// `value` undefined keeps what is there; '' takes an answer back.
 	const answer = async ( value ) => {
 		if ( undefined === value && ! last ) {
-			setIndex( index + 1 );
+			go( index + 1 );
 			return;
 		}
 		const got = await send( 'answer', {
@@ -143,7 +150,7 @@ function Questions( { state, busy, send, onDone } ) {
 			if ( last ) {
 				onDone( got.answer );
 			} else {
-				setIndex( index + 1 );
+				go( index + 1 );
 			}
 		}
 	};
@@ -165,12 +172,13 @@ function Questions( { state, busy, send, onDone } ) {
 				busy={ busy.answer }
 				state={ state }
 				onAnswer={ answer }
+				focus={ moved.current }
 			>
 				{ index > 0 && (
 					<Button
 						__next40pxDefaultSize
 						variant="tertiary"
-						onClick={ () => setIndex( index - 1 ) }
+						onClick={ () => go( index - 1 ) }
 					>
 						{ __( 'Back', 'plume-pro' ) }
 					</Button>
@@ -180,7 +188,19 @@ function Questions( { state, busy, send, onDone } ) {
 	);
 }
 
-function Question( { question, given, busy, state, onAnswer, children } ) {
+function Question( {
+	question,
+	given,
+	busy,
+	state,
+	onAnswer,
+	focus,
+	children,
+} ) {
+	const title = useRef( null );
+	// Once, as the question is new each time.
+	// eslint-disable-next-line react-hooks/exhaustive-deps
+	useEffect( () => void ( focus && title.current.focus() ), [] );
 	const [ text, setText ] = useState(
 		'box' === question.type ? ( given ?? '' ) : ''
 	);
@@ -203,7 +223,9 @@ function Question( { question, given, busy, state, onAnswer, children } ) {
 	if ( 'choice' === question.type ) {
 		return (
 			<>
-				<h1 tabIndex={ -1 }>{ question.ask }</h1>
+				<h1 ref={ title } tabIndex={ -1 }>
+					{ question.ask }
+				</h1>
 				<div className="plume-setup-chips">
 					{ question.choices.map( ( choice ) => (
 						<Button
@@ -241,7 +263,9 @@ function Question( { question, given, busy, state, onAnswer, children } ) {
 				);
 			} }
 		>
-			<h1 tabIndex={ -1 }>{ question.ask }</h1>
+			<h1 ref={ title } tabIndex={ -1 }>
+				{ question.ask }
+			</h1>
 			{ boxes ? (
 				question.fields.map( ( field ) => (
 					<TextControl

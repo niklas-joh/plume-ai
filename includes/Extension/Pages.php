@@ -321,13 +321,23 @@ final class Pages {
 	 *         `words` leave out what stands in shortcodes and hold no link addresses, except email
 	 *         addresses and phone numbers, as `[words](tel:...)`. `too_long` is whether write() would
 	 *         refuse the page for its length. `links_lost` has the words (or else the address) of each
-	 *         link that a new version cannot keep. Codes `not_allowed`, `not_published`, `not_public` and
+	 *         link that a new version cannot keep. A page too large to read at all is not asked for and has
+	 *         no `words` or `links_lost`. Codes `not_allowed`, `not_published`, `not_public` and
 	 *         `page_builder`.
 	 */
 	public static function page_words( int $post_id ): array {
 		$post = PageReplacement::readable( $post_id );
 		if ( \is_array( $post ) ) {
 			return $post;
+		}
+		// Reading takes ever longer as the content grows, so one this large is not read at all.
+		if ( NewVersion::too_large( $post->post_content ) ) {
+			return [
+				'title'      => \wp_strip_all_tags( $post->post_title ),
+				'words'      => '',
+				'too_long'   => true,
+				'links_lost' => [],
+			];
 		}
 		if ( ! PublicWords::seen( $post ) ) {
 			return PageAuthor::no( 'not_public', \__( 'Plume could not see the words of this page the way a visitor does, so it leaves it as it is.', 'plume' ) );
@@ -405,7 +415,13 @@ final class Pages {
 		}
 
 		$read    = NewVersion::read( $post->post_content, true );
-		$written = PageAuthor::write( $page, [ 'title' => $today['title'] ] + $read );
+		$written = PageAuthor::write(
+			$page,
+			[
+				'title'   => $today['title'],
+				'content' => $post->post_content,
+			] + $read
+		);
 		if ( isset( $written['code'] ) ) {
 			return $written;
 		}
@@ -631,7 +647,7 @@ final class Pages {
 
 		$kept = PageSource::of( $post_id );
 		if ( null !== $kept ) {
-			$sections = self::repointed( $kept['sections'], $paths );
+			$sections = PageLinks::repointed( $kept['sections'], $paths );
 			if ( \is_array( $meta ) && PageLooks::fingerprint( $kept['sections'] ) === ( $meta['sections'] ?? '' ) ) {
 				$meta['sections'] = PageLooks::fingerprint( $sections );
 			}
@@ -978,37 +994,7 @@ final class Pages {
 			$paths[ "/plume-page-{$name}/" ] = (string) $path;
 		}
 
-		return self::repointed( WrittenWords::mend( $sections, $links, null )['sections'], $paths );
-	}
-
-	/**
-	 * Sections with links to old addresses pointing at new ones.
-	 *
-	 * @param array<int|string, mixed> $sections Sections, or anything inside them.
-	 * @param array<string, string>    $paths    Old address => new one.
-	 * @return array<int|string, mixed>
-	 */
-	private static function repointed( array $sections, array $paths ): array {
-		$marks = [];
-		foreach ( $paths as $old => $new ) {
-			// An unmatched bracket in an address would end the link early.
-			$marks[ "]({$old})" ] = '](' . addcslashes( $new, '\\()' ) . ')';
-		}
-
-		return array_map(
-			static function ( mixed $value ) use ( $paths, $marks ): mixed {
-				if ( \is_array( $value ) ) {
-					return self::repointed( $value, $paths );
-				}
-				if ( ! \is_string( $value ) ) {
-					return $value;
-				}
-
-				// A button holds the address alone, a text holds it in a link.
-				return $paths[ $value ] ?? ( $marks ? strtr( $value, $marks ) : $value );
-			},
-			$sections
-		);
+		return PageLinks::repointed( WrittenWords::mend( $sections, $links, null )['sections'], $paths );
 	}
 
 	/**

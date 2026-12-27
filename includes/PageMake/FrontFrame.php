@@ -71,7 +71,17 @@ final class FrontFrame {
 		// The settings the page would be given. Every other one answers as stored.
 		$meta    = ThemePages::meta_of( $theme ) + [ PageMaker::META => [ 'shows_title' => $theme['shows_title'] ] ];
 		$answers = static function ( mixed $value, int $id, string $key ) use ( $page, $meta ): mixed {
-			return $id === $page->ID && isset( $meta[ $key ] ) ? [ $meta[ $key ] ] : $value;
+			if ( $id !== $page->ID ) {
+				return $value;
+			}
+			if ( '' === $key ) {
+				// Some themes read every setting at once. Each is as stored, so an array comes serialised.
+				$given = array_map( static fn( string|array $stored ): array => [ maybe_serialize( $stored ) ], $meta );
+
+				return array_merge( (array) ( update_meta_cache( 'post', [ $id ] )[ $id ] ?? [] ), $given );
+			}
+
+			return isset( $meta[ $key ] ) ? [ $meta[ $key ] ] : $value;
 		};
 		add_filter( 'get_post_metadata', $answers, 10, 3 );
 

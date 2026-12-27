@@ -94,9 +94,9 @@ final class PageAuthor {
 	 * Pages::write(), once the caller has been checked.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed>                                                                  $page  As for Pages::write().
-	 * @param array{title: string, words: string, forms: int[], labels: array<string, string>}|null $today The page
-	 *        being written again, from NewVersion::read() with links by name. Null for a new page.
+	 * @param array<string, mixed>      $page  As for Pages::write().
+	 * @param array<string, mixed>|null $today The page being written again: what NewVersion::read() gives with links
+	 *                                         by name, and its `title` and saved `content`. Null for a new page.
 	 * @return array<string, mixed> As Pages::write(), without what only Pages knows of the page.
 	 */
 	public static function write( array $page, ?array $today = null ): array {
@@ -123,8 +123,13 @@ final class PageAuthor {
 			// The page may hold the detail, and nothing that stands on it may be dropped.
 			unset( $data['left_out'] );
 		}
-		$calls = 0;
-		$check = static function ( array $input ) use ( $links, $known, $here, $forms, &$calls ): array|\WP_Error {
+		$addresses = [];
+		foreach ( $today['paths'] ?? [] as $name => $path ) {
+			$addresses[ "/plume-page-{$name}/" ] = $path;
+		}
+		$content = $today['content'] ?? '';
+		$calls   = 0;
+		$check   = static function ( array $input ) use ( $links, $known, $here, $forms, $addresses, $content, &$calls ): array|\WP_Error {
 			++$calls;
 			$sections = \is_array( $input['sections'] ?? null ) ? $input['sections'] : [];
 			$to_check = \is_array( $input['to_check'] ?? null ) ? $input['to_check'] : [];
@@ -137,14 +142,20 @@ final class PageAuthor {
 				$to_check = array_merge( $mended['to_check'], $to_check );
 				$problems = [];
 			}
-			foreach ( array_diff( $forms, self::forms_in( $sections ) ) as $form ) {
+			$missing = array_diff( $forms, self::forms_in( $sections ) );
+			foreach ( $missing as $form ) {
 				if ( $calls > 1 ) {
 					$sections[] = self::form_section( $form );
 				} else {
 					$problems[] = \sprintf( 'The page has contact form %d. Add a form section with that number.', $form );
 				}
 			}
-			$built = ( new SectionKit() )->page( [ 'sections' => $sections ], ThemePages::for_page()['shows_title'] );
+			$room = SectionList::MAX_SECTIONS - count( $missing );
+			if ( 1 === $calls && $missing && count( $sections ) > $room ) {
+				$problems[] = \sprintf( 'Besides the form sections still to add, send at most %d sections.', $room );
+			}
+			// Checked with the addresses it will be drawn with, which are longer than the names.
+			$built = ( new SectionKit() )->page( [ 'sections' => PageLinks::repointed( $sections, $addresses ) ], ThemePages::for_page()['shows_title'] );
 			if ( \is_wp_error( $built ) ) {
 				$problems[] = $built->get_error_message();
 			}
@@ -153,7 +164,7 @@ final class PageAuthor {
 				? new \WP_Error( 'plume_page_words', implode( ' ', $problems ) )
 				: [
 					'sections' => $sections,
-					'to_check' => PageTools::checks( $to_check, $built ),
+					'to_check' => PageTools::checks( $to_check, $built, $content ),
 				];
 		};
 

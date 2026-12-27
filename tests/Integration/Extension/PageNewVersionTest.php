@@ -261,6 +261,83 @@ class PageNewVersionTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A page with a contact form, which the fake visitor is shown.
+	 *
+	 * @return array{0: int, 1: int} Page and form.
+	 */
+	private function with_form(): array {
+		if ( ! defined( 'WPCF7_VERSION' ) ) {
+			define( 'WPCF7_VERSION', 'test' );
+		}
+		$form = self::factory()->post->create(
+			[
+				'post_type'  => 'wpcf7_contact_form',
+				'post_title' => 'Say hello',
+			]
+		);
+		$id          = $this->published( "<!-- wp:paragraph --><p>Write to us.</p><!-- /wp:paragraph -->\n<!-- wp:shortcode -->[contact-form-7 id=\"{$form}\"]<!-- /wp:shortcode -->" );
+		$this->shown = 0;
+		add_filter(
+			'pre_http_request',
+			static fn( $got, array $args, string $url ) => get_permalink( $id ) === $url ? [ 'body' => '<p>Write to us.</p>' ] + $got : $got,
+			11,
+			3
+		);
+
+		return [ $id, $form ];
+	}
+
+	public function test_an_answer_too_full_for_the_form_is_sent_back_with_the_room_there_is(): void {
+		[ $id ]        = $this->with_form();
+		$one           = self::text( 'Write to us.' )[0];
+		$this->replies = [ array_fill( 0, 20, $one ), array_fill( 0, 19, $one ) ];
+
+		$got = Pages::write( [ 'post_id' => $id ] );
+
+		$this->assertStringContainsString( 'at most 19 sections', (string) wp_json_encode( $this->calls[1]['messages'] ) );
+		$this->assertCount( 20, $got['sections'] );
+	}
+
+	public function test_text_too_long_once_links_have_their_addresses_is_sent_back(): void {
+		$links = '';
+		$named = '';
+		foreach ( range( 1, 9 ) as $n ) {
+			$links .= "<a href=\"https://elsewhere.example/{$n}?campaign=" . str_repeat( 'a', 200 ) . "\">link {$n}</a> ";
+			$named .= "[link {$n}](/plume-page-k{$n}/) ";
+		}
+		$id            = $this->published( "<!-- wp:paragraph --><p>{$links}</p><!-- /wp:paragraph -->" );
+		$this->replies = [ self::text( $named . str_repeat( 'garden ', 45 ) ), self::text( '[link 1](/plume-page-k1/)' ) ];
+
+		$got = Pages::write( [ 'post_id' => $id ] );
+
+		$this->assertCount( 2, $this->calls );
+		$this->assertStringContainsString( '(/plume-page-k1/)', $got['sections'][0]['text'], 'The answer keeps the names.' );
+	}
+
+	public function test_brackets_kept_from_the_page_are_not_listed_to_fill_in(): void {
+		$id            = $this->published( '<!-- wp:paragraph --><p>From 45 pounds [incl. VAT].</p><!-- /wp:paragraph -->' );
+		$this->replies = [ self::text( 'From 45 pounds [incl. VAT].' ) ];
+
+		$this->assertSame( [], Pages::write( [ 'post_id' => $id ] )['to_check'] );
+	}
+
+	public function test_a_page_too_large_to_read_is_refused_before_it_is_read(): void {
+		$id = $this->published( '<!-- wp:paragraph --><p>Hello.</p><!-- /wp:paragraph -->' . str_repeat( '<script>', 30000 ) );
+
+		$this->assertSame(
+			[
+				'title'      => 'Gardens',
+				'words'      => '',
+				'too_long'   => true,
+				'links_lost' => [],
+			],
+			Pages::page_words( $id )
+		);
+		$this->assertSame( 'too_long', Pages::write( [ 'post_id' => $id ] )['code'] );
+		$this->assertSame( [], $this->calls );
+	}
+
+	/**
 	 * What the main query shows, with the settings the theme reads.
 	 */
 	private static function visit( array $query ): array {
@@ -304,6 +381,9 @@ class PageNewVersionTest extends IntegrationTestCase {
 		$this->assertTrue( Pages::show( $request, $page ) );
 		$framed = self::visit( $request->query_vars );
 		$this->assertSame( '77', get_post_meta( $id, '_thumbnail_id', true ), 'Other settings answer as stored.' );
+		$all = get_post_meta( $id );
+		$this->assertSame( [ '77' ], $all['_thumbnail_id'] );
+		$this->assertSame( get_post_meta( $id, PageMaker::META, true ), maybe_unserialize( $all[ PageMaker::META ][0] ?? '' ), 'All at once answers as one by one.' );
 
 		remove_all_filters( 'get_post_metadata' );
 		remove_all_filters( 'posts_pre_query' );

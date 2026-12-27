@@ -89,8 +89,39 @@ final class PageLinks {
 			. ( isset( $parts['query'] ) ? '?' . $parts['query'] : '' )
 			. ( isset( $parts['fragment'] ) ? '#' . $parts['fragment'] : '' );
 
-		// The full address is drawn where the short one would be cut.
-		return SectionList::cut_on_save( $root ) ? $url : $root;
+		// The full address is drawn where the short one would be cut, or read as another site: "//about/".
+		return SectionList::cut_on_save( $root ) || ! InlineText::is_allowed_link( $root ) ? $url : $root;
+	}
+
+	/**
+	 * Sections with links to old addresses pointing at new ones.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int|string, mixed> $sections Sections, or anything inside them.
+	 * @param array<string, string>    $paths    Old address => new one.
+	 * @return array<int|string, mixed>
+	 */
+	public static function repointed( array $sections, array $paths ): array {
+		$marks = [];
+		foreach ( $paths as $old => $new ) {
+			// An unmatched bracket in an address would end the link early.
+			$marks[ "]({$old})" ] = '](' . addcslashes( $new, '\\()' ) . ')';
+		}
+
+		return array_map(
+			static function ( mixed $value ) use ( $paths, $marks ): mixed {
+				if ( \is_array( $value ) ) {
+					return self::repointed( $value, $paths );
+				}
+				if ( ! \is_string( $value ) ) {
+					return $value;
+				}
+
+				// A button holds the address alone, a text holds it in a link.
+				return $paths[ $value ] ?? ( $marks ? strtr( $value, $marks ) : $value );
+			},
+			$sections
+		);
 	}
 
 	/**

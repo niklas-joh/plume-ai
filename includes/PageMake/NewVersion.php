@@ -84,8 +84,11 @@ final class NewVersion {
 			return self::refuse( $post->get_error_message() );
 		}
 		$content = (string) $post->post_content;
-		$read    = self::read( $content );
-		$words   = $read['words'];
+		if ( self::too_large( $content ) ) {
+			return self::refuse( \__( 'That page is too long to write a new version from.', 'plume' ) );
+		}
+		$read  = self::read( $content );
+		$words = $read['words'];
 		if ( '' === $words ) {
 			return self::refuse( \__( 'That page has no words to write a new version from.', 'plume' ) );
 		}
@@ -242,7 +245,18 @@ final class NewVersion {
 		// On Plume credits the free plan's answers are shorter.
 		$most = CreditStatus::is_metered() && 'free' === TierManager::get_user_tier() ? self::SHORT_BYTES : self::MAX_BYTES;
 
-		return strlen( $words ) > $most || strlen( $content ) > self::MAX_CONTENT_BYTES;
+		return strlen( $words ) > $most || self::too_large( $content );
+	}
+
+	/**
+	 * Whether saved content is too large to be read at all.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $content Saved content.
+	 * @return bool
+	 */
+	public static function too_large( string $content ): bool {
+		return strlen( $content ) > self::MAX_CONTENT_BYTES;
 	}
 
 	/**
@@ -292,7 +306,8 @@ final class NewVersion {
 
 	/**
 	 * Take out shortcodes, with what stands between a pair, which can be text for members only. Then
-	 * any tag left with a setting in it: one a removed plugin left behind can hold a key.
+	 * any tag left with a setting in it: one a removed plugin left behind can hold a key. That last
+	 * pattern stops at HTML, or a bracketed sentence with a link in it would read as a setting.
 	 *
 	 * @param string $html Content without block comments.
 	 * @return array{0: string, 1: bool} What is left, and whether anything was taken out.
@@ -317,7 +332,7 @@ final class NewVersion {
 				$html
 			);
 		}
-		$html = (string) preg_replace( '#\[[A-Za-z_][\w:-]*(?=\s)(?=[^\[\]]*=)(?:"[^"]*"|\'[^\']*\'|[^\[\]"\'])*\]#', "\n", $html, -1, $left );
+		$html = (string) preg_replace( '#\[[A-Za-z_][\w:-]*(?=\s)(?=[^\[\]<>]*=)(?:"[^"<>]*"|\'[^\'<>]*\'|[^\[\]"\'<>])*\]#', "\n", $html, -1, $left );
 
 		return [ $html, $cut || $left > 0 ];
 	}

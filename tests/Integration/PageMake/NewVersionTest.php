@@ -190,6 +190,18 @@ class NewVersionTest extends IntegrationTestCase {
 		$this->assertSame( [], $this->calls );
 	}
 
+	public function test_a_page_too_large_to_read_is_refused_in_chat(): void {
+		wp_update_post(
+			[
+				'ID'           => $this->page,
+				'post_content' => wp_slash( '<!-- wp:paragraph --><p>Hello.</p><!-- /wp:paragraph -->' . str_repeat( '<!-- x -->', 30000 ) ),
+			]
+		);
+
+		$this->assertSame( 'That page is too long to write a new version from.', NewVersion::write( $this->page, 'New version.' )['error'] ?? null );
+		$this->assertSame( [], $this->calls );
+	}
+
 	public function test_words_on_the_page_cannot_close_the_block_the_model_reads_them_in(): void {
 		wp_update_post(
 			[
@@ -269,6 +281,16 @@ class NewVersionTest extends IntegrationTestCase {
 
 		$this->assertSame( "[picture 3: Oven] Our oven\nType [gallery_of_ours] here.", $read['words'] );
 		$this->assertFalse( $read['cut'] );
+	}
+
+	public function test_words_in_brackets_with_a_link_or_formatting_are_kept(): void {
+		$words = NewVersion::words( '<p>We open at nine [see <a href="/prices/">our prices, from 45</a>] every day.</p>' );
+		$this->assertStringContainsString( 'see [our prices, from 45](/prices/)', $words );
+
+		$words = NewVersion::words( '<p>[draft see below</p>' . str_repeat( '<p class="a">Line.</p>', 1300 ) . '<p>end]</p>' );
+		$this->assertSame( 1300, substr_count( $words, 'Line.' ) );
+
+		$this->assertStringNotContainsString( 'secret', NewVersion::words( '<p>Old [key secret="abc"].</p>' ) );
 	}
 
 	public function test_links_are_given_by_name_and_those_that_cannot_be_kept_stay_as_words(): void {

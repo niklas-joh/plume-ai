@@ -18,6 +18,8 @@ use Plume\PageEdit\PageEditor;
 use Plume\PageKit\ContactForms;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
+use Plume\Tiers\CreditStatus;
+use Plume\Tiers\TierManager;
 use Plume\Tools\ToolRegistry;
 
 /**
@@ -37,6 +39,26 @@ final class NewVersion {
 	public const MAX_WORDS = 15000;
 
 	/**
+	 * Most bytes of words a page may have to be written again in one answer. Bytes, because a letter
+	 * in another alphabet costs more tokens and more bytes alike.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_BYTES = 9000;
+
+	/**
+	 * The same where an ordinary answer is all there is, and the most an ordinary answer is sure to hold.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const SHORT_BYTES = 4000;
+
+	/**
+	 * Most bytes of saved content taken on.
+	 */
+	private const MAX_CONTENT_BYTES = 200000;
+
+	/**
 	 * Most tokens of the answer, as many as chat allows for a new page.
 	 *
 	 * @since NEXT_VERSION
@@ -49,9 +71,9 @@ final class NewVersion {
 	 * @since NEXT_VERSION
 	 * @param int    $post_id  Page to write it from.
 	 * @param string $request  What the person asked, as typed.
-	 * @return array{sections: array, to_check: mixed, from: string, synced: bool, credits: int}|array{error: string, credits: int}
-	 *         `from` is the title of the page it was written from, and `synced` whether synced
-	 *         sections on it were left out.
+	 * @return array{sections: array, to_check: mixed, from: string, synced: bool, shortcodes: bool, credits: int}|array{error: string, credits: int}
+	 *         `from` is the title of the page it was written from, `synced` whether synced sections
+	 *         on it were left out and `shortcodes` whether text in shortcodes was.
 	 */
 	public static function write( int $post_id, string $request ): array {
 		if ( ! PageEditing::is_on() ) {
@@ -62,7 +84,8 @@ final class NewVersion {
 			return self::refuse( $post->get_error_message() );
 		}
 		$content = (string) $post->post_content;
-		$words   = self::words( $content );
+		$read    = self::read( $content );
+		$words   = $read['words'];
 		if ( '' === $words ) {
 			return self::refuse( \__( 'That page has no words to write a new version from.', 'plume' ) );
 		}
@@ -73,7 +96,7 @@ final class NewVersion {
 			'title' => \wp_strip_all_tags( $post->post_title ),
 			'words' => $words,
 		];
-		$forms = ContactForms::for_model();
+		$forms = ContactForms::for_model( $read['forms'] );
 		if ( $forms ) {
 			$data['contact_forms'] = $forms;
 		}
@@ -105,33 +128,127 @@ final class NewVersion {
 		}
 
 		return [
-			'sections' => (array) $sent['result']['sections'],
-			'to_check' => $sent['result']['to_check'] ?? [],
-			'from'     => \wp_strip_all_tags( $post->post_title ),
-			'synced'   => (bool) preg_match( '/<!--\s+wp:block\s/', $content ),
-			'credits'  => $sent['credits'],
+			'sections'   => (array) $sent['result']['sections'],
+			'to_check'   => $sent['result']['to_check'] ?? [],
+			'from'       => \wp_strip_all_tags( $post->post_title ),
+			'synced'     => (bool) preg_match( '/<!--\s+wp:block\s/', $content ),
+			'shortcodes' => $read['cut'],
+			'credits'    => $sent['credits'],
 		];
 	}
 
 	/**
 	 * The page's words, with its headings, lists, links and picture numbers.
 	 *
-	 * Read from what is saved, without running shortcodes or filters, so that nothing a
-	 * plugin would add, and nothing only some visitors see, is sent.
-	 *
 	 * @since NEXT_VERSION
 	 * @param string $content Saved content.
 	 * @return string
 	 */
 	public static function words( string $content ): string {
+		return self::read( $content )['words'];
+	}
+
+	/**
+	 * The page's words and what was found on the way.
+	 *
+	 * Read from what is saved, without running shortcodes or filters, so that nothing a plugin would
+	 * add, and nothing only some visitors see, is sent. What stands inside shortcodes is left out, and
+	 * a contact form is written as `[form 14]`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $content Saved content.
+	 * @param bool   $naming  Give links by name, as `[words](/plume-page-k1/)`, so that the AI never
+	 *                        holds an address it could change. A link that cannot be kept stays as words.
+	 * @return array{words: string, cut: bool, forms: int[], paths: array<string, string>, labels: array<string, string>, lost: string[]}
+	 *         `cut` is whether text in shortcodes was left out, `forms` the forms on the page, `paths` each
+	 *         name's address, `labels` each name's words and `lost` the words (or else the address) of
+	 *         each link that cannot be kept. The last three are empty without $naming.
+	 */
+	public static function read( string $content, bool $naming = false ): array {
+		$paths  = [];
+		$labels = [];
+		$lost   = [];
+		$link   = static function ( string $label, string $href ) use ( $naming, &$paths, &$labels, &$lost ): string {
+			if ( ! $naming ) {
+				return "[{$label}]({$href})";
+			}
+			$address = PageLinks::kept_address( html_entity_decode( $href, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+			// The section kit draws no linked pictures, and a link needs words.
+			if ( null === $address || '' === $label || str_contains( $label, '[picture ' ) ) {
+				$lost[] = html_entity_decode( '' === $label ? $href : $label, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+				return $label;
+			}
+			$name = array_search( $address, $paths, true );
+			if ( false === $name ) {
+				$name            = 'k' . ( count( $paths ) + 1 );
+				$paths[ $name ]  = $address;
+				$labels[ $name ] = html_entity_decode( $label, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			}
+
+			return "[{$label}](/plume-page-{$name}/)";
+		};
+
+		[ $text, $cut ]   = self::text( $content, $link, true );
+		[ $text, $forms ] = ContactForms::numbered( $text );
+
+		return [
+			'words'  => $text,
+			'cut'    => $cut,
+			'forms'  => $forms,
+			'paths'  => $paths,
+			'labels' => $labels,
+			'lost'   => $lost,
+		];
+	}
+
+	/**
+	 * The page's words as a reader meets them: no link addresses, pictures or forms.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $content Saved content.
+	 * @return string One line for each block, list item, row or break, and one wherever a shortcode stood.
+	 */
+	public static function lines( string $content ): string {
+		[ $text ] = self::text( $content, static fn( string $label ): string => $label, false );
+
+		return (string) preg_replace( '/\x1A\d+\x1A/', '', $text );
+	}
+
+	/**
+	 * Whether a page is too long to be written again in one answer, at its own address.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $words   From read() with links by name, so that a long address does not count.
+	 * @param string $content Saved content.
+	 * @return bool
+	 */
+	public static function too_long( string $words, string $content ): bool {
+		// On Plume credits the free plan's answers are shorter.
+		$most = CreditStatus::is_metered() && 'free' === TierManager::get_user_tier() ? self::SHORT_BYTES : self::MAX_BYTES;
+
+		return strlen( $words ) > $most || strlen( $content ) > self::MAX_CONTENT_BYTES;
+	}
+
+	/**
+	 * Saved content as plain text, with forms still as marks.
+	 *
+	 * @param string   $content  Saved content.
+	 * @param callable $link     Takes a link's words and address as stored, and gives what stands for it.
+	 * @param bool     $pictures Whether library pictures are named.
+	 * @return array{0: string, 1: bool} The text, and whether text in shortcodes was left out.
+	 */
+	private static function text( string $content, callable $link, bool $pictures ): array {
 		// Block comments and the settings in them are not words.
-		$html = (string) preg_replace( '/<!--.*?-->/s', "\n", $content );
+		$html = (string) preg_replace( '/<!--.*?-->/s', "\n", ContactForms::mark( $content ) );
 		$html = (string) preg_replace( '#<(script|style)\b.*?</\1>#is', '', $html );
+
+		[ $html, $cut ] = self::without_shortcodes( $html );
 
 		$tags = new \WP_HTML_Tag_Processor( $html );
 		$seen = [];
 		while ( $tags->next_tag( [ 'tag_name' => 'IMG' ] ) ) {
-			$id     = preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $tags->get_attribute( 'class' ), $found ) ? (int) $found[1] : 0;
+			$id     = $pictures && preg_match( '/(?:^|\s)wp-image-(\d+)(?:\s|$)/', (string) $tags->get_attribute( 'class' ), $found ) ? (int) $found[1] : 0;
 			$seen[] = 0 === $id ? '' : \sprintf( '[picture %1$d: %2$s]', $id, (string) $tags->get_attribute( 'alt' ) );
 		}
 		$html = (string) preg_replace_callback(
@@ -143,7 +260,7 @@ final class NewVersion {
 		);
 		$html = (string) preg_replace_callback(
 			'#<a\b[^>]*?\shref\s*=\s*("|\')(.*?)\1[^>]*>(.*?)</a>#is',
-			static fn( array $link ): string => ' [' . trim( \wp_strip_all_tags( $link[3] ) ) . '](' . $link[2] . ') ',
+			static fn( array $found ): string => ' ' . $link( trim( \wp_strip_all_tags( $found[3] ) ), $found[2] ) . ' ',
 			$html
 		);
 		$html = (string) preg_replace( '/<h([1-6])\b[^>]*>/i', "\n## ", $html );
@@ -155,7 +272,57 @@ final class NewVersion {
 		$text = (string) preg_replace( '/[^\S\n]+/u', ' ', $text );
 		$text = (string) preg_replace( '/ ?\n[ \n]*/u', "\n", $text );
 
-		return trim( $text );
+		return [ trim( $text ), $cut ];
+	}
+
+	/**
+	 * Take out shortcodes, with what stands between a pair, which can be text for members only. Then
+	 * any tag left with a setting in it: one a removed plugin left behind can hold a key.
+	 *
+	 * @param string $html Content without block comments.
+	 * @return array{0: string, 1: bool} What is left, and whether anything was taken out.
+	 */
+	private static function without_shortcodes( string $html ): array {
+		$cut = false;
+		// A caption is WordPress's own and every visitor reads it, so only its tags go.
+		$html = (string) preg_replace( '#\[/?(?:wp_)?caption\b[^\]]*\]#', "\n", $html );
+		// With none registered the pattern would match any bracket.
+		if ( ! empty( $GLOBALS['shortcode_tags'] ) ) {
+			$html = (string) preg_replace_callback(
+				'/' . \get_shortcode_regex() . '/',
+				static function ( array $found ) use ( &$cut ): string {
+					// [[name]] shows the tag itself.
+					if ( '[' === $found[1] && ']' === $found[6] ) {
+						return substr( $found[0], 1, -1 );
+					}
+					$cut = true;
+
+					return $found[1] . "\n" . $found[6];
+				},
+				$html
+			);
+		}
+		$html = (string) preg_replace( '#\[[A-Za-z_][\w:-]*(?=\s)(?=[^\[\]]*=)(?:"[^"]*"|\'[^\']*\'|[^\[\]"\'])*\]#', "\n", $html, -1, $left );
+
+		return [ $html, $cut || $left > 0 ];
+	}
+
+	/**
+	 * The links of the page that a written answer does not have.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int|string, mixed> $sections Sections as written, links still by name.
+	 * @param array<string, string>    $labels   From read(): name => words.
+	 * @return array<string, string> Name => words.
+	 */
+	public static function links_left( array $sections, array $labels ): array {
+		$written = (string) \wp_json_encode( $sections, JSON_UNESCAPED_SLASHES );
+
+		return array_filter(
+			$labels,
+			static fn( string $name ): bool => ! str_contains( $written, "/plume-page-{$name}/" ),
+			ARRAY_FILTER_USE_KEY
+		);
 	}
 
 	/**

@@ -964,7 +964,7 @@ GUIDE;
 	 * @param string $link An allowed address.
 	 * @return bool
 	 */
-	private static function cut_on_save( string $link ): bool {
+	public static function cut_on_save( string $link ): bool {
 		return 1 === preg_match( '/^[\/#?][^:]*:/', $link );
 	}
 

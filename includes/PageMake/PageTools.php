@@ -131,6 +131,9 @@ final class PageTools {
 			if ( $version['synced'] ) {
 				$result['note'] = 'synced_left_out';
 			}
+			if ( $version['shortcodes'] ) {
+				$result['shortcodes_left_out'] = true;
+			}
 		}
 
 		return $result;

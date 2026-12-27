@@ -13,6 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\InlineText;
+use Plume\PageKit\SectionList;
+
 /**
  * Lists a page's links, and says which of the ones on this site lead nowhere. Only WordPress's own
  * lookups are used: nothing is requested over the network.
@@ -60,6 +63,34 @@ final class PageLinks {
 		}
 
 		return $paths;
+	}
+
+	/**
+	 * The address to keep a link under when its page is written again, or null when the link cannot be kept:
+	 * a place on the same page, a relative address, another scheme, or one the section kit cannot draw.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $href Address as written, entities decoded.
+	 * @return string|null An address of this site from its root, so that it survives a change to https.
+	 */
+	public static function kept_address( string $href ): ?string {
+		if ( 1 !== preg_match( '~^(?:https?:|mailto:|tel:|/)~i', $href ) ) {
+			return null;
+		}
+		$url = self::absolute( $href );
+		if ( ! InlineText::is_allowed_link( $url ) ) {
+			return null;
+		}
+		if ( null === self::own_path( $url ) ) {
+			return $url;
+		}
+		$parts = (array) \wp_parse_url( $url );
+		$root  = ( $parts['path'] ?? '/' )
+			. ( isset( $parts['query'] ) ? '?' . $parts['query'] : '' )
+			. ( isset( $parts['fragment'] ) ? '#' . $parts['fragment'] : '' );
+
+		// The full address is drawn where the short one would be cut.
+		return SectionList::cut_on_save( $root ) ? $url : $root;
 	}
 
 	/**

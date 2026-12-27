@@ -13,6 +13,7 @@ use Plume\Core\Connection;
 use Plume\DB\Schema;
 use Plume\PageMake\NewVersion;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tiers\TierManager;
 
 /**
  * The chat route, on real WordPress, with the managed service's replies faked.
@@ -216,5 +217,111 @@ class NewVersionTest extends IntegrationTestCase {
 		$words = NewVersion::words( "<!-- wp:group {\"secret\":\"x\"} -->\n<div><ul><li>One</li><li>Two</li></ul><script>alert(1)</script></div>\n<!-- /wp:group -->" );
 
 		$this->assertSame( "- One\n- Two", $words );
+	}
+
+	public function test_text_in_shortcodes_is_not_sent_and_chat_says_so(): void {
+		add_shortcode( 'members', '__return_empty_string' );
+		wp_update_post(
+			[
+				'ID'           => $this->page,
+				'post_content' => wp_slash( "<!-- wp:paragraph -->\n<p>Open daily. [members]The door code is 4321[/members] [gone_plugin key=\"sk-secret\"] [see note]</p>\n<!-- /wp:paragraph -->" ),
+			]
+		);
+		$this->replies = [
+			self::call(
+				[
+					'analysis'  => 'I will write it.',
+					'title'     => 'Visit again',
+					'from_page' => $this->page,
+				],
+				1
+			),
+			self::call(
+				[
+					'sections' => [
+						[
+							'type'  => 'text',
+							'tone'  => 'plain',
+							'title' => 'Visit',
+							'text'  => 'Open daily.',
+						],
+					],
+				],
+				1
+			),
+		];
+
+		$reply = $this->asked( 'A new version of Visit, please.' );
+		remove_shortcode( 'members' );
+
+		$sent = (string) $this->calls[1]['messages'][0]['content'];
+		$this->assertStringContainsString( 'Open daily.', $sent );
+		$this->assertStringContainsString( '[see note]', $sent );
+		$this->assertStringNotContainsString( '4321', $sent );
+		$this->assertStringNotContainsString( 'sk-secret', $sent );
+		$this->assertStringEndsWith( 'Text inside shortcodes was not copied.', $reply['content'] );
+	}
+
+	public function test_what_every_visitor_reads_around_a_shortcode_is_kept(): void {
+		add_shortcode( 'gallery_of_ours', '__return_empty_string' );
+		$read = NewVersion::read( '<p>[caption id="a"]<img class="wp-image-3" alt="Oven" src="o.jpg"/> Our oven[/caption]</p><p>Type [[gallery_of_ours]] here.</p>' );
+		remove_shortcode( 'gallery_of_ours' );
+
+		$this->assertSame( "[picture 3: Oven] Our oven\nType [gallery_of_ours] here.", $read['words'] );
+		$this->assertFalse( $read['cut'] );
+	}
+
+	public function test_links_are_given_by_name_and_those_that_cannot_be_kept_stay_as_words(): void {
+		$home    = home_url( '/about/?tab=a&v=1#team' );
+		$content = '<p><a href="' . str_replace( 'http:', 'https:', esc_url( home_url( '/shop/' ) ) ) . '">Shop</a> <a href="/shop/">Our shop</a> '
+			. '<a href="' . esc_url( $home ) . '">Team</a> <a href="https://elsewhere.example/a_(b)">Map</a> '
+			. '<a href="mailto:a@b.example">Write</a> <a href="tel:+441353555123">Ring</a></p>'
+			. '<p><a href="#prices">Prices</a> <a href="about/">About</a> <a href="sms:123">Text</a> <a href="https://x.example/a b">Spaced</a> '
+			. '<a href="/shop/"><img src="s.jpg" alt="Shop front"/></a></p>';
+
+		$read = NewVersion::read( $content, true );
+
+		$this->assertSame(
+			[
+				'k1' => '/shop/',
+				'k2' => '/about/?tab=a&v=1#team',
+				'k3' => 'https://elsewhere.example/a_(b)',
+				'k4' => 'mailto:a@b.example',
+				'k5' => 'tel:+441353555123',
+			],
+			$read['paths']
+		);
+		$this->assertStringContainsString( '[Shop](/plume-page-k1/) [Our shop](/plume-page-k1/)', $read['words'] );
+		$this->assertStringContainsString( 'Prices About Text Spaced', $read['words'] );
+		$this->assertSame( [ 'Prices', 'About', 'Text', 'Spaced', '/shop/' ], $read['lost'] );
+		$this->assertSame(
+			[
+				'k3' => 'Map',
+				'k4' => 'Write',
+				'k5' => 'Ring',
+			],
+			NewVersion::links_left(
+				[
+					[
+						'text'    => 'See the [shop](/plume-page-k1/).',
+						'buttons' => [ [ 'link' => '/plume-page-k2/' ] ],
+					],
+				],
+				$read['labels']
+			)
+		);
+	}
+
+	public function test_a_page_is_too_long_by_its_bytes(): void {
+		$greek = str_repeat( 'α', 2500 );
+		$this->assertFalse( NewVersion::too_long( str_repeat( 'a', NewVersion::SHORT_BYTES ), '' ) );
+		$this->assertTrue( NewVersion::too_long( $greek, '' ), 'The free plan on Plume credits has short answers.' );
+		$this->assertTrue( NewVersion::too_long( 'a', str_repeat( 'a', 200001 ) ) );
+
+		TierManager::set_site_tier( 'pro_managed' );
+		$paid = [ NewVersion::too_long( $greek, '' ), NewVersion::too_long( str_repeat( '植', 3001 ), '' ) ];
+		TierManager::set_site_tier( 'free' );
+
+		$this->assertSame( [ false, true ], $paid );
 	}
 }

@@ -50,15 +50,18 @@
 /* Within reach of a thumb on a phone. */
 .plume-draft-pane__actions {
 	display: flex;
+	flex-wrap: wrap;
 	order: 1;
 	align-items: center;
 	justify-content: flex-end;
-	gap: var(--plume-space-2);
+	gap: var(--plume-space-1);
 }
 
+/* Narrow sides, so "Save as draft" stays on one line at 390px. */
 .plume-draft-pane__actions .components-button {
 	min-height: var(--plume-tap-target);
 	justify-content: center;
+	padding-inline: var(--plume-space-2);
 }
 
 .plume-draft-pane__actions .components-button svg {
@@ -73,10 +76,10 @@
 	background: #fff;
 }
 
-/* The button and its menu read as one control. */
+/* The button and its menu read as one control. On a narrow phone they take their own line. */
 .plume-draft-pane__split {
 	display: flex;
-	flex: 1;
+	flex: 1 1 auto;
 	gap: 1px;
 }
 
@@ -235,9 +238,13 @@
 	}
 
 	.plume-draft-pane__actions {
-		flex-wrap: wrap;
 		order: 0;
 		justify-content: flex-end;
+		gap: var(--plume-space-2);
+	}
+
+	.plume-draft-pane__actions .components-button {
+		padding-inline: var(--plume-space-3);
 	}
 
 	.plume-draft-pane__split,

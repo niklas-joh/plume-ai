@@ -31,7 +31,7 @@ const noop = () => {};
  * The palette fills every icon with CSS, which would turn these line icons solid.
  * It opens outside Plume's screens and has no Plume stylesheet, so the style is inline.
  */
-const OUTLINE = { fill: 'none' };
+const FILL_NONE = { fill: 'none' };
 
 /**
  * Report a command use without ever stopping the command itself.
@@ -107,7 +107,7 @@ export function buildStaticCommands(
 		commands.push( {
 			name: 'plume/ask',
 			label: __( 'Ask Plume', 'plume' ),
-			icon: <Feather style={ OUTLINE } />,
+			icon: <Feather style={ FILL_NONE } />,
 			category: 'action',
 			keywords: [
 				__( 'chat', 'plume' ),
@@ -133,7 +133,7 @@ export function buildStaticCommands(
 		commands.push( {
 			name: 'plume/generate-post',
 			label: __( 'Write a post with Plume', 'plume' ),
-			icon: <FilePenLine style={ OUTLINE } />,
+			icon: <FilePenLine style={ FILL_NONE } />,
 			category: 'view',
 			keywords: [
 				__( 'generator', 'plume' ),
@@ -150,7 +150,7 @@ export function buildStaticCommands(
 		commands.push( {
 			name: 'plume/seo-missing',
 			label: __( 'Find posts with no SEO fields', 'plume' ),
-			icon: <ListChecks style={ OUTLINE } />,
+			icon: <ListChecks style={ FILL_NONE } />,
 			category: 'view',
 			keywords: [
 				// Untranslated: the product name, so searching "plume" finds it.
@@ -175,7 +175,7 @@ export function buildStaticCommands(
 		commands.push( {
 			name: 'plume/settings',
 			label: __( 'Open Plume settings', 'plume' ),
-			icon: <Settings style={ OUTLINE } />,
+			icon: <Settings style={ FILL_NONE } />,
 			category: 'view',
 			keywords: [
 				__( 'AI', 'plume' ),
@@ -241,7 +241,7 @@ export function buildPostCommands( {
 				'page' === postType
 					? __( 'Write SEO fields for this page', 'plume' )
 					: __( 'Write SEO fields for this post', 'plume' ),
-			icon: <Search style={ OUTLINE } />,
+			icon: <Search style={ FILL_NONE } />,
 			category: 'view',
 			keywords: [
 				'Plume',

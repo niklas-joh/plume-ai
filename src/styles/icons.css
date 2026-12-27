@@ -3,6 +3,9 @@
  * Any stylesheet beats that attribute, and WordPress fills the icons in its
  * buttons, so they would turn solid. Only icons inside Plume's own elements
  * are reset, as this also loads in the editor beside other plugins' icons.
+ * The [class*="plume-"] substring match is intentional: it covers every Plume
+ * element without listing each class. The .lucide[fill="none"] conditions make
+ * a false positive on third-party classes practically impossible.
  */
 [class*="plume-"] svg.lucide[fill="none"] {
 	fill: none;

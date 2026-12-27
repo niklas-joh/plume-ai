@@ -1,7 +1,7 @@
 /* Root tokens, shared by the admin screens and the block editor. Every name
    carries a plume- prefix, so it cannot clash with a theme's or another
    plugin's variables; the stylelint rule custom-property-pattern keeps it so. */
-@import "./icons.css";
+@import "./icons.css"; /* icon fill reset — loaded wherever tokens are, so Plume's outline icons stay outlines */
 
 :root {
 

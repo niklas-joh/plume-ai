@@ -118,12 +118,20 @@ class WaitingDraftTest extends IntegrationTestCase {
 	 */
 	public function test_the_ai_is_shown_the_waiting_draft_and_only_the_typed_words_are_stored(): void {
 		$conv_id = $this->conversation();
-		$this->waiting_plan( $conv_id, "We open at nine.\n\nOn Sundays we rest.", 'plan_post', [ 'status' => 'publish' ] );
+		$this->waiting_plan(
+			$conv_id,
+			"We open at nine.\n\nOn Sundays we rest.",
+			'plan_post',
+			[
+				'status'  => 'publish',
+				'outline' => 'Our hours from April.',
+			]
+		);
 
 		$sent = $this->sent( $conv_id );
 
 		$this->assertStringContainsString( 'Title: Spring opening hours', $sent );
-		$this->assertStringContainsString( "Post type: post\nStatus: publish", $sent );
+		$this->assertStringContainsString( "Outline: Our hours from April.\nPost type: post\nStatus: publish", $sent );
 		$this->assertStringContainsString( "We open at nine.\n\nOn Sundays we rest.", $sent );
 		$this->assertStringEndsWith( "Their message:\n" . self::ASKED, $sent );
 		$rows = $this->rest_do( 'GET', "/plume/v1/conversations/{$conv_id}/messages" )->get_data();

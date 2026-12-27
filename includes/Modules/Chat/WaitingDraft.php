@@ -55,8 +55,12 @@ final class WaitingDraft {
 			return '';
 		}
 
-		$fields = 'Title: ' . ( $plan['title'] ?? '' )
-			. "\nPost type: " . ( $plan['post_type'] ?? 'post' )
+		$fields = 'Title: ' . ( $plan['title'] ?? '' );
+		// The review shows this summary, so a revision that never saw it would drop it.
+		if ( ! empty( $plan['outline'] ) ) {
+			$fields .= "\nOutline: " . $plan['outline'];
+		}
+		$fields .= "\nPost type: " . ( $plan['post_type'] ?? 'post' )
 			. "\nStatus: " . ( $plan['post_status'] ?? 'draft' );
 		if ( ! empty( $plan['meta_fields'] ) ) {
 			$fields .= "\nExtra fields: " . \wp_json_encode( $plan['meta_fields'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );

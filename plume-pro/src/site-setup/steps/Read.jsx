@@ -28,9 +28,10 @@ const LIMIT = 600;
  * @param {Function} props.send   From useSetup().
  * @param {Function} props.onLost Called when the request is given up on.
  * @param {Function} props.onTell On to saying it in a sentence.
+ * @param {Object}   props.children Why the last reading was refused.
  * @return {ReactElement} The panel's content.
  */
-export function ReadStart( { state, busy, send, onLost, onTell } ) {
+export function ReadStart( { state, busy, send, onLost, onTell, children } ) {
 	const [ all, setAll ] = useState( false );
 	const pages = state.site?.pages ?? [];
 	const more = all ? 0 : Math.max( 0, pages.length - SHOWN );
@@ -74,6 +75,7 @@ export function ReadStart( { state, busy, send, onLost, onTell } ) {
 			{ state.site?.home_note && <p>{ state.site.home_note }</p> }
 			{ state.note && <p>{ state.note }</p> }
 			<div className="plume-setup__foot">
+				{ children }
 				<p className="plume-setup__cost">
 					{ __( 'Nothing changes until you publish.', 'plume-pro' ) }
 				</p>

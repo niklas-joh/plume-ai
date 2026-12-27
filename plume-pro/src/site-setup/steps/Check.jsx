@@ -1,4 +1,4 @@
-import { useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, Spinner, TextControl } from '@wordpress/components';
 import {
@@ -62,6 +62,14 @@ export default function Check( {
 	onPages,
 } ) {
 	const [ shown, setShown ] = useState( '' );
+	const panel = useRef();
+	// Saving a detail or leaving a page takes away what was pressed.
+	useEffect( () => {
+		const { activeElement, body } = panel.current.ownerDocument;
+		if ( activeElement === body ) {
+			panel.current.querySelector( 'h1' ).focus();
+		}
+	}, [ state.version ] );
 	const pages = framed( state );
 	const rows = state.pages.filter( ( page ) => page.wanted );
 	const drawing = busy.drafts;
@@ -81,9 +89,10 @@ export default function Check( {
 	const waits = versions.some(
 		( page ) => page.to_check.length || page.edited || page.problem
 	);
-	// One that was locked or refused has not been drawn.
-	const undrawn = versions.some( ( page ) =>
-		page.hash.startsWith( 'undrawn-' )
+	// One that was locked or refused has not been drawn. One that misses a detail
+	// is drawn once the detail is saved.
+	const undrawn = versions.some(
+		( page ) => page.hash.startsWith( 'undrawn-' ) && ! page.to_check.length
 	);
 	const costs = versions.map( ( page ) => page.cost ).filter( Boolean );
 	const leave = ( page ) => (
@@ -101,55 +110,64 @@ export default function Check( {
 	);
 	return (
 		<>
-			<section className="plume-setup__panel">
+			<section className="plume-setup__panel" ref={ panel }>
 				<h1 tabIndex={ -1 }>
 					{ __( 'Walk through your site', 'plume-pro' ) }
 				</h1>
 				<ul className="plume-setup-rows">
-					{ [ ...details ].map( ( [ label, missing ] ) => (
-						<li key={ label }>
-							{ [ ...missing ].some( isVersion ) && (
-								<Detail
-									label={ label }
-									pages={ [ ...missing ].filter( isVersion ) }
-									state={ state }
-									send={ send }
-									busy={ busy.details }
-									leave={ leave }
-								/>
-							) }
-							<span className="plume-setup-rows__text">
-								{ ! [ ...missing ].some( isVersion ) && (
-									<b>{ label }</b>
+					{ [ ...details ].map( ( [ label, missing ] ) => {
+						const asked = [ ...missing ].filter( isVersion );
+						// New versions are named under the box, so they are not listed again.
+						const others = [ ...missing ].filter(
+							( page ) => ! isVersion( page )
+						);
+						return (
+							<li key={ label }>
+								{ asked.length > 0 && (
+									<Detail
+										label={ label }
+										pages={ asked }
+										state={ state }
+										send={ send }
+										busy={ busy.details }
+										leave={ leave }
+									/>
 								) }
-								<span className="plume-setup-rows__pages">
-									{ [ ...missing ].map( ( page ) => (
-										<Button
-											key={ page.name }
-											variant="link"
-											aria-current={
-												page.name === current?.name
-													? 'page'
-													: undefined
-											}
-											onClick={ () =>
-												setShown( page.name )
-											}
-										>
-											{ page.title }
-										</Button>
-									) ) }
-								</span>
-							</span>
-							{ label === openAt && (
-								<OpenPage
-									page={ written.find(
-										( page ) => page.name === current.name
-									) }
-								/>
-							) }
-						</li>
-					) ) }
+								{ others.length > 0 && (
+									<span className="plume-setup-rows__text">
+										{ ! asked.length && <b>{ label }</b> }
+										<span className="plume-setup-rows__pages">
+											{ others.map( ( page ) => (
+												<Button
+													key={ page.name }
+													variant="link"
+													aria-current={
+														page.name ===
+														current?.name
+															? 'page'
+															: undefined
+													}
+													onClick={ () =>
+														setShown( page.name )
+													}
+												>
+													{ page.title }
+												</Button>
+											) ) }
+										</span>
+									</span>
+								) }
+								{ label === openAt && (
+									<OpenPage
+										page={ written.find(
+											( page ) =>
+												page.name === current.name
+										) }
+									/>
+								) }
+							</li>
+						);
+					} ) }
 					{ versions.map( ( page ) => (
 						<li key={ page.name }>
 							<span className="plume-setup-rows__text">

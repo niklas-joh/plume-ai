@@ -188,8 +188,19 @@ export default function Pages( {
 						className="plume-setup-rows__text"
 						label={ page.title }
 						help={
-							said( page ).filter( Boolean ).join( ' ' ) ||
-							undefined
+							// A line each: they are not sentences to run together.
+							said( page ).some( Boolean )
+								? said( page )
+										.filter( Boolean )
+										.map( ( line ) => (
+											<span
+												key={ line }
+												className="plume-setup-line"
+											>
+												{ line }
+											</span>
+										) )
+								: undefined
 						}
 						checked={ page.wanted }
 						onChange={ ( ticked ) =>

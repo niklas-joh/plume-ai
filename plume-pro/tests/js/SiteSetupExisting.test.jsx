@@ -222,6 +222,7 @@ test( 'a site with pages is asked about before it is read, with the price and wh
 		method: 'POST',
 	} );
 	expect( heading() ).toBe( 'Tell me about your business' );
+	expect( document.activeElement ).toBe( container.querySelector( 'h1' ) );
 	expect( container.textContent ).toContain( 'About 2 credits.' );
 } );
 
@@ -355,9 +356,14 @@ test( 'each row says what becomes of the page, and a page that stays shows today
 		container.querySelector( `input[aria-label="${ name }"]` )
 			.parentElement;
 	expect( row( 'Home' ).querySelector( 'small' ) ).toBeNull();
-	expect( row( 'Services' ).textContent ).toContain(
-		'Stays as it is Has a map and a video that a new version would not have'
-	);
+	expect(
+		[ ...row( 'Services' ).querySelectorAll( 'small > span' ) ].map(
+			( line ) => line.textContent
+		)
+	).toEqual( [
+		'Stays as it is',
+		'Has a map and a video that a new version would not have',
+	] );
 	expect( row( 'Our bread' ).textContent ).toContain( 'What we bake.' );
 	expect( container.textContent ).toContain(
 		'Team and 3 more are made with Elementor and stay as they are.'
@@ -377,6 +383,7 @@ test( 'a missing detail is typed on the check, and holds publishing until then',
 		pages: [
 			written( 'p1', 'Services', {
 				to_check: [ { label: 'Phone number', text: '[phone number]' } ],
+				hash: 'undrawn-one',
 			} ),
 		],
 	} );
@@ -385,11 +392,14 @@ test( 'a missing detail is typed on the check, and holds publishing until then',
 	expect( container.textContent ).toContain(
 		'Fill in Phone number, or leave Services as it is.'
 	);
+	// It is drawn when the detail is saved, so there is nothing to draw yet.
+	expect( button( 'Draw my pages' ) ).toBeUndefined();
 	expect(
 		button( 'Get ready to publish' ).getAttribute( 'aria-disabled' )
 	).toBe( 'true' );
 
 	const box = container.querySelector( 'input[aria-label="Phone number"]' );
+	box.focus();
 	await act( async () => {
 		Object.getOwnPropertyDescriptor(
 			window.HTMLInputElement.prototype,
@@ -411,6 +421,8 @@ test( 'a missing detail is typed on the check, and holds publishing until then',
 	expect(
 		button( 'Get ready to publish' ).getAttribute( 'aria-disabled' )
 	).toBeNull();
+	// The box is gone, and the keyboard is not left nowhere.
+	expect( document.activeElement ).toBe( container.querySelector( 'h1' ) );
 } );
 
 test( 'a page changed since it was written is written again or left, never published', async () => {
@@ -446,6 +458,12 @@ test( 'what changes is said page by page before publishing', async () => {
 		setup( {
 			step: 'check',
 			language: 'English',
+			menu: {
+				status: 'adds',
+				reason: '',
+				url: '',
+				ticked: true,
+			},
 			pages: [
 				written( 'p1', 'Services', {
 					loses: [ 'map', 'video' ],
@@ -472,6 +490,8 @@ test( 'what changes is said page by page before publishing', async () => {
 	expect( said ).toContain( '45 on Services' );
 	expect( said ).toContain( 'Only your English pages change.' );
 	expect( said ).toContain( 'You can put everything back afterwards.' );
+	// A new version keeps its place, so there is nothing to add to the menu.
+	expect( said ).not.toContain( 'Add the new pages to your menu' );
 } );
 
 test( 'a new version that misses a detail at publishing goes back to its box', async () => {

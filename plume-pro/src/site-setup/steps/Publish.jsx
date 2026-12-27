@@ -131,10 +131,12 @@ export default function Publish( {
 		list.map( ( page ) => page.title ).join( ', ' );
 	const titles = titlesOf( due.filter( ( page ) => ! isVersion( page ) ) );
 	const versions = due.filter( isVersion );
+	// A new version keeps its place in the menu, so only new pages are added.
+	const adds = pages.some( ( page ) => ! isVersion( page ) );
 	const blocked = versions.some(
 		( page ) => page.to_check.length || page.edited || page.problem
 	);
-	const menuNote =
+	let menuNote =
 		'adds' === state.menu?.status
 			? ! state.can.menu &&
 				__(
@@ -142,6 +144,9 @@ export default function Publish( {
 					'plume-pro'
 				)
 			: state.menu?.reason;
+	if ( ! adds ) {
+		menuNote = '';
+	}
 
 	// By this tab or another request.
 	const running = busy.publish || state.publishing;
@@ -250,20 +255,22 @@ export default function Publish( {
 							) }
 						/>
 					) }
-					{ 'adds' === state.menu?.status && state.can.menu && (
-						<li>
-							<CheckboxControl
-								__nextHasNoMarginBottom
-								className="plume-setup-rows__text"
-								label={ __(
-									'Add the new pages to your menu',
-									'plume-pro'
-								) }
-								checked={ menu }
-								onChange={ setMenu }
-							/>
-						</li>
-					) }
+					{ adds &&
+						'adds' === state.menu?.status &&
+						state.can.menu && (
+							<li>
+								<CheckboxControl
+									__nextHasNoMarginBottom
+									className="plume-setup-rows__text"
+									label={ __(
+										'Add the new pages to your menu',
+										'plume-pro'
+									) }
+									checked={ menu }
+									onChange={ setMenu }
+								/>
+							</li>
+						) }
 					{ menuNote && (
 						<Row note={ menuNote }>
 							{ state.menu.url && (

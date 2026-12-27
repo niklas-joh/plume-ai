@@ -39,11 +39,43 @@ export default function Business( {
 	const [ tell, setTell ] = useState( refused );
 	// The page shown on the right, '' for the homepage.
 	const [ url, setUrl ] = useState( '' );
+	// Reading and saying it in a sentence change places without a new state, so
+	// the panel moves the focus to the new heading itself.
+	const panel = useRef();
+	const moved = useRef( false );
+	const say = ( on ) => {
+		moved.current = true;
+		setTell( on );
+	};
 	useEffect( () => {
-		if ( refused ) {
-			setTell( true );
+		if ( refused && ! tell ) {
+			say( true );
 		}
-	}, [ refused ] );
+	}, [ refused, tell ] );
+	useEffect( () => {
+		if ( moved.current ) {
+			moved.current = false;
+			panel.current.querySelector( 'h1' ).focus();
+		}
+	}, [ tell ] );
+
+	// Why the last request was refused, and the way on where the screen has none.
+	const why = (
+		<>
+			<Why refusal={ state.refusal } error={ error } />
+			{ [ 'not_seen', 'not_offered' ].includes( state.refusal?.code ) && (
+				<Button
+					__next40pxDefaultSize
+					variant="tertiary"
+					href={ state.refusal.url }
+				>
+					{ __( 'Open chat', 'plume-pro' ) }
+				</Button>
+			) }
+		</>
+	);
+	// Under a foot that stays in view it would be out of sight, so it goes in it.
+	let whyBelow = why;
 
 	let screen;
 	// Whether the site as it is stands beside the panel.
@@ -79,14 +111,17 @@ export default function Business( {
 	) {
 		today = true;
 		asking = false;
+		whyBelow = null;
 		screen = (
 			<ReadStart
 				state={ state }
 				busy={ busy }
 				send={ send }
 				onLost={ onLost }
-				onTell={ () => setTell( true ) }
-			/>
+				onTell={ () => say( true ) }
+			>
+				{ why }
+			</ReadStart>
 		);
 	} else {
 		screen = (
@@ -97,7 +132,7 @@ export default function Business( {
 				onLost={ onLost }
 				onBack={
 					existing && state.site?.can_read && ! refused
-						? () => setTell( false )
+						? () => say( false )
 						: null
 				}
 			/>
@@ -108,23 +143,13 @@ export default function Business( {
 		<>
 			{ /* A short question keeps its buttons right below the answer. */ }
 			<section
+				ref={ panel }
 				className={ `plume-setup__panel${
 					asking ? ' is-asking' : ''
 				}` }
 			>
 				{ screen }
-				<Why refusal={ state.refusal } error={ error } />
-				{ [ 'not_seen', 'not_offered' ].includes(
-					state.refusal?.code
-				) && (
-					<Button
-						__next40pxDefaultSize
-						variant="tertiary"
-						href={ state.refusal.url }
-					>
-						{ __( 'Open chat', 'plume-pro' ) }
-					</Button>
-				) }
+				{ whyBelow }
 			</section>
 			{ today ? (
 				<TodayStage state={ state } url={ url } onGo={ setUrl } />

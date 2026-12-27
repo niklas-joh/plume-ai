@@ -176,7 +176,8 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	margin-top: 0;
 }
 
-.plume-setup__seen {
+.plume-setup__seen,
+.plume-setup__foot > .components-notice {
 	flex-basis: 100%;
 }
 
@@ -235,6 +236,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 .plume-setup .plume-setup-field textarea,
 .plume-setup .plume-setup-field input[type="text"] {
 	width: 100%;
+	min-height: var(--plume-tap-target);
 	padding: var(--plume-space-3) var(--plume-space-4);
 	border: 0;
 	border-radius: var(--plume-radius-lg);
@@ -400,7 +402,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 /* A name and what is said of it, one under the other. */
-.plume-setup-rows__text :where(b, small),
+.plume-setup-rows__text :where(b, small, .plume-setup-line),
 .plume-setup-links :where(b, span),
 .plume-setup-tiles :where(b, small) {
 	display: block;
@@ -461,6 +463,15 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 .plume-setup-found .plume-setup-field {
+	margin-bottom: 0;
+}
+
+/* Without the line's gap under a box, its page stands right below it. */
+.plume-setup-found :where(textarea, input) {
+	display: block;
+}
+
+.plume-setup-found .components-base-control__field {
 	margin-bottom: 0;
 }
 

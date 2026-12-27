@@ -48,6 +48,10 @@ const work = path.join( out, 'work' );
 const list = JSON.parse( fs.readFileSync( values.list, 'utf8' ) );
 const BASELINE = 'themes' === mode ? 'twentytwentyfive' : 'none';
 const FORMS = 'contact-form-7';
+const PORT_BASE = 8901;
+const PORT_STRIDE = 2;
+const SHELL_MAX_BUFFER = 16 * 1024 * 1024;
+const SHELL_TIMEOUT = 8 * 60 * 1000;
 
 /**
  * The environment of anything that loads the downloaded themes and plugins: none of the keys or
@@ -74,8 +78,8 @@ async function sh( command, args, env = {}, from = process.env ) {
 	try {
 		const { stdout } = await exec( command, args, {
 			env: { ...from, ...env },
-			maxBuffer: 16 * 1024 * 1024,
-			timeout: 8 * 60 * 1000,
+			maxBuffer: SHELL_MAX_BUFFER,
+			timeout: SHELL_TIMEOUT,
 		} );
 		return stdout;
 	} catch ( error ) {
@@ -162,7 +166,7 @@ const siteScript = ( side ) =>
  */
 async function startSite( side, slot ) {
 	const dir = path.join( work, `site-${ side }-${ slot }` );
-	const port = 8901 + slot * 2 + ( 'head' === side ? 1 : 0 );
+	const port = PORT_BASE + slot * PORT_STRIDE + ( 'head' === side ? 1 : 0 );
 	const env = {
 		TRY_DIR: dir,
 		TRY_PORT: String( port ),
@@ -490,12 +494,13 @@ async function worker( slot ) {
 			path.join( site.dir, 'database-clean' ),
 			{ recursive: true }
 		);
-		wordpress ||= fs
-			.readFileSync(
-				path.join( site.wp, 'wp-includes/version.php' ),
-				'utf8'
-			)
-			.match( /\$wp_version = '([^']+)'/ )[ 1 ];
+		wordpress ||=
+			fs
+				.readFileSync(
+					path.join( site.wp, 'wp-includes/version.php' ),
+					'utf8'
+				)
+				.match( /\$wp_version = '([^']+)'/ )?.[ 1 ] ?? '';
 	}
 	for ( let subject = queue.shift(); subject; subject = queue.shift() ) {
 		const missing = (

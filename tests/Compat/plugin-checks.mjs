@@ -13,6 +13,8 @@ const SCREENS = [
 ];
 
 const VOICE = 'Friendly and plain, checked for compatibility.';
+const SAVE_POLL_TRIES = 20;
+const SETUP_WIZARD_PASSES = 3;
 
 /**
  * Sign in as the site owner.
@@ -22,8 +24,6 @@ const VOICE = 'Friendly and plain, checked for compatibility.';
  */
 async function signIn( page, url ) {
 	await goto( page, `${ url }/wp-login.php` );
-	// WordPress moves focus to the user name box shortly after load, so wait for that first.
-	await page.waitForTimeout( 500 );
 	await page.fill( '#user_login', 'admin' );
 	await page.fill( '#user_pass', 'password' );
 	await Promise.all( [
@@ -31,7 +31,7 @@ async function signIn( page, url ) {
 		page.click( '#wp-submit' ),
 	] );
 	// Set-up wizards take over the first few admin pages, once.
-	for ( let i = 0; i < 3; i++ ) {
+	for ( let i = 0; i < SETUP_WIZARD_PASSES; i++ ) {
 		await goto( page, `${ url }/wp-admin/index.php` ).catch( () => {} );
 	}
 }
@@ -265,7 +265,7 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 		await page.locator( '#plume-settings textarea' ).first().fill( VOICE );
 		await page.getByRole( 'button', { name: 'Save changes' } ).click();
 		// Asked again from here: waitForFunction does not wait for an answer that comes later.
-		for ( let tries = 0; tries < 20; tries++ ) {
+		for ( let tries = 0; tries < SAVE_POLL_TRIES; tries++ ) {
 			const saved = await page.evaluate(
 				async () =>
 					(

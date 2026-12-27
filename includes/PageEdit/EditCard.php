@@ -122,6 +122,9 @@ final class EditCard {
 			'after'  => '',
 		];
 		foreach ( $changes as $change ) {
+			if ( ! \is_array( $change ) ) {
+				continue;
+			}
 			$op = $change['op'] ?? '';
 			if ( ! \in_array( $op, [ 'text', 'table', 'swap_section', 'picture' ], true ) ) {
 				continue;

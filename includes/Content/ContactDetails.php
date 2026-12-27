@@ -44,6 +44,8 @@ final class ContactDetails {
 		}
 		$was = self::in( $before );
 		$is  = self::in( $after );
+		// Set-based: a page that lists the same detail twice and changes one copy
+		// (before ['X', 'X'], after ['X', 'Y']) is not detected as a swap.
 		foreach ( $was as $kind => $details ) {
 			if ( [] !== array_diff( $details, $is[ $kind ] ) && [] !== array_diff( $is[ $kind ], $details ) ) {
 				return true;

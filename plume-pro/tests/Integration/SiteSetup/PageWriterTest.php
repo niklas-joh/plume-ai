@@ -277,6 +277,56 @@ class PageWriterTest extends SetupTestCase {
 
 		$this->assertSame( [], $this->calls );
 		$this->assertSame( 0, self::booked() );
+		if ( 'another' !== $reason ) {
+			$this->assertSame( [], SetupStore::read()['asked'], 'Nothing is written again without a press.' );
+		}
+	}
+
+	/**
+	 * Why a page the screen asked for was refused: what the service answers, or what was lost first.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function refusals(): array {
+		return array_map(
+			static fn( string $reason ): array => [ $reason ],
+			[
+				'no answer'       => 'no_answer',
+				'no connection'   => 'connection',
+				'out of credits'  => 'credits',
+				'licence ended'   => 'licence',
+				'page making off' => 'pages_off',
+			]
+		);
+	}
+
+	/**
+	 * @dataProvider refusals
+	 */
+	public function test_writing_the_screen_is_told_has_stopped_does_not_carry_on( string $reason ): void {
+		$setup = $this->stored( [ 'asked' => [ 'p1', 'p2' ] ] );
+		PageWriter::book( $setup['id'] );
+		match ( $reason ) {
+			'no_answer'  => $this->replies = [ [ 'content' => 'Words only.' ], [ 'content' => 'Words only.' ] ],
+			'connection' => $this->replies = [ 401, 401 ],
+			'credits'    => $this->replies = [ 429 ],
+			'licence'    => SiteSetup::check_licence_with( static fn(): bool => false ),
+			'pages_off'  => add_filter( 'plume_page_creation_enabled', '__return_false' ),
+		};
+
+		$this->assertNotNull( PageWriter::write( $setup['id'], 'p1' )['refusal'] );
+
+		$this->assertSame( [], SetupStore::read()['asked'] );
+		$this->assertSame( 0, self::booked() );
+	}
+
+	public function test_a_request_that_failed_says_credits_may_have_been_used(): void {
+		$setup         = $this->stored();
+		$this->replies = [ 500 ];
+
+		PageWriter::write( $setup['id'], 'p1' );
+
+		$this->assertTrue( SetupStore::read()['cut'] );
 	}
 
 	public function test_a_busy_set_up_leaves_carrying_on_to_the_next_action(): void {

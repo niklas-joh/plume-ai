@@ -115,6 +115,7 @@ final class SitePlan {
 					return [ 'refusal' => null ];
 				}
 				$setup['spent'] += (int) ( $got['credits'] ?? 0 );
+				$setup['cut']    = $setup['cut'] || SiteSetup::may_have_charged( $got );
 				$refusal         = null;
 				if ( $setup['plan_claim'] === $claim ) {
 					$setup['plan_claim'] = '';

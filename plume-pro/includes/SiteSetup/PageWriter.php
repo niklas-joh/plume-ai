@@ -25,6 +25,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * is live nothing else asks for that page. The answer is kept only if the claim is still there,
  * and storing it waits for the lock, so a page that was paid for is not dropped.
  *
+ * Once writing stops, or the screen is told it has, what was asked for is forgotten. Nothing is
+ * then written without another press, which is made beside an estimate.
+ *
  * @since NEXT_VERSION
  */
 final class PageWriter {
@@ -99,6 +102,10 @@ final class PageWriter {
 	public static function write( string $setup_id, string $name, bool $again = false, bool $scheduled = false ): array|WP_Error {
 		$blocked = SiteSetup::blocked();
 		if ( null !== $blocked ) {
+			if ( ! $scheduled ) {
+				self::stop( $setup_id );
+			}
+
 			return [ 'refusal' => $blocked ];
 		}
 
@@ -158,9 +165,29 @@ final class PageWriter {
 		}
 
 		return SetupStore::locked(
-			static fn(): array => self::keep( $setup_id, $name, $claim, $got ),
+			static function () use ( $setup_id, $name, $claim, $got, $scheduled ): array {
+				$kept = self::keep( $setup_id, $name, $claim, $got );
+				// The screen stops at a refusal, so nothing may carry on behind it.
+				if ( ! $scheduled && null !== $kept['refusal'] ) {
+					self::forget_asked( $setup_id );
+				}
+
+				return $kept;
+			},
 			true
 		);
+	}
+
+	/**
+	 * Stop writing: forget which pages were asked for and remove the waiting action. A page being
+	 * written now is still kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $setup_id Set-up. Not to be called inside the lock, which it waits for.
+	 * @return void
+	 */
+	public static function stop( string $setup_id ): void {
+		SetupStore::locked( static fn() => self::forget_asked( $setup_id ), true );
 	}
 
 	/**
@@ -168,6 +195,7 @@ final class PageWriter {
 	 *
 	 * Stops for good when the set-up is another, nothing is asked for, the feature is off, the person
 	 * has lost a right, the licence has ended, no page can be written or the credits are used up.
+	 * What was asked for is then forgotten.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $setup_id Set-up the action was booked for.
@@ -183,7 +211,11 @@ final class PageWriter {
 		// The person who asked for the pages, as kept with the set-up.
 		\wp_set_current_user( (int) $setup['user'] );
 		try {
-			if ( ! SiteSetup::may_use() || null !== SiteSetup::blocked() || 0 === Pages::credits_left() || ! self::left( $setup ) ) {
+			if ( ! SiteSetup::may_use() || null !== SiteSetup::blocked() || 0 === Pages::credits_left() ) {
+				self::stop( $setup_id );
+				return;
+			}
+			if ( ! self::left( $setup ) ) {
 				return;
 			}
 			// Booked first, so that writing goes on even if this request is killed.
@@ -198,9 +230,9 @@ final class PageWriter {
 				return;
 			}
 			$setup = SetupStore::read();
-			if ( null === $setup || ! self::left( $setup )
-				|| \in_array( $written['refusal']['code'] ?? '', [ 'out_of_credits', 'no_connection', 'no_tools', 'writes_off', 'not_allowed' ], true )
-			) {
+			if ( \in_array( $written['refusal']['code'] ?? '', [ 'licence', 'switched_off', 'out_of_credits', 'no_connection', 'no_tools', 'writes_off', 'not_allowed' ], true ) ) {
+				self::stop( $setup_id );
+			} elseif ( null === $setup || ! self::left( $setup ) ) {
 				self::cancel();
 			}
 		} finally {
@@ -344,6 +376,24 @@ final class PageWriter {
 	}
 
 	/**
+	 * Forget which pages were asked for, and the waiting action. Call only inside the lock.
+	 *
+	 * @param string $setup_id Set-up.
+	 * @return void
+	 */
+	private static function forget_asked( string $setup_id ): void {
+		$setup = SetupStore::read();
+		if ( null === $setup || $setup['id'] !== $setup_id ) {
+			return;
+		}
+		if ( $setup['asked'] ) {
+			$setup['asked'] = [];
+			SetupStore::save( $setup );
+		}
+		self::cancel();
+	}
+
+	/**
 	 * Keep what came back. Call only inside the lock.
 	 *
 	 * The cost counts even when the answer is not kept: a late answer whose claim is gone.
@@ -361,6 +411,7 @@ final class PageWriter {
 		}
 		$credits                             = (int) ( $got['credits'] ?? 0 );
 		$setup['spent']                     += $credits;
+		$setup['cut']                        = $setup['cut'] || SiteSetup::may_have_charged( $got );
 		$setup['pages'][ $name ]['credits'] += $credits;
 		$refusal                             = null;
 

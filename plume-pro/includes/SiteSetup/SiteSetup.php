@@ -113,6 +113,18 @@ final class SiteSetup {
 	}
 
 	/**
+	 * Whether a failed request may have used credits that nobody was told of: it timed out, threw
+	 * or met a fault of the service.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $got What Pages returned.
+	 * @return bool
+	 */
+	public static function may_have_charged( array $got ): bool {
+		return \in_array( $got['code'] ?? '', [ 'connection_failed', 'service_fault' ], true );
+	}
+
+	/**
 	 * Why nothing can be planned or written now. A set-up already made stays reachable all the same.
 	 *
 	 * @since NEXT_VERSION
@@ -220,8 +232,11 @@ final class SiteSetup {
 		if ( ! self::may_use() ) {
 			return null;
 		}
-		$setup = SetupStore::read();
-		if ( null !== $setup && 'live' !== $setup['step'] ) {
+		$setup   = SetupStore::read();
+		$record  = SetupStore::read_record();
+		$undoing = $record && ! empty( $record['undoing'] );
+		// A set-up that was published in part, and then put back in part, has nothing left to set up.
+		if ( null !== $setup && 'live' !== $setup['step'] && ! ( $undoing && $record['setup'] === $setup['id'] ) ) {
 			return \get_current_user_id() === (int) $setup['user']
 				? [
 					'title' => \__( 'Finish setting up your site', 'plume-pro' ),
@@ -230,8 +245,14 @@ final class SiteSetup {
 				: null;
 		}
 
-		$record = SetupStore::read_record();
-		if ( $record && $record['done'] && empty( $record['undoing'] ) && ! $record['hidden'] && $record['at'] > \time() - self::LIVE_CARD_DAYS * DAY_IN_SECONDS ) {
+		// Something is still to be seen to: the card leads there until it is.
+		if ( $record && ( $undoing || ( ! $record['done'] && null === $setup ) ) && Publisher::may_undo( $record ) ) {
+			return [
+				'title' => $undoing ? \__( 'Not everything is back yet', 'plume-pro' ) : \__( 'Publishing did not finish', 'plume-pro' ),
+				'text'  => \__( 'See what is left.', 'plume-pro' ),
+			];
+		}
+		if ( $record && $record['done'] && ! $undoing && ! $record['hidden'] && $record['at'] > \time() - self::LIVE_CARD_DAYS * DAY_IN_SECONDS ) {
 			return [
 				'title' => \__( 'Your new site is live', 'plume-pro' ),
 				'text'  => \__( 'View it, or put everything back.', 'plume-pro' ),

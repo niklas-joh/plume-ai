@@ -57,6 +57,7 @@ class ContactDetailsTest extends TestCase {
 			'a date'                       => [ 'From 01-02-2026', 'From 03-04-2027' ],
 			'a price'                      => [ 'Costs 1 250,00', 'Costs 1 500,00' ],
 			'a sum after its currency'     => [ 'Price SEK 4500 1200', 'Price SEK 4700 1200' ],
+			'a sum after accented words'   => [ 'ééééééééé: €4500 1200', 'ééééééééé: €4700 1200' ],
 			'years in brackets'            => [ 'Our story (2019-2025)', 'Our story (2019-2026)' ],
 			'a size'                       => [ 'Up to 1500 MB', 'Up to 2000 MB' ],
 			'a year and its era'           => [ 'Founded 1998 AD', 'Founded 1999 AD' ],

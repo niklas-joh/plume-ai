@@ -524,10 +524,11 @@ final class WrittenWords {
 				continue;
 			}
 			// Only the words beside it say whether it is money, and a long text is not copied for each.
+			// A cut through a letter leaves bytes at the start that are dropped, or the words are unreadable.
 			// Brackets come off, or years in them would not read as years.
 			if ( 'phone' === $kind
 				&& ( 1 !== preg_match( '/^[+(0]|\p{Nd}[\p{Zs}\-\x{2010}-\x{2015}.\/()]+\p{Nd}/u', $core )
-					|| self::is_figure( trim( $core, '()' ), mb_strcut( $text, max( 0, $at - 16 ), min( 16, $at ) ), mb_strcut( $text, $at + strlen( $token ), 16 ) ) ) ) {
+					|| self::is_figure( trim( $core, '()' ), (string) preg_replace( '/^[\x80-\xBF]+/', '', substr( $text, max( 0, $at - 16 ), min( 16, $at ) ) ), mb_strcut( $text, $at + strlen( $token ), 16 ) ) ) ) {
 				continue;
 			}
 			$found[ $kind ][] = self::same_form( $kind, $core );

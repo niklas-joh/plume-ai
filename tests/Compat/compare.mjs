@@ -182,6 +182,7 @@ export function judge( results, baseline ) {
 
 const cell = ( text ) =>
 	String( text ?? '' )
+		.replace( /\\/g, '\\\\' )
 		.replace( /\|/g, '\\|' )
 		.replace( /[\r\n]+/g, ' ' )
 		.replace( /</g, '&lt;' );

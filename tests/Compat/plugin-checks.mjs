@@ -24,6 +24,15 @@ const SETUP_WIZARD_PASSES = 3;
  */
 async function signIn( page, url ) {
 	await goto( page, `${ url }/wp-login.php` );
+	// WordPress moves focus to the user name box shortly after load. Typing before that can put
+	// the password in the wrong box.
+	await page
+		.waitForFunction(
+			() => document.activeElement?.id === 'user_login',
+			undefined,
+			{ timeout: 5000 }
+		)
+		.catch( () => {} );
 	await page.fill( '#user_login', 'admin' );
 	await page.fill( '#user_pass', 'password' );
 	await Promise.all( [

@@ -454,7 +454,13 @@ final class PageRedesign {
 		$paragraphs = 'text' === ( $section['type'] ?? '' );
 		$section    = $fields( $section, $paragraphs );
 		foreach ( (array) ( $section['items'] ?? [] ) as $key => $item ) {
-			$section['items'][ $key ] = $fields( (array) $item, false );
+			$item = (array) $item;
+			// A quote's name and detail are drawn as one line, so a comma does not tell them apart.
+			if ( 'quotes' === ( $section['type'] ?? '' ) && ! empty( $item['title'] ) && ! empty( $item['detail'] ) ) {
+				$item['title'] = "{$item['title']}, {$item['detail']}";
+				unset( $item['detail'] );
+			}
+			$section['items'][ $key ] = $fields( $item, false );
 		}
 
 		return $section;
@@ -463,8 +469,8 @@ final class PageRedesign {
 	/**
 	 * Blocks as a flat list, without what the editor writes its own way: the order of settings
 	 * and attributes, the slash of an empty tag, and a section's editor name, which is translated
-	 * or changed by the person and is carried over. Which file and size a picture uses is kept
-	 * apart, see pictures().
+	 * or changed by the person and is carried over. Words typed behind a quote's name count as part
+	 * of it. Which file and size a picture uses is kept apart, see pictures().
 	 *
 	 * @param array<int, array<string, mixed>> $blocks Parsed blocks.
 	 * @param string                           $path   Where they sit.
@@ -488,6 +494,10 @@ final class PageRedesign {
 				// Whether the columns are of equal width follows from the length of the words.
 				unset( $attrs['hasFixedLayout'] );
 				$html = str_replace( ' class="has-fixed-layout"', '', $html );
+			}
+			if ( 'core/quote' === $name ) {
+				// What is typed after the name lands behind the coloured text, where the words belong.
+				$html = (string) preg_replace( '~</mark>([^<]+)</cite>~', '$1</mark></cite>', $html );
 			}
 			if ( 'core/image' === $name || 'core/cover' === $name ) {
 				unset( $attrs['url'], $attrs['alt'], $attrs['sizeSlug'] );

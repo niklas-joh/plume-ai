@@ -31,13 +31,10 @@ final class Access {
 	public const OPTION = 'plume_who_can_use';
 
 	/**
-	 * Every signed-in person. The default.
+	 * Every signed in person. The default.
 	 *
-	 * The value 'contributor' is a WordPress role name used as a key in LEVEL_CAPS, but the
-	 * behaviour is broader: grant() checks only that the person is logged in (the needed cap
-	 * is ''), so subscribers and any other authenticated role are included. The UI label
-	 * "Everyone who can write" reflects the minimum capability assumed by other Plume screens,
-	 * not a limit imposed here.
+	 * The value is a role name so that it reads like the other levels. No capability
+	 * is asked for at this level, and each screen still checks WordPress's own.
 	 *
 	 * @since NEXT_VERSION
 	 * @var string

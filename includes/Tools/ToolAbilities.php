@@ -448,7 +448,7 @@ final class ToolAbilities {
 					'properties' => [
 						'analysis'    => [
 							'type'        => 'string',
-							'description' => '2–3 sentences summarising what you found and what you\'re changing — shown to the user as your message; keep it concise.',
+							'description' => '2 to 3 sentences summarising what you found and what you\'re changing, shown to the user as your message; keep it concise. The change may not be saved yet when they read it, so say what the change is, not that you have made it.',
 						],
 						'post_id'     => [
 							'type'        => 'integer',

@@ -582,14 +582,25 @@ final class WrittenWords {
 	 * @return array{0: string, 1: string} Label and placeholder.
 	 */
 	private static function placeholder( string $kind ): array {
+		[ $email, $web, $phone ]   = self::placeholders();
 		[ $label, $words, $plain ] = match ( $kind ) {
-			'email' => [ \__( 'Email address', 'plume' ), \__( '[email address]', 'plume' ), \__( 'Your email address', 'plume' ) ],
-			'web'   => [ \__( 'Web address', 'plume' ), \__( '[web address]', 'plume' ), \__( 'Your web address', 'plume' ) ],
-			default => [ \__( 'Phone number', 'plume' ), \__( '[phone number]', 'plume' ), \__( 'Your phone number', 'plume' ) ],
+			'email' => [ \__( 'Email address', 'plume' ), $email, \__( 'Your email address', 'plume' ) ],
+			'web'   => [ \__( 'Web address', 'plume' ), $web, \__( 'Your web address', 'plume' ) ],
+			default => [ \__( 'Phone number', 'plume' ), $phone, \__( 'Your phone number', 'plume' ) ],
 		};
 
 		// A plugin may have a shortcode of the same name, which would refuse the page.
 		return [ $label, InlineText::opens_shortcode( $words ) ? $plain : $words ];
+	}
+
+	/**
+	 * The words in brackets that mend() puts where it takes a detail out.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	public static function placeholders(): array {
+		return [ \__( '[email address]', 'plume' ), \__( '[web address]', 'plume' ), \__( '[phone number]', 'plume' ) ];
 	}
 
 	/**

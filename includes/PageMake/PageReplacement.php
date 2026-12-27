@@ -140,6 +140,8 @@ final class PageReplacement {
 	 * @return array{url: string, hash: string}|array{code: string, message: string}
 	 */
 	public static function replace( int $post_id, array $page, ?array $drawn, array $before ): array {
+		// An add-on checks every page and then changes them in one request, so what is cached may be old.
+		\clean_post_cache( $post_id );
 		$note = self::note( $post_id );
 		// A request that died may have left the page half changed, which only the note can tell.
 		$resumes = null !== $note && self::hash( $before ) === $note['before'];
@@ -147,7 +149,7 @@ final class PageReplacement {
 		if ( \is_array( $post ) ) {
 			return $post;
 		}
-		if ( ! $resumes && self::as_it_is( $post ) !== $before ) {
+		if ( $resumes ? ! self::settings_as_left( $post_id, $note, $before['settings'] ) : self::as_it_is( $post ) !== $before ) {
 			return self::changed();
 		}
 
@@ -211,6 +213,7 @@ final class PageReplacement {
 	 * @return array{url: string, hash: string}|array{code: string, message: string}
 	 */
 	public static function put_back( int $post_id, array $before ): array {
+		\clean_post_cache( $post_id );
 		$post = self::editable( $post_id );
 		if ( null === $post || ! \current_user_can( 'publish_pages' ) ) {
 			return self::not_allowed();
@@ -229,13 +232,9 @@ final class PageReplacement {
 			return self::changed();
 		}
 
-		$old     = (string) $before['content'];
-		$ours    = \in_array( md5( $post->post_content ), [ $note['content'], md5( $old ) ], true );
-		$settled = $before['settings'];
-		foreach ( $settled as $key => $value ) {
-			$ours = $ours && \in_array( self::hash( self::setting( $post_id, $key ) ), [ $note['settings'][ $key ] ?? null, self::hash( $value ) ], true );
-		}
-		if ( ! $ours ) {
+		$old = (string) $before['content'];
+		if ( ! \in_array( md5( $post->post_content ), [ $note['content'], md5( $old ) ], true )
+			|| ! self::settings_as_left( $post_id, $note, $before['settings'] ) ) {
 			// So that the earlier version can still be found among the copies.
 			self::keep_copy( $post_id, $old );
 
@@ -276,11 +275,31 @@ final class PageReplacement {
 		if ( null === $drawn ) {
 			return PageAuthor::no( 'would_alter', \__( 'The new version could not be drawn.', 'plume' ) );
 		}
-		if ( PageTools::checks( $page['to_check'] ?? [], $drawn['content'] ) ) {
+		// Brackets the page holds today are its words, not a gap.
+		if ( PageTools::checks( $page['to_check'] ?? [], $drawn['content'], (string) ( $resumes['content'] ?? $post->post_content ) ) ) {
 			return PageAuthor::no( 'gaps', \__( 'Some details are still to be filled in.', 'plume' ) );
 		}
 
 		return self::unsaveable( $post, $drawn['content'] ) ?? $post;
+	}
+
+	/**
+	 * Whether every setting is still as it was before or as replace() left it. Plume's record of the
+	 * page's sections and design is not asked about: trying a design notes it, though nothing is saved.
+	 *
+	 * @param int                  $post_id Page.
+	 * @param array<string, mixed> $note    From note().
+	 * @param array<string, mixed> $before  The settings as they were.
+	 * @return bool
+	 */
+	private static function settings_as_left( int $post_id, array $note, array $before ): bool {
+		foreach ( array_diff_key( $before, array_flip( [ PageMaker::META, PageSource::META_KEY ] ) ) as $key => $value ) {
+			if ( ! \in_array( self::hash( self::setting( $post_id, $key ) ), [ $note['settings'][ $key ] ?? null, self::hash( $value ) ], true ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -352,6 +371,9 @@ final class PageReplacement {
 
 	/**
 	 * A setting as it is stored. get_post_meta() would answer a theme's default for one never stored.
+	 *
+	 * One stored in more than one row is read as its first value, and writing it gives every row
+	 * that value, so the other values do not come back when a page is put back.
 	 *
 	 * @param int    $post_id Page.
 	 * @param string $key     Meta key.

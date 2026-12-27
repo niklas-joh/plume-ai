@@ -419,7 +419,7 @@ class PageReplaceTest extends IntegrationTestCase {
 	}
 
 	public function test_a_setting_changed_by_hand_counts_as_edited(): void {
-		foreach ( [ 'site-post-title', '_wp_page_template', PageMaker::META ] as $key ) {
+		foreach ( [ 'site-post-title', '_wp_page_template' ] as $key ) {
 			$id        = $this->published();
 			[ , $may ] = $this->replaced( $id );
 			update_post_meta( $id, $key, 'changed' );
@@ -427,6 +427,84 @@ class PageReplaceTest extends IntegrationTestCase {
 
 			$this->assertSame( 'edited', Pages::put_back( $id, $may['before'] )['code'], $key );
 			$this->assertSame( $now, self::snapshot( $id ), $key );
+		}
+	}
+
+	public function test_a_design_tried_and_not_saved_does_not_stop_putting_back(): void {
+		$id        = $this->published();
+		$was       = self::snapshot( $id );
+		[ , $may ] = $this->replaced( $id );
+		// The design and page change calls note these, though the page may never be saved.
+		update_post_meta( $id, PageMaker::META, [ 'look' => 'bold' ] );
+		update_post_meta( $id, PageSource::META_KEY, [ 'sections' => [] ] );
+
+		$this->assertArrayNotHasKey( 'code', Pages::put_back( $id, $may['before'] ) );
+		$this->assertSame( $was, self::snapshot( $id ) );
+	}
+
+	public function test_replacing_again_leaves_a_theme_setting_changed_by_hand(): void {
+		$id            = $this->published();
+		[ $page, $may ] = $this->replaced( $id );
+		update_post_meta( $id, 'site-sidebar-layout', 'left-sidebar' );
+		$now = self::snapshot( $id );
+
+		$this->assertSame( 'changed', Pages::replace( $id, $page, $may['before'] )['code'] );
+		$this->assertSame( $now, self::snapshot( $id ) );
+	}
+
+	/**
+	 * Change a page's row as another request does, behind this one's cache.
+	 */
+	private static function saved_elsewhere( int $id, string $content ): void {
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, [ 'post_content' => $content ], [ 'ID' => $id ] );
+	}
+
+	public function test_what_somebody_saved_or_locked_since_the_page_was_read_is_seen(): void {
+		global $wpdb;
+		$id   = $this->published();
+		$page = self::version( $id );
+		$may  = Pages::may_replace( $id, $page );
+		self::saved_elsewhere( $id, 'Theirs.' );
+		$this->assertSame( 'changed', Pages::replace( $id, $page, $may['before'] )['code'] );
+		clean_post_cache( $id );
+		$this->assertSame( 'Theirs.', get_post( $id )->post_content );
+
+		$id            = $this->published();
+		[ $page, $may ] = $this->replaced( $id );
+		get_post( $id );
+		self::saved_elsewhere( $id, 'Theirs.' );
+		$this->assertSame( 'edited', Pages::put_back( $id, $may['before'] )['code'] );
+		clean_post_cache( $id );
+		$this->assertSame( 'Theirs.', get_post( $id )->post_content );
+
+		$id    = $this->published();
+		$page  = self::version( $id );
+		$may   = Pages::may_replace( $id, $page );
+		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$wpdb->insert(
+			$wpdb->postmeta,
+			[
+				'post_id'    => $id,
+				'meta_key'   => '_edit_lock',
+				'meta_value' => time() . ':' . $other,
+			]
+		);
+		$this->assertSame( 'locked', Pages::replace( $id, $page, $may['before'] )['code'] );
+		$this->assertSame( 'locked', Pages::put_back( $id, $may['before'] )['code'] );
+	}
+
+	public function test_brackets_that_stand_on_the_page_are_no_gap_unless_plume_wrote_them(): void {
+		$old  = '<!-- wp:paragraph --><p>From 45 pounds [incl. VAT]. Ring [phone number].</p><!-- /wp:paragraph -->';
+		$id   = $this->published( [ 'post_content' => $old ] );
+		$page = self::version( $id, [ 'to_check' => [ [ 'label' => 'incl. VAT', 'text' => '[incl. VAT]' ] ] ] );
+
+		$page['sections'][0]['text'] = 'From 45 pounds [incl. VAT].';
+		$this->assertArrayNotHasKey( 'code', Pages::may_replace( $id, $page ) );
+
+		foreach ( [ 'Ring [phone number].', 'Open [opening hours].' ] as $text ) {
+			$page['sections'][0]['text'] = $text;
+			$this->assertSame( 'gaps', Pages::may_replace( $id, $page )['code'], $text );
 		}
 	}
 

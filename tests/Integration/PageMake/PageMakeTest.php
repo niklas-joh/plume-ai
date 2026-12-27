@@ -496,6 +496,39 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The line about Plume Pro waits for a second page, is for who manages the site, and stays closed.
+	 *
+	 * @return void
+	 */
+	public function test_the_line_about_pro_shows_from_the_second_page_until_closed(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$first  = $this->planned();
+		$second = $this->planned();
+
+		self::ask( 'POST', $first );
+		$this->assertArrayNotHasKey( 'pro_hint', self::ask( 'GET', $first )->get_data() );
+		self::ask( 'POST', $second );
+		$this->assertStringContainsString( 'page=plume-settings', self::ask( 'GET', $first )->get_data()['pro_hint'] );
+
+		$this->assertSame( 200, self::ask( 'POST', 'hint' )->get_status() );
+		$this->assertArrayNotHasKey( 'pro_hint', self::ask( 'GET', $first )->get_data() );
+	}
+
+	/**
+	 * Somebody who cannot manage the site is told nothing about Plume Pro.
+	 *
+	 * @return void
+	 */
+	public function test_an_editor_is_not_offered_pro_under_a_page(): void {
+		$first = $this->planned();
+		self::ask( 'POST', $first );
+		self::ask( 'POST', $this->planned() );
+
+		$this->assertArrayNotHasKey( 'pro_hint', self::ask( 'GET', $first )->get_data() );
+		$this->assertSame( 403, self::ask( 'POST', 'hint' )->get_status() );
+	}
+
+	/**
 	 * A list belongs to the person it was written for.
 	 *
 	 * @return void

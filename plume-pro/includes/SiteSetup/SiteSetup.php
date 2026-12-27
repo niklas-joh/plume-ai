@@ -133,7 +133,7 @@ final class SiteSetup {
 	 */
 	public static function blocked(): ?array {
 		if ( ! self::enabled() ) {
-			return self::reason( 'switched_off', \__( 'Setting up a new site is switched off on this site.', 'plume-pro' ) );
+			return self::reason( 'switched_off', \__( 'Setting up your site is switched off on this site.', 'plume-pro' ) );
 		}
 		if ( ! self::licensed() ) {
 			return self::reason( 'licence', \__( 'Your Plume Pro licence has ended. You can finish and publish the pages you have.', 'plume-pro' ), Freemius::licence_page_url() );

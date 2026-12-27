@@ -65,3 +65,18 @@
 	align-self: stretch;
 	margin: 0;
 }
+
+/* The line about Plume Pro under a finished page. */
+.plume-page-card__hint {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--plume-space-2, 8px);
+	margin-top: var(--plume-space-2, 8px);
+	color: #50575e;
+	font-size: var(--plume-text-sm, 13px);
+}
+
+.plume-page-card__hint p {
+	margin: 0;
+}

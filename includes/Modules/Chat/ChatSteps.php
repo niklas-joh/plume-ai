@@ -73,7 +73,7 @@ final class ChatSteps {
 		}
 		if ( Content::CARD === ( $result['status'] ?? '' ) ) {
 			return [
-				'tool'    => 'link_card',
+				'tool'    => ChatCard::META_KEY,
 				'ok'      => true,
 				'subject' => '',
 			];

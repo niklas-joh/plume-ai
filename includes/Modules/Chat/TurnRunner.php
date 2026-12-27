@@ -290,8 +290,9 @@ final class TurnRunner {
 					$credits_accumulated += (int) $result['credits_used'];
 					unset( $result['credits_used'] );
 				}
-				$card = Content::CARD === ( $result['status'] ?? '' ) ? ChatCard::clean( $result['card'] ?? null ) : null;
-				if ( null === $card && Content::CARD === ( $result['status'] ?? '' ) ) {
+				$is_card_status = Content::CARD === ( $result['status'] ?? '' );
+				$card           = $is_card_status ? ChatCard::clean( $result['card'] ?? null ) : null;
+				if ( null === $card && $is_card_status ) {
 					// A card that cannot be shown is a failed call, so the model is told that nothing changed.
 					$result = [ 'error' => __( 'The next step could not be shown. Nothing was changed.', 'plume' ) ];
 				}

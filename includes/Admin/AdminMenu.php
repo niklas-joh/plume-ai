@@ -273,6 +273,7 @@ class AdminMenu {
 	/**
 	 * The rows an add-on offered for the home's lists, as plain words.
 	 *
+	 * @since NEXT_VERSION
 	 * @param mixed $rows What the filter returned.
 	 * @return array<int, array{list: string, label: string, text: string}>
 	 */

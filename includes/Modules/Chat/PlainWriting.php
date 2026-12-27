@@ -250,7 +250,7 @@ final class PlainWriting {
 			}
 		}
 
-		return false !== $link && ! $tags->paused_at_incomplete_token();
+		return null === $link && ! $tags->paused_at_incomplete_token();
 	}
 
 	/**

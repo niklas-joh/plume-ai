@@ -879,7 +879,7 @@ final class SiteReader {
 	 * @return array{count: int, builder: array{name: string, title: string, count: int}|null}
 	 */
 	public static function rest( array $offered ): array {
-		$all  = \get_posts(
+		$all = \get_posts(
 			[
 				'post_type'   => 'page',
 				'post_status' => 'publish',
@@ -887,9 +887,9 @@ final class SiteReader {
 				'fields'      => 'ids',
 			]
 		);
-		$rest = \array_diff( self::ours( $all ), \array_column( $offered, 'id' ) );
-		// Prime the post cache (objects + meta) so the page_state() loop avoids one DB round-trip per page.
-		\_prime_post_caches( \array_values( $rest ), false, true );
+		// One query for all, where each look at a page below would make its own.
+		\_prime_post_caches( $all, false, true );
+		$rest     = \array_diff( self::ours( $all ), \array_column( $offered, 'id' ) );
 		$builders = [];
 		foreach ( $rest as $id ) {
 			$state = Pages::page_state( $id );

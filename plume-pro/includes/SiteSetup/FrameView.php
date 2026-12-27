@@ -23,6 +23,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * the written sections in that look, with the adjustments in `plume_colour`, `plume_corners`,
  * `plume_spacing` and `plume_headings`, so that designs can be compared once drafts exist.
  *
+ * A page that is written again is shown as the real page with the new version's content, which is
+ * saved nowhere. With `plume_today=1` it is shown as it is today.
+ *
  * A link to a page that has no draft yet reads `/plume-page-<name>/`. The screen follows links
  * between pages of the set itself, so no address of a draft is ever loaded.
  *
@@ -61,6 +64,18 @@ final class FrameView {
 		$args['_wpnonce'] = \wp_create_nonce( self::action( $setup_id ) );
 
 		return \add_query_arg( $args, \home_url( '/' ) );
+	}
+
+	/**
+	 * Address of a page that is written again, as it is today, in the frame.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $setup_id Set-up.
+	 * @param string $name     Page name.
+	 * @return string
+	 */
+	public static function today_url( string $setup_id, string $name ): string {
+		return self::url( $setup_id, $name ) . '&plume_today=1';
 	}
 
 	/**
@@ -107,7 +122,17 @@ final class FrameView {
 				static fn( string $setting ): string => isset( $_GET[ 'plume_' . $setting ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ 'plume_' . $setting ] ) ) : ''
 			);
 		}
-		$name = \sanitize_key( \wp_unslash( $_GET[ self::QUERY ] ) );
+		$name  = \sanitize_key( \wp_unslash( $_GET[ self::QUERY ] ) );
+		$today = isset( $_GET['plume_today'] );
+		if ( $today ) {
+			// Only the real page as stored: no menu of the site to be.
+			$real = isset( $setup['pages'][ $name ] ) && Drafts::replaces( $setup['pages'][ $name ] ) ? Drafts::real( $setup['pages'][ $name ] ) : null;
+			if ( $real ) {
+				Pages::show( $wp, [ 'post_id' => $real->ID ] );
+			}
+
+			return;
+		}
 		$page = self::page( $setup, $name, $design );
 		if ( null !== $page && Pages::show( $wp, $page ) ) {
 			FrameMenu::preview( $setup, $name, (int) $wp->query_vars['page_id'] );
@@ -132,7 +157,9 @@ final class FrameView {
 	}
 
 	/**
-	 * What Pages::show() and Pages::preview() are given for one page.
+	 * What Pages::show() and Pages::preview() are given for one page. For a page that is written
+	 * again it is also what Pages::may_replace() and replace() are given, with PagePublisher's
+	 * additions, so that what is framed is what goes live.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed>  $setup  Set-up.
@@ -144,6 +171,19 @@ final class FrameView {
 		$page = $setup['pages'][ $name ] ?? null;
 		if ( null === $page ) {
 			return null;
+		}
+		if ( Drafts::replaces( $page ) ) {
+			if ( null === Drafts::real( $page ) ) {
+				return null;
+			}
+
+			// Not written yet, or published: the page itself. Its own links are named in `paths`.
+			return $page['sections'] ? [
+				'post_id'  => $page['from'],
+				'sections' => $page['sections'],
+				'links'    => self::links( $setup ) + $page['paths'],
+				'design'   => $design ? $design : Drafts::design( $setup ),
+			] : [ 'post_id' => $page['from'] ];
 		}
 		if ( ! $design && null !== Drafts::post( $page ) && '' !== $page['hash'] ) {
 			return [ 'post_id' => $page['post_id'] ];

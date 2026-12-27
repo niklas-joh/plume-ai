@@ -61,15 +61,25 @@ final class PageSource {
 	 * @return void
 	 */
 	public static function keep( int $post_id, array $sections, array $design ): void {
-		self::write(
-			$post_id,
-			[
-				'post_id'  => $post_id,
-				'sections' => $sections,
-				'designs'  => [ self::drawn_in( $design ) ],
-				'kit'      => PLUME_VERSION,
-			]
-		);
+		self::write( $post_id, self::value( $post_id, $sections, $design ) );
+	}
+
+	/**
+	 * What keep() stores, for a caller that has to know it before it is stored.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                   $post_id  The page.
+	 * @param array<int, mixed>     $sections Sections as drawn.
+	 * @param array<string, string> $design   Its design's settings.
+	 * @return array{post_id: int, sections: array<int, mixed>, designs: array<int, mixed>, kit: string}
+	 */
+	public static function value( int $post_id, array $sections, array $design ): array {
+		return [
+			'post_id'  => $post_id,
+			'sections' => $sections,
+			'designs'  => [ self::drawn_in( $design ) ],
+			'kit'      => PLUME_VERSION,
+		];
 	}
 
 	/**

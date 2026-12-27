@@ -49,17 +49,23 @@ final class SectionList {
 	private const COLUMNS = [ 2, 3, 4 ];
 
 	/**
+	 * Most sections a page may have.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_SECTIONS = 20;
+
+	/**
 	 * Size limits. Technical ones, the same for everybody.
 	 *
 	 * @since 2.7.0
 	 */
-	private const MAX_BYTES    = 40000;
-	private const MAX_SECTIONS = 20;
-	private const MAX_ENTRIES  = 12;
-	private const MAX_BUTTONS  = 2;
-	private const MAX_PLAIN    = 200;
-	private const MAX_BODY     = 2000;
-	private const MAX_LINK     = 2000;
+	private const MAX_BYTES   = 40000;
+	private const MAX_ENTRIES = 12;
+	private const MAX_BUTTONS = 2;
+	private const MAX_PLAIN   = 200;
+	private const MAX_BODY    = 2000;
+	private const MAX_LINK    = 2000;
 
 	/**
 	 * Fields of a section and of an item. Anything else is refused.
@@ -1008,7 +1014,7 @@ GUIDE;
 	 * @param string $link An allowed address.
 	 * @return bool
 	 */
-	private static function cut_on_save( string $link ): bool {
+	public static function cut_on_save( string $link ): bool {
 		return 1 === preg_match( '/^[\/#?][^:]*:/', $link );
 	}
 

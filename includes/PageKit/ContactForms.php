@@ -48,6 +48,11 @@ final class ContactForms {
 	];
 
 	/**
+	 * Holds a form's place while a page is read. No page holds this control character.
+	 */
+	private const MARK = "\x1A";
+
+	/**
 	 * The plugins that are active now.
 	 *
 	 * @since NEXT_VERSION
@@ -107,10 +112,7 @@ final class ContactForms {
 
 		$listed = [];
 		foreach ( $forms as $form ) {
-			$name = html_entity_decode( \wp_strip_all_tags( (string) $form->post_title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-			$name = trim( (string) preg_replace( '/[\p{C}\s]+/u', ' ', $name ) );
-
-			$listed[ (int) $form->ID ] = mb_substr( $name, 0, self::NAME_MAX );
+			$listed[ (int) $form->ID ] = self::name( (string) $form->post_title );
 		}
 
 		return $listed;
@@ -120,18 +122,102 @@ final class ContactForms {
 	 * The listed forms in the shape a model is given them.
 	 *
 	 * @since NEXT_VERSION
+	 * @param int[] $first Forms to name before the listed ones, however old they are, such as those on the page
+	 *                     being written again. Only usable forms, as numbered() gives them.
 	 * @return array<int, array{id: int, name: string}>
 	 */
-	public static function for_model(): array {
-		$forms = [];
-		foreach ( self::listed() as $id => $name ) {
+	public static function for_model( array $first = [] ): array {
+		$listed = self::listed();
+		$forms  = [];
+		foreach ( array_unique( array_merge( $first, array_keys( $listed ) ) ) as $id ) {
 			$forms[] = [
 				'id'   => $id,
-				'name' => $name,
+				'name' => $listed[ $id ] ?? self::name( (string) \get_post_field( 'post_title', $id, 'raw' ) ),
 			];
 		}
 
 		return $forms;
+	}
+
+	/**
+	 * Saved content with every form of an active plugin replaced by a mark, for numbered() to read back
+	 * once the rest of the shortcodes are gone. Anything that names no usable form is left as it is.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $content Saved content, block comments and all.
+	 * @return string
+	 */
+	public static function mark( string $content ): string {
+		$content = str_replace( self::MARK, '', $content );
+
+		// Contact Form 7's block holds its shortcode. WPForms' block holds only the number, in its settings.
+		$content = (string) preg_replace_callback(
+			'#<!--\s+wp:wpforms/form-selector\s+(\{.*?\})\s+/?-->#s',
+			static function ( array $found ): string {
+				$id = (int) ( json_decode( $found[1], true )['formId'] ?? 0 );
+
+				return 'wpforms' === self::plugin_of( $id ) ? self::marked( $id ) : $found[0];
+			},
+			$content
+		);
+
+		return (string) preg_replace_callback(
+			'#(?<!\[)\[(contact-form-7|wpforms)(?=[\s\]/])((?:"[^"]*"|\'[^\']*\'|[^\[\]"\'])*)\]#',
+			static function ( array $found ): string {
+				$plugin = 'wpforms' === $found[1] ? 'wpforms' : 'cf7';
+				$id     = trim( (string) ( \shortcode_parse_atts( $found[2] )['id'] ?? '' ), " \t/" );
+				// Contact Form 7 now writes letters and digits of its own, and reads them before a number.
+				$by_hash = 'cf7' === $plugin && \function_exists( 'wpcf7_get_contact_form_by_hash' ) ? \wpcf7_get_contact_form_by_hash( $id ) : null;
+				$number  = $by_hash ? (int) $by_hash->id() : ( ctype_digit( $id ) ? (int) $id : 0 );
+
+				return self::plugin_of( $number ) === $plugin ? self::marked( $number ) : $found[0];
+			},
+			$content
+		);
+	}
+
+	/**
+	 * Words with each mark of mark() written as `[form 14]`.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Words.
+	 * @return array{0: string, 1: int[]} The words, and the numbers of the forms in them, in order.
+	 */
+	public static function numbered( string $text ): array {
+		$forms = [];
+		$text  = (string) preg_replace_callback(
+			'/' . self::MARK . '(\d+)' . self::MARK . '/',
+			static function ( array $found ) use ( &$forms ): string {
+				$forms[] = (int) $found[1];
+
+				return "[form {$found[1]}]";
+			},
+			$text
+		);
+
+		return [ $text, array_values( array_unique( $forms ) ) ];
+	}
+
+	/**
+	 * The mark for one form, on a line of its own.
+	 *
+	 * @param int $id Form number.
+	 * @return string
+	 */
+	private static function marked( int $id ): string {
+		return "\n" . self::MARK . $id . self::MARK . "\n";
+	}
+
+	/**
+	 * A form's name as one short line of plain text.
+	 *
+	 * @param string $title Title as stored.
+	 * @return string
+	 */
+	private static function name( string $title ): string {
+		$name = html_entity_decode( \wp_strip_all_tags( $title ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+		return mb_substr( trim( (string) preg_replace( '/[\p{C}\s]+/u', ' ', $name ) ), 0, self::NAME_MAX );
 	}
 
 	/**

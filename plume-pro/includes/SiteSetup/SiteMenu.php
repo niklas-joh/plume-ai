@@ -50,6 +50,35 @@ final class SiteMenu {
 	}
 
 	/**
+	 * The pages the header's menu links to, in its order.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int[] Page IDs. Empty where find() names no menu.
+	 */
+	public static function page_ids(): array {
+		$found = self::find();
+		if ( 'adds' !== $found['status'] ) {
+			return [];
+		}
+		$ids = [];
+		if ( 'classic' === $found['type'] ) {
+			foreach ( self::items( $found['id'] ) as $item ) {
+				if ( 'post_type' === $item->type && 'page' === $item->object ) {
+					$ids[] = (int) $item->object_id;
+				}
+			}
+		} else {
+			foreach ( self::flat( \parse_blocks( (string) \get_post_field( 'post_content', $found['id'], 'raw' ) ) ) as $block ) {
+				if ( 'page' === ( $block['attrs']['type'] ?? '' ) && ! empty( $block['attrs']['id'] ) ) {
+					$ids[] = (int) $block['attrs']['id'];
+				}
+			}
+		}
+
+		return array_values( array_unique( $ids ) );
+	}
+
+	/**
 	 * Whether the footer of a block theme still holds the theme's example links, which lead nowhere.
 	 *
 	 * @since NEXT_VERSION

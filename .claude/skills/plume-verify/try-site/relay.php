@@ -53,6 +53,11 @@ add_filter(
 			'filename' => null,
 		];
 
+		// The plugin reads the site's own pages as a visitor does. No other address gets out.
+		if ( plume_try_own_address( (string) $url ) ) {
+			return $pre;
+		}
+
 		if ( ! str_starts_with( $url, PLUME_PROXY_URL ) ) {
 			if ( defined( 'PLUME_TRY_GUARD' ) && 'api.anthropic.com' === wp_parse_url( $url, PHP_URL_HOST ) ) {
 				return plume_try_real_request( $pre, (array) $args, (string) $url );
@@ -98,6 +103,30 @@ add_filter(
 	3
 );
 
+// A redirect is followed inside the request, past the filter above, so it is checked here.
+add_action(
+	'requests-requests.before_redirect',
+	static function ( $location ) {
+		if ( ! plume_try_own_address( (string) $location ) ) {
+			throw new \WpOrg\Requests\Exception( 'The try-out site makes no outside requests.', 'plume_try_offline' );
+		}
+	}
+);
+
+/**
+ * Whether an address is this site's own: the same scheme, host and port.
+ *
+ * @param string $url Address.
+ * @return bool
+ */
+function plume_try_own_address( string $url ): bool {
+	$origin = static function ( string $address ): string {
+		$parts = (array) wp_parse_url( $address );
+		return ( $parts['scheme'] ?? '' ) . '://' . ( $parts['host'] ?? '' ) . ':' . ( $parts['port'] ?? '' );
+	};
+	return $origin( $url ) === $origin( home_url() );
+}
+
 if ( ! defined( 'PLUME_TRY_GUARD' ) ) {
 	return;
 }
@@ -116,7 +145,7 @@ require_once PLUME_TRY_GUARD;
  */
 function plume_try_guard( callable $step ): void {
 	static $lock = null;
-	$lock ??= fopen( PLUME_TRY_RELAY . '/guard.lock', 'c' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	$lock      ??= fopen( PLUME_TRY_RELAY . '/guard.lock', 'c' ); // phpcs:ignore WordPress.WP.AlternativeFunctions
 	flock( $lock, LOCK_EX );
 
 	$file   = PLUME_TRY_RELAY . '/guard.ser';

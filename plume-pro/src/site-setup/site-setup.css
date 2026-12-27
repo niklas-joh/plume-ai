@@ -105,12 +105,20 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	max-height: 62%;
 	overflow-y: auto;
 	padding: var(--plume-space-4);
+
+	/* What takes the focus is brought above the buttons that stay at the foot. */
+	scroll-padding-block-end: min(45%, 150px);
 }
 
 /* A question's fields must not hide under the edge of a phone, so its panel
    may grow higher. :where() lets the wider layout below still win. */
 .plume-setup__panel:where(.is-asking) {
 	max-height: 82%;
+}
+
+/* The check is made on the page itself, which gets more room than the panel. */
+.plume-setup__panel:where(.is-checking) {
+	max-height: 45%;
 }
 
 .plume-setup__panel.is-alone {
@@ -162,6 +170,17 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	background: var(--plume-color-bg);
 }
 
+/* Fields to confirm run on under the foot, so what is there fades out above it. */
+.plume-setup__foot.has-more::before {
+	position: absolute;
+	bottom: 100%;
+	height: var(--plume-space-6);
+	background: linear-gradient(transparent, var(--plume-color-bg));
+	content: "";
+	inset-inline: 0;
+	pointer-events: none;
+}
+
 /* A screen on its own keeps its buttons with its words, not at the foot. */
 .plume-setup__panel.is-alone .plume-setup__foot {
 	position: static;
@@ -176,7 +195,13 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	margin-top: 0;
 }
 
-.plume-setup__seen {
+/* Room for the fade, so that the last box is clear once scrolled to. */
+.plume-setup__panel .plume-setup__foot.has-more {
+	margin-top: var(--plume-space-6);
+}
+
+.plume-setup__seen,
+.plume-setup__foot > .components-notice {
 	flex-basis: 100%;
 }
 
@@ -235,6 +260,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 .plume-setup .plume-setup-field textarea,
 .plume-setup .plume-setup-field input[type="text"] {
 	width: 100%;
+	min-height: var(--plume-tap-target);
 	padding: var(--plume-space-3) var(--plume-space-4);
 	border: 0;
 	border-radius: var(--plume-radius-lg);
@@ -252,17 +278,73 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 .plume-setup-bar {
 	display: flex;
 	flex: none;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: var(--plume-space-1);
 	min-height: 44px;
 	margin-bottom: var(--plume-space-2);
-	overflow-x: auto;
 	color: var(--plume-color-text-secondary);
-	scrollbar-width: none;
 }
 
 .plume-setup-bar > * {
 	flex: none;
+}
+
+/* Only the pages scroll. Their padding is room for the focus ring, which a
+   scrolling box would otherwise cut off. */
+.plume-setup-bar > .plume-setup-bar__pages {
+	display: flex;
+	flex: 1 1 0;
+	gap: var(--plume-space-1);
+	min-width: 0;
+	padding: 3px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.plume-setup-bar__pages .components-button {
+	flex: none;
+	max-width: calc(100% - var(--plume-space-6));
+}
+
+.plume-setup-bar__title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.plume-setup-bar__pages.is-more-before {
+	mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+
+.plume-setup-bar__pages.is-more-after {
+	mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+
+.plume-setup-bar__pages.is-more-before.is-more-after {
+	mask-image: linear-gradient(to right, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+
+/* The build does not turn a gradient round, and here the row starts on the right.
+   With both sides faded it is the same either way. */
+[dir="rtl"] .plume-setup-bar__pages.is-more-before:not(.is-more-after) {
+	mask-image: linear-gradient(to left, transparent, #000 24px);
+}
+
+[dir="rtl"] .plume-setup-bar__pages.is-more-after:not(.is-more-before) {
+	mask-image: linear-gradient(to right, transparent, #000 24px);
+}
+
+.plume-setup-bar__name {
+	margin-inline-end: var(--plume-space-2);
+	color: var(--plume-color-text-primary);
+}
+
+/* First on a phone, so that a long row of pages never scrolls it away. */
+.plume-setup-version {
+	display: flex;
+	order: -1;
+	margin-inline-end: var(--plume-space-2);
 }
 
 /* A phone already shows the phone's layout, so it has no choice to make. */
@@ -327,6 +409,29 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 /* stylelint-enable no-descending-specificity */
 
+/* A second choice is a grey fill like the fields, not an outline. */
+.plume-setup .components-button.is-secondary {
+	border: 0;
+	background: var(--plume-color-surface-2);
+	box-shadow: none;
+	color: var(--plume-color-text-primary);
+}
+
+.plume-setup .components-button.is-secondary:is(:disabled, [aria-disabled="true"]) {
+	background: var(--plume-color-surface-2);
+	color: var(--plume-color-text-secondary);
+	opacity: 0.55;
+}
+
+.plume-setup .components-button.is-secondary:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color);
+	outline-offset: 2px;
+}
+
+.plume-setup .components-button.is-secondary:hover:not(:disabled, [aria-disabled="true"]) {
+	background: var(--plume-color-border-subtle);
+}
+
 /* One family of corners, the chat home's: buttons, chips and fields. */
 .plume-setup .components-button:not(.is-link),
 .plume-setup-modal .components-button:not(.is-link) {
@@ -388,7 +493,7 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 }
 
 /* A name and what is said of it, one under the other. */
-.plume-setup-rows__text :where(b, small),
+.plume-setup-rows__text :where(b, small, .plume-setup-line),
 .plume-setup-links :where(b, span),
 .plume-setup-tiles :where(b, small) {
 	display: block;
@@ -442,6 +547,55 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 
 .plume-setup-tick .components-spinner {
 	margin: 0;
+}
+
+.plume-setup-found {
+	margin-bottom: var(--plume-space-3);
+}
+
+.plume-setup-found .plume-setup-field {
+	margin-bottom: 0;
+}
+
+/* Without the line's gap under a box, its page stands right below it. */
+.plume-setup-found :where(textarea, input) {
+	display: block;
+}
+
+.plume-setup-found .components-base-control__field {
+	margin-bottom: 0;
+}
+
+.plume-setup-found__from {
+	margin: var(--plume-space-1) 0 0;
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+/* A missing detail's box, its button beside it and the other way on under it. */
+.plume-setup-detail {
+	display: flex;
+	flex: 1 1 100%;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--plume-space-2);
+}
+
+.plume-setup-detail .plume-setup-field {
+	flex: 1 1 180px;
+	margin: 0;
+}
+
+.plume-setup-detail__or {
+	flex-basis: 100%;
+	margin: 0;
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+/* A detail's box names it, so its pages take no line of their own above. */
+.plume-setup-rows li > .plume-setup-detail + .plume-setup-rows__text {
+	flex-basis: 100%;
 }
 
 .plume-setup-links {
@@ -646,6 +800,20 @@ body.wp-admin[class*="_page_plume-site-setup"] #wpfooter {
 	.plume-setup-bar__end,
 	.plume-setup-bar:has(> .plume-setup-bar__end:only-child) {
 		display: flex;
+	}
+
+	/* A narrow window gives the pages a line of their own. */
+	.plume-setup-bar > .plume-setup-bar__pages {
+		flex-basis: 200px;
+	}
+
+	.plume-setup-version {
+		order: 0;
+		margin-inline: auto 0;
+	}
+
+	.plume-setup-version ~ .plume-setup-bar__end {
+		margin-inline-start: var(--plume-space-2);
 	}
 
 	.plume-setup__main {

@@ -1,7 +1,17 @@
 import { useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf, _n } from '@wordpress/i18n';
 import { Button, CheckboxControl } from '@wordpress/components';
-import { address, missingDetails, Row, SiteStage, Why } from '../parts';
+import {
+	address,
+	inWords,
+	isVersion,
+	losses,
+	missingDetails,
+	Row,
+	SiteStage,
+	Slow,
+	Why,
+} from '../parts';
 import { framed } from './Check';
 
 /**
@@ -23,6 +33,32 @@ function OnPages( { rows } ) {
 				</li>
 			) ) }
 		</ul>
+	);
+}
+
+/**
+ * The old links a new version no longer has, by their words.
+ *
+ * @param {string[]} words Words of the links.
+ * @return {string} A sentence, after three with a count of the rest.
+ */
+function noLinks( words ) {
+	const more = words.length - 3;
+	return sprintf(
+		/* translators: %s: the words of links, such as "Price list and Our gardens". */
+		__( 'No longer links to %s', 'plume-pro' ),
+		inWords(
+			more > 0
+				? [
+						...words.slice( 0, 3 ),
+						sprintf(
+							/* translators: %d: number of further links. */
+							_n( '%d more', '%d more', more, 'plume-pro' ),
+							more
+						),
+					]
+				: words
+		)
 	);
 }
 
@@ -55,7 +91,11 @@ export default function Publish( {
 	const pages = state.pages.filter(
 		( page ) => page.wanted && 'written' === page.state
 	);
-	const gaps = pages.filter( ( page ) => page.to_check.length );
+	// A new version with a detail missing is never published.
+	const gaps = pages.filter(
+		( page ) => page.to_check.length && ! isVersion( page )
+	);
+	const existing = 'existing' === state.kind;
 	const missing = missingDetails( gaps );
 	// Links between the new pages are Plume's own. Any other address, and every
 	// email address and phone number, is for the person to read.
@@ -87,11 +127,20 @@ export default function Publish( {
 			].map( ( one ) => one.title )
 		),
 	];
-	const titles = pages
-		.filter( ( page ) => ! live.includes( page.title ) )
-		.map( ( page ) => page.title )
-		.join( ', ' );
-	const menuNote =
+	const due = pages.filter( ( page ) => ! live.includes( page.title ) );
+	const titlesOf = ( list ) =>
+		list.map( ( page ) => page.title ).join( ', ' );
+	const titles = titlesOf( due.filter( ( page ) => ! isVersion( page ) ) );
+	// Each lost link is named in a row of its own.
+	const gone = ( page ) =>
+		losses( page.loses.filter( ( code ) => 'links' !== code ) );
+	const versions = due.filter( isVersion );
+	// A new version keeps its place in the menu, so only new pages are added.
+	const adds = pages.some( ( page ) => ! isVersion( page ) );
+	const blocked = versions.some(
+		( page ) => page.to_check.length || page.edited || page.problem
+	);
+	let menuNote =
 		'adds' === state.menu?.status
 			? ! state.can.menu &&
 				__(
@@ -99,6 +148,9 @@ export default function Publish( {
 					'plume-pro'
 				)
 			: state.menu?.reason;
+	if ( ! adds ) {
+		menuNote = '';
+	}
 
 	// By this tab or another request.
 	const running = busy.publish || state.publishing;
@@ -125,6 +177,51 @@ export default function Publish( {
 					<p>{ __( 'Publishing did not finish.', 'plume-pro' ) }</p>
 				) }
 				<ul className="plume-setup-rows">
+					{ versions.length > 0 && (
+						<Row
+							title={ titlesOf( versions ) }
+							note={ __(
+								'New version, same address',
+								'plume-pro'
+							) }
+						/>
+					) }
+					{ versions.filter( gone ).map( ( page ) => (
+						<Row
+							key={ `lost-${ page.name }` }
+							title={ page.title }
+							note={ sprintf(
+								/* translators: %s: what is lost, such as "a map and a video". */
+								__( 'Will no longer have %s', 'plume-pro' ),
+								gone( page )
+							) }
+						/>
+					) ) }
+					{ versions
+						.filter( ( page ) => page.links_left?.length )
+						.map( ( page ) => (
+							<Row
+								key={ `links-${ page.name }` }
+								title={ page.title }
+								note={ noLinks( page.links_left ) }
+							/>
+						) ) }
+					{ versions.some( ( page ) => page.figures?.length ) && (
+						<Row
+							title={ __( 'Check these figures', 'plume-pro' ) }
+							note={ versions
+								.filter( ( page ) => page.figures?.length )
+								.map( ( page ) =>
+									sprintf(
+										/* translators: 1: figures found on a new version. 2: page title. */
+										__( '%1$s on %2$s', 'plume-pro' ),
+										page.figures.join( ', ' ),
+										page.title
+									)
+								)
+								.join( '; ' ) }
+						/>
+					) }
 					{ titles && (
 						<Row
 							title={ titles }
@@ -152,7 +249,7 @@ export default function Publish( {
 							/>
 						</li>
 					) }
-					{ state.front && ! state.can.front && (
+					{ state.front?.for_admin && (
 						<Row
 							note={ __(
 								'An administrator can make Home your front page.',
@@ -160,20 +257,22 @@ export default function Publish( {
 							) }
 						/>
 					) }
-					{ 'adds' === state.menu?.status && state.can.menu && (
-						<li>
-							<CheckboxControl
-								__nextHasNoMarginBottom
-								className="plume-setup-rows__text"
-								label={ __(
-									'Add the new pages to your menu',
-									'plume-pro'
-								) }
-								checked={ menu }
-								onChange={ setMenu }
-							/>
-						</li>
-					) }
+					{ adds &&
+						'adds' === state.menu?.status &&
+						state.can.menu && (
+							<li>
+								<CheckboxControl
+									__nextHasNoMarginBottom
+									className="plume-setup-rows__text"
+									label={ __(
+										'Add the new pages to your menu',
+										'plume-pro'
+									) }
+									checked={ menu }
+									onChange={ setMenu }
+								/>
+							</li>
+						) }
 					{ menuNote && (
 						<Row note={ menuNote }>
 							{ state.menu.url && (
@@ -202,6 +301,15 @@ export default function Publish( {
 						</li>
 					) }
 				</ul>
+				{ state.language && (
+					<p>
+						{ sprintf(
+							/* translators: %s: name of a language. */
+							__( 'Only your %s pages change.', 'plume-pro' ),
+							state.language
+						) }
+					</p>
+				) }
 				{ addresses.size > 0 && (
 					<>
 						<h2>
@@ -226,6 +334,14 @@ export default function Publish( {
 				) }
 				<Why refusal={ state.refusal } error={ error } />
 				<div className="plume-setup__foot">
+					{ existing && (
+						<p className="plume-setup__cost">
+							{ __(
+								'You can put everything back afterwards.',
+								'plume-pro'
+							) }
+						</p>
+					) }
 					{ gaps.length > 0 && (
 						<CheckboxControl
 							__nextHasNoMarginBottom
@@ -245,7 +361,8 @@ export default function Publish( {
 						disabled={
 							running ||
 							! state.can.publish ||
-							( gaps.length > 0 && ! seen )
+							( gaps.length > 0 && ! seen ) ||
+							( blocked && ! unfinished )
 						}
 						accessibleWhenDisabled
 						onClick={ publish }
@@ -254,6 +371,7 @@ export default function Publish( {
 							? __( 'Publishing…', 'plume-pro' )
 							: __( 'Publish my site', 'plume-pro' ) }
 					</Button>
+					<Slow busy={ running || busy.undo } />
 					{ ! running && ! unfinished && (
 						<Button
 							__next40pxDefaultSize

@@ -51,7 +51,8 @@ class TierStatusPage {
 	 * @since 2.7.0 Offers Claude through WordPress in place of an own key where new keys are
 	 *                     not taken, and says Plume Pro will need a newer WordPress on an old one.
 	 * @since NEXT_VERSION Part of Settings, so without a header and the link to the API keys.
-	 * @since NEXT_VERSION The upgrade card shows the set-up of a new site, with a picture.
+	 * @since NEXT_VERSION The upgrade card shows the set-up of a site: a new one, or a new look for one
+	 *                     that has pages.
 	 * @return void
 	 */
 	public static function render_sections(): void {
@@ -65,8 +66,11 @@ class TierStatusPage {
 
 		// The allowance is Plume credits, so it does nothing for text that goes another way.
 		$allowance_note = Connection::CONNECTED === Connection::get() || Connection::writes_own_route() || Connection::must_choose()
-			? __( 'The larger allowance applies when Plume uses Plume credits. Plan my week and setting up a new site work with either.', 'plume' )
+			? __( 'The larger allowance applies when Plume uses Plume credits.', 'plume' )
 			: '';
+		if ( Connection::writes_own_route() && 'ollama' === ProviderFactory::default_slug() ) {
+			$allowance_note .= ' ' . __( 'A new look and a new site cannot be written with Ollama.', 'plume' );
+		}
 
 		$ending = OwnKeyEnding::for_credit_actions();
 
@@ -84,14 +88,15 @@ class TierStatusPage {
 			<?php if ( 'free' === $tier && ! $pro_active ) : ?>
 			<div class="card plume-upgrade-card">
 				<h2><?php esc_html_e( 'Upgrade your plan', 'plume' ); ?></h2>
-				<p><?php esc_html_e( 'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, more page layouts, a guided set-up for a new site, which writes your main pages together in one design, and a larger monthly allowance.', 'plume' ); ?> <?php echo esc_html( $ending['useConnector'] ? __( 'Plume AI stays free either way, and your own Claude account, connected in WordPress, uses no Plume credits.', 'plume' ) : __( 'Plume AI stays free either way, and your own API key has no credit limit.', 'plume' ) ); ?></p>
+				<div class="plume-upgrade-feature">
+					<img src="<?php echo esc_url( PLUME_URL . 'assets/samples/site-setup.webp' ); ?>" alt="<?php echo esc_attr__( 'A café homepage before and after: plain text with a small photo, then the new version with a large photo, a headline and a button to book a table.', 'plume' ); ?>" width="560" height="315">
+					<p><strong><?php esc_html_e( 'Give your site a new look', 'plume' ); ?></strong><br><?php esc_html_e( 'Compare it with today’s pages, publish it in one go, and put everything back with one press.', 'plume' ); ?></p>
+					<p class="plume-upgrade-limits"><?php esc_html_e( 'Up to eight pages, once per site. Not for Elementor, Divi or other page builders.', 'plume' ); ?></p>
+				</div>
+				<p><?php esc_html_e( 'Also in Plume Pro: a guided start for a new site, more page layouts, a calendar for your posts, Plan my week and a larger monthly allowance.', 'plume' ); ?></p>
 				<?php if ( '' !== $allowance_note ) : ?>
 				<p><?php echo esc_html( $allowance_note ); ?></p>
 				<?php endif; ?>
-				<div class="plume-upgrade-feature">
-					<img src="<?php echo esc_url( PLUME_URL . 'assets/samples/site-setup.webp' ); ?>" alt="<?php echo esc_attr__( 'One homepage in three designs', 'plume' ); ?>" width="560" height="315">
-					<p><?php esc_html_e( 'Starting a new site? Answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. For sites without pages of their own yet, in the WordPress editor (Gutenberg), not Elementor or Divi. It does not work with an Ollama server.', 'plume' ); ?></p>
-				</div>
 				<div class="plume-upgrade-actions">
 					<?php if ( '' !== $ending['needsUpdate'] ) : ?>
 					<span>

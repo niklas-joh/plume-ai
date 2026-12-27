@@ -78,7 +78,6 @@ class SiteSetupTest extends \WP_UnitTestCase {
 	public function test_a_page_of_the_persons_own_or_a_chosen_front_page_is_not_empty(): void {
 		$own = self::page();
 		$this->assertFalse( SiteSetup::site_is_empty() );
-		$this->assertSame( 'not_empty', SiteSetup::start_refusal()['code'] );
 		wp_delete_post( $own, true );
 
 		$sample = self::page( [ 'post_name' => 'sample-page' ] );

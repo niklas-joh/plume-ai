@@ -106,6 +106,7 @@ final class TurnRunner {
 		$pictures_read            = false;
 		$version_tried            = false;
 		$synced_left_out          = false;
+		$shortcodes_left_out      = false;
 		$not_saved                = [];
 		$pending_plan_message     = '';
 		$refused_plan_rounds      = 0;
@@ -318,6 +319,8 @@ final class TurnRunner {
 					if ( isset( $result['from'] ) ) {
 						$page_card['from'] = (string) $result['from'];
 						$synced_left_out   = 'synced_left_out' === ( $result['note'] ?? '' );
+
+						$shortcodes_left_out = ! empty( $result['shortcodes_left_out'] );
 					}
 				} elseif ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
@@ -387,6 +390,9 @@ final class TurnRunner {
 					$message = sprintf( __( 'I have written a new version of “%s”. Open it to see it in the editor. The original page stays as it is.', 'plume' ), $page_card['from'] );
 					if ( $synced_left_out ) {
 						$message .= ' ' . __( 'Its synced sections were not copied.', 'plume' );
+					}
+					if ( $shortcodes_left_out ) {
+						$message .= ' ' . __( 'Text inside shortcodes was not copied.', 'plume' );
 					}
 				}
 				if ( $plan_held_back ) {

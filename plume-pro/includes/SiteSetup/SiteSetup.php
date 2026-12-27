@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\SiteSetup;
 
+use Plume\Extension\Api;
 use Plume\Extension\Pages;
 use Plume\Pro\Admin\SiteSetupPage;
 use Plume\Pro\Licensing\Freemius;
@@ -19,10 +20,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The rules of the guided set-up of an empty site.
+ * The rules of the guided set-up of a site: a new one, or one whose pages get new versions.
  *
  * A reason against is `{code, message, url}`. The codes are those of Plume's Pages, and besides
- * them `licence`, `switched_off` and `not_empty`. `url` is where the person can put it right, or ''.
+ * them `licence`, `switched_off`, `not_empty` and `none`. `url` is where the person can put it right, or ''.
  *
  * @since NEXT_VERSION
  */
@@ -132,7 +133,7 @@ final class SiteSetup {
 	 */
 	public static function blocked(): ?array {
 		if ( ! self::enabled() ) {
-			return self::reason( 'switched_off', \__( 'Setting up a new site is switched off on this site.', 'plume-pro' ) );
+			return self::reason( 'switched_off', \__( 'Setting up your site is switched off on this site.', 'plume-pro' ) );
 		}
 		if ( ! self::licensed() ) {
 			return self::reason( 'licence', \__( 'Your Plume Pro licence has ended. You can finish and publish the pages you have.', 'plume-pro' ), Freemius::licence_page_url() );
@@ -150,11 +151,32 @@ final class SiteSetup {
 	 * @return array{code: string, message: string, url: string}|null Null when it can.
 	 */
 	public static function start_refusal(): ?array {
-		if ( ! self::site_is_empty() ) {
-			return self::reason( 'not_empty', \__( 'For now this sets up sites that have no pages of their own yet.', 'plume-pro' ), \admin_url( 'admin.php?page=plume' ) );
+		$kind = SiteReader::kind();
+		if ( 'none' !== $kind ) {
+			// The way back holds one set of pages, so it is put back before pages are written over again.
+			return self::blocked() ?? ( 'existing' === $kind && null !== SetupStore::read_record() ? self::with_url( self::one_at_a_time() ) : null );
+		}
+		$chat = \admin_url( 'admin.php?page=plume' );
+		// An older Plume AI beside this one can only set up a new site.
+		if ( ! Api::supports( 'pages.replace' ) ) {
+			return self::reason( 'not_empty', \__( 'For now this sets up sites that have no pages of their own yet.', 'plume-pro' ), $chat );
 		}
 
-		return self::blocked();
+		// Switched off or without a licence, no page passes, and that reason comes first.
+		return self::blocked() ?? self::reason( 'none', SiteReader::none_reason(), $chat );
+	}
+
+	/**
+	 * Why a site with something to put back gets no further set-up of its pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{code: string, message: string}
+	 */
+	public static function one_at_a_time(): array {
+		return [
+			'code'    => 'not_put_back',
+			'message' => \__( 'Put everything back before you give your site another new look. Single pages can be changed in chat.', 'plume-pro' ),
+		];
 	}
 
 	/**
@@ -234,12 +256,13 @@ final class SiteSetup {
 		}
 		$setup   = SetupStore::read();
 		$record  = SetupStore::read_record();
+		$looks   = 'existing' === ( $setup['kind'] ?? $record['kind'] ?? '' );
 		$undoing = $record && ! empty( $record['undoing'] );
 		// A set-up that was published in part, and then put back in part, has nothing left to set up.
 		if ( null !== $setup && 'live' !== $setup['step'] && ! ( $undoing && $record['setup'] === $setup['id'] ) ) {
 			return \get_current_user_id() === (int) $setup['user']
 				? [
-					'title' => \__( 'Finish setting up your site', 'plume-pro' ),
+					'title' => $looks ? \__( 'Finish your new look', 'plume-pro' ) : \__( 'Finish setting up your site', 'plume-pro' ),
 					'text'  => '',
 				]
 				: null;
@@ -254,17 +277,24 @@ final class SiteSetup {
 		}
 		if ( $record && $record['done'] && ! $undoing && ! $record['hidden'] && $record['at'] > \time() - self::LIVE_CARD_DAYS * DAY_IN_SECONDS ) {
 			return [
-				'title' => \__( 'Your new site is live', 'plume-pro' ),
+				'title' => 'existing' === $record['kind'] ? \__( 'Your new look is live', 'plume-pro' ) : \__( 'Your new site is live', 'plume-pro' ),
 				'text'  => \__( 'View it, or put everything back.', 'plume-pro' ),
 			];
 		}
 
-		return null === $setup && null === self::start_refusal()
-			? [
-				'title' => \__( 'Set up my new site', 'plume-pro' ),
-				'text'  => '',
-			]
-			: null;
+		if ( null !== $setup ) {
+			return null;
+		}
+		$empty = self::site_is_empty();
+		// A site with pages that has had a set-up gets no second card.
+		if ( ( ! $empty && $record ) || null !== self::start_refusal() ) {
+			return null;
+		}
+
+		return [
+			'title' => $empty ? \__( 'Set up my new site', 'plume-pro' ) : \__( 'A new look for my site', 'plume-pro' ),
+			'text'  => '',
+		];
 	}
 
 	/**

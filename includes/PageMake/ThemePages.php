@@ -509,6 +509,32 @@ final class ThemePages {
 	}
 
 	/**
+	 * The settings for_page() stands for, as they are stored on a page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>} $theme From for_page().
+	 * @return array<string, string|array<string, string>> Meta key => value.
+	 */
+	public static function meta_of( array $theme ): array {
+		return $theme['meta'] + ( '' === $theme['template'] ? [] : [ '_wp_page_template' => $theme['template'] ] );
+	}
+
+	/**
+	 * Every meta key that meta_of() can give, on any theme.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	public static function meta_keys(): array {
+		$keys = [ '_wp_page_template' ];
+		foreach ( self::SETTINGS as $settings ) {
+			$keys = array_merge( $keys, array_keys( $settings['meta'] ) );
+		}
+
+		return array_values( array_unique( $keys ) );
+	}
+
+	/**
 	 * Whether a block theme's page template holds the title block.
 	 *
 	 * @since NEXT_VERSION

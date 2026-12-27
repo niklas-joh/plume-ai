@@ -41,6 +41,13 @@ final class BeforeCopies {
 	public const KEEP = 5;
 
 	/**
+	 * Where Pages::replace() notes what it is changing. Private to the page, as the copies are.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const REPLACED_KEY = '_plume_page_replaced';
+
+	/**
 	 * Keep the copies out of export files.
 	 *
 	 * @since 2.7.0
@@ -60,7 +67,7 @@ final class BeforeCopies {
 	 * @return mixed The keys without Plume's.
 	 */
 	public static function keep_off_translations( mixed $keys ): mixed {
-		return \is_array( $keys ) ? array_values( array_diff( $keys, [ self::META_KEY ] ) ) : $keys;
+		return \is_array( $keys ) ? array_values( array_diff( $keys, [ self::META_KEY, self::REPLACED_KEY ] ) ) : $keys;
 	}
 
 	/**
@@ -72,7 +79,7 @@ final class BeforeCopies {
 	 * @return bool
 	 */
 	public static function skip_export( $skip, string $meta_key ): bool {
-		return self::META_KEY === $meta_key || (bool) $skip;
+		return self::META_KEY === $meta_key || self::REPLACED_KEY === $meta_key || (bool) $skip;
 	}
 
 	/**
@@ -81,10 +88,11 @@ final class BeforeCopies {
 	 * @since 2.7.0
 	 * @param int    $post_id Page.
 	 * @param string $before  Content as it is now.
+	 * @param bool   $in_full Keep the content itself, never only a pointer to a revision.
 	 * @return array|null The stored copy, or null when it could not be stored.
 	 */
-	public static function add( int $post_id, string $before ): ?array {
-		$revision = self::revision_holding( $post_id, $before );
+	public static function add( int $post_id, string $before, bool $in_full = false ): ?array {
+		$revision = $in_full ? 0 : self::revision_holding( $post_id, $before );
 		$copy     = [
 			'id'      => \wp_generate_uuid4(),
 			'post_id' => $post_id,

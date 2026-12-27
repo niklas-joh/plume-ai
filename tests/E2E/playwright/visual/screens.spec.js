@@ -994,6 +994,153 @@ async function expectFrames( page, frames, count ) {
 		.toBe( true );
 }
 
+/*
+ * The set-up of a site that has pages, built on step 1's fixtures. "Today" is a
+ * fixed page of the same kind in another look, so it reads as the old site.
+ */
+const todayUrl = ( slug ) =>
+	`/?plume_visual_page=${ slug }&plume_look=editorial`;
+
+const { pages: NEW_SITE_PAGES } = fx.SETUP_STATES.check;
+
+/**
+ * A page that gets a new version, from one of step 1's pages.
+ *
+ * @param {number} index Which of them.
+ * @param {string} slug  Which fixed page shows it today.
+ * @param {Object} more  Overrides.
+ * @return {Object} As the state holds it.
+ */
+const newVersion = ( index, slug, more = {} ) => ( {
+	...NEW_SITE_PAGES[ index ],
+	to_check: [],
+	contacts: [],
+	mode: 'replace',
+	loses: [],
+	links_left: [],
+	figures: [],
+	problem: '',
+	cost: { low: 4, high: 8 },
+	today_url: todayUrl( slug ),
+	...more,
+} );
+
+const VERSIONS = [
+	newVersion( 0, 'home', { path: '/' } ),
+	newVersion( 1, 'services', { loses: [ 'map' ] } ),
+	newVersion( 2, 'about', { links_left: [ 'Price list' ] } ),
+];
+
+// Planned, so it has today's picture only.
+const planned = ( page ) => ( {
+	...page,
+	state: 'planned',
+	hash: '',
+	frame_url: '',
+	open_url: '',
+	edit_url: '',
+} );
+
+const OLD_SITE = {
+	...fx.SETUP_STATES.start,
+	kind: 'existing',
+	view_url: todayUrl( 'home' ),
+	read: false,
+	understood: false,
+	found: [],
+	lead: '',
+	others: {},
+	language: '',
+	site: {
+		can_read: true,
+		home_note: '',
+		pages: [ 'Home', 'Services', 'About' ].map( ( title ) => ( {
+			title,
+			url: todayUrl( title.toLowerCase() ),
+		} ) ),
+		estimate: { low: 3, high: 5 },
+		plan_estimate: { low: 2, high: 2 },
+	},
+};
+
+const OLD_SITE_READ = {
+	...OLD_SITE,
+	read: true,
+	lead: 'p1',
+	sentence: fx.SETUP_STATES.design.sentence,
+};
+
+const OLD_SITE_CHOSEN = { ...OLD_SITE_READ, understood: true, spent: 9 };
+
+const OLD_SITE_WRITTEN = {
+	...OLD_SITE_CHOSEN,
+	step: 'check',
+	spent: 31,
+	front: { offer: false, ticked: false, warning: '' },
+	menu: { status: 'none', reason: '', url: '', ticked: false },
+	pages: VERSIONS,
+};
+
+const EXISTING_STATES = {
+	read: OLD_SITE,
+	understood: {
+		...OLD_SITE_READ,
+		pages: [ planned( VERSIONS[ 0 ] ) ],
+		found: [
+			[ 'story', 'How it started', 'A nursery on Marsh Lane.', 'about' ],
+			[ 'phone', 'Phone', '01353 000000', 'services' ],
+		].map( ( [ id, label, value, slug ] ) => ( {
+			id,
+			label,
+			value,
+			from: {
+				title: slug === 'about' ? 'About' : 'Services',
+				url: todayUrl( slug ),
+			},
+		} ) ),
+	},
+	design: { ...OLD_SITE_CHOSEN, step: 'design', pages: [ VERSIONS[ 0 ] ] },
+	pages: {
+		...OLD_SITE_CHOSEN,
+		step: 'pages',
+		estimate: { low: 6, high: 16 },
+		others: {
+			count: 2,
+			builder: { title: 'Shop', count: 1, name: 'Elementor' },
+		},
+		pages: [
+			VERSIONS[ 0 ],
+			planned( VERSIONS[ 1 ] ),
+			planned( { ...VERSIONS[ 2 ], loses: [ 'gallery' ] } ),
+			{
+				...planned( NEW_SITE_PAGES[ 3 ] ),
+				mode: 'create',
+				purpose: 'Address, opening hours and email',
+				to_check: [],
+				contacts: [],
+				today_url: '',
+			},
+		],
+	},
+	check: {
+		...OLD_SITE_WRITTEN,
+		pages: [
+			...VERSIONS.slice( 0, 2 ),
+			// A new version with a detail missing is not drawn yet.
+			{
+				...VERSIONS[ 2 ],
+				to_check: [
+					{ label: 'Email address', text: '[email address]' },
+				],
+				hash: 'undrawn-p3',
+				frame_url: '',
+				open_url: '',
+			},
+		],
+	},
+	publish: OLD_SITE_WRITTEN,
+};
+
 /**
  * Captures the new site set-up at one step. The state is a fixture, and the
  * visual-state mu-plugin loads the screen and draws the pages in its frames.
@@ -1003,7 +1150,7 @@ async function expectFrames( page, frames, count ) {
  * @param {string}                                    args.baseURL
  * @param {import('@playwright/test').TestInfo}       args.testInfo
  * @param {string}                                    id    Screen id.
- * @param {string}                                    state Key of fx.SETUP_STATES.
+ * @param {string|Object}                             state Key of fx.SETUP_STATES, or a state.
  * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the step.
  * @return {Promise<void>}
  */
@@ -1014,7 +1161,12 @@ async function captureSetup( { page, baseURL, testInfo }, id, state, ready ) {
 			{
 				method: 'GET',
 				route: /^\/site-setup$/,
-				reply: json( 200, fx.SETUP_STATES[ state ] ),
+				reply: json(
+					200,
+					'string' === typeof state
+						? fx.SETUP_STATES[ state ]
+						: state
+				),
 			},
 		],
 	} );
@@ -1078,6 +1230,23 @@ async function expectSite( page, pictures = 0 ) {
 		),
 		1 + pictures
 	);
+}
+
+/**
+ * Waits for today's page in the frame. Its footer sits at the lower edge of the
+ * shot and was painted in some runs only, so it is left out.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<void>}
+ */
+async function expectToday( page ) {
+	await expectSite( page );
+	await page
+		.frameLocator( '.plume-setup-frame__page iframe' )
+		.locator( 'footer' )
+		.evaluate( ( footer ) => {
+			footer.style.visibility = 'hidden';
+		} );
 }
 
 /**
@@ -1175,6 +1344,90 @@ const CAPTURE = {
 			await expectHeading( page, 'Your site is live' );
 			await expectSite( page );
 		} );
+	},
+
+	// The set-up of a site that has pages.
+	async 'setup-old-read'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-read',
+			EXISTING_STATES.read,
+			async ( page ) => {
+				await expectHeading( page, 'Shall I read your site first?' );
+				await expectToday( page );
+			}
+		);
+	},
+
+	async 'setup-old-understood'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-understood',
+			EXISTING_STATES.understood,
+			async ( page ) => {
+				await expectHeading( page, 'Here is what I understood' );
+				await expectToday( page );
+			}
+		);
+	},
+
+	async 'setup-old-design'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-design',
+			EXISTING_STATES.design,
+			async ( page ) => {
+				await expectHeading( page, 'Which design suits you?' );
+				await expect(
+					page.getByRole( 'button', { name: 'Today' } )
+				).toBeVisible( { timeout: READY_TIMEOUT } );
+				await expectSite( page, 3 );
+			}
+		);
+	},
+
+	async 'setup-old-pages'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-pages',
+			EXISTING_STATES.pages,
+			async ( page ) => {
+				await expectHeading( page, 'Your pages' );
+				// The added page has no picture until it is written.
+				await expectFrames(
+					page,
+					page.locator( '.plume-setup-thumb iframe' ),
+					3
+				);
+			}
+		);
+	},
+
+	async 'setup-old-check'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-check',
+			EXISTING_STATES.check,
+			async ( page ) => {
+				await expectHeading( page, 'Walk through your site' );
+				await expectSite( page );
+			}
+		);
+	},
+
+	async 'setup-old-publish'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-publish',
+			EXISTING_STATES.publish,
+			async ( page ) => {
+				await page
+					.getByRole( 'button', { name: 'Get ready to publish' } )
+					.click();
+				await expectHeading( page, 'What changes when you publish' );
+				await expectSite( page );
+			}
+		);
 	},
 
 	async connect( args ) {

@@ -47,6 +47,55 @@ final class FrontFrame {
 	 * @return void
 	 */
 	public static function serve( \WP $wp, \WP_Post $page ): void {
+		self::frame( $wp, $page );
+	}
+
+	/**
+	 * Turn this front end request into a real page with other content, as it would be once saved.
+	 * Menu, front page, featured image and parent are the real ones. Nothing is saved or cached. The
+	 * caller has already checked the nonce and that this person may see it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP                                                                                           $wp      The request.
+	 * @param \WP_Post                                                                                      $page    The saved page.
+	 * @param string                                                                                        $content Block content to show on it.
+	 * @param array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>} $theme   From ThemePages.
+	 * @return void
+	 */
+	public static function swap( \WP $wp, \WP_Post $page, string $content, array $theme ): void {
+		// Neither the copy nor anything read for it may reach a visitor through a cache.
+		wp_suspend_cache_addition( true );
+
+		$copy               = clone $page;
+		$copy->post_content = $content;
+		// The settings the page would be given. Every other one answers as stored.
+		$meta    = ThemePages::meta_of( $theme ) + [ PageMaker::META => [ 'shows_title' => $theme['shows_title'] ] ];
+		$answers = static function ( mixed $value, int $id, string $key ) use ( $page, $meta ): mixed {
+			if ( $id !== $page->ID ) {
+				return $value;
+			}
+			if ( '' === $key ) {
+				// Some themes read every setting at once. Each is as stored, so an array comes serialised.
+				$given = array_map( static fn( string|array $stored ): array => [ maybe_serialize( $stored ) ], $meta );
+
+				return array_merge( (array) ( update_meta_cache( 'post', [ $id ] )[ $id ] ?? [] ), $given );
+			}
+
+			return isset( $meta[ $key ] ) ? [ $meta[ $key ] ] : $value;
+		};
+		add_filter( 'get_post_metadata', $answers, 10, 3 );
+
+		self::frame( $wp, $copy );
+	}
+
+	/**
+	 * What every frame does: the request is not cached or indexed, has no admin bar, and shows this page.
+	 *
+	 * @param \WP      $wp   The request.
+	 * @param \WP_Post $page Page for the main query.
+	 * @return void
+	 */
+	private static function frame( \WP $wp, \WP_Post $page ): void {
 		nocache_headers();
 		if ( ! headers_sent() ) {
 			header( 'X-Robots-Tag: noindex, nofollow' );
@@ -106,10 +155,7 @@ final class FrontFrame {
 	 * @return \WP_Post
 	 */
 	public static function page( int $id, string $title, string $content, array $theme ): \WP_Post {
-		$meta = $theme['meta'];
-		if ( '' !== $theme['template'] ) {
-			$meta['_wp_page_template'] = $theme['template'];
-		}
+		$meta = ThemePages::meta_of( $theme );
 		// As on a made page, for themes whose title is turned off while the page is shown.
 		$meta[ PageMaker::META ] = [ 'shows_title' => $theme['shows_title'] ];
 		self::hold_meta( $id, $meta );

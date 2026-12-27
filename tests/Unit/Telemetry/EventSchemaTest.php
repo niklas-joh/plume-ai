@@ -51,6 +51,16 @@ class EventSchemaTest extends TestCase {
 		);
 	}
 
+	public function test_upgrade_click_accepts_the_line_under_a_page_in_chat(): void {
+		$this->assertSame(
+			[
+				'placement' => 'chat_pages',
+				'screen'    => 'chat',
+			],
+			EventSchema::sanitise( 'upgrade_click', [ 'placement' => 'chat_pages', 'screen' => 'chat' ] )
+		);
+	}
+
 	public function test_upgrade_click_still_blanks_unknown_placement_and_screen(): void {
 		$this->assertSame(
 			[

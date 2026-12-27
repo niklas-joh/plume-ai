@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\Admin\AdminMenu;
+use Plume\Admin\LicencePanel;
 use Plume\Core\RestApi;
 use Plume\Tiers\CreditStatus;
 
@@ -31,6 +33,14 @@ final class PagesRestController {
 	 * @return void
 	 */
 	public function register_routes(): void {
+		RestApi::register(
+			'/pages/hint',
+			RestApi::require_cap( 'manage_options' ),
+			[
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => [ $this, 'close_hint' ],
+			]
+		);
 		$look = [
 			'type'    => 'string',
 			'pattern' => PageLooks::ID_PATTERN,
@@ -61,6 +71,48 @@ final class PagesRestController {
 				'args'     => [ 'look' => [ 'required' => true ] + $look ],
 			]
 		);
+	}
+
+	/**
+	 * User meta saying that this person has closed the line about Plume Pro under a page's card.
+	 */
+	private const HINT_CLOSED = 'plume_chat_pages_hint';
+
+	/**
+	 * Close the line about Plume Pro under a page's card, for good.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \WP_REST_Response
+	 */
+	public function close_hint(): \WP_REST_Response {
+		\update_user_meta( \get_current_user_id(), self::HINT_CLOSED, '1' );
+
+		return new \WP_REST_Response( [ 'closed' => true ] );
+	}
+
+	/**
+	 * Where the line about Plume Pro under a finished page leads. It is shown to somebody who may
+	 * manage the site, without Plume Pro, who has two pages made by Plume and has not closed it.
+	 *
+	 * @return string '' when the line is not shown.
+	 */
+	private static function hint_url(): string {
+		$user = \get_current_user_id();
+		if ( ! \current_user_can( 'manage_options' ) || LicencePanel::pro_is_active() || \get_user_meta( $user, self::HINT_CLOSED, true ) ) {
+			return '';
+		}
+		$pages = \get_posts(
+			[
+				'post_type'   => 'page',
+				'post_status' => 'any',
+				'author'      => $user,
+				'meta_key'    => PageMaker::META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- two rows at most, when a card is opened.
+				'numberposts' => 2,
+				'fields'      => 'ids',
+			]
+		);
+
+		return \count( $pages ) < 2 ? '' : AdminMenu::plan_url() . '#plume-plan';
 	}
 
 	/**
@@ -167,7 +219,11 @@ final class PagesRestController {
 			return $state;
 		}
 
-		$card  = self::card( $id, $lookup ) + $state;
+		$card = self::card( $id, $lookup ) + $state;
+		$hint = 'made' === $state['state'] ? self::hint_url() : '';
+		if ( '' !== $hint ) {
+			$card['pro_hint'] = $hint;
+		}
 		$found = 'made' === $state['state'] && PageLooks::enabled() ? PageRedraw::check( $id, \get_current_user_id() ) : null;
 		if ( \is_array( $found ) ) {
 			$card['can_change'] = true;

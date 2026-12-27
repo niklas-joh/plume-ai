@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       Plume Pro
  * Plugin URI:        https://wpaimind.com/pro/
- * Description:       A content calendar, Plan my week, new site set-up, more page layouts and a larger monthly allowance for Plume AI. Needs Plume AI to be active.
+ * Description:       A content calendar, Plan my week, a guided site set-up, more page layouts and a larger monthly allowance for Plume AI. Needs Plume AI to be active.
  * Version:           2.7.0
  * Requires at least: 6.9
  * Requires PHP:      8.1

@@ -29,7 +29,7 @@ const pending = ( state, again ) =>
  * @param {Function} send    From useSetup().
  * @param {Function} refresh From useSetup().
  * @return {{current: string, halt: ?Object, queue: string[], write: Function, resume: Function, recover: Function}}
- *         `queue` is what is still to write, `write( name, again )` writes one page, `resume( names )` forgets what was
+ *         `queue` is what is still to write, `write( name, again, hash )` writes one page, `resume( names )` forgets what was
  *         tried and queues the pages asked for, `recover()` follows a lost request.
  */
 export function useWriting( state, send, refresh ) {
@@ -63,18 +63,23 @@ export function useWriting( state, send, refresh ) {
 	);
 
 	const write = useCallback(
-		async ( name, rewrite = false ) => {
+		async ( name, rewrite = false, hash = '' ) => {
 			tried.current.add( name );
 			setAgain( ( names ) => names.filter( ( one ) => one !== name ) );
 			setCurrent( name );
 			setHalt( null );
 			const got = await send( 'write', {
 				path: `/pages/${ name }`,
-				data: rewrite ? { again: true } : {},
+				data: rewrite ? { again: true, ...( hash && { hash } ) } : {},
 			} );
 			if ( got?.lost ) {
 				await recover();
-			} else if ( got?.answer?.refusal ) {
+			} else if (
+				got?.answer?.refusal &&
+				// What is about one page is said on its row, and the rest goes on.
+				! got.answer.pages?.find( ( page ) => page.name === name )
+					?.problem
+			) {
 				setHalt( got.answer.refusal );
 			}
 			setCurrent( '' );

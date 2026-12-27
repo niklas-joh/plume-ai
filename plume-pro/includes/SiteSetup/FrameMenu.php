@@ -36,6 +36,13 @@ final class FrameMenu {
 	private const PAGE_ID = 1950000000;
 
 	/**
+	 * ID of this request's first stand-in page. Random, so that nobody can guess where to look.
+	 *
+	 * @var int|null
+	 */
+	private static ?int $first_page = null;
+
+	/**
 	 * Draw this request as the site will be.
 	 *
 	 * @since NEXT_VERSION
@@ -92,7 +99,8 @@ final class FrameMenu {
 			$post  = null === $draft ? self::stand_in( $index, $page['title'] ) : clone $draft;
 
 			$post->post_status = 'publish';
-			$post->post_title  = $page['title'];
+			// Lists of pages print a title as it is, and a title may hold markup.
+			$post->post_title  = \esc_html( $page['title'] );
 			$ours[]            = $post;
 			$urls[ $post->ID ] = $page['url'];
 		}
@@ -165,18 +173,20 @@ final class FrameMenu {
 
 	/**
 	 * A page that has no draft yet, for the lists to name. It is in the object cache until the
-	 * request ends, and never in the database.
+	 * request ends, and never in the database. There it is a draft, which nobody else may read
+	 * where the cache is shared between requests.
 	 *
 	 * @param int    $index Place in the order of the site.
 	 * @param string $title Title.
 	 * @return \WP_Post
 	 */
 	private static function stand_in( int $index, string $title ): \WP_Post {
-		$id   = self::PAGE_ID + $index;
+		$id   = self::page_id( $index );
 		$post = new \WP_Post(
 			(object) [
 				'ID'          => $id,
 				'post_type'   => 'page',
+				'post_status' => 'draft',
 				'post_title'  => $title,
 				'post_name'   => "plume-page-{$index}",
 				'post_parent' => 0,
@@ -196,6 +206,18 @@ final class FrameMenu {
 	}
 
 	/**
+	 * The ID of a page's stand-in.
+	 *
+	 * @param int $index Place in the order of the site.
+	 * @return int
+	 */
+	private static function page_id( int $index ): int {
+		self::$first_page ??= self::PAGE_ID + 100 * \wp_rand( 0, 1000000 );
+
+		return self::$first_page + $index;
+	}
+
+	/**
 	 * With the front page ticked, frame the homepage as the front page, and let themes that treat
 	 * the front page apart, such as with a "Home" link of their own, do so on the other pages.
 	 *
@@ -212,7 +234,7 @@ final class FrameMenu {
 		}
 		$id = $framed;
 		if ( $pages[ $home ]['name'] !== $shown ) {
-			$id = $pages[ $home ]['id'] ? $pages[ $home ]['id'] : self::PAGE_ID + $home;
+			$id = $pages[ $home ]['id'] ? $pages[ $home ]['id'] : self::page_id( $home );
 		}
 		\add_filter( 'pre_option_show_on_front', static fn(): string => 'page' );
 		\add_filter( 'pre_option_page_on_front', static fn(): int => $id );

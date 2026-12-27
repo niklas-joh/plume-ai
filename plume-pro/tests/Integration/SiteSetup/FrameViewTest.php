@@ -303,4 +303,31 @@ class FrameViewTest extends SetupTestCase {
 		$this->assertNotContains( 'Sample Page', $labels );
 		$this->assertContains( 'About', $labels );
 	}
+
+	public function test_a_stand_in_page_is_nobody_elses_to_read_and_a_title_is_never_markup(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
+		$this->editor = get_current_user_id();
+		$this->use_classic_theme( [ 'primary' ] );
+		$setup = $this->written_setup();
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+
+		$listed = get_pages();
+		$this->assertCount( 3, $listed );
+		foreach ( $listed as $page ) {
+			$this->assertSame( 'draft', get_post( $page->ID )->post_status );
+		}
+
+		remove_all_filters( 'get_pages' );
+		Drafts::make( 0 );
+		wp_update_post(
+			[
+				'ID'         => SetupStore::read()['pages']['p1']['post_id'],
+				'post_title' => '&lt;img src=x onerror=alert(1)&gt;',
+			]
+		);
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+
+		$this->assertStringNotContainsString( '<img', (string) wp_page_menu( [ 'echo' => false ] ) );
+	}
+
 }

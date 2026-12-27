@@ -242,6 +242,9 @@ final class SetupPrivacy {
 		$user  = \get_user_by( 'email', $email );
 		$typed = $setup['sentence'] . "\n" . \implode( "\n", SetupQuestions::typed( $setup['answers'] ) );
 
-		return ( $user && $user->ID === (int) $setup['user'] ) || false !== \stripos( $typed, $email );
+		// The whole address: not the end or the start of somebody else's.
+		$whole = '/(?<![A-Za-z0-9._%+-])' . preg_quote( $email, '/' ) . '(?![A-Za-z0-9-]|\.[A-Za-z0-9])/i';
+
+		return ( $user && $user->ID === (int) $setup['user'] ) || 1 === preg_match( $whole, $typed );
 	}
 }

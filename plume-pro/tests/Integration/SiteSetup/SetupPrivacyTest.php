@@ -50,6 +50,7 @@ class SetupPrivacyTest extends SetupTestCase {
 			$this->assertContains( 'shop@example.org', array_column( $data[0]['data'], 'value' ) );
 		}
 		$this->assertSame( [], self::run_tool( 'export', 'someone@example.net' )['data'] );
+		$this->assertSame( [], self::run_tool( 'export', 'hop@example.org' )['data'], 'Part of a typed address is another person.' );
 		$this->assertFalse( self::run_tool( 'erase', 'someone@example.net' )['items_removed'] );
 		$this->assertNotNull( SetupStore::read() );
 

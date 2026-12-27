@@ -164,6 +164,34 @@ final class WrittenWords {
 	}
 
 	/**
+	 * Words without the addresses and numbers to dial written in them. Hours, short forms, names
+	 * such as "Node.js" and amounts stay, as in what a page may hold.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $text Words.
+	 * @return string
+	 */
+	public static function without_addresses( string $text ): string {
+		return (string) preg_replace_callback(
+			self::ADDRESS,
+			static function ( array $found ) use ( $text ): string {
+				[ $token, $at ]  = $found[0];
+				[ $kind, $core ] = self::kind( $found );
+				$stays           = 'hours' === $kind
+					|| ( 'web' === $kind && self::is_word( $core ) )
+					|| ( 'phone' === $kind && self::is_figure( $core, substr( $text, 0, $at ), substr( $text, $at + strlen( $token ) ) ) );
+
+				// The punctuation that ends the sentence around an address stays.
+				return $stays ? $token : substr( $token, strlen( $core ) );
+			},
+			$text,
+			-1,
+			$count,
+			PREG_OFFSET_CAPTURE
+		);
+	}
+
+	/**
 	 * Whether an answer stands in a page's words: the same whole words in the same order, in any case.
 	 * A list is taken apart at commas and line ends, and each part must stand there. An email address,
 	 * phone number or web address in the answer must besides be one that is in the words as a whole.

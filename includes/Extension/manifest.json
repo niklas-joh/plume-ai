@@ -86,6 +86,7 @@
 					"fill": "fill(int $post_id, array $sections, string $design, array $links, array $to_check): array",
 					"may_publish": "may_publish(int $post_id): ?array",
 					"may_replace": "may_replace(int $post_id, array $page): array",
+					"on_home_page": "on_home_page(string $words): bool",
 					"page_state": "page_state(int $post_id): array",
 					"page_words": "page_words(int $post_id): array",
 					"path": "path(int $post_id): string",
@@ -102,6 +103,7 @@
 					"stands_in": "stands_in(string $answer, string $words): bool",
 					"use_design": "use_design(string $id): bool",
 					"uses_credits": "uses_credits(): bool",
+					"without_addresses": "without_addresses(string $words): string",
 					"write": "write(array $page): array",
 					"writing_refusal": "writing_refusal(): ?array"
 				}

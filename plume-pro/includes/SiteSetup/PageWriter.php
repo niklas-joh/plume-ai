@@ -449,7 +449,8 @@ final class PageWriter {
 			}
 			$typed = array_merge( $typed, $page['typed'] );
 			if ( $other !== $name && $page['wanted'] ) {
-				$links[ $other ] = $page['title'];
+				// The title the page has now, not the one it had when the site was planned.
+				$links[ $other ] = Drafts::title( $page );
 				$written         = array_merge( $written, self::words( $page['sections'] ) );
 			}
 		}
@@ -576,6 +577,10 @@ final class PageWriter {
 				if ( Drafts::replaces( $page ) && \in_array( $got['code'], self::ABOUT_A_PAGE, true ) ) {
 					$page['problem']    = $got['message'];
 					$refusal['message'] = Drafts::named( $refusal, Drafts::title( $page ) )['message'];
+					// The page's row says so and the rest goes on. A lost right stops everything.
+					if ( 'not_allowed' !== $got['code'] && ! $page['sections'] ) {
+						$refusal = null;
+					}
 				}
 				// Nothing to act on: the page's row says so and the rest goes on. A page kept as it was needs words.
 				if ( 'service_fault' === $got['code'] ) {

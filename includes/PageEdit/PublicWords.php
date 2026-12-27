@@ -113,6 +113,20 @@ final class PublicWords {
 	}
 
 	/**
+	 * Whether some words stand on the home page a visitor gets.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $words Words.
+	 * @return bool False also without an answer, with an error, or for no words.
+	 */
+	public static function on_home( string $words ): bool {
+		$home  = self::fetch( \home_url( '/' ) );
+		$words = self::squashed( $words );
+
+		return '' !== $words && $home['code'] > 0 && $home['code'] < 400 && str_contains( $home['text'], $words );
+	}
+
+	/**
 	 * Ask for an address as a visitor does.
 	 *
 	 * @param string $url     Address on this site.

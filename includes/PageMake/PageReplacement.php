@@ -210,7 +210,7 @@ final class PageReplacement {
 	 * @since NEXT_VERSION
 	 * @param int                  $post_id Page.
 	 * @param array<string, mixed> $before  From may_replace().
-	 * @return array{url: string, hash: string}|array{code: string, message: string}
+	 * @return array{url: string, hash: string}|array{code: string, message: string, kept?: bool}
 	 */
 	public static function put_back( int $post_id, array $before ): array {
 		\clean_post_cache( $post_id );
@@ -236,9 +236,7 @@ final class PageReplacement {
 		if ( ! \in_array( md5( $post->post_content ), [ $note['content'], md5( $old ) ], true )
 			|| ! self::settings_as_left( $post_id, $note, $before['settings'] ) ) {
 			// So that the earlier version can still be found among the copies.
-			self::keep_copy( $post_id, $old );
-
-			return self::edited();
+			return self::edited() + [ 'kept' => self::keep_copy( $post_id, $old ) ];
 		}
 
 		return self::unsaveable( $post, $old )

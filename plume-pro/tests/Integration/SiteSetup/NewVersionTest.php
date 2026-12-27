@@ -12,6 +12,7 @@ namespace Plume\Pro\Tests\Integration\SiteSetup;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Plume\Pro\SiteSetup\Drafts;
 use Plume\Pro\SiteSetup\PageWriter;
+use Plume\Pro\SiteSetup\PagePublisher;
 use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\SiteSetup\SetupPrivacy;
 use Plume\Pro\SiteSetup\SetupState;
@@ -303,6 +304,74 @@ class NewVersionTest extends ExistingSiteTestCase {
 		} while ( $cut );
 
 		$this->assertGreaterThan( 10, $write );
+	}
+
+	public function test_a_page_somebody_has_open_is_named_and_the_queue_goes_on(): void {
+		[ $home ]      = self::bakery();
+		$this->replies = [ self::reading() ];
+		$state         = self::call( 'POST', '/read' )[1];
+		self::call( 'POST', '/answers', [ 'version' => $state['version'], 'sentence' => 'A bakery.', 'answers' => [] ] );
+		SetupStore::save( [ 'asked' => [ 'p1', 'p2' ] ] + SetupStore::read() );
+		$other = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		update_post_meta( $home, '_edit_lock', time() . ':' . $other );
+
+		$got = PageWriter::write( SetupStore::read()['id'], 'p1' );
+
+		$this->assertNull( $got['refusal'] );
+		$this->assertSame( [ 'p2' ], SetupStore::read()['asked'] );
+		$this->assertNotSame( '', SetupStore::read()['pages']['p1']['problem'] );
+	}
+
+	public function test_after_a_cut_off_the_screen_says_what_visitors_get(): void {
+		$pages  = $this->versions();
+		$stored = get_option( SetupStore::OPTION );
+		$write  = 0;
+		do {
+			++$write;
+			update_option( SetupStore::OPTION, $stored, false );
+			$request = $this->request();
+			$cut     = self::stopped( $write, static fn() => Publisher::publish( $request ) );
+			$new     = array_map( static fn( string $content ): bool => str_contains( $content, 'We bake every morning.' ), self::contents( $pages ) );
+			// The fourth is the suggested new page, which is not ticked.
+			$shown   = array_slice( SetupState::build( SetupStore::read() )['pages'], 0, 3 );
+
+			$this->assertSame( $new, array_column( $shown, 'live' ), "Save {$write}" );
+			$this->assertSame( [ false, false, false ], array_column( $shown, 'edited' ), "Save {$write}" );
+			Publisher::undo();
+		} while ( $cut );
+	}
+
+	public function test_after_a_cut_off_a_version_nobody_saw_does_not_go_live(): void {
+		$pages   = $this->versions();
+		$was     = self::contents( $pages );
+		$request = $this->request();
+		$this->assertTrue( self::stopped( 2, static fn() => Publisher::publish( $request ) ) );
+		$setup = SetupStore::read();
+		array_walk_recursive(
+			$setup['pages']['p1']['sections'],
+			static function ( &$value ): void {
+				$value = is_string( $value ) ? str_replace( 'We bake every morning.', 'Words nobody saw.', $value ) : $value;
+			}
+		);
+		SetupStore::save( $setup );
+
+		$refusal = Publisher::publish( $this->request() );
+
+		$this->assertSame( 'changed', $refusal['refusal']['code'] );
+		$this->assertSame( $was, self::contents( $pages ) );
+	}
+
+	public function test_an_earlier_version_is_only_promised_where_a_copy_was_kept(): void {
+		$pages  = $this->versions();
+		$before = PagePublisher::check( SetupStore::read(), 'p2' )['before'];
+		wp_update_post(
+			[
+				'ID'           => $pages[1],
+				'post_content' => self::paragraph( 'My own words.' ),
+			]
+		);
+
+		$this->assertSame( 'You have changed it since, so it was left.', PagePublisher::put_back( $pages[1], $before )['reason'] );
 	}
 
 	public function test_a_page_changed_since_it_was_written_is_not_written_over(): void {

@@ -76,6 +76,10 @@ final class SitePlan {
 		if ( null !== $blocked ) {
 			return [ 'refusal' => $blocked ];
 		}
+		// An empty set-up left behind must not turn a site whose pages may not be written into a new one.
+		if ( ! ( SetupStore::read()['read'] ?? false ) && 'none' === SiteReader::kind() ) {
+			return [ 'refusal' => SiteSetup::start_refusal() ];
+		}
 
 		$claim = \wp_generate_uuid4();
 		$kind  = 'new';
@@ -115,17 +119,12 @@ final class SitePlan {
 			// On a site with pages the pages come first: with none to write again, nothing is paid.
 			$site    = 'existing' === $kind ? SiteReader::offered() : null;
 			$offered = $site['offered'] ?? [];
-			if ( $site && ! $offered ) {
-				$got = [
-					'code'    => $site['unseen'] ? 'not_seen' : 'not_offered',
-					'message' => $site['unseen']
-						? \__( 'Plume could not see your pages the way a visitor does, so it leaves them as they are. You can make new pages in chat.', 'plume-pro' )
-						: SiteReader::none_reason(),
-				];
-			} else {
-				$got = Pages::ask( self::question( $sentence, $site ? \array_column( $offered, 'title' ) : null ) );
+			$got     = $site ? SiteReader::nothing_offered( $site ) : null;
+			if ( null === $got ) {
+				// Worked out first: nothing that can fail may stand between the paid answer and keeping it.
+				$others = $site ? [ 'home' => $site['home'] ] + SiteReader::rest( $offered ) : [];
+				$got    = Pages::ask( self::question( $sentence, $site ? \array_column( $offered, 'title' ) : null ) );
 			}
-			$others = $site ? [ 'home' => $site['home'] ] + SiteReader::rest( $offered ) : [];
 		} catch ( \Throwable ) {
 			$got = SiteSetup::unreachable();
 		}

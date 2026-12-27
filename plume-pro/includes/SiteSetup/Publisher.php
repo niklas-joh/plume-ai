@@ -357,11 +357,24 @@ final class Publisher {
 		$gaps       = [];
 		$unfinished = [];
 		$begun      = SetupStore::publishing( $setup );
+		$seen       = $begun ? ( SetupStore::read_record()['pages'] ?? [] ) : [];
 		foreach ( $names as $name ) {
 			$page = $setup['pages'][ $name ];
 			// Publishing that was cut off is finished by replace(), which knows a page it half changed.
 			if ( Drafts::replaces( $page ) ) {
 				if ( $begun ) {
+					$entry = $seen[ $name ] ?? null;
+					// Not started yet, so it may still go live only as the person saw it.
+					$may = $entry && ! $entry['begun'] && ! $entry['published'] ? PagePublisher::check( $setup, $name ) : [];
+					if ( isset( $may['hash'] ) && $may['hash'] !== $entry['hash'] ) {
+						return Drafts::named(
+							[
+								'code'    => 'changed',
+								'message' => \__( 'Put everything back, then publish again.', 'plume-pro' ),
+							],
+							Drafts::title( $page )
+						);
+					}
 					continue;
 				}
 				$may = PagePublisher::check( $setup, $name );

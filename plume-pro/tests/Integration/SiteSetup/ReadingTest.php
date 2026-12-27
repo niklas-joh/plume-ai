@@ -410,4 +410,133 @@ class ReadingTest extends ExistingSiteTestCase {
 
 		$this->assertNull( SiteSetup::card() );
 	}
+
+	public function test_one_press_asks_the_site_for_a_limited_number_of_pages(): void {
+		self::bakery();
+		for ( $i = 0; $i < 30; $i++ ) {
+			$this->unseen[] = self::page( "Members {$i}" );
+		}
+		$asked = [];
+		add_filter(
+			'pre_http_request',
+			function ( $preempt, array $args, string $url ) use ( &$asked ) {
+				parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+				if ( in_array( (int) ( $query['page_id'] ?? 0 ), $this->unseen, true ) ) {
+					$asked[ $url ] = true;
+				}
+
+				return $preempt;
+			},
+			1,
+			3
+		);
+
+		$offered = SiteReader::offered();
+
+		$this->assertCount( SiteReader::MAX_ASKED, $offered['asked'] );
+		$this->assertCount( SiteReader::MAX_ASKED - 3, $asked );
+	}
+
+	public function test_only_a_title_a_visitor_can_read_is_sent_for_a_page_that_was_not_read(): void {
+		$front   = self::page( 'Welcome', self::paragraph( self::ABOUT . ' Visit our Allergen list.' ) );
+		$refused = self::page( 'Secret takeover plan' );
+		$listed  = self::page( 'Allergen list' );
+		$hidden  = self::page( 'Staff rota' );
+		update_option( 'show_on_front', 'page' );
+		update_option( 'page_on_front', $front );
+		// Made with a builder, so never asked for.
+		foreach ( [ $listed, $hidden ] as $id ) {
+			update_post_meta( $id, '_elementor_edit_mode', 'builder' );
+			update_post_meta( $id, '_elementor_data', '[{"id":"a"}]' );
+		}
+		$this->unseen = [ $refused ];
+		$links        = '';
+		foreach ( [ $refused, $listed, $hidden ] as $id ) {
+			$links .= '<!-- wp:navigation-link {"label":"x","id":' . $id . ',"type":"page","kind":"post-type","url":"' . get_permalink( $id ) . '"} /-->';
+		}
+		self::factory()->post->create(
+			[
+				'post_type'    => 'wp_navigation',
+				'post_content' => wp_slash( $links ),
+			]
+		);
+		$this->replies = [ self::reading() ];
+
+		self::call( 'POST', '/read' );
+		$sent = (string) wp_json_encode( $this->calls );
+		$this->assertStringContainsString( 'Allergen list', $sent );
+		$this->assertStringNotContainsString( 'Secret takeover plan', $sent );
+		$this->assertStringNotContainsString( 'Staff rota', $sent );
+	}
+
+	public function test_the_sentence_keeps_no_address_of_any_ending(): void {
+		self::bakery();
+		$this->replies = [ self::reading( [ 'sentence' => 'You bake, see evil.shop and evil.co.uk now.' ] ) ];
+
+		$this->assertSame( 'You bake, see and now.', self::call( 'POST', '/read' )[1]['sentence'] );
+	}
+
+	public function test_a_paid_reading_is_kept_when_the_site_cannot_be_counted_afterwards(): void {
+		self::bakery();
+		$this->replies = [
+			static function (): array {
+				add_action(
+					'pre_get_posts',
+					static function ( \WP_Query $query ): void {
+						if ( 'publish' === $query->get( 'post_status' ) && 'ids' === $query->get( 'fields' ) && '' === $query->get( 'post_parent' ) && -1 === $query->get( 'posts_per_page' ) ) {
+							throw new \RuntimeException( 'gone' );
+						}
+					}
+				);
+
+				return self::reading();
+			},
+		];
+
+		$this->assertTrue( self::call( 'POST', '/read' )[1]['read'] );
+	}
+
+	public function test_a_title_is_looked_for_without_loading_the_pages(): void {
+		$about = self::page( 'Questions & answers' );
+		$other = self::page( 'Other' );
+		clean_post_cache( $other );
+
+		$this->assertTrue( SiteReader::has_page( 'Questions & answers' ) );
+		$this->assertFalse( SiteReader::has_page( 'Prices' ) );
+		$this->assertFalse( wp_cache_get( $other, 'posts' ) );
+		$this->assertNotSame( 0, $about );
+	}
+
+	public function test_pages_with_no_words_are_not_said_to_be_hidden(): void {
+		self::page( 'Welcome', '<!-- wp:spacer --><div style="height:9px" class="wp-block-spacer"></div><!-- /wp:spacer -->' );
+
+		$state = self::call( 'POST', '/read' )[1];
+
+		$this->assertSame( 'too_little', $state['refusal']['code'] );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_an_empty_set_up_never_turns_a_site_with_closed_pages_into_a_new_one(): void {
+		self::page( 'Members', '', [ 'post_password' => 'secret' ] );
+		SetupStore::save( [ 'kind' => 'existing' ] + SetupStore::blank( $this->editor ) );
+
+		$state = self::call( 'POST', '', [ 'sentence' => 'A bakery in Ely.' ] )[1];
+
+		$this->assertSame( 'none', $state['refusal']['code'] );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_a_page_is_linked_by_the_title_it_has_now(): void {
+		[ , $about ]   = self::bakery();
+		$this->replies = [ self::reading() ];
+		self::call( 'POST', '/read' );
+		wp_update_post(
+			[
+				'ID'         => $about,
+				'post_title' => 'Our story',
+			]
+		);
+
+		$this->assertSame( 'Our story', PageWriter::brief( SetupStore::read(), 'p1' )['links']['p2'] );
+	}
 }

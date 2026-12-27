@@ -150,7 +150,9 @@ final class PagePublisher {
 
 		return [
 			'reason' => match ( $got['code'] ) {
-				'edited' => \__( 'You have changed it since, so it was left. Its earlier version is in the editor.', 'plume-pro' ),
+				'edited' => empty( $got['kept'] )
+					? \__( 'You have changed it since, so it was left.', 'plume-pro' )
+					: \__( 'You have changed it since, so it was left. Its earlier version is in the editor.', 'plume-pro' ),
 				'locked' => self::locked( $post_id, $got['message'] ),
 				default  => $got['message'],
 			},

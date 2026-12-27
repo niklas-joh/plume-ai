@@ -126,6 +126,33 @@ final class Pages {
 	}
 
 	/**
+	 * Some words without the email addresses, phone numbers and web addresses written in them, by the
+	 * rule that write() judges its words by. Reads and changes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $words Words.
+	 * @return string
+	 */
+	public static function without_addresses( string $words ): string {
+		return WrittenWords::without_addresses( $words );
+	}
+
+	/**
+	 * Whether some words stand on the home page as a visitor gets it, so that naming them tells
+	 * nothing that is not public.
+	 *
+	 * Asks the site for its home page, once in a request, so call it only for something a person
+	 * asked for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $words Words, such as a page's title.
+	 * @return bool
+	 */
+	public static function on_home_page( string $words ): bool {
+		return PublicWords::on_home( $words );
+	}
+
+	/**
 	 * Why no page can be published here now, whoever asks and whichever page: changes or publishing
 	 * are switched off in the settings.
 	 *
@@ -478,10 +505,10 @@ final class Pages {
 	 * @since NEXT_VERSION
 	 * @param int                  $post_id Page.
 	 * @param array<string, mixed> $before  The one replace() was called with.
-	 * @return array{url: string, hash: string}|array{code: string, message: string} Codes `not_allowed`,
+	 * @return array{url: string, hash: string}|array{code: string, message: string, kept?: bool} Codes `not_allowed`,
 	 *         `page_builder`, `locked`, `unsaved`, `changed` (`before` is not what replace() found),
 	 *         `edited` (somebody has changed the page since, and the earlier content is kept among its
-	 *         copies) and `would_alter`.
+	 *         copies, which `kept` then says) and `would_alter`.
 	 */
 	public static function put_back( int $post_id, array $before ): array {
 		return PageReplacement::put_back( $post_id, $before );

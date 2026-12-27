@@ -85,6 +85,8 @@ final class SetupState {
 		// The front page and the menu are asked about once there are drafts to publish.
 		$checking = '' !== $setup['drawn'] && 'live' !== $setup['step'];
 		$menu     = $checking ? SiteMenu::find() : null;
+		// Once publishing has begun, a page half way there is Plume's work and not a change by hand.
+		$publishing = SetupStore::publishing( $setup );
 		foreach ( SitePlan::ordered( $setup['pages'] ) as $name => $page ) {
 			// A page an answer added and then took back, which nobody has touched.
 			if ( $page['ruled'] && ! $page['wanted'] && null === $page['ticked'] && 'planned' === $page['state'] && ! $page['post_id'] ) {
@@ -95,8 +97,10 @@ final class SetupState {
 			$replaces    = Drafts::replaces( $page );
 			$post        = Drafts::real( $page );
 			// A page that is written again is published all along, so it is live only once replaced.
+			$entry = $record && $record['setup'] === $setup['id'] ? ( $record['pages'][ $name ] ?? null ) : null;
+			// Also when a request died after saving the words and before noting it.
 			$live    = $replaces
-				? $record && $record['setup'] === $setup['id'] && ! empty( $record['pages'][ $name ]['published'] )
+				? $entry && ( $entry['published'] || ( $entry['begun'] && $post && md5( $post->post_content ) === $entry['hash'] ) )
 				: null !== $post && 'publish' === $post->post_status;
 			$written = PageWriter::written( $page );
 			$pages[] = [
@@ -117,7 +121,7 @@ final class SetupState {
 				// A new Home on a site whose front page lists posts would take their place.
 				'takes_posts' => ! $replaces && 'existing' === $setup['kind'] && 'home' === $page['kind'] && 'page' !== \get_option( 'show_on_front' ),
 				// A new page changed by hand, or a page changed since its new version was written.
-				'edited'      => ! $live && ( $replaces
+				'edited'      => ! $live && ! $publishing && ( $replaces
 					? $written && $post && md5( $post->post_content ) !== $page['seen']
 					: PageWriter::hand_edited( $page ) ),
 				'to_check'    => Publisher::gaps( $page ),
@@ -181,7 +185,7 @@ final class SetupState {
 			'previews'          => (object) $previews,
 			'frame_same_origin' => FrameView::same_origin(),
 			// Once publishing has begun no draft can be drawn again.
-			'drafts_stale'      => $checking && ! SetupStore::publishing( $setup ) && Drafts::fingerprint( $setup ) !== $setup['drawn'],
+			'drafts_stale'      => $checking && ! $publishing && Drafts::fingerprint( $setup ) !== $setup['drawn'],
 			'footer_examples'   => $checking && SiteMenu::footer_has_examples(),
 			'front'             => $checking ? Publisher::front( $setup ) : null,
 			'menu'              => $menu ? [

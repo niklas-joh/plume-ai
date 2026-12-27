@@ -40,6 +40,14 @@ final class SiteReader {
 	public const MAX_READ = 12;
 
 	/**
+	 * Most pages asked for in one request. A page a visitor does not get may take as long as one
+	 * that is read, and does not count as read.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_ASKED = 20;
+
+	/**
 	 * Most pages offered a new version.
 	 *
 	 * @since NEXT_VERSION
@@ -235,23 +243,37 @@ final class SiteReader {
 	 * Asks the site for each page, so call it only for something a person asked for.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{offered: array<int, array{id: int, title: string, loses: string[], ticked: bool, as_built: bool}>, read: array<int, array{id: int, title: string, words: string}>, home: array<string, mixed>|null, unseen: bool}
+	 * @return array{offered: array<int, array{id: int, title: string, loses: string[], ticked: bool, as_built: bool}>, read: array<int, array{id: int, title: string, words: string}>, asked: int[], home: array<string, mixed>|null, unseen: bool, wordless: bool}
 	 *         `offered` is the front page and up to seven others, the first of them leads. `read`
-	 *         are the pages whose words were seen, up to twelve. `home` is why the front page is not
-	 *         offered. `unseen` is whether a page was not seen as a visitor.
+	 *         are the pages whose words were seen, up to twelve. `asked` are the pages asked for, up to
+	 *         twenty. `home` is why the front page is not offered. `unseen` is whether a page was not
+	 *         seen as a visitor, `wordless` whether a page had no words to see.
 	 */
 	public static function offered(): array {
-		$front   = self::front_id();
-		$offered = [];
-		$read    = [];
-		$home    = null;
-		$unseen  = false;
+		$front    = self::front_id();
+		$offered  = [];
+		$read     = [];
+		$asked    = [];
+		$home     = null;
+		$unseen   = false;
+		$wordless = false;
 		foreach ( self::pages() as $id ) {
-			if ( \count( $read ) >= self::MAX_READ ) {
+			if ( \count( $read ) >= self::MAX_READ || \count( $asked ) >= self::MAX_ASKED ) {
 				break;
 			}
 			$state = Pages::page_state( $id );
-			$words = isset( $state['code'] ) ? $state : Pages::page_words( $id );
+			// A page with no words cannot be seen, whoever looks.
+			if ( ! isset( $state['code'] ) && 0 === self::letters( \wp_strip_all_tags( \strip_shortcodes( (string) \get_post_field( 'post_content', $id, 'raw' ) ) ) ) ) {
+				$wordless = true;
+				$home     = $id === $front ? [ 'code' => 'not_public' ] : $home;
+				continue;
+			}
+			if ( isset( $state['code'] ) ) {
+				$words = $state;
+			} else {
+				$asked[] = $id;
+				$words   = Pages::page_words( $id );
+			}
 			if ( isset( $words['code'] ) ) {
 				$unseen = $unseen || ( ! isset( $state['code'] ) && 'not_public' === $words['code'] );
 				$home   = $id === $front ? $words : $home;
@@ -289,10 +311,12 @@ final class SiteReader {
 		unset( $page );
 
 		return [
-			'offered' => $offered,
-			'read'    => $read,
-			'home'    => $home,
-			'unseen'  => $unseen,
+			'offered'  => $offered,
+			'read'     => $read,
+			'asked'    => $asked,
+			'home'     => $home,
+			'unseen'   => $unseen,
+			'wordless' => $wordless,
 		];
 	}
 
@@ -341,18 +365,21 @@ final class SiteReader {
 		}
 
 		$site = null;
+		$rest = [];
 		try {
 			$site = self::offered();
-			$got  = self::unreadable( $site ) ?? Pages::ask( self::question( $site['read'] ) );
-			if ( ! isset( $got['code'] ) ) {
-				$got['rest'] = self::rest( $site['offered'] );
+			$got  = self::unreadable( $site );
+			if ( null === $got ) {
+				// Worked out first: nothing that can fail may stand between the paid answer and keeping it.
+				$rest = self::rest( $site['offered'] );
+				$got  = Pages::ask( self::question( $site['read'], $site['asked'] ) );
 			}
 		} catch ( \Throwable ) {
 			$got = SiteSetup::unreachable();
 		}
 
 		return SetupStore::locked(
-			static function () use ( $id, $claim, $site, $got ): array {
+			static function () use ( $id, $claim, $site, $rest, $got ): array {
 				$setup = SetupStore::read();
 				if ( null === $setup || $setup['id'] !== $id ) {
 					return [ 'refusal' => null ];
@@ -363,7 +390,7 @@ final class SiteReader {
 				if ( $setup['plan_claim'] === $claim ) {
 					$setup['plan_claim'] = '';
 					if ( ! isset( $got['code'] ) ) {
-						$setup = self::understood( $setup, $site, $got['answer'], $got['rest'] );
+						$setup = self::understood( $setup, $site, $got['answer'], $rest );
 					} else {
 						if ( 'no_answer' === $got['code'] ) {
 							$got['message'] = \__( 'I could not make sense of your pages. Tell me in a sentence instead.', 'plume-pro' );
@@ -385,10 +412,11 @@ final class SiteReader {
 	 * The reading question for the AI, as Pages::ask() takes it.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<int, array{id: int, title: string, words: string}> $read From offered().
+	 * @param array<int, array{id: int, title: string, words: string}> $read  From offered().
+	 * @param int[]                                                    $asked From offered(): pages asked for.
 	 * @return array<string, mixed>
 	 */
-	public static function question( array $read ): array {
+	public static function question( array $read, array $asked = [] ): array {
 		$front = self::front_id();
 		$left  = self::ALL_BYTES;
 		$pages = [];
@@ -461,7 +489,7 @@ final class SiteReader {
 			),
 			'data'       => [
 				'pages'       => $pages,
-				'other_pages' => self::titles( \array_column( $read, 'id' ) ),
+				'other_pages' => self::titles( \array_merge( \array_column( $read, 'id' ), $asked ) ),
 				'site_name'   => (string) \get_bloginfo( 'name' ),
 				'tagline'     => \in_array( $tagline, [ 'Just another WordPress site', \__( 'Just another WordPress site', 'default' ) ], true ) ? '' : self::without_web( $tagline ), // phpcs:ignore WordPress.WP.I18n.TextDomainMismatch -- WordPress's own default tagline.
 				'woocommerce' => \class_exists( 'WooCommerce' ),
@@ -579,16 +607,23 @@ final class SiteReader {
 	 * @return bool
 	 */
 	public static function has_page( string $title ): bool {
-		$pages = \get_posts(
-			[
-				'post_type'   => 'page',
-				'post_status' => [ 'publish', 'draft', 'pending', 'private', 'future' ],
-				'numberposts' => -1,
-			]
-		);
-		$fold  = static fn( string $text ): string => \mb_strtolower( \trim( \html_entity_decode( \wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
+		// As typed, and as WordPress stores it for somebody who may not write HTML. Asked of the
+		// database by title, so that no page is loaded.
+		foreach ( \array_unique( [ $title, \esc_html( $title ) ] ) as $stored ) {
+			if ( \get_posts(
+				[
+					'post_type'   => 'page',
+					'post_status' => [ 'publish', 'draft', 'pending', 'private', 'future' ],
+					'title'       => $stored,
+					'numberposts' => 1,
+					'fields'      => 'ids',
+				]
+			) ) {
+				return true;
+			}
+		}
 
-		return \in_array( $fold( $title ), \array_map( static fn( \WP_Post $page ): string => $fold( $page->post_title ), $pages ), true );
+		return false;
 	}
 
 	/**
@@ -689,23 +724,46 @@ final class SiteReader {
 	}
 
 	/**
+	 * Why no page can be written again, known before anything is paid.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $site From offered().
+	 * @return array{code: string, message: string}|null Null when a page is offered.
+	 */
+	public static function nothing_offered( array $site ): ?array {
+		if ( $site['offered'] ) {
+			return null;
+		}
+
+		return $site['unseen']
+			? [
+				'code'    => 'not_seen',
+				'message' => \__( 'Plume could not see your pages the way a visitor does, so it leaves them as they are. You can make new pages in chat.', 'plume-pro' ),
+			]
+			: [
+				'code'    => 'not_offered',
+				'message' => self::none_reason(),
+			];
+	}
+
+	/**
 	 * Why the site cannot be read, known before anything is paid.
 	 *
 	 * @param array<string, mixed> $site From offered().
 	 * @return array{code: string, message: string}|null
 	 */
 	private static function unreadable( array $site ): ?array {
-		[ $code, $message ] = match ( true ) {
-			! $site['offered'] && $site['unseen'] => [ 'not_seen', \__( 'Plume could not see your pages the way a visitor does, so it leaves them as they are. You can make new pages in chat.', 'plume-pro' ) ],
-			! $site['offered'] => [ 'not_offered', self::none_reason() ],
-			! \array_filter( $site['read'], static fn( array $page ): bool => self::letters( $page['words'] ) >= self::ENOUGH ) => [ 'too_little', \__( 'Your pages do not say enough to go by. Tell me about your business instead.', 'plume-pro' ) ],
-			default => [ '', '' ],
-		};
+		// With pages that only lack words, there is nothing to see rather than something hidden.
+		$silent = $site['offered']
+			? ! \array_filter( $site['read'], static fn( array $page ): bool => self::letters( $page['words'] ) >= self::ENOUGH )
+			: $site['wordless'] && ! $site['unseen'];
 
-		return '' === $code ? null : [
-			'code'    => $code,
-			'message' => $message,
-		];
+		return $silent
+			? [
+				'code'    => 'too_little',
+				'message' => \__( 'Your pages do not say enough to go by. Tell me about your business instead.', 'plume-pro' ),
+			]
+			: self::nothing_offered( $site );
 	}
 
 	/**
@@ -844,17 +902,19 @@ final class SiteReader {
 	}
 
 	/**
-	 * The titles of further pages of the header's menu. Only those, because a visitor reads the
-	 * menu: the title of a page kept from visitors is not sent.
+	 * The titles of further pages of the header's menu. A page asked for and not seen is left out.
+	 * One never asked for is named only when anyone may read it and its title stands on the home
+	 * page a visitor gets, so that the title of a page kept from visitors is not sent.
 	 *
-	 * @param int[] $read Pages already sent.
+	 * @param int[] $done Pages already sent or asked for.
 	 * @return string[]
 	 */
-	private static function titles( array $read ): array {
+	private static function titles( array $done ): array {
 		$titles = [];
-		foreach ( \array_diff( self::ours( SiteMenu::page_ids() ), $read ) as $id ) {
-			if ( '' === (string) \get_post_field( 'post_password', $id, 'raw' ) ) {
-				$titles[] = self::without_web( \wp_strip_all_tags( (string) \get_post_field( 'post_title', $id, 'raw' ) ) );
+		foreach ( \array_diff( self::ours( SiteMenu::page_ids() ), $done ) as $id ) {
+			$title = \wp_strip_all_tags( (string) \get_post_field( 'post_title', $id, 'raw' ) );
+			if ( '' === (string) \get_post_field( 'post_password', $id, 'raw' ) && Pages::on_home_page( $title ) ) {
+				$titles[] = self::without_web( $title );
 			}
 		}
 
@@ -882,8 +942,8 @@ final class SiteReader {
 	 * @return string
 	 */
 	private static function sentence( mixed $value ): string {
-		$text = SitePlan::line( $value, 200 );
-		$text = (string) \preg_replace( '~[^\s@]+@[^\s@]+|(?:https?://|www\.)\S+|(?:[\p{L}\p{N}\-]+\.)+(?:com|net|org)(?![\p{L}\p{N}])\S*|\+?\(?\d[\d ()./\-]{5,}\d~iu', '', $text );
+		// Plume AI's own rule for what an address is, so that none slips through here and is linked later.
+		$text = Pages::without_addresses( SitePlan::line( $value, 200 ) );
 
 		return \trim( (string) \preg_replace( [ '/\s+/u', '/\s+(?=[.,!?])/u' ], [ ' ', '' ], $text ) );
 	}

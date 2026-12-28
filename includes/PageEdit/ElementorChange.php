@@ -81,8 +81,14 @@ final class ElementorChange {
 			$credits = (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 );
 
 			// A failed model call is told as any other, by the card.
+			$notice = '';
+			if ( 0 === $credits ) {
+				$notice = 'plume_page_bad_change' === $result->get_error_code()
+					? \__( 'That change could not be prepared, and nothing has been changed.', 'plume' )
+					: $result->get_error_message();
+			}
 			return [
-				'notice'  => 0 === $credits ? $result->get_error_message() : '',
+				'notice'  => $notice,
 				'credits' => $credits,
 			] + $none;
 		}

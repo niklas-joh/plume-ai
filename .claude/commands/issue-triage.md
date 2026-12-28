@@ -396,7 +396,7 @@ The plan written to `.artifacts/reports/triage-plan-<date>.md` in Phase 4 is an 
 ## Constraints
 
 - Never combine issues from different modules in one commit.
-- A fix to the Cloudflare Worker (`plume-proxy/`) needs no deploy note or manual step: it deploys with the normal process (`.claude/CLAUDE.md`, "Worker deploys").
+- A fix to the Cloudflare Worker (`plume-proxy/`) needs no deploy note or manual step: it deploys with the normal process (`.claude/CLAUDE.md`, "Worker deploys"). A new secret or other hand step still goes under `## Before release`.
 - Do not guess on ambiguous issues. Mark as DEFER with the question needed.
 
 ---

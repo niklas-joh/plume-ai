@@ -465,6 +465,14 @@ export default function Findings( { view, busy, send, write, check } ) {
 						) }
 					</p>
 				) }
+				{ view.pagesCapped && (
+					<p className="plume-words-note">
+						{ __(
+							'The check stopped at its limit, so some pages without a search description may not be listed.',
+							'plume-pro'
+						) }
+					</p>
+				) }
 				<Looked view={ view } />
 				{ stopped && (
 					<p className="plume-check-warning" role="alert">

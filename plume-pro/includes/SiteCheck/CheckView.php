@@ -203,6 +203,7 @@ final class CheckView {
 			'counts'      => $result['counts'],
 			'unchecked'   => $result['unchecked'],
 			'capped'      => $result['capped'],
+			'pagesCapped' => (bool) ( $result['pages_capped'] ?? false ),
 			'outside'     => $result['outside'],
 			'hidden'      => '0' === (string) \get_option( 'blog_public' ) ? \admin_url( 'options-reading.php' ) : '',
 			// Nothing would print a saved description, so none is listed, and this leads to the setting.

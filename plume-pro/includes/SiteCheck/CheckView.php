@@ -203,6 +203,7 @@ final class CheckView {
 			'counts'      => $result['counts'],
 			'unchecked'   => $result['unchecked'],
 			'capped'      => $result['capped'],
+			'pagesCapped' => (bool) ( $result['pages_capped'] ?? false ),
 			'outside'     => $result['outside'],
 			'hidden'      => '0' === (string) \get_option( 'blog_public' ) ? \admin_url( 'options-reading.php' ) : '',
 			// Nothing would print a saved description, so none is listed, and this leads to the setting.
@@ -220,7 +221,7 @@ final class CheckView {
 	 *
 	 * @param array<string,mixed> $check As CheckStore::get() gives it.
 	 * @return array{items: array<int,array<string,mixed>>, back: bool, more: bool}
-	 *               `current` marks what was changed from the check on screen.
+	 *               Each item's `current` marks whether it was changed from the check on screen.
 	 */
 	private static function changed( array $check ): array {
 		$items   = [];

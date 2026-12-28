@@ -20,6 +20,7 @@ use Plume\Pro\SiteCheck\AddressGuard;
 use Plume\Pro\SiteCheck\Certain;
 use Plume\Pro\SiteCheck\CheckRun;
 use Plume\Pro\SiteCheck\CheckStore;
+use Plume\Pro\SiteCheck\DescriptionReader;
 use Plume\Pro\SiteCheck\LinkChecker;
 use Plume\Pro\SiteCheck\LinkReader;
 use Plume\Pro\SiteCheck\SiteCheck;
@@ -555,5 +556,15 @@ class SiteCheckTest extends \WP_UnitTestCase {
 
 	public function test_an_ordinary_page_is_opened(): void {
 		$this->assertFalse( Address::skipped( 'https://example.com/cakes/?page=2' ) );
+	}
+
+	public function test_pages_capped_is_set_when_description_visit_limit_is_reached(): void {
+		for ( $i = 0; $i < DescriptionReader::MAX_VISITS + 1; $i++ ) {
+			$this->page( "Page $i", 'Content.' );
+		}
+
+		$view = $this->check();
+
+		$this->assertTrue( $view['pagesCapped'] );
 	}
 }

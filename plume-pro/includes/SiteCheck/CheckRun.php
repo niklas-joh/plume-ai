@@ -144,25 +144,26 @@ final class CheckRun implements LongRun {
 	 */
 	private static function prepare(): array {
 		$work = [
-			'queue'      => Sources::queue(),
-			'addresses'  => [],
-			'items'      => [],
-			'visit'      => [ 0 ],
-			'unvisited'  => [],
-			'urls'       => [],
-			'dead'       => [],
-			'unknown'    => [],
-			'certain'    => [],
-			'binned'     => [],
-			'again'      => [],
-			'fix'        => [],
-			'pages'      => [],
-			'found'      => [],
-			'visits'     => 0,
-			'capped'     => false,
-			'read_pages' => 0,
-			'read_posts' => 0,
-			'at'         => 0,
+			'queue'        => Sources::queue(),
+			'addresses'    => [],
+			'items'        => [],
+			'visit'        => [ 0 ],
+			'unvisited'    => [],
+			'urls'         => [],
+			'dead'         => [],
+			'unknown'      => [],
+			'certain'      => [],
+			'binned'       => [],
+			'again'        => [],
+			'fix'          => [],
+			'pages'        => [],
+			'found'        => [],
+			'visits'       => 0,
+			'capped'       => false,
+			'pages_capped' => false,
+			'read_pages'   => 0,
+			'read_posts'   => 0,
+			'at'           => 0,
 		];
 		foreach ( Sources::menus_and_widgets() as $source ) {
 			self::add( $work, $source['item'], $source['links'] );
@@ -381,6 +382,10 @@ final class CheckRun implements LongRun {
 			}
 		}
 
+		if ( $work['visits'] >= DescriptionReader::MAX_VISITS && $work['at'] < count( $work['pages'] ) ) {
+			$work['pages_capped'] = true;
+		}
+
 		return $work['at'] >= count( $work['pages'] ) || $work['visits'] >= DescriptionReader::MAX_VISITS;
 	}
 
@@ -444,13 +449,14 @@ final class CheckRun implements LongRun {
 			'links' => count( $work['urls'] ),
 		];
 		$result = [
-			'checked'   => time(),
-			'rows'      => $rows,
-			'pages'     => $pages,
-			'counts'    => $counts,
-			'unchecked' => $unchecked,
-			'capped'    => $work['capped'],
-			'outside'   => LinkChecker::can_ask_outside(),
+			'checked'      => time(),
+			'rows'         => $rows,
+			'pages'        => $pages,
+			'counts'       => $counts,
+			'unchecked'    => $unchecked,
+			'capped'       => $work['capped'],
+			'pages_capped' => $work['pages_capped'],
+			'outside'      => LinkChecker::can_ask_outside(),
 		];
 
 		$paths = [];

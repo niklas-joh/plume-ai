@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\SiteCheck;
 
 use Plume\Extension\Content;
+use Plume\Pro\Core\OptionLock;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\SiteWords\Changes;
 use WP_Error;
@@ -48,6 +49,8 @@ final class CheckRestController {
 	 * Rounds of ten items one save or put back may take.
 	 */
 	private const ROUNDS = 50;
+
+	private const CHANGE_LOCK = 'plume_pro_site_check_change_lock';
 
 	/**
 	 * Register the routes.
@@ -400,7 +403,7 @@ final class CheckRestController {
 	 * @return true|WP_Error
 	 */
 	private static function under_lock( callable $work ) {
-		$done = \Plume\Pro\Core\OptionLock::run( 'plume_pro_site_check_change_lock', $work, false, CheckStore::busy() );
+		$done = OptionLock::run( self::CHANGE_LOCK, $work, false, CheckStore::busy() );
 		if ( false === $done ) {
 			return new WP_Error( 'not_saved', \__( 'WordPress could not keep a note of the changes, so nothing further was changed.', 'plume-pro' ), [ 'status' => 500 ] );
 		}

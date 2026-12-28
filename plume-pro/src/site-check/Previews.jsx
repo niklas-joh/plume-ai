@@ -19,7 +19,7 @@ import { markLink } from './mark';
  */
 export function LinkPreview( { row } ) {
 	const [ device, setDevice ] = useState( () =>
-		window.matchMedia?.( '(min-width: 861px)' ).matches
+		window.matchMedia?.( '(min-width: 861px)' )?.matches
 			? 'computer'
 			: 'phone'
 	);

@@ -274,14 +274,15 @@ final class CheckSchedule {
 	 * @param array<string,mixed> $check As CheckStore::get() gives it.
 	 */
 	public static function first_shown( array $check ): void {
+		// Only ever the first time: a saved choice is never touched.
+		if ( false !== \get_option( self::OPTION ) ) {
+			return;
+		}
 		$user_id = \get_current_user_id();
 		if ( ! $user_id || (int) $check['user'] !== $user_id || null !== SiteCheck::blocked() || ! self::may_run( $user_id ) ) {
 			return;
 		}
-		// Only ever the first time: a saved choice is never touched.
-		if ( false === \get_option( self::OPTION ) ) {
-			self::set( true, true );
-		}
+		self::set( true, true );
 	}
 
 	/**

@@ -78,8 +78,17 @@ final class CheckRun implements LongRun {
 		$state = $context->state();
 		$phase = (string) ( $state['phase'] ?? 'prepare' );
 		$work  = 'prepare' === $phase ? self::prepare() : CheckStore::work();
-		if ( null === $work || CheckStore::get()['token'] !== $context->trigger_ref() ) {
+		$check = CheckStore::get();
+		if ( null === $work || $check['token'] !== $context->trigger_ref() ) {
 			return StepResult::fail( 'check_gone' );
+		}
+		// The month's own run also stops when it is switched off, or whoever it runs as may no longer run it.
+		if ( $check['monthly'] && ( ! CheckSchedule::switches()['monthly'] || ! CheckSchedule::may_run( $context->user_id() ) ) ) {
+			// Stopped on purpose, so the screen goes back to the last findings, not to a check that failed.
+			if ( null !== $check['result'] ) {
+				CheckStore::update( static fn( array $now ): array => [ 'run' => 0 ] + $now );
+			}
+			return StepResult::fail( 'switched_off' );
 		}
 
 		$until = microtime( true ) + self::SECONDS;
@@ -503,6 +512,9 @@ final class CheckRun implements LongRun {
 			return StepResult::fail( 'state_not_saved' );
 		}
 		CheckStore::save_work( null );
+		if ( $saved['monthly'] ) {
+			CheckNews::collect( $before );
+		}
 
 		$found = count( $rows ) + count( $pages );
 

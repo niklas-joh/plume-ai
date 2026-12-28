@@ -26,6 +26,7 @@ Plume Pro is an add-on for Plume AI, so it needs Plume AI to be installed and ac
 * **More layouts for your pages**: when Plume makes a page in chat or sets up your site, the openings, picture sections, cards, prices and quotes come in a wider mix of layouts, chosen to suit your words and pictures and drawn in the design you picked. The extra layouts add no credits to what a page uses, and pages you have made keep their layout if your licence ends.
 * **Set up your site**: answer a few questions, see your homepage in every design, and get your main pages written, linked and ready to check. Publish them together, and put everything back with one press. On a site that has pages, Plume reads your main pages first and writes new versions at the same addresses, which you compare with today's before you publish. For pages made in the WordPress editor (Gutenberg), not Elementor or Divi. With Plume credits, planning and writing use your monthly credits, and you see an estimate before each step.
 * **Change your address, phone number or email**: say it once in chat, check each place found, change the ticked ones together, and put them back with one press. Posts and pages, drafts and scheduled ones included, the header and footer of a block theme, the site title, tagline and block widgets are looked through. Pages made with Elementor, Divi or another page builder, headers and footers made with Elementor, classic menus and theme settings are listed for you to change. Headers and footers from other add-ons, products, events and other custom content types are not looked through. When your site uses Plume credits, checking the sentences around an address uses some of them, and you see an estimate first.
+* **Check your site every month**: see the links that lead nowhere and the pages without a search description, put them right together, and put everything back with one press. Plume Pro can send you one email a month through your own site when a check finds something new, and you can switch it off. Links on pages made with Elementor, Divi or another page builder are listed for you to change.
 * **Nothing to set up**: no provider account, no API key and no separate bill. Activate your licence and carry on writing.
 
 = Getting Plume Pro =
@@ -72,7 +73,7 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Bundled software ==
 
-* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, runs the background work behind Plan my week and carries on writing the pages of a new site. It is a library for plugins, the same one WooCommerce uses.
+* [Action Scheduler](https://actionscheduler.org/) by WooCommerce, licensed GPL-3.0-or-later, runs the background work behind Plan my week and the monthly site check, and carries on writing the pages of a new site. It is a library for plugins, the same one WooCommerce uses.
 * The photos in the picture of the new site set-up are from WordPress's Twenty Twenty-Five theme, licensed CC0.
 
 == Changelog ==
@@ -156,7 +157,7 @@ Plume Pro connects to the services below. The longer explanation is in the [Plum
 = The sites you link to =
 
 * **Used for:** The site check, which tells you which links no longer work.
-* **Sent, and when:** Only when you run a site check: your site opens the web addresses your pages, posts, menus and footer link to, to see whether they still work. Those sites see your server's address, as with any visit. The check itself sends nothing to Plume. A link to a private address is never opened.
+* **Sent, and when:** When you run a site check, and once a month while Every month is on (with a second look a day later at any new link that seems dead): your site opens the web addresses your pages, posts, menus and footer link to, to see whether they still work. Those sites see your server's address, as with any visit. The check itself sends nothing to Plume. A link to a private address is never opened.
 * **Links:** The terms and privacy policy of each site you link to.
 
 = Your text provider =

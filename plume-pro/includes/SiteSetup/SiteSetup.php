@@ -248,7 +248,7 @@ final class SiteSetup {
 	 * The card for the chat home and elsewhere, as this person should see it now.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{title: string, text: string}|null Null for no card. `text` is '' where the title says it all.
+	 * @return array{title: string, text: string, offer?: bool}|null Null for no card. `text` is '' where the title says it all. `offer` marks a set-up not yet begun, which news about the site may stand in front of.
 	 */
 	public static function card(): ?array {
 		if ( ! self::may_use() ) {
@@ -294,6 +294,7 @@ final class SiteSetup {
 		return [
 			'title' => $empty ? \__( 'Set up my new site', 'plume-pro' ) : \__( 'A new look for my site', 'plume-pro' ),
 			'text'  => '',
+			'offer' => true,
 		];
 	}
 

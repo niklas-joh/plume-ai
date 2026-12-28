@@ -1,7 +1,7 @@
 <!--
-Before release: add a "## Before release" section above the Summary only when a person has to do
-something by hand, without which the release or production fails. Say what to do and where.
-Leave the section out otherwise.
+Before release: add a "## Before release" section above the Summary (after the impact line of a T2
+PR) only when a person has to do something by hand, without which the release or production fails.
+Say what to do, where and when, and label the PR needs-owner. Leave the section out otherwise.
 -->
 
 ## Summary

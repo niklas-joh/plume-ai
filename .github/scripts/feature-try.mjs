@@ -26,6 +26,14 @@ export const SITES = {
 		'--budget',
 		'125000',
 	],
+	'tests/FeatureTry/site-words.js': [
+		'--pro',
+		'--site',
+		'--theme',
+		'twentytwentyfive',
+		'--budget',
+		'125000',
+	],
 	'tests/FeatureTry/site-new-look.js': [
 		'--pro',
 		'--site',

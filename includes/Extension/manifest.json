@@ -106,6 +106,7 @@
 					"ask": "ask(array $question): array",
 					"hash": "hash(string $title, string $content, string $excerpt): string",
 					"refusal": "refusal(string|int|null $item = NULL): ?array",
+					"request": "request(): string",
 					"save": "save(int $post_id, array $fields, string $seen): array",
 					"save_seo": "save_seo(int $post_id, array $values, array $seen): array",
 					"seo": "seo(int $post_id): array",

@@ -13,6 +13,10 @@ module.exports = {
 			__dirname,
 			'src/site-setup/index.js'
 		),
+		'site-words/index': path.resolve(
+			__dirname,
+			'src/site-words/index.js'
+		),
 	},
 	output: {
 		...defaultConfig.output,

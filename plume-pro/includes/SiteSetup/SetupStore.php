@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\SiteSetup;
 
+use Plume\Pro\Core\OptionLock;
 use WP_Error;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -54,7 +55,7 @@ final class SetupStore {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const RELEASE = 300;
+	public const RELEASE = OptionLock::RELEASE;
 
 	/**
 	 * Seconds after which a claim on a request to the AI counts as left behind. Longer than the
@@ -101,27 +102,13 @@ final class SetupStore {
 	];
 
 	/**
-	 * Whether this request holds the lock.
-	 *
-	 * @var bool
-	 */
-	private static bool $held = false;
-
-	/**
-	 * Whether the lock will be let go if this request dies.
-	 *
-	 * @var bool
-	 */
-	private static bool $guarded = false;
-
-	/**
 	 * The set-up as it is now.
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<string, mixed>|null Null when there is none.
 	 */
 	public static function read(): ?array {
-		self::forget( self::OPTION );
+		OptionLock::forget( self::OPTION );
 		$setup = \get_option( self::OPTION );
 		if ( ! \is_array( $setup ) ) {
 			return null;
@@ -211,7 +198,7 @@ final class SetupStore {
 	 * @return array<string, mixed>|null Null when there is none.
 	 */
 	public static function read_record(): ?array {
-		self::forget( self::UNDO );
+		OptionLock::forget( self::UNDO );
 		$record = \get_option( self::UNDO );
 		if ( ! \is_array( $record ) ) {
 			return null;
@@ -313,48 +300,12 @@ final class SetupStore {
 	 * @return mixed What `$work` returned, or a WP_Error `plume_setup_busy` when the lock was not free.
 	 */
 	public static function locked( callable $work, bool $wait = false ): mixed {
-		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-
-		// Past the release time the lock is taken over, so a waiting request cannot fail before that.
-		$give_up = \time() + self::RELEASE + 30;
-		while ( true ) {
-			self::forget( self::LOCK . '.lock' );
-			if ( \WP_Upgrader::create_lock( self::LOCK, self::RELEASE ) ) {
-				break;
-			}
-			if ( ! $wait || \time() >= $give_up ) {
-				return new WP_Error( 'plume_setup_busy', \__( 'Your set-up is still busy. Try again in a few minutes.', 'plume-pro' ), [ 'status' => 409 ] );
-			}
-			\sleep( 1 );
-		}
-
-		self::$held = true;
-		// A fatal error skips `finally`, but not shutdown functions. A killed process runs neither,
-		// and its lock then runs out.
-		if ( ! self::$guarded ) {
-			self::$guarded = true;
-			\register_shutdown_function( [ self::class, 'let_go' ] );
-		}
-
-		try {
-			return $work();
-		} finally {
-			self::let_go();
-		}
-	}
-
-	/**
-	 * Release the lock, if this request holds it.
-	 *
-	 * @internal
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public static function let_go(): void {
-		if ( self::$held ) {
-			self::$held = false;
-			\WP_Upgrader::release_lock( self::LOCK );
-		}
+		return OptionLock::run(
+			self::LOCK,
+			$work,
+			$wait,
+			new WP_Error( 'plume_setup_busy', \__( 'Your set-up is still busy. Try again in a few minutes.', 'plume-pro' ), [ 'status' => 409 ] )
+		);
 	}
 
 	/**
@@ -364,9 +315,7 @@ final class SetupStore {
 	 * @return bool
 	 */
 	public static function busy(): bool {
-		self::forget( self::LOCK . '.lock' );
-
-		return (int) \get_option( self::LOCK . '.lock' ) > \time() - self::RELEASE;
+		return OptionLock::busy( self::LOCK );
 	}
 
 	/**
@@ -379,16 +328,5 @@ final class SetupStore {
 	 */
 	public static function is_live( string $claim, int $at ): bool {
 		return '' !== $claim && $at > \time() - self::CLAIM_LIFE;
-	}
-
-	/**
-	 * Drop what this request has cached about an option.
-	 *
-	 * @param string $option Option.
-	 * @return void
-	 */
-	private static function forget( string $option ): void {
-		\wp_cache_delete( $option, 'options' );
-		\wp_cache_delete( 'notoptions', 'options' );
 	}
 }

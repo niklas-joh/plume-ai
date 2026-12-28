@@ -32,7 +32,9 @@ class ToolListNamesTest extends TestCase {
 			array_keys( ToolAbilities::registrations() ),
 			array_map( [ ToolAbilities::class, 'ability_name' ], ToolRegistry::NOT_OFFERED_IN_CHAT )
 		);
-		$known   = array_map( [ ToolAbilities::class, 'ability_name' ], $known );
+		// Plume Pro's own tools are offered beside these, and its tests keep them on the list.
+		$known = array_diff( $known, [ 'change_contact_detail' ] );
+		$known = array_map( [ ToolAbilities::class, 'ability_name' ], $known );
 		sort( $offered );
 		sort( $known );
 

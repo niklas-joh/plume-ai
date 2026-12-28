@@ -79,7 +79,7 @@ final class CheckMail {
 			$text   = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		} while ( $text !== $before );
 		// Invisible characters can hide an address from the pattern below.
-		$text = (string) preg_replace( '/\p{Cf}+/u', '', $text );
+		$text = (string) preg_replace( '/[\p{Cf}\x{034F}\x{180B}-\x{180F}\x{FE00}-\x{FE0F}\x{E0100}-\x{E01EF}]+/u', '', $text );
 		$text = strtr(
 			$text,
 			[
@@ -177,7 +177,7 @@ final class CheckMail {
 				self::escape( '' === $before ? '' : $before . ' ' )
 				. '<span style="text-decoration:underline;text-decoration-color:#cf4327;text-decoration-thickness:2px">'
 				. self::escape( '' === $words ? \__( 'a link', 'plume-pro' ) : $words ) . '</span>'
-				. self::escape( preg_match( '/^\p{P}(?=\s|$)/u', $after ) || '' === $after ? $after : ' ' . $after ),
+				. self::escape( preg_match( '/^\p{P}+(?=\s|$)/u', $after ) || '' === $after ? $after : ' ' . $after ),
 			];
 		}
 		foreach ( $found['pages'] as $page ) {

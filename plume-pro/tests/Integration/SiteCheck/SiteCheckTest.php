@@ -1049,6 +1049,17 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->assertFalse( as_has_scheduled_action( CheckNews::HOOK ) );
 	}
 
+	public function test_a_second_look_that_went_missing_is_put_back_by_cron(): void {
+		$this->seen_then_broken();
+		$this->month();
+		as_unschedule_all_actions( CheckNews::HOOK );
+		add_filter( 'wp_doing_cron', '__return_true' );
+
+		CheckSchedule::heal();
+
+		$this->assertTrue( as_has_scheduled_action( CheckNews::HOOK ) );
+	}
+
 	public function test_the_email_quotes_nobody_who_may_not_edit(): void {
 		$this->seen_then_broken( 'Spam at evil.example', self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		$this->month();

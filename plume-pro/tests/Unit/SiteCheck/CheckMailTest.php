@@ -63,6 +63,7 @@ class CheckMailTest extends TestCase {
 			'digits ending a domain'  => [ 'evil.c123456789', 'a link number' ],
 			'a cut that ends one'     => [ str_repeat( 'x', 50 ) . ' evil.com1abcdefgh', str_repeat( 'x', 50 ) . ' a link…' ],
 			'invisible characters'    => [ "ev\u{200B}il.\u{2060}com", 'a link' ],
+			'marks that do not show'  => [ "evil.\u{FE0F}com and ev\u{034F}il.com", 'a link and a link' ],
 			'letters of any language' => [ 'пример.рф', 'a link' ],
 			'ordinary numbers'        => [ 'Open 9.30 to 5.00, version 2.5', 'Open 9.30 to 5.00, version 2.5' ],
 			'ordinary writing'        => [ "Cakes, e.g. sponge.\nThen tea", 'Cakes, e.g. sponge. Then tea' ],

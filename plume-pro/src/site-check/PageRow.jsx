@@ -1,5 +1,6 @@
 /* One page without a search description. */
 
+import { useEffect, useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import {
 	Button,
@@ -51,11 +52,22 @@ export default function PageRow( {
 		__( 'Search description for %s', 'plume-pro' ),
 		page.title
 	);
+	const row = useRef( null );
+	const wrote = useRef( false );
+
+	// What was just written is brought clear of the bar at the bottom.
+	useEffect( () => {
+		if ( ! writing && wrote.current ) {
+			row.current?.scrollIntoView?.( { block: 'nearest' } );
+		}
+		wrote.current = writing;
+	}, [ writing ] );
 
 	return (
 		// The buttons and the field inside do the same for the keyboard.
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
 		<li
+			ref={ row }
 			className={ `plume-words-row plume-check-page${
 				open ? ' is-chosen' : ''
 			}` }

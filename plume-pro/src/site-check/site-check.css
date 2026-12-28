@@ -68,6 +68,7 @@ body.wp-admin[class*="_page_plume-site-check"] #wpfooter {
 
 .plume-check-found {
 	width: 100%;
+	scroll-margin-bottom: 96px;
 	margin: 0;
 	border-radius: var(--plume-radius-lg);
 	background: var(--plume-color-bg);
@@ -91,6 +92,10 @@ body.wp-admin[class*="_page_plume-site-check"] #wpfooter {
 	color: var(--plume-color-text-secondary);
 }
 
+.plume-check-page {
+	scroll-margin-bottom: 96px;
+}
+
 .plume-check-page__head {
 	display: flex;
 	align-items: center;
@@ -102,7 +107,8 @@ body.wp-admin[class*="_page_plume-site-check"] #wpfooter {
 	min-width: 0;
 }
 
-.plume-check .plume-check-page__head .plume-words__cost {
+/* A price stands beside its button here, not on a line of its own. */
+.plume-check .plume-words__cost {
 	flex: none;
 }
 

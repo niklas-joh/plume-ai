@@ -134,6 +134,14 @@ export default function LinkRow( {
 						</a>
 					</p>
 				) }
+				{ 'local' === row.why && (
+					<p className="plume-words-row__reason">
+						{ __(
+							'Visitors cannot open this address.',
+							'plume-pro'
+						) }
+					</p>
+				) }
 				{ false === chosen?.works && (
 					<p className="plume-check-warning">
 						{ __( 'This address did not answer.', 'plume-pro' ) }

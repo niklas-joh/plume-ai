@@ -1,6 +1,6 @@
 /* A new address for a dead link: one of the site's own pages, or a pasted one. */
 
-import { useEffect, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, Spinner, TextControl } from '@wordpress/components';
@@ -40,6 +40,7 @@ export default function NewAddress( { title, check, onPick } ) {
 	const [ found, setFound ] = useState( [] );
 	const [ asking, setAsking ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	const list = useRef( null );
 	const typed = value.trim();
 	const pasted = isAddress( typed );
 
@@ -73,6 +74,11 @@ export default function NewAddress( { title, check, onPick } ) {
 			window.clearTimeout( timer );
 		};
 	}, [ typed, pasted ] );
+
+	// The list opens below the field, so it is brought clear of the bar at the bottom.
+	useEffect( () => {
+		list.current?.scrollIntoView?.( { block: 'nearest' } );
+	}, [ found ] );
 
 	const use = async () => {
 		setAsking( true );
@@ -121,7 +127,7 @@ export default function NewAddress( { title, check, onPick } ) {
 				autoFocus // eslint-disable-line jsx-a11y/no-autofocus
 			/>
 			{ !! found.length && (
-				<ul className="plume-check-found">
+				<ul className="plume-check-found" ref={ list }>
 					{ found.map( ( post ) => (
 						<li key={ post.id }>
 							<Button

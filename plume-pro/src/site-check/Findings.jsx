@@ -1,6 +1,6 @@
 /* What the check found, what was put right, and the way back. */
 
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { Button, Notice } from '@wordpress/components';
 import LinkRow from './LinkRow';
@@ -116,6 +116,7 @@ export default function Findings( { view, busy, send, write, check } ) {
 	const [ errors, setErrors ] = useState( {} );
 	const [ refused, setRefused ] = useState( {} );
 	const [ stopped, setStopped ] = useState( '' );
+	const panel = useRef( null );
 
 	const links = view.links;
 	const pages = view.hidden ? [] : view.pages;
@@ -128,6 +129,7 @@ export default function Findings( { view, busy, send, write, check } ) {
 	const save = toSave( links, pages, choices, texts );
 	const blank = unwritten( pages, texts );
 	const writes = view.write && view.connected && ! view.blocked;
+	const writeRest = writes && blank.length > 0 && blank.length < pages.length;
 	const disabled = !! busy || !! writing || !! view.blocked;
 
 	const link =
@@ -187,6 +189,13 @@ export default function Findings( { view, busy, send, write, check } ) {
 		} );
 		if ( ! answer ) {
 			return;
+		}
+		// What was done is said at the top, so the list goes back there.
+		if ( panel.current ) {
+			panel.current.scrollTop = 0;
+			if ( panel.current.getBoundingClientRect().top < 0 ) {
+				panel.current.scrollIntoView();
+			}
 		}
 		const left = answer.refused ?? {};
 		setRefused( left );
@@ -257,6 +266,7 @@ export default function Findings( { view, busy, send, write, check } ) {
 		<>
 			<div
 				className={ `plume-words__panel${ alone ? ' is-alone' : '' }` }
+				ref={ panel }
 			>
 				<h1>{ headingOf( put, links.length + pages.length ) }</h1>
 				{ !! done.length && (
@@ -473,7 +483,7 @@ export default function Findings( { view, busy, send, write, check } ) {
 						</Button>
 					</div>
 				) }
-				{ ( !! save.count || !! links.length || !! pages.length ) && (
+				{ ( !! save.count || writeRest ) && (
 					<div className="plume-words__foot">
 						<Button
 							variant="primary"
@@ -494,25 +504,23 @@ export default function Findings( { view, busy, send, write, check } ) {
 									)
 								: __( 'Save changes', 'plume-pro' ) }
 						</Button>
-						{ writes &&
-							blank.length > 0 &&
-							blank.length < pages.length && (
-								<>
-									<Button
-										variant="secondary"
-										disabled={ disabled }
-										onClick={ writeAll }
-									>
-										{ writeAllLabel( blank.length ) }
-									</Button>
-									<span className="plume-words__cost">
-										{ costOf(
-											view.credits *
-												Math.min( blank.length, BATCH )
-										) }
-									</span>
-								</>
-							) }
+						{ writeRest && (
+							<>
+								<Button
+									variant="secondary"
+									disabled={ disabled }
+									onClick={ writeAll }
+								>
+									{ writeAllLabel( blank.length ) }
+								</Button>
+								<span className="plume-words__cost">
+									{ costOf(
+										view.credits *
+											Math.min( blank.length, BATCH )
+									) }
+								</span>
+							</>
+						) }
 					</div>
 				) }
 			</div>
@@ -536,12 +544,25 @@ export default function Findings( { view, busy, send, write, check } ) {
  * @return {ReactElement} A folded line.
  */
 function Looked( { view } ) {
+	const { pages, posts, links } = view.counts;
 	const summary = sprintf(
-		/* translators: 1: pages, 2: posts, 3: links. */
-		__( 'Looked at %1$d pages, %2$d posts and %3$d links', 'plume-pro' ),
-		view.counts.pages,
-		view.counts.posts,
-		view.counts.links
+		/* translators: 1: "5 pages", 2: "2 posts", 3: "14 links". */
+		__( 'Looked at %1$s, %2$s and %3$s', 'plume-pro' ),
+		sprintf(
+			/* translators: %d: a number of pages. */
+			_n( '%d page', '%d pages', pages, 'plume-pro' ),
+			pages
+		),
+		sprintf(
+			/* translators: %d: a number of posts. */
+			_n( '%d post', '%d posts', posts, 'plume-pro' ),
+			posts
+		),
+		sprintf(
+			/* translators: %d: a number of links. */
+			_n( '%d link', '%d links', links, 'plume-pro' ),
+			links
+		)
 	);
 
 	if ( ! view.unchecked.length ) {

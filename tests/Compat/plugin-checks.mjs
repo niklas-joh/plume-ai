@@ -502,7 +502,7 @@ export async function checkPlugins( {
 				'publish',
 				'Publishing a change to an Elementor page does not change it'
 			);
-			await call( 'put-back', {} );
+			await call( 'put-back', { change: seeded.change } );
 			expect(
 				( await words( publicPage ) ).includes( 'Words from Elementor' ),
 				'put-back',

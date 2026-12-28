@@ -305,7 +305,7 @@ export class RegistrationQuota extends DurableObject< Env > {
 
 	/**
 	 * Count a description the safety check refused. The first few of a day give their
-	 * place back to the other sites, because a check costs a fraction of a picture; the
+	 * place back to the other sites, because nothing was drawn for them; the
 	 * site itself never gets its own back.
 	 *
 	 * @since NEXT_VERSION

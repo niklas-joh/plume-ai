@@ -252,6 +252,15 @@ describe( 'POST /v1/images', () => {
 		expect( writeDataPoint.mock.calls[ 0 ][ 0 ].blobs ).toContain( 'content_refused' );
 	} );
 
+	it( 'stops a site for the day after 5 refused descriptions', async () => {
+		const { env, run } = await site( { verdict: { response: 'unsafe\nS1' } } );
+		for ( let i = 0; i < 5; i++ ) {
+			expect( await outcome( ask( env ) ) ).toEqual( [ 422, 'picture_refused' ] );
+		}
+		expect( await outcome( ask( env ) ) ).toEqual( [ 403, 'picture_daily_limit' ] );
+		expect( run ).toHaveBeenCalledTimes( 5 );
+	} );
+
 	it.each< [ string, Answer ] >( [
 		[ 'more than one word', { response: 'safe, I think' } ],
 		[ 'an object', { response: { safe: true } } ],

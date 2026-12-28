@@ -146,8 +146,8 @@ const PLUGIN_UPDATE_TEXT =
 	'Plume credits run on Claude. Please update the Plume AI plugin to the latest version, or choose Claude as your AI provider in its settings, then try again.';
 
 // Haiku 4.5 and Sonnet 4.6 stay on the Pro chat list so a saved choice keeps
-// working. The one-shot SEO feature runs on Claude Haiku 5.5 and the Generator on
-// Claude Sonnet 5.5 (providers.ts) through FEATURE_DEFAULT_MODELS; chat has its
+// working. The one-shot SEO and Images features run on Claude Haiku 5.5 and the
+// Generator on Claude Sonnet 5.5 (providers.ts) through FEATURE_DEFAULT_MODELS; chat has its
 // own list. Chat answers on Claude Sonnet 5.5 by default. That model expects its
 // thinking blocks back between tool calls, which this Worker returns to the
 // plugin (`assistant_content`), and chat asks it for brief thinking at a fixed
@@ -201,9 +201,9 @@ export const DEFAULT_MODEL_BY_TIER: Record<
 };
 
 // Model used when a request names no model, for features that should not follow
-// the chat default. SEO and the Generator are billed a flat credit whatever
-// model answers, so the cheaper model costs the same to the customer and less
-// to run. Images is not listed, so it follows the tier default. Compiled only
+// the chat default. SEO, Images and the Generator are billed a flat credit
+// whatever model answers, so the model does not change what is charged. Images
+// is the short image description, not a picture. Compiled only
 // (not overridable through KV). It deliberately bypasses the chat allow-list,
 // so these models stay out of the chat dropdown. If a model here is retired, the feature needs a
 // deploy.
@@ -212,6 +212,7 @@ export const FEATURE_DEFAULT_MODELS: Partial<
 > = {
 	seo: { claude: CLAUDE_HAIKU_5_5 },
 	generator: { claude: CLAUDE_SONNET_5_5 },
+	images: { claude: CLAUDE_HAIKU_5_5 },
 };
 
 // Features whose model the Worker chooses, whatever the client asked for. They
@@ -239,7 +240,7 @@ const WORKER_CHOOSES_MODEL: readonly ProxyRequest[ 'feature' ][] = [
 // Flat-fee features (SEO, a finished Generator post) never read the weight.
 export const DEFAULT_MODEL_TOKEN_WEIGHT: Record< string, number > = {
 	[ CLAUDE_HAIKU_4_5 ]: 1,
-	// Answers chat (billed by token) and flat-fee SEO (weight unused). Its price
+	// Answers chat (billed by token) and flat-fee SEO and Images (weight unused). Its price
 	// per token is a tenth of Sonnet 5.5's, so this weight is far lower than a
 	// Sonnet turn's.
 	[ CLAUDE_HAIKU_5_5 ]: 0.1,

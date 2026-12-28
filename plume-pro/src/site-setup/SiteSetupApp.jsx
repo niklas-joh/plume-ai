@@ -13,6 +13,7 @@ import { getErrorMessage } from '../../../src/shared/errors';
 import { useSetup } from './useSetup';
 import { useWriting } from './useWriting';
 import { viewOf } from './view';
+import { useFillScreen } from '../shared/frame';
 import Business from './steps/Business';
 import Design from './steps/Design';
 import Pages from './steps/Pages';
@@ -176,36 +177,7 @@ export default function SiteSetupApp( { chatUrl, footerUrl } ) {
 		written.current = new Set( now.map( ( page ) => page.name ) );
 	}, [ state?.pages ] );
 
-	// The screen fills what is left of the window below the admin bar and any
-	// notices, which come and go.
-	const shownState = !! state;
-	useEffect( () => {
-		const element = root.current;
-		if ( ! shownState || ! element ) {
-			return undefined;
-		}
-		const fit = () => {
-			const top = element.getBoundingClientRect().top + window.scrollY;
-			element.style.setProperty(
-				'--plume-setup-top',
-				`${ Math.round( top ) }px`
-			);
-		};
-		fit();
-		window.addEventListener( 'resize', fit );
-		const around = element.closest( '#wpbody-content' ) ?? document.body;
-		const sizes = window.ResizeObserver
-			? new window.ResizeObserver( fit )
-			: null;
-		sizes?.observe( around );
-		const notices = new window.MutationObserver( fit );
-		notices.observe( around, { childList: true, subtree: true } );
-		return () => {
-			window.removeEventListener( 'resize', fit );
-			sizes?.disconnect();
-			notices.disconnect();
-		};
-	}, [ shownState ] );
+	useFillScreen( root, !! state, '--plume-setup-top' );
 
 	const choose = ( data, alone = false ) =>
 		data.pages

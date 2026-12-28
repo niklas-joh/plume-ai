@@ -102,27 +102,3 @@ export function usePreview( name, url, needed ) {
 
 	return html;
 }
-
-/**
- * The frame's address, laid out as on a computer where the width asks for it.
- *
- * @param {string} url   Address of the frame.
- * @param {number} width Width the page is laid out at.
- * @return {string} The address to load.
- */
-export const frameSrc = ( url, width ) =>
-	width > 600 ? `${ url }&plume_wide=1` : url;
-
-/**
- * The frame's document, where the browser lets it be read.
- *
- * @param {HTMLIFrameElement} frame The frame.
- * @return {?Document} Null when it cannot be read.
- */
-export function documentOf( frame ) {
-	try {
-		return frame.contentDocument;
-	} catch {
-		return null;
-	}
-}

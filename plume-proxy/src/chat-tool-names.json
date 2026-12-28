@@ -10,6 +10,7 @@
 		"get_site_info",
 		"generate_seo_meta",
 		"find_pictures",
-		"plan_page"
+		"plan_page",
+		"change_contact_detail"
 	]
 }

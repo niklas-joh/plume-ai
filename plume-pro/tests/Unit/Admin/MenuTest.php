@@ -15,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Pro\Admin\Menu;
 use Plume\Pro\Runs\Inbox;
 use Plume\Pro\SiteSetup\SiteSetup;
+use Plume\Pro\SiteWords\SiteWords;
 
 /**
  * Covers what is listed, and how many waiting changes are reported.
@@ -39,8 +40,9 @@ class MenuTest extends TestCase {
 		Functions\when( 'admin_url' )->returnArg();
 		Functions\when( 'get_current_user_id' )->justReturn( 4 );
 		Functions\when( 'current_user_can' )->justReturn( true );
-		// No set-up card: which sites get one is the set-up's own tests.
+		// No set-up or open change card: which sites get one is those features' own tests.
 		\Patchwork\redefine( SiteSetup::class . '::card', static fn() => null );
+		\Patchwork\redefine( SiteWords::class . '::card', static fn() => null );
 		Functions\when( 'add_submenu_page' )->alias(
 			function ( string $parent_slug, string $page_title, string $menu_title, string $capability, string $slug, $callback ): string {
 				$this->pages[ $slug ] = $menu_title;
@@ -93,7 +95,7 @@ class MenuTest extends TestCase {
 		$GLOBALS['plugin_page'] = $open;
 
 		$this->assertSame( $highlight, Menu::hide_unlisted( $listed ) );
-		$this->assertSame( [ 'plume-activity', 'plume-plan-week', 'plume-pro-account', 'plume-site-setup' ], $removed );
+		$this->assertSame( [ 'plume-activity', 'plume-plan-week', 'plume-pro-account', 'plume-site-setup', 'plume-site-words' ], $removed );
 
 		$GLOBALS['plugin_page'] = $original;
 	}

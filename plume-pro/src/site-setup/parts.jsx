@@ -8,13 +8,15 @@ import {
 import { __, sprintf, _n } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { isGoodSample } from '../../../src/admin/components/Design/SampleFrame';
-import { documentOf, frameSrc } from './frames';
-import SiteFrame, {
+import {
 	DESKTOP,
 	PHONE,
+	documentOf,
+	frameSrc,
 	useWidth,
 	withoutAdminBar,
-} from './SiteFrame';
+} from '../shared/frame';
+import SiteFrame from './SiteFrame';
 
 /**
  * @param {Object[]} costs One `{ low, high }` or more.

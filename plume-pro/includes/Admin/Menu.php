@@ -14,6 +14,7 @@ use Plume\Extension\Hooks;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\Inbox;
 use Plume\Pro\SiteSetup\SiteSetup;
+use Plume\Pro\SiteWords\SiteWords;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -39,6 +40,7 @@ final class Menu {
 		PlanMyWeekPage::SLUG   => 'plume-calendar',
 		Freemius::ACCOUNT_PAGE => 'plume-settings',
 		SiteSetupPage::SLUG    => 'plume',
+		SiteWordsPage::SLUG    => 'plume',
 	];
 
 	/**
@@ -108,6 +110,14 @@ final class Menu {
 				'url'   => SiteSetupPage::url(),
 				'image' => plugins_url( 'assets/img/site-setup-card.webp', PLUME_PRO_FILE ),
 			];
+		}
+		if ( Api::supports( 'content.words' ) ) {
+			// A change half finished comes before a new site waiting to be set up.
+			$change = SiteWords::card();
+			if ( null !== $change ) {
+				$home['card'] = $change;
+			}
+			$home['starters'] = array_merge( (array) ( $home['starters'] ?? [] ), SiteWords::starters() );
 		}
 
 		if ( ! current_user_can( 'edit_posts' ) ) {

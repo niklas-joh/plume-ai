@@ -382,3 +382,14 @@ test( 'the Pro zip sent to Freemius is built in the upload run, never taken from
 	assert.ok( ! upload.includes( 'release.yml/runs' ) );
 	assert.ok( upload.includes( 'gh run download "$GITHUB_RUN_ID"' ) );
 } );
+
+test( 'release checks: no job is skipped when release.yml calls them', () => {
+	// A skipped job here can skip the release and the Worker deploy that come after.
+	const conditions = read( 'release-checks.yml' ).match( /^ {4}if: .*$/gm );
+	for ( const condition of conditions ) {
+		assert.equal(
+			condition,
+			"    if: github.event_name != 'pull_request'"
+		);
+	}
+} );

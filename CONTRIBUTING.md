@@ -221,6 +221,7 @@ number is stamped, so they are not byte for byte the published ones. If the chec
 Before a release that has something to release, and when `release-checks.yml` is started by hand, every theme and plugin in
 `tests/Compat/list.json` is tried with the release WordPress.org offers and with the built zip. Only what is
 new fails. For the first two releases after 2.7.0 it only reports, and from the third it stops the release.
+Plume 2.7.0 and earlier cannot make pages, so themes are first compared on the second release after 2.7.0.
 The report is on the run's summary page. It does not run on pull requests, and Plume Pro is not covered.
 See `tests/Compat/README.md`.
 

@@ -426,7 +426,7 @@ All files are in `.github/workflows/`.
 | `deploy-proxy.yml` | Push to `main` that changes the Worker, or by hand | Deploys the dev Worker |
 | `release-summary.yml` | Weekly (Thu 15:00 UTC), or by hand | Drafts the plugin page changelog as a PR for the owner |
 | `release.yml` | `workflow_dispatch` (by hand, or the Friday Claude scheduled task) | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
-| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
+| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or by hand | Builds the Pro zip from a release tag and uploads it to Freemius |
 | `wporg-deploy.yml` | Stable release published, or by hand | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
 | `release-alert.yml` | Release, WordPress.org Deploy or Pro upload finishes | Opens or closes a `release-failure` issue; optional Slack post |
 | `analytics-export.yml` | Daily, or by hand | Copies usage statistics to the warehouse |

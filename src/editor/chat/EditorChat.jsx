@@ -40,6 +40,8 @@ import './editor-chat.css';
 const COLUMN_ID = 'plume-chat-column';
 // Below this width the post has no room for two side panels and the chat.
 const WIDE_ENOUGH = 1440;
+// px moved before a pointer-up counts as a drag, not a tap.
+const DRAG_THRESHOLD = 24;
 
 const preference = ( name ) =>
 	select( 'core/preferences' ).get( 'plume', name );
@@ -156,7 +158,7 @@ function Handle( { isFull, onChange } ) {
 			onPointerUp={ ( event ) => {
 				const moved = event.clientY - ( startRef.current ?? 0 );
 				startRef.current = null;
-				if ( Math.abs( moved ) > 24 ) {
+				if ( Math.abs( moved ) > DRAG_THRESHOLD ) {
 					draggedRef.current = true;
 					onChange( moved < 0 );
 				}

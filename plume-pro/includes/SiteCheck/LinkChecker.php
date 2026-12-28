@@ -32,6 +32,11 @@ final class LinkChecker {
 
 	private const TIMEOUT = 8;
 
+	/**
+	 * After this many seconds no further redirect of one address is followed.
+	 */
+	private const PATIENCE = 20;
+
 	private const AGENT = 'Mozilla/5.0 (compatible; Plume link check)';
 
 	/**
@@ -48,11 +53,11 @@ final class LinkChecker {
 	 * @since NEXT_VERSION
 	 */
 	public static function can_ask_outside(): bool {
-		if ( ! function_exists( 'curl_version' ) || ! class_exists( \WP_HTTP_Proxy::class ) ) {
-			return false;
-		}
-
-		return 0 !== ( curl_version()['features'] & CURL_VERSION_SSL ) && ! ( new \WP_HTTP_Proxy() )->is_enabled();
+		// The test WordPress itself makes before it uses cURL. Without it, another way of asking would be
+		// used, and that looks the name up again.
+		return class_exists( \WpOrg\Requests\Transport\Curl::class )
+			&& \WpOrg\Requests\Transport\Curl::test( [ \WpOrg\Requests\Capability::SSL => true ] )
+			&& ! ( new \WP_HTTP_Proxy() )->is_enabled();
 	}
 
 	/**
@@ -71,8 +76,10 @@ final class LinkChecker {
 			}
 		}
 
+		$stop = microtime( true ) + self::PATIENCE;
 		for ( $hop = 0; $hop <= self::HOPS; $hop++ ) {
-			if ( Address::skipped( $url ) ) {
+			// Slow redirects are given up on, so one address cannot hold a whole step.
+			if ( ( $hop && microtime( true ) >= $stop ) || Address::skipped( $url ) ) {
 				return self::answer( self::UNKNOWN );
 			}
 			$own = Address::is_own( $url );

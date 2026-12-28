@@ -93,7 +93,11 @@ final class Fixes {
 
 		foreach ( $descriptions as $post_id => $text ) {
 			$text = trim( \sanitize_textarea_field( $text ) );
-			if ( '' === $text || mb_strlen( $text ) > self::MAX_DESCRIPTION ) {
+			if ( '' === $text ) {
+				continue;
+			}
+			if ( mb_strlen( $text ) > self::MAX_DESCRIPTION ) {
+				$refused[ 'd_' . $post_id ] = 'long';
 				continue;
 			}
 			$seo = Content::seo( (int) $post_id );

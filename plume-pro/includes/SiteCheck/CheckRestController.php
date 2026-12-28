@@ -42,7 +42,7 @@ final class CheckRestController {
 	/**
 	 * How long one request to write a description holds its page.
 	 */
-	private const CLAIM = 120;
+	private const CLAIM = 300;
 
 	/**
 	 * Rounds of ten items one save or put back may take.
@@ -181,10 +181,14 @@ final class CheckRestController {
 				}
 				CheckStore::save_work( null );
 				// Kept before the run exists, since its first step may start at once.
+				$last           = $check['token'];
 				$check['token'] = \wp_generate_uuid4();
 				CheckStore::write( $check );
 				$run = ( new RunEngine() )->start( CheckRun::SKILL, \get_current_user_id(), 0, 'now', $check['token'] );
 				if ( \is_wp_error( $run ) ) {
+					// What was changed from the last check is still known as its own.
+					$check['token'] = $last;
+					CheckStore::write( $check );
 					return $run;
 				}
 				$check['run']      = $run;
@@ -344,6 +348,10 @@ final class CheckRestController {
 		$page    = $open['pages'][ $post_id ] ?? null;
 		if ( null === $page || empty( $page['readable'] ) || '' !== SiteCheck::description_status()['off'] ) {
 			return new WP_Error( 'not_offered', \__( 'Plume cannot write this one. Type it in the box instead.', 'plume-pro' ), [ 'status' => 403 ] );
+		}
+		// Somebody wrote one since the check looked, so there is nothing to pay for.
+		if ( '' !== (string) ( Content::seo( $post_id )['og_description'] ?? '' ) ) {
+			return new WP_Error( 'changed', \__( 'This page has a description now.', 'plume-pro' ), [ 'status' => 409 ] );
 		}
 
 		$kept    = '';

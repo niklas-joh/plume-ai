@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\Extension;
 
+use Plume\Settings\ProviderSettings;
 use Plume\Extension\Content;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolPermissions;
@@ -399,6 +400,14 @@ class ContentTest extends IntegrationTestCase {
 		$this->assertSame( 'writes_off', $refused['code'] );
 		$this->assertSame( 'writes', $status['off'] );
 		$this->assertSame( 0, $calls );
+	}
+
+	public function test_a_description_has_a_price_only_where_it_uses_plume_credits(): void {
+		$this->assertGreaterThan( 0, Content::description_status()['credits'] );
+
+		( new ProviderSettings() )->set_api_key( 'claude', 'not-a-real-key' );
+
+		$this->assertSame( 0, Content::description_status()['credits'] );
 	}
 
 	public function test_a_question_is_asked_only_for_someone_who_may_change_words(): void {

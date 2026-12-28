@@ -36,6 +36,10 @@ final class CheckStore {
 	 */
 	public const KEEP_DAYS = 90;
 
+	/**
+	 * How many records of earlier checks are kept. Those of the check being saved are all kept, however
+	 * many times Save was pressed, so that everything can be put back.
+	 */
 	private const KEEP_RECORDS = 10;
 
 	private const KEEP_LEFT = 500;
@@ -62,6 +66,10 @@ final class CheckStore {
 			'paths'    => (array) ( $stored['paths'] ?? [] ),
 		];
 		if ( null !== $check['result'] && (int) ( $check['result']['checked'] ?? 0 ) < time() - self::KEEP_DAYS * DAY_IN_SECONDS ) {
+			// The run that made it goes too, or an old finished check would read as one that failed.
+			if ( (int) ( $check['result']['checked'] ?? 0 ) >= $check['started'] ) {
+				$check['run'] = 0;
+			}
 			$check['result'] = null;
 		}
 
@@ -164,7 +172,15 @@ final class CheckStore {
 		} else {
 			$records[ $at ] = $record;
 		}
-		\update_option( self::RECORDS, array_slice( $records, -self::KEEP_RECORDS ), false );
+		$spare   = count( array_filter( $records, static fn( array $kept ): bool => $kept['review'] !== $record['review'] ) ) - self::KEEP_RECORDS;
+		$records = array_filter(
+			$records,
+			static function ( array $kept ) use ( $record, &$spare ): bool {
+				// The oldest of the earlier checks go first.
+				return $kept['review'] === $record['review'] || $spare-- <= 0;
+			}
+		);
+		\update_option( self::RECORDS, array_values( $records ), false );
 
 		return in_array( $record, self::records(), true );
 	}

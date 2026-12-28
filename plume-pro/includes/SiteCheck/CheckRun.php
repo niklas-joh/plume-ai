@@ -223,6 +223,8 @@ final class CheckRun implements LongRun {
 			if ( in_array( $post->post_type, [ 'page', 'post' ], true ) && Sources::built( $post->ID ) ) {
 				if ( count( $work['visit'] ) <= self::MAX_VISITED ) {
 					$work['visit'][] = $post->ID;
+				} else {
+					$work['capped'] = true;
 				}
 				continue;
 			}
@@ -468,6 +470,16 @@ final class CheckRun implements LongRun {
 
 		$saved = CheckStore::update(
 			static function ( array $check ) use ( $result, $paths ): array {
+				// A description written, or being written, while this was put together stays.
+				foreach ( $check['result']['pages'] ?? [] as $post_id => $now ) {
+					if ( ! isset( $result['pages'][ $post_id ] ) ) {
+						continue;
+					}
+					$result['pages'][ $post_id ]['claim'] = $now['claim'];
+					if ( '' !== $now['draft'] && $result['pages'][ $post_id ]['hash'] === $now['hash'] ) {
+						$result['pages'][ $post_id ]['draft'] = $now['draft'];
+					}
+				}
 				$check['result']   = $result;
 				$check['paths']    = $paths;
 				$check['progress'] = [];
@@ -485,7 +497,7 @@ final class CheckRun implements LongRun {
 		return StepResult::done(
 			sprintf(
 				/* translators: 1: number of pages, 2: number of posts, 3: number of links, 4: number of things found. */
-				\__( 'Looked at %1$d pages, %2$d posts and %3$d links. Things to put right: %4$d.', 'plume-pro' ),
+				\__( 'Pages looked at: %1$d. Posts: %2$d. Links: %3$d. Things to put right: %4$d.', 'plume-pro' ),
 				$counts['pages'],
 				$counts['posts'],
 				$counts['links'],

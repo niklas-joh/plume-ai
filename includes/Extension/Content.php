@@ -391,7 +391,8 @@ final class Content {
 			// Plume prints its own only while no SEO plugin does, and writes to every one it knows.
 			'printed' => [] === $plugins ? $plume_seo : [ SeoPlugins::OTHER ] !== $plugins,
 			'off'     => $off,
-			'credits' => 'connected' === ( new ProviderFactory( new ProviderSettings() ) )->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['seo'],
+			// Only Plume credits have a price: an own key or a connected AI bills the site's owner itself.
+			'credits' => 'managed' === ( new ProviderFactory( new ProviderSettings() ) )->default_text_route( $tier ) ? WorkerConfig::known( $tier )['prices']['seo'] : 0,
 		];
 	}
 

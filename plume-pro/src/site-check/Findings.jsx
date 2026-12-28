@@ -1,6 +1,6 @@
 /* What the check found, what was put right, and the way back. */
 
-import { useRef, useState } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { Button, Notice } from '@wordpress/components';
 import LinkRow from './LinkRow';
@@ -95,6 +95,21 @@ const whyLeft = ( item ) => {
 };
 
 /**
+ * Why a description was not saved.
+ *
+ * @param {string} [why] The reason given.
+ * @return {string} In words, or ''.
+ */
+const whyNotSaved = ( why ) => {
+	if ( 'changed' === why ) {
+		return __( 'This page has a description now.', 'plume-pro' );
+	}
+	return 'long' === why
+		? __( 'Too long. Shorten it and save again.', 'plume-pro' )
+		: '';
+};
+
+/**
  * The findings to decide about, with the chosen one shown beside the list.
  *
  * @example
@@ -117,6 +132,17 @@ export default function Findings( { view, busy, send, write, check } ) {
 	const [ refused, setRefused ] = useState( {} );
 	const [ stopped, setStopped ] = useState( '' );
 	const panel = useRef( null );
+	const shown = useRef( true );
+	const typed = useRef( texts );
+	typed.current = texts;
+
+	// Writing the rest stops with the screen: nobody would see what was being paid for.
+	useEffect( () => {
+		shown.current = true;
+		return () => {
+			shown.current = false;
+		};
+	}, [] );
 
 	const links = view.links;
 	const pages = view.hidden ? [] : view.pages;
@@ -161,6 +187,13 @@ export default function Findings( { view, busy, send, write, check } ) {
 		setStopped( '' );
 		let written = 0;
 		for ( const one of blank.slice( 0, BATCH ) ) {
+			if ( ! shown.current ) {
+				return;
+			}
+			// Somebody may have typed one while the others were being written.
+			if ( textFor( one, typed.current[ one.id ] ).text.trim() ) {
+				continue;
+			}
 			setChosen( `d_${ one.id }` );
 			if ( ! ( await writeOne( one.id, false ) ) ) {
 				setStopped(
@@ -223,13 +256,17 @@ export default function Findings( { view, busy, send, write, check } ) {
 
 	const open = ( key ) => () => setChosen( key );
 
-	// Opening a page without pressing "Write it" starts with what somebody already wrote for it.
+	// Opening a page without pressing "Write it" starts with what somebody already wrote for it,
+	// unticked: nothing is saved that nobody chose.
 	const openPage = ( one ) => () => {
 		setChosen( `d_${ one.id }` );
 		if ( ! textFor( one, texts[ one.id ] ).text && one.excerpt ) {
 			setTexts( ( now ) => ( {
 				...now,
-				[ one.id ]: { text: one.excerpt, ticked: true },
+				[ one.id ]: {
+					text: one.excerpt.slice( 0, 500 ),
+					ticked: false,
+				},
 			} ) );
 		}
 	};
@@ -407,16 +444,13 @@ export default function Findings( { view, busy, send, write, check } ) {
 										writing={ writing === one.id }
 										error={
 											errors[ one.id ] ||
-											( 'changed' ===
-											refused[ `d_${ one.id }` ]
-												? __(
-														'This page has a description now.',
-														'plume-pro'
-													)
-												: '' )
+											whyNotSaved(
+												refused[ `d_${ one.id }` ]
+											)
 										}
 										disabled={ disabled }
 										onOpen={ openPage( one ) }
+										onShow={ open( `d_${ one.id }` ) }
 										onType={ ( value ) =>
 											setTexts( ( now ) => ( {
 												...now,

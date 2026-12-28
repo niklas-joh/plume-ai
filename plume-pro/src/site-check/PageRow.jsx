@@ -25,7 +25,8 @@ import { costOf } from './choices';
  * @param {boolean}  props.writing   Whether it is being written.
  * @param {string}   [props.error]   Why it was not written or saved.
  * @param {boolean}  props.disabled  Whether nothing may be changed now.
- * @param {Function} props.onOpen    Opens it.
+ * @param {Function} props.onOpen    Opens it, on a press.
+ * @param {Function} props.onShow    Shows its preview, when its field takes the focus.
  * @param {Function} props.onType    Called with the new `text` and `ticked`.
  * @param {Function} props.onWrite   Called with whether to write another.
  * @param {Function} props.onLeave   Leaves it as it is.
@@ -41,6 +42,7 @@ export default function PageRow( {
 	error,
 	disabled,
 	onOpen,
+	onShow,
 	onType,
 	onWrite,
 	onLeave,
@@ -64,7 +66,8 @@ export default function PageRow( {
 	}, [ writing ] );
 
 	return (
-		// The buttons and the field inside do the same for the keyboard.
+		// The title button and the field inside do the same for the keyboard. Focus alone does not open a
+		// row, since closing another one would move the button somebody is pressing.
 		// eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions
 		<li
 			ref={ row }
@@ -72,7 +75,6 @@ export default function PageRow( {
 				open ? ' is-chosen' : ''
 			}` }
 			onClick={ onOpen }
-			onFocus={ onOpen }
 		>
 			<div className="plume-check-tick">
 				{ filled && (
@@ -93,9 +95,7 @@ export default function PageRow( {
 			<div className="plume-words-row__text">
 				<div className="plume-check-page__head">
 					<p className="plume-words-row__title">
-						<Button variant="link" onClick={ onOpen }>
-							{ page.title }
-						</Button>
+						<Button variant="link">{ page.title }</Button>
 					</p>
 					{ writable && ! filled && ! writing && (
 						<>
@@ -107,7 +107,11 @@ export default function PageRow( {
 							<Button
 								variant="secondary"
 								disabled={ disabled }
-								onClick={ () => onWrite( false ) }
+								onClick={ ( event ) => {
+									// Writing is not opening, so the excerpt is not filled in first.
+									event.stopPropagation();
+									onWrite( false );
+								} }
 								aria-label={ sprintf(
 									/* translators: %s: page title. */
 									__( 'Write it: %s', 'plume-pro' ),
@@ -140,6 +144,7 @@ export default function PageRow( {
 							rows={ 4 }
 							maxLength={ 500 }
 							value={ value.text }
+							onFocus={ onShow }
 							onChange={ ( text ) =>
 								onType( { text, ticked: true } )
 							}

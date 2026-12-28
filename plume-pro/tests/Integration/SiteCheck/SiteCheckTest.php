@@ -10,13 +10,18 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\SiteCheck;
 
 use Plume\Core\Connection;
+use Plume\Pro\Runs\LongRun;
+use Plume\Pro\Runs\RunContext;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunStore;
+use Plume\Pro\Runs\StepResult;
 use Plume\Pro\SiteCheck\Address;
 use Plume\Pro\SiteCheck\AddressGuard;
+use Plume\Pro\SiteCheck\Certain;
 use Plume\Pro\SiteCheck\CheckRun;
 use Plume\Pro\SiteCheck\CheckStore;
 use Plume\Pro\SiteCheck\LinkChecker;
+use Plume\Pro\SiteCheck\LinkReader;
 use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\WorkerConfig;
@@ -41,6 +46,11 @@ class SiteCheckTest extends \WP_UnitTestCase {
 	 * How many descriptions the AI was asked for.
 	 */
 	private int $written = 0;
+
+	/**
+	 * Whether the AI turns every request down.
+	 */
+	private bool $refuses = false;
 
 	private int $admin = 0;
 
@@ -75,6 +85,7 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		wp_set_current_user( $this->admin );
 		$this->asked   = [];
 		$this->written = 0;
+		$this->refuses = false;
 		add_filter( 'pre_http_request', [ $this, 'world' ], 10, 3 );
 	}
 
@@ -92,6 +103,9 @@ class SiteCheckTest extends \WP_UnitTestCase {
 	 */
 	public function world( $preempt, array $args, string $url ): array {
 		if ( str_ends_with( $url, '/v1/chat' ) ) {
+			if ( $this->refuses ) {
+				return self::reply( 400, '{"error":"no"}' );
+			}
 			++$this->written;
 
 			return self::reply(
@@ -259,11 +273,13 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->assertStringContainsString( 'href="http://10.0.0.1/"', $content );
 		$this->assertSame( 'address', ( (array) $saved['refused'] )[ $links['the till']['key'] ] );
 		$this->assertNotContains( $cakes, array_column( $saved['pages'], 'id' ) );
+		$this->assertSame( 'Cakes baked to order.', get_post_meta( $cakes, '_plume_seo_description', true ) );
 		$this->assertTrue( $saved['changed']['back'] );
 
 		$back = $this->rest( 'POST', '/put-back' )->get_data();
 
 		$this->assertSame( $before, get_post( $cakes )->post_content );
+		$this->assertSame( '', get_post_meta( $cakes, '_plume_seo_description', true ) );
 		$this->assertContains( $cakes, array_column( $back['pages'], 'id' ) );
 		$this->assertArrayHasKey( 'wedding cakes', self::by_words( $back ) );
 	}
@@ -320,6 +336,200 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->assertSame( 403, $this->rest( 'POST', '/write', [ 'id' => $cakes ] )->get_status() );
 		$this->assertSame( 200, $this->rest( 'POST', '/put-back' )->get_status() );
 		$this->assertSame( $before, get_post( $cakes )->post_content );
+	}
+
+	public function test_everything_is_put_back_however_often_save_was_pressed(): void {
+		$pages = [];
+		for ( $i = 1; $i <= 12; $i++ ) {
+			$pages[] = $this->page( "Cake {$i}", 'We bake celebration cakes to order, with three days notice.' );
+		}
+		$this->check();
+
+		foreach ( $pages as $page ) {
+			$saved = $this->rest( 'POST', '/save', [ 'descriptions' => [ $page => "About page {$page}." ] ] )->get_data();
+		}
+		$this->assertCount( 12, $saved['changed']['items'] );
+
+		$this->rest( 'POST', '/put-back' );
+
+		foreach ( $pages as $page ) {
+			$this->assertSame( '', get_post_meta( $page, '_plume_seo_description', true ), (string) $page );
+		}
+	}
+
+	public function test_a_description_written_while_a_check_finishes_is_kept(): void {
+		$cakes = $this->page( 'Our cakes', 'We bake celebration cakes to order, with three days notice.' );
+		$this->check();
+		$this->age( 700 );
+		$while_finishing = static function ( \WP_Query $query ) use ( $cakes ): void {
+			// The last thing a check reads before it keeps what it found.
+			if ( 500 === (int) $query->get( 'posts_per_page' ) && 'ids' === $query->get( 'fields' ) ) {
+				CheckStore::update(
+					static function ( array $check ) use ( $cakes ): array {
+						$check['result']['pages'][ $cakes ]['draft'] = 'Written just now.';
+						$check['result']['pages'][ $cakes ]['claim'] = 1234;
+
+						return $check;
+					}
+				);
+			}
+		};
+		add_action( 'pre_get_posts', $while_finishing );
+
+		$this->check();
+		remove_action( 'pre_get_posts', $while_finishing );
+
+		$entry = CheckStore::get()['result']['pages'][ $cakes ];
+		$this->assertSame( 'Written just now.', $entry['draft'] );
+		$this->assertSame( 1234, $entry['claim'] );
+	}
+
+	/**
+	 * Make the last check this many seconds older.
+	 */
+	private function age( int $seconds ): void {
+		CheckStore::update(
+			static function ( array $check ) use ( $seconds ): array {
+				$check['started']           -= $seconds;
+				$check['result']['checked'] -= $seconds;
+
+				return $check;
+			}
+		);
+	}
+
+	public function test_findings_too_old_to_keep_read_as_never_checked(): void {
+		$this->planted();
+		$this->check();
+		$this->age( ( CheckStore::KEEP_DAYS + 1 ) * DAY_IN_SECONDS );
+
+		$this->assertSame( 'none', $this->rest( 'GET' )->get_data()['status'] );
+	}
+
+	public function test_nothing_is_paid_for_a_page_that_cannot_take_it_or_is_being_written(): void {
+		$cakes = $this->page( 'Our cakes', 'We bake celebration cakes to order, with three days notice.' );
+		$this->check();
+
+		$this->refuses = true;
+		$this->assertSame( 400, $this->rest( 'POST', '/write', [ 'id' => $cakes ] )->get_status() );
+		$this->refuses = false;
+		$this->assertSame( 0, CheckStore::get()['result']['pages'][ $cakes ]['claim'], 'A failed request lets go of the page.' );
+
+		CheckStore::update(
+			static function ( array $check ) use ( $cakes ): array {
+				$check['result']['pages'][ $cakes ]['claim'] = time();
+
+				return $check;
+			}
+		);
+		$this->assertSame( 'writing', $this->rest( 'POST', '/write', [ 'id' => $cakes ] )->get_data()['code'] );
+
+		update_post_meta( $cakes, '_plume_seo_description', 'Written in the editor.' );
+		$this->assertSame( 'changed', $this->rest( 'POST', '/write', [ 'id' => $cakes ] )->get_data()['code'] );
+		$this->assertSame( 0, $this->written );
+	}
+
+	public function test_switched_off_nothing_starts_but_changes_can_be_put_back(): void {
+		$this->planted();
+		$this->check();
+		add_filter( 'plume_pro_site_check_enabled', '__return_false' );
+
+		$this->assertSame( 403, $this->rest( 'POST', '/start' )->get_status() );
+		$this->assertSame( 200, $this->rest( 'POST', '/put-back' )->get_status() );
+		$this->assertSame( [], $this->asked_outside_after( fn() => $this->rest( 'POST', '/address', [ 'address' => 'https://' . self::OUTSIDE . '/x' ] ) ) );
+	}
+
+	/**
+	 * The addresses asked while doing something.
+	 *
+	 * @return string[]
+	 */
+	private function asked_outside_after( callable $work ): array {
+		$this->asked = [];
+		$work();
+
+		return $this->asked;
+	}
+
+	public function test_an_editor_is_not_offered_what_only_an_administrator_may_change(): void {
+		update_option(
+			'widget_block',
+			[
+				2              => [ 'content' => '<!-- wp:paragraph --><p><a href="http://' . self::OUTSIDE . '/missing">our old shop</a></p><!-- /wp:paragraph -->' ],
+				'_multiwidget' => 1,
+			]
+		);
+		wp_set_sidebars_widgets( [ 'sidebar-1' => [ 'block-2' ] ] );
+		$this->assertArrayHasKey( 'our old shop', self::by_words( $this->check() ) );
+		$before = get_option( 'widget_block' );
+		$key    = self::by_words( $this->rest( 'GET' )->get_data() )['our old shop']['key'];
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$view = $this->rest( 'GET' )->get_data();
+		$this->rest( 'POST', '/save', [ 'choices' => [ $key => [ 'choice' => 'remove' ] ] ] );
+		$this->rest( 'POST', '/leave', [ 'key' => $key ] );
+
+		$this->assertSame( [], $view['links'] );
+		$this->assertTrue( $view['footer'] );
+		$this->assertSame( $before, get_option( 'widget_block' ) );
+		$this->assertArrayNotHasKey( $key, CheckStore::get()['left'] );
+	}
+
+	public function test_links_are_read_as_a_visitor_would_follow_them(): void {
+		$links = LinkReader::links(
+			'<!-- wp:paragraph --><p><a href="soon/">a</a> <a href="//' . self::OUTSIDE . '/b">b</a> '
+			. '<a href="/c?x=1&amp;y=2">c</a> <a href="mailto:a@example.com">d</a> <a href="#e">e</a></p><!-- /wp:paragraph -->'
+			. "\n\n<!-- wp:code --><pre class=\"wp-block-code\"><code><a href=\"/in-code/\">f</a></code></pre><!-- /wp:code -->",
+			home_url( '/about/' )
+		);
+
+		$this->assertSame(
+			[
+				home_url( '/about/soon/' ),
+				'https://' . self::OUTSIDE . '/b',
+				home_url( '/c?x=1&y=2' ),
+			],
+			array_column( $links, 'url' )
+		);
+	}
+
+	public function test_only_a_plain_slip_has_a_certain_fix(): void {
+		$menu = $this->page( 'Menu', 'Bread and cakes.' );
+		$host = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+
+		$this->assertSame( [ 'http://example.com/x' ], Certain::candidates( 'http://http://example.com/x', [] ) );
+		$this->assertSame( [ home_url( '/about/' ) ], Certain::candidates( "http://staging.{$host}/about/", [] ) );
+		$this->assertSame( [ home_url( '/contact/' ) ], Certain::candidates( home_url( '/contact-2/' ), [] ) );
+		$this->assertSame( [ get_permalink( $menu ) ], Certain::candidates( home_url( '/our-menu/' ), [ $menu => '/our-menu/' ] ) );
+		$this->assertSame( [], Certain::candidates( 'http://' . self::OUTSIDE . '/contact-2/', [] ) );
+	}
+
+	public function test_a_long_run_waits_when_asked_and_takes_more_steps_than_a_short_one(): void {
+		RunEngine::reset_handlers();
+		RunEngine::add_handler(
+			CheckRun::SKILL,
+			new class() implements LongRun {
+				public function capability(): string {
+					return 'edit_others_pages';
+				}
+				public function max_steps(): int {
+					return 200;
+				}
+				public function step( RunContext $context ): StepResult {
+					return StepResult::next( [], 60 );
+				}
+			}
+		);
+		$engine = new RunEngine();
+		$run    = $engine->start( CheckRun::SKILL, $this->admin, 0 );
+
+		for ( $i = 0; $i < 30; $i++ ) {
+			as_unschedule_all_actions( RunEngine::STEP_HOOK, [ $run ] );
+			$engine->run_step( $run );
+		}
+
+		$this->assertSame( RunStore::QUEUED, ( new RunStore() )->get( $run )['status'] );
+		$this->assertGreaterThan( time() + 30, as_next_scheduled_action( RunEngine::STEP_HOOK, [ $run ] ) );
 	}
 
 	/**

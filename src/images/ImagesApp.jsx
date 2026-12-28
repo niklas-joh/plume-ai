@@ -127,17 +127,7 @@ export default function ImagesApp() {
 	const notReady = imageProvider?.ready === false;
 
 	return (
-		<Screen
-			header={
-				<PageHeader
-					title={ __( 'Images', 'plume' ) }
-					description={ __(
-						"Give every post a featured image in your site's own style.",
-						'plume'
-					) }
-				/>
-			}
-		>
+		<Screen header={ <PageHeader title={ __( 'Images', 'plume' ) } /> }>
 			{ notReady && (
 				<Notice
 					status="warning"

@@ -20,38 +20,34 @@ const PERMISSION_MODES = [
 	{ value: 'allow', label: __( 'Approve all', 'plume' ) },
 ];
 
+/**
+ * Who may use Plume on this site. The values are the ones the server stores
+ * (Access::levels()).
+ */
+const ACCESS_LEVELS = [
+	{ value: 'contributor', label: __( 'Everyone who can write', 'plume' ) },
+	{ value: 'author', label: __( 'Authors and up', 'plume' ) },
+	{ value: 'editor', label: __( 'Editors and up', 'plume' ) },
+	{ value: 'administrator', label: __( 'Administrators only', 'plume' ) },
+];
+
 const MODULES = [
 	{
 		slug: 'chat',
 		label: __( 'Chat', 'plume' ),
-		description: __(
-			'Chat with Plume and write new posts. Turning this off also removes "Write a post".',
-			'plume'
-		),
+		description: __( 'Also removes "Write a post".', 'plume' ),
 	},
 	{
 		slug: 'seo',
 		label: __( 'SEO', 'plume' ),
-		description: __(
-			'AI-assisted meta titles, descriptions, and keyword suggestions.',
-			'plume'
-		),
 	},
 	{
 		slug: 'images',
 		label: __( 'Images', 'plume' ),
-		description: __(
-			'Generate and insert AI images directly into posts.',
-			'plume'
-		),
 	},
 	{
 		slug: 'usage',
 		label: __( 'Usage', 'plume' ),
-		description: __(
-			'Track token consumption and API usage across providers.',
-			'plume'
-		),
 	},
 ];
 
@@ -121,7 +117,7 @@ function SharingToggle( { label, help, checked, disabled, onSave } ) {
  *
  * Every module is available on every tier — credit exhaustion is enforced
  * by the Worker, not a PHP/JS-side feature gate, so no module is ever locked.
- * Features, post types, the write-tools switch and the permissions are changes
+ * Features, who may use Plume, post types, the write-tools switch and the permissions are changes
  * to the draft, saved together with "Save changes".
  *
  * The "Usage sharing" section holds both statistics switches: managed-service
@@ -199,12 +195,6 @@ export default function FeaturesTab( {
 						<h3 className="plume-settings-section-title">
 							{ __( 'Features', 'plume' ) }
 						</h3>
-						<p className="plume-settings-section-desc">
-							{ __(
-								'Turn individual AI features on or off.',
-								'plume'
-							) }
-						</p>
 					</div>
 
 					{ MODULES.map( ( { slug, label, description } ) => (
@@ -228,17 +218,32 @@ export default function FeaturesTab( {
 					) ) }
 				</section>
 
+				<section className="plume-settings-section plume-permission-list">
+					<div className="plume-settings-section-header">
+						<h3 className="plume-settings-section-title">
+							{ __( 'Who can use Plume', 'plume' ) }
+						</h3>
+					</div>
+
+					<SelectControl
+						label={ __( 'Who can use Plume', 'plume' ) }
+						hideLabelFromVision
+						value={ values?.who_can_use ?? 'contributor' }
+						options={ ACCESS_LEVELS }
+						onChange={ ( level ) =>
+							setDraft( { who_can_use: level } )
+						}
+						disabled={ disabled }
+						__next40pxDefaultSize
+						__nextHasNoMarginBottom
+					/>
+				</section>
+
 				<section className="plume-settings-section">
 					<div className="plume-settings-section-header">
 						<h3 className="plume-settings-section-title">
 							{ __( 'What Plume can work on', 'plume' ) }
 						</h3>
-						<p className="plume-settings-section-desc">
-							{ __(
-								'Select which post types the AI assistant can read and write.',
-								'plume'
-							) }
-						</p>
 					</div>
 
 					{ availablePostTypes.map( ( { slug, label } ) => (
@@ -266,11 +271,7 @@ export default function FeaturesTab( {
 
 					<ToggleControl
 						label={ __(
-							'Enable write tools — allow AI to create and update posts',
-							'plume'
-						) }
-						help={ __(
-							'When enabled, the AI can draft and publish content directly.',
+							'Allow Plume to create and update posts',
 							'plume'
 						) }
 						checked={ writeTools }
@@ -288,12 +289,6 @@ export default function FeaturesTab( {
 							<h3 className="plume-settings-section-title">
 								{ __( 'What the assistant may do', 'plume' ) }
 							</h3>
-							<p className="plume-settings-section-desc">
-								{ __(
-									'Choose what the assistant does for each kind of change. Always ask shows a card for you to approve. Approve all makes the change straight away. Never switches it off.',
-									'plume'
-								) }
-							</p>
 							{ writeToolsNote && (
 								<p className="plume-settings-section-desc">
 									{ writeToolsNote }
@@ -305,7 +300,7 @@ export default function FeaturesTab( {
 							<SelectControl
 								key={ row.action }
 								label={ row.label }
-								help={ row.description }
+								help={ row.description || undefined }
 								value={ row.mode }
 								options={ PERMISSION_MODES }
 								onChange={ ( mode ) =>
@@ -333,10 +328,6 @@ export default function FeaturesTab( {
 					</h3>
 					<p className="plume-settings-section-desc">
 						{ __(
-							'Usage statistics help us find where setup or AI requests fail. They don’t include your site address or content.',
-							'plume'
-						) }{ ' ' }
-						{ __(
 							'These two apply as soon as you change them.',
 							'plume'
 						) }{ ' ' }
@@ -349,7 +340,7 @@ export default function FeaturesTab( {
 							target="_blank"
 							rel="noopener noreferrer"
 						>
-							{ __( 'Learn more', 'plume' ) }
+							{ __( 'Privacy policy', 'plume' ) }
 							<span className="screen-reader-text">
 								{ __( '(opens in a new tab)', 'plume' ) }
 							</span>

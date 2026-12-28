@@ -1,3 +1,4 @@
+import { __ } from '@wordpress/i18n';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 
@@ -103,12 +104,243 @@ export function computeDiff( oldText, newText ) {
 	// carry markup authored by a lower-privileged contributor, and marked
 	// passes raw HTML in the AI plan through unescaped — either could relay a
 	// stored XSS payload into wp-admin without this.
-	const oldHtml = sanitiser.sanitize( stripBlockMarkup( oldText ), SANITISE );
-	const newHtml = sanitiser.sanitize( parseProposed( newText ), SANITISE );
+	const oldRaw = stripBlockMarkup( oldText );
+	const newRaw = parseProposed( newText );
+	const oldHtml = sanitiser.sanitize( oldRaw, SANITISE );
+	const newHtml = sanitiser.sanitize( newRaw, SANITISE );
 	const oldBlocks = htmlToBlocks( oldHtml );
 	const newBlocks = htmlToBlocks( newHtml );
 	const ops = lcs( oldBlocks, newBlocks );
-	return groupOps( ops );
+	const blocks = holdRemoteMedia( groupOps( ops ), mediaSources( oldHtml ) );
+	return [ ...blocks, ...unshownChanges( oldRaw, newRaw ) ];
+}
+
+// ---------------------------------------------------------------------------
+// What the view must not load, and what it cannot show
+// ---------------------------------------------------------------------------
+
+/**
+ * @param {string} html HTML.
+ * @return {DocumentFragment} The HTML parsed where nothing in it loads or runs.
+ */
+function inertFragment( html ) {
+	const template = document.createElement( 'template' );
+	template.innerHTML = html;
+	return template.content;
+}
+
+/**
+ * @param {string} html Sanitised HTML.
+ * @return {Set<string>} Every file address it loads.
+ */
+function mediaSources( html ) {
+	const sources = new Set();
+	const fragment = inertFragment( html );
+	for ( const [ tag, attributes ] of Object.entries( MEDIA_ATTRIBUTES ) ) {
+		for ( const el of fragment.querySelectorAll( tag ) ) {
+			attributes.forEach( ( name ) => {
+				if ( el.hasAttribute( name ) ) {
+					sources.add( fullAddress( el.getAttribute( name ) ) );
+				}
+			} );
+		}
+	}
+	return sources;
+}
+
+/**
+ * The address a browser would request. Unlike urlKey(), nothing is decoded,
+ * so two different requests never count as one.
+ *
+ * @param {string} src Address as written.
+ * @return {string} The full address, or the text itself when it is not one.
+ */
+function fullAddress( src ) {
+	try {
+		return new URL( src, `${ window.location.origin }/` ).href;
+	} catch {
+		return src;
+	}
+}
+
+/**
+ * @param {string}      src   File address as written.
+ * @param {Set<string>} known Addresses the post already loads, as fullAddress() gives them.
+ * @return {boolean} Whether loading it would reach a new address on another site.
+ */
+function isElsewhere( src, known ) {
+	if ( known.has( fullAddress( src ) ) ) {
+		return false;
+	}
+	try {
+		const url = new URL( src, `${ window.location.origin }/` );
+		return (
+			url.protocol !== 'data:' && url.origin !== window.location.origin
+		);
+	} catch {
+		return true;
+	}
+}
+
+/**
+ * Puts words in place of pictures and other files from another site. A proposal
+ * is only a suggestion until applied, so drawing it fetches nothing new from
+ * elsewhere. The notes under the row name each address.
+ *
+ * @param {string}      html  Sanitised HTML of one row.
+ * @param {Set<string>} known Addresses the post already loads.
+ * @return {string} The HTML, safe to draw.
+ */
+function holdElsewhere( html, known ) {
+	const fragment = inertFragment( html );
+	const elsewhere = Array.from(
+		fragment.querySelectorAll( Object.keys( MEDIA_ATTRIBUTES ).join() )
+	).filter( ( el ) =>
+		MEDIA_ATTRIBUTES[ el.localName ].some(
+			( name ) =>
+				el.hasAttribute( name ) &&
+				isElsewhere( el.getAttribute( name ), known )
+		)
+	);
+	if ( ! elsewhere.length ) {
+		return html;
+	}
+	for ( const el of elsewhere ) {
+		const whole = el.closest( 'video, audio, picture' ) ?? el;
+		if ( ! fragment.contains( whole ) ) {
+			continue;
+		}
+		const stand = document.createElement( 'em' );
+		stand.textContent =
+			whole.localName === 'img' || whole.localName === 'picture'
+				? __( '[Picture from another site, not loaded]', 'plume' )
+				: __( '[File from another site, not loaded]', 'plume' );
+		whole.replaceWith( stand );
+	}
+	const box = document.createElement( 'template' );
+	box.content.append( fragment );
+	return box.innerHTML;
+}
+
+/**
+ * @param {Array}       blocks computeDiff blocks.
+ * @param {Set<string>} known  Addresses the post already loads.
+ * @return {Array} The blocks with nothing in them that reaches a new address.
+ */
+function holdRemoteMedia( blocks, known ) {
+	const hold = ( html ) => ( html ? holdElsewhere( html, known ) : html );
+	return blocks.map( ( block ) => ( {
+		...block,
+		unchanged: block.unchanged.map( hold ),
+		removedText: hold( block.removedText ),
+		addedText: hold( block.addedText ),
+		inlineHtml: hold( block.inlineHtml ),
+	} ) );
+}
+
+// Elements the view leaves out, by what to call them.
+const UNSHOWN = {
+	iframe: 'frame',
+	embed: 'file',
+	object: 'file',
+	script: 'code',
+	style: 'code',
+	svg: 'drawing',
+	form: 'form',
+	input: 'form',
+	select: 'form',
+	textarea: 'form',
+	button: 'form',
+};
+
+/**
+ * @param {string} html HTML as saved or as proposed, before sanitising.
+ * @return {Array<{what: string, src: string, key: string}>} What the view leaves out of it.
+ */
+function unshownParts( html ) {
+	const fragment = inertFragment( html );
+	const selector = Object.keys( UNSHOWN ).join();
+	const parts = Array.from( fragment.querySelectorAll( selector ) )
+		.filter( ( el ) => ! el.parentElement?.closest( selector ) )
+		.map( ( el ) => {
+			const what = UNSHOWN[ el.localName ];
+			const src =
+				el.getAttribute( 'src' ) ?? el.getAttribute( 'data' ) ?? '';
+			// One with an address is the same thing however it is written, unless
+			// its content is written inline.
+			const byAddress = src && ! el.hasAttribute( 'srcdoc' );
+			const key = `${ what } ${ byAddress ? urlKey( src ) : el.outerHTML }`;
+			return { what, src, key };
+		} );
+	const walker = document.createTreeWalker(
+		fragment,
+		window.NodeFilter.SHOW_COMMENT
+	);
+	while ( walker.nextNode() ) {
+		const [ , what ] =
+			walker.currentNode.data.match( /^(more|nextpage)\b/ ) ?? [];
+		if ( what ) {
+			parts.push( { what, src: '', key: what } );
+		}
+	}
+	return parts;
+}
+
+/**
+ * @param {Array<{key: string}>} parts Parts of one version.
+ * @param {Array<{key: string}>} other Parts of the other.
+ * @return {Array} Those in the first with no partner in the second.
+ */
+function onlyIn( parts, other ) {
+	const left = other.map( ( part ) => part.key );
+	return parts.filter( ( part ) => {
+		const at = left.indexOf( part.key );
+		if ( at === -1 ) {
+			return true;
+		}
+		left.splice( at, 1 );
+		return false;
+	} );
+}
+
+/**
+ * A closing row naming what the change removes or adds that the view cannot
+ * draw, such as an embedded frame. Without it, Apply would do so unseen.
+ *
+ * @param {string} oldText Current post content.
+ * @param {string} newRaw  Proposed content as HTML, before sanitising.
+ * @return {Array} No blocks, or one.
+ */
+function unshownChanges( oldText, newRaw ) {
+	const before = unshownParts( oldText );
+	const after = unshownParts( newRaw );
+	const removed = onlyIn( before, after );
+	const added = onlyIn( after, before );
+	if ( ! removed.length && ! added.length ) {
+		return [];
+	}
+	const label = `<p>${ escapeHtml(
+		__( 'Content this view cannot show', 'plume' )
+	) }</p>`;
+	return [
+		{
+			id: 'diff-unshown',
+			unchanged: [],
+			removedText: removed.length ? label : null,
+			addedText: added.length ? label : null,
+			inlineHtml: null,
+			details: [
+				...removed.map( ( { what, src } ) => ( {
+					type: `${ what }-removed`,
+					from: src,
+				} ) ),
+				...added.map( ( { what, src } ) => ( {
+					type: `${ what }-added`,
+					to: src,
+				} ) ),
+			],
+		},
+	];
 }
 
 // ---------------------------------------------------------------------------

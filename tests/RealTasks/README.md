@@ -57,7 +57,7 @@ Nothing in the log is model text, a token count, the site token or a signing sec
 
 A run spends real credits: about 110 for one pass of 27 turns (measured on the first complete managed run). That spend is real, and the credits line in the summary is the only place it shows.
 
-The run puts the fixture site on the plan the Worker holds for the test site's token (the first log line names it), because the plugin only takes the Worker's models and streaming when the two plans match. That allowance is shared with the per pull request Real Integration tests. On the dev Worker only (host `plume-proxy-dev.plumewp.workers.dev`, and only when its dev routes answer), a run:
+The run puts the fixture site on the plan the Worker holds for the test site's token (the first log line names it), because the plugin only takes the Worker's models and streaming when the two plans match. That allowance is shared with the per pull request Real Integration tests. On the dev Worker only (host `plume-proxy-dev.plumewp.workers.dev`, and only when its dev routes answer, with the test site's address listed in `DEV_ENDPOINTS_SITES`), a run:
 
 1. reads the test site's running total,
 2. asks the Worker for the test site's dev signing secret (`/rotate-secret`),

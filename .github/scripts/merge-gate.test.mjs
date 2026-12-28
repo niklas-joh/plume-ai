@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
+	SENSITIVE,
 	changedPaths,
 	evaluate,
 	listFiles,
@@ -28,6 +30,8 @@ const green = Object.fromEntries(
 		`PHP Compat ${ D } 8.1`,
 		'PHP Integration Tests (core)',
 		'WordPress.org zip guard',
+		'Theme compatibility',
+		'Plugin compatibility',
 		`E2E ${ D } Playwright (wp-env on Ubuntu)`,
 		`Vitest ${ D } Proxy unit tests`,
 		`Auto-fix status script ${ D } unit tests`,
@@ -390,6 +394,14 @@ test( 'a PR with a feature scenario waits for its real AI try to have run', () =
 		checks: { ...green, 'Feature try (real AI)': 'success' },
 	} );
 	assert.equal( tried.state, 'success' );
+} );
+
+test( 'a change to the plugin expects the theme and plugin checks', () => {
+	for ( const skipped of [ 'Theme compatibility', 'Plugin compatibility' ] ) {
+		const v = run( { checks: { ...green, [ skipped ]: 'skipped' } } );
+		assert.equal( v.state, 'failure' );
+		assert.match( v.description, /Skipped but should have run/ );
+	}
 } );
 
 test( 'src changes expect the end-to-end tests to have run', () => {
@@ -774,4 +786,26 @@ test( 'listFiles reads past 1,000 files and keeps a late rename', async () => {
 	} finally {
 		globalThis.fetch = realFetch;
 	}
+} );
+
+test( 'whatever a held script imports is held too', () => {
+	const held = ( file ) => SENSITIVE.some( ( s ) => s.re.test( file ) );
+	const unheld = [];
+	for ( const dir of [ '.github/scripts', 'bin' ] ) {
+		const url = new URL( `../../${ dir }/`, import.meta.url );
+		for ( const name of fs.readdirSync( url ) ) {
+			if ( ! held( `${ dir }/${ name }` ) || ! name.endsWith( '.mjs' ) ) {
+				continue;
+			}
+			const source = fs.readFileSync( new URL( name, url ), 'utf8' );
+			for ( const [ , imported ] of source.matchAll(
+				/from '\.\/([^']+)'/g
+			) ) {
+				if ( ! held( `${ dir }/${ imported }` ) ) {
+					unheld.push( `${ dir }/${ imported }, from ${ name }` );
+				}
+			}
+		}
+	}
+	assert.deepEqual( unheld, [] );
 } );

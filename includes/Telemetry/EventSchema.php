@@ -147,7 +147,7 @@ final class EventSchema {
 		'upgrade_click'   => [
 			'placement' => [
 				'type'   => 'enum',
-				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits' ],
+				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits', 'chat_pages' ],
 			],
 			'screen'    => [
 				'type'   => 'enum',
@@ -169,7 +169,7 @@ final class EventSchema {
 			],
 			'trigger' => [
 				'type'   => 'enum',
-				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter' ],
+				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter', 'post_read', 'chat_reply' ],
 			],
 		],
 		'heartbeat'       => [

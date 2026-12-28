@@ -46,6 +46,20 @@
 	margin-top: 16px;
 }
 
+.plume-upgrade-feature img {
+	display: block;
+	width: 100%;
+	max-width: 560px;
+	height: auto;
+	border-radius: var(--plume-radius-md);
+}
+
+/* What the feature cannot do reads as its small print. */
+.plume-upgrade-limits {
+	color: var(--plume-color-text-secondary);
+	font-size: var(--plume-text-sm);
+}
+
 .plume-upgrade-actions {
 	display: flex;
 	flex-wrap: wrap;

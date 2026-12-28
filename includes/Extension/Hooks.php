@@ -69,11 +69,42 @@ final class Hooks {
 	/**
 	 * Filter that lets an add-on put links on the chat home.
 	 *
-	 * Argument and return: `array{links: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}`.
+	 * Argument and return: `array{links: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null, card?: array{title: string, text: string, url: string, image?: string}|null}`.
 	 * At most four links are shown, and one notice line. Text is plain text, and an address outside the site's
 	 * admin is left out. Capability: 'home.links'.
+	 *
+	 * Since NEXT_VERSION, one `card` is shown under the starters, with capability 'pages.make'. Its `url` follows
+	 * the same rule as a link's. Its `image` is the address of a picture file inside this site's plugins folder;
+	 * with any other address the card shows without a picture. Its `text` may be '', and then only the title shows.
+	 *
+	 * Since NEXT_VERSION, `starters` adds up to three rows to the home's lists, with capability 'content.words':
+	 * `array<int,array{list: 'write'|'improve'|'check', label: string, text: string}>`. A row puts its `text` in
+	 * the chat box for the person to finish and send. It never sends anything by itself.
 	 *
 	 * @since 2.6.0
 	 */
 	public const HOME_LINKS = 'plume_home_links';
+
+	/**
+	 * Filter that lets an add-on choose a layout for each section of a page, once, when the
+	 * page has been written.
+	 *
+	 * Arguments: `array $sections` as written, checked by Plume, and `string $title`. An add-on sets
+	 * `variant`, a name of lower case letters, numbers and hyphens, on a section and returns
+	 * the list in the same order. Nothing else it changes is kept. Capability: 'pages.layouts'.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PAGE_LAYOUT_CHOICE = 'plume_page_section_layouts';
+
+	/**
+	 * Filter that draws a section in a layout an add-on chose.
+	 *
+	 * Arguments: `string $inner` (starts as ''), `string $variant` and `SectionCanvas $canvas`.
+	 * Return the section's blocks, made from the canvas's parts, or '' for Plume's own layout.
+	 * A variant must draw the same blocks for as long as pages use it. Capability: 'pages.layouts'.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PAGE_LAYOUT = 'plume_page_section';
 }

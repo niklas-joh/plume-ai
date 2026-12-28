@@ -51,6 +51,8 @@ class ContentGapsTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// These tests are about a site running Yoast SEO and Rank Math.
+		\Patchwork\redefine( 'Plume\Content\SeoPlugins::active', static fn() => [ 'yoast', 'rank-math' ] );
 		ContentGaps::reset_request_state();
 
 		global $wpdb;
@@ -92,7 +94,7 @@ class ContentGapsTest extends TestCase {
 	}
 
 	private function key_for( int $user_id ): string {
-		return md5( (string) json_encode( ContentGaps::build_scope( $user_id ) ) );
+		return md5( (string) json_encode( [ ContentGaps::build_scope( $user_id ), [ 'yoast', 'rank-math' ] ] ) );
 	}
 
 	private function entry( int $computed_at ): array {

@@ -49,17 +49,23 @@ final class SectionList {
 	private const COLUMNS = [ 2, 3, 4 ];
 
 	/**
+	 * Most sections a page may have.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_SECTIONS = 20;
+
+	/**
 	 * Size limits. Technical ones, the same for everybody.
 	 *
 	 * @since 2.7.0
 	 */
-	private const MAX_BYTES    = 40000;
-	private const MAX_SECTIONS = 20;
-	private const MAX_ENTRIES  = 12;
-	private const MAX_BUTTONS  = 2;
-	private const MAX_PLAIN    = 200;
-	private const MAX_BODY     = 2000;
-	private const MAX_LINK     = 2000;
+	private const MAX_BYTES   = 40000;
+	private const MAX_ENTRIES = 12;
+	private const MAX_BUTTONS = 2;
+	private const MAX_PLAIN   = 200;
+	private const MAX_BODY    = 2000;
+	private const MAX_LINK    = 2000;
 
 	/**
 	 * Fields of a section and of an item. Anything else is refused.
@@ -368,6 +374,21 @@ GUIDE;
 	}
 
 	/**
+	 * The tone a section is drawn in.
+	 *
+	 * Form plugins leave their fields to the theme, which styles them for the page's background.
+	 * On a tint some themes' fields cannot be seen, so a form is never tinted.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string      $type  Section type.
+	 * @param string|null $asked Tone asked for.
+	 * @return string|null
+	 */
+	public static function drawn_tone( string $type, ?string $asked ): ?string {
+		return 'form' === $type ? 'plain' : $asked;
+	}
+
+	/**
 	 * Check one section on its own, for adding or swapping one.
 	 *
 	 * @since 2.7.0
@@ -393,7 +414,8 @@ GUIDE;
 		if ( false === $json ) {
 			return self::refuse( 0, 'sections', \__( 'the list holds text that is not valid UTF-8, or is nested too deeply.', 'plume' ) );
 		}
-		if ( strlen( $json ) > self::MAX_BYTES ) {
+		// An add-on's layout names do not count against the words a list may hold.
+		if ( strlen( (string) preg_replace( '/,?"variant":"[a-z0-9-]{1,40}"/', '', $json ) ) > self::MAX_BYTES ) {
 			return self::refuse( 0, 'sections', \__( 'the list is too long. Send fewer sections or shorter text.', 'plume' ) );
 		}
 
@@ -409,6 +431,13 @@ GUIDE;
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	private static function section( mixed $section, int $number ): array|\WP_Error {
+		// An add-on's choice of layout, kept with the list. The model is never asked for it.
+		$variant = '';
+		if ( is_array( $section ) && array_key_exists( 'variant', $section ) ) {
+			$variant = self::is_variant( $section['variant'] ) ? $section['variant'] : '';
+			unset( $section['variant'] );
+		}
+
 		$unknown = self::fields( $section, self::SECTION_FIELDS, $number, '' );
 		if ( $unknown ) {
 			return $unknown;
@@ -499,7 +528,7 @@ GUIDE;
 
 		return [
 			'type'    => $type,
-			'tone'    => $section['tone'],
+			'tone'    => self::drawn_tone( $type, $section['tone'] ),
 			'title'   => $title,
 			'detail'  => $detail,
 			'text'    => (array) ( '' === $text ? [] : $text ),
@@ -510,7 +539,43 @@ GUIDE;
 			'items'   => $items,
 			'columns' => $columns,
 			'form'    => $form,
+			'variant' => $variant,
 		];
+	}
+
+	/**
+	 * Sections as a model sent them, without any layout it named: only an add-on may.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $sections Anything.
+	 * @return mixed
+	 */
+	public static function without_layouts( mixed $sections ): mixed {
+		return is_array( $sections )
+			? array_map( static fn( mixed $section ): mixed => is_array( $section ) ? array_diff_key( $section, [ 'variant' => true ] ) : $section, $sections )
+			: $sections;
+	}
+
+	/**
+	 * Whether a type's item words are kept as plain text, for whoever draws them to escape.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $type Section type.
+	 * @return bool
+	 */
+	public static function has_plain_items( string $type ): bool {
+		return ! empty( self::TYPES[ $type ]['item']['plain'] );
+	}
+
+	/**
+	 * Whether a value can name a section layout.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $value Anything.
+	 * @return bool
+	 */
+	public static function is_variant( mixed $value ): bool {
+		return is_string( $value ) && 1 === preg_match( '/^[a-z0-9-]{1,40}$/D', $value );
 	}
 
 	/**
@@ -949,7 +1014,7 @@ GUIDE;
 	 * @param string $link An allowed address.
 	 * @return bool
 	 */
-	private static function cut_on_save( string $link ): bool {
+	public static function cut_on_save( string $link ): bool {
 		return 1 === preg_match( '/^[\/#?][^:]*:/', $link );
 	}
 

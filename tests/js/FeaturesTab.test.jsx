@@ -67,6 +67,20 @@ describe( 'FeaturesTab', () => {
 		} );
 	} );
 
+	it( 'shows who can use Plume and adds a new choice to the draft', async () => {
+		const setDraft = jest.fn();
+		await render( { who_can_use: 'contributor' }, { setDraft } );
+		const select = container.querySelector( 'select' );
+		expect( select.value ).toBe( 'contributor' );
+
+		await act( async () => {
+			select.value = 'editor';
+			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+
+		expect( setDraft ).toHaveBeenCalledWith( { who_can_use: 'editor' } );
+	} );
+
 	// ── Usage sharing ────────────────────────────────────────────────────────
 
 	const usageToggle = () =>
@@ -87,10 +101,10 @@ describe( 'FeaturesTab', () => {
 		expect( container.textContent ).not.toContain( 'What is shared?' );
 	} );
 
-	it( 'links Learn more to the privacy policy with UTM tags in a new tab', async () => {
+	it( 'links Privacy policy with UTM tags in a new tab', async () => {
 		await render( {} );
 		const link = Array.from( container.querySelectorAll( 'a' ) ).find(
-			( a ) => a.textContent.startsWith( 'Learn more' )
+			( a ) => a.textContent.startsWith( 'Privacy policy' )
 		);
 		const url = new URL( link.href );
 		expect( url.origin + url.pathname ).toBe(
@@ -123,9 +137,6 @@ describe( 'FeaturesTab', () => {
 		const description = usageToggle()
 			.closest( 'section' )
 			.querySelector( 'p' ).textContent;
-		expect( description ).toContain(
-			'Usage statistics help us find where setup or AI requests fail. They don’t include your site address or content.'
-		);
 		expect( description ).toContain(
 			'These two apply as soon as you change them.'
 		);

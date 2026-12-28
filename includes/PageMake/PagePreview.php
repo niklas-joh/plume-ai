@@ -76,15 +76,20 @@ final class PagePreview {
 		$css = 'body{margin:0}img{max-width:100%;height:auto}'
 			. $library_css
 			. \wp_get_global_stylesheet()
-			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' );
+			. \wp_style_engine_get_stylesheet_from_context( 'block-supports' )
+			. ThemePages::columns_css();
 
 		$meta = ThemePages::for_page()['meta'];
 		$site = self::as_on_the_site( $title, $meta );
 
 		// The card shows this in a frame that may not open windows, so a new window target leaves links dead.
 		// The theme's styles come last, to win over WordPress's as they do on the site.
+		$readable = ThemePages::readable_css();
 		return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>' . self::escape_css_content( $css )
-			. '</style>' . $site['styles'] . '</head><body class="' . \esc_attr( implode( ' ', $site['classes'] ) ) . '">'
+			// The readability rules come after the theme's styles, which they are there to beat.
+			. '</style>' . $site['styles']
+			. ( '' !== $readable ? '<style>' . self::escape_css_content( $readable ) . '</style>' : '' )
+			. '</head><body class="' . \esc_attr( implode( ' ', $site['classes'] ) ) . '">'
 			// The wrappers classic themes hang a page's background, type and spacing rules on.
 			. '<div class="wp-site-blocks site"><div class="site-main"><article class="content-bg"><div class="inside-article">'
 			. '<div class="entry-content single-content">' . $body . '</div></div></article></div></div></body></html>';
@@ -98,8 +103,8 @@ final class PagePreview {
 	 * nowhere takes that place, with the settings a new page gets.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string                $title Page title.
-	 * @param array<string, string> $meta  Page meta from ThemePages::for_page().
+	 * @param string                                      $title Page title.
+	 * @param array<string, string|array<string, string>> $meta Page meta from ThemePages::for_page().
 	 * @return array{styles: string, classes: string[]} Both empty when the theme fails to give them.
 	 */
 	private static function as_on_the_site( string $title, array $meta ): array {

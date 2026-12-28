@@ -108,20 +108,6 @@ final class ContentGaps {
 	public const GAP_TYPES = [ 'seo_fields', 'meta_description', 'seo_title', 'featured_image' ];
 
 	/**
-	 * Meta keys that hold an SEO title (Yoast, Rank Math).
-	 *
-	 * @since 2.3.0
-	 */
-	public const TITLE_KEYS = [ '_yoast_wpseo_title', 'rank_math_title' ];
-
-	/**
-	 * Meta keys that hold a meta description (Yoast, Rank Math).
-	 *
-	 * @since 2.3.0
-	 */
-	public const DESC_KEYS = [ '_yoast_wpseo_metadesc', 'rank_math_description' ];
-
-	/**
 	 * Meta key that holds the featured image attachment ID.
 	 *
 	 * @since 2.3.0
@@ -150,6 +136,8 @@ final class ContentGaps {
 		add_action( 'added_post_meta', [ self::class, 'on_meta_change' ], 10, 3 );
 		add_action( 'updated_post_meta', [ self::class, 'on_meta_change' ], 10, 3 );
 		add_action( 'deleted_post_meta', [ self::class, 'on_meta_change' ], 10, 3 );
+		// Squirrly keeps titles and descriptions in a table of its own.
+		add_action( 'sq_save_seo_after', [ self::class, 'invalidate' ] );
 	}
 
 	/**
@@ -171,7 +159,8 @@ final class ContentGaps {
 			return self::entry( $scope, self::parse_row( null ), $now );
 		}
 
-		$key = md5( (string) wp_json_encode( $scope ) );
+		// The SEO plugins too: switching them changes what counts as filled.
+		$key = md5( (string) wp_json_encode( [ $scope, SeoPlugins::active() ] ) );
 		$map = get_transient( self::TRANSIENT );
 
 		if ( is_array( $map ) && isset( $map[ $key ] ) && self::is_fresh( $map[ $key ], $now ) ) {
@@ -296,7 +285,7 @@ final class ContentGaps {
 		// local to avoid reallocating it on every site-wide post-meta write.
 		static $tracked = null;
 		if ( null === $tracked ) {
-			$tracked = array_merge( self::TITLE_KEYS, self::DESC_KEYS, [ self::THUMB_KEY ] );
+			$tracked = array_merge( SeoPlugins::all_keys(), [ self::THUMB_KEY ] );
 		}
 		if ( in_array( $meta_key, $tracked, true ) ) {
 			self::invalidate();
@@ -421,6 +410,10 @@ final class ContentGaps {
 			array_push( $scope_args, ...$args );
 		}
 
+		// Where the plugin that prints this site's tags looks, so a gap is what a page lacks.
+		[ $has_title, $title_args ] = SeoPlugins::has_value_sql( 'meta_title' );
+		[ $has_desc, $desc_args ]   = SeoPlugins::has_value_sql( 'og_description' );
+
 		$sql = 'SELECT COUNT(*) AS total,'
 			. ' COALESCE( SUM( g.no_title ), 0 ) AS seo_title,'
 			. ' COALESCE( SUM( g.no_desc ), 0 ) AS meta_description,'
@@ -432,10 +425,8 @@ final class ContentGaps {
 			. ' MAX( CASE WHEN g.no_thumb THEN g.sort_key END ) AS featured_image_first'
 			. ' FROM ( SELECT'
 			. " CONCAT( p.post_modified_gmt, LPAD( p.ID, 20, '0' ) ) AS sort_key,"
-			. ' NOT EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID'
-			. " AND m.meta_key IN ( %s, %s ) AND m.meta_value NOT IN ( '', '0' ) ) AS no_title,"
-			. ' NOT EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID'
-			. " AND m.meta_key IN ( %s, %s ) AND m.meta_value NOT IN ( '', '0' ) ) AS no_desc,"
+			. ' NOT ' . $has_title . ' AS no_title,'
+			. ' NOT ' . $has_desc . ' AS no_desc,'
 			. ' NOT EXISTS ( SELECT 1 FROM %i m WHERE m.post_id = p.ID'
 			. ' AND m.meta_key = %s AND CAST( m.meta_value AS UNSIGNED ) > 0 ) AS no_thumb'
 			. ' FROM %i p'
@@ -447,10 +438,8 @@ final class ContentGaps {
 			. ' ) g';
 
 		$args = array_merge(
-			[ $wpdb->postmeta ],
-			self::TITLE_KEYS,
-			[ $wpdb->postmeta ],
-			self::DESC_KEYS,
+			$title_args,
+			$desc_args,
 			[ $wpdb->postmeta, self::THUMB_KEY, $wpdb->posts ],
 			$scope_args
 		);

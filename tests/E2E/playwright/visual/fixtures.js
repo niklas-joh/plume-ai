@@ -25,6 +25,9 @@
  * | WordPress version in the footer         | #footer-upgrade                     | masked by stabilise.js |
  * | Dashboard widget bodies (core + Plume Usage) | #dashboard-widgets .postbox .inside | hidden by stabilise.js CSS |
  * | /settings, /providers, /usage, posts…   | REST                                | fixtures below (router) |
+ * | GET /design-choice (the designer)       | real PHP: its sample addresses carry a nonce | passed through by the router; theme and site title are the wp-env ones |
+ * | The page the editor shots open          | a draft with a fixed ID             | visual-setup.js (draftPageCommand) |
+ * | The new site set-up and its frames      | plume-pro/, fixed pages             | SETUP_STATES (router) + mu-plugin (cookie plume_visual_setup); no licence, no stored state |
  */
 
 'use strict';
@@ -329,7 +332,7 @@ const SETTINGS = {
 		{
 			action: 'create_post',
 			label: 'Create posts and pages',
-			description: 'Save a new post or page as a draft.',
+			description: '',
 			mode: 'ask',
 		},
 		{
@@ -681,6 +684,17 @@ const RUNS_UPCOMING = {
 	],
 	total: 1,
 	queueAvailable: true,
+	schedule: {
+		label: 'Plan my week',
+		state: 'on',
+		nextRunAt: '2026-01-19T06:00:00Z',
+		skipped: false,
+		running: false,
+		notice: '',
+		planChoices: [ 'overnight', 'now' ],
+		canResume: false,
+		editUrl: '/wp-admin/admin.php?page=plume-plan-week',
+	},
 };
 
 const RUNS_RUNNING = {
@@ -709,6 +723,14 @@ const RUNS_HISTORY = {
 			budget: 20,
 			summary: 'Looked at 12 posts and found two worth a refresh.',
 			outcome: 'Proposed 2 changes: 1 approved and 1 rejected.',
+			links: [
+				{
+					proposalId: 301,
+					summary: 'New post: Spring gift ideas',
+					url: '/wp-admin/post.php?post=1&action=edit',
+					canUndo: true,
+				},
+			],
 		} ),
 		activityRun( {
 			id: 54,
@@ -724,7 +746,429 @@ const RUNS_HISTORY = {
 	queueAvailable: true,
 };
 
+// ── Pages ─────────────────────────────────────────────────────────────────────
+// A draft made by visual-setup.js with a fixed ID, so that `plumeData` can name
+// it before the editor loads.
+const DRAFT_PAGE_ID = 990001;
+const DRAFT_PAGE_TITLE = 'Our weekend bakery';
+const PAGE_DETAIL = '[your street address]';
+const PAGE_DETAIL_PHONE = '[your phone number]';
+const PAGE_INTRO = 'We bake small batches on Friday night and open at eight.';
+const PAGE_INTRO_WARMER =
+	'Come in from the cold: we bake small batches on Friday night and open the doors at eight.';
+
+/** The draft page, one string for each top-level block. */
+const DRAFT_PAGE_SECTIONS = [
+	'<!-- wp:heading --><h2 class="wp-block-heading">Fresh bread every weekend</h2><!-- /wp:heading -->',
+	`<!-- wp:paragraph --><p>${ PAGE_INTRO }</p><!-- /wp:paragraph -->`,
+	'<!-- wp:heading --><h2 class="wp-block-heading">Visit us</h2><!-- /wp:heading -->',
+	`<!-- wp:paragraph --><p>Find us at ${ PAGE_DETAIL } and order ahead on ${ PAGE_DETAIL_PHONE }. <a href="/menu/">See the menu</a></p><!-- /wp:paragraph -->`,
+];
+
+/** `plumeData` of the editor on that page: its design, the change box and the checks. */
+const EDITOR_PAGE_DATA = {
+	pageDesign: {
+		postId: DRAFT_PAGE_ID,
+		kept: true,
+		design: 'editorial',
+		name: 'Editorial',
+		swatch: '#8a3b12',
+	},
+	pageEdit: {
+		postId: DRAFT_PAGE_ID,
+		chatUrl: '/wp-admin/admin.php?page=plume',
+	},
+	pageCheck: {
+		opened: true,
+		details: [
+			{ label: 'Street address', text: PAGE_DETAIL },
+			{ label: 'Phone number', text: PAGE_DETAIL_PHONE },
+		],
+		links: [ { words: 'See the menu', url: '/menu/', found: false } ],
+		leftOut: [ 'Opening hours were not given, so none are shown.' ],
+		chatUrl: '/wp-admin/admin.php?page=plume',
+		binUrl: '/wp-admin/edit.php?post_type=page',
+	},
+};
+
+/** POST /page-changes/{id}: the second section reworded, the rest kept. */
+const PAGE_CHANGE_REQUEST = 'Make the introduction warmer';
+const PAGE_CHANGE_REPLY = {
+	answer: 'I made the introduction warmer.',
+	changes: [ { op: 'text', before: PAGE_INTRO, after: PAGE_INTRO_WARMER } ],
+	addresses: { added: [], removed: [] },
+	sections: DRAFT_PAGE_SECTIONS.map( ( markup, from ) => ( {
+		from,
+		markup:
+			from === 1 ? markup.replace( PAGE_INTRO, PAGE_INTRO_WARMER ) : null,
+	} ) ),
+	credits: 2,
+	credit_status: CREDIT_STATUS,
+	to_check: [],
+};
+
+/**
+ * A chat thread whose reply carries a card.
+ *
+ * @param {string} prompt What the person asked.
+ * @param {string} reply  What Plume said.
+ * @param {Object} card   `{ page_card }` or `{ edit_card }`.
+ * @return {Array<Object>} GET /conversations/{id}/messages.
+ */
+const cardThread = ( prompt, reply, card ) => [
+	{
+		id: 1,
+		conversation_id: 3,
+		role: 'user',
+		content: prompt,
+		model: '',
+		tokens: 0,
+		created_at: UPDATED,
+	},
+	{
+		id: 2,
+		conversation_id: 3,
+		role: 'assistant',
+		content: reply,
+		model: '',
+		tokens: 0,
+		created_at: UPDATED,
+		...card,
+	},
+];
+
+/** A page chat has written, not yet saved. */
+const PAGE_CARD = {
+	id: 'aaaaaaaaaaaaaaaaaaaaaaaa',
+	title: 'About our bakery',
+	sections: 4,
+};
+const PAGE_CARD_THREAD = cardThread(
+	'Write an About page for our bakery',
+	'Here is your About page. Open it to save it as a draft.',
+	{ page_card: PAGE_CARD }
+);
+
+/** GET /pages/{id}. The preview stands in for the one the site's theme draws. */
+const PAGE_CARD_STATE = {
+	...PAGE_CARD,
+	state: 'ready',
+	look: 'editorial',
+	name: 'Editorial',
+	swatch: '#8a3b12',
+	preview:
+		'<!DOCTYPE html><html><body style="margin:0;font-family:Georgia,serif;color:#1e1e1e;background:#fbf7f0">' +
+		'<div style="padding:72px 96px;text-align:center">' +
+		'<h1 style="font-size:56px;margin:0 0 24px">About our bakery</h1>' +
+		'<p style="font-size:24px;margin:0 0 32px">Small batches, baked on Friday night, ready when you wake up.</p>' +
+		'<span style="display:inline-block;padding:16px 32px;background:#8a3b12;color:#fff;font-size:20px">Visit us</span>' +
+		'</div></body></html>',
+};
+
+/** A change to a page that chat has worked out and not yet applied. */
+const EDIT_CARD_THREAD = cardThread(
+	PAGE_CHANGE_REQUEST,
+	'Here is what would change on your page.',
+	{
+		edit_card: {
+			id: DRAFT_PAGE_ID,
+			title: DRAFT_PAGE_TITLE,
+			request: PAGE_CHANGE_REQUEST,
+			edit_url: `/wp-admin/post.php?post=${ DRAFT_PAGE_ID }&action=edit`,
+			change: 'fixture-change',
+			preview: {
+				answer: '',
+				changes: [
+					{
+						op: 'text',
+						before: PAGE_INTRO,
+						after: PAGE_INTRO_WARMER,
+					},
+					{
+						op: 'add_section',
+						side: 'after',
+						target_words: 'Visit us',
+						after: 'Saturday market\nYou will also find us by the fountain.',
+					},
+				],
+				addresses: { added: [], removed: [] },
+			},
+		},
+	}
+);
+
+// ── Review drawer ─────────────────────────────────────────────────────────────
+
+const paragraphs = ( list ) =>
+	list
+		.map(
+			( text ) =>
+				`<!-- wp:paragraph --><p>${ text }</p><!-- /wp:paragraph -->`
+		)
+		.join( '\n\n' );
+
+const POST_BEFORE = paragraphs( [
+	'Our sourdough takes two days from the first mix to the last bake.',
+	'We use flour from a mill twelve miles away, milled the week it reaches us.',
+	'Every loaf is shaped by hand, and no two look quite the same.',
+	'Come early on Saturdays, because the seeded rye usually goes first.',
+] );
+
+const POST_AFTER = paragraphs( [
+	'Our sourdough takes two days, from the first mix to the last bake.',
+	'Every loaf is shaped by hand.',
+] );
+
+/** An update waiting for review, which drops text so the length line shows it. */
+const PLAN_UPDATE = {
+	id: 'plan-update-1',
+	plan_type: 'update',
+	post_id: 12,
+	post_type: 'post',
+	post_status: 'publish',
+	changes:
+		'- Tightened the opening.\n- Removed the notes on flour and Saturdays.',
+	can_always_allow: true,
+};
+const PLAN_UPDATE_PREVIEW = {
+	post: { content: POST_BEFORE, type: 'post' },
+	proposed: POST_AFTER,
+	changes: [],
+	skipped: [],
+};
+
+/** A new post waiting for review. */
+const PLAN_CREATE = {
+	id: 'plan-create-1',
+	plan_type: 'create',
+	post_type: 'post',
+	post_status: 'draft',
+	title: 'What makes our sourdough different',
+	outline: 'Two days, one mill, shaped by hand.',
+	content: POST_BEFORE,
+	can_always_allow: true,
+};
+const PLAN_CREATE_PREVIEW = {
+	post: null,
+	proposed: POST_BEFORE,
+	changes: [],
+	skipped: [],
+};
+
+/*
+ * The new site set-up: what GET /plume-pro/v1/site-setup answers at each step. The frames show the
+ * fixed pages of the visual-state mu-plugin.
+ */
+const setupFrame = ( name, look = 'clear' ) =>
+	`/?plume_visual_page=${ name }&plume_look=${ look }`;
+
+const SETUP_LOOKS = [
+	[ 'clear', 'Clear', '#1d4ed8' ],
+	[ 'editorial', 'Editorial', '#8a3b12' ],
+	[ 'bold', 'Bold', '#111827' ],
+];
+
+const SETUP_GAP = {
+	label: 'Add your email address',
+	text: '[email address]',
+};
+
+/**
+ * One page of the set.
+ *
+ * @param {string} name  p1 to p4.
+ * @param {string} title Page title.
+ * @param {string} slug  Which fixed page its frame shows.
+ * @param {string} state planned or written.
+ * @param {Object} more  Overrides.
+ * @return {Object} As the state holds it.
+ */
+const setupPage = ( name, title, slug, state, more = {} ) => ( {
+	name,
+	title,
+	purpose: '',
+	added: false,
+	wanted: true,
+	state,
+	note: '',
+	credits: 0,
+	path: `/${ slug }/`,
+	edited: false,
+	to_check: [],
+	live: false,
+	links: [],
+	contacts: [],
+	hash: 'written' === state ? name : '',
+	frame_url: 'written' === state ? setupFrame( slug ) : '',
+	open_url: 'written' === state ? setupFrame( slug ) : '',
+	edit_url:
+		'written' === state ? '/wp-admin/post.php?post=1&action=edit' : '',
+	...more,
+} );
+
+const SETUP_PURPOSES = {
+	services: 'Garden plans, planting days and seasonal care',
+	about: 'How the nursery started',
+	contact: 'Address, opening hours and email',
+};
+
+const SETUP_WRITTEN = [
+	setupPage( 'p1', 'Home', 'home', 'written' ),
+	setupPage( 'p2', 'Services', 'services', 'written' ),
+	setupPage( 'p3', 'About', 'about', 'written' ),
+	setupPage( 'p4', 'Contact', 'contact', 'written', {
+		to_check: [ SETUP_GAP ],
+		contacts: [ { words: 'Ring us', url: 'tel:01353000000' } ],
+	} ),
+];
+
+const SETUP = {
+	step: 'business',
+	version: 1,
+	mine: true,
+	owner_name: '',
+	sentence: '',
+	business: '',
+	summary: '',
+	planning: false,
+	note: '',
+	questions: [],
+	answers: {},
+	design: 'clear',
+	sample: setupFrame( 'home' ),
+	designs: SETUP_LOOKS.map( ( [ id, name, swatch ] ) => ( {
+		id,
+		name,
+		swatch,
+		settings: { style: id },
+		preview: setupFrame( 'home', id ),
+	} ) ),
+	pages: [],
+	writing: [],
+	asked: [],
+	uses_credits: true,
+	credits_left: 100,
+	spent: 0,
+	spent_at_least: false,
+	estimate: { low: 2, high: 2 },
+	page_estimate: { low: 4, high: 8 },
+	previews: Object.fromEntries(
+		SETUP_LOOKS.map( ( [ id ] ) => [ id, setupFrame( 'home', id ) ] )
+	),
+	frame_same_origin: true,
+	drafts_stale: false,
+	footer_examples: false,
+	front: null,
+	menu: null,
+	record: null,
+	view_url: '/',
+	sample_page: { offer: false, ticked: false },
+	can: {
+		write: true,
+		publish: true,
+		front: true,
+		menu: true,
+		undo: true,
+		restart: true,
+	},
+	refusal: null,
+};
+
+const SETUP_STARTED = {
+	...SETUP,
+	sentence: 'We are a plant nursery in Ely, and we plant gardens for people.',
+};
+
+const SETUP_CHECK = {
+	...SETUP_STARTED,
+	step: 'check',
+	spent: 31,
+	pages: SETUP_WRITTEN,
+	footer_examples: true,
+	front: { offer: true, ticked: true, warning: '' },
+	menu: { status: 'adds', reason: '', url: '', ticked: true },
+	sample_page: { offer: true, ticked: true },
+};
+
+const SETUP_STATES = {
+	start: SETUP,
+	question: {
+		...SETUP_STARTED,
+		questions: [
+			{
+				id: 'first_step',
+				ask: 'What should visitors do first?',
+				type: 'choice',
+				choices: [
+					{ id: 'call', label: 'Call or write to us' },
+					{ id: 'book', label: 'Book a time' },
+					{ id: 'buy', label: 'Buy something' },
+					{ id: 'visit', label: 'Come by' },
+				],
+			},
+			{ id: 'story', ask: 'How did it start?', type: 'box', example: '' },
+		],
+		pages: [ setupPage( 'p1', 'Home', 'home', 'planned' ) ],
+	},
+	design: {
+		...SETUP_STARTED,
+		step: 'design',
+		spent: 9,
+		pages: [ SETUP_WRITTEN[ 0 ] ],
+	},
+	pages: {
+		...SETUP_STARTED,
+		step: 'pages',
+		spent: 9,
+		estimate: { low: 12, high: 24 },
+		pages: [
+			SETUP_WRITTEN[ 0 ],
+			...[
+				[ 'p2', 'Services', 'services' ],
+				[ 'p3', 'About', 'about' ],
+				[ 'p4', 'Contact', 'contact' ],
+			].map( ( [ name, title, slug ] ) =>
+				setupPage( name, title, slug, 'planned', {
+					purpose: SETUP_PURPOSES[ slug ],
+				} )
+			),
+		],
+	},
+	check: SETUP_CHECK,
+	live: {
+		...SETUP_CHECK,
+		step: 'live',
+		record: {
+			done: true,
+			at: 1768471200,
+			front: true,
+			menu: true,
+			sample: true,
+			pages: SETUP_WRITTEN.map( ( page ) => ( {
+				title: page.title,
+				live: true,
+				url: page.frame_url,
+				edit_url: page.edit_url,
+			} ) ),
+		},
+	},
+};
+
 module.exports = {
+	SETUP_STATES,
+	DRAFT_PAGE_ID,
+	DRAFT_PAGE_TITLE,
+	DRAFT_PAGE_SECTIONS,
+	EDITOR_PAGE_DATA,
+	PAGE_CHANGE_REQUEST,
+	PAGE_CHANGE_REPLY,
+	PAGE_CARD_THREAD,
+	PAGE_CARD_STATE,
+	EDIT_CARD_THREAD,
+	PLAN_UPDATE,
+	PLAN_UPDATE_PREVIEW,
+	PLAN_CREATE,
+	PLAN_CREATE_PREVIEW,
 	FIXED_NOW,
 	CALENDAR_POSTS,
 	INBOX_PROPOSALS,

@@ -257,10 +257,7 @@ describe( 'ProvidersTab', () => {
 			expect( option( 'Image Provider', '' ).textContent ).toBe(
 				'Choose an AI'
 			);
-			expect( help().textContent ).not.toContain( WARNING );
-			expect( help().textContent ).toContain(
-				'Google Gemini is recommended.'
-			);
+			expect( help()?.textContent ?? '' ).not.toContain( WARNING );
 		} );
 
 		it( 'keeps a saved AI in the list by name after its connection has gone', async () => {
@@ -329,7 +326,7 @@ describe( 'ProvidersTab', () => {
 
 			expect( help().textContent ).not.toContain( WARNING );
 			expect( help().textContent ).toContain( 'alt text' );
-			expect( help().textContent ).toContain( 'API key' );
+			expect( help().textContent ).toContain( 'featured images' );
 		} );
 
 		it( 'says alt text still uses Gemini when pictures go through WordPress', async () => {
@@ -340,7 +337,7 @@ describe( 'ProvidersTab', () => {
 			} );
 
 			expect( help().textContent ).toContain(
-				'With a Gemini API key saved here'
+				'With a Gemini key saved here'
 			);
 		} );
 
@@ -827,7 +824,7 @@ describe( 'ProvidersTab', () => {
 			apiFetch.mockReset();
 		} );
 
-		it( 'asks the connectors route and says what Plume uses each connection for', async () => {
+		it( 'asks the connectors route and says which providers are connected', async () => {
 			apiFetch.mockResolvedValue( CONNECTORS );
 
 			await renderTab( SETTINGS );
@@ -837,21 +834,18 @@ describe( 'ProvidersTab', () => {
 			} );
 			const text = lines().join( '\n' );
 			expect( text ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above.'
+				'OpenAI is also connected in WordPress.'
 			);
 			expect( text ).toContain(
-				'Google Gemini is also connected in WordPress. Plume uses this connection only for images, when Google Gemini is your Image Provider and there is no key for it above. Its key is set by the server.'
+				'Google Gemini is also connected in WordPress.'
 			);
 			expect( text ).not.toContain( 'Claude (Anthropic) is also' );
-			expect( text ).toContain(
-				'WordPress checks a key when you save it on its Connectors screen, and removes one it cannot verify.'
-			);
 			expect(
 				container.querySelector( 'a[href$="options-connectors.php"]' )
 			).not.toBeNull();
 		} );
 
-		it( 'says Anthropic writes text but makes no images', async () => {
+		it( 'says Claude is connected', async () => {
 			apiFetch.mockResolvedValue( {
 				...CONNECTORS,
 				providers: {
@@ -863,27 +857,11 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines().join( '\n' ) ).toContain(
-				'Claude (Anthropic) is also connected in WordPress. Plume does not use this connection now.'
+				'Claude (Anthropic) is also connected in WordPress.'
 			);
 		} );
 
-		it( 'says a constant is set by the server', async () => {
-			apiFetch.mockResolvedValue( {
-				...CONNECTORS,
-				providers: {
-					...CONNECTORS.providers,
-					openai: { connected: true, source: 'constant' },
-				},
-			} );
-
-			await renderTab( SETTINGS );
-
-			expect( lines().join( '\n' ) ).toContain(
-				'OpenAI is also connected in WordPress. Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above. Its key is set by the server.'
-			);
-		} );
-
-		it( 'shows only the static sentence when nothing is connected', async () => {
+		it( 'shows only the Connectors link when nothing is connected', async () => {
 			apiFetch.mockResolvedValue( {
 				...CONNECTORS,
 				providers: {
@@ -896,7 +874,7 @@ describe( 'ProvidersTab', () => {
 			await renderTab( SETTINGS );
 
 			expect( lines() ).toHaveLength( 1 );
-			expect( lines()[ 0 ] ).toContain( 'WordPress checks a key' );
+			expect( lines()[ 0 ] ).toContain( 'Open Connectors' );
 		} );
 
 		it.each( [
@@ -1015,9 +993,6 @@ describe( 'ProvidersTab', () => {
 				expect(
 					[ ...select().options ].map( ( o ) => o.textContent )
 				).toEqual( [ 'Default model', 'Claude A' ] );
-				expect( container.textContent ).toContain(
-					'A chat that has started stays on its model.'
-				);
 			} );
 
 			it( 'keeps the chat model when the default provider changes', async () => {
@@ -1158,10 +1133,7 @@ describe( 'ProvidersTab', () => {
 			expect( checked() ).toEqual( [ 'managed' ] );
 			expect( container.textContent ).toContain( 'Recommended' );
 			expect( container.textContent ).toContain(
-				'Replies arrive all at once.'
-			);
-			expect( container.textContent ).toContain(
-				'WordPress and Plume credits both send your text to an outside service.'
+				'Your choice is saved as soon as you pick it.'
 			);
 		} );
 
@@ -1568,28 +1540,14 @@ describe( 'ProvidersTab', () => {
 			expect( container.textContent ).not.toContain( 'Chats use Claude' );
 		} );
 
-		it.each( [
-			[ '', 'claude', 'Plume does not use this connection now.' ],
-			[
-				'',
-				'openai',
-				'Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above.',
-			],
-			[ 'connected', 'claude', 'Chat, posts and SEO text run on it' ],
-			[
-				'credits',
-				'claude',
-				'Plume does not use this connection now. Your text uses Plume credits.',
-			],
-			[
-				'credits',
-				'openai',
-				'Plume uses this connection only for images, when OpenAI is your Image Provider and there is no key for it above. Your text uses Plume credits.',
-			],
-		] )( 'describes the %s connection of %s', ( route, slug, words ) => {
-			expect(
-				connectorLine( slug, { connected: true }, route )
-			).toContain( words );
-		} );
+		it.each( [ 'claude', 'openai', 'gemini' ] )(
+			'says %s is also connected, and nothing when it is not',
+			( slug ) => {
+				expect( connectorLine( slug, { connected: true } ) ).toContain(
+					'is also connected in WordPress.'
+				);
+				expect( connectorLine( slug, { connected: false } ) ).toBe( '' );
+			}
+		);
 	} );
 } );

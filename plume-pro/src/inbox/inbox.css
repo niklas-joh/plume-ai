@@ -207,6 +207,16 @@
 	padding-inline-start: var(--plume-space-4);
 }
 
+.plume-activity > .components-notice {
+	margin: 0 0 var(--plume-space-2);
+}
+
+.plume-activity__row--schedule .plume-activity__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-2);
+}
+
 .plume-activity__actions .components-button {
 	min-height: var(--plume-tap-target);
 }

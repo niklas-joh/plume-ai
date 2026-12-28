@@ -64,8 +64,8 @@ describe( 'chatCredits', () => {
 		expect( a ).toBe( b );
 	} );
 
-	it( 'GENERATOR_CREDITS equals 10', () => {
-		expect( GENERATOR_CREDITS ).toBe( 10 );
+	it( 'GENERATOR_CREDITS equals 8', () => {
+		expect( GENERATOR_CREDITS ).toBe( 8 );
 	} );
 
 	it( 'SEO_CREDITS equals 1', () => {

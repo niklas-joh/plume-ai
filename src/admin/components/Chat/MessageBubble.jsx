@@ -6,8 +6,10 @@ import MarkdownContent from '../../../shared/MarkdownContent';
 import SeoPlanCard from './SeoPlanCard';
 import OutOfCreditsNotice from '../../../shared/OutOfCreditsNotice';
 import ChatNextSteps from './ChatNextSteps';
+import { followUpsForReply } from './chatPostActions';
 import StepList from './StepList';
 import EditPageCard from './EditPageCard';
+import LinkCard from './LinkCard';
 import PageCard from './PageCard';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
@@ -39,9 +41,14 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Array}    [props.message.post_actions] Posts the reply changed; renders next steps for each (see ChatNextSteps).
  * @param {Object}   [props.message.page_card]    A page the reply wrote; renders a PageCard.
  * @param {Object}   [props.message.edit_card]    A change to make on a page; renders an EditPageCard.
+ * @param {Object}   [props.message.link_card]    A way on to a Plume screen; renders a LinkCard.
  * @param {Function} [props.onRetry]             When given on an error message, renders a "Try again" button that calls it.
  * @param {boolean}  [props.isLoading]           Disables "Try again" while a reply is on its way.
  * @param {Function} [props.onPlanDismiss]       Called with the plan id after the user dismisses its card.
+ * @param {boolean}  [props.isNewest]            The last message, with no reply on its way.
+ * @param {Object}   [props.followUp]            Context for followUpsForReply(), given to the newest message only.
+ * @param {Function} [props.onPrompt]            Fills the message box, for the next steps that need it.
+ * @param {Function} [props.onPostChanged]       Called when an approval card in this bubble saved a change.
  * @return {ReactElement}
  */
 function MessageBubble( {
@@ -49,7 +56,19 @@ function MessageBubble( {
 	onRetry,
 	isLoading = false,
 	onPlanDismiss,
+	isNewest = false,
+	followUp,
+	onPrompt,
+	onPostChanged,
 } ) {
+	// The post whose SEO details were approved on this bubble's card.
+	const [ savedSeo, setSavedSeo ] = useState( null );
+	const onSeoApplied = ( response ) => {
+		if ( response.post_action && ( response.updated?.length ?? 0 ) > 0 ) {
+			setSavedSeo( response.post_action );
+		}
+		onPostChanged?.();
+	};
 	const isAI = message.role === 'assistant';
 	const usesConnected = !! window.plumeData?.connection?.usesConnected;
 	const [ copied, setCopied ] = useState( false );
@@ -131,6 +150,10 @@ function MessageBubble( {
 	 * @return {ReactElement} Bubble content.
 	 */
 	function renderContent() {
+		// A card's title is an add-on's plain words, so it is not read as Markdown.
+		if ( isAI && message.link_card ) {
+			return <p className="plume-bubble__plain">{ message.content }</p>;
+		}
 		if ( isAI ) {
 			return (
 				<MarkdownContent
@@ -215,7 +238,9 @@ function MessageBubble( {
 								]
 									.filter( Boolean )
 									.join( ', ' )
-							: `${ message.credits } ${ _n(
+							: // The number is printed just before the word.
+								// eslint-disable-next-line @wordpress/i18n-plural-placeholder
+								`${ message.credits } ${ _n(
 									'credit',
 									'credits',
 									message.credits,
@@ -252,11 +277,38 @@ function MessageBubble( {
 			{ isAI && message.edit_card && (
 				<EditPageCard card={ message.edit_card } />
 			) }
+			{ isAI && message.link_card && (
+				<LinkCard card={ message.link_card } />
+			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
-				<SeoPlanCard plan={ plan } onDismiss={ dismissPlan } />
+				<SeoPlanCard
+					plan={ plan }
+					onDismiss={ dismissPlan }
+					onApplied={ onSeoApplied }
+					onPrompt={ onPrompt }
+				/>
 			) }
 			{ isAI && ! message.isError && (
-				<ChatNextSteps actions={ message.post_actions } />
+				<ChatNextSteps
+					actions={ message.post_actions }
+					followUps={
+						followUp
+							? followUpsForReply(
+									// An approved card no longer holds the follow-ups back.
+									savedSeo
+										? {
+												...message,
+												pending_plan: null,
+												post_actions: [ savedSeo ],
+											}
+										: message,
+									followUp
+								)
+							: undefined
+					}
+					isNewest={ isNewest }
+					onPrompt={ onPrompt }
+				/>
 			) }
 		</div>
 	);

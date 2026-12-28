@@ -125,6 +125,8 @@ class Plugin {
 		// Before any admin screen or REST route reads the tables; skipped on the front end.
 		add_action( 'init', [ Schema::class, 'maybe_upgrade' ] );
 		add_action( 'rest_api_init', [ Schema::class, 'maybe_upgrade' ] );
+		// Before anything asks whether someone may use Plume.
+		Access::register_hooks();
 		add_action( 'admin_menu', [ $this, 'register_admin_menu' ] );
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
 		add_action( 'plume_register_menu', [ \Plume\Admin\AdminMenu::class, 'register' ] );
@@ -143,6 +145,7 @@ class Plugin {
 		\Plume\PageMake\PageList::register_hooks();
 		\Plume\PageMake\PageSource::register_hooks();
 		\Plume\PageMake\SamplePage::register_hooks();
+		\Plume\PageMake\ThemePages::register_hooks();
 		add_filter( 'plugin_action_links_' . PLUME_BASENAME, [ \Plume\Admin\AdminMenu::class, 'action_links' ] );
 		add_action( 'rest_api_init', [ \Plume\Payments\TierUpdateWebhookController::class, 'register' ] );
 		\Plume\Admin\UsageWidget::register_hooks();
@@ -161,9 +164,12 @@ class Plugin {
 		Telemetry::register();
 		UpgradeRedirect::register();
 		PrivacyPolicy::register();
+		// Outside the chat module: chats stay personal data while chat is off.
+		\Plume\DB\ChatPrivacy::register();
 		if ( $this->modules->is_enabled( 'chat' ) ) {
 			add_action( 'plugins_loaded', [ \Plume\Modules\Chat\ChatModule::class, 'register' ], 20 );
 			\Plume\Modules\Editor\EditorModule::register();
+			\Plume\Modules\Chat\DraftPage::register_hooks();
 			\Plume\PageEdit\PageEditing::register_hooks();
 		}
 		if ( $this->modules->is_enabled( 'usage' ) ) {

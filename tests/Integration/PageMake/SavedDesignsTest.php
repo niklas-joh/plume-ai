@@ -129,8 +129,9 @@ class SavedDesignsTest extends IntegrationTestCase {
 		$content = get_post( $post_id )->post_content;
 
 		$this->assertStringContainsString( 'border-radius:0px', $content );
-		$this->assertSame( 'bold', PageSource::of( $post_id )['design']['style'] );
-		$this->assertSame( 'square', PageSource::of( $post_id )['design']['corners'] );
+		$drawn = PageSource::designs( PageSource::of( $post_id ) )[0]['design'];
+		$this->assertSame( 'bold', $drawn['style'] );
+		$this->assertSame( 'square', $drawn['corners'] );
 
 		$this->rest_do(
 			'POST',
@@ -142,7 +143,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 			]
 		);
 		$this->assertSame( $content, get_post( $post_id )->post_content );
-		$this->assertSame( 'square', PageSource::of( $post_id )['design']['corners'] );
+		$this->assertSame( 'square', PageSource::designs( PageSource::of( $post_id ) )[0]['design']['corners'] );
 
 		$this->rest_do( 'DELETE', "/plume/v1/page-designs/{$id}" );
 		$this->assertSame( $content, get_post( $post_id )->post_content );

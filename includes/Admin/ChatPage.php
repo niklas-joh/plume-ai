@@ -17,6 +17,7 @@ use Plume\Core\Connection;
 use Plume\Core\ModuleRegistry;
 use Plume\Core\OwnKeyEnding;
 use Plume\Modules\Chat\AnsweringProvider;
+use Plume\Modules\Chat\DraftPage;
 use Plume\Modules\Chat\StarterRunner;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageLooks;
@@ -33,7 +34,6 @@ use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
-use Plume\Tiers\UsageTracker;
 use Plume\Tiers\WorkerConfig;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
@@ -81,6 +81,7 @@ class ChatPage {
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
+	 * @since NEXT_VERSION Localises `canWriteSeo` and `draftView`.
 	 * @since NEXT_VERSION Localises `canMakePage`, `samples` and `pageDesign`.
 	 * @return void
 	 */
@@ -133,10 +134,12 @@ class ChatPage {
 				'defaultProvider' => $default_slug,
 				'chatModel'       => $chat_model,
 				'publishCaps'     => self::publish_caps(),
+				'wordCountType'   => wp_get_word_count_type(),
 				'websiteUrl'      => PLUME_WEBSITE_URL,
 				'settingsUrl'     => AdminMenu::settings_url(),
 				'creditStatus'    => CreditStatus::for_user(),
-				'credits'         => self::credits_left( $connection ),
+				// The badge on the chat home: only when chat spends Plume credits, and not behind the first card.
+				'credits'         => $connection['showCard'] || ! $connection['usesPlume'] ? null : CreditStatus::left(),
 				'flowUrls'        => AdminMenu::flow_urls(),
 				'streaming'       => StreamingCapability::for_client(),
 				'connection'      => $connection,
@@ -146,6 +149,9 @@ class ChatPage {
 				'voice'           => self::voice_data( get_current_user_id() ),
 				'links'           => AdminMenu::home_links(),
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
+				// Off means a new draft is reviewed as before, unlike a draft the theme cannot show.
+				'draftView'       => DraftPage::enabled(),
+				'canWriteSeo'     => ( new ToolRegistry() )->is_available( 'generate_seo_meta' ),
 				'canMakePage'     => $can_make_page,
 				'pageDesign'      => $chosen_design,
 				// No price is stated for a draft that Claude connected in WordPress writes.
@@ -155,33 +161,6 @@ class ChatPage {
 
 		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
 	}
-
-	/**
-	 * Credits left this month, for the badge on the chat home.
-	 *
-	 * Null when chat does not spend Plume credits, when there is no limit, and
-	 * while the first card is due.
-	 *
-	 * @since 2.6.0
-	 * @param array<string, mixed> $connection Result of connection_data().
-	 * @return array{left: int, limit: int}|null
-	 */
-	private static function credits_left( array $connection ): ?array {
-		if ( $connection['showCard'] || ! $connection['usesPlume'] ) {
-			return null;
-		}
-
-		$usage = UsageTracker::get_usage();
-		$limit = (int) ( $usage['limit'] ?? 0 );
-
-		return $limit > 0
-			? [
-				'left'  => (int) $usage['remaining'],
-				'limit' => $limit,
-			]
-			: null;
-	}
-
 
 	/**
 	 * How the site reaches a model, for the first card, the notices on the home, Settings and

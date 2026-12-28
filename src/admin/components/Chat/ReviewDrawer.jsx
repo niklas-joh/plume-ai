@@ -13,6 +13,7 @@ import executePlan from './executePlan';
 import ReviewAiResponse from './ReviewAiResponse';
 import ReviewFooter from './ReviewFooter';
 import ReviewHeader from './ReviewHeader';
+import ReviewLength from './ReviewLength';
 import ReviewPreviewStatus from './ReviewPreviewStatus';
 import ReviewSummary from './ReviewSummary';
 import useDrawerResize, { MIN_WIDTH, MAX_WIDTH } from './useDrawerResize';
@@ -293,6 +294,8 @@ export default function ReviewDrawer( {
 				// Only say so when the server confirms it changed the list.
 				allowedAlways: alwaysAllow && !! res.permissions,
 				notSaved: res.not_saved ?? '',
+				// What the next steps are worked out from.
+				postAction: res.post_action,
 			} );
 		} catch ( err ) {
 			setError(
@@ -327,7 +330,8 @@ export default function ReviewDrawer( {
 		setError( null );
 
 		let message = buildRevisionMessage( savedComments, generalNote );
-		if ( isCreate && draftEdited ) {
+		const sendsOwnDraft = isCreate && draftEdited;
+		if ( sendsOwnDraft ) {
 			// The assistant has not seen the person's own edits, so send them.
 			message += `\n\n${ ownDraftLabel() }\n\n# ${ draftTitle }\n\n${ draftContent }`;
 		}
@@ -342,6 +346,8 @@ export default function ReviewDrawer( {
 					model: selectedModel,
 					context_post_id: currentPlan.post_id ?? 0,
 					surface,
+					// So the server does not send the older, unedited draft too.
+					...( sendsOwnDraft && { has_own_draft: true } ),
 				},
 			} );
 			onReply?.( res );
@@ -531,6 +537,10 @@ export default function ReviewDrawer( {
 										<>
 											{ /* First, so an offline warning is the first thing read. */ }
 											{ planChanges }
+											<ReviewLength
+												before={ preview.post.content }
+												after={ preview.proposed ?? '' }
+											/>
 											{ currentPlan.changes ? (
 												<ReviewSummary
 													changes={

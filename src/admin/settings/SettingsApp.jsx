@@ -22,6 +22,7 @@ const TABS = [
 const VOICE_SETTINGS = [ 'site_voice' ];
 const FEATURES_SETTINGS = [
 	'enabled_modules',
+	'who_can_use',
 	'allowed_post_types',
 	'enable_write_tools',
 	'tool_permissions',
@@ -253,15 +254,7 @@ export default function SettingsApp() {
 	return (
 		<Screen
 			className="plume-settings-shell"
-			header={
-				<PageHeader
-					title={ __( 'Settings', 'plume' ) }
-					description={ __(
-						'Connect AI providers, choose how Plume writes, and see your plan.',
-						'plume'
-					) }
-				/>
-			}
+			header={ <PageHeader title={ __( 'Settings', 'plume' ) } /> }
 		>
 			{ saveResult && (
 				<Notice

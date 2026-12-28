@@ -3,6 +3,9 @@
 # no database server, no AI spend. See ../SKILL.md, "Hands-on check".
 #
 #   site.sh start [--pro] [--theme <slug>]   build the site and serve it on $TRY_URL
+#     --empty                                a new site with no pages of its own
+#     --site                                 a small finished site: front page, menu, pictures
+#     --budget <units>                       a real AI site with its own limit for the spend guard
 #   site.sh start --real-ai [--prepared]     the same, asking the real AI through a spend guard
 #   site.sh prepare [--real-ai]              only download and build, which needs no AI key
 #   site.sh spend                            what a real AI site has spent, fails if something is off
@@ -97,13 +100,20 @@ spend() {
 }
 
 start() {
-	local edition=free theme="" real="" prepared="" key=""
+	local edition=free theme="" real="" prepared="" key="" content=seeded budget="$BUDGET"
 	while [[ $# -gt 0 ]]; do
 		case "$1" in
 		--pro) edition=pro ;;
 		--theme) theme="$2"; shift ;;
 		--real-ai) real=real ;;
 		--prepared) prepared=1 ;;
+		--empty) content=empty ;;
+		--site) content=site ;;
+		--budget)
+			budget="${2:-}"
+			[[ "$budget" =~ ^[1-9][0-9]*$ ]] || { echo "--budget takes a number of units." >&2; exit 2; }
+			shift
+			;;
 		*) echo "Unknown option: $1" >&2; exit 2 ;;
 		esac
 		shift
@@ -134,14 +144,14 @@ start() {
 		[[ -f "$REPO/plume-pro/vendor/autoload.php" ]] ||
 			{ echo "Plume Pro needs: (cd plume-pro && composer install --no-dev)" >&2; exit 1; }
 		ln -s "$REPO/plume-pro" "$WP/wp-content/plugins/plume-pro"
-		# Stand-in Freemius settings. Screens that need a licence still need a stand-in licence.
+		# Stand-in Freemius settings. licence.php stands in for the licence itself.
 		pro_lines="define( 'PLUME_PRO_FS_ID', '1' ); define( 'PLUME_PRO_FS_PUBLIC_KEY', 'pk_try' );"
 	fi
 
 	local real_lines=""
 	if [[ -n "$real" ]]; then
 		[[ -f "$PROVIDER" && -f "$GUARD" ]] || { echo "--real-ai needs the provider plugin, run: site.sh prepare --real-ai" >&2; exit 1; }
-		real_lines="define( 'PLUME_TRY_GUARD', '$GUARD' ); define( 'PLUME_TRY_PROVIDER', '$PROVIDER' ); define( 'PLUME_TRY_BUDGET', $BUDGET );"
+		real_lines="define( 'PLUME_TRY_GUARD', '$GUARD' ); define( 'PLUME_TRY_PROVIDER', '$PROVIDER' ); define( 'PLUME_TRY_BUDGET', $budget );"
 	fi
 
 	cat >"$WP/wp-config.php" <<-PHP
@@ -160,13 +170,18 @@ start() {
 	PHP
 	mkdir -p "$WP/wp-content/mu-plugins"
 	cp "$HERE/relay.php" "$WP/wp-content/mu-plugins/plume-try-relay.php"
+	[[ "$edition" != pro ]] || cp "$HERE/licence.php" "$WP/wp-content/mu-plugins/plume-try-licence.php"
 	: >"$DIR/php.log"
 
-	php "$HERE/install.php" "$WP" "$TRY_URL" "$edition" "$real"
+	php "$HERE/install.php" "$WP" "$TRY_URL" "$edition" "$real" "$content"
 
 	if [[ -n "$theme" ]]; then
-		get "https://downloads.wordpress.org/theme/$theme.zip" "$DIR/cache/theme-$theme.zip"
-		unzip -qo "$DIR/cache/theme-$theme.zip" -d "$WP/wp-content/themes"
+		# A real AI site takes only a theme of its checked WordPress: a download would not be checked.
+		if [[ -z "$real" ]]; then
+			get "https://downloads.wordpress.org/theme/$theme.zip" "$DIR/cache/theme-$theme.zip"
+			unzip -qo "$DIR/cache/theme-$theme.zip" -d "$WP/wp-content/themes"
+		fi
+		[[ -d "$WP/wp-content/themes/$theme" ]] || { echo "The site has no theme $theme." >&2; exit 1; }
 		# shellcheck disable=SC2016 # PHP variables, not shell ones.
 		php -r 'require $argv[1] . "/wp-load.php"; switch_theme( $argv[2] );' "$WP" "$theme"
 	fi
@@ -254,5 +269,5 @@ reply)
 	answer "$2" 200 "$source"
 	;;
 fail) answer "$2" "$3" "" "${4:-}" ;;
-*) sed -n '2,14p' "$0"; exit 2 ;;
+*) sed -n '2,17p' "$0"; exit 2 ;;
 esac

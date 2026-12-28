@@ -88,6 +88,8 @@ describe( 'buildStaticCommands', () => {
 		commands.forEach( ( command ) => {
 			expect( typeof command.label ).toBe( 'string' );
 			expect( isValidElement( command.icon ) ).toBe( true );
+			// The palette fills icons with CSS; only an inline style keeps the outline.
+			expect( command.icon.props.style ).toEqual( { fill: 'none' } );
 			expect( Array.isArray( command.keywords ) ).toBe( true );
 		} );
 		const seoMissing = byName( commands, 'plume/seo-missing' );
@@ -222,6 +224,7 @@ describe( 'buildPostCommands', () => {
 		expect( commands[ 0 ].label ).toBe( 'Write SEO fields for this post' );
 		expect( commands[ 0 ].keywords ).toContain( 'Plume' );
 		expect( isValidElement( commands[ 0 ].icon ) ).toBe( true );
+		expect( commands[ 0 ].icon.props.style ).toEqual( { fill: 'none' } );
 		commands[ 0 ].callback( { close } );
 		expect( close ).toHaveBeenCalled();
 		expect( navigate ).toHaveBeenCalledWith( `${ URLS.seo }&post=42` );

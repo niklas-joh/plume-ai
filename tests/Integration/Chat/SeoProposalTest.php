@@ -188,6 +188,24 @@ class SeoProposalTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The description Plume prints itself is written over too, so it counts as much as another plugin's.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_approving_is_refused_when_plumes_own_seo_description_changed_since_the_card(): void {
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_ASK );
+		$post_id = $this->create_post();
+		$plan    = $this->generate( $post_id );
+		update_post_meta( $post_id, '_plume_seo_description', 'Typed by hand' );
+
+		$response = $this->execute_plan( self::$editor_user_id, $plan['id'] );
+
+		$this->assertSame( 'plan_state_changed', $response->get_data()['code'] );
+		$this->assertSame( 'Typed by hand', get_post_meta( $post_id, '_plume_seo_description', true ) );
+	}
+
+	/**
 	 * Approving writes the person's edited fields and nothing else about the post.
 	 *
 	 * @since NEXT_VERSION

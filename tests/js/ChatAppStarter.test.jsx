@@ -50,7 +50,7 @@ describe( 'ChatApp, the Write a post starter', () => {
 		window.plumeData = {
 			defaultProvider: 'claude',
 			canDraftPosts: '1',
-			draftCredits: '10',
+			draftCredits: '8',
 			connection: { usesPlume: true },
 		};
 		window.HTMLElement.prototype.scrollIntoView = jest.fn();
@@ -129,7 +129,7 @@ describe( 'ChatApp, the Write a post starter', () => {
 
 		expect( pill().textContent ).toContain( 'Write a post' );
 		expect( price().textContent ).toBe(
-			'Fixed price, 10 credits for the draft.'
+			'Fixed price, 8 credits for the draft.'
 		);
 
 		await send();

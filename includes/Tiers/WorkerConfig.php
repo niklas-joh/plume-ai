@@ -211,7 +211,11 @@ final class WorkerConfig {
 			]
 		);
 
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
+		$status = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		if ( 401 === $status ) {
+			SiteRegistration::forget_token();
+		}
+		if ( 200 !== $status ) {
 			return null;
 		}
 

@@ -339,6 +339,18 @@ describe( 'ChangeWatcher', () => {
 		);
 	} );
 
+	it.each( [
+		[ 'before any change', null ],
+		[ 'after an answer that changed nothing', { ...RESULT, after: null } ],
+	] )( 'gives no notice for typing %s', ( name, nothing ) => {
+		mockWide = false;
+		mockUnsaved = true;
+		mockState.result = nothing;
+		render( <ChangeWatcher postId={ 7 } /> );
+
+		expect( mockActions.createNotice ).not.toHaveBeenCalled();
+	} );
+
 	it( 'takes its notice away once the change is saved', () => {
 		mockWide = false;
 		mockState.result = result();

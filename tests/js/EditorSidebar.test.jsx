@@ -62,6 +62,10 @@ jest.mock( '@wordpress/components', () => ( {
 jest.mock( '../../src/editor/page/ChangeBox', () => () => (
 	<div className="stub-change-box" />
 ) );
+jest.mock( '../../src/editor/page/useChangeDesign', () => () => ( {} ) );
+jest.mock( '../../src/editor/page/DesignPanel', () => () => (
+	<div className="stub-design-panel" />
+) );
 jest.mock( '../../src/editor/page/PagePanel', () => ( {
 	PageCheck: () => <div className="stub-page-check" />,
 	PageDetails: () => null,
@@ -191,6 +195,23 @@ describe( 'EditorSidebar', () => {
 		} );
 
 		expect( container.querySelector( '.stub-page-check' ) ).not.toBeNull();
+		delete window.plumeData;
+	} );
+
+	it.each( [
+		[ 'on the page it was read for', 1, true ],
+		[ 'on another post opened since', 2, false ],
+	] )( 'offers the design %s', ( _, postId, shown ) => {
+		window.plumeData = { pageDesign: { postId: 1, kept: true } };
+		mockEditor.postId = postId;
+		const Sidebar = mockPlugin.render;
+		act( () => {
+			root.render( <Sidebar /> );
+		} );
+
+		expect( !! container.querySelector( '.stub-design-panel' ) ).toBe(
+			shown
+		);
 		delete window.plumeData;
 	} );
 

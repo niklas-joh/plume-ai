@@ -15,6 +15,7 @@ import {
 	IMAGE_CREDITS,
 	SEO_CREDITS,
 } from '../src/credits';
+import { MAX_CALLS_AT_ONCE } from '../src/usageCounter';
 import { counterFor } from '../src/usageStore';
 import { BLOB, DOUBLE } from '../src/metrics';
 import { makeEnv } from './helpers/kv-mock';
@@ -505,7 +506,8 @@ describe( 'replies with no text', () => {
 		quiet();
 		const env = await makeSite();
 		const mock = stubClaude( '' );
-		const drafts = UNCHARGED_LIMIT / GENERATOR_CREDITS;
+		// The call that reaches the limit is let through, so the count is rounded up.
+		const drafts = Math.ceil( UNCHARGED_LIMIT / GENERATOR_CREDITS );
 		for ( let i = 0; i < drafts; i++ ) {
 			expect( ( await send( env, post( {} ) ) ).status ).toBe( 502 );
 		}
@@ -528,8 +530,8 @@ describe( 'replies with no text', () => {
 		quiet();
 		const env = await makeSite();
 		const mock = stubClaude( '' );
-		// Room for half as many calls as the allowance would let run.
-		const room = UNCHARGED_LIMIT / GENERATOR_CREDITS / 2;
+		// Room for half as many calls as a site may have running.
+		const room = MAX_CALLS_AT_ONCE / 2;
 		await counterFor( env, TOKEN ).unchargedSettle(
 			'',
 			MONTH,

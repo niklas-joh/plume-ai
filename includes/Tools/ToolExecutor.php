@@ -47,6 +47,16 @@ class ToolExecutor {
 	private ToolGate $gate;
 
 	/**
+	 * Whether writing by someone other than the person chatting has reached the model in this chat.
+	 *
+	 * While this holds, a change waits on its card for the person to look at.
+	 *
+	 * @since NEXT_VERSION
+	 * @var bool
+	 */
+	private bool $read_others = false;
+
+	/**
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.0.0
@@ -58,6 +68,29 @@ class ToolExecutor {
 	 */
 	public function __construct( private ToolRegistry $registry, ?ToolGate $gate = null, private ?PlanApplier $applier = null ) {
 		$this->gate = $gate ?? new ToolGate( $registry );
+	}
+
+	/**
+	 * Begin a chat turn.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post|null $open_post Post open in the editor, whose title the model is told, or null.
+	 * @param int           $user_id   WordPress user ID of the person chatting.
+	 * @param bool          $earlier   Whether an earlier message of the same chat read someone else's writing.
+	 * @return void
+	 */
+	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false ): void {
+		$this->read_others = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
+	}
+
+	/**
+	 * Whether this turn, or an earlier one of its chat, read someone else's writing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function has_read_others(): bool {
+		return $this->read_others;
 	}
 
 	// -------------------------------------------------------------------------
@@ -106,7 +139,82 @@ class ToolExecutor {
 			return [ 'error' => $result->get_error_message() ];
 		}
 
-		return \is_array( $result ) ? $result : [ 'error' => \__( 'The tool returned no result.', 'plume' ) ];
+		if ( ! \is_array( $result ) ) {
+			return [ 'error' => \__( 'The tool returned no result.', 'plume' ) ];
+		}
+
+		if ( ! empty( $ability->get_meta()['plume']['untrusted_input'] ) && $this->holds_others_writing( $result, $user_id ) ) {
+			$this->read_others = true;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Whether a result of a tool that reads writing holds any by someone else.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $result  The tool's result.
+	 * @param int                 $user_id WordPress user ID of the person chatting.
+	 * @return bool True also when it cannot be told whose the writing is.
+	 */
+	private function holds_others_writing( array $result, int $user_id ): bool {
+		if ( isset( $result['error'] ) ) {
+			return false;
+		}
+
+		$lists = \array_intersect_key( $result, \array_flip( [ 'posts', 'pages', 'unpublished', 'pictures' ] ) );
+		if ( $lists ) {
+			$flat_entries = \array_map( static fn( $entries ): array => \array_values( (array) $entries ), $lists );
+			$items        = \array_merge( ...\array_values( $flat_entries ) );
+			$ids          = \array_column( $items, 'id' );
+			if ( \count( $ids ) < \count( $items ) ) {
+				return true;
+			}
+		} else {
+			// `post_id` first: an `id` beside it names a plan, not a post.
+			$id = $result['post_id'] ?? $result['id'] ?? null;
+			if ( ! \is_numeric( $id ) ) {
+				return true;
+			}
+			$ids = [ $id ];
+
+			// A post of their own can still show other people's writing inside it.
+			if ( isset( $result['content'] ) && $this->shows_other_writing( (int) $id ) ) {
+				return true;
+			}
+		}
+
+		foreach ( $ids as $id ) {
+			$post = \get_post( (int) $id );
+			if ( null !== $post && (int) $post->post_author !== $user_id ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a post has a block that fills itself with writing kept elsewhere.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id The post.
+	 * @return bool
+	 */
+	private function shows_other_writing( int $post_id ): bool {
+		$post = \get_post( $post_id );
+		if ( null === $post ) {
+			return false;
+		}
+
+		foreach ( [ 'core/block', 'core/query', 'core/latest-posts', 'core/latest-comments', 'core/comments', 'core/page-list', 'core/rss' ] as $block ) {
+			if ( \has_block( $block, $post ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -770,7 +878,7 @@ class ToolExecutor {
 	 * @param \WP_Post|object $post The post.
 	 * @return string
 	 */
-	private static function read_version( object $post ): string {
+	public static function read_version( object $post ): string {
 		return substr( self::post_version( $post ), 0, self::READ_VERSION_LENGTH );
 	}
 
@@ -798,6 +906,8 @@ class ToolExecutor {
 	 * @since 2.5.0 Applies the plan itself when the permission list allows it.
 	 * @since 2.6.0 An applied change carries `not_saved`, a sentence naming the
 	 *                     fields that were left out.
+	 * @since NEXT_VERSION The change waits on the card once the model has read someone else's writing.
+	 * @since NEXT_VERSION An applied update carries `revisions`, as PostWriter::update() returns them.
 	 * @param array $data    Plan fields (must not include 'id' or 'status').
 	 * @param int   $user_id WordPress user ID who owns the plan.
 	 * @return array Plan data including generated 'id' and 'status' => 'pending_approval', or the applied change with 'status' => 'applied'.
@@ -807,6 +917,13 @@ class ToolExecutor {
 		$id   = $data['id'];
 
 		if ( ToolPermissions::MODE_ALLOW !== ToolPermissions::decide( $data ) ) {
+			return $data;
+		}
+
+		if ( $this->read_others ) {
+			// The list already allows this change, so "Always allow" would change nothing.
+			$data['can_always_allow'] = false;
+			\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
 			return $data;
 		}
 
@@ -827,6 +944,9 @@ class ToolExecutor {
 			'post_id'   => (int) $applied['post_id'],
 			'title'     => $data['new_title'] ?? $data['title'] ?? '',
 		];
+		if ( isset( $applied['revisions'] ) ) {
+			$result['revisions'] = $applied['revisions'];
+		}
 
 		// Nobody reviewed this change and the turn ends here, so the chat adds this to the reply.
 		$not_saved = PlanChanges::not_saved_message( $applied['skipped_fields'] ?? [] );
@@ -890,16 +1010,17 @@ class ToolExecutor {
 	 * Stage generated SEO details as a plan a person approves on the chat card.
 	 *
 	 * Never goes through store_plan(): that decides whether a post change may be applied at
-	 * once from the create and update modes, and the answer for SEO details is already known
-	 * to be "ask" when this runs.
+	 * once from the create and update modes, and the caller has already decided that these
+	 * SEO details wait for a person.
 	 *
 	 * @since 2.5.0
 	 * @param object              $post     Post the details are for (a WP_Post).
 	 * @param array<string,mixed> $seo_data Result of SeoModule::generate_for_post().
 	 * @param int                 $user_id  WordPress user ID who owns the plan.
+	 * @param bool                $can_always_allow Whether the card offers "Always allow"; since NEXT_VERSION.
 	 * @return array<string,mixed> The plan, with status 'pending_approval'.
 	 */
-	private function stage_seo_plan( object $post, array $seo_data, int $user_id ): array {
+	private function stage_seo_plan( object $post, array $seo_data, int $user_id, bool $can_always_allow ): array {
 		$id         = \substr( \wp_generate_uuid4(), 0, 8 );
 		$seo_fields = [];
 		foreach ( ToolPermissions::SEO_FIELDS as $f ) {
@@ -913,8 +1034,8 @@ class ToolExecutor {
 			'post_type'        => $post->post_type,
 			'post_title'       => $post->post_title,
 			...$seo_fields,
-			// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-			'can_always_allow' => ToolPermissions::may_change_list( $user_id ),
+			// Lets the card offer "Always allow" only where it would change something.
+			'can_always_allow' => $can_always_allow,
 		];
 		// The fingerprint stays on the stored plan: what is returned here goes to the model.
 		\set_transient( self::plan_transient_key( $user_id, $id ), $plan + [ 'seen_state' => PlanApplier::seo_state( $post ) ], HOUR_IN_SECONDS );
@@ -974,10 +1095,12 @@ class ToolExecutor {
 			return [ 'error' => $seo_data->get_error_message() ];
 		}
 
-		// The site asks before SEO details are written: stage them for approval instead.
-		// The generation above has been paid for either way, because the proposal needs its text.
-		if ( ToolPermissions::MODE_ASK === ToolPermissions::mode( ToolPermissions::SEO_META ) ) {
-			return $this->stage_seo_plan( $post, $seo_data, $user_id );
+		// The site asks before SEO details are written, or they come from someone else's writing:
+		// stage them for approval instead. The generation above has been paid for either way,
+		// because the proposal needs its text.
+		$asks = ToolPermissions::MODE_ASK === ToolPermissions::mode( ToolPermissions::SEO_META );
+		if ( $asks || $this->read_others || (int) $post->post_author !== $user_id ) {
+			return $this->stage_seo_plan( $post, $seo_data, $user_id, $asks && ToolPermissions::may_change_list( $user_id ) );
 		}
 
 		$applied = \Plume\Modules\Seo\SeoModule::apply_for_post( $post_id, $seo_data, $user_id );

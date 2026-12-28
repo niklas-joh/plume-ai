@@ -120,4 +120,15 @@ class PageLinksTest extends IntegrationTestCase {
 
 		$this->assertCount( 0, $links );
 	}
+
+	/**
+	 * A path that starts with two slashes would read as another site without its host.
+	 *
+	 * @return void
+	 */
+	public function test_an_address_of_this_site_with_a_double_slash_is_kept_in_full(): void {
+		$url = \home_url( '/' ) . '/about/';
+
+		$this->assertSame( $url, PageLinks::kept_address( $url ) );
+	}
 }

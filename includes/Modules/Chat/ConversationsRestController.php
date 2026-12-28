@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\PostState;
 use Plume\PageEdit\EditCard;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageMaker;
@@ -200,8 +201,12 @@ class ConversationsRestController {
 			return new \WP_REST_Response( [ 'message' => __( 'Forbidden.', 'plume' ) ], 403 );
 		}
 
+		$state = new PostState( $user_id );
+		$rows  = $store->get_messages( $conv_id );
+		// One query for the revisions the "See what changed" links point at.
+		\_prime_post_caches( ChatPostActions::revision_ids( $rows ), false, false );
 		$messages = array_map(
-			static function ( $message ) use ( $user_id ) {
+			static function ( $message ) use ( $user_id, $state ) {
 				// Reply rows carry the provider's own model id (possibly a dated snapshot);
 				// add a readable name beside it. Kept after the ownership check above.
 				if ( isset( $message['model'] ) ) {
@@ -215,10 +220,13 @@ class ConversationsRestController {
 					}
 					// Stored as {action, post_id} only: links and titles are rebuilt for this reader.
 					if ( 'assistant' === ( $message['role'] ?? '' ) ) {
-						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id );
+						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id, $state );
 						// Labels are built now, in the reader's language; only tool, outcome and subject are stored.
 						$message['steps'] = ChatSteps::hydrate( ChatSteps::from_meta( $message['meta'] ) );
-						$page_card        = PageMaker::card_from_meta( $message['meta'] );
+						if ( TurnPersister::is_unfinished( $message['meta'] ) ) {
+							$message[ TurnPersister::UNFINISHED_KEY ] = true;
+						}
+						$page_card = PageMaker::card_from_meta( $message['meta'] );
 						if ( null !== $page_card ) {
 							$message['page_card'] = $page_card;
 						}
@@ -226,12 +234,16 @@ class ConversationsRestController {
 						if ( null !== $edit_card ) {
 							$message['edit_card'] = $edit_card;
 						}
+						$link_card = ChatCard::from_meta( $message['meta'] );
+						if ( null !== $link_card ) {
+							$message[ ChatCard::META_KEY ] = $link_card;
+						}
 					}
 					unset( $message['meta'] );
 				}
 				return $message;
 			},
-			$store->get_messages( $conv_id )
+			$rows
 		);
 
 		return rest_ensure_response( $messages );

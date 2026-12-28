@@ -17,24 +17,34 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Says whether the theme prints a page's title, and what to set on a new page so that it shows the
  * design as intended. A fixed list: no setting name ever comes from a model.
  *
+ * What a theme has no per page setting for, such as turning its title off or giving the sections
+ * room, is done while a made page is shown.
+ *
  * @since NEXT_VERSION
  */
 final class ThemePages {
 
 	/**
-	 * Block themes whose `page-no-title` template hides the title.
+	 * Block themes with a page template that hides the title, and that template's name.
 	 *
 	 * @since NEXT_VERSION
 	 */
-	private const NO_TITLE_TEMPLATE = [ 'twentytwentyfive', 'twentytwentyfour', 'ipsum' ];
+	private const NO_TITLE_TEMPLATES = [
+		'twentytwentyfive' => 'page-no-title',
+		'twentytwentyfour' => 'page-no-title',
+		'ipsum'            => 'page-no-title',
+		// Extendable gives every new page a template with a title unless one is set.
+		'extendable'       => 'no-title',
+	];
 
 	/**
-	 * Classic themes with a per page setting. `shows_title` is false when the settings hide it.
+	 * Classic themes. `shows_title` is false when the settings, or `hide_title()`, take the theme's
+	 * title away. `fit_page()` gives some of them room that they have no setting for.
 	 *
 	 * @since NEXT_VERSION
 	 */
 	private const SETTINGS = [
-		'astra'         => [
+		'astra'           => [
 			'shows_title' => false,
 			'meta'        => [
 				'site-post-title'         => 'disabled',
@@ -42,7 +52,7 @@ final class ThemePages {
 				'site-sidebar-layout'     => 'no-sidebar',
 			],
 		],
-		'kadence'       => [
+		'kadence'         => [
 			'shows_title' => false,
 			'meta'        => [
 				'_kad_post_title'            => 'hide',
@@ -51,7 +61,7 @@ final class ThemePages {
 				'_kad_post_vertical_padding' => 'hide',
 			],
 		],
-		'generatepress' => [
+		'generatepress'   => [
 			'shows_title' => false,
 			'meta'        => [
 				'_generate-disable-headline'    => 'true',
@@ -59,31 +69,426 @@ final class ThemePages {
 				'_generate-full-width-content'  => 'true',
 			],
 		],
-		// OceanWP cannot hide one page's title without an extra plugin. Its "full screen" layout scrolls sideways.
-		'oceanwp'       => [
-			'shows_title' => true,
+		// Blocksy keeps all of a page's settings in one value.
+		'blocksy'         => [
+			'shows_title' => false,
+			'meta'        => [
+				'blocksy_post_meta_options' => [
+					'has_hero_section'        => 'disabled',
+					'page_structure_type'     => 'type-4',
+					'content_style_source'    => 'custom',
+					'content_style'           => 'wide',
+					'vertical_spacing_source' => 'custom',
+					'content_area_spacing'    => 'none',
+				],
+			],
+		],
+		'neve'            => [
+			'shows_title' => false,
+			'meta'        => [
+				'neve_meta_disable_title' => 'on',
+				'neve_meta_container'     => 'full-width',
+				'neve_meta_sidebar'       => 'full-width',
+			],
+		],
+		'sydney'          => [
+			'shows_title' => false,
+			'meta'        => [
+				'_sydney_page_disable_title'   => '1',
+				'_sydney_page_disable_sidebar' => '1',
+			],
+		],
+		'zakra'           => [
+			'shows_title' => false,
+			'meta'        => [
+				// A yes or no setting, where Zakra stores "no" as an empty value.
+				'zakra_page_header'           => '',
+				'zakra_sidebar_layout'        => 'stretched',
+				'zakra_remove_content_margin' => '1',
+			],
+		],
+		// OceanWP's "full screen" layout scrolls sideways.
+		'oceanwp'         => [
+			'shows_title' => false,
 			'meta'        => [ 'ocean_post_layout' => 'full-width' ],
 		],
+		'go'              => [
+			'shows_title' => false,
+			'meta'        => [ 'hide_page_title' => 'enabled' ],
+		],
+		// The sidebar goes by a setting, the title banner only by a hook.
+		'lightning'       => [
+			'shows_title' => false,
+			'meta'        => [ '_lightning_design_setting' => [ 'layout' => 'col-one-no-subsection' ] ],
+		],
+		// The full width template is the one without the sidebar.
+		'storefront'      => [
+			'shows_title' => false,
+			'meta'        => [ '_wp_page_template' => 'template-fullwidth.php' ],
+		],
+		// These have no per page setting for the title: see hide_title().
+		'hello-elementor' => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
+		'hestia'          => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
+		'kubio'           => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
+		'twentyseventeen' => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
+		'twentytwentyone' => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
+		'colormag'        => [
+			'shows_title' => false,
+			'meta'        => [],
+		],
 	];
+
+	/**
+	 * Listen for made pages being shown.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function register_hooks(): void {
+		\add_action( 'template_redirect', [ self::class, 'fit_page' ] );
+		\add_action( 'template_redirect', [ self::class, 'hide_title' ] );
+		\add_action( 'template_redirect', [ self::class, 'keep_readable' ] );
+		\add_filter( 'block_editor_settings_all', [ self::class, 'keep_readable_in_editor' ], 10, 2 );
+	}
+
+	/**
+	 * Print `readable_css()` on a view of a page that holds sections Plume drew.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function keep_readable(): void {
+		$post = \is_singular() && ! \is_embed() ? \get_queried_object() : null;
+		$css  = self::readable_css();
+		if ( '' === $css || ! $post instanceof \WP_Post || \post_password_required( $post ) || ! self::has_sections( $post ) ) {
+			return;
+		}
+
+		self::add_style( $css );
+	}
+
+	/**
+	 * The same rules for the block editor, when the page being edited holds sections Plume drew.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>     $settings Editor settings.
+	 * @param \WP_Block_Editor_Context $context  What is being edited.
+	 * @return array<string, mixed>
+	 */
+	public static function keep_readable_in_editor( array $settings, \WP_Block_Editor_Context $context ): array {
+		$css = self::readable_css();
+		if ( '' !== $css && $context->post instanceof \WP_Post && self::has_sections( $context->post ) ) {
+			$settings['styles'][] = [ 'css' => $css ];
+		}
+
+		return $settings;
+	}
+
+	/**
+	 * Rules that keep words and links on coloured sections readable, for themes whose own colours
+	 * win over the section's. They change only how a page is shown, never what is saved in it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Rules, or '' for a theme that needs none.
+	 */
+	public static function readable_css(): string {
+		$themes = self::active_themes();
+		// The kit writes both classes wherever it sets colours. Buttons have their own.
+		$section = '.has-text-color.has-link-color';
+		$link    = $section . ' a:not(.wp-element-button)';
+		$css     = '';
+
+		if ( \array_intersect( [ 'kubio', 'twentytwentyone' ], $themes ) ) {
+			$own  = $link;
+			$over = $link;
+			if ( \in_array( 'twentytwentyone', $themes, true ) ) {
+				// It puts a light box behind a focused link, so the link keeps its own colour then. Away from
+				// a picture it only overrides where there is a background, and a chosen colour stays elsewhere.
+				$own  = '.has-background' . $link . ':not(:focus)';
+				$over = $link . ':not(:focus)';
+				// Over a picture nothing else sets the focused link's colour, leaving it light on that box.
+				$css .= ".wp-block-cover__inner-container {$link}:focus{color:var(--global--color-primary)}";
+			}
+			// It also has a stronger rule again for links over a picture.
+			$cover = '.wp-block-cover .wp-block-cover__inner-container ' . $over;
+			$css  .= "{$own},{$own}:hover,{$cover},{$cover}:hover{color:inherit;text-decoration:underline}";
+		} elseif ( \array_intersect( [ 'go', 'twentyseventeen' ], $themes ) ) {
+			// Their hover colour disappears on a dark section. Go marks its own as important.
+			$css .= "{$link}:hover{color:inherit!important}";
+		}
+		// Go colours an outline button like a link too. A filled one keeps its own colours.
+		if ( \in_array( 'go', $themes, true ) ) {
+			$css .= "{$section} .is-style-outline>a.wp-element-button:hover{color:inherit!important}";
+		}
+		// Kubio gives every paragraph the page's text colour.
+		if ( \in_array( 'kubio', $themes, true ) ) {
+			$css .= "{$section} p:not(.has-text-color){color:inherit}";
+		}
+		// Storefront gives table cells a light background of their own.
+		if ( \in_array( 'storefront', $themes, true ) ) {
+			$css .= "{$section} .wp-block-table td,{$section} .wp-block-table th{background-color:transparent!important}";
+		}
+		// ColorMag's editor makes links and italics in a quote white, on any background.
+		if ( \in_array( 'colormag', $themes, true ) ) {
+			// The quote may sit on a coloured section or carry the colours itself.
+			$quote = ":is({$section} blockquote,blockquote{$section}).block-editor-block-list__block";
+			$css  .= "{$quote} a:not(.wp-element-button),{$quote} em,{$quote} i{color:inherit}";
+		}
+		// Their editors paint blocks, or the lists inside them, with the theme's own text colour.
+		if ( \array_intersect( [ 'oceanwp', 'storefront' ], $themes ) ) {
+			$css .= "{$section} .block-editor-block-list__block:not(.has-text-color),{$section} .block-editor-block-list__layout:not(.has-text-color){color:inherit}";
+		}
+
+		return $css;
+	}
+
+	/**
+	 * Whether a page holds sections Plume drew: one it made, or any with a section added to it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Page or post.
+	 * @return bool
+	 */
+	private static function has_sections( \WP_Post $post ): bool {
+		return \str_contains( $post->post_content, '"patternName":"plume/' ) || self::was_made( \get_post_meta( $post->ID, PageMaker::META, true ) );
+	}
+
+	/**
+	 * Whether PageMaker::META says Plume made the page. A change asked for in chat notes details
+	 * to check on any page, so the value alone does not.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $meta The stored value.
+	 * @return bool
+	 */
+	private static function was_made( mixed $meta ): bool {
+		return \is_array( $meta ) && ( isset( $meta['conversation'] ) || isset( $meta['shows_title'] ) );
+	}
+
+	/**
+	 * Give a made page's sections and forms the room the theme would not.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function fit_page(): void {
+		$page = self::made_page();
+		if ( null === $page ) {
+			return;
+		}
+
+		// Contact Form 7 sizes its fields by character count, wider than a phone allows inside a section.
+		self::add_style( '.wpcf7 label{max-width:100%}.wpcf7 input:not([type="checkbox"]):not([type="radio"]),.wpcf7 select,.wpcf7 textarea{box-sizing:border-box;max-width:100%}' . self::columns_css() );
+
+		$themes = self::active_themes();
+		if ( \in_array( 'twentyseventeen', $themes, true ) ) {
+			// The theme's own setting for one column, and no limit on that column.
+			\add_filter( 'theme_mod_page_layout', static fn(): string => 'one-column' );
+			// The theme's title, where the page keeps it, stays off the edge of the screen.
+			self::add_style( '.page .site-content .wrap{max-width:none;padding-left:0;padding-right:0}.page .site-content .entry-header{padding-left:2em;padding-right:2em}body.page.page-one-column #primary.content-area{max-width:none}' );
+		}
+		if ( \in_array( 'kubio', $themes, true ) ) {
+			self::add_style( '.wp-block-kubio-section .kubio-post-content.entry-content>.alignfull{margin-left:0;margin-right:0;max-width:none}' );
+		}
+	}
+
+	/**
+	 * Twenty Twenty-One holds a section's columns to its narrow reading width, which squeezes them.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string Rules that give the columns the theme's wide width, or '' on any other theme.
+	 */
+	public static function columns_css(): string {
+		return \in_array( 'twentytwentyone', self::active_themes(), true )
+			? '.entry-content .wp-block-group__inner-container>.wp-block-columns{max-width:var(--responsive--alignwide-width)!important}'
+			: '';
+	}
+
+	/**
+	 * Turn the theme's title off on a made page whose first heading is its title. Only while the page
+	 * still holds a main heading, so that removing it brings the theme's title back.
+	 *
+	 * Each hook belongs to one theme and does nothing on the others.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function hide_title(): void {
+		$made = null;
+		$page = self::made_page( $made );
+		if ( null === $page ) {
+			return;
+		}
+		// Only a page recorded as built without a theme title. No record of it either way keeps the title.
+		if ( false !== ( $made['shows_title'] ?? null )
+			|| ! ( new \WP_HTML_Tag_Processor( $page->post_content ) )->next_tag( [ 'tag_name' => 'H1' ] )
+		) {
+			return;
+		}
+
+		\add_filter( 'hello_elementor_page_title', '__return_false' );
+		\add_filter( 'ocean_display_page_header', '__return_false' );
+		\add_filter( 'theme_mod_colormag_enable_page_header', '__return_false' );
+		\add_filter( 'lightning_is_page_header', '__return_false' );
+		\add_filter( 'theme_mod_header.title.show', '__return_false' );
+		// Storefront's "Homepage" template prints the title through its own hook.
+		\remove_action( 'storefront_homepage', 'storefront_homepage_header' );
+		// The header held the featured image too, except on a full width front page.
+		if ( \remove_action( 'storefront_page', 'storefront_page_header' )
+			&& ! ( \is_front_page() && \is_page_template( 'template-fullwidth.php' ) )
+		) {
+			\add_action(
+				'storefront_page',
+				static function (): void {
+					\the_post_thumbnail( 'full' );
+				}
+			);
+		}
+
+		$themes = self::active_themes();
+		// Both print the title straight after the page's opening tag, with no hook of its own.
+		if ( \in_array( 'twentyseventeen', $themes, true ) ) {
+			self::blank_next_title( $page->ID );
+			self::add_style( '.site-content{padding-top:0}.site-content .entry-header{margin:0;padding-bottom:0;padding-top:0}' );
+		}
+		// Its front page prints no title, so there is none to leave empty.
+		if ( \in_array( 'twentytwentyone', $themes, true ) && ! \is_front_page() ) {
+			self::blank_next_title( $page->ID );
+			self::add_style( '.singular .entry-header{border-bottom:0;margin-bottom:0;margin-top:0;padding-bottom:0}' );
+		}
+		// These two draw a banner behind the menu, which stays as tall as the menu needs.
+		if ( \in_array( 'kubio', $themes, true ) ) {
+			self::add_style( '.header-inner-page #hero{min-height:0;padding-bottom:0;padding-top:0}' );
+		}
+		if ( \in_array( 'hestia', $themes, true ) ) {
+			// The banner without its title, and no second title above the content, where that
+			// layout would otherwise print one.
+			\add_filter(
+				'hestia_header_layout',
+				static fn(): string => \doing_action( 'hestia_before_page_content' ) ? 'default' : 'no-content',
+				99
+			);
+			self::add_style( '.page-header.header-small{height:auto;min-height:100px}' );
+		}
+	}
+
+	/**
+	 * The made page being viewed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>|null $meta Receives PageMaker::META for the page when non-null is returned.
+	 * @return \WP_Post|null Null for any other view, for the card other sites embed, and for a page
+	 *                       still behind its password.
+	 */
+	private static function made_page( &$meta = null ): ?\WP_Post {
+		$page = \is_page() && ! \is_embed() ? \get_queried_object() : null;
+		if ( ! $page instanceof \WP_Post || \post_password_required( $page ) ) {
+			return null;
+		}
+		$meta = \get_post_meta( $page->ID, PageMaker::META, true );
+
+		return self::was_made( $meta ) ? $page : null;
+	}
+
+	/**
+	 * The active theme and, for a child theme, its parent.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	private static function active_themes(): array {
+		return [ \get_stylesheet(), \get_template() ];
+	}
+
+	/**
+	 * Print a few style rules on this view, after the theme's.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $css Rules.
+	 * @return void
+	 */
+	private static function add_style( string $css ): void {
+		\add_action(
+			'wp_enqueue_scripts',
+			static function () use ( $css ): void {
+				\wp_register_style( 'plume-made-page', false, [], PLUME_VERSION );
+				\wp_enqueue_style( 'plume-made-page' );
+				\wp_add_inline_style( 'plume-made-page', $css );
+			},
+			100
+		);
+	}
+
+	/**
+	 * Leave the page's main title empty, so that the theme prints no heading for it. Only that one
+	 * time: menus and the browser tab keep the title.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $page_id The page being viewed.
+	 * @return void
+	 */
+	private static function blank_next_title( int $page_id ): void {
+		$blank = static function ( $title, $id = 0 ) use ( &$blank, $page_id ) {
+			if ( (int) $id !== $page_id ) {
+				return $title;
+			}
+			\remove_filter( 'the_title', $blank, 99 );
+
+			return '';
+		};
+
+		// Left registered for the full request; harmless once in_the_loop() is false.
+		$armed = false;
+		\add_filter(
+			'post_class',
+			static function ( $classes, $extra, $id ) use ( $blank, $page_id, &$armed ) {
+				if ( ! $armed && \in_the_loop() && (int) $id === $page_id ) {
+					$armed = true;
+					\add_filter( 'the_title', $blank, 99, 2 );
+				}
+
+				return $classes;
+			},
+			10,
+			3
+		);
+	}
 
 	/**
 	 * What to do for a new page on the active theme.
 	 *
 	 * @since NEXT_VERSION
-	 * @return array{shows_title: bool, template: string, meta: array<string, string>}
+	 * @return array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>}
 	 */
 	public static function for_page(): array {
 		$theme  = \wp_get_theme();
-		$themes = [ $theme->get_stylesheet(), $theme->get_template() ];
+		$themes = self::active_themes();
 
-		if ( array_intersect( $themes, self::NO_TITLE_TEMPLATE )
-			&& \array_key_exists( 'page-no-title', $theme->get_page_templates( null, 'page' ) )
-		) {
-			return [
-				'shows_title' => false,
-				'template'    => 'page-no-title',
-				'meta'        => [],
-			];
+		foreach ( self::NO_TITLE_TEMPLATES as $name => $template ) {
+			if ( \in_array( $name, $themes, true )
+				&& \array_key_exists( $template, $theme->get_page_templates( null, 'page' ) )
+			) {
+				return [
+					'shows_title' => false,
+					'template'    => $template,
+					'meta'        => [],
+				];
+			}
 		}
 
 		foreach ( self::SETTINGS as $name => $settings ) {
@@ -101,6 +506,51 @@ final class ThemePages {
 			'template'    => '',
 			'meta'        => [],
 		];
+	}
+
+	/**
+	 * The settings for_page() stands for, as they are stored on a page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{shows_title: bool, template: string, meta: array<string, string|array<string, string>>} $theme From for_page().
+	 * @return array<string, string|array<string, string>> Meta key => value.
+	 */
+	public static function meta_of( array $theme ): array {
+		return $theme['meta'] + ( '' === $theme['template'] ? [] : [ '_wp_page_template' => $theme['template'] ] );
+	}
+
+	/**
+	 * The settings of meta_of() as they are written over what a page holds. A theme that keeps all
+	 * of a page's choices in one value gets only its own keys changed there.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, string|array<string, string>> $meta   From meta_of().
+	 * @param array<string, mixed>                        $stored Meta key => what the page holds.
+	 * @return array<string, mixed>
+	 */
+	public static function over( array $meta, array $stored ): array {
+		foreach ( $meta as $key => $value ) {
+			if ( \is_array( $value ) && \is_array( $stored[ $key ] ?? null ) ) {
+				$meta[ $key ] = array_merge( $stored[ $key ], $value );
+			}
+		}
+
+		return $meta;
+	}
+
+	/**
+	 * Every meta key that meta_of() can give, on any theme.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string[]
+	 */
+	public static function meta_keys(): array {
+		$keys = [ '_wp_page_template' ];
+		foreach ( self::SETTINGS as $settings ) {
+			$keys = array_merge( $keys, array_keys( $settings['meta'] ) );
+		}
+
+		return array_values( array_unique( $keys ) );
 	}
 
 	/**

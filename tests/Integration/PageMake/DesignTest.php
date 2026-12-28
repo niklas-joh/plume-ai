@@ -139,7 +139,7 @@ class DesignTest extends IntegrationTestCase {
 
 		$this->assertSame( 'bold', $this->rest_do( 'GET', "/plume/v1/pages/{$mine}" )->get_data()['look'] );
 		( new PageMaker() )->make( $mine, self::$editor_user_id );
-		$this->assertSame( 'bold', PageSource::of( (int) PageList::get( $mine )['post_id'] )['design']['style'] );
+		$this->assertSame( [ 'bold' ], $this->drawn( (int) PageList::get( $mine )['post_id'] ) );
 	}
 
 	public function test_nobody_can_change_the_design_on_another_persons_card(): void {
@@ -199,13 +199,23 @@ class DesignTest extends IntegrationTestCase {
 
 		$source = PageSource::of( $post_id );
 		$this->assertSame( [ 'hero', 'text' ], array_column( $source['sections'], 'type' ) );
-		$this->assertSame( 'clear', $source['design']['style'] );
+		$this->assertSame( [ 'clear' ], $this->drawn( $post_id ) );
 		$this->assertSame( PLUME_VERSION, $source['kit'] );
 
 		( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'bold' );
 
-		$this->assertSame( 'bold', PageSource::of( $post_id )['design']['style'] );
+		$this->assertSame( [ 'clear', 'bold' ], $this->drawn( $post_id ) );
 		$this->assertSame( $source['sections'], PageSource::of( $post_id )['sections'] );
+	}
+
+	/**
+	 * The looks a page has been drawn in, the newest last.
+	 *
+	 * @param int $post_id Page.
+	 * @return string[]
+	 */
+	private function drawn( int $post_id ): array {
+		return array_column( array_column( PageSource::designs( PageSource::of( $post_id ) ), 'design' ), 'style' );
 	}
 
 	public function test_what_a_page_was_drawn_from_stays_private_to_the_page(): void {

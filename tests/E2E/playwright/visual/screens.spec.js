@@ -8,6 +8,7 @@
  * This is a review aid: it asserts only what is needed to know the screen is
  * in the intended state before the shot. Run: npm run test:e2e:screens
  */
+const path = require( 'path' );
 const { test, expect } = require( '@playwright/test' );
 const { prepare, shoot, json, sseFrame } = require( './stabilise' );
 const fx = require( './fixtures' );
@@ -138,9 +139,9 @@ async function captureProviders(
 	} );
 	await expect( page.locator( '.plume-settings-loading' ) ).toHaveCount( 0 );
 	// The connectors answer arrives after the rest of the screen; wait for
-	// the line it adds so the shot never catches it half-loaded.
+	// the link it adds so the shot never catches it half-loaded.
 	await expect(
-		page.getByText( 'WordPress checks a key when you save it' )
+		page.getByRole( 'link', { name: 'Open Connectors' } )
 	).toBeVisible( { timeout: READY_TIMEOUT } );
 	if ( chosen ) {
 		await expect( page.getByRole( 'radio', { name: chosen } ) ).toBeChecked(
@@ -533,13 +534,14 @@ async function openPalette( page, search ) {
 }
 
 /**
- * Opens a new post in the block editor with the Plume sidebar showing.
+ * Opens the block editor with the Plume sidebar showing.
  *
- * @param {import('@playwright/test').Page} page Playwright page.
+ * @param {import('@playwright/test').Page} page  Playwright page.
+ * @param {string}                          [url] Editor address; a new post by default.
  * @return {Promise<import('@playwright/test').Locator>} The sidebar.
  */
-async function openEditorSidebar( page ) {
-	await page.goto( '/wp-admin/post-new.php' );
+async function openEditorSidebar( page, url = '/wp-admin/post-new.php' ) {
+	await page.goto( url );
 	await page.waitForFunction(
 		() =>
 			// @ts-ignore -- wp is the block editor's global.
@@ -588,6 +590,153 @@ async function openEditorSidebar( page ) {
 			.evaluate( () => document.fonts.ready.then( () => true ) );
 	}
 	return sidebar;
+}
+
+/**
+ * Captures a saved chat in one state.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id       Screen id.
+ * @param {Array<Object>}                             thread   The chat's messages.
+ * @param {Array<Object>}                             handlers Handlers that win over chatHandlers().
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureThread(
+	{ page, baseURL, testInfo },
+	id,
+	thread,
+	handlers,
+	ready
+) {
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/conversations\/\d+\/messages$/,
+				reply: json( 200, thread ),
+			},
+			...handlers,
+			...chatHandlers( null ),
+		],
+	} );
+	await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
+	await ready( page );
+	await shoot( page, testInfo, log, { id, fullPage: false } );
+}
+
+/**
+ * Captures the review drawer of a saved chat with a plan waiting.
+ *
+ * @param {Object}                                    args    As captureThread().
+ * @param {string}                                    id      Screen id.
+ * @param {Object}                                    plan    The pending plan.
+ * @param {Object}                                    preview What applying it would save.
+ * @param {(drawer: import('@playwright/test').Locator) => Promise<void>} ready Waits for the state.
+ * @return {Promise<void>}
+ */
+async function captureReview( args, id, plan, preview, ready ) {
+	await captureThread(
+		args,
+		id,
+		fx.CHAT_THREAD,
+		[
+			{
+				method: 'GET',
+				route: /^\/conversations\/\d+\/pending-plan$/,
+				reply: json( 200, { pending_plan: plan } ),
+			},
+			{
+				method: 'GET',
+				route: new RegExp( `^/plans/${ plan.id.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) }/preview$` ),
+				reply: json( 200, preview ),
+			},
+		],
+		( page ) => ready( page.locator( '.plume-review-drawer' ) )
+	);
+}
+
+/** Number of Plume designs shown as small thumbnails in the designer. */
+const DESIGN_COUNT = 3;
+
+/**
+ * Waits until the designer's sample pages are drawn: one small one for each of
+ * Plume's designs and the large one. A sample that cannot be shown is left out
+ * by the designer, so a missing one fails the shot.
+ *
+ * @param {import('@playwright/test').Locator} dialog The designer.
+ * @return {Promise<void>}
+ */
+async function expectSamples( dialog ) {
+	const small = dialog.locator( '.plume-sample-thumb iframe' );
+	await expect( small ).toHaveCount( DESIGN_COUNT, { timeout: READY_TIMEOUT } );
+	// Each is hidden until its page has arrived and can be shown. No scrolling
+	// to them: that moves the dialog's title out of the shot.
+	for ( const frame of await small.all() ) {
+		await expect( frame ).toBeVisible( { timeout: READY_TIMEOUT } );
+	}
+	await expect(
+		dialog.locator( '.plume-sample__page iframe' ).first()
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	await expect
+		.poll(
+			() =>
+				dialog.evaluate( ( element ) =>
+					Array.from( element.querySelectorAll( 'iframe' ) ).every(
+						( frame ) =>
+							frame.contentDocument?.fonts.status === 'loaded'
+					)
+				),
+			{ timeout: READY_TIMEOUT }
+		)
+		.toBe( true );
+}
+
+/**
+ * Opens the fixed draft page in the editor, with its design, the change box and
+ * the checks in the sidebar.
+ *
+ * @param {Object}                          args
+ * @param {import('@playwright/test').Page} args.page
+ * @param {string}                          args.baseURL
+ * @param {Array<Object>}                   [handlers] Extra prepare() handlers.
+ * @return {Promise<{log: Object, sidebar: import('@playwright/test').Locator}>}
+ */
+async function openDraftPage( { page, baseURL }, handlers = [] ) {
+	const log = await prepare( page, {
+		baseURL,
+		plumeData: fx.EDITOR_PAGE_DATA,
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/page-changes\/\d+\/earlier$/,
+				reply: json( 200, { content: null } ),
+			},
+			...handlers,
+		],
+	} );
+	const sidebar = await openEditorSidebar(
+		page,
+		`/wp-admin/post.php?post=${ fx.DRAFT_PAGE_ID }&action=edit`
+	);
+	await expect(
+		sidebar.getByRole( 'textbox', {
+			name: 'Ask Plume to change this page',
+		} )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	await expect(
+		sidebar.getByRole( 'button', { name: /Change design$/ } )
+	).toBeVisible();
+	await expect(
+		page
+			.frameLocator( 'iframe[name="editor-canvas"]' )
+			.getByText( 'Fresh bread every weekend' )
+	).toBeVisible( { timeout: READY_TIMEOUT } );
+	return { log, sidebar };
 }
 
 /**
@@ -818,12 +967,469 @@ const LIST_BLOCK = {
 };
 
 /**
+ * Waits until that many frames are shown and have their fonts.
+ *
+ * @param {import('@playwright/test').Page}    page
+ * @param {import('@playwright/test').Locator} frames The iframes.
+ * @param {number}                             count  How many.
+ * @return {Promise<void>}
+ */
+async function expectFrames( page, frames, count ) {
+	await expect( frames ).toHaveCount( count, { timeout: READY_TIMEOUT } );
+	for ( const frame of await frames.all() ) {
+		await expect( frame ).toBeVisible( { timeout: READY_TIMEOUT } );
+	}
+	await expect
+		.poll(
+			() =>
+				page.evaluate( () =>
+					Array.from( document.querySelectorAll( 'iframe' ) ).every(
+						( frame ) =>
+							'complete' === frame.contentDocument?.readyState &&
+							'loaded' === frame.contentDocument.fonts.status
+					)
+				),
+			{ timeout: READY_TIMEOUT }
+		)
+		.toBe( true );
+}
+
+/*
+ * The set-up of a site that has pages, built on step 1's fixtures. "Today" is a
+ * fixed page of the same kind in another look, so it reads as the old site.
+ */
+const todayUrl = ( slug ) =>
+	`/?plume_visual_page=${ slug }&plume_look=editorial`;
+
+const { pages: NEW_SITE_PAGES } = fx.SETUP_STATES.check;
+
+/**
+ * A page that gets a new version, from one of step 1's pages.
+ *
+ * @param {number} index Which of them.
+ * @param {string} slug  Which fixed page shows it today.
+ * @param {Object} more  Overrides.
+ * @return {Object} As the state holds it.
+ */
+const newVersion = ( index, slug, more = {} ) => ( {
+	...NEW_SITE_PAGES[ index ],
+	to_check: [],
+	contacts: [],
+	mode: 'replace',
+	loses: [],
+	links_left: [],
+	figures: [],
+	problem: '',
+	cost: { low: 4, high: 8 },
+	today_url: todayUrl( slug ),
+	...more,
+} );
+
+const VERSIONS = [
+	newVersion( 0, 'home', { path: '/' } ),
+	newVersion( 1, 'services', { loses: [ 'map' ] } ),
+	newVersion( 2, 'about', { links_left: [ 'Price list' ] } ),
+];
+
+// Planned, so it has today's picture only.
+const planned = ( page ) => ( {
+	...page,
+	state: 'planned',
+	hash: '',
+	frame_url: '',
+	open_url: '',
+	edit_url: '',
+} );
+
+const OLD_SITE = {
+	...fx.SETUP_STATES.start,
+	kind: 'existing',
+	view_url: todayUrl( 'home' ),
+	read: false,
+	understood: false,
+	found: [],
+	lead: '',
+	others: {},
+	language: '',
+	site: {
+		can_read: true,
+		home_note: '',
+		pages: [ 'Home', 'Services', 'About' ].map( ( title ) => ( {
+			title,
+			url: todayUrl( title.toLowerCase() ),
+		} ) ),
+		estimate: { low: 3, high: 5 },
+		plan_estimate: { low: 2, high: 2 },
+	},
+};
+
+const OLD_SITE_READ = {
+	...OLD_SITE,
+	read: true,
+	lead: 'p1',
+	sentence: fx.SETUP_STATES.design.sentence,
+};
+
+const OLD_SITE_CHOSEN = { ...OLD_SITE_READ, understood: true, spent: 9 };
+
+const OLD_SITE_WRITTEN = {
+	...OLD_SITE_CHOSEN,
+	step: 'check',
+	spent: 31,
+	front: { offer: false, ticked: false, warning: '' },
+	menu: { status: 'none', reason: '', url: '', ticked: false },
+	pages: VERSIONS,
+};
+
+const EXISTING_STATES = {
+	read: OLD_SITE,
+	understood: {
+		...OLD_SITE_READ,
+		pages: [ planned( VERSIONS[ 0 ] ) ],
+		found: [
+			[ 'story', 'How it started', 'A nursery on Marsh Lane.', 'about' ],
+			[ 'phone', 'Phone', '01353 000000', 'services' ],
+		].map( ( [ id, label, value, slug ] ) => ( {
+			id,
+			label,
+			value,
+			from: {
+				title: slug === 'about' ? 'About' : 'Services',
+				url: todayUrl( slug ),
+			},
+		} ) ),
+	},
+	design: { ...OLD_SITE_CHOSEN, step: 'design', pages: [ VERSIONS[ 0 ] ] },
+	pages: {
+		...OLD_SITE_CHOSEN,
+		step: 'pages',
+		estimate: { low: 6, high: 16 },
+		others: {
+			count: 2,
+			builder: { title: 'Shop', count: 1, name: 'Elementor' },
+		},
+		pages: [
+			VERSIONS[ 0 ],
+			planned( VERSIONS[ 1 ] ),
+			planned( { ...VERSIONS[ 2 ], loses: [ 'gallery' ] } ),
+			{
+				...planned( NEW_SITE_PAGES[ 3 ] ),
+				mode: 'create',
+				purpose: 'Address, opening hours and email',
+				to_check: [],
+				contacts: [],
+				today_url: '',
+			},
+		],
+	},
+	check: {
+		...OLD_SITE_WRITTEN,
+		pages: [
+			...VERSIONS.slice( 0, 2 ),
+			// A new version with a detail missing is not drawn yet.
+			{
+				...VERSIONS[ 2 ],
+				to_check: [
+					{ label: 'Email address', text: '[email address]' },
+				],
+				hash: 'undrawn-p3',
+				frame_url: '',
+				open_url: '',
+			},
+		],
+	},
+	publish: OLD_SITE_WRITTEN,
+};
+
+/**
+ * Captures the new site set-up at one step. The state is a fixture, and the
+ * visual-state mu-plugin loads the screen and draws the pages in its frames.
+ *
+ * @param {Object}                                    args
+ * @param {import('@playwright/test').Page}           args.page
+ * @param {string}                                    args.baseURL
+ * @param {import('@playwright/test').TestInfo}       args.testInfo
+ * @param {string}                                    id    Screen id.
+ * @param {string|Object}                             state Key of fx.SETUP_STATES, or a state.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the step.
+ * @return {Promise<void>}
+ */
+async function captureSetup( { page, baseURL, testInfo }, id, state, ready ) {
+	const log = await prepare( page, {
+		baseURL,
+		handlers: [
+			{
+				method: 'GET',
+				route: /^\/site-setup$/,
+				reply: json(
+					200,
+					'string' === typeof state
+						? fx.SETUP_STATES[ state ]
+						: state
+				),
+			},
+		],
+	} );
+	await page.context().addCookies( [
+		{
+			name: 'plume_visual_setup',
+			value: '1',
+			url: new URL( baseURL ).origin,
+		},
+	] );
+	await page.goto( `${ ADMIN }plume-site-setup` );
+	await ready( page );
+	// `ready` has waited for the pictures. Their frames are swapped as they load, after which
+	// Playwright sometimes never reports the network as idle.
+	await shoot( page, testInfo, log, {
+		id,
+		fullPage: false,
+		networkIdle: false,
+	} );
+}
+
+/**
+ * Waits for a heading of the set-up's left side.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {string}                          name Heading.
+ * @return {Promise<void>}
+ */
+const expectHeading = ( page, name ) =>
+	expect( page.getByRole( 'heading', { level: 1, name } ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+
+/**
+ * Waits for the blurred example page beside the first questions.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<void>}
+ */
+async function expectExamplePage( page ) {
+	await expect( page.locator( '.plume-setup-shape.is-sample' ) ).toBeVisible(
+		{
+			timeout: READY_TIMEOUT,
+		}
+	);
+	await expectFrames( page, page.locator( '.plume-setup-shape__page' ), 1 );
+}
+
+/**
+ * Waits for the large picture of the site.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {number}                          [pictures] Small pictures that must show too.
+ * @return {Promise<void>}
+ */
+async function expectSite( page, pictures = 0 ) {
+	await expectFrames(
+		page,
+		page.locator(
+			'.plume-setup-frame__page iframe, .plume-setup-thumb iframe'
+		),
+		1 + pictures
+	);
+}
+
+/**
+ * Waits for today's page in the frame. Its footer sits at the lower edge of the
+ * shot and was painted in some runs only, so it is left out.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @return {Promise<void>}
+ */
+async function expectToday( page ) {
+	await expectSite( page );
+	await page
+		.frameLocator( '.plume-setup-frame__page iframe' )
+		.locator( 'footer' )
+		.evaluate( ( footer ) => {
+			footer.style.visibility = 'hidden';
+		} );
+}
+
+/**
  * Per-screen capture steps, keyed by screen id. Each returns after the
  * screenshot is written.
  *
  * @type {Record<string, (args: {page: import('@playwright/test').Page, baseURL: string, testInfo: import('@playwright/test').TestInfo}) => Promise<void>>}
  */
 const CAPTURE = {
+	// The card Plume Pro puts on the chat home of an empty site.
+	async 'setup-home'( args ) {
+		// wp-env maps the checkout to a plugin folder of the same name.
+		const plugin = path.basename(
+			path.resolve( __dirname, '../../../..' )
+		);
+		await captureHome( args, 'setup-home', {
+			plumeData: {
+				links: {
+					...fx.PLUME_DATA.links,
+					card: {
+						title: 'Set up my new site',
+						text: '',
+						url: '/wp-admin/admin.php?page=plume-site-setup',
+						image: `/wp-content/plugins/${ plugin }/plume-pro/assets/img/site-setup-card.webp`,
+					},
+				},
+			},
+			ready: async ( page ) => {
+				await expect(
+					page.locator( '.plume-home-card img' )
+				).toBeVisible( { timeout: READY_TIMEOUT } );
+			},
+		} );
+	},
+
+	async 'setup-start'( args ) {
+		await captureSetup( args, 'setup-start', 'start', async ( page ) => {
+			await expectHeading( page, 'Tell me about your business' );
+			await expectExamplePage( page );
+		} );
+	},
+
+	async 'setup-question'( args ) {
+		await captureSetup(
+			args,
+			'setup-question',
+			'question',
+			async ( page ) => {
+				await expectHeading( page, 'What should visitors do first?' );
+				await expectExamplePage( page );
+			}
+		);
+	},
+
+	async 'setup-design'( args ) {
+		await captureSetup( args, 'setup-design', 'design', async ( page ) => {
+			await expectHeading( page, 'Which design suits you?' );
+			await expect(
+				page.getByRole( 'button', { name: 'Adjust' } )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+			await expectSite( page, 3 );
+		} );
+	},
+
+	async 'setup-pages'( args ) {
+		await captureSetup( args, 'setup-pages', 'pages', async ( page ) => {
+			await expectHeading( page, 'Your pages' );
+			await expectFrames(
+				page,
+				page.locator( '.plume-setup-thumb iframe' ),
+				1
+			);
+		} );
+	},
+
+	async 'setup-check'( args ) {
+		await captureSetup( args, 'setup-check', 'check', async ( page ) => {
+			await expectHeading( page, 'Walk through your site' );
+			await expectSite( page );
+		} );
+	},
+
+	async 'setup-publish'( args ) {
+		await captureSetup( args, 'setup-publish', 'check', async ( page ) => {
+			await page
+				.getByRole( 'button', { name: 'Get ready to publish' } )
+				.click();
+			await expectHeading( page, 'What changes when you publish' );
+			await expectSite( page );
+		} );
+	},
+
+	async 'setup-live'( args ) {
+		await captureSetup( args, 'setup-live', 'live', async ( page ) => {
+			await expectHeading( page, 'Your site is live' );
+			await expectSite( page );
+		} );
+	},
+
+	// The set-up of a site that has pages.
+	async 'setup-old-read'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-read',
+			EXISTING_STATES.read,
+			async ( page ) => {
+				await expectHeading( page, 'Shall I read your site first?' );
+				await expectToday( page );
+			}
+		);
+	},
+
+	async 'setup-old-understood'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-understood',
+			EXISTING_STATES.understood,
+			async ( page ) => {
+				await expectHeading( page, 'Here is what I understood' );
+				await expectToday( page );
+			}
+		);
+	},
+
+	async 'setup-old-design'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-design',
+			EXISTING_STATES.design,
+			async ( page ) => {
+				await expectHeading( page, 'Which design suits you?' );
+				await expect(
+					page.getByRole( 'button', { name: 'Today' } )
+				).toBeVisible( { timeout: READY_TIMEOUT } );
+				await expectSite( page, 3 );
+			}
+		);
+	},
+
+	async 'setup-old-pages'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-pages',
+			EXISTING_STATES.pages,
+			async ( page ) => {
+				await expectHeading( page, 'Your pages' );
+				// The added page has no picture until it is written.
+				await expectFrames(
+					page,
+					page.locator( '.plume-setup-thumb iframe' ),
+					3
+				);
+			}
+		);
+	},
+
+	async 'setup-old-check'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-check',
+			EXISTING_STATES.check,
+			async ( page ) => {
+				await expectHeading( page, 'Walk through your site' );
+				await expectSite( page );
+			}
+		);
+	},
+
+	async 'setup-old-publish'( args ) {
+		await captureSetup(
+			args,
+			'setup-old-publish',
+			EXISTING_STATES.publish,
+			async ( page ) => {
+				await page
+					.getByRole( 'button', { name: 'Get ready to publish' } )
+					.click();
+				await expectHeading( page, 'What changes when you publish' );
+				await expectSite( page );
+			}
+		);
+	},
+
 	async connect( args ) {
 		await captureConnect( args, 'connect', fx.CONNECT );
 	},
@@ -909,23 +1515,140 @@ const CAPTURE = {
 		} );
 	},
 
-	async chat( { page, baseURL, testInfo } ) {
+	async chat( args ) {
+		await captureThread( args, 'chat', fx.CHAT_THREAD, [], ( page ) =>
+			expect(
+				page.locator( '.plume-bubble--ai .plume-bubble__content' )
+			).toContainText( 'Launch post outline', { timeout: READY_TIMEOUT } )
+		);
+	},
+
+	async designer( { page, baseURL, testInfo } ) {
 		const log = await prepare( page, {
 			baseURL,
 			handlers: [
-				{
-					method: 'GET',
-					route: /^\/conversations\/\d+\/messages$/,
-					reply: json( 200, fx.CHAT_THREAD ),
-				},
+				// The sample pages' addresses are signed, so PHP gives them.
+				{ method: 'GET', route: /^\/design-choice$/, pass: true },
 				...chatHandlers( null ),
 			],
 		} );
-		await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
-		await expect(
-			page.locator( '.plume-bubble--ai .plume-bubble__content' )
-		).toContainText( 'Launch post outline', { timeout: READY_TIMEOUT } );
-		await shoot( page, testInfo, log, { id: 'chat', fullPage: false } );
+		await openHome( page );
+		await page.getByRole( 'button', { name: /Change design$/ } ).click();
+		const dialog = page.getByRole( 'dialog', { name: 'Choose a design' } );
+		await expect( dialog ).toBeVisible( { timeout: READY_TIMEOUT } );
+		await expectSamples( dialog );
+		await shoot( page, testInfo, log, {
+			id: 'designer',
+			fullPage: false,
+		} );
+	},
+
+	async 'chat-page'( args ) {
+		await captureThread(
+			args,
+			'chat-page',
+			fx.PAGE_CARD_THREAD,
+			[
+				{
+					method: 'GET',
+					route: /^\/pages\/[a-z0-9]{24}$/,
+					reply: json( 200, fx.PAGE_CARD_STATE ),
+				},
+			],
+			( page ) =>
+				expect(
+					page
+						.frameLocator( '.plume-page-card__preview iframe' )
+						.getByRole( 'heading' )
+				).toBeVisible( { timeout: READY_TIMEOUT } )
+		);
+	},
+
+	async 'chat-page-change'( args ) {
+		await captureThread(
+			args,
+			'chat-page-change',
+			fx.EDIT_CARD_THREAD,
+			[],
+			( page ) =>
+				expect(
+					page.getByRole( 'link', {
+						name: 'Open the page and apply it',
+					} )
+				).toBeVisible( { timeout: READY_TIMEOUT } )
+		);
+	},
+
+	async 'review-update'( args ) {
+		await captureReview(
+			args,
+			'review-update',
+			fx.PLAN_UPDATE,
+			fx.PLAN_UPDATE_PREVIEW,
+			( drawer ) =>
+				expect(
+					drawer.locator( '.plume-review-drawer__length' )
+				).toContainText( 'after this change', {
+					timeout: READY_TIMEOUT,
+				} )
+		);
+	},
+
+	async 'review-new-post'( args ) {
+		await captureReview(
+			args,
+			'review-new-post',
+			fx.PLAN_CREATE,
+			fx.PLAN_CREATE_PREVIEW,
+			( drawer ) =>
+				expect( drawer ).toContainText(
+					'every loaf is shaped by hand',
+					{
+						ignoreCase: true,
+						timeout: READY_TIMEOUT,
+					}
+				)
+		);
+	},
+
+	async 'editor-page'( args ) {
+		const { log } = await openDraftPage( args );
+		// The block editor rarely reaches network idle (autosave, heartbeat).
+		await shoot( args.page, args.testInfo, log, {
+			id: 'editor-page',
+			fullPage: false,
+			networkIdle: false,
+		} );
+	},
+
+	async 'editor-page-changed'( args ) {
+		const { log, sidebar } = await openDraftPage( args, [
+			{
+				method: 'POST',
+				route: /^\/page-changes\/\d+$/,
+				reply: json( 200, fx.PAGE_CHANGE_REPLY ),
+			},
+		] );
+		await sidebar
+			.getByRole( 'textbox', { name: 'Ask Plume to change this page' } )
+			.fill( fx.PAGE_CHANGE_REQUEST );
+		await sidebar
+			.getByRole( 'button', { name: 'Make the change' } )
+			.click();
+		const result = sidebar.locator( '.plume-page-change__result' );
+		await expect( result ).toContainText( 'What changed', {
+			timeout: READY_TIMEOUT,
+		} );
+		// A change that could not be applied shows a warning instead.
+		await expect( sidebar.locator( '.components-notice' ) ).toHaveCount(
+			0
+		);
+		await result.scrollIntoViewIfNeeded();
+		await shoot( args.page, args.testInfo, log, {
+			id: 'editor-page-changed',
+			fullPage: false,
+			networkIdle: false,
+		} );
 	},
 
 	async 'chat-reply'( { page, baseURL, testInfo } ) {
@@ -952,11 +1675,14 @@ const CAPTURE = {
 			handlers: chatHandlers( json( 200, fx.REPLY_SEO_APPLIED ) ),
 		} );
 		await sendPrompt( page );
-		await expect(
-			page
-				.locator( '.plume-bubble__next-steps' )
-				.getByRole( 'group', { name: 'Next steps' } )
-		).toContainText( 'SEO fields saved', { timeout: READY_TIMEOUT } );
+		// Two groups of steps share this box. The offer for another post is
+		// drawn later, once the site has been counted again, so wait for both.
+		const steps = page.locator( '.plume-bubble__next-steps' );
+		for ( const text of [ 'SEO fields saved', 'Write SEO details for' ] ) {
+			await expect( steps ).toContainText( text, {
+				timeout: READY_TIMEOUT,
+			} );
+		}
 		await expectRenamed( log );
 		await shoot( page, testInfo, log, {
 			id: 'chat-next-steps',
@@ -1546,7 +2272,7 @@ const CAPTURE = {
 			async ( page ) => {
 				await expect(
 					page.locator( '.plume-activity__row' )
-				).toHaveCount( 1, { timeout: READY_TIMEOUT } );
+				).toHaveCount( 2, { timeout: READY_TIMEOUT } );
 			}
 		);
 	},

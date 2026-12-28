@@ -12,13 +12,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\ChangeRevisions;
+use Plume\Content\PostState;
 use Plume\DB\ConversationStore;
 
 /**
  * Records which post a Chat reply changed, and how, so the reply can offer next steps.
  *
- * Only `{ action, post_id }` is stored with the assistant message (messages.meta).
- * Everything shown to the user (title, post type, editor link) is rebuilt by
+ * Only `{ action, post_id }`, plus the two revision ids of an update, is stored with the
+ * assistant message (messages.meta). Everything shown to the user (title, post type,
+ * editor link, link to the change) is rebuilt by
  * hydrate() on every read, after a fresh `edit_post` check, so a renamed post shows
  * its current title and a post the user can no longer edit, or that was deleted,
  * drops out.
@@ -49,11 +52,18 @@ final class ChatPostActions {
 	public const POST_UPDATED = 'post_updated';
 
 	/**
+	 * Action recorded when a turn read one post and changed nothing.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const POST_READ = 'post_read';
+
+	/**
 	 * Every action the client knows how to offer next steps for.
 	 *
 	 * @since 2.3.0
 	 */
-	public const ACTIONS = [ self::SEO_APPLIED, self::POST_CREATED, self::POST_UPDATED ];
+	public const ACTIONS = [ self::SEO_APPLIED, self::POST_CREATED, self::POST_UPDATED, self::POST_READ ];
 
 	/**
 	 * Most actions kept per message; one turn can call generate_seo_meta several times.
@@ -80,9 +90,10 @@ final class ChatPostActions {
 	 *
 	 * @since 2.3.0
 	 * @since 2.5.0 Maps an applied plan to post_created or post_updated.
+	 * @since NEXT_VERSION Keeps the revisions of an update.
 	 * @param string              $tool   Tool name.
 	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
-	 * @return array{action:string,post_id:int}|null The action, or null when the call changed no post.
+	 * @return array{action:string,post_id:int,revisions?:array{before:int,after:int}}|null The action, or null when the call changed no post.
 	 */
 	public static function from_tool_result( string $tool, array $result ): ?array {
 		if ( \in_array( $tool, \Plume\Tools\ToolRegistry::SINGLE_USE_TOOLS, true ) && 'applied' === ( $result['status'] ?? '' ) && ! isset( $result['error'] ) ) {
@@ -90,10 +101,7 @@ final class ChatPostActions {
 			if ( 0 === $post_id ) {
 				return null;
 			}
-			return [
-				'action'  => 'update' === ( $result['plan_type'] ?? '' ) ? self::POST_UPDATED : self::POST_CREATED,
-				'post_id' => $post_id,
-			];
+			return self::entry( 'update' === ( $result['plan_type'] ?? '' ) ? self::POST_UPDATED : self::POST_CREATED, $post_id, $result['revisions'] ?? null );
 		}
 
 		if ( 'generate_seo_meta' !== $tool || isset( $result['error'] ) ) {
@@ -110,11 +118,35 @@ final class ChatPostActions {
 	}
 
 	/**
+	 * The post a tool call read, if any.
+	 *
+	 * Kept apart from from_tool_result(), whose actions mean that something was saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $tool   Tool name.
+	 * @param array<string,mixed> $result The tool's result as returned by ToolExecutor::execute().
+	 * @return array{action:string,post_id:int}|null
+	 */
+	public static function read_from_tool_result( string $tool, array $result ): ?array {
+		if ( 'get_post_content' !== $tool || isset( $result['error'] ) || 0 === \absint( $result['id'] ?? 0 ) ) {
+			return null;
+		}
+		return [
+			'action'  => self::POST_READ,
+			'post_id' => \absint( $result['id'] ),
+		];
+	}
+
+	/**
 	 * Keep only well-formed actions, the last one per action and post, at most MAX_PER_MESSAGE.
 	 *
+	 * A read is kept only when it is all that happened: no change, and one post. A reply
+	 * that compared several posts is about none of them in particular.
+	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Drops reads beside changes or other reads, and keeps an update's revisions.
 	 * @param mixed $actions Candidate list, e.g. decoded from a message's meta.
-	 * @return array<int, array{action:string,post_id:int}> Oldest first.
+	 * @return array<int, array{action:string,post_id:int,revisions?:array{before:int,after:int}}> Oldest first.
 	 */
 	public static function dedupe( mixed $actions ): array {
 		if ( ! is_array( $actions ) ) {
@@ -132,19 +164,56 @@ final class ChatPostActions {
 			$key = $item['action'] . ':' . $post_id;
 			// Unset first so a repeat moves to the end: the newest stays last.
 			unset( $kept[ $key ] );
-			$kept[ $key ] = [
-				'action'  => $item['action'],
-				'post_id' => $post_id,
-			];
+			$kept[ $key ] = self::entry( (string) $item['action'], $post_id, $item['revisions'] ?? null );
 		}
-		return array_slice( array_values( $kept ), -self::MAX_PER_MESSAGE );
+		$kept    = array_values( $kept );
+		$changes = array_values( array_filter( $kept, static fn( array $item ): bool => self::POST_READ !== $item['action'] ) );
+		if ( [] === $changes ) {
+			return 1 === count( $kept ) ? $kept : [];
+		}
+		return array_slice( $changes, -self::MAX_PER_MESSAGE );
+	}
+
+	/**
+	 * One action as it is stored.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $action    One of ACTIONS.
+	 * @param int    $post_id   The post.
+	 * @param mixed  $revisions Candidate revision pair; kept for an update only.
+	 * @return array{action:string,post_id:int,revisions?:array{before:int,after:int}}
+	 */
+	private static function entry( string $action, int $post_id, mixed $revisions ): array {
+		$entry = [
+			'action'  => $action,
+			'post_id' => $post_id,
+		];
+		$pair  = self::POST_UPDATED === $action ? ChangeRevisions::clean( $revisions ) : null;
+		return null === $pair ? $entry : $entry + [ 'revisions' => $pair ];
+	}
+
+	/**
+	 * Every revision id the stored actions of a conversation point at.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string,mixed>> $messages Message rows with their raw meta column.
+	 * @return int[] So a caller can load them in one query before hydrating.
+	 */
+	public static function revision_ids( array $messages ): array {
+		$ids = [];
+		foreach ( $messages as $message ) {
+			foreach ( self::from_meta( $message['meta'] ?? null ) as $item ) {
+				array_push( $ids, ...array_values( $item['revisions'] ?? [] ) );
+			}
+		}
+		return array_values( array_unique( $ids ) );
 	}
 
 	/**
 	 * Message meta holding the given actions.
 	 *
 	 * @since 2.3.0
-	 * @param array<int, array{action:string,post_id:int}> $actions Actions to store.
+	 * @param array<int, array{action:string,post_id:int,revisions?:array{before:int,after:int}}> $actions Actions to store.
 	 * @return array<string,mixed> Empty when there is nothing to store.
 	 */
 	public static function to_meta( array $actions ): array {
@@ -157,7 +226,7 @@ final class ChatPostActions {
 	 *
 	 * @since 2.3.0
 	 * @param mixed $meta Raw column value (JSON string or null).
-	 * @return array<int, array{action:string,post_id:int}>
+	 * @return array<int, array{action:string,post_id:int,revisions?:array{before:int,after:int}}>
 	 */
 	public static function from_meta( mixed $meta ): array {
 		if ( ! is_string( $meta ) || '' === $meta ) {
@@ -177,7 +246,7 @@ final class ChatPostActions {
 	 * or linked no post is named, rather than only some of them.
 	 *
 	 * @since 2.6.0
-	 * @param array<int, array{action:string,post_id:int}> $actions Changes saved this turn, of
+	 * @param array<int, array{action:string,post_id:int,revisions?:array{before:int,after:int}}> $actions Changes saved this turn, of
 	 *                                                              posts the tool has checked
 	 *                                                              the user can edit.
 	 * @return string
@@ -225,21 +294,26 @@ final class ChatPostActions {
 	 * Deleted and trashed posts are dropped as well.
 	 *
 	 * @since 2.3.0
-	 * @param array<int, array{action:string,post_id:int}> $actions Stored actions.
-	 * @param int                                          $user_id User the response is for; must be the
-	 *                                                              current user, as edit_url below is built
-	 *                                                              from get_edit_post_link(), which checks the
-	 *                                                              current user rather than $user_id.
-	 * @return array<int, array{action:string,post_id:int,post_type:string,title:string,edit_url:string}>
+	 * @since NEXT_VERSION Adds post_status, needs and rewritable (see PostState), and changes_url
+	 *                     for an update whose revisions are still kept (see ChangeRevisions).
+	 * @param array<int, array{action:string,post_id:int,revisions?:array{before:int,after:int}}> $actions Stored actions.
+	 * @param int                                                                                 $user_id User the response is for; must be the
+	 *                                                                                                     current user, as edit_url below is built
+	 *                                                                                                     from get_edit_post_link(), which checks the
+	 *                                                                                                     current user rather than $user_id.
+	 * @param PostState|null                                                                      $state   Shared by callers that hydrate many
+	 *                                                                                                     messages, so each post is read once.
+	 * @return array<int, array{action:string,post_id:int,post_type:string,title:string,edit_url:string,post_status:string,needs:string[],rewritable:bool,changes_url?:string}>
 	 */
-	public static function hydrate( array $actions, int $user_id ): array {
+	public static function hydrate( array $actions, int $user_id, ?PostState $state = null ): array {
 		$out     = [];
 		$actions = self::dedupe( $actions );
 		if ( [] === $actions ) {
 			return [];
 		}
-		// One query for every post instead of one get_post() each.
-		\_prime_post_caches( array_column( $actions, 'post_id' ), false, false );
+		// One query for every post instead of one get_post() each, with the meta their state reads.
+		\_prime_post_caches( array_column( $actions, 'post_id' ), false, true );
+		$state ??= new PostState( $user_id );
 		foreach ( $actions as $item ) {
 			$post = \get_post( $item['post_id'] );
 			if ( ! $post instanceof \WP_Post || 'trash' === $post->post_status ) {
@@ -248,14 +322,21 @@ final class ChatPostActions {
 			if ( ! \user_can( $user_id, 'edit_post', $item['post_id'] ) ) {
 				continue;
 			}
-			$out[] = [
+			// null without edit_post for the current user; '' when the type has no edit screen.
+			$edit_url = (string) ( \get_edit_post_link( $item['post_id'], 'raw' ) ?? '' );
+			$shown    = [
 				'action'    => $item['action'],
 				'post_id'   => $item['post_id'],
 				'post_type' => (string) $post->post_type,
 				'title'     => self::title( $post ),
-				// null without edit_post for the current user; '' when the type has no edit screen.
-				'edit_url'  => (string) ( \get_edit_post_link( $item['post_id'], 'raw' ) ?? '' ),
-			];
+				'edit_url'  => $edit_url,
+			] + $state->of( $post );
+
+			$changes_url = isset( $item['revisions'] ) ? ChangeRevisions::url( $post, $item['revisions'], $edit_url ) : '';
+			if ( '' !== $changes_url ) {
+				$shown['changes_url'] = $changes_url;
+			}
+			$out[] = $shown;
 		}
 		return $out;
 	}
@@ -293,14 +374,15 @@ final class ChatPostActions {
 	 * the user no longer owns records nothing; the plan has been applied either way.
 	 *
 	 * @since 2.3.0
-	 * @param ConversationStore $store   Message store.
-	 * @param int               $user_id User who executed the plan.
-	 * @param string            $plan_id Plan id.
-	 * @param string            $action  self::POST_CREATED or self::POST_UPDATED.
-	 * @param int               $post_id Post the plan created or updated.
+	 * @param ConversationStore $store     Message store.
+	 * @param int               $user_id   User who executed the plan.
+	 * @param string            $plan_id   Plan id.
+	 * @param string            $action    self::POST_CREATED or self::POST_UPDATED.
+	 * @param int               $post_id   Post the plan created or updated.
+	 * @param mixed             $revisions The update's revisions (see ChangeRevisions), if it made any.
 	 * @return void
 	 */
-	public static function record_plan_executed( ConversationStore $store, int $user_id, string $plan_id, string $action, int $post_id ): void {
+	public static function record_plan_executed( ConversationStore $store, int $user_id, string $plan_id, string $action, int $post_id, mixed $revisions = null ): void {
 		$link = \get_transient( self::plan_message_key( $user_id, $plan_id ) );
 		if ( ! is_array( $link ) ) {
 			return;
@@ -327,12 +409,7 @@ final class ChatPostActions {
 		$meta[ self::META_KEY ] = self::dedupe(
 			array_merge(
 				is_array( $stored ) ? $stored : [],
-				[
-					[
-						'action'  => $action,
-						'post_id' => $post_id,
-					],
-				]
+				[ self::entry( $action, $post_id, $revisions ) ]
 			)
 		);
 		$store->update_message_meta( $conv_id, $message_id, $meta );

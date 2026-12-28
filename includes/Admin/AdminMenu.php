@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Access;
 use Plume\Core\ModuleRegistry;
 use Plume\Extension\Hooks;
 
@@ -32,6 +33,16 @@ class AdminMenu {
 	 * Most links an add-on may put on the chat home.
 	 */
 	private const MAX_HOME_LINKS = 4;
+
+	/**
+	 * Rows an add-on may add to the chat home's lists.
+	 */
+	private const MAX_HOME_STARTERS = 3;
+
+	/**
+	 * The home's lists, as `src/admin/home/starters.js` names them.
+	 */
+	private const STARTER_LISTS = [ 'write', 'improve', 'check' ];
 
 	/**
 	 * Register all admin menu and sub-menu pages via WordPress hooks.
@@ -64,7 +75,7 @@ class AdminMenu {
 			add_submenu_page( 'plume', __( 'SEO', 'plume' ), __( 'SEO', 'plume' ), 'edit_posts', 'plume-seo', [ SeoPage::class, 'render' ] );
 		}
 		if ( $modules->is_enabled( 'images' ) ) {
-			add_submenu_page( 'plume', __( 'Images', 'plume' ), __( 'Images', 'plume' ), 'edit_posts', 'plume-images', [ ImagesPage::class, 'render' ] );
+			add_submenu_page( 'plume', __( 'Images', 'plume' ), __( 'Images', 'plume' ), 'upload_files', 'plume-images', [ ImagesPage::class, 'render' ] );
 		}
 		add_submenu_page( 'plume', __( 'Settings', 'plume' ), __( 'Settings', 'plume' ), 'manage_options', 'plume-settings', [ SettingsPage::class, 'render' ] );
 
@@ -90,7 +101,7 @@ class AdminMenu {
 	 * @return array<int|string, string>
 	 */
 	public static function action_links( array $links ): array {
-		if ( ! current_user_can( 'edit_posts' ) ) {
+		if ( ! current_user_can( 'edit_posts' ) || ! Access::allows() ) {
 			return $links;
 		}
 		$open = sprintf(
@@ -221,20 +232,23 @@ class AdminMenu {
 	 * user cannot open maps to an empty string.
 	 *
 	 * @since 2.6.0
-	 * @return array{usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null}
+	 * @since NEXT_VERSION Adds `card`.
+	 * @return array{usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null, card: array{title: string, text: string, url: string, image: string}|null}
 	 */
 	public static function home_links(): array {
 		/**
-		 * Links and one notice an add-on puts on the chat home. See Hooks::HOME_LINKS.
+		 * Links, one notice and one card an add-on puts on the chat home. See Hooks::HOME_LINKS.
 		 *
 		 * @since 2.6.0
-		 * @param mixed $added `[ 'links' => [], 'notice' => null ]`: nothing, to start with.
+		 * @param mixed $added `[ 'links' => [], 'notice' => null, 'card' => null, 'starters' => [] ]`: nothing, to start with.
 		 */
 		$added = apply_filters(
 			Hooks::HOME_LINKS, // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- It is 'plume_home_links'.
 			[
-				'links'  => [],
-				'notice' => null,
+				'links'    => [],
+				'notice'   => null,
+				'card'     => null,
+				'starters' => [],
 			]
 		);
 		$added = is_array( $added ) ? $added : [];
@@ -248,10 +262,97 @@ class AdminMenu {
 		}
 
 		return [
-			'usage'  => current_user_can( 'manage_options' ) ? esc_url_raw( self::plan_url() ) : '',
-			'extra'  => $extra,
-			'notice' => self::home_link( $added['notice'] ?? null, 'text' ),
+			'usage'    => current_user_can( 'manage_options' ) ? esc_url_raw( self::plan_url() ) : '',
+			'extra'    => $extra,
+			'notice'   => self::home_link( $added['notice'] ?? null, 'text' ),
+			'card'     => self::home_card( $added['card'] ?? null ),
+			'starters' => self::home_starters( $added['starters'] ?? null ),
 		];
+	}
+
+	/**
+	 * The rows an add-on offered for the home's lists, as plain words.
+	 *
+	 * @since NEXT_VERSION
+	 * @param mixed $rows What the filter returned.
+	 * @return array<int, array{list: string, label: string, text: string}>
+	 */
+	private static function home_starters( mixed $rows ): array {
+		$kept = [];
+		foreach ( is_array( $rows ) ? $rows : [] as $row ) {
+			if ( ! is_array( $row ) || ! in_array( $row['list'] ?? null, self::STARTER_LISTS, true ) || ! is_string( $row['label'] ?? null ) || ! is_string( $row['text'] ?? null ) ) {
+				continue;
+			}
+			$label = sanitize_text_field( $row['label'] );
+			$text  = sanitize_text_field( $row['text'] );
+			if ( '' === $label || '' === $text || count( $kept ) >= self::MAX_HOME_STARTERS ) {
+				continue;
+			}
+			$kept[] = [
+				'list'  => $row['list'],
+				'label' => $label,
+				// A space at the end is where the person types on.
+				'text'  => str_ends_with( $row['text'], ' ' ) ? $text . ' ' : $text,
+			];
+		}
+
+		return $kept;
+	}
+
+	/**
+	 * The card an add-on offered, checked like a link, with its words and its picture.
+	 *
+	 * @param mixed $card What the filter returned.
+	 * @return array{title: string, text: string, url: string, image: string}|null Null when the title or
+	 *         address is unusable, or the text is not a string. `text` may be ''. `image` is '' when the picture is not one of this site's plugins'.
+	 */
+	private static function home_card( mixed $card ): ?array {
+		$clean = self::home_link( $card, 'title' );
+		if ( null === $clean || ! is_string( $card['text'] ?? null ) ) {
+			return null;
+		}
+
+		return [
+			'title' => $clean['title'],
+			'text'  => sanitize_text_field( $card['text'] ),
+			'url'   => $clean['url'],
+			'image' => self::plugin_picture( $card['image'] ?? null ),
+		];
+	}
+
+	/**
+	 * A picture's address, only when it is a picture file inside this site's plugins folder.
+	 *
+	 * The scheme is not compared, as a site behind a proxy can give its own plugins either one.
+	 *
+	 * @param mixed $image What the filter returned.
+	 * @return string The address, or '' for anything else.
+	 */
+	private static function plugin_picture( mixed $image ): string {
+		if ( ! is_string( $image ) ) {
+			return '';
+		}
+		$escaped = esc_url_raw( $image, [ 'http', 'https' ] );
+		$url     = wp_parse_url( $escaped );
+		$plugins = wp_parse_url( plugins_url() );
+		if ( ! is_array( $url ) || ! is_array( $plugins ) ) {
+			return '';
+		}
+		foreach ( [ 'host', 'port' ] as $part ) {
+			if ( ( $url[ $part ] ?? '' ) !== ( $plugins[ $part ] ?? '' ) ) {
+				return '';
+			}
+		}
+		$path = $url['path'] ?? '';
+		if (
+			! str_starts_with( $path, trailingslashit( $plugins['path'] ?? '' ) )
+			|| str_contains( rawurldecode( $path ), '..' )
+			|| ! preg_match( '/\.(?:avif|gif|jpe?g|png|svg|webp)$/i', $path )
+		) {
+			return '';
+		}
+
+		return $escaped;
 	}
 
 	/**
@@ -266,11 +367,26 @@ class AdminMenu {
 		if ( ! is_array( $link ) || ! is_string( $link[ $key ] ?? null ) || ! is_string( $link['url'] ?? null ) ) {
 			return null;
 		}
-		$text    = sanitize_text_field( $link[ $key ] );
+		$text = sanitize_text_field( $link[ $key ] );
+		$url  = self::admin_address( $link['url'] );
+
+		return '' === $text || null === $url ? null : [
+			$key  => $text,
+			'url' => $url,
+		];
+	}
+
+	/**
+	 * An address, cleaned, only when it is inside this site's admin.
+	 *
+	 * @param string $address Address.
+	 * @return string|null
+	 */
+	private static function admin_address( string $address ): ?string {
 		$admin   = wp_parse_url( admin_url() );
-		$escaped = esc_url_raw( $link['url'] );
+		$escaped = esc_url_raw( $address );
 		$url     = wp_parse_url( $escaped );
-		if ( '' === $text || ! is_array( $admin ) || ! is_array( $url ) || str_contains( rawurldecode( $url['path'] ?? '' ), '..' ) ) {
+		if ( ! is_array( $admin ) || ! is_array( $url ) || str_contains( rawurldecode( $url['path'] ?? '' ), '..' ) ) {
 			return null;
 		}
 		foreach ( [ 'scheme', 'host', 'port' ] as $part ) {
@@ -278,14 +394,25 @@ class AdminMenu {
 				return null;
 			}
 		}
-		if ( ! str_starts_with( $url['path'] ?? '', $admin['path'] ?? '/' ) ) {
+
+		return str_starts_with( $url['path'] ?? '', $admin['path'] ?? '/' ) ? $escaped : null;
+	}
+
+	/**
+	 * An address, cleaned, only when it opens a Plume screen of this site.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $address Address.
+	 * @return string|null
+	 */
+	public static function plume_screen_url( string $address ): ?string {
+		$url = self::admin_address( $address );
+		if ( null === $url || wp_parse_url( $url, PHP_URL_PATH ) !== wp_parse_url( admin_url( 'admin.php' ), PHP_URL_PATH ) ) {
 			return null;
 		}
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
 
-		return [
-			$key  => $text,
-			'url' => $escaped,
-		];
+		return is_string( $query['page'] ?? null ) && str_starts_with( $query['page'], 'plume' ) ? $url : null;
 	}
 
 	/**
@@ -305,16 +432,15 @@ class AdminMenu {
 	 * @return array{seo: string, images: string} Screen key => admin URL, or '' when unavailable.
 	 */
 	public static function flow_urls(): array {
-		// Both screens are registered with `edit_posts` in register(), so this one
-		// capability check matches what the menu offers. Registration (and this
-		// mapping) is also conditional on is_enabled('seo'|'images'), so a disabled
-		// module's screen maps to '' even for a user with `edit_posts`.
-		$can     = current_user_can( 'edit_posts' );
+		// The same checks as the menu: both screens need the writing capability, Images also
+		// needs uploading, and a disabled module's screen is not registered.
+		$can     = current_user_can( 'edit_posts' ) && Access::allows();
+		$images  = $can && current_user_can( 'upload_files' );
 		$modules = new ModuleRegistry();
 
 		return [
 			'seo'    => ( $can && $modules->is_enabled( 'seo' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-seo' ) ) : '',
-			'images' => ( $can && $modules->is_enabled( 'images' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-images' ) ) : '',
+			'images' => ( $images && $modules->is_enabled( 'images' ) ) ? esc_url_raw( admin_url( 'admin.php?page=plume-images' ) ) : '',
 		];
 	}
 

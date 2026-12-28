@@ -5,9 +5,13 @@
 		"background.text",
 		"connection.choice",
 		"connection.chosen",
+		"content.words",
 		"home.links",
 		"licence.account",
 		"licence.link",
+		"pages.layouts",
+		"pages.make",
+		"pages.replace",
 		"posts.schedule",
 		"registration.ensure",
 		"tier.sync"
@@ -53,6 +57,23 @@
 					"string $url"
 				]
 			},
+			"PAGE_LAYOUT": {
+				"name": "plume_page_section",
+				"type": "filter",
+				"args": [
+					"string $inner",
+					"string $variant",
+					"SectionCanvas $canvas"
+				]
+			},
+			"PAGE_LAYOUT_CHOICE": {
+				"name": "plume_page_section_layouts",
+				"type": "filter",
+				"args": [
+					"array $sections",
+					"string $title"
+				]
+			},
 			"LOADED": {
 				"name": "plume_loaded",
 				"type": "action",
@@ -73,6 +94,58 @@
 					"write": "write(array $task, int $user_id, int $run_id, int $remaining): array"
 				}
 			},
+			"Plume\\Extension\\Content": {
+				"kind": "class",
+				"constants": [
+					"CARD",
+					"SITE_TITLE",
+					"TAGLINE",
+					"WIDGETS"
+				],
+				"methods": {
+					"ask": "ask(array $question): array",
+					"hash": "hash(string $title, string $content, string $excerpt): string",
+					"refusal": "refusal(string|int|null $item = NULL): ?array",
+					"save": "save(int $post_id, array $fields, string $seen): array",
+					"save_seo": "save_seo(int $post_id, array $values, array $seen): array",
+					"seo": "seo(int $post_id): array",
+					"show": "show(WP $request, array $changes): bool",
+					"state": "state(int $post_id): array"
+				}
+			},
+			"Plume\\Extension\\Pages": {
+				"kind": "class",
+				"constants": [],
+				"methods": {
+					"ask": "ask(array $question): array",
+					"credits_left": "credits_left(): ?int",
+					"designer": "designer(): string",
+					"designs": "designs(): array",
+					"fill": "fill(int $post_id, array $sections, string $design, array $links, array $to_check): array",
+					"may_publish": "may_publish(int $post_id): ?array",
+					"may_replace": "may_replace(int $post_id, array $page): array",
+					"on_home_page": "on_home_page(string $words): bool",
+					"page_state": "page_state(int $post_id): array",
+					"page_words": "page_words(int $post_id): array",
+					"path": "path(int $post_id): string",
+					"preview": "preview(array $page): string",
+					"publish": "publish(int $post_id): array",
+					"publish_refusal": "publish_refusal(): ?array",
+					"put_back": "put_back(int $post_id, array $before): array",
+					"refusal": "refusal(): ?array",
+					"relink": "relink(int $post_id, array $paths): array",
+					"replace": "replace(int $post_id, array $page, array $before): array",
+					"reserve": "reserve(string $title, int $order = 0): array",
+					"set_status": "set_status(int $post_id, string $status): array",
+					"show": "show(WP $request, array $page): bool",
+					"stands_in": "stands_in(string $answer, string $words): bool",
+					"use_design": "use_design(string $id): bool",
+					"uses_credits": "uses_credits(): bool",
+					"without_addresses": "without_addresses(string $words): string",
+					"write": "write(array $page): array",
+					"writing_refusal": "writing_refusal(): ?array"
+				}
+			},
 			"Plume\\Extension\\ScheduledPosts": {
 				"kind": "class",
 				"constants": [
@@ -84,6 +157,37 @@
 					"create": "create(array $post, string $date, int $user_id): array",
 					"date": "date(mixed $raw): array",
 					"write_url": "write_url(): string"
+				}
+			},
+			"Plume\\Extension\\SectionCanvas": {
+				"kind": "interface",
+				"constants": [],
+				"methods": {
+					"beside": "beside(string $picture, string $words, int $share): string",
+					"buttons": "buttons(string $align = ''): string",
+					"card": "card(callable $draw, bool $featured = false): string",
+					"cards": "cards(array $draws, int $across, array $featured = []): string",
+					"columns": "columns(array $cells, array $widths = [], string $valign = 'top'): string",
+					"eyebrow": "eyebrow(string $align = ''): string",
+					"featured": "featured(): ?int",
+					"has": "has(string $field): bool",
+					"item_buttons": "item_buttons(int $index, string $align = ''): string",
+					"item_count": "item_count(): int",
+					"item_has": "item_has(int $index, string $field): bool",
+					"item_picture": "item_picture(int $index, string $ratio): string",
+					"item_points": "item_points(int $index): string",
+					"item_price": "item_price(int $index, string $align = ''): string",
+					"item_title": "item_title(int $index, string $align = ''): string",
+					"item_words": "item_words(int $index, string $align = ''): string",
+					"narrow": "narrow(): void",
+					"picture": "picture(string $ratio, string $room = ''): string",
+					"point": "point(int $index): string",
+					"point_count": "point_count(): int",
+					"points": "points(): string",
+					"quote": "quote(int $index, string $align = '', bool $large = false): string",
+					"stack": "stack(array $blocks): string",
+					"title": "title(string $align = ''): string",
+					"words": "words(string $align = ''): string"
 				}
 			}
 		}

@@ -203,6 +203,11 @@ final class RunEngine {
 			return $this->queue_unavailable_error();
 		}
 
+		// A run asked to wait is upcoming, not running, until its time comes.
+		if ( $delay > 0 && 'now' === $trigger_type ) {
+			$trigger_type = 'at';
+		}
+
 		$run_id = $this->store->create( $skill, $user_id, max( 0, $budget ), $trigger_type, $trigger_ref );
 		if ( 0 === $run_id ) {
 			return new \WP_Error( 'run_not_saved', \__( 'The run could not be saved.', 'plume-pro' ) );

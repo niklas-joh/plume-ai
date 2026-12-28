@@ -187,14 +187,15 @@ class AdminMenuTest extends TestCase {
 		];
 	}
 
-	public function test_an_administrator_sees_four_entries_and_an_editor_three(): void {
+	public function test_an_administrator_sees_four_entries_and_images_takes_uploading(): void {
 		$menu = $this->visible_menu()['menu'];
 
 		$this->assertSame( [ 'plume', 'plume-seo', 'plume-images', 'plume-settings' ], array_keys( $menu ) );
 		$this->assertSame(
-			[ 'plume', 'plume-seo', 'plume-images' ],
+			[ 'plume', 'plume-seo' ],
 			array_keys( array_filter( $menu, static fn( string $cap ): bool => 'edit_posts' === $cap ) )
 		);
+		$this->assertSame( 'upload_files', $menu['plume-images'] );
 	}
 
 	public function test_only_the_redirect_addresses_go_before_the_palette_is_built(): void {
@@ -419,7 +420,7 @@ class AdminMenuTest extends TestCase {
 	 */
 	public function test_flow_urls_returns_seo_and_images_screens_for_editors(): void {
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
-		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'edit_posts' === $cap );
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => in_array( $cap, [ 'edit_posts', 'use_plume', 'upload_files' ], true ) );
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
 		Functions\when( 'esc_url_raw' )->returnArg();
 
@@ -427,6 +428,27 @@ class AdminMenuTest extends TestCase {
 			[
 				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
 				'images' => 'https://example.test/wp-admin/admin.php?page=plume-images',
+			],
+			AdminMenu::flow_urls()
+		);
+	}
+
+	/**
+	 * Someone who cannot upload files is not sent to the Images screen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_flow_urls_leave_images_out_without_uploading(): void {
+		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
+		Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => in_array( $cap, [ 'edit_posts', 'use_plume' ], true ) );
+		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
+		Functions\when( 'esc_url_raw' )->returnArg();
+
+		$this->assertSame(
+			[
+				'seo'    => 'https://example.test/wp-admin/admin.php?page=plume-seo',
+				'images' => '',
 			],
 			AdminMenu::flow_urls()
 		);
@@ -488,6 +510,8 @@ class AdminMenuTest extends TestCase {
 		Functions\when( 'admin_url' )->alias( static fn( string $path = '' ): string => 'https://example.test/wp-admin/' . $path );
 		Functions\when( 'esc_url_raw' )->returnArg();
 		Functions\when( 'sanitize_text_field' )->alias( static fn( string $text ): string => trim( strip_tags( $text ) ) );
+		Functions\when( 'plugins_url' )->justReturn( 'https://example.test/wp-content/plugins' );
+		Functions\when( 'trailingslashit' )->alias( static fn( string $path ): string => rtrim( $path, '/' ) . '/' );
 		Functions\when( 'wp_parse_url' )->alias( static fn( string $url ) => parse_url( $url ) );
 		Functions\when( 'apply_filters' )->alias(
 			static fn( string $hook, $value ) => 'plume_home_links' === $hook && null !== $added ? $added : $value
@@ -501,9 +525,43 @@ class AdminMenuTest extends TestCase {
 			[
 				'usage'  => 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage',
 				'extra'  => [],
-				'notice' => null,
+				'notice'   => null,
+				'card'     => null,
+				'starters' => [],
 			],
 			$this->home_links()
+		);
+	}
+
+	public function test_an_add_on_adds_at_most_three_starters_in_plain_words(): void {
+		$row = [
+			'list'  => 'improve',
+			'label' => '<b>We moved</b>',
+			'text'  => 'We moved to ',
+		];
+
+		$starters = $this->home_links(
+			[
+				'starters' => [
+					[ 'list' => 'other', 'label' => 'No list', 'text' => 'x' ],
+					[ 'list' => 'write', 'label' => 'No words' ],
+					'nonsense',
+					$row,
+					$row,
+					$row,
+					$row,
+				],
+			]
+		)['starters'];
+
+		$this->assertCount( 3, $starters );
+		$this->assertSame(
+			[
+				'list'  => 'improve',
+				'label' => 'We moved',
+				'text'  => 'We moved to ',
+			],
+			$starters[0]
 		);
 	}
 
@@ -574,5 +632,80 @@ class AdminMenuTest extends TestCase {
 
 		$this->assertSame( [], $links['extra'] );
 		$this->assertNull( $links['notice'] );
+	}
+
+	/**
+	 * A card as an add-on would offer it.
+	 *
+	 * @param array<string,mixed> $parts Keys to change.
+	 * @return array<string,mixed>
+	 */
+	private static function card( array $parts = [] ): array {
+		return array_merge(
+			[
+				'title' => 'Set up my new site',
+				'text'  => 'Answer a few questions.',
+				'url'   => 'https://example.test/wp-admin/admin.php?page=plume-site-setup',
+				'image' => 'http://example.test/wp-content/plugins/plume-pro/assets/setup.webp',
+			],
+			$parts
+		);
+	}
+
+	public function test_an_add_on_offers_one_card_in_plain_words(): void {
+		$card = $this->home_links( [ 'card' => self::card( [ 'title' => '<b>Set up</b>' ] ) ] )['card'];
+
+		$this->assertSame( self::card( [ 'title' => 'Set up' ] ), $card );
+	}
+
+	public function test_a_card_may_say_it_all_in_its_title(): void {
+		$card = $this->home_links( [ 'card' => self::card( [ 'text' => '' ] ) ] )['card'];
+
+		$this->assertSame( self::card( [ 'text' => '' ] ), $card );
+	}
+
+	/**
+	 * @return array<string,array{0: array<string,mixed>}>
+	 */
+	public static function unusable_cards(): array {
+		return [
+			'leading off the site' => [ [ 'url' => 'https://evil.test/wp-admin/' ] ],
+			'no title'             => [ [ 'title' => '' ] ],
+			'text that is a list'  => [ [ 'text' => [ 'x' ] ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider unusable_cards
+	 * @param array<string,mixed> $parts What is wrong with the card.
+	 */
+	public function test_a_card_that_cannot_be_trusted_is_left_out( array $parts ): void {
+		$this->assertNull( $this->home_links( [ 'card' => self::card( $parts ) ] )['card'] );
+	}
+
+	/**
+	 * @return array<string,array{0: mixed}>
+	 */
+	public static function foreign_pictures(): array {
+		return [
+			'another site'     => [ 'https://evil.test/wp-content/plugins/x/a.png' ],
+			'another port'     => [ 'https://example.test:8080/wp-content/plugins/x/a.png' ],
+			'the uploads'      => [ 'https://example.test/wp-content/uploads/a.png' ],
+			'a folder beside'  => [ 'https://example.test/wp-content/plugins-old/a.png' ],
+			'climbing out'     => [ 'https://example.test/wp-content/plugins/../uploads/a.png' ],
+			'climbing encoded' => [ 'https://example.test/wp-content/plugins/%2e%2e/uploads/a.png' ],
+			'not a picture'    => [ 'https://example.test/wp-content/plugins/x/a.php' ],
+			'no address'       => [ [ 'a.png' ] ],
+		];
+	}
+
+	/**
+	 * @dataProvider foreign_pictures
+	 * @param mixed $image The picture offered.
+	 */
+	public function test_a_card_shows_without_a_picture_from_outside_the_plugins_folder( mixed $image ): void {
+		$card = $this->home_links( [ 'card' => self::card( [ 'image' => $image ] ) ] )['card'];
+
+		$this->assertSame( self::card( [ 'image' => '' ] ), $card );
 	}
 }

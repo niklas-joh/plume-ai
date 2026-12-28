@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\SeoPlugins;
+
 /**
  * The one place a staged plan becomes a change to a post.
  *
@@ -156,11 +158,15 @@ final class PlanApplier {
 	 * @return string
 	 */
 	public static function seo_state( object $post ): string {
-		return self::fingerprint(
-			(int) $post->ID,
+		$post_id = (int) $post->ID;
+		// What the page shows covers the plugins that keep their own records, not only meta.
+		$shown = [
 			(string) ( $post->post_excerpt ?? '' ),
-			array_merge( ...array_values( \Plume\Modules\Seo\SeoModule::SEO_META_KEYS ) )
-		);
+			SeoPlugins::current( $post_id, 'meta_title' ),
+			SeoPlugins::current( $post_id, 'og_description' ),
+		];
+
+		return self::fingerprint( $post_id, (string) \wp_json_encode( $shown ), SeoPlugins::all_keys() );
 	}
 
 	/**
@@ -309,7 +315,7 @@ final class PlanApplier {
 	 *
 	 * @since NEXT_VERSION
 	 * @param int      $post_id   Post ID.
-	 * @param string   $value     Status or excerpt.
+	 * @param string   $value     Status, or what an SEO proposal would write over.
 	 * @param string[] $meta_keys Meta keys to include.
 	 * @return string
 	 */

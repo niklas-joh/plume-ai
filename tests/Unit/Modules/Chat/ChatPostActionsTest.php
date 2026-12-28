@@ -18,6 +18,8 @@ class ChatPostActionsTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// The post's state has its own integration tests.
+		\Patchwork\redefine( 'Plume\\Content\\PostState::of', fn() => [] );
 		Functions\when( 'absint' )->alias( static fn( $v ) => abs( (int) $v ) );
 	}
 
@@ -99,6 +101,27 @@ class ChatPostActionsTest extends TestCase {
 		);
 	}
 
+	public function test_a_read_post_is_noted(): void {
+		$this->assertSame(
+			[ 'action' => 'post_read', 'post_id' => 7 ],
+			ChatPostActions::read_from_tool_result( 'get_post_content', [ 'id' => 7, 'title' => 'Hi' ] )
+		);
+		$this->assertNull( ChatPostActions::read_from_tool_result( 'get_post_content', [ 'error' => 'Post not found.' ] ) );
+		$this->assertNull( ChatPostActions::read_from_tool_result( 'search_site', [ 'id' => 7 ] ) );
+	}
+
+	public function test_a_read_post_gets_next_steps_only_when_it_is_the_one_thing_that_happened(): void {
+		$read = [ 'action' => 'post_read', 'post_id' => 1 ];
+
+		$this->assertSame( [ $read ], ChatPostActions::dedupe( [ $read, $read ] ), 'Read twice is still one post.' );
+		$this->assertSame( [], ChatPostActions::dedupe( [ $read, [ 'action' => 'post_read', 'post_id' => 2 ] ] ), 'Several reads are a search, not a subject.' );
+		$this->assertSame(
+			[ [ 'action' => 'post_updated', 'post_id' => 3 ] ],
+			ChatPostActions::dedupe( [ $read, [ 'action' => 'post_updated', 'post_id' => 3 ] ] ),
+			'A change outranks a read.'
+		);
+	}
+
 	public function test_meta_round_trips_and_ignores_bad_values(): void {
 		$actions = [ [ 'action' => 'seo_applied', 'post_id' => 9 ] ];
 
@@ -107,6 +130,32 @@ class ChatPostActionsTest extends TestCase {
 		$this->assertSame( [], ChatPostActions::from_meta( null ) );
 		$this->assertSame( [], ChatPostActions::from_meta( '{not json' ) );
 		$this->assertSame( [], ChatPostActions::from_meta( '{"post_actions":"x"}' ) );
+	}
+
+	public function test_only_an_update_keeps_the_revisions_of_its_change(): void {
+		$pair = [ 'before' => 11, 'after' => 12 ];
+
+		$updated = [ 'action' => 'post_updated', 'post_id' => 9, 'revisions' => $pair ];
+		$this->assertSame(
+			$updated,
+			ChatPostActions::from_tool_result( 'plan_update', [ 'status' => 'applied', 'plan_type' => 'update', 'post_id' => 9, 'revisions' => $pair ] )
+		);
+		$this->assertSame( [ $updated ], ChatPostActions::from_meta( json_encode( ChatPostActions::to_meta( [ $updated ] ) ) ) );
+		$this->assertSame(
+			[ [ 'action' => 'post_updated', 'post_id' => 9 ], [ 'action' => 'post_created', 'post_id' => 8 ] ],
+			ChatPostActions::dedupe(
+				[
+					[ 'action' => 'post_updated', 'post_id' => 9, 'revisions' => [ 'before' => 11 ] ],
+					[ 'action' => 'post_created', 'post_id' => 8, 'revisions' => $pair ],
+				]
+			)
+		);
+	}
+
+	public function test_the_revisions_of_a_whole_chat_are_listed_once(): void {
+		$meta = json_encode( ChatPostActions::to_meta( [ [ 'action' => 'post_updated', 'post_id' => 9, 'revisions' => [ 'before' => 11, 'after' => 12 ] ] ] ) );
+
+		$this->assertSame( [ 11, 12 ], ChatPostActions::revision_ids( [ [ 'meta' => $meta ], [ 'meta' => null ], [], [ 'meta' => $meta ] ] ) );
 	}
 
 	// ── hydrate ─────────────────────────────────────────────────────────────
@@ -311,7 +360,7 @@ class ChatPostActionsTest extends TestCase {
 	}
 
 	public function test_hydrate_primes_the_post_cache_once_for_all_posts(): void {
-		Functions\expect( '_prime_post_caches' )->once()->with( [ 1, 2 ], false, false );
+		Functions\expect( '_prime_post_caches' )->once()->with( [ 1, 2 ], false, true );
 		Functions\when( 'get_post' )->justReturn( null );
 
 		ChatPostActions::hydrate(

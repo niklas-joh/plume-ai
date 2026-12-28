@@ -1,10 +1,14 @@
 import NextSteps from '../../../shared/NextSteps';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
-import { recordNextStepClick } from '../../../shared/telemetry';
-import { stepsForAction } from './chatPostActions';
+import {
+	NEXT_STEP_TRIGGER,
+	recordNextStepClick,
+} from '../../../shared/telemetry';
+import { CHAT_ACTIONS, stepsForAction } from './chatPostActions';
 
 /**
- * Next steps under a Chat reply, one group per post the reply changed.
+ * Next steps under a Chat reply, one group per post the reply was about, then
+ * the follow-ups that are about no post in particular.
  *
  * Each group's status line names the post, so repeated labels such as
  * "Open in editor" can be told apart. Not a live region: the steps arrive
@@ -12,37 +16,70 @@ import { stepsForAction } from './chatPostActions';
  * a `next_step_click` with the action name as its trigger (CHAT_ACTIONS values
  * equal the trigger values).
  *
- * @param {Object} props
- * @param {Array}  [props.actions] Post actions (`{ action, post_id, post_type?, title?, edit_url? }`).
- * @param {string} [props.surface] Screen reported with a click.
+ * @param {Object}   props
+ * @param {Array}    [props.actions]   Post actions (see chatPostActions.js).
+ * @param {Array}    [props.followUps] Steps from followUpsForReply().
+ * @param {boolean}  [props.isNewest]  Shows the steps for a post that was only read.
+ * @param {Function} [props.onPrompt]  Fills the message box with `{ text, post? }`. Without it
+ *                                     the steps that need the box are left out.
+ * @param {string}   [props.surface]   Screen reported with a click.
  * @return {ReactElement|null} null when there is nothing to offer.
  */
 export default function ChatNextSteps( {
 	actions,
+	followUps = [],
+	isNewest = false,
+	onPrompt,
 	surface = SURFACE_ADMIN_CHAT,
 } ) {
-	const groups = ( Array.isArray( actions ) ? actions : [] )
-		.map( ( action ) => ( {
-			key: `${ action.action }:${ action.post_id }`,
-			trigger: action.action,
-			...stepsForAction( action ),
-		} ) )
-		.filter( ( group ) => group.steps.some( ( step ) => step.href ) );
+	const clickable = ( steps ) =>
+		steps.flatMap( ( step ) => {
+			if ( ! step.prompt ) {
+				return step.href ? [ step ] : [];
+			}
+			return onPrompt
+				? [ { ...step, onClick: () => onPrompt( step.prompt ) } ]
+				: [];
+		} );
 
-	if ( ! groups.length ) {
+	const groups = ( Array.isArray( actions ) ? actions : [] )
+		.filter(
+			( action ) => isNewest || CHAT_ACTIONS.POST_READ !== action.action
+		)
+		.map( ( action ) => {
+			const { message, steps } = stepsForAction( action );
+			return {
+				key: `${ action.action }:${ action.post_id }`,
+				trigger: action.action,
+				message,
+				steps: clickable( steps ),
+			};
+		} );
+	groups.push( {
+		key: 'follow-ups',
+		trigger: NEXT_STEP_TRIGGER.CHAT_REPLY,
+		steps: clickable( followUps ),
+	} );
+	const shown = groups.filter( ( group ) => group.steps.length );
+
+	if ( ! shown.length ) {
 		return null;
 	}
 
 	return (
 		<div className="plume-bubble__next-steps">
-			{ groups.map( ( group ) => (
+			{ shown.map( ( group ) => (
 				<NextSteps
 					key={ group.key }
 					message={ group.message }
 					steps={ group.steps }
 					buttonClassName="plume-next-step-chip"
 					onStepClick={ ( step ) =>
-						recordNextStepClick( surface, step.key, group.trigger )
+						recordNextStepClick(
+							surface,
+							step.track ?? step.key,
+							group.trigger
+						)
 					}
 				/>
 			) ) }

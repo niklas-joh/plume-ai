@@ -83,7 +83,7 @@ export function recordClientEvent( event, props = {} ) {
  * Record a click on an upgrade or pricing link.
  *
  * @param {string} placement `'onboarding'`, `'dashboard_banner'`, `'out_of_credits'`,
- *                           `'upgrade_page'` or `'low_credits'`.
+ *                           `'upgrade_page'`, `'low_credits'` or `'chat_pages'`.
  * @param {string} screen    Screen the link is on, for example `'chat'`.
  * @param {string} [plan]    Plan the link leads to (default `'pricing'`).
  * @return {void}
@@ -120,6 +120,8 @@ export const NEXT_STEP_TRIGGER = Object.freeze( {
 	FIRST_RESULT: 'first_result',
 	COMMAND: 'command',
 	CHAT_STARTER: 'chat_starter',
+	POST_READ: 'post_read',
+	CHAT_REPLY: 'chat_reply',
 } );
 
 /**

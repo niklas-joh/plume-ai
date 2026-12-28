@@ -91,3 +91,14 @@ it( 'keeps the page a reply wrote, so its card is shown', () => {
 		'page_card'
 	);
 } );
+
+it( 'keeps the card that leads to another screen', () => {
+	const card = { title: 'Found it', button: 'Look', url: '/wp-admin/' };
+
+	expect(
+		toAssistantMessage( { content: 'Found it', link_card: card } ).link_card
+	).toEqual( card );
+	expect( toAssistantMessage( { content: 'Hi' } ) ).not.toHaveProperty(
+		'link_card'
+	);
+} );

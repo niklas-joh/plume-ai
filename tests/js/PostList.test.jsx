@@ -126,9 +126,7 @@ const rowFor = ( id ) =>
 		li.querySelector( `a[href="https://example.com/${ id }/"]` )
 	);
 const openRow = ( id ) =>
-	click(
-		rowFor( id ).querySelector( 'button[aria-label^="Open "]' )
-	);
+	click( rowFor( id ).querySelector( 'button[aria-label^="Open "]' ) );
 const status = () => container.querySelector( '[role="status"]' );
 const searchBox = () => container.querySelector( 'input[type="search"]' );
 const openWorkAreaId = () =>
@@ -160,8 +158,8 @@ describe( 'PostList: what it asks WordPress for', () => {
 			)
 		);
 		expect(
-			rows().map(
-				( li ) => li.querySelector( 'a' ).getAttribute( 'href' )
+			rows().map( ( li ) =>
+				li.querySelector( 'a' ).getAttribute( 'href' )
 			)
 		).toEqual( [
 			'https://example.com/1/',
@@ -392,6 +390,29 @@ describe( 'PostList: rows and filters', () => {
 
 		expect( container.textContent ).toContain( 'Showing 20 of 25 posts' );
 		expect( container.textContent ).not.toContain( 'pages' );
+	} );
+
+	it( 'keeps the open row listed when it leaves the filter', async () => {
+		// Saves part of the work and stays open, as saving one SEO field does.
+		const SavesOne = ( { post, onUpdate } ) => (
+			<button
+				type="button"
+				data-testid="work-area"
+				data-id={ post.id }
+				onClick={ () => onUpdate( { id: post.id, todo: false } ) }
+			>
+				Save one
+			</button>
+		);
+		await mount( { initialTab: 'todo', WorkArea: SavesOne } );
+		await openRow( 1 );
+		await click( button( 'Save one' ) );
+
+		expect( openWorkAreaId() ).toBe( '1' );
+
+		await click( button( 'Close Post 1' ) );
+
+		expect( rowFor( 1 ) ).toBeUndefined();
 	} );
 } );
 

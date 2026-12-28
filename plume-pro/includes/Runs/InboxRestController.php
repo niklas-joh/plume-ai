@@ -131,7 +131,7 @@ final class InboxRestController {
 			]
 		);
 
-		foreach ( [ 'approve', 'reject' ] as $action ) {
+		foreach ( [ 'approve', 'reject', 'undo' ] as $action ) {
 			\register_rest_route(
 				self::API_NAMESPACE,
 				'/inbox/proposals/(?P<id>\d+)/' . $action,
@@ -241,6 +241,34 @@ final class InboxRestController {
 				'item'    => null === $fresh ? null : ( new ProposalPresenter() )->present( $fresh, $user, false ),
 				'postId'  => $applied['post_id'],
 				'editUrl' => \esc_url_raw( $applied['edit_url'] ),
+				'canUndo' => null !== $fresh && null === ( new ProposalApplier() )->undo_blocker( $fresh, $user ),
+			]
+		);
+	}
+
+	/**
+	 * POST /inbox/proposals/{id}/undo: take back an approval, moving the post it made to the Trash.
+	 *
+	 * @since NEXT_VERSION
+	 * @param WP_REST_Request $request Request.
+	 * @return WP_REST_Response|WP_Error `{ undone, id }`.
+	 */
+	public static function undo( WP_REST_Request $request ): WP_REST_Response|WP_Error {
+		$id       = (int) $request->get_param( 'id' );
+		$proposal = self::visible( $id );
+		if ( $proposal instanceof WP_Error ) {
+			return $proposal;
+		}
+
+		$undone = ( new ProposalApplier() )->undo( $id, \get_current_user_id() );
+		if ( isset( $undone['error'] ) ) {
+			return new WP_Error( $undone['code'], $undone['error'], [ 'status' => self::status_for( $undone['code'] ) ] );
+		}
+
+		return new WP_REST_Response(
+			[
+				'undone' => true,
+				'id'     => $id,
 			]
 		);
 	}
@@ -388,6 +416,8 @@ final class InboxRestController {
 			ProposalApplier::CODE_RUN_ENDED,
 			ProposalApplier::CODE_STALE,
 			ProposalApplier::CODE_ALREADY_TAKEN,
+			ProposalApplier::CODE_NOT_APPLIED,
+			ProposalApplier::CODE_CANNOT_UNDO,
 			ProposalApplier::CODE_DATE_PASSED                                     => 409,
 			default                                                               => 422,
 		};

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\ChangeRevisions;
 use Plume\Content\ContentNormaliser;
 use Plume\Content\LayoutGuard;
 
@@ -173,9 +174,11 @@ class PostWriter {
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @since 2.6.0 Refuses a post whose type the site does not allow.
 	 * @since 2.7.0 Saves a revision first, and refuses a new body for a designed page.
+	 * @since NEXT_VERSION The result carries `revisions` when WordPress kept both sides of the change.
 	 * @param array $args    Keyed: post_id (int), title (string?), content (string?), status (string?), post_date (string?, with status future), meta_fields (array?).
 	 * @param int   $user_id WordPress user ID performing the action.
-	 * @return array ['post_id', 'updated' => true, 'skipped_fields'] on success; ['error' => string] on failure.
+	 * @return array ['post_id', 'updated' => true, 'skipped_fields', 'revisions'?] on success; ['error' => string] on failure.
+	 *               `revisions` is ['before' => int, 'after' => int], see ChangeRevisions.
 	 */
 	public function update( array $args, int $user_id ): array {
 		if ( ! ToolPermissions::writes_are_on() ) {
@@ -266,9 +269,11 @@ class PostWriter {
 			return [ 'error' => 'No fields to update were provided.' ];
 		}
 
+		$revisions = null;
 		if ( count( $update_data ) > 1 ) {
 			// A post with no revision yet would lose its original: core only saves one after the change.
 			\wp_save_post_revision( $post_id );
+			$before = ChangeRevisions::latest( $post_id );
 
 			// wp_update_post() unslashes its input, which would eat the escapes in block settings.
 			$result = \wp_update_post( \wp_slash( $update_data ), true );
@@ -276,6 +281,7 @@ class PostWriter {
 			if ( \is_wp_error( $result ) ) {
 				return [ 'error' => $result->get_error_message() ];
 			}
+			$revisions = ChangeRevisions::pair( $post_id, $before );
 		}
 
 		foreach ( $meta_fields as $key => $value ) {
@@ -286,7 +292,7 @@ class PostWriter {
 			'post_id'        => $post_id,
 			'updated'        => true,
 			'skipped_fields' => $meta['skipped'],
-		];
+		] + ( null === $revisions ? [] : [ 'revisions' => $revisions ] );
 	}
 
 	/**

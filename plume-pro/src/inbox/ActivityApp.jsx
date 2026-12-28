@@ -69,6 +69,7 @@ export default function ActivityApp() {
 						key={ tab.name }
 						view={ tab.name }
 						active={ current === tab.name }
+						onUndo={ inbox.reload }
 					/>
 				)
 			}

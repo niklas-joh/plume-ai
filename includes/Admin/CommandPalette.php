@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Core\Access;
 use Plume\Core\ModuleRegistry;
 
 /**
@@ -46,14 +47,14 @@ final class CommandPalette {
 	}
 
 	/**
-	 * Enqueue the commands bundle and its data for users who can edit posts.
+	 * Enqueue the commands bundle and its data for users who can edit posts and may use Plume.
 	 *
 	 * @since 2.3.0
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
 		// Plume's screens are per site; the network admin has none of them.
-		if ( is_network_admin() || ! current_user_can( 'edit_posts' ) ) {
+		if ( is_network_admin() || ! current_user_can( 'edit_posts' ) || ! Access::allows() ) {
 			return;
 		}
 

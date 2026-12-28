@@ -285,8 +285,8 @@ class WorkerConfigTest extends TestCase {
 
 		$this->assertSame(
 			[
-				'generator'       => 10,
-				'generator_batch' => 5,
+				'generator'       => 8,
+				'generator_batch' => 4,
 				'seo'             => 1,
 				'images'          => 15,
 			],
@@ -457,6 +457,15 @@ class WorkerConfigTest extends TestCase {
 		unset( $this->options['plume_site_token'] );
 		$this->assertNull( WorkerConfig::fetch_current() );
 		$this->assertCount( 2, $this->requests );
+	}
+
+	public function test_a_refused_token_is_dropped_and_the_site_registers_again_later(): void {
+		$this->answers( [ 'error' => 'Unauthorised' ], 401 );
+
+		$this->assertNull( WorkerConfig::fetch_current() );
+
+		$this->assertArrayNotHasKey( 'plume_site_token', $this->options );
+		$this->assertNotFalse( has_action( 'shutdown', [ \Plume\Proxy\SiteRegistration::class, 'maybe_register' ] ) );
 	}
 
 	public function test_forget_drops_what_was_remembered(): void {

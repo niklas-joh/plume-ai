@@ -64,9 +64,8 @@ describe( 'UsageBreakdown', () => {
 		expect( container.querySelector( 'h2' ).textContent ).toBe(
 			'What your credits produced'
 		);
-		expect( container.textContent ).toContain( 'for the whole site' );
+		expect( container.textContent ).toContain( 'Figures are approximate.' );
 		// Since #1107 the headline is site-wide too: no per-user claim.
-		expect( container.textContent ).toContain( 'may not add up exactly' );
 		expect( container.textContent ).not.toContain( 'per user' );
 	} );
 

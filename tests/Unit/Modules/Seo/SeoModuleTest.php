@@ -15,6 +15,8 @@ class SeoModuleTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 		Monkey\setUp();
+		// These tests are about a site running Yoast SEO and Rank Math.
+		\Patchwork\redefine( 'Plume\Content\SeoPlugins::active', static fn() => [ 'yoast', 'rank-math' ] );
 		\Plume\Tiers\WorkerConfig::reset_memo();
 		WorkerAnswers::unreachable();
 		Functions\when( 'get_option' )->alias( fn( $key, $default = false ) => $default );
@@ -562,7 +564,7 @@ class SeoModuleTest extends TestCase {
 	 * @param string   $skipped Field that is left out because of it.
 	 * @param string[] $written Keys that are still written.
 	 */
-	public function test_apply_for_post_writes_neither_key_of_a_field_when_one_is_refused( string $refused, string $skipped, array $written ): void {
+	public function test_apply_for_post_writes_no_key_of_a_field_when_one_is_refused( string $refused, string $skipped, array $written ): void {
 		$checks = [];
 		$saved  = [];
 		$this->stub_field_permissions( [ $refused ], $checks, $saved );
@@ -583,14 +585,43 @@ class SeoModuleTest extends TestCase {
 	}
 
 	public static function seo_keys(): array {
-		$title       = [ '_yoast_wpseo_title', 'rank_math_title' ];
-		$description = [ '_yoast_wpseo_metadesc', 'rank_math_description' ];
+		$title       = [ '_yoast_wpseo_title', 'rank_math_title', '_plume_seo_title' ];
+		$description = [ '_yoast_wpseo_metadesc', 'rank_math_description', '_plume_seo_description' ];
 		return [
 			'Yoast title'           => [ '_yoast_wpseo_title', 'meta_title', $description ],
 			'Rank Math title'       => [ 'rank_math_title', 'meta_title', $description ],
 			'Yoast description'     => [ '_yoast_wpseo_metadesc', 'og_description', $title ],
 			'Rank Math description' => [ 'rank_math_description', 'og_description', $title ],
 		];
+	}
+
+	public function test_apply_for_post_saves_nowhere_what_the_seo_plugin_refuses(): void {
+		$checks = [];
+		$saved  = [];
+		$slim   = null;
+		$this->stub_field_permissions( [], $checks, $saved );
+		\Patchwork\redefine( 'Plume\Content\SeoPlugins::save_to_squirrly', static fn() => [ 'meta_title' ] );
+		\Patchwork\redefine(
+			'Plume\Content\SeoPlugins::save_to_slim_seo',
+			static function ( int $post_id, array $fields ) use ( &$slim ): void {
+				$slim = $fields;
+			}
+		);
+
+		$result = SeoModule::apply_for_post(
+			1,
+			[
+				'meta_title'     => 'T',
+				'og_description' => 'D',
+			],
+			9
+		);
+
+		$this->assertSame( [ 'meta_title' => 'save_failed' ], (array) $result['skipped'] );
+		$this->assertSame( [ 'og_description' ], $result['updated'] );
+		$this->assertNotContains( '_plume_seo_title', $saved );
+		$this->assertContains( '_plume_seo_description', $saved );
+		$this->assertSame( [ 'og_description' => 'D' ], $slim );
 	}
 
 	public function test_apply_for_post_checks_fields_against_the_current_user_when_none_is_named(): void {
@@ -604,6 +635,7 @@ class SeoModuleTest extends TestCase {
 			[
 				[ 5, 1, '_yoast_wpseo_title' ],
 				[ 5, 1, 'rank_math_title' ],
+				[ 5, 1, '_plume_seo_title' ],
 			],
 			$checks
 		);
@@ -639,7 +671,7 @@ class SeoModuleTest extends TestCase {
 
 		$this->assertSame( [ 'og_description' ], $response->data['updated'] );
 		$this->assertSame( [ 'meta_title' => 'cannot_edit_field' ], (array) $response->data['skipped'] );
-		$this->assertSame( [ '_yoast_wpseo_metadesc', 'rank_math_description' ], $saved );
+		$this->assertSame( [ '_yoast_wpseo_metadesc', 'rank_math_description', '_plume_seo_description' ], $saved );
 	}
 
 	// ── credit exhaustion ─────────────────────────────────────────────────────

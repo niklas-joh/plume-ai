@@ -15,11 +15,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
+use Plume\Core\Access;
 use Plume\Core\OwnKeyEnding;
 use Plume\DB\ConversationStore;
 use Plume\PageEdit\PageEditing;
 use Plume\PageMake\PageLinks;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageRedesign;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
 
@@ -39,6 +41,10 @@ class EditorModule {
 	 * Enqueue the editor script and stylesheet.
 	 */
 	public static function enqueue_assets(): void {
+		if ( ! Access::allows() ) {
+			return;
+		}
+
 		ScreenAssets::enqueue_script( 'editor', [ 'wp-plugins', 'wp-editor', 'wp-data', 'wp-block-editor' ] );
 
 		/**
@@ -62,6 +68,7 @@ class EditorModule {
 				'isPaid'        => TierManager::is_paid(),
 				// Which statuses the plan review in the sidebar may offer.
 				'publishCaps'   => ChatPage::publish_caps(),
+				'wordCountType' => \wp_get_word_count_type(),
 				'siteTitle'     => \get_bloginfo( 'name' ),
 				// For the out-of-credits notice in the sidebar chat.
 				'websiteUrl'    => PLUME_WEBSITE_URL,
@@ -71,6 +78,8 @@ class EditorModule {
 				'inlineRewrite' => $inline_rewrite,
 				'pageCheck'     => self::page_check( $page_edit['postId'] ?? 0 ),
 				'pageEdit'      => $page_edit,
+				// Offered without an AI service: changing a page's design calls none.
+				'pageDesign'    => PageRedesign::editor_data( isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0 ),
 			]
 		);
 

@@ -15,6 +15,47 @@ export const ASK_STEP = 'Ask the real AI';
 // The second run is there for a try that did not pass the first time.
 export const MAX_ATTEMPTS = 2;
 
+// Scenarios that need another site than the usual one, as `site.sh start` options. A scenario
+// with a `--budget` has its own limit for the spend guard; every other keeps the usual one.
+export const SITES = {
+	'tests/FeatureTry/site-setup.js': [
+		'--pro',
+		'--empty',
+		'--theme',
+		'twentytwentyfive',
+		'--budget',
+		'125000',
+	],
+	'tests/FeatureTry/site-new-look.js': [
+		'--pro',
+		'--site',
+		'--theme',
+		'twentytwentyfive',
+		'--budget',
+		'125000',
+	],
+};
+
+/**
+ * How to start the site for these scenarios.
+ *
+ * @param {string[]} files Scenario paths.
+ * @return {string[]} Options for `site.sh start`, none for the usual site.
+ */
+export function siteOptions( files ) {
+	const special = files.filter( ( file ) => Object.hasOwn( SITES, file ) );
+	if ( ! special.length ) {
+		return [];
+	}
+	// One run has one site and one limit, which the others were not written for.
+	if ( files.length > 1 ) {
+		throw new Error(
+			`${ special[ 0 ] } has a site of its own, so no other scenario can be tried with it.`
+		);
+	}
+	return SITES[ special[ 0 ] ];
+}
+
 /**
  * The scenarios this pull request adds or changes.
  *
@@ -128,6 +169,9 @@ function main() {
 		} );
 	}
 
+	// Refused before anything is built or spent.
+	const site = siteOptions( files ).join( ' ' );
+
 	const say = {
 		none: 'No scenario was added or changed, so the AI is not asked.',
 		done: 'This pull request has had its real AI try, so the AI is not asked again.',
@@ -137,7 +181,9 @@ function main() {
 	process.stdout.write( `${ say }\n` );
 	fs.appendFileSync(
 		GITHUB_OUTPUT,
-		`run=${ verdict === 'run' }\nfiles=${ files.join( ' ' ) }\n`
+		`run=${ verdict === 'run' }\nfiles=${ files.join(
+			' '
+		) }\nsite=${ site }\n`
 	);
 	if ( verdict === 'spent' ) {
 		process.exit( 1 );

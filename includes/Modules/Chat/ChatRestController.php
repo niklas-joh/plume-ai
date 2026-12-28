@@ -114,6 +114,11 @@ class ChatRestController {
 							'default' => '',
 							'enum'    => [ '', StarterRunner::WRITE_POST ],
 						],
+						// The message carries the person's own version of the draft that waits.
+						'has_own_draft'   => [
+							'type'    => 'boolean',
+							'default' => false,
+						],
 					],
 				],
 			]
@@ -162,6 +167,9 @@ class ChatRestController {
 	 * @since NEXT_VERSION With a `request_id` this conversation already holds, returns 409
 	 *                     `message_already_received` and runs nothing, so a send repeated after
 	 *                     a dropped connection is not run or charged twice.
+	 * @since NEXT_VERSION A new post draft, or a change to a saved post, waiting for review is sent
+	 *                     to the AI with the message (see WaitingDraft), unless `has_own_draft` says
+	 *                     the message holds it.
 	 * @throws \Throwable Rethrown after the unanswered message is removed. A ProviderException is
 	 *                    caught and mapped to a response instead (see fail_turn()).
 	 */
@@ -300,6 +308,8 @@ class ChatRestController {
 
 		$user_message_id = $store->add_message( $conv_id, 'user', $content, '', 0, '' === $request_id ? [] : [ 'request_id' => $request_id ] );
 		$history         = $store->get_messages( $conv_id );
+		// Read before the history is shortened below, so an old reply still counts.
+		$read_others = TurnPersister::has_read_others( $history );
 		if ( ProviderFactory::AI_CLIENT_SLUG === $provider_slug ) {
 			// A chat that has started keeps its model.
 			$kept    = self::claude_model_of( $history );
@@ -330,13 +340,15 @@ class ChatRestController {
 			$context_post    = null;
 			$context_post_id = 0;
 		}
+		$this->tool_executor->start_turn( $context_post, $user_id, $read_others );
 
 		$system = ( new ChatSystemPrompt(
 			$injector,
 			fn(): string => $this->site_brief( $provider->supports_tools() )
 		) )->build( $user_id, $surface, $context_post_id, $context_post );
 
-		$plan_intent = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
+		$plan_intent   = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
+		$waiting_draft = $is_text_edit || $request->get_param( 'has_own_draft' ) ? '' : WaitingDraft::of( $user_id, $conv_id );
 
 		return new TurnContext(
 			conv_id:         $conv_id,
@@ -350,6 +362,7 @@ class ChatRestController {
 			system:          $system,
 			messages:        $messages,
 			plan_intent:     $plan_intent,
+			waiting_draft:   $waiting_draft,
 		);
 	}
 

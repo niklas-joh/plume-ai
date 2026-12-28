@@ -27,6 +27,7 @@ final class TurnContext {
 	 *
 	 * @since 2.4.0
 	 * @since 2.5.0 Carries the plan intent.
+	 * @since NEXT_VERSION Carries the waiting draft.
 	 * @param int                                              $conv_id         Conversation ID.
 	 * @param int                                              $user_id         Current user.
 	 * @param int                                              $user_message_id Stored user message.
@@ -38,6 +39,7 @@ final class TurnContext {
 	 * @param string                                           $system          System prompt.
 	 * @param array<int, array{role: string, content: string}> $messages     Provider history including the new user turn.
 	 * @param string                                           $plan_intent     'create', 'update' or '' from PlanGuard::intent() on the latest user message.
+	 * @param string                                           $waiting_draft   The unsaved draft or proposed change as the provider is shown it (see WaitingDraft), or ''.
 	 */
 	public function __construct(
 		public readonly int $conv_id,
@@ -51,5 +53,6 @@ final class TurnContext {
 		public readonly string $system,
 		public readonly array $messages,
 		public readonly string $plan_intent = '',
+		public readonly string $waiting_draft = '',
 	) {}
 }

@@ -38,7 +38,7 @@ class ToolExecutorTest extends TestCase {
 				: null
 		);
 		Functions\when( 'get_post' )->alias(
-			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_content' => '' ]
+			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_content' => '', 'post_author' => 1 ]
 		);
 	}
 
@@ -357,6 +357,7 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => $v );
 		Functions\when( 'get_permalink' )->justReturn( 'https://example.com/p' );
 		Functions\when( 'get_post' )->justReturn( $this->make_post( 42, 'private', 3 ) );
+		Functions\when( 'has_block' )->justReturn( false );
 
 		$checked = [];
 		Functions\when( 'user_can' )->alias(
@@ -378,6 +379,7 @@ class ToolExecutorTest extends TestCase {
 		Functions\when( 'wp_strip_all_tags' )->alias( static fn( $v ) => strip_tags( $v ) );
 		Functions\when( 'get_permalink' )->justReturn( 'https://example.com/p' );
 		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'has_block' )->justReturn( false );
 		$post               = $this->make_post( 42, 'publish', 3 );
 		$post->post_content = '<!-- wp:paragraph --><p>Body.</p><!-- /wp:paragraph -->';
 		Functions\when( 'get_post' )->justReturn( $post );
@@ -470,6 +472,7 @@ class ToolExecutorTest extends TestCase {
 
 		$post               = new \stdClass();
 		$post->ID           = 5;
+		$post->post_author  = 1;
 		$post->post_title   = 'Test Post';
 		$post->post_content = 'Content';
 
@@ -498,6 +501,7 @@ class ToolExecutorTest extends TestCase {
 
 		$post               = new \stdClass();
 		$post->ID           = 5;
+		$post->post_author  = 1;
 		$post->post_title   = 'Great Post';
 		$post->post_content = 'The post body content here.';
 		$post->post_excerpt = '';
@@ -529,6 +533,7 @@ class ToolExecutorTest extends TestCase {
 
 		$post               = new \stdClass();
 		$post->ID           = 5;
+		$post->post_author  = 1;
 		$post->post_title   = 'Great Post';
 		$post->post_content = 'The post body content here.';
 		$post->post_excerpt = '';
@@ -576,6 +581,7 @@ class ToolExecutorTest extends TestCase {
 
 		$post               = new \stdClass();
 		$post->ID           = 5;
+		$post->post_author  = 1;
 		$post->post_title   = 'Great Post';
 		$post->post_content = 'The post body content here.';
 		$post->post_excerpt = '';
@@ -662,6 +668,7 @@ class ToolExecutorTest extends TestCase {
 		$this->stub_successful_seo_with_image( $bodies, true );
 		$post               = new \stdClass();
 		$post->ID           = 5;
+		$post->post_author  = 1;
 		$post->post_type    = 'page';
 		$post->post_title   = 'Great Post';
 		$post->post_content = 'The post body content here.';

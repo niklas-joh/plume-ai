@@ -215,7 +215,11 @@ check_previous_screens() {
 
 # Installs and activates one of the zips to check, and reads the log after each.
 install_candidate() {
+	local opcache_wait=3  # slightly above opcache.revalidate_freq (2 s) to ensure the cache refreshes
 	wp plugin install "${MOUNT}/candidate-$1.zip" "${@:2}" || die "installing the new $1 failed"
+	# The command line swapped the files, so the web server's code cache does not know yet and can
+	# run an old file beside new ones. It looks again after opcache.revalidate_freq (2 seconds).
+	sleep "${opcache_wait}"
 	check_log "installing $1"
 }
 

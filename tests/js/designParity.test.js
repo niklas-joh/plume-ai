@@ -206,7 +206,6 @@ describe( 'PHP page header twin', () => {
 				'plume-page-header__text',
 				'plume-page-header__brand',
 				'plume-page-header__title',
-				'plume-page-header__description',
 			] )
 		);
 		phpClasses.forEach( ( cls ) => {

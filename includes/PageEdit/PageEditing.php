@@ -58,7 +58,12 @@ final class PageEditing {
 			return false;
 		}
 		$factory = new ProviderFactory( new ProviderSettings() );
-		$choice  = AnsweringProvider::choose( $factory, TierManager::get_user_tier(), '', '' );
+		// Claude through WordPress takes tools, and asking whether it is ready can wait on the
+		// provider, which opening a page must not do. The request itself asks.
+		if ( $factory->uses_connected_provider() ) {
+			return true;
+		}
+		$choice = AnsweringProvider::choose( $factory, TierManager::get_user_tier(), '', '' );
 
 		// A service that is not set up yet gets the box all the same, and the request says what is missing.
 		return \is_wp_error( $choice ) || $choice[0]->supports_tools();

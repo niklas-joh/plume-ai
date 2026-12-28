@@ -102,7 +102,9 @@ they ask to.
 T=.claude/skills/plume-verify/try-site
 $T/site.sh start                        # this checkout, on http://127.0.0.1:8899 (admin / password)
 $T/site.sh start --theme twentytwentyfive   # repeat on a second theme when the change affects pages
-$T/site.sh start --pro                  # with Plume Pro (screens that need a licence need a stand-in)
+$T/site.sh start --pro                  # with Plume Pro and a stand-in licence
+$T/site.sh start --empty                # a new site with no pages of its own
+$T/site.sh start --site                 # a small finished site: front page, menu, pictures
 $T/site.sh stop
 ```
 
@@ -200,8 +202,12 @@ prompt, tools, models) or to what Plume does with its answer. Other changes do n
 To check a scenario or the harness for free, a `--real-ai` site can be started with a made-up key
 and a throwaway must-use plugin that answers `api.anthropic.com`.
 
-The try does not cover Plume Pro features, features that run only on Plume credits, images,
-streaming or the Worker.
+A scenario for a Plume Pro feature, a new site or a longer feature needs its own entry in `SITES`
+in `.github/scripts/feature-try.mjs`: the `site.sh start` options it needs (`--pro`, `--empty`,
+`--theme`) and its own `--budget` for the spend guard, which refuses the first request that could go
+over it. It is tried alone. Every other scenario keeps the usual limit.
+
+The try does not cover features that run only on Plume credits, images, streaming or the Worker.
 
 ### Paid calls
 

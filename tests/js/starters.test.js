@@ -71,13 +71,30 @@ describe( 'buildStarters', () => {
 	it( 'marks the two rows that write a whole post', () => {
 		const [ write ] = buildStarters( null );
 
-		expect(
-			write.rows.map( ( row ) => [ row.id, row.starter ] )
-		).toEqual( [
-			[ 'topic', 'write_post' ],
-			[ 'outline', undefined ],
-			[ 'notes', 'write_post' ],
-		] );
+		expect( write.rows.map( ( row ) => [ row.id, row.starter ] ) ).toEqual(
+			[
+				[ 'topic', 'write_post' ],
+				[ 'outline', undefined ],
+				[ 'notes', 'write_post' ],
+			]
+		);
+	} );
+
+	it( 'adds an add-on’s rows to the end of their own list', () => {
+		const lists = buildStarters( null, {
+			added: [
+				{ list: 'improve', label: 'We moved', text: 'We moved to ' },
+				{ list: 'nowhere', label: 'Lost', text: 'Lost ' },
+			],
+		} );
+		const improve = lists.find( ( list ) => list.id === 'improve' ).rows;
+
+		expect( improve ).toHaveLength( 4 );
+		expect( improve[ 3 ] ).toMatchObject( {
+			label: 'We moved',
+			text: 'We moved to ',
+		} );
+		expect( lists.flatMap( ( list ) => list.rows ) ).toHaveLength( 10 );
 	} );
 
 	it( 'offers neither when a post may not be drafted', () => {

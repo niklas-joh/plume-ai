@@ -104,11 +104,11 @@ final class ToolPermissions {
 		return [
 			self::CREATE_POST  => [
 				'label'       => \__( 'Create posts and pages', 'plume' ),
-				'description' => \__( 'Add a new post or page as a draft or pending review.', 'plume' ),
+				'description' => '',
 			],
 			self::UPDATE_POST  => [
 				'label'       => \__( 'Change existing posts and pages', 'plume' ),
-				'description' => \__( 'Rewrite the content or title of a post that already exists.', 'plume' ),
+				'description' => '',
 			],
 			self::PUBLISH_POST => [
 				'label'       => \__( 'Publish or schedule', 'plume' ),
@@ -116,7 +116,7 @@ final class ToolPermissions {
 			],
 			self::SEO_META     => [
 				'label'       => \__( 'Write SEO details', 'plume' ),
-				'description' => \__( 'Set the meta title, description, excerpt and image alt text of a post. Changing them does not change the post itself.', 'plume' ),
+				'description' => '',
 			],
 		];
 	}

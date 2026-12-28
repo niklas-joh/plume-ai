@@ -50,14 +50,17 @@ function Details( { details } ) {
  * @return {Array} Those still to fill in.
  */
 function useOpenDetails( details = NONE ) {
-	const content = useSelect(
-		( select ) => select( 'core/editor' ).getEditedPostContent(),
-		[]
-	);
 	// The store is only there on a page that may be changed by asking.
 	const added = useSelect(
 		( select ) => select( STORE_NAME )?.getState?.().toCheck ?? NONE,
 		[]
+	);
+	// Reading the content writes out the whole page, so only when there is something to look for.
+	const isLooking = details.length > 0 || added.length > 0;
+	const content = useSelect(
+		( select ) =>
+			isLooking ? select( 'core/editor' ).getEditedPostContent() : '',
+		[ isLooking ]
 	);
 	return useMemo( () => {
 		const all = new Map(

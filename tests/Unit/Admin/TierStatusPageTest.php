@@ -157,6 +157,7 @@ class TierStatusPageTest extends TestCase {
 		$html = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'The larger allowance applies when Plume uses Plume credits.', $html );
+		$this->assertStringContainsString( 'A new look and a new site cannot be written with Ollama.', $html );
 	}
 
 	/**
@@ -328,7 +329,6 @@ class TierStatusPageTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Use your own Claude account', $output );
-		$this->assertStringContainsString( 'your own Claude account, connected in WordPress, uses no Plume credits', $output );
 		$this->assertStringNotContainsString( 'API key', $output );
 		$this->assertStringContainsString( 'Get Plume Pro', $output );
 	}
@@ -406,17 +406,6 @@ class TierStatusPageTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'No credit limit', $output );
-	}
-
-	public function test_render_upgrade_card_points_to_the_own_key_route_without_a_credit_limit(): void {
-		$this->stub_display_functions();
-		$this->stub_tier_and_registration( 'free', true, 50 );
-
-		ob_start();
-		TierStatusPage::render_sections();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'no credit limit', $output );
 	}
 
 	// ── Credits reset row ─────────────────────────────────────────────────────
@@ -583,14 +572,22 @@ class TierStatusPageTest extends TestCase {
 		$this->assertSame( $sorted, $positions );
 	}
 
-	public function test_the_upgrade_card_says_what_plume_pro_gives(): void {
+	public function test_the_upgrade_card_says_what_plume_pro_gives_and_what_it_cannot_do(): void {
 		$this->stub_display_functions();
 		$this->stub_tier_and_registration( 'free', true );
 
-		$this->assertStringContainsString(
-			'Plume Pro adds a calendar for your posts, Plan my week, which drafts posts for your free days and waits for your approval, and a larger monthly allowance. Plume AI stays free either way, and your own API key has no credit limit.',
-			$this->sections()
-		);
+		$html = $this->sections();
+
+		foreach ( [
+			'Give your site a new look',
+			'Compare it with today’s pages, publish it in one go, and put everything back with one press.',
+			'Up to eight pages, once per site. Not for Elementor, Divi or other page builders.',
+			'Also in Plume Pro: a guided start for a new site, more page layouts, a calendar for your posts, Plan my week and a larger monthly allowance.',
+		] as $words ) {
+			$this->assertStringContainsString( $words, $html );
+		}
+		$this->assertStringNotContainsString( 'Ollama', $html, 'Said only to those who write with it.' );
+		$this->assertStringNotContainsString( 'The larger allowance applies', $html );
 	}
 
 	public function test_no_upgrade_card_while_plume_pro_is_active(): void {

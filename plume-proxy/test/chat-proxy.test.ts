@@ -1635,7 +1635,7 @@ describe( 'free plan model routing end to end', () => {
 		const result = await run( 'free', 'generator', SONNET_4_6 );
 		expect( result.upstreamModel ).toBe( SONNET_5_5 );
 		expect( result.charged ).toBe( GENERATOR_CREDITS );
-		expect( result.charged ).toBe( 10 );
+		expect( result.charged ).toBe( 8 );
 	} );
 
 	it( 'free: chat with no model is answered by Sonnet', async () => {

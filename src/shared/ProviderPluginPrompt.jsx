@@ -15,7 +15,6 @@ import { __ } from '@wordpress/i18n';
  *
  * @param {Object} props              Component props.
  * @param {string} props.connectorsUrl Admin URL of WordPress's Connectors screen.
- * @param {string} [props.lead]       Optional opening sentence, for a screen where the default does not fit.
  * @param {string} [props.followUp]   Optional sentence shown after the link.
  * @return {ReactElement|null} The prompt, or null.
  *
@@ -24,7 +23,6 @@ import { __ } from '@wordpress/i18n';
  */
 export default function ProviderPluginPrompt( {
 	connectorsUrl,
-	lead = '',
 	followUp = '',
 } ) {
 	if ( ! connectorsUrl ) {
@@ -33,11 +31,6 @@ export default function ProviderPluginPrompt( {
 
 	return (
 		<span className="plume-provider-prompt">
-			{ lead ||
-				__(
-					'No key to hand? WordPress can connect an AI provider such as OpenAI or Google for you.',
-					'plume'
-				) }{ ' ' }
 			<a href={ connectorsUrl }>
 				{ __( 'Set up a provider in Connectors', 'plume' ) }
 			</a>

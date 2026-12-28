@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
-use Plume\Content\LayoutGuard;
 use Plume\PageEdit\PageWrites;
 use Plume\PageKit\SectionKit;
 
@@ -55,13 +54,8 @@ final class PageRedraw {
 		}
 
 		$meta = \get_post_meta( $post->ID, PageMaker::META, true );
-		// Only a draft still holding what Plume last built. A page builder keeps its own copy elsewhere.
-		if ( 'draft' !== $post->post_status
-			|| null !== LayoutGuard::page_builder( $post )
-			|| ! is_array( $meta )
-			|| ! isset( $meta['built'], $meta['sections'], $meta['shows_title'] )
-			|| md5( $post->post_content ) !== $meta['built']
-			|| self::has_unsaved_work( $post )
+		if ( ! PageBuilder::is_as_built( $post )
+			|| ! isset( $meta['sections'], $meta['shows_title'] )
 		) {
 			return self::kept();
 		}
@@ -70,6 +64,11 @@ final class PageRedraw {
 		[ $sections ] = PageMaker::still_usable( (array) $list['sections'] );
 		if ( PageLooks::fingerprint( $sections ) !== $meta['sections'] ) {
 			return self::kept();
+		}
+
+		// Nor may a layout be swapped for another because what drew it has gone.
+		if ( ! SectionKit::can_draw( $sections ) ) {
+			return new \WP_Error( 'plume_page_look_kept', \__( 'This page uses a layout that is no longer available, so its design stays as it is.', 'plume' ), [ 'status' => 409 ] );
 		}
 
 		return [
@@ -163,25 +162,10 @@ final class PageRedraw {
 				)
 			)
 		);
-		PageSource::redrawn( $post->ID, $design );
+		PageSource::add( $post->ID, $design );
 		PageLooks::remember( $look, $user_id );
 
 		return true;
-	}
-
-	/**
-	 * Whether someone has an autosave of this page that differs from what is saved.
-	 *
-	 * @since NEXT_VERSION
-	 * @param \WP_Post $post Page.
-	 * @return bool
-	 */
-	private static function has_unsaved_work( \WP_Post $post ): bool {
-		$autosave = \wp_get_post_autosave( $post->ID );
-
-		return false !== $autosave
-			&& $autosave->post_modified_gmt > $post->post_modified_gmt
-			&& $autosave->post_content !== $post->post_content;
 	}
 
 	/**

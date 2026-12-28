@@ -5,7 +5,8 @@
  *
  * A scenario exports `async ( { page, url, ask, shot } ) => {}` and does what a site owner would.
  * `ask( text )` sends a chat message on the current screen and waits for the reply, and
- * `shot( name )` takes a laptop and a phone screenshot. Screenshots go to `$TRY_DIR/shots` and
+ * `shot( name )` takes a laptop and a phone screenshot. Lines a scenario returns are added to the
+ * summary. Screenshots go to `$TRY_DIR/shots` and
  * what happened to `$TRY_DIR/summary.md`. Exits with 1 when a scenario fails or the AI side did.
  */
 'use strict';
@@ -96,9 +97,17 @@ async function main() {
 	for ( const file of files ) {
 		const name = path.basename( file, '.js' );
 		try {
-			await require( path.resolve( file ) )( { page, url, ask, shot } );
+			const lines = await require( path.resolve( file ) )( {
+				page,
+				url,
+				ask,
+				shot,
+			} );
 			await shot( `${ name }-end` );
 			results.push( `- ${ name }: ran to the end` );
+			results.push(
+				...( lines ?? [] ).map( ( line ) => `  - ${ redact( line ) }` )
+			);
 		} catch ( error ) {
 			failed = true;
 			results.push(

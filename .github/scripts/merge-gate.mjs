@@ -143,6 +143,11 @@ export const EXPECTED_CHECKS = [
 	// The e2e filter in pr-checks.yml also covers these, and a draft run skips E2E.
 	{ when: /^(includes|tests\/E2E)\//, jobs: [ /^E2E / ] },
 	{ when: /^plume-proxy\//, jobs: [ /^Vitest / ] },
+	// compat.yml, which also skips on a draft.
+	{
+		when: /^(includes|src|assets|tests\/Compat)\/|^(plume|uninstall)\.php$/,
+		jobs: [ /^Theme compatibility$/, /^Plugin compatibility$/ ],
+	},
 	{
 		when: /^\.github\/scripts\/(autofix-|review-publish|workflow-limits|merge-gate|feature-try)/,
 		jobs: [ /^Auto-fix status script / ],
@@ -190,7 +195,7 @@ export const SENSITIVE = [
 			[
 				'^\\.github\\/workflows\\/(?!(ci|pr-title)\\.yml$)',
 				'^\\.github\\/actions\\/live-tests\\/',
-				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
+				'^\\.github\\/scripts\\/(merge-gate|autofix-publish|autofix-status|review-publish|freemius-upload|latest-release)\\.(mjs|sh)$',
 				'^\\.github\\/scripts\\/workflow-limits\\.test\\.mjs$',
 				// What limits the spend of a real AI try.
 				'^\\.github\\/scripts\\/feature-try\\.mjs$',

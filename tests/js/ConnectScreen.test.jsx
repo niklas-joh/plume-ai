@@ -6,9 +6,7 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import apiFetch from '@wordpress/api-fetch';
-import ConnectScreen, {
-	introLine,
-} from '../../src/admin/home/ConnectScreen';
+import ConnectScreen from '../../src/admin/home/ConnectScreen';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -31,33 +29,6 @@ const CONNECTION = {
 	askUsage: true,
 	freeCredits: 100,
 };
-
-describe( 'introLine', () => {
-	it.each( [
-		[
-			true,
-			true,
-			'Plume makes pages and writes posts on your site. First, choose how it reaches an AI model.',
-		],
-		[
-			false,
-			true,
-			'Plume makes pages and writes posts on your site, using Plume credits to reach an AI model.',
-		],
-		[
-			true,
-			false,
-			'Plume writes and improves posts on your site. First, choose how it reaches an AI model.',
-		],
-		[
-			false,
-			false,
-			'Plume writes and improves posts on your site, using Plume credits to reach an AI model.',
-		],
-	] )( 'hasTwoChoices=%s, canMakePage=%s', ( hasTwoChoices, canMakePage, expected ) => {
-		expect( introLine( hasTwoChoices, canMakePage ) ).toBe( expected );
-	} );
-} );
 
 describe( 'ConnectScreen', () => {
 	let container;
@@ -167,14 +138,6 @@ describe( 'ConnectScreen', () => {
 		} );
 	} );
 
-	it( 'says nothing is sent only while it asks about statistics', () => {
-		render();
-
-		expect( container.textContent ).toContain(
-			'Plume sends nothing until you choose.'
-		);
-	} );
-
 	it( 'disables the buttons and announces the wait, with focus on it', async () => {
 		apiFetch.mockReturnValue( new Promise( () => {} ) );
 		render();
@@ -227,19 +190,6 @@ describe( 'ConnectScreen', () => {
 		);
 		expect( button( 'Try again' ) ).toBeDefined();
 	} );
-
-	it( 'links to Settings only when there is a key for another provider', () => {
-		render( { hasOwnKey: true } );
-		expect(
-			container.querySelector( 'a[href$="page=plume-settings"]' )
-		).not.toBeNull();
-
-		render( { hasOwnKey: false } );
-		expect(
-			container.querySelector( 'a[href$="page=plume-settings"]' )
-		).toBeNull();
-	} );
-
 
 	it( 'says the default provider stays when it does not use Plume credits', () => {
 		render( { usesPlume: false, hasOwnKey: true, ownWriter: 'openai' } );
@@ -298,7 +248,7 @@ describe( 'ConnectScreen', () => {
 				'100 free credits a month. Your requests go to Plume’s service, which uses Claude.'
 			);
 			expect( text ).toContain(
-				'Your messages and the site content they need go to Anthropic, through the connection set up in Settings, Connectors. Anthropic bills you for everyone who uses Plume on this site. Uses no Plume credits. Set a spending limit with Anthropic.'
+				'Your messages and the site content they need go to Anthropic. Anthropic bills you for everyone who uses Plume on this site. Uses no Plume credits.'
 			);
 			expect( text ).toContain( 'My own Claude account' );
 			expect( text ).toContain(
@@ -353,9 +303,6 @@ describe( 'ConnectScreen', () => {
 			);
 			expect( link.getAttribute( 'href' ) ).toBe(
 				'/wp-admin/options-connectors.php'
-			);
-			expect( container.textContent ).toContain(
-				'Want to use your own Claude account instead?'
 			);
 		} );
 

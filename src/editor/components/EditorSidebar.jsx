@@ -4,6 +4,8 @@ import { useSelect } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import ChangeBox from '../page/ChangeBox';
+import DesignPanel from '../page/DesignPanel';
+import useChangeDesign from '../page/useChangeDesign';
 import { PageCheck, PageDetails } from '../page/PagePanel';
 import MiniChat from './MiniChat';
 import SeoPanel from './SeoPanel';
@@ -14,7 +16,8 @@ import '../editor.css';
  * Block Editor plugin sidebar containing the mini chat and SEO panels.
  *
  * On a page that may be changed by asking, the change box takes the place of
- * the small chat, with the check of a page Plume made under it.
+ * the small chat, with the check of a page Plume made under it. A page Plume
+ * made has its design at the top.
  *
  * Registered via `registerPlugin` so it appears in the editor's plugin sidebar
  * list. Block rewrites are not here: Ask Plume lives in the block toolbar
@@ -29,7 +32,8 @@ function PlumeSidebar() {
 	const postId = useSelect( ( select ) =>
 		select( 'core/editor' ).getCurrentPostId()
 	);
-	const { pageEdit, pageCheck } = window.plumeData ?? {};
+	const { pageEdit, pageCheck, pageDesign } = window.plumeData ?? {};
+	const designChange = useChangeDesign( pageDesign );
 	// The box works on the page the editor opened with, not on one moved to since.
 	const canChange = Boolean( pageEdit ) && pageEdit.postId === postId;
 
@@ -51,6 +55,17 @@ function PlumeSidebar() {
 				}
 			>
 				<div className="plume-editor-sidebar">
+					{ pageDesign && pageDesign.postId === postId && (
+						<div className="plume-editor-panel">
+							<h3 className="plume-panel__heading">
+								{ __( 'Design', 'plume' ) }
+							</h3>
+							<DesignPanel
+								data={ pageDesign }
+								change={ designChange }
+							/>
+						</div>
+					) }
 					{ canChange ? (
 						<div className="plume-editor-panel">
 							<h3 className="plume-panel__heading">

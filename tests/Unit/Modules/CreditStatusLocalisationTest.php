@@ -59,6 +59,7 @@ class CreditStatusLocalisationTest extends TestCase {
 				'rest_url'                   => 'http://example.test/wp-json/plume/v1',
 				'esc_url_raw'                => null,
 				'get_bloginfo'               => 'Test site',
+				'wp_get_word_count_type'     => 'words',
 				'current_user_can'           => true,
 				'wp_unslash'                 => null,
 				'__'                         => null,

@@ -4,7 +4,24 @@ import { Button } from '@wordpress/components';
 import { DESKTOP, PHONE } from '../shared/frame';
 import PageView from './PageView';
 
-const Switch = ( { label, options, value, onChange, className = '' } ) => (
+/**
+ * A choice of two or three views, one pressed.
+ *
+ * @param {Object}   props
+ * @param {string}   props.label       Name of the group.
+ * @param {string[]} props.options     Pairs of value and text.
+ * @param {string}   props.value       The pressed one.
+ * @param {Function} props.onChange    Called with the value pressed.
+ * @param {string}   [props.className] Further class.
+ * @return {ReactElement} The buttons.
+ */
+export const Switch = ( {
+	label,
+	options,
+	value,
+	onChange,
+	className = '',
+} ) => (
 	<div
 		className={ `plume-words-switch ${ className }` }
 		role="group"

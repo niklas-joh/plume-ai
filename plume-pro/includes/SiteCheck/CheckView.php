@@ -178,7 +178,9 @@ final class CheckView {
 			'status'   => $status,
 			'progress' => $running ? $check['progress'] : [],
 			'blocked'  => SiteCheck::blocked(),
-			'changed'  => self::changed(),
+			'changed'  => self::changed( $check ),
+			'chat'     => \admin_url( 'admin.php?page=plume' ),
+			'site'     => \wp_specialchars_decode( (string) \get_bloginfo( 'name' ), ENT_QUOTES ),
 		];
 		if ( 'ready' !== $status ) {
 			return $view;
@@ -216,9 +218,11 @@ final class CheckView {
 	/**
 	 * What was changed, for the screen and for "Put everything back".
 	 *
+	 * @param array<string,mixed> $check As CheckStore::get() gives it.
 	 * @return array{items: array<int,array<string,mixed>>, back: bool, more: bool}
+	 *               `current` marks what was changed from the check on screen.
 	 */
-	private static function changed(): array {
+	private static function changed( array $check ): array {
 		$items   = [];
 		$more    = false;
 		$records = CheckStore::records();
@@ -233,12 +237,13 @@ final class CheckView {
 					continue;
 				}
 				$items[] = [
-					'title'  => $entry['title'],
-					'url'    => $entry['url'],
-					'what'   => 'seo' === $entry['kind'] ? 'description' : 'link',
-					'count'  => count( $entry['places'] ),
-					'status' => $entry['status'],
-					'reason' => $entry['reason'],
+					'title'   => $entry['title'],
+					'url'     => $entry['url'],
+					'what'    => 'seo' === $entry['kind'] ? 'description' : 'link',
+					'count'   => count( $entry['places'] ),
+					'status'  => $entry['status'],
+					'reason'  => $entry['reason'],
+					'current' => $record['review'] === $check['token'],
 				];
 			}
 		}

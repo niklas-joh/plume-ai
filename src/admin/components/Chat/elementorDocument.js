@@ -14,6 +14,7 @@ html { margin-top: 0 !important; }
 #wpadminbar { display: none !important; }
 .elementor-invisible { visibility: visible !important; }
 .elementor-tab-content { display: block !important; }
+.plume-page-before .plume-draft-outline { visibility: hidden !important; }
 `;
 
 /**
@@ -78,17 +79,44 @@ function extent( element ) {
 }
 
 /**
- * Draw the line round the changed elements. Neighbours share one.
+ * The area of a changed element, or of one line in its list, tabs or accordion.
+ *
+ * @param {Document} doc The frame's document.
+ * @param {string}   key Elementor's ID, with `:2` after it for the third line.
+ * @return {?Object} As extent().
+ */
+function areaOf( doc, key ) {
+	const element = doc.querySelector(
+		`[data-id="${ key.split( ':' )[ 0 ] }"]`
+	);
+	if ( ! element ) {
+		return null;
+	}
+	const line = key.split( ':' )[ 1 ];
+	const rows = line
+		? element.querySelectorAll(
+				`[data-tab="${ Number( line ) + 1 }"], .elementor-icon-list-item:nth-child(${
+					Number( line ) + 1
+				})`
+			)
+		: [];
+	const boxes = ( rows.length ? [ ...rows ] : [ element ] )
+		.map( extent )
+		.filter( Boolean );
+	return boxes.length ? around( boxes ) : null;
+}
+
+/**
+ * Draw the line round what changed. Neighbours share one.
  *
  * @param {Document}          doc     The frame's document.
- * @param {string[]}          ids     Elementor's IDs of the changed elements.
+ * @param {string[]}          keys    What changed, as areaOf() takes it.
  * @param {HTMLIFrameElement} [frame] The frame, which may be shown shrunk.
  * @return {?number} As drawLines().
  */
-export function markElements( doc, ids, frame ) {
+export function markElements( doc, keys, frame ) {
 	const areas = [];
-	ids.map( ( id ) => doc.querySelector( `[data-id="${ id }"]` ) )
-		.map( ( element ) => element && extent( element ) )
+	keys.map( ( key ) => areaOf( doc, key ) )
 		.filter( Boolean )
 		.sort( ( a, b ) => a.top - b.top )
 		.forEach( ( area ) => {

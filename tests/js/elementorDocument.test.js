@@ -48,3 +48,25 @@ it( 'draws nothing where nothing changed', () => {
 
 	expect( lines() ).toHaveLength( 0 );
 } );
+
+it( 'goes round the changed line of a list, not the whole list', () => {
+	place( 'list', 100 );
+	const list = document.querySelector( '[data-id="list"]' );
+	list.innerHTML = '<ul><li></li><li></li></ul>';
+	list.querySelectorAll( 'li' ).forEach( ( row, index ) => {
+		row.className = 'elementor-icon-list-item';
+		row.getBoundingClientRect = () => ( {
+			left: 40,
+			top: 100 + index * 50,
+			right: 240,
+			bottom: 120 + index * 50,
+			width: 200,
+			height: 20,
+		} );
+	} );
+
+	markElements( document, [ 'list:1' ] );
+
+	expect( lines()[ 0 ].style.top ).toBe( '140px' );
+	expect( lines()[ 0 ].style.height ).toBe( '40px' );
+} );

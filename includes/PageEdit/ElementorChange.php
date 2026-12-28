@@ -145,8 +145,8 @@ final class ElementorChange {
 		$lines   = [];
 		foreach ( $kept['lines'] as $line ) {
 			$lines[] = [
-				// The element's own ID, to find it in the preview.
-				'part'  => $line['id'],
+				// The element's own ID, with the line's number in a list, to find it in the preview.
+				'part'  => $line['id'] . ( preg_match( '/\.(\d+)\./', $line['field'], $at ) ? ':' . $at[1] : '' ),
 				'label' => $line['label'],
 				'after' => $line['after'],
 				'opens' => implode( ', ', array_map( [ self::class, 'page_name' ], $line['added'] ) ),

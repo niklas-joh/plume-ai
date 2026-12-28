@@ -92,18 +92,23 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 			label: __( 'Page preview', 'plume' ),
 			isGood: ( doc ) => isGoodPage( doc, card.id ),
 			prepare: preparePage,
-			mark: markElements,
+			mark: ( doc, ids, frame ) => {
+				// Before scrolls to the same parts, with no line round them.
+				doc.documentElement.classList.toggle(
+					'plume-page-before',
+					'before' === which
+				);
+				return markElements( doc, ids, frame );
+			},
 		} ),
-		[ card.id ]
+		[ card.id, which ]
 	);
 	const changed = useMemo(
 		() =>
-			'new' === which
-				? card.preview.lines
-						.filter( ( line, index ) => ! off.includes( index ) )
-						.map( ( line ) => line.part )
-				: [],
-		[ which, ticks ] // eslint-disable-line react-hooks/exhaustive-deps
+			card.preview.lines
+				.filter( ( line, index ) => ! off.includes( index ) )
+				.map( ( line ) => line.part ),
+		[ ticks ] // eslint-disable-line react-hooks/exhaustive-deps
 	);
 	const src = 'new' === which ? preview?.url : state.before_url;
 	const cannotDraw = Boolean( src ) && failed === src;

@@ -19,12 +19,22 @@ jest.mock( '@wordpress/element', () => ( {
 jest.mock(
 	'../../src/admin/components/Chat/DraftFrame',
 	() =>
-		( { src, changed, onDrawn, onFail } ) => (
-			<div data-testid="frame" data-src={ src } data-marked={ changed }>
-				<button onClick={ () => onDrawn( src ) }>drawn</button>
-				<button onClick={ () => onFail( src ) }>failed</button>
-			</div>
-		)
+		( { src, changed, onDrawn, onFail, kind } ) => {
+			// The pane's own marking, on an empty page.
+			const page = global.document.implementation.createHTMLDocument();
+			kind.mark( page, changed );
+			return (
+				<div
+					data-testid="frame"
+					data-src={ src }
+					data-marked={ changed }
+					data-page={ page.documentElement.className }
+				>
+					<button onClick={ () => onDrawn( src ) }>drawn</button>
+					<button onClick={ () => onFail( src ) }>failed</button>
+				</div>
+			);
+		}
 );
 
 const state = {
@@ -163,7 +173,9 @@ it( 'compares with the page as it is, unmarked', async () => {
 	await click( button( 'Before' ) );
 
 	expect( frame().dataset.src ).toBe( state.before_url );
-	expect( frame().dataset.marked ).toBe( '' );
+	// The same parts, to open at the same place, with their lines hidden.
+	expect( frame().dataset.marked ).toBe( 'aa,bb' );
+	expect( frame().dataset.page ).toBe( 'plume-page-before' );
 } );
 
 it( 'offers Elementor, not Publish, for a page it cannot draw', async () => {

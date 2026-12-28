@@ -39,6 +39,7 @@ npm run typecheck
 #    (gitignored), for example:
 #      REGISTRATION_CHALLENGE_SECRET=<64 hex characters>
 #      REGISTRATION_ALLOW_PRIVATE_HOSTS=1
+#    Without a Cloudflare login pictures cannot be drawn here: see "Pictures" below.
 npm run dev
 
 # 7. Deploy
@@ -221,7 +222,7 @@ npx wrangler kv key delete --binding=USAGE_KV "config:models" --preview false --
 ```
 
 > **`put` replaces the whole JSON value.** `config:models` is a single JSON
-> document holding `tier_models`, `model_token_weight`, `strict_tools` and `keep_tools_ready`.
+> document holding `tier_models`, `model_token_weight`, `strict_tools`, `keep_tools_ready` and `pictures`.
 > Read the current value first (`npx wrangler kv key get --binding=USAGE_KV
 > "config:models" --preview false --remote`) and repeat every field you want to keep in the new
 > value, otherwise the put silently drops them.
@@ -636,6 +637,55 @@ retention, the owner confirmed on 18 Dec 2026). The batch rate limit (1,000 requ
 the Start tier, shared by all batch calls) allows about 1,000 pending jobs polled at the minimum
 rate; the minimum gap is `BATCH_POLL_SECONDS` in `src/background.ts`.
 
+## Pictures (`POST /v1/images`)
+
+Bearer-authenticated. Draws one picture from a description with Cloudflare's own AI (Workers AI,
+FLUX.2 klein 4B) and charges 2 credits (`PICTURE_CREDITS`). Only `src/pictures.ts` knows which AI draws.
+
+Request, at most 32 KB: `{ "prompt": "...", "aspect_ratio": "16:9", "surface": "admin_images" }`. `prompt` is 1
+to 4,000 characters and `aspect_ratio` is `16:9`, `9:16`, `4:3` or `1:1`. `surface` is optional and only
+counted. Everything else, a model or a size included, is ignored.
+
+Reply: `{ image, model, credits_charged, credits_used, credits_month }`, where `image` is a JPEG in
+base64. `credits_used` and `credits_month` are left out when the charge could not be saved.
+
+| Status and `code` | When |
+|---|---|
+| 401 `unauthorised` | No known token, or a blocked site. |
+| 403 `direct_key_only` | A `pro_byok` site, which has no credits. |
+| 413 `request_too_large`, 400 `invalid_picture_request` | The request breaks a rule above. |
+| 403 `pictures_off` | Pictures are off for this site (see below). |
+| 429 `rate_limit_exceeded`, 403 `requests_busy` | The month's credits are used, or the last ones are held by calls still running. |
+| 403 `picture_daily_limit` | A daily limit is reached. Not a 429, which plugins word as the monthly credit limit. |
+| 422 `picture_refused` | The safety check refused the description. |
+| 503 `provider_unavailable` | The check, the drawing or the store of the daily limits failed, or the check and the drawing took over 20 seconds together. |
+
+Only a delivered picture is charged. A caller that hangs up while it is being drawn is still charged,
+so wait at least 30 seconds.
+
+**Safety check.** Llama Guard 3 reads the description first, and only the exact answer `safe` lets it
+through. It reads words, not the finished picture, and is one layer: it is not proof against someone who
+sets out to fool it. The description and the picture are never logged or stored.
+
+**Daily limits** (`PICTURE_LIMITS` in `src/registrationQuota.ts`, per UTC day): 60 for all sites, 40 for
+all Free sites together, 10 for one Free site and 30 for one Pro site. They keep the AI within the daily
+Workers AI allocation, which the whole account shares and past which the AI stops answering. A picture
+counts when it is started, whatever comes of it. A refused description gives its place back to the other sites, for the
+first 8 of a day, and a site is stopped for the day after 5. The counts sit in a `RegistrationQuota` object
+of their own, named `pictures`, under a short hash of the token.
+
+**On or off.** `PICTURES_ENABLED = "1"` in `wrangler.toml` serves the route, for now on the dev Worker only, and
+there only to the sites in `DEV_ENDPOINTS_SITES`. The kill switch is `pictures: false` in `config:models`
+(see "KV hotfix procedure"): any value that is not exactly `true` also turns them off, within about a minute.
+
+**Locally.** Workers AI has no local copy. `npm run dev` passes `--local`, which needs no Cloudflare login and
+answers a picture request with 503. For real pictures run `npx wrangler dev --env dev` after
+`npx wrangler login`: everything else stays local, and each picture uses the account's daily allocation.
+
+**Usage events.** `plume_metrics` rows have feature `picture` and provider `cloudflare`. Outcome
+`content_refused` is a refused description, and error code `picture_limit_all` says that the limit for all
+sites was reached.
+
 ## `GET /v1/config`
 
 Bearer-authenticated and read-only. The plugin reads its limits, prices, models and timings from
@@ -645,16 +695,17 @@ here. The full answer for each tier is in `includes/Tiers/worker-config.json`.
 |---|---|
 | `tier` | The site's tier. |
 | `credit_limit` | Monthly credits for the tier. |
-| `prices` | Credits per fixed price call: `generator`, `generator_batch` (a batch job), `seo`, `images`. |
+| `prices` | Credits per fixed price call: `generator`, `generator_batch` (a batch job), `seo`, `images` (the text helper), `picture` (one drawn picture). |
 | `limits` | Per fixed price feature, `user_bytes`, `system_bytes` and `max_tokens`. |
 | `default_models` | Model a chat uses when it names none, under `claude`. Left empty only if a KV override empties Claude's allow-list. Read by released plugins only. |
 | `enabled_providers` | Always `[ "claude" ]`. It stays in the response because released plugins read a missing list as Claude, OpenAI and Gemini all being available. |
 | `models` | Claude's allow-list for this tier, under `claude`. |
 | `background` | The background lane (see "Background lane"), with `poll_seconds`, the fewest seconds between two polls of a batch job. `lane` is `true` exactly when `POST /v1/chat/background` would not answer 503. No plugin screen may print the amounts. `batch` is `true` exactly when `POST /v1/chat/background/jobs` would not answer 503 `background_batch_unavailable` (see "Batch jobs"); it is never `true` while `lane` is `false`. |
+| `pictures` | `true` exactly when this site may ask `POST /v1/images` for a picture (see "Pictures"). |
 | `streaming` | Always `true`: this Worker accepts `stream: true` on `/v1/chat`. The plugin sends the flag only when it sees this, so an older Worker never receives it. |
 
 For `pro_byok` (those sites never use the proxy), `credit_limit`, `default_models`,
-`enabled_providers`, `models`, `prices`, `limits` and `background` are `null`.
+`enabled_providers`, `models`, `prices`, `limits`, `background` and `pictures` are `null`.
 
 **Compatibility.** Released plugins keep reading this address, so a field may be added, never
 removed, renamed or given another type. A break needs a new address.
@@ -722,11 +773,12 @@ feature for the current month and the two before it, newest first:
         "chat":      { "credits": 42, "actions": 17 },
         "generator": { "credits": 30, "actions": 3 },
         "seo":       { "credits": 4,  "actions": 4 },
-        "images":    { "credits": 0,  "actions": 0 }
+        "images":    { "credits": 0,  "actions": 0 },
+        "picture":   { "credits": 2,  "actions": 1 }
       }
     },
-    { "month": "2026-10", "recorded": true,  "features": { "…": "all four features" } },
-    { "month": "2026-09", "recorded": false, "features": { "…": "all four at 0" } }
+    { "month": "2026-10", "recorded": true,  "features": { "…": "all five features" } },
+    { "month": "2026-09", "recorded": false, "features": { "…": "all five at 0" } }
   ]
 }
 ```
@@ -735,9 +787,9 @@ feature for the current month and the two before it, newest first:
 |---|---|
 | `month` | `YYYY-MM` (UTC). |
 | `recorded` | `false` when the month has no stored breakdown: no billed calls, a total set by a `/dev/*` route, a total copied from a KV key without a readable breakdown, or a failed read. |
-| `features` | Always all four features, zero-filled. |
+| `features` | Always all five features, zero-filled. `images` is the text helper, `picture` a drawn picture. |
 | `credits` | Sum of each call's whole `credits_charged`. Across features this equals the rounded-up primary total, except in a month whose total was partly counted in KV (see "Usage counter"). |
-| `actions` | User-visible actions. Every billed generator, SEO or image call is one; a chat call counts only when it is a fresh user turn, not a tool-result continuation of the agentic loop. |
+| `actions` | User-visible actions. Every billed generator, SEO, image or picture call is one; a chat call counts only when it is a fresh user turn, not a tool-result continuation of the agentic loop. |
 
 There is no `total`: the plugin computes it from the features. Every key is built only
 from the authenticated token; the query string and body are ignored. Any tier may call

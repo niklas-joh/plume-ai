@@ -7,8 +7,8 @@
 //
 //   index1  site_key (normalised host[/path], '' when unknown or untrusted)
 //   blob1   event        chat | register
-//   blob2   feature      chat | generator | seo | images | ''
-//   blob3   provider     claude | '', or openai | gemini on a refused row
+//   blob2   feature      chat | generator | seo | images | picture (POST /v1/images) | ''
+//   blob3   provider     claude | cloudflare (pictures) | '', or openai | gemini on a refused row
 //                        (error_code plugin_update_required)
 //   blob4   model        resolved model only (never the client-supplied one)
 //   blob5   tier         free | pro_managed | pro_byok | ''
@@ -18,6 +18,9 @@
 //                        upstream_stream (upstream failed after a stream was committed, status 503) |
 //                        empty_answer (a generator or seo call answered with no text and no
 //                        tool call, status 502, not billed: credits_charged stays 0)
+//                        Pictures: picture_limit_site | picture_limit_all (which daily limit),
+//                        picture_refused, pictures_off, quota_unavailable, upstream_safety |
+//                        upstream_picture (the step that failed). None of these is billed.
 //   blob8   site_ref     register only: first 12 hex chars of sha256(site_url)
 //   blob9   requested_provider  provider the client asked for; chat only. The same
 //                        as blob3 since the Claude substitution (#1020) was removed, and
@@ -112,6 +115,16 @@ export const REGION_UNSUPPORTED_CODE = 'region_unsupported';
 export const EMPTY_ANSWER_CODE = 'empty_answer';
 
 /**
+ * Error codes of `/v1/images` whose status says something else in chat, or nothing.
+ */
+const PICTURE_OUTCOMES: ReadonlyMap< string, ChatOutcome > = new Map( [
+	[ 'picture_refused', 'content_refused' ],
+	[ 'picture_limit_site', 'rate_limited' ],
+	[ 'picture_limit_all', 'rate_limited' ],
+	[ 'pictures_off', 'bad_request' ],
+] );
+
+/**
  * The two letter country Cloudflare reports for the calling server, for
  * analytics only. Anything that is not two capital letters becomes ''. `XX`
  * (Cloudflare's "unknown") is kept: it is itself a useful reading.
@@ -159,6 +172,7 @@ export type ChatOutcome =
 	| 'byok_blocked'
 	| 'region_unsupported'
 	| 'empty_answer'
+	| 'content_refused'
 	| 'upstream_error'
 	| 'internal_error';
 
@@ -347,6 +361,10 @@ export function classifyChatOutcome(
 	if ( errorCode === EMPTY_ANSWER_CODE ) {
 		return 'empty_answer';
 	}
+	const picture = PICTURE_OUTCOMES.get( errorCode );
+	if ( picture ) {
+		return picture;
+	}
 	switch ( status ) {
 		case 401:
 			return 'unauthorised';
@@ -354,8 +372,8 @@ export function classifyChatOutcome(
 			return 'rate_limited';
 		case 413:
 			return 'too_large';
-		// The only other 403 in chat is the BYOK block; the region refusal is
-		// handled above by its error code.
+		// The only other 403 in chat is the BYOK block; the region refusal and the
+		// picture codes are handled above by their error code.
 		case 403:
 			return 'byok_blocked';
 		case 400:

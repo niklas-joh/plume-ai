@@ -27,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  *     array{
  *         credit_limit: int|null,
- *         prices: array{generator: int, generator_batch: int, seo: int, images: int},
+ *         prices: array{generator: int, generator_batch: int, seo: int, images: int, picture: int},
  *         limits: array<string, array{user_bytes: int, system_bytes: int, max_tokens: int}>,
  *         enabled_providers: string[],
  *         models: array<string, string[]>,

@@ -351,6 +351,56 @@ class ContentTest extends IntegrationTestCase {
 		$this->assertSame( 'Now', get_post_meta( $post->ID, '_plume_seo_title', true ) );
 	}
 
+	public function test_a_first_description_can_be_saved_and_taken_away_again(): void {
+		$post = $this->post();
+		// A plugin that is not running kept this one, so it is nobody's to change.
+		update_post_meta( $post->ID, '_seopress_titles_desc', 'Fresh bread daily.' );
+		$seen = Content::seo( $post->ID );
+		$this->assertSame( '', $seen['og_description'] );
+
+		$saved = Content::save_seo( $post->ID, [ 'og_description' => 'Fresh bread daily.' ], $seen );
+
+		$this->assertSame( 'Fresh bread daily.', $saved['og_description'] );
+		$this->assertSame( 'Fresh bread daily.', get_post_meta( $post->ID, '_yoast_wpseo_metadesc', true ) );
+
+		$back = Content::save_seo( $post->ID, [ 'og_description' => '' ], $saved );
+
+		$this->assertSame( $seen, $back );
+		foreach ( [ '_plume_seo_description', '_yoast_wpseo_metadesc', 'rank_math_description', '_plume_seo_added' ] as $key ) {
+			$this->assertFalse( metadata_exists( 'post', $post->ID, $key ), $key );
+		}
+		$this->assertSame( 'Fresh bread daily.', get_post_meta( $post->ID, '_seopress_titles_desc', true ) );
+	}
+
+	public function test_a_description_someone_else_saved_cannot_be_emptied(): void {
+		$post = $this->post();
+		update_post_meta( $post->ID, '_plume_seo_description', 'Theirs' );
+
+		$refused = Content::save_seo( $post->ID, [ 'og_description' => '' ], Content::seo( $post->ID ) );
+
+		$this->assertSame( 'would_alter', $refused['code'] );
+		$this->assertSame( 'Theirs', get_post_meta( $post->ID, '_plume_seo_description', true ) );
+	}
+
+	public function test_no_description_is_written_where_it_could_not_be_saved(): void {
+		$post  = $this->post();
+		$calls = 0;
+		$count = static function ( $preempt ) use ( &$calls ) {
+			++$calls;
+			return $preempt;
+		};
+		add_filter( 'pre_http_request', $count );
+		ToolPermissions::set( ToolPermissions::SEO_META, ToolPermissions::MODE_NEVER );
+
+		$refused = Content::write_description( $post->ID );
+		$status  = Content::description_status();
+		remove_filter( 'pre_http_request', $count );
+
+		$this->assertSame( 'writes_off', $refused['code'] );
+		$this->assertSame( 'writes', $status['off'] );
+		$this->assertSame( 0, $calls );
+	}
+
 	public function test_a_question_is_asked_only_for_someone_who_may_change_words(): void {
 		$question = [
 			'task'   => 'Say whether this address is current.',

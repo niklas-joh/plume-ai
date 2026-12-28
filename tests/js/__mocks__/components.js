@@ -120,8 +120,8 @@ module.exports = {
 		),
 	NavigableMenu: ( { children, className, 'aria-label': label } ) =>
 		React.createElement( 'div', { role: 'menu', className, 'aria-label': label }, children ),
-	MenuItem: ( { children, onClick, className } ) =>
-		React.createElement( 'button', { role: 'menuitem', onClick, className }, children ),
+	MenuItem: ( { children, onClick, className, href } ) =>
+		React.createElement( href ? 'a' : 'button', { role: 'menuitem', onClick, className, href }, children ),
 	SelectControl: ( { label, help, value, onChange, options = [], disabled, 'aria-describedby': describedBy } ) =>
 		React.createElement(
 			'select',

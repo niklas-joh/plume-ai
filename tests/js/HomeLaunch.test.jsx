@@ -280,9 +280,25 @@ describe( 'the chat home', () => {
 		expect( card.querySelector( 'img' ).getAttribute( 'alt' ) ).toBe( '' );
 	} );
 
+	it( "makes an add-on's row with an address a link to that screen", async () => {
+		const url = '/wp-admin/admin.php?page=plume-site-check';
+		window.plumeData.links = {
+			starters: [ { list: 'check', label: 'Find dead links', url } ],
+		};
+		await mount();
+		await click( chip( 'Check' ) );
+
+		expect( row( 'Find dead links' ).getAttribute( 'href' ) ).toBe( url );
+	} );
+
 	it( 'shows a card without a picture, and none that no add-on filled', async () => {
 		window.plumeData.links = {
-			card: { title: 'Title', text: 'Text', url: '/wp-admin/', image: '' },
+			card: {
+				title: 'Title',
+				text: 'Text',
+				url: '/wp-admin/',
+				image: '',
+			},
 		};
 		await mount();
 

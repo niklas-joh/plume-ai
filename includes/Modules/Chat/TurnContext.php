@@ -39,7 +39,7 @@ final class TurnContext {
 	 * @param string                                           $system          System prompt.
 	 * @param array<int, array{role: string, content: string}> $messages     Provider history including the new user turn.
 	 * @param string                                           $plan_intent     'create', 'update' or '' from PlanGuard::intent() on the latest user message.
-	 * @param string                                           $waiting_draft   The unsaved draft as the provider is shown it (see WaitingDraft), or ''.
+	 * @param string                                           $waiting_draft   The unsaved draft or proposed change as the provider is shown it (see WaitingDraft), or ''.
 	 * @param string                                           $schedule_at     Day a new post was asked for (`2026-12-24T09:30`, site time), or ''.
 	 */
 	public function __construct(

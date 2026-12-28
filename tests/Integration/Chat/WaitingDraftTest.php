@@ -1,6 +1,6 @@
 <?php
 /**
- * Integration tests for sending the AI the unsaved post draft it may be asked to change.
+ * Integration tests for sending the AI the unsaved draft or proposed change it may be asked to change.
  *
  * @package Plume\Tests\Integration\Chat
  */
@@ -175,6 +175,154 @@ class WaitingDraftTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A post saved by the signed-in editor, with a change to it waiting in the conversation.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $conv_id Conversation waiting on the change.
+	 * @param array $args    Extra tool arguments.
+	 * @return array{0: int, 1: string} Post id and plan id.
+	 */
+	private function waiting_change( int $conv_id, array $args = [] ): array {
+		$post_id = self::factory()->post->create(
+			[
+				'post_author'  => self::$editor_user_id,
+				'post_content' => 'We open at ten.',
+			]
+		);
+		$plan_id = $this->waiting_plan(
+			$conv_id,
+			"We open at nine.\n\nOn Sundays we rest.",
+			'plan_update',
+			$args + [
+				'post_id' => $post_id,
+				'changes' => 'Opens an hour earlier',
+			]
+		);
+
+		return [ $post_id, $plan_id ];
+	}
+
+	/**
+	 * A further request about a proposed change goes with the proposal, not only the saved post.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_ai_is_shown_a_waiting_change_to_a_saved_post(): void {
+		$conv_id   = $this->conversation();
+		[ $post_id ] = $this->waiting_change(
+			$conv_id,
+			[
+				'new_title'   => 'Summer opening hours',
+				'status'      => 'pending',
+				'meta_fields' => [
+					[
+						'key'   => 'season',
+						'value' => 'summer',
+					],
+				],
+			]
+		);
+
+		$sent = $this->sent( $conv_id );
+
+		$this->assertStringContainsString( "call plan_update for post ID {$post_id}", $sent );
+		$this->assertStringContainsString( "Changes: Opens an hour earlier\nNew title: Summer opening hours\nStatus: pending\nExtra fields: {\"season\":\"summer\"}", $sent );
+		$this->assertStringContainsString( "We open at nine.\n\nOn Sundays we rest.", $sent );
+		$this->assertStringEndsWith( "Their message:\n" . self::ASKED, $sent );
+		$rows = $this->rest_do( 'GET', "/plume/v1/conversations/{$conv_id}/messages" )->get_data();
+		$this->assertSame( self::ASKED, $rows[0]['content'] );
+	}
+
+	/**
+	 * A title or status the change leaves alone is not listed, so the AI is not told to set one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_waiting_change_lists_only_what_it_changes(): void {
+		$conv_id = $this->conversation();
+		$this->waiting_change( $conv_id );
+
+		$sent = $this->sent( $conv_id );
+
+		$this->assertStringContainsString( 'Changes: Opens an hour earlier', $sent );
+		$this->assertStringNotContainsString( 'New title:', $sent );
+		$this->assertStringNotContainsString( 'Status:', $sent );
+		$this->assertStringNotContainsString( 'Extra fields:', $sent );
+	}
+
+	/**
+	 * Cases in which a proposed change is no longer one to build on.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, array{string}>
+	 */
+	public static function change_not_to_send(): array {
+		return [
+			'the post was saved since'                 => [ 'saved' ],
+			'the post is in the bin'                   => [ 'binned' ],
+			'they may no longer edit the post'         => [ 'locked' ],
+			'the post type is no longer allowed'       => [ 'type' ],
+			'nothing tells which version it was built' => [ 'unversioned' ],
+			'it has expired or been discarded'         => [ 'gone' ],
+			'switched off'                             => [ 'off' ],
+		];
+	}
+
+	/**
+	 * A proposal that could not be approved is not handed back to the AI.
+	 *
+	 * @since NEXT_VERSION
+	 * @dataProvider change_not_to_send
+	 * @param string $case What happened since the change was proposed.
+	 * @return void
+	 */
+	public function test_no_outdated_change_is_sent( string $case ): void {
+		$conv_id              = $this->conversation();
+		[ $post_id, $plan_id ] = $this->waiting_change( $conv_id );
+		$key                  = ToolExecutor::plan_transient_key( self::$editor_user_id, $plan_id );
+
+		switch ( $case ) {
+			case 'saved':
+				wp_update_post(
+					[
+						'ID'           => $post_id,
+						'post_content' => 'We open at eleven.',
+					]
+				);
+				break;
+			case 'binned':
+				wp_trash_post( $post_id );
+				break;
+			case 'locked':
+				add_filter( 'map_meta_cap', static fn( array $caps, string $cap ): array => 'edit_post' === $cap ? [ 'do_not_allow' ] : $caps, 10, 2 );
+				break;
+			case 'type':
+				add_filter( 'plume_allowed_post_types', static fn(): array => [ 'page' ] );
+				break;
+			case 'unversioned':
+				$plan = get_transient( $key );
+				unset( $plan['base_hash'] );
+				set_transient( $key, $plan, HOUR_IN_SECONDS );
+				break;
+			case 'gone':
+				delete_transient( $key );
+				break;
+			case 'off':
+				add_filter( 'plume_send_waiting_draft', '__return_false' );
+				break;
+		}
+
+		$this->rest_do( 'POST', "/plume/v1/conversations/{$conv_id}/messages", [ 'content' => self::ASKED ] );
+
+		$this->assertNotNull( $this->last_http_args, 'The provider was asked.' );
+		$this->assertStringContainsString( 'Make the opening shorter', $this->last_http_args['body'] );
+		$this->assertStringNotContainsString( 'On Sundays we rest.', $this->last_http_args['body'] );
+		$this->assertStringNotContainsString( '=== PROPOSAL ', $this->last_http_args['body'] );
+	}
+
+	/**
 	 * Cases in which there is no draft to send.
 	 *
 	 * @since NEXT_VERSION
@@ -183,7 +331,7 @@ class WaitingDraftTest extends IntegrationTestCase {
 	public static function nothing_to_send(): array {
 		return [
 			'no plan at all'                             => [ 'none', [] ],
-			'a change to a saved post'                   => [ 'update', [] ],
+			'SEO details, which the AI did not write here' => [ 'seo', [] ],
 			'a draft that has expired or been discarded' => [ 'gone', [] ],
 			'a draft that is another person\'s'          => [ 'other', [] ],
 			'the message holds their own edited draft'   => [ 'create', [ 'has_own_draft' => true ] ],
@@ -205,19 +353,12 @@ class WaitingDraftTest extends IntegrationTestCase {
 	public function test_no_draft_is_sent( string $case, array $params ): void {
 		$conv_id = $this->conversation();
 
-		if ( 'update' === $case ) {
-			$this->waiting_plan(
-				$conv_id,
-				'Secret draft words.',
-				'plan_update',
-				[
-					'post_id' => self::factory()->post->create(),
-					'changes' => 'Tighter',
-				]
-			);
-		} elseif ( 'none' !== $case ) {
+		if ( 'none' !== $case ) {
 			$plan_id = $this->waiting_plan( $conv_id, 'Secret draft words.' );
 			$key     = ToolExecutor::plan_transient_key( self::$editor_user_id, $plan_id );
+			if ( 'seo' === $case ) {
+				set_transient( $key, [ 'plan_type' => 'seo' ] + get_transient( $key ), HOUR_IN_SECONDS );
+			}
 			if ( 'other' === $case ) {
 				set_transient( ToolExecutor::plan_transient_key( self::$subscriber_user_id, $plan_id ), get_transient( $key ), HOUR_IN_SECONDS );
 			}

@@ -173,8 +173,9 @@ class ChatRestController {
 	 * @since NEXT_VERSION With a `request_id` this conversation already holds, returns 409
 	 *                     `message_already_received` and runs nothing, so a send repeated after
 	 *                     a dropped connection is not run or charged twice.
-	 * @since NEXT_VERSION A new post draft waiting for review is sent to the AI with the message
-	 *                     (see WaitingDraft), unless `has_own_draft` says the message holds it.
+	 * @since NEXT_VERSION A new post draft, or a change to a saved post, waiting for review is sent
+	 *                     to the AI with the message (see WaitingDraft), unless `has_own_draft` says
+	 *                     the message holds it.
 	 * @throws \Throwable Rethrown after the unanswered message is removed. A ProviderException is
 	 *                    caught and mapped to a response instead (see fail_turn()).
 	 */

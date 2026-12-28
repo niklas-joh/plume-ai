@@ -133,7 +133,8 @@ switch ( $step ) {
 			wp_publish_post( (int) $query['post'] );
 			$out['pages'][ $look ] = [ 'id' => (int) $query['post'], 'title' => $title ];
 		}
-		$content = '<!-- wp:paragraph --><p>Ordinary page.</p><!-- /wp:paragraph -->';
+		// With a link in its words, as the made pages have, so the theme's own link style shows here too.
+		$content = '<!-- wp:paragraph --><p>Ordinary page. See <a href="/visit">our visit page</a> for more.</p><!-- /wp:paragraph -->';
 		if ( $form ) {
 			$content .= "<!-- wp:shortcode -->[contact-form-7 id=\"$form\"]<!-- /wp:shortcode -->";
 		}

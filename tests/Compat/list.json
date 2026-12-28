@@ -30,5 +30,37 @@
 		"google-site-kit",
 		"advanced-custom-fields",
 		"polylang"
-	]
+	],
+	"more": {
+		"themes": [
+			"twentytwentyfour",
+			"twentytwentyone",
+			"twentyseventeen",
+			"colormag",
+			"extendable",
+			"go",
+			"hestia",
+			"ipsum",
+			"kubio",
+			"lightning",
+			"neve",
+			"sydney",
+			"zakra"
+		],
+		"plugins": [
+			"advanced-custom-fields",
+			"all-in-one-wp-security-and-firewall",
+			"code-snippets",
+			"google-site-kit",
+			"jetpack",
+			"polylang",
+			"really-simple-ssl",
+			"redirection",
+			"sg-cachepress",
+			"ultimate-addons-for-gutenberg",
+			"wordfence",
+			"wp-super-cache",
+			"wpforms-lite"
+		]
+	}
 }

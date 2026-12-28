@@ -24,6 +24,9 @@ use Plume\Pro\Runs\Setup;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupPrivacy;
 use Plume\Pro\SiteSetup\SiteSetup;
+use Plume\Pro\SiteWords\SiteWords;
+use Plume\Pro\SiteWords\WordsPrivacy;
+use Plume\Pro\SiteWords\WordsStore;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
 use Plume\Pro\Skills\Skills;
 
@@ -75,6 +78,8 @@ final class Plugin {
 		// Also before the compatibility check: stored runs hold personal data whatever Plume AI is doing.
 		RunPrivacy::register();
 		SetupPrivacy::register();
+		WordsPrivacy::register();
+		add_action( WordsStore::PRUNE_HOOK, [ WordsStore::class, 'prune' ] );
 		add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
 	}
 
@@ -86,6 +91,7 @@ final class Plugin {
 	 */
 	public static function deactivate(): void {
 		PlanMyWeekSchedule::disarm();
+		wp_unschedule_hook( WordsStore::PRUNE_HOOK );
 		self::unschedule_engine_actions();
 		delete_option( Setup::STARTED_OPTION );
 	}
@@ -139,6 +145,9 @@ final class Plugin {
 		PageLayouts::register();
 		if ( Api::supports( 'pages.make' ) ) {
 			SiteSetup::register();
+		}
+		if ( Api::supports( 'content.words' ) ) {
+			SiteWords::register();
 		}
 		if ( Setup::available() ) {
 			Setup::register();

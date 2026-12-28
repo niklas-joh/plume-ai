@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { isGoodSample } from '../../../src/admin/components/Design/SampleFrame';
-import { documentOf, frameSrc, usePreview, useTurn } from './frames';
-import { DESKTOP, useWidth } from './SiteFrame';
+import { usePreview, useTurn } from './frames';
+import { DESKTOP, documentOf, frameSrc, useWidth } from '../shared/frame';
 
 /**
  * The top of a page as a small picture. Decoration: the words beside it say

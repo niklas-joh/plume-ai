@@ -207,7 +207,7 @@ function toClaudeTools( tools: ToolParam[], stream: boolean, keep: boolean ) {
 // ── Claude ───────────────────────────────────────────────────────────────────
 
 /**
- * Claude Haiku 5.5: the current Haiku, answering the one-shot SEO feature.
+ * Claude Haiku 5.5: the current Haiku, answering the one-shot SEO and Images features.
  *
  * @since NEXT_VERSION
  */

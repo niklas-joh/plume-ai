@@ -17,6 +17,7 @@ Phone number
 Prices
 Private
 Proposed change
+Publish now
 Questions
 Reject
 Review
@@ -24,6 +25,7 @@ Save
 Save changes
 Saved.
 Saving…
+Schedule
 Someone else
 Started
 Status

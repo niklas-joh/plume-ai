@@ -610,7 +610,8 @@ async function captureThread(
 	id,
 	thread,
 	handlers,
-	ready
+	ready,
+	options = {}
 ) {
 	const log = await prepare( page, {
 		baseURL,
@@ -626,7 +627,7 @@ async function captureThread(
 	} );
 	await page.goto( `${ ADMIN }plume&chat=${ fx.CONVERSATIONS[ 0 ].id }` );
 	await ready( page );
-	await shoot( page, testInfo, log, { id, fullPage: false } );
+	await shoot( page, testInfo, log, { id, fullPage: false, ...options } );
 }
 
 /**
@@ -657,6 +658,45 @@ async function captureReview( args, id, plan, preview, ready ) {
 			},
 		],
 		( page ) => ready( page.locator( '.plume-review-drawer' ) )
+	);
+}
+
+/**
+ * Captures a saved chat with a new post waiting beside it.
+ *
+ * @param {Object}                                                args   As captureThread().
+ * @param {string}                                                id     Screen id.
+ * @param {(page: import('@playwright/test').Page) => Promise<void>} [then] What to do once the draft shows.
+ * @param {Object}                                                [options] Passed on to shoot().
+ * @return {Promise<void>}
+ */
+async function captureDraft( args, id, then, options ) {
+	await captureThread(
+		args,
+		id,
+		fx.CHAT_THREAD,
+		[
+			{
+				method: 'GET',
+				route: /^\/conversations\/\d+\/pending-plan$/,
+				reply: json( 200, { pending_plan: fx.PLAN_CREATE } ),
+			},
+			{
+				method: 'GET',
+				route: new RegExp( `^/plans/${ fx.PLAN_CREATE.id }/preview$` ),
+				reply: json( 200, fx.PLAN_CREATE_PREVIEW ),
+			},
+		],
+		async ( page ) => {
+			await expect(
+				page.getByRole( 'region', { name: 'Draft preview' } )
+			).toContainText( 'every loaf is shaped by hand', {
+				ignoreCase: true,
+				timeout: READY_TIMEOUT,
+			} );
+			await then?.( page );
+		},
+		options
 	);
 }
 
@@ -1594,21 +1634,33 @@ const CAPTURE = {
 		);
 	},
 
-	async 'review-new-post'( args ) {
-		await captureReview(
+	async 'chat-draft'( args ) {
+		await captureDraft( args, 'chat-draft' );
+	},
+
+	async 'chat-draft-menu'( args ) {
+		await captureDraft(
 			args,
-			'review-new-post',
-			fx.PLAN_CREATE,
-			fx.PLAN_CREATE_PREVIEW,
-			( drawer ) =>
-				expect( drawer ).toContainText(
-					'every loaf is shaped by hand',
-					{
-						ignoreCase: true,
-						timeout: READY_TIMEOUT,
-					}
-				)
+			'chat-draft-menu',
+			async ( page ) => {
+				await page
+					.getByRole( 'button', { name: 'More ways to save' } )
+					.click();
+				await expect(
+					page.getByRole( 'menuitem', { name: 'Publish now' } )
+				).toBeVisible( { timeout: READY_TIMEOUT } );
+			},
+			{ keepFocus: true }
 		);
+	},
+
+	async 'chat-draft-tab'( args ) {
+		await captureDraft( args, 'chat-draft-tab', async ( page ) => {
+			await page.getByRole( 'tab', { name: 'Chat' } ).click();
+			await expect(
+				page.locator( '.plume-composer__input' )
+			).toBeVisible( { timeout: READY_TIMEOUT } );
+		} );
 	},
 
 	async 'editor-page'( args ) {

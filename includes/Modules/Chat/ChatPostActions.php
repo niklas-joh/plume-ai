@@ -344,16 +344,18 @@ final class ChatPostActions {
 	/**
 	 * Remember which assistant message carried a plan, so applying it can be recorded there.
 	 *
-	 * Lives as long as the plan transient itself (one hour).
+	 * Lives as long as the plan transient itself.
 	 *
 	 * @since 2.3.0
+	 * @since NEXT_VERSION Takes the plan's lifetime.
 	 * @param int    $user_id    Owner of the plan and the conversation.
 	 * @param string $plan_id    Plan id.
 	 * @param int    $conv_id    Conversation id.
 	 * @param int    $message_id Assistant message id; 0 (a failed insert) stores nothing.
+	 * @param int    $lifetime   Seconds the plan is kept.
 	 * @return void
 	 */
-	public static function remember_plan_message( int $user_id, string $plan_id, int $conv_id, int $message_id ): void {
+	public static function remember_plan_message( int $user_id, string $plan_id, int $conv_id, int $message_id, int $lifetime = HOUR_IN_SECONDS ): void {
 		if ( $message_id <= 0 || '' === $plan_id ) {
 			return;
 		}
@@ -363,7 +365,7 @@ final class ChatPostActions {
 				'conversation_id' => $conv_id,
 				'message_id'      => $message_id,
 			],
-			HOUR_IN_SECONDS
+			$lifetime
 		);
 	}
 

@@ -114,6 +114,12 @@ class ChatRestController {
 							'default' => '',
 							'enum'    => [ '', StarterRunner::WRITE_POST ],
 						],
+						// The day a new post was asked for on the Calendar, checked before it is kept.
+						'schedule_at'     => [
+							'type'              => 'string',
+							'default'           => '',
+							'sanitize_callback' => 'sanitize_text_field',
+						],
 						// The message carries the person's own version of the draft that waits.
 						'has_own_draft'   => [
 							'type'    => 'boolean',
@@ -363,6 +369,7 @@ class ChatRestController {
 			messages:        $messages,
 			plan_intent:     $plan_intent,
 			waiting_draft:   $waiting_draft,
+			schedule_at:     (string) $request->get_param( 'schedule_at' ),
 		);
 	}
 

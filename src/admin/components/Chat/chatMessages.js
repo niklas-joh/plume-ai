@@ -37,6 +37,19 @@ export function opensInReviewDrawer( plan ) {
 }
 
 /**
+ * Whether a plan is a new post waiting to be saved, which the chat screen shows
+ * beside the chat.
+ *
+ * @param {Object|null|undefined} plan Pending plan from the REST response.
+ * @return {boolean} True for a new post.
+ */
+export function isPostDraft( plan ) {
+	return (
+		plan?.plan_type === 'create' && ( plan.post_type ?? 'post' ) === 'post'
+	);
+}
+
+/**
  * Attach a restored pending plan to the conversation's latest reply.
  *
  * Messages loaded from the server carry no plan, so after a reload the

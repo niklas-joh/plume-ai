@@ -170,6 +170,18 @@ class DraftPageTest extends IntegrationTestCase {
 		$this->assertNotSame( '', $this->preview( $this->stage( [ 'title' => 'Bread &amp; butter' ] ) )['draft_url'] );
 	}
 
+	public function test_the_draft_carries_the_day_it_was_asked_for(): void {
+		$plan_id = $this->stage();
+		$url     = $this->preview( $plan_id )['draft_url'];
+		$key     = ToolExecutor::plan_transient_key( get_current_user_id(), $plan_id );
+		$day     = gmdate( 'Y-m-d', time() + WEEK_IN_SECONDS );
+		set_transient( $key, [ 'suggested_date' => $day . 'T09:00' ] + get_transient( $key ), HOUR_IN_SECONDS );
+
+		$this->assertDrawn( $url );
+
+		$this->assertSame( $day . ' 09:00', get_the_date( 'Y-m-d H:i' ) );
+	}
+
 	public function test_comments_show_as_they_would_on_the_saved_post(): void {
 		$url = $this->preview( $this->stage() )['draft_url'];
 

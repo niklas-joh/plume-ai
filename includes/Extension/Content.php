@@ -17,6 +17,7 @@ use Plume\PageMake\FrontFrame;
 use Plume\PageMake\PageAuthor;
 use Plume\PageMake\PageBuilder;
 use Plume\Tools\MetaAccess;
+use Plume\Tools\ToolCall;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
@@ -100,6 +101,17 @@ final class Content {
 		'content' => 'post_content',
 		'excerpt' => 'post_excerpt',
 	];
+
+	/**
+	 * What the person typed in the chat turn now running, for a chat tool to check that words it
+	 * is about to use came from the person and not from the site or the AI.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string '' outside a chat turn.
+	 */
+	public static function request(): string {
+		return ToolCall::request();
+	}
 
 	/**
 	 * Why this person cannot change something now. Changes nothing.

@@ -25,7 +25,11 @@ export function generatorCancelCreditUnits( rawTokenUnits: number ): number {
 	return Math.min( rawTokenUnits, GENERATOR_CREDITS );
 }
 export const SEO_CREDITS = 1;
-export const IMAGE_CREDITS = 15;
+/**
+ * The `images` feature makes no picture: it writes the short image prompt and
+ * alt text behind "Write from post", so it is priced like an SEO text.
+ */
+export const IMAGE_CREDITS = 1;
 
 /**
  * Flat per-call credit cost for the features that are not token weighted. Chat

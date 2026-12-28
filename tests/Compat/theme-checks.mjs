@@ -152,11 +152,35 @@ async function axe( page ) {
 		const { violations } = await window.axe.run( root, {
 			runOnly: [ 'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa' ],
 		} );
-		return violations.map( ( { id, help, nodes } ) => ( {
-			id,
-			help,
-			nodes: nodes.length,
-		} ) );
+		// Contrast failures on links are kept apart by the link's colour and how light it sits,
+		// because a theme's link colour shows wherever there is a link.
+		const found = new Map();
+		for ( const { id, help, nodes } of violations ) {
+			for ( const node of nodes ) {
+				const { fgColor, bgColor } = node.any[ 0 ]?.data || {};
+				let rule = id;
+				if (
+					'color-contrast' === id &&
+					node.html.startsWith( '<a ' ) &&
+					fgColor &&
+					bgColor
+				) {
+					const hex = bgColor.match( /[0-9a-f]{2}/gi );
+					const light =
+						hex && hex.length === 3
+							? 0.2126 * parseInt( hex[ 0 ], 16 ) +
+									0.7152 * parseInt( hex[ 1 ], 16 ) +
+									0.0722 * parseInt( hex[ 2 ], 16 ) >
+								127
+							: false;
+					rule = `${ id }/link/${ fgColor }/${ light ? 'light' : 'dark' }`;
+				}
+				const seen = found.get( rule ) || { id: rule, help, nodes: 0 };
+				seen.nodes++;
+				found.set( rule, seen );
+			}
+		}
+		return [ ...found.values() ];
 	} );
 }
 

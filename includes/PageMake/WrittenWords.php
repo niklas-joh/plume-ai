@@ -630,7 +630,11 @@ final class WrittenWords {
 		$day = '(?:0?[1-9]|[12]\d|3[01])[./](?:0?[1-9]|1[0-2])(?:[./](?:19|20)?\d\d)?';
 		// Thousands: a short first group, or a round last one, which numbers to dial do not have.
 		$amount = '[1-9]\d?(?:[\p{Zs}.]\d{3})+|[1-9]\d{2}(?:[\p{Zs}.]\d{3})*[\p{Zs}.]000';
-		if ( 1 === preg_match( "~^(?:{$time}{$dash}{$time}|{$year}{$dash}{$year}|{$date}|{$day}\.?{$dash}{$day}|{$amount})$~u", $digits ) ) {
+		// From one amount to another, where either end may be a round hundred, as in "900-1 500".
+		$end = "(?:{$amount}|[1-9]\d?00)";
+		// A short count in brackets after the figure is caught up to its last digit: "1990-2020 (30".
+		$figure = (string) preg_replace( '~\p{Zs}*\([1-9]\p{Nd}{0,3}$~u', '', $digits );
+		if ( 1 === preg_match( "~^(?:{$time}{$dash}{$time}|{$year}{$dash}{$year}|{$date}|{$day}\.?{$dash}{$day}|{$amount}|{$end}{$dash}{$end})$~u", $figure ) ) {
 			return true;
 		}
 		$money = '[£$€¥₹]|SEK|USD|EUR|GBP|NOK|DKK|CHF|kr';

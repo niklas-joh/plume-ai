@@ -158,10 +158,11 @@ describe( 'per-feature default model', () => {
 	// Chat answers on Sonnet 5.5 by default.
 	const SONNET = SONNET_5_5;
 
-	it( 'compiles seo to Claude Haiku 5.5, the generator to Sonnet 5.5 and nothing else', () => {
+	it( 'compiles seo and images to Claude Haiku 5.5, the generator to Sonnet 5.5 and nothing else', () => {
 		expect( FEATURE_DEFAULT_MODELS ).toEqual( {
 			seo: { claude: HAIKU },
 			generator: { claude: SONNET_5_5 },
+			images: { claude: HAIKU },
 		} );
 	} );
 
@@ -231,29 +232,22 @@ describe( 'per-feature default model', () => {
 		}
 	);
 
+	it.each( [
+		[ 'seo', 'free' ],
+		[ 'seo', 'pro_managed' ],
+		[ 'images', 'free' ],
+		[ 'images', 'pro_managed' ],
+	] as const )( '%s with no model gets Haiku on %s', ( feature, tier ) => {
+		expect(
+			getModelForTier( 'claude', tier, DEFAULT_TIER_MODELS, undefined, feature )
+		).toBe( HAIKU );
+	} );
+
 	it.each( [ 'free', 'pro_managed' ] as const )(
-		'seo with no model gets Haiku on %s',
+		'chat with no model keeps the tier default on %s',
 		( tier ) => {
 			expect(
-				getModelForTier( 'claude', tier, DEFAULT_TIER_MODELS, undefined, 'seo' )
-			).toBe( HAIKU );
-		}
-	);
-
-	it.each( [ 'chat', 'images' ] as const )(
-		'%s with no model keeps the tier default',
-		( feature ) => {
-			expect(
-				getModelForTier( 'claude', 'free', DEFAULT_TIER_MODELS, undefined, feature )
-			).toBe( SONNET );
-			expect(
-				getModelForTier(
-					'claude',
-					'pro_managed',
-					DEFAULT_TIER_MODELS,
-					undefined,
-					feature
-				)
+				getModelForTier( 'claude', tier, DEFAULT_TIER_MODELS, undefined, 'chat' )
 			).toBe( SONNET );
 		}
 	);

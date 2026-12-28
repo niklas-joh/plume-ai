@@ -2,22 +2,32 @@
 /**
  * Does the change break Plume on a popular theme, or beside a popular plugin?
  *
- *   node tests/Compat/run.mjs themes|plugins --base <checkout> [--head <checkout>] [--out <dir>]
- *                             [--only <slug,slug>] [--workers <n>] [--list <file>]
+ *   node tests/Compat/run.mjs themes|plugins [--base <checkout>] [--head <checkout>] [--out <dir>]
+ *                             [--only <slug,slug>] [--workers <n>] [--list <file>] [--full]
+ *                             [--wordpress <zip address>]
  *
- * Each theme or plugin is tried on the base checkout and then on the changed one, with the same
- * downloads, the same content and a fresh copy of the site's database each time. It fails only for
- * what is new with the change. No AI calls and no secrets. See README.md beside this file.
+ * With --base, each theme or plugin is tried on the base checkout and then on the changed one, with
+ * the same downloads, the same content and a fresh copy of the site's database each time, and it
+ * fails only for what is new with the change. Without it, only the head is tried and what was found
+ * is written down for weekly.mjs to compare with last week. No AI calls and no secrets. See
+ * README.md beside this file.
  */
 import { execFile } from 'node:child_process';
 import { promisify, parseArgs } from 'node:util';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { chromium } from '@playwright/test';
-import { judge, report, normalise, onOrdinaryPage } from './compare.mjs';
+import {
+	judge,
+	report,
+	normalise,
+	onOrdinaryPage,
+	newerThan,
+} from './compare.mjs';
 import { checkTheme } from './theme-checks.mjs';
 import { checkPlugins } from './plugin-checks.mjs';
-import { firstLine } from './browser.mjs';
+import { DROPPED, firstLine } from './browser.mjs';
 
 const HERE = import.meta.dirname;
 const exec = promisify( execFile );
@@ -31,21 +41,31 @@ const { values, positionals } = parseArgs( {
 		list: { type: 'string', default: path.join( HERE, 'list.json' ) },
 		only: { type: 'string' },
 		workers: { type: 'string', default: '3' },
+		full: { type: 'boolean', default: false },
+		wordpress: { type: 'string' },
 	},
 } );
 const [ mode ] = positionals;
-if ( ! [ 'themes', 'plugins' ].includes( mode ) || ! values.base ) {
-	console.error( 'Usage: run.mjs themes|plugins --base <checkout>' );
+if ( ! [ 'themes', 'plugins' ].includes( mode ) ) {
+	console.error( 'Usage: run.mjs themes|plugins [--base <checkout>]' );
 	process.exit( 2 );
 }
 
 const sides = {
-	base: fs.realpathSync( values.base ),
+	base: values.base ? fs.realpathSync( values.base ) : null,
 	head: fs.realpathSync( values.head ),
 };
+const SIDES = sides.base ? [ 'base', 'head' ] : [ 'head' ];
 const out = path.resolve( values.out, mode );
-const work = path.join( out, 'work' );
+// Outside the checkout: a test site inside it would sit under the folder Plume is linked from, and
+// WordPress would then take every other plugin there for part of Plume.
+const work = path.join( os.tmpdir(), 'plume-compat', mode );
 const list = JSON.parse( fs.readFileSync( values.list, 'utf8' ) );
+// The weekly run tries the longer lists: the everyday names and the rest.
+const names = ( key ) => [
+	...list[ key ],
+	...( values.full ? list.more[ key ] : [] ),
+];
 const BASELINE = 'themes' === mode ? 'twentytwentyfive' : 'none';
 const FORMS = 'contact-form-7';
 const PORT_BASE = 8901;
@@ -109,7 +129,8 @@ const CURL = [
  *
  * @param {string} kind theme or plugin.
  * @param {string} slug Its wordpress.org name.
- * @return {Promise<string>} Address of the zip.
+ * @return {Promise<{link: string, requires: string}>} Address of the zip, and the WordPress it
+ *                                                     says it needs.
  */
 async function releaseAddress( kind, slug ) {
 	const answer = JSON.parse(
@@ -122,7 +143,7 @@ async function releaseAddress( kind, slug ) {
 	if ( ! link.startsWith( 'https://downloads.wordpress.org/' ) ) {
 		throw new Error( `no download address for ${ slug }` );
 	}
-	return link;
+	return { link, requires: String( answer.requires || '' ) };
 }
 
 /**
@@ -130,22 +151,22 @@ async function releaseAddress( kind, slug ) {
  *
  * @param {string} kind theme or plugin.
  * @param {string} slug Its wordpress.org name.
- * @return {Promise<string|null>} The unpacked folder, or null when it could not be had.
+ * @return {Promise<{folder: string, requires: string}|null>} The unpacked folder and the WordPress
+ *                                                              it needs, or null when it could
+ *                                                              not be had.
  */
 async function download( kind, slug ) {
 	const zip = path.join( work, 'zips', `${ kind }-${ slug }.zip` );
 	const into = path.join( work, 'packages', `${ kind }-${ slug }` );
 	try {
-		await sh( 'curl', [
-			...CURL,
-			'-o',
-			zip,
-			await releaseAddress( kind, slug ),
-		] );
+		const { link, requires } = await releaseAddress( kind, slug );
+		await sh( 'curl', [ ...CURL, '-o', zip, link ] );
 		fs.mkdirSync( into );
 		await sh( 'unzip', [ '-q', zip, '-d', into ] );
 		const folder = path.join( into, slug );
-		return fs.statSync( folder ).isDirectory() ? folder : null;
+		return fs.statSync( folder ).isDirectory()
+			? { folder, requires }
+			: null;
 	} catch ( error ) {
 		console.log(
 			`${ kind } ${ slug } was not downloaded: ${ error.message }`
@@ -193,6 +214,7 @@ async function startSite( side, slot ) {
 	);
 	return {
 		side,
+		installed: new Set(),
 		env,
 		dir,
 		wp,
@@ -229,8 +251,11 @@ async function seed( site, step, ...args ) {
 	try {
 		return await run( path.join( HERE, 'seed.php' ) );
 	} catch ( error ) {
+		if ( 'base' !== site.side ) {
+			throw error;
+		}
 		const own = path.join( sides.base, 'tests/Compat/seed.php' );
-		if ( 'base' !== site.side || ! fs.existsSync( own ) ) {
+		if ( ! fs.existsSync( own ) ) {
 			throw error;
 		}
 		return run( own );
@@ -246,10 +271,14 @@ async function seed( site, step, ...args ) {
  * @param {Object} packages Unpacked folder by `kind-slug`.
  */
 function install( site, kind, slug, packages ) {
-	const from = packages[ `${ kind }-${ slug }` ];
+	const name = `${ kind }-${ slug }`;
+	const from = packages[ name ]?.folder;
 	const to = path.join( site.content, `${ kind }s`, slug );
-	if ( from && ! fs.existsSync( to ) ) {
+	if ( from && ! site.installed.has( name ) ) {
+		// WordPress comes with a few themes. The download is what sites run, so it replaces them.
+		fs.rmSync( to, { recursive: true, force: true } );
 		fs.cpSync( from, to, { recursive: true } );
+		site.installed.add( name );
 	}
 }
 
@@ -309,9 +338,18 @@ function phpErrors( site ) {
  * @param {Object} options.packages Downloads.
  * @param {string} options.dir      Where this case keeps its pictures.
  * @param {Object} options.versions Filled with the versions seen.
+ * @param {boolean} options.forms   Whether the contact form plugin is on the theme sites.
  * @return {Promise<{findings?: Object[], error?: string}>} Result.
  */
-async function runSide( { site, subject, browser, packages, dir, versions } ) {
+async function runSide( {
+	site,
+	subject,
+	browser,
+	packages,
+	dir,
+	versions,
+	forms,
+} ) {
 	const folders = [ sides[ site.side ], site.wp ];
 	const slugs = 'none' === subject ? [] : subject.split( '+' );
 	const refused = ( answer ) => {
@@ -335,12 +373,13 @@ async function runSide( { site, subject, browser, packages, dir, versions } ) {
 		restore( site );
 		let findings;
 		let pages;
+		const ran = [];
 		if ( 'themes' === mode ) {
 			install( site, 'theme', subject, packages );
 			refused( await seed( site, 'theme', subject ) );
 			const seeded = await seed( site, 'pages' );
 			findings = await checkTheme( { ...options, seeded } );
-			if ( packages[ `plugin-${ FORMS }` ] && ! seeded.form ) {
+			if ( forms && ! seeded.form ) {
 				findings.push( missing( 'contact form' ) );
 			}
 			pages = Object.keys( seeded.pages );
@@ -352,8 +391,16 @@ async function runSide( { site, subject, browser, packages, dir, versions } ) {
 			let seeded;
 			findings = await checkPlugins( {
 				...options,
+				ran,
 				seed: async () => ( seeded = await seed( site, 'content' ) ),
 			} );
+			// Plume makes no pages beside the classic editor, so it says no to choosing a design.
+			if ( slugs.includes( 'classic-editor' ) ) {
+				findings = findings.filter(
+					( { key } ) =>
+						'REST reads//plume/v1/design-choice/403' !== key
+				);
+			}
 			if ( slugs.includes( FORMS ) && ! seeded.form_page ) {
 				findings.push( missing( 'contact form' ) );
 			}
@@ -361,7 +408,11 @@ async function runSide( { site, subject, browser, packages, dir, versions } ) {
 				findings.push( missing( 'Elementor page' ) );
 			}
 		}
-		return { pages, findings: [ ...findings, ...phpErrors( site ) ] };
+		return {
+			pages,
+			ran,
+			findings: [ ...findings, ...phpErrors( site ) ],
+		};
 	} catch ( error ) {
 		return { error: normalise( firstLine( error ), folders ) };
 	}
@@ -406,16 +457,39 @@ function explain( verdict, results ) {
 
 const started = Date.now();
 const since = ( from ) => `${ Math.round( ( Date.now() - from ) / 1000 ) }s`;
-fs.rmSync( out, { recursive: true, force: true } );
+for ( const folder of [ out, work ] ) {
+	fs.rmSync( folder, { recursive: true, force: true } );
+}
 for ( const folder of [ 'zips', 'packages', 'shots', 'home' ] ) {
 	fs.mkdirSync( path.join( work, folder ), { recursive: true } );
+}
+
+// site.sh downloads the newest WordPress only when this file is not there already.
+if ( values.wordpress ) {
+	const address = new URL( values.wordpress );
+	if (
+		'https:' !== address.protocol ||
+		! [ 'wordpress.org', 'downloads.wordpress.org' ].includes(
+			address.hostname
+		)
+	) {
+		throw new Error( 'WordPress is only downloaded from wordpress.org' );
+	}
+	const cache = path.join( work, 'prepare', 'cache' );
+	fs.mkdirSync( cache, { recursive: true } );
+	await sh( 'curl', [
+		...CURL,
+		'-o',
+		path.join( cache, 'wordpress.zip' ),
+		address.href,
+	] );
 }
 
 const wanted = values.only?.split( ',' );
 const subjects = (
 	'themes' === mode
-		? list.themes
-		: [ 'none', ...list.plugins, list.busy.join( '+' ) ]
+		? names( 'themes' )
+		: [ 'none', ...names( 'plugins' ), list.busy.join( '+' ) ]
 ).filter( ( s ) => ! wanted || wanted.includes( s ) || s === BASELINE );
 
 // Fetched once, so both sides get the same versions.
@@ -423,33 +497,41 @@ const kind = 'themes' === mode ? 'theme' : 'plugin';
 const needed = new Set(
 	subjects.flatMap( ( s ) => ( 'none' === s ? [] : s.split( '+' ) ) )
 );
-needed.delete( 'twentytwentyfive' );
+// Before and after a change, the copy that comes with WordPress does. Weekly, the newest one is
+// the point.
+if ( sides.base ) {
+	needed.delete( 'twentytwentyfive' );
+}
 const packages = {};
 await Promise.all( [
 	...[ ...needed ].map( async ( slug ) => {
 		packages[ `${ kind }-${ slug }` ] = await download( kind, slug );
 	} ),
 	'themes' === mode
-		? download( 'plugin', FORMS ).then( ( folder ) => {
-				packages[ `plugin-${ FORMS }` ] = folder;
+		? download( 'plugin', FORMS ).then( ( found ) => {
+				packages[ `plugin-${ FORMS }` ] = found;
 			} )
 		: null,
 ] );
 console.log( `Downloads took ${ since( started ) }` );
 
 // The same lock file means the same packages, so the base need not install them again.
-const [ baseLock, headLock ] = [ 'base', 'head' ].map( ( side ) =>
-	fs.readFileSync( path.join( sides[ side ], 'package-lock.json' ), 'utf8' )
-);
-const basePackages = path.join( sides.base, 'node_modules' );
+const basePackages = sides.base && path.join( sides.base, 'node_modules' );
+const sameLock =
+	sides.base &&
+	new Set(
+		SIDES.map( ( side ) =>
+			fs.readFileSync(
+				path.join( sides[ side ], 'package-lock.json' ),
+				'utf8'
+			)
+		)
+	).size === 1;
 
-for ( const side of [ 'head', 'base' ] ) {
+// The head first, so that what it installed can be linked.
+for ( const side of [ ...SIDES ].reverse() ) {
 	const from = Date.now();
-	if (
-		'base' === side &&
-		baseLock === headLock &&
-		! fs.existsSync( basePackages )
-	) {
+	if ( 'base' === side && sameLock && ! fs.existsSync( basePackages ) ) {
 		await sh( 'cp', [
 			'-al',
 			path.join( sides.head, 'node_modules' ),
@@ -472,6 +554,20 @@ const browser = await chromium.launch( {
 	executablePath: process.env.COMPAT_CHROMIUM || undefined,
 } );
 let wordpress = '';
+let forms = false;
+
+/**
+ * What in a case says it needs a newer WordPress than this one, so would refuse to be switched on.
+ *
+ * @param {string[]} slugs Themes or plugins.
+ * @return {string} Their names, or ''.
+ */
+const needNewer = ( slugs ) =>
+	slugs
+		.filter( ( slug ) =>
+			newerThan( packages[ `${ kind }-${ slug }` ]?.requires, wordpress )
+		)
+		.join( ', ' );
 
 /**
  * One pair of sites, taking the next case until none is left.
@@ -480,11 +576,22 @@ let wordpress = '';
  */
 async function worker( slot ) {
 	const pair = {};
-	for ( const side of [ 'base', 'head' ] ) {
+	for ( const side of SIDES ) {
 		const site = await startSite( side, slot );
 		sites.push( site );
 		pair[ side ] = site;
-		const forms = 'themes' === mode && packages[ `plugin-${ FORMS }` ];
+		wordpress ||=
+			fs
+				.readFileSync(
+					path.join( site.wp, 'wp-includes/version.php' ),
+					'utf8'
+				)
+				.match( /\$wp_version = '([^']+)'/ )?.[ 1 ] ?? '';
+		const contact = packages[ `plugin-${ FORMS }` ];
+		forms =
+			'themes' === mode &&
+			Boolean( contact ) &&
+			! newerThan( contact.requires, wordpress );
 		if ( forms ) {
 			install( site, 'plugin', FORMS, packages );
 		}
@@ -494,18 +601,20 @@ async function worker( slot ) {
 			path.join( site.dir, 'database-clean' ),
 			{ recursive: true }
 		);
-		wordpress ||=
-			fs
-				.readFileSync(
-					path.join( site.wp, 'wp-includes/version.php' ),
-					'utf8'
-				)
-				.match( /\$wp_version = '([^']+)'/ )?.[ 1 ] ?? '';
 	}
 	for ( let subject = queue.shift(); subject; subject = queue.shift() ) {
-		const missing = (
-			'none' === subject ? [] : subject.split( '+' )
-		).filter( ( slug ) => null === packages[ `${ kind }-${ slug }` ] );
+		const slugs = 'none' === subject ? [] : subject.split( '+' );
+		const missing = slugs.filter(
+			( slug ) => null === packages[ `${ kind }-${ slug }` ]
+		);
+		// Weekly, a theme tried without the form would look as if its form faults had gone.
+		if (
+			! sides.base &&
+			'themes' === mode &&
+			null === packages[ `plugin-${ FORMS }` ]
+		) {
+			missing.push( FORMS );
+		}
 		if ( missing.length ) {
 			results.push( {
 				subject,
@@ -513,17 +622,34 @@ async function worker( slot ) {
 			} );
 			continue;
 		}
+		if ( ! sides.base && needNewer( slugs ) ) {
+			results.push( { subject, tooNew: needNewer( slugs ) } );
+			continue;
+		}
 		const from = Date.now();
 		const result = { subject };
-		for ( const side of [ 'base', 'head' ] ) {
-			result[ side ] = await runSide( {
-				site: pair[ side ],
-				subject,
-				browser,
-				packages,
-				versions,
-				dir: path.join( work, 'shots', side, subject.slice( 0, 60 ) ),
-			} );
+		for ( const side of SIDES ) {
+			const attempt = () =>
+				runSide( {
+					site: pair[ side ],
+					subject,
+					browser,
+					packages,
+					versions,
+					forms,
+					dir: path.join(
+						work,
+						'shots',
+						side,
+						subject.slice( 0, 60 )
+					),
+				} );
+			result[ side ] = await attempt();
+			// The test server now and then drops a connection, which says nothing about the case.
+			if ( DROPPED.test( result[ side ].error ) ) {
+				console.log( `${ subject }: connection dropped, trying again` );
+				result[ side ] = await attempt();
+			}
 		}
 		results.push( result );
 		console.log( `${ subject }: ${ since( from ) }` );
@@ -549,28 +675,75 @@ try {
 	}
 }
 
-if ( 'themes' === mode && null === packages[ `plugin-${ FORMS }` ] ) {
-	results.push( {
-		subject: FORMS,
-		skipped: 'could not be downloaded, so no contact form was checked',
-	} );
-}
-results.sort( ( a, b ) => a.subject.localeCompare( b.subject ) );
+results.sort( ( x, y ) => x.subject.localeCompare( y.subject ) );
 
-const verdict = judge( results, BASELINE );
-explain( verdict, results );
-const title = `${ 'themes' === mode ? 'Theme' : 'Plugin' } compatibility, WordPress ${ wordpress }`;
-const text = report( title, verdict, versions );
-fs.writeFileSync( path.join( out, 'report.md' ), text );
-fs.writeFileSync(
-	path.join( out, 'results.json' ),
-	JSON.stringify( { verdict, versions, results }, null, '\t' )
-);
-if ( process.env.GITHUB_STEP_SUMMARY ) {
-	fs.appendFileSync( process.env.GITHUB_STEP_SUMMARY, `${ text }\n` );
+/**
+ * One side only: keep what was found for weekly.mjs, with the pictures for a person.
+ */
+function record() {
+	const pictures = path.join( out, 'pictures' );
+	fs.mkdirSync( pictures, { recursive: true } );
+	const lines = [ `## ${ mode }, WordPress ${ wordpress }`, '' ];
+	for ( const { subject, skipped, tooNew, head } of results ) {
+		const why =
+			skipped || head?.error || ( tooNew && `${ tooNew } needs newer` );
+		if ( why ) {
+			lines.push( `- ${ subject }: ${ why }` );
+			continue;
+		}
+		for ( const { where, text, picture } of head.findings ) {
+			lines.push( `- ${ subject }, ${ where }: ${ text }` );
+			const name = `${ subject.slice( 0, 60 ) }-${ path.basename( picture || '' ) }`;
+			if ( picture && fs.existsSync( picture ) ) {
+				fs.copyFileSync( picture, path.join( pictures, name ) );
+			}
+		}
+	}
+	fs.writeFileSync(
+		path.join( out, 'report.md' ),
+		`${ lines.join( '\n' ) }\n`
+	);
+	fs.writeFileSync(
+		path.join( out, 'results.json' ),
+		JSON.stringify( { wordpress, versions, forms, results }, null, '\t' )
+	);
+	console.log( `Took ${ since( started ) }` );
 }
-console.log( `\n${ text }\nTook ${ since( started ) }` );
-for ( const { subject, why } of [ ...verdict.notChecked, ...verdict.partly ] ) {
-	console.log( `::warning::${ subject } was not checked: ${ why }` );
+
+/**
+ * Before and after a change: judge, report and fail for what is new.
+ */
+function compare() {
+	if ( 'themes' === mode && null === packages[ `plugin-${ FORMS }` ] ) {
+		results.push( {
+			subject: FORMS,
+			skipped: 'could not be downloaded, so no contact form was checked',
+		} );
+	}
+	const verdict = judge( results, BASELINE );
+	explain( verdict, results );
+	const title = `${ 'themes' === mode ? 'Theme' : 'Plugin' } compatibility, WordPress ${ wordpress }`;
+	const text = report( title, verdict, versions );
+	fs.writeFileSync( path.join( out, 'report.md' ), text );
+	fs.writeFileSync(
+		path.join( out, 'results.json' ),
+		JSON.stringify( { verdict, versions, results }, null, '\t' )
+	);
+	if ( process.env.GITHUB_STEP_SUMMARY ) {
+		fs.appendFileSync( process.env.GITHUB_STEP_SUMMARY, `${ text }\n` );
+	}
+	console.log( `\n${ text }\nTook ${ since( started ) }` );
+	for ( const { subject, why } of [
+		...verdict.notChecked,
+		...verdict.partly,
+	] ) {
+		console.log( `::warning::${ subject } was not checked: ${ why }` );
+	}
+	process.exitCode = verdict.failed.length ? 1 : 0;
 }
-process.exitCode = verdict.failed.length ? 1 : 0;
+
+if ( sides.base ) {
+	compare();
+} else {
+	record();
+}

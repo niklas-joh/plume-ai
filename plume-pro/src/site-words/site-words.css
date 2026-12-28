@@ -1,0 +1,417 @@
+/* A change across the site: the places on one side, the page on the other.
+   Grey fills and space tell the parts apart, as in the site set-up. */
+
+body.wp-admin[class*="_page_plume-site-words"] #wpcontent {
+	padding-inline-start: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-words"] #wpbody-content {
+	padding-bottom: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-words"] #wpfooter {
+	display: none;
+}
+
+.plume-words-screen > .wp-header-end {
+	display: none;
+}
+
+.plume-words {
+	display: flex;
+	flex-direction: column;
+	height: calc(100vh - var(--plume-words-top, 32px));
+	min-height: 480px;
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-size: 15px;
+}
+
+@supports (height: 100dvh) {
+
+	.plume-words {
+		height: calc(100dvh - var(--plume-words-top, 32px));
+	}
+}
+
+.plume-words.is-loading {
+	align-items: center;
+	justify-content: center;
+}
+
+.plume-words > .components-notice {
+	margin: 0;
+}
+
+.plume-words__header {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--plume-space-3);
+	padding: var(--plume-space-2) var(--plume-space-4);
+}
+
+.plume-words__header strong,
+.plume-words h1 {
+	font-family: var(--plume-font-display);
+	font-weight: 600;
+	color: var(--plume-brand-ink);
+}
+
+.plume-words__header strong {
+	font-size: 19px;
+}
+
+/* The page on top, the list below, as on a phone. */
+.plume-words__main {
+	display: flex;
+	flex: 1;
+	flex-direction: column-reverse;
+	min-height: 0;
+}
+
+.plume-words__panel {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	max-height: 62%;
+	margin-top: calc(-1 * var(--plume-radius-lg));
+	padding: var(--plume-space-4);
+	overflow-y: auto;
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+	background: var(--plume-color-bg);
+
+	/* What takes the focus is brought above the buttons that stay at the foot. */
+	scroll-padding-block-end: 90px;
+}
+
+.plume-words__panel.is-alone {
+	flex: 1;
+	max-height: none;
+}
+
+.plume-words__panel.is-alone > * {
+	width: 100%;
+	max-width: 30rem;
+	margin-inline: auto;
+}
+
+.plume-words h1 {
+	margin-block: 0 var(--plume-space-4);
+	padding: 0;
+	font-size: 24px;
+	line-height: 1.25;
+	text-wrap: balance;
+}
+
+.plume-words h2 {
+	margin: var(--plume-space-5) 0 var(--plume-space-2);
+	font-size: var(--plume-text-base);
+}
+
+.plume-words h2:focus {
+	outline: none;
+}
+
+.plume-words p {
+	margin: 0 0 var(--plume-space-2);
+	font-size: inherit;
+}
+
+.plume-words-rows {
+	margin: 0;
+}
+
+.plume-words-row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--plume-space-3);
+	margin: 0 calc(-1 * var(--plume-space-2));
+	padding: var(--plume-space-2);
+	border-radius: var(--plume-radius-lg);
+	overflow-wrap: anywhere;
+}
+
+.plume-words-row.is-chosen {
+	background: var(--plume-color-surface-2);
+}
+
+.plume-words-row__text {
+	flex: 1;
+	min-width: 0;
+}
+
+.plume-words .plume-words-row__text p,
+.plume-words p.plume-words-row__title {
+	margin: 0;
+}
+
+.plume-words-row__note {
+	margin-inline-start: var(--plume-space-2);
+	color: var(--plume-color-text-secondary);
+	font-size: 13px;
+}
+
+.plume-words-row__reason,
+.plume-words-note,
+.plume-words__cost {
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-words-row del {
+	color: var(--plume-color-text-muted);
+}
+
+.plume-words-row ins {
+	padding-inline: 3px;
+	border-radius: var(--plume-radius-sm);
+	background: var(--plume-color-success-subtle);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.plume-words-row.is-left .plume-words-row__text {
+	color: var(--plume-color-text-secondary);
+}
+
+/* A tick's own room, without a label beside it. */
+.plume-words-row .components-checkbox-control {
+	flex: none;
+	margin-top: 2px;
+}
+
+.plume-words-row__round input[type="checkbox"] {
+	border-radius: 50%;
+}
+
+.plume-words-row__tick {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--plume-color-success-text);
+	color: #fff;
+	font-size: 12px;
+}
+
+.plume-words__foot {
+	position: sticky;
+	bottom: calc(-1 * var(--plume-space-4));
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2) var(--plume-space-4);
+	margin-top: auto;
+	margin-bottom: calc(-1 * var(--plume-space-4));
+	padding-block: var(--plume-space-4);
+	background: var(--plume-color-bg);
+
+	/* Above the boxes of the rows that scroll under it, and their ticks. */
+	z-index: 3;
+}
+
+.plume-words__foot.is-static,
+.plume-words__panel.is-alone .plume-words__foot {
+	position: static;
+	margin-block: var(--plume-space-4) 0;
+}
+
+.plume-words .plume-words__cost {
+	flex-basis: 100%;
+	margin: 0;
+	font-size: 13px;
+}
+
+.plume-words-busy {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-2);
+}
+
+.plume-words .components-button {
+	min-height: var(--plume-tap-target);
+}
+
+.plume-words .components-button.is-link {
+	min-height: 32px;
+}
+
+.plume-words .plume-words-row__title .components-button.is-link {
+	color: inherit;
+	font-weight: 700;
+	text-align: start;
+	text-decoration: none;
+}
+
+/* A finger's height for a tick, without looking bigger. */
+.plume-words-row .components-checkbox-control__input-container {
+	position: relative;
+}
+
+.plume-words-row .components-checkbox-control__input-container::after {
+	position: absolute;
+	inset: -12px;
+	content: "";
+}
+
+.plume-words-row .components-checkbox-control__input-container input {
+	position: relative;
+	z-index: 1;
+}
+
+.plume-words-row .components-checkbox-control__checked {
+	z-index: 2;
+}
+
+.plume-words-ask {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--plume-space-4);
+}
+
+.plume-words-ask > .components-notice {
+	margin: 0;
+}
+
+.plume-words-field {
+	width: 100%;
+}
+
+.plume-words .plume-words-field input[type="text"] {
+	font-size: var(--plume-touch-font-size);
+}
+
+.plume-words-ask__found {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2);
+}
+
+.plume-words-last {
+	margin-bottom: var(--plume-space-6);
+}
+
+.plume-words__preview {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+	padding: var(--plume-space-3);
+	padding-bottom: 0;
+	background: var(--plume-color-surface-2);
+}
+
+.plume-words-bar {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2) var(--plume-space-4);
+	margin-bottom: var(--plume-space-2);
+}
+
+.plume-words .plume-words-bar h2 {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	font-size: var(--plume-text-lg);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.plume-words-switch {
+	display: flex;
+}
+
+.plume-words-switch .components-button[aria-pressed="true"],
+.plume-words-switch .components-button[aria-pressed="true"]:hover:not(:disabled) {
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font-weight: 600;
+}
+
+/* A phone shows the phone's page: the choice is for a wider screen. */
+.plume-words-switch--device {
+	display: none;
+}
+
+.plume-words-frame {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	border-radius: var(--plume-radius-lg) var(--plume-radius-lg) 0 0;
+}
+
+.plume-words-frame__page {
+	position: relative;
+	margin-inline: auto;
+	overflow: hidden;
+	background: var(--plume-color-bg);
+}
+
+/* The frame is drawn at its full size and then made smaller from its corner. */
+.plume-words-frame__page iframe {
+	position: absolute;
+	top: 0;
+	left: 0;
+	border: 0;
+	transform-origin: top left;
+}
+
+.plume-words-frame__layer {
+	position: absolute;
+	inset: 0;
+}
+
+.plume-words-frame__loading,
+.plume-words-frame__note {
+	display: flex;
+	justify-content: center;
+	padding: var(--plume-space-3);
+}
+
+@media (min-width: 861px) {
+
+	.plume-words__main {
+		flex-direction: row;
+	}
+
+	.plume-words__panel {
+		flex: 0 0 min(40%, 460px);
+		max-height: none;
+		margin-top: 0;
+		border-radius: 0;
+		padding: var(--plume-space-4) var(--plume-space-5);
+	}
+
+	.plume-words__panel.is-alone {
+		flex: 1;
+	}
+
+	.plume-words__preview {
+		padding: var(--plume-space-4) var(--plume-space-4) 0;
+	}
+
+	.plume-words-switch--device {
+		display: flex;
+	}
+}
+
+.plume-words__again {
+	margin-inline-start: auto;
+}
+
+.plume-words__panel.is-alone > .components-notice {
+	margin-bottom: var(--plume-space-4);
+}

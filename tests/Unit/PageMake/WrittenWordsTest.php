@@ -87,6 +87,9 @@ class WrittenWordsTest extends TestCase {
 			'hours before a date'             => [ 'Tue 08.00 - 17.00 2 April.' ],
 			'hours before a year'             => [ '0900 - 1700 (2025)' ],
 			'short forms with a title'        => [ 'By Dr.med. Berg, m.fl. and t.ex. bread.' ],
+			'a range of large numbers'        => [ 'Seats 10 000-15 000 people.' ],
+			'a range starting at a hundred'   => [ 'Seats 900-1 500 or 500 - 1 000 people.' ],
+			'years before a count in brackets' => [ 'We traded 1990-2020 (30 years).' ],
 			// Letters of scripts without spaces are never read as part of a domain, so this passes typed or not.
 			'a domain in such a script'      => [ '詳しくは例え.jpへ' ],
 		];
@@ -139,6 +142,7 @@ class WrittenWordsTest extends TestCase {
 			'a British domain'                => [ 'See evil.co.uk now', 'See [web address] now' ],
 			'a New Zealand domain'            => [ 'See evil.co.nz now', 'See [web address] now' ],
 			'a South African domain'          => [ 'See www2.evil.co.za now', 'See [web address] now' ],
+			'a number in brackets after an amount' => [ 'Call 1 000 (0701 234 567 mobile)', 'Call [phone number] mobile)' ],
 			'a chat link without a path'      => [ 'Write on wa.me or T.me today', 'Write on [web address] or [web address] today' ],
 		];
 	}

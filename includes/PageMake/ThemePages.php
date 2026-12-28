@@ -520,6 +520,25 @@ final class ThemePages {
 	}
 
 	/**
+	 * The settings of meta_of() as they are written over what a page holds. A theme that keeps all
+	 * of a page's choices in one value gets only its own keys changed there.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, string|array<string, string>> $meta   From meta_of().
+	 * @param array<string, mixed>                        $stored Meta key => what the page holds.
+	 * @return array<string, mixed>
+	 */
+	public static function over( array $meta, array $stored ): array {
+		foreach ( $meta as $key => $value ) {
+			if ( \is_array( $value ) && \is_array( $stored[ $key ] ?? null ) ) {
+				$meta[ $key ] = array_merge( $stored[ $key ], $value );
+			}
+		}
+
+		return $meta;
+	}
+
+	/**
 	 * Every meta key that meta_of() can give, on any theme.
 	 *
 	 * @since NEXT_VERSION

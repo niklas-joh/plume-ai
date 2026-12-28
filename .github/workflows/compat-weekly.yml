@@ -1,0 +1,189 @@
+name: Weekly compatibility
+
+# Has a new release of WordPress, a popular theme or a popular plugin broken Plume? Every
+# Saturday tests/Compat tries the newest releases against main and keeps one issue, labelled
+# compat-weekly, up to date with what it found. No AI calls.
+#
+# The check jobs run other people's code, downloaded from wordpress.org, so they can write
+# nothing, hold no secret and have no Actions cache. Only the report job can write issues, and
+# it runs none of that code.
+#
+# Started by hand on another branch, it only previews the report in the log.
+on:
+  schedule:
+    - cron: '23 3 * * 6'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compat-weekly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  versions:
+    name: WordPress versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      slots: ${{ steps.look.outputs.slots }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Look up the oldest supported, newest and coming WordPress
+        id: look
+        run: node tests/Compat/weekly.mjs versions
+
+  check:
+    name: ${{ matrix.mode }} on ${{ matrix.wordpress.slot }} WordPress
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    cache-mode: none
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [themes, plugins]
+        wordpress: ${{ fromJSON(needs.versions.outputs.slots) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install the browser
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Try the newest releases
+        env:
+          MODE: ${{ matrix.mode }}
+          WORDPRESS: ${{ matrix.wordpress.url }}
+        run: node tests/Compat/run.mjs "$MODE" --full --wordpress "$WORDPRESS" --out "$RUNNER_TEMP/compat"
+
+      - name: Keep what was found
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compat-${{ matrix.mode }}-${{ matrix.wordpress.slot }}
+          path: |
+            ${{ runner.temp }}/compat/${{ matrix.mode }}/results.json
+            ${{ runner.temp }}/compat/${{ matrix.mode }}/report.md
+            ${{ runner.temp }}/compat/${{ matrix.mode }}/pictures/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  report:
+    name: Report
+    needs: [versions, check]
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMPAT_SLOTS: ${{ needs.versions.outputs.slots }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      # Each into its own new folder. One that is missing is reported as not finished.
+      - name: Fetch this week's results
+        run: |
+          for slot in $(jq -r '.[].slot' <<< "${COMPAT_SLOTS:-[]}"); do
+            for mode in themes plugins; do
+              gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" \
+                -n "compat-$mode-$slot" -D "$RUNNER_TEMP/in/$mode-$slot" || true
+            done
+          done
+
+      - name: Fetch last week's results
+        run: node tests/Compat/weekly.mjs previous --state "$RUNNER_TEMP/last.json"
+
+      - name: Write the report
+        run: |
+          node tests/Compat/weekly.mjs report --in "$RUNNER_TEMP/in" \
+            --state "$RUNNER_TEMP/last.json" --out "$RUNNER_TEMP/out"
+
+      - name: Update the issue
+        run: node tests/Compat/weekly.mjs publish --out "$RUNNER_TEMP/out"
+
+      - name: Keep the results for next week
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: compat-state
+          path: ${{ runner.temp }}/out/state.json
+          overwrite: true
+          retention-days: 90
+
+  preview:
+    name: Preview
+    needs: [versions, check]
+    if: ${{ !cancelled() && github.ref != 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      COMPAT_SLOTS: ${{ needs.versions.outputs.slots }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Fetch this run's results
+        run: |
+          for slot in $(jq -r '.[].slot' <<< "${COMPAT_SLOTS:-[]}"); do
+            for mode in themes plugins; do
+              gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" \
+                -n "compat-$mode-$slot" -D "$RUNNER_TEMP/in/$mode-$slot" || true
+            done
+          done
+
+      - name: Fetch last week's results
+        run: node tests/Compat/weekly.mjs previous --state "$RUNNER_TEMP/last.json"
+
+      - name: Print the report without writing it anywhere
+        run: |
+          node tests/Compat/weekly.mjs report --in "$RUNNER_TEMP/in" \
+            --state "$RUNNER_TEMP/last.json" --out "$RUNNER_TEMP/out"

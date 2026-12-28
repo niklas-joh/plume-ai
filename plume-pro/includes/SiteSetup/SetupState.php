@@ -437,7 +437,7 @@ final class SetupState {
 		};
 		$walk( $page['sections'] );
 
-		$paths = FrameView::links( $setup );
+		$paths = FrameView::written_links( $setup );
 		// Compared without the site's own address, a trailing slash or how HTML writes them.
 		$same  = static fn( string $url ): string => \untrailingslashit( \str_replace( \untrailingslashit( \home_url() ), '', \html_entity_decode( $url, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) );
 		$has   = self::links( $post );

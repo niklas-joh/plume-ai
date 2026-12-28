@@ -76,10 +76,10 @@ Managed credits run on Claude only. See [Managed provider](#managed-provider).
 ### Per-feature default model
 
 `FEATURE_DEFAULT_MODELS` in `plume-proxy/src/index.ts` gives a feature its own
-default model. Two entries: SEO uses Claude Haiku 5.5 and the Generator uses
-Claude Sonnet 5.5, both on every managed plan. Images has no entry and follows
-the tier default. All three are billed a flat credit whatever model answers, so
-no credit amount changes. Chat answers on Sonnet 5.5 by default too, and bills by
+default model. Three entries: SEO and Images use Claude Haiku 5.5 and the
+Generator uses Claude Sonnet 5.5, on every managed plan. All three are billed a
+flat credit whatever model answers: SEO and Images 1 each, the Generator 8.
+Images is the image description written from a post, not a picture. Chat answers on Sonnet 5.5 by default too, and bills by
 token (below).
 
 SEO, Images and the Generator have no model picker, so `WORKER_CHOOSES_MODEL`

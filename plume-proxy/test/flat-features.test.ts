@@ -382,7 +382,7 @@ const OVERSIZED = {
 describe( 'limits through the Worker', () => {
 	const rules = [
 		[ 'seo', HAIKU_5_5, SEO_CREDITS ],
-		[ 'images', SONNET_5_5, IMAGE_CREDITS ],
+		[ 'images', HAIKU_5_5, IMAGE_CREDITS ],
 		[ 'generator', SONNET_5_5, GENERATOR_CREDITS ],
 	] as const;
 	const cases = ( [ 'free', 'pro_managed' ] as const ).flatMap( ( tier ) =>

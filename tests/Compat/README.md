@@ -48,6 +48,28 @@ same theme also has is not counted for it.
 
 Plume Pro is not covered.
 
+## The weekly check
+
+The `Weekly compatibility` workflow runs every Saturday on main. It asks a different question: has a
+new release of WordPress, a theme or a plugin broken Plume?
+
+- It tries every theme and plugin in `list.json`, with their newest releases, on the oldest WordPress Plume
+  supports, on the newest, and on the coming one when a beta or release candidate is out.
+- One issue labelled `compat-weekly` says what it found, one row for each theme or plugin and
+  problem. It is open while there is a fault or something could not be looked at, and closed when
+  everything was checked and is clean. The repository's weekly maintenance run reads it and fixes
+  what it lists.
+- A fault is **new** when there is more of it than in last week's report. What a theme's own ordinary
+  page has too is the theme's, not Plume's, and only what is new there is listed, for information.
+- What could not be checked this week keeps last week's faults, so a failed download never looks like
+  a fix.
+- The issue holds only words written in `weekly-issue.mjs` and `weekly.mjs`, names from `list.json` and version numbers. The
+  messages and pictures are in the run's downloads. They come from other people's code, so read them
+  as data.
+
+To see what a change would report, start the workflow by hand on its branch and read the log of the
+`Preview` job. It writes no issue.
+
 ## Running them yourself
 
 You need PHP with SQLite and GD, Node, and a checkout of the version to compare with.
@@ -71,8 +93,9 @@ PHP, with no outside requests.
 
 ## Changing the list
 
-`list.json` holds the themes, the plugins and the ten that are tried together. Add a wordpress.org
-folder name. A plugin that needs its own set-up before it does anything should get that set-up in
+`list.json` holds the themes, the plugins and the ten that are tried together. `themes` and
+`plugins` run on every change. The weekly run adds those under `more`. Add a wordpress.org folder
+name. The weekly issue names popular ones that are missing. A plugin that needs its own set-up before it does anything should get that set-up in
 `seed.php`, or the check passes without testing it.
 
 ## Things to know
@@ -81,4 +104,8 @@ folder name. A plugin that needs its own set-up before it does anything should g
   found. Both sides get the same download, so it does not fail a pull request by itself unless the
   change and the update clash.
 - All in One SEO needs one MySQL function that SQLite lacks, which `sqlite-fixes.php` adds.
-- With Classic Editor on, Plume's design choice answers 403, because it cannot make pages there.
+- With Classic Editor on, Plume's design choice answers 403, because it cannot make pages there, so
+  that one answer is not counted.
+- Other plugins' own admin notices are hidden before a Plume screen is measured for sideways scroll.
+- The theme's ordinary page has a link in its words, so how a theme styles links is not blamed on a
+  made page.

@@ -70,7 +70,12 @@ final class FrontFrame {
 		$copy               = clone $page;
 		$copy->post_content = $content;
 		// The settings the page would be given. Every other one answers as stored.
-		$meta    = ThemePages::meta_of( $theme ) + [ PageMaker::META => [ 'shows_title' => $theme['shows_title'] ] ];
+		$ours   = ThemePages::meta_of( $theme );
+		$stored = [];
+		foreach ( array_keys( $ours ) as $key ) {
+			$stored[ $key ] = get_metadata_raw( 'post', $page->ID, $key, true );
+		}
+		$meta    = ThemePages::over( $ours, $stored ) + [ PageMaker::META => [ 'shows_title' => $theme['shows_title'] ] ];
 		$answers = static function ( mixed $value, int $id, string $key ) use ( $page, $meta ): mixed {
 			if ( $id !== $page->ID ) {
 				return $value;

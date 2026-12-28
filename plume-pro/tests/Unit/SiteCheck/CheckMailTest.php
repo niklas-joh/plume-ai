@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Plume\Pro\SiteCheck\CheckMail;
 
 /**
- * Covers that nothing quoted from the site can become a link in a mail program.
+ * Covers that nothing quoted from the site can become a link or a number to call in a mail program.
  */
 class CheckMailTest extends TestCase {
 
@@ -55,6 +55,9 @@ class CheckMailTest extends TestCase {
 			'an IP address'           => [ 'Router 192.168.0.1:8080', 'Router a link' ],
 			'full width dots'         => [ 'evil．com and evil。com', 'a link and a link' ],
 			'encoded dots'            => [ 'evil&#46;com', 'a link' ],
+			'encoded twice over'      => [ 'https&amp;#58;&amp;#47;&amp;#47;evil&amp;amp;#46;com', 'a link' ],
+			'a phone number'          => [ 'Call +44 (0) 1234 567890 today', 'Call a number today' ],
+			'a span of years'         => [ 'Prices 2025-2026', 'Prices 2025-2026' ],
 			'invisible characters'    => [ "ev\u{200B}il.\u{2060}com", 'a link' ],
 			'letters of any language' => [ 'пример.рф', 'a link' ],
 			'ordinary numbers'        => [ 'Open 9.30 to 5.00, version 2.5', 'Open 9.30 to 5.00, version 2.5' ],

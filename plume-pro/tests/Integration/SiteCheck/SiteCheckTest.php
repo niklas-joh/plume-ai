@@ -74,6 +74,8 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );
 		$this->set_permalink_structure( '/%postname%/' );
 		SiteCheck::check_licence_with( static fn(): bool => true );
+		// A test site at localhost has no sender address PHPMailer accepts.
+		add_filter( 'wp_mail_from', static fn(): string => 'wordpress@example.org' );
 		RunEngine::reset_handlers();
 		RunEngine::add_handler( CheckRun::SKILL, new CheckRun() );
 		AddressGuard::resolve_with(
@@ -971,8 +973,23 @@ class SiteCheckTest extends \WP_UnitTestCase {
 			],
 			$view['switches']
 		);
-		$this->rest( 'POST', '/settings', [ 'email' => true ] );
+		// Taking over the month does not sign them up for the email.
+		$this->rest( 'POST', '/settings', [ 'monthly' => true ] );
 		$this->assertSame( $other, CheckSchedule::switches()['user'] );
+		$this->assertFalse( CheckSchedule::switches()['email'] );
+		$this->rest( 'POST', '/settings', [ 'email' => true ] );
+		$this->assertTrue( CheckSchedule::switches()['email'] );
+	}
+
+	public function test_changing_a_switch_does_not_move_the_waiting_month(): void {
+		$this->seen_then_broken();
+		as_unschedule_all_actions( CheckSchedule::HOOK );
+		$soon = time() + HOUR_IN_SECONDS;
+		as_schedule_single_action( $soon, CheckSchedule::HOOK, [], RunEngine::GROUP );
+
+		$this->rest( 'POST', '/settings', [ 'email' => false ] );
+
+		$this->assertSame( $soon, as_next_scheduled_action( CheckSchedule::HOOK ) );
 	}
 
 	public function test_a_switch_turned_off_stays_off(): void {

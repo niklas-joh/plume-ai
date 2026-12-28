@@ -119,8 +119,11 @@ final class CheckNews {
 	 * @since NEXT_VERSION
 	 */
 	public static function heal(): void {
+		if ( \as_has_scheduled_action( self::HOOK ) ) {
+			return;
+		}
 		$news = CheckStore::get()['news'];
-		if ( null !== $news && ! $news['confirmed'] && $news['at'] > time() - WEEK_IN_SECONDS && ! \as_has_scheduled_action( self::HOOK ) ) {
+		if ( null !== $news && ! $news['confirmed'] && $news['at'] > time() - WEEK_IN_SECONDS ) {
 			self::queue( HOUR_IN_SECONDS );
 		}
 	}
@@ -154,10 +157,14 @@ final class CheckNews {
 		if ( null === $news || $news['confirmed'] ) {
 			return;
 		}
-		// Background work switched off for now, or a check under way: come back, at no cost to the news.
+		// Background work switched off for now, or a check under way: come back, for up to a week.
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
 		if ( true !== \apply_filters( 'plume_background_runs_enabled', true ) || CheckView::running( $check ) ) {
-			self::queue( HOUR_IN_SECONDS );
+			if ( $news['at'] < time() - WEEK_IN_SECONDS ) {
+				self::drop_unconfirmed();
+			} else {
+				self::queue( HOUR_IN_SECONDS );
+			}
 			return;
 		}
 		$switches = CheckSchedule::switches();

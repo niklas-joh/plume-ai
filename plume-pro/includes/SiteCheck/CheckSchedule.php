@@ -193,6 +193,8 @@ final class CheckSchedule {
 		}
 		if ( ! \is_wp_error( $started ) ) {
 			self::change( static fn( array $now ): array => [ 'last' => time() ] + $now );
+			// Again, so the next one is counted from this run when it started late.
+			self::arm();
 		}
 	}
 
@@ -251,6 +253,10 @@ final class CheckSchedule {
 						$switches['minute']  = \wp_rand( 0, 239 );
 						$switches['monthly'] = true;
 					}
+					// Somebody else taking it over is emailed only when they ask to be.
+					if ( $switches['user'] !== $user_id ) {
+						$switches['email'] = false;
+					}
 					$switches['user'] = $user_id;
 				}
 				$switches['email'] = $email ?? $switches['email'];
@@ -258,7 +264,8 @@ final class CheckSchedule {
 				return $switches;
 			}
 		);
-		if ( ! \is_wp_error( $saved ) && $saved['monthly'] ) {
+		// A run already waiting keeps its date: arming again could push it on by a month.
+		if ( ! \is_wp_error( $saved ) && $saved['monthly'] && RunPresenter::queue_available() && ! \as_has_scheduled_action( self::HOOK ) ) {
 			self::arm();
 		}
 

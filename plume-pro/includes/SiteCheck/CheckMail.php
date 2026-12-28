@@ -64,7 +64,7 @@ final class CheckMail {
 
 	/**
 	 * Text from the site, made safe to show in an email: no tags, and nothing a mail program would
-	 * turn into a link. Escaping is left to the caller.
+	 * turn into a link or a number to call. Escaping is left to the caller.
 	 *
 	 * @since NEXT_VERSION
 	 *
@@ -72,7 +72,12 @@ final class CheckMail {
 	 * @param int    $length Most characters kept.
 	 */
 	public static function safe( string $text, int $length = 60 ): string {
-		$text = html_entity_decode( \wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$text = \wp_strip_all_tags( $text );
+		// Until nothing changes, so an address written as entities twice over is still seen as one.
+		do {
+			$before = $text;
+			$text   = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		} while ( $text !== $before );
 		// Invisible characters can hide an address from the pattern below.
 		$text = (string) preg_replace( '/\p{Cf}+/u', '', $text );
 		$text = strtr(
@@ -97,6 +102,8 @@ final class CheckMail {
 			\__( 'a link', 'plume-pro' ),
 			$text
 		);
+		// Nine digits or more, as a phone number is written.
+		$text = (string) preg_replace( '~\+?(?:\p{Nd}[\s().\-]{0,2}){8,}\p{Nd}~u', \__( 'a number', 'plume-pro' ), $text );
 		$text = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
 
 		return mb_strlen( $text ) > $length ? rtrim( mb_substr( $text, 0, $length - 1 ) ) . '…' : $text;
@@ -122,6 +129,16 @@ final class CheckMail {
 	}
 
 	/**
+	 * Escape text from the site. Unlike esc_html(), an entity in it is shown as written and never
+	 * read, so it cannot put a dot or a colon back into an address.
+	 *
+	 * @param string $text The text.
+	 */
+	private static function escape( string $text ): string {
+		return htmlspecialchars( $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8' );
+	}
+
+	/**
 	 * Up to five findings, from text that somebody with editing rights wrote.
 	 *
 	 * @param array{rows: array<int,array<string,mixed>>, pages: array<int,array<string,mixed>>} $found The news.
@@ -143,11 +160,11 @@ final class CheckMail {
 			}
 			$after  = self::safe( (string) $row['after'], 40 );
 			$list[] = [
-				\esc_html( $title ),
-				\esc_html( '' === $before ? '' : $before . ' ' )
+				self::escape( $title ),
+				self::escape( '' === $before ? '' : $before . ' ' )
 				. '<span style="text-decoration:underline;text-decoration-color:#cf4327;text-decoration-thickness:2px">'
-				. \esc_html( '' === $words ? \__( 'a link', 'plume-pro' ) : $words ) . '</span>'
-				. \esc_html( preg_match( '/^\p{P}/u', $after ) || '' === $after ? $after : ' ' . $after ),
+				. self::escape( '' === $words ? \__( 'a link', 'plume-pro' ) : $words ) . '</span>'
+				. self::escape( preg_match( '/^\p{P}/u', $after ) || '' === $after ? $after : ' ' . $after ),
 			];
 		}
 		foreach ( $found['pages'] as $page ) {
@@ -158,7 +175,7 @@ final class CheckMail {
 				]
 			);
 			if ( null !== $title ) {
-				$list[] = [ \esc_html( $title ), \esc_html__( 'No search description', 'plume-pro' ) ];
+				$list[] = [ self::escape( $title ), \esc_html__( 'No search description', 'plume-pro' ) ];
 			}
 		}
 

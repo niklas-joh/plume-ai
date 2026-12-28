@@ -159,7 +159,10 @@ final class CheckSchedule {
 			if ( ! $armed ) {
 				self::arm();
 			}
-			CheckNews::heal();
+			// It reads the stored findings, so not on every admin screen.
+			if ( \wp_doing_cron() ) {
+				CheckNews::heal();
+			}
 			return;
 		}
 		if ( $armed ) {

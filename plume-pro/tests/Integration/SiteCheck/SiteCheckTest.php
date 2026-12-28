@@ -1010,6 +1010,45 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->assertFalse( as_has_scheduled_action( CheckSchedule::HOOK ) );
 	}
 
+	public function test_link_words_and_what_follows_them_do_not_join_into_an_address(): void {
+		$this->page( 'Old news', 'Read <a href="/gone-page/">last year</a>.' );
+		$this->check();
+		$this->page( 'Our bread', 'Order our <a href="http://' . self::OUTSIDE . '/missing-loaves">evil</a>.com/offer today.', [ 'post_author' => $this->admin ] );
+		$this->month();
+
+		do_action( CheckNews::HOOK );
+
+		$this->assertStringContainsString( 'evil .com/offer', wp_strip_all_tags( self::mail()[0]['body'] ) );
+	}
+
+	public function test_a_run_that_starts_late_is_followed_by_a_full_gap(): void {
+		$this->seen_then_broken();
+		// The chosen day is two days off, as when a run for last month only starts now.
+		CheckSchedule::change( static fn( array $now ): array => [ 'day' => (int) wp_date( 'j', time() + 2 * DAY_IN_SECONDS ) ] + $now );
+
+		$this->month();
+
+		$this->assertGreaterThan( time() + 19 * DAY_IN_SECONDS, as_next_scheduled_action( CheckSchedule::HOOK ) );
+	}
+
+	public function test_a_second_look_that_cannot_run_gives_up_after_a_week(): void {
+		$this->seen_then_broken();
+		$this->month();
+		CheckStore::update(
+			static function ( array $check ): array {
+				$check['news']['at'] = time() - WEEK_IN_SECONDS - 60;
+
+				return $check;
+			}
+		);
+		add_filter( 'plume_background_runs_enabled', '__return_false' );
+
+		do_action( CheckNews::HOOK );
+
+		$this->assertNull( CheckStore::get()['news'] );
+		$this->assertFalse( as_has_scheduled_action( CheckNews::HOOK ) );
+	}
+
 	public function test_the_email_quotes_nobody_who_may_not_edit(): void {
 		$this->seen_then_broken( 'Spam at evil.example', self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		$this->month();

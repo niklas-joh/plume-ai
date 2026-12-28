@@ -94,7 +94,25 @@ final class CheckMail {
 				'⁄' => '/',
 			]
 		);
-		$text = (string) preg_replace(
+		$text = self::unlink( $text );
+		// Nine digits or more, as a phone number is written.
+		$text = (string) preg_replace( '~\+?(?:\p{Nd}[\s()./\p{Pd}]{0,3}){8,}\p{Nd}~u', \__( 'a number', 'plume-pro' ), $text );
+		$text = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
+		if ( mb_strlen( $text ) > $length ) {
+			$text = rtrim( mb_substr( $text, 0, $length - 1 ) ) . '…';
+		}
+
+		// Again, as replacing a number or cutting the text short can leave what reads as an address.
+		return self::unlink( $text );
+	}
+
+	/**
+	 * Put words in place of anything a mail program would turn into a link.
+	 *
+	 * @param string $text Text without tags or entities.
+	 */
+	private static function unlink( string $text ): string {
+		return (string) preg_replace(
 			'~(?:[a-z][a-z0-9+.\-]*:/|mailto:|tel:|www\.)\S*'
 			. '|\S+@\S+'
 			. '|(?:[\p{L}\p{M}\p{N}_\-]+\.)+(?:xn--[a-z0-9\-]+|\p{L}[\p{L}\p{M}]+)(?![\p{L}\p{N}])(?:[:/?\#]\S*)?'
@@ -102,11 +120,6 @@ final class CheckMail {
 			\__( 'a link', 'plume-pro' ),
 			$text
 		);
-		// Nine digits or more, as a phone number is written.
-		$text = (string) preg_replace( '~\+?(?:\p{Nd}[\s().\-]{0,2}){8,}\p{Nd}~u', \__( 'a number', 'plume-pro' ), $text );
-		$text = trim( (string) preg_replace( '/\s+/u', ' ', $text ) );
-
-		return mb_strlen( $text ) > $length ? rtrim( mb_substr( $text, 0, $length - 1 ) ) . '…' : $text;
 	}
 
 	/**
@@ -164,7 +177,7 @@ final class CheckMail {
 				self::escape( '' === $before ? '' : $before . ' ' )
 				. '<span style="text-decoration:underline;text-decoration-color:#cf4327;text-decoration-thickness:2px">'
 				. self::escape( '' === $words ? \__( 'a link', 'plume-pro' ) : $words ) . '</span>'
-				. self::escape( preg_match( '/^\p{P}/u', $after ) || '' === $after ? $after : ' ' . $after ),
+				. self::escape( preg_match( '/^\p{P}(?=\s|$)/u', $after ) || '' === $after ? $after : ' ' . $after ),
 			];
 		}
 		foreach ( $found['pages'] as $page ) {

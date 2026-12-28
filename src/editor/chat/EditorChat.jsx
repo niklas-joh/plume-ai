@@ -312,6 +312,10 @@ function ChatColumn( { postId } ) {
 	// there the column holds it, and a person who has moved on keeps their place.
 	useEffect( () => {
 		const isNewAsk = answeredAskRef.current !== asks;
+		// Distraction free shows no chat: the ask is dropped, not saved for later.
+		if ( isDistractionFree ) {
+			answeredAskRef.current = asks;
+		}
 		if ( ! isVisible || ( ! isNewAsk && ! awaitsBoxRef.current ) ) {
 			return;
 		}
@@ -328,7 +332,7 @@ function ChatColumn( { postId } ) {
 		const box = columnNode.querySelector( '.plume-composer__input' );
 		awaitsBoxRef.current = ! box;
 		( box ?? columnNode ).focus();
-	}, [ asks, isVisible, hasChat, columnNode ] );
+	}, [ asks, isVisible, hasChat, columnNode, isDistractionFree ] );
 
 	useRoomForThePost( isVisible && ! isPhone );
 

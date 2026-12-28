@@ -599,5 +599,12 @@ describe( 'the chat beside the post', () => {
 		const panel = column().querySelector( '.plume-history-panel' );
 		expect( panel.textContent ).toContain( 'Spring sale' );
 		expect( panel.textContent ).not.toContain( 'About widgets' );
+
+		await act( async () => {
+			Array.from( panel.querySelectorAll( 'button' ) )
+				.find( ( b ) => b.textContent.includes( 'Spring sale' ) )
+				.click();
+		} );
+		expect( document.activeElement ).toBe( box() );
 	} );
 } );

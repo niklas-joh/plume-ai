@@ -356,6 +356,103 @@ describe( 'ReviewDrawer for a new post', () => {
 		expect( button( 'Create post' ).disabled ).toBe( false );
 	} );
 
+	describe( 'in a modal, as beside a post', () => {
+		let onHide;
+		let confirm;
+
+		beforeEach( () => {
+			onHide = jest.fn();
+			confirm = jest.spyOn( window, 'confirm' ).mockReturnValue( false );
+		} );
+		afterEach( () => confirm.mockRestore() );
+
+		const dialog = () => document.querySelector( '[role="dialog"]' );
+		const escape = () =>
+			act( async () => {
+				dialog().dispatchEvent(
+					new window.KeyboardEvent( 'keydown', {
+						key: 'Escape',
+						bubbles: true,
+						cancelable: true,
+					} )
+				);
+			} );
+		const renderModal = () =>
+			act( async () => {
+				root.render(
+					<ReviewDrawer
+						plan={ plan }
+						convId={ 5 }
+						selectedProvider="plume"
+						selectedModel=""
+						onApply={ onApply }
+						onClose={ onClose }
+						onMessagesRefresh={ () => {} }
+						isModal
+						onHide={ onHide }
+					/>
+				);
+			} );
+		const change = ( selector, value, proto, type ) =>
+			act( async () => {
+				const field = dialog().querySelector( selector );
+				Object.getOwnPropertyDescriptor(
+					window[ proto ].prototype,
+					'value'
+				).set.call( field, value );
+				field.dispatchEvent( new Event( type, { bubbles: true } ) );
+			} );
+
+		it( 'closes on Escape when nothing was typed or changed', async () => {
+			await renderModal();
+			await escape();
+
+			expect( confirm ).not.toHaveBeenCalled();
+			expect( onHide ).toHaveBeenCalled();
+		} );
+
+		it.each( [
+			[
+				'feedback typed',
+				'.plume-review-drawer__feedback textarea',
+				'Shorter',
+				'HTMLTextAreaElement',
+				'input',
+			],
+			[
+				'the status changed',
+				'#plume-draft-status',
+				'pending',
+				'HTMLSelectElement',
+				'change',
+			],
+		] )(
+			'asks before closing with %s',
+			async ( what, selector, value, proto, type ) => {
+				await renderModal();
+				await change( selector, value, proto, type );
+				await escape();
+
+				expect( confirm ).toHaveBeenCalled();
+				expect( onHide ).not.toHaveBeenCalled();
+			}
+		);
+
+		it( 'does not close while the post is being created', async () => {
+			serve( () => new Promise( () => {} ) );
+			await renderModal();
+			await act( async () => {
+				Array.from( dialog().querySelectorAll( 'button' ) )
+					.find( ( b ) => b.textContent.includes( 'Create post' ) )
+					.click();
+			} );
+			await escape();
+
+			expect( onHide ).not.toHaveBeenCalled();
+			expect( onClose ).not.toHaveBeenCalled();
+		} );
+	} );
+
 	it( 'cannot be cancelled while the post is being created', async () => {
 		let finish;
 		serve(

@@ -140,11 +140,20 @@ export default function Composer( {
 	}, [ value ] );
 
 	// Stop sits where Send was; when the run ends, focus goes back to the box
-	// so typing can continue without a click.
+	// so typing can continue without a click. A person who has moved on, say into
+	// the post beside the chat, keeps their place.
 	const wasRunningRef = useRef( isRunning );
 	useEffect( () => {
-		if ( wasRunningRef.current && ! isRunning ) {
-			inputRef.current?.focus();
+		const el = inputRef.current;
+		if ( el && wasRunningRef.current && ! isRunning ) {
+			const { activeElement, body } = el.ownerDocument;
+			const composer = el.closest( '.plume-composer' );
+			if (
+				activeElement === body ||
+				composer?.contains( activeElement )
+			) {
+				el.focus();
+			}
 		}
 		wasRunningRef.current = isRunning;
 	}, [ isRunning ] );

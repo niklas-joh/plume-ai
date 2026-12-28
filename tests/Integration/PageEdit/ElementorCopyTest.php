@@ -132,6 +132,22 @@ class ElementorCopyTest extends IntegrationTestCase {
 		$this->assertSame( 'plume_page_forbidden', ElementorCopy::put_back( $page, 'c' )->get_error_code() );
 	}
 
+	public function test_an_older_card_cannot_put_back_a_newer_publish(): void {
+		add_post_meta(
+			$this->page,
+			ElementorCopy::BEFORE_META,
+			[
+				'post_id' => $this->page,
+				'change'  => 'newer',
+				'data'    => '[]',
+				'hash'    => ElementorPage::fingerprint( $this->page ),
+			]
+		);
+
+		$this->assertNotNull( ElementorCopy::published( $this->page ) );
+		$this->assertSame( 'plume_page_moved_on', ElementorCopy::put_back( get_post( $this->page ), 'older' )->get_error_code() );
+	}
+
 	public function test_what_plume_keeps_on_a_page_stays_out_of_exports_and_translations(): void {
 		$keys = [ ElementorCopy::OWNER_META, ElementorCopy::BEFORE_META ];
 

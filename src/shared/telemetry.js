@@ -83,7 +83,8 @@ export function recordClientEvent( event, props = {} ) {
  * Record a click on an upgrade or pricing link.
  *
  * @param {string} placement `'onboarding'`, `'dashboard_banner'`, `'out_of_credits'`,
- *                           `'upgrade_page'`, `'low_credits'` or `'chat_pages'`.
+ *                           `'upgrade_page'`, `'low_credits'`, `'chat_pages'` or
+ *                           `'chat_contact'`.
  * @param {string} screen    Screen the link is on, for example `'chat'`.
  * @param {string} [plan]    Plan the link leads to (default `'pricing'`).
  * @return {void}

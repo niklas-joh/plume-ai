@@ -11,6 +11,7 @@ namespace Plume\Pro\Tests\Integration\SiteSetup;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use Plume\Pro\SiteSetup\Drafts;
+use Plume\Pro\SiteSetup\FrameView;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\PagePublisher;
 use Plume\Pro\SiteSetup\Publisher;
@@ -540,6 +541,63 @@ class NewVersionTest extends ExistingSiteTestCase {
 		$this->assertStringContainsString( '01353 999 999', (string) wp_json_encode( SetupPrivacy::export( wp_get_current_user()->user_email ) ) );
 		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $this->request() ) );
 		$this->assertStringContainsString( 'Call us on 01353 999 999.', get_post( $pages[0] )->post_content );
+	}
+
+	public function test_a_new_version_never_links_to_a_page_that_was_not_written(): void {
+		$pages = $this->versions();
+		$state = SetupState::build( SetupStore::read() );
+		// A new page is wanted, and writing stops before it.
+		$state         = self::call(
+			'POST',
+			'/choices',
+			[
+				'version' => $state['version'],
+				'design'  => $state['design'],
+				'pages'   => [ 'p4' => true ],
+			]
+		)[1];
+		$this->replies = [
+			self::reply(
+				'plan_page',
+				[
+					'sections' => [
+						[
+							'type'    => 'call_to_action',
+							'tone'    => 'soft',
+							'title'   => 'Fresh bread',
+							'text'    => 'We bake every morning.',
+							'buttons' => [
+								[
+									'label' => 'Our bread',
+									'link'  => '/plume-page-p4/',
+								],
+							],
+						],
+					],
+					'to_check' => [],
+				],
+				6
+			),
+		];
+		self::call(
+			'POST',
+			'/pages/p1',
+			[
+				'again' => true,
+				'hash'  => $state['pages'][0]['hash'],
+			]
+		);
+
+		$request = $this->request();
+		$setup   = SetupStore::read();
+		$this->assertStringNotContainsString( 'plume-page-', (string) wp_json_encode( SetupState::build( $setup )['pages'][0]['links'], JSON_UNESCAPED_SLASHES ), 'The check lists no link to it.' );
+		// A design is previewed before the other pages are written, with their buttons.
+		$this->assertArrayHasKey( 'p4', FrameView::page( $setup, 'p1', [ 'style' => 'bold' ] )['links'] );
+		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $request ) );
+
+		$front = (string) get_post( $pages[0] )->post_content;
+		$this->assertStringContainsString( 'We bake every morning.', $front );
+		$this->assertStringNotContainsString( 'plume-page-', $front );
 	}
 
 	public function test_a_page_somebody_else_has_open_stops_publishing_before_the_first_change(): void {

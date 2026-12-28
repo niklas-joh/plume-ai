@@ -132,6 +132,31 @@ class FrameViewTest extends SetupTestCase {
 		$this->assertSame( [ 'Kept page', ...$this->titles( $setup ) ], array_values( array_intersect( $labels, [ ...$this->titles( $setup ), 'Kept page' ] ) ) );
 	}
 
+	public function test_the_menu_of_a_frame_leaves_out_a_page_that_was_not_written_except_on_a_design_preview(): void {
+		$this->use_block_theme();
+		wp_insert_post(
+			[
+				'post_type'    => 'wp_navigation',
+				'post_status'  => 'publish',
+				'post_title'   => 'Menu',
+				'post_content' => '<!-- wp:page-list /-->',
+			]
+		);
+		$setup                           = $this->written_setup();
+		$setup['pages']['p2']['state']    = 'planned';
+		$setup['pages']['p2']['sections'] = [];
+		SetupStore::save( $setup );
+
+		$this->shown( FrameView::url( $setup['id'], 'p1' ) );
+		$this->assertNotContains( 'About', $this->labels( $this->header() ) );
+
+		// A design is previewed before the other pages are written, with the whole menu.
+		remove_all_filters( 'get_pages' );
+		remove_all_filters( 'posts_results' );
+		$this->shown( FrameView::url( $setup['id'], 'p1', 'bold' ) );
+		$this->assertContains( 'About', $this->labels( $this->header() ) );
+	}
+
 	public function test_links_are_added_after_the_ones_a_menu_holds_unless_no_menu_is_chosen(): void {
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'administrator' ] ) );
 		$this->editor = get_current_user_id();

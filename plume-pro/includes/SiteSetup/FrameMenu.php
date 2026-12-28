@@ -46,13 +46,14 @@ final class FrameMenu {
 	 * Draw this request as the site will be.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $setup  Set-up.
-	 * @param string               $shown  Name of the page framed.
-	 * @param int                  $framed ID of the page framed.
+	 * @param array<string, mixed>  $setup  Set-up.
+	 * @param string                $shown  Name of the page framed.
+	 * @param int                   $framed ID of the page framed.
+	 * @param array<string, string> $links  Page name => address, of the pages the site will hold.
 	 * @return void
 	 */
-	public static function preview( array $setup, string $shown, int $framed ): void {
-		$pages = self::pages( $setup );
+	public static function preview( array $setup, string $shown, int $framed, array $links ): void {
+		$pages = self::pages( $setup, $links );
 		$goes  = self::sample_that_goes( $setup );
 		self::page_lists( $setup, $pages, $goes );
 		self::front_page( $setup, $pages, $shown, $framed );
@@ -355,11 +356,11 @@ final class FrameMenu {
 	/**
 	 * The new pages in the order of the site, Home first.
 	 *
-	 * @param array<string, mixed> $setup Set-up.
+	 * @param array<string, mixed>  $setup Set-up.
+	 * @param array<string, string> $links As for preview().
 	 * @return array<int, array{name: string, id: int, title: string, url: string, home: bool}>
 	 */
-	private static function pages( array $setup ): array {
-		$links = FrameView::links( $setup );
+	private static function pages( array $setup, array $links ): array {
 		$pages = [];
 		foreach ( SitePlan::ordered( $setup['pages'] ) as $name => $page ) {
 			// A page written again is in the menus and lists as its owner has it.

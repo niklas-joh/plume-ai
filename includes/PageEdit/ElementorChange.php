@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\PageKit\SectionList;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
+use Plume\Telemetry\Telemetry;
 use Plume\Tiers\TierManager;
 
 /**
@@ -69,6 +70,13 @@ final class ElementorChange {
 		$choice = \is_wp_error( $post ) ? $post : PageModelCall::choose( new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
 		$result = \is_wp_error( $choice ) ? $choice : PageChangeRequest::alone( static fn(): array|\WP_Error => self::work( $post, $choice, $request, $history, $metadata ) );
 		if ( \is_wp_error( $result ) ) {
+			Telemetry::record(
+				'page_change',
+				[
+					'outcome' => 'refused',
+					'reason'  => (string) $result->get_error_code(),
+				]
+			);
 			$data    = $result->get_error_data();
 			$credits = (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 );
 
@@ -271,6 +279,8 @@ final class ElementorChange {
 			'kept'    => [
 				'fingerprint' => $fingerprint,
 				'lines'       => $result['lines'],
+				// Whether the page holds anything that was not offered for change, for the usage count.
+				'left_alone'  => [] !== array_filter( $parts, static fn( array $part ): bool => [] === $part['fields'] || [] !== $part['left'] ),
 				'answer'      => \mb_substr( trim( $result['answer'] ), 0, PageChangeRestController::MAX_REQUEST_LENGTH ),
 			],
 			'credits' => $sent['credits'],

@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\RestApi;
+use Plume\Telemetry\Telemetry;
 
 /**
  * `POST /elementor-changes/{id}/show`, `/publish`, `/discard`, `/put-back` and `/leave`.
@@ -117,8 +118,10 @@ final class ElementorRestController {
 					return $published;
 				}
 				KeptChange::forget( $id );
+				$state = ElementorChange::state( $page, $id );
+				self::count( $state['draft'] ? 'saved_draft' : 'published', $kept );
 
-				return ElementorChange::state( $page, $id );
+				return $state;
 			}
 		);
 	}
@@ -134,8 +137,10 @@ final class ElementorRestController {
 		return self::run(
 			$request,
 			static function ( \WP_Post $page ) use ( $request ): array {
-				$id = (string) $request->get_param( 'change' );
-				if ( null !== KeptChange::find( $id, \get_current_user_id(), $page->ID ) ) {
+				$id   = (string) $request->get_param( 'change' );
+				$kept = KeptChange::find( $id, \get_current_user_id(), $page->ID );
+				if ( null !== $kept ) {
+					self::count( 'discarded', $kept );
 					KeptChange::forget( $id );
 					ElementorCopy::remove( $page->ID );
 				}
@@ -197,7 +202,36 @@ final class ElementorRestController {
 			}
 		);
 
-		return \is_wp_error( $result ) ? $result : new \WP_REST_Response( $result );
+		if ( \is_wp_error( $result ) ) {
+			Telemetry::record(
+				'page_change',
+				[
+					'outcome' => 'refused',
+					'reason'  => (string) $result->get_error_code(),
+				]
+			);
+
+			return $result;
+		}
+
+		return new \WP_REST_Response( $result );
+	}
+
+	/**
+	 * Note what became of a change, where the person shares usage statistics.
+	 *
+	 * @param string $outcome One of the event's outcomes.
+	 * @param array  $kept    The kept change.
+	 * @return void
+	 */
+	private static function count( string $outcome, array $kept ): void {
+		Telemetry::record(
+			'page_change',
+			[
+				'outcome'    => $outcome,
+				'left_alone' => empty( $kept['left_alone'] ) ? 'no' : 'yes',
+			]
+		);
 	}
 
 	/**

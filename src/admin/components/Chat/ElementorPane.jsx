@@ -9,6 +9,7 @@ import {
 import { __ } from '@wordpress/i18n';
 import { Button, Notice, Spinner } from '@wordpress/components';
 import { Trash2 } from 'lucide-react';
+import { recordOpenedInElementor } from '../../../shared/telemetry';
 import DraftDialogs from './DraftDialogs';
 import DraftFrame from './DraftFrame';
 import { isGoodPage, markElements, preparePage } from './elementorDocument';
@@ -165,7 +166,11 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 					) ) }
 				</div>
 				{ ( ! isPhone || needsElementor ) && (
-					<Button variant="secondary" href={ state.edit_url }>
+					<Button
+						variant="secondary"
+						href={ state.edit_url }
+						onClick={ recordOpenedInElementor }
+					>
 						{ __( 'Edit in Elementor', 'plume' ) }
 					</Button>
 				) }

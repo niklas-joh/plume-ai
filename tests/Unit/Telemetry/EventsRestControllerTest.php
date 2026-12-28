@@ -52,7 +52,7 @@ class EventsRestControllerTest extends TestCase {
 
 	public function test_only_client_events_are_accepted_by_the_enum(): void {
 		$route = $this->registered_route();
-		$this->assertSame( [ 'onboarding_step', 'upgrade_click', 'next_step_click' ], $route['args']['event']['enum'] );
+		$this->assertSame( [ 'onboarding_step', 'upgrade_click', 'next_step_click', 'page_change' ], $route['args']['event']['enum'] );
 		$this->assertTrue( $route['args']['event']['required'] );
 		$this->assertNotContains( 'ai_request', $route['args']['event']['enum'] );
 		$this->assertNotContains( 'heartbeat', $route['args']['event']['enum'] );

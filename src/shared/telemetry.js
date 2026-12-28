@@ -94,6 +94,15 @@ export function recordUpgradeClick( placement, screen, plan = 'pricing' ) {
 }
 
 /**
+ * Record that a suggested change to an Elementor page was opened in Elementor.
+ *
+ * @return {void}
+ */
+export function recordOpenedInElementor() {
+	recordClientEvent( 'page_change', { outcome: 'opened' } );
+}
+
+/**
  * Steps a `next_step_click` may report. Mirrors the `step` enum of
  * `EventSchema::SPEC['next_step_click']` (and plume-proxy/src/event-schema.json).
  */

@@ -610,7 +610,7 @@ const inboxProposal = ( over ) => ( {
 	reason: '',
 	run: {
 		id: 5,
-		skill: 'Weekly Briefing',
+		skill: 'Plan my week',
 		status: 'done',
 		spent: 0,
 		tainted: false,
@@ -629,13 +629,13 @@ const INBOX_PROPOSALS = {
 			id: 41,
 			summary: 'Write a post about winter soups',
 			title: 'Five winter soups worth making twice',
-			scheduledFor: '2026-01-22T09:00',
+			scheduledFor: '2026-01-16T09:00',
 		} ),
 		inboxProposal( {
 			id: 42,
 			summary: 'Write a post about pantry staples',
 			title: 'The pantry staples we never run out of',
-			scheduledFor: '2026-01-29T09:00',
+			scheduledFor: '2026-01-21T09:00',
 		} ),
 	],
 	total: 2,
@@ -651,8 +651,8 @@ const INBOX_EMPTY = { items: [], total: 0 };
  */
 const activityRun = ( over ) => ( {
 	id: 1,
-	skill: 'weekly-briefing',
-	label: 'Weekly Briefing',
+	skill: 'plan-my-week',
+	label: 'Plan my week',
 	ownerName: '',
 	status: 'done',
 	triggerType: 'schedule',
@@ -674,15 +674,8 @@ const activityRun = ( over ) => ( {
 } );
 
 const RUNS_UPCOMING = {
-	items: [
-		activityRun( {
-			id: 51,
-			status: 'queued',
-			startedAt: '',
-			nextRunAt: '2026-01-19T07:00:00Z',
-		} ),
-	],
-	total: 1,
+	items: [],
+	total: 0,
 	queueAvailable: true,
 	schedule: {
 		label: 'Plan my week',
@@ -721,7 +714,8 @@ const RUNS_HISTORY = {
 			steps: 4,
 			spent: 6,
 			budget: 20,
-			summary: 'Looked at 12 posts and found two worth a refresh.',
+			summary:
+				'Proposed 2 posts for the coming week. They are waiting for your review.',
 			outcome: 'Proposed 2 changes: 1 approved and 1 rejected.',
 			links: [
 				{

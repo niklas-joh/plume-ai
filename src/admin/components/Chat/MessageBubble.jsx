@@ -279,7 +279,10 @@ function MessageBubble( {
 				<PageCard card={ message.page_card } />
 			) }
 			{ isAI && message.edit_card && (
-				<EditPageCard card={ message.edit_card } />
+				<EditPageCard
+					card={ message.edit_card }
+					onPrompt={ onPrompt }
+				/>
 			) }
 			{ isAI && message.link_card && (
 				<LinkCard card={ message.link_card } />

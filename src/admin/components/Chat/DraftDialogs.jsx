@@ -45,6 +45,7 @@ function Choice( { back, confirm, onBack, onConfirm, isDestructive = false } ) {
  * @param {Function} props.onPublish  Called to publish now.
  * @param {Function} props.onSchedule Called with `YYYY-MM-DDTHH:mm:ss` in the site's time zone.
  * @param {Function} props.onDiscard  Called to remove the draft.
+ * @param {Object}   [props.discard]  `{title, keep}` wording, where something else is discarded.
  * @return {?ReactElement}
  */
 export default function DraftDialogs( {
@@ -54,6 +55,7 @@ export default function DraftDialogs( {
 	onPublish,
 	onSchedule,
 	onDiscard,
+	discard,
 } ) {
 	const [ picked, setPicked ] = useState( null );
 
@@ -76,12 +78,12 @@ export default function DraftDialogs( {
 	if ( open === 'discard' ) {
 		return (
 			<Modal
-				title={ __( 'Discard this draft?', 'plume' ) }
+				title={ discard?.title ?? __( 'Discard this draft?', 'plume' ) }
 				size="small"
 				onRequestClose={ onClose }
 			>
 				<Choice
-					back={ __( 'Keep draft', 'plume' ) }
+					back={ discard?.keep ?? __( 'Keep draft', 'plume' ) }
 					confirm={ __( 'Discard', 'plume' ) }
 					onBack={ onClose }
 					onConfirm={ onDiscard }

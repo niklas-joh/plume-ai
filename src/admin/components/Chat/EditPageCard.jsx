@@ -1,6 +1,7 @@
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import ChangeList from '../../../shared/ChangeList';
+import ElementorCard from './ElementorCard';
 import { askKey } from '../../../shared/askKey';
 import './page-card.css';
 
@@ -22,9 +23,27 @@ import './page-card.css';
  * @param {string} [props.card.change]  The change kept by the server, while it can be applied.
  * @param {Object} [props.card.preview] `{answer, changes, addresses}` of that change. With no
  *                                      changes, only the answer is shown.
+ * @param {number} [props.chatId]       The chat, for an Elementor page asked for in the editor.
+ * @param {Function} [props.onPrompt]   Puts words in the message box.
  * @return {ReactElement}
  */
-export default function EditPageCard( { card } ) {
+export default function EditPageCard( { card, chatId, onPrompt } ) {
+	// An Elementor page is changed from the chat, not in the block editor.
+	return card.elementor ? (
+		<ElementorCard card={ card } chatId={ chatId } onPrompt={ onPrompt } />
+	) : (
+		<BlockPageCard card={ card } />
+	);
+}
+
+/**
+ * The card of a page made with WordPress's own editor.
+ *
+ * @param {Object} props
+ * @param {Object} props.card As above.
+ * @return {ReactElement}
+ */
+function BlockPageCard( { card } ) {
 	const preview = card.edit_url && card.change ? card.preview : null;
 	// Without changes there is only the reply to show, and nothing to apply.
 	const ready = !! preview?.changes.length;

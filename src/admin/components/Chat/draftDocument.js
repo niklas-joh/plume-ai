@@ -53,24 +53,33 @@ function onlyForReading( doc, title ) {
 		}
 	} );
 
-	const around = new Set();
+	const ancestors = new Set();
 	draft.forEach( ( element ) => {
 		for (
 			let node = element.parentElement;
 			node && node !== doc.documentElement;
 			node = node.parentElement
 		) {
-			around.add( node );
+			ancestors.add( node );
 		}
 	} );
-	around.forEach( ( node ) => {
+	ancestors.forEach( ( node ) => {
 		Array.from( node.children ).forEach( ( child ) => {
-			if ( ! around.has( child ) && ! draft.has( child ) ) {
+			if ( ! ancestors.has( child ) && ! draft.has( child ) ) {
 				child.setAttribute( 'inert', '' );
 			}
 		} );
 	} );
 
+	still( doc );
+}
+
+/**
+ * Stop everything on the framed page from being pressed or reached by keyboard.
+ *
+ * @param {Document} doc The frame's document.
+ */
+export function still( doc ) {
 	doc.querySelectorAll(
 		'a[href], area[href], button, input, select, textarea, summary, [tabindex]'
 	).forEach( ( element ) => {
@@ -85,7 +94,7 @@ function onlyForReading( doc, title ) {
  *
  * @param {Document} doc The frame's document.
  */
-function unpin( doc ) {
+export function unpin( doc ) {
 	const view = doc.defaultView;
 	doc.body.querySelectorAll( '*' ).forEach( ( element ) => {
 		const { position } = view.getComputedStyle( element );
@@ -122,17 +131,72 @@ export function prepareDraft( doc, title ) {
 }
 
 /**
- * Draw one line round each run of changed parts, in place of any drawn before.
+ * Draw the line round each changed area, in place of any drawn before. It goes
+ * over the page from outside and is never part of it.
  *
- * @param {Document}        doc  The frame's document.
- * @param {Array<number[]>} runs From changedRuns().
+ * @param {Document} doc     The frame's document.
+ * @param {Object[]} areas   `{left, top, right, bottom}` of each, as seen in the frame.
+ * @param {number}   [scale] How much the frame is shrunk, so the line keeps its thickness.
  * @return {?number} Where the first line starts, from the top of the page; null when nothing is marked.
  */
-export function markChanges( doc, runs ) {
+export function drawLines( doc, areas, scale = 1 ) {
 	doc.querySelectorAll( `.${ MARK }` ).forEach( ( old ) => old.remove() );
 	const view = doc.defaultView;
 	let first = null;
 
+	areas.forEach( ( area ) => {
+		const left = Math.max( 4, area.left - GAP );
+		const right = Math.min(
+			doc.documentElement.clientWidth - 4,
+			area.right + GAP
+		);
+		const top = area.top + view.scrollY - GAP;
+
+		const mark = doc.createElement( 'div' );
+		mark.className = MARK;
+		mark.setAttribute( 'aria-hidden', 'true' );
+		// The white edge keeps it visible on a dark photo.
+		mark.style.cssText = `all:initial;position:absolute;box-sizing:border-box;pointer-events:none;z-index:2147483647;border:${
+			2 / scale
+		}px solid #d9552b;border-radius:${ 8 / scale }px;outline:${
+			1.5 / scale
+		}px solid #fff;`;
+		mark.style.left = `${ left + view.scrollX }px`;
+		mark.style.top = `${ top }px`;
+		mark.style.width = `${ right - left }px`;
+		mark.style.height = `${ area.bottom - area.top + 2 * GAP }px`;
+		// Outside the body, so no theme rule or offset moves it.
+		doc.documentElement.appendChild( mark );
+		first = first ?? top;
+	} );
+
+	return first;
+}
+
+/**
+ * The area that holds all of some boxes.
+ *
+ * @param {Object[]} boxes `{left, top, right, bottom}` of each.
+ * @return {Object} The same shape.
+ */
+export function around( boxes ) {
+	return {
+		left: Math.min( ...boxes.map( ( box ) => box.left ) ),
+		top: Math.min( ...boxes.map( ( box ) => box.top ) ),
+		right: Math.max( ...boxes.map( ( box ) => box.right ) ),
+		bottom: Math.max( ...boxes.map( ( box ) => box.bottom ) ),
+	};
+}
+
+/**
+ * Draw one line round each run of changed parts of a draft.
+ *
+ * @param {Document}        doc  The frame's document.
+ * @param {Array<number[]>} runs From changedRuns().
+ * @return {?number} As drawLines().
+ */
+export function markChanges( doc, runs ) {
+	const areas = [];
 	runs.forEach( ( [ from, to ] ) => {
 		const boxes = [];
 		for ( let number = from; number <= to; number++ ) {
@@ -141,39 +205,12 @@ export function markChanges( doc, runs ) {
 				boxes.push( part.getBoundingClientRect() );
 			}
 		}
-		if ( ! boxes.length ) {
-			return;
+		if ( boxes.length ) {
+			areas.push( around( boxes ) );
 		}
-		const left = Math.max(
-			4,
-			Math.min( ...boxes.map( ( box ) => box.left ) ) - GAP
-		);
-		const right = Math.min(
-			doc.documentElement.clientWidth - 4,
-			Math.max( ...boxes.map( ( box ) => box.right ) ) + GAP
-		);
-		const top =
-			Math.min( ...boxes.map( ( box ) => box.top ) ) + view.scrollY - GAP;
-		const bottom =
-			Math.max( ...boxes.map( ( box ) => box.bottom ) ) +
-			view.scrollY +
-			GAP;
-
-		const mark = doc.createElement( 'div' );
-		mark.className = MARK;
-		mark.setAttribute( 'aria-hidden', 'true' );
-		mark.style.cssText =
-			'all:initial;position:absolute;box-sizing:border-box;pointer-events:none;z-index:2147483647;border:2px solid #3858e9;border-radius:8px;';
-		mark.style.left = `${ left + view.scrollX }px`;
-		mark.style.top = `${ top }px`;
-		mark.style.width = `${ right - left }px`;
-		mark.style.height = `${ bottom - top }px`;
-		// Outside the body, so no theme rule or offset moves it.
-		doc.documentElement.appendChild( mark );
-		first = first ?? top;
 	} );
 
-	return first;
+	return drawLines( doc, areas );
 }
 
 /**

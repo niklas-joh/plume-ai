@@ -129,7 +129,7 @@ final class ElementorChange {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array $kept The kept change.
-	 * @return array{answer: string, lines: array<int, array{label: string, after: string, opens: string, off: bool}>, removed: string[]}
+	 * @return array{answer: string, lines: array<int, array{part: string, label: string, after: string, opens: string, off: bool}>, removed: string[]}
 	 *         `removed` lists addresses the ticked changes take off the page.
 	 */
 	public static function preview( array $kept ): array {
@@ -137,6 +137,8 @@ final class ElementorChange {
 		$lines   = [];
 		foreach ( $kept['lines'] as $line ) {
 			$lines[] = [
+				// The element's own ID, to find it in the preview.
+				'part'  => $line['id'],
 				'label' => $line['label'],
 				'after' => $line['after'],
 				'opens' => implode( ', ', array_map( [ self::class, 'page_name' ], $line['added'] ) ),

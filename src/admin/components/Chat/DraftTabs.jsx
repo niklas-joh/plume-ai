@@ -77,12 +77,13 @@ export function useDraftTabs( planId, isPhone ) {
  * @param {string}   props.tab      The tab shown.
  * @param {boolean}  props.unseen   Whether a version of the draft has not been looked at.
  * @param {Function} props.onSelect Called with 'chat' or 'draft'.
+ * @param {string}   [props.label]  Name of the second tab, where it shows something else.
  * @return {ReactElement}
  */
-export default function DraftTabs( { tab, unseen, onSelect } ) {
+export default function DraftTabs( { tab, unseen, onSelect, label } ) {
 	const labels = {
 		chat: __( 'Chat', 'plume' ),
-		draft: __( 'Draft', 'plume' ),
+		draft: label ?? __( 'Draft', 'plume' ),
 	};
 
 	function handleKeyDown( event ) {

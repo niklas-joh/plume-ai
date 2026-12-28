@@ -252,3 +252,24 @@
 		flex: 0 1 auto;
 	}
 }
+
+/* New and Before of an Elementor page. */
+.plume-page-pane__which {
+	display: flex;
+	padding: 2px;
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-border, #dcdcde);
+}
+
+.plume-draft-pane__actions .plume-page-pane__which .components-button.is-pressed {
+	background: var(--plume-color-bg, #fff);
+	color: inherit;
+}
+
+/* A laptop page, shrunk to fit: ElementorPane sets the scale. */
+.plume-draft-pane__view.is-laptop .plume-draft-pane__frame {
+	width: 1100px;
+	height: calc(100% / var(--plume-page-scale, 1));
+	transform: scale(var(--plume-page-scale, 1));
+	transform-origin: top left;
+}

@@ -5,7 +5,7 @@
  * Run by `site.sh start`. Arguments: the WordPress folder, the site address, "pro" or "free",
  * "real" for a site on Claude connected in WordPress, and "empty" for a new site with no pages of
  * its own, only what WordPress itself adds, or "site" for a small finished site instead of the
- * seeded pages.
+ * seeded pages, or "elementor" for that finished site with its front page made with Elementor.
  *
  * @package Plume
  */
@@ -72,8 +72,11 @@ if ( 'empty' === $content_kind ) {
 }
 
 // A finished site, for the set-up that gives one a new look. It replaces the seeded pages.
-if ( 'site' === $content_kind ) {
+if ( 'site' === $content_kind || 'elementor' === $content_kind ) {
 	require __DIR__ . '/finished-site.php';
+	if ( 'elementor' === $content_kind ) {
+		require __DIR__ . '/elementor-site.php';
+	}
 	exit( 0 );
 }
 

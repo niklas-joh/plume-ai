@@ -110,6 +110,7 @@ $T/site.sh start --theme twentytwentyfive   # repeat on a second theme when the 
 $T/site.sh start --pro                  # with Plume Pro and a stand-in licence
 $T/site.sh start --empty                # a new site with no pages of its own
 $T/site.sh start --site                 # a small finished site: front page, menu, pictures
+$T/site.sh start --elementor            # that site with its front page made with Elementor
 $T/site.sh stop
 ```
 
@@ -209,7 +210,7 @@ and a throwaway must-use plugin that answers `api.anthropic.com`.
 
 A scenario for a Plume Pro feature, a new site or a longer feature needs its own entry in `SITES`
 in `.github/scripts/feature-try.mjs`: the `site.sh start` options it needs (`--pro`, `--empty`,
-`--theme`) and its own `--budget` for the spend guard, which refuses the first request that could go
+`--theme`, `--elementor`) and its own `--budget` for the spend guard, which refuses the first request that could go
 over it. It is tried alone. Every other scenario keeps the usual limit.
 
 The try does not cover features that run only on Plume credits, images, streaming or the Worker.

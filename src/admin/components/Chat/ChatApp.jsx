@@ -327,13 +327,14 @@ function Chat() {
 		}
 	}, [ hasDraftBeside ] );
 
-	// The draft's buttons went with it, so the message box takes the focus.
+	// The draft's buttons or the History panel went with it, so the message box
+	// takes the focus once the chat is showing again.
 	useEffect( () => {
-		if ( ! besidePlan && focusBoxRef.current ) {
+		if ( ! besidePlan && ! historyOpen && focusBoxRef.current ) {
 			focusBoxRef.current = false;
 			chatRef.current?.querySelector( '.plume-composer__input' )?.focus();
 		}
-	}, [ besidePlan ] );
+	}, [ besidePlan, historyOpen ] );
 
 	/**
 	 * Take a draft off the screen once it is saved, removed or gone. A newer
@@ -353,7 +354,12 @@ function Chat() {
 		refreshGaps();
 	}
 
+	// Beside a post History covers the chat, and a hidden box cannot be focused.
 	function focusBox() {
+		if ( historyOpen ) {
+			focusBoxRef.current = true;
+			return;
+		}
 		chatRef.current?.querySelector( '.plume-composer__input' )?.focus();
 	}
 

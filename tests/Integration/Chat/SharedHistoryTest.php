@@ -125,6 +125,57 @@ class SharedHistoryTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Reading a post in passing does not file the chat under it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_reading_a_post_does_not_link_the_chat_to_it(): void {
+		$post  = self::factory()->post->create();
+		$chat  = ( new ConversationStore() )->create( 'A question' );
+		$calls = 0;
+		add_filter(
+			'pre_http_request',
+			static function ( $response, $args, $url ) use ( &$calls, $post ): array {
+				$reply = [];
+				if ( str_ends_with( $url, '/v1/chat' ) ) {
+					$reply = 1 === ++$calls
+						? [
+							'tool_calls' => [
+								[
+									'id'        => 'call_1',
+									'name'      => 'get_post_content',
+									'arguments' => [ 'post_id' => $post ],
+								],
+							],
+						]
+						: [ 'content' => 'It is about linen.' ];
+				}
+
+				return [
+					'headers'  => [ 'content-type' => 'application/json' ],
+					'body'     => (string) wp_json_encode( $reply ),
+					'response' => [
+						'code'    => 200,
+						'message' => 'OK',
+					],
+					'cookies'  => [],
+				];
+			},
+			10,
+			3
+		);
+
+		$request = new \WP_REST_Request( 'POST', "/plume/v1/conversations/{$chat}/messages" );
+		$request->set_param( 'content', 'What does my linen post say?' );
+		$reply = rest_do_request( $request );
+
+		$this->assertSame( 200, $reply->get_status() );
+		$this->assertSame( [ ChatPostActions::POST_READ ], array_column( $reply->get_data()['post_actions'], 'action' ) );
+		$this->assertNull( ( new ConversationStore() )->get_conversation( $chat )['post_id'] );
+	}
+
+	/**
 	 * Approving a change links the chat that proposed it to the post.
 	 *
 	 * @since NEXT_VERSION

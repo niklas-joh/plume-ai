@@ -268,6 +268,10 @@ describe( 'the chat beside the post', () => {
 		await mount( { list: [ { id: 9 } ], waiting: updatePlan } );
 
 		expect( dialog() ).toBeNull();
+		expect(
+			column().querySelector( 'p.screen-reader-text[role="status"]' )
+				.textContent
+		).toBe( 'An update is ready to review' );
 		expect( find( 'Review', column() ).disabled ).toBe( true );
 		expect( column().textContent ).toContain(
 			'Plume reads the last saved version of this post.'
@@ -276,6 +280,57 @@ describe( 'the chat beside the post', () => {
 		await act( async () => editor.setState( { dirty: false } ) );
 
 		expect( find( 'Review', column() ).disabled ).toBe( false );
+	} );
+
+	it( 'sends nothing when the post turns unsaved after Review is open', async () => {
+		await mount( { list: [ { id: 9 } ], waiting: updatePlan } );
+		await click( 'Review', column() );
+		editor.state.dirty = true;
+		await click( 'Apply update' );
+
+		expect( sent( 'POST', '/execute' ) ).toHaveLength( 0 );
+		expect( dialog().textContent ).toContain(
+			'You have changes that are not saved yet.'
+		);
+	} );
+
+	it( 'holds SEO details until the post is saved, then applies them with saving locked', async () => {
+		editor.setState( { dirty: true } );
+		await mount( {
+			list: [ { id: 9 } ],
+			messages: [ { id: 1, role: 'assistant', content: 'Here.' } ],
+			waiting: {
+				id: 'ccc333',
+				plan_type: 'seo',
+				post_id: 12,
+				post_title: 'Widgets',
+				meta_title: 'Widgets guide',
+			},
+		} );
+
+		expect( find( 'Apply SEO details', column() ).disabled ).toBe( true );
+
+		await act( async () => editor.setState( { dirty: false } ) );
+		await click( 'Apply SEO details', column() );
+
+		expect( sent( 'POST', '/execute' )[ 0 ].data.meta_title ).toBe(
+			'Widgets guide'
+		);
+		expect( editor.state.log[ 0 ] ).toMatch( /^lockSaving:plume-apply-/ );
+		expect( leaveFor ).toHaveBeenCalledWith( '/edit-12' );
+	} );
+
+	it( 'discards SEO details that are dismissed', async () => {
+		await mount( {
+			list: [ { id: 9 } ],
+			messages: [ { id: 1, role: 'assistant', content: 'Here.' } ],
+			waiting: { id: 'ccc333', plan_type: 'seo', post_id: 12 },
+		} );
+
+		await click( 'Dismiss plan', column() );
+
+		expect( sent( 'DELETE', '/plans/ccc333' ) ).toHaveLength( 1 );
+		expect( find( 'Apply SEO details', column() ) ).toBeUndefined();
 	} );
 
 	it( 'applies an approved change to the open post with saving locked, then reloads', async () => {
@@ -456,6 +511,42 @@ describe( 'the chat beside the post', () => {
 		expect( taken ).toBe( true );
 		expect( column().hidden ).toBe( false );
 		expect( document.activeElement ).toBe( box() );
+	} );
+
+	it( 'leaves the focus in the post when the person moves there before the chat arrives', async () => {
+		let arrive;
+		mockApi();
+		const answer = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( args ) =>
+			args.path === '/plume/v1/chat-screen'
+				? new Promise( ( resolve ) => {
+						arrive = () => resolve( {} );
+					} )
+				: answer( args )
+		);
+		await act( async () => {
+			root.render( <EditorChat /> );
+		} );
+		await click( 'Chat with Plume' );
+		expect( document.activeElement ).toBe( column() );
+
+		const title = document.body.appendChild(
+			document.createElement( 'input' )
+		);
+		title.focus();
+		await act( async () => arrive() );
+
+		expect( box() ).not.toBeNull();
+		expect( document.activeElement ).toBe( title );
+
+		// Asking again, with the chat already open, goes straight to the box.
+		await act( async () => requestOpenChat() );
+		expect( document.activeElement ).toBe( box() );
+
+		title.focus();
+		await act( async () => editor.setState( { dirty: true } ) );
+		expect( document.activeElement ).toBe( title );
+		title.remove();
 	} );
 
 	it( 'keeps undo and redo in the box away from the post', async () => {

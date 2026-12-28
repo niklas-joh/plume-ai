@@ -212,9 +212,10 @@ function ChatColumn( { postId } ) {
 	const needsSetUp =
 		status === 'ready' && Boolean( window.plumeData?.connection?.showCard );
 	const hasChat = status === 'ready' && ! needsSetUp;
-	const column = usePlacedNode( '.interface-interface-skeleton', {
-		className: 'plume-chat-column',
-	} );
+	const { node: columnNode } = usePlacedNode(
+		'.interface-interface-skeleton',
+		{ className: 'plume-chat-column' }
+	);
 	const header = usePlacedNode( '.editor-header__settings', {
 		className: 'plume-chat-toggle',
 		before: '.interface-pinned-items',
@@ -227,15 +228,17 @@ function ChatColumn( { postId } ) {
 	const isFolded = isDock && isTyping;
 
 	const toggleRef = useRef( null );
-	// Set when the person asked for the chat, so the message box takes the focus.
-	const wantsFocusRef = useRef( false );
+	// Counts the times the person asked for the chat, so each moves the focus once.
+	const [ asks, setAsks ] = useState( 0 );
+	const answeredAskRef = useRef( 0 );
+	const awaitsBoxRef = useRef( false );
 
 	const open = useCallback( () => {
 		if ( ! document.querySelector( '.editor-header__settings' ) ) {
 			window.location.assign( window.plumeData?.chatUrl );
 			return;
 		}
-		wantsFocusRef.current = true;
+		setAsks( ( n ) => n + 1 );
 		if ( window.matchMedia?.( PHONE_LAYOUT_QUERY ).matches ) {
 			remember( 'chatDocked', true );
 			setIsFull( true );
@@ -271,18 +274,16 @@ function ChatColumn( { postId } ) {
 	}, [ open ] );
 
 	useEffect( () => {
-		const { node } = column;
-		node.id = COLUMN_ID;
-		node.tabIndex = -1;
-		node.setAttribute( 'role', 'region' );
-		node.setAttribute( 'aria-label', __( 'Plume chat', 'plume' ) );
-	}, [ column ] );
+		columnNode.id = COLUMN_ID;
+		columnNode.tabIndex = -1;
+		columnNode.setAttribute( 'role', 'region' );
+		columnNode.setAttribute( 'aria-label', __( 'Plume chat', 'plume' ) );
+	}, [ columnNode ] );
 
 	useEffect( () => {
-		const { node } = column;
-		node.hidden = ! isVisible;
-		node.classList.toggle( 'is-dock', isDock );
-		node.classList.toggle( 'is-folded', isFolded );
+		columnNode.hidden = ! isVisible;
+		columnNode.classList.toggle( 'is-dock', isDock );
+		columnNode.classList.toggle( 'is-folded', isFolded );
 		// The editor makes room for the column, or for the docked box.
 		const { classList } = document.body;
 		classList.toggle( 'plume-chat-open', isVisible && ! isPhone );
@@ -290,36 +291,44 @@ function ChatColumn( { postId } ) {
 		return () => {
 			classList.remove( 'plume-chat-open', 'plume-chat-docked' );
 		};
-	}, [ column, isVisible, isPhone, isDock, isFolded ] );
+	}, [ columnNode, isVisible, isPhone, isDock, isFolded ] );
 
 	// The docked box grows with its text, so the post's room follows its height.
 	useEffect( () => {
-		const { node } = column;
 		if ( ! isDock || ! window.ResizeObserver ) {
 			return;
 		}
 		const observer = new window.ResizeObserver( () =>
 			document.body.style.setProperty(
 				'--plume-dock-height',
-				`${ node.offsetHeight }px`
+				`${ columnNode.offsetHeight }px`
 			)
 		);
-		observer.observe( node );
+		observer.observe( columnNode );
 		return () => observer.disconnect();
-	}, [ column, isDock ] );
+	}, [ columnNode, isDock ] );
 
+	// Asking for the chat moves the focus to the message box. Until the box is
+	// there the column holds it, and a person who has moved on keeps their place.
 	useEffect( () => {
-		if ( ! wantsFocusRef.current || ! isVisible ) {
+		const isNewAsk = answeredAskRef.current !== asks;
+		if ( ! isVisible || ( ! isNewAsk && ! awaitsBoxRef.current ) ) {
 			return;
 		}
-		const box = column.node.querySelector( '.plume-composer__input' );
-		if ( box ) {
-			wantsFocusRef.current = false;
-			box.focus();
-		} else {
-			column.node.focus();
+		answeredAskRef.current = asks;
+		const { activeElement, body: page } = columnNode.ownerDocument;
+		if (
+			! isNewAsk &&
+			activeElement !== page &&
+			! columnNode.contains( activeElement )
+		) {
+			awaitsBoxRef.current = false;
+			return;
 		}
-	} );
+		const box = columnNode.querySelector( '.plume-composer__input' );
+		awaitsBoxRef.current = ! box;
+		( box ?? columnNode ).focus();
+	}, [ asks, isVisible, hasChat, columnNode ] );
 
 	useRoomForThePost( isVisible && ! isPhone );
 
@@ -407,7 +416,7 @@ function ChatColumn( { postId } ) {
 					) }
 					{ body }
 				</div>,
-				column.node
+				columnNode
 			) }
 			{ header.isPlaced &&
 				! isPhone &&

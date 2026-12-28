@@ -141,8 +141,8 @@ class ConversationsRestController {
 	/**
 	 * Return what a chat screen starts from, for a chat drawn outside Plume's own screen.
 	 *
-	 * The editor asks only when its chat is opened, because working out who answers can wait
-	 * on a remote service and opening a post must not.
+	 * The editor asks only once its chat is on screen, in a request of its own, because working
+	 * out who answers can wait on a remote service and the post must not.
 	 *
 	 * @since NEXT_VERSION
 	 * @return \WP_REST_Response

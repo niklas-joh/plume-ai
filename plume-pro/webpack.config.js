@@ -17,6 +17,10 @@ module.exports = {
 			__dirname,
 			'src/site-words/index.js'
 		),
+		'site-check/index': path.resolve(
+			__dirname,
+			'src/site-check/index.js'
+		),
 	},
 	output: {
 		...defaultConfig.output,

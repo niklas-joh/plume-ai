@@ -67,7 +67,7 @@ final class Finder {
 	/**
 	 * Where page builders keep their own copy of a page.
 	 */
-	private const BUILDER_KEYS = [ '_elementor_data', '_fl_builder_data', '_bricks_page_content_2', '_breakdance_data', 'ct_builder_shortcodes' ];
+	public const BUILDER_KEYS = [ '_elementor_data', '_fl_builder_data', '_bricks_page_content_2', '_breakdance_data', 'ct_builder_shortcodes' ];
 
 	/**
 	 * Reads each field.

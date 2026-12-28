@@ -273,26 +273,37 @@ class AdminMenu {
 	/**
 	 * The rows an add-on offered for the home's lists, as plain words.
 	 *
+	 * A row carries `text` for the box, or, with 'content.descriptions', the `url` of an admin screen
+	 * it opens instead.
+	 *
 	 * @since NEXT_VERSION
 	 * @param mixed $rows What the filter returned.
-	 * @return array<int, array{list: string, label: string, text: string}>
+	 * @return array<int, array<string, string>> Each with `list`, `label` and `text` or `url`.
 	 */
 	private static function home_starters( mixed $rows ): array {
 		$kept = [];
 		foreach ( is_array( $rows ) ? $rows : [] as $row ) {
-			if ( ! is_array( $row ) || ! in_array( $row['list'] ?? null, self::STARTER_LISTS, true ) || ! is_string( $row['label'] ?? null ) || ! is_string( $row['text'] ?? null ) ) {
+			if ( ! is_array( $row ) || ! in_array( $row['list'] ?? null, self::STARTER_LISTS, true ) || ! is_string( $row['label'] ?? null ) ) {
 				continue;
 			}
 			$label = sanitize_text_field( $row['label'] );
-			$text  = sanitize_text_field( $row['text'] );
-			if ( '' === $label || '' === $text || count( $kept ) >= self::MAX_HOME_STARTERS ) {
+			if ( is_string( $row['url'] ?? null ) ) {
+				$key   = 'url';
+				$value = (string) self::admin_address( $row['url'] );
+			} else {
+				$key   = 'text';
+				$typed = is_string( $row['text'] ?? null ) ? $row['text'] : '';
+				$value = sanitize_text_field( $typed );
+				// A space at the end is where the person types on.
+				$value .= '' !== $value && str_ends_with( $typed, ' ' ) ? ' ' : '';
+			}
+			if ( '' === $label || '' === $value || count( $kept ) >= self::MAX_HOME_STARTERS ) {
 				continue;
 			}
 			$kept[] = [
 				'list'  => $row['list'],
 				'label' => $label,
-				// A space at the end is where the person types on.
-				'text'  => str_ends_with( $row['text'], ' ' ) ? $text . ' ' : $text,
+				$key    => $value,
 			];
 		}
 

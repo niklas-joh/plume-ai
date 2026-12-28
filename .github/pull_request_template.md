@@ -1,12 +1,19 @@
+<!--
+Before release: add a "## Before release" section above the Summary (after the impact line of a T2
+PR) only when a person has to do something by hand, without which the release or production fails.
+Say what to do, where and when, and label the PR needs-owner. Leave the section out otherwise.
+-->
+
 ## Summary
 
 <!--
-What changes and why. This repository is public, so write only what a stranger may read:
+What changes and why, in a few lines. Test results and assumptions do not go in this description:
+they go in the verification comment (.claude/CLAUDE.md, "What goes where on a PR").
+This repository is public, so write only what a stranger may read:
 no quotes from chat, no project, thread, message or card ids, no internal paths or thread links,
 no persona verdicts, no account of how a decision was made, no personal data and no
-financial figures.
-Assumptions state the technical assumption only. Do not mention owner approval, even to
-say that it exists. Rules: .claude/CLAUDE.md, "This repository is public".
+financial figures. Do not mention owner approval, even to say that it exists.
+Rules: .claude/CLAUDE.md, "This repository is public".
 -->
 
 ## Changelog
@@ -53,20 +60,3 @@ write "none" here too. Do not hype: describe what works.
 Example: "Schedule a generated post for later, straight from the editor."
 -->
 Social:
-
-## Test plan
-
-<!--
-List each validation scenario from the plan with its result, one per line:
-"Scenario: what is done and what is seen. Result: passed, <command or CI check>".
-Write "pending CI" for a scenario only CI can run, and replace it once the checks finish.
-Say "not run" and why for anything you did not run. Never write "verified" for something you
-only read. Rules: .claude/CLAUDE.md, "Thread briefs and verification evidence".
--->
-
-## Assumptions
-
-<!--
-Technical assumptions only, as in the Summary note above. Include the line
-"Simplify pass: ..." (what was removed, or "nothing to remove").
--->

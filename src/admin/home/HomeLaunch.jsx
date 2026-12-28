@@ -183,7 +183,12 @@ export default function HomeLaunch( {
 								<MenuItem
 									key={ row.id }
 									className="plume-home-row"
-									onClick={ () => onStarter( row ) }
+									// A row with an address opens that screen.
+									{ ...( row.url
+										? { href: row.url }
+										: {
+												onClick: () => onStarter( row ),
+											} ) }
 								>
 									<span className="plume-home-row__label">
 										{ row.label }

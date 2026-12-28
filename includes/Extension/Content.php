@@ -12,10 +12,16 @@ namespace Plume\Extension;
 use Plume\Content\LayoutGuard;
 use Plume\Content\SeoPlugins;
 use Plume\Core\Access;
+use Plume\Core\ModuleRegistry;
+use Plume\Modules\Seo\SeoModule;
 use Plume\PageEdit\PageWrites;
 use Plume\PageMake\FrontFrame;
 use Plume\PageMake\PageAuthor;
 use Plume\PageMake\PageBuilder;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
+use Plume\Tiers\TierManager;
+use Plume\Tiers\WorkerConfig;
 use Plume\Tools\MetaAccess;
 use Plume\Tools\ToolCall;
 use Plume\Tools\ToolPermissions;
@@ -259,30 +265,20 @@ final class Content {
 	 * Change a post's SEO title or description wherever the old text is kept. Saving the earlier text
 	 * puts it back. Allowed on a page builder page, as these are not part of its layout.
 	 *
+	 * With 'content.descriptions', a field that holds nothing may be given its first text, and a text
+	 * that was given that way may be saved as '' again, which takes away that text and nothing else.
+	 * A text anyone else saved cannot be emptied.
+	 *
 	 * @since NEXT_VERSION
 	 * @param int                   $post_id Post.
-	 * @param array<string, string> $values  `meta_title` and/or `og_description`, plain text, not empty.
+	 * @param array<string, string> $values  `meta_title` and/or `og_description`, plain text.
 	 * @param array<string, string> $seen    The same fields as seo() gave them.
 	 * @return array{meta_title: string, og_description: string}|array{code: string, message: string} As seo().
 	 */
 	public static function save_seo( int $post_id, array $values, array $seen ): array {
-		$refusal = self::refusal();
+		$refusal = self::seo_refusal( $post_id );
 		if ( null !== $refusal ) {
 			return $refusal;
-		}
-		$post = self::post( $post_id );
-		if ( null === $post ) {
-			return self::not_allowed();
-		}
-		$refusal = self::type_refusal( $post ) ?? self::busy_refusal( $post );
-		if ( null !== $refusal ) {
-			return $refusal;
-		}
-		if ( ToolPermissions::is_off( ToolPermissions::SEO_META ) ) {
-			return PageAuthor::no( 'writes_off', \__( 'Writing SEO details is switched off in the Plume settings.', 'plume' ) );
-		}
-		if ( ! SeoPlugins::aioseo_allows() ) {
-			return self::not_allowed();
 		}
 
 		// Everything is checked before anything is written.
@@ -293,35 +289,68 @@ final class Content {
 				continue;
 			}
 			$from = SeoPlugins::current( $post_id, $field );
-			if ( '' === $from || ( $seen[ $field ] ?? null ) !== $from ) {
+			if ( ( $seen[ $field ] ?? null ) !== $from ) {
 				return self::changed_since();
 			}
-			if ( '' === $to || \wp_strip_all_tags( $to ) !== $to ) {
+			if ( '' === $from && '' === $to ) {
+				continue;
+			}
+			$added = '' === $to ? SeoPlugins::added( $post_id, $field ) : null;
+			if ( \wp_strip_all_tags( $to ) !== $to || ( '' === $to && ( $added['text'] ?? null ) !== $from ) ) {
 				return PageAuthor::no( 'would_alter', \__( 'An SEO title or description is plain text and cannot be left empty.', 'plume' ) );
 			}
-			foreach ( array_merge( SeoPlugins::guarded_keys( $field ), SeoPlugins::keys_holding( $post_id, $field, $from ) ) as $key ) {
-				if ( ! MetaAccess::may_edit( \get_current_user_id(), $post_id, $key ) ) {
-					return self::not_allowed();
-				}
+
+			$keys = SeoPlugins::guarded_keys( $field );
+			if ( '' === $to ) {
+				$keys = array_merge( $keys, $added['targets']['keys'] );
+			} elseif ( '' !== $from ) {
+				$keys = array_merge( $keys, SeoPlugins::keys_holding( $post_id, $field, $from ) );
 			}
-			$changes[ $field ] = [ $from, $to ];
+			if ( ! self::may_edit_keys( $post_id, $keys ) ) {
+				return self::not_allowed();
+			}
+			$changes[ $field ] = [ $from, $to, $added ];
 		}
 
-		$done = [];
-		$kept = [];
-		foreach ( $changes as $field => [ $from, $to ] ) {
-			// Keys that already say the new text are not this change's to put back.
-			$kept[ $field ] = SeoPlugins::keys_holding( $post_id, $field, $to );
-			SeoPlugins::replace( $post_id, $field, $from, $to );
-			$done[ $field ] = [ $from, $to ];
+		$undo = [];
+		foreach ( $changes as $field => [ $from, $to, $added ] ) {
+			if ( '' === $from ) {
+				$targets = SeoPlugins::empty_targets( $post_id, $field );
+				// Before the text, so that a request cut off here still leaves it removable.
+				SeoPlugins::remember_added(
+					$post_id,
+					$field,
+					[
+						'text'    => $to,
+						'targets' => $targets,
+					]
+				);
+				SeoPlugins::fill( $post_id, $field, $to, $targets );
+				$undo[ $field ] = static function () use ( $post_id, $field, $to, $targets ): void {
+					SeoPlugins::clear( $post_id, $field, $to, $targets );
+					SeoPlugins::remember_added( $post_id, $field, null );
+				};
+			} elseif ( '' === $to ) {
+				SeoPlugins::clear( $post_id, $field, $from, $added['targets'] );
+				$undo[ $field ] = static function () use ( $post_id, $field, $from, $added ): void {
+					SeoPlugins::fill( $post_id, $field, $from, $added['targets'] );
+				};
+			} else {
+				// Keys that already say the new text are not this change's to put back.
+				$kept = SeoPlugins::keys_holding( $post_id, $field, $to );
+				SeoPlugins::replace( $post_id, $field, $from, $to );
+				$undo[ $field ] = static function () use ( $post_id, $field, $from, $to, $kept ): void {
+					SeoPlugins::replace( $post_id, $field, $to, $from, $kept );
+				};
+			}
 			if ( SeoPlugins::current( $post_id, $field ) === $to ) {
 				continue;
 			}
 
 			$restored = true;
-			foreach ( $done as $name => [ $old, $new ] ) {
-				SeoPlugins::replace( $post_id, $name, $new, $old, $kept[ $name ] );
-				$restored = SeoPlugins::current( $post_id, $name ) === $old && $restored;
+			foreach ( $undo as $name => $back ) {
+				$back();
+				$restored = SeoPlugins::current( $post_id, $name ) === $changes[ $name ][0] && $restored;
 			}
 
 			return $restored
@@ -329,7 +358,93 @@ final class Content {
 				: PageAuthor::no( 'not_restored', \__( 'Something on this site changed these details as they were saved, and they could not be put back. Please check them.', 'plume' ) );
 		}
 
+		foreach ( $changes as $field => [ , $to ] ) {
+			if ( '' === $to ) {
+				SeoPlugins::remember_added( $post_id, $field, null );
+			}
+		}
+
 		return self::seo( $post_id );
+	}
+
+	/**
+	 * What a screen needs to know before it offers SEO descriptions. Asks nobody and changes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array{printed: bool, off: string, credits: int} `printed`: a saved description reaches the
+	 *         page. `off`: '' when one may be saved, 'seo' when the SEO feature is off, 'writes' when
+	 *         changes or SEO details are switched off. `credits`: what write_description() takes.
+	 */
+	public static function description_status(): array {
+		$plume_seo = ( new ModuleRegistry() )->is_enabled( 'seo' );
+		$plugins   = SeoPlugins::active();
+		$tier      = TierManager::get_user_tier();
+
+		$off = '';
+		if ( ! $plume_seo ) {
+			$off = 'seo';
+		} elseif ( ! ToolPermissions::writes_are_on() || ToolPermissions::is_off( ToolPermissions::UPDATE_POST ) || ToolPermissions::is_off( ToolPermissions::SEO_META ) ) {
+			$off = 'writes';
+		}
+
+		return [
+			// Plume prints its own only while no SEO plugin does, and writes to every one it knows.
+			'printed' => [] === $plugins ? $plume_seo : [ SeoPlugins::OTHER ] !== $plugins,
+			'off'     => $off,
+			// Only Plume credits have a price: an own key or a connected AI bills the site's owner itself.
+			'credits' => 'managed' === ( new ProviderFactory( new ProviderSettings() ) )->default_text_route( $tier ) ? WorkerConfig::known( $tier )['prices']['seo'] : 0,
+		];
+	}
+
+	/**
+	 * Whether there is an AI to write a description with. A connected AI may be asked whether it
+	 * is ready, so this is for a screen as it loads, not for a poll or a background step.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function write_ready(): bool {
+		try {
+			return ( new ProviderFactory( new ProviderSettings() ) )->make_default()->is_available();
+		} catch ( \Throwable ) {
+			return false;
+		}
+	}
+
+	/**
+	 * Have the AI write a search description for a post, without saving it. This takes credits or
+	 * uses the person's connected AI. Refused, before anything is spent, wherever save_seo() would
+	 * refuse to save it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post.
+	 * @return array{text: string}|array{code: string, message: string}
+	 */
+	public static function write_description( int $post_id ): array {
+		$refusal = self::seo_refusal( $post_id );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+		if ( ! ( new ModuleRegistry() )->is_enabled( 'seo' ) ) {
+			return PageAuthor::no( 'writes_off', \__( 'SEO is switched off in the Plume settings.', 'plume' ) );
+		}
+		if ( ! self::may_edit_keys( $post_id, SeoPlugins::guarded_keys( 'og_description' ) ) ) {
+			return self::not_allowed();
+		}
+
+		$written = SeoModule::generate_for_post( $post_id, \get_current_user_id(), '', false, 'og_description' );
+		if ( \is_wp_error( $written ) ) {
+			$code = match ( $written->get_error_code() ) {
+				'rate_limit_exceeded' => 'out_of_credits',
+				'connection_not_chosen', 'provider_key_missing' => 'no_connection',
+				'invalid_json', 'empty_suggestion' => 'no_answer',
+				default => 'connection_failed',
+			};
+
+			return PageAuthor::no( $code, $written->get_error_message() );
+		}
+
+		return [ 'text' => (string) $written['og_description'] ];
 	}
 
 	/**
@@ -709,6 +824,49 @@ final class Content {
 	 */
 	private static function not_allowed(): array {
 		return PageAuthor::no( 'not_allowed', \__( 'Your account is not allowed to change this.', 'plume' ) );
+	}
+
+	/**
+	 * Why this person cannot save a post's SEO details now.
+	 *
+	 * @param int $post_id Post.
+	 * @return array{code: string, message: string}|null
+	 */
+	private static function seo_refusal( int $post_id ): ?array {
+		$refusal = self::refusal();
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+		$post = self::post( $post_id );
+		if ( null === $post ) {
+			return self::not_allowed();
+		}
+		$refusal = self::type_refusal( $post ) ?? self::busy_refusal( $post );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+		if ( ToolPermissions::is_off( ToolPermissions::SEO_META ) ) {
+			return PageAuthor::no( 'writes_off', \__( 'Writing SEO details is switched off in the Plume settings.', 'plume' ) );
+		}
+
+		return SeoPlugins::aioseo_allows() ? null : self::not_allowed();
+	}
+
+	/**
+	 * Whether this person may write every one of these meta keys of a post.
+	 *
+	 * @param int      $post_id Post.
+	 * @param string[] $keys    Meta keys.
+	 * @return bool
+	 */
+	private static function may_edit_keys( int $post_id, array $keys ): bool {
+		foreach ( array_unique( $keys ) as $key ) {
+			if ( ! MetaAccess::may_edit( \get_current_user_id(), $post_id, $key ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

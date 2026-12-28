@@ -140,7 +140,8 @@ final class RunPresenter {
 			'spent'       => (int) $row['spent'],
 			'budget'      => (int) $row['budget'],
 			'summary'     => $this->text( (string) $row['summary'], self::MAX_RUN_SUMMARY_CHARS ),
-			'outcome'     => $history ? self::outcome( (string) $row['status'], $tally['counts'] ?? [] ) : '',
+			// A finished look through the site proposes nothing, and its summary says what it found.
+			'outcome'     => $history && ! ( RunStore::DONE === $row['status'] && RunEngine::is_long( (string) $row['skill'] ) ) ? self::outcome( (string) $row['status'], $tally['counts'] ?? [] ) : '',
 			'errors'      => $history ? $this->errors( $row, $tally ) : [],
 			'links'       => array_slice( $links, 0, self::MAX_LINKS ),
 			'moreLinks'   => $history ? max( 0, $count_of( RunStore::PROPOSAL_APPLIED ) - min( self::MAX_LINKS, \count( $links ) ) ) : 0,
@@ -186,7 +187,7 @@ final class RunPresenter {
 	 * @return bool
 	 */
 	private function is_waiting( array $row, string $view ): bool {
-		if ( 'running' !== $view || RunStore::QUEUED !== $row['status'] || (int) $row['steps'] < 1 ) {
+		if ( 'running' !== $view || RunStore::QUEUED !== $row['status'] || (int) $row['steps'] < 1 || RunEngine::is_long( (string) $row['skill'] ) ) {
 			return false;
 		}
 		$next = $this->next_run( (int) $row['id'] );

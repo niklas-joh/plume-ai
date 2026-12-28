@@ -189,6 +189,6 @@ final class ProposalPresenter {
 	 * @return string
 	 */
 	public static function skill_label( string $slug ): string {
-		return ucfirst( str_replace( [ '-', '_' ], ' ', $slug ) );
+		return 'site-check' === $slug ? \__( 'Site check', 'plume-pro' ) : ucfirst( str_replace( [ '-', '_' ], ' ', $slug ) );
 	}
 }

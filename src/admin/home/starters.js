@@ -15,8 +15,9 @@ import { WRITE_POST } from '../components/Chat/starterFromUrl';
  * @param {boolean} [options.canDraft]   Whether the person may have a post drafted. Without it the
  *                                       rows that write a whole post are left out.
  * @param {boolean} [options.canMakePage] Whether chat may write a page here; adds that starter.
- * @param {Array}   [options.added]       Rows an add-on offers, `{list, label, text}`, put at the end of
- *                                        their list.
+ * @param {Array}   [options.added]       Rows an add-on offers, `{list, label, text}`, or `url` in place
+ *                                        of `text` for a row that opens a screen. Put at the end of their
+ *                                        list.
  * @return {Array<{id: string, label: string, icon: Function, rows: Array<Object>}>} Lists in display order.
  *
  * @example
@@ -164,10 +165,10 @@ export function buildStarters(
 			...list.rows,
 			...added
 				.filter( ( row ) => row.list === list.id )
-				.map( ( { label, text }, index ) => ( {
+				.map( ( { label, text, url }, index ) => ( {
 					id: `added-${ list.id }-${ index }`,
 					label,
-					text,
+					...( url ? { url } : { text } ),
 				} ) ),
 		],
 	} ) );

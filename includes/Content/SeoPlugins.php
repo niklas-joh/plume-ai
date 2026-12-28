@@ -41,6 +41,15 @@ final class SeoPlugins {
 	];
 
 	/**
+	 * Meta key recording a title or description saved where nothing was kept, so that it, and
+	 * nothing anyone else wrote, can be taken away again. Removed by `uninstall.php`, which
+	 * cannot load this class, so keep the literal there the same.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const ADDED_KEY = '_plume_seo_added';
+
+	/**
 	 * Meta key of the one array Slim SEO keeps a post's SEO details in.
 	 *
 	 * @since NEXT_VERSION
@@ -541,5 +550,131 @@ final class SeoPlugins {
 
 		// Squirrly stores the text escaped for HTML.
 		return is_string( $value ) ? html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) : '';
+	}
+
+	/**
+	 * Where a field holds nothing yet, so where a new text is to be written.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post ID.
+	 * @param string $field   'meta_title' or 'og_description'.
+	 * @return array{keys: string[], slim: bool, aioseo: bool, squirrly: bool}
+	 */
+	public static function empty_targets( int $post_id, string $field ): array {
+		$active  = self::active();
+		$name    = self::RECORD_FIELDS[ $field ];
+		$record  = self::aioseo_record( $post_id );
+		$details = get_post_meta( $post_id, self::SLIM_SEO_KEY, true );
+
+		return [
+			'keys'     => array_values( array_filter( self::write_keys( $field ), static fn( string $key ): bool => '' === (string) get_post_meta( $post_id, $key, true ) ) ),
+			'slim'     => in_array( 'slim-seo', $active, true ) && '' === (string) ( is_array( $details ) ? ( $details[ $name ] ?? '' ) : '' ),
+			'aioseo'   => null !== $record && '' === (string) $record->$name,
+			'squirrly' => in_array( 'squirrly', $active, true ) && '' === self::squirrly_value( $post_id, $name ),
+		];
+	}
+
+	/**
+	 * Write a text to the places empty_targets() named. The caller checks the person's rights on
+	 * guarded_keys() first, and reads the field back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                                                             $post_id Post ID.
+	 * @param string                                                          $field   'meta_title' or 'og_description'.
+	 * @param string                                                          $text    Text, unslashed, not empty.
+	 * @param array{keys: string[], slim: bool, aioseo: bool, squirrly: bool} $targets From empty_targets().
+	 * @return void
+	 */
+	public static function fill( int $post_id, string $field, string $text, array $targets ): void {
+		if ( $targets['squirrly'] ) {
+			self::save_to_squirrly( $post_id, [ $field => $text ] );
+		}
+		foreach ( $targets['keys'] as $key ) {
+			update_post_meta( $post_id, $key, wp_slash( $text ) );
+		}
+		if ( $targets['slim'] ) {
+			self::save_to_slim_seo( $post_id, [ $field => $text ] );
+		}
+		if ( $targets['aioseo'] ) {
+			self::save_to_aioseo( $post_id, [ $field => $text ] );
+		}
+	}
+
+	/**
+	 * Take a text away again from the places it was written to, wherever they still hold exactly
+	 * it. The caller checks the person's rights first, and reads the field back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                                                             $post_id Post ID.
+	 * @param string                                                          $field   'meta_title' or 'og_description'.
+	 * @param string                                                          $text    Text that was written, not empty.
+	 * @param array{keys: string[], slim: bool, aioseo: bool, squirrly: bool} $targets Where it was written.
+	 * @return void
+	 */
+	public static function clear( int $post_id, string $field, string $text, array $targets ): void {
+		$name = self::RECORD_FIELDS[ $field ];
+		if ( $targets['squirrly'] && self::squirrly_value( $post_id, $name ) === $text ) {
+			self::save_to_squirrly( $post_id, [ $field => '' ] );
+		}
+		if ( $targets['squirrly'] ) {
+			delete_post_meta( $post_id, self::KEYS['squirrly'][ $field ], wp_slash( $text ) );
+		}
+		foreach ( $targets['keys'] as $key ) {
+			delete_post_meta( $post_id, $key, wp_slash( $text ) );
+		}
+
+		$details = get_post_meta( $post_id, self::SLIM_SEO_KEY, true );
+		if ( $targets['slim'] && is_array( $details ) && (string) ( $details[ $name ] ?? '' ) === $text ) {
+			unset( $details[ $name ] );
+			// Its one row holds every Slim SEO setting of the post.
+			if ( [] === $details ) {
+				delete_post_meta( $post_id, self::SLIM_SEO_KEY );
+			} else {
+				update_post_meta( $post_id, self::SLIM_SEO_KEY, wp_slash( $details ) );
+			}
+		}
+
+		$record = self::aioseo_record( $post_id );
+		if ( $targets['aioseo'] && null !== $record && (string) $record->$name === $text ) {
+			self::save_to_aioseo( $post_id, [ $field => '' ] );
+		}
+	}
+
+	/**
+	 * What was last written where nothing was kept, for one field of a post.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post ID.
+	 * @param string $field   'meta_title' or 'og_description'.
+	 * @return array{text: string, targets: array{keys: string[], slim: bool, aioseo: bool, squirrly: bool}}|null
+	 */
+	public static function added( int $post_id, string $field ): ?array {
+		$all = get_post_meta( $post_id, self::ADDED_KEY, true );
+
+		return is_array( $all ) && isset( $all[ $field ]['text'], $all[ $field ]['targets'] ) ? $all[ $field ] : null;
+	}
+
+	/**
+	 * Keep, or with null forget, what added() answers.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int                       $post_id Post ID.
+	 * @param string                    $field   'meta_title' or 'og_description'.
+	 * @param array<string, mixed>|null $entry   `text` and `targets`.
+	 * @return void
+	 */
+	public static function remember_added( int $post_id, string $field, ?array $entry ): void {
+		$all = get_post_meta( $post_id, self::ADDED_KEY, true );
+		$all = is_array( $all ) ? $all : [];
+		unset( $all[ $field ] );
+		if ( null !== $entry ) {
+			$all[ $field ] = $entry;
+		}
+
+		if ( [] === $all ) {
+			delete_post_meta( $post_id, self::ADDED_KEY );
+		} else {
+			update_post_meta( $post_id, self::ADDED_KEY, wp_slash( $all ) );
+		}
 	}
 }

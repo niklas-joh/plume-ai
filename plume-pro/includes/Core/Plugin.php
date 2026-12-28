@@ -21,6 +21,8 @@ use Plume\Pro\Runs\RunRetention;
 use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Runs\Schema;
 use Plume\Pro\Runs\Setup;
+use Plume\Pro\SiteCheck\CheckPrivacy;
+use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupPrivacy;
 use Plume\Pro\SiteSetup\SiteSetup;
@@ -79,6 +81,7 @@ final class Plugin {
 		RunPrivacy::register();
 		SetupPrivacy::register();
 		WordsPrivacy::register();
+		CheckPrivacy::register();
 		add_action( WordsStore::PRUNE_HOOK, [ WordsStore::class, 'prune' ] );
 		add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
 	}
@@ -152,6 +155,10 @@ final class Plugin {
 		if ( Setup::available() ) {
 			Setup::register();
 			Skills::register();
+			// Runs in the background, so it needs the run engine.
+			if ( Api::supports( 'content.words' ) && Api::supports( 'content.descriptions' ) ) {
+				SiteCheck::register();
+			}
 		} else {
 			add_action( 'admin_notices', [ Compat::class, 'render_engine_notice' ] );
 		}

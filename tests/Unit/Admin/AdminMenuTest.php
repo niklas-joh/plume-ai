@@ -565,6 +565,30 @@ class AdminMenuTest extends TestCase {
 		);
 	}
 
+	public function test_a_starter_that_opens_a_screen_keeps_only_an_admin_address(): void {
+		$screen = 'https://example.test/wp-admin/admin.php?page=plume-site-check';
+
+		$starters = $this->home_links(
+			[
+				'starters' => [
+					[ 'list' => 'check', 'label' => 'Elsewhere', 'url' => 'https://evil.test/wp-admin/' ],
+					[ 'list' => 'check', 'label' => 'Find dead links', 'url' => $screen ],
+				],
+			]
+		)['starters'];
+
+		$this->assertSame(
+			[
+				[
+					'list'  => 'check',
+					'label' => 'Find dead links',
+					'url'   => $screen,
+				],
+			],
+			$starters
+		);
+	}
+
 	public function test_an_add_on_adds_at_most_four_links_and_one_notice(): void {
 		$link  = [
 			'label' => '<b>Calendar</b>',

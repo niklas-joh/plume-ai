@@ -42,6 +42,8 @@ $plume_uninstall_site = static function (): void {
 	// The plume_% LIKE delete below does not match _transient_plume_* rows.
 	wp_clear_scheduled_hook( 'plume_purge_image_drafts' );
 	delete_post_meta_by_key( '_plume_image_alt_brief' );
+	// The record of descriptions Plume may take away again. The descriptions themselves are content, and stay.
+	delete_post_meta_by_key( '_plume_seo_added' );
 
 	// Kept pages made from chat (literal names: the plugin autoloader is not loaded here). Their
 	// options go with the plume_% delete below.

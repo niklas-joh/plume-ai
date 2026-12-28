@@ -160,7 +160,7 @@ final class PageReplacement {
 			return PageAuthor::no( 'would_alter', \__( 'A copy of the page could not be kept, so it was left as it is.', 'plume' ) );
 		}
 
-		$settings                         = ThemePages::meta_of( $drawn['theme'] );
+		$settings                         = ThemePages::over( ThemePages::meta_of( $drawn['theme'] ), $before['settings'] );
 		$settings[ PageMaker::META ]      = [
 			'to_check'     => [],
 			'left_out'     => $drawn['left_out'],

@@ -107,6 +107,39 @@ class PageReplaceTest extends IntegrationTestCase {
 		return [ $page, $may, $done ];
 	}
 
+	/**
+	 * Blocksy and Lightning keep every choice for a page in one setting.
+	 */
+	public function test_the_owners_other_choices_in_a_themes_one_setting_are_kept(): void {
+		$this->use_theme( 'blocksy' );
+		$id     = $this->published();
+		$theirs = [
+			'has_hero_section'       => 'enabled',
+			'has_transparent_header' => 'yes',
+			'disable_footer'         => 'yes',
+		];
+		update_post_meta( $id, 'blocksy_post_meta_options', $theirs );
+
+		$page = self::version( $id );
+		$this->assertTrue( Pages::show( new \WP(), $page + [ 'post_id' => $id ] ) );
+		$framed = get_post_meta( $id, 'blocksy_post_meta_options', true );
+		remove_all_filters( 'get_post_metadata' );
+		remove_all_filters( 'posts_pre_query' );
+		wp_suspend_cache_addition( false );
+		clean_post_cache( $id );
+
+		[ , $may ] = $this->replaced( $id );
+		$now       = get_post_meta( $id, 'blocksy_post_meta_options', true );
+
+		$this->assertSame( 'yes', $now['has_transparent_header'] );
+		$this->assertSame( 'yes', $now['disable_footer'] );
+		$this->assertSame( 'disabled', $now['has_hero_section'], 'What the new look needs is set.' );
+		$this->assertSame( $now, $framed, 'The page is shown with what it will be given.' );
+
+		$this->assertArrayNotHasKey( 'code', Pages::put_back( $id, $may['before'] ) );
+		$this->assertSame( $theirs, get_post_meta( $id, 'blocksy_post_meta_options', true ) );
+	}
+
 	// ── may_replace() ─────────────────────────────────────────────────────────
 
 	public function test_asking_whether_a_page_may_be_replaced_saves_nothing(): void {

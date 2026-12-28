@@ -181,7 +181,8 @@ final class FrameView {
 			return $page['sections'] ? [
 				'post_id'  => $page['from'],
 				'sections' => $page['sections'],
-				'links'    => self::links( $setup ) + $page['paths'],
+				// A design preview keeps the buttons to pages not written yet. What is published does not.
+				'links'    => ( $design ? self::links( $setup ) : self::written_links( $setup ) ) + $page['paths'],
 				'design'   => $design ? $design : Drafts::design( $setup ),
 			] : [ 'post_id' => $page['from'] ];
 		}
@@ -217,6 +218,21 @@ final class FrameView {
 		}
 
 		return $links;
+	}
+
+	/**
+	 * Where links lead, without the new pages that were never written.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $setup Set-up.
+	 * @return array<string, string> Page name => address.
+	 */
+	public static function written_links( array $setup ): array {
+		return array_filter(
+			self::links( $setup ),
+			static fn( string $name ): bool => Drafts::replaces( $setup['pages'][ $name ] ) || PageWriter::written( $setup['pages'][ $name ] ),
+			ARRAY_FILTER_USE_KEY
+		);
 	}
 
 	/**

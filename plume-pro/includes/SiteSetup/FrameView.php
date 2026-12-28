@@ -135,7 +135,8 @@ final class FrameView {
 		}
 		$page = self::page( $setup, $name, $design );
 		if ( null !== $page && Pages::show( $wp, $page ) ) {
-			FrameMenu::preview( $setup, $name, (int) $wp->query_vars['page_id'] );
+			// The menu holds the same pages as the links do: see page().
+			FrameMenu::preview( $setup, $name, (int) $wp->query_vars['page_id'], $design ? self::links( $setup ) : self::written_links( $setup ) );
 		}
 	}
 

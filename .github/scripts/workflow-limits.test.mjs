@@ -361,3 +361,35 @@ test( 'an earlier live test pass counts only while nothing newer finished otherw
 		);
 	}
 } );
+
+test( 'release checks: the job that runs downloaded themes and plugins cannot reach the release', () => {
+	const text = read( 'release-checks.yml' );
+	const [ job ] = jobs( text ).filter( ( block ) =>
+		block.includes( 'tests/Compat/run.mjs' )
+	);
+	assert.ok( job.includes( '\n    cache-mode: none\n' ) );
+	assert.ok( job.includes( 'package-manager-cache: false' ) );
+	assert.ok( job.includes( 'persist-credentials: false' ) );
+	assert.ok( ! job.includes( 'actions/cache@' ) );
+	assert.ok( ! job.includes( 'secrets.' ) );
+	assert.ok( ! job.includes( 'permissions:' ) );
+	assert.ok( text.includes( '\npermissions:\n  contents: read\n' ) );
+} );
+
+test( 'the Pro zip sent to Freemius is built in the upload run, never taken from a release run', () => {
+	const upload = read( 'freemius-upload.yml' );
+	assert.ok( ! upload.includes( 'run_id:' ) );
+	assert.ok( ! upload.includes( 'release.yml/runs' ) );
+	assert.ok( upload.includes( 'gh run download "$GITHUB_RUN_ID"' ) );
+} );
+
+test( 'release checks: no job is skipped when release.yml calls them', () => {
+	// A skipped job here can skip the release and the Worker deploy that come after.
+	const conditions = read( 'release-checks.yml' ).match( /^ {4}if: .*$/gm );
+	for ( const condition of conditions ) {
+		assert.equal(
+			condition,
+			"    if: github.event_name != 'pull_request'"
+		);
+	}
+} );

@@ -55,7 +55,8 @@ final class LinkChecker {
 	public static function can_ask_outside(): bool {
 		// The test WordPress itself makes before it uses cURL. Without it, another way of asking would be
 		// used, and that looks the name up again.
-		return class_exists( \WpOrg\Requests\Transport\Curl::class )
+		return defined( 'CURLOPT_CONNECT_TO' )
+			&& class_exists( \WpOrg\Requests\Transport\Curl::class )
 			&& \WpOrg\Requests\Transport\Curl::test( [ \WpOrg\Requests\Capability::SSL => true ] )
 			&& ! ( new \WP_HTTP_Proxy() )->is_enabled();
 	}
@@ -107,11 +108,12 @@ final class LinkChecker {
 					return self::answer( self::UNKNOWN );
 				}
 				$ip = $look['ip'];
-				// The request names the host as it was looked up, so the pin applies to it.
+				// The request names the host as it was looked up.
 				$url = self::with_host( $url, $host );
-				// WordPress tidies some addresses before it asks. One it would change is not asked, so what is
-				// asked is always what was checked here.
-				if ( \wp_kses_bad_protocol( $url, [ 'http', 'https' ] ) !== $url ) {
+				// WordPress tidies some addresses before it asks, and reads an odd port such as `:443a` another way
+				// than PHP does. Only a plain one is asked, so what is asked is what was checked here.
+				if ( ! preg_match( '#^https?://(\[[^\]]*\]|[^/:?@\[\]\\\\]+)(:(80|443|8080))?([/?]|$)#D', $url )
+					|| \wp_kses_bad_protocol( $url, [ 'http', 'https' ] ) !== $url ) {
 					return self::answer( self::UNKNOWN );
 				}
 			}
@@ -181,9 +183,7 @@ final class LinkChecker {
 	 * @return array<string,mixed>|\WP_Error
 	 */
 	private static function ask( string $method, string $url, string $ip, bool $own ) {
-		$parts = (array) \wp_parse_url( $url );
-		$host  = trim( (string) ( $parts['host'] ?? '' ), '[]' );
-		$port  = (int) ( $parts['port'] ?? ( 'http' === strtolower( $parts['scheme'] ?? '' ) ? 80 : 443 ) );
+		$host = trim( (string) \wp_parse_url( $url, PHP_URL_HOST ), '[]' );
 
 		$wait = ( self::$asked[ $host ] ?? 0 ) + 1 - microtime( true );
 		if ( $wait > 0 ) {
@@ -191,37 +191,44 @@ final class LinkChecker {
 		}
 
 		// Only the request made here is pinned: the hook also sees every other plugin's. It is known by a mark
-		// in its settings, never by its address, which WordPress may rewrite on the way.
+		// in its settings, added after every other filter has had its turn, so none of them can drop it.
 		$mark = \wp_generate_uuid4();
-		$pin  = static function ( &$handle, $args ) use ( $mark, $host, $port, $ip ): void {
+		$tag  = static function ( $args, $asked ) use ( $mark, $url ) {
+			if ( $asked === $url ) {
+				$args['plume_pro_link_check'] = $mark;
+			}
+
+			return $args;
+		};
+		$pin  = static function ( &$handle, $args ) use ( $mark, $ip ): void {
 			if ( '' === $ip || ( $args['plume_pro_link_check'] ?? '' ) !== $mark ) {
 				return;
 			}
-			// A literal address needs no pin, and a proxy from the environment would get around one.
+			// Every connection goes to the checked address, whatever host and port are read from the URL. A proxy
+			// from the environment would get around that.
 			// phpcs:disable WordPress.WP.AlternativeFunctions.curl_curl_setopt -- There is no other way to pin a request.
-			if ( false === filter_var( $host, FILTER_VALIDATE_IP ) ) {
-				curl_setopt( $handle, CURLOPT_RESOLVE, [ $host . ':' . $port . ':' . ( str_contains( $ip, ':' ) ? '[' . $ip . ']' : $ip ) ] );
-			}
+			curl_setopt( $handle, CURLOPT_CONNECT_TO, [ '::' . ( str_contains( $ip, ':' ) ? '[' . $ip . ']' : $ip ) . ':' ] );
 			curl_setopt( $handle, CURLOPT_PROXY, '' );
 			// phpcs:enable WordPress.WP.AlternativeFunctions.curl_curl_setopt
 		};
+		\add_filter( 'http_request_args', $tag, PHP_INT_MAX, 2 );
 		\add_action( 'http_api_curl', $pin, PHP_INT_MAX, 2 );
 		try {
 			return \wp_remote_request(
 				$url,
 				[
-					'plume_pro_link_check' => $mark,
-					'method'               => $method,
-					'timeout'              => self::TIMEOUT,
-					'redirection'          => 0,
-					'cookies'              => [],
-					'limit_response_size'  => 2048,
-					'user-agent'           => self::AGENT,
+					'method'              => $method,
+					'timeout'             => self::TIMEOUT,
+					'redirection'         => 0,
+					'cookies'             => [],
+					'limit_response_size' => 2048,
+					'user-agent'          => self::AGENT,
 					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
-					'sslverify'            => $own ? (bool) \apply_filters( 'https_local_ssl_verify', false ) : true,
+					'sslverify'           => $own ? (bool) \apply_filters( 'https_local_ssl_verify', false ) : true,
 				]
 			);
 		} finally {
+			\remove_filter( 'http_request_args', $tag, PHP_INT_MAX );
 			\remove_action( 'http_api_curl', $pin, PHP_INT_MAX );
 			self::$asked[ $host ] = microtime( true );
 		}

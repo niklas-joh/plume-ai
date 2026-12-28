@@ -386,7 +386,7 @@ export default function Findings( { view, busy, send, write, check } ) {
 						) }
 					</>
 				) }
-				{ view.footer && (
+				{ ( view.footer || view.changed.footer ) && (
 					<p className="plume-words-note">
 						{ __(
 							'The footer needs an administrator.',
@@ -635,6 +635,14 @@ function Looked( { view } ) {
 					</li>
 				) ) }
 			</ul>
+			{ view.unlisted && (
+				<p>
+					{ __(
+						'There are more than are listed here.',
+						'plume-pro'
+					) }
+				</p>
+			) }
 		</details>
 	);
 }

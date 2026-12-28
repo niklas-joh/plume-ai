@@ -305,6 +305,72 @@ describe( 'SiteCheckApp', () => {
 		expect( button( 'Check again' ) ).toBeDefined();
 	} );
 
+	it( 'leaves alone a page typed by hand while the others are written', async () => {
+		await show(
+			ready( {
+				links: [],
+				pages: [
+					page( 7, 'About' ),
+					page( 8, 'Contact' ),
+					page( 9, 'Visit' ),
+				],
+			} )
+		);
+		apiFetch.mockResolvedValueOnce( { text: 'Bread since 1962.' } );
+		await press(
+			container.querySelector( '[aria-label="Write it: About"]' )
+		);
+		let answer;
+		apiFetch.mockReturnValueOnce(
+			new Promise( ( resolve ) => {
+				answer = resolve;
+			} )
+		);
+		await press( button( 'Write the other 2' ) );
+
+		await press( button( 'Visit' ) );
+		const field = [ ...container.querySelectorAll( 'textarea' ) ].pop();
+		await act( async () => {
+			Object.getOwnPropertyDescriptor(
+				window.HTMLTextAreaElement.prototype,
+				'value'
+			).set.call( field, 'By the river.' );
+			field.dispatchEvent(
+				new window.Event( 'input', { bubbles: true } )
+			);
+		} );
+		await act( async () => answer( { text: 'Find us by the church.' } ) );
+		await flush();
+
+		expect( posts().map( ( one ) => one.data.id ) ).toEqual( [ 7, 8 ] );
+	} );
+
+	it( 'says what it did not look at, list or show', async () => {
+		await show(
+			ready( {
+				capped: true,
+				unlisted: true,
+				unchecked: [ { url: 'https://example.com/shut', title: '' } ],
+				changed: {
+					items: [],
+					back: true,
+					more: false,
+					footer: true,
+				},
+			} )
+		);
+
+		expect( container.textContent ).toContain(
+			'part of the site was not looked at'
+		);
+		expect( container.textContent ).toContain(
+			'There are more than are listed here.'
+		);
+		expect( container.textContent ).toContain(
+			'The footer needs an administrator.'
+		);
+	} );
+
 	it( 'says how many it writes when there are more than one press holds', () => {
 		expect( writeAllLabel( 34 ) ).toBe( 'Write 20 of the 34' );
 	} );

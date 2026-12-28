@@ -195,7 +195,7 @@ final class CheckView {
 			unset( $page['claim'], $page['hash'] );
 			// The title saved for search engines is what the preview should show, where one is saved as plain text.
 			$title          = (string) ( Content::seo( (int) $page['id'] )['meta_title'] ?? '' );
-			$page['search'] = str_contains( $title, '%' ) ? '' : $title;
+			$page['search'] = preg_match( '/%%?[a-z][a-z0-9_()-]*%%?/i', $title ) ? '' : $title;
 			$pages[]        = $page;
 		}
 
@@ -206,6 +206,7 @@ final class CheckView {
 			'footer'      => $open['footer'],
 			'counts'      => $result['counts'],
 			'unchecked'   => self::unchecked( $result['unchecked'] ),
+			'unlisted'    => (bool) ( $result['unlisted'] ?? false ),
 			'capped'      => $result['capped'],
 			'pagesCapped' => (bool) ( $result['pages_capped'] ?? false ),
 			'outside'     => $result['outside'],
@@ -247,12 +248,14 @@ final class CheckView {
 	 * What was changed, for the screen and for "Put everything back".
 	 *
 	 * @param array<string,mixed> $check As CheckStore::get() gives it.
-	 * @return array{items: array<int,array<string,mixed>>, back: bool, more: bool}
-	 *               Each item's `current` marks whether it was changed from the check on screen.
+	 * @return array{items: array<int,array<string,mixed>>, back: bool, more: bool, footer: bool}
+	 *               Each item's `current` marks whether it was changed from the check on screen. `footer` says
+	 *               a change there is not this person's to see or put back.
 	 */
 	private static function changed( array $check ): array {
 		$items   = [];
 		$more    = false;
+		$footer  = false;
 		$records = CheckStore::records();
 		$last    = end( $records );
 		foreach ( $records as $record ) {
@@ -266,12 +269,14 @@ final class CheckView {
 				}
 				// Somebody else's change to a footer or another author's page is not named.
 				$kind = 'widget' === $entry['kind'] ? 'widget' : 'post';
-				if ( ! self::may_change(
+				// A page deleted since is still listed, so what could not be put back is never silent.
+				if ( ( 'widget' === $kind || \get_post( (int) $entry['id'] ) ) && ! self::may_change(
 					[
 						'kind' => $kind,
 						'id'   => (int) $entry['id'],
 					]
 				) ) {
+					$footer = $footer || 'widget' === $kind;
 					continue;
 				}
 				$items[] = [
@@ -287,9 +292,10 @@ final class CheckView {
 		}
 
 		return [
-			'items' => $items,
-			'back'  => [] !== self::records(),
-			'more'  => $more,
+			'items'  => $items,
+			'back'   => [] !== self::records(),
+			'more'   => $more,
+			'footer' => $footer,
 		];
 	}
 

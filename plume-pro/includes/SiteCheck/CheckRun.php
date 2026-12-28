@@ -436,8 +436,9 @@ final class CheckRun implements LongRun {
 			}
 		}
 
+		$unknown   = array_unique( $work['unknown'] );
 		$unchecked = [];
-		foreach ( array_slice( array_unique( $work['unknown'] ), 0, self::MAX_UNCHECKED ) as $url ) {
+		foreach ( array_slice( $unknown, 0, self::MAX_UNCHECKED ) as $url ) {
 			$items = [];
 			foreach ( array_keys( $work['addresses'][ $url ] ) as $key ) {
 				$items[] = array_intersect_key( $work['items'][ $key ], array_flip( [ 'kind', 'id', 'rank', 'title' ] ) );
@@ -458,6 +459,7 @@ final class CheckRun implements LongRun {
 			'pages'        => $pages,
 			'counts'       => $counts,
 			'unchecked'    => $unchecked,
+			'unlisted'     => count( $unknown ) > self::MAX_UNCHECKED,
 			'capped'       => $work['capped'],
 			'pages_capped' => $work['pages_capped'],
 			'outside'      => LinkChecker::can_ask_outside(),

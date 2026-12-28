@@ -485,6 +485,54 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->assertArrayNotHasKey( $key, CheckStore::get()['left'] );
 	}
 
+	public function test_a_footer_change_is_not_named_to_someone_who_may_not_make_it(): void {
+		update_option(
+			'widget_block',
+			[
+				2              => [ 'content' => '<!-- wp:paragraph --><p><a href="http://' . self::OUTSIDE . '/missing">our old shop</a></p><!-- /wp:paragraph -->' ],
+				'_multiwidget' => 1,
+			]
+		);
+		wp_set_sidebars_widgets( [ 'sidebar-1' => [ 'block-2' ] ] );
+		$key = self::by_words( $this->check() )['our old shop']['key'];
+		$this->rest( 'POST', '/save', [ 'choices' => [ $key => [ 'choice' => 'remove' ] ] ] );
+		$this->assertCount( 1, $this->rest( 'GET' )->get_data()['changed']['items'] );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$changed = $this->rest( 'GET' )->get_data()['changed'];
+
+		$this->assertSame( [], $changed['items'] );
+		$this->assertTrue( $changed['footer'] );
+	}
+
+	public function test_a_change_on_a_page_deleted_since_is_still_listed(): void {
+		$cakes = $this->page( 'Our cakes', 'We bake celebration cakes to order, with three days notice.' );
+		$this->check();
+		$this->rest( 'POST', '/save', [ 'descriptions' => [ $cakes => 'Cakes made to order.' ] ] );
+		wp_delete_post( $cakes, true );
+
+		$this->assertCount( 1, $this->rest( 'GET' )->get_data()['changed']['items'] );
+	}
+
+	public function test_a_check_that_cannot_start_keeps_what_was_changed_as_its_own(): void {
+		$cakes = $this->page( 'Our cakes', 'We bake celebration cakes to order, with three days notice.' );
+		$this->check();
+		$this->rest( 'POST', '/save', [ 'descriptions' => [ $cakes => 'Cakes made to order.' ] ] );
+		$this->age( 700 );
+		RunEngine::reset_handlers();
+
+		$this->assertNotSame( 200, $this->rest( 'POST', '/start' )->get_status() );
+		$this->assertTrue( $this->rest( 'GET' )->get_data()['changed']['items'][0]['current'] );
+	}
+
+	public function test_no_more_builder_pages_are_loaded_than_the_limit(): void {
+		for ( $i = 0; $i <= 50; $i++ ) {
+			update_post_meta( $this->page( "Built {$i}", '' ), '_elementor_edit_mode', 'builder' );
+		}
+
+		$this->assertTrue( $this->check()['capped'] );
+	}
+
 	public function test_links_are_read_as_a_visitor_would_follow_them(): void {
 		$links = LinkReader::links(
 			'<!-- wp:paragraph --><p><a href="soon/">a</a> <a href="//' . self::OUTSIDE . '/b">b</a> '
@@ -588,10 +636,33 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->assertSame( [], $this->asked_outside_after( static fn() => LinkChecker::check( 'http://' . self::OUTSIDE . '/a\0' ) ) );
 	}
 
+	public function test_an_address_with_an_odd_port_is_not_asked(): void {
+		foreach ( [ ':443a', ':+443', ':443\\' ] as $port ) {
+			$this->assertSame( [], $this->asked_outside_after( static fn() => LinkChecker::check( 'http://' . self::OUTSIDE . $port . '/x' ) ), $port );
+		}
+	}
+
+	public function test_a_redirect_to_an_odd_port_is_not_followed(): void {
+		add_filter(
+			'pre_http_request',
+			static function ( $preempt, array $args, string $url ): array {
+				$reply            = self::reply( 301 );
+				$reply['headers'] = [ 'location' => 'http://' . self::OUTSIDE . ':443a/' ];
+
+				return $reply;
+			},
+			11,
+			3
+		);
+
+		$this->assertSame( [ 'http://' . self::OUTSIDE . '/moved' ], $this->asked_outside_after( static fn() => LinkChecker::check( 'http://' . self::OUTSIDE . '/moved' ) ) );
+	}
+
 	public function test_a_commenters_own_website_is_not_followed(): void {
 		$links = LinkReader::page_links(
 			'<ol class="wp-block-latest-comments"><li class="wp-block-latest-comments__comment"><a class="wp-block-latest-comments__comment-author" href="http://' . self::OUTSIDE . '/them">Sam</a> on '
-			. '<a class="wp-block-latest-comments__comment-link" href="/cakes/">Cakes</a></li></ol>',
+			. '<a class="wp-block-latest-comments__comment-link" href="/cakes/">Cakes</a></li></ol>'
+			. '<a href="http://' . self::OUTSIDE . '/them" class="wp-block-avatar__link"><img src="a.png" alt=""></a>',
 			home_url( '/' )
 		);
 
@@ -643,6 +714,12 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		update_post_meta( $cakes, '_plume_seo_title', 'Cakes made to order in town' );
 
 		$this->assertSame( 'Cakes made to order in town', $this->check()['pages'][0]['search'] );
+
+		update_post_meta( $cakes, '_plume_seo_title', '50% off cakes' );
+		$this->assertSame( '50% off cakes', $this->rest( 'GET' )->get_data()['pages'][0]['search'] );
+
+		update_post_meta( $cakes, '_plume_seo_title', '%%title%% %%sep%% %%sitename%%' );
+		$this->assertSame( '', $this->rest( 'GET' )->get_data()['pages'][0]['search'] );
 	}
 
 	public function test_text_too_long_to_save_is_refused_with_its_reason(): void {

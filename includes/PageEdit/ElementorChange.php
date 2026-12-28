@@ -44,6 +44,8 @@ final class ElementorChange {
 
 	/**
 	 * Most tokens of an answer.
+	 *
+	 * @since NEXT_VERSION
 	 */
 	private const MAX_TOKENS = 8192;
 
@@ -80,9 +82,14 @@ final class ElementorChange {
 			$data    = $result->get_error_data();
 			$credits = (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 );
 
-			// A failed model call is told as any other, by the card.
+			// A refused proposal is worded for the model, not for the person.
+			$message = 'plume_page_bad_change' === $result->get_error_code()
+				? \__( 'That change could not be prepared, and nothing has been changed.', 'plume' )
+				: $result->get_error_message();
+
 			return [
-				'notice'  => 0 === $credits ? $result->get_error_message() : '',
+				/* translators: %s: why a change could not be prepared. */
+				'notice'  => 0 === $credits ? $message : \sprintf( \__( '%s Asking again uses credits.', 'plume' ), $message ),
 				'credits' => $credits,
 			] + $none;
 		}
@@ -108,14 +115,8 @@ final class ElementorChange {
 			/* translators: 1: page title. 2: number of changes. */
 			return \sprintf( \_n( 'Here is %1$s with %2$d change. Nothing on your site has changed yet.', 'Here is %1$s with %2$d changes. Nothing on your site has changed yet.', $prepared['count'], 'plume' ), $title, $prepared['count'] );
 		}
-		if ( '' !== $prepared['notice'] ) {
-			return $prepared['notice'];
-		}
-		if ( $prepared['credits'] > 0 && '' === $prepared['change'] ) {
-			return \__( 'That change could not be prepared, and nothing has been changed. Asking again uses credits.', 'plume' );
-		}
 
-		return \__( 'Nothing has been changed.', 'plume' );
+		return '' !== $prepared['notice'] ? $prepared['notice'] : \__( 'Nothing has been changed.', 'plume' );
 	}
 
 	/**
@@ -167,7 +168,7 @@ final class ElementorChange {
 	/**
 	 * Where a change stands, for the card in chat.
 	 *
-	 * `waiting` to be published, `published` with the page still as Plume left it, `stale` when
+	 * `waiting` to be published while the page is as it was prepared on, `published` with the page still as Plume left it, `stale` when
 	 * older unsaved work is in the way, and `gone` otherwise.
 	 *
 	 * @since NEXT_VERSION
@@ -193,7 +194,8 @@ final class ElementorChange {
 			'before_url' => (string) ( $live ? \get_permalink( $page ) : \get_preview_post_link( $page ) ),
 		];
 		$record = ElementorCopy::published( $page->ID );
-		if ( '' !== $change && null !== KeptChange::find( $change, \get_current_user_id(), $page->ID ) ) {
+		$kept   = '' === $change ? null : KeptChange::find( $change, \get_current_user_id(), $page->ID );
+		if ( null !== $kept && ElementorPage::fingerprint( $page->ID ) === ( $kept['fingerprint'] ?? '' ) ) {
 			$shown['state'] = 'waiting';
 		} elseif ( '' !== $change && null !== $record && $record['change'] === $change ) {
 			$shown['state'] = 'published';
@@ -295,7 +297,7 @@ final class ElementorChange {
 	 * @return array|\WP_Error
 	 */
 	private static function sendable( array $parts, string $request ): array|\WP_Error {
-		$length = static fn( array $some ): int => \mb_strlen( (string) \wp_json_encode( array_map( [ self::class, 'described' ], $some ), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
+		$length = static fn( array $some ): int => \mb_strlen( (string) \wp_json_encode( array_map( [ self::class, 'described' ], $some ), JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) );
 		if ( $length( $parts ) <= PageChangeRequest::MAX_PARTS_LENGTH ) {
 			return $parts;
 		}
@@ -343,19 +345,27 @@ final class ElementorChange {
 	/**
 	 * The lines a proposed list of changes comes to, or why it cannot be taken.
 	 *
+	 * @internal
+	 * @since NEXT_VERSION
 	 * @param array  $input    The tool's arguments.
 	 * @param array  $parts    Parts the model was given.
 	 * @param array  $elements The page's elements.
 	 * @param string $request  What the person asked for.
 	 * @return array{lines: array<int, array<string, mixed>>, answer: string}|\WP_Error
 	 */
-	private static function checked( array $input, array $parts, array $elements, string $request ): array|\WP_Error {
+	public static function checked( array $input, array $parts, array $elements, string $request ): array|\WP_Error {
 		$changes = \is_array( $input['changes'] ?? null ) ? $input['changes'] : [];
 		if ( \count( $changes ) > PageChanges::MAX_CHANGES ) {
 			return ElementorPage::refuse( 'plume_page_bad_change', 'At most ' . PageChanges::MAX_CHANGES . ' changes in one go.' );
 		}
 		$parts = array_column( $parts, null, 'number' );
-		$known = (string) \wp_json_encode( $elements, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . $request;
+		// Where the page's own links already lead. An address that is only written out in its words does not count.
+		$linked = [];
+		foreach ( ElementorFields::parts( $elements ) as $part ) {
+			foreach ( $part['fields'] as $field ) {
+				array_push( $linked, ...ElementorFields::addresses( $field['type'], $field['value'] ) );
+			}
+		}
 		$home  = (string) \wp_parse_url( \home_url(), PHP_URL_HOST );
 		$first = null;
 		foreach ( $parts as $part ) {
@@ -385,7 +395,8 @@ final class ElementorChange {
 			$outside = array_filter(
 				$added,
 				static fn( string $url ): bool => ! \in_array( $url[0] ?? '', [ '/', '#', '?' ], true )
-					&& (string) \wp_parse_url( $url, PHP_URL_HOST ) !== $home && ! str_contains( $known, $url )
+					&& (string) \wp_parse_url( $url, PHP_URL_HOST ) !== $home
+					&& ! \in_array( $url, $linked, true ) && ! str_contains( $request, $url )
 			);
 
 			$lines[ "{$part['number']}.{$name}" ] = [
@@ -432,9 +443,13 @@ final class ElementorChange {
 	 * @return string
 	 */
 	private static function page_name( string $url ): string {
-		$id = \url_to_postid( str_starts_with( $url, '/' ) ? \home_url( $url ) : $url );
+		// Only this site's own addresses: an email or phone link must never read as a page.
+		$path  = str_starts_with( $url, '/' ) && ! str_starts_with( $url, '//' );
+		$here  = preg_match( '#^https?://#i', $url ) && \wp_parse_url( $url, PHP_URL_HOST ) === \wp_parse_url( \home_url(), PHP_URL_HOST );
+		$id    = $path || $here ? \url_to_postid( $path ? \home_url( $url ) : $url ) : 0;
+		$title = $id ? \html_entity_decode( \get_the_title( $id ), ENT_QUOTES | ENT_HTML5 ) : '';
 
-		return $id ? \html_entity_decode( \get_the_title( $id ), ENT_QUOTES | ENT_HTML5 ) : $url;
+		return '' === $title ? $url : $title;
 	}
 
 	/**

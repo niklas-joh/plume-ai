@@ -1,7 +1,7 @@
 import { useContext, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, CheckboxControl } from '@wordpress/components';
-import usePageChange, { PageChangeContext } from './usePageChange';
+import usePageChanges, { PageChangeContext } from './usePageChange';
 import './page-card.css';
 
 /**
@@ -18,9 +18,9 @@ import './page-card.css';
  * @return {ReactElement}
  */
 export default function ElementorCard( { card, chatId, onPrompt } ) {
-	const beside = useContext( PageChangeContext );
-	const local = usePageChange( card );
-	const page = beside?.page?.card === card ? beside.page : local;
+	const shared = useContext( PageChangeContext );
+	const own = usePageChanges();
+	const page = ( shared?.of ?? own )( card );
 	const [ isBusy, setIsBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const { state, off } = page;
@@ -48,7 +48,10 @@ export default function ElementorCard( { card, chatId, onPrompt } ) {
 	);
 	let body = edit;
 
-	if ( 'waiting' === state.state ) {
+	if ( 'waiting' === state.state && ! card.preview.lines.length ) {
+		// A question, or nothing to change: the answer is all there is.
+		body = card.preview.answer ? <p>{ card.preview.answer }</p> : edit;
+	} else if ( 'waiting' === state.state ) {
 		const { answer, lines, removed } = card.preview;
 		body = (
 			<>
@@ -74,7 +77,7 @@ export default function ElementorCard( { card, chatId, onPrompt } ) {
 									</>
 								}
 								checked={ ! off.includes( index ) }
-								disabled={ beside?.page?.card !== card }
+								disabled={ shared?.beside !== card }
 								onChange={ () => page.toggle( index ) }
 							/>
 						</li>
@@ -89,7 +92,7 @@ export default function ElementorCard( { card, chatId, onPrompt } ) {
 						) }
 					</p>
 				) ) }
-				{ ! beside && (
+				{ ! shared && (
 					<Button
 						__next40pxDefaultSize
 						variant="primary"
@@ -129,7 +132,7 @@ export default function ElementorCard( { card, chatId, onPrompt } ) {
 				</div>
 			</>
 		);
-	} else if ( 'put_back' === state.state ) {
+	} else if ( 'restored' === state.state ) {
 		body = (
 			<p role="status">
 				{ sprintf(

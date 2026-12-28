@@ -89,26 +89,9 @@ final class ElementorFields {
 	private const SILENT = [ 'divider', 'spacer', 'icon', 'menu-anchor', 'social-icons', 'google_maps', 'star-rating', 'rating' ];
 
 	/**
-	 * The tags a rich value may hold.
+	 * The only forms of tag a rich value may hold. A link has its address and nothing else.
 	 */
-	private const TAGS = [
-		'p'          => [],
-		'br'         => [],
-		'strong'     => [],
-		'b'          => [],
-		'em'         => [],
-		'i'          => [],
-		'ul'         => [],
-		'ol'         => [],
-		'li'         => [],
-		'h2'         => [],
-		'h3'         => [],
-		'h4'         => [],
-		'h5'         => [],
-		'h6'         => [],
-		'blockquote' => [],
-		'a'          => [ 'href' => true ],
-	];
+	private const TAG_FORMS = '#</?(?:p|br|strong|b|em|i|ul|ol|li|h[2-6]|blockquote)\s*/?>|<a\s+href=(?:"[^"<>]*"|\'[^\'<>]*\')\s*>|</a\s*>#i';
 
 	/**
 	 * The page's widgets that hold something, numbered in the order they appear.
@@ -327,12 +310,14 @@ final class ElementorFields {
 	/**
 	 * Whether rich text holds nothing but the listed tags.
 	 *
+	 * Elementor prints it as it is, so no other "<" may be left, not even one that never
+	 * closes: the browser would still read it as the start of a tag.
+	 *
 	 * @param string $html Text.
 	 * @return bool
 	 */
 	private static function within_tags( string $html ): bool {
-		// Entities are decoded on both sides, since wp_kses rewrites a bare "&".
-		return \html_entity_decode( \wp_kses( $html, self::TAGS ), ENT_QUOTES | ENT_HTML5 ) === \html_entity_decode( $html, ENT_QUOTES | ENT_HTML5 );
+		return ! str_contains( (string) preg_replace( self::TAG_FORMS, '', $html ), '<' );
 	}
 
 	/**

@@ -354,6 +354,20 @@ class ToolExecutor {
 	}
 
 	/**
+	 * Whether plan_update would only open this page's own change, and store no plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post named in the call.
+	 * @param int $user_id WordPress user ID performing the call.
+	 * @return bool
+	 */
+	public function opens_page( int $post_id, int $user_id ): bool {
+		$post = $post_id > 0 ? \get_post( $post_id ) : null;
+
+		return null !== $post && null !== LayoutGuard::refusal( $post ) && $this->opens_in_editor( $post, $user_id );
+	}
+
+	/**
 	 * Whether a change to this page can be offered in the page editor instead.
 	 *
 	 * @since NEXT_VERSION

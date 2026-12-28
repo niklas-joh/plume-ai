@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Held for an hour under an ID nobody can guess, for the person who asked and the page it was
+ * Held for a while (see keep()) under an ID nobody can guess, for the person who asked and the page it was
  * worked out on. What is kept is the list of changes, never markup: the change is built again
  * on the page as it is when it is applied.
  *

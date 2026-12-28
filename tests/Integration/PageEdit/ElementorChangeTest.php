@@ -1,0 +1,170 @@
+<?php
+/**
+ * What a proposed change to an Elementor page comes to, and where a kept one stands.
+ *
+ * @package Plume\Tests\Integration
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Tests\Integration\PageEdit;
+
+use Plume\PageEdit\ElementorChange;
+use Plume\PageEdit\ElementorFields;
+use Plume\PageEdit\ElementorPage;
+use Plume\PageEdit\KeptChange;
+use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tools\ToolExecutor;
+use Plume\Tools\ToolRegistry;
+
+/**
+ * @group integration
+ */
+class ElementorChangeTest extends IntegrationTestCase {
+
+	private const ELEMENTS = [
+		[
+			'id'         => 'h',
+			'elType'     => 'widget',
+			'widgetType' => 'heading',
+			'settings'   => [ 'title' => 'Write to shop@elsewhere.test' ],
+		],
+		[
+			'id'         => 'b',
+			'elType'     => 'widget',
+			'widgetType' => 'button',
+			'settings'   => [
+				'text' => 'Order',
+				'link' => [ 'url' => 'https://orders.test/' ],
+			],
+		],
+	];
+
+	private int $page;
+
+	public function set_up(): void {
+		parent::set_up();
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+		$this->page = self::factory()->post->create( [ 'post_type' => 'page' ] );
+		update_post_meta( $this->page, '_elementor_data', wp_slash( (string) wp_json_encode( self::ELEMENTS ) ) );
+	}
+
+	/**
+	 * What checking one change to the button's link gives.
+	 *
+	 * @param string $url     New address.
+	 * @param string $request What the person asked.
+	 */
+	private function link_to( string $url, string $request = 'Change the button' ): array {
+		$result = ElementorChange::checked(
+			[
+				'changes' => [
+					[
+						'part'  => 1,
+						'field' => 'link',
+						'value' => $url,
+					],
+				],
+			],
+			ElementorFields::parts( self::ELEMENTS ),
+			self::ELEMENTS,
+			$request
+		);
+
+		return $result['lines'];
+	}
+
+	public function test_an_address_nobody_gave_starts_switched_off(): void {
+		$this->assertTrue( $this->link_to( 'https://unknown.test/' )[0]['off'] );
+		// Written in the page's words is not the same as linked from it.
+		$this->assertTrue( $this->link_to( 'mailto:shop@elsewhere.test' )[0]['off'] );
+		$this->assertFalse( $this->link_to( '/contact/' )[0]['off'] );
+		$this->assertFalse( $this->link_to( 'https://unknown.test/', 'Link to https://unknown.test/' )[0]['off'] );
+		$this->assertSame( [], $this->link_to( 'https://orders.test/' ), 'A value that does not change is no line.' );
+	}
+
+	public function test_a_part_or_field_that_was_not_offered_is_refused(): void {
+		$result = ElementorChange::checked(
+			[
+				'changes' => [
+					[
+						'part'  => 0,
+						'field' => 'size',
+						'value' => 'xl',
+					],
+				],
+			],
+			ElementorFields::parts( self::ELEMENTS ),
+			self::ELEMENTS,
+			'Bigger'
+		);
+
+		$this->assertSame( 'plume_page_bad_change', $result->get_error_code() );
+	}
+
+	public function test_a_link_reads_as_a_page_only_when_it_goes_to_this_site(): void {
+		$about = self::factory()->post->create(
+			[
+				'post_type'  => 'page',
+				'post_title' => 'About us',
+			]
+		);
+		$line  = static fn( string $url ): array => [
+			'id'      => 'b',
+			'field'   => 'link',
+			'label'   => 'Button',
+			'after'   => '',
+			'added'   => [ $url ],
+			'removed' => [],
+			'off'     => false,
+		];
+		$shown = ElementorChange::preview(
+			[
+				'answer' => '',
+				'lines'  => [
+					$line( "/?page_id={$about}" ),
+					$line( "mailto:a@b.test?page_id={$about}" ),
+					$line( "https://elsewhere.test/?page_id={$about}" ),
+				],
+			]
+		);
+
+		$this->assertSame(
+			[ 'About us', "mailto:a@b.test?page_id={$about}", "https://elsewhere.test/?page_id={$about}" ],
+			array_column( $shown['lines'], 'opens' )
+		);
+	}
+
+	public function test_a_change_waits_only_while_the_page_is_as_it_was_prepared_on(): void {
+		$change = KeptChange::keep(
+			get_current_user_id(),
+			$this->page,
+			[
+				'fingerprint' => ElementorPage::fingerprint( $this->page ),
+				'lines'       => [],
+				'answer'      => '',
+			]
+		);
+
+		$this->assertSame( 'waiting', ElementorChange::state( get_post( $this->page ), $change )['state'] );
+
+		update_post_meta( $this->page, '_elementor_data', wp_slash( '[]' ) );
+
+		$this->assertSame( 'gone', ElementorChange::state( get_post( $this->page ), $change )['state'] );
+	}
+
+	public function test_only_a_page_with_its_own_change_is_opened_after_a_picture_look_up(): void {
+		$designed = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_content' => '<!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph --></div><!-- /wp:column --></div><!-- /wp:columns -->',
+			]
+		);
+		$post     = self::factory()->post->create();
+		$tools    = new ToolExecutor( new ToolRegistry() );
+
+		$this->assertTrue( $tools->opens_page( $designed, get_current_user_id() ) );
+		$this->assertFalse( $tools->opens_page( $post, get_current_user_id() ) );
+		$this->assertFalse( $tools->opens_page( 0, get_current_user_id() ) );
+	}
+}

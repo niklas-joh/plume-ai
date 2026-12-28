@@ -14,7 +14,10 @@ import Composer from './Composer';
 import ReviewDrawer from './ReviewDrawer';
 import DraftPane from './DraftPane';
 import ElementorPane from './ElementorPane';
-import usePageChange, { PageChangeContext } from './usePageChange';
+import usePageChanges, {
+	PageChangeContext,
+	waitingChange,
+} from './usePageChange';
 import DraftTabs, { TAB_IDS, useDraftTabs } from './DraftTabs';
 import apiFetch from '@wordpress/api-fetch';
 import ChatOff from '../../home/ChatOff';
@@ -271,20 +274,11 @@ function Chat() {
 		window.plumeData?.draftView && isPostDraft( drawerPlan )
 			? drawerPlan
 			: null;
-	// The newest change to an Elementor page is seen there too, while it waits.
-	const pageCard = useMemo(
-		() =>
-			[ ...shownMessages ]
-				.reverse()
-				.find( ( message ) => message.edit_card?.elementor )
-				?.edit_card ?? null,
-		[ shownMessages ]
-	);
-	const pageChange = usePageChange( pageCard );
-	const besidePage =
-		! besidePlan && 'waiting' === pageChange?.state.state
-			? pageChange
-			: null;
+	// A change to an Elementor page is seen there too, while it waits.
+	const pageChangeOf = usePageChanges();
+	const besidePage = besidePlan
+		? null
+		: waitingChange( shownMessages, pageChangeOf );
 	const beside = besidePlan?.id ?? besidePage?.card.change ?? null;
 	const draftTabs = useDraftTabs( beside, isPhone );
 	const hasTabs = Boolean( beside ) && isPhone;
@@ -756,7 +750,12 @@ function Chat() {
 				{ voiceText && (
 					<p className="plume-chat__voice">{ voiceText }</p>
 				) }
-				<PageChangeContext.Provider value={ { page: pageChange } }>
+				<PageChangeContext.Provider
+					value={ {
+						of: pageChangeOf,
+						beside: besidePage?.card,
+					} }
+				>
 					<PageDesignContext.Provider value={ designUsed }>
 						<MessageList
 							messages={ shownMessages }

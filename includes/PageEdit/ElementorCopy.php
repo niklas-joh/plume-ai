@@ -28,7 +28,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class ElementorCopy {
 
 	/**
-	 * Page meta naming Plume's copy, by person.
+	 * Page meta naming Plume's copy, one row for each person.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -158,15 +158,38 @@ final class ElementorCopy {
 	 */
 	public static function remove( int $page_id, ?int $user_id = null ): void {
 		$user_id ??= \get_current_user_id();
-		$copies    = \get_post_meta( $page_id, self::OWNER_META, true );
-		$mine      = \is_array( $copies ) ? ( $copies[ $user_id ] ?? null ) : null;
+		$mine      = self::noted( $page_id, $user_id );
 		$found     = \wp_get_post_autosave( $page_id, $user_id );
 		if ( null === $mine || ! $found || $found->ID !== $mine['id'] || self::hash( $found->ID ) !== $mine['hash'] ) {
 			return;
 		}
 		\wp_delete_post_revision( $found->ID );
-		unset( $copies[ $user_id ] );
-		\update_post_meta( $page_id, self::OWNER_META, $copies );
+		\delete_post_meta( $page_id, self::OWNER_META, $mine );
+	}
+
+	/**
+	 * Remove every copy that is still as Plume left it, for when nothing is left to clean up later.
+	 * Elementor would open such a copy by itself.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function remove_all(): void {
+		$pages = \get_posts(
+			[
+				'post_type'        => 'any',
+				'post_status'      => 'any',
+				'numberposts'      => -1,
+				'fields'           => 'ids',
+				'meta_key'         => self::OWNER_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Only on deactivation.
+				'suppress_filters' => true,
+			]
+		);
+		foreach ( $pages as $page_id ) {
+			foreach ( (array) \get_post_meta( $page_id, self::OWNER_META, false ) as $row ) {
+				self::remove( (int) $page_id, (int) ( $row['user'] ?? 0 ) );
+			}
+		}
 	}
 
 	/**
@@ -347,9 +370,8 @@ final class ElementorCopy {
 		if ( ! $copy ) {
 			return [ 'none', null ];
 		}
-		$copies = \get_post_meta( $page->ID, self::OWNER_META, true );
-		$mine   = \is_array( $copies ) ? ( $copies[ $user_id ] ?? null ) : null;
-		$noted  = null !== $mine && $copy->ID === $mine['id'] && self::hash( $copy->ID ) === $mine['hash'];
+		$mine  = self::noted( $page->ID, $user_id );
+		$noted = null !== $mine && $copy->ID === $mine['id'] && self::hash( $copy->ID ) === $mine['hash'];
 		if ( $noted || ( $page->post_content === $copy->post_content && ElementorPage::fingerprint( $page->ID ) === ElementorPage::fingerprint( $copy->ID ) ) ) {
 			return [ 'ours', $copy ];
 		}
@@ -378,13 +400,35 @@ final class ElementorCopy {
 	 * @return void
 	 */
 	private static function note( int $page_id, int $user_id, int $copy_id ): void {
-		$copies             = \get_post_meta( $page_id, self::OWNER_META, true );
-		$copies             = \is_array( $copies ) ? $copies : [];
-		$copies[ $user_id ] = [
+		$row = [
+			'user' => $user_id,
 			'id'   => $copy_id,
 			'hash' => self::hash( $copy_id ),
 		];
-		\update_post_meta( $page_id, self::OWNER_META, $copies );
+		$old = self::noted( $page_id, $user_id );
+		// A row each, so that two people noting at once cannot write over each other.
+		if ( null === $old ) {
+			\add_post_meta( $page_id, self::OWNER_META, $row );
+		} else {
+			\update_post_meta( $page_id, self::OWNER_META, $row, $old );
+		}
+	}
+
+	/**
+	 * The copy Plume noted for a person on a page.
+	 *
+	 * @param int $page_id Page.
+	 * @param int $user_id Person.
+	 * @return array{user: int, id: int, hash: string}|null
+	 */
+	private static function noted( int $page_id, int $user_id ): ?array {
+		foreach ( (array) \get_post_meta( $page_id, self::OWNER_META, false ) as $row ) {
+			if ( \is_array( $row ) && ( $row['user'] ?? 0 ) === $user_id ) {
+				return $row;
+			}
+		}
+
+		return null;
 	}
 
 	/**

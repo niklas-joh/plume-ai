@@ -26,7 +26,7 @@ const LAPTOP = 1100;
  * <ElementorPane page={ pageChange } isBusy={ isLoading } isPhone={ false } onDone={ refresh } />
  *
  * @param {Object}   props
- * @param {Object}   props.page    From usePageChange(), while its change waits.
+ * @param {Object}   props.page    From usePageChanges(), while its change waits.
  * @param {boolean}  props.isBusy  A reply is being written, so nothing may be published yet.
  * @param {boolean}  props.isPhone Whether the window is the size of a phone's.
  * @param {Function} props.onDone  Called once the change is published or discarded.
@@ -48,8 +48,16 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 	const latest = useRef( ticks );
 	latest.current = ticks;
 
-	// One at a time, since the server writes one copy of the page.
+	// A line ticked or unticked is shown as soon as it is drawn.
+	useEffect( () => setWhich( 'new' ), [ ticks ] );
+
+	// One at a time, since the server writes one copy of the page. A reply may
+	// have taken that copy away, so it is written again after each one.
 	useEffect( () => {
+		if ( isBusy ) {
+			setDrawn( '' );
+			return;
+		}
 		setError( '' );
 		queue.current = queue.current.then( async () => {
 			if ( latest.current !== ticks ) {
@@ -69,7 +77,7 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 				setError( err.message );
 			}
 		} );
-	}, [ card.change, ticks ] ); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [ card.change, ticks, isBusy ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useLayoutEffect( () => {
 		const view = viewRef.current;
@@ -119,7 +127,7 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 		! isSaving &&
 		! cannotDraw &&
 		preview?.ticks === ticks &&
-		( drawn === preview.url || 'before' === which ) &&
+		drawn === preview.url &&
 		off.length < card.preview.lines.length;
 
 	async function act( action, data ) {
@@ -223,7 +231,10 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 						src={ src }
 						title={ card.title }
 						changed={ changed }
-						onDrawn={ setDrawn }
+						// What was last seen of the change stays seen while Before is up.
+						onDrawn={ ( url ) =>
+							url !== state.before_url && setDrawn( url )
+						}
 						onFail={ fail }
 						kind={ kind }
 					/>

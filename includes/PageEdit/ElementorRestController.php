@@ -113,7 +113,7 @@ final class ElementorRestController {
 		return self::with_change(
 			$request,
 			static function ( \WP_Post $page, array $kept, string $id ): array|\WP_Error {
-				$published = ElementorCopy::publish( $page, $id, $kept['fingerprint'], ElementorChange::elements( $page->ID, $kept ) );
+				$published = self::one_at_a_time( $page, static fn(): bool|\WP_Error => ElementorCopy::publish( $page, $id, $kept['fingerprint'], ElementorChange::elements( $page->ID, $kept ) ) );
 				if ( \is_wp_error( $published ) ) {
 					return $published;
 				}
@@ -161,9 +161,9 @@ final class ElementorRestController {
 		return self::run(
 			$request,
 			static function ( \WP_Post $page ): array|\WP_Error {
-				$done = ElementorCopy::put_back( $page );
+				$done = self::one_at_a_time( $page, static fn(): bool|\WP_Error => ElementorCopy::put_back( $page ) );
 
-				return \is_wp_error( $done ) ? $done : [ 'state' => 'put_back' ];
+				return \is_wp_error( $done ) ? $done : [ 'state' => 'restored' ];
 			}
 		);
 	}
@@ -184,6 +184,19 @@ final class ElementorRestController {
 				return [ 'state' => 'left' ];
 			}
 		);
+	}
+
+	/**
+	 * Save to a page while nobody else is saving to it through Plume.
+	 *
+	 * @param \WP_Post $page Page.
+	 * @param callable $save Saves it, giving true or why not.
+	 * @return bool|\WP_Error
+	 */
+	private static function one_at_a_time( \WP_Post $page, callable $save ): bool|\WP_Error {
+		$done = PageChangeRequest::alone( static fn(): array => [ 'done' => $save() ], 'page_' . $page->ID );
+
+		return \is_wp_error( $done ) ? $done : $done['done'];
 	}
 
 	/**

@@ -81,6 +81,48 @@ class ElementorCopyTest extends IntegrationTestCase {
 		$this->assertNull( ElementorCopy::blocking( get_post( $this->page ) ) );
 	}
 
+	/** A copy noted as Plume's, as it is now. */
+	private function noted_as_plumes( int $copy, int $user ): void {
+		add_post_meta(
+			$this->page,
+			ElementorCopy::OWNER_META,
+			[
+				'user' => $user,
+				'id'   => $copy,
+				'hash' => md5( ElementorPage::fingerprint( $copy ) . get_post_field( 'post_content', $copy, 'raw' ) ),
+			]
+		);
+	}
+
+	public function test_deactivating_removes_plumes_own_copies_and_nobodys_work(): void {
+		$editor = get_current_user_id();
+		$other  = self::factory()->user->create( [ 'role' => 'editor' ] );
+		$mine   = $this->unsaved_work( '2030-01-01 10:00:00' );
+		$this->noted_as_plumes( $mine, $editor );
+		wp_set_current_user( $other );
+		$theirs = $this->unsaved_work( '2030-01-01 10:00:00' );
+		$this->noted_as_plumes( $theirs, $other );
+		update_metadata( 'post', $theirs, '_elementor_data', wp_slash( '[{"id":"a","settings":{"title":"Their own words"}}]' ) );
+
+		ElementorCopy::remove_all();
+
+		$this->assertNull( get_post( $mine ) );
+		$this->assertNotNull( get_post( $theirs ) );
+	}
+
+	public function test_nothing_unseen_is_published_and_nothing_is_put_back_that_plume_did_not_save(): void {
+		$page    = get_post( $this->page );
+		$current = ElementorPage::fingerprint( $this->page );
+
+		$this->assertSame( 'plume_page_moved_on', ElementorCopy::publish( $page, 'c', 'an older page', [] )->get_error_code() );
+		$this->assertSame( 'plume_page_not_shown', ElementorCopy::publish( $page, 'c', $current, [] )->get_error_code() );
+		$this->assertSame( 'plume_page_moved_on', ElementorCopy::put_back( $page )->get_error_code() );
+
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+		$this->assertSame( 'plume_page_forbidden', ElementorCopy::publish( $page, 'c', $current, [] )->get_error_code() );
+		$this->assertSame( 'plume_page_forbidden', ElementorCopy::put_back( $page )->get_error_code() );
+	}
+
 	public function test_what_plume_keeps_on_a_page_stays_out_of_exports_and_translations(): void {
 		$keys = [ ElementorCopy::OWNER_META, ElementorCopy::BEFORE_META ];
 

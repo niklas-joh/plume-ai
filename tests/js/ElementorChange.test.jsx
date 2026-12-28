@@ -7,8 +7,9 @@ import React, { act } from 'react';
 import apiFetch from '@wordpress/api-fetch';
 import ElementorCard from '../../src/admin/components/Chat/ElementorCard';
 import ElementorPane from '../../src/admin/components/Chat/ElementorPane';
-import usePageChange, {
+import usePageChanges, {
 	PageChangeContext,
+	waitingChange,
 } from '../../src/admin/components/Chat/usePageChange';
 import mountRoot from './helpers/mountRoot';
 
@@ -86,7 +87,7 @@ beforeEach( () => {
 				show: { url: 'https://example.test/?preview=true' },
 				publish: { ...state, state: 'published' },
 				discard: { ...state, state: 'gone' },
-				'put-back': { state: 'put_back' },
+				'put-back': { state: 'restored' },
 				leave: { state: 'left' },
 			}[ action ]
 		);
@@ -94,10 +95,11 @@ beforeEach( () => {
 } );
 
 // As ChatApp puts them together.
-function Both( { card } ) {
-	const page = usePageChange( card );
+function Both( { card, isBusy = false } ) {
+	const of = usePageChanges();
+	const page = of( card );
 	return (
-		<PageChangeContext.Provider value={ { page } }>
+		<PageChangeContext.Provider value={ { of, beside: card } }>
 			<ElementorCard
 				card={ card }
 				onPrompt={ ( words ) => prompted.push( words ) }
@@ -105,7 +107,7 @@ function Both( { card } ) {
 			{ 'waiting' === page.state.state && (
 				<ElementorPane
 					page={ page }
-					isBusy={ false }
+					isBusy={ isBusy }
 					isPhone={ false }
 					onDone={ () => {} }
 				/>
@@ -114,9 +116,9 @@ function Both( { card } ) {
 	);
 }
 
-const show = ( card = CARD ) =>
+const show = ( card = CARD, isBusy = false ) =>
 	act( async () => {
-		root.render( <Both card={ card } /> );
+		root.render( <Both card={ card } isBusy={ isBusy } /> );
 	} );
 
 const button = ( name ) =>
@@ -217,8 +219,69 @@ it( 'leads to Plume from the editor, where the page cannot be shown', async () =
 	expect( button( 'Open Plume to see it' ).getAttribute( 'href' ) ).toBe(
 		'admin.php?page=plume&chat=4'
 	);
-	expect(
-		container.querySelector( 'input[type="checkbox"]' ).disabled
-	).toBe( true );
+	expect( container.querySelector( 'input[type="checkbox"]' ).disabled ).toBe(
+		true
+	);
 	expect( sent ).toEqual( [] );
+} );
+
+const publishOff = () => button( 'Publish' ).getAttribute( 'aria-disabled' );
+
+it( 'keeps Publish ready on Before only for ticks that have been seen', async () => {
+	await show();
+	await click( button( 'drawn' ) );
+	await click( button( 'Before' ) );
+	await click( button( 'drawn' ) );
+	expect( publishOff() ).not.toBe( 'true' );
+
+	await click( container.querySelectorAll( 'input[type="checkbox"]' )[ 1 ] );
+
+	// The change in what is ticked is shown, and has to be drawn first.
+	expect( button( 'New' ).getAttribute( 'aria-pressed' ) ).toBe( 'true' );
+	expect( publishOff() ).toBe( 'true' );
+} );
+
+it( 'writes the copy again after a reply, which may have taken it away', async () => {
+	await show();
+	await click( button( 'drawn' ) );
+	await show( CARD, true );
+	expect( publishOff() ).toBe( 'true' );
+
+	await show( CARD, false );
+
+	expect( sent.map( ( [ action ] ) => action ) ).toEqual( [
+		'show',
+		'show',
+	] );
+} );
+
+it( 'answers a question with the answer alone', async () => {
+	await show( {
+		...CARD,
+		preview: { answer: 'Your hours are on it.', removed: [], lines: [] },
+	} );
+
+	expect( container.textContent ).toContain( 'Your hours are on it.' );
+	expect( container.querySelector( 'input[type="checkbox"]' ) ).toBeNull();
+} );
+
+it( 'shows beside the chat the newest change that can still be published', () => {
+	const card = ( id, change, lines = 1, now = 'waiting' ) => ( {
+		edit_card: {
+			id,
+			change,
+			elementor: { state: now },
+			preview: { lines: Array( lines ).fill( {} ) },
+		},
+	} );
+	const of = ( edit ) => ( { card: edit, state: edit.elementor } );
+	const beside = ( ...messages ) =>
+		waitingChange( messages, of )?.card.change ?? null;
+
+	// A question asked about a page leaves the change before it in place.
+	expect( beside( card( 1, 'a' ), card( 1, 'b', 0 ) ) ).toBe( 'a' );
+	// Publishing moves that page on, but not another one.
+	const published = card( 1, 'c', 1, 'published' );
+	expect( beside( card( 1, 'a' ), published ) ).toBeNull();
+	expect( beside( card( 2, 'd' ), card( 1, 'a' ), published ) ).toBe( 'd' );
 } );

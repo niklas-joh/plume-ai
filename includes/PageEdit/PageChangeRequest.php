@@ -477,11 +477,12 @@ final class PageChangeRequest {
 	 *
 	 * @since NEXT_VERSION
 	 * @param callable $work The request.
+	 * @param string   $name Which lock. The current person's own when empty.
 	 * @return array<string, mixed>|\WP_Error
 	 */
-	public static function alone( callable $work ): array|\WP_Error {
+	public static function alone( callable $work, string $name = '' ): array|\WP_Error {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-		$lock = 'plume_page_change_' . \get_current_user_id();
+		$lock = 'plume_page_change_' . ( '' === $name ? \get_current_user_id() : $name );
 		if ( ! \WP_Upgrader::create_lock( $lock, self::LOCK_SECONDS ) ) {
 			return self::refuse( 'plume_page_busy', \__( 'Plume is still working on your last request. Give it a moment, then try again.', 'plume' ) );
 		}

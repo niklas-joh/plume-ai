@@ -109,6 +109,11 @@ final class LinkChecker {
 				$ip = $look['ip'];
 				// The request names the host as it was looked up, so the pin applies to it.
 				$url = self::with_host( $url, $host );
+				// WordPress tidies some addresses before it asks. One it would change is not asked, so what is
+				// asked is always what was checked here.
+				if ( \wp_kses_bad_protocol( $url, [ 'http', 'https' ] ) !== $url ) {
+					return self::answer( self::UNKNOWN );
+				}
 			}
 
 			$response = self::ask( 'HEAD', $url, $ip, $own );
@@ -185,9 +190,11 @@ final class LinkChecker {
 			usleep( (int) ( $wait * 1000000 ) );
 		}
 
-		// Only the request made here is pinned: the hook also sees every other plugin's.
-		$pin = static function ( &$handle, $args, $asked ) use ( $url, $host, $port, $ip ): void {
-			if ( '' === $ip || $asked !== $url ) {
+		// Only the request made here is pinned: the hook also sees every other plugin's. It is known by a mark
+		// in its settings, never by its address, which WordPress may rewrite on the way.
+		$mark = \wp_generate_uuid4();
+		$pin  = static function ( &$handle, $args ) use ( $mark, $host, $port, $ip ): void {
+			if ( '' === $ip || ( $args['plume_pro_link_check'] ?? '' ) !== $mark ) {
 				return;
 			}
 			// A literal address needs no pin, and a proxy from the environment would get around one.
@@ -198,19 +205,20 @@ final class LinkChecker {
 			curl_setopt( $handle, CURLOPT_PROXY, '' );
 			// phpcs:enable WordPress.WP.AlternativeFunctions.curl_curl_setopt
 		};
-		\add_action( 'http_api_curl', $pin, PHP_INT_MAX, 3 );
+		\add_action( 'http_api_curl', $pin, PHP_INT_MAX, 2 );
 		try {
 			return \wp_remote_request(
 				$url,
 				[
-					'method'              => $method,
-					'timeout'             => self::TIMEOUT,
-					'redirection'         => 0,
-					'cookies'             => [],
-					'limit_response_size' => 2048,
-					'user-agent'          => self::AGENT,
+					'plume_pro_link_check' => $mark,
+					'method'               => $method,
+					'timeout'              => self::TIMEOUT,
+					'redirection'          => 0,
+					'cookies'              => [],
+					'limit_response_size'  => 2048,
+					'user-agent'           => self::AGENT,
 					// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress's own filter.
-					'sslverify'           => $own ? (bool) \apply_filters( 'https_local_ssl_verify', false ) : true,
+					'sslverify'            => $own ? (bool) \apply_filters( 'https_local_ssl_verify', false ) : true,
 				]
 			);
 		} finally {

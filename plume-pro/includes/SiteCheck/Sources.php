@@ -33,6 +33,8 @@ final class Sources {
 	/**
 	 * Every published text to read: the front page, pages, then shared parts, then posts, newest first.
 	 *
+	 * At most one more than a check reads is returned, so it can say when there was more.
+	 *
 	 * @since NEXT_VERSION
 	 *
 	 * @return int[]
@@ -47,7 +49,7 @@ final class Sources {
 						'post_type'        => $types,
 						'post_status'      => 'publish',
 						'has_password'     => false,
-						'numberposts'      => self::MAX_TEXTS, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- Ids only, once a check.
+						'numberposts'      => self::MAX_TEXTS + 1, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- Ids only, once a check.
 						'orderby'          => [
 							'date' => 'DESC',
 							'ID'   => 'DESC',
@@ -63,7 +65,7 @@ final class Sources {
 			$ids = array_merge( [ $front ], $ids );
 		}
 
-		return array_slice( array_values( array_unique( array_map( 'intval', $ids ) ) ), 0, self::MAX_TEXTS );
+		return array_slice( array_values( array_unique( array_map( 'intval', $ids ) ) ), 0, self::MAX_TEXTS + 1 );
 	}
 
 	/**
@@ -163,7 +165,7 @@ final class Sources {
 			[
 				'post_type'        => 'nav_menu_item',
 				'post_status'      => 'publish',
-				'numberposts'      => 500, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- Every menu link, once a check.
+				'numberposts'      => -1,
 				'suppress_filters' => true, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.SuppressFilters_suppress_filters -- As stored.
 			]
 		) as $link ) {

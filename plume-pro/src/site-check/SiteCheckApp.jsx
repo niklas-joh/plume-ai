@@ -115,6 +115,7 @@ export default function SiteCheckApp() {
 	}
 
 	const ready = 'ready' === view.status;
+	const notice = view.blocked ?? view.readOnly;
 
 	return (
 		<div className="plume-words plume-check" ref={ root }>
@@ -134,12 +135,12 @@ export default function SiteCheckApp() {
 					{ __( 'Close', 'plume-pro' ) }
 				</Button>
 			</header>
-			{ view.blocked && (
+			{ notice && (
 				<Notice status="warning" isDismissible={ false }>
-					{ view.blocked.message }{ ' ' }
-					{ view.blocked.url && (
-						<a href={ view.blocked.url }>
-							{ 'licence' === view.blocked.code
+					{ notice.message }{ ' ' }
+					{ notice.url && (
+						<a href={ notice.url }>
+							{ 'licence' === notice.code
 								? __( 'Renew your licence', 'plume-pro' )
 								: __( 'Open settings', 'plume-pro' ) }
 						</a>

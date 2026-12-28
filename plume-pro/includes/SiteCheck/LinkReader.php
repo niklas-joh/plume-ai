@@ -160,7 +160,8 @@ final class LinkReader {
 		$html  = (string) preg_replace( '~<(ol|ul|div|section)[^>]*class="[^"]*\b(comment-list|commentlist|wp-block-comments|comments-area)\b.*?</\1>~is', '', $html );
 		$links = [];
 		foreach ( self::links( $html, $base ) as $link ) {
-			if ( preg_match( '/\brel=("|\')[^"\']*\bugc\b/i', (string) ( $link['edit']['open'][1] ?? '' ) ) ) {
+			// The Latest comments block links a commenter's own website without saying a visitor gave it.
+			if ( preg_match( '/\brel=("|\')[^"\']*\bugc\b|\bwp-block-latest-comments__comment-author\b/i', (string) ( $link['edit']['open'][1] ?? '' ) ) ) {
 				continue;
 			}
 			$link['edit'] = null;

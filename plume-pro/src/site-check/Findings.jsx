@@ -154,9 +154,10 @@ export default function Findings( { view, busy, send, write, check } ) {
 	const put = done.reduce( ( sum, item ) => sum + item.count, 0 );
 	const save = toSave( links, pages, choices, texts );
 	const blank = unwritten( pages, texts );
-	const writes = view.write && view.connected && ! view.blocked;
+	const stuck = !! view.blocked || !! view.readOnly;
+	const writes = view.write && view.connected && ! stuck;
 	const writeRest = writes && blank.length > 0 && blank.length < pages.length;
-	const disabled = !! busy || !! writing || !! view.blocked;
+	const disabled = !! busy || !! writing || stuck;
 
 	const link =
 		links.find( ( row ) => row.key === chosen ) ??
@@ -174,7 +175,7 @@ export default function Findings( { view, busy, send, write, check } ) {
 		setWriting( 0 );
 		if ( answer.error ) {
 			setErrors( ( now ) => ( { ...now, [ id ]: answer.error } ) );
-			return false;
+			return answer.code ?? '';
 		}
 		setTexts( ( now ) => ( {
 			...now,
@@ -195,7 +196,12 @@ export default function Findings( { view, busy, send, write, check } ) {
 				continue;
 			}
 			setChosen( `d_${ one.id }` );
-			if ( ! ( await writeOne( one.id, false ) ) ) {
+			const result = await writeOne( one.id, false );
+			// Somebody else gave it a description meanwhile: it says so on the row, and the rest go on.
+			if ( 'changed' === result ) {
+				continue;
+			}
+			if ( true !== result ) {
 				setStopped(
 					sprintf(
 						/* translators: %d: pages written before an error. */

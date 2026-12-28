@@ -63,6 +63,9 @@ final class Address {
 			}
 		}
 
+		// `HTTPS://` means the same, and WordPress would rewrite it between the check and the request.
+		$link = (string) preg_replace_callback( '#^https?://#i', static fn( array $found ): string => strtolower( $found[0] ), $link );
+
 		return '' === (string) \wp_parse_url( $link, PHP_URL_HOST ) ? '' : $link;
 	}
 

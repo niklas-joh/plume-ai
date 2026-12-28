@@ -143,8 +143,9 @@ final class CheckRun implements LongRun {
 	 * @return array<string,mixed>
 	 */
 	private static function prepare(): array {
-		$work = [
-			'queue'        => Sources::queue(),
+		$queue = Sources::queue();
+		$work  = [
+			'queue'        => array_slice( $queue, 0, Sources::MAX_TEXTS ),
 			'addresses'    => [],
 			'items'        => [],
 			'visit'        => [ 0 ],
@@ -159,7 +160,7 @@ final class CheckRun implements LongRun {
 			'pages'        => [],
 			'found'        => [],
 			'visits'       => 0,
-			'capped'       => false,
+			'capped'       => count( $queue ) > Sources::MAX_TEXTS,
 			'pages_capped' => false,
 			'read_pages'   => 0,
 			'read_posts'   => 0,
@@ -437,10 +438,13 @@ final class CheckRun implements LongRun {
 
 		$unchecked = [];
 		foreach ( array_slice( array_unique( $work['unknown'] ), 0, self::MAX_UNCHECKED ) as $url ) {
-			$item        = $work['items'][ array_key_first( $work['addresses'][ $url ] ) ];
+			$items = [];
+			foreach ( array_keys( $work['addresses'][ $url ] ) as $key ) {
+				$items[] = array_intersect_key( $work['items'][ $key ], array_flip( [ 'kind', 'id', 'rank', 'title' ] ) );
+			}
 			$unchecked[] = [
 				'url'   => $url,
-				'title' => $item['title'],
+				'items' => $items,
 			];
 		}
 		$counts = [
@@ -542,6 +546,17 @@ final class CheckRun implements LongRun {
 	}
 
 	/**
+	 * What a written description depends on: the page's words and its title.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @param \WP_Post $post The page.
+	 */
+	public static function hash( \WP_Post $post ): string {
+		return md5( $post->post_content . '|' . $post->post_title );
+	}
+
+	/**
 	 * The pages without a description, keeping any text written for them and not yet saved.
 	 *
 	 * @param array<string,mixed>            $work   The list.
@@ -560,7 +575,7 @@ final class CheckRun implements LongRun {
 			if ( ! $post instanceof \WP_Post ) {
 				continue;
 			}
-			$hash  = md5( $post->post_content . '|' . $post->post_title );
+			$hash  = self::hash( $post );
 			$old   = $before[ $post_id ] ?? [];
 			$draft = (string) ( ( $old['hash'] ?? '' ) === $hash ? ( $old['draft'] ?? '' ) : '' );
 

@@ -95,7 +95,9 @@ export function SearchPreview( { page, text, site } ) {
 						<small>{ page.url }</small>
 					</span>
 				</p>
-				<p className="plume-check-result__title">{ page.title }</p>
+				<p className="plume-check-result__title">
+					{ page.search || page.title }
+				</p>
 				<p className="plume-check-result__text">
 					{ ! today && text.trim()
 						? text

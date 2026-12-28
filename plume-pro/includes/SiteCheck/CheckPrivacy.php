@@ -99,6 +99,21 @@ final class CheckPrivacy {
 			];
 		}
 
+		$check = CheckStore::get();
+		if ( $user && (int) $check['user'] === (int) $user->ID && $check['started'] ) {
+			$items[] = [
+				'group_id'    => self::ID,
+				'group_label' => \__( 'Plume site check', 'plume-pro' ),
+				'item_id'     => self::ID . '-last',
+				'data'        => [
+					[
+						'name'  => \__( 'Last check started', 'plume-pro' ),
+						'value' => (string) \wp_date( 'Y-m-d H:i', (int) $check['started'] ),
+					],
+				],
+			];
+		}
+
 		return [
 			'data' => $items,
 			'done' => true,

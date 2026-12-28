@@ -178,6 +178,7 @@ final class CheckView {
 			'status'   => $status,
 			'progress' => $running ? $check['progress'] : [],
 			'blocked'  => SiteCheck::blocked(),
+			'readOnly' => SiteCheck::read_only(),
 			'changed'  => self::changed( $check ),
 			'chat'     => \admin_url( 'admin.php?page=plume' ),
 			'site'     => \wp_specialchars_decode( (string) \get_bloginfo( 'name' ), ENT_QUOTES ),
@@ -192,7 +193,10 @@ final class CheckView {
 		$pages       = [];
 		foreach ( $open['pages'] as $page ) {
 			unset( $page['claim'], $page['hash'] );
-			$pages[] = $page;
+			// The title saved for search engines is what the preview should show, where one is saved as plain text.
+			$title          = (string) ( Content::seo( (int) $page['id'] )['meta_title'] ?? '' );
+			$page['search'] = str_contains( $title, '%' ) ? '' : $title;
+			$pages[]        = $page;
 		}
 
 		return $view + [
@@ -201,7 +205,7 @@ final class CheckView {
 			'pages'       => $pages,
 			'footer'      => $open['footer'],
 			'counts'      => $result['counts'],
-			'unchecked'   => $result['unchecked'],
+			'unchecked'   => self::unchecked( $result['unchecked'] ),
 			'capped'      => $result['capped'],
 			'pagesCapped' => (bool) ( $result['pages_capped'] ?? false ),
 			'outside'     => $result['outside'],
@@ -214,6 +218,29 @@ final class CheckView {
 			'credits'     => (int) $description['credits'],
 			'settingsUrl' => \current_user_can( 'manage_options' ) ? \admin_url( 'admin.php?page=plume-settings' ) : '',
 		];
+	}
+
+	/**
+	 * The addresses that could not be checked, on items this person may change.
+	 *
+	 * @param array<int,array<string,mixed>> $all As the check kept them.
+	 * @return array<int,array{url: string, title: string}>
+	 */
+	private static function unchecked( array $all ): array {
+		$mine = [];
+		foreach ( $all as $one ) {
+			foreach ( $one['items'] as $item ) {
+				if ( self::may_change( $item ) ) {
+					$mine[] = [
+						'url'   => $one['url'],
+						'title' => $item['title'],
+					];
+					break;
+				}
+			}
+		}
+
+		return $mine;
 	}
 
 	/**
@@ -235,6 +262,16 @@ final class CheckView {
 			$more = $more || Changes::half_done( $record );
 			foreach ( $record['entries'] as $entry ) {
 				if ( ! in_array( $entry['status'], [ 'done', 'edited', 'held', 'back', 'skipped' ], true ) ) {
+					continue;
+				}
+				// Somebody else's change to a footer or another author's page is not named.
+				$kind = 'widget' === $entry['kind'] ? 'widget' : 'post';
+				if ( ! self::may_change(
+					[
+						'kind' => $kind,
+						'id'   => (int) $entry['id'],
+					]
+				) ) {
 					continue;
 				}
 				$items[] = [

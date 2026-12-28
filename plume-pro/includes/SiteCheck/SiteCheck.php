@@ -123,6 +123,26 @@ final class SiteCheck {
 	}
 
 	/**
+	 * Why nothing can be changed here although a check can still be run, or null.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @return array{code: string, message: string, url: string}|null
+	 */
+	public static function read_only(): ?array {
+		$refusal = Content::refusal();
+		if ( null === $refusal ) {
+			return null;
+		}
+
+		return [
+			'code'    => $refusal['code'],
+			'message' => $refusal['message'],
+			'url'     => 'writes_off' === $refusal['code'] && \current_user_can( 'manage_options' ) ? \admin_url( 'admin.php?page=plume-settings' ) : '',
+		];
+	}
+
+	/**
 	 * Whether a saved search description would be printed, and what writing one costs.
 	 *
 	 * @since NEXT_VERSION

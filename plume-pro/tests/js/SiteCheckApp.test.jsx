@@ -67,6 +67,7 @@ const ready = ( more = {} ) => ( {
 	status: 'ready',
 	progress: [],
 	blocked: null,
+	readOnly: null,
 	changed: { items: [], back: false, more: false },
 	chat: '/chat',
 	site: 'Bakery',
@@ -223,6 +224,85 @@ describe( 'SiteCheckApp', () => {
 		expect( container.textContent ).toContain(
 			'Stopped after writing 0 pages'
 		);
+	} );
+
+	it( 'skips a page that got a description meanwhile and writes the rest', async () => {
+		await show(
+			ready( {
+				links: [],
+				pages: [
+					page( 7, 'About' ),
+					page( 8, 'Contact' ),
+					page( 9, 'Visit' ),
+				],
+			} )
+		);
+		apiFetch.mockResolvedValueOnce( { text: 'Bread since 1962.' } );
+		await press(
+			container.querySelector( '[aria-label="Write it: About"]' )
+		);
+
+		apiFetch
+			.mockRejectedValueOnce( {
+				code: 'changed',
+				message: 'This page has a description now.',
+			} )
+			.mockResolvedValueOnce( { text: 'Find us by the church.' } );
+		await press( button( 'Write the other 2' ) );
+
+		expect( posts().map( ( one ) => one.data.id ) ).toEqual( [ 7, 8, 9 ] );
+		expect( container.textContent ).not.toContain( 'Stopped after' );
+	} );
+
+	it( 'pays for nothing more once the screen is gone', async () => {
+		await show(
+			ready( {
+				links: [],
+				pages: [
+					page( 7, 'About' ),
+					page( 8, 'Contact' ),
+					page( 9, 'Visit' ),
+				],
+			} )
+		);
+		apiFetch.mockResolvedValueOnce( { text: 'Bread since 1962.' } );
+		await press(
+			container.querySelector( '[aria-label="Write it: About"]' )
+		);
+
+		let answer;
+		apiFetch.mockReturnValueOnce(
+			new Promise( ( resolve ) => {
+				answer = resolve;
+			} )
+		);
+		await press( button( 'Write the other 2' ) );
+		await act( async () => root.render( null ) );
+		await act( async () => answer( { text: 'Find us by the church.' } ) );
+		await flush();
+
+		expect( posts() ).toHaveLength( 2 );
+	} );
+
+	it( 'says why nothing can be saved, and saves and writes nothing', async () => {
+		await show(
+			ready( {
+				readOnly: {
+					code: 'writes_off',
+					message: 'Changing posts and pages is switched off.',
+					url: '/settings',
+				},
+			} )
+		);
+
+		expect( container.textContent ).toContain(
+			'Changing posts and pages is switched off.'
+		);
+		expect( button( 'Save 1 change' ).disabled ).toBe( true );
+		expect(
+			container.querySelector( '[aria-label="Write it: About"]' )
+		).toBeNull();
+		expect( button( 'Check again' ) ).toBeDefined();
 	} );
 
 	it( 'says how many it writes when there are more than one press holds', () => {

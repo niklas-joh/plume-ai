@@ -46,7 +46,7 @@ final class DescriptionReader {
 				'post_type'        => 'page',
 				'post_status'      => 'publish',
 				'has_password'     => false,
-				'numberposts'      => 1000, // phpcs:ignore WordPress.WP.PostsPerPage.posts_per_page_numberposts -- Every page, once a check.
+				'numberposts'      => -1,
 				'orderby'          => [
 					'menu_order' => 'ASC',
 					'title'      => 'ASC',

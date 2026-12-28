@@ -383,14 +383,17 @@ final class CheckRestController {
 			return new WP_REST_Response( [ 'text' => $kept ] );
 		}
 
+		$post    = \get_post( $post_id );
+		$hash    = $post instanceof \WP_Post ? CheckRun::hash( $post ) : '';
 		$written = Content::write_description( $post_id );
 		$text    = (string) ( $written['text'] ?? '' );
 		CheckStore::update(
-			static function ( array $check ) use ( $post_id, $text ): array {
+			static function ( array $check ) use ( $post_id, $text, $hash ): array {
 				if ( isset( $check['result']['pages'][ $post_id ] ) ) {
 					$check['result']['pages'][ $post_id ]['claim'] = 0;
 					if ( '' !== $text ) {
 						$check['result']['pages'][ $post_id ]['draft'] = $text;
+						$check['result']['pages'][ $post_id ]['hash']  = $hash;
 					}
 				}
 

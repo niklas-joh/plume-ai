@@ -118,7 +118,7 @@ export function useCheck() {
 			} );
 			return text ? { text } : { error: reason() };
 		} catch ( thrown ) {
-			return { error: reason( thrown ) };
+			return { error: reason( thrown ), code: thrown?.code };
 		}
 	}, [] );
 

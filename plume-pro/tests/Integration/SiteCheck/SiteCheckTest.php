@@ -18,12 +18,14 @@ use Plume\Pro\Runs\StepResult;
 use Plume\Pro\SiteCheck\Address;
 use Plume\Pro\SiteCheck\AddressGuard;
 use Plume\Pro\SiteCheck\Certain;
+use Plume\Pro\SiteCheck\CheckPrivacy;
 use Plume\Pro\SiteCheck\CheckRun;
 use Plume\Pro\SiteCheck\CheckStore;
 use Plume\Pro\SiteCheck\DescriptionReader;
 use Plume\Pro\SiteCheck\LinkChecker;
 use Plume\Pro\SiteCheck\LinkReader;
 use Plume\Pro\SiteCheck\SiteCheck;
+use Plume\Pro\SiteCheck\Sources;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\WorkerConfig;
 
@@ -431,12 +433,16 @@ class SiteCheckTest extends \WP_UnitTestCase {
 	}
 
 	public function test_switched_off_nothing_starts_but_changes_can_be_put_back(): void {
-		$this->planted();
-		$this->check();
+		$cakes  = $this->planted();
+		$before = get_post( $cakes )->post_content;
+		$links  = self::by_words( $this->check() );
+		$this->rest( 'POST', '/save', [ 'choices' => [ $links['shop']['key'] => [ 'choice' => 'remove' ] ] ] );
+		$this->assertNotSame( $before, get_post( $cakes )->post_content );
 		add_filter( 'plume_pro_site_check_enabled', '__return_false' );
 
 		$this->assertSame( 403, $this->rest( 'POST', '/start' )->get_status() );
 		$this->assertSame( 200, $this->rest( 'POST', '/put-back' )->get_status() );
+		$this->assertSame( $before, get_post( $cakes )->post_content );
 		$this->assertSame( [], $this->asked_outside_after( fn() => $this->rest( 'POST', '/address', [ 'address' => 'https://' . self::OUTSIDE . '/x' ] ) ) );
 	}
 
@@ -456,12 +462,14 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		update_option(
 			'widget_block',
 			[
-				2              => [ 'content' => '<!-- wp:paragraph --><p><a href="http://' . self::OUTSIDE . '/missing">our old shop</a></p><!-- /wp:paragraph -->' ],
+				2              => [ 'content' => '<!-- wp:paragraph --><p><a href="http://' . self::OUTSIDE . '/missing">our old shop</a> <a href="http://inside.example.net/">the back office</a></p><!-- /wp:paragraph -->' ],
 				'_multiwidget' => 1,
 			]
 		);
 		wp_set_sidebars_widgets( [ 'sidebar-1' => [ 'block-2' ] ] );
-		$this->assertArrayHasKey( 'our old shop', self::by_words( $this->check() ) );
+		$admins = $this->check();
+		$this->assertArrayHasKey( 'our old shop', self::by_words( $admins ) );
+		$this->assertContains( 'http://inside.example.net/', array_column( $admins['unchecked'], 'url' ) );
 		$before = get_option( 'widget_block' );
 		$key    = self::by_words( $this->rest( 'GET' )->get_data() )['our old shop']['key'];
 
@@ -471,6 +479,7 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->rest( 'POST', '/leave', [ 'key' => $key ] );
 
 		$this->assertSame( [], $view['links'] );
+		$this->assertSame( [], $view['unchecked'] );
 		$this->assertTrue( $view['footer'] );
 		$this->assertSame( $before, get_option( 'widget_block' ) );
 		$this->assertArrayNotHasKey( $key, CheckStore::get()['left'] );
@@ -556,6 +565,102 @@ class SiteCheckTest extends \WP_UnitTestCase {
 
 	public function test_an_ordinary_page_is_opened(): void {
 		$this->assertFalse( Address::skipped( 'https://example.com/cakes/?page=2' ) );
+	}
+
+	public function test_the_request_is_tied_to_the_checked_address_even_when_wordpress_rewrites_it(): void {
+		remove_filter( 'pre_http_request', [ $this, 'world' ], 10 );
+		add_filter( 'http_request_args', static fn( array $args ): array => [ 'timeout' => 1 ] + $args );
+		$server = stream_socket_server( 'tcp://127.0.0.1:0' );
+		$port   = (int) substr( strrchr( (string) stream_socket_get_name( $server, false ), ':' ), 1 );
+		$ask    = new \ReflectionMethod( LinkChecker::class, 'ask' );
+		$ask->setAccessible( true );
+
+		// The name has no address of its own, so only the pin can bring the request here.
+		$ask->invoke( null, 'HEAD', "HTTP://pin.plume.invalid:{$port}/a", '127.0.0.1', false );
+		$reached = @stream_socket_accept( $server, 0 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- Nothing waiting is a result, not a fault.
+		fclose( $server );
+
+		$this->assertNotFalse( $reached );
+	}
+
+	public function test_an_address_wordpress_would_change_is_not_asked(): void {
+		$this->assertSame( [ 'http://' . self::OUTSIDE . '/x' ], $this->asked_outside_after( static fn() => LinkChecker::check( Address::resolve( 'HTTP://' . self::OUTSIDE . '/x' ) ) ) );
+		$this->assertSame( [], $this->asked_outside_after( static fn() => LinkChecker::check( 'http://' . self::OUTSIDE . '/a\0' ) ) );
+	}
+
+	public function test_a_commenters_own_website_is_not_followed(): void {
+		$links = LinkReader::page_links(
+			'<ol class="wp-block-latest-comments"><li class="wp-block-latest-comments__comment"><a class="wp-block-latest-comments__comment-author" href="http://' . self::OUTSIDE . '/them">Sam</a> on '
+			. '<a class="wp-block-latest-comments__comment-link" href="/cakes/">Cakes</a></li></ol>',
+			home_url( '/' )
+		);
+
+		$this->assertSame( [ home_url( '/cakes/' ) ], array_column( $links, 'url' ) );
+	}
+
+	public function test_a_site_with_more_texts_than_one_check_reads_is_told_so(): void {
+		$many = static function ( $posts, \WP_Query $query ) {
+			return [ 'post' ] === (array) $query->get( 'post_type' ) && Sources::MAX_TEXTS + 1 === (int) $query->get( 'posts_per_page' )
+				? range( 900000, 900000 + Sources::MAX_TEXTS )
+				: $posts;
+		};
+		add_filter( 'posts_pre_query', $many, 10, 2 );
+
+		$this->assertTrue( $this->check()['capped'] );
+	}
+
+	public function test_with_changes_switched_off_the_check_runs_and_says_nothing_can_be_saved(): void {
+		$cakes = $this->page( 'Our cakes', 'We bake <a href="/gone-page/">celebration cakes</a> to order.' );
+		update_option( 'plume_enable_write_tools', 0 );
+
+		$view = $this->check();
+
+		$this->assertSame( 'writes_off', $view['readOnly']['code'] );
+		$this->assertNull( $view['blocked'] );
+		$this->assertSame( 403, $this->rest( 'POST', '/write', [ 'id' => $cakes ] )->get_status() );
+		$this->assertSame( 0, $this->written );
+	}
+
+	public function test_a_written_description_survives_the_next_check_after_the_page_was_edited(): void {
+		$cakes = $this->page( 'Our cakes', 'We bake celebration cakes to order, with three days notice.' );
+		$this->check();
+		wp_update_post(
+			[
+				'ID'         => $cakes,
+				'post_title' => 'Our celebration cakes',
+			]
+		);
+		$written = $this->rest( 'POST', '/write', [ 'id' => $cakes ] )->get_data()['text'];
+		$this->age( 700 );
+
+		$view = $this->check();
+
+		$this->assertSame( $written, $view['pages'][0]['draft'] );
+	}
+
+	public function test_the_search_preview_has_the_saved_search_title(): void {
+		$cakes = $this->page( 'Home', 'We bake celebration cakes to order, with three days notice.' );
+		update_post_meta( $cakes, '_plume_seo_title', 'Cakes made to order in town' );
+
+		$this->assertSame( 'Cakes made to order in town', $this->check()['pages'][0]['search'] );
+	}
+
+	public function test_text_too_long_to_save_is_refused_with_its_reason(): void {
+		$cakes = $this->page( 'Our cakes', 'We bake celebration cakes to order, with three days notice.' );
+		$this->check();
+
+		$saved = $this->rest( 'POST', '/save', [ 'descriptions' => [ $cakes => str_repeat( 'a', 501 ) ] ] )->get_data();
+
+		$this->assertSame( 'long', ( (array) $saved['refused'] )[ 'd_' . $cakes ] );
+		$this->assertSame( '', get_post_meta( $cakes, '_plume_seo_description', true ) );
+	}
+
+	public function test_the_export_names_who_ran_the_last_check(): void {
+		$this->check();
+
+		$export = CheckPrivacy::export( get_userdata( $this->admin )->user_email );
+
+		$this->assertCount( 1, $export['data'] );
 	}
 
 	public function test_pages_capped_is_set_when_description_visit_limit_is_reached(): void {

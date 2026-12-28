@@ -126,6 +126,7 @@ final class ElementorCopy {
 			self::note( $page->ID, $user, $id );
 			$saved = $copy->save( [ 'elements' => $elements ] );
 			self::note( $page->ID, $user, $id );
+			self::date_after( $id, $page );
 			$lost = $saved ? self::lost( $elements, ElementorPage::elements( $id ) ) : '';
 			$url  = null === $lost ? (string) $copy->get_wp_preview_url() : '';
 		} catch ( \Throwable $e ) {
@@ -146,6 +147,35 @@ final class ElementorCopy {
 		\wp_schedule_single_event( time() + DAY_IN_SECONDS, self::CLEANUP, [ $page->ID, $user ] );
 
 		return $url;
+	}
+
+	/**
+	 * Date a copy after its page. Elementor's preview draws a copy only when it is, counted in
+	 * whole seconds, and would otherwise show the page as it was beside a button that publishes.
+	 *
+	 * @internal Public for its test.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int      $copy_id Copy.
+	 * @param \WP_Post $page    Page.
+	 * @return void
+	 */
+	public static function date_after( int $copy_id, \WP_Post $page ): void {
+		global $wpdb;
+
+		if ( (string) \get_post_field( 'post_modified_gmt', $copy_id, 'raw' ) > $page->post_modified_gmt ) {
+			return;
+		}
+		$next = \gmdate( 'Y-m-d H:i:s', (int) \strtotime( $page->post_modified_gmt . ' UTC' ) + 1 );
+		$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- wp_update_post() always writes the time it is.
+			$wpdb->posts,
+			[
+				'post_modified'     => \get_date_from_gmt( $next ),
+				'post_modified_gmt' => $next,
+			],
+			[ 'ID' => $copy_id ]
+		);
+		\clean_post_cache( $copy_id );
 	}
 
 	/**

@@ -56,6 +56,15 @@ class ElementorCopyTest extends IntegrationTestCase {
 		$this->assertNotNull( get_post( $copy ) );
 	}
 
+	public function test_a_copy_is_dated_after_its_page_so_that_elementor_draws_it(): void {
+		$page = get_post( $this->page );
+		$copy = $this->unsaved_work( $page->post_modified_gmt );
+
+		ElementorCopy::date_after( $copy, $page );
+
+		$this->assertGreaterThan( $page->post_modified_gmt, get_post( $copy )->post_modified_gmt );
+	}
+
 	public function test_older_unsaved_work_is_left_behind_only_on_a_yes_for_what_was_seen(): void {
 		$copy  = $this->unsaved_work( '2025-01-01 10:00:00' );
 		$stale = ElementorCopy::blocking( get_post( $this->page ) );

@@ -19,6 +19,21 @@ const PLUME_SCREENS = [
 	[ 'plume-settings', 'plume-settings', 'Settings' ],
 ];
 
+/** Every place a plugin finding can be, so that the weekly report prints only its own words. */
+export const STEPS = [
+	...PLUME_SCREENS.map( ( [ , , name ] ) => `${ name } screen` ),
+	'Saving a setting',
+	'REST reads',
+	'Editor',
+	'Ordinary public page',
+	'SEO on the public page',
+	'Contact form, phone',
+	'Elementor page',
+	// Added by run.mjs.
+	'PHP log',
+	'setting up',
+];
+
 const VOICE = 'Friendly and plain, checked for compatibility.';
 const SAVE_POLL_TRIES = 20;
 const SETUP_WIZARD_PASSES = 3;
@@ -175,9 +190,17 @@ async function readRoutes( page ) {
  * @param {Function}                           options.seed    Makes the content, once signed in.
  * @param {string}                             options.dir     Where pictures go.
  * @param {string[]}                           options.folders Folders to leave out of messages.
+ * @param {string[]}                           [options.ran]   Filled with the steps that ran.
  * @return {Promise<Array<Object>>} Findings.
  */
-export async function checkPlugins( { browser, url, seed, dir, folders } ) {
+export async function checkPlugins( {
+	browser,
+	url,
+	seed,
+	dir,
+	folders,
+	ran = [],
+} ) {
 	const findings = [];
 	const ctx = await context( browser, url, 'laptop' );
 	const page = await ctx.newPage();
@@ -206,6 +229,10 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 
 	// One part of Plume. A part that cannot be run at all is itself a finding.
 	const step = async ( where, run ) => {
+		if ( ! STEPS.includes( where ) ) {
+			throw new Error( `${ where } is not in STEPS` );
+		}
+		ran.push( where );
 		errors = [];
 		const faults = [];
 		try {
@@ -269,9 +296,15 @@ export async function checkPlugins( { browser, url, seed, dir, folders } ) {
 			}
 			await page.locator( `#${ root } > *` ).first().waitFor();
 			await page.waitForTimeout( 1500 );
-			const over = await page.evaluate(
-				() => document.documentElement.scrollWidth - window.innerWidth
-			);
+			const over = await page.evaluate( () => {
+				// Other plugins' notices can stick out by themselves, which is not Plume's doing.
+				for ( const notice of document.querySelectorAll(
+					'#wpbody-content > :is(.notice, .update-nag, .updated, .error)'
+				) ) {
+					notice.style.display = 'none';
+				}
+				return document.documentElement.scrollWidth - window.innerWidth;
+			} );
 			return over > 1
 				? [ [ 'sideways', 'The screen scrolls sideways' ] ]
 				: [];

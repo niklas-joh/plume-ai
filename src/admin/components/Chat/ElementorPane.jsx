@@ -198,7 +198,10 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 			) }
 			{ cannotDraw && (
 				<Notice status="warning" isDismissible={ false }>
-					{ __( 'This page cannot be shown here.', 'plume' ) }
+					{ __(
+						'The page cannot be shown beside the chat.',
+						'plume'
+					) }
 				</Notice>
 			) }
 

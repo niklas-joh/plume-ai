@@ -174,8 +174,8 @@ final class TerminalStateGuard {
 	/**
 	 * Whether the conversation has a plan that is still waiting on the card.
 	 *
-	 * The pointer lives an hour and is only cleared when get_pending_plan() reads it, so a
-	 * bare pointer can be stale after a plan was approved or dismissed. A live plan needs the
+	 * The pointer lives as long as its plan and is only cleared when get_pending_plan() reads
+	 * it or the chat is deleted, so a bare pointer can be stale after a plan was approved or dismissed. A live plan needs the
 	 * pointer and the plan transient. Deletes nothing.
 	 *
 	 * @since 2.5.0

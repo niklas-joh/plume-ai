@@ -151,6 +151,8 @@ class ChatPage {
 				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
 				// Off means a new draft is reviewed as before, unlike a draft the theme cannot show.
 				'draftView'       => DraftPage::enabled(),
+				// Whether the draft beside the chat offers Publish and Schedule.
+				'draftPublish'    => ToolPermissions::may_publish( 'post' ) && ! ToolPermissions::is_off( ToolPermissions::PUBLISH_POST ),
 				'canWriteSeo'     => ( new ToolRegistry() )->is_available( 'generate_seo_meta' ),
 				'canMakePage'     => $can_make_page,
 				'pageDesign'      => $chosen_design,

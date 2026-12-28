@@ -65,6 +65,31 @@ function useWaitingText( isWaiting ) {
 }
 
 /**
+ * Which reply shows the line about changing a detail everywhere: the newest one
+ * whose change swapped an address, phone number or email, and none while a page
+ * card, which has a line of its own, is in the chat.
+ *
+ * @param {Array} messages Messages in the chat.
+ * @return {{index: number, url: string}} Position and link, or -1 and ''.
+ */
+function contactHintFor( messages ) {
+	const none = { index: -1, url: '' };
+	if ( messages.some( ( msg ) => msg.page_card ) ) {
+		return none;
+	}
+	for ( let index = messages.length - 1; index >= 0; index-- ) {
+		const msg = messages[ index ];
+		const url =
+			msg.edit_card?.pro_hint ||
+			msg.post_actions?.find( ( action ) => action.pro_hint )?.pro_hint;
+		if ( url && ! msg.isError && ! msg.unfinished ) {
+			return { index, url };
+		}
+	}
+	return none;
+}
+
+/**
  * Scrollable list of message bubbles with a waiting indicator.
  *
  * Auto-scrolls the list (and nothing around it) to the bottom whenever
@@ -129,6 +154,8 @@ export default function MessageList( {
 		statusText = announcement;
 	}
 
+	const contactHint = contactHintFor( messages );
+
 	useEffect( () => {
 		scrollToEnd( listRef.current );
 	}, [ messages, isLoading, streamNote ] );
@@ -188,6 +215,9 @@ export default function MessageList( {
 						followUp={ isNewest ? followUp : undefined }
 						onPrompt={ onPrompt }
 						onPostChanged={ onPostChanged }
+						contactHint={
+							i === contactHint.index ? contactHint.url : ''
+						}
 					/>
 				);
 			} ) }

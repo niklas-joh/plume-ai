@@ -17,6 +17,7 @@ use Plume\Core\Access;
 use Plume\PageMake\FrontFrame;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PostWriter;
+use Plume\Tools\ScheduleDate;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 
@@ -122,7 +123,7 @@ final class DraftPage {
 		// Run last, so that another plugin has sent its own headers and cannot replace these.
 		\add_filter( 'template_include', [ self::class, 'send_headers' ], PHP_INT_MAX );
 
-		FrontFrame::serve( $wp, self::stand_in( $draft['title'], $draft['content'] ), self::MARKER );
+		FrontFrame::serve( $wp, self::stand_in( $draft['title'], $draft['content'], (string) ( $plan['suggested_date'] ?? '' ) ), self::MARKER );
 	}
 
 	/**
@@ -212,14 +213,17 @@ final class DraftPage {
 	/**
 	 * The draft as a post that lasts for this request.
 	 *
-	 * @param string $title   Cleaned title.
-	 * @param string $content Plain writing.
+	 * @param string $title     Cleaned title.
+	 * @param string $content   Plain writing.
+	 * @param string $suggested Day it was asked for, or ''.
 	 * @return \WP_Post
 	 */
-	private static function stand_in( string $title, string $content ): \WP_Post {
-		$id  = FrontFrame::new_id();
-		$now = \current_time( 'mysql' );
-		$gmt = \current_time( 'mysql', true );
+	private static function stand_in( string $title, string $content, string $suggested ): \WP_Post {
+		$id = FrontFrame::new_id();
+		// Dated as it would be if saved now, or on the day asked for while that is still ahead.
+		$date = '' === $suggested ? [] : ScheduleDate::parse( $suggested );
+		$now  = $date['post_date'] ?? \current_time( 'mysql' );
+		$gmt  = $date['post_date_gmt'] ?? \current_time( 'mysql', true );
 
 		FrontFrame::hold_meta( $id, [] );
 		// As saving would, a new post is shown in the default category.

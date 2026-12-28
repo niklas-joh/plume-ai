@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Content\ChangeRevisions;
+use Plume\Content\ContactDetails;
 use Plume\Content\ContentNormaliser;
 use Plume\Content\LayoutGuard;
 
@@ -286,11 +287,17 @@ class PostWriter {
 			\update_post_meta( $post_id, $key, \wp_slash( $value ) );
 		}
 
+		// The words as saved, since WordPress may have filtered what was sent. $post still holds the old ones.
+		$contact_changed = isset( $update_data['post_content'] )
+			&& \in_array( $post->post_type, [ 'post', 'page' ], true )
+			&& ContactDetails::swapped( $post->post_content, (string) \get_post_field( 'post_content', $post_id, 'raw' ) );
+
 		return [
 			'post_id'        => $post_id,
 			'updated'        => true,
 			'skipped_fields' => $meta['skipped'],
-		] + ( null === $revisions ? [] : [ 'revisions' => $revisions ] );
+		] + ( null === $revisions ? [] : [ 'revisions' => $revisions ] )
+			+ ( $contact_changed ? [ 'contact_changed' => true ] : [] );
 	}
 
 	/**

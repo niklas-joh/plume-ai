@@ -3,6 +3,11 @@ name: Release checks
 # Builds the two plugin zips and runs tests/InstallCheck/run.sh on them: upgrade from the release
 # WordPress.org offers, uninstall and fresh install, on the oldest supported PHP and WordPress
 # and on the ones in .wp-env.json. See "Install and upgrade check" in CONTRIBUTING.md.
+#
+# Before a release, and when started by hand, it also tries popular themes and plugins with the
+# release WordPress.org offers and with the zip about to be released, and fails for what is new
+# (tests/Compat). For the first two releases after 2.7.0 that only reports. It is left out when
+# there is nothing to release.
 
 on:
   workflow_dispatch:
@@ -10,6 +15,10 @@ on:
     inputs:
       report-only:
         description: Show failures as warnings and do not fail the run.
+        type: boolean
+        default: false
+      skip-comparison:
+        description: Leave out the comparison with the last release, when there is nothing to release.
         type: boolean
         default: false
   pull_request:
@@ -86,3 +95,109 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 16
         run: bash tests/InstallCheck/run.sh current
+
+  # Is a release still early enough that the comparison below only reports? It counts the release
+  # tags after v2.7.0, so the change to stopping a release needs nobody.
+  trial:
+    name: Is the release comparison on trial?
+    # On a pull request the Compatibility checks compare it with main. Comparing it with the last
+    # release would blame it for what is already on main.
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    continue-on-error: ${{ inputs.report-only == true }}
+    outputs:
+      on: ${{ steps.count.outputs.on }}
+    steps:
+      - name: Count the releases after 2.7.0
+        id: count
+        shell: bash
+        run: |
+          # On its own line, so that a failed lookup fails the step and is not read as no releases.
+          tags=$(git ls-remote --tags --refs "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" 'v*')
+          newer=$( { sed -n 's#.*refs/tags/v\([0-9]*\.[0-9]*\.[0-9]*\)$#\1#p' <<< "$tags"; echo 2.7.0; } |
+            sort -Vu | sed '1,/^2\.7\.0$/d' | wc -l)
+          if (( newer < 2 )); then on=true; else on=false; fi
+          echo "Releases after 2.7.0: ${newer}. Report only: ${on}."
+          echo "on=${on}" >> "$GITHUB_OUTPUT"
+
+  # Runs themes and plugins downloaded from wordpress.org, so it holds no secret, can write
+  # nothing and has no Actions cache: the release job must not read anything it left behind.
+  compatibility:
+    name: Popular themes and plugins, compared with the last release
+    needs: trial
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    cache-mode: none
+    continue-on-error: ${{ inputs.report-only == true || needs.trial.outputs.on == 'true' }}
+    # Its steps are skipped, never the job: release.yml's later jobs must not see a skipped job.
+    env:
+      SKIP: ${{ inputs.skip-comparison == true }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        if: env.SKIP != 'true'
+        uses: shivammathur/setup-php@7c071dfe9dc99bdf297fa79cb49ea005b9fcadbc # v2
+        timeout-minutes: 3
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+
+      - name: Setup Node.js
+        if: env.SKIP != 'true'
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        timeout-minutes: 3
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Build the zip
+        if: env.SKIP != 'true'
+        id: build
+        timeout-minutes: 7
+        run: |
+          npm ci --no-audit --no-fund
+          composer install --no-dev --prefer-dist --no-interaction
+          npm run build
+          bin/build-wporg.sh --skip-build
+          bin/check-wporg-zip.sh dist/plume-*.zip
+
+      - name: Install the browser
+        if: env.SKIP != 'true'
+        id: browser
+        timeout-minutes: 7
+        run: npx playwright install --with-deps chromium
+
+      - name: Popular themes, last release and this one
+        if: env.SKIP != 'true'
+        id: themes
+        timeout-minutes: 12
+        run: node tests/Compat/run.mjs themes --released --head dist/plume-*.zip --full --out "$RUNNER_TEMP/compat"
+
+      - name: Popular plugins, last release and this one
+        if: ${{ !cancelled() && steps.browser.outcome == 'success' }}
+        id: plugins
+        timeout-minutes: 20
+        run: node tests/Compat/run.mjs plugins --released --head dist/plume-*.zip --full --out "$RUNNER_TEMP/compat"
+
+      - name: Keep the report and the pictures of what failed
+        if: ${{ !cancelled() }}
+        timeout-minutes: 3
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-compatibility
+          path: |
+            ${{ runner.temp }}/compat/*/report.md
+            ${{ runner.temp }}/compat/*/pictures/
+          if-no-files-found: ignore
+          retention-days: 30
+          overwrite: true
+
+      - name: Say that this only reports
+        if: ${{ failure() && needs.trial.outputs.on == 'true' }}
+        run: |
+          echo "::warning::The comparison with the last release failed or found something. It only reports for now, so the release carries on. From the third release after 2.7.0 it stops the release."

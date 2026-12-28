@@ -3,7 +3,11 @@
  *
  * @see src/admin/settings/draft.js
  */
-import { applyPatch, pruneDraft, addToDraft } from '../../src/admin/settings/draft';
+import {
+	applyPatch,
+	pruneDraft,
+	addToDraft,
+} from '../../src/admin/settings/draft';
 
 describe( 'applyPatch', () => {
 	it( 'returns a new settings object with the patch spread over it', () => {

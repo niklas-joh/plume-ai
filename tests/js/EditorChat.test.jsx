@@ -197,6 +197,32 @@ describe( 'the chat beside the post', () => {
 		expect( column().querySelector( 'h1' ) ).toBeNull();
 	} );
 
+	it( "offers another try when the post's earlier chat cannot be read", async () => {
+		editor.setState( { preferences: { 'plume/chatOpen': true } } );
+		mockApi();
+		const answer = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( args ) =>
+			args.path.includes( '?post_id=' )
+				? Promise.reject( new Error( 'down' ) )
+				: answer( args )
+		);
+		await act( async () => {
+			root.render( <EditorChat /> );
+		} );
+
+		expect( column().textContent ).toContain(
+			'Couldn’t load your earlier chat for this post.'
+		);
+
+		mockApi( {
+			list: [ { id: 9, title: 'Intro', post_id: 12 } ],
+			messages: [ { id: 1, role: 'user', content: 'Tighten it' } ],
+		} );
+		await click( 'Try again', column() );
+
+		expect( column().textContent ).toContain( 'Tighten it' );
+	} );
+
 	it( 'offers things to ask on an empty chat, and sends about this post', async () => {
 		await mount();
 

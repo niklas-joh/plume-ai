@@ -216,6 +216,17 @@ zips. `release.yml` also runs it, and a failure stops the release, including the
 number is stamped, so they are not byte for byte the published ones. If the check itself is at fault, set
 `report-only: true` on the `install-check` job and take it out of the `release` job's `needs`.
 
+### Comparison with the last release
+
+Before a release, and when `release-checks.yml` is started by hand, every theme and plugin in
+`tests/Compat/list.json` is tried with the release WordPress.org offers and with the built zip. Only what is
+new fails. For the first two releases after 2.7.0 it only reports, and from the third it stops the release.
+The report is on the run's summary page. It does not run on pull requests, and Plume Pro is not covered.
+See `tests/Compat/README.md`.
+
+If a difference it finds is intended, change the check or `list.json` in a pull request. To stop it blocking
+while it is at fault, raise the `2` in its `trial` job.
+
 ### E2E tests (Playwright)
 ```bash
 npm run env:start          # start wp-env if not running

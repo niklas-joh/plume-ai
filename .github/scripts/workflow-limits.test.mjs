@@ -361,3 +361,17 @@ test( 'an earlier live test pass counts only while nothing newer finished otherw
 		);
 	}
 } );
+
+test( 'release checks: the job that runs downloaded themes and plugins cannot reach the release', () => {
+	const text = read( 'release-checks.yml' );
+	const [ job ] = jobs( text ).filter( ( block ) =>
+		block.includes( 'tests/Compat/run.mjs' )
+	);
+	assert.ok( job.includes( '\n    cache-mode: none\n' ) );
+	assert.ok( job.includes( 'package-manager-cache: false' ) );
+	assert.ok( job.includes( 'persist-credentials: false' ) );
+	assert.ok( ! job.includes( 'actions/cache@' ) );
+	assert.ok( ! job.includes( 'secrets.' ) );
+	assert.ok( ! job.includes( 'permissions:' ) );
+	assert.ok( text.includes( '\npermissions:\n  contents: read\n' ) );
+} );

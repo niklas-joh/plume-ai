@@ -171,7 +171,7 @@ no zip, and the job is skipped.
 - **Rebuilding a zip.** The Release run always rebuilds the zip from the release tag before it
   uploads it. To do that by hand, for example for a version that is not on Freemius yet, run **Upload Pro zip to Freemius** from the Actions tab with `tag` set to the release
   tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it. You can also
-  give `run_id` to take the zip from an earlier Release run.
+  give `run_id` to take the zip from an earlier Release run. A manual run needs one of the two.
 - **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.
 
 ---
@@ -415,7 +415,7 @@ All files are in `.github/workflows/`.
 | `ci.yml` | PR to `main`, or by hand | PHPCS, PHPUnit and JS/CSS lint for both plugins |
 | `pr-checks.yml` | PR to `main` (not Markdown or docs only), or by hand | PHPStan, compatibility, audit, Semgrep, Plugin Check, Lighthouse, E2E, integration and live tests |
 | `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title, and a check of where the PR's Changelog line goes (Plume AI, Plume Pro or both) |
-| `release-checks.yml` | PR that changes shipped files, called by `release.yml`, or by hand | Installs and upgrades the built plugins |
+| `release-checks.yml` | PR that changes shipped files, called by `release.yml`, or by hand | Installs and upgrades the built plugins; before a release also compares Plume AI with the last release on popular themes and plugins |
 | `merge-gate.yml` | PR changes, finished checks, issue changes and a schedule | Sets `gate/merge` and merges what it may |
 | `pr-screenshots.yml` | Push to `main`, PR closed, or by hand | Keeps the baseline screenshots and prunes old ones |
 | `claude-code-review.yml` | PR opened, or by hand | Automated code review |

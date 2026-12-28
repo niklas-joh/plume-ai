@@ -48,6 +48,20 @@ same theme also has is not counted for it.
 
 Plume Pro is not covered.
 
+## Before a release
+
+`release-checks.yml` runs the same checks when a release is started, and when it is started by hand.
+The base is the release WordPress.org offers and the other side is the zip about to be released, with
+every theme and plugin in `list.json`. The release's own `seed.php` and fixtures, taken from its tag,
+are used when this checkout's no longer fit it. A release older than page making (2.7.0) cannot make
+the pages the theme checks look at, so its themes read "not checked".
+
+For the first two releases after 2.7.0 a fault only reports. From the third, it stops the release.
+
+```bash
+node tests/Compat/run.mjs plugins --released --head dist/plume-2.8.0.zip --full
+```
+
 ## The weekly check
 
 The `Weekly compatibility` workflow runs every Saturday on main. It asks a different question: has a
@@ -80,6 +94,8 @@ npx playwright install chromium
 node tests/Compat/run.mjs themes --base /tmp/base
 node tests/Compat/run.mjs plugins --base /tmp/base --only woocommerce,wordpress-seo
 ```
+
+`--base` and `--head` also take a built plugin folder or a release zip.
 
 The downloaded themes and plugins run on your machine, as you. The test sites are started without
 the shell's keys and tokens, but code running as you can still read them, and your files. Run this

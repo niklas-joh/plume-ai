@@ -16,7 +16,8 @@ name: Upload Pro zip to Freemius
 #   - tag: rebuild the Pro zip from a release tag (for example v2.4.0) and upload that.
 #     Use it when a release run failed before it kept the zip.
 #   - run_id: take the zip from an earlier release.yml run.
-#   - neither: take the zip from the latest successful release.yml run that made one.
+# A manual run needs one of the two. It does not pick a run by itself, because a release run also
+# runs downloaded themes and plugins (release-checks.yml), which could keep an artifact there.
 #
 # It builds the zip from the tag (the Release run always gives one), or reads one that an earlier
 # release.yml run kept (the 30 day `plume-pro-zip` artifact), and never starts a release itself. The job runs in the `freemius` environment because
@@ -40,7 +41,7 @@ on:
         type: string
         default: ''
       run_id:
-        description: 'release.yml run to take the zip from (leave empty for the latest one that made a Pro zip)'
+        description: 'release.yml run to take the zip from (give this or a tag)'
         required: false
         type: string
 
@@ -168,7 +169,8 @@ jobs:
           elif [[ -n "$RUN_ID" ]]; then
             candidates="$RUN_ID"
           else
-            candidates=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[].id')
+            echo "::error::Give a tag (for example v2.4.0) or a run_id."
+            exit 1
           fi
           for id in $candidates; do
             run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${id}")

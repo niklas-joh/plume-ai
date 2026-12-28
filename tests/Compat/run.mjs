@@ -2,15 +2,16 @@
 /**
  * Does the change break Plume on a popular theme, or beside a popular plugin?
  *
- *   node tests/Compat/run.mjs themes|plugins [--base <checkout>] [--head <checkout>] [--out <dir>]
- *                             [--only <slug,slug>] [--workers <n>] [--list <file>] [--full]
- *                             [--wordpress <zip address>]
+ *   node tests/Compat/run.mjs themes|plugins [--base <plume> | --released] [--head <plume>]
+ *                             [--out <dir>] [--only <slug,slug>] [--workers <n>] [--list <file>]
+ *                             [--full] [--wordpress <zip address>]
  *
- * With --base, each theme or plugin is tried on the base checkout and then on the changed one, with
+ * With --base, each theme or plugin is tried on the base version and then on the changed one, with
  * the same downloads, the same content and a fresh copy of the site's database each time, and it
- * fails only for what is new with the change. Without it, only the head is tried and what was found
- * is written down for weekly.mjs to compare with last week. No AI calls and no secrets. See
- * README.md beside this file.
+ * fails only for what is new with the change. --released takes the release WordPress.org offers as
+ * the base. A <plume> is a checkout, a built plugin folder or a release zip. Without a base, only
+ * the head is tried and what was found is written down for weekly.mjs to compare with last week.
+ * No AI calls and no secrets. See README.md beside this file.
  */
 import { execFile } from 'node:child_process';
 import { promisify, parseArgs } from 'node:util';
@@ -30,13 +31,16 @@ import { checkPlugins } from './plugin-checks.mjs';
 import { DROPPED, firstLine } from './browser.mjs';
 
 const HERE = import.meta.dirname;
+const CHECKOUT = path.resolve( HERE, '../..' );
+const TRY_SITE = '.claude/skills/plume-verify/try-site/site.sh';
 const exec = promisify( execFile );
 
 const { values, positionals } = parseArgs( {
 	allowPositionals: true,
 	options: {
 		base: { type: 'string' },
-		head: { type: 'string', default: path.resolve( HERE, '../..' ) },
+		released: { type: 'boolean', default: false },
+		head: { type: 'string', default: CHECKOUT },
 		out: { type: 'string', default: '.artifacts/compat' },
 		list: { type: 'string', default: path.join( HERE, 'list.json' ) },
 		only: { type: 'string' },
@@ -46,16 +50,19 @@ const { values, positionals } = parseArgs( {
 	},
 } );
 const [ mode ] = positionals;
-if ( ! [ 'themes', 'plugins' ].includes( mode ) ) {
-	console.error( 'Usage: run.mjs themes|plugins [--base <checkout>]' );
+if (
+	! [ 'themes', 'plugins' ].includes( mode ) ||
+	( values.base && values.released )
+) {
+	console.error(
+		'Usage: run.mjs themes|plugins [--base <plume> | --released]'
+	);
 	process.exit( 2 );
 }
 
-const sides = {
-	base: values.base ? fs.realpathSync( values.base ) : null,
-	head: fs.realpathSync( values.head ),
-};
-const SIDES = sides.base ? [ 'base', 'head' ] : [ 'head' ];
+// Where each side's Plume is, filled in by findSides().
+const sides = { base: null, head: null };
+const SIDES = values.base || values.released ? [ 'base', 'head' ] : [ 'head' ];
 const out = path.resolve( values.out, mode );
 // Outside the checkout: a test site inside it would sit under the folder Plume is linked from, and
 // WordPress would then take every other plugin there for part of Plume.
@@ -175,8 +182,82 @@ async function download( kind, slug ) {
 	}
 }
 
-const siteScript = ( side ) =>
-	path.join( sides[ side ], '.claude/skills/plume-verify/try-site/site.sh' );
+/**
+ * Put a release zip, as a site would have it, in a folder of its own.
+ *
+ * @param {string} given A checkout, a built plugin folder or a release zip.
+ * @param {string} side  base or head.
+ * @return {Promise<string>} The folder of that Plume.
+ */
+async function plumeFolder( given, side ) {
+	if ( ! given.endsWith( '.zip' ) ) {
+		return fs.realpathSync( given );
+	}
+	const into = path.join( work, side );
+	await sh( 'unzip', [ '-q', path.resolve( given ), '-d', into ] );
+	return fs.realpathSync( path.join( into, 'plume' ) );
+}
+
+/**
+ * Give the released Plume the tests of its own release. The zip has none, and seed() falls back
+ * to the release's seed.php when this one has moved on from what that release can do.
+ *
+ * @param {string} folder The released Plume.
+ */
+async function addReleaseTests( folder ) {
+	const archive = path.join( work, 'release-tests.tar' );
+	const git = ( ...args ) => sh( 'git', [ '-C', CHECKOUT, ...args ] );
+	try {
+		await git(
+			'fetch',
+			'--no-tags',
+			'origin',
+			`refs/tags/v${ plumeVersion( folder ) }`
+		);
+		await git(
+			'archive',
+			'-o',
+			archive,
+			'FETCH_HEAD',
+			'tests/Compat',
+			'tests/fixtures'
+		);
+		await sh( 'tar', [ '-xf', archive, '-C', folder ] );
+	} catch ( error ) {
+		console.log(
+			`The release has no tests of its own: ${ error.message }`
+		);
+	}
+}
+
+/**
+ * Find the Plume of each side, downloading the release when that is the base.
+ */
+async function findSides() {
+	let base = values.base;
+	if ( values.released ) {
+		base = ( await download( 'plugin', 'plume' ) )?.folder;
+		if ( ! base ) {
+			throw new Error(
+				'The released Plume could not be downloaded, so there is nothing to compare with'
+			);
+		}
+	}
+	if ( base ) {
+		sides.base = await plumeFolder( base, 'base' );
+		if ( values.released ) {
+			await addReleaseTests( sides.base );
+		}
+	}
+	sides.head = await plumeFolder( values.head, 'head' );
+}
+
+// A release zip holds only what a site needs: nothing to build and no try-out script. This
+// checkout's script serves it.
+const isBuilt = ( side ) =>
+	! fs.existsSync( path.join( sides[ side ], 'package.json' ) );
+const repoFor = ( side ) => ( isBuilt( side ) ? CHECKOUT : sides[ side ] );
+const siteScript = ( side ) => path.join( repoFor( side ), TRY_SITE );
 
 /**
  * One try-out site for one side.
@@ -485,6 +566,8 @@ if ( values.wordpress ) {
 	] );
 }
 
+await findSides();
+
 const wanted = values.only?.split( ',' );
 const subjects = (
 	'themes' === mode
@@ -519,6 +602,7 @@ console.log( `Downloads took ${ since( started ) }` );
 const basePackages = sides.base && path.join( sides.base, 'node_modules' );
 const sameLock =
 	sides.base &&
+	! SIDES.some( isBuilt ) &&
 	new Set(
 		SIDES.map( ( side ) =>
 			fs.readFileSync(
@@ -540,9 +624,9 @@ for ( const side of [ ...SIDES ].reverse() ) {
 	}
 	await sh( siteScript( side ), [ 'prepare' ], {
 		TRY_DIR: path.join( work, 'prepare' ),
-		TRY_REPO: sides[ side ],
+		TRY_REPO: repoFor( side ),
 	} );
-	console.log( `Building ${ side } took ${ since( from ) }` );
+	console.log( `Preparing ${ side } took ${ since( from ) }` );
 }
 
 const queue = [ ...subjects ];
@@ -711,6 +795,17 @@ function record() {
 }
 
 /**
+ * The version a Plume folder says it is.
+ *
+ * @param {string} folder Plugin folder.
+ * @return {string} Such as 2.7.0, or '' when it does not say.
+ */
+function plumeVersion( folder ) {
+	const main = fs.readFileSync( path.join( folder, 'plume.php' ), 'utf8' );
+	return main.match( /Version:\s*([\d.]+)/ )?.[ 1 ] ?? '';
+}
+
+/**
  * Before and after a change: judge, report and fail for what is new.
  */
 function compare() {
@@ -722,7 +817,10 @@ function compare() {
 	}
 	const verdict = judge( results, BASELINE );
 	explain( verdict, results );
-	const title = `${ 'themes' === mode ? 'Theme' : 'Plugin' } compatibility, WordPress ${ wordpress }`;
+	const against = values.released
+		? `, compared with Plume ${ plumeVersion( sides.base ) }`
+		: '';
+	const title = `${ 'themes' === mode ? 'Theme' : 'Plugin' } compatibility, WordPress ${ wordpress }${ against }`;
 	const text = report( title, verdict, versions );
 	fs.writeFileSync( path.join( out, 'report.md' ), text );
 	fs.writeFileSync(

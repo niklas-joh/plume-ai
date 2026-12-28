@@ -212,6 +212,11 @@ export const SENSITIVE = [
 		why: 'release install and upgrade check',
 	},
 	{
+		// The release stops when this fails too, and it runs downloaded code in the release run.
+		re: /^tests\/Compat\//,
+		why: 'release theme and plugin comparison',
+	},
+	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
 		why: 'release summary prompt and checker',
 	},

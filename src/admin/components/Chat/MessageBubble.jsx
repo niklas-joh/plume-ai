@@ -14,6 +14,27 @@ import PageCard from './PageCard';
 import ProHint from './ProHint';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
+import { otherPostNote, useChatHost } from './ChatHost';
+
+/**
+ * The SEO card, applied the way the place it is shown in applies things.
+ *
+ * @param {Object} props Passed to SeoPlanCard.
+ * @return {ReactElement} The card.
+ */
+function HostedSeoCard( props ) {
+	const host = useChatHost();
+	const { blockedReason } = host.useGuard( props.plan );
+	return (
+		<SeoPlanCard
+			{ ...props }
+			execute={ host.execute }
+			surface={ host.surface }
+			blockedReason={ blockedReason }
+			note={ otherPostNote( host, props.plan ) }
+		/>
+	);
+}
 
 /**
  * Renders a single chat message bubble.
@@ -65,6 +86,7 @@ function MessageBubble( {
 	onPostChanged,
 	contactHint = '',
 } ) {
+	const host = useChatHost();
 	// The post whose SEO details were approved on this bubble's card.
 	const [ savedSeo, setSavedSeo ] = useState( null );
 	const onSeoApplied = ( response ) => {
@@ -140,7 +162,7 @@ function MessageBubble( {
 			<div className="plume-bubble plume-bubble--ai">
 				<OutOfCreditsNotice
 					websiteUrl={ websiteUrl }
-					screen="chat"
+					screen={ host.screen }
 					settingsUrl={ settingsUrl }
 				/>
 			</div>
@@ -276,7 +298,10 @@ function MessageBubble( {
 				</div>
 			) }
 			{ isAI && message.page_card && (
-				<PageCard card={ message.page_card } />
+				<PageCard
+					card={ message.page_card }
+					inEditor={ !! host.post }
+				/>
 			) }
 			{ isAI && message.edit_card && (
 				<EditPageCard card={ message.edit_card } />
@@ -285,7 +310,7 @@ function MessageBubble( {
 				<LinkCard card={ message.link_card } />
 			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
-				<SeoPlanCard
+				<HostedSeoCard
 					plan={ plan }
 					onDismiss={ dismissPlan }
 					onApplied={ onSeoApplied }
@@ -312,6 +337,7 @@ function MessageBubble( {
 					}
 					isNewest={ isNewest }
 					onPrompt={ onPrompt }
+					surface={ host.surface }
 				/>
 			) }
 			{ isAI && contactHint && (

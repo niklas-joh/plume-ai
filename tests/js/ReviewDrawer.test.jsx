@@ -11,6 +11,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import ReviewDrawer from '../../src/admin/components/Chat/ReviewDrawer';
+import CommentThread from '../../src/admin/components/Chat/CommentThread';
 
 jest.mock(
 	'lucide-react',
@@ -1268,5 +1269,38 @@ describe( 'ReviewDrawer for an update', () => {
 			'Previous wording entirely.'
 		);
 		expect( button( 'Apply update' ).disabled ).toBe( true );
+	} );
+} );
+
+describe( 'CommentThread inside the review', () => {
+	it( 'keeps Escape to itself', async () => {
+		const container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		const root = createRoot( container );
+		await act( async () => {
+			root.render(
+				<CommentThread
+					diffBlockId="b1"
+					comments={ [] }
+					onSave={ () => {} }
+					onDelete={ () => {} }
+					onUnsavedChange={ () => {} }
+					pendingAnchor="intro"
+				/>
+			);
+		} );
+		const event = new window.KeyboardEvent( 'keydown', {
+			key: 'Escape',
+			bubbles: true,
+			cancelable: true,
+		} );
+
+		await act( async () => {
+			container.querySelector( 'textarea' ).dispatchEvent( event );
+		} );
+
+		expect( event.defaultPrevented ).toBe( true );
+		act( () => root.unmount() );
+		container.remove();
 	} );
 } );

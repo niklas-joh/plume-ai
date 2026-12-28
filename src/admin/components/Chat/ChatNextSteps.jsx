@@ -5,6 +5,7 @@ import {
 	recordNextStepClick,
 } from '../../../shared/telemetry';
 import { CHAT_ACTIONS, stepsForAction } from './chatPostActions';
+import { useChatHost } from './ChatHost';
 
 /**
  * Next steps under a Chat reply, one group per post the reply was about, then
@@ -32,6 +33,7 @@ export default function ChatNextSteps( {
 	onPrompt,
 	surface = SURFACE_ADMIN_CHAT,
 } ) {
+	const { isOpenPost } = useChatHost();
 	const clickable = ( steps ) =>
 		steps.flatMap( ( step ) => {
 			if ( ! step.prompt ) {
@@ -52,7 +54,11 @@ export default function ChatNextSteps( {
 				key: `${ action.action }:${ action.post_id }`,
 				trigger: action.action,
 				message,
-				steps: clickable( steps ),
+				// Beside a post there is no editor to open for it.
+				steps: clickable( steps ).filter(
+					( { key } ) =>
+						'open_editor' !== key || ! isOpenPost( action.post_id )
+				),
 			};
 		} );
 	groups.push( {

@@ -116,7 +116,49 @@ async function saveAPost( page, url ) {
 	if ( ! plume ) {
 		faults.push( [ 'sidebar', "Plume's editor panel is not there" ] );
 	}
+	if ( ! ( await chatBesideThePost( page ) ) ) {
+		faults.push( [ 'chat', 'The chat does not open beside the post' ] );
+	}
 	return faults;
+}
+
+/**
+ * Open the chat beside the post in the block editor, then close it.
+ *
+ * @param {import('@playwright/test').Page} page Page showing the block editor.
+ * @return {Promise<boolean>} Whether the column opened with the post still shown beside it.
+ */
+async function chatBesideThePost( page ) {
+	const button = page.getByRole( 'button', {
+		name: 'Chat with Plume',
+		exact: true,
+	} );
+	const column = page.locator( '#plume-chat-column' );
+	try {
+		// A welcome guide from another plugin or WordPress would cover the button.
+		await page.evaluate( () =>
+			window.wp.data
+				.dispatch( 'core/preferences' )
+				.set( 'core/edit-post', 'welcomeGuide', false )
+		);
+		// An earlier step may have left it open, and the button then closes it.
+		if ( ( await button.getAttribute( 'aria-expanded' ) ) !== 'true' ) {
+			await button.click();
+		}
+		await column.waitFor();
+		const chat = await column.boundingBox();
+		const post = await page
+			.locator( '.interface-interface-skeleton__content' )
+			.boundingBox();
+		await button.click();
+		return (
+			chat.width > 0 &&
+			post.width > 0 &&
+			post.x >= chat.x + chat.width - 1
+		);
+	} catch {
+		return false;
+	}
 }
 
 /**

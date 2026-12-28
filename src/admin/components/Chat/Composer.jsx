@@ -133,7 +133,10 @@ export default function Composer( {
 			return;
 		}
 		el.style.height = 'auto';
-		el.style.height = `${ el.scrollHeight }px`;
+		// Nothing to measure while the box is hidden; 0px would stick.
+		if ( el.scrollHeight ) {
+			el.style.height = `${ el.scrollHeight }px`;
+		}
 	}, [ value ] );
 
 	// Stop sits where Send was; when the run ends, focus goes back to the box

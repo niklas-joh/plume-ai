@@ -8,17 +8,28 @@ import { consumeStarterFromUrl } from './starterFromUrl';
  *
  * Starters only fill the box; sending stays with the caller.
  *
+ * @param {Object}  [options]
+ * @param {boolean} [options.fromUrl] Read a starter or a prompt handed over in the address.
+ * @param {?Object} [options.post]    Post attached from the start, `{ id, title }`.
  * @return {Object} The box's state and the ways to change it.
  */
-export default function useComposerBox() {
+export default function useComposerBox( {
+	fromUrl = true,
+	post: startWith = null,
+} = {} ) {
 	// The starter a link chose. Read before the prompt, which it overrides.
 	const [ linked ] = useState( () =>
-		consumeStarterFromUrl( Boolean( window.plumeData?.canDraftPosts ) )
+		fromUrl
+			? consumeStarterFromUrl(
+					Boolean( window.plumeData?.canDraftPosts )
+				)
+			: null
 	);
 	// Text handed over in the address: it fills the box and is never sent.
-	const [ initialPrompt, setInitialPrompt ] =
-		useState( consumePromptFromUrl );
-	const [ attachedPost, setAttachedPost ] = useState( null );
+	const [ initialPrompt, setInitialPrompt ] = useState( () =>
+		fromUrl ? consumePromptFromUrl() : ''
+	);
+	const [ attachedPost, setAttachedPost ] = useState( startWith );
 	// Words a starter put in the box, and the ones waiting for a post first.
 	const [ fill, setFill ] = useState( null );
 	// The starter the next message is sent with, `{ name, date }`, or null for

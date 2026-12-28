@@ -177,7 +177,7 @@ class ConversationsRestControllerTest extends ChatControllerTestCase {
         $this->assertArrayHasKey( 'title', $item );
         $this->assertArrayHasKey( 'updated_at', $item );
         $this->assertArrayNotHasKey( 'user_id', $item, 'user_id must not be exposed in the response.' );
-        $this->assertArrayNotHasKey( 'post_id', $item, 'post_id must not be exposed in the response.' );
+        $this->assertSame( 42, $item['post_id'], 'The history groups chats by the post they are about.' );
     }
 
     public function test_list_conversations_casts_id_to_int(): void {

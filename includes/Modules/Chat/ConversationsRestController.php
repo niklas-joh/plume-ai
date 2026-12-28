@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Admin\ChatPage;
 use Plume\Content\PostState;
 use Plume\PageEdit\EditCard;
 use Plume\PageMake\PageList;
@@ -24,6 +25,7 @@ use Plume\Providers\ModelLabels;
  * REST controller for stored conversations and what waits for review in them.
  *
  * Routes:
+ *   GET    /plume/v1/chat-screen                     : what a chat screen starts from
  *   GET    /plume/v1/conversations                   — list conversations
  *   POST   /plume/v1/conversations                   — create conversation
  *   GET    /plume/v1/conversations/{id}/messages     — get messages
@@ -48,6 +50,16 @@ class ConversationsRestController {
 	 */
 	public function register_routes(): void {
 		$can_write = RestApi::require_cap( 'edit_posts' );
+
+		// What the chat in the editor starts from: the data printed on Plume's own screen.
+		RestApi::register(
+			'/chat-screen',
+			$can_write,
+			[
+				'methods'  => \WP_REST_Server::READABLE,
+				'callback' => [ $this, 'get_chat_screen' ],
+			]
+		);
 
 		RestApi::register(
 			'/conversations',
@@ -127,10 +139,24 @@ class ConversationsRestController {
 	}
 
 	/**
+	 * Return what a chat screen starts from, for a chat drawn outside Plume's own screen.
+	 *
+	 * The editor asks only when its chat is opened, because working out who answers can wait
+	 * on a remote service and opening a post must not.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \WP_REST_Response
+	 */
+	public function get_chat_screen(): \WP_REST_Response {
+		return rest_ensure_response( ChatPage::chat_data() );
+	}
+
+	/**
 	 * Return the current user's conversations, optionally only those for one post.
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Filters by post_id when given.
+	 * @since NEXT_VERSION Each row carries the post it is about.
 	 * @param \WP_REST_Request $request Incoming REST request; optional `post_id`.
 	 * @return \WP_REST_Response
 	 */
@@ -142,6 +168,7 @@ class ConversationsRestController {
 				'id'         => (int) $c['id'],
 				'title'      => $c['title'],
 				'updated_at' => $c['updated_at'],
+				'post_id'    => (int) ( $c['post_id'] ?? 0 ),
 			],
 			$conversations
 		);

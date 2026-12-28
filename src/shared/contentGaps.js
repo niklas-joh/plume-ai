@@ -218,13 +218,15 @@ const INVALID_RESPONSE = Object.freeze( {
  * React hook over fetchContentGaps(). Fetches on mount and ignores results
  * that arrive after unmount. An unusable response counts as an error.
  *
+ * @param {Object}  [options]
+ * @param {boolean} [options.enabled] False asks for nothing and stays 'loading'.
  * @return {{ status: 'loading'|'ready'|'error', data: ?ContentGaps, error: ?Object, retry: () => void }}
  *         retry() goes back to 'loading' and calls fetchContentGaps( { force: true } ).
  *
  * @example
  * const { status, data, retry } = useContentGaps();
  */
-export function useContentGaps() {
+export function useContentGaps( { enabled = true } = {} ) {
 	const [ state, setState ] = useState( {
 		status: 'loading',
 		data: null,
@@ -233,6 +235,9 @@ export function useContentGaps() {
 	const [ attempt, setAttempt ] = useState( 0 );
 
 	useEffect( () => {
+		if ( ! enabled ) {
+			return;
+		}
 		let active = true;
 		fetchContentGaps( { force: attempt > 0 } ).then(
 			( data ) => {
@@ -262,7 +267,7 @@ export function useContentGaps() {
 		return () => {
 			active = false;
 		};
-	}, [ attempt ] );
+	}, [ attempt, enabled ] );
 
 	const retry = useCallback( () => {
 		setState( { status: 'loading', data: null, error: null } );

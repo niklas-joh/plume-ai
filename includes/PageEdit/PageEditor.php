@@ -93,7 +93,7 @@ final class PageEditor {
 		if ( null === $post || 'trash' === $post->post_status ) {
 			return $this->refuse( 'plume_page_not_found', \__( 'That page no longer exists.', 'plume' ) );
 		}
-		// Posts keep the chat in the sidebar.
+		// Posts keep the chat beside them.
 		if ( 'page' !== $post->post_type ) {
 			return $this->refuse( 'plume_page_type', \__( 'Only pages can be changed this way.', 'plume' ) );
 		}

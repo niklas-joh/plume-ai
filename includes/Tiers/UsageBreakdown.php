@@ -46,8 +46,9 @@ final class UsageBreakdown {
 	/**
 	 * Features reported per month, in display order.
 	 *
-	 * The PHP mirror of the Worker's `VALID_FEATURES` (plume-proxy/src/usageBreakdown.ts);
-	 * both sides pin this literal in their tests.
+	 * Mirrors the Worker's `VALID_FEATURES` (plume-proxy/src/usageBreakdown.ts), except
+	 * `picture`: the plugin cannot request pictures yet and skips feature names it does not
+	 * know, so `picture` is intentionally omitted here until the plugin gains that ability.
 	 *
 	 * @since 2.3.0
 	 */

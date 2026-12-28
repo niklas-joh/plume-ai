@@ -2455,7 +2455,7 @@ const CAPTURE = {
 		await page.goto( '/wp-admin/index.php' );
 		await openPalette( page, 'plume' );
 		await expect(
-			page.getByRole( 'option', { name: 'Ask Plume' } )
+			page.getByRole( 'option', { name: 'Chat with Plume' } )
 		).toBeVisible( { timeout: READY_TIMEOUT } );
 		await expect(
 			page.getByRole( 'option', { name: 'Find posts with no SEO fields' } )
@@ -2467,7 +2467,11 @@ const CAPTURE = {
 	},
 
 	async 'palette-editor'( { page, baseURL, testInfo } ) {
-		const log = await prepare( page, { baseURL } );
+		// An earlier capture can leave the chat box docked on a phone.
+		const log = await prepare( page, {
+			baseURL,
+			handlers: editorChatHandlers( { list: json( 200, [] ) } ),
+		} );
 		await openEditor( page );
 		// Post commands are only offered once the post is saved (not an auto-draft).
 		await page.evaluate( async () => {

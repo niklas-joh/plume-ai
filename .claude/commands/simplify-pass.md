@@ -51,13 +51,15 @@ Simplifying must not weaken:
 - Escaping of model output before it is shown or stored.
 - Anything the tests or the validation scenarios rely on.
 
-If you do not understand why a check is there, leave it in place and note it under Assumptions.
+If you do not understand why a check is there, leave it in place and note it under Assumptions in
+the PR's verification comment (`.claude/CLAUDE.md`, "What goes where on a PR").
 
 When you keep a deliberate shortcut, say so in a short comment that gives the reason, and add it
-to the PR under Assumptions.
+to the verification comment under Assumptions.
 
 ## Output
 
-Make the deletions, run the tests that cover the touched code, and add one line to the PR under
-Assumptions, for example: "Simplify pass: removed one duplicate helper and one unused option."
+Make the deletions, run the tests that cover the touched code, and add one line to the
+verification comment under Assumptions (never the PR description), for example:
+"Simplify pass: removed one duplicate helper and one unused option."
 If nothing was found, write "Simplify pass: nothing to remove."

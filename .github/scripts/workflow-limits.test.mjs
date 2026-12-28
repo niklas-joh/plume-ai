@@ -375,3 +375,10 @@ test( 'release checks: the job that runs downloaded themes and plugins cannot re
 	assert.ok( ! job.includes( 'permissions:' ) );
 	assert.ok( text.includes( '\npermissions:\n  contents: read\n' ) );
 } );
+
+test( 'the Pro zip sent to Freemius is built in the upload run, never taken from a release run', () => {
+	const upload = read( 'freemius-upload.yml' );
+	assert.ok( ! upload.includes( 'run_id:' ) );
+	assert.ok( ! upload.includes( 'release.yml/runs' ) );
+	assert.ok( upload.includes( 'gh run download "$GITHUB_RUN_ID"' ) );
+} );

@@ -218,14 +218,15 @@ number is stamped, so they are not byte for byte the published ones. If the chec
 
 ### Comparison with the last release
 
-Before a release, and when `release-checks.yml` is started by hand, every theme and plugin in
+Before a release that has something to release, and when `release-checks.yml` is started by hand, every theme and plugin in
 `tests/Compat/list.json` is tried with the release WordPress.org offers and with the built zip. Only what is
 new fails. For the first two releases after 2.7.0 it only reports, and from the third it stops the release.
 The report is on the run's summary page. It does not run on pull requests, and Plume Pro is not covered.
 See `tests/Compat/README.md`.
 
-If a difference it finds is intended, change the check or `list.json` in a pull request. To stop it blocking
-while it is at fault, raise the `2` in its `trial` job.
+A one-off failure, such as a slow download, only needs **Re-run failed jobs** on the Release run. If a
+difference it finds is intended, change the check or `list.json` in a pull request. To stop it blocking while
+it is at fault, set the `2` in its `trial` job above the count that job's log shows, and lower it again after.
 
 ### E2E tests (Playwright)
 ```bash

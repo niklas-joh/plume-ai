@@ -568,6 +568,25 @@ if ( values.wordpress ) {
 
 await findSides();
 
+// The theme checks look at pages Plume makes, which a release from before page making cannot.
+if (
+	values.released &&
+	'themes' === mode &&
+	! fs.existsSync(
+		path.join( sides.base, 'includes/PageMake/PageMaker.php' )
+	)
+) {
+	const why = `Themes were not compared: Plume ${ plumeVersion( sides.base ) } cannot make pages.`;
+	fs.mkdirSync( out, { recursive: true } );
+	const text = `## Theme compatibility\n\n**Not checked:** ${ why }\n`;
+	fs.writeFileSync( path.join( out, 'report.md' ), text );
+	if ( process.env.GITHUB_STEP_SUMMARY ) {
+		fs.appendFileSync( process.env.GITHUB_STEP_SUMMARY, `${ text }\n` );
+	}
+	console.log( `::warning::${ why }` );
+	process.exit( 0 );
+}
+
 const wanted = values.only?.split( ',' );
 const subjects = (
 	'themes' === mode
@@ -612,21 +631,21 @@ const sameLock =
 		)
 	).size === 1;
 
-// The head first, so that what it installed can be linked.
-for ( const side of [ ...SIDES ].reverse() ) {
+// The head first, so that what it installed can be linked. Two release zips share one checkout.
+for ( const repo of new Set( [ ...SIDES ].reverse().map( repoFor ) ) ) {
 	const from = Date.now();
-	if ( 'base' === side && sameLock && ! fs.existsSync( basePackages ) ) {
+	if ( repo === sides.base && sameLock && ! fs.existsSync( basePackages ) ) {
 		await sh( 'cp', [
 			'-al',
 			path.join( sides.head, 'node_modules' ),
 			basePackages,
 		] );
 	}
-	await sh( siteScript( side ), [ 'prepare' ], {
+	await sh( path.join( repo, TRY_SITE ), [ 'prepare' ], {
 		TRY_DIR: path.join( work, 'prepare' ),
-		TRY_REPO: repoFor( side ),
+		TRY_REPO: repo,
 	} );
-	console.log( `Preparing ${ side } took ${ since( from ) }` );
+	console.log( `Preparing ${ repo } took ${ since( from ) }` );
 }
 
 const queue = [ ...subjects ];

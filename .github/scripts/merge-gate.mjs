@@ -212,8 +212,8 @@ export const SENSITIVE = [
 		why: 'release install and upgrade check',
 	},
 	{
-		// The release stops when this fails too, and it runs downloaded code in the release run.
-		re: /^tests\/Compat\//,
+		// The release stops when this fails too: these files decide pass or fail.
+		re: /^tests\/Compat\/((run|compare|theme-checks|plugin-checks|browser)\.mjs|seed\.php)$/,
 		why: 'release theme and plugin comparison',
 	},
 	{

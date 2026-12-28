@@ -134,8 +134,8 @@ The squash-merge produces one clean commit on main.
 Each release also builds the Plume Pro zip with `bin/build-pro.sh`, as part of the
 semantic-release prepare step. The script stamps the Freemius product id and public key
 into the zip and fails the release if the stamp points moved, the Freemius SDK is missing
-from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as the
-30 day `plume-pro-zip` workflow artifact, and never attached to the GitHub release.
+from the zip, or a secret is present. The zip is written to `dist-pro/` and never attached to the
+GitHub release.
 
 ### Uploading it to Freemius
 
@@ -170,9 +170,8 @@ no zip, and the job is skipped.
   when the next run succeeds.
 - **Rebuilding a zip.** The Release run always rebuilds the zip from the release tag before it
   uploads it. To do that by hand, for example for a version that is not on Freemius yet, run **Upload Pro zip to Freemius** from the Actions tab with `tag` set to the release
-  tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it. You can also
-  give `run_id` to take the zip from an earlier Release run. A manual run needs one of the two.
-- **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.
+  tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it, and keeps it as
+  the run's `plume-pro-zip-from-tag` artifact for 30 days.
 
 ---
 

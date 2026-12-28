@@ -98,11 +98,6 @@ switch ( $step ) {
 
 	// One made page per design, and an ordinary page with the same form to tell whose fault it is.
 	case 'pages':
-		// The released version can be older than page making.
-		if ( ! class_exists( \Plume\PageMake\PageMaker::class ) ) {
-			fwrite( STDERR, "This version of Plume cannot make pages\n" );
-			exit( 1 );
-		}
 		$picture = (int) get_option( 'compat_picture' );
 		$lists   = json_decode( file_get_contents( dirname( __DIR__ ) . '/fixtures/page-kit/every-section.json' ), true );
 		array_walk_recursive(

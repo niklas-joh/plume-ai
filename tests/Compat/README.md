@@ -54,7 +54,7 @@ Plume Pro is not covered.
 The base is the release WordPress.org offers and the other side is the zip about to be released, with
 every theme and plugin in `list.json`. The release's own `seed.php` and fixtures, taken from its tag,
 are used when this checkout's no longer fit it. A release older than page making (2.7.0) cannot make
-the pages the theme checks look at, so its themes read "not checked".
+the pages the theme checks look at, so its themes are reported as not compared.
 
 For the first two releases after 2.7.0 a fault only reports. From the third, it stops the release.
 

@@ -127,6 +127,8 @@ test( 'sensitive paths require T2', () => {
 		'tests/InstallCheck/run.sh',
 		'tests/InstallCheck/probe.php',
 		'tests/InstallCheck/intentional-changes.php',
+		'tests/Compat/run.mjs',
+		'tests/Compat/seed.php',
 		'.github/workflows/feature-try.yml',
 		'.github/scripts/feature-try.mjs',
 		'.claude/skills/plume-verify/try-site/relay.php',

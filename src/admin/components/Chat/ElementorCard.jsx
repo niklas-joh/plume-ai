@@ -125,7 +125,9 @@ export default function ElementorCard( { card, chatId, onPrompt } ) {
 						variant="tertiary"
 						isBusy={ isBusy }
 						disabled={ isBusy }
-						onClick={ () => send( 'put-back' ) }
+						onClick={ () =>
+							send( 'put-back', { change: card.change } )
+						}
 					>
 						{ __( 'Put back', 'plume' ) }
 					</Button>

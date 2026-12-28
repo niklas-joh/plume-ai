@@ -153,7 +153,14 @@ class ElementorChangeTest extends IntegrationTestCase {
 		$this->assertSame( 'gone', ElementorChange::state( get_post( $this->page ), $change )['state'] );
 	}
 
-	public function test_only_a_page_with_its_own_change_is_opened_after_a_picture_look_up(): void {
+	public function test_an_address_counts_as_given_only_when_typed_whole(): void {
+		$request = 'Link the button to https://flourmill.test/shop, please.';
+
+		$this->assertFalse( $this->link_to( 'https://flourmill.test/shop', $request )[0]['off'] );
+		$this->assertTrue( $this->link_to( 'https://flourmill.te', $request )[0]['off'] );
+	}
+
+	public function test_only_an_elementor_page_is_opened_after_a_picture_look_up(): void {
 		$designed = self::factory()->post->create(
 			[
 				'post_type'    => 'page',
@@ -163,7 +170,8 @@ class ElementorChangeTest extends IntegrationTestCase {
 		$post     = self::factory()->post->create();
 		$tools    = new ToolExecutor( new ToolRegistry() );
 
-		$this->assertTrue( $tools->opens_page( $designed, get_current_user_id() ) );
+		// A designed block page keeps the guard as it was.
+		$this->assertFalse( $tools->opens_page( $designed, get_current_user_id() ) );
 		$this->assertFalse( $tools->opens_page( $post, get_current_user_id() ) );
 		$this->assertFalse( $tools->opens_page( 0, get_current_user_id() ) );
 	}

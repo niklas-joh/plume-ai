@@ -225,6 +225,9 @@ final class ElementorChange {
 	 * @return array{kept: array<string, mixed>, credits: int}|\WP_Error
 	 */
 	private static function work( \WP_Post $post, array $choice, string $request, array $history, array $metadata ): array|\WP_Error {
+		if ( ! ElementorPage::may_save( $post ) ) {
+			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
+		}
 		$blocked = ElementorCopy::blocking( $post );
 		if ( null !== $blocked ) {
 			return $blocked;
@@ -374,6 +377,8 @@ final class ElementorChange {
 				break;
 			}
 		}
+		// Addresses the person typed, each whole, so that a shorter one inside does not count.
+		$typed = (array) preg_replace( '#^[^\p{L}\p{N}/\#?]+|[^\p{L}\p{N}/\#=&_~%+-]+$#u', '', (array) preg_split( '/\s+/u', $request ) );
 		$lines = [];
 		foreach ( $changes as $change ) {
 			$part  = $parts[ (int) ( $change['part'] ?? -1 ) ] ?? null;
@@ -396,7 +401,7 @@ final class ElementorChange {
 				$added,
 				static fn( string $url ): bool => ! \in_array( $url[0] ?? '', [ '/', '#', '?' ], true )
 					&& (string) \wp_parse_url( $url, PHP_URL_HOST ) !== $home
-					&& ! \in_array( $url, $linked, true ) && ! str_contains( $request, $url )
+					&& ! \in_array( $url, $linked, true ) && ! \in_array( $url, $typed, true )
 			);
 
 			$lines[ "{$part['number']}.{$name}" ] = [
@@ -444,9 +449,18 @@ final class ElementorChange {
 	 */
 	private static function page_name( string $url ): string {
 		// Only this site's own addresses: an email or phone link must never read as a page.
-		$path  = str_starts_with( $url, '/' ) && ! str_starts_with( $url, '//' );
-		$here  = preg_match( '#^https?://#i', $url ) && \wp_parse_url( $url, PHP_URL_HOST ) === \wp_parse_url( \home_url(), PHP_URL_HOST );
-		$id    = $path || $here ? \url_to_postid( $path ? \home_url( $url ) : $url ) : 0;
+		$path = str_starts_with( $url, '/' ) && ! str_starts_with( $url, '//' );
+		$here = preg_match( '#^https?://#i', $url ) && \wp_parse_url( $url, PHP_URL_HOST ) === \wp_parse_url( \home_url(), PHP_URL_HOST );
+		// url_to_postid() reads `p` off any address, so one that does something else would pass for a page.
+		\wp_parse_str( (string) \wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$plain = ! array_diff_key(
+			$query,
+			[
+				'p'       => true,
+				'page_id' => true,
+			]
+		) && ! preg_match( '/wp-[a-z]+\.php/i', $url );
+		$id    = $plain && ( $path || $here ) ? \url_to_postid( $path ? \home_url( $url ) : $url ) : 0;
 		$title = $id ? \html_entity_decode( \get_the_title( $id ), ENT_QUOTES | ENT_HTML5 ) : '';
 
 		return '' === $title ? $url : $title;

@@ -159,6 +159,8 @@ class ElementorFieldsTest extends IntegrationTestCase {
 			'tag cut off at the end'    => [ 'rich', 'Fresh bread daily. <img src=x onerror=alert(document.domain)' ],
 			'handler after a slash'     => [ 'rich', '<p/onclick=a()>Hi</p>' ],
 			'second attribute on a link' => [ 'rich', '<a href="/a/"onclick="a()">Hi</a>' ],
+			'vertical tab in a tag'     => [ 'rich', "<p><a\x0Bhref=\"x autofocus tabindex=1 onfocus=a() \">Hi</a></p>" ],
+			'control character'         => [ 'plain', "Big\x00news" ],
 			'shortcode'                 => [ 'rich', 'See [gallery]' ],
 			'address alone on a line'   => [ 'rich', "Watch this\nhttps://example.org/video" ],
 			'tags in a plain field'     => [ 'plain', '<strong>Big</strong>' ],
@@ -173,6 +175,8 @@ class ElementorFieldsTest extends IntegrationTestCase {
 	 * @dataProvider taken_values
 	 */
 	public function test_ordinary_words_and_links_are_taken_as_written( string $type, string $value ): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
 		$this->assertSame(
 			$value,
 			ElementorFields::clean(
@@ -193,6 +197,16 @@ class ElementorFieldsTest extends IntegrationTestCase {
 			'telephone'      => [ 'link', 'tel:01632960418' ],
 			'path'           => [ 'link', '/contact/' ],
 		];
+	}
+
+	public function test_without_the_right_to_post_any_html_a_value_is_kept_as_elementor_will_store_it(): void {
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'author' ] ) );
+		$field = [
+			'type'  => 'plain',
+			'value' => '',
+		];
+
+		$this->assertSame( 'Bread &amp; cakes', ElementorFields::clean( $field, 'Bread & cakes', 0 ) );
 	}
 
 	public function test_a_picture_must_be_one_from_the_media_library_the_person_may_see(): void {

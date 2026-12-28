@@ -208,7 +208,7 @@ final class ElementorCopy {
 		$pages = \get_posts(
 			[
 				'post_type'   => 'any',
-				'post_status' => 'any',
+				'post_status' => [ 'any', 'trash' ],
 				'numberposts' => -1,
 				'fields'      => 'ids',
 				'meta_key'    => self::OWNER_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Only on deactivation.
@@ -291,15 +291,17 @@ final class ElementorCopy {
 	 * Put the page back to how it was before the last publish.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \WP_Post $page Page.
+	 * @param \WP_Post $page   Page.
+	 * @param string   $change The change whose publish is to be undone.
 	 * @return bool|\WP_Error
 	 */
-	public static function put_back( \WP_Post $page ): bool|\WP_Error {
+	public static function put_back( \WP_Post $page, string $change ): bool|\WP_Error {
 		if ( ! ElementorPage::may_save( $page ) ) {
 			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
 		}
 		$record = self::published( $page->ID );
-		if ( null === $record ) {
+		// An older card must not undo a newer publish.
+		if ( null === $record || $record['change'] !== $change ) {
 			return ElementorPage::refuse( 'plume_page_moved_on', \__( 'This page has changed since Plume published it. Use the history in Elementor to go back.', 'plume' ) );
 		}
 		$elements  = (array) \json_decode( $record['data'], true );

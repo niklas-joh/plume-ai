@@ -125,11 +125,11 @@ class ElementorCopyTest extends IntegrationTestCase {
 
 		$this->assertSame( 'plume_page_moved_on', ElementorCopy::publish( $page, 'c', 'an older page', [] )->get_error_code() );
 		$this->assertSame( 'plume_page_not_shown', ElementorCopy::publish( $page, 'c', $current, [] )->get_error_code() );
-		$this->assertSame( 'plume_page_moved_on', ElementorCopy::put_back( $page )->get_error_code() );
+		$this->assertSame( 'plume_page_moved_on', ElementorCopy::put_back( $page, 'c' )->get_error_code() );
 
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 		$this->assertSame( 'plume_page_forbidden', ElementorCopy::publish( $page, 'c', $current, [] )->get_error_code() );
-		$this->assertSame( 'plume_page_forbidden', ElementorCopy::put_back( $page )->get_error_code() );
+		$this->assertSame( 'plume_page_forbidden', ElementorCopy::put_back( $page, 'c' )->get_error_code() );
 	}
 
 	public function test_what_plume_keeps_on_a_page_stays_out_of_exports_and_translations(): void {

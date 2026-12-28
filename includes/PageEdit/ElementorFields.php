@@ -90,8 +90,10 @@ final class ElementorFields {
 
 	/**
 	 * The only forms of tag a rich value may hold. A link has its address and nothing else.
+	 * The spaces are spelt out: to a browser a vertical tab is not one, so a tag name runs on
+	 * through it and what looked like an address becomes attributes.
 	 */
-	private const TAG_FORMS = '#</?(?:p|br|strong|b|em|i|ul|ol|li|h[2-6]|blockquote)\s*/?>|<a\s+href=(?:"[^"<>]*"|\'[^\'<>]*\')\s*>|</a\s*>#i';
+	private const TAG_FORMS = '#</?(?:p|br|strong|b|em|i|ul|ol|li|h[2-6]|blockquote)[ \t\r\n\f]*/?>|<a[ \t\r\n\f]+href=(?:"[^"<>]*"|\'[^\'<>]*\')[ \t\r\n\f]*>|</a[ \t\r\n\f]*>#i';
 
 	/**
 	 * The page's widgets that hold something, numbered in the order they appear.
@@ -217,8 +219,8 @@ final class ElementorFields {
 				(array) $field['value'],
 				[
 					'id'  => $id,
-					'url' => (string) \wp_get_attachment_url( $id ),
-					'alt' => (string) \get_post_meta( $id, '_wp_attachment_image_alt', true ),
+					'url' => self::as_saved( (string) \wp_get_attachment_url( $id ) ),
+					'alt' => self::as_saved( (string) \get_post_meta( $id, '_wp_attachment_image_alt', true ) ),
 				]
 			);
 		}
@@ -230,8 +232,11 @@ final class ElementorFields {
 		if ( \mb_strlen( $value ) > PageChanges::MAX_TEXT_LENGTH ) {
 			return self::refuse( 'The new value is too long. The most is ' . PageChanges::MAX_TEXT_LENGTH . ' characters.' );
 		}
+		if ( preg_match( '/[\x00-\x08\x0B\x0E-\x1F\x7F]/', $value ) ) {
+			return self::refuse( 'Leave out control characters.' );
+		}
 		if ( 'link' === $field['type'] ) {
-			return InlineText::is_allowed_link( $value ) ? $value : self::refuse( 'A link must be an http, https, mailto or tel address, or a path on this site.' );
+			return InlineText::is_allowed_link( $value ) ? self::as_saved( $value ) : self::refuse( 'A link must be an http, https, mailto or tel address, or a path on this site.' );
 		}
 		// The text widget would run a shortcode, and turn a lone address into an embed.
 		if ( InlineText::opens_shortcode( $value ) ) {
@@ -244,7 +249,7 @@ final class ElementorFields {
 			}
 		}
 		if ( 'plain' === $field['type'] ) {
-			return \wp_strip_all_tags( $value ) === $value && ! str_contains( $value, '<' ) ? $value : self::refuse( 'This field takes plain words only, with no tags.' );
+			return \wp_strip_all_tags( $value ) === $value && ! str_contains( $value, '<' ) ? self::as_saved( $value ) : self::refuse( 'This field takes plain words only, with no tags.' );
 		}
 		if ( ! self::within_tags( $value ) ) {
 			return self::refuse( 'Use only paragraphs, lists, headings, bold, italic and links, with no attributes.' );
@@ -255,7 +260,19 @@ final class ElementorFields {
 			}
 		}
 
-		return $value;
+		return self::as_saved( $value );
+	}
+
+	/**
+	 * A text as Elementor stores it for this person. Without the right to post any HTML, it
+	 * cleans every text as it saves, and a value it rewrote would be refused as lost after
+	 * the model has been paid for.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function as_saved( string $text ): string {
+		return \current_user_can( 'unfiltered_html' ) ? $text : \wp_kses_post( $text );
 	}
 
 	/**

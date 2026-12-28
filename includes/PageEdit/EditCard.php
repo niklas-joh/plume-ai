@@ -119,6 +119,9 @@ final class EditCard {
 		if ( 'waiting' === $shown['elementor']['state'] ) {
 			$shown['change']  = $id;
 			$shown['preview'] = ElementorChange::preview( (array) KeptChange::find( $id, \get_current_user_id(), $post->ID ) );
+		} elseif ( 'published' === $shown['elementor']['state'] ) {
+			// Put back names the change it undoes.
+			$shown['change'] = $id;
 		}
 
 		return $shown;

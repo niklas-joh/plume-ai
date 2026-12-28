@@ -153,7 +153,7 @@ it( 'publishes only a page that has been drawn', async () => {
 
 	await click( button( 'Put back' ) );
 
-	expect( sent.pop()[ 0 ] ).toBe( 'put-back' );
+	expect( sent.pop() ).toEqual( [ 'put-back', { change: 'c1' } ] );
 	expect( container.textContent ).toContain( 'back to how it was' );
 } );
 
@@ -188,6 +188,23 @@ it( 'offers Elementor, not Publish, for a page it cannot draw', async () => {
 	expect( button( 'Edit in Elementor' ).getAttribute( 'href' ) ).toBe(
 		state.edit_url
 	);
+} );
+
+it( 'keeps Publish after one that did not go through, once drawn again', async () => {
+	await show();
+	await click( button( 'drawn' ) );
+	const answer = apiFetch.getMockImplementation();
+	apiFetch.mockImplementation( ( options ) =>
+		options.path.endsWith( '/publish' )
+			? Promise.reject( new Error( 'Still busy.' ) )
+			: answer( options )
+	);
+	sent = [];
+	await click( button( 'Publish' ) );
+
+	expect( container.textContent ).toContain( 'Still busy.' );
+	expect( sent.pop() ).toEqual( [ 'show', { change: 'c1', off: [] } ] );
+	expect( button( 'Publish' ) ).toBeDefined();
 } );
 
 it( 'offers no publishing to a person who may not', async () => {

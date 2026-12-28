@@ -41,6 +41,9 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 	const [ failed, setFailed ] = useState( '' );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	// Why Publish or Discard did not happen. The page is then drawn afresh.
+	const [ refusal, setRefusal ] = useState( '' );
+	const [ tries, setTries ] = useState( 0 );
 	const [ dialog, setDialog ] = useState( null );
 	const viewRef = useRef( null );
 	const queue = useRef( Promise.resolve() );
@@ -77,7 +80,7 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 				setError( err.message );
 			}
 		} );
-	}, [ card.change, ticks, isBusy ] ); // eslint-disable-line react-hooks/exhaustive-deps
+	}, [ card.change, ticks, isBusy, tries ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	useLayoutEffect( () => {
 		const view = viewRef.current;
@@ -132,15 +135,17 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 
 	async function act( action, data ) {
 		setDialog( null );
-		setError( '' );
+		setRefusal( '' );
 		setIsSaving( true );
 		try {
 			const answer = await page.call( action, data );
 			page.done( answer );
 			onDone();
 		} catch ( err ) {
-			setError( err.message );
+			setRefusal( err.message );
 			setIsSaving( false );
+			setDrawn( '' );
+			setTries( ( count ) => count + 1 );
 		}
 	}
 
@@ -204,9 +209,9 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 				) }
 			</div>
 
-			{ error && (
+			{ ( error || refusal ) && (
 				<Notice status="error" isDismissible={ false }>
-					{ error }
+					{ error || refusal }
 				</Notice>
 			) }
 			{ cannotDraw && (

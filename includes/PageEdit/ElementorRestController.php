@@ -55,7 +55,7 @@ final class ElementorRestController {
 			'show'     => $ticks,
 			'publish'  => $ticks,
 			'discard'  => $change,
-			'put-back' => [],
+			'put-back' => $change,
 			'leave'    => [
 				'copy' => [
 					'type'     => 'integer',
@@ -160,8 +160,9 @@ final class ElementorRestController {
 	public static function put_back( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		return self::run(
 			$request,
-			static function ( \WP_Post $page ): array|\WP_Error {
-				$done = self::one_at_a_time( $page, static fn(): bool|\WP_Error => ElementorCopy::put_back( $page ) );
+			static function ( \WP_Post $page ) use ( $request ): array|\WP_Error {
+				$change = (string) $request->get_param( 'change' );
+				$done   = self::one_at_a_time( $page, static fn(): bool|\WP_Error => ElementorCopy::put_back( $page, $change ) );
 
 				return \is_wp_error( $done ) ? $done : [ 'state' => 'restored' ];
 			}

@@ -354,7 +354,7 @@ class ToolExecutor {
 	}
 
 	/**
-	 * Whether plan_update would only open this page's own change, and store no plan.
+	 * Whether plan_update would only open this Elementor page's own change, and store no plan.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Post named in the call.
@@ -364,7 +364,7 @@ class ToolExecutor {
 	public function opens_page( int $post_id, int $user_id ): bool {
 		$post = $post_id > 0 ? \get_post( $post_id ) : null;
 
-		return null !== $post && null !== LayoutGuard::refusal( $post ) && $this->opens_in_editor( $post, $user_id );
+		return null !== $post && ElementorPage::uses( $post ) && $this->opens_in_editor( $post, $user_id );
 	}
 
 	/**

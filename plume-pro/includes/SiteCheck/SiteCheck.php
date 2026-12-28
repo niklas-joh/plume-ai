@@ -1,0 +1,165 @@
+<?php
+/**
+ * The site check: dead links and missing search descriptions.
+ *
+ * @package Plume\Pro
+ */
+
+declare( strict_types=1 );
+
+namespace Plume\Pro\SiteCheck;
+
+use Plume\Extension\Content;
+use Plume\Pro\Admin\SiteCheckPage;
+use Plume\Pro\Licensing\Freemius;
+use Plume\Pro\Runs\RunEngine;
+use Plume\Pro\Skills\PlanMyWeek;
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Who may run the check, whether it is on, and the ways into it.
+ *
+ * @since NEXT_VERSION
+ */
+final class SiteCheck {
+
+	/**
+	 * Asked instead of the licence, for tests.
+	 *
+	 * @var callable|null
+	 */
+	private static $licence_check = null;
+
+	/**
+	 * Hook the screen, its routes and the background steps.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public static function register(): void {
+		RunEngine::add_handler( CheckRun::SKILL, new CheckRun() );
+		\add_action( 'rest_api_init', [ CheckRestController::class, 'register_routes' ] );
+		SiteCheckPage::register();
+	}
+
+	/**
+	 * Ask something else whether there is a licence, for tests.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @param callable|null $check The check, or null for the real one.
+	 */
+	public static function check_licence_with( ?callable $check ): void {
+		self::$licence_check = $check;
+	}
+
+	/**
+	 * Whether the check is on. It is unless a site switches it off.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public static function enabled(): bool {
+		/**
+		 * Switches the site check off. Changes already made can still be put back.
+		 *
+		 * @since NEXT_VERSION
+		 *
+		 * @param bool $enabled Default true.
+		 */
+		return (bool) \apply_filters( 'plume_pro_site_check_enabled', true );
+	}
+
+	/**
+	 * Whether the site has a licence.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public static function licensed(): bool {
+		return null !== self::$licence_check ? (bool) ( self::$licence_check )() : PlanMyWeek::has_licence();
+	}
+
+	/**
+	 * Whether this person may use the check: somebody who edits and publishes other people's posts and
+	 * pages, and who the site lets use Plume. Each item is checked again on its own.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public static function may_use(): bool {
+		if ( ! \current_user_can( 'edit_others_posts' ) || ! \current_user_can( 'publish_posts' )
+			|| ! \current_user_can( 'edit_others_pages' ) || ! \current_user_can( 'publish_pages' ) ) {
+			return false;
+		}
+		$refusal = Content::refusal();
+
+		return null === $refusal || 'not_allowed' !== $refusal['code'];
+	}
+
+	/**
+	 * Why nothing new can be done now, or null. Putting back and leaving stay open.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @return array{code: string, message: string, url: string}|null
+	 */
+	public static function blocked(): ?array {
+		if ( ! self::enabled() ) {
+			return [
+				'code'    => 'switched_off',
+				'message' => \__( 'The site check is switched off.', 'plume-pro' ),
+				'url'     => '',
+			];
+		}
+		if ( ! self::licensed() ) {
+			return [
+				'code'    => 'licence',
+				'message' => \__( 'Your Plume Pro licence has ended. You can still put changes back.', 'plume-pro' ),
+				'url'     => Freemius::licence_page_url(),
+			];
+		}
+
+		return null;
+	}
+
+	/**
+	 * Whether a saved search description would be printed, and what writing one costs.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @return array{printed: bool, off: string, credits: int}
+	 */
+	public static function description_status(): array {
+		return Content::description_status();
+	}
+
+	/**
+	 * The screen's address.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public static function url(): string {
+		return \admin_url( 'admin.php?page=' . SiteCheckPage::SLUG );
+	}
+
+	/**
+	 * The row on the chat home.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @return array<int,array{list: string, label: string, url: string}>
+	 */
+	public static function starters(): array {
+		if ( ! self::enabled() || ! self::licensed() || ! self::may_use() ) {
+			return [];
+		}
+
+		return [
+			[
+				'list'  => 'check',
+				'label' => \__( 'Find dead links and missing search descriptions', 'plume-pro' ),
+				'url'   => self::url(),
+			],
+		];
+	}
+}

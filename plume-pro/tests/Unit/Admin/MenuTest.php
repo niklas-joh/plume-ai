@@ -95,7 +95,7 @@ class MenuTest extends TestCase {
 		$GLOBALS['plugin_page'] = $open;
 
 		$this->assertSame( $highlight, Menu::hide_unlisted( $listed ) );
-		$this->assertSame( [ 'plume-activity', 'plume-plan-week', 'plume-pro-account', 'plume-site-setup', 'plume-site-words' ], $removed );
+		$this->assertSame( [ 'plume-activity', 'plume-plan-week', 'plume-pro-account', 'plume-site-setup', 'plume-site-words', 'plume-site-check' ], $removed );
 
 		$GLOBALS['plugin_page'] = $original;
 	}

@@ -19,7 +19,7 @@ use Plume\PageMake\FrontFrame;
 use Plume\PageMake\PageAuthor;
 use Plume\PageMake\PageBuilder;
 use Plume\Providers\ProviderFactory;
-use Plume\Providers\ProviderSettings;
+use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\WorkerConfig;
 use Plume\Tools\MetaAccess;

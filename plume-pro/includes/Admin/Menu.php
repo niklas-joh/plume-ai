@@ -13,6 +13,8 @@ use Plume\Extension\Api;
 use Plume\Extension\Hooks;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Runs\Setup;
+use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Pro\SiteWords\SiteWords;
 
@@ -41,6 +43,7 @@ final class Menu {
 		Freemius::ACCOUNT_PAGE => 'plume-settings',
 		SiteSetupPage::SLUG    => 'plume',
 		SiteWordsPage::SLUG    => 'plume',
+		SiteCheckPage::SLUG    => 'plume',
 	];
 
 	/**
@@ -117,9 +120,10 @@ final class Menu {
 			if ( null !== $change ) {
 				$home['card'] = $change;
 			}
-			$home['starters'] = array_merge( (array) ( $home['starters'] ?? [] ), SiteWords::starters() );
+			// The site check runs in the background, so it also needs the run engine.
+			$check            = Setup::available() && Api::supports( 'content.descriptions' ) ? SiteCheck::starters() : [];
+			$home['starters'] = array_merge( (array) ( $home['starters'] ?? [] ), SiteWords::starters(), $check );
 		}
-
 		if ( ! current_user_can( 'edit_posts' ) ) {
 			return $home;
 		}

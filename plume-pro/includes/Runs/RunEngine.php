@@ -52,6 +52,13 @@ final class RunEngine {
 	public const DEFAULT_MAX_STEPS = 20;
 
 	/**
+	 * Most steps a LongRun may ask for.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const LONG_RUN_MAX_STEPS = 200;
+
+	/**
 	 * Shortest wait between two checks for a batch job, in seconds. The Worker asks Anthropic no more often
 	 * than this (`BATCH_POLL_SECONDS`), so a shorter wait would only be answered with the stored state.
 	 *
@@ -424,10 +431,12 @@ final class RunEngine {
 			}
 		} elseif ( $this->budget_reached( $spent, (int) $run['budget'] ) ) {
 			$status = RunStore::STOPPED;
-		} elseif ( $steps >= self::step_cap() ) {
+		} elseif ( $steps >= self::cap_for( (string) $run['skill'] ) ) {
 			$status = RunStore::STOPPED;
 		} elseif ( $waits ) {
 			$delay = self::wait_delay( $result->delay, $now, $now );
+		} else {
+			$delay = $result->delay;
 		}
 
 		$fields['status'] = $status;
@@ -573,6 +582,28 @@ final class RunEngine {
 		 */
 		$max = \apply_filters( 'plume_background_run_max_steps', self::DEFAULT_MAX_STEPS ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
 		return \is_numeric( $max ) ? max( 1, (int) $max ) : self::DEFAULT_MAX_STEPS;
+	}
+
+	/**
+	 * Whether a skill looks through a whole site and proposes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug The skill.
+	 */
+	public static function is_long( string $slug ): bool {
+		return ( self::$handlers[ $slug ] ?? null ) instanceof LongRun;
+	}
+
+	/**
+	 * Most steps a run of this skill may take.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $slug The skill.
+	 */
+	private static function cap_for( string $slug ): int {
+		$handler = self::$handlers[ $slug ] ?? null;
+
+		return $handler instanceof LongRun ? max( self::step_cap(), min( self::LONG_RUN_MAX_STEPS, $handler->max_steps() ) ) : self::step_cap();
 	}
 
 	/**

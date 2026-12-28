@@ -25,9 +25,11 @@ const MAX_HEIGHT = 12000;
  * @param {number}   props.width Width the page is laid out at.
  * @param {string[]} props.words Words to mark, and to bring into view.
  * @param {string}   [props.spot] Where the chosen place stands: `content`, `end` or ''.
+ * @param {Function} [props.mark] Marks the frame's document itself and returns the element to show.
+ *                                The address is then loaded as it is.
  * @return {ReactElement} The frame.
  */
-export default function PageView( { url, title, width, words, spot } ) {
+export default function PageView( { url, title, width, words, spot, mark } ) {
 	const boxRef = useRef( null );
 	const frameRef = useRef( null );
 	const room = useWidth( boxRef );
@@ -57,10 +59,13 @@ export default function PageView( { url, title, width, words, spot } ) {
 		doc?.querySelectorAll(
 			'a[href], area[href], button, input, select, textarea, summary, [tabindex]'
 		).forEach( ( element ) => element.setAttribute( 'tabindex', '-1' ) );
-		markWords( doc, words );
+		if ( ! mark ) {
+			markWords( doc, words );
+		}
+		const marked = mark?.( doc );
 		measure();
-		const mark = markAt( doc, spot );
-		setMarkedAt( mark ? mark.getBoundingClientRect().top : null );
+		const found = mark ? marked : markAt( doc, spot );
+		setMarkedAt( found ? found.getBoundingClientRect().top : null );
 	};
 
 	// Brings the first changed words into view, where they are further down.
@@ -94,7 +99,7 @@ export default function PageView( { url, title, width, words, spot } ) {
 				<iframe
 					ref={ frameRef }
 					title={ title }
-					src={ frameSrc( url, width ) }
+					src={ mark ? url : frameSrc( url, width ) }
 					// Never add allow-scripts: together the two undo the sandbox.
 					sandbox="allow-same-origin"
 					tabIndex={ -1 }

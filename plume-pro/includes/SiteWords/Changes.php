@@ -103,10 +103,12 @@ final class Changes {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $record Record, not being put back.
+	 * @param callable|null        $save   Keeps the record, for a caller with its own list of them.
 	 * @return bool False when the record could not be stored, and nothing further was changed.
 	 */
-	public static function step( array &$record ): bool {
-		$left = self::ITEMS;
+	public static function step( array &$record, ?callable $save = null ): bool {
+		$save ??= [ WordsStore::class, 'save_record' ];
+		$left   = self::ITEMS;
 		foreach ( array_keys( $record['entries'] ) as $index ) {
 			if ( ! in_array( $record['entries'][ $index ]['status'], [ 'waiting', 'trying' ], true ) ) {
 				continue;
@@ -114,7 +116,7 @@ final class Changes {
 			if ( 0 === $left-- ) {
 				break;
 			}
-			if ( ! self::change( $record, $index ) || ! WordsStore::save_record( $record ) ) {
+			if ( ! self::change( $record, $index, $save ) || ! $save( $record ) ) {
 				return false;
 			}
 		}
@@ -128,9 +130,11 @@ final class Changes {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $record Record.
+	 * @param callable|null        $save   Keeps the record, for a caller with its own list of them.
 	 * @return bool False when the record could not be stored.
 	 */
-	public static function step_back( array &$record ): bool {
+	public static function step_back( array &$record, ?callable $save = null ): bool {
+		$save         ??= [ WordsStore::class, 'save_record' ];
 		$record['back'] = true;
 		$left           = self::ITEMS;
 		// A new press, with nothing else left to try: what could not be put back before is tried again.
@@ -151,7 +155,7 @@ final class Changes {
 		}
 		unset( $entry );
 
-		return WordsStore::save_record( $record );
+		return $save( $record );
 	}
 
 	/**
@@ -159,9 +163,10 @@ final class Changes {
 	 *
 	 * @param array<string, mixed> $record Record.
 	 * @param int                  $index  Entry.
+	 * @param callable             $save   Keeps the record.
 	 * @return bool False when the entry could not be written down first.
 	 */
-	private static function change( array &$record, int $index ): bool {
+	private static function change( array &$record, int $index, callable $save ): bool {
 		$entry = $record['entries'][ $index ];
 		$skip  = static function ( string $reason ) use ( &$record, $index ): bool {
 			$record['entries'][ $index ]['status'] = 'skipped';
@@ -203,7 +208,7 @@ final class Changes {
 		$record['entries'][ $index ]['before'] = $now;
 		$record['entries'][ $index ]['after']  = $after;
 		// Nothing is changed that could not be put back.
-		if ( ! WordsStore::save_record( $record ) ) {
+		if ( ! $save( $record ) ) {
 			return false;
 		}
 

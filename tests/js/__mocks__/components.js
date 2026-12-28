@@ -120,8 +120,8 @@ module.exports = {
 		),
 	NavigableMenu: ( { children, className, 'aria-label': label } ) =>
 		React.createElement( 'div', { role: 'menu', className, 'aria-label': label }, children ),
-	MenuItem: ( { children, onClick, className } ) =>
-		React.createElement( 'button', { role: 'menuitem', onClick, className }, children ),
+	MenuItem: ( { children, onClick, className, href } ) =>
+		React.createElement( href ? 'a' : 'button', { role: 'menuitem', onClick, className, href }, children ),
 	MenuGroup: ( { children } ) => React.createElement( 'div', null, children ),
 	// A named button that shows its menu, which the menu's items can close.
 	DropdownMenu: ( { label, toggleProps = {}, children } ) => {

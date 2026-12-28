@@ -207,12 +207,11 @@ final class ElementorCopy {
 	public static function remove_all(): void {
 		$pages = \get_posts(
 			[
-				'post_type'        => 'any',
-				'post_status'      => 'any',
-				'numberposts'      => -1,
-				'fields'           => 'ids',
-				'meta_key'         => self::OWNER_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Only on deactivation.
-				'suppress_filters' => true,
+				'post_type'   => 'any',
+				'post_status' => 'any',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+				'meta_key'    => self::OWNER_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Only on deactivation.
 			]
 		);
 		foreach ( $pages as $page_id ) {

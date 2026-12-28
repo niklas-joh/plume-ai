@@ -58,11 +58,18 @@ final class EditCard {
 	 *         offered on the page. While a change worked out from chat can still be applied
 	 *         by this person, also `change`, its ID, and `preview`, what it would do. `pro_hint`,
 	 *         where ContactHint leads, is added when that change swaps a contact detail.
+	 *         For an Elementor page `edit_url` is empty and `elementor` says where its
+	 *         change stands, as ElementorChange::state() gives it.
 	 */
 	public static function for_reader( array $card ): ?array {
 		$post_id = (int) ( $card['id'] ?? 0 );
 		if ( $post_id <= 0 ) {
 			return null;
+		}
+
+		$post = \get_post( $post_id );
+		if ( $post && ElementorPage::uses( $post ) ) {
+			return self::for_elementor( $post, $card );
 		}
 
 		$shown  = [
@@ -85,6 +92,33 @@ final class EditCard {
 			if ( '' !== $hint ) {
 				$shown['pro_hint'] = $hint;
 			}
+		}
+
+		return $shown;
+	}
+
+	/**
+	 * The card of an Elementor page, whose change is seen and published beside the chat.
+	 *
+	 * @param \WP_Post     $post Page.
+	 * @param array<mixed> $card As stored.
+	 * @return array<string, mixed>
+	 */
+	private static function for_elementor( \WP_Post $post, array $card ): array {
+		$shown = [
+			'id'       => $post->ID,
+			'title'    => (string) ( $card['title'] ?? '' ),
+			'request'  => (string) ( $card['request'] ?? '' ),
+			'edit_url' => '',
+		];
+		if ( \is_wp_error( ElementorPage::access( $post->ID ) ) ) {
+			return $shown;
+		}
+		$id                 = \is_string( $card['change'] ?? null ) ? $card['change'] : '';
+		$shown['elementor'] = ElementorChange::state( $post, $id );
+		if ( 'waiting' === $shown['elementor']['state'] ) {
+			$shown['change']  = $id;
+			$shown['preview'] = ElementorChange::preview( (array) KeptChange::find( $id, \get_current_user_id(), $post->ID ) );
 		}
 
 		return $shown;

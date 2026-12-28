@@ -43,20 +43,34 @@ final class KeptChange {
 	 * @param int   $user_id Who asked.
 	 * @param int   $post_id Page.
 	 * @param array $change  What to keep.
+	 * @param int   $lifetime How long, in seconds.
 	 * @return string Its ID.
 	 */
-	public static function keep( int $user_id, int $post_id, array $change ): string {
+	public static function keep( int $user_id, int $post_id, array $change, int $lifetime = self::LIFETIME ): string {
 		$id = \wp_generate_password( self::ID_LENGTH, false );
 		\set_transient(
 			self::name( $id ),
 			[
-				'user' => $user_id,
-				'page' => $post_id,
+				'user'  => $user_id,
+				'page'  => $post_id,
+				'until' => time() + $lifetime,
 			] + $change,
-			self::LIFETIME
+			$lifetime
 		);
 
 		return $id;
+	}
+
+	/**
+	 * Keep new values with a change, for as long as it had left.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $id     The ID.
+	 * @param array  $change The change as find() gave it, altered.
+	 * @return void
+	 */
+	public static function update( string $id, array $change ): void {
+		\set_transient( self::name( $id ), $change, max( 1, (int) $change['until'] - time() ) );
 	}
 
 	/**

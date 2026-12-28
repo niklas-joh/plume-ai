@@ -479,7 +479,7 @@ final class PageChangeRequest {
 	 * @param callable $work The request.
 	 * @return array<string, mixed>|\WP_Error
 	 */
-	private static function alone( callable $work ): array|\WP_Error {
+	public static function alone( callable $work ): array|\WP_Error {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		$lock = 'plume_page_change_' . \get_current_user_id();
 		if ( ! \WP_Upgrader::create_lock( $lock, self::LOCK_SECONDS ) ) {
@@ -717,7 +717,7 @@ final class PageChangeRequest {
 	 * @param array $input The tool's arguments.
 	 * @return array<string, mixed>
 	 */
-	private static function pictures( array $input ): array {
+	public static function pictures( array $input ): array {
 		$found    = ( new PageTools() )->pictures( [ 'words' => \is_string( $input['words'] ?? null ) ? $input['words'] : '' ] );
 		$pictures = array_map(
 			static fn( array $picture ): array => [
@@ -849,24 +849,34 @@ final class PageChangeRequest {
 			];
 		}
 		if ( $may_look ) {
-			$tools[] = [
-				'name'        => self::PICTURES,
-				'description' => 'Look up pictures in the site\'s Media Library. Use it only when the person asks for another picture, or a picture for a new section. One look-up per request.',
-				'parameters'  => [
-					'type'                 => 'object',
-					'properties'           => [
-						'words' => [
-							'type'        => 'string',
-							'description' => 'Words to search for, or empty for the newest pictures.',
-						],
-					],
-					'required'             => [ 'words' ],
-					'additionalProperties' => false,
-				],
-			];
+			$tools[] = self::picture_tool();
 		}
 
 		return $tools;
+	}
+
+	/**
+	 * The tool that looks up pictures.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	public static function picture_tool(): array {
+		return [
+			'name'        => self::PICTURES,
+			'description' => 'Look up pictures in the site\'s Media Library. Use it only when the person asks for another picture, or a picture for a new section. One look-up per request.',
+			'parameters'  => [
+				'type'                 => 'object',
+				'properties'           => [
+					'words' => [
+						'type'        => 'string',
+						'description' => 'Words to search for, or empty for the newest pictures.',
+					],
+				],
+				'required'             => [ 'words' ],
+				'additionalProperties' => false,
+			],
+		];
 	}
 
 	/**

@@ -384,7 +384,9 @@ final class TurnRunner {
 					if ( '' !== $prepared['change'] ) {
 						$edit_card['change'] = $prepared['change'];
 					}
-					if ( $prepared['ready'] ) {
+					if ( isset( $prepared['reply'] ) ) {
+						$message = $prepared['reply'];
+					} elseif ( $prepared['ready'] ) {
 						$message = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
 					} elseif ( '' !== $prepared['change'] ) {
 						// The model's own words stay on the card: they never become part of the chat.

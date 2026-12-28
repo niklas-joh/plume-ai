@@ -207,8 +207,12 @@ final class LinkChecker {
 			// Every connection goes to the checked address, whatever host and port are read from the URL. A proxy
 			// from the environment would get around that.
 			// phpcs:disable WordPress.WP.AlternativeFunctions.curl_curl_setopt -- There is no other way to pin a request.
-			curl_setopt( $handle, CURLOPT_CONNECT_TO, [ '::' . ( str_contains( $ip, ':' ) ? '[' . $ip . ']' : $ip ) . ':' ] );
-			curl_setopt( $handle, CURLOPT_PROXY, '' );
+			$pinned = curl_setopt( $handle, CURLOPT_CONNECT_TO, [ '::' . ( str_contains( $ip, ':' ) ? '[' . $ip . ']' : $ip ) . ':' ] )
+				&& curl_setopt( $handle, CURLOPT_PROXY, '' );
+			if ( ! $pinned ) {
+				// Never sent untied: WordPress turns this into a failed request.
+				throw new \WpOrg\Requests\Exception( 'The request could not be tied to the checked address.', 'plume_pro_link_pin' );
+			}
 			// phpcs:enable WordPress.WP.AlternativeFunctions.curl_curl_setopt
 		};
 		\add_filter( 'http_request_args', $tag, PHP_INT_MAX, 2 );

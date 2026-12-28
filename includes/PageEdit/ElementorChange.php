@@ -44,6 +44,8 @@ final class ElementorChange {
 
 	/**
 	 * Most tokens of an answer.
+	 *
+	 * @since NEXT_VERSION
 	 */
 	private const MAX_TOKENS = 8192;
 

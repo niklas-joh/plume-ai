@@ -163,7 +163,7 @@ final class ElementorRestController {
 			static function ( \WP_Post $page ): array|\WP_Error {
 				$done = ElementorCopy::put_back( $page );
 
-				return \is_wp_error( $done ) ? $done : [ 'state' => 'put_back' ];
+				return \is_wp_error( $done ) ? $done : [ 'state' => 'restored' ];
 			}
 		);
 	}

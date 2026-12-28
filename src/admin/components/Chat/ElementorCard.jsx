@@ -129,7 +129,7 @@ export default function ElementorCard( { card, chatId, onPrompt } ) {
 				</div>
 			</>
 		);
-	} else if ( 'put_back' === state.state ) {
+	} else if ( 'restored' === state.state ) {
 		body = (
 			<p role="status">
 				{ sprintf(

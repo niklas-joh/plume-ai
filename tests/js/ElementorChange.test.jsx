@@ -86,7 +86,7 @@ beforeEach( () => {
 				show: { url: 'https://example.test/?preview=true' },
 				publish: { ...state, state: 'published' },
 				discard: { ...state, state: 'gone' },
-				'put-back': { state: 'put_back' },
+				'put-back': { state: 'restored' },
 				leave: { state: 'left' },
 			}[ action ]
 		);

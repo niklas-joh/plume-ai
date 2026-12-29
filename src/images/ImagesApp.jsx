@@ -70,6 +70,13 @@ function notReadyText( ai ) {
 		return ai.off;
 	}
 
+	if ( ai.plumeOffered ) {
+		return __(
+			'No AI is chosen for pictures yet. Choose Plume credits or Google Gemini.',
+			'plume'
+		);
+	}
+
 	if ( ! ai.label ) {
 		return __(
 			'No AI is chosen for pictures yet. We recommend Google Gemini.',

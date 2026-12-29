@@ -186,7 +186,7 @@ class PlumePicturesTest extends IntegrationTestCase {
 		$this->on = false;
 
 		$this->assertSame( '', $this->choice() );
-		$this->assertSame( 0, self::screen()['credits'] );
+		$this->assertSame( [ 0, false ], [ self::screen()['credits'], self::screen()['plumeOffered'] ] );
 		$this->assertFalse( ChatPage::connection_data()['drawsPictures'] );
 		$this->assert_refused( $this->generate(), 422, 'image_ai_not_chosen', 'No AI is chosen for pictures yet. Choose one in Plume AI → Settings.' );
 		$this->assertSame( [], $this->asked );
@@ -245,9 +245,9 @@ class PlumePicturesTest extends IntegrationTestCase {
 
 		try {
 			$this->assertSame( '', $this->choice() );
-			$this->assertSame( 0, self::screen()['credits'] );
+			$this->assertSame( [ 0, true ], [ self::screen()['credits'], self::screen()['plumeOffered'] ] );
 			update_option( 'plume_image_provider', 'plume' );
-			$this->assertSame( 2, self::screen()['credits'], 'They can still be chosen.' );
+			$this->assertSame( [ 2, false ], [ self::screen()['credits'], self::screen()['plumeOffered'] ], 'They can still be chosen.' );
 		} finally {
 			$connectors->unregister( 'plume-test-words' );
 		}

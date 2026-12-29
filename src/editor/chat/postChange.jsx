@@ -27,8 +27,6 @@ import '../page/page-change.css';
 const NOTICE_ID = 'plume-post-changed';
 /** As many words of the picked part as are kept with a message. */
 const QUOTED = 200;
-/** The longest request a change takes (PageChangeRestController). */
-const LONGEST = 2000;
 
 // What the last change was asked with, to ask it again.
 let lastAsked = null;
@@ -163,13 +161,18 @@ export async function changePost( asked ) {
 	}
 	registerStore();
 	lastAsked = asked;
+	const longest = window.plumeData?.maxRequestLength ?? 2000;
 	// A post this long goes to the rewrite instead, so only a page gets here.
-	if ( [ ...request ].length > LONGEST ) {
+	if ( [ ...request ].length > longest ) {
 		dispatch( STORE_NAME ).refuse(
 			tag,
-			__(
-				'Ask in fewer words: a change can be asked for in up to 2,000 characters.',
-				'plume'
+			sprintf(
+				/* translators: %s: maximum number of characters, e.g. "2,000". */
+				__(
+					'Ask in fewer words: a change can be asked for in up to %s characters.',
+					'plume'
+				),
+				longest.toLocaleString()
 			)
 		);
 		return;

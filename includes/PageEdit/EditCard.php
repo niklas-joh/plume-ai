@@ -182,12 +182,8 @@ final class EditCard {
 				array_unique( $ids ),
 				static function ( int $post_id ) use ( $messages ): bool {
 					[ , $kept ] = ChatChange::waiting( $post_id, self::changes( $messages, $post_id ) );
-					if ( null === $kept || ! \get_post( $post_id ) ) {
-						return false;
-					}
 
-					// An Elementor change has a fingerprint, and is only offered for the page as it was then.
-					return ! isset( $kept['fingerprint'] ) || ElementorPage::fingerprint( $post_id ) === $kept['fingerprint'];
+					return null !== $kept && ChatChange::still_applies( $post_id, $kept );
 				}
 			)
 		);

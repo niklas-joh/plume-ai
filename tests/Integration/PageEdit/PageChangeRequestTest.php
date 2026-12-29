@@ -1113,6 +1113,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->say( $conversation, 'And say we open from nine.' );
 
 		$this->assertStringNotContainsString( 'waiting_changes', (string) wp_json_encode( $this->calls[3] ) );
+		// The chat is not told of a change that can no longer be applied.
+		$this->assertSame( 'And say we open from nine.', end( $this->calls[2]['messages'] )['content'] );
 	}
 
 	public function test_a_change_that_swaps_a_phone_number_says_where_plume_pro_is(): void {

@@ -293,6 +293,22 @@ final class PageChangeRequest {
 	}
 
 	/**
+	 * Whether a kept change was worked out on the page as it is saved now.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id Page.
+	 * @param array $kept    As for apply_kept().
+	 * @return bool
+	 */
+	public function still_applies( int $post_id, array $kept ): bool {
+		$post     = $this->open( $post_id );
+		$input    = \is_wp_error( $post ) ? $post : self::saved_input( $post );
+		$prepared = \is_wp_error( $input ) ? $input : $this->prepare( $post, $input );
+
+		return ! \is_wp_error( $prepared ) && self::still_waits( $kept, $prepared );
+	}
+
+	/**
 	 * Apply a change worked out earlier to the page as it is open in the editor.
 	 *
 	 * Only when both the saved page and the editor still hold exactly the parts the change

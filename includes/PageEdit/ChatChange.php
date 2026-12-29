@@ -60,7 +60,7 @@ final class ChatChange {
 
 			return $prepared + [ 'reply' => ElementorChange::reply( $prepared, \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5 ) ) ];
 		}
-		$requests = new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+		$requests = self::requests();
 		$result   = [] === $words ? null : $requests->propose_words( $post_id, $words, $waiting );
 		$result ??= $requests->propose_saved( $post_id, $request, $history, $metadata, $waiting );
 		if ( \is_wp_error( $result ) ) {
@@ -99,7 +99,29 @@ final class ChatChange {
 	}
 
 	/**
-	 * The newest of the chat's changes of this page that can still be applied and holds
+	 * Whether a kept change can still be applied to the page as it is saved now.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id Page.
+	 * @param array $kept    What was kept.
+	 * @return bool
+	 */
+	public static function still_applies( int $post_id, array $kept ): bool {
+		// Only an Elementor change has a fingerprint.
+		return isset( $kept['fingerprint'] )
+			? ElementorPage::fingerprint( $post_id ) === $kept['fingerprint']
+			: self::requests()->still_applies( $post_id, $kept );
+	}
+
+	/**
+	 * What works out and checks changes of block pages.
+	 */
+	private static function requests(): PageChangeRequest {
+		return new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+	}
+
+	/**
+	 * The newest of the chat's changes of this page that is still kept and holds
 	 * something. A reply that changed nothing is kept too, for its answer.
 	 *
 	 * @since NEXT_VERSION

@@ -212,7 +212,7 @@ class UsageBreakdownTest extends TestCase {
 	 * @since NEXT_VERSION
 	 */
 	public function test_features_constant_is_pinned_to_the_worker_list(): void {
-		$this->assertSame( [ 'chat', 'generator', 'seo', 'images' ], UsageBreakdown::FEATURES );
+		$this->assertSame( [ 'chat', 'generator', 'seo', 'images', 'picture' ], UsageBreakdown::FEATURES );
 	}
 
 	/**
@@ -337,6 +337,7 @@ class UsageBreakdownTest extends TestCase {
 						],
 						'seo'       => self::ZERO,
 						'images'    => self::ZERO,
+						'picture'   => self::ZERO,
 					],
 					'total'    => [
 						'credits' => 72,
@@ -351,6 +352,7 @@ class UsageBreakdownTest extends TestCase {
 						'generator' => self::ZERO,
 						'seo'       => self::ZERO,
 						'images'    => self::ZERO,
+						'picture'   => self::ZERO,
 					],
 					'total'    => self::ZERO,
 				],
@@ -403,6 +405,7 @@ class UsageBreakdownTest extends TestCase {
 						],
 						'seo'       => self::ZERO,
 						'images'    => self::ZERO,
+						'picture'   => self::ZERO,
 					],
 					'total'    => [
 						'credits' => 6,

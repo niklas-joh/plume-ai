@@ -16,8 +16,8 @@
 			"route": { "type": "enum", "values": [ "managed", "connected", "own_key", "skipped", "upgrade" ] }
 		},
 		"ai_request": {
-			"feature": { "type": "enum", "values": [ "chat", "generator", "seo", "images", "other" ] },
-			"provider": { "type": "enum", "values": [ "claude", "openai", "gemini", "ollama", "wp_ai" ] },
+			"feature": { "type": "enum", "values": [ "chat", "generator", "seo", "images", "picture", "other" ] },
+			"provider": { "type": "enum", "values": [ "claude", "openai", "gemini", "ollama", "wp_ai", "plume" ] },
 			"model": { "type": "pattern", "regex": "^[A-Za-z0-9._:/-]{1,64}$", "max_bytes": 64 },
 			"route": { "type": "enum", "values": [ "proxy", "byok", "ollama", "wp_ai" ] },
 			"outcome": { "type": "enum", "values": [ "ok", "error" ] },

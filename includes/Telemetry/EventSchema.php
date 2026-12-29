@@ -83,7 +83,7 @@ final class EventSchema {
 			],
 			'provider'         => [
 				'type'   => 'enum',
-				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ],
+				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai', 'plume' ],
 			],
 			'model'            => [
 				'type'      => 'pattern',

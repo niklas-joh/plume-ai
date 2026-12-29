@@ -55,7 +55,7 @@ export const CHAT_FEATURES = Object.keys(
 
 /**
  * The features `/v1/usage-breakdown` reports. `Plume\Tiers\UsageBreakdown::FEATURES` mirrors
- * them, except `picture`: the plugin cannot ask for one yet and skips names it does not know.
+ * them.
  *
  * @since NEXT_VERSION
  */

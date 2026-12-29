@@ -247,6 +247,24 @@ describe( 'ProvidersTab', () => {
 			expect( choices().some( ( o ) => o.disabled ) ).toBe( false );
 		} );
 
+		it( 'offers Plume credits where they make pictures, with no note once chosen', async () => {
+			window.plumeData = { connection: { drawsPictures: true } };
+			await renderTab( {
+				default_provider: 'claude',
+				image_provider: 'plume',
+				api_keys: NO_KEYS,
+			} );
+
+			expect( choices().map( ( o ) => o.textContent ) ).toEqual( [
+				'Google Gemini (recommended)',
+				'OpenAI (GPT Image)',
+				'Plume credits (FLUX)',
+				'OpenRouter (through WordPress)',
+			] );
+			expect( help() ).toBeNull();
+			delete window.plumeData;
+		} );
+
 		it( 'asks for a choice while none is saved', async () => {
 			await renderTab( {
 				default_provider: 'claude',
@@ -1546,7 +1564,9 @@ describe( 'ProvidersTab', () => {
 				expect( connectorLine( slug, { connected: true } ) ).toContain(
 					'is also connected in WordPress.'
 				);
-				expect( connectorLine( slug, { connected: false } ) ).toBe( '' );
+				expect( connectorLine( slug, { connected: false } ) ).toBe(
+					''
+				);
 			}
 		);
 	} );

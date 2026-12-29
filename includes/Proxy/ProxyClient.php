@@ -19,6 +19,7 @@ use Plume\Background\BackgroundScope;
 use Plume\Telemetry\Surface;
 use Plume\Tiers\TierConfig;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\UsageBreakdown;
 use Plume\Tiers\UsageTracker;
 use Plume\Tiers\WorkerConfig;
 
@@ -96,6 +97,20 @@ class ProxyClient {
 		'job_canceled',
 		'empty_answer',
 	];
+
+	/**
+	 * Seconds to wait for a picture. The Worker gives up after 20, so the plugin never does so first.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PICTURE_TIMEOUT = 45;
+
+	/**
+	 * Most bytes read of a picture answer. A picture is well under 1 MB.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const PICTURE_MAX_BYTES = 4 * MB_IN_BYTES;
 
 	/**
 	 * Option holding whether the site shares usage statistics with the managed service.
@@ -483,6 +498,107 @@ class ProxyClient {
 		}
 
 		return self::pending_job( 'pending' === $state ? ( $body['retry_after'] ?? null ) : null );
+	}
+
+	/**
+	 * Ask the Worker to draw one picture. A delivered picture costs credits.
+	 *
+	 * Never sent twice, because a second try could charge twice. Every failure has the plugin's own words,
+	 * never the Worker's, and says that nothing was charged only when that is certain.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $prompt       What to draw, look included.
+	 * @param string $aspect_ratio Shape, for example '16:9'.
+	 * @return string|WP_Error The picture in base64, unchecked, or an error whose data holds a `status`.
+	 */
+	public static function picture( string $prompt, string $aspect_ratio ): string|WP_Error {
+		$token = self::site_token_or_error();
+		if ( $token instanceof WP_Error ) {
+			return 'not_registered' === $token->get_error_code() ? self::picture_reconnecting() : $token;
+		}
+
+		$response = wp_remote_post(
+			TierConfig::get_proxy_url() . '/v1/images',
+			[
+				'headers'             => self::request_headers( $token ),
+				'body'                => (string) wp_json_encode(
+					[
+						'prompt'       => $prompt,
+						'aspect_ratio' => $aspect_ratio,
+					]
+				),
+				'timeout'             => self::PICTURE_TIMEOUT,
+				'limit_response_size' => self::PICTURE_MAX_BYTES,
+			]
+		);
+
+		$status = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+		$body   = json_decode( wp_remote_retrieve_body( $response ), true );
+		$body   = is_array( $body ) ? $body : [];
+		if ( 200 === $status ) {
+			self::record_success( $body );
+
+			return is_string( $body['image'] ?? null ) ? $body['image'] : self::picture_lost();
+		}
+
+		return self::map_picture_failure( $status, is_string( $body['code'] ?? null ) ? $body['code'] : '', $body );
+	}
+
+	/**
+	 * The error for a picture that may have been charged but cannot be shown.
+	 *
+	 * The kept usage figures are dropped, so the next look at the credits is a fresh one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return WP_Error
+	 */
+	public static function picture_lost(): WP_Error {
+		delete_transient( UsageBreakdown::TRANSIENT );
+
+		return new WP_Error( 'picture_lost', __( 'The picture did not arrive. Check your credits before you try again.', 'plume' ), [ 'status' => 502 ] );
+	}
+
+	/**
+	 * The error while the site has no working token, for a picture instead of a message.
+	 *
+	 * @return WP_Error
+	 */
+	private static function picture_reconnecting(): WP_Error {
+		return new WP_Error( 'not_registered', __( 'Reconnecting this site to Plume AI. Please try again in a moment.', 'plume' ), [ 'status' => 503 ] );
+	}
+
+	/**
+	 * The error for a picture request the Worker did not answer with a picture.
+	 *
+	 * @param int                  $status HTTP status code, 0 for no answer.
+	 * @param string               $code   The Worker's code, '' for none.
+	 * @param array<string, mixed> $body   Decoded JSON body.
+	 * @return WP_Error
+	 */
+	private static function map_picture_failure( int $status, string $code, array $body ): WP_Error {
+		if ( 429 === $status ) {
+			UsageTracker::record_site_used( $body['used'] ?? null, $body['credits_month'] ?? null );
+			return new WP_Error( 'rate_limit_exceeded', __( 'Monthly usage limit reached.', 'plume' ), [ 'status' => 429 ] );
+		}
+		if ( 401 === $status ) {
+			SiteRegistration::forget_token();
+			return self::picture_reconnecting();
+		}
+		if ( 403 === $status && 'picture_daily_limit' === $code ) {
+			return new WP_Error( $code, __( 'No more pictures today. Try again tomorrow.', 'plume' ), [ 'status' => 403 ] );
+		}
+		if ( 422 === $status && 'picture_refused' === $code ) {
+			return new WP_Error( $code, __( 'Plume can\'t make this picture. Try describing it differently.', 'plume' ), [ 'status' => 422 ] );
+		}
+
+		// A Worker without the address answers 404.
+		$code = 404 === $status ? 'pictures_off' : $code;
+		if ( in_array( $status . ' ' . $code, [ '403 pictures_off', '404 pictures_off', '403 requests_busy', '503 provider_unavailable' ], true ) ) {
+			return new WP_Error( $code, __( 'Pictures can\'t be made right now. Nothing was charged.', 'plume' ), [ 'status' => 503 ] );
+		}
+
+		// Anything else, no answer included: it may have been drawn and charged.
+		return self::picture_lost();
 	}
 
 	/**

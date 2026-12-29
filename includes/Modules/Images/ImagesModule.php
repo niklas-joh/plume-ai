@@ -29,6 +29,8 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\ErrorCodes;
 use Plume\Telemetry\Surface;
 use Plume\Telemetry\Telemetry;
+use Plume\Tiers\TierManager;
+use Plume\Tiers\WorkerConfig;
 use Plume\Voice\ContentLanguage;
 use Plume\Voice\SiteVoice;
 
@@ -105,7 +107,7 @@ class ImagesModule {
 	 * @since 2.4.0
 	 * @var string[]
 	 */
-	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable', 'image_ai_not_chosen' ];
+	private const OWNER_READABLE_PROVIDER_ERRORS = [ 'ai_client_unavailable', 'image_ai_not_chosen', 'pictures_off' ];
 
 	/**
 	 * Images one user may generate per hour through the WordPress AI Client.
@@ -187,6 +189,7 @@ class ImagesModule {
 		}
 
 		ScreenAssets::enqueue_script( 'images' );
+		$image_provider = self::image_provider_status();
 
 		\wp_localize_script(
 			'plume-images',
@@ -194,9 +197,9 @@ class ImagesModule {
 			ScreenData::for_lists() + [
 				// Nested so the boolean survives: wp_localize_script() casts top-level
 				// scalars to strings.
-				'imageProvider'   => self::image_provider_status(),
+				'imageProvider'   => $image_provider,
 				// Nested arrays for the same reason; the Look carries booleans.
-				'imageLook'       => ImageLook::for_screen( \current_user_can( 'manage_options' ) ),
+				'imageLook'       => ImageLook::for_screen( \current_user_can( 'manage_options' ), $image_provider['credits'] > 0 ),
 				'imageSizes'      => self::theme_registered_crops(),
 				'promptMaxLength' => self::PROMPT_MAX_LENGTH,
 			]
@@ -244,6 +247,13 @@ class ImagesModule {
 						'type'              => 'integer',
 						'sanitize_callback' => 'absint',
 						'default'           => 1,
+					],
+					// The price the screen showed for one picture, 0 for none.
+					'credits'      => [
+						'required'          => false,
+						'type'              => 'integer',
+						'sanitize_callback' => 'absint',
+						'default'           => 0,
 					],
 					'post_id'      => self::post_id_arg( false ),
 					'turn_id'      => [
@@ -518,9 +528,9 @@ class ImagesModule {
 		$slug  = $provider->get_slug();
 		$label = $factory->image_label();
 
-		// Images never go through the managed service, so without the site's own key
-		// or a WordPress connection the provider call can only fail. Say what is missing.
-		if ( ProviderFactory::AI_CLIENT_SLUG !== $slug && ! $settings->has_key( $slug ) ) {
+		// Without the site's own key, a WordPress connection or Plume credits the provider
+		// call can only fail. Say what is missing.
+		if ( ! in_array( $slug, [ ProviderFactory::AI_CLIENT_SLUG, ProviderFactory::PLUME_PICTURES ], true ) && ! $settings->has_key( $slug ) ) {
 			return self::error_response(
 				sprintf(
 					$factory->ai_client_present()
@@ -564,6 +574,10 @@ class ImagesModule {
 			: Telemetry::new_turn_id();
 		$options['surface'] = Surface::normalise( $request->get_param( 'surface' ) );
 
+		if ( ProviderFactory::PLUME_PICTURES === $slug ) {
+			return self::draw_on_credits( $request, $provider, $composed, $options );
+		}
+
 		for ( $i = 0; $i < $count; $i++ ) {
 			try {
 				$draft    = ImageDrafts::create( $provider->generate_image( $composed, $options ), $user_id, $post_id, $prompt );
@@ -600,9 +614,6 @@ class ImagesModule {
 			);
 		}
 
-		// No usage is logged here: images are generated with the user's own API key and never
-		// pass through the managed proxy, so no managed credits are consumed. If a managed image
-		// route is added, take the charge from the Worker's credits_charged, as chat does.
 		$status = empty( $errors ) ? 201 : 207;
 
 		$body = [
@@ -618,6 +629,66 @@ class ImagesModule {
 		}
 
 		return new \WP_REST_Response( $body, $status );
+	}
+
+	/**
+	 * Draw one picture with Plume credits and keep it as a draft.
+	 *
+	 * Nothing is asked for unless the price shown is today's price and the picture can be stored.
+	 * Every failure has a sentence of its own from ProxyClient::picture(), never an AI's words.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request  $request  Incoming REST request.
+	 * @param ProviderInterface $provider The provider that draws with Plume credits.
+	 * @param string            $composed The prompt with the site Look.
+	 * @param array             $options  Image generation options.
+	 * @return \WP_REST_Response
+	 */
+	private static function draw_on_credits( \WP_REST_Request $request, ProviderInterface $provider, string $composed, array $options ): \WP_REST_Response {
+		// The price is for one picture, so a request for more was not priced.
+		if ( (int) $request->get_param( 'count' ) > 1 || (int) $request->get_param( 'credits' ) !== self::picture_price() ) {
+			return self::error_response( __( 'The price has changed. Reload this page.', 'plume' ), 'picture_price_changed', 409 );
+		}
+		if ( ! ImageDrafts::can_store() ) {
+			return self::error_response( __( 'WordPress can\'t save files to its uploads folder, so no picture was made.', 'plume' ), 'image_not_stored', 500 );
+		}
+
+		try {
+			$image = $provider->generate_image( $composed, $options );
+		} catch ( ProviderException $e ) {
+			return self::error_response( $e->getMessage(), $e->get_error_code(), $e->get_http_status() );
+		}
+
+		try {
+			$draft = ImageDrafts::create( $image, \get_current_user_id(), (int) $request->get_param( 'post_id' ), (string) $request->get_param( 'prompt' ) );
+		} catch ( \RuntimeException $e ) {
+			return self::error_response( __( 'The picture could not be saved, but its credits were used.', 'plume' ), 'image_not_stored', 500 );
+		}
+
+		return new \WP_REST_Response(
+			[
+				'images'   => [
+					[
+						'draft_id' => $draft['draft_id'],
+						'url'      => \esc_url_raw( $draft['url'] ),
+					],
+				],
+				'errors'   => [],
+				'provider' => $provider->get_slug(),
+				'count'    => 1,
+			],
+			201
+		);
+	}
+
+	/**
+	 * Credits for one picture made with Plume credits.
+	 *
+	 * @since NEXT_VERSION
+	 * @return int
+	 */
+	private static function picture_price(): int {
+		return WorkerConfig::get( TierManager::get_user_tier() )['prices']['picture'];
 	}
 
 	/**
@@ -1048,16 +1119,19 @@ class ImagesModule {
 	 * @since 2.2.0
 	 * @since 2.4.0 Adds `providerPrompt`, what the screen needs to offer a link to
 	 *                     WordPress's Connectors screen.
-	 * @since NEXT_VERSION `hasKey` became `ready`; adds `viaWordPress`, `recommended` and `others`.
-	 * @return array{label: string, ready: bool, viaWordPress: bool, recommended: bool, others: string[], providerPrompt: array{show: bool, url: string}}
+	 * @since NEXT_VERSION `hasKey` became `ready`; adds `viaWordPress`, `recommended`, `others`, `credits` and `off`.
+	 * @return array{label: string, ready: bool, viaWordPress: bool, recommended: bool, credits: int, off: string, others: string[], providerPrompt: array{show: bool, url: string}}
 	 *         Name of the chosen AI ('' for none), whether it can make pictures now, whether it
-	 *         does so through WordPress, whether it is the recommended one, the connected AIs
-	 *         that could be chosen while it cannot, and whether to offer setting one up.
+	 *         does so through WordPress, whether its shapes and styles are known to work, the Plume
+	 *         credits for one picture (0 for any other AI), why Plume credits cannot be used for one
+	 *         ('' for any other AI), the connected AIs that could be chosen while it cannot, and
+	 *         whether to offer setting one up.
 	 */
 	private static function image_provider_status(): array {
 		$factory = new ProviderFactory( new ProviderSettings() );
 		$choice  = $factory->image_choice();
 		$ready   = $factory->image_ready();
+		$plume   = ProviderFactory::PLUME_PICTURES === $choice;
 
 		// Only someone who can choose one is told which are connected.
 		$others = $ready || Connection::must_choose() || ! current_user_can( 'manage_options' ) ? [] : ( new Connectors( $factory ) )->picture_ais();
@@ -1073,7 +1147,9 @@ class ImagesModule {
 			'label'          => $factory->image_label(),
 			'ready'          => $ready,
 			'viaWordPress'   => ProviderFactory::AI_CLIENT_SLUG === $factory->resolve_image_slug(),
-			'recommended'    => 'gemini' === $choice,
+			'recommended'    => $plume || 'gemini' === $choice,
+			'credits'        => $plume && $ready ? self::picture_price() : 0,
+			'off'            => $plume && ! $ready ? ProviderFactory::plume_pictures_off_message() : '',
 			'others'         => array_values( $others ),
 			'providerPrompt' => ProviderPrompt::data( $factory ),
 		];

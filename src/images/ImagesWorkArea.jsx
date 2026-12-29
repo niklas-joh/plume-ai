@@ -13,6 +13,7 @@ import apiFetch from '@wordpress/api-fetch';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import OutOfCreditsNotice from '../shared/OutOfCreditsNotice';
 import { getThrottleMessage } from './throttleMessage';
+import { isOutOfCreditsError } from '../shared/credits';
 import { getErrorMessage } from '../shared/errors';
 import { useActionError } from '../shared/useActionError';
 import { DEFAULT_WEBSITE_URL } from '../shared/constants';
@@ -28,6 +29,9 @@ const {
 
 // Images need the chosen AI to be set up; ImagesApp explains this in a notice.
 const IMAGE_AI_NOT_READY = imageProvider?.ready === false;
+
+// Plume credits for one picture, 0 when another AI makes them.
+const PICTURE_CREDITS = imageProvider?.credits ?? 0;
 
 const ASPECT_RATIOS = [ '16:9', '1:1', '4:3', '9:16' ];
 
@@ -48,13 +52,54 @@ const newTurnId = () =>
 		: '';
 
 /**
+ * How much of a batch failed.
+ *
+ * @param {number} failed Images that failed.
+ * @param {number} asked  Images requested.
+ * @return {string} Translated sentence.
+ */
+const failedLine = ( failed, asked ) =>
+	sprintf(
+		/* translators: 1: number of images that failed, 2: number of images requested. */
+		_n(
+			'%1$d of %2$d image failed to generate.',
+			'%1$d of %2$d images failed to generate.',
+			asked,
+			'plume'
+		),
+		failed,
+		asked
+	);
+
+/**
+ * What the button that makes the images says, with the price when it uses Plume credits.
+ *
+ * @param {number} credits Credits for all images, 0 for none.
+ * @return {string} Translated label.
+ */
+const generateLabel = ( credits ) =>
+	credits
+		? sprintf(
+				/* translators: %d: Plume credits the pictures use. */
+				_n(
+					'Generate (%d credit)',
+					'Generate (%d credits)',
+					credits,
+					'plume'
+				),
+				credits
+			)
+		: __( 'Generate', 'plume' );
+
+/**
  * Expanded work area for generating and setting a featured image on a post.
  *
  * The prompt can be written from the post, or taken from the alt text SEO wrote
  * for it. Each image is generated in its own request, in parallel, so drafts
- * appear as they arrive. Drafts stay out of the media library: only the image
- * chosen with "Set as featured image" is saved there (with its alt text) and set
- * on the post; "Discard" deletes the drafts.
+ * appear as they arrive. With Plume credits the button names the price, they are
+ * asked for one after another, and the first failure ends the batch. Drafts stay out
+ * of the media library: only the image chosen with "Set as featured image" is saved
+ * there (with its alt text) and set on the post; "Discard" deletes the drafts.
  *
  * The site Look (from ImageLookContext) is named above Generate; the server
  * writes it into the prompt.
@@ -149,26 +194,55 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 		setPending( count );
 
 		const turnId = newTurnId();
-		const results = await Promise.allSettled(
-			Array.from( { length: count }, () =>
-				postTo( '/images/generate', {
-					prompt,
-					aspect_ratio: aspectRatio,
-					count: 1,
-					post_id: post.id,
-					turn_id: turnId,
-					surface: SURFACE_ADMIN_IMAGES,
+		const generateOne = () =>
+			postTo( '/images/generate', {
+				prompt,
+				aspect_ratio: aspectRatio,
+				count: 1,
+				post_id: post.id,
+				turn_id: turnId,
+				surface: SURFACE_ADMIN_IMAGES,
+				credits: PICTURE_CREDITS,
+			} )
+				.then( ( data ) => {
+					const drafts = data.images ?? [];
+					setImages( ( prev ) => [ ...prev, ...drafts ] );
+					if ( data.notice ) {
+						setNotice( data.notice );
+					}
+					return drafts;
 				} )
-					.then( ( data ) => {
-						const drafts = data.images ?? [];
-						setImages( ( prev ) => [ ...prev, ...drafts ] );
-						if ( data.notice ) {
-							setNotice( data.notice );
-						}
-						return drafts;
-					} )
-					.finally( () => setPending( ( n ) => n - 1 ) )
-			)
+				.finally( () => setPending( ( n ) => n - 1 ) );
+
+		if ( PICTURE_CREDITS ) {
+			for ( let made = 0; made < count; made++ ) {
+				try {
+					await generateOne();
+				} catch ( e ) {
+					setPending( 0 );
+					const fallback = __( 'Generation failed.', 'plume' );
+					const creditsOut = isOutOfCreditsError( e );
+					if ( ! made || creditsOut ) {
+						showFailure( e, fallback );
+					}
+					if ( made ) {
+						// One notice above the pictures, unless the credits notice says why.
+						const failed = failedLine( count - made, count );
+						const why =
+							getThrottleMessage( e ) ??
+							getErrorMessage( e, fallback );
+						setWarning(
+							creditsOut ? failed : `${ failed } ${ why }`
+						);
+					}
+					return;
+				}
+			}
+			return;
+		}
+
+		const results = await Promise.allSettled(
+			Array.from( { length: count }, generateOne )
 		);
 
 		const failures = results.filter( ( r ) => r.status === 'rejected' );
@@ -178,17 +252,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				__( 'Generation failed.', 'plume' )
 			);
 		} else if ( failures.length ) {
-			const failed = sprintf(
-				/* translators: 1: number of images that failed, 2: number of images requested. */
-				_n(
-					'%1$d of %2$d image failed to generate.',
-					'%1$d of %2$d images failed to generate.',
-					results.length,
-					'plume'
-				),
-				failures.length,
-				results.length
-			);
+			const failed = failedLine( failures.length, results.length );
 			// Part of a batch can meet the hourly limit: say so, or the count reads as a fault.
 			const limit = failures
 				.map( ( r ) => getThrottleMessage( r.reason ) )
@@ -364,7 +428,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 				>
 					{ generating
 						? __( 'Generating…', 'plume' )
-						: __( 'Generate', 'plume' ) }
+						: generateLabel( PICTURE_CREDITS * count ) }
 				</Button>
 			</div>
 
@@ -449,6 +513,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					websiteUrl={ websiteUrl }
 					screen="images"
 					settingsUrl={ settingsUrl }
+					pictures={ PICTURE_CREDITS > 0 }
 				/>
 			) }
 			{ error && (

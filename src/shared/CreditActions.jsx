@@ -15,6 +15,9 @@ import './out-of-credits.css';
  * through WordPress. On a WordPress too old for the next major version,
  * `needsUpdate` is shown beside the pricing link.
  *
+ * For pictures (`pictures`) the free way is another picture AI, since a Claude
+ * account makes none.
+ *
  * The pricing link carries UTM tags naming the screen. A click records an
  * opt-in `upgrade_click` event only when `placement` is set, because the
  * placement values are a fixed list mirrored in the Worker's event schema.
@@ -25,6 +28,7 @@ import './out-of-credits.css';
  * @param {string}      [props.settingsUrl] Non-empty only for `manage_options`; empty shows "ask your administrator".
  * @param {string|null} [props.placement]   Telemetry placement for `upgrade_click`; null tags UTMs only and records no event.
  * @param {string}      [props.utmContent]  UTM content (default `'out_of_credits'`).
+ * @param {boolean}     [props.pictures]    True when the credits were for pictures.
  * @param {boolean}     [props.compact]     Text links only (hint) instead of a link and a primary button (notice).
  * @return {ReactElement}
  *
@@ -42,9 +46,30 @@ export default function CreditActions( {
 	settingsUrl = '',
 	placement = null,
 	utmContent = 'out_of_credits',
+	pictures = false,
 	compact = false,
 } ) {
 	const { useConnector, needsUpdate } = window.plumeData?.ownKeyEnding ?? {};
+
+	let ownWay = useConnector
+		? __(
+				'Use your own Claude account through WordPress (no Plume credits, Anthropic bills you)',
+				'plume'
+			)
+		: __( 'Use your own API key (free)', 'plume' );
+	let askFor = useConnector
+		? __(
+				'Ask your site administrator to connect Claude in WordPress.',
+				'plume'
+			)
+		: __( 'Ask your site administrator to add an API key.', 'plume' );
+	if ( pictures ) {
+		ownWay = __( 'Use another picture AI', 'plume' );
+		askFor = __(
+			'Ask your site administrator to choose another picture AI.',
+			'plume'
+		);
+	}
 
 	return (
 		<span
@@ -57,25 +82,10 @@ export default function CreditActions( {
 					href={ settingsUrl }
 					className="plume-credit-actions__own-key"
 				>
-					{ useConnector
-						? __(
-								'Use your own Claude account through WordPress (no Plume credits, Anthropic bills you)',
-								'plume'
-							)
-						: __( 'Use your own API key (free)', 'plume' ) }
+					{ ownWay }
 				</a>
 			) : (
-				<span className="plume-credit-actions__ask">
-					{ useConnector
-						? __(
-								'Ask your site administrator to connect Claude in WordPress.',
-								'plume'
-							)
-						: __(
-								'Ask your site administrator to add an API key.',
-								'plume'
-							) }
-				</span>
+				<span className="plume-credit-actions__ask">{ askFor }</span>
 			) }
 			<a
 				href={ withUtm(

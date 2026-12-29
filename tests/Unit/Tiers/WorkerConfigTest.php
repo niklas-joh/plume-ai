@@ -315,8 +315,9 @@ class WorkerConfigTest extends TestCase {
 		return [
 			'all true'            => [ $on, [ 'streaming', 'background', 'batch' ] ],
 			'all left out'        => [ [], [] ],
-			'all 1'               => [ [ 'streaming' => 1, 'background' => [ 'lane' => 1, 'batch' => 1 ] ], [] ],
-			'all "true"'          => [ [ 'streaming' => 'true', 'background' => [ 'lane' => 'true', 'batch' => 'true' ] ], [] ],
+			'pictures'            => [ [ 'pictures' => true ], [ 'pictures' ] ],
+			'all 1'               => [ [ 'pictures' => 1, 'streaming' => 1, 'background' => [ 'lane' => 1, 'batch' => 1 ] ], [] ],
+			'all "true"'          => [ [ 'pictures' => 'true', 'streaming' => 'true', 'background' => [ 'lane' => 'true', 'batch' => 'true' ] ], [] ],
 			'block not a map'     => [ [ 'background' => true ], [] ],
 			'batch without lane'  => [ [ 'background' => [ 'batch' => true ] ], [] ],
 			'batch, lane off'     => [ [ 'background' => [ 'lane' => false, 'batch' => true ] ], [] ],
@@ -342,11 +343,11 @@ class WorkerConfigTest extends TestCase {
 	 */
 	public static function stored_switches(): array {
 		return [
-			'1'                             => [ [ 'streaming' => 1, 'background' => 1, 'batch' => 1 ], 60 ],
+			'1'                             => [ [ 'streaming' => 1, 'background' => 1, 'batch' => 1, 'pictures' => 1 ], 60 ],
 			'"true"'                        => [ [ 'streaming' => 'true', 'background' => 'true', 'batch' => 'true' ], 60 ],
 			'batch without the lane'        => [ [ 'batch' => true ], 60 ],
-			'expired, refetch fails'        => [ [ 'streaming' => true, 'background' => true, 'batch' => true ], -1 ],
-			'expiry more than an hour away' => [ [ 'streaming' => true, 'background' => true, 'batch' => true ], 7200 ],
+			'expired, refetch fails'        => [ [ 'streaming' => true, 'background' => true, 'batch' => true, 'pictures' => true ], -1 ],
+			'expiry more than an hour away' => [ [ 'streaming' => true, 'background' => true, 'batch' => true, 'pictures' => true ], 7200 ],
 		];
 	}
 

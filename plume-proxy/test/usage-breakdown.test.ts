@@ -174,8 +174,14 @@ const BILLED_CALL_OPS = {
 // ── Pure helpers ─────────────────────────────────────────────────────────────
 
 describe( 'usageBreakdown helpers', () => {
-	it( 'VALID_FEATURES is pinned (mirrored by UsageBreakdown::FEATURES in PHP)', () => {
-		expect( VALID_FEATURES ).toEqual( [ 'chat', 'generator', 'seo', 'images' ] );
+	it( 'VALID_FEATURES is pinned (UsageBreakdown::FEATURES in PHP, plus picture)', () => {
+		expect( VALID_FEATURES ).toEqual( [
+			'chat',
+			'generator',
+			'seo',
+			'images',
+			'picture',
+		] );
 	} );
 
 	it( 'usageKey() is the key the counter copies a month from', () => {
@@ -764,7 +770,13 @@ describe( 'GET /v1/usage-breakdown', () => {
 	};
 
 	const ZERO = { credits: 0, actions: 0 };
-	const zeros = { chat: ZERO, generator: ZERO, seo: ZERO, images: ZERO };
+	const zeros = {
+		chat: ZERO,
+		generator: ZERO,
+		seo: ZERO,
+		images: ZERO,
+		picture: ZERO,
+	};
 
 	async function getBreakdown( env: Env, request: Request ): Promise< Body > {
 		const response = await send( env, request );

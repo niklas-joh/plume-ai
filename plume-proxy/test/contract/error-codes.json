@@ -26,5 +26,9 @@
 	"background_jobs_limit",
 	"background_unbilled_limit",
 	"background_batch_unavailable",
-	"background_job_not_found"
+	"background_job_not_found",
+	"invalid_picture_request",
+	"picture_refused",
+	"picture_daily_limit",
+	"pictures_off"
 ]

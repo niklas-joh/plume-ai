@@ -8,6 +8,7 @@ import worker from '../src/index';
 import {
 	BATCH_CREDIT_FACTOR,
 	FLAT_FEATURE_CREDITS,
+	PICTURE_CREDITS,
 	rawCreditsFor,
 } from '../src/credits';
 import { makeEnv } from './helpers/kv-mock';
@@ -63,6 +64,7 @@ describe( 'GET /v1/config contract', () => {
 			generator_batch: Math.ceil( charged( 'generator' ) * BATCH_CREDIT_FACTOR ),
 			seo: charged( 'seo' ),
 			images: charged( 'images' ),
+			picture: PICTURE_CREDITS,
 		} );
 	} );
 } );

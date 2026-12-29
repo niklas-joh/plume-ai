@@ -67,6 +67,11 @@ new_sqlite_classes = ["LicenceReconcileQueue"]
 tag = "v4"
 new_sqlite_classes = ["ToolListKeeper"]
 
+# Cloudflare's own AI, which draws the pictures of POST /v1/images. It has no local copy, so
+# `wrangler dev` needs a login for it, unless run with --local (README.md, "Pictures").
+[ai]
+binding = "AI"
+
 [[analytics_engine_datasets]]
 binding = "PLUME_METRICS"
 dataset = "plume_metrics"
@@ -206,6 +211,11 @@ FREEMIUS_ACCEPT_SANDBOX = "1"
 FREEMIUS_PRODUCT_ID = "47394"
 FREEMIUS_LINK_ENABLED = "1"
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
+# Pictures (POST /v1/images), on the dev Worker only for now: the plugin cannot ask for one yet.
+PICTURES_ENABLED = "1"
+
+[env.dev.ai]
+binding = "AI"
 
 [[env.dev.kv_namespaces]]
 binding = "USAGE_KV"

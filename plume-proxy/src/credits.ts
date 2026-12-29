@@ -32,6 +32,13 @@ export const SEO_CREDITS = 1;
 export const IMAGE_CREDITS = 1;
 
 /**
+ * One picture drawn by `POST /v1/images`, in any shape. Charged once it is made.
+ *
+ * @since NEXT_VERSION
+ */
+export const PICTURE_CREDITS = 2;
+
+/**
  * Flat per-call credit cost for the features that are not token weighted. Chat
  * is the exception and is priced by its tokens (see rawCreditsFor()).
  *

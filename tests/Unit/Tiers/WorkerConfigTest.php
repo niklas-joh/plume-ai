@@ -289,6 +289,7 @@ class WorkerConfigTest extends TestCase {
 				'generator_batch' => 4,
 				'seo'             => 1,
 				'images'          => 1,
+				'picture'         => 2,
 			],
 			$config['prices']
 		);

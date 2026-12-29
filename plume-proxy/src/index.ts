@@ -52,7 +52,16 @@ import {
 	siteKeyFromUrl,
 	type ChatMetric,
 } from './metrics';
-import { verifyHmac } from './signature';
+import {
+	makePicture,
+	parsePicture,
+	PICTURE_MAX_BODY_BYTES,
+	PICTURE_MODEL,
+	PICTURE_PROVIDER,
+	type PictureRequest,
+} from './pictures';
+import type { PicturePlace } from './registrationQuota';
+import { sha256Hex, verifyHmac } from './signature';
 import { isHostBlocked, readSharedConfig } from './blocklist';
 import { jsonResponse } from './http';
 import { refusal, type BackgroundCode } from './errors';
@@ -68,6 +77,7 @@ import {
 	FLAT_FEATURE_CREDITS,
 	BATCH_CREDIT_FACTOR,
 	estimatedCreditUnits,
+	PICTURE_CREDITS,
 } from './credits';
 import {
 	FLAT_LIMITS,
@@ -97,7 +107,7 @@ import {
 	unavailable,
 } from './background';
 import {
-	VALID_FEATURES,
+	CHAT_FEATURES,
 	countsAsAction,
 	handleUsageBreakdown,
 	monthKeyFor,
@@ -283,6 +293,7 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 			strictTools: true,
 			keepToolsReady: true,
+			pictures: true,
 		};
 	}
 	const parsed = JSON.parse( raw ) as ModelConfig;
@@ -304,6 +315,7 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 		strictTools: sanitiseStrictTools( parsed.strict_tools ),
 		// On by default, and off for any value but `true`, like strict_tools.
 		keepToolsReady: keepSwitchOn( parsed.keep_tools_ready ),
+		pictures: keepSwitchOn( parsed.pictures ),
 	};
 }
 
@@ -313,11 +325,11 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
  * shared between requests.
  *
  * Falls back to compiled defaults if the key is absent or unparseable, except
- * that strict tool definitions are then switched off: an entry that cannot be
+ * that the kill switches in it are then off: an entry that cannot be
  * read may be a kill switch someone mistyped, so it fails closed. An absent key
  * leaves them on.
- * `tier_models`, `model_token_weight`, `strict_tools` and `keep_tools_ready` can each
- * be overridden independently. Any other key is ignored.
+ * `tier_models`, `model_token_weight`, `strict_tools`, `keep_tools_ready` and
+ * `pictures` can each be overridden independently. Any other key is ignored.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
@@ -337,6 +349,7 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 			tokenWeights: DEFAULT_MODEL_TOKEN_WEIGHT,
 			strictTools: false,
 			keepToolsReady: false,
+			pictures: false,
 		};
 	}
 }
@@ -416,6 +429,7 @@ const ROUTES: ReadonlyMap< string, Route > = new Map< string, Route >( [
 				handleChatProxy( request, env, ctx, 'background_job' ),
 		},
 	],
+	[ '/v1/images', { method: 'POST', handle: handlePicture } ],
 	[ '/v1/events', { method: 'POST', handle: handleEvents } ],
 	[ '/v1/config', { method: 'GET', handle: handleConfig } ],
 	[ '/v1/usage-breakdown', { method: 'GET', handle: handleUsageBreakdown } ],
@@ -509,8 +523,9 @@ async function handleRotateSecret(
  * - `models`: allow-list, keyed by provider.
  * - `prices`: credits per fixed price call; `generator_batch` is a batch job.
  * - `limits`: the largest request each fixed price feature accepts.
+ * - `pictures`: whether this site may ask `POST /v1/images` for a picture.
  *
- * All five are null for the unmetered pro_byok tier, which never uses the proxy.
+ * All six are null for the unmetered pro_byok tier, which never uses the proxy.
  * The plugin ships a copy of these answers that a test writes (see README.md,
  * "GET /v1/config"): a field may be added, never removed, renamed or retyped.
  *
@@ -543,6 +558,7 @@ async function handleConfig(
 			models: null,
 			prices: null,
 			limits: null,
+			pictures: null,
 			streaming: true,
 			background: await backgroundConfigBlock( env, auth.tier ),
 		} );
@@ -572,8 +588,10 @@ async function handleConfig(
 			),
 			seo: FLAT_FEATURE_CREDITS.seo,
 			images: FLAT_FEATURE_CREDITS.images,
+			picture: PICTURE_CREDITS,
 		},
 		limits: getFlatLimits(),
+		pictures: picturesOn( env, cfg, auth.site_url ),
 		streaming: true,
 		background: await backgroundConfigBlock( env, auth.tier ),
 	} );
@@ -1173,7 +1191,7 @@ function refuseRequest(
 		return refusal( 400, PLUGIN_UPDATE_CODE, PLUGIN_UPDATE_TEXT );
 	}
 
-	if ( ! parsed.feature || ! VALID_FEATURES.includes( parsed.feature ) ) {
+	if ( ! parsed.feature || ! CHAT_FEATURES.includes( parsed.feature ) ) {
 		return refusal(
 			400,
 			'invalid_feature',
@@ -1985,6 +2003,280 @@ async function handleJobPoll(
 			state: 'pending',
 			retry_after: BATCH_POLL_SECONDS,
 		} );
+	}
+}
+
+/**
+ * Whether a site may have pictures drawn. The one answer behind `/v1/images` and the
+ * `pictures` field of `/v1/config`.
+ *
+ * Where the dev endpoints are on (the test Worker), only the sites listed for them: it
+ * draws on the same daily Workers AI allocation as production.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}                 env       Worker environment.
+ * @param {ResolvedModelConfig} cfg       Resolved model config, for the kill switch.
+ * @param {string}              [siteUrl] Address in the site's record.
+ * @return {boolean} True when the site may.
+ */
+function picturesOn(
+	env: Env,
+	cfg: ResolvedModelConfig,
+	siteUrl = ''
+): boolean {
+	return (
+		env.PICTURES_ENABLED === '1' &&
+		cfg.pictures &&
+		( ! env.DEV_ENDPOINTS_ENABLED || isDevSite( env, siteUrl ) )
+	);
+}
+
+/**
+ * Answer `POST /v1/images`: draw one picture and charge it.
+ *
+ * All of the work is handed to `waitUntil()` before it is awaited, so a caller who hangs
+ * up while the AI draws is still charged for the picture and still counted.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}          request Incoming request.
+ * @param {Env}              env     Worker environment.
+ * @param {ExecutionContext} ctx     Execution context.
+ * @return {Promise<Response>} `{ image, model, credits_charged, credits_used, credits_month }`, or a refusal.
+ */
+function handlePicture(
+	request: Request,
+	env: Env,
+	ctx: ExecutionContext
+): Promise< Response > {
+	const metric = newChatMetric();
+	metric.feature = 'picture';
+	metric.provider = PICTURE_PROVIDER;
+	metric.model = PICTURE_MODEL;
+	const answer = answerPicture( request, env, metric )
+		.catch( ( error: unknown ) => {
+			metric.errorCode = 'internal';
+			// eslint-disable-next-line no-console
+			console.error( 'picture: request failed', {
+				name: ( error as { name?: unknown } )?.name,
+			} );
+			return refusal( 500, 'internal_error', INTERNAL_ERROR_TEXT );
+		} )
+		.then( ( response ) => {
+			if ( ! statsOptedOut( request ) ) {
+				recordMetric( env, () =>
+					buildChatDataPoint( {
+						...metric,
+						status: response.status,
+						latencyMs: Date.now() - metric.startedAt,
+					} )
+				);
+			}
+			return response;
+		} );
+	ctx.waitUntil( answer );
+	return answer;
+}
+
+/**
+ * Every check before a picture is started, in this order: sign-in and plan, the request
+ * itself, the switch, the monthly allowance. Then the picture, with its credits set aside.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}    request Incoming request.
+ * @param {Env}        env     Worker environment.
+ * @param {ChatMetric} metric  Metric filled in as the checks pass.
+ * @return {Promise<Response>} The reply.
+ */
+async function answerPicture(
+	request: Request,
+	env: Env,
+	metric: ChatMetric
+): Promise< Response > {
+	const auth = await authenticateRequest( request, env );
+	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
+		return refusal( 401, 'unauthorised', 'Unauthorised' );
+	}
+	metric.siteKey = siteKeyFromUrl( auth.site_url );
+	metric.tier = auth.tier;
+	metric.country = requestCountry( request );
+	if ( auth.tier === 'pro_byok' ) {
+		return refusal( 403, 'direct_key_only', 'This plan has no Plume credits' );
+	}
+
+	const text = await readBodyLimited( request, PICTURE_MAX_BODY_BYTES );
+	if ( text === null ) {
+		return refusal( 413, 'request_too_large', 'Request too large' );
+	}
+	const asked = parsePicture( text );
+	if ( ! asked ) {
+		return refusal(
+			400,
+			'invalid_picture_request',
+			'A picture needs a description of up to 4,000 characters and a shape: 16:9, 9:16, 4:3 or 1:1.'
+		);
+	}
+	metric.surface = asked.surface;
+
+	if ( ! picturesOn( env, await getModelConfig( env ), auth.site_url ) ) {
+		metric.errorCode = 'pictures_off';
+		return refusal( 403, 'pictures_off', 'Pictures on Plume credits are not available.' );
+	}
+
+	const admitted = await admitInteractive(
+		auth.site_token,
+		auth.tier,
+		PICTURE_CREDITS,
+		env,
+		metric
+	);
+	if ( admitted instanceof Response ) {
+		return admitted;
+	}
+	const call = { siteToken: auth.site_token, ...admitted };
+	try {
+		return await drawPicture( env, metric, asked, auth.tier, call );
+	} finally {
+		// A charge has already ended the hold, and ending it twice does nothing.
+		await releaseReservation( env, call );
+	}
+}
+
+/**
+ * Take a place in the day, have the picture made, and charge for it. Nothing is charged
+ * unless there is a picture.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}            env    Worker environment.
+ * @param {ChatMetric}     metric Metric to fill.
+ * @param {PictureRequest} asked  What to draw.
+ * @param {ProxyTier}      tier   The site's plan.
+ * @param {Object}         call   The site, its allowance and the credits set aside.
+ * @return {Promise<Response>} The reply.
+ */
+async function drawPicture(
+	env: Env,
+	metric: ChatMetric,
+	asked: PictureRequest,
+	tier: ProxyTier,
+	call: Pick< PreparedChat, 'siteToken' | 'rateLimitCheck' | 'reservation' >
+): Promise< Response > {
+	const { siteToken, rateLimitCheck, reservation } = call;
+	const pro = tier === 'pro_managed';
+	const siteKey = ( await sha256Hex( siteToken ) ).slice( 0, 16 );
+	const place = await takePicturePlace( env, siteKey, pro );
+	if ( ! place ) {
+		metric.errorCode = 'quota_unavailable';
+		return refusal( 503, 'provider_unavailable', PROVIDER_UNAVAILABLE_TEXT );
+	}
+	if ( ! place.ok ) {
+		metric.errorCode = place.reason;
+		// 403, as in takeHold(): a 429 is worded by the plugin as the monthly
+		// credit limit, and credits are left.
+		return refusal(
+			403,
+			'picture_daily_limit',
+			'No more pictures can be made on Plume credits today. Please try again tomorrow.'
+		);
+	}
+
+	const started = Date.now();
+	const result = await makePicture( env, asked );
+	metric.upstreamMs = Date.now() - started;
+	if ( result.kind === 'refused' ) {
+		metric.errorCode = 'picture_refused';
+		try {
+			await pictureQuota( env )?.pictureRefused( siteKey, pro, place.day );
+		} catch ( error ) {
+			// The answer is a refusal either way.
+			// eslint-disable-next-line no-console
+			console.error( 'picture: refusal not counted', {
+				name: ( error as { name?: unknown } )?.name,
+			} );
+		}
+		return refusal(
+			422,
+			'picture_refused',
+			"Plume can't make this picture. Try describing it differently."
+		);
+	}
+	if ( result.kind === 'failed' ) {
+		metric.errorCode = result.code;
+		return refusal( 503, 'provider_unavailable', PROVIDER_UNAVAILABLE_TEXT );
+	}
+
+	// The picture is close to a megabyte. Everything heavy is done to it before the
+	// charge, so a request stopped for its computing time has not been charged.
+	const image = new TextEncoder().encode( JSON.stringify( result.image ) );
+	const bill: Record< string, unknown > = { model: PICTURE_MODEL };
+	let creditsCharged = chargedCredits( rateLimitCheck.used, PICTURE_CREDITS );
+	let total = rateLimitCheck.used + PICTURE_CREDITS;
+	try {
+		( { creditsCharged, total } = await counterFor( env, siteToken ).charge(
+			siteToken,
+			getCurrentMonth(),
+			PICTURE_CREDITS,
+			{ feature: 'picture', isAction: true },
+			reservation
+		) );
+		// Only a saved total is reported, as in settleCharge().
+		bill.credits_used = Math.ceil( total );
+		bill.credits_month = rateLimitCheck.month;
+	} catch ( error ) {
+		// The picture is there, so it is delivered. Never retried, as in settleCharge().
+		metric.errorCode = 'usage_write_failed';
+		// eslint-disable-next-line no-console
+		console.error( 'usage: write failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
+	bill.credits_charged = creditsCharged;
+	metric.creditsCharged = creditsCharged;
+	metric.creditsUsedAfter = Math.ceil( total );
+
+	return new Response(
+		new Blob( [ '{"image":', image, ',', JSON.stringify( bill ).slice( 1 ) ] ),
+		{ headers: { 'Content-Type': 'application/json' } }
+	);
+}
+
+/**
+ * The object that counts the day's pictures. Its own object of the quota class, so it
+ * shares no rows with the registration limits.
+ *
+ * @param {Env} env Worker environment.
+ * @return {DurableObjectStub<RegistrationQuota>|undefined} The object, or nothing without the binding.
+ */
+function pictureQuota( env: Env ) {
+	const quota = env.REGISTRATION_QUOTA;
+	return quota?.get( quota.idFromName( 'pictures' ) );
+}
+
+/**
+ * Ask for a place in the day. No answer means no picture: the daily limits are what keeps
+ * the AI within the account's daily allocation.
+ *
+ * @param {Env}     env     Worker environment.
+ * @param {string}  siteKey Stands for the site.
+ * @param {boolean} pro     Whether the site is on Pro.
+ * @return {Promise<PicturePlace|undefined>} The answer, or nothing when it cannot be had.
+ */
+async function takePicturePlace(
+	env: Env,
+	siteKey: string,
+	pro: boolean
+): Promise< PicturePlace | undefined > {
+	try {
+		return await pictureQuota( env )?.takePicture(
+			siteKey,
+			pro,
+			Math.floor( Date.now() / 1000 )
+		);
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'picture: daily limit failed', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+		return undefined;
 	}
 }
 

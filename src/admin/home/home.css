@@ -286,9 +286,7 @@ body:has(.plume-chat-screen) {
 	left: 0;
 }
 
-.plume-home-note,
-.plume-home-links,
-.plume-home-waiting {
+.plume-home-note {
 	font-size: var(--plume-text-base);
 }
 
@@ -340,6 +338,31 @@ body:has(.plume-chat-screen) {
 
 .plume-home-row__label {
 	overflow-wrap: anywhere;
+}
+
+/* A button that looks like the card below it: what waits for review. */
+.plume-home-waiting.components-button {
+	justify-content: flex-start;
+	gap: var(--plume-space-3);
+	height: auto;
+	min-height: var(--plume-tap-target);
+	padding: var(--plume-space-3);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-surface-2);
+	font-size: var(--plume-text-base);
+	font-weight: 600;
+	text-align: start;
+	white-space: normal;
+}
+
+.plume-home-waiting.components-button,
+.plume-home-waiting.components-button:hover,
+.plume-home-waiting.components-button:focus {
+	color: var(--plume-color-text-primary);
+}
+
+.plume-home-waiting .plume-home-row__label {
+	flex: 1;
 }
 
 .plume-home-card {
@@ -398,11 +421,11 @@ body:has(.plume-chat-screen) {
 	color: var(--plume-color-text-secondary);
 }
 
-.plume-home-recent__head .components-button,
-.plume-home-link {
-	display: inline-flex;
-	align-items: center;
+/* The button's own padding would hold its words in from the column's edge. */
+.plume-home-recent__head .components-button {
 	min-height: var(--plume-tap-target);
+	padding-inline: var(--plume-space-2);
+	margin-inline-end: calc(-1 * var(--plume-space-2));
 }
 
 .plume-home-recent ul {
@@ -440,13 +463,6 @@ body:has(.plume-chat-screen) {
 
 .plume-home-recent__chat .plume-home-muted {
 	flex: none;
-}
-
-.plume-home-links {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	column-gap: var(--plume-space-3);
 }
 
 /* Outranks the link button reset, which drops the margin and the height. */

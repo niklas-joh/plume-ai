@@ -120,32 +120,21 @@ class MenuTest extends TestCase {
 		$this->assertSame( [ 'plume-calendar' => 'Calendar' ], $this->pages );
 	}
 
-	public function test_the_home_page_gets_both_links_and_the_waiting_notice(): void {
+	public function test_the_home_page_says_how_many_changes_wait_and_leads_to_them(): void {
 		$this->inbox( true, 1 );
 
-		$home = Menu::home_links(
-			[
-				'links'  => [],
-				'notice' => null,
-			]
-		);
+		$home = Menu::home_links( [ 'notice' => null ] );
 
-		$this->assertSame( [ 'Calendar', 'Activity' ], array_column( $home['links'], 'label' ) );
 		$this->assertSame( '1 change waiting for your review', $home['notice']['text'] );
+		$this->assertStringEndsWith( 'admin.php?page=plume-activity', $home['notice']['url'] );
 	}
 
-	public function test_someone_who_cannot_edit_posts_gets_no_links(): void {
+	public function test_someone_who_cannot_edit_posts_hears_of_nothing_waiting(): void {
 		Functions\when( 'current_user_can' )->justReturn( false );
 		$this->inbox( true, 2 );
 
-		$home = Menu::home_links(
-			[
-				'links'  => [],
-				'notice' => null,
-			]
-		);
+		$home = Menu::home_links( [ 'notice' => null ] );
 
-		$this->assertSame( [], $home['links'] );
 		$this->assertNull( $home['notice'] );
 	}
 }

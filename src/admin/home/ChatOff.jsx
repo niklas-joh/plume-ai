@@ -1,6 +1,6 @@
 import { __ } from '@wordpress/i18n';
+import { Button } from '@wordpress/components';
 import Screen from '../../shared/Screen';
-import { AlsoInPlume } from './HomeLaunch';
 import OwnKeyNotice from './OwnKeyNotice';
 import PlumeLogo from '../../shared/PlumeLogo';
 
@@ -14,11 +14,7 @@ import PlumeLogo from '../../shared/PlumeLogo';
  * <ChatOff />
  */
 export default function ChatOff() {
-	const {
-		settingsUrl = '',
-		links = {},
-		connection = {},
-	} = window.plumeData ?? {};
+	const { settingsUrl = '', connection = {} } = window.plumeData ?? {};
 
 	return (
 		<Screen
@@ -39,18 +35,18 @@ export default function ChatOff() {
 				<p>{ __( 'Chat is turned off.', 'plume' ) }</p>
 				{ settingsUrl && (
 					<p>
-						<a
-							className="plume-home-link"
+						<Button
+							variant="secondary"
+							__next40pxDefaultSize
 							href={ `${ settingsUrl }&tab=features` }
 						>
 							{ __(
 								'Turn it on under Settings, Features',
 								'plume'
 							) }
-						</a>
+						</Button>
 					</p>
 				) }
-				<AlsoInPlume links={ links } />
 			</div>
 		</Screen>
 	);

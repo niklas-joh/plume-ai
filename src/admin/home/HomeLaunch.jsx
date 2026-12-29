@@ -1,56 +1,12 @@
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Button, MenuItem, NavigableMenu } from '@wordpress/components';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Inbox } from 'lucide-react';
 import { isSafeHref } from '../../shared/safeHref';
 import { relativeDate } from './relativeDate';
 
 /** Chats listed under "Recent". */
 const RECENT = 3;
-
-/** Most links an add-on may add to the row. */
-const MAX_EXTRA = 4;
-
-/**
- * One row of links to the other Plume screens the person can open.
- *
- * @param {Object} props
- * @param {Object} [props.links] `plumeData.links`; '' means not available. `extra` is a
- *                               list of `{ label, url }` an add-on supplies.
- * @return {ReactElement|null} The row, or null when there is nothing to link.
- *
- * @example
- * <AlsoInPlume links={ window.plumeData.links } />
- */
-export function AlsoInPlume( { links = {} } ) {
-	const items = ( links.extra ?? [] )
-		.filter( ( { label, url } ) => label && isSafeHref( url ) )
-		.slice( 0, MAX_EXTRA );
-
-	if ( ! items.length ) {
-		return null;
-	}
-
-	return (
-		<nav
-			className="plume-home-links"
-			aria-label={ __( 'Also in Plume', 'plume' ) }
-		>
-			<span className="plume-home-muted">
-				{ __( 'Also in Plume:', 'plume' ) }
-			</span>
-			{ items.map( ( { label, url } ) => (
-				<a
-					key={ `${ url } ${ label }` }
-					href={ url }
-					className="plume-home-link"
-				>
-					{ label }
-				</a>
-			) ) }
-		</nav>
-	);
-}
 
 /**
  * One card an add-on offers, all of it a link.
@@ -89,7 +45,7 @@ export function HomeCard( { card } ) {
 
 /**
  * What the chat screen shows before a chat: the heading, the box to ask in,
- * starters, recent chats and the other screens.
+ * starters, what waits for review and recent chats.
  *
  * @param {Object}    props
  * @param {ReactNode} props.askBox           The box, with any notice above it.
@@ -203,16 +159,20 @@ export default function HomeLaunch( {
 					) }
 				</div>
 
-				<HomeCard card={ links.card } />
-
 				{ links.notice?.text && isSafeHref( links.notice.url ) && (
-					<a
-						className="plume-home-link plume-home-waiting"
+					<Button
+						className="plume-home-waiting"
 						href={ links.notice.url }
 					>
-						{ links.notice.text }
-					</a>
+						<Inbox size={ 20 } aria-hidden="true" />
+						<span className="plume-home-row__label">
+							{ links.notice.text }
+						</span>
+						<ChevronRight size={ 16 } aria-hidden="true" />
+					</Button>
 				) }
+
+				<HomeCard card={ links.card } />
 
 				{ conversations.length > 0 && (
 					<section
@@ -223,7 +183,11 @@ export default function HomeLaunch( {
 							<h3 id="plume-home-recent">
 								{ __( 'Recent', 'plume' ) }
 							</h3>
-							<Button variant="link" onClick={ onShowHistory }>
+							<Button
+								variant="tertiary"
+								__next40pxDefaultSize
+								onClick={ onShowHistory }
+							>
 								{ __( 'All chats', 'plume' ) }
 							</Button>
 						</div>
@@ -254,8 +218,6 @@ export default function HomeLaunch( {
 						</ul>
 					</section>
 				) }
-
-				<AlsoInPlume links={ links } />
 			</div>
 		</div>
 	);

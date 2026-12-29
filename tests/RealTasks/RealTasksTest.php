@@ -73,7 +73,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 	/**
 	 * Credits kept back on the test site when its counter could not be set aside.
 	 */
-	private const RESERVE = 15;
+	private const RESERVE = 0;
 
 	/**
 	 * Most credits one turn that drafts can use (a cold turn), for the budget guard.

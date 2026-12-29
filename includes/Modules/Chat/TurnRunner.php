@@ -16,6 +16,7 @@ use Plume\Extension\Content;
 use Plume\PageEdit\ChatChange;
 use Plume\PageEdit\EditCard;
 use Plume\PageEdit\ElementorPage;
+use Plume\PageEdit\WaitingChange;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
@@ -410,7 +411,7 @@ final class TurnRunner {
 							? __( 'Here is the change for that page, together with the one you had not applied yet. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' )
 							: __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
 					} elseif ( $prepared['replaces'] ) {
-						$message = __( 'The waiting change has been dropped. Nothing on your page has changed.', 'plume' );
+						$message = WaitingChange::dropped_message();
 					} elseif ( '' !== $prepared['change'] ) {
 						// The model's own words stay on the card: they never become part of the chat.
 						$message = __( 'That page is changed in the page editor, and nothing has been changed yet. Open the page below to ask again, which uses credits.', 'plume' );

@@ -55,6 +55,16 @@ final class WaitingChange {
 	}
 
 	/**
+	 * The reply when a waiting change was dropped without a new one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function dropped_message(): string {
+		return __( 'The waiting change has been dropped. Nothing on your page has changed.', 'plume' );
+	}
+
+	/**
 	 * The waiting entries as the model is shown them.
 	 *
 	 * @since NEXT_VERSION

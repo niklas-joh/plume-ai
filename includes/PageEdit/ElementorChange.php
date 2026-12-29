@@ -120,7 +120,7 @@ final class ElementorChange {
 		}
 
 		if ( $prepared['replaces'] ) {
-			return \__( 'The waiting change has been dropped. Nothing on your page has changed.', 'plume' );
+			return WaitingChange::dropped_message();
 		}
 
 		return '' !== $prepared['notice'] ? $prepared['notice'] : \__( 'Nothing has been changed.', 'plume' );

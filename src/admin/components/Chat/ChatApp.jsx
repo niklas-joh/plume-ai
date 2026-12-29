@@ -532,11 +532,9 @@ function Chat() {
 		// Resolved now so a retry uses the post that was attached when the
 		// message was first sent, even if the attachment changed since.
 		const resolvedContextPostId = contextPostId ?? attachedPost?.id ?? null;
-		// Only the post beside the chat has a part to pick, and a new draft has none.
+		// Only the post beside the chat has a part to pick.
 		const part =
-			inEditor && ! draft && resolvedContextPostId === postId
-				? pickedPart
-				: null;
+			inEditor && resolvedContextPostId === postId ? pickedPart : null;
 		const asked = toUserMessage( content, part?.words );
 		failedSendsRef.current.delete( convId );
 		clearBox();
@@ -813,7 +811,7 @@ function Chat() {
 		draftCredits: connection.usesPlume ? Number( draftCredits ) : null,
 		isLoading,
 		disabled: cannotSend,
-		picked: ! starter && shownPost?.id === postId ? picked : null,
+		picked: shownPost?.id === postId ? picked : null,
 		attachedPost: shownPost,
 		onAttach: handleAttach,
 		onDetach: () => setAttachedPost( null ),

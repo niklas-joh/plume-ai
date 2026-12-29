@@ -329,4 +329,9 @@ it( 'shows beside the chat the newest change that can still be published', () =>
 	const published = card( 1, 'c', 1, 'published' );
 	expect( beside( card( 1, 'a' ), published ) ).toBeNull();
 	expect( beside( card( 2, 'd' ), card( 1, 'a' ), published ) ).toBe( 'd' );
+	// A change that took back what waited leaves nothing of it to show.
+	const dropped = card( 1, 'e', 0 );
+	dropped.edit_card.preview.replaces = true;
+	expect( beside( card( 1, 'a' ), dropped ) ).toBeNull();
+	expect( beside( card( 2, 'd' ), card( 1, 'a' ), dropped ) ).toBe( 'd' );
 } );

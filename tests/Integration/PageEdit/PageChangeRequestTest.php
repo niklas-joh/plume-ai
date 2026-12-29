@@ -930,6 +930,170 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'change', end( $kept )['edit_card'] );
 	}
 
+	public function test_a_second_change_asked_for_before_the_first_is_applied_holds_both(): void {
+		$id            = $this->two_lines();
+		$first_change  = $this->words( 3, 'Every day.' );
+		$second_change = $this->words( 4, 'From nine.' );
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $first_change ] ), $this->revises( $id ), $this->proposes( [ $first_change, $second_change ] ) ];
+		$conversation  = $this->chat();
+
+		$first  = $this->say( $conversation, 'On Visit, say we open every day.' );
+		$second = $this->say( $conversation, 'And say we open from nine.' );
+
+		// The model is given what waits, with the page as it is saved.
+		$this->assertStringContainsString( '"waiting_changes":[{"number":0,"op":"text","part":3,"text":"Every day."}]', $this->calls[3]['messages'][0]['content'] );
+		$this->assertStringContainsString( 'waiting_changes holds changes', $this->calls[3]['system'] );
+		$this->assertStringNotContainsString( 'waiting_changes', (string) wp_json_encode( $this->calls[1] ) );
+		$this->assertStringContainsString( 'together with the one you had not applied yet', $second['content'] );
+
+		// One change waits, the newest, and applying it loses neither.
+		$this->assertSame( 410, $this->apply( $id, $first['edit_card']['change'] )->get_status() );
+		$applied = $this->apply( $id, $second['edit_card']['change'] );
+		$this->assertSame( 200, $applied->get_status(), (string) wp_json_encode( $applied->get_data() ) );
+		$markup = $applied->get_data()['sections'][0]['markup'];
+		$this->assertStringContainsString( 'Every day.', $markup );
+		$this->assertStringContainsString( 'From nine.', $markup );
+	}
+
+	public function test_a_list_that_leaves_out_the_waiting_change_is_sent_back(): void {
+		$id            = $this->two_lines();
+		$first_change  = $this->words( 3, 'Every day.' );
+		$second_change = $this->words( 4, 'From nine.' );
+		$this->replies = [
+			$this->revises( $id ),
+			$this->proposes( [ $first_change ] ),
+			$this->revises( $id ),
+			$this->proposes( [ $second_change ] ),
+			$this->proposes( [ $first_change, $second_change ] ),
+		];
+		$conversation  = $this->chat();
+
+		$this->say( $conversation, 'On Visit, say we open every day.' );
+		$second = $this->say( $conversation, 'And say we open from nine.' );
+
+		$this->assertStringContainsString( 'leaves out waiting change 0', (string) wp_json_encode( $this->calls[4] ) );
+		$this->assertCount( 2, $second['edit_card']['preview']['changes'] );
+	}
+
+	public function test_an_addition_is_not_taken_to_be_another_one_put_in_the_same_place(): void {
+		$id            = $this->two_lines();
+		$add           = static fn( string $title ): array => [
+			'op'      => 'add_section',
+			'after'   => 1,
+			'section' => [
+				'type'  => 'text',
+				'tone'  => 'plain',
+				'title' => $title,
+				'text'  => $title . ' is free.',
+			],
+		];
+		$this->replies = [
+			$this->revises( $id ),
+			$this->proposes( [ $add( 'Parking' ) ] ),
+			$this->revises( $id ),
+			$this->proposes( [ $add( 'Entry' ) ] ),
+			$this->proposes( [ $add( 'Parking' ), $add( 'Entry' ) ] ),
+		];
+		$conversation  = $this->chat();
+
+		$this->say( $conversation, 'On Visit, add a part about parking.' );
+		$second = $this->say( $conversation, 'And one about entry.' );
+
+		$this->assertCount( 5, $this->calls );
+		$this->assertCount( 2, $second['edit_card']['preview']['changes'] );
+	}
+
+	public function test_a_malformed_addition_beside_a_waiting_change_is_sent_back(): void {
+		$id            = $this->two_lines();
+		$first_change  = $this->words( 3, 'Every day.' );
+		$broken        = [
+			'op'      => 'add_section',
+			'after'   => 1,
+			'section' => 'text',
+		];
+		$this->replies = [
+			$this->revises( $id ),
+			$this->proposes( [ $first_change ] ),
+			$this->revises( $id ),
+			$this->proposes( [ $first_change, $broken ] ),
+			$this->proposes( [ $first_change, $this->words( 4, 'From nine.' ) ] ),
+		];
+		$conversation  = $this->chat();
+
+		$this->say( $conversation, 'On Visit, say we open every day.' );
+		$second = $this->say( $conversation, 'And say we open from nine.' );
+
+		$this->assertCount( 5, $this->calls );
+		$this->assertCount( 2, $second['edit_card']['preview']['changes'] );
+	}
+
+	public function test_a_failed_second_change_says_to_apply_the_waiting_one_first(): void {
+		$id            = $this->two_lines();
+		$first_change  = $this->words( 3, 'Every day.' );
+		$left_out      = $this->proposes( [ $this->words( 4, 'From nine.' ) ] );
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $first_change ] ), $this->revises( $id ), $left_out, $left_out, $left_out ];
+		$conversation  = $this->chat();
+
+		$first  = $this->say( $conversation, 'On Visit, say we open every day.' );
+		$second = $this->say( $conversation, 'And say we open from nine.' );
+
+		$this->assertStringContainsString( 'Apply it and save first', $second['content'] );
+		$this->assertSame( 200, $this->apply( $id, $first['edit_card']['change'] )->get_status() );
+	}
+
+	public function test_a_waiting_change_taken_back_is_dropped(): void {
+		$id            = $this->two_lines();
+		$drop          = $this->proposes( [] );
+		$drop['tool_calls'][0]['arguments']['take_back'] = [ 0 ];
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $this->words( 3, 'Every day.' ) ] ), $this->revises( $id ), $drop, $this->revises( $id ), $this->proposes( [ $this->words( 4, 'From nine.' ) ] ) ];
+		$conversation  = $this->chat();
+
+		$first  = $this->say( $conversation, 'On Visit, say we open every day.' );
+		$second = $this->say( $conversation, 'Leave that after all.' );
+
+		$this->assertStringContainsString( 'The waiting change has been dropped', $second['content'] );
+		$this->assertSame( 410, $this->apply( $id, $first['edit_card']['change'] )->get_status() );
+
+		$third = $this->say( $conversation, 'Say we open from nine.' );
+
+		$this->assertStringNotContainsString( 'waiting_changes', $this->calls[5]['messages'][0]['content'] );
+		$this->assertCount( 1, $third['edit_card']['preview']['changes'] );
+	}
+
+	public function test_a_question_about_the_page_leaves_the_change_waiting(): void {
+		$id            = $this->two_lines();
+		$answer        = [ 'content' => 'It says we open every day.' ];
+		$both          = [ $this->words( 3, 'Every day.' ), $this->words( 4, 'From nine.' ) ];
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $both[0] ] ), $this->revises( $id ), $answer, $this->revises( $id ), $this->proposes( $both ) ];
+		$conversation  = $this->chat();
+
+		$first = $this->say( $conversation, 'On Visit, say we open every day.' );
+		$this->say( $conversation, 'What would Visit say?' );
+		$this->say( $conversation, 'And say we open from nine.' );
+
+		$this->assertStringContainsString( '"waiting_changes"', $this->calls[5]['messages'][0]['content'] );
+		$this->assertSame( 410, $this->apply( $id, $first['edit_card']['change'] )->get_status() );
+	}
+
+	public function test_nothing_waits_once_the_page_has_been_saved(): void {
+		$id            = $this->two_lines();
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $this->words( 3, 'Every day.' ) ] ), $this->revises( $id ), $this->proposes( [ $this->words( 4, 'From nine.' ) ] ) ];
+		$conversation  = $this->chat();
+
+		$this->say( $conversation, 'On Visit, say we open every day.' );
+		wp_update_post(
+			wp_slash(
+				[
+					'ID'           => $id,
+					'post_content' => self::columns( 'Weekends only.' ),
+				]
+			)
+		);
+		$this->say( $conversation, 'And say we open from nine.' );
+
+		$this->assertStringNotContainsString( 'waiting_changes', (string) wp_json_encode( $this->calls[3] ) );
+	}
+
 	public function test_a_change_that_swaps_a_phone_number_says_where_plume_pro_is(): void {
 		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		wp_set_current_user( $admin );
@@ -1347,6 +1511,28 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		( new \WP_User( $this->editor ) )->add_cap( 'unfiltered_html', false );
 		wp_set_current_user( 0 );
 		wp_set_current_user( $this->editor );
+	}
+
+	/**
+	 * A designed page with two lines of words, parts 3 and 4.
+	 */
+	private function two_lines(): int {
+		return $this->page(
+			[ self::in_columns( "<!-- wp:paragraph -->\n<p>Monday to Friday.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>From ten.</p>\n<!-- /wp:paragraph -->" ) ],
+			[ 'post_title' => 'Visit' ]
+		);
+	}
+
+	private function apply( int $id, string $change ): \WP_REST_Response {
+		return $this->rest_do(
+			'POST',
+			"/plume/v1/page-changes/{$id}/apply",
+			[
+				'change'   => $change,
+				'sections' => [ get_post( $id )->post_content ],
+				'title'    => 'Visit',
+			]
+		);
 	}
 
 	private function chat(): int {

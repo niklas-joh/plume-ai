@@ -205,14 +205,15 @@ final class PageChangeRequest {
 	 * from chat. It is applied later, in the editor, by apply_kept().
 	 *
 	 * @since NEXT_VERSION
-	 * @param int    $post_id  Page.
-	 * @param string $request  What the person asked for.
-	 * @param array  $history  Earlier exchanges, each with `asked` and `answered`.
-	 * @param array  $metadata What the provider call is counted under.
+	 * @param int        $post_id  Page.
+	 * @param string     $request  What the person asked for.
+	 * @param array      $history  Earlier exchanges, each with `asked` and `answered`.
+	 * @param array      $metadata What the provider call is counted under.
+	 * @param array|null $waiting  A change of this page still waiting from the same chat, as kept.
 	 * @return array<string, mixed>|\WP_Error The result, with `list` (the changes as proposed)
-	 *         and `shape` (what the page held).
+	 *         and `shape` (what the page held). `replaces` says it stands for the waiting change.
 	 */
-	public function propose_saved( int $post_id, string $request, array $history, array $metadata ): array|\WP_Error {
+	public function propose_saved( int $post_id, string $request, array $history, array $metadata, ?array $waiting = null ): array|\WP_Error {
 		$post = $this->open( $post_id );
 		if ( \is_wp_error( $post ) ) {
 			return $post;
@@ -232,6 +233,10 @@ final class PageChangeRequest {
 		$prepared = $this->prepare( $post, $input );
 		if ( \is_wp_error( $prepared ) ) {
 			return $prepared;
+		}
+		if ( self::still_waits( $waiting, $prepared ) ) {
+			$prepared['page']['waiting']        = $waiting['list'];
+			$prepared['page']['waiting_checks'] = $waiting['to_check'];
 		}
 		$data = $this->sendable( $prepared, $input );
 		if ( \is_wp_error( $data ) ) {
@@ -260,15 +265,17 @@ final class PageChangeRequest {
 	 * the saved page. It is applied later, in the editor, by apply_kept().
 	 *
 	 * @since NEXT_VERSION
-	 * @param int   $post_id Page.
-	 * @param array $words   Pairs of `find` and `replace`.
-	 * @return array<string, mixed>|null As propose_saved(), with no credits. Null when the words cannot be swapped safely.
+	 * @param int        $post_id Page.
+	 * @param array      $words   Pairs of `find` and `replace`.
+	 * @param array|null $waiting As for propose_saved().
+	 * @return array<string, mixed>|null As propose_saved(), with no credits. Null when the words cannot be swapped safely,
+	 *         or when a change is waiting, which only the model can carry over.
 	 */
-	public function propose_words( int $post_id, array $words ): ?array {
+	public function propose_words( int $post_id, array $words, ?array $waiting = null ): ?array {
 		$post     = $this->open( $post_id );
 		$input    = \is_wp_error( $post ) ? $post : self::saved_input( $post );
 		$prepared = \is_wp_error( $input ) ? $input : $this->prepare( $post, $input );
-		if ( \is_wp_error( $prepared ) ) {
+		if ( \is_wp_error( $prepared ) || self::still_waits( $waiting, $prepared ) ) {
 			return null;
 		}
 		$operations = WordSwap::operations( $prepared['page']['content'], $words, $prepared['page']['template'] );
@@ -571,6 +578,40 @@ final class PageChangeRequest {
 	}
 
 	/**
+	 * Whether a waiting change was worked out on the page as it is saved now, so that its part
+	 * numbers still mean the same words.
+	 *
+	 * @param array|null $waiting  Kept change.
+	 * @param array      $prepared From prepare() of the saved page.
+	 * @return bool
+	 */
+	private static function still_waits( ?array $waiting, array $prepared ): bool {
+		return null !== $waiting && ! empty( $waiting['list'] ) && self::shape( $prepared ) === ( $waiting['shape'] ?? null );
+	}
+
+	/**
+	 * What one change changes, to tell whether a new list still holds it.
+	 *
+	 * @param mixed $change Change.
+	 * @return string
+	 */
+	private static function target( mixed $change ): string {
+		$change = \is_array( $change ) ? $change : [];
+		$op     = (string) ( $change['op'] ?? '' );
+		if ( 'add_section' === $op || 'add_text' === $op ) {
+			// A named layout is dropped before anything is built (see PageChanges::apply()).
+			// The model's arguments are not checked yet, so a section may be anything.
+			if ( \is_array( $change['section'] ?? null ) ) {
+				unset( $change['section']['variant'] );
+			}
+
+			return WaitingChange::of_addition( $change );
+		}
+
+		return $op . ' ' . (int) ( $change['part'] ?? 0 );
+	}
+
+	/**
 	 * Run one request for this person at a time.
 	 *
 	 * @since NEXT_VERSION
@@ -606,12 +647,13 @@ final class PageChangeRequest {
 		// HEX_TAG, so that words on the page cannot close the block they are in.
 		$json     = (string) \wp_json_encode( $data, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
 		$may_look = \current_user_can( 'upload_files' );
+		$waits    = ! empty( $page['waiting'] );
 		$sent     = PageModelCall::run(
 			$choice,
 			[
-				'system'     => self::instructions( $page['designed'], ! empty( $page['proposed'] ), $page['post'] ),
+				'system'     => self::instructions( $page['designed'], ! empty( $page['proposed'] ), $page['post'] ) . ( $waits ? "\n" . WaitingChange::rule() : '' ),
 				'message'    => "<page_data>\n{$json}\n</page_data>\n\n{$request}",
-				'tools'      => self::tools( $may_look, $page['designed'], $page['post'] ),
+				'tools'      => self::tools( $may_look, $page['designed'], $page['post'], $waits ),
 				'answer'     => self::PROPOSE,
 				'lookups'    => $may_look ? [ self::PICTURES => self::pictures( ... ) ] : [],
 				'max_tokens' => self::MAX_TOKENS,
@@ -620,6 +662,10 @@ final class PageChangeRequest {
 			static fn( array $input, int $credits ): array|\WP_Error => self::checked( $input, $page, $credits )
 		);
 		if ( \is_wp_error( $sent ) ) {
+			if ( $waits ) {
+				WaitingChange::mark( $sent );
+			}
+
 			return $sent;
 		}
 
@@ -633,11 +679,20 @@ final class PageChangeRequest {
 	 * @param array $input   The tool's arguments.
 	 * @param array $page    Content and limits of the page.
 	 * @param int   $credits Credits used so far.
-	 * @return array<string, mixed>|\WP_Error
+	 * @return array<string, mixed>|\WP_Error With `replaces` while a change waits: whether this stands for it.
 	 */
 	private static function checked( array $input, array $page, int $credits ): array|\WP_Error {
-		$answer  = \is_string( $input['answer'] ?? null ) ? $input['answer'] : '';
-		$changes = \is_array( $input['changes'] ?? null ) ? array_values( $input['changes'] ) : [];
+		$answer   = \is_string( $input['answer'] ?? null ) ? $input['answer'] : '';
+		$changes  = \is_array( $input['changes'] ?? null ) ? array_values( $input['changes'] ) : [];
+		$replaces = [];
+		if ( ! empty( $page['waiting'] ) ) {
+			$stands = WaitingChange::replaces( array_map( [ self::class, 'target' ], $page['waiting'] ), array_map( [ self::class, 'target' ], $changes ), $input[ WaitingChange::TAKE_BACK ] ?? [] );
+			if ( \is_wp_error( $stands ) ) {
+				return $stands;
+			}
+			$replaces          = [ 'replaces' => $stands ];
+			$input['to_check'] = array_merge( (array) ( $input['to_check'] ?? [] ), $page['waiting_checks'] );
+		}
 		foreach ( $changes as $change ) {
 			$change = \is_array( $change ) ? $change : [];
 			// What is new has no part of its own: it is judged by the section it goes beside.
@@ -659,7 +714,7 @@ final class PageChangeRequest {
 
 		$result = PageChanges::apply( $page['content'], $changes, $page['template'], $page['look'], $page['design'], $page['post'] );
 		if ( \is_wp_error( $result ) ) {
-			return 'plume_page_no_change' === $result->get_error_code() ? self::unchanged( $answer, $credits, $page['post'] ) : $result;
+			return 'plume_page_no_change' === $result->get_error_code() ? self::unchanged( $answer, $credits, $page['post'] ) + $replaces : $result;
 		}
 		if ( ! SaveCheck::keeps_meaning( [ 'post_content' => $result['content'] ], $page['post_id'] ) ) {
 			return self::refuse( 'plume_page_would_alter', \__( 'WordPress would alter that change when saving it from your account.', 'plume' ) );
@@ -677,7 +732,7 @@ final class PageChangeRequest {
 			'to_check'  => '' === $written ? [] : PageTools::checks( $input['to_check'] ?? [], $written ),
 			'list'      => $changes,
 			'credits'   => $credits,
-		];
+		] + $replaces;
 	}
 
 	/**
@@ -809,6 +864,9 @@ final class PageChangeRequest {
 		if ( [] !== $input['history'] ) {
 			$data['earlier_requests'] = $input['history'];
 		}
+		if ( ! empty( $page['waiting'] ) ) {
+			$data['waiting_changes'] = WaitingChange::numbered( $page['waiting'] );
+		}
 
 		return $data;
 	}
@@ -894,9 +952,10 @@ final class PageChangeRequest {
 	 * @param bool $may_look Whether the person may use the Media Library.
 	 * @param bool $sections Whether sections can be added and swapped.
 	 * @param bool $post     Whether plain writing can be added.
+	 * @param bool $waits    Whether a change is waiting.
 	 * @return array<int, array<string, mixed>>
 	 */
-	private static function tools( bool $may_look, bool $sections, bool $post ): array {
+	private static function tools( bool $may_look, bool $sections, bool $post, bool $waits ): array {
 		$string  = [ 'type' => 'string' ];
 		$integer = [ 'type' => 'integer' ];
 		$tools   = [
@@ -972,6 +1031,9 @@ final class PageChangeRequest {
 			// New writing has no part to name.
 			$change['required'] = [ 'op' ];
 			unset( $change );
+		}
+		if ( $waits ) {
+			$tools[0]['parameters']['properties'][ WaitingChange::TAKE_BACK ] = WaitingChange::schema();
 		}
 		if ( $may_look ) {
 			$tools[] = self::picture_tool();

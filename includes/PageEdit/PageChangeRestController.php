@@ -172,7 +172,7 @@ final class PageChangeRestController {
 	public static function apply( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$post_id = (int) $request['post_id'];
 		$id      = (string) $request->get_param( 'change' );
-		$gone    = new \WP_Error( 'plume_page_change_gone', \__( 'That change can no longer be applied. Ask for it again.', 'plume' ), [ 'status' => 410 ] );
+		$gone    = new \WP_Error( 'plume_page_change_gone', \__( 'That change can no longer be applied. Use the newest card in the chat, or ask for it again.', 'plume' ), [ 'status' => 410 ] );
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		$lock = 'plume_page_apply_' . md5( $id );
 		if ( ! \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS ) ) {

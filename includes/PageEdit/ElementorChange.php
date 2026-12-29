@@ -277,7 +277,7 @@ final class ElementorChange {
 	 * @param string     $request  What the person asked for.
 	 * @param array      $history  Earlier exchanges.
 	 * @param array      $metadata What the calls are counted under.
-	 * @param array|null $waiting A change still waiting, as kept.
+	 * @param array|null $waiting  A change still waiting, as kept.
 	 * @return array{kept: array<string, mixed>, credits: int}|\WP_Error
 	 */
 	private static function work( \WP_Post $post, array $choice, string $request, array $history, array $metadata, ?array $waiting ): array|\WP_Error {

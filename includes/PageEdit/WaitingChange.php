@@ -72,10 +72,12 @@ final class WaitingChange {
 	 * @return array<int, array<string, mixed>>
 	 */
 	public static function numbered( array $entries ): array {
+		$entries = array_values( $entries );
+
 		return array_map(
 			static fn( int $number, array $entry ): array => [ 'number' => $number ] + $entry,
-			array_keys( array_values( $entries ) ),
-			array_values( $entries )
+			array_keys( $entries ),
+			$entries
 		);
 	}
 

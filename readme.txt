@@ -37,7 +37,6 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 * Nothing is sent to Plume unless you choose Plume credits or turn on usage sharing.
 * With Plume credits, request statistics, including your domain, are recorded. You can turn them off in Settings.
 * Your content goes to the AI you choose. Chat history stays in your WordPress database, and your own API keys are stored encrypted.
-* Plume adds suggested wording for your privacy policy under Settings → Privacy.
 
 == Screenshots ==
 

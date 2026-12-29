@@ -283,14 +283,14 @@ describe( 'index.js registration', () => {
 	} );
 
 	it( 'registers nothing, without throwing, when the commands store is missing', () => {
-		window.plumeCommands = { urls: URLS, };
+		window.plumeCommands = { urls: URLS };
 		mockStore.commandsStore = undefined;
 		expect( load ).not.toThrow();
 		expect( mockStore.registerCommand ).not.toHaveBeenCalled();
 	} );
 
 	it( 'registers the static commands and the current-post loader', () => {
-		window.plumeCommands = { urls: URLS, };
+		window.plumeCommands = { urls: URLS };
 		load();
 		expect( mockStore.registerCommand ).toHaveBeenCalledTimes( 4 );
 		expect( mockStore.registerCommandLoader ).toHaveBeenCalledTimes( 1 );
@@ -301,7 +301,7 @@ describe( 'index.js registration', () => {
 	} );
 
 	it( 'records a command use as a command_palette next_step_click', () => {
-		window.plumeCommands = { urls: URLS, };
+		window.plumeCommands = { urls: URLS };
 		// The isolate loads its own api-fetch stub, the one index.js posts through.
 		const { apiFetch } = load();
 		mockStore.registerCommand.mock.calls

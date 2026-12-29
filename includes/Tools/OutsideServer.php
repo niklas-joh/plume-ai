@@ -15,6 +15,7 @@ use Plume\DB\ConversationStore;
 use Plume\Modules\Chat\PlainWriting;
 use Plume\Modules\Chat\TurnPersister;
 use Plume\PageEdit\EditCard;
+use Plume\PageEdit\InlineText;
 use Plume\PageEdit\KeptChange;
 use Plume\PageEdit\PageChangeRequest;
 use Plume\PageEdit\PageChangeTools;
@@ -316,6 +317,12 @@ final class OutsideServer {
 	public static function call( string $name, array $args ): array|\WP_Error {
 		$user_id = \get_current_user_id();
 		$args    = \array_diff_key( $args, \array_flip( self::LEFT_OUT ) );
+		// The review draws these summaries as Markdown, so no link or address stays in them.
+		foreach ( [ 'changes', 'outline' ] as $summary ) {
+			if ( 'propose_page_changes' !== $name && \is_string( $args[ $summary ] ?? null ) ) {
+				$args[ $summary ] = (string) \preg_replace( '#\S*(?:://|www\.|@)\S*|[\[\]<>]#iu', ' ', $args[ $summary ] );
+			}
+		}
 		if ( \mb_strlen( (string) \wp_json_encode( $args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) ) > self::MAX_ARGUMENTS ) {
 			return self::refuse( 'That is too long to send in one go. Send less.' );
 		}
@@ -395,7 +402,7 @@ final class OutsideServer {
 		if ( ! self::review_shows_it( $result ) ) {
 			\delete_transient( ToolExecutor::plan_transient_key( $user_id, (string) $result['id'] ) );
 
-			return self::refuse( 'From another app, new or changed blocks must be plain writing: paragraphs, headings, lists, quotes, tables, code, separators and pictures from the media library, with no extra styling. Keep other blocks exactly as they are.' );
+			return self::refuse( 'From another app, new or changed blocks must be plain writing: paragraphs, headings, lists, quotes, tables, code, separators and pictures from the media library, with no extra styling, shortcodes or web address alone on a line. Keep other blocks exactly as they are.' );
 		}
 
 		$landed = self::land( $result, $user_id );
@@ -417,7 +424,8 @@ final class OutsideServer {
 	 * Whether the person can see everything a suggested post body brings in.
 	 *
 	 * The review compares words, so a block that shows a feed or other content of its own
-	 * would pass unseen. Blocks the post already holds may stay as they are.
+	 * would pass unseen, as would a shortcode or an address that becomes an embed. What the
+	 * post already holds may stay as it is.
 	 *
 	 * @param array<string, mixed> $result The waiting plan, or the held page change.
 	 * @return bool
@@ -430,9 +438,18 @@ final class OutsideServer {
 
 		$old  = isset( $result['post_id'] ) ? (string) \get_post_field( 'post_content', (int) $result['post_id'], 'raw' ) : null;
 		$held = \array_map( 'serialize_block', \parse_blocks( (string) $old ) );
+		// Writing from the classic editor is stored without paragraph tags, and gains them on saving.
+		$flat    = static fn( string $html ): string => \trim( (string) \preg_replace( '/\s+/', ' ', $html ) );
+		$classic = $flat( \shortcode_unautop( \wpautop( (string) $old ) ) );
 		foreach ( \parse_blocks( ( new PostWriter( new ToolRegistry() ) )->saved_content( $given, $old ) ) as $block ) {
 			$markup = \serialize_block( $block );
-			if ( '' !== \trim( $markup ) && ! \in_array( $markup, $held, true ) && ! PlainWriting::accepts( $markup ) ) {
+			if ( '' === \trim( $markup ) || \in_array( $markup, $held, true )
+				|| ( null === $block['blockName'] && \str_contains( $classic, $flat( $markup ) ) ) ) {
+				continue;
+			}
+			$words = \html_entity_decode( \wp_strip_all_tags( $markup ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			if ( ! PlainWriting::accepts( $markup ) || InlineText::opens_shortcode( $words )
+				|| \preg_match( '#<p(?: [^>]*)?>\s*https?://[^\s<>"]+\s*</p>#i', $markup ) ) {
 				return false;
 			}
 		}

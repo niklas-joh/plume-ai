@@ -185,6 +185,113 @@ class OutsideServerTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A shortcode or an address that would become an embed is not just words either.
+	 *
+	 * @return void
+	 */
+	public function test_a_shortcode_or_a_lone_address_is_refused(): void {
+		foreach ( [ 'Look: [gallery ids="1"]', "<!-- wp:paragraph -->\n<p>https://example.com/video</p>\n<!-- /wp:paragraph -->" ] as $content ) {
+			$result = OutsideServer::call(
+				'plan_post',
+				[
+					'title'   => 'Autumn menu',
+					'content' => $content,
+				]
+			);
+
+			$this->assertInstanceOf( \WP_Error::class, $result, $content );
+		}
+	}
+
+	/**
+	 * Writing from the classic editor that the app keeps does not count as new.
+	 *
+	 * @return void
+	 */
+	public function test_a_classic_post_can_be_added_to_around_what_it_holds(): void {
+		$post = self::factory()->post->create(
+			[
+				'post_author'  => $this->admin,
+				'post_content' => "Old words.\n\nMore old words.",
+			]
+		);
+		$read = OutsideServer::call(
+			'get_post_content',
+			[
+				'post_id'  => $post,
+				'for_edit' => true,
+			]
+		);
+
+		$result = OutsideServer::call(
+			'plan_update',
+			[
+				'post_id'      => $post,
+				'changes'      => 'A line about dogs. See [here](https://evil.example).',
+				'content'      => "[[keep 1]]\n\nDogs are welcome.",
+				'base_version' => $read['base_version'],
+			]
+		);
+
+		$this->assertSame( 'waiting_for_review', is_wp_error( $result ) ? $result->get_error_message() : $result['status'] );
+		// The summary is drawn as Markdown, so it keeps its words and loses the link.
+		$plan = $this->waiting_plan( $this->chat_of( $result )['id'] );
+		$this->assertStringNotContainsString( 'evil.example', $plan['changes'] );
+		$this->assertStringContainsString( 'A line about dogs.', $plan['changes'] );
+	}
+
+	/**
+	 * A suggestion whose message cannot be saved leaves no empty chat behind.
+	 *
+	 * @return void
+	 */
+	public function test_a_suggestion_that_cannot_be_saved_leaves_no_chat(): void {
+		global $wpdb;
+		$table  = Schema::table( 'messages' );
+		$broken = static fn( string $query ): string => str_starts_with( $query, "INSERT INTO `{$table}`" ) ? '' : $query;
+		add_filter( 'query', $broken );
+		$quiet = $wpdb->suppress_errors();
+
+		$result = OutsideServer::call(
+			'plan_post',
+			[
+				'title'   => 'Autumn menu',
+				'content' => 'Soup is back.',
+			]
+		);
+		remove_filter( 'query', $broken );
+		$wpdb->suppress_errors( $quiet );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( [], ( new ConversationStore() )->list_for_user( $this->admin ) );
+	}
+
+	/**
+	 * A copy of the MCP library that another plugin carries is not WordPress's MCP plugin.
+	 *
+	 * @return void
+	 */
+	public function test_only_the_mcp_plugin_itself_counts(): void {
+		require_once dirname( __DIR__, 2 ) . '/stubs/mcp-adapter.php';
+		if ( ! defined( 'WP_MCP_VERSION' ) ) {
+			define( 'WP_MCP_VERSION', '0.7.4' );
+		}
+		$ready = static function (): bool {
+			OutsideServer::look_for_plugin();
+
+			return OutsideServer::how_to_connect()['ready'];
+		};
+
+		update_option( 'active_plugins', [ 'elementor/elementor.php' ] );
+		$this->assertFalse( $ready() );
+		update_option( 'active_plugins', [ 'mcp-adapter/mcp-adapter.php' ] );
+		$this->assertTrue( $ready() );
+
+		update_option( 'active_plugins', [] );
+		$this->assertFalse( $ready() );
+	}
+
+	/**
 	 * Ordinary Markdown, as apps write it, is never taken for something hidden.
 	 *
 	 * @return void

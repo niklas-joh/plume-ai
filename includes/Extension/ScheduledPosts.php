@@ -29,7 +29,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * calls them only from a request that already passed its own permission check, with a user id it chose,
  * never one the request supplied. An add-on is trusted code on the site.
  *
- * It only creates: it cannot change or delete a post. The status is always `future`, whatever was passed.
+ * It only creates: it cannot change or delete a post that already existed. create() saves the post scheduled
+ * and create_draft() saves it as a draft, whatever status was passed.
  *
  * @since 2.6.0
  */
@@ -172,6 +173,54 @@ final class ScheduledPosts {
 		return [
 			'post_id'  => $post_id,
 			'edit_url' => (string) ( $result['edit_url'] ?? \get_edit_post_link( $post_id, 'raw' ) ),
+		];
+	}
+
+	/**
+	 * Create the post as a draft that keeps its date, for a person to schedule (capability 'posts.draft').
+	 *
+	 * Runs check() first, so the person must be able to schedule it. The text is saved as create() saves it and
+	 * then filtered with wp_kses_post(), whatever the person may post.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $post    As for check().
+	 * @param string              $date    As for check().
+	 * @param int                 $user_id The person the draft is created by.
+	 * @return array{post_id: int, edit_url: string}|array{code: string, message: string} The draft, or why not.
+	 */
+	public static function create_draft( array $post, string $date, int $user_id ): array {
+		$checked = self::check( $post, $date, $user_id );
+		if ( isset( $checked['code'] ) ) {
+			return $checked;
+		}
+
+		$result = ( new PostWriter( new ToolRegistry() ) )->create( [ 'status' => 'draft' ] + $checked['post'], $user_id );
+		if ( isset( $result['error'] ) ) {
+			return self::refusal( PlanApplier::CODE_FAILED, (string) $result['error'] );
+		}
+
+		$post_id   = (int) $result['post_id'];
+		$post_date = str_replace( 'T', ' ', $checked['date'] ) . ':00';
+		// A second save: a new draft is left undated, and the editor would then offer "Immediately".
+		$dated = \wp_update_post(
+			\wp_slash(
+				[
+					'ID'            => $post_id,
+					'post_content'  => \wp_kses_post( (string) \get_post_field( 'post_content', $post_id, 'raw' ) ),
+					'post_date'     => $post_date,
+					'post_date_gmt' => \get_gmt_from_date( $post_date ),
+					'edit_date'     => true,
+				]
+			),
+			true
+		);
+		if ( \is_wp_error( $dated ) ) {
+			return self::refusal( PlanApplier::CODE_FAILED, $dated->get_error_message() );
+		}
+
+		return [
+			'post_id'  => $post_id,
+			'edit_url' => (string) $result['edit_url'],
 		];
 	}
 

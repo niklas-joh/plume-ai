@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageEdit;
 
+use Plume\PageEdit\EditCard;
 use Plume\PageEdit\ElementorChange;
 use Plume\PageEdit\ElementorFields;
 use Plume\PageEdit\ElementorPage;
@@ -205,16 +206,30 @@ class ElementorChangeTest extends IntegrationTestCase {
 			$this->page,
 			[
 				'fingerprint' => ElementorPage::fingerprint( $this->page ),
-				'lines'       => [],
+				'lines'       => [ [ 'part' => 0 ] ],
 				'answer'      => '',
 			]
 		);
+		$chat   = [
+			[
+				'meta' => wp_json_encode(
+					[
+						EditCard::META_KEY => [
+							'id'     => $this->page,
+							'change' => $change,
+						],
+					]
+				),
+			],
+		];
 
 		$this->assertSame( 'waiting', ElementorChange::state( get_post( $this->page ), $change )['state'] );
+		$this->assertSame( [ $this->page ], EditCard::waiting_pages( $chat ) );
 
 		update_post_meta( $this->page, '_elementor_data', wp_slash( '[]' ) );
 
 		$this->assertSame( 'gone', ElementorChange::state( get_post( $this->page ), $change )['state'] );
+		$this->assertSame( [], EditCard::waiting_pages( $chat ) );
 	}
 
 	public function test_an_address_counts_as_given_only_when_typed_whole(): void {

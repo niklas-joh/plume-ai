@@ -102,11 +102,12 @@ final class ChatChange {
 	 * The newest of the chat's changes of this page that can still be applied and holds
 	 * something. A reply that changed nothing is kept too, for its answer.
 	 *
+	 * @since NEXT_VERSION
 	 * @param int   $post_id Page.
 	 * @param array $earlier IDs, newest first.
 	 * @return array{0: string, 1: array<string, mixed>|null} Its ID and what was kept.
 	 */
-	private static function waiting( int $post_id, array $earlier ): array {
+	public static function waiting( int $post_id, array $earlier ): array {
 		foreach ( $earlier as $id ) {
 			$kept = KeptChange::find( $id, \get_current_user_id(), $post_id );
 			if ( null !== $kept && ! empty( $kept['list'] ?? $kept['lines'] ?? [] ) ) {

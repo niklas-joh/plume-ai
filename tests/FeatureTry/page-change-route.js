@@ -1,9 +1,10 @@
 /**
- * Ask from Plume home to change the words of a plain published page, ask for one more change
- * before applying the first, then to redesign it, naming it by its title only. The real model
- * picks the tools. No request may open the post drawer: both wording changes are applied from
- * the one newest card and saved as a page, and the redesign is a separate draft that leaves
- * the page as it is.
+ * Ask from Plume home to change the words of a plain published page, ask whether that was done,
+ * ask for one more change before applying the first, then to redesign it, naming it by its title
+ * only. The real model picks the tools. No request may open the post drawer: both wording changes
+ * are applied from the one newest card and saved as a page, and the redesign is a separate draft
+ * that leaves the page as it is. The answer to the question is read from the try's screenshots:
+ * it must not deny the change that is waiting.
  */
 'use strict';
 
@@ -43,23 +44,22 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await ask(
 		'On my Visiting the bakery page, change the Sunday opening time from ten to nine.'
 	);
-	await page.getByRole( 'link', { name: /^Open the page/ } ).waitFor();
+	const cards = page.getByRole( 'link', { name: /^Open the page/ } );
+	await cards.first().waitFor();
+	// Asked while the change is still waiting, so the saved page does not have it.
+	await ask( 'Have you changed the Sunday time on that page?' );
+	await shot( 'asked-while-waiting' );
+	const before = await cards.count();
 	// The second change is asked for while the first is still waiting.
 	await ask(
 		'On that page, also say we open from Wednesday to Saturday, not Tuesday.'
 	);
-	const open = page.getByRole( 'link', { name: /^Open the page/ } ).nth( 1 );
+	const open = cards.nth( before );
 	await open.waitFor();
 	await noDrawer();
 	await shot( 'page-change-card' );
 
-	// A change chat has already worked out is put in as the page opens. Otherwise
-	// the editor waits for the person to ask.
-	const applies = ( await open.textContent() ).includes( 'apply' );
 	await open.click();
-	if ( ! applies ) {
-		await page.getByRole( 'button', { name: 'Make the change' } ).click();
-	}
 	await page.locator( '.plume-page-change__result' ).waitFor();
 	await shot( 'page-changed' );
 	await page.keyboard.press( 'Control+s' );
@@ -69,15 +69,15 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	} );
 
 	await home();
-	const before = await content();
-	if ( ! before.includes( 'nine' ) || ! before.includes( 'Wednesday' ) ) {
+	const saved = await content();
+	if ( ! saved.includes( 'nine' ) || ! saved.includes( 'Wednesday' ) ) {
 		throw new Error( 'The saved page does not hold both changes.' );
 	}
 	await ask( 'Now give my Visiting the bakery page a whole new design.' );
 	await page.getByRole( 'button', { name: 'Open the page' } ).waitFor();
 	await noDrawer();
 	await shot( 'new-design-card' );
-	if ( ( await content() ) !== before ) {
+	if ( ( await content() ) !== saved ) {
 		throw new Error( 'The page changed before anyone approved it.' );
 	}
 

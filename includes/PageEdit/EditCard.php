@@ -161,6 +161,39 @@ final class EditCard {
 	}
 
 	/**
+	 * The pages and posts with a change from a chat that can still be applied.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $messages Stored messages of the chat, oldest first.
+	 * @return int[] Their IDs.
+	 */
+	public static function waiting_pages( array $messages ): array {
+		$ids = [];
+		foreach ( $messages as $message ) {
+			$meta = \json_decode( (string) ( $message['meta'] ?? '' ), true );
+			$card = \is_array( $meta ) ? ( $meta[ self::META_KEY ] ?? null ) : null;
+			if ( \is_array( $card ) && (int) ( $card['id'] ?? 0 ) > 0 && ! empty( $card['change'] ) ) {
+				$ids[] = (int) $card['id'];
+			}
+		}
+
+		return array_values(
+			array_filter(
+				array_unique( $ids ),
+				static function ( int $post_id ) use ( $messages ): bool {
+					[ , $kept ] = ChatChange::waiting( $post_id, self::changes( $messages, $post_id ) );
+					if ( null === $kept || ! \get_post( $post_id ) ) {
+						return false;
+					}
+
+					// An Elementor change has a fingerprint, and is only offered for the page as it was then.
+					return ! isset( $kept['fingerprint'] ) || ElementorPage::fingerprint( $post_id ) === $kept['fingerprint'];
+				}
+			)
+		);
+	}
+
+	/**
 	 * The card a stored reply holds.
 	 *
 	 * @since NEXT_VERSION

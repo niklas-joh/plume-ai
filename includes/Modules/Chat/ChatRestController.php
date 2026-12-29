@@ -189,7 +189,7 @@ class ChatRestController {
 	 *                     a dropped connection is not run or charged twice.
 	 * @since NEXT_VERSION A new post draft, or a change to a saved post, waiting for review is sent
 	 *                     to the AI with the message (see WaitingDraft), unless `has_own_draft` says
-	 *                     the message holds it.
+	 *                     the message holds it. So is a note of the page changes not yet applied.
 	 * @throws \Throwable Rethrown after the unanswered message is removed. A ProviderException is
 	 *                    caught and mapped to a response instead (see fail_turn()).
 	 */
@@ -350,6 +350,7 @@ class ChatRestController {
 		}
 		$user_message_id = $store->add_message( $conv_id, 'user', $content, '', 0, $meta );
 		$history         = $store->get_messages( $conv_id );
+		$stored          = $history;
 		// Read before the history is shortened below, so an old reply still counts.
 		$read_others = TurnPersister::has_read_others( $history );
 		if ( ProviderFactory::AI_CLIENT_SLUG === $provider_slug ) {
@@ -386,7 +387,7 @@ class ChatRestController {
 		) )->build( $user_id, $surface, $context_post_id, $context_post, $changes_post > 0 );
 
 		$plan_intent   = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
-		$waiting_draft = $is_text_edit || $request->get_param( 'has_own_draft' ) ? '' : WaitingDraft::of( $user_id, $conv_id );
+		$waiting_draft = $is_text_edit || $request->get_param( 'has_own_draft' ) ? '' : WaitingDraft::of( $user_id, $conv_id, $stored );
 
 		return new TurnContext(
 			conv_id:         $conv_id,

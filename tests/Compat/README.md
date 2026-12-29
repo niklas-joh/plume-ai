@@ -29,7 +29,8 @@ page, on a laptop and a phone.
 - A setting saves, the editor saves a post, and Plume's REST routes answer.
 - An ordinary public page is unchanged.
 - A saved SEO title and description reach the public page.
-- With Contact Form 7 the form shows and fits a phone; an Elementor page is left alone.
+- With Contact Form 7 the form shows and fits a phone; an Elementor page is left alone by SEO, and a
+  change to it from chat can be shown, published and put back.
 - No PHP errors.
 
 ## Reading a result

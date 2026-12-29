@@ -463,7 +463,9 @@ export default function MiniChat( { postId } ) {
 					) }
 				</div>
 				{ m.page_card && <PageCard card={ m.page_card } inEditor /> }
-				{ m.edit_card && <EditPageCard card={ m.edit_card } /> }
+				{ m.edit_card && (
+					<EditPageCard card={ m.edit_card } chatId={ convId } />
+				) }
 				{ m.link_card && <LinkCard card={ m.link_card } /> }
 				{ m.showNextSteps && (
 					<ChatNextSteps

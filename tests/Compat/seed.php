@@ -174,6 +174,39 @@ switch ( $step ) {
 			clean_post_cache( $id );
 			$out['built_page']    = $id;
 			$out['built_changed'] = [ get_post_field( 'post_content', $id ), get_post_meta( $id, '_elementor_data', true ) ] !== $before;
+
+			// A second page with a change from chat waiting on it, which the browser then shows,
+			// publishes and puts back. A released version without the classes is not asked to.
+			if ( class_exists( '\Plume\PageEdit\ElementorCopy' ) ) {
+				$id = $publish( 'page', 'Changed page', '' );
+				update_post_meta( $id, '_elementor_edit_mode', 'builder' );
+				update_post_meta( $id, '_elementor_template_type', 'wp-page' );
+				update_post_meta( $id, '_elementor_version', ELEMENTOR_VERSION );
+				update_post_meta( $id, '_elementor_page_settings', [ 'hide_title' => 'yes' ] );
+				update_post_meta( $id, '_elementor_data', wp_slash( $data ) );
+				$out['change_page'] = $id;
+				$out['change']      = \Plume\PageEdit\KeptChange::keep(
+					1,
+					$id,
+					[
+						'fingerprint' => \Plume\PageEdit\ElementorPage::fingerprint( $id ),
+						'answer'      => '',
+						'lines'       => [
+							[
+								'id'      => 'c0a2',
+								'field'   => 'title',
+								'new'     => 'Words changed by Plume',
+								'label'   => 'Heading',
+								'after'   => 'Words changed by Plume',
+								'added'   => [],
+								'removed' => [],
+								'off'     => false,
+							],
+						],
+					],
+					DAY_IN_SECONDS
+				);
+			}
 		}
 		break;
 

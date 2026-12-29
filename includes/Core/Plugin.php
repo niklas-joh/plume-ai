@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\DB\Schema;
 use Plume\Extension\Hooks;
+use Plume\PageEdit\ElementorCopy;
 use Plume\Telemetry\EventsRestController;
 use Plume\Telemetry\PrivacyPolicy;
 use Plume\Telemetry\Telemetry;
@@ -303,6 +304,9 @@ class Plugin {
 		// from a version that scheduled it; the callback no longer exists.
 		wp_clear_scheduled_hook( 'plume_trial_check' );
 		wp_clear_scheduled_hook( ImageDrafts::CRON_HOOK );
+		// The unpublished copies go now, since the job that would remove them goes with them.
+		ElementorCopy::remove_all();
+		wp_unschedule_hook( ElementorCopy::CLEANUP );
 		wp_clear_scheduled_hook( 'plume_runs_housekeeping' );
 		wp_unschedule_hook( \Plume\PageMake\PageList::EXPIRY_HOOK );
 		Telemetry::on_deactivate();

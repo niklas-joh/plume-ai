@@ -17,6 +17,7 @@ use Plume\Modules\Chat\DraftPage;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;
+use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\PageEditing;
 
 /**
@@ -345,11 +346,25 @@ class ToolExecutor {
 			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
 			$result['editing_note'] = $this->opens_in_editor( $post, $user_id )
 				// Empty content, so no page is written only to be thrown away.
-				? 'This page is changed in the page editor, not here. If the user asks for a change to it, call plan_update for it with a short description in changes and content set to an empty string: they are then offered a way to make the change there. Do not write out a new version.'
+				? 'This page is not changed with this tool. If the user asks for a change to it, call plan_update for it with a short description in changes and content set to an empty string: they are then offered the change to check, or a way to make it in the page\'s own editor. Do not write out a new version.'
 				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether plan_update would only open this Elementor page's own change, and store no plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post named in the call.
+	 * @param int $user_id WordPress user ID performing the call.
+	 * @return bool
+	 */
+	public function opens_page( int $post_id, int $user_id ): bool {
+		$post = $post_id > 0 ? \get_post( $post_id ) : null;
+
+		return null !== $post && ElementorPage::uses( $post ) && $this->opens_in_editor( $post, $user_id );
 	}
 
 	/**
@@ -361,7 +376,7 @@ class ToolExecutor {
 	 * @return bool
 	 */
 	private function opens_in_editor( \WP_Post $post, int $user_id ): bool {
-		return \get_current_user_id() === $user_id && PageEditing::offers( $post->ID );
+		return \get_current_user_id() === $user_id && ( PageEditing::offers( $post->ID ) || ElementorPage::offers( $post->ID ) );
 	}
 
 	/**

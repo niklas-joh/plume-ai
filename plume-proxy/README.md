@@ -1207,6 +1207,10 @@ GROUP BY surface, step, trigger
 ORDER BY clicks DESC
 ```
 
+`page_change` records what became of a suggested change to an Elementor page: `outcome` in
+blob7, the plugin's own error code for a refusal in blob8, and whether parts of the page
+were left alone in blob12.
+
 The rate-limit `namespace_id`s in `wrangler.toml` (1101, 1102, 1201, 1202) must be
 unused elsewhere in the Cloudflare account.
 

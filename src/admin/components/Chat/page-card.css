@@ -93,3 +93,20 @@
 	align-self: stretch;
 	margin: 0;
 }
+
+/* The changes to an Elementor page, one tick each. */
+.plume-element-lines {
+	align-self: stretch;
+	margin: 0;
+	list-style: none;
+	overflow-wrap: anywhere;
+}
+
+.plume-element-lines li {
+	margin: 0;
+	padding-block: var(--plume-space-2, 8px);
+}
+
+.plume-element-lines .components-base-control__help span {
+	display: block;
+}

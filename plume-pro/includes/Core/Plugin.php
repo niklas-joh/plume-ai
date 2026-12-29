@@ -185,8 +185,8 @@ final class Plugin {
 	/**
 	 * Remove Plume Pro's own data. Runs from Freemius's `after_uninstall` action.
 	 *
-	 * Removes `plume_pro_*` data, the runs and proposals, and their options. The two run tables are
-	 * dropped only when Plume AI is no longer installed, so that they are not removed under it. On a
+	 * Removes `plume_pro_*` data, the runs and their options. The run table is dropped only when
+	 * Plume AI is no longer installed, so that it is not removed under it. On a
 	 * multisite network it cleans every site, because deleting a plugin removes its files for the
 	 * whole install.
 	 *
@@ -276,24 +276,25 @@ final class Plugin {
 	}
 
 	/**
-	 * Empty the run tables, and drop them when Plume AI's own data is gone too.
+	 * Empty the run table, and drop it when Plume AI's own data is gone too.
 	 *
 	 * @return void
 	 */
 	private static function delete_run_data(): void {
 		global $wpdb;
 
+		// Left behind when Plume Pro is deleted before the upgrade that drops it has run.
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}plume_proposals" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
 		if ( Schema::exists() ) {
+			$table = Schema::table( 'runs' );
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- One-off uninstall; the name comes from Schema::table().
+			$wpdb->query( "DELETE FROM {$table}" );
 			// Plume AI records its database version while it is installed, and removes it when it is deleted.
-			$drop = false === get_option( 'plume_db_version' );
-			foreach ( [ Schema::table( 'proposals' ), Schema::table( 'runs' ) ] as $table ) {
-				// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- One-off uninstall; the name comes from Schema::table().
-				$wpdb->query( "DELETE FROM {$table}" );
-				if ( $drop ) {
-					$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
-				}
-				// phpcs:enable
+			if ( false === get_option( 'plume_db_version' ) ) {
+				$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
 			}
+			// phpcs:enable
 		}
 		foreach ( [ 'plume_inbox_used', 'plume_inbox_waiting' ] as $option ) {
 			delete_option( $option );

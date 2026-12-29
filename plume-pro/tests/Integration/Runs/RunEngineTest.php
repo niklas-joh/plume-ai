@@ -208,6 +208,26 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Upgrading drops the table of proposals that older versions kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_upgrade_drops_the_table_of_proposals(): void {
+		global $wpdb;
+		// The test suite would otherwise make and drop a temporary table, which SHOW TABLES does not list.
+		remove_filter( 'query', [ $this, '_create_temporary_tables' ] );
+		remove_filter( 'query', [ $this, '_drop_temporary_tables' ] );
+		$table = $wpdb->prefix . 'plume_proposals';
+		$wpdb->query( "CREATE TABLE {$table} ( id INT )" ); // phpcs:ignore WordPress.DB
+		$this->assertSame( $table, $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) );
+
+		$this->assertTrue( Schema::create_tables() );
+
+		$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) );
+	}
+
+	/**
 	 * The tables are looked for once an hour, not on every request.
 	 *
 	 * @since NEXT_VERSION

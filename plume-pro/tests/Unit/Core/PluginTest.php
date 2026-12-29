@@ -198,6 +198,9 @@ class PluginTest extends TestCase {
 			public function get_var( string $query ): ?string {
 				return null;
 			}
+			public function query( string $query ): int {
+				return 0;
+			}
 			public function esc_like( string $text ): string {
 				return addcslashes( $text, '_%\\' );
 			}
@@ -244,6 +247,9 @@ class PluginTest extends TestCase {
 			public array $cleaned = [];
 			public function get_var( string $query ): ?string {
 				return null;
+			}
+			public function query( string $query ): int {
+				return 0;
 			}
 			public function esc_like( string $text ): string {
 				return addcslashes( $text, '_%\\' );
@@ -332,8 +338,8 @@ class PluginTest extends TestCase {
 	 */
 	public static function delete_orders(): array {
 		return [
-			'Plume Pro first, Plume AI still there' => [ '5', [ 'DELETE FROM wp_plume_proposals', 'DELETE FROM wp_plume_runs' ] ],
-			'Plume AI already deleted'              => [ false, [ 'DELETE FROM wp_plume_proposals', 'DROP TABLE IF EXISTS wp_plume_proposals', 'DELETE FROM wp_plume_runs', 'DROP TABLE IF EXISTS wp_plume_runs' ] ],
+			'Plume Pro first, Plume AI still there' => [ '5', [ 'DROP TABLE IF EXISTS wp_plume_proposals', 'DELETE FROM wp_plume_runs' ] ],
+			'Plume AI already deleted'              => [ false, [ 'DROP TABLE IF EXISTS wp_plume_proposals', 'DELETE FROM wp_plume_runs', 'DROP TABLE IF EXISTS wp_plume_runs' ] ],
 		];
 	}
 }

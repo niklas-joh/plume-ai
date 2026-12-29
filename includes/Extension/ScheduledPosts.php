@@ -206,7 +206,6 @@ final class ScheduledPosts {
 			\wp_slash(
 				[
 					'ID'            => $post_id,
-					'post_content'  => \wp_kses_post( (string) \get_post_field( 'post_content', $post_id, 'raw' ) ),
 					'post_date'     => $post_date,
 					'post_date_gmt' => \get_gmt_from_date( $post_date ),
 					'edit_date'     => true,

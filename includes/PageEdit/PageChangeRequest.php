@@ -24,9 +24,12 @@ use Plume\PageMake\PageRedesign;
 use Plume\PageMake\PageSource;
 use Plume\PageMake\PageTools;
 use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
+use Plume\Tiers\TierManager;
 use Plume\Tools\ToolExecutor;
+use Plume\Tools\ToolRegistry;
 
 /**
  * Checks the request, asks the model for a short list of changes and works out what they
@@ -110,6 +113,16 @@ final class PageChangeRequest {
 	 */
 	public static function switched_off(): \WP_Error {
 		return self::refuse( 'plume_page_editing_off', \__( 'Changing a page by asking is switched off on this site.', 'plume' ), 403 );
+	}
+
+	/**
+	 * One for the person signed in, with the site's own settings.
+	 *
+	 * @since NEXT_VERSION
+	 * @return self
+	 */
+	public static function for_current_user(): self {
+		return new self( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
 	}
 
 	/**

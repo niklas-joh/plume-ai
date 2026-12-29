@@ -13,11 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Providers\ProviderFactory;
-use Plume\Settings\ProviderSettings;
-use Plume\Tiers\TierManager;
-use Plume\Tools\ToolRegistry;
-
 /**
  * The two page abilities (see ToolAbilities). Chat's own request for a change answers with a
  * tool of the same name as PROPOSE, checked by the same code.
@@ -57,7 +52,7 @@ final class PageChangeTools {
 
 		return self::answer(
 			$post_id,
-			self::uses_elementor( $post_id ) ? ElementorChange::read( $post_id ) : self::page_requests()->read_saved( $post_id )
+			self::uses_elementor( $post_id ) ? ElementorChange::read( $post_id ) : PageChangeRequest::for_current_user()->read_saved( $post_id )
 		);
 	}
 
@@ -77,7 +72,7 @@ final class PageChangeTools {
 			PageChangeRequest::alone(
 				static fn(): array|\WP_Error => self::uses_elementor( $post_id )
 					? ElementorChange::propose_list( $post_id, $version, $args )
-					: self::page_requests()->propose_list( $post_id, $version, $args )
+					: PageChangeRequest::for_current_user()->propose_list( $post_id, $version, $args )
 			)
 		);
 	}
@@ -92,15 +87,6 @@ final class PageChangeTools {
 		$post = \get_post( $post_id );
 
 		return null !== $post && ElementorPage::uses( $post );
-	}
-
-	/**
-	 * The rules of a change to a WordPress page or post.
-	 *
-	 * @return PageChangeRequest
-	 */
-	private static function page_requests(): PageChangeRequest {
-		return new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
 	}
 
 	/**

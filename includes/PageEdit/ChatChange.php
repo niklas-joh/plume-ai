@@ -13,10 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-use Plume\Providers\ProviderFactory;
-use Plume\Settings\ProviderSettings;
-use Plume\Tiers\TierManager;
-use Plume\Tools\ToolRegistry;
 
 /**
  * Chat says which page. The change is worked out here, by the same request the editor makes,
@@ -60,7 +56,7 @@ final class ChatChange {
 
 			return $prepared + [ 'reply' => ElementorChange::reply( $prepared, \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5 ) ) ];
 		}
-		$requests = self::requests();
+		$requests = PageChangeRequest::for_current_user();
 		$result   = [] === $words ? null : $requests->propose_words( $post_id, $words, $waiting );
 		$result ??= $requests->propose_saved( $post_id, $request, $history, $metadata, $waiting );
 		if ( \is_wp_error( $result ) ) {
@@ -98,23 +94,13 @@ final class ChatChange {
 	public static function still_applies( int $post_id, array $kept ): bool {
 		// Only an Elementor change has a fingerprint.
 		if ( ! isset( $kept['fingerprint'] ) ) {
-			return self::requests()->still_applies( $post_id, $kept );
+			return PageChangeRequest::for_current_user()->still_applies( $post_id, $kept );
 		}
 
 		// Binning a page or losing the right to edit it leaves its fingerprint as it was.
 		return 'trash' !== \get_post_status( $post_id )
 			&& \current_user_can( 'edit_post', $post_id )
 			&& ElementorPage::fingerprint( $post_id ) === $kept['fingerprint'];
-	}
-
-	/**
-	 * What works out and checks changes of block pages.
-	 *
-	 * @since NEXT_VERSION
-	 * @return PageChangeRequest
-	 */
-	private static function requests(): PageChangeRequest {
-		return new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
 	}
 
 	/**

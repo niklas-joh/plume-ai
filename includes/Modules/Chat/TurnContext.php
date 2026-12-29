@@ -42,6 +42,7 @@ final class TurnContext {
 	 * @param string                                           $waiting_draft   The unsaved draft or proposed change as the provider is shown it (see WaitingDraft), or ''.
 	 * @param string                                           $schedule_at     Day a new post was asked for (`2026-12-24T09:30`, site time), or ''.
 	 * @param int                                              $context_post_id The post in context, already checked with read_post; 0 for none.
+	 * @param array<int, string>                               $quotes          Words picked in the post, by position in `$messages` (see SelectedPart).
 	 */
 	public function __construct(
 		public readonly int $conv_id,
@@ -58,5 +59,6 @@ final class TurnContext {
 		public readonly string $waiting_draft = '',
 		public readonly string $schedule_at = '',
 		public readonly int $context_post_id = 0,
+		public readonly array $quotes = [],
 	) {}
 }

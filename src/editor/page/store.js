@@ -24,24 +24,40 @@ const DEFAULT_STATE = {
 	// What a request that failed had already cost.
 	spent: 0,
 	outOfCredits: false,
+	// A refusal that asking the same thing again cannot change.
+	isFinal: false,
 	creditStatus: undefined,
 	// What the last answer did.
 	result: null,
 	history: [],
 	// Details to fill in that changes have brought since the editor opened.
 	toCheck: [],
+	// Which message of the chat asked, so that only its card shows the answer.
+	tag: null,
 };
 
 /**
  * Why a change could not be put into the page, for the person.
  *
- * @param {string} problem From applySections().
+ * @param {string}  problem From applySections().
+ * @param {boolean} isPost  Whether it is a post that is open.
  * @return {string}
  */
-function problemMessage( problem ) {
+function problemMessage( problem, isPost ) {
 	if ( 'invalid' === problem ) {
+		return isPost
+			? __(
+					'The editor could not read the change, so your post is as it was. Ask again, which uses credits.',
+					'plume'
+				)
+			: __(
+					'The editor could not read the change, so your page is as it was. Ask again, which uses credits.',
+					'plume'
+				);
+	}
+	if ( isPost ) {
 		return __(
-			'The editor could not read the change, so your page is as it was. Ask again, which uses credits.',
+			'You edited that part of the post while Plume was working, so nothing was changed. Ask again, which uses credits.',
 			'plume'
 		);
 	}
@@ -68,7 +84,9 @@ export function reducer( state = DEFAULT_STATE, action ) {
 				error: null,
 				spent: 0,
 				outOfCredits: false,
+				isFinal: false,
 				result: null,
+				tag: action.tag ?? null,
 			};
 		case 'CANCEL':
 			return { ...state, controller: null, cancelled: true };
@@ -90,10 +108,16 @@ export function reducer( state = DEFAULT_STATE, action ) {
 			return {
 				...state,
 				controller: null,
+				// A stopped earlier request says nothing about this one.
+				cancelled: false,
 				error: action.error,
 				spent: action.spent,
 				outOfCredits: action.outOfCredits,
+				isFinal: action.isFinal ?? false,
 				creditStatus: action.creditStatus ?? state.creditStatus,
+				tag: action.tag ?? state.tag,
+				// A refusal made before anything was sent leaves no earlier answer under it.
+				result: action.tag ? null : state.result,
 			};
 	}
 	return state;
@@ -110,6 +134,7 @@ export function reducer( state = DEFAULT_STATE, action ) {
  * @param {string}   path           Route to send it to.
  * @param {Object}   data           What goes with the page.
  * @param {string}   asked          The person's words.
+ * @param {?string}  [tag]          The chat message that asked, if one did.
  * @return {Promise<void>}
  */
 async function send(
@@ -117,14 +142,16 @@ async function send(
 	postId,
 	path,
 	data,
-	asked
+	asked,
+	tag = null
 ) {
 	const blockEditor = registry.select( 'core/block-editor' );
 	const editor = registry.select( 'core/editor' );
 	const root = pageRoot( blockEditor );
 	const sent = readSections( blockEditor.getBlocks( root ), serialize );
 	const controller = new window.AbortController();
-	dispatch( { type: 'START', controller } );
+	const isPost = 'post' === editor.getCurrentPostType?.();
+	dispatch( { type: 'START', controller, tag } );
 
 	let reply;
 	try {
@@ -161,6 +188,8 @@ async function send(
 	}
 
 	let problem = null;
+	// The blocks the change wrote, for a line round them.
+	let written = [];
 	if ( reply.sections ) {
 		const stillHere =
 			editor.getCurrentPostId() === postId &&
@@ -174,6 +203,9 @@ async function send(
 				)
 			: { problem: 'moved' };
 		if ( outcome.blocks ) {
+			written = outcome.blocks
+				.map( ( { clientId } ) => clientId )
+				.filter( ( id ) => ! sent.ids.includes( id ) );
 			registry
 				.dispatch( 'core/block-editor' )
 				.replaceInnerBlocks( root, outcome.blocks, false );
@@ -184,7 +216,7 @@ async function send(
 
 	dispatch( {
 		type: 'DONE',
-		error: problem ? problemMessage( problem ) : null,
+		error: problem ? problemMessage( problem, isPost ) : null,
 		creditStatus: reply.credit_status,
 		toCheck: problem ? [] : ( reply.to_check ?? [] ),
 		turn: { asked, answered: reply.answer.slice( 0, 2000 ) },
@@ -199,6 +231,7 @@ async function send(
 				reply.sections && ! problem
 					? editor.getEditedPostContent()
 					: null,
+			written,
 		},
 	} );
 }
@@ -214,30 +247,54 @@ export const actions = {
 		},
 
 	/**
+	 * Say that a change asked for from chat cannot be sent.
+	 *
+	 * @param {string} tag   The message that asked.
+	 * @param {string} error Why.
+	 * @return {Object} Action.
+	 */
+	refuse: ( tag, error ) => ( {
+		type: 'FAIL',
+		tag,
+		error,
+		spent: 0,
+		outOfCredits: false,
+		isFinal: true,
+	} ),
+
+	/**
 	 * Send what is in the box and put the answer into the page.
 	 *
-	 * @param {number}      postId  Page open in the editor.
-	 * @param {number|null} section The only section to change, or null.
+	 * @param {number}      postId          Page open in the editor.
+	 * @param {number|null} section         The only section to change, or null.
+	 * @param {Object}      [from]          Given where the chat beside the post asks.
+	 * @param {Object[]}    [from.history]  Its earlier exchanges, sent in place of the box's own.
+	 * @param {string}      [from.tag]      The message that asked.
 	 * @return {Function} Thunk.
 	 */
-	ask: ( postId, section ) => async ( thunk ) => {
-		const { request, controller: busy, history } = thunk.select.getState();
-		const asked = request.trim();
-		if ( ! asked || busy ) {
-			return;
-		}
-		await send(
-			thunk,
-			postId,
-			`/plume/v1/page-changes/${ postId }`,
-			{
-				request: asked,
-				...( null === section ? {} : { section } ),
-				history,
-			},
-			asked
-		);
-	},
+	ask:
+		( postId, section, from = {} ) =>
+		async ( thunk ) => {
+			const state = thunk.select.getState();
+			const { request, controller: busy } = state;
+			const history = from.history ?? state.history;
+			const asked = request.trim();
+			if ( ! asked || busy ) {
+				return;
+			}
+			await send(
+				thunk,
+				postId,
+				`/plume/v1/page-changes/${ postId }`,
+				{
+					request: asked,
+					...( null === section ? {} : { section } ),
+					history,
+				},
+				asked,
+				from.tag
+			);
+		},
 
 	/**
 	 * Apply a change chat has worked out. Where it cannot be, the person's words
@@ -298,11 +355,18 @@ export const selectors = {
 	getState: ( state ) => state,
 };
 
+let isRegistered = false;
+
 /**
- * Register the store. Called once, on a page that may be changed.
+ * Register the store, once: on a page that may be changed, or for the chat
+ * beside a post the first time it asks for a change.
  *
  * @return {void}
  */
 export function registerStore() {
+	if ( isRegistered ) {
+		return;
+	}
+	isRegistered = true;
 	register( createReduxStore( STORE_NAME, { reducer, actions, selectors } ) );
 }

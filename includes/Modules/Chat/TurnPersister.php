@@ -108,7 +108,8 @@ final class TurnPersister {
 		// Capped once, in to_meta(), and the body below reads the same list, so a reload shows what was shown live.
 		$step_meta = ChatSteps::to_meta( $result->steps );
 		$page_meta = null === $result->page_card ? [] : [ 'page_card' => $result->page_card ];
-		$edit_meta = null === $result->edit_card ? [] : [ EditCard::META_KEY => $result->edit_card ];
+		// A post's change is asked for once, by the answer to this send, so its card is not kept.
+		$edit_meta = null === $result->edit_card || ! empty( $result->edit_card['post'] ) ? [] : [ EditCard::META_KEY => $result->edit_card ];
 		$link_meta = null === $result->link_card ? [] : [ ChatCard::META_KEY => $result->link_card ];
 		// A reply that stopped short is marked, so nothing is offered as if it were whole.
 		$unfinished = TurnResult::COMPLETE === $result->turn_status ? [] : [ self::UNFINISHED_KEY => true ];

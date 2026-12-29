@@ -50,6 +50,7 @@ import ContextPicker from './ContextPicker';
  * @param {Function}      [props.onRemoveDraft]  Called when that pill's remove button is pressed.
  * @param {?number}       [props.draftCredits]   Price to state under the box, or null to state none.
  * @param {?ReactElement} [props.designControl]  The design button, where the person can make pages.
+ * @param {?Object}       [props.picked]         The part picked in the open post, `{ words, remove }`.
  * @return {ReactElement}
  *
  * @example
@@ -78,6 +79,7 @@ export default function Composer( {
 	onRemoveDraft,
 	draftCredits = null,
 	designControl = null,
+	picked = null,
 } ) {
 	const [ value, setValue ] = useState( initialValue );
 	const [ showPicker, setShowPicker ] = useState( false );
@@ -232,6 +234,31 @@ export default function Composer( {
 								onClick={ onDetach }
 								title={ __( 'Remove context', 'plume' ) }
 								aria-label={ __( 'Remove context', 'plume' ) }
+								type="button"
+							>
+								<X size={ 10 } strokeWidth={ 2 } />
+							</button>
+						</span>
+					</div>
+				) }
+				{ picked && (
+					<div className="plume-composer__attachment">
+						<span className="plume-composer__attachment-pill plume-composer__picked">
+							<span className="plume-composer__picked-text">
+								{ sprintf(
+									/* translators: %s: the first words of the part picked in the post. */
+									__( 'Only change: %s', 'plume' ),
+									picked.words
+								) }
+							</span>
+							<button
+								className="plume-composer__attachment-dismiss"
+								onClick={ () => {
+									picked.remove();
+									inputRef.current?.focus();
+								} }
+								title={ __( 'Remove selection', 'plume' ) }
+								aria-label={ __( 'Remove selection', 'plume' ) }
 								type="button"
 							>
 								<X size={ 10 } strokeWidth={ 2 } />

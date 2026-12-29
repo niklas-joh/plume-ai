@@ -19,12 +19,17 @@ use Plume\Core\Access;
 use Plume\Core\Connection;
 use Plume\Core\OwnKeyEnding;
 use Plume\DB\ConversationStore;
+use Plume\PageEdit\PageChangeRequest;
 use Plume\PageEdit\PageEditing;
+use Plume\PageEdit\PageEditor;
 use Plume\PageMake\PageLinks;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageRedesign;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Tools\ToolRegistry;
 
 /**
  * Enqueues block-editor assets for the Plume sidebar panel.
@@ -59,6 +64,9 @@ class EditorModule {
 		// Set on a page that may be changed by asking.
 		$page_edit = PageEditing::editor_data( isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0 );
 		$screen    = \get_current_screen();
+		// The chat beside the post, on both editors. A page with the change box keeps that instead.
+		$chat_column = null === $page_edit && null !== $screen && \in_array( $screen->base, [ 'post', 'site-editor' ], true );
+		$post_id     = isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0;
 
 		wp_localize_script(
 			'plume-editor',
@@ -78,8 +86,9 @@ class EditorModule {
 				'creditStatus'  => CreditStatus::for_user(),
 				'ownKeyEnding'  => OwnKeyEnding::for_credit_actions(),
 				'inlineRewrite' => $inline_rewrite,
-				// The chat beside the post, on both editors. A page with the change box keeps that instead.
-				'chatColumn'    => null === $page_edit && null !== $screen && \in_array( $screen->base, [ 'post', 'site-editor' ], true ),
+				'chatColumn'    => $chat_column,
+				// Whether a change asked for there is made in the post, so a picked part can limit it.
+				'changesPost'   => $chat_column && $post_id > 0 && self::changes_post( $post_id ),
 				// Plume's own chat screen, where the column cannot be shown.
 				'chatUrl'       => \admin_url( 'admin.php?page=plume' ),
 				// Set up already, so a phone may show the message box straight away.
@@ -92,6 +101,20 @@ class EditorModule {
 		);
 
 		ScreenAssets::enqueue_style( 'editor', [ 'wp-components' ] );
+	}
+
+	/**
+	 * Whether a change asked for beside this post is made in the post itself.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post open in the editor.
+	 * @return bool
+	 */
+	private static function changes_post( int $post_id ): bool {
+		$requests = new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+
+		// With a part picked, so that a long post counts.
+		return $requests->takes( $post_id, true );
 	}
 
 	/**

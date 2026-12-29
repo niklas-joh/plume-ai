@@ -103,6 +103,19 @@ function rearranged( change, proposed ) {
  * @return {string}
  */
 function label( change ) {
+	if ( 'add_text' === change.op ) {
+		const target = start( change.target_words );
+		// An empty post has nothing to name.
+		if ( ! target ) {
+			return __( 'New writing', 'plume' );
+		}
+		if ( 'before' === change.side ) {
+			/* translators: %s: the first words of a part. */
+			return sprintf( __( 'New writing above “%s”', 'plume' ), target );
+		}
+		/* translators: %s: the first words of a part. */
+		return sprintf( __( 'New writing below “%s”', 'plume' ), target );
+	}
 	if ( 'add_section' === change.op ) {
 		const target = start( change.target_words );
 		if ( 'before' === change.side ) {
@@ -156,7 +169,7 @@ function Change( { change, proposed } ) {
 	return (
 		<li>
 			<strong>{ label( change ) }</strong>
-			{ 'add_section' !== op && (
+			{ 'add_section' !== op && 'add_text' !== op && (
 				<span className="plume-change-list__before">
 					{ sprintf(
 						/* translators: %s: what the page said before. */

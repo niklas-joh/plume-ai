@@ -264,6 +264,35 @@ describe( 'the change store', () => {
 		] );
 	} );
 
+	it( 'carries what chat had said and marks the answer as its own', async () => {
+		apiFetch.mockResolvedValue( REPLY );
+		const history = [ { asked: 'Hello', answered: 'Hi' } ];
+
+		await actions.ask( 7, null, { history, tag: 'run-1' } )( thunk );
+
+		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.history ).toEqual( history );
+		expect( state.tag ).toBe( 'run-1' );
+		expect( state.result.written ).toEqual( [ 'new-Hours 9 to 5' ] );
+	} );
+
+	it( 'says why a change asked for from chat was not sent', () => {
+		dispatch( actions.refuse( 'run-2', 'The part has gone.' ) );
+
+		expect( state ).toMatchObject( {
+			tag: 'run-2',
+			error: 'The part has gone.',
+			isFinal: true,
+			result: null,
+		} );
+	} );
+
+	it( 'does not call a later refusal stopped', () => {
+		dispatch( { type: 'CANCEL' } );
+		dispatch( actions.refuse( 'run-2', 'The part has gone.' ) );
+
+		expect( state.cancelled ).toBe( false );
+	} );
+
 	it( 'changes nothing and keeps the request when another page is open by then', async () => {
 		apiFetch.mockImplementation( () => {
 			postId = 8;

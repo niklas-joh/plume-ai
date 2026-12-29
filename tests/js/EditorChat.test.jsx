@@ -21,6 +21,22 @@ jest.mock( '@wordpress/element', () => ( {
 jest.mock( '@wordpress/data', () => require( './helpers/editorData' ), {
 	virtual: true,
 } );
+jest.mock( '@wordpress/blocks', () => ( {} ), { virtual: true } );
+jest.mock( '../../src/editor/page/store', () => ( {
+	registerStore: jest.fn(),
+} ) );
+const mockPost = {
+	picked: null,
+	changing: false,
+	change: jest.fn( () => Promise.resolve( null ) ),
+};
+jest.mock( '../../src/editor/chat/postChange', () => ( {
+	usePickedPart: () => mockPost.picked,
+	useIsChanging: () => mockPost.changing,
+	changePost: ( asked ) => mockPost.change( asked ),
+	PostChangeCard: ( { card } ) => <p>{ `Change for ${ card.run }` }</p>,
+	PostChangeMarks: () => null,
+} ) );
 jest.mock( '@wordpress/plugins', () => ( { registerPlugin: jest.fn() } ), {
 	virtual: true,
 } );
@@ -648,5 +664,86 @@ describe( 'the chat beside the post', () => {
 				.click();
 		} );
 		expect( document.activeElement ).toBe( box() );
+	} );
+
+	describe( 'a change to the post', () => {
+		const REPLY = {
+			content: 'I will make that change.',
+			edit_card: { id: 12, post: true, title: 'Widgets' },
+		};
+		const posted = () =>
+			sent( 'POST', '/messages' ).map( ( call ) => call.data );
+
+		beforeEach( () => {
+			mockPost.picked = null;
+			mockPost.changing = false;
+			mockPost.change.mockClear();
+		} );
+
+		it( 'is asked for once, limited to the part picked when sent', async () => {
+			mockPost.picked = { id: 'block-b', words: 'Opening hours' };
+			await mount( { reply: REPLY } );
+
+			expect( column().textContent ).toContain(
+				'Only change: Opening hours'
+			);
+
+			await send( 'Shorten it' );
+
+			const run = posted()[ 0 ].request_id;
+			expect( posted()[ 0 ].quote ).toBe( 'Opening hours' );
+			expect( posted()[ 0 ].open_post_id ).toBe( 12 );
+			expect( mockPost.change ).toHaveBeenCalledTimes( 1 );
+			expect( mockPost.change ).toHaveBeenCalledWith( {
+				postId: 12,
+				request: 'Shorten it',
+				blockId: 'block-b',
+				onCost: expect.any( Function ),
+				history: [],
+				tag: run,
+			} );
+			expect( column().textContent ).toContain( `Change for ${ run }` );
+			expect(
+				column().querySelector( '.plume-bubble__quote' ).textContent
+			).toBe( 'Opening hours' );
+		} );
+
+		it( 'covers the whole post where nothing was picked', async () => {
+			await mount( { reply: REPLY } );
+
+			await send( 'Fix the spelling' );
+
+			expect( posted()[ 0 ] ).not.toHaveProperty( 'quote' );
+			expect( mockPost.change.mock.calls[ 0 ][ 0 ].blockId ).toBeNull();
+		} );
+
+		it( 'goes with the exchanges before it, so that "yes" is understood', async () => {
+			await mount( { reply: REPLY } );
+
+			await send( 'Shall I shorten it?' );
+			await send( 'Yes, do that' );
+
+			expect( mockPost.change.mock.calls[ 1 ][ 0 ].history ).toEqual( [
+				{ asked: 'Shall I shorten it?', answered: REPLY.content },
+			] );
+		} );
+
+		it( 'is not asked for when the reply was stopped', async () => {
+			await mount( { reply: { ...REPLY, status: 'stopped' } } );
+
+			await send( 'Shorten it' );
+
+			expect( mockPost.change ).not.toHaveBeenCalled();
+		} );
+
+		it( 'holds the next message until it is in the post', async () => {
+			mockPost.changing = true;
+			await mount( { reply: REPLY } );
+
+			await send( 'And the title' );
+
+			expect( posted() ).toHaveLength( 0 );
+			expect( box().value ).toBe( 'And the title' );
+		} );
 	} );
 } );

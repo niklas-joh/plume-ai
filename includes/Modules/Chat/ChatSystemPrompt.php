@@ -56,9 +56,10 @@ final class ChatSystemPrompt {
 	 * @param string        $surface         Plugin screen the request came from.
 	 * @param int           $context_post_id Post in context, 0 for none.
 	 * @param \WP_Post|null $context_post    That post, null for none.
+	 * @param bool          $changes_post    Whether a change to it is made in the post itself; since NEXT_VERSION.
 	 * @return string
 	 */
-	public function build( int $user_id, string $surface, int $context_post_id, ?\WP_Post $context_post ): string {
+	public function build( int $user_id, string $surface, int $context_post_id, ?\WP_Post $context_post, bool $changes_post = false ): string {
 		$is_text_edit = Surface::EDITOR_BLOCK === $surface;
 
 		$system = $this->injector->build_system_prompt(
@@ -85,6 +86,10 @@ final class ChatSystemPrompt {
 			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
 				. str_replace( "'", "\u{2019}", SiteBrief::clean( $context_post->post_title, self::CONTEXT_TITLE_MAX_LENGTH ) )
 				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
+			if ( $changes_post ) {
+				// The change is worked out from what is on the person's screen, so the saved copy is not read first.
+				$system .= " It is open in the editor beside this chat. For a change to its words or blocks, do not read it first and do not write the new text anywhere: call plan_update with post_id={$context_post_id}, a short description in changes and content set to an empty string, and the change is made in the post.";
+			}
 		}
 
 		return $system;

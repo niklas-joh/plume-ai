@@ -86,7 +86,10 @@ const stores = {
 		actions: {},
 	},
 	'core/block-editor': {
-		selectors: { isTyping: () => state.typing },
+		selectors: {
+			isTyping: () => state.typing,
+			getSelectedBlockClientId: () => null,
+		},
 		actions: {},
 	},
 	'core/interface': {
@@ -127,8 +130,9 @@ const stores = {
 	},
 };
 
-const select = ( name ) => stores[ name ].selectors;
-const dispatch = ( name ) => stores[ name ].actions;
+// A store nothing has registered reads as nothing, as in WordPress.
+const select = ( name ) => stores[ name ]?.selectors;
+const dispatch = ( name ) => stores[ name ]?.actions;
 
 function useSelect( callback ) {
 	useSyncExternalStore( subscribe, () => version );
@@ -142,4 +146,5 @@ module.exports = {
 	select,
 	dispatch,
 	useSelect,
+	useDispatch: dispatch,
 };

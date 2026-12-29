@@ -37,6 +37,21 @@ function HostedSeoCard( props ) {
 }
 
 /**
+ * What came of a change asked for in the post open beside the chat.
+ *
+ * @param {Object}  props
+ * @param {Object}  props.card     The reply's `edit_card`.
+ * @param {boolean} props.isNewest The last message, with no reply on its way.
+ * @return {?ReactElement} Nothing away from the editor.
+ */
+function HostedPostChange( { card, isNewest } ) {
+	const { PostChangeCard } = useChatHost();
+	return PostChangeCard ? (
+		<PostChangeCard card={ card } isNewest={ isNewest } />
+	) : null;
+}
+
+/**
  * Renders a single chat message bubble.
  *
  * AI messages are rendered as sanitised Markdown; user messages are plain text,
@@ -52,6 +67,7 @@ function HostedSeoCard( props ) {
  * @param {Object}  props.message              Message object from the conversation history.
  * @param {string}   props.message.role           Either 'user' or 'assistant'.
  * @param {string}   props.message.content        Message text (Markdown for AI, plain text for user).
+ * @param {string}   [props.message.quote]        The first words of the part picked in the post when it was sent.
  * @param {number}   [props.message.credits] Credit cost displayed in the meta line for AI messages.
  * @param {string}   [props.message.model_label]  Model name, shown beside the tokens only.
  * @param {number|string} [props.message.tokens]  Tokens used, shown in place of credits when chat runs on
@@ -233,6 +249,9 @@ function MessageBubble( {
 			{ isAI && ! message.isError && (
 				<StepList steps={ message.steps } />
 			) }
+			{ ! isAI && message.quote && (
+				<p className="plume-bubble__quote">{ message.quote }</p>
+			) }
 			<div className="plume-bubble__content">{ renderContent() }</div>
 			{ message.isError && onRetry && (
 				<div className="plume-bubble__actions">
@@ -305,11 +324,17 @@ function MessageBubble( {
 					inEditor={ !! host.post }
 				/>
 			) }
-			{ isAI && message.edit_card && (
+			{ isAI && message.edit_card && ! message.edit_card.post && (
 				<EditPageCard
 					card={ message.edit_card }
 					chatId={ chatId }
 					onPrompt={ onPrompt }
+				/>
+			) }
+			{ isAI && message.edit_card?.post && (
+				<HostedPostChange
+					card={ message.edit_card }
+					isNewest={ isNewest }
 				/>
 			) }
 			{ isAI && message.link_card && (

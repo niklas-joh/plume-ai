@@ -50,11 +50,12 @@ final class PageEditor {
 	 * open, which the caller checks.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int $post_id Page.
+	 * @param int  $post_id     Page.
+	 * @param bool $allow_posts Whether a post is taken too: only the change asked for in the editor is.
 	 * @return \WP_Post|\WP_Error
 	 */
-	public function access( int $post_id ): \WP_Post|\WP_Error {
-		$post = $this->readable( $post_id );
+	public function access( int $post_id, bool $allow_posts = false ): \WP_Post|\WP_Error {
+		$post = $this->readable( $post_id, $allow_posts );
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
@@ -66,10 +67,20 @@ final class PageEditor {
 			require_once ABSPATH . 'wp-admin/includes/post.php';
 		}
 		if ( ! \use_block_editor_for_post( $post ) ) {
-			return $this->refuse( 'plume_page_classic', \__( 'Only pages made in the WordPress editor can be changed here.', 'plume' ) );
+			return $this->refuse(
+				'plume_page_classic',
+				'post' === $post->post_type
+					? \__( 'Only posts made in the WordPress editor can be changed here.', 'plume' )
+					: \__( 'Only pages made in the WordPress editor can be changed here.', 'plume' )
+			);
 		}
 		if ( $this->is_listing_page( $post->ID ) || ! $this->template_shows_content( $post ) ) {
-			return $this->refuse( 'plume_page_template', \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' ) );
+			return $this->refuse(
+				'plume_page_template',
+				'post' === $post->post_type
+					? \__( 'What visitors see here comes from the theme\'s template, not from this post, so changing the post would not show. Edit it in the Site Editor.', 'plume' )
+					: \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' )
+			);
 		}
 
 		return PageWrites::locked_by_someone( $post ) ?? $post;
@@ -81,10 +92,11 @@ final class PageEditor {
 	 * classic editor.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int $post_id Page.
+	 * @param int  $post_id     Page.
+	 * @param bool $allow_posts Whether a post is taken too.
 	 * @return \WP_Post|\WP_Error
 	 */
-	public function readable( int $post_id ): \WP_Post|\WP_Error {
+	public function readable( int $post_id, bool $allow_posts = false ): \WP_Post|\WP_Error {
 		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
 			return $this->forbidden();
 		}
@@ -93,8 +105,8 @@ final class PageEditor {
 		if ( null === $post || 'trash' === $post->post_status ) {
 			return $this->refuse( 'plume_page_not_found', \__( 'That page no longer exists.', 'plume' ) );
 		}
-		// Posts keep the chat beside them.
-		if ( 'page' !== $post->post_type ) {
+		// Posts are changed from the chat beside them, and nowhere else.
+		if ( 'page' !== $post->post_type && ! ( $allow_posts && 'post' === $post->post_type ) ) {
 			return $this->refuse( 'plume_page_type', \__( 'Only pages can be changed this way.', 'plume' ) );
 		}
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
@@ -104,8 +116,14 @@ final class PageEditor {
 		if ( null !== $builder ) {
 			return $this->refuse(
 				'plume_page_builder',
-				/* translators: %s: name of a page builder, such as Elementor. */
-				\sprintf( \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ), $builder )
+				\sprintf(
+					'post' === $post->post_type
+						/* translators: %s: name of a page builder, such as Elementor. */
+						? \__( 'Only posts made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' )
+						/* translators: %s: name of a page builder, such as Elementor. */
+						: \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ),
+					$builder
+				)
 			);
 		}
 

@@ -89,7 +89,7 @@ final class TurnRunner {
 		$system        = $context->system;
 		$user_id       = $context->user_id;
 		// The provider's copy, extended per iteration; $context->messages stays as the person typed it.
-		$messages = WaitingDraft::ahead_of_request( $context->messages, $context->waiting_draft );
+		$messages = WaitingDraft::ahead_of_request( SelectedPart::ahead_of( $context->messages, $context->quotes ), $context->waiting_draft );
 
 		// editor_block gets no tools, so the provider's text comes
 		// back through the bare-text path below in a single call.
@@ -272,7 +272,7 @@ final class TurnRunner {
 				if ( 'find_pictures' === $tool_name && $pictures_read ) {
 					$refusal = [ 'error' => __( 'Pictures were already looked up for this message. Use what was found.', 'plume' ) ];
 				} elseif ( $pictures_read && 'plan_page' !== $tool_name && $this->writes( $tool_name )
-					&& ! ( 'plan_update' === $tool_name && $this->tool_executor->opens_page( (int) ( $tu['input']['post_id'] ?? 0 ), $user_id ) ) ) {
+					&& ! ( 'plan_update' === $tool_name && $this->tool_executor->opens_page( $tu['input'], $user_id ) ) ) {
 					$change_failed = true;
 					$refusal       = [ 'error' => __( 'Pictures are only looked up for pages, so after looking for them only a page can be written in the same message. Ask for other changes on their own.', 'plume' ) ];
 				}
@@ -375,12 +375,18 @@ final class TurnRunner {
 				// Whatever was said while asking for the change is dropped for the fixed line.
 				$observer->on_text_reset();
 				$edit_post = get_post( $edit_card['id'] );
+				$in_post   = $edit_post && 'post' === $edit_post->post_type;
 				$message   = $edit_post && ElementorPage::uses( $edit_post )
 					// Stopped before it was prepared.
 					? __( 'Nothing has been changed.', 'plume' )
 					: __( 'That page is changed in the page editor. Open it below, where your request will be waiting in the box for you to send.', 'plume' );
+				if ( $in_post ) {
+					// The open post: the editor asks for the change itself, with what is on screen.
+					$edit_card['post'] = true;
+					$message           = __( 'You asked for a change to this post. Plume makes it in the editor, where you can check it and undo it.', 'plume' );
+				}
 				// Once, for the page the card leads to. Not run again if it fails: the card still works.
-				if ( ! $observer->should_stop() ) {
+				if ( ! $in_post && ! $observer->should_stop() ) {
 					$subject = ChatSteps::entry( 'page_change', [], [ 'title' => $edit_card['title'] ] )['subject'];
 					$observer->on_step_start( $iteration, 'page_change' );
 					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface, $edit_words );

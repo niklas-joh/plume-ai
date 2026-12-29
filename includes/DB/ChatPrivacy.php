@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\DB;
 
+use Plume\Modules\Chat\SelectedPart;
 use Plume\PageMake\PageList;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -113,6 +114,14 @@ final class ChatPrivacy {
 					),
 					// Messages are plain text, so anything that looks like HTML is shown as typed.
 					'value' => \esc_html( (string) $message['content'] ),
+				];
+				$quote    = SelectedPart::of( $message );
+				if ( '' === $quote ) {
+					continue;
+				}
+				$fields[] = [
+					'name'  => \__( 'Part of the post sent with it', 'plume' ),
+					'value' => \esc_html( $quote ),
 				];
 			}
 			$data[] = [

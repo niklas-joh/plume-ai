@@ -29,10 +29,16 @@ function nextLocalKey() {
  * Build the message for something the person sent.
  *
  * @param {string} content Message text.
+ * @param {string} [quote] The words of the part picked in the post.
  * @return {Object} Message for the conversation state.
  */
-export function toUserMessage( content ) {
-	return { role: 'user', content, localKey: nextLocalKey() };
+export function toUserMessage( content, quote = '' ) {
+	return {
+		role: 'user',
+		content,
+		localKey: nextLocalKey(),
+		...( quote && { quote } ),
+	};
 }
 
 /**

@@ -40,22 +40,6 @@ final class PlannedPosts {
 	public const FIELD = 'plume_planned';
 
 	/**
-	 * Seconds the waiting-count is cached, to avoid a query on every admin page load.
-	 *
-	 * @since NEXT_VERSION
-	 * @var int
-	 */
-	private const COUNT_CACHE_TTL = 300;
-
-	/**
-	 * Transient that holds the cache generation; bumped whenever a planned draft changes state.
-	 *
-	 * @since NEXT_VERSION
-	 * @var string
-	 */
-	private const COUNT_CACHE_GEN_KEY = 'plume_pro_plan_gen';
-
-	/**
 	 * Hook the field and what happens on publishing.
 	 *
 	 * @since NEXT_VERSION
@@ -65,9 +49,6 @@ final class PlannedPosts {
 		\add_action( 'rest_api_init', [ self::class, 'register_field' ] );
 		\add_filter( 'wp_insert_post_data', [ self::class, 'date_on_publish' ], 10, 2 );
 		\add_action( 'transition_post_status', [ self::class, 'forget_on_publish' ], 10, 3 );
-		\add_action( 'added_post_meta', [ self::class, 'maybe_invalidate_count_cache' ], 10, 3 );
-		\add_action( 'updated_post_meta', [ self::class, 'maybe_invalidate_count_cache' ], 10, 3 );
-		\add_action( 'deleted_post_meta', [ self::class, 'maybe_invalidate_count_cache' ], 10, 3 );
 	}
 
 	/**
@@ -141,46 +122,12 @@ final class PlannedPosts {
 	}
 
 	/**
-	 * Expire the waiting-count cache when a planned draft is created, changed or removed.
-	 *
-	 * Hooked to `added_post_meta`, `updated_post_meta` and `deleted_post_meta`. Returns immediately
-	 * for any key other than self::META, so the overhead on other meta changes is negligible.
-	 *
-	 * @since NEXT_VERSION
-	 * @param int|string[] $meta_id  Meta ID, or an array of them for deletions.
-	 * @param int          $post_id  The post whose meta changed.
-	 * @param string       $meta_key The meta key.
-	 * @return void
-	 */
-	public static function maybe_invalidate_count_cache( $meta_id, $post_id, $meta_key ): void {
-		if ( self::META === $meta_key ) {
-			\delete_transient( self::COUNT_CACHE_GEN_KEY );
-		}
-	}
-
-	/**
 	 * How many planned drafts dated today or later the current person may edit, for the menu and the home page.
-	 *
-	 * The result is cached per user for up to COUNT_CACHE_TTL seconds and invalidated whenever
-	 * a planned draft changes state (create, publish, delete), restoring the previously cached behaviour.
 	 *
 	 * @since NEXT_VERSION
 	 * @return int
 	 */
 	public static function waiting_count(): int {
-		$gen = \get_transient( self::COUNT_CACHE_GEN_KEY );
-		if ( false === $gen ) {
-			$gen = (string) time();
-			\set_transient( self::COUNT_CACHE_GEN_KEY, $gen, DAY_IN_SECONDS );
-		}
-
-		$key    = 'plume_pro_plan_cnt_' . \get_current_user_id();
-		$cached = \get_transient( $key );
-
-		if ( is_array( $cached ) && isset( $cached['gen'] ) && $cached['gen'] === $gen ) {
-			return (int) $cached['count'];
-		}
-
 		$query = new \WP_Query(
 			[
 				'post_type'      => 'post',
@@ -198,15 +145,6 @@ final class PlannedPosts {
 			]
 		);
 
-		$count = (int) $query->found_posts;
-		\set_transient(
-			$key,
-			[
-				'count' => $count,
-				'gen'   => $gen,
-			],
-			self::COUNT_CACHE_TTL
-		);
-		return $count;
+		return (int) $query->found_posts;
 	}
 }

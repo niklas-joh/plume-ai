@@ -372,10 +372,11 @@ final class ElementorChange {
 	/**
 	 * A part as the model is told it.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array $part Part.
 	 * @return array<string, mixed>
 	 */
-	private static function described( array $part ): array {
+	public static function described( array $part ): array {
 		$limit = match ( $part['fixed'] ?? 0 ) {
 			1       => [ 'no_copy' => true ],
 			2       => [ 'fixed' => true ],
@@ -538,8 +539,12 @@ final class ElementorChange {
 	 */
 	private static function step( string $kind, array $step, array $parts, array $map, array $known ): array|\WP_Error {
 		$part = $parts[ (int) ( $step['part'] ?? -1 ) ] ?? null;
-		if ( null === $part || ! isset( $map[ $part['id'] ] ) ) {
+		if ( null === $part ) {
 			return self::bad( 'There is no such part. Use only the part numbers given.' );
+		}
+		// What sits inside a form, tabs or the like is not in the map.
+		if ( ! isset( $map[ $part['id'] ] ) ) {
+			return self::bad( 'That part cannot be moved, removed or copied from here. Leave it, and say so.' );
 		}
 		$id      = $part['id'];
 		$element = $map[ $id ]['element'];
@@ -612,7 +617,7 @@ final class ElementorChange {
 				continue;
 			}
 			// Only what is inside the copy can be worded with it.
-			for ( $above = $new['id']; '' !== $above && $above !== $id; $above = $map[ $above ]['parent'] ) {
+			for ( $above = $new['id']; '' !== $above && $above !== $id; $above = $map[ $above ]['parent'] ?? '' ) {
 				continue;
 			}
 			if ( $above !== $id || ( null !== $line && ! str_starts_with( $new['field'], "{$list}.{$line}." ) ) ) {

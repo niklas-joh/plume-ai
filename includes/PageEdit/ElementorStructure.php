@@ -25,8 +25,8 @@ final class ElementorStructure {
 	/**
 	 * Every element by its ID, with the ID of the one it sits in and how freely it may be
 	 * handled, which is as freely as the least free thing it holds. See ElementorFields::fixed().
-	 * `own` leaves what it holds out. What sits inside a widget, such as the panels of a nested
-	 * accordion, is that widget's own business and is not listed.
+	 * `own` leaves what it holds out. Only what sits in a plain box is listed: the panels of a
+	 * nested accordion or the fields of a newer form are that element's own business.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<mixed> $elements The page's elements.
@@ -39,8 +39,8 @@ final class ElementorStructure {
 		foreach ( $elements as $element ) {
 			++$section;
 			$id = (string) ( $element['id'] ?? '' );
-			// A widget's panels must stay in step with its titles, so nothing inside one is handled alone.
-			$inside = empty( $element['widgetType'] ) ? self::map( (array) ( $element['elements'] ?? [] ), $id ) : [];
+			// Panels must stay in step with their titles, so only what sits in a plain box is handled alone.
+			$inside = \in_array( $element['elType'] ?? '', ElementorFields::BOXES, true ) ? self::map( (array) ( $element['elements'] ?? [] ), $id ) : [];
 			$own    = ElementorFields::fixed( $element );
 			$map   += [
 				$id => [

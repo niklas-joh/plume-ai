@@ -167,6 +167,28 @@ class ElementorStructureTest extends IntegrationTestCase {
 			'script in text'   => [ self::widget( 'a', 'text-editor', [ 'editor' => '<p>Hi</p><script>x()</script>' ] ), 2 ],
 			'script unlisted'  => [ self::widget( 'a', 'counter', [ 'prefix' => '<img src=x onerror=x()>' ] ), 2 ],
 			'form in a line'   => [ self::widget( 'a', 'icon-list', [ 'icon_list' => [ [ 'text' => '<form></form>' ] ] ] ), 2 ],
+			'script after >'   => [ self::widget( 'a', 'text-editor', [ 'editor' => '<img alt=">" src=x onerror=x()>' ] ), 2 ],
+			'script address'   => [ self::widget( 'a', 'counter', [ 'prefix' => '<a href="java&#115;cript:x()">x</a>' ] ), 2 ],
+			'script link'      => [ self::widget( 'a', 'button', [ 'link' => [ 'url' => 'javascript:x()' ] ] ), 2 ],
+			'base address'     => [ self::widget( 'a', 'counter', [ 'prefix' => '<base href="//example.org/">' ] ), 2 ],
+			'tag left open'    => [ self::widget( 'a', 'counter', [ 'prefix' => '<img src=x onerror=x() ' ] ), 2 ],
+			'role visibility'  => [ self::box( 'a', [], 'container', [ 'enabled_visibility' => 'yes' ] ), 2 ],
+			'own JavaScript'   => [ self::box( 'a', [], 'container', [ 'custom_js' => 'x()' ] ), 2 ],
+			'hidden for all'   => [
+				self::box(
+					'a',
+					[],
+					'container',
+					[
+						'hide_desktop' => 'hidden-desktop',
+						'hide_tablet'  => 'hidden-tablet',
+						'hide_mobile'  => 'hidden-mobile',
+					]
+				),
+				2,
+			],
+			'hidden on phones' => [ self::box( 'a', [], 'container', [ 'hide_mobile' => 'hidden-mobile' ] ), 0 ],
+			'a title'          => [ self::widget( 'a', 'heading', [ 'title' => 'JavaScript: the basics' ] ), 0 ],
 			'formatting only'  => [ self::widget( 'a', 'text-editor', [ 'editor' => '<p><span style="color:red">Red</span></p>' ] ), 1 ],
 			'spacer'           => [ self::widget( 'a', 'spacer', [] ), 0 ],
 		];
@@ -342,37 +364,63 @@ class ElementorStructureTest extends IntegrationTestCase {
 		$this->assertSame( 'Main heading removed', self::checked( [ 'remove' => [ [ 'part' => $n['oneh'] ] ] ] )['lines'][0]['label'] );
 	}
 
-	public function test_described_sets_no_copy_and_fixed_flags_and_box_type(): void {
-		$ref = new \ReflectionMethod( ElementorChange::class, 'described' );
-		$ref->setAccessible( true );
-		$make = static fn( int $fixed, ?array $holds = null ): array => [
-			'number' => 1,
-			'fixed'  => $fixed,
-			'widget' => 'heading',
-			'fields' => [],
-			'left'   => [],
-		] + ( null !== $holds ? [ 'holds' => $holds ] : [] );
+	public function test_the_model_is_told_which_parts_it_cannot_copy_or_move(): void {
+		$page = [
+			self::box(
+				'row',
+				[
+					self::widget( 'red', 'text-editor', [ 'editor' => '<p><span style="color:red">Red</span></p>' ] ),
+					self::widget( 'raw', 'html', [ 'html' => '<i>x</i>' ] ),
+					self::widget( 'free', 'heading', [ 'title' => 'Bouquets' ] ),
+				]
+			),
+		];
 
-		// fixed == 0: no limit flags.
-		$plain = $ref->invoke( null, $make( 0 ) );
-		$this->assertArrayNotHasKey( 'no_copy', $plain );
-		$this->assertArrayNotHasKey( 'fixed', $plain );
+		$told = array_map( [ ElementorChange::class, 'described' ], ElementorStructure::with_boxes( ElementorFields::parts( $page ), ElementorStructure::map( $page ) ) );
 
-		// fixed == 1: no_copy, not fixed.
-		$soft = $ref->invoke( null, $make( 1 ) );
-		$this->assertSame( true, $soft['no_copy'] );
-		$this->assertArrayNotHasKey( 'fixed', $soft );
+		$this->assertSame(
+			[
+				[ 'no_copy' => true ],
+				[ 'fixed' => true ],
+				[],
+				// The box holds something that stays where it is, so it stays too.
+				[ 'fixed' => true ],
+			],
+			array_map( static fn( array $part ): array => array_intersect_key( $part, array_flip( [ 'no_copy', 'fixed' ] ) ), $told )
+		);
+	}
 
-		// fixed == 2: fixed, not no_copy.
-		$hard = $ref->invoke( null, $make( 2 ) );
-		$this->assertSame( true, $hard['fixed'] );
-		$this->assertArrayNotHasKey( 'no_copy', $hard );
+	public function test_nothing_inside_a_newer_form_or_tabs_is_handled_on_its_own(): void {
+		$page = [
+			self::box( 'row', [ self::card( 'one', 'Bouquets' ) ] ),
+			self::box( 'form', [ self::box( 'done', [ self::widget( 'thanks', 'heading', [ 'title' => 'Thank you' ] ) ], 'e-form-success-message' ) ], 'e-form' ),
+		];
+		$this->store( $page );
+		$n = self::numbers( $page );
 
-		// Box with fixed == 1: type box, holds forwarded, no_copy set.
-		$box = $ref->invoke( null, $make( 1, [ 10, 11 ] ) );
-		$this->assertSame( 'box', $box['type'] );
-		$this->assertSame( [ 10, 11 ], $box['holds'] );
-		$this->assertSame( true, $box['no_copy'] );
+		$this->assertWPError( self::checked( [ 'remove' => [ [ 'part' => $n['thanks'] ] ] ], $page ) );
+		$this->assertWPError( self::checked( [ 'add' => [ [ 'part' => $n['thanks'] ] ] ], $page ) );
+		$this->assertWPError( self::checked( [ 'move' => [ [ 'part' => $n['thanks'], 'after' => $n['oneh'] ] ] ], $page ) );
+		// A copy cannot be given words that belong inside the form either.
+		$this->assertWPError(
+			self::checked(
+				[
+					'add' => [
+						[
+							'part'    => $n['one'],
+							'changes' => [
+								[
+									'part'  => $n['thanks'],
+									'field' => 'title',
+									'value' => 'Other',
+								],
+							],
+						],
+					],
+				],
+				$page
+			)
+		);
 	}
 
 	public function test_no_copy_widget_can_be_moved_and_removed_but_not_copied(): void {

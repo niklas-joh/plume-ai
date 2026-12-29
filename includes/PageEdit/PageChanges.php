@@ -342,7 +342,8 @@ final class PageChanges {
 		if ( '' === $text || str_contains( $text, '<!--' ) || preg_match( '#^[ \t>*+-]*https?://\S+[ \t]*$#mi', $text ) ) {
 			return $refused;
 		}
-		$markup = ( new ContentNormaliser() )->normalise( $text );
+		// A bare return is a new line once the editor has read it, so it is one here too.
+		$markup = str_replace( [ "\r\n", "\r" ], "\n", ( new ContentNormaliser() )->normalise( $text ) );
 		$seen   = html_entity_decode( $markup, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		// Looked for again in what comes out, as WordPress looks for an embed, since the writing
 		// can spell an address in ways the line above does not read.

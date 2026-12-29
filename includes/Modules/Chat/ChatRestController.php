@@ -123,6 +123,11 @@ class ChatRestController {
 							'default'           => '',
 							'sanitize_callback' => 'sanitize_text_field',
 						],
+						// The post open in the editor, which is the only one a change is written into.
+						'open_post_id'    => [
+							'type'    => 'integer',
+							'default' => 0,
+						],
 						// The first words of the part picked in the post open beside the chat.
 						'quote'           => [
 							'type'              => 'string',
@@ -365,7 +370,9 @@ class ChatRestController {
 
 		$injector = $this->make_voice_injector();
 		// Decided here, once, so the model is told the same thing wherever it is told.
+		// An attached post that is not the open one cannot be written into.
 		$changes_post = 'editor_chat' === $surface && $context_post
+			&& absint( $request->get_param( 'open_post_id' ) ) === $context_post_id
 			&& mb_strlen( (string) $content ) <= PageChangeRestController::MAX_REQUEST_LENGTH
 			&& StarterRunner::WRITE_POST !== $request->get_param( 'starter' )
 			&& $this->changes_in_post( $context_post_id, '' !== $quote )

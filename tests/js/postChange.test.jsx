@@ -120,6 +120,9 @@ describe( 'changePost', () => {
 		mockChange.result = { credits: 3 };
 
 		const onCost = jest.fn();
+		mockActions.ask.mockImplementationOnce( () => {
+			mockChange.creditStatus = { is_low: true };
+		} );
 
 		await changePost( { ...asked, onCost } );
 
@@ -130,13 +133,13 @@ describe( 'changePost', () => {
 		} );
 		expect( onCost ).toHaveBeenCalledWith( {
 			credits: 3,
-			credit_status: null,
+			credit_status: { is_low: true },
 		} );
 	} );
 
-	it( 'says nothing of the credits left where the answer did not', async () => {
+	it( 'passes on no older figure where the answer says nothing of credits', async () => {
 		const onCost = jest.fn();
-		mockChange.creditStatus = undefined;
+		mockChange.creditStatus = { is_low: false };
 
 		await changePost( { ...asked, onCost } );
 

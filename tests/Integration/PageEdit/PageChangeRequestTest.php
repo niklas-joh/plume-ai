@@ -556,6 +556,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			'a disguise mid writing'   => [ "Intro\n&#104;ttps://example.org/x\nmore" ],
 			'an address as markup'     => [ '<p>https://youtu.be/dQw4w9WgXcQ</p>' ],
 			'a block comment'          => [ '<!-- wp:html -->x<!-- /wp:html -->' ],
+			'an address between returns' => [ 'Intro&#13;https://youtu.be/dQw4w9WgXcQ&#13;more' ],
 			'a picture'                => [ '![a](https://example.org/a.jpg)' ],
 			'a script behind a link'   => [ '[click](javascript:alert(1))' ],
 		];
@@ -624,6 +625,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 				'content'         => 'Say we open daily.',
 				'surface'         => 'editor_chat',
 				'context_post_id' => $id,
+				'open_post_id'    => $id,
 				'quote'           => 'Monday to Friday.',
 			]
 		)->get_data();
@@ -665,6 +667,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 				'content'         => 'Say we open daily.',
 				'surface'         => 'editor_chat',
 				'context_post_id' => $id,
+				'open_post_id'    => $id,
 			]
 		)->get_data();
 
@@ -678,6 +681,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			'a new title too'    => [ [], [ 'new_title' => 'Open daily' ], 1 ],
 			'a new status too'   => [ [], [ 'status' => 'publish' ], 1 ],
 			'a long post'        => [ [], [], 31 ],
+			'a long request'     => [ [ 'content' => str_repeat( 'a', 2001 ) ], [], 1 ],
 		];
 	}
 
@@ -692,6 +696,25 @@ class PageChangeRequestTest extends IntegrationTestCase {
 
 		$this->assertTrue( empty( $reply['edit_card'] ) );
 		$this->assertNotNull( $reply['pending_plan'] );
+	}
+
+	public function test_a_change_to_an_attached_post_that_is_not_open_goes_the_usual_way(): void {
+		$open          = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$attached      = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$revises       = $this->revises( $attached );
+		$revises['tool_calls'][0]['arguments']['content'] = '<p>Daily.</p>';
+		$this->replies = [ $revises ];
+
+		$reply = $this->say( $this->chat(), 'Change this one.', $attached, $open );
+
+		$this->assertTrue( empty( $reply['edit_card'] ) );
+		$this->assertNotNull( $reply['pending_plan'] );
+	}
+
+	public function test_a_post_is_refused_wherever_only_pages_are_taken(): void {
+		$id = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+
+		$this->assertSame( 'plume_page_type', ( new PageEditor( new ToolRegistry() ) )->access( $id )->get_error_code() );
 	}
 
 	public function test_a_change_is_made_in_the_post_only_where_it_can_be(): void {
@@ -1286,7 +1309,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		return (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
 	}
 
-	private function say( int $conversation, string $words, int $beside = 0 ): array {
+	private function say( int $conversation, string $words, int $beside = 0, ?int $open = null ): array {
 		return (array) $this->rest_do(
 			'POST',
 			"/plume/v1/conversations/{$conversation}/messages",
@@ -1294,6 +1317,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 				'content'         => $words,
 				'surface'         => 'editor_chat',
 				'context_post_id' => $beside,
+				'open_post_id'    => $open ?? $beside,
 			]
 		)->get_data();
 	}

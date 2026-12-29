@@ -679,6 +679,7 @@ describe( 'the chat beside the post', () => {
 
 			const run = posted()[ 0 ].request_id;
 			expect( posted()[ 0 ].quote ).toBe( 'Opening hours' );
+			expect( posted()[ 0 ].open_post_id ).toBe( 12 );
 			expect( mockPost.change ).toHaveBeenCalledTimes( 1 );
 			expect( mockPost.change ).toHaveBeenCalledWith( {
 				postId: 12,
@@ -701,6 +702,17 @@ describe( 'the chat beside the post', () => {
 
 			expect( posted()[ 0 ] ).not.toHaveProperty( 'quote' );
 			expect( mockPost.change.mock.calls[ 0 ][ 0 ].blockId ).toBeNull();
+		} );
+
+		it( 'goes with the exchanges before it, so that "yes" is understood', async () => {
+			await mount( { reply: REPLY } );
+
+			await send( 'Shall I shorten it?' );
+			await send( 'Yes, do that' );
+
+			expect( mockPost.change.mock.calls[ 1 ][ 0 ].history ).toEqual( [
+				{ asked: 'Shall I shorten it?', answered: REPLY.content },
+			] );
 		} );
 
 		it( 'is not asked for when the reply was stopped', async () => {

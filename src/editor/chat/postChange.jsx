@@ -143,12 +143,14 @@ export async function changePost( asked ) {
 		}
 	}
 	dispatch( STORE_NAME ).setRequest( request );
+	const before = select( STORE_NAME ).getState().creditStatus;
 	await dispatch( STORE_NAME ).ask( postId, section, { history, tag } );
 	const state = select( STORE_NAME ).getState();
 	asked.onCost?.( {
 		credits: state.result?.credits ?? state.spent,
-		// Left out when the answer says nothing of it, so what is shown stays.
-		...( undefined !== state.creditStatus && {
+		// Left out when this answer says nothing of it: an older figure would
+		// replace what the chat has just shown.
+		...( before !== state.creditStatus && {
 			credit_status: state.creditStatus,
 		} ),
 	} );

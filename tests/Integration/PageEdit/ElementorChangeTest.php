@@ -171,8 +171,8 @@ class ElementorChangeTest extends IntegrationTestCase {
 		$tools    = new ToolExecutor( new ToolRegistry() );
 
 		// A designed block page keeps the guard as it was.
-		$this->assertFalse( $tools->opens_page( $designed, get_current_user_id() ) );
-		$this->assertFalse( $tools->opens_page( $post, get_current_user_id() ) );
-		$this->assertFalse( $tools->opens_page( 0, get_current_user_id() ) );
+		$this->assertFalse( $tools->opens_page( [ 'post_id' => $designed ], get_current_user_id() ) );
+		$this->assertFalse( $tools->opens_page( [ 'post_id' => $post ], get_current_user_id() ) );
+		$this->assertFalse( $tools->opens_page( [], get_current_user_id() ) );
 	}
 }

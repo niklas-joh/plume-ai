@@ -245,6 +245,10 @@ class ConversationsRestController {
 					if ( 'user' === ( $message['role'] ?? '' ) && '' !== $request_id ) {
 						$message['request_id'] = $request_id;
 					}
+					$quote = SelectedPart::of( $message );
+					if ( 'user' === ( $message['role'] ?? '' ) && '' !== $quote ) {
+						$message['quote'] = $quote;
+					}
 					// Stored as {action, post_id} only: links and titles are rebuilt for this reader.
 					if ( 'assistant' === ( $message['role'] ?? '' ) ) {
 						$message['post_actions'] = ChatPostActions::hydrate( ChatPostActions::from_meta( $message['meta'] ), $user_id, $state );

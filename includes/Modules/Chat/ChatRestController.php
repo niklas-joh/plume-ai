@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\PageChangeRequest;
+use Plume\PageEdit\PageChangeRestController;
+use Plume\PageEdit\PageEditor;
 use Plume\Content\PostDrafting;
 use Plume\Core\PlainText;
 use Plume\Core\RestApi;
@@ -119,6 +122,12 @@ class ChatRestController {
 							'type'              => 'string',
 							'default'           => '',
 							'sanitize_callback' => 'sanitize_text_field',
+						],
+						// The first words of the part picked in the post open beside the chat.
+						'quote'           => [
+							'type'              => 'string',
+							'default'           => '',
+							'sanitize_callback' => [ SelectedPart::class, 'clean' ],
 						],
 						// The message carries the person's own version of the draft that waits.
 						'has_own_draft'   => [
@@ -312,7 +321,29 @@ class ChatRestController {
 		}
 		[ $provider, $provider_slug, $model ] = $answering;
 
-		$user_message_id = $store->add_message( $conv_id, 'user', $content, '', 0, '' === $request_id ? [] : [ 'request_id' => $request_id ] );
+		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
+		// text-editor instruction and no post context. Chat adds no instruction of
+		// its own: each tool's description says how to use it.
+		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
+		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
+
+		// Checked before the prompt is built, not after: the post ID reaches the
+		// plume_content_locale filter, so a post the caller may not read must not be
+		// named to a third-party callback either.
+		$context_post = $context_post_id > 0 ? get_post( $context_post_id ) : null;
+		if ( ! ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) ) {
+			$context_post    = null;
+			$context_post_id = 0;
+		}
+		// Words from a post are taken only from the chat beside one the person may edit.
+		$quote = 'editor_chat' === $surface && $context_post && \current_user_can( 'edit_post', $context_post_id )
+			? SelectedPart::clean( $request->get_param( 'quote' ) )
+			: '';
+		$meta  = '' === $request_id ? [] : [ 'request_id' => $request_id ];
+		if ( '' !== $quote ) {
+			$meta[ SelectedPart::META_KEY ] = $quote;
+		}
+		$user_message_id = $store->add_message( $conv_id, 'user', $content, '', 0, $meta );
 		$history         = $store->get_messages( $conv_id );
 		// Read before the history is shortened below, so an old reply still counts.
 		$read_others = TurnPersister::has_read_others( $history );
@@ -330,28 +361,21 @@ class ChatRestController {
 			],
 			$history
 		);
+		$quotes   = array_filter( array_map( [ SelectedPart::class, 'of' ], array_values( $history ) ) );
 
 		$injector = $this->make_voice_injector();
-		// Ask Plume (editor_block) is a text edit, not the chat assistant: it gets a
-		// text-editor instruction and no post context. Chat adds no instruction of
-		// its own: each tool's description says how to use it.
-		$is_text_edit    = Surface::EDITOR_BLOCK === $surface;
-		$context_post_id = $is_text_edit ? 0 : absint( $request->get_param( 'context_post_id' ) );
-
-		// Checked before the prompt is built, not after: the post ID reaches the
-		// plume_content_locale filter, so a post the caller may not read must not be
-		// named to a third-party callback either.
-		$context_post = $context_post_id > 0 ? get_post( $context_post_id ) : null;
-		if ( ! ( $context_post instanceof \WP_Post && \current_user_can( 'read_post', $context_post_id ) ) ) {
-			$context_post    = null;
-			$context_post_id = 0;
-		}
-		$this->tool_executor->start_turn( $context_post, $user_id, $read_others );
+		// Decided here, once, so the model is told the same thing wherever it is told.
+		$changes_post = 'editor_chat' === $surface && $context_post
+			&& mb_strlen( (string) $content ) <= PageChangeRestController::MAX_REQUEST_LENGTH
+			&& StarterRunner::WRITE_POST !== $request->get_param( 'starter' )
+			&& $this->changes_in_post( $context_post_id, '' !== $quote )
+			? $context_post_id : 0;
+		$this->tool_executor->start_turn( $context_post, $user_id, $read_others, $changes_post );
 
 		$system = ( new ChatSystemPrompt(
 			$injector,
 			fn(): string => $this->site_brief( $provider->supports_tools() )
-		) )->build( $user_id, $surface, $context_post_id, $context_post );
+		) )->build( $user_id, $surface, $context_post_id, $context_post, $changes_post > 0 );
 
 		$plan_intent   = TerminalStateGuard::plan_intent( (string) $content, $context_post_id, $surface );
 		$waiting_draft = $is_text_edit || $request->get_param( 'has_own_draft' ) ? '' : WaitingDraft::of( $user_id, $conv_id );
@@ -371,7 +395,22 @@ class ChatRestController {
 			waiting_draft:   $waiting_draft,
 			schedule_at:     (string) $request->get_param( 'schedule_at' ),
 			context_post_id: $context_post_id,
+			quotes:          $quotes,
 		);
+	}
+
+	/**
+	 * Whether a change to this post is made in the post itself (see PageChangeRequest::takes()).
+	 *
+	 * @since NEXT_VERSION
+	 * @param int  $post_id  Post open in the editor.
+	 * @param bool $selected Whether one part of it is picked.
+	 * @return bool
+	 */
+	private function changes_in_post( int $post_id, bool $selected ): bool {
+		$requests = new PageChangeRequest( new PageEditor( $this->tool_registry ), $this->make_provider_factory(), $this->current_tier() );
+
+		return $requests->takes( $post_id, $selected );
 	}
 
 	/**

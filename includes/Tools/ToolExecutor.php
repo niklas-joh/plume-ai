@@ -48,6 +48,14 @@ class ToolExecutor {
 	private bool $read_others = false;
 
 	/**
+	 * The open post whose changes are made in the editor this turn, or 0.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private int $changes_post = 0;
+
+	/**
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.0.0
@@ -68,10 +76,12 @@ class ToolExecutor {
 	 * @param \WP_Post|null $open_post Post open in the editor, whose title the model is told, or null.
 	 * @param int           $user_id   WordPress user ID of the person chatting.
 	 * @param bool          $earlier   Whether an earlier message of the same chat read someone else's writing.
+	 * @param int           $changes_post The open post when a change to it is made in the editor, or 0.
 	 * @return void
 	 */
-	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false ): void {
-		$this->read_others = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
+	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false, int $changes_post = 0 ): void {
+		$this->read_others  = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
+		$this->changes_post = $changes_post;
 	}
 
 	/**
@@ -350,21 +360,44 @@ class ToolExecutor {
 				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 
+		if ( $post->ID === $this->changes_post ) {
+			$result['editing_note'] = 'This post is open in the editor beside this chat. If the user asks for a change to its words or blocks, call plan_update for it with a short description in changes and content set to an empty string: the change is then made in the post. Do not write out a new version.';
+		}
+
 		return $result;
 	}
 
 	/**
-	 * Whether plan_update would only open this Elementor page's own change, and store no plan.
+	 * Whether plan_update would only hand the change to an editor, and store no plan.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int $post_id Post named in the call.
-	 * @param int $user_id WordPress user ID performing the call.
+	 * @param array $args    Arguments of the call.
+	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return bool
 	 */
-	public function opens_page( int $post_id, int $user_id ): bool {
-		$post = $post_id > 0 ? \get_post( $post_id ) : null;
+	public function opens_page( array $args, int $user_id ): bool {
+		$post_id = \absint( $args['post_id'] ?? 0 );
+		$post    = $post_id > 0 ? \get_post( $post_id ) : null;
 
-		return null !== $post && ElementorPage::uses( $post ) && $this->opens_in_editor( $post, $user_id );
+		return null !== $post && ( $this->is_change_in_post( $args, $user_id ) || ( ElementorPage::uses( $post ) && $this->opens_in_editor( $post, $user_id ) ) );
+	}
+
+	/**
+	 * Whether a call asks only for a change to the words or blocks of the open post.
+	 *
+	 * A new title, status or other field is left to the plan and its card, as before.
+	 *
+	 * @param array $args    Arguments of the call.
+	 * @param int   $user_id WordPress user ID performing the call.
+	 * @return bool
+	 */
+	private function is_change_in_post( array $args, int $user_id ): bool {
+		return $this->changes_post > 0
+			&& \absint( $args['post_id'] ?? 0 ) === $this->changes_post
+			&& \get_current_user_id() === $user_id
+			&& '' === (string) ( $args['new_title'] ?? '' )
+			&& '' === (string) ( $args['status'] ?? '' )
+			&& empty( $args['meta_fields'] );
 	}
 
 	/**
@@ -715,6 +748,17 @@ class ToolExecutor {
 		// Refused here too, so the model is told and no approval card appears.
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
+		}
+
+		// The open post: the editor makes the change from what is on screen, so no new body is written.
+		// Only plan_update asks for a description, and only it is sent there.
+		if ( $changes_required && $this->is_change_in_post( $args, $user_id ) ) {
+			return [
+				'error'   => 'This post is changed in the editor, not rewritten.',
+				'status'  => 'open_page',
+				'post_id' => $post->ID,
+				'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			];
 		}
 
 		// The new body would replace a designed one. No card appears, so nothing can be approved.

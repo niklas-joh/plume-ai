@@ -409,8 +409,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			case 'someone else':
 				wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 				break;
-			case 'a post':
-				$id = $this->page( $sections, [ 'post_type' => 'post' ] );
+			case 'a pattern':
+				$id = $this->page( $sections, [ 'post_type' => 'wp_block' ] );
 				break;
 			case 'open elsewhere':
 				update_post_meta( $id, '_edit_lock', time() . ':' . self::factory()->user->create( [ 'role' => 'editor' ] ) );
@@ -459,7 +459,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		return [
 			[ 'switched off', 'plume_page_editing_off', 403 ],
 			[ 'someone else', 'rest_forbidden', 403 ],
-			[ 'a post', 'plume_page_type', 409 ],
+			[ 'a pattern', 'plume_page_type', 409 ],
 			[ 'open elsewhere', 'plume_page_locked', 409 ],
 			[ 'live pages off', 'plume_page_switched_off', 409 ],
 			[ 'updates off', 'plume_page_switched_off', 409 ],
@@ -469,6 +469,172 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			[ 'too long for one go', 'plume_page_select_section', 413 ],
 			[ 'half a block', 'plume_page_broken', 409 ],
 			[ 'still working', 'plume_page_busy', 409 ],
+		];
+	}
+
+	public function test_a_post_takes_plain_writing_and_keeps_no_copy(): void {
+		$id            = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$this->replies = [ $this->proposes( [ $this->writes( 1, "## Parking\n\nParking is free." ) ] ) ];
+
+		$data = $this->ask( $id, [ self::WORDS ] )->get_data();
+
+		$this->assertSame( [ 0, null, null ], array_column( $data['sections'], 'from' ) );
+		$this->assertStringContainsString( '<!-- wp:heading', $data['sections'][1]['markup'] );
+		$this->assertStringContainsString( '<p>Parking is free.</p>', $data['sections'][2]['markup'] );
+		$this->assertStringNotContainsString( 'Parking', get_post( $id )->post_content );
+		$this->assertSame( [], BeforeCopies::all( $id ) );
+		$this->assertStringContainsString( '"add_text"', (string) wp_json_encode( $this->calls[0]['tools'] ) );
+	}
+
+	public function test_an_empty_post_can_be_written_in(): void {
+		$id            = $this->page( [], [ 'post_type' => 'post' ] );
+		$this->replies = [ $this->proposes( [ $this->writes( 0, 'First words.' ) ] ) ];
+
+		$data = $this->ask( $id, [] )->get_data();
+
+		$this->assertStringContainsString( '<p>First words.</p>', $data['sections'][0]['markup'] );
+	}
+
+	/**
+	 * @dataProvider writing_that_is_not_plain
+	 */
+	public function test_writing_that_holds_more_than_words_is_refused_and_not_asked_for_again( string $text ): void {
+		$id            = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$this->replies = [ $this->proposes( [ $this->writes( 1, $text ) ] ), $this->proposes( [ $this->writes( 1, 'Plain.' ) ] ) ];
+
+		$response = $this->ask( $id, [ self::WORDS ] );
+
+		$this->assertSame( 'plume_page_bad_change', $response->get_data()['code'] ?? wp_json_encode( $response->get_data() ) );
+		$this->assertCount( 1, $this->calls );
+	}
+
+	public static function writing_that_is_not_plain(): array {
+		return [
+			'a shortcode'              => [ 'See [gallery] here' ],
+			'a shortcode in disguise'  => [ 'See &#91;gallery&#93; here' ],
+			'an address alone'         => [ "Watch this:\n\nhttps://youtu.be/dQw4w9WgXcQ" ],
+			'a block comment'          => [ '<!-- wp:html -->x<!-- /wp:html -->' ],
+			'a picture'                => [ '![a](https://example.org/a.jpg)' ],
+			'a script behind a link'   => [ '[click](javascript:alert(1))' ],
+		];
+	}
+
+	public function test_code_in_new_writing_stays_words_on_the_screen(): void {
+		$id            = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$this->replies = [ $this->proposes( [ $this->writes( 1, 'Hello <script>alert(1)</script>' ) ] ) ];
+
+		$markup = $this->ask( $id, [ self::WORDS ] )->get_data()['sections'][1]['markup'];
+
+		$this->assertStringNotContainsString( '<script', $markup );
+		$this->assertStringContainsString( '&lt;script', $markup );
+	}
+
+	public function test_a_post_takes_no_designed_section_and_a_page_no_plain_writing(): void {
+		$post          = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$page          = $this->page( [ self::WORDS ] );
+		$section       = [
+			'op'      => 'add_section',
+			'after'   => 1,
+			'section' => [
+				'type'  => 'text',
+				'tone'  => 'plain',
+				'title' => 'Parking',
+				'text'  => 'Parking is free.',
+			],
+		];
+		$this->replies = [
+			$this->proposes( [ $section ] ),
+			$this->proposes( [ $section ] ),
+			$this->proposes( [ $this->writes( 1, 'Plain.' ) ] ),
+			$this->proposes( [ $this->writes( 1, 'Plain.' ) ] ),
+		];
+
+		$this->assertSame( 'plume_page_bad_change', $this->ask( $post, [ self::WORDS ] )->get_data()['code'] );
+		$this->assertSame( 'plume_page_bad_change', $this->ask( $page, [ self::WORDS ] )->get_data()['code'] );
+	}
+
+	public function test_with_part_of_a_post_selected_writing_goes_only_beside_it(): void {
+		$id            = $this->page( [ self::HEADING, self::WORDS ], [ 'post_type' => 'post' ] );
+		$this->replies = [ $this->proposes( [ $this->writes( 0, 'At the start.' ) ] ), $this->proposes( [ $this->writes( 2, 'Beside it.' ) ] ) ];
+
+		$data = $this->ask( $id, [ self::HEADING, self::WORDS ], [ 'section' => 1 ] )->get_data();
+
+		$this->assertSame( [ 0, 1, null ], array_column( $data['sections'], 'from' ) );
+		$this->assertStringContainsString( 'Beside it.', $data['sections'][2]['markup'] );
+	}
+
+	public function test_the_earlier_version_route_does_not_take_a_post(): void {
+		$id = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+
+		$this->assertSame( 'plume_page_type', $this->rest_do( 'GET', "/plume/v1/page-changes/{$id}/earlier" )->get_data()['code'] );
+	}
+
+	public function test_the_chat_beside_a_post_leaves_its_change_to_the_editor(): void {
+		$id            = $this->page( [ self::WORDS ], [ 'post_type' => 'post', 'post_title' => 'Visit us' ] );
+		$this->replies = [ $this->revises( $id ) ];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
+		$path          = "/plume/v1/conversations/{$conversation}/messages";
+
+		$reply = (array) $this->rest_do(
+			'POST',
+			$path,
+			[
+				'content'         => 'Say we open daily.',
+				'surface'         => 'editor_chat',
+				'context_post_id' => $id,
+				'quote'           => 'Monday to Friday.',
+			]
+		)->get_data();
+
+		$this->assertTrue( $reply['edit_card']['post'] );
+		$this->assertSame( $id, $reply['edit_card']['id'] );
+		$this->assertNull( $reply['pending_plan'] );
+		// One call to the service: the change itself is asked for by the editor.
+		$this->assertCount( 1, $this->calls );
+		$this->assertStringContainsString( 'content set to an empty string', (string) wp_json_encode( $this->calls[0] ) );
+		$sent = end( $this->calls[0]['messages'] );
+		$this->assertStringContainsString( 'starts with these words', (string) wp_json_encode( $sent ) );
+		$this->assertStringContainsString( 'Monday to Friday.', (string) get_post( $id )->post_content );
+
+		$kept = (array) $this->rest_do( 'GET', $path )->get_data();
+		$this->assertSame( 'Say we open daily.', $kept[0]['content'] );
+		$this->assertSame( 'Monday to Friday.', $kept[0]['quote'] );
+		// The change is asked for once, so a chat read back holds no card to ask it again.
+		$this->assertArrayNotHasKey( 'edit_card', end( $kept ) );
+
+		$export = \Plume\DB\ChatPrivacy::export( wp_get_current_user()->user_email );
+		$this->assertStringContainsString( 'Monday to Friday.', (string) wp_json_encode( $export ) );
+	}
+
+	/**
+	 * @dataProvider other_asks
+	 */
+	public function test_what_is_not_a_change_beside_a_post_goes_the_usual_way( array $message, array $arguments, int $blocks ): void {
+		$id            = $this->page( array_fill( 0, $blocks, self::WORDS ), [ 'post_type' => 'post' ] );
+		$revises       = $this->revises( $id );
+		$revises['tool_calls'][0]['arguments'] = $arguments + [ 'content' => '<p>Daily.</p>' ] + $revises['tool_calls'][0]['arguments'];
+		$this->replies = [ $revises ];
+		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
+
+		$reply = (array) $this->rest_do(
+			'POST',
+			"/plume/v1/conversations/{$conversation}/messages",
+			$message + [
+				'content'         => 'Say we open daily.',
+				'surface'         => 'editor_chat',
+				'context_post_id' => $id,
+			]
+		)->get_data();
+
+		$this->assertTrue( empty( $reply['edit_card'] ) );
+		$this->assertNotNull( $reply['pending_plan'] );
+	}
+
+	public static function other_asks(): array {
+		return [
+			"Plume's own screen" => [ [ 'surface' => 'admin_chat' ], [], 1 ],
+			'a new title too'    => [ [], [ 'new_title' => 'Open daily' ], 1 ],
+			'a long post'        => [ [], [], 31 ],
 		];
 	}
 
@@ -1058,6 +1224,14 @@ class PageChangeRequestTest extends IntegrationTestCase {
 
 	private static function in_columns( string $block ): string {
 		return "<!-- wp:columns -->\n<div class=\"wp-block-columns\"><!-- wp:column -->\n<div class=\"wp-block-column\">{$block}</div>\n<!-- /wp:column --></div>\n<!-- /wp:columns -->";
+	}
+
+	private function writes( int $after, string $text ): array {
+		return [
+			'op'    => 'add_text',
+			'after' => $after,
+			'text'  => $text,
+		];
 	}
 
 	private function words( int $part, string $text ): array {

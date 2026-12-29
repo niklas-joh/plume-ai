@@ -34,6 +34,14 @@ import useOpenPost, {
 	isOpenPost,
 } from '../hooks/useOpenPost';
 import usePlacedNode from './usePlacedNode';
+import {
+	changePost,
+	PostChangeCard,
+	PostChangeMarks,
+	useIsChanging,
+	usePickedPart,
+} from './postChange';
+import { registerStore } from '../page/store';
 import '../../admin/admin.css';
 import './editor-chat.css';
 
@@ -347,6 +355,10 @@ function ChatColumn( { postId } ) {
 			noteReply,
 			isOpenPost,
 			useGuard: useOpenPost,
+			usePickedPart,
+			useIsChanging,
+			changePost,
+			PostChangeCard,
 			isNarrow: true,
 			onClose: close,
 		} ),
@@ -405,6 +417,7 @@ function ChatColumn( { postId } ) {
 
 	return (
 		<>
+			<PostChangeMarks />
 			{ createPortal(
 				// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Only keeps keys and focus of the controls inside.
 				<div
@@ -472,5 +485,7 @@ export default function EditorChat() {
 }
 
 if ( window.plumeData?.chatColumn ) {
+	// Before the chat is drawn, so what reads it listens from the start.
+	registerStore();
 	registerPlugin( 'plume-chat', { render: EditorChat } );
 }

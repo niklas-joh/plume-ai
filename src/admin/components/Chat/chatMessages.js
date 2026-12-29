@@ -124,3 +124,32 @@ export function findStoredSend( rows, requestId ) {
 		.find( ( row ) => row.role === 'user' || row.role === 'assistant' );
 	return { asked: true, reply: next?.role === 'assistant' ? next : null };
 }
+
+/** As long as the change route takes each side of an exchange. */
+const EXCHANGE_LENGTH = 2000;
+
+/**
+ * The last two things asked and answered, so that "yes, add that" means
+ * something to a change asked for next.
+ *
+ * @param {Object[]} messages Messages on screen.
+ * @return {Array<{asked: string, answered: string}>}
+ */
+export function lastExchanges( messages ) {
+	const found = [];
+	messages.forEach( ( message, i ) => {
+		const reply = messages[ i + 1 ];
+		if (
+			'user' === message.role &&
+			'assistant' === reply?.role &&
+			! reply.isError &&
+			reply.content
+		) {
+			found.push( {
+				asked: message.content.slice( 0, EXCHANGE_LENGTH ),
+				answered: reply.content.slice( 0, EXCHANGE_LENGTH ),
+			} );
+		}
+	} );
+	return found.slice( -2 );
+}

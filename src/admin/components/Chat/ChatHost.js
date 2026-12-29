@@ -21,6 +21,10 @@ const NO_GUARD = { isDirty: false, blockedReason: null };
  * @property {Function} noteReply  Told about every reply body.
  * @property {Function} isOpenPost Whether a post ID is the post open beside the chat.
  * @property {Function} useGuard   Hook: what the open post's state means for a waiting plan.
+ * @property {Function} usePickedPart Hook: the part picked in the open post, `{ id, words, remove }`, or null.
+ * @property {Function} useIsChanging Hook: whether a change to the open post is being worked out.
+ * @property {?Function} changePost  Asks for a change to the open post; else null.
+ * @property {?Function} PostChangeCard Shows what came of it, under the reply that asked.
  * @property {?boolean} isNarrow   True where the chat is always narrow; null lets the window decide.
  * @property {?Function} onClose   Closes the chat where it can be closed; else null.
  */
@@ -34,6 +38,10 @@ export const OWN_SCREEN = {
 	noteReply: () => {},
 	isOpenPost: () => false,
 	useGuard: () => NO_GUARD,
+	usePickedPart: () => null,
+	useIsChanging: () => false,
+	changePost: null,
+	PostChangeCard: null,
 	isNarrow: null,
 	onClose: null,
 };

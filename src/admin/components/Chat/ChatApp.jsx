@@ -43,7 +43,12 @@ import useComposerBox from './useComposerBox';
 import useConversations from './useConversations';
 import useOpenConversation from './useOpenConversation';
 import useReplyStream from './useReplyStream';
-import { isPostDraft, newRequestId, withFailedSend } from './chatMessages';
+import {
+	isPostDraft,
+	lastExchanges,
+	newRequestId,
+	withFailedSend,
+} from './chatMessages';
 import { useMediaQuery, PHONE_LAYOUT_QUERY } from '../../utils/useMediaQuery';
 import { isOutOfCreditsError, useCreditStatus } from '../../../shared/credits';
 import {
@@ -298,6 +303,8 @@ function Chat() {
 	const [ restore, setRestore ] = useState( inEditor ? 'loading' : 'done' );
 	const [ isReviewing, setIsReviewing ] = useState( false );
 	const { isDirty, blockedReason } = host.useGuard( drawerPlan );
+	const picked = host.usePickedPart();
+	const isChanging = host.useIsChanging();
 
 	// A new post waiting for review sits beside the chat; everything else, and
 	// every plan while that view is switched off, opens in the review drawer.
@@ -461,7 +468,7 @@ function Chat() {
 	 * The server removes the stored question when a turn fails, so the failed
 	 * pair is taken off the screen and the message is simply sent again.
 	 *
-	 * @param {Object} failed Error message carrying `retry: { content, contextPostId, starter, requestId }`.
+	 * @param {Object} failed Error message carrying `retry: { content, contextPostId, starter, requestId, part }`.
 	 */
 	function retryMessage( failed ) {
 		setMessages( ( prev ) => {
@@ -476,7 +483,8 @@ function Chat() {
 			failed.retry.content,
 			failed.retry.contextPostId,
 			failed.retry.starter,
-			failed.retry.requestId
+			failed.retry.requestId,
+			failed.retry.part
 		);
 	}
 
@@ -498,9 +506,11 @@ function Chat() {
 		content,
 		contextPostId = null,
 		draft = null,
-		requestId = newRequestId()
+		requestId = newRequestId(),
+		pickedPart = picked
 	) {
-		if ( runningRef.current ) {
+		// A change still being made would drop the next one.
+		if ( runningRef.current || isChanging ) {
 			return;
 		}
 		runningRef.current = true;
@@ -519,21 +529,25 @@ function Chat() {
 
 		// Whether the message itself has gone out.
 		let sent = false;
-		const asked = toUserMessage( content );
+		// Resolved now so a retry uses the post that was attached when the
+		// message was first sent, even if the attachment changed since.
+		const resolvedContextPostId = contextPostId ?? attachedPost?.id ?? null;
+		// Only the post beside the chat has a part to pick.
+		const part =
+			inEditor && resolvedContextPostId === postId ? pickedPart : null;
+		const asked = toUserMessage( content, part?.words );
 		failedSendsRef.current.delete( convId );
 		clearBox();
 		setMessages( ( prev ) => [ ...prev, asked ] );
 		setRunning( { convId, opened: startedAt } );
 		resetForSend();
 		setProviderGone( false );
-		// Resolved now so a retry uses the post that was attached when the
-		// message was first sent, even if the attachment changed since.
-		const resolvedContextPostId = contextPostId ?? attachedPost?.id ?? null;
 		const retry = {
 			content,
 			contextPostId: resolvedContextPostId,
 			starter: draft,
 			requestId,
+			part,
 		};
 
 		// For a send whose outcome is not known: wait for the stored reply.
@@ -594,6 +608,7 @@ function Chat() {
 					request_id: requestId,
 					...( draft && { starter: draft.name } ),
 					...( draft?.date && { schedule_at: draft.date } ),
+					...( part && { quote: part.words } ),
 				},
 				stream,
 				startStream,
@@ -608,7 +623,26 @@ function Chat() {
 			}
 			const res = outcome.body;
 			datePlan( res.pending_plan, draft?.date );
+			// Asked for by this answer alone: a reply read back or shown
+			// again never changes the post a second time.
+			const inPost =
+				res.edit_card?.post &&
+				'stopped' !== res.status &&
+				host.changePost;
+			if ( inPost ) {
+				res.edit_card = { ...res.edit_card, run: requestId };
+			}
 			finishTurn( res, convId );
+			if ( inPost ) {
+				host.changePost( {
+					postId: res.edit_card.id,
+					request: content,
+					blockId: part?.id ?? null,
+					// The exchanges before this one, as this render has them.
+					history: lastExchanges( messages ),
+					tag: requestId,
+				} ).then( noteChangeCost );
+			}
 			if ( stream && isOpen() ) {
 				noteFinished( res.status === 'stopped', convId );
 			}
@@ -665,6 +699,27 @@ function Chat() {
 		} finally {
 			runningRef.current = false;
 			setRunning( null );
+		}
+	}
+
+	/**
+	 * Count what a change to the open post cost, which its own request says.
+	 *
+	 * @param {?{credits: number, creditStatus: ?Object}} cost From changePost().
+	 */
+	function noteChangeCost( cost ) {
+		if ( ! cost ) {
+			return;
+		}
+		updateCreditStatus( { credit_status: cost.creditStatus } );
+		if ( cost.credits > 0 ) {
+			setCredits(
+				( now ) =>
+					now && {
+						...now,
+						left: Math.max( 0, now.left - cost.credits ),
+					}
+			);
 		}
 	}
 
@@ -743,7 +798,10 @@ function Chat() {
 	const outOfCredits = !! credits && credits.left <= 0;
 	// Not for a zero balance: the figure is cached, so the service decides.
 	const cannotSend =
-		busyElsewhere || restore === 'loading' || Boolean( connection.problem );
+		busyElsewhere ||
+		isChanging ||
+		restore === 'loading' ||
+		Boolean( connection.problem );
 
 	const composerProps = {
 		// The pill's starter goes with what is typed, never with a resend.
@@ -754,6 +812,7 @@ function Chat() {
 		draftCredits: connection.usesPlume ? Number( draftCredits ) : null,
 		isLoading,
 		disabled: cannotSend,
+		picked: shownPost?.id === postId ? picked : null,
 		attachedPost: shownPost,
 		onAttach: handleAttach,
 		onDetach: () => setAttachedPost( null ),

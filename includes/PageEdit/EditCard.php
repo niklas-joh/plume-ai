@@ -59,12 +59,24 @@ final class EditCard {
 	 *         by this person, also `change`, its ID, and `preview`, what it would do. `pro_hint`,
 	 *         where ContactHint leads, is added when that change swaps a contact detail.
 	 *         For an Elementor page `edit_url` is empty and `elementor` says where its
-	 *         change stands, as ElementorChange::state() gives it.
+	 *         change stands, as ElementorChange::state() gives it. For the open post `post`
+	 *         is true and there is nothing to link to.
 	 */
 	public static function for_reader( array $card ): ?array {
 		$post_id = (int) ( $card['id'] ?? 0 );
 		if ( $post_id <= 0 ) {
 			return null;
+		}
+
+		// The open post: nothing is kept or linked, the editor beside the chat does the rest.
+		if ( ! empty( $card['post'] ) ) {
+			return [
+				'id'       => $post_id,
+				'title'    => (string) ( $card['title'] ?? '' ),
+				'request'  => (string) ( $card['request'] ?? '' ),
+				'edit_url' => '',
+				'post'     => true,
+			];
 		}
 
 		$post = \get_post( $post_id );

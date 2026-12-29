@@ -147,7 +147,7 @@ final class PageModelCall {
 						'credits' => $credits,
 					];
 				}
-				if ( $retried ) {
+				if ( $retried || PageChanges::REFUSED_WRITING === $checked->get_error_code() ) {
 					/* translators: %s: why a change could not be made. */
 					return self::failed( 'plume_page_bad_change', \sprintf( \__( 'Plume could not make that change. %s', 'plume' ), $checked->get_error_message() ), 409, $credits );
 				}

@@ -338,6 +338,91 @@ class ElementorStructureTest extends IntegrationTestCase {
 		$this->assertSame( 'Main heading removed', self::checked( [ 'remove' => [ [ 'part' => $n['oneh'] ] ] ] )['lines'][0]['label'] );
 	}
 
+	public function test_described_sets_no_copy_and_fixed_flags_and_box_type(): void {
+		$ref = new \ReflectionMethod( ElementorChange::class, 'described' );
+		$ref->setAccessible( true );
+		$make = static fn( int $fixed, ?array $holds = null ): array => [
+			'number' => 1,
+			'fixed'  => $fixed,
+			'widget' => 'heading',
+			'fields' => [],
+			'left'   => [],
+		] + ( null !== $holds ? [ 'holds' => $holds ] : [] );
+
+		// fixed == 0: no limit flags.
+		$plain = $ref->invoke( null, $make( 0 ) );
+		$this->assertArrayNotHasKey( 'no_copy', $plain );
+		$this->assertArrayNotHasKey( 'fixed', $plain );
+
+		// fixed == 1: no_copy, not fixed.
+		$soft = $ref->invoke( null, $make( 1 ) );
+		$this->assertSame( true, $soft['no_copy'] );
+		$this->assertArrayNotHasKey( 'fixed', $soft );
+
+		// fixed == 2: fixed, not no_copy.
+		$hard = $ref->invoke( null, $make( 2 ) );
+		$this->assertSame( true, $hard['fixed'] );
+		$this->assertArrayNotHasKey( 'no_copy', $hard );
+
+		// Box with fixed == 1: type box, holds forwarded, no_copy set.
+		$box = $ref->invoke( null, $make( 1, [ 10, 11 ] ) );
+		$this->assertSame( 'box', $box['type'] );
+		$this->assertSame( [ 10, 11 ], $box['holds'] );
+		$this->assertSame( true, $box['no_copy'] );
+	}
+
+	public function test_no_copy_widget_can_be_moved_and_removed_but_not_copied(): void {
+		$page = [
+			self::box(
+				'row',
+				[
+					self::widget( 'short', 'text-editor', [ 'editor' => '[gallery]' ] ),
+					self::widget( 'free', 'heading', [ 'title' => 'Bouquets' ] ),
+					self::widget( 'btn', 'button', [ 'text' => 'Go' ] ),
+				]
+			),
+		];
+		$this->store( $page );
+		$n = self::numbers( $page );
+
+		// fixed == 1 → move succeeds.
+		$this->assertIsArray( self::checked( [ 'move' => [ [ 'part' => $n['short'], 'after' => $n['btn'] ] ] ], $page ) );
+
+		// fixed == 1 → remove succeeds.
+		$this->assertIsArray( self::checked( [ 'remove' => [ [ 'part' => $n['short'] ] ] ], $page ) );
+
+		// fixed == 1 → copy is refused.
+		$this->assertWPError( self::checked( [ 'add' => [ [ 'part' => $n['short'] ] ] ], $page ) );
+	}
+
+	public function test_atomic_elements_can_be_moved_and_removed(): void {
+		$page = [
+			self::box(
+				'flex',
+				[
+					self::widget( 'eh1', 'e-heading', [ 'title' => 'First' ] ),
+					self::widget( 'eb', 'e-button', [ 'text' => 'Go' ] ),
+					self::widget( 'eh2', 'e-heading', [ 'title' => 'Second' ] ),
+				],
+				'e-flexbox'
+			),
+		];
+		$this->store( $page );
+		$n = self::numbers( $page );
+
+		// Move e-button after e-heading-2 → order becomes [eh1, eh2, eb].
+		$moved = self::checked( [ 'move' => [ [ 'part' => $n['eb'], 'after' => $n['eh2'] ] ] ], $page );
+		$this->assertIsArray( $moved );
+		$new = ElementorChange::elements( $this->page, [ 'lines' => $moved['lines'] ] );
+		$this->assertSame( [ 'eh1', 'eh2', 'eb' ], array_column( $new[0]['elements'], 'id' ) );
+
+		// Remove e-button → remaining elements are [eh1, eh2].
+		$removed = self::checked( [ 'remove' => [ [ 'part' => $n['eb'] ] ] ], $page );
+		$this->assertIsArray( $removed );
+		$new = ElementorChange::elements( $this->page, [ 'lines' => $removed['lines'] ] );
+		$this->assertSame( [ 'eh1', 'eh2' ], array_column( $new[0]['elements'], 'id' ) );
+	}
+
 	public function test_newer_elements_keep_the_type_beside_each_value(): void {
 		$text  = static fn( string $type, mixed $value ): array => [
 			'$$type' => $type,

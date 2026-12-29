@@ -144,6 +144,6 @@ body.plume-chat-docked .interface-interface-skeleton {
 	overflow-y: auto;
 }
 
-.plume-chat__above:not(:has(p, button)) {
+.plume-chat__above:not(:has(p, button, .components-notice)) {
 	position: absolute;
 }

@@ -234,6 +234,81 @@ class LayoutGuardTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Chat sends a page with blocks to the page's own box, through either update tool, and stages nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_chat_never_rewrites_a_page_with_blocks(): void {
+		$post_id = $this->make_post( self::ORDINARY );
+		$before  = get_post( $post_id )->post_content;
+
+		foreach ( [ 'plan_update', 'submit_post_content' ] as $tool ) {
+			$result = $this->rewrite( $post_id, $tool, 'Please redo my page.' );
+
+			$this->assertSame( 'open_page', $result['status'] ?? '', $tool );
+			$this->assertSame( $post_id, $result['post_id'] ?? 0, $tool );
+			$this->assertArrayNotHasKey( 'id', $result, $tool );
+		}
+		$this->assertSame( $before, get_post( $post_id )->post_content );
+	}
+
+	/**
+	 * The content type decides: a post with the same body is still staged for review.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_chat_still_stages_a_rewrite_of_a_post(): void {
+		$post_id = $this->make_post( self::ORDINARY );
+		wp_update_post(
+			[
+				'ID'        => $post_id,
+				'post_type' => 'post',
+			]
+		);
+
+		$this->assertSame( 'pending_approval', $this->rewrite( $post_id, 'plan_update', 'Please redo my post.' )['status'] ?? '' );
+	}
+
+	/**
+	 * A page the change box is not offered on has no other place to be changed, so chat stages it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_chat_stages_a_page_the_change_box_is_not_offered_on(): void {
+		$classic = $this->make_post( "Hello world.\n\n<strong>More</strong>" );
+		$this->assertSame( 'pending_approval', $this->rewrite( $classic, 'plan_update', 'Please redo my page.' )['status'] ?? '' );
+
+		add_filter( 'plume_page_editing_enabled', '__return_false' );
+		$this->assertSame( 'pending_approval', $this->rewrite( $this->make_post( self::ORDINARY ), 'plan_update', 'Please redo my page.' )['status'] ?? '' );
+	}
+
+	/**
+	 * Reading a page in chat names the two page routes; a new version only where it would keep what is there.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_reading_a_page_in_chat_names_the_page_routes(): void {
+		$plain = $this->make_post( self::ORDINARY );
+		$video = $this->make_post( self::ORDINARY . "\n\n<!-- wp:video -->\n<figure class=\"wp-block-video\"></figure>\n<!-- /wp:video -->" );
+		$empty = $this->make_post( "<!-- wp:separator -->\n<hr class=\"wp-block-separator\"/>\n<!-- /wp:separator -->" );
+		$read  = fn( int $post_id ): string => ( new ToolExecutor( new ToolRegistry() ) )->execute( 'get_post_content', [ 'post_id' => $post_id ], self::$editor_user_id, '', 'Please redo my page.' )['editing_note'] ?? '';
+
+		foreach ( [ $plain, $this->make_post( self::DESIGNED ) ] as $post_id ) {
+			$this->assertStringContainsString( 'plan_update', $read( $post_id ) );
+			$this->assertStringContainsString( 'from_page set to ' . $post_id, $read( $post_id ) );
+			$this->assertStringContainsString( 'custom fields cannot be changed from chat', $read( $post_id ) );
+		}
+		foreach ( [ $video, $empty ] as $post_id ) {
+			$this->assertStringContainsString( 'plan_update', $read( $post_id ) );
+			$this->assertStringNotContainsString( 'plan_page', $read( $post_id ) );
+		}
+	}
+
+	/**
 	 * The first change to a post with no revisions keeps the original as one.
 	 *
 	 * @since NEXT_VERSION
@@ -295,21 +370,36 @@ class LayoutGuardTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Ask for a rewrite of the body, as chat does.
+	 * Ask for a rewrite of the body, as a background run does.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Post to rewrite.
 	 * @return array
 	 */
 	private function plan_update( int $post_id ): array {
+		return $this->rewrite( $post_id, 'plan_update', '' );
+	}
+
+	/**
+	 * Ask for a rewrite of the body with one of the two update tools.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Post to rewrite.
+	 * @param string $tool    Tool name.
+	 * @param string $request What the person typed in the chat, or '' outside it.
+	 * @return array
+	 */
+	private function rewrite( int $post_id, string $tool, string $request ): array {
 		return ( new ToolExecutor( new ToolRegistry() ) )->execute(
-			'plan_update',
+			$tool,
 			[
 				'post_id' => $post_id,
 				'changes' => 'Rewrite it.',
 				'content' => "## New heading\n\nNew text.",
 			],
-			self::$editor_user_id
+			self::$editor_user_id,
+			'',
+			$request
 		);
 	}
 }

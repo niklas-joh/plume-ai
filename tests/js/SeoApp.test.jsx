@@ -5,8 +5,15 @@
  */
 import React from 'react';
 import { act } from 'react';
+import apiFetch from '@wordpress/api-fetch';
+import { recordUpgradeClick } from '../../src/shared/telemetry';
 import SeoApp from '../../src/seo/SeoApp';
 import mountRoot from './helpers/mountRoot';
+
+jest.mock( '../../src/shared/telemetry', () => ( {
+	...jest.requireActual( '../../src/shared/telemetry' ),
+	recordUpgradeClick: jest.fn(),
+} ) );
 
 // Props of the last PostList render (`mock` prefix: allowed in jest.mock).
 let mockListProps = null;
@@ -74,6 +81,82 @@ describe( 'SeoApp', () => {
 		} );
 
 		expect( container.querySelector( '.plume-pro-gate' ) ).toBeNull();
+	} );
+
+	describe( 'the line about the monthly site check', () => {
+		const URL = 'https://example.com/wp-admin/admin.php?page=plume-settings';
+		const page = ( overrides ) => ( {
+			id: 1,
+			type: 'page',
+			status: 'publish',
+			plume_seo_status: 'missing',
+			...overrides,
+		} );
+		const lineFor = async ( list ) => {
+			await act( async () => {
+				root.render( <SeoApp /> );
+			} );
+			const { notice } = mockListProps;
+			await act( async () => {
+				root.render( <>{ notice( list ) }</> );
+			} );
+			return container.querySelector( '.plume-pro-hint' );
+		};
+
+		beforeEach( () => {
+			window.plumeData = { siteCheckHint: URL };
+		} );
+
+		it( 'is shown on Missing while a published page lacks a description', async () => {
+			const line = await lineFor( { tab: 'missing', posts: [ page() ] } );
+
+			expect( line.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+				URL
+			);
+		} );
+
+		it.each( [
+			[ 'another filter', 'all', page() ],
+			[ 'only a draft page', 'missing', page( { status: 'draft' } ) ],
+			[ 'only a post', 'missing', page( { type: 'post' } ) ],
+			[
+				'no page without a description',
+				'missing',
+				page( {
+					plume_seo_status: { meta_title: { status: 'filled' } },
+				} ),
+			],
+		] )( 'is not shown with %s', async ( name, tab, item ) => {
+			expect( await lineFor( { tab, posts: [ item ] } ) ).toBeNull();
+		} );
+
+		it( 'records the click as the SEO screen, and closes for good', async () => {
+			apiFetch.mockResolvedValue( {} );
+			const line = await lineFor( { tab: 'missing', posts: [ page() ] } );
+
+			act( () => line.querySelector( 'a' ).click() );
+			expect( recordUpgradeClick ).toHaveBeenCalledWith(
+				'seo_site_check',
+				'seo'
+			);
+
+			await act( async () =>
+				line.querySelector( '[aria-label="Close"]' ).click()
+			);
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/plume/v1/seo/site-check-hint',
+				method: 'POST',
+			} );
+			expect( container.querySelector( '.plume-pro-hint' ) ).toBeNull();
+		} );
+
+		it( 'is not shown when the server gives no address', async () => {
+			window.plumeData = { siteCheckHint: '' };
+
+			expect(
+				await lineFor( { tab: 'missing', posts: [ page() ] } )
+			).toBeNull();
+		} );
 	} );
 
 	describe( 'deep link and next steps', () => {

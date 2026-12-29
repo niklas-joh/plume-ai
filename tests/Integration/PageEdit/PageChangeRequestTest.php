@@ -137,6 +137,39 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertSame( [ 'propose_page_change', 'find_pictures' ], array_column( $sent['tools'], 'name' ) );
 	}
 
+	public function test_words_sent_by_the_chat_model_are_swapped_with_no_second_request(): void {
+		$id            = $this->page( [ self::WORDS ] );
+		$this->replies = [
+			[
+				'tool_calls'      => [
+					[
+						'id'        => 'call_1',
+						'name'      => 'plan_update',
+						'arguments' => [
+							'analysis'     => 'Open every day.',
+							'post_id'      => $id,
+							'changes'      => 'The days',
+							'content'      => '',
+							'word_changes' => [
+								[
+									'find'    => 'Monday to Friday',
+									'replace' => 'Every day',
+								],
+							],
+						],
+					],
+				],
+				'credits_charged' => 2,
+			],
+		];
+		$conversation  = $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
+
+		$data = $this->rest_do( 'POST', "/plume/v1/conversations/{$conversation}/messages", [ 'content' => 'We now open every day.' ] )->get_data();
+
+		$this->assertSame( 'Every day.', $data['edit_card']['preview']['changes'][0]['after'] ?? '', (string) wp_json_encode( $data ) );
+		$this->assertCount( 1, $this->calls );
+	}
+
 	public function test_the_page_as_it_was_is_offered_once_the_change_is_saved(): void {
 		// The copy is Plume's own, so it must not depend on the site keeping revisions.
 		add_filter( 'wp_revisions_to_keep', '__return_zero' );

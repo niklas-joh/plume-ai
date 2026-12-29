@@ -16,7 +16,7 @@ msgstr ""
 
 #. Plugin Name of the plugin
 #: plume.php
-msgid "Plume AI - AI Writing, Pages and SEO"
+msgid "Plume AI Agent - Writing, Pages and SEO"
 msgstr ""
 
 #. Plugin URI of the plugin

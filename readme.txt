@@ -1,4 +1,4 @@
-=== Plume AI - AI Writing, Pages and SEO ===
+=== Plume AI Agent - Writing, Pages and SEO ===
 Contributors: niklasjohansson
 Tags: ai, ai writer, content generator, seo, gutenberg
 Requires at least: 6.9

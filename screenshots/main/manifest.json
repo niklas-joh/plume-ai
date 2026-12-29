@@ -1,11 +1,11 @@
 {
-  "sha": "2f0aec1b5780afa74b6bf0835a5ed5d6dcc2410d",
-  "capturedAt": "2026-12-29T16:58:46.179Z",
+  "sha": "8ae3472fa69a5bbf9a4c913204174607418a95d9",
+  "capturedAt": "2026-12-29T18:44:57.473Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.66.1",
-    "cpu": "2b06f5b6d725893d"
+    "cpu": "a5bece87c28e84bf"
   },
   "files": {
     "desktop/connect.png": "1da142349c6d31d7b765aece16c75f81bb1e47acd81670a292be349e6072a6b2",
@@ -56,7 +56,7 @@
     "desktop/chat-connection-lost.png": "21d0c90fa70bb895a563705a4c50c3776e05e64e75a8ac71e7cf7cf7b0aecb9a",
     "desktop/chat-page.png": "f73e8551f1bd72171439d77c0091629485dccfd6881010cbac89030f66295442",
     "phone/chat-page.png": "27e3285461a305be8d99c544787ccf22d2ce7f3ec2de267a9dbab65aae59d78e",
-    "desktop/chat-page-change.png": "615078f2acf2684293ed53dca488fa073285ec8ff9ed37774c65be0cb17008b7",
+    "desktop/chat-page-change.png": "b8965ac029bf83289046f0155f238ca6005cb5fb68112ae9e92b806db28d0150",
     "desktop/review-update.png": "7eb387754ce025284362b0b92e7fe241d2a903fecb2aaabac7cd4dc2353d2086",
     "phone/review-update.png": "7cb19bcda024129d05f4014b41fd1fa4a541c998f818223ceea1c32a8cb8eddc",
     "desktop/chat-draft.png": "3af4313967da2ac0cae1e11d168f4ebbc7bb9e039f63064623f54a01c378ddef",
@@ -103,8 +103,8 @@
     "desktop/editor-post-settings.png": "4dd5caf0af24abef41ac7da0d0b466be4327d12317bfed8abb14f5695b6d0093",
     "desktop/editor-page.png": "dc2f6b10cec51516b92df877c4d5ae70ba4b2f24666bfccccd286bd237573982",
     "phone/editor-page.png": "b513429276e972b8ca2fbfd2f6617afd89d968baa9ec269aaecda9afd11b3d97",
-    "desktop/editor-page-changed.png": "eb259ef012fd31ee16ae096e087efdd68b152a908a948b09215042061a9b68d2",
-    "desktop/editor-ask-plume.png": "240db0790b8a4ec3d19d67a0221efeafb632b7740b1de18ec81e7c85c7559b2d",
+    "desktop/editor-page-changed.png": "0be6ad9035741b46e7c6875302ac2035d15a0ed0854da0d624f2f5c056afd032",
+    "desktop/editor-ask-plume.png": "8844ae316453cd0194a2a2aa97283c36b84fdce40e6d63d35af94464ee5ef2d8",
     "phone/editor-ask-plume.png": "61ec1c650a274c7356e27b2fef1a0c8a63bb5c93c00c624a9ddcb85f1208a2ee",
     "desktop/editor-ask-plume-loading.png": "422d45a3f3ab036a04292dfaab2305e39b8e82949cb11d65fc8580b8208a9989",
     "desktop/editor-ask-plume-diff.png": "422d45a3f3ab036a04292dfaab2305e39b8e82949cb11d65fc8580b8208a9989",

@@ -168,6 +168,9 @@ final class EditCard {
 	 * @return int[] Their IDs.
 	 */
 	public static function waiting_pages( array $messages ): array {
+		if ( [] === $messages ) {
+			return [];
+		}
 		$ids = [];
 		foreach ( $messages as $message ) {
 			$meta = \json_decode( (string) ( $message['meta'] ?? '' ), true );

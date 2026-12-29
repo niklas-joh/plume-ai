@@ -77,43 +77,19 @@ export function isValidRunId( value: unknown ): value is string {
 }
 
 /**
- * Whether the lane may serve calls right now. The one helper behind both the
- * lane's 503 and `/v1/config`'s `lane` flag, so the two can never disagree.
+ * Read `config:background` once and answer both switches: `lane`, whether the
+ * lane may serve calls, and `batch`, whether it may take new batch jobs. The
+ * call address, the job address and `/v1/config` all ask here, so a 503 and the
+ * flag a site reads can never disagree.
  *
  * It fails closed, like `getModelConfig()`: the lane is on only when
  * `config:background` is absent, or is an object whose `enabled` is absent or
- * `true`. A KV read error, unparseable JSON, a value that is not an object, or
- * `enabled` set to anything else switches it off. Never throws.
+ * `true`, and batch also needs `batch` absent or `true`. A KV read error,
+ * unparseable JSON, a value that is not an object, or either set to anything
+ * else switches off. Never throws.
  *
- * @since NEXT_VERSION
- * @param {Env} env Worker environment.
- * @return {Promise<boolean>} True when the lane is on.
- */
-export async function backgroundAvailable( env: Env ): Promise< boolean > {
-	return ( await readLaneSwitches( env ) ).lane;
-}
-
-/**
- * Whether the lane may take background batch jobs right now: the lane is on
- * and `config:background` does not set `batch` to anything but `true`. Fails
- * closed exactly as the lane does, and is the one helper behind both the job
- * address's 503 and `/v1/config`'s `batch` flag. Never throws.
- *
- * Only submitting is switched off: a job already submitted keeps being
+ * The batch switch only stops submitting: a job already submitted keeps being
  * collected and charged, so a kill switch can never strand paid work.
- *
- * @since NEXT_VERSION
- * @param {Env} env Worker environment.
- * @return {Promise<boolean>} True when new batch jobs are accepted.
- */
-export async function batchAvailable( env: Env ): Promise< boolean > {
-	return ( await readLaneSwitches( env ) ).batch;
-}
-
-/**
- * Read `config:background` once and answer both switches. Fails closed: a KV
- * read error, unparseable JSON, a value that is not an object, `enabled` set to
- * anything but `true`, or `batch` set to anything but `true` switches off.
  *
  * @since NEXT_VERSION
  * @param {Env} env Worker environment.

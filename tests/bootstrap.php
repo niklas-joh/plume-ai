@@ -30,7 +30,7 @@ require_once __DIR__ . '/Helpers/wp-upgrader-lock-stub.php';
 // set telemetry up do not depend on which test ran before them.
 \Plume\Telemetry\Telemetry::reset();
 
-// Public website, as in plume.php (PrivacyPolicy::POLICY_URL and Utm need it).
+// Public website, as in plume.php (PrivacyPolicy::POLICY_URL needs it).
 if ( ! defined( 'PLUME_WEBSITE_URL' ) ) {
 	define( 'PLUME_WEBSITE_URL', 'https://wpaimind.com' );
 }

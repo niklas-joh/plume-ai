@@ -69,7 +69,7 @@ final class Hooks {
 	/**
 	 * Filter that lets an add-on put a notice, a card and starter rows on the chat home.
 	 *
-	 * Argument and return: `array{links: array, notice: array{text: string, url: string}|null, card?: array{title: string, text: string, url: string, image?: string}|null}`.
+	 * Argument and return: `array{links: array, notice: array{text: string, url: string}|null, card?: array{title: string, text: string, url: string, image?: string}|null, starters?: array}`.
 	 * One notice is shown, as a row that leads to its `url`. Text is plain text, and an address outside the site's
 	 * admin is left out. Capability: 'home.links'.
 	 *

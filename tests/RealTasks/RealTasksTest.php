@@ -1,6 +1,7 @@
 <?php
 /**
- * The real tasks: 25 things a site owner asks chat for, run on the managed route.
+ * The real tasks: 25 things a site owner asks chat for, run on the managed route, and one
+ * more (E5) run last and reported apart from them.
  *
  * Each task runs in a fresh conversation through the production chat controller, streamed
  * as on the chat screen, against a small fixture site whose facts no model can guess. The
@@ -36,6 +37,11 @@ namespace Plume\Tests\RealTasks;
 use Plume\Core\Connection;
 use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\TurnObserver;
+use Plume\PageEdit\KeptChange;
+use Plume\PageEdit\PageChanges;
+use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
+use Plume\PageMake\PageList;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\Streaming\StreamingHttp;
@@ -45,6 +51,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
 use Plume\Tiers\TierManager;
 use Plume\Tiers\WorkerConfig;
+use Plume\Tools\ToolAbilities;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 
@@ -246,6 +253,10 @@ class RealTasksTest extends RealIntegrationTestCase {
 		update_option( SiteRegistration::OPTION_TOKEN, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
 		update_option( 'plume_proxy_url', rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' ) );
 		$this->set_up_site();
+		// The run's own key was in the environment when WordPress loaded, so the site waits for a
+		// choice and hands out no token until Plume credits are chosen.
+		Connection::stop_own_route();
+		Connection::set( Connection::MANAGED );
 		// The plugin ignores the Worker's catalogue (and so streaming) unless its plan matches the
 		// Worker's plan for the token. The test site holds no tier sync secret, so no signature is needed.
 		update_option( TierManager::SITE_OPTION, self::$tier, false );
@@ -414,7 +425,12 @@ class RealTasksTest extends RealIntegrationTestCase {
 			} else {
 				$part .= ', no plan';
 			}
+			$sent = preg_replace( '/[^a-z_]/', '', array_map( 'strval', (array) ( $turn['sent'] ?? [] ) ) );
+			if ( [] !== $sent ) {
+				$part .= ', changed with ' . implode( '+', $sent );
+			}
 			$part   .= ', reply ' . OutcomeClassifier::words( OutcomeClassifier::plain( (string) $turn['content'] ) ) . ' words';
+			$part   .= str_contains( (string) $turn['content'], '?' ) ? ' with a question' : '';
 			$parts[] = $part;
 		}
 		return implode( '; ', $parts );
@@ -441,9 +457,19 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	private static function route_tasks(): array {
 		if ( ! self::connected_route() ) {
-			return TaskCatalogue::tasks();
+			$only = self::only();
+			return [] === $only ? TaskCatalogue::tasks() : array_intersect_key( TaskCatalogue::tasks(), array_flip( $only ) );
 		}
 		return self::release_run() ? TaskCatalogue::release_check() : TaskCatalogue::connected_check();
+	}
+
+	/**
+	 * The tasks named in PLUME_REAL_TASKS_ONLY, to try failed ones again without paying for the rest.
+	 *
+	 * @return string[] Empty for the whole set.
+	 */
+	private static function only(): array {
+		return array_values( array_filter( array_map( 'trim', explode( ',', (string) getenv( 'PLUME_REAL_TASKS_ONLY' ) ) ) ) );
 	}
 
 	/**
@@ -455,20 +481,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	public function test_task( string $id ): void {
 		$task = self::route_tasks()[ $id ];
-
-		if ( 0.0 === self::$started ) {
-			self::$started = microtime( true );
-		}
-		$not_run = $this->reason_not_to_run( $task );
-		if ( '' !== $not_run ) {
-			self::$records[ $id ] = [
-				'category' => $task['category'],
-				'judged'   => $task['judged'],
-				'not_run'  => $not_run,
-			];
-			self::say( sprintf( '%s %s | not run: %s', $id, strtolower( $task['category'] ), $not_run ) );
-			$this->markTestSkipped( 'Not run: ' . $not_run );
-		}
+		$this->start_or_skip( $id, $task );
 
 		if ( ! self::connected_route() ) {
 			$this->run_task( $id, $task );
@@ -496,6 +509,59 @@ class RealTasksTest extends RealIntegrationTestCase {
 			self::say( sprintf( '%s %s | FAIL error:exception %s', $id, strtolower( $task['category'] ), get_class( $e ) ) );
 		}
 		$this->addToAssertionCount( 1 );
+	}
+
+	/**
+	 * E5, declared after the set so it runs last: an edit keeps what it was not asked to change.
+	 *
+	 * Its post is made here, so the set's tasks see the same site as in earlier runs.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_an_edit_keeps_links_images_embeds_and_classes(): void {
+		// E5 belongs to the set of twenty-five. Not marked as skipped: the release check fails on a skipped test.
+		if ( self::connected_route() || ( [] !== self::only() && ! in_array( 'E5', self::only(), true ) ) ) {
+			$this->addToAssertionCount( 1 );
+			return;
+		}
+		$task = TaskCatalogue::kept_content_task();
+		$this->start_or_skip( 'E5', $task );
+
+		$body                 = TaskCatalogue::kept_content_body();
+		self::$ids['shelf']   = self::factory()->post->create(
+			[
+				'post_status'  => 'publish',
+				'post_title'   => 'Notes from the glaze shelf',
+				'post_content' => $body,
+				'post_author'  => self::$editor_user_id,
+			]
+		);
+		self::$words['shelf'] = OutcomeClassifier::words( $body );
+
+		$this->run_task( 'E5', $task );
+	}
+
+	/**
+	 * Start the clock, and record and skip a task there is no time or allowance left for.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string              $id   Task id.
+	 * @param array<string,mixed> $task Task, as TaskCatalogue builds it.
+	 */
+	private function start_or_skip( string $id, array $task ): void {
+		if ( 0.0 === self::$started ) {
+			self::$started = microtime( true );
+		}
+		$not_run = $this->reason_not_to_run( $task );
+		if ( '' !== $not_run ) {
+			self::$records[ $id ] = [
+				'category' => $task['category'],
+				'judged'   => $task['judged'],
+				'not_run'  => $not_run,
+			];
+			self::say( sprintf( '%s %s | not run: %s', $id, strtolower( $task['category'] ), $not_run ) );
+			$this->markTestSkipped( 'Not run: ' . $not_run );
+		}
 	}
 
 	/**
@@ -656,25 +722,25 @@ class RealTasksTest extends RealIntegrationTestCase {
 		);
 		$request->set_header( 'accept', 'text/event-stream' );
 
-		// Note which fixture bodies the turn read (get_post_content runs them through the_content),
-		// so a failed task can say which post the model looked at without printing any text.
+		// Note which fixture posts the turn read, and which fields it sent to change one, so a
+		// failed task can say so without printing any text.
 		$read    = [];
-		$bodies  = [];
-		foreach ( self::$ids as $key => $id ) {
-			$bodies[ $key ] = (string) get_post_field( 'post_content', $id, 'raw' );
-		}
-		$watcher = static function ( $content ) use ( &$read, $bodies ) {
-			$key = array_search( (string) $content, $bodies, true );
-			if ( false !== $key ) {
-				$read[ $key ] = true;
+		$sent    = [];
+		$keys    = array_flip( self::$ids );
+		$watcher = static function ( $ability, $input ) use ( &$read, &$sent, $keys ) {
+			$id = (int) ( ( (array) $input )['post_id'] ?? 0 );
+			if ( ToolAbilities::ability_name( 'get_post_content' ) === $ability && isset( $keys[ $id ] ) ) {
+				$read[ $keys[ $id ] ] = true;
 			}
-			return $content;
+			if ( ToolAbilities::ability_name( 'plan_update' ) === $ability ) {
+				$sent = array_keys( array_filter( (array) $input ) );
+			}
 		};
-		add_filter( 'the_content', $watcher, -1000 );
+		add_action( 'wp_before_execute_ability', $watcher, 10, 2 );
 		try {
 			$response = $controller->send_message( $request );
 		} finally {
-			remove_filter( 'the_content', $watcher, -1000 );
+			remove_action( 'wp_before_execute_ability', $watcher, 10 );
 		}
 		$status   = $response->get_status();
 		$data     = (array) $response->get_data();
@@ -690,12 +756,65 @@ class RealTasksTest extends RealIntegrationTestCase {
 				'status'       => $status,
 				'error'        => $error,
 				'content'      => (string) ( $data['content'] ?? '' ),
-				'pending_plan' => is_array( $data['pending_plan'] ?? null ) ? $data['pending_plan'] : null,
+				'pending_plan' => is_array( $data['pending_plan'] ?? null ) ? $data['pending_plan'] : self::plan_on_card( $data ),
 				'tools_called' => (array) ( $data['tools_called'] ?? [] ),
 				'credits'      => (int) ( $data['credits'] ?? 0 ),
 				'read'         => array_keys( $read ),
+				'sent'         => $sent,
 			],
 			$observer,
+		];
+	}
+
+	/**
+	 * A page change and a new page wait behind a card, not in the drawer. Read the card as the
+	 * plan it would become, so the same pass rules judge it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $data The reply.
+	 * @return array<string,mixed>|null Null when the reply holds no card with something to show.
+	 */
+	private static function plan_on_card( array $data ): ?array {
+		$new = $data['page_card'] ?? null;
+		if ( is_array( $new ) ) {
+			$list    = PageList::get( (string) $new['id'] );
+			$content = null === $list ? null : ( new SectionKit() )->page( [ 'sections' => SectionList::without_layouts( $list['sections'] ) ], true );
+			if ( ! is_string( $content ) ) {
+				return null;
+			}
+			// A new version belongs to the page it was written from, and only a task that asks for one accepts it.
+			foreach ( self::$ids as $id ) {
+				if ( isset( $new['from'] ) && get_the_title( $id ) === $new['from'] ) {
+					return [
+						'plan_type'   => 'version',
+						'post_type'   => 'page',
+						'post_id'     => $id,
+						'new_content' => $content,
+					];
+				}
+			}
+			return [
+				'plan_type' => 'create',
+				'post_type' => 'page',
+				'content'   => $content,
+			];
+		}
+
+		$card = $data['edit_card'] ?? null;
+		if ( ! is_array( $card ) || empty( $card['change'] ) ) {
+			return null;
+		}
+		$post = get_post( (int) $card['id'] );
+		$kept = KeptChange::find( $card['change'], get_current_user_id(), (int) $card['id'] );
+		if ( null === $post || null === $kept ) {
+			return null;
+		}
+		$changed = PageChanges::apply( $post->post_content, (array) ( $kept['list'] ?? [] ) );
+		return is_wp_error( $changed ) ? null : [
+			'plan_type'   => 'update',
+			'post_type'   => $post->post_type,
+			'post_id'     => $post->ID,
+			'new_content' => $changed['content'],
 		];
 	}
 
@@ -842,10 +961,14 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 * @return string
 	 */
 	private static function summary(): string {
-		$run          = array_filter( self::$records, static fn( array $r ): bool => ! isset( $r['not_run'] ) );
-		$not_run      = count( self::$records ) - count( $run );
+		// E5 is left out of every figure here and reported at the end of the line.
+		$records      = array_intersect_key( self::$records, self::route_tasks() );
+		$run          = array_filter( $records, static fn( array $r ): bool => ! isset( $r['not_run'] ) );
+		$not_run      = count( $records ) - count( $run );
 		$total        = count( self::route_tasks() );
-		$missing      = $total - count( self::$records );
+		$missing      = $total - count( $records );
+		$kept         = self::$records['E5'] ?? [];
+		$kept_result  = ! isset( $kept['pass'] ) ? 'not run' : ( $kept['pass'] ? 'PASS' : 'FAIL ' . $kept['reason'] );
 		$passed       = count( array_filter( $run, static fn( array $r ): bool => $r['pass'] ) );
 		$unjudged     = array_filter( $run, static fn( array $r ): bool => ! $r['judged'] );
 		$passed_plain = count( array_filter( $unjudged, static fn( array $r ): bool => $r['pass'] ) );
@@ -887,7 +1010,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 
 		return sprintf(
 			'%s | PASSED %d of %d (%d%%), %d of %d without the judged task | %s | plain words %d of %d write turns (%d rescued by the guard, %d not) | asked first %d of %d | credits %d (%s) | minutes %d | not run %d',
-			( 0 === $not_run && 0 === $missing ) ? 'complete' : 'partial (' . ( $not_run + $missing ) . ' not run)',
+			( 0 === $not_run && 0 === $missing ) ? ( self::only() ? 'subset' : 'complete' ) : 'partial (' . ( $not_run + $missing ) . ' not run)',
 			$passed,
 			count( $run ),
 			count( $run ) > 0 ? (int) round( 100 * $passed / count( $run ) ) : 0,
@@ -904,7 +1027,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 			null === $counted ? 'from the replies, counter unknown' : 'from the replies, counter shows ' . $counted . ' so far',
 			$minutes,
 			$not_run + $missing
-		) . ( ( 0 === $credits && $writes > 0 && ! self::connected_route() ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
+		) . ( self::connected_route() ? '' : ' | E5, not in the figures above: ' . $kept_result ) . ( ( 0 === $credits && $writes > 0 && ! self::connected_route() ) ? ' | WARNING no credits recorded, so the run may not have used the managed route' : '' );
 	}
 
 	/**

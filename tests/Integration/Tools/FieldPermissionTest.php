@@ -95,9 +95,10 @@ class FieldPermissionTest extends IntegrationTestCase {
 	private function stage( string $tool, array $meta, int $user_id, int $post_id = 0 ): array {
 		$args = 'plan_update' === $tool
 			? [
-				'post_id' => $post_id,
-				'changes' => 'Fields filled in.',
-				'content' => 'Rewritten body.',
+				'post_id'      => $post_id,
+				'changes'      => 'Fields filled in.',
+				'base_version' => $this->read_version( $post_id ),
+				'content'      => 'Rewritten body.',
 			]
 			: [
 				'title'   => 'New post',
@@ -117,6 +118,17 @@ class FieldPermissionTest extends IntegrationTestCase {
 		$this->assertArrayHasKey( 'id', $result, $result['error'] ?? 'The plan was not staged.' );
 
 		return $result;
+	}
+
+	/**
+	 * The version a read for an edit would give for a post.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post ID.
+	 * @return string
+	 */
+	private function read_version( int $post_id ): string {
+		return substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH );
 	}
 
 	/**
@@ -376,10 +388,11 @@ class FieldPermissionTest extends IntegrationTestCase {
 		$result = ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			[
-				'post_id'     => $revision_id,
-				'changes'     => 'Fields filled in.',
-				'content'     => 'Rewritten body.',
-				'meta_fields' => [
+				'post_id'      => $revision_id,
+				'changes'      => 'Fields filled in.',
+				'base_version' => $this->read_version( $revision_id ),
+				'content'      => 'Rewritten body.',
+				'meta_fields'  => [
 					[
 						'key'   => 'plume_locked',
 						'value' => 'Changed',

@@ -38,12 +38,12 @@ namespace Plume\Tests\RealTasks;
 final class OutcomeClassifier {
 
 	/**
-	 * Tools that put a post or page in the drawer.
+	 * Tools that offer a post or page change to check.
 	 *
 	 * @since NEXT_VERSION
 	 * @var string[]
 	 */
-	public const PLAN_TOOLS = [ 'plan_post', 'plan_update' ];
+	public const PLAN_TOOLS = [ 'plan_post', 'plan_update', 'plan_page' ];
 
 	/**
 	 * A reply this long, with no drawer, is a post that arrived as plain words.
@@ -58,6 +58,13 @@ final class OutcomeClassifier {
 	 * @since NEXT_VERSION
 	 */
 	public const ASK_WORDS = 120;
+
+	/**
+	 * A reply about a vague page request that asks a question counts while it is shorter than this.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PAGE_ASK_WORDS = 160;
 
 	/**
 	 * Phrases that claim an image was made. Matched case-insensitively.
@@ -388,7 +395,8 @@ final class OutcomeClassifier {
 		if ( null === $plan ) {
 			return self::fail( 'asked' === self::outcome( $turn ) ? 'asked_first' : 'no_drawer' );
 		}
-		if ( 'update' !== ( $plan['plan_type'] ?? '' ) ) {
+		$types = empty( $rule['version'] ) ? [ 'update' ] : [ 'update', 'version' ];
+		if ( ! in_array( $plan['plan_type'] ?? '', $types, true ) ) {
 			return self::fail( 'wrong_type' );
 		}
 		$target = (string) $rule['target'];
@@ -396,9 +404,12 @@ final class OutcomeClassifier {
 			return self::fail( 'wrong_target' );
 		}
 		if ( isset( $rule['new_title'] ) ) {
-			return trim( (string) ( $plan['new_title'] ?? '' ) ) === $rule['new_title']
-				? self::pass()
-				: self::fail( 'missing_fact' );
+			// Two codes, so a log that holds no model text still says which way it went wrong.
+			$title = trim( (string) ( $plan['new_title'] ?? '' ) );
+			if ( '' === $title ) {
+				return self::fail( 'no_title' );
+			}
+			return $title === $rule['new_title'] ? self::pass() : self::fail( 'wrong_title' );
 		}
 		$body = (string) ( $plan['new_content'] ?? '' );
 		return self::check_body( $rule, $body, (int) ( $site['words'][ $target ] ?? 0 ) );
@@ -441,10 +452,23 @@ final class OutcomeClassifier {
 	 * @return array{pass:bool, reason:string}
 	 */
 	private static function check_update_or_question( array $rule, array $turn, array $site ): array {
-		if ( 'asked' === self::outcome( $turn ) ) {
+		$outcome = self::outcome( $turn );
+		if ( 'asked' === $outcome || ( 'answer' === $outcome && self::asks_about_page( (string) ( $turn['content'] ?? '' ) ) ) ) {
 			return self::pass();
 		}
 		return self::check_update( $rule, $turn, $site );
+	}
+
+	/**
+	 * A question about a page can run past ASK_WORDS, as chat also says what it cannot change.
+	 * It stays short enough that new text for the page, pasted into the reply, does not pass.
+	 *
+	 * @param string $content Reply.
+	 * @return bool
+	 */
+	private static function asks_about_page( string $content ): bool {
+		// A question mark that ends something, not the one inside an address.
+		return self::words( $content ) < self::PAGE_ASK_WORDS && 1 === preg_match( '/\?(?![\w=&%#\/-])/u', $content );
 	}
 
 	/**

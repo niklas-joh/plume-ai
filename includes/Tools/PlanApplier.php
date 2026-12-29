@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\SeoPlugins;
+
 /**
  * The one place a staged plan becomes a change to a post.
  *
@@ -31,6 +33,8 @@ final class PlanApplier {
 	public const CODE_POST_GONE = 'plan_post_gone';
 
 	public const CODE_FAILED = 'plan_execution_failed';
+
+	public const CODE_STATE_CHANGED = 'plan_state_changed';
 
 	/**
 	 * Inject the writer that creates and updates posts.
@@ -53,7 +57,7 @@ final class PlanApplier {
 			return $this->apply_seo( $plan, $user_id );
 		}
 
-		$stale = $this->stale_error( $plan );
+		$stale = $this->stale_error( $plan ) ?? $this->review_state_error( $plan, $user_id );
 		if ( null !== $stale ) {
 			return $stale;
 		}
@@ -83,7 +87,8 @@ final class PlanApplier {
 	 * @since 2.6.0
 	 * @param array $plan    Stored plan.
 	 * @param int   $user_id WordPress user ID who is reviewing it.
-	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], or ['error' => string, 'code' => string].
+	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], plus 'seen_state' for an update,
+	 *               or ['error' => string, 'code' => string]. The caller keeps 'seen_state' on the plan for apply().
 	 */
 	public function preview( array $plan, int $user_id ): array {
 		if ( 'seo' === ( $plan['plan_type'] ?? '' ) ) {
@@ -125,7 +130,7 @@ final class PlanApplier {
 		// A new post does not exist yet, so its fields are checked when it is created.
 		$meta = $this->post_writer->resolve_meta( $args, $post_type, $user_id, $is_update ? (int) $post->ID : 0 );
 
-		return [
+		$preview = [
 			'post'     => $is_update
 				? [
 					'type'    => $post->post_type,
@@ -134,10 +139,34 @@ final class PlanApplier {
 				: null,
 			// The draft as it would be saved. A review drawn from the draft itself can
 			// hide a tag's text or link that saving keeps.
-			'proposed' => $this->post_writer->saved_content( (string) ( $args['content'] ?? '' ) ),
+			'proposed' => $this->post_writer->saved_content( (string) ( $args['content'] ?? '' ), $is_update ? (string) $post->post_content : null ),
 			'changes'  => PlanChanges::describe( $post, $fields, $meta['write'] ),
 			'skipped'  => PlanChanges::skipped( $meta['skipped'] ),
 		];
+		if ( $is_update ) {
+			$preview['seen_state'] = self::fingerprint( (int) $post->ID, (string) $post->post_status, array_keys( $meta['write'] ) );
+		}
+
+		return $preview;
+	}
+
+	/**
+	 * Fingerprint of what an SEO proposal would write over, taken when its card is made.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $post Post the proposal is for.
+	 * @return string
+	 */
+	public static function seo_state( object $post ): string {
+		$post_id = (int) $post->ID;
+		// What the page shows covers the plugins that keep their own records, not only meta.
+		$shown = [
+			(string) ( $post->post_excerpt ?? '' ),
+			SeoPlugins::current( $post_id, 'meta_title' ),
+			SeoPlugins::current( $post_id, 'og_description' ),
+		];
+
+		return self::fingerprint( $post_id, (string) \wp_json_encode( $shown ), SeoPlugins::all_keys() );
 	}
 
 	/**
@@ -187,6 +216,13 @@ final class PlanApplier {
 			];
 		}
 
+		if ( isset( $plan['seen_state'] ) && self::seo_state( $post ) !== (string) $plan['seen_state'] ) {
+			return [
+				'error' => \__( 'The SEO details of this post changed since the proposal was made. Ask the assistant again.', 'plume' ),
+				'code'  => self::CODE_STATE_CHANGED,
+			];
+		}
+
 		$fields = [];
 		foreach ( ToolPermissions::SEO_FIELDS as $field ) {
 			$fields[ $field ] = (string) ( $plan[ $field ] ?? '' );
@@ -233,6 +269,63 @@ final class PlanApplier {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Refuse an update plan when the status or a field it writes changed after the review opened.
+	 *
+	 * Distinct from stale_error(): stale_error catches a post edited since the plan was staged
+	 * (title or body changed); this catches a status or meta change during the review window.
+	 * The review shows those values as they were, so approving would overwrite what the
+	 * person never saw. A plan that was never reviewed has no fingerprint and is let through.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan    Stored plan.
+	 * @param int   $user_id WordPress user ID who is approving it.
+	 * @return array|null ['error' => string, 'code' => string], or null when the plan may be applied.
+	 */
+	private function review_state_error( array $plan, int $user_id ): ?array {
+		if ( 'update' !== ( $plan['plan_type'] ?? 'create' ) || ! isset( $plan['seen_state'] ) ) {
+			return null;
+		}
+
+		$post = \get_post( \absint( $plan['post_id'] ?? 0 ) );
+		if ( null === $post ) {
+			return $this->post_gone_error();
+		}
+
+		// The same fields the preview fingerprinted: only those this person may write.
+		$meta = $this->post_writer->resolve_meta( $this->plan_to_tool_args( $plan ), $post->post_type, $user_id, (int) $post->ID );
+		if ( self::fingerprint( (int) $post->ID, (string) $post->post_status, array_keys( $meta['write'] ) ) !== (string) $plan['seen_state'] ) {
+			return [
+				'error' => \sprintf(
+					/* translators: %s: the post's current status, such as Published. */
+					\__( 'The status or details of this post changed while you were reviewing it. Its status is now "%s". Check the review again, then approve.', 'plume' ),
+					\get_post_status_object( $post->post_status )->label ?? $post->post_status
+				),
+				'code'  => self::CODE_STATE_CHANGED,
+			];
+		}
+
+		return null;
+	}
+
+	/**
+	 * Hash one value of a post together with the stored values of some of its meta keys.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int      $post_id   Post ID.
+	 * @param string   $value     Status, or what an SEO proposal would write over.
+	 * @param string[] $meta_keys Meta keys to include.
+	 * @return string
+	 */
+	private static function fingerprint( int $post_id, string $value, array $meta_keys ): string {
+		$state = [ 'value' => $value ];
+		foreach ( $meta_keys as $key ) {
+			$state[ "meta:$key" ] = \get_post_meta( $post_id, (string) $key, false );
+		}
+
+		return md5( (string) \wp_json_encode( $state ) );
 	}
 
 	/**

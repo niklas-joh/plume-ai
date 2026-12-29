@@ -244,9 +244,10 @@ class DraftPageTest extends IntegrationTestCase {
 		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			[
-				'post_id' => $post_id,
-				'changes' => 'Rewritten.',
-				'content' => 'New body.',
+				'post_id'      => $post_id,
+				'changes'      => 'Rewritten.',
+				'base_version' => ToolExecutor::read_version( get_post( $post_id ) ),
+				'content'      => 'New body.',
 			],
 			self::$editor_user_id
 		);

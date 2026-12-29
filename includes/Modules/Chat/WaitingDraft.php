@@ -177,13 +177,19 @@ final class WaitingDraft {
 		}
 		$fields .= self::extra_fields( $plan );
 
+		// The post has not been saved since the proposal (see could_still_be_approved()), so
+		// its version now is the one the proposal was built on.
+		$version = ToolExecutor::read_version( \get_post( $post_id ) );
+
 		return self::framed(
 			"A change you proposed to the post with ID {$post_id} is waiting for the person's review. It is not saved, so the saved post does not have it yet.",
 			'proposal',
-			"If their message asks for a further change to that post, call plan_update for post ID {$post_id} with the whole post again. "
+			"If their message asks for a further change to that post, call plan_update for post ID {$post_id} with base_version {$version} and the whole post again. "
 				// The tool's description has the AI read the post first, which gives the saved text.
 				. 'Start from this proposal, even if you read the saved post first, and never put the saved text back in its place: '
 				. 'change only what they ask for now and keep everything else word for word. '
+				// A keep line would copy the saved block, undoing what the proposal changed in it.
+				. 'Write every block out as it is here, markup included, without keep lines. '
 				. 'Give any new title, status and extra fields it lists again, unless they ask to change those, '
 				. 'and in changes describe everything that differs from the saved post.',
 			$fields . "\n\n" . ( $plan['new_content'] ?? '' )

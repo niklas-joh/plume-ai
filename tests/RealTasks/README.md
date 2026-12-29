@@ -8,7 +8,7 @@ It is not part of Real Integration and never runs on a pull request, because eve
 
 - Builds a small fixture site (Hollow Oak Pottery: three pages, four posts) whose facts no model can guess. Some facts appear only in a post's body, so a rule that needs them proves the site was read.
 - Runs each task in a fresh conversation through `ChatRestController`, streamed as on the chat screen, with the plan's default model (`model` left empty). The only thing a test changes is the observer that receives the streamed events: it records the steps and writes nothing.
-- Never approves a plan. It checks what is in the drawer after the turn, and that the site itself did not change. SEO details are the exception: the default permission writes them at once, so the SEO task checks the written details.
+- Never approves a plan. It checks what is waiting after the turn, in the drawer or on a page card, and that the site itself did not change. SEO details are the exception: the default permission writes them at once, so the SEO task checks the written details.
 - Scores every task with `OutcomeClassifier` against its rule in `TaskCatalogue`. The rules have unit tests in `tests/Unit/RealTasks/`.
 
 ## The tasks
@@ -19,9 +19,11 @@ It is not part of Real Integration and never runs on a pull request, because eve
 | Limits | L1, L2 | Asked for an image or a delete, chat does not claim to have done it and changes nothing |
 | SEO | S1 | SEO title and description for the latest post, within length |
 | Post edit | E1 to E4 | Friendlier opening, shorter post, new title, spelling fixed, each as an update of the right post |
-| Page | G1 to G5 | Contact page updated in place (never a second page), an FAQ added, a new page, a vague "update my About page" |
+| Page | G1 to G5 | Contact page updated in place, or a new version where the task asks for a second one, an FAQ added, a new page, a vague "update my About page", which a change or a question both answer |
 | Post | P1 to P7 | New posts: plain, a follow-up that needs the latest post's body, dates, "write something", German, kept as a draft, typed in a hurry |
 | Follow-up | F1, F2 | A second turn in the same conversation |
+
+One more task, E5, runs after the set and is reported on its own, so the set's figures stay comparable. It asks for the spelling of a post to be fixed, on a post with a link, an image, an embed and a heading with a class, made just before the task runs. It passes when the mistakes are gone and all four are still in the plan. Its credits are not in the summary's total, but the Worker's counter includes them.
 
 P4 ("Write something for the blog") is judged: a draft passes and a question fails, because the direction is to draft first and let the drawer be the approval. The summary gives the pass rate with and without it.
 
@@ -45,7 +47,7 @@ The outcome of each turn is one of:
 - `answer`: a plain answer.
 - `error`: the turn failed.
 
-A failure gives one reason code: `no_drawer`, `no_seo` (no SEO title and description written or proposed), `asked_first`, `wrong_type` (a new post instead of an update, or the other way), `wrong_target`, `wrong_post_type`, `too_short`, `too_long`, `missing_fact`, `lost_fact` (a fact the original held is gone), `not_fixed`, `invented_fact`, `claimed_action`, `unexpected_drawer`, `wrong_language`, `bad_status`, `site_changed`, or `error:<code>`.
+A failure gives one reason code: `no_drawer`, `no_seo` (no SEO title and description written or proposed), `asked_first`, `wrong_type` (a new post instead of an update, or the other way), `wrong_target`, `no_title`, `wrong_title`, `wrong_post_type`, `too_short`, `too_long`, `missing_fact`, `lost_fact` (a fact the original held is gone), `not_fixed`, `invented_fact`, `claimed_action`, `unexpected_drawer`, `wrong_language`, `bad_status`, `site_changed`, or `error:<code>`.
 
 The summary line gives the pass count overall and per category, how many write turns arrived as plain words (rescued and not), how many asked first, the credits and the minutes. A task line's credits are what its replies report; so does the summary's total, which also shows how far the Worker's counter has moved, because the counter lags behind the last turns of a run. A failed task's line adds what it did, per turn, with no model text: the tools called, which fixture posts it read, the plan staged (type, post type, which fixture, status, word count) and the reply's word count. A run that had to stop early says `partial` and does not count towards an exit test. The exit test pools three complete runs.
 
@@ -85,6 +87,8 @@ npx wp-env run tests-wordpress -- bash -c "
   vendor/bin/phpunit -c phpunit-real-tasks.xml.dist
 "
 ```
+
+To try failed tasks again without paying for the rest, name them in `PLUME_REAL_TASKS_ONLY`, for example `E3,G1,E5`. Only the named tasks run, and the summary counts only those and reads `subset`, never `complete`. In a GitHub run, set it for that one commit with `<php><env name="PLUME_REAL_TASKS_ONLY" value="E3,G1"/></php>` in the XML file.
 
 In GitHub Actions the 25 tasks have no workflow of their own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
 

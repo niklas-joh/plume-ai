@@ -21,6 +21,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\TierManager;
 use Plume\Tools\ToolCall;
+use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
@@ -643,7 +644,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertNull( $reply['pending_plan'] );
 		// One call to the service: the change itself is asked for by the editor.
 		$this->assertCount( 1, $this->calls );
-		$this->assertStringContainsString( 'content set to an empty string', (string) wp_json_encode( $this->calls[0] ) );
+		$this->assertStringContainsString( 'content and base_version set to empty strings', (string) wp_json_encode( $this->calls[0] ) );
 		$sent = end( $this->calls[0]['messages'] );
 		$this->assertStringContainsString( 'starts with these words', (string) wp_json_encode( $sent ) );
 		$this->assertStringContainsString( 'Monday to Friday.', (string) get_post( $id )->post_content );
@@ -664,7 +665,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 	public function test_what_is_not_a_change_beside_a_post_goes_the_usual_way( array $message, array $arguments, int $blocks ): void {
 		$id            = $this->page( array_fill( 0, $blocks, self::WORDS ), [ 'post_type' => 'post' ] );
 		$revises       = $this->revises( $id );
-		$revises['tool_calls'][0]['arguments'] = $arguments + [ 'content' => '<p>Daily.</p>' ] + $revises['tool_calls'][0]['arguments'];
+		$revises['tool_calls'][0]['arguments'] = $arguments + self::rewritten( $id ) + $revises['tool_calls'][0]['arguments'];
 		$this->replies = [ $revises ];
 		$conversation  = (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
 
@@ -697,7 +698,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$open          = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
 		$other         = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
 		$revises       = $this->revises( $other );
-		$revises['tool_calls'][0]['arguments']['content'] = '<p>Daily.</p>';
+		$revises['tool_calls'][0]['arguments'] = self::rewritten( $other ) + $revises['tool_calls'][0]['arguments'];
 		$this->replies = [ $revises ];
 
 		$reply = $this->say( $this->chat(), 'Change the other one.', $open );
@@ -710,7 +711,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$open          = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
 		$attached      = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
 		$revises       = $this->revises( $attached );
-		$revises['tool_calls'][0]['arguments']['content'] = '<p>Daily.</p>';
+		$revises['tool_calls'][0]['arguments'] = self::rewritten( $attached ) + $revises['tool_calls'][0]['arguments'];
 		$this->replies = [ $revises ];
 
 		$reply = $this->say( $this->chat(), 'Change this one.', $attached, $open );
@@ -1658,6 +1659,18 @@ class PageChangeRequestTest extends IntegrationTestCase {
 				],
 			],
 			'credits_charged' => 1,
+		];
+	}
+
+	/**
+	 * What the model sends for a post it read in order to rewrite it.
+	 *
+	 * @return array<string, string>
+	 */
+	private static function rewritten( int $id ): array {
+		return [
+			'content'      => '<p>Daily.</p>',
+			'base_version' => ToolExecutor::read_version( get_post( $id ) ),
 		];
 	}
 

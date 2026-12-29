@@ -481,12 +481,16 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'get_post_content',
-				'description'     => 'Get the full content of a specific WordPress post or page by ID. The response includes the real `permalink` — use that verbatim when linking to the post; never construct or guess the URL.',
+				'description'     => 'Get the full content of a specific WordPress post or page by ID. The response includes the real `permalink`; use that verbatim when linking to the post; never construct or guess the URL. Set for_edit to true only when you are about to change this post: it returns the post as numbered WordPress blocks with a base_version for plan_update. Otherwise set it to false.',
 				'parameters'      => [
 					'properties' => [
-						'post_id' => [
+						'post_id'  => [
 							'type'        => 'integer',
 							'description' => 'The ID of the post to retrieve.',
+						],
+						'for_edit' => [
+							'type'        => 'boolean',
+							'description' => 'True only when you are about to change this post with plan_update.',
 						],
 					],
 					'required'   => [ 'post_id' ],
@@ -504,6 +508,7 @@ final class ToolAbilities {
 					'content'      => [ 'type' => 'string' ],
 					'status'       => [ 'type' => 'string' ],
 					'date'         => [ 'type' => 'string' ],
+					'base_version' => [ 'type' => 'string' ],
 					'error'        => [ 'type' => 'string' ],
 					'editing_note' => [ 'type' => 'string' ],
 				],
@@ -594,7 +599,7 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'plan_update',
-				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content to read the post, (2) call plan_update immediately: do not reply first to ask permission or share your review. In a single call provide: analysis (your conversational review of the post, which IS your message to the user), post_id, changes (a human-readable summary for the approval card), and content (the complete rewritten post body in Markdown). Do not call plan_update again.',
+				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content with for_edit true, (2) call plan_update immediately: do not reply first to ask permission or share your review. In a single call provide: analysis (your conversational review of the post, which IS your message to the user), post_id, changes (a human-readable summary for the approval card), base_version (from get_post_content), and content (the new post body, with keep lines for the blocks that stay). Do not call plan_update again.',
 				'parameters'      => [
 					'type'       => 'object',
 					'properties' => [
@@ -612,7 +617,7 @@ final class ToolAbilities {
 						],
 						'new_title'   => [
 							'type'        => 'string',
-							'description' => 'The updated post title, if it is also changing. Omit if the title stays the same.',
+							'description' => 'The new post title if the person asks to change it, otherwise an empty string. The title only changes when it is given here.',
 						],
 						'status'      => [
 							'type'        => 'string',
@@ -621,13 +626,17 @@ final class ToolAbilities {
 						],
 						'meta_fields' => self::meta_fields_schema( 'Optional post meta to update, as a list of key and value pairs (e.g. [{"key":"_price","value":"9.99"}]). Values are text.' ),
 					] + self::word_changes() + [
-						// Last on purpose: the reply (analysis) streams to the person first, then the long body.
-						'content' => [
+						'base_version' => [
 							'type'        => 'string',
-							'description' => 'The complete rewritten post body, applied when the user approves. Must be the full post, not a diff or a partial snippet. Write it in Markdown; it is converted to WordPress blocks automatically when applied. ' . self::NO_LINKS_CONTENT_HINT . ' If links already exist in the post, keep them unless asked to remove or change them.',
+							'description' => 'The base_version that get_post_content returned for this post. Never make one up.',
+						],
+						// Last on purpose: the reply (analysis) streams to the person first, then the long body.
+						'content'      => [
+							'type'        => 'string',
+							'description' => 'The updated post body, applied when the user approves. For blocks that stay as they are, write [[keep 3]] or [[keep 3-7]] on a line of its own, using the block numbers. Write out only the blocks you change or add, in Markdown, or in block markup when the block has settings, images or columns to preserve. A block you neither keep nor rewrite is removed. ' . self::NO_LINKS_CONTENT_HINT . ' If links already exist in the post, keep them unless asked to remove or change them.',
 						],
 					],
-					'required'   => [ 'analysis', 'post_id', 'changes', 'content' ],
+					'required'   => [ 'analysis', 'post_id', 'changes', 'base_version', 'content' ],
 				],
 				'capability'      => 'edit_posts',
 				'label'           => \__( 'Propose a post update', 'plume' ),

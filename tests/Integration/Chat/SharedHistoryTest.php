@@ -186,9 +186,10 @@ class SharedHistoryTest extends IntegrationTestCase {
 		$plan  = ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			[
-				'post_id' => $post,
-				'changes' => 'Tighter intro',
-				'content' => 'Rewritten body.',
+				'post_id'      => $post,
+				'changes'      => 'Tighter intro',
+				'content'      => 'Rewritten body.',
+				'base_version' => ToolExecutor::read_version( get_post( $post ) ),
 			],
 			self::$editor_user_id
 		);

@@ -118,7 +118,7 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 	 */
 	public function test_plumes_ability_keeps_its_tool_name_when_another_registers_first(): void {
 		// Take Plume's abilities out, let the other plugin in first, then register Plume's again.
-		foreach ( array_keys( ToolAbilities::registrations() ) as $name ) {
+		foreach ( array_keys( ToolAbilities::registrations() + ToolAbilities::page_registrations() ) as $name ) {
 			wp_unregister_ability( $name );
 		}
 		$this->register_outside_ability( 'other-plugin/plan-post', 'plan_post' );

@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Content\LayoutGuard;
 use Plume\Content\PostBlocks;
 use Plume\Modules\Chat\DraftPage;
+use Plume\PageEdit\PageChangeTools;
 use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\PageEditing;
 use Plume\PageMake\PageCreation;
@@ -245,7 +246,7 @@ class ToolExecutor {
 	 */
 	public function run( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
 		if ( null === ToolCall::current_context() ) {
-			return [ 'error' => \__( 'Internal error.', 'plume' ) ];
+			return [ 'error' => \__( 'This can only be used from Plume\'s chat.', 'plume' ) ];
 		}
 
 		$bodies = [
@@ -261,6 +262,11 @@ class ToolExecutor {
 			'submit_post_content' => [ $this, 'submit_post_content' ],
 			'plan_page'           => [ new PageTools(), 'plan' ],
 			'find_pictures'       => [ new PageTools(), 'pictures' ],
+		];
+		// Abilities only: chat is not offered these two, see ToolAbilities::page_registrations().
+		$bodies += [
+			PageChangeTools::READ    => [ PageChangeTools::class, 'read' ],
+			PageChangeTools::PROPOSE => [ PageChangeTools::class, 'propose' ],
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {

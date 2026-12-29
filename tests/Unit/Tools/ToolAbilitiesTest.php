@@ -124,6 +124,15 @@ class ToolAbilitiesTest extends TestCase {
 		$this->assertSame( [ 'generate_seo_meta', 'plan_page', 'plan_post', 'plan_update', 'submit_post_content' ], $writing );
 	}
 
+	public function test_only_the_tools_that_can_write_over_something_are_marked_destructive(): void {
+		$destructive = array_keys(
+			array_filter( ToolAbilities::registrations(), static fn( array $args ): bool => $args['meta']['annotations']['destructive'] )
+		);
+
+		sort( $destructive );
+		$this->assertSame( [ 'plume/generate-seo-meta', 'plume/plan-update', 'plume/submit-post-content' ], $destructive );
+	}
+
 	public function test_advisory_arguments_are_not_required_by_the_ability(): void {
 		$schema = ToolAbilities::registrations()['plume/plan-post']['input_schema'];
 
@@ -158,7 +167,12 @@ class ToolAbilitiesTest extends TestCase {
 		ToolAbilities::register();
 
 		$this->assertCount( 3, $categories );
-		$this->assertCount( count( self::TOOLS ), $registered );
+		// The chat tools, and the two page abilities chat is not offered.
+		$this->assertCount( count( self::TOOLS ) + 2, $registered );
+		foreach ( [ 'plume/get-page-parts', 'plume/propose-page-changes' ] as $name ) {
+			$this->assertArrayNotHasKey( 'tool', $registered[ $name ]['meta']['plume'] );
+			$this->assertFalse( $registered[ $name ]['meta']['show_in_rest'] );
+		}
 	}
 
 	public function test_permission_requires_the_capability_and_an_available_tool(): void {

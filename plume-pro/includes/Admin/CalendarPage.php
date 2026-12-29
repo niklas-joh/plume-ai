@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Extension\ScheduledPosts;
-use Plume\Pro\Runs\Inbox;
 
 /**
  * Renders the Plume calendar admin page.
@@ -74,16 +73,11 @@ class CalendarPage {
 	 * - `minLeadMinutes`, how far ahead a scheduled time must be
 	 *   (ScheduledPosts::LEAD_SECONDS), so the screen applies one number, not a copy.
 	 *
-	 * - `proposals`, `{ activityUrl }` when the screen should show what background runs propose to schedule, else
-	 *   null. It is set only while the review inbox is on and in use (a skill can run in the background, or a run
-	 *   has been stored) and for a user who may edit and schedule posts. It is a switch for the screen and nothing
-	 *   more: every inbox route checks the person again. `activityUrl` is where a proposal is reviewed in full.
-	 *
 	 * `websiteUrl` and `settingsUrl` sit at the top level because the shared
 	 * out-of-credits notice reads them there.
 	 *
 	 * @since 2.5.0
-	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, proposals: array{activityUrl: string}|null}}
+	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int}}
 	 */
 	public static function data(): array {
 		$user_id = \get_current_user_id();
@@ -100,22 +94,7 @@ class CalendarPage {
 				'writeUrl'       => $allowed ? ScheduledPosts::write_url() : '',
 				'canMove'        => ScheduledPosts::allowed( $user_id ),
 				'minLeadMinutes' => intdiv( ScheduledPosts::LEAD_SECONDS, 60 ),
-				'proposals'      => self::proposals(),
 			],
 		];
-	}
-
-	/**
-	 * Data for showing proposed posts, or null when the screen must not ask for them.
-	 *
-	 * @since 2.5.0
-	 * @return array{activityUrl: string}|null
-	 */
-	private static function proposals(): ?array {
-		if ( ! \current_user_can( 'edit_posts' ) || ! ScheduledPosts::allowed( \get_current_user_id() ) || ! Inbox::listed() ) {
-			return null;
-		}
-
-		return [ 'activityUrl' => \esc_url_raw( \admin_url( 'admin.php?page=plume-activity' ) ) ];
 	}
 }

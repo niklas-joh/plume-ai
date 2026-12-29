@@ -230,14 +230,3 @@
 .plume-calendar__popover p {
 	margin: 0;
 }
-
-/* A post a background run proposes: dashed, so it reads as not yet real. */
-.plume-calendar__post--proposal {
-	padding-inline: var(--plume-space-2);
-	border: 1px dashed var(--plume-color-text-secondary);
-	border-radius: var(--plume-radius-sm);
-}
-
-.plume-calendar__dialog {
-	max-width: 760px;
-}

@@ -71,7 +71,7 @@ class DraftingRequestTest extends TestCase {
 	}
 
 	public function test_the_ideas_request_is_the_prompt_for_the_days_in_the_sites_voice(): void {
-		( new Drafting( $this->createMock( RunStore::class ) ) )->ideas( 1, 7, [ '2026-12-24' ], 20 );
+		( new Drafting() )->ideas( 1, 7, [ '2026-12-24' ], 20 );
 
 		$this->assertSame(
 			[
@@ -84,7 +84,7 @@ class DraftingRequestTest extends TestCase {
 	}
 
 	public function test_the_draft_request_names_the_title_and_the_angle(): void {
-		( new Drafting( $this->createMock( RunStore::class ) ) )->draft( 1, 7, 'A title', 'An angle', 20 );
+		( new Drafting() )->draft( 1, 7, 'A title', 'An angle', 20 );
 
 		$this->assertSame(
 			[
@@ -103,7 +103,7 @@ class DraftingRequestTest extends TestCase {
 			'managed' => false,
 		];
 
-		$draft = ( new Drafting( $this->createMock( RunStore::class ) ) )->draft( 1, 7, 'A title', '', 20 );
+		$draft = ( new Drafting() )->draft( 1, 7, 'A title', '', 20 );
 
 		$this->assertSame( 'unexpected_charge', $draft['error'] );
 	}

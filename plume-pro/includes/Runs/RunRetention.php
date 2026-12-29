@@ -14,25 +14,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Housekeeping for `plume_runs` and `plume_proposals`.
+ * Housekeeping for `plume_runs`.
  *
- * Runs and proposals hold draft text and can hold text written by other people, so they are not
- * kept for ever:
- *  - a proposal nobody decided expires after 30 days (filter `plume_proposal_expiry_days`);
- *  - a decided proposal, and a run that has ended with nothing left to decide, is deleted after
- *    90 days (filter `plume_background_run_retention_days`);
- *  - a change that was taken to be applied and never finished is marked failed after 10 minutes,
- *    never offered again, because it may already have been made;
+ * Runs can hold draft text and text written by other people, so they are not kept for ever:
+ *  - a run that has ended is deleted after 90 days (filter `plume_background_run_retention_days`,
+ *    never below one day);
  *  - everything of a deleted user goes with them, and their live runs are cancelled first.
- *
- * Both periods are at least one day, whatever a filter returns.
  *
  * @since 2.5.0
  */
 final class RunRetention {
 
 	/**
-	 * Daily Action Scheduler job that settles, prunes and repairs the queue.
+	 * Daily Action Scheduler job that prunes and repairs the queue.
 	 *
 	 * @since 2.6.0
 	 * @var string
@@ -40,15 +34,7 @@ final class RunRetention {
 	public const HOOK = 'plume_pro_runs_housekeeping';
 
 	/**
-	 * Days a proposal may wait for a decision.
-	 *
-	 * @since 2.5.0
-	 * @var int
-	 */
-	public const DEFAULT_EXPIRY_DAYS = 30;
-
-	/**
-	 * Days decided proposals and ended runs are kept.
+	 * Days ended runs are kept.
 	 *
 	 * @since 2.5.0
 	 * @var int
@@ -56,15 +42,7 @@ final class RunRetention {
 	public const DEFAULT_RETENTION_DAYS = 90;
 
 	/**
-	 * Seconds a claimed proposal may take before it counts as interrupted.
-	 *
-	 * @since 2.5.0
-	 * @var int
-	 */
-	public const INTERRUPTED_AFTER = 600;
-
-	/**
-	 * Rows of each kind one batch deletes.
+	 * Runs one batch deletes.
 	 *
 	 * @since 2.5.0
 	 * @var int
@@ -72,7 +50,7 @@ final class RunRetention {
 	private const BATCH = 200;
 
 	/**
-	 * Hook the daily job. It stays on whatever the inbox switch says.
+	 * Hook the daily job. It stays on whatever the Activity switch says.
 	 *
 	 * The schedule is checked when Action Scheduler asks plugins to restore their recurring jobs, and
 	 * RunEngine::start() schedules it too, so a visitor's request never pays for the check.
@@ -100,27 +78,12 @@ final class RunRetention {
 	}
 
 	/**
-	 * Expire proposals nobody decided and fail claims that never finished. Cheap, and also run when the inbox is read.
-	 *
-	 * @since 2.5.0
-	 * @return void
-	 */
-	public static function settle(): void {
-		( new RunStore() )->settle_proposals(
-			self::cutoff( self::days( 'plume_proposal_expiry_days', self::DEFAULT_EXPIRY_DAYS ) * DAY_IN_SECONDS ),
-			self::cutoff( self::INTERRUPTED_AFTER )
-		);
-	}
-
-	/**
 	 * The daily job.
 	 *
 	 * @since 2.5.0
 	 * @return void
 	 */
 	public static function run(): void {
-		self::settle();
-
 		$store  = new RunStore();
 		$before = self::cutoff( self::retention_days() * DAY_IN_SECONDS );
 		// A few batches a day is plenty; the rest waits for tomorrow, so one run never holds a request for long.
@@ -134,15 +97,25 @@ final class RunRetention {
 	}
 
 	/**
-	 * Days ended runs and decided proposals are kept, after the filter and never below one.
-	 *
-	 * A run with something still waiting is kept longer, so the figure is "about" for a person reading it.
+	 * Days ended runs are kept, after the filter and never below one.
 	 *
 	 * @since 2.5.0
 	 * @return int
 	 */
 	public static function retention_days(): int {
-		return self::days( 'plume_background_run_retention_days', self::DEFAULT_RETENTION_DAYS );
+		/**
+		 * How many days Plume Pro keeps finished background runs. Treated as a whole number of at least 1.
+		 *
+		 * @since 2.5.0
+		 * @param int $days The default.
+		 */
+		/**
+		 * What the filter returned, which may be anything.
+		 *
+		 * @var mixed $days
+		 */
+		$days = \apply_filters( 'plume_background_run_retention_days', self::DEFAULT_RETENTION_DAYS ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
+		return \is_numeric( $days ) ? max( 1, (int) $days ) : self::DEFAULT_RETENTION_DAYS;
 	}
 
 	/**
@@ -166,43 +139,6 @@ final class RunRetention {
 			$engine->cancel( $run_id );
 		}
 		$store->delete_for_user( $user_id );
-	}
-
-	/**
-	 * How long a proposal may wait before it expires, in seconds, after the filter.
-	 *
-	 * @since 2.5.0
-	 * @return int
-	 */
-	public static function proposal_expiry_seconds(): int {
-		return self::days( 'plume_proposal_expiry_days', self::DEFAULT_EXPIRY_DAYS ) * DAY_IN_SECONDS;
-	}
-
-	/**
-	 * A period in days after the filter, never below one.
-	 *
-	 * @since 2.5.0
-	 * @param string $filter  Filter name.
-	 * @param int    $fallback Days when the filter does not change it.
-	 * @return int
-	 */
-	private static function days( string $filter, int $fallback ): int {
-		/**
-		 * How many days Plume keeps this kind of background run data. Treated as a whole number of at least 1.
-		 *
-		 * Used for `plume_proposal_expiry_days` (days a proposal may wait) and
-		 * `plume_background_run_retention_days` (days decided proposals and ended runs are kept).
-		 *
-		 * @since 2.5.0
-		 * @param int $days The default.
-		 */
-		/**
-		 * What the filter returned, which may be anything.
-		 *
-		 * @var mixed $days
-		 */
-		$days = \apply_filters( $filter, $fallback ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Only the two plume_ filters above call this.
-		return \is_numeric( $days ) ? max( 1, (int) $days ) : $fallback;
 	}
 
 	/**

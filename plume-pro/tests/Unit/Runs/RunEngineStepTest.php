@@ -36,7 +36,6 @@ class RunEngineStepTest extends TestCase {
 		'spent'   => 0,
 		'budget'  => 20,
 		'state'   => [ 'post' => 1 ],
-		'tainted' => 0,
 	];
 
 	/**

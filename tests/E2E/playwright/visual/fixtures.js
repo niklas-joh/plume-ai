@@ -141,8 +141,8 @@ const PLUME_DATA = {
 		usage: '/wp-admin/admin.php?page=plume-settings&tab=usage',
 		// What Plume Pro adds: the row for work that waits.
 		notice: {
-			text: '2 changes waiting for your review',
-			url: '/wp-admin/admin.php?page=plume-activity',
+			text: '2 drafts to review',
+			url: '/wp-admin/admin.php?page=plume-calendar',
 		},
 	},
 	voice: { saved: false, language: '', locale: 'en_GB' },
@@ -584,61 +584,12 @@ const CALENDAR_POSTS = [
 	calendarPost( 35, 'Meet the team', 'future', '2026-01-27T09:00:00' ),
 	// Undated: date equals modified, so it is listed in the drafts tray and not on the grid.
 	calendarPost( 36, 'Notes for a winter soup post', 'draft', '2026-01-12T08:00:00', '2026-01-12T08:00:00' ),
-];
-
-/**
- * One proposal as `GET /plume-pro/v1/inbox/proposals` presents it.
- *
- * @param {Object} over Fields to change.
- * @return {Object} Proposal.
- */
-const inboxProposal = ( over ) => ( {
-	id: 1,
-	tool: 'plan_post',
-	kind: 'new_post',
-	summary: 'Write a post',
-	title: '',
-	scheduledFor: '',
-	canSchedule: true,
-	datePassed: false,
-	status: 'waiting',
-	createdAt: '2026-01-14T07:00:00Z',
-	decidedAt: '',
-	reason: '',
-	run: {
-		id: 5,
-		skill: 'Plan my week',
-		status: 'done',
-		spent: 0,
-		tainted: false,
+	// A draft Plan my week saved for a day, so it is marked "To review".
+	{
+		...calendarPost( 37, 'Five winter soups worth making twice', 'draft', '2026-01-16T09:00:00' ),
+		plume_planned: true,
 	},
-	needsSingleReview: false,
-	canApply: true,
-	blockedReason: '',
-	lastError: '',
-	result: { postId: 0, editUrl: '', message: '' },
-	...over,
-} );
-
-const INBOX_PROPOSALS = {
-	items: [
-		inboxProposal( {
-			id: 41,
-			summary: 'Write a post about winter soups',
-			title: 'Five winter soups worth making twice',
-			scheduledFor: '2026-01-16T09:00',
-		} ),
-		inboxProposal( {
-			id: 42,
-			summary: 'Write a post about pantry staples',
-			title: 'The pantry staples we never run out of',
-			scheduledFor: '2026-01-21T09:00',
-		} ),
-	],
-	total: 2,
-};
-
-const INBOX_EMPTY = { items: [], total: 0 };
+];
 
 /**
  * One run as `GET /plume-pro/v1/activity/runs` presents it.
@@ -664,8 +615,6 @@ const activityRun = ( over ) => ( {
 	summary: '',
 	outcome: '',
 	errors: [],
-	links: [],
-	moreLinks: 0,
 	canStop: false,
 	...over,
 } );
@@ -711,17 +660,7 @@ const RUNS_HISTORY = {
 			steps: 4,
 			spent: 6,
 			budget: 20,
-			summary:
-				'Proposed 2 posts for the coming week. They are waiting for your review.',
-			outcome: 'Proposed 2 changes: 1 approved and 1 rejected.',
-			links: [
-				{
-					proposalId: 301,
-					summary: 'New post: Spring gift ideas',
-					url: '/wp-admin/post.php?post=1&action=edit',
-					canUndo: true,
-				},
-			],
+			summary: 'Saved 2 drafts to your Calendar.',
 		} ),
 		activityRun( {
 			id: 54,
@@ -1162,8 +1101,6 @@ module.exports = {
 	PLAN_CREATE_PREVIEW,
 	FIXED_NOW,
 	CALENDAR_POSTS,
-	INBOX_PROPOSALS,
-	INBOX_EMPTY,
 	RUNS_UPCOMING,
 	RUNS_RUNNING,
 	RUNS_HISTORY,

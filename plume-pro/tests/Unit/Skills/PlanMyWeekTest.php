@@ -295,15 +295,14 @@ class PlanMyWeekTest extends TestCase {
 		$this->assertStringContainsString( 'reported a cost Plume did not expect', $result->text );
 	}
 
-	public function test_write_saves_a_dated_proposal_and_moves_on(): void {
+	public function test_write_saves_a_dated_draft_and_moves_on(): void {
 		$result = $this->step( $this->skill(), $this->writing() );
 
 		$this->assertSame( [ 'First', 'Because one' ], $this->site->args( 'draft' ) );
-		[ $args, $summary, $date ] = $this->site->args( 'propose_post' );
+		[ $args, $date ] = $this->site->args( 'propose_post' );
 		$this->assertSame( 'First', $args['title'] );
 		$this->assertSame( 'Body', $args['content'] );
 		$this->assertSame( 'Because one', $args['analysis'] );
-		$this->assertStringContainsString( 'First', $summary );
 		$this->assertSame( '2026-12-21T09:00', $date, 'The date is the calendar\'s, never the model\'s.' );
 		$this->assertSame( StepResult::NEXT, $result->kind );
 		$this->assertSame( 1, $result->state['next'] );
@@ -325,7 +324,7 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), $this->writing( [ 'next' => 2, 'saved' => 2 ] ) );
 
 		$this->assertSame( StepResult::DONE, $result->kind );
-		$this->assertSame( 'Proposed 2 posts for the coming week. They are waiting for your review.', $result->text );
+		$this->assertSame( 'Saved 2 drafts to your Calendar.', $result->text );
 		$this->assertArrayNotHasKey( PlanMyWeek::LOCK, $this->site->options );
 		$this->assertSame( 0, $this->site->count( 'draft' ), 'Nothing is written once the list is done.' );
 	}
@@ -336,7 +335,7 @@ class PlanMyWeekTest extends TestCase {
 
 		$result = $this->step( $this->skill(), $state );
 
-		$this->assertSame( 'Proposed 1 post for the coming week. It is waiting for your review.', $result->text );
+		$this->assertSame( 'Saved 1 draft to your Calendar.', $result->text );
 	}
 
 	public function test_a_failure_after_a_saved_post_keeps_it_and_says_so(): void {
@@ -345,7 +344,7 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), $this->writing( [ 'next' => 1, 'saved' => 1 ] ) );
 
 		$this->assertSame( StepResult::DONE, $result->kind );
-		$this->assertSame( 'Proposed 1 of 2 posts for the coming week. It then stopped. The allowance for this run is used up.', $result->text );
+		$this->assertSame( 'Saved 1 of 2 drafts to your Calendar. It then stopped. The allowance for this run is used up.', $result->text );
 		$this->assertSame( 0, $this->site->count( 'propose_post' ), 'Nothing is saved after a failed draft.' );
 	}
 
@@ -364,7 +363,7 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), $this->writing() );
 
 		$this->assertSame( StepResult::DONE, $result->kind );
-		$this->assertStringContainsString( 'Plume could not save a post for review: Scheduling posts is switched off', $result->text );
+		$this->assertStringContainsString( 'Plume could not save a draft: Scheduling posts is switched off', $result->text );
 		$this->assertStringContainsString( 'Planning is paused.', PlanMyWeekSettings::paused() );
 		$this->assertStringContainsString( 'press Plan now', PlanMyWeekSettings::paused() );
 		$this->assertStringContainsString( 'Scheduling posts is switched off', PlanMyWeekSettings::paused() );
@@ -430,7 +429,7 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), $this->writing( [ 'next' => 1, 'saved' => 1 ] ) );
 
 		$this->assertFalse( PlanMyWeekSettings::enabled() );
-		$this->assertStringContainsString( 'Plume could not save a post for review: Refused.', $result->text );
+		$this->assertStringContainsString( 'Plume could not save a draft: Refused.', $result->text );
 		$this->assertStringContainsString( 'cost Plume did not expect', $result->text );
 	}
 
@@ -639,7 +638,7 @@ class PlanMyWeekTest extends TestCase {
 		$result = $this->step( $this->skill(), $this->writing( [ 'job' => $this->job(), 'next' => 1, 'saved' => 1 ] ) );
 
 		$this->assertSame( StepResult::DONE, $result->kind );
-		$this->assertStringContainsString( 'Proposed 1 of 2 posts', $result->text );
+		$this->assertStringContainsString( 'Saved 1 of 2 drafts', $result->text );
 		$this->assertSame( 0, $this->site->count( 'draft' ) );
 	}
 

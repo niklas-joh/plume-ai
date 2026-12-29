@@ -54,7 +54,7 @@ class ScheduledPostsTest extends TestCase {
 	/**
 	 * @dataProvider refusals
 	 */
-	public function test_a_post_that_may_not_be_scheduled_is_refused_on_check_and_on_create( bool $may_publish, bool $publishing_off, string $post_type, string $code ): void {
+	public function test_a_post_that_may_not_be_scheduled_is_refused_on_check_create_and_create_draft( bool $may_publish, bool $publishing_off, string $post_type, string $code ): void {
 		Functions\when( 'user_can' )->alias( static fn( int $user, string $cap ) => 'publish_posts' !== $cap || $may_publish );
 		Functions\when( 'get_option' )->alias( static fn( string $name, $default_value = false ) => $default_value );
 		\Patchwork\redefine( ToolPermissions::class . '::publishing_is_off', static fn() => $publishing_off );
@@ -62,6 +62,7 @@ class ScheduledPostsTest extends TestCase {
 
 		$this->assertSame( $code, ScheduledPosts::check( $post, '2099-01-01T09:00', 5 )['code'] );
 		$this->assertSame( $code, ScheduledPosts::create( $post, '2099-01-01T09:00', 5 )['code'] );
+		$this->assertSame( $code, ScheduledPosts::create_draft( $post, '2099-01-01T09:00', 5 )['code'] );
 	}
 
 	/**

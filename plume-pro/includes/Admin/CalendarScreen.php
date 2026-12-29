@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Admin;
 
 use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Skills\Skills;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -84,7 +85,7 @@ final class CalendarScreen {
 	 */
 	private static function tabs(): array {
 		$tabs = [ 'plume-calendar' => __( 'Calendar', 'plume-pro' ) ];
-		if ( current_user_can( 'manage_options' ) ) {
+		if ( current_user_can( 'manage_options' ) && Skills::plan_my_week_available() ) {
 			$tabs[ PlanMyWeekPage::SLUG ] = __( 'Plan my week', 'plume-pro' );
 		}
 		if ( Inbox::listed() ) {

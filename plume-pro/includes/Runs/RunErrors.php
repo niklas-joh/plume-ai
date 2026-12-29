@@ -1,6 +1,6 @@
 <?php
 /**
- * Plain-language text for the error codes a run or a proposal can carry.
+ * Plain-language text for the error codes a run can carry.
  *
  * @package Plume\Pro
  */
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Says what happened and what to do next, for a code stored on a run or a proposal.
+ * Says what happened and what to do next, for a code stored on a run.
  *
  * The codes the engine writes are a short list, but a skill chooses the code of a step that fails
  * (StepResult::fail()), so the set is not closed. A code this class does not know gets a general
@@ -28,7 +28,7 @@ final class RunErrors {
 	 * What a person reads for a code.
 	 *
 	 * @since 2.5.0
-	 * @param string $code A run's or a proposal's `error_code`.
+	 * @param string $code A run's `error_code`.
 	 * @return array{message: string, next: string} What happened, and what to do about it.
 	 */
 	public static function describe( string $code ): array {
@@ -51,11 +51,11 @@ final class RunErrors {
 			),
 			'budget_reached'              => self::pair(
 				\__( 'It used up its limit and stopped.', 'plume-pro' ),
-				\__( 'Anything it prepared is under Needs your review.', 'plume-pro' )
+				\__( 'Anything it prepared is a draft on your Calendar.', 'plume-pro' )
 			),
 			'step_limit'                  => self::pair(
 				\__( 'It reached its step limit before finishing.', 'plume-pro' ),
-				\__( 'Anything it prepared is under Needs your review.', 'plume-pro' )
+				\__( 'Anything it prepared is a draft on your Calendar.', 'plume-pro' )
 			),
 			'step_exception'              => self::pair(
 				\__( 'A step ran into an unexpected error.', 'plume-pro' ),
@@ -84,14 +84,6 @@ final class RunErrors {
 			'capability_lost'             => self::pair(
 				\__( 'The person this ran for can no longer do this.', 'plume-pro' ),
 				\__( 'Check their role, then run it again.', 'plume-pro' )
-			),
-			'apply_interrupted'           => self::pair(
-				\__( 'A change was being made when something interrupted it.', 'plume-pro' ),
-				\__( 'Check the post before approving anything again.', 'plume-pro' )
-			),
-			'apply_exception'             => self::pair(
-				\__( 'A change could not be made.', 'plume-pro' ),
-				\__( 'Check the post before trying again.', 'plume-pro' )
 			),
 			'connection_not_chosen'       => self::pair(
 				\__( 'Plume is not connected yet.', 'plume-pro' ),
@@ -131,7 +123,7 @@ final class RunErrors {
 			),
 			'background_run_limit'        => self::pair(
 				\__( 'This run used up its limit and stopped.', 'plume-pro' ),
-				\__( 'If it prepared anything, it is under Needs your review.', 'plume-pro' )
+				\__( 'Anything it prepared is a draft on your Calendar.', 'plume-pro' )
 			),
 			'background_runs_limit'       => self::pair(
 				\__( 'There were too many background runs this month.', 'plume-pro' ),
@@ -179,11 +171,7 @@ final class RunErrors {
 			),
 			'results_timeout'             => self::pair(
 				\__( 'The results did not arrive within about a day, so the run stopped.', 'plume-pro' ),
-				\__( 'Check Needs your review for anything it had already prepared.', 'plume-pro' )
-			),
-			'proposal_refused'            => self::pair(
-				\__( 'The post could not be saved for your review.', 'plume-pro' ),
-				\__( 'Check that you may publish posts and that scheduling is switched on in the Plume settings.', 'plume-pro' )
+				\__( 'Anything it prepared is a draft on your Calendar.', 'plume-pro' )
 			),
 			default                       => self::pair(
 				\__( 'Something went wrong while this ran.', 'plume-pro' ),

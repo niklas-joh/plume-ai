@@ -110,7 +110,7 @@ function load_pro(): bool {
 /*
  * The Calendar and Activity screens, which Plume Pro owns. The capture runs Plume AI alone, so the
  * cookie `plume_visual_runs` loads those screens from the checkout, and registers a background skill that is never run:
- * Activity and the proposed posts only show once a skill can run, and every Plume REST call the
+ * Activity only shows once a skill can run, and every Plume REST call the
  * screens make is mocked by the browser. It is its own cookie so it can sit beside a
  * `plume_visual_state` one, and it is inert outside a `local` admin request.
  */

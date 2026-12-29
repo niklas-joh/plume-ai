@@ -5,9 +5,7 @@ import { Button, Notice, Spinner } from '@wordpress/components';
 import { getErrorMessage } from '../../../src/shared/errors';
 import RunRow from './RunRow';
 import ScheduleRow from './ScheduleRow';
-import { undoProposal } from './useInbox';
 import { PER_PAGE, useRuns } from './useRuns';
-import { undoneText } from './activityText';
 
 const TITLES = {
 	upcoming: () => __( 'Upcoming', 'plume-pro' ),
@@ -33,21 +31,19 @@ const EMPTY = {
 /**
  * One of the run tabs of Activity: Upcoming, Running now or History.
  *
- * The runs are read-only except for Stop (Cancel on Upcoming) and, in History, Undo on an applied change.
+ * The runs are read-only except for Stop (Cancel on Upcoming).
  * Upcoming also has the weekly plan's row. Every button asks the server, which checks who is asking again;
  * a button here decides nothing. Afterwards focus moves to the tab's heading and the result is announced.
  * A step that was already running may still finish.
  *
- * @param {Object}   props
- * @param {string}   props.view     upcoming, running or history.
- * @param {boolean}  props.active   Whether this tab is on screen. When false nothing is requested and nothing is timed.
- * @param {Function} [props.onUndo] Called after an approval is undone, so the review tab can reload.
+ * @param {Object}  props
+ * @param {string}  props.view   upcoming, running or history.
+ * @param {boolean} props.active Whether this tab is on screen. When false nothing is requested and nothing is timed.
  * @return {ReactElement} The tab's content.
  */
-export default function RunsTab( { view, active, onUndo } ) {
+export default function RunsTab( { view, active } ) {
 	const runs = useRuns( view, active );
 	const [ notice, setNotice ] = useState( null );
-	const [ undoing, setUndoing ] = useState( 0 );
 	const headingId = `plume-activity-heading-${ view }`;
 
 	const tell = useCallback( ( status, message ) => {
@@ -102,27 +98,6 @@ export default function RunsTab( { view, active, onUndo } ) {
 					__( 'Could not change the weekly plan.', 'plume-pro' )
 				)
 			);
-		}
-	};
-
-	const undo = async ( link ) => {
-		setUndoing( link.proposalId );
-		try {
-			await undoProposal( link.proposalId );
-			document.getElementById( headingId )?.focus();
-			tell( 'success', undoneText() );
-			onUndo?.();
-		} catch ( error ) {
-			tell(
-				'error',
-				getErrorMessage(
-					error,
-					__( 'Could not undo that change.', 'plume-pro' )
-				)
-			);
-		} finally {
-			await runs.reload( true );
-			setUndoing( 0 );
 		}
 	};
 
@@ -221,8 +196,6 @@ export default function RunsTab( { view, active, onUndo } ) {
 							run={ run }
 							busy={ Boolean( runs.busy[ run.id ] ) }
 							onStop={ stop }
-							undoing={ undoing }
-							onUndo={ undo }
 						/>
 					) ) }
 				</ul>

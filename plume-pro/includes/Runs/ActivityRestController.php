@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Lists background runs for the Activity screen, stops one and works the weekly plan's buttons.
  *
- * The run routes use the inbox's permission check: the inbox switched on and `edit_posts`. The weekly
+ * The run routes need Activity switched on and `edit_posts`. The weekly
  * plan's route also asks for `manage_options`, as the Plan my week tab does. A person sees
  * the runs that act as them, and a user who manages the site sees every run. A run someone may not see
  * answers 404, as if it did not exist, because run ids can be counted.
@@ -30,12 +30,19 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Stopping needs only that: `edit_posts`, and being the run's owner or managing the site, both checked on
  * the current user when the request arrives. It does not need the capability of the skill that is running.
  * Stopping only reduces activity, and an administrator must be able to stop a runaway run of a skill they
- * could not start themselves. A step that is already running may still finish and add proposals, which the
- * applier refuses for a cancelled run.
+ * could not start themselves. A step that is already running may still finish, and may save a draft.
  *
  * @since 2.5.0
  */
 final class ActivityRestController {
+
+	/**
+	 * Namespace of the routes.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const API_NAMESPACE = 'plume-pro/v1';
 
 	/**
 	 * Most runs one page holds.
@@ -61,12 +68,12 @@ final class ActivityRestController {
 	 */
 	public static function register_routes(): void {
 		\register_rest_route(
-			InboxRestController::API_NAMESPACE,
+			self::API_NAMESPACE,
 			'/activity/runs',
 			[
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => [ self::class, 'index' ],
-				'permission_callback' => [ InboxRestController::class, 'check_permission' ],
+				'permission_callback' => [ self::class, 'check_permission' ],
 				'args'                => [
 					'view'     => [
 						'type'     => 'string',
@@ -89,7 +96,7 @@ final class ActivityRestController {
 		);
 
 		\register_rest_route(
-			InboxRestController::API_NAMESPACE,
+			self::API_NAMESPACE,
 			'/activity/schedule',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -106,14 +113,30 @@ final class ActivityRestController {
 		);
 
 		\register_rest_route(
-			InboxRestController::API_NAMESPACE,
+			self::API_NAMESPACE,
 			'/activity/runs/(?P<id>\d+)/stop',
 			[
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => [ self::class, 'stop' ],
-				'permission_callback' => [ InboxRestController::class, 'check_permission' ],
+				'permission_callback' => [ self::class, 'check_permission' ],
 			]
 		);
+	}
+
+	/**
+	 * Whether the person may see Activity.
+	 *
+	 * @since NEXT_VERSION
+	 * @return true|WP_Error
+	 */
+	public static function check_permission(): bool|WP_Error {
+		if ( ! Inbox::enabled() ) {
+			return new WP_Error( 'plume_inbox_off', \__( 'Activity is switched off on this site.', 'plume-pro' ), [ 'status' => 404 ] );
+		}
+		if ( ! \current_user_can( 'edit_posts' ) ) {
+			return new WP_Error( 'rest_forbidden', \__( 'You are not allowed to see Activity.', 'plume-pro' ), [ 'status' => \rest_authorization_required_code() ] );
+		}
+		return true;
 	}
 
 	/**
@@ -123,7 +146,7 @@ final class ActivityRestController {
 	 * @return true|WP_Error
 	 */
 	public static function check_schedule_permission(): bool|WP_Error {
-		$allowed = InboxRestController::check_permission();
+		$allowed = self::check_permission();
 		if ( true !== $allowed ) {
 			return $allowed;
 		}
@@ -153,9 +176,6 @@ final class ActivityRestController {
 	/**
 	 * GET /activity/runs.
 	 *
-	 * Read only: unlike the inbox list it does not expire proposals, so a count of proposals here can lag
-	 * the expiry by up to a day.
-	 *
 	 * @since 2.5.0
 	 * @param WP_REST_Request $request Request.
 	 * @return WP_REST_Response `{ view, items, total, totalPages, queueAvailable, schedule }`, the last on Upcoming only.
@@ -168,14 +188,6 @@ final class ActivityRestController {
 		$store    = new RunStore();
 		$found    = $store->runs_for_activity( $view, Inbox::owner_filter( $user ), $page, $per_page );
 		$rows     = $found['items'];
-		$ids      = array_column( $rows, 'id' );
-
-		$history = 'history' === $view;
-		$tallies = $history ? $store->proposal_tallies( $ids ) : [];
-		$applied = [];
-		foreach ( $history ? $store->applied_proposals( $ids ) : [] as $proposal ) {
-			$applied[ $proposal['run_id'] ][] = $proposal;
-		}
 
 		// One query for the names of the other people whose runs an administrator sees, not one a row.
 		$others = array_values( array_diff( array_unique( array_column( $rows, 'user_id' ) ), [ $user ] ) );
@@ -186,17 +198,7 @@ final class ActivityRestController {
 		$presenter = new RunPresenter();
 		$items     = [];
 		foreach ( $rows as $row ) {
-			$items[] = $presenter->present(
-				$row,
-				$view,
-				$user,
-				$tallies[ $row['id'] ] ?? [
-					'counts' => [],
-					'codes'  => [],
-				],
-				$applied[ $row['id'] ] ?? [],
-				Inbox::can_see_run( $row, $user )
-			);
+			$items[] = $presenter->present( $row, $view, $user, Inbox::can_see_run( $row, $user ) );
 		}
 		if ( 'upcoming' === $view ) {
 			// The table keeps no run time, so the page is ordered by it here. A run with no known time goes last.

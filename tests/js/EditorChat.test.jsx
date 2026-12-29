@@ -542,6 +542,19 @@ describe( 'the chat beside the post', () => {
 		expect( document.activeElement ).toBe( box() );
 	} );
 
+	it( 'opens when the address asks for it', async () => {
+		window.history.replaceState( null, '', '?post=12&plume_chat=1' );
+		try {
+			await mount( { open: false } );
+
+			expect( column().hidden ).toBe( false );
+			expect( editor.state.preferences[ 'plume/chatOpen' ] ).toBe( true );
+			expect( document.activeElement ).toBe( box() );
+		} finally {
+			window.history.replaceState( null, '', '/' );
+		}
+	} );
+
 	it( 'leaves the focus in the post when the person moves there before the chat arrives', async () => {
 		let arrive;
 		mockApi();

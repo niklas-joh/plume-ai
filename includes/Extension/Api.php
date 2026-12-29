@@ -64,6 +64,7 @@ final class Api {
 		'pages.layouts',
 		'pages.make',
 		'pages.replace',
+		'posts.draft',
 		'posts.schedule',
 		'registration.ensure',
 		'tier.sync',

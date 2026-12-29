@@ -8,7 +8,6 @@ use Brain\Monkey\Functions;
 use Mockery;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Runs\ActivityRestController;
-use Plume\Pro\Runs\InboxRestController;
 
 class ActivityRestControllerTest extends TestCase {
 
@@ -73,7 +72,6 @@ class ActivityRestControllerTest extends TestCase {
 			'trigger_ref'  => '',
 			'user_id'      => (string) $user_id,
 			'status'       => $status,
-			'tainted'      => '0',
 			'budget'       => '20',
 			'spent'        => '0',
 			'steps'        => '0',
@@ -103,7 +101,7 @@ class ActivityRestControllerTest extends TestCase {
 
 	// ── permission ──────────────────────────────────────────────────────────────
 
-	public function test_the_run_routes_use_the_inbox_check_and_the_weekly_plan_route_its_own(): void {
+	public function test_the_run_routes_use_one_check_and_the_weekly_plan_route_its_own(): void {
 		$registered = [];
 		Functions\when( 'register_rest_route' )->alias(
 			static function ( string $namespace, string $route, array $args ) use ( &$registered ): void {
@@ -116,7 +114,7 @@ class ActivityRestControllerTest extends TestCase {
 		$this->assertSame( [ '/activity/runs', '/activity/schedule', '/activity/runs/(?P<id>\d+)/stop' ], array_keys( $registered ) );
 		foreach ( $registered as $route => [ $namespace, $args ] ) {
 			$this->assertSame( 'plume-pro/v1', $namespace );
-			$expected = '/activity/schedule' === $route ? [ ActivityRestController::class, 'check_schedule_permission' ] : [ InboxRestController::class, 'check_permission' ];
+			$expected = '/activity/schedule' === $route ? [ ActivityRestController::class, 'check_schedule_permission' ] : [ ActivityRestController::class, 'check_permission' ];
 			$this->assertSame( $expected, $args['permission_callback'] );
 		}
 		$this->assertSame( 'GET', $registered['/activity/runs'][1]['methods'] );
@@ -154,14 +152,30 @@ class ActivityRestControllerTest extends TestCase {
 		$this->assertSame( [], $args['/activity/runs/(?P<id>\d+)/stop'] );
 	}
 
-	public function test_the_kill_switch_answers_404_for_the_run_routes_too(): void {
+	public function test_a_person_who_can_edit_posts_may_use_the_run_routes(): void {
+		Functions\when( 'current_user_can' )->justReturn( true );
+
+		$this->assertTrue( ActivityRestController::check_permission() );
+	}
+
+	public function test_a_person_who_cannot_edit_posts_is_refused(): void {
+		Functions\when( 'current_user_can' )->justReturn( false );
+
+		$result = ActivityRestController::check_permission();
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'rest_forbidden', $result->get_error_code() );
+	}
+
+	public function test_the_kill_switch_answers_404_for_the_run_routes(): void {
 		Functions\when( 'current_user_can' )->justReturn( true );
 		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => 'plume_review_inbox_enabled' === $hook ? false : $value );
 
-		$result = InboxRestController::check_permission();
+		$result = ActivityRestController::check_permission();
 
 		$this->assertInstanceOf( \WP_Error::class, $result );
 		$this->assertSame( 'plume_inbox_off', $result->get_error_code() );
+		$this->assertSame( 404, $result->get_error_data()['status'] );
 	}
 
 	// ── stop ────────────────────────────────────────────────────────────────────

@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Admin\ProLine;
 use Plume\Admin\ScreenAssets;
 use Plume\Admin\ScreenData;
 use Plume\Content\ModelJson;
@@ -59,6 +60,11 @@ class SeoModule {
 	private const DESCRIPTION_MAX = 160;
 
 	/**
+	 * User meta saying that this person has closed the line about Plume Pro's site check.
+	 */
+	private const CHECK_HINT_CLOSED = 'plume_seo_site_check_hint';
+
+	/**
 	 * What the prompt asks for under each SEO field's key. The alt text line
 	 * depends on whether the image is sent, so the caller fills it in.
 	 *
@@ -100,11 +106,24 @@ class SeoModule {
 
 		ScreenAssets::enqueue_script( 'seo' );
 
-		\wp_localize_script( 'plume-seo', 'plumeData', ScreenData::for_lists() );
+		\wp_localize_script( 'plume-seo', 'plumeData', ScreenData::for_lists() + [ 'siteCheckHint' => self::site_check_hint() ] );
 
 		// wp-components: the list and work areas are core parts, whose styles are
 		// not loaded on every admin page.
 		ScreenAssets::enqueue_style( 'seo', [ 'wp-components' ] );
+	}
+
+	/**
+	 * Where the line about Plume Pro's site check leads. Not shown where that check would list no
+	 * page: a site hidden from search engines, or one whose only SEO plugin Plume cannot write to.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string '' when the line is not shown.
+	 */
+	public static function site_check_hint(): string {
+		$url = ProLine::url( self::CHECK_HINT_CLOSED );
+
+		return '' === $url || '0' === (string) \get_option( 'blog_public' ) || [ SeoPlugins::OTHER ] === SeoPlugins::active() ? '' : $url;
 	}
 
 	/**
@@ -114,6 +133,15 @@ class SeoModule {
 	 * @return void
 	 */
 	public static function register_routes(): void {
+		RestApi::register(
+			'/seo/site-check-hint',
+			RestApi::require_cap( 'manage_options' ),
+			[
+				'methods'  => \WP_REST_Server::CREATABLE,
+				'callback' => static fn(): \WP_REST_Response => ProLine::close( self::CHECK_HINT_CLOSED ),
+			]
+		);
+
 		RestApi::register(
 			'/seo/generate',
 			[ self::class, 'check_post_permission' ],

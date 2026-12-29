@@ -97,6 +97,10 @@ class TierStatusPage {
 					<p><strong><?php esc_html_e( 'Moved, or changed your number?', 'plume' ); ?></strong><br><?php esc_html_e( 'Say it once, check each change, and put everything back with one press.', 'plume' ); ?></p>
 					<p class="plume-upgrade-limits"><?php esc_html_e( 'Page builder pages, classic menus and theme settings are listed for you to change. Products are not looked through.', 'plume' ); ?></p>
 				</div>
+				<div class="plume-upgrade-feature">
+					<p><strong><?php esc_html_e( 'Check your site every month', 'plume' ); ?></strong><br><?php esc_html_e( 'Once a month, see the links that lead nowhere and the pages without a search description. Put them right together.', 'plume' ); ?></p>
+					<p class="plume-upgrade-limits"><?php esc_html_e( 'Links in classic menus and widgets, and on pages made with Elementor, Divi or another page builder, are listed for you to change.', 'plume' ); ?></p>
+				</div>
 				<p><?php esc_html_e( 'Also in Plume Pro: a guided start for a new site, more page layouts, a calendar for your posts, Plan my week and a larger monthly allowance.', 'plume' ); ?></p>
 				<?php if ( '' !== $allowance_note ) : ?>
 				<p><?php echo esc_html( $allowance_note ); ?></p>

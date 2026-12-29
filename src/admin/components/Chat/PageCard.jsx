@@ -8,7 +8,7 @@ import DesignButton from '../Design/DesignButton';
 import DesignerModal from '../Design/DesignerModal';
 import { designs } from '../Design/designs';
 import PageDesignContext from '../Design/PageDesignContext';
-import ProHint from './ProHint';
+import ProHint from '../../../shared/ProHint';
 import './page-card.css';
 
 // The width the preview is laid out at before it is scaled to the card.

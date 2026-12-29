@@ -11,7 +11,7 @@ import StepList from './StepList';
 import EditPageCard from './EditPageCard';
 import LinkCard from './LinkCard';
 import PageCard from './PageCard';
-import ProHint from './ProHint';
+import ProHint from '../../../shared/ProHint';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
 

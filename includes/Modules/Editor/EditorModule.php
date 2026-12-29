@@ -111,21 +111,10 @@ class EditorModule {
 	 * @return bool
 	 */
 	private static function changes_post( int $post_id ): bool {
-		$post = \get_post( $post_id );
-		if ( ! $post instanceof \WP_Post ) {
-			return false;
-		}
-		$cache_key = 'plume_chgp_' . $post_id . '_' . (int) strtotime( $post->post_modified_gmt );
-		$cached    = \get_transient( $cache_key );
-		if ( false !== $cached ) {
-			return '1' === $cached;
-		}
 		$requests = new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
 
 		// With a part picked, so that a long post counts.
-		$result = $requests->takes( $post_id, true );
-		\set_transient( $cache_key, $result ? '1' : '0', HOUR_IN_SECONDS );
-		return $result;
+		return $requests->takes( $post_id, true );
 	}
 
 	/**

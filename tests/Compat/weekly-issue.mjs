@@ -43,6 +43,7 @@ const WHAT = {
 	run: 'This part could not be done',
 	save: 'The editor could not save a post',
 	sidebar: "Plume's editor panel is not there",
+	chat: 'The chat does not open beside the post',
 	'not-saved': 'A setting does not save',
 	index: "Plume's data routes cannot be listed",
 	route: "A read of Plume's data fails",

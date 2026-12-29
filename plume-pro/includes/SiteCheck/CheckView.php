@@ -183,6 +183,13 @@ final class CheckView {
 			'chat'     => \admin_url( 'admin.php?page=plume' ),
 			'site'     => \wp_specialchars_decode( (string) \get_bloginfo( 'name' ), ENT_QUOTES ),
 		];
+		if ( 'ready' === $status ) {
+			CheckSchedule::first_shown( $check );
+		}
+		// Every month and Email me, for administrators.
+		if ( SiteCheck::enabled() && \current_user_can( 'manage_options' ) ) {
+			$view['switches'] = CheckSchedule::view();
+		}
 		if ( 'ready' !== $status ) {
 			return $view;
 		}

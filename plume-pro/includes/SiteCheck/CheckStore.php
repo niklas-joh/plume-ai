@@ -49,7 +49,7 @@ final class CheckStore {
 	 *
 	 * @since NEXT_VERSION
 	 *
-	 * @return array{run: int, token: string, started: int, user: int, progress: array<string,mixed>, result: array<string,mixed>|null, left: array<string,true>, paths: array<int,string>}
+	 * @return array{run: int, token: string, started: int, user: int, progress: array<string,mixed>, result: array<string,mixed>|null, left: array<string,true>, paths: array<int,string>, monthly: bool, news: array<string,mixed>|null}
 	 */
 	public static function get(): array {
 		OptionLock::forget( self::OPTION );
@@ -64,6 +64,9 @@ final class CheckStore {
 			'result'   => is_array( $stored['result'] ?? null ) ? $stored['result'] : null,
 			'left'     => (array) ( $stored['left'] ?? [] ),
 			'paths'    => (array) ( $stored['paths'] ?? [] ),
+			// Whether the run is the month's own, and what it found that was new.
+			'monthly'  => (bool) ( $stored['monthly'] ?? false ),
+			'news'     => is_array( $stored['news'] ?? null ) ? $stored['news'] : null,
 		];
 		if ( null !== $check['result'] && (int) ( $check['result']['checked'] ?? 0 ) < time() - self::KEEP_DAYS * DAY_IN_SECONDS ) {
 			// The run that made it goes too, or an old finished check would read as one that failed.

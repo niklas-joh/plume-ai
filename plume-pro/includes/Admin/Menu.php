@@ -14,6 +14,7 @@ use Plume\Extension\Hooks;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\Inbox;
 use Plume\Pro\Runs\Setup;
+use Plume\Pro\SiteCheck\CheckNews;
 use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Pro\SiteWords\SiteWords;
@@ -115,13 +116,16 @@ final class Menu {
 			];
 		}
 		if ( Api::supports( 'content.words' ) ) {
-			// A change half finished comes before a new site waiting to be set up.
-			$change = SiteWords::card();
-			if ( null !== $change ) {
-				$home['card'] = $change;
-			}
 			// The site check runs in the background, so it also needs the run engine.
-			$check            = Setup::available() && Api::supports( 'content.descriptions' ) ? SiteCheck::starters() : [];
+			$checks = Setup::available() && Api::supports( 'content.descriptions' );
+			// A change half finished comes first, then a set-up under way, then what the month's check
+			// found, then the offer of a set-up.
+			$change = SiteWords::card();
+			$news   = $checks && ( null === $card || ! empty( $card['offer'] ) ) ? CheckNews::card() : null;
+			if ( null !== ( $change ?? $news ) ) {
+				$home['card'] = $change ?? $news;
+			}
+			$check            = $checks ? SiteCheck::starters() : [];
 			$home['starters'] = array_merge( (array) ( $home['starters'] ?? [] ), SiteWords::starters(), $check );
 		}
 		if ( ! current_user_can( 'edit_posts' ) ) {

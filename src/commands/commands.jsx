@@ -20,8 +20,8 @@ import { NEXT_STEP } from '../shared/telemetry';
 /**
  * Complementary-area id of the Plume editor sidebar:
  * `registerPlugin( 'plume' )` + `<PluginSidebar name="plume-sidebar">` in
- * src/editor/components/EditorSidebar.jsx. Renaming either breaks "Ask Plume"
- * in the editor.
+ * src/editor/components/EditorSidebar.jsx. Renaming either breaks "Chat with
+ * Plume" on a page with the change box.
  */
 export const PLUME_SIDEBAR_ID = 'plume/plume-sidebar';
 
@@ -80,10 +80,14 @@ const goTo =
  * @param {string}   [data.urls.write]       "Write a post" in chat.
  * @param {string}   [data.urls.settings]    Settings screen (administrators only).
  * @param {string}   [data.urls.seoMissing]  SEO screen on its "Missing" tab.
- * @param {boolean}  [data.editorSidebar]    `true` in the post editor when the Plume sidebar is available.
+ * @param {boolean}  [data.editorSidebar]    `true` in the post editor when Plume's editor script loads.
  * @param {Object}   deps
  * @param {Function} deps.navigate           `( url ) => void`.
  * @param {Function} deps.openSidebar        `( id ) => void`, opens an editor sidebar.
+ * @param {Function} [deps.openChat]         `() => boolean`, opens the chat beside the post;
+ *                                           false where there is none. Defaults to none.
+ * @param {Function} [deps.hasChangeBox]     `() => boolean`, whether this screen has the box
+ *                                           that changes a page, in Plume's sidebar.
  * @param {Function} [deps.record]           `( step ) => void`, called with a NEXT_STEP value
  *                                           when a command runs. Defaults to a no-op.
  * @return {Object[]} Command objects for `registerCommand()`.
@@ -98,7 +102,13 @@ const goTo =
  */
 export function buildStaticCommands(
 	data,
-	{ navigate, openSidebar, record = noop }
+	{
+		navigate,
+		openSidebar,
+		openChat = () => false,
+		hasChangeBox = () => false,
+		record = noop,
+	}
 ) {
 	const urls = data?.urls ?? {};
 	const commands = [];
@@ -106,11 +116,12 @@ export function buildStaticCommands(
 	if ( urls.chat ) {
 		commands.push( {
 			name: 'plume/ask',
-			label: __( 'Ask Plume', 'plume' ),
+			label: __( 'Chat with Plume', 'plume' ),
 			icon: <Feather style={ FILL_NONE } />,
 			category: 'action',
 			keywords: [
 				__( 'chat', 'plume' ),
+				__( 'ask', 'plume' ),
 				__( 'AI', 'plume' ),
 				__( 'assistant', 'plume' ),
 				__( 'question', 'plume' ),
@@ -119,8 +130,12 @@ export function buildStaticCommands(
 			callback: ( { close } ) => {
 				report( record, NEXT_STEP.CHAT );
 				close();
-				// In the post editor, keep the user in their post.
-				if ( data.editorSidebar ) {
+				// In an editor, keep the person in their post.
+				if ( openChat() ) {
+					return;
+				}
+				// A page with the change box has it in place of the chat.
+				if ( data.editorSidebar && hasChangeBox() ) {
 					openSidebar( PLUME_SIDEBAR_ID );
 					return;
 				}

@@ -370,6 +370,7 @@ class ChatRestController {
 			plan_intent:     $plan_intent,
 			waiting_draft:   $waiting_draft,
 			schedule_at:     (string) $request->get_param( 'schedule_at' ),
+			context_post_id: $context_post_id,
 		);
 	}
 

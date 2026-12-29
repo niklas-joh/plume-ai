@@ -77,7 +77,7 @@ final class CommandPalette {
 	 * @since 2.3.0
 	 * @param bool $post_editor Whether the current screen is the block-based post editor.
 	 * @return array{urls: array{chat: string, write: string, settings: string, seo: string, seoMissing: string}, editorSidebar: bool}
-	 *         Screen URLs ('' when unavailable) and whether "Ask Plume" can open the editor sidebar.
+	 *         Screen URLs ('' when unavailable) and whether this is the post editor with Plume in it.
 	 */
 	public static function data( bool $post_editor = false ): array {
 		$modules  = new ModuleRegistry();
@@ -94,7 +94,7 @@ final class CommandPalette {
 				// `filter` matches SEO_FILTER_PARAM in src/seo/SeoApp.jsx.
 				'seoMissing' => '' !== $seo ? esc_url_raw( admin_url( 'admin.php?page=plume-seo&filter=missing' ) ) : '',
 			],
-			// The editor sidebar is registered by EditorModule, which only loads with chat.
+			// Plume's editor script is loaded by EditorModule, which only loads with chat.
 			'editorSidebar' => $chat && $post_editor,
 		];
 	}

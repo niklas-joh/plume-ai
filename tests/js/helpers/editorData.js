@@ -1,7 +1,7 @@
 /**
  * A small stand-in for `@wordpress/data` in the block editor, which is a webpack
- * external and not installed. It holds the parts of `core/editor` and
- * `core/notices` the sidebar chat uses.
+ * external and not installed. It holds the parts of the editor's stores that
+ * Plume's chat column and post guard use.
  *
  * Use it with `jest.mock( '@wordpress/data', () => require( './helpers/editorData' ),
  * { virtual: true } )`.
@@ -16,7 +16,10 @@ const state = {};
 function reset() {
 	Object.assign( state, {
 		postId: 12,
+		title: 'Widgets',
 		status: 'draft',
+		typing: false,
+		preferences: {},
 		dirty: false,
 		saving: false,
 		saveable: false,
@@ -54,6 +57,8 @@ const stores = {
 			isSavingPost: () => state.saving,
 			isEditedPostDirty: () => state.dirty,
 			isEditedPostSaveable: () => state.saveable,
+			getEditedPostAttribute: ( name ) =>
+				name === 'title' ? state.title : undefined,
 		},
 		actions: {
 			lockPostSaving: ( name ) => {
@@ -80,9 +85,34 @@ const stores = {
 		},
 		actions: {},
 	},
+	'core/block-editor': {
+		selectors: { isTyping: () => state.typing },
+		actions: {},
+	},
+	'core/interface': {
+		selectors: { getActiveComplementaryArea: () => null },
+		actions: {},
+	},
+	'core/preferences': {
+		selectors: {
+			get: ( scope, name ) => state.preferences[ `${ scope }/${ name }` ],
+		},
+		actions: {
+			set: ( scope, name, value ) =>
+				setState( {
+					preferences: {
+						...state.preferences,
+						[ `${ scope }/${ name }` ]: value,
+					},
+				} ),
+		},
+	},
 	'core/notices': {
 		selectors: {},
 		actions: {
+			createInfoNotice: ( content ) => {
+				state.log.push( `info:${ content }` );
+			},
 			createNotice: ( status, content, options = {} ) => {
 				state.notices.set( options.id, {
 					status,

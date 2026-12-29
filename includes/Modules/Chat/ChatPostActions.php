@@ -412,6 +412,7 @@ final class ChatPostActions {
 		if ( ! $conv || $user_id !== (int) $conv['user_id'] ) {
 			return;
 		}
+		$store->note_activity( $conv_id, $user_id, $post_id );
 		$message = $store->get_message( $conv_id, $message_id );
 		if ( ! $message ) {
 			return;

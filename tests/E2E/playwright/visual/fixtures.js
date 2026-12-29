@@ -1258,9 +1258,9 @@ Object.assign( module.exports, {
 	CONTENT_GAPS_NO_POSTS: contentGaps( 0, 0 ),
 } );
 
-// ── Editor sidebar chat ───────────────────────────────────────────────────────
+// ── Chat beside the post ───────────────────────────────────────────────────────
 // GET /plume/v1/conversations?post_id= and GET /conversations/7/messages: the
-// thread MiniChat resumes when the sidebar opens.
+// thread the chat resumes beside the post.
 Object.assign( module.exports, {
 	EDITOR_CONVERSATIONS: [
 		{ id: 7, title: 'Tighten the intro', updated_at: UPDATED },

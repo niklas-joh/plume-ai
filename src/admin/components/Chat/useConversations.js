@@ -8,9 +8,11 @@ const NEW_CONVERSATION_TITLE = __( 'New conversation', 'plume' );
  * The list of past chats: loading it, deleting from it and naming a new one.
  *
  * @param {Function} onRemoved Called with the ID of a chat that left the list.
+ * @param {number}   [postId]  Post open beside the chat: its chats are asked for too, so
+ *                             an old one is found however many came after it.
  * @return {Object} The list and the ways to change it.
  */
-export default function useConversations( onRemoved ) {
+export default function useConversations( onRemoved, postId = 0 ) {
 	const [ conversations, setConversations ] = useState( [] );
 	const [ deletingIds, setDeletingIds ] = useState( new Set() );
 	const [ deleteErrors, setDeleteErrors ] = useState( {} );
@@ -18,14 +20,32 @@ export default function useConversations( onRemoved ) {
 	// preventing a second send if the user types quickly before state settles.
 	const titlePatchedConvsRef = useRef( new Set() );
 
+	/**
+	 * @return {Promise<?Object[]>} The open post's chats, the last used first;
+	 *                              null when the list could not be read.
+	 */
 	async function loadConversations() {
 		try {
-			const data = await apiFetch( {
-				path: '/plume/v1/conversations',
-			} );
-			setConversations( data );
+			const all = apiFetch( { path: '/plume/v1/conversations' } );
+			if ( ! postId ) {
+				setConversations( await all );
+				return [];
+			}
+			const [ about, rest ] = await Promise.all( [
+				apiFetch( {
+					path: `/plume/v1/conversations?post_id=${ postId }`,
+				} ),
+				all,
+			] );
+			const ids = new Set( about.map( ( c ) => c.id ) );
+			setConversations( [
+				...about,
+				...rest.filter( ( c ) => ! ids.has( c.id ) ),
+			] );
+			return about;
 		} catch {
-			// Conversations failed to load — list stays empty.
+			// The list stays as it is.
+			return null;
 		}
 	}
 

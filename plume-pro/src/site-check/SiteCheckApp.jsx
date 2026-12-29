@@ -1,6 +1,6 @@
 import { useRef } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { Button, Notice, Spinner } from '@wordpress/components';
+import { Button, Notice, Spinner, ToggleControl } from '@wordpress/components';
 import { useFillScreen } from '../shared/frame';
 import Findings from './Findings';
 import { useCheck } from './useCheck';
@@ -87,6 +87,39 @@ function Waiting( { view, busy, send } ) {
 }
 
 /**
+ * Every month and Email me, for an administrator.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.view The view, with `switches` for an administrator.
+ * @param {string}   props.busy What is running.
+ * @param {Function} props.send From useCheck().
+ * @return {?ReactElement} The two switches, or nothing.
+ */
+function Switches( { view, busy, send } ) {
+	if ( ! view.switches ) {
+		return null;
+	}
+
+	return [
+		[ 'monthly', __( 'Every month', 'plume-pro' ) ],
+		[ 'email', __( 'Email me', 'plume-pro' ) ],
+	].map( ( [ name, label ] ) => (
+		<ToggleControl
+			key={ name }
+			className="plume-check-switch"
+			label={ label }
+			checked={ view.switches[ name ] }
+			// Switching off stays possible without a licence.
+			disabled={
+				!! busy || ( !! view.blocked && ! view.switches[ name ] )
+			}
+			onChange={ ( on ) => send( 'settings', { [ name ]: on } ) }
+			__nextHasNoMarginBottom
+		/>
+	) );
+}
+
+/**
  * The screen that lists dead links and pages without a search description, and
  * puts them right.
  *
@@ -121,6 +154,7 @@ export default function SiteCheckApp() {
 		<div className="plume-words plume-check" ref={ root }>
 			<header className="plume-words__header">
 				<strong>{ __( 'Site check', 'plume-pro' ) }</strong>
+				<Switches view={ view } busy={ busy } send={ send } />
 				{ ready && ! view.blocked && (
 					<Button
 						className="plume-words__again"

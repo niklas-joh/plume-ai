@@ -229,7 +229,7 @@ if ( process.env.NODE_ENV !== 'production' ) {
  * Asks the AI about a piece of block content in a throwaway conversation.
  *
  * The conversation is created with a title only. It must NEVER carry a
- * `post_id` (nor must the message carry `context_post_id`): the sidebar chat
+ * `post_id` (nor must the message carry `context_post_id`): the editor chat
  * resumes the newest conversation of the current post (`?post_id=`), so a
  * throwaway one linked to the post would displace the author's real chat even
  * if the clean-up DELETE failed. `context_post_id` would also make the server

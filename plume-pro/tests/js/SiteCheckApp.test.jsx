@@ -436,4 +436,31 @@ describe( 'SiteCheckApp', () => {
 		expect( posts()[ 0 ].path ).toBe( '/plume-pro/v1/site-check/start' );
 		expect( container.textContent ).toContain( '34 of 56 links' );
 	} );
+
+	it( 'gives only an administrator the two switches, and saves what is pressed', async () => {
+		await show( ready( { switches: { monthly: true, email: false } } ) );
+		const [ monthly, email ] = [ 'Every month', 'Email me' ].map(
+			( label ) => container.querySelector( `[aria-label="${ label }"]` )
+		);
+		expect( [ monthly.checked, email.checked ] ).toEqual( [ true, false ] );
+
+		apiFetch.mockResolvedValueOnce(
+			ready( { switches: { monthly: true, email: true } } )
+		);
+		await press( email );
+
+		expect( posts() ).toEqual( [
+			{
+				path: '/plume-pro/v1/site-check/settings',
+				method: 'POST',
+				data: { email: true },
+			},
+		] );
+	} );
+
+	it( 'shows no switches to somebody who is not an administrator', async () => {
+		await show( ready() );
+
+		expect( container.textContent ).not.toContain( 'Every month' );
+	} );
 } );

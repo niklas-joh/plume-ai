@@ -321,14 +321,16 @@ final class ElementorFields {
 	 * @since NEXT_VERSION
 	 * @param array $element Element.
 	 * @return int 0 to move, remove or copy it, 1 to move or remove it only, 2 for none of these.
+	 *             Code and shortcodes make it 2.
 	 */
 	public static function fixed( array $element ): int {
-		$widget = (string) ( $element['widgetType'] ?? '' );
-		$known  = '' === $widget
+		$widget   = (string) ( $element['widgetType'] ?? '' );
+		$known    = '' === $widget
 			? \in_array( $element['elType'] ?? '', self::BOXES, true )
 			: isset( self::FIELDS[ $widget ] ) || \in_array( $widget, self::SILENT, true );
-		$styled = array_column( array_merge( [], ...array_values( array_map( static fn( $style ): array => (array) ( $style['variants'] ?? [] ), (array) ( $element['styles'] ?? [] ) ) ) ), 'custom_css' );
-		if ( ! $known || ! empty( $element['templateID'] ) || ! empty( $element['interactions'] ) || [] !== array_filter( $styled ) || self::has_extras( (array) ( $element['settings'] ?? [] ) ) ) {
+		$styled   = array_column( array_merge( [], ...array_values( array_map( static fn( $style ): array => (array) ( $style['variants'] ?? [] ), (array) ( $element['styles'] ?? [] ) ) ) ), 'custom_css' );
+		$settings = (array) ( $element['settings'] ?? [] );
+		if ( ! $known || ! empty( $element['templateID'] ) || ! empty( $element['interactions'] ) || [] !== array_filter( $styled ) || self::has_extras( $settings ) || self::runs( $settings ) ) {
 			return 2;
 		}
 		if ( '' === $widget ) {
@@ -354,6 +356,24 @@ final class ElementorFields {
 				return true;
 			}
 			if ( \is_array( $value ) && self::has_extras( $value ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether any setting holds a shortcode, a script, a form or an embed. Plain formatting does
+	 * not count.
+	 *
+	 * @param array $settings Settings, or part of them.
+	 * @return bool
+	 */
+	private static function runs( array $settings ): bool {
+		foreach ( $settings as $value ) {
+			if ( \is_array( $value ) ? self::runs( $value ) : \is_string( $value )
+				&& ( InlineText::opens_shortcode( $value ) || preg_match( '#<(?:script|iframe|form|input|select|textarea|button|style|object|embed|svg|link|meta)\b|<[^>]*[\s/"\']on[a-z]+\s*=|javascript:#i', $value ) ) ) {
 				return true;
 			}
 		}

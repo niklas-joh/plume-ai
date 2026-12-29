@@ -25,24 +25,29 @@ final class ElementorStructure {
 	/**
 	 * Every element by its ID, with the ID of the one it sits in and how freely it may be
 	 * handled, which is as freely as the least free thing it holds. See ElementorFields::fixed().
+	 * `own` leaves what it holds out. What sits inside a widget, such as the panels of a nested
+	 * accordion, is that widget's own business and is not listed.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<mixed> $elements The page's elements.
 	 * @param string       $inside_of ID of the element they sit in.
-	 * @return array<string, array{element: array<string, mixed>, parent: string, fixed: int, section: int}>
+	 * @return array<string, array{element: array<string, mixed>, parent: string, own: int, fixed: int, section: int}>
 	 */
 	public static function map( array $elements, string $inside_of = '' ): array {
 		$map     = [];
 		$section = -1;
 		foreach ( $elements as $element ) {
 			++$section;
-			$id     = (string) ( $element['id'] ?? '' );
-			$inside = self::map( (array) ( $element['elements'] ?? [] ), $id );
+			$id = (string) ( $element['id'] ?? '' );
+			// A widget's panels must stay in step with its titles, so nothing inside one is handled alone.
+			$inside = empty( $element['widgetType'] ) ? self::map( (array) ( $element['elements'] ?? [] ), $id ) : [];
+			$own    = ElementorFields::fixed( $element );
 			$map   += [
 				$id => [
 					'element' => $element,
 					'parent'  => $inside_of,
-					'fixed'   => max( ElementorFields::fixed( $element ), 0, ...array_column( $inside, 'fixed' ) ),
+					'own'     => $own,
+					'fixed'   => max( $own, 0, ...array_column( $inside, 'fixed' ) ),
 					'section' => $section,
 				],
 			];
@@ -90,7 +95,8 @@ final class ElementorStructure {
 
 	/**
 	 * Whether one element may be put next to another. The page keeps its shape: what sits at
-	 * the top stays at the top, and a column stays among its own.
+	 * the top stays at the top, and a column stays among its own. Nothing is taken out of, or
+	 * put into, a box that is locked, since that would change who sees it or how it looks.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array  $map  As map() gives it.
@@ -103,6 +109,19 @@ final class ElementorStructure {
 			if ( $above === $id ) {
 				return false;
 			}
+		}
+		$locks = static function ( string $of ) use ( $map ): array {
+			$found = [];
+			for ( $above = $map[ $of ]['parent']; '' !== $above; $above = $map[ $above ]['parent'] ) {
+				if ( $map[ $above ]['own'] > 1 ) {
+					$found[] = $above;
+				}
+			}
+
+			return $found;
+		};
+		if ( $locks( $id ) !== $locks( $next ) ) {
+			return false;
 		}
 		$column = static fn( string $of ): bool => 'column' === ( $map[ $of ]['element']['elType'] ?? '' );
 		if ( $column( $id ) || $column( $next ) ) {
@@ -195,7 +214,8 @@ final class ElementorStructure {
 		foreach ( $rest['move'] as $step ) {
 			$map  = self::map( $elements );
 			$node = $map[ $step['id'] ]['element'] ?? null;
-			if ( null === $node || ! isset( $map[ $step['to'] ] ) ) {
+			// Also when an earlier move has put the target inside what now moves, which would lose both.
+			if ( null === $node || ! isset( $map[ $step['to'] ] ) || ! self::fits( $map, $step['id'], $step['to'] ) ) {
 				continue;
 			}
 			$elements = self::at( $elements, $step['id'], static fn(): array => [] );
@@ -206,6 +226,59 @@ final class ElementorStructure {
 		}
 
 		return self::evened( $elements, $columns );
+	}
+
+	/**
+	 * Whether the steps can all be done together: every move still fits after those before it,
+	 * and no removal takes away something that is moved, copied or given a line.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<mixed>                     $elements The page's elements.
+	 * @param array<int, array<string, mixed>> $steps    As apply() takes them.
+	 * @return bool
+	 */
+	public static function together( array $elements, array $steps ): bool {
+		$now = $elements;
+		foreach ( $steps as $step ) {
+			if ( 'move' === $step['op'] ) {
+				if ( ! self::fits( self::map( $now ), $step['id'], $step['to'] ) ) {
+					return false;
+				}
+				$now = self::apply( $now, [ $step ] );
+			}
+		}
+		$left = self::map( self::apply( $elements, $steps ) );
+		foreach ( $steps as $step ) {
+			$lost = 'remove' !== $step['op'] && ! isset( $left[ $step['id'] ] );
+			if ( $lost || ( 'add' === $step['op'] && ! isset( $step['list'] ) && ! isset( $left[ $step['node']['id'] ] ) ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether every element has an ID of its own, without which a step could reach another one.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<mixed> $elements The page's elements.
+	 * @return bool
+	 */
+	public static function distinct( array $elements ): bool {
+		$ids     = [];
+		$waiting = array_values( $elements );
+		while ( $waiting ) {
+			$element = array_pop( $waiting );
+			$id      = (string) ( $element['id'] ?? '' );
+			if ( '' === $id || isset( $ids[ $id ] ) ) {
+				return false;
+			}
+			$ids[ $id ] = true;
+			array_push( $waiting, ...array_values( (array) ( $element['elements'] ?? [] ) ) );
+		}
+
+		return true;
 	}
 
 	/**

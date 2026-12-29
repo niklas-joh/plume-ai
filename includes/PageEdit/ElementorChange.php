@@ -454,6 +454,9 @@ final class ElementorChange {
 				$lines[ "{$line['id']}.{$line['field']}" ] = $line;
 			}
 		}
+		if ( ( $asked['remove'] || $asked['move'] || $asked['add'] ) && ! ElementorStructure::distinct( $elements ) ) {
+			return self::bad( 'Parts of this page share an ID, so nothing on it can be moved, removed or copied from here. Leave that out, and say so.' );
+		}
 		$map = ElementorStructure::map( $elements );
 		foreach ( [ 'remove', 'move', 'add' ] as $kind ) {
 			foreach ( $asked[ $kind ] as $number => $step ) {
@@ -464,6 +467,11 @@ final class ElementorChange {
 				// Removing or moving one thing twice is one change; every copy is its own.
 				$lines[ $kind . '.' . ( 'add' === $kind ? $number : $line['id'] . '.' . ( $line['line'] ?? '' ) ) ] = $line;
 			}
+		}
+
+		$steps = array_values( array_filter( $lines, static fn( array $line ): bool => isset( $line['op'] ) ) );
+		if ( $steps && ! ElementorStructure::together( $elements, $steps ) ) {
+			return self::bad( 'Those cannot all be done at once: one move or removal takes away something another needs. Change the list so that each still works after the others.' );
 		}
 
 		return [
@@ -851,7 +859,7 @@ final class ElementorChange {
 				'- Write in the language of the page unless the person asks for another.',
 				'- A field that already holds tags may hold only p, br, strong, em, ul, ol, li, h2 to h6, blockquote and a with href. Other fields take plain words.',
 				'- Parts marked left_alone, such as forms, code and add-ons, and fields listed in left_alone_fields, cannot be changed from here. If the request touches one, say which in one line. If the main heading or most of the page cannot be changed, say that first.',
-				'- A part of type box holds the parts listed in holds, such as one card of several. To take a part or box off the page use remove, and to put it elsewhere use move.',
+				'- A part of type box holds the parts listed in holds, such as one card of several. To take a part or box off the page use remove, and to put it elsewhere use move. A move stays on its level: top sections among themselves, and a column among the columns beside it.',
 				'- For one more like one that is there, such as another card or question, use add, and give the copy its own words and pictures in its changes.',
 				'- Parts marked fixed cannot be moved, removed or copied, and those marked no_copy cannot be copied. A new kind of part or section cannot be made from here; if they ask for that, say it can be done in Elementor.',
 			]

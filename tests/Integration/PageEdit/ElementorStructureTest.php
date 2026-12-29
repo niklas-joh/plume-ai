@@ -163,7 +163,11 @@ class ElementorStructureTest extends IntegrationTestCase {
 			'global widget'    => [ self::widget( 'a', 'global', [] ) + [ 'templateID' => 4 ], 2 ],
 			'add-on widget'    => [ self::widget( 'a', 'fancy-thing', [] ), 2 ],
 			'unknown box'      => [ self::box( 'a', [], 'e-form' ), 2 ],
-			'shortcode'        => [ self::widget( 'a', 'text-editor', [ 'editor' => '[gallery]' ] ), 1 ],
+			'shortcode'        => [ self::widget( 'a', 'text-editor', [ 'editor' => '[gallery]' ] ), 2 ],
+			'script in text'   => [ self::widget( 'a', 'text-editor', [ 'editor' => '<p>Hi</p><script>x()</script>' ] ), 2 ],
+			'script unlisted'  => [ self::widget( 'a', 'counter', [ 'prefix' => '<img src=x onerror=x()>' ] ), 2 ],
+			'form in a line'   => [ self::widget( 'a', 'icon-list', [ 'icon_list' => [ [ 'text' => '<form></form>' ] ] ] ), 2 ],
+			'formatting only'  => [ self::widget( 'a', 'text-editor', [ 'editor' => '<p><span style="color:red">Red</span></p>' ] ), 1 ],
 			'spacer'           => [ self::widget( 'a', 'spacer', [] ), 0 ],
 		];
 	}
@@ -376,7 +380,7 @@ class ElementorStructureTest extends IntegrationTestCase {
 			self::box(
 				'row',
 				[
-					self::widget( 'short', 'text-editor', [ 'editor' => '[gallery]' ] ),
+					self::widget( 'short', 'text-editor', [ 'editor' => '<p><span style="color:red">Red</span></p>' ] ),
 					self::widget( 'free', 'heading', [ 'title' => 'Bouquets' ] ),
 					self::widget( 'btn', 'button', [ 'text' => 'Go' ] ),
 				]
@@ -421,6 +425,265 @@ class ElementorStructureTest extends IntegrationTestCase {
 		$this->assertIsArray( $removed );
 		$new = ElementorChange::elements( $this->page, [ 'lines' => $removed['lines'] ] );
 		$this->assertSame( [ 'eh1', 'eh2' ], array_column( $new[0]['elements'], 'id' ) );
+	}
+
+	public function test_nothing_inside_a_widget_is_handled_on_its_own(): void {
+		$page = [
+			self::box(
+				'top',
+				[
+					self::widget( 'acc', 'nested-accordion', [] ),
+					self::widget( 'free', 'heading', [ 'title' => 'Bouquets' ] ),
+				]
+			),
+		];
+
+		$page[0]['elements'][0]['elements'] = [ self::box( 'panel', [ self::widget( 'inner', 'heading', [ 'title' => 'Inside' ] ) ] ) ];
+
+		$this->assertSame( [ 'top', 'acc', 'free' ], array_keys( ElementorStructure::map( $page ) ) );
+		$this->assertArrayNotHasKey( 'panel', array_column( self::parts( $page ), null, 'id' ) );
+		// Nothing can be put into a panel either, since a panel has no number.
+		$this->assertArrayNotHasKey( 'inner', self::numbers( $page ) );
+	}
+
+	public function test_nothing_is_taken_out_of_or_put_into_a_box_shown_to_some_people_only(): void {
+		$page = [
+			self::box(
+				'top',
+				[
+					self::box(
+						'members',
+						[
+							self::widget( 'a', 'heading', [ 'title' => 'Members' ] ),
+							self::widget( 'b', 'heading', [ 'title' => 'Offers' ] ),
+						],
+						'container',
+						[ 'e_display_conditions' => [ 'logged_in' ] ]
+					),
+					self::widget( 'free', 'heading', [ 'title' => 'Welcome' ] ),
+				]
+			),
+		];
+		$this->store( $page );
+		$n    = self::numbers( $page );
+		$move = static fn( string $what, string $after ) => self::checked(
+			[
+				'move' => [
+					[
+						'part'  => $n[ $what ],
+						'after' => $n[ $after ],
+					],
+				],
+			],
+			$page
+		);
+
+		$this->assertWPError( $move( 'a', 'free' ), 'Out of the box would show it to everyone.' );
+		$this->assertWPError( $move( 'free', 'a' ), 'Into the box would hide it.' );
+		$this->assertIsArray( $move( 'a', 'b' ), 'Within the box nobody new sees it.' );
+	}
+
+	public function test_steps_that_would_lose_something_together_are_refused(): void {
+		$page = [
+			self::box(
+				'top',
+				[
+					self::box( 'x', [ self::widget( 'x1', 'heading', [ 'title' => 'One' ] ) ] ),
+					self::box( 'y', [ self::widget( 'y1', 'heading', [ 'title' => 'Two' ] ) ] ),
+					self::widget(
+						'l',
+						'icon-list',
+						[
+							'icon_list' => [
+								[
+									'_id'  => 'l1',
+									'text' => 'Monday',
+								],
+							],
+						]
+					),
+				]
+			),
+		];
+		$this->store( $page );
+		$n     = self::numbers( $page );
+		$cross = [
+			[
+				'part'   => $n['x'],
+				'before' => $n['y1'],
+			],
+			[
+				'part'   => $n['y'],
+				'before' => $n['x1'],
+			],
+		];
+
+		$this->assertWPError( self::checked( [ 'move' => $cross ], $page ), 'Each into the other.' );
+		$into = [
+			'part'  => $n['x1'],
+			'after' => $n['y1'],
+		];
+		$this->assertWPError(
+			self::checked(
+				[
+					'move'   => [ $into ],
+					'remove' => [ [ 'part' => $n['y'] ] ],
+				],
+				$page
+			),
+			'Moved into what goes.'
+		);
+		$this->assertWPError(
+			self::checked(
+				[
+					'add'    => [ [ 'part' => $n['x1'] ] ],
+					'remove' => [ [ 'part' => $n['x'] ] ],
+				],
+				$page
+			),
+			'Copied into what goes.'
+		);
+		$this->assertWPError(
+			self::checked(
+				[
+					'add'    => [
+						[
+							'part' => $n['l'],
+							'line' => 0,
+						],
+					],
+					'remove' => [ [ 'part' => $n['l'] ] ],
+				],
+				$page
+			),
+			'A line added to what goes.'
+		);
+		$this->assertIsArray(
+			self::checked(
+				[
+					'move'   => [ $into ],
+					'remove' => [ [ 'part' => $n['x'] ] ],
+				],
+				$page
+			),
+			'Taken out first, the rest may go.'
+		);
+
+		// Unticking can leave only half of an allowed list, which still loses nothing.
+		$steps = [
+			[
+				'op'     => 'move',
+				'id'     => 'x',
+				'to'     => 'y1',
+				'before' => true,
+			],
+			[
+				'op'     => 'move',
+				'id'     => 'y',
+				'to'     => 'x1',
+				'before' => true,
+			],
+		];
+		$this->assertContains( 'x1', array_keys( ElementorStructure::map( ElementorStructure::apply( $page, $steps ) ) ) );
+		$this->assertContains( 'y1', array_keys( ElementorStructure::map( ElementorStructure::apply( $page, $steps ) ) ) );
+	}
+
+	public function test_a_page_with_a_repeated_id_keeps_everything_where_it_is(): void {
+		$page = [
+			self::box(
+				'top',
+				[
+					self::widget( 'same', 'heading', [ 'title' => 'One' ] ),
+					self::widget( 'same', 'html', [ 'html' => '<i>x</i>' ] ),
+				]
+			),
+		];
+		$this->store( $page );
+
+		$this->assertWPError( self::checked( [ 'remove' => [ [ 'part' => 0 ] ] ], $page ) );
+	}
+
+	public function test_a_newer_picture_and_rich_words_are_written_in_their_own_shape(): void {
+		$typed = static fn( string $type, mixed $value ): array => [
+			'$$type' => $type,
+			'value'  => $value,
+		];
+		$photo = self::factory()->post->create(
+			[
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'image/jpeg',
+				'post_status'    => 'inherit',
+			]
+		);
+		update_post_meta( $photo, '_wp_attached_file', '2026/12/door.jpg' );
+		$page = [
+			self::box(
+				'box',
+				[
+					self::widget(
+						'ei',
+						'e-image',
+						[
+							'image' => $typed(
+								'image',
+								[
+									'src'  => $typed(
+										'image-src',
+										[
+											'id'  => null,
+											'url' => $typed( 'url', 'https://example.org/old.jpg' ),
+										]
+									),
+									'size' => $typed( 'string', 'large' ),
+								]
+							),
+						]
+					),
+					self::widget(
+						'ep',
+						'e-paragraph',
+						[
+							'paragraph' => $typed(
+								'html-v3',
+								[
+									'content'  => $typed( 'string', 'Old words' ),
+									'children' => [],
+								]
+							),
+						]
+					),
+				],
+				'e-flexbox'
+			),
+		];
+		$this->store( $page );
+		$n = self::numbers( $page );
+
+		$result = self::checked(
+			[
+				'changes' => [
+					[
+						'part'     => $n['ei'],
+						'field'    => 'image',
+						'image_id' => $photo,
+					],
+					[
+						'part'  => $n['ep'],
+						'field' => 'paragraph',
+						'value' => 'New words',
+					],
+				],
+			],
+			$page
+		);
+		$new    = ElementorChange::elements( $this->page, [ 'lines' => $result['lines'] ] );
+
+		$image = $new[0]['elements'][0]['settings']['image'];
+		$this->assertSame( 'image', $image['$$type'] );
+		$this->assertSame( $typed( 'image-attachment-id', $photo ), $image['value']['src']['value']['id'] );
+		$this->assertNull( $image['value']['src']['value']['url'] );
+		$this->assertSame( $typed( 'string', 'large' ), $image['value']['size'] );
+		$this->assertSame( $typed( 'string', 'New words' ), $new[0]['elements'][1]['settings']['paragraph']['value']['content'] );
 	}
 
 	public function test_newer_elements_keep_the_type_beside_each_value(): void {

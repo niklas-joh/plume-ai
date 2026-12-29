@@ -1,7 +1,8 @@
 /**
- * Ask for new words and another picture on a front page made with Elementor, look at it beside
- * the chat, publish, and put it back. The real model works out which parts of the page to change
- * from the owner's words.
+ * Ask for new words, another picture, one more button and list line, a list line gone, a moved
+ * section and a change to an order form on a front page made with Elementor, look at it beside the chat, publish, and
+ * put it back. The real model works out which parts of the page to change from the owner's words,
+ * and has to say that the order form, which is code, stays as it is.
  *
  * Runs on the small finished site with Elementor on it, see SITES in
  * .github/scripts/feature-try.mjs.
@@ -10,7 +11,7 @@
 
 // What the person types.
 const ASKED =
-	'We bake vegan cakes too now. Update our home page to say so, make the button say "Order a cake", and show the picture of the cakes instead of the loaves.';
+	'We bake vegan cakes too now. Update our home page to say so, make the button say "Order a cake", add a second button like it saying "Order bread", show the picture of the cakes instead of the loaves, add "Vegan cakes every Saturday" to the list and take the address off it, move the "Come and see us" section to the top, and add a phone number box to the order form.';
 
 /**
  * What a visitor sees on the front page.
@@ -51,6 +52,10 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	const lines = card.locator( '.plume-element-lines' );
 	await lines.waitFor();
 	const offered = await card.innerText();
+	const reply = await page
+		.locator( '.plume-bubble__plain, .plume-bubble__markdown' )
+		.last()
+		.innerText();
 
 	const publish = page.getByRole( 'button', {
 		name: 'Publish',
@@ -85,13 +90,22 @@ module.exports = async ( { page, url, ask, shot } ) => {
 		throw new Error( 'Put back did not restore the front page.' );
 	}
 
+	const seen = after.text.toLowerCase();
+	const at = ( words ) => seen.indexOf( words.toLowerCase() );
+	const short = ( text, most ) =>
+		text.replace( /\s+/g, ' ' ).slice( 0, most );
+
 	return [
-		`the card offered: ${ offered.replace( /\s+/g, ' ' ).slice( 0, 900 ) }`,
-		`the button reads: ${
-			after.text.includes( 'Order a cake' )
-				? 'Order a cake'
-				: 'not as asked'
-		}`,
+		`the card offered: ${ short( offered, 900 ) }`,
+		`the reply said: ${ short( reply, 500 ) }`,
+		`the first button was renamed: ${ String( at( 'Order a cake' ) >= 0 ) }`,
+		`a second button was added: ${ String( at( 'Order bread' ) >= 0 ) }`,
+		`the list line was added: ${ String( at( 'Vegan cakes every Saturday' ) >= 0 ) }`,
+		`the address was taken off: ${ String( at( '14 Mill Lane' ) < 0 ) }`,
+		`the section moved to the top: ${ String(
+			at( 'Come and see us' ) >= 0 &&
+				at( 'Come and see us' ) < at( 'Order a cake' )
+		) }`,
 		`the picture changed: ${ String( after.pictures[ 0 ] !== before.pictures[ 0 ] ) }`,
 		'seen beside the chat, published, seen as a visitor and put back',
 	];

@@ -96,6 +96,11 @@ $data    = [
 			),
 		]
 	),
+	// Code, which the chat leaves alone and has to say so.
+	$section(
+		'f100003',
+		[ $widget( 'f200007', 'html', [ 'html' => '<form><p>Order form</p><input type="text" aria-label="Your name"></form>' ] ) ]
+	),
 ];
 
 $front = (int) get_option( 'page_on_front' );

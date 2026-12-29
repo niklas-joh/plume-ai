@@ -461,14 +461,6 @@ class ChatPageTest extends TestCase {
 	/**
 	 * @since NEXT_VERSION
 	 */
-	public function test_chat_switched_off_is_localised(): void {
-		$this->assertTrue( $this->data_for()['chatEnabled'] );
-		$this->assertFalse( $this->data_for( [ 'plume_modules' => [ 'chat' => false ] ] )['chatEnabled'] );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
 	public function test_voice_describes_what_the_owner_saved(): void {
 		$this->assertSame(
 			[

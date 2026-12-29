@@ -214,7 +214,7 @@ final class ScheduledPosts {
 	 * Add `schedule_at` with a local `YYYY-MM-DDTHH:mm` to it, and the draft is offered for that date.
 	 *
 	 * @since 2.6.0
-	 * @return string An admin address, or '' when the person cannot have a post drafted or chat is off.
+	 * @return string An admin address, or '' when the person cannot have a post drafted.
 	 */
 	public static function write_url(): string {
 		return ChatPage::write_url();

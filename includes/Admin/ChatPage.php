@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
-use Plume\Core\ModuleRegistry;
 use Plume\Core\OwnKeyEnding;
 use Plume\Modules\Chat\AnsweringProvider;
 use Plume\Modules\Chat\DraftPage;
@@ -64,10 +63,10 @@ class ChatPage {
 	 * Every link that offers to write a post uses this, so they all appear and disappear together.
 	 *
 	 * @since 2.6.0
-	 * @return string '' unless chat is on and the current user may have a post drafted.
+	 * @return string '' unless the current user may have a post drafted.
 	 */
 	public static function write_url(): string {
-		$allowed = ( new ModuleRegistry() )->is_enabled( 'chat' ) && PostDrafting::is_allowed( new ToolRegistry() );
+		$allowed = PostDrafting::is_allowed( new ToolRegistry() );
 
 		return $allowed ? esc_url_raw( admin_url( 'admin.php?page=plume&plume_starter=' . StarterRunner::WRITE_POST ) ) : '';
 	}
@@ -80,6 +79,7 @@ class ChatPage {
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
 	 * @since NEXT_VERSION Localises `canWriteSeo` and `draftView`.
 	 * @since NEXT_VERSION Localises `canMakePage`, `samples` and `pageDesign`.
+	 * @since NEXT_VERSION Chat has no switch, so `chatEnabled` is gone.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
@@ -161,7 +161,6 @@ class ChatPage {
 			'streaming'       => StreamingCapability::for_client(),
 			'connection'      => $connection,
 			'ownKeyEnding'    => OwnKeyEnding::for_credit_actions(),
-			'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
 			'voice'           => self::voice_data( get_current_user_id() ),
 			'links'           => AdminMenu::home_links(),
 			'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),

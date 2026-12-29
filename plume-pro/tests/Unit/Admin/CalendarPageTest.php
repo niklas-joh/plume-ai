@@ -45,18 +45,14 @@ class CalendarPageTest extends TestCase {
 	 * Stub everything data() reads for one user.
 	 *
 	 * @param string[]            $caps       Capabilities the user holds.
-	 * @param array<string, bool> $modules    Stored plume_modules option.
 	 * @param string              $inbox_used Stored `plume_inbox_used` option: '1' once a run has been stored.
 	 */
-	private function stub_user( array $caps, array $modules = [], string $inbox_used = '0' ): void {
+	private function stub_user( array $caps, string $inbox_used = '0' ): void {
 		Functions\when( 'current_user_can' )->alias( fn( $cap ) => in_array( $cap, $caps, true ) );
 		Functions\when( 'user_can' )->alias( fn( $user, $cap ) => in_array( $cap, $caps, true ) );
 		Functions\when( 'get_option' )->alias(
-			function ( string $key, $default = false ) use ( $modules, $inbox_used ) {
-				if ( 'plume_inbox_used' === $key ) {
-					return $inbox_used;
-				}
-				return 'plume_modules' === $key ? $modules : $default;
+			function ( string $key, $default = false ) use ( $inbox_used ) {
+				return 'plume_inbox_used' === $key ? $inbox_used : $default;
 			}
 		);
 		Functions\when( 'get_post_type_object' )->justReturn(
@@ -131,12 +127,6 @@ class CalendarPageTest extends TestCase {
 		$this->assertSame( '', CalendarPage::data()['calendar']['writeUrl'] );
 	}
 
-	public function test_write_url_is_empty_while_the_chat_module_is_off(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ], [ 'chat' => false ] );
-
-		$this->assertSame( '', CalendarPage::data()['calendar']['writeUrl'] );
-	}
-
 	public function test_write_url_is_set_for_an_editor(): void {
 		$this->stub_user( [ 'edit_posts', 'publish_posts', 'edit_others_posts' ] );
 
@@ -206,7 +196,7 @@ class CalendarPageTest extends TestCase {
 	}
 
 	public function test_proposals_are_asked_for_once_the_inbox_is_in_use_by_someone_who_may_schedule(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ], [], '1' );
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ], '1' );
 
 		$this->assertSame(
 			[ 'activityUrl' => 'http://example.test/wp-admin/admin.php?page=plume-activity' ],
@@ -215,13 +205,13 @@ class CalendarPageTest extends TestCase {
 	}
 
 	public function test_a_contributor_is_not_shown_proposals(): void {
-		$this->stub_user( [ 'edit_posts' ], [], '1' );
+		$this->stub_user( [ 'edit_posts' ], '1' );
 
 		$this->assertNull( CalendarPage::data()['calendar']['proposals'] );
 	}
 
 	public function test_proposals_follow_the_inbox_kill_switch(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ], [], '1' );
+		$this->stub_user( [ 'edit_posts', 'publish_posts' ], '1' );
 		\Brain\Monkey\Filters\expectApplied( 'plume_review_inbox_enabled' )->andReturn( false );
 
 		$this->assertNull( CalendarPage::data()['calendar']['proposals'] );

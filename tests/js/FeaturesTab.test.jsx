@@ -39,10 +39,10 @@ describe( 'FeaturesTab', () => {
 			);
 		} );
 
-	it( 'offers one switch for each of the four features on every plan', async () => {
+	it( 'offers one switch for each of the three features on every plan', async () => {
 		await render( { is_paid: false, enabled_modules: [ 'seo' ] } );
 
-		const names = [ 'Chat', 'SEO', 'Images', 'Usage' ];
+		const names = [ 'SEO', 'Images', 'Usage' ];
 		names.forEach( ( name ) => {
 			const toggle = container.querySelector(
 				`input[aria-label="${ name }"]`

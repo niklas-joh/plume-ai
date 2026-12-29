@@ -23,14 +23,14 @@ class ModuleRegistryTest extends TestCase {
     public function test_module_is_enabled_by_default_for_free_modules(): void {
         Functions\when( 'get_option' )->justReturn( [] );
         $registry = new ModuleRegistry();
-        $this->assertTrue( $registry->is_enabled( 'chat' ) );
+        $this->assertTrue( $registry->is_enabled( 'seo' ) );
         $this->assertTrue( $registry->is_enabled( 'usage' ) );
     }
 
     public function test_module_can_be_disabled(): void {
-        Functions\when( 'get_option' )->justReturn( [ 'chat' => false ] );
+        Functions\when( 'get_option' )->justReturn( [ 'usage' => false ] );
         $registry = new ModuleRegistry();
-        $this->assertFalse( $registry->is_enabled( 'chat' ) );
+        $this->assertFalse( $registry->is_enabled( 'usage' ) );
     }
 
     public function test_unknown_module_returns_false(): void {
@@ -43,7 +43,7 @@ class ModuleRegistryTest extends TestCase {
         Functions\when( 'get_option' )->justReturn( [] );
         $registry = new ModuleRegistry();
         $modules  = $registry->get_all();
-        $expected = [ 'chat', 'seo', 'images', 'usage' ];
+        $expected = [ 'seo', 'images', 'usage' ];
         foreach ( $expected as $key ) {
             $this->assertArrayHasKey( $key, $modules );
         }
@@ -54,10 +54,10 @@ class ModuleRegistryTest extends TestCase {
      * value in the option store, but the removed module must not appear in the registry.
      */
     public function test_saved_switch_for_a_removed_module_is_not_reported(): void {
-        Functions\when( 'get_option' )->justReturn( [ 'text_rewrite' => true, 'chat' => false ] );
+        Functions\when( 'get_option' )->justReturn( [ 'text_rewrite' => true, 'usage' => false ] );
         $registry = new ModuleRegistry();
         $this->assertArrayNotHasKey( 'text_rewrite', $registry->get_all() );
-        $this->assertFalse( $registry->is_enabled( 'chat' ) );
+        $this->assertFalse( $registry->is_enabled( 'usage' ) );
     }
 
     /**
@@ -121,12 +121,12 @@ class ModuleRegistryTest extends TestCase {
      */
     public function test_migration_clears_seo_and_images_when_both_are_false(): void {
         $written = $this->stub_options(
-            [ 'plume_modules' => [ 'chat' => false, 'seo' => false, 'images' => false, 'usage' => true ] ]
+            [ 'plume_modules' => [ 'seo' => false, 'images' => false, 'usage' => true ] ]
         );
 
         ModuleRegistry::maybe_migrate_defaults();
 
-        $this->assertSame( [ 'chat' => false, 'usage' => true ], $written['plume_modules'] );
+        $this->assertSame( [ 'usage' => true ], $written['plume_modules'] );
         $this->assertTrue( $written[ ModuleRegistry::DEFAULTS_MARKER ] );
     }
 

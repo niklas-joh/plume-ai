@@ -53,7 +53,7 @@ final class WaitingDraft {
 		 * @since NEXT_VERSION
 		 * @param bool $send Default true.
 		 */
-		if ( ! \apply_filters( 'plume_send_waiting_draft', true ) ) {
+		if ( ! \apply_filters( 'plume_send_waiting_context', true ) ) {
 			return '';
 		}
 

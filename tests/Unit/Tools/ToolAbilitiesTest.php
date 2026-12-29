@@ -158,7 +158,12 @@ class ToolAbilitiesTest extends TestCase {
 		ToolAbilities::register();
 
 		$this->assertCount( 3, $categories );
-		$this->assertCount( count( self::TOOLS ), $registered );
+		// The chat tools, and the two page abilities chat is not offered.
+		$this->assertCount( count( self::TOOLS ) + 2, $registered );
+		foreach ( [ 'plume/get-page-parts', 'plume/propose-page-changes' ] as $name ) {
+			$this->assertArrayNotHasKey( 'tool', $registered[ $name ]['meta']['plume'] );
+			$this->assertFalse( $registered[ $name ]['meta']['show_in_rest'] );
+		}
 	}
 
 	public function test_permission_requires_the_capability_and_an_available_tool(): void {

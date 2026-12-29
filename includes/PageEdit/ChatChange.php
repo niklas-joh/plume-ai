@@ -68,18 +68,7 @@ final class ChatChange {
 		}
 
 		return [
-			'change'  => KeptChange::keep(
-				\get_current_user_id(),
-				$post_id,
-				[
-					'list'      => $result['list'],
-					'shape'     => $result['shape'],
-					'to_check'  => $result['to_check'],
-					'answer'    => $result['answer'],
-					'changes'   => $result['changes'],
-					'addresses' => $result['addresses'],
-				]
-			),
+			'change'  => PageChangeRequest::keep( $post_id, $result ),
 			'ready'   => null !== $result['sections'],
 			'credits' => $result['credits'],
 		];

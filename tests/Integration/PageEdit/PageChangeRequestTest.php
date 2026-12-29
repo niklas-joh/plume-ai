@@ -20,6 +20,7 @@ use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\TierManager;
+use Plume\Tools\ToolCall;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolRegistry;
 
@@ -140,7 +141,14 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Make it daily', $sent['messages'][0]['content'] );
 		// The change goes straight into the editor, so the reply may say it is made.
 		$this->assertStringNotContainsString( 'Nothing is changed yet', (string) wp_json_encode( $sent ) );
-		$this->assertSame( [ 'propose_page_change', 'find_pictures' ], array_column( $sent['tools'], 'name' ) );
+		$this->assertSame( [ 'propose_page_changes', 'find_pictures' ], array_column( $sent['tools'], 'name' ) );
+		// The request holds the tool as registered: its name, and the shape reading the page gives.
+		$this->assertNotNull( wp_get_ability( 'plume/' . str_replace( '_', '-', $sent['tools'][0]['name'] ) ) );
+		$read = ToolCall::as_user( $this->editor, static fn() => wp_get_ability( 'plume/get-page-parts' )->execute( [ 'post_id' => $id ] ) );
+		$this->assertSame(
+			array_keys( $read['changes_format']['properties'] ),
+			array_keys( $sent['tools'][0]['parameters']['properties'] )
+		);
 	}
 
 	public function test_words_sent_by_the_chat_model_are_swapped_with_no_second_request(): void {
@@ -845,7 +853,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertTrue( $reply['steps'][1]['ok'] );
 		$this->assertStringContainsString( 'Monday to Friday.', get_post( $id )->post_content );
 		// Only the page tools went with the page's words.
-		$this->assertSame( [ 'propose_page_change', 'find_pictures' ], array_column( $this->calls[1]['tools'], 'name' ) );
+		$this->assertSame( [ 'propose_page_changes', 'find_pictures' ], array_column( $this->calls[1]['tools'], 'name' ) );
 		$this->assertStringContainsString( 'Nothing is changed yet', (string) wp_json_encode( $this->calls[1] ) );
 
 		global $wpdb;
@@ -1339,7 +1347,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			'tool_calls'      => [
 				[
 					'id'        => 'call_2',
-					'name'      => 'propose_page_change',
+					'name'      => 'propose_page_changes',
 					'arguments' => [
 						'changes' => $changes,
 						'answer'  => 'Done.',

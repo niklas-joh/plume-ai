@@ -18,6 +18,7 @@ use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;
+use Plume\PageEdit\PageChangeTools;
 use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\PageEditing;
 
@@ -235,22 +236,25 @@ class ToolExecutor {
 	 */
 	public function run( string $tool_name, array $args, int $user_id, string $surface = '' ): array {
 		if ( null === ToolCall::current_context() ) {
-			return [ 'error' => \__( 'Internal error.', 'plume' ) ];
+			return [ 'error' => \__( 'This can only be used from Plume\'s chat.', 'plume' ) ];
 		}
 
 		$bodies = [
-			'get_recent_posts'    => [ $this, 'get_recent_posts' ],
-			'get_post_content'    => [ $this, 'get_post_content' ],
-			'search_posts'        => [ $this, 'search_posts' ],
-			'get_pages'           => [ $this, 'get_pages' ],
-			'get_site_info'       => [ $this, 'get_site_info' ],
+			'get_recent_posts'       => [ $this, 'get_recent_posts' ],
+			'get_post_content'       => [ $this, 'get_post_content' ],
+			'search_posts'           => [ $this, 'search_posts' ],
+			'get_pages'              => [ $this, 'get_pages' ],
+			'get_site_info'          => [ $this, 'get_site_info' ],
 			// Only SEO makes a nested AI request, so only it needs the chat's surface.
-			'generate_seo_meta'   => fn( array $args, int $user_id ): array => $this->generate_seo_meta( $args, $user_id, $surface ),
-			'plan_post'           => [ $this, 'plan_post' ],
-			'plan_update'         => [ $this, 'plan_update' ],
-			'submit_post_content' => [ $this, 'submit_post_content' ],
-			'plan_page'           => [ new PageTools(), 'plan' ],
-			'find_pictures'       => [ new PageTools(), 'pictures' ],
+			'generate_seo_meta'      => fn( array $args, int $user_id ): array => $this->generate_seo_meta( $args, $user_id, $surface ),
+			'plan_post'              => [ $this, 'plan_post' ],
+			'plan_update'            => [ $this, 'plan_update' ],
+			'submit_post_content'    => [ $this, 'submit_post_content' ],
+			'plan_page'              => [ new PageTools(), 'plan' ],
+			'find_pictures'          => [ new PageTools(), 'pictures' ],
+			// Abilities only: chat is not offered these two, see ToolAbilities::page_registrations().
+			PageChangeTools::READ    => [ PageChangeTools::class, 'read' ],
+			PageChangeTools::PROPOSE => [ PageChangeTools::class, 'propose' ],
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {

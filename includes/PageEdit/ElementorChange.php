@@ -29,13 +29,6 @@ use Plume\Tiers\TierManager;
 final class ElementorChange {
 
 	/**
-	 * The tool the model answers with.
-	 *
-	 * @since NEXT_VERSION
-	 */
-	public const PROPOSE = 'propose_elementor_change';
-
-	/**
 	 * How long a change can still be published.
 	 *
 	 * @since NEXT_VERSION
@@ -100,6 +93,72 @@ final class ElementorChange {
 			'count'   => \count( $result['kept']['lines'] ),
 			'credits' => $result['credits'],
 		] + $none;
+	}
+
+	/**
+	 * The page as numbered parts. Writes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Page.
+	 * @return array{title: string, version: string, parts: array, changes_format: array}|\WP_Error
+	 */
+	public static function read( int $post_id ): array|\WP_Error {
+		$post = ElementorPage::access( $post_id );
+		if ( \is_wp_error( $post ) ) {
+			return $post;
+		}
+		$fingerprint = ElementorPage::fingerprint( $post->ID );
+
+		return [
+			'title'          => (string) $post->post_title,
+			'version'        => $fingerprint,
+			'parts'          => array_map( [ self::class, 'described' ], self::parts( ElementorPage::elements( $post->ID ) ) ),
+			'changes_format' => self::tool()['parameters'],
+		];
+	}
+
+	/**
+	 * Check a list of changes made elsewhere and keep it, without asking a model. Nothing is
+	 * published. An address the page does not already link to starts switched off, since no
+	 * request of a person's is here to have typed it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Page.
+	 * @param string $version As read() gave it.
+	 * @param array  $input   The changes, shaped as `changes_format`.
+	 * @return array{change: string, changes: array, addresses: array{added: string[], removed: string[]}}|\WP_Error
+	 */
+	public static function propose_list( int $post_id, string $version, array $input ): array|\WP_Error {
+		$post = ElementorPage::access( $post_id );
+		if ( \is_wp_error( $post ) ) {
+			return $post;
+		}
+		if ( ElementorPage::fingerprint( $post->ID ) !== $version ) {
+			return ElementorPage::refuse( 'plume_page_moved_on', \__( 'The page has changed since it was read. Read it again.', 'plume' ) );
+		}
+		$elements = ElementorPage::elements( $post->ID );
+		$refusal  = self::unwritable( $post, $elements );
+		if ( null !== $refusal ) {
+			return $refusal;
+		}
+		$parts  = self::parts( $elements );
+		$result = self::checked( $input, $parts, $elements, '' );
+		if ( \is_wp_error( $result ) ) {
+			return $result;
+		}
+		if ( [] === $result['lines'] ) {
+			return ElementorPage::refuse( 'plume_page_no_change', \__( 'Nothing on the page would change.', 'plume' ) );
+		}
+		$kept = self::kept( $result, $parts, $version );
+
+		return [
+			'change'    => KeptChange::keep( \get_current_user_id(), $post->ID, $kept, self::LIFETIME ),
+			'changes'   => self::preview( $kept )['lines'],
+			'addresses' => [
+				'added'   => array_values( array_unique( array_merge( [], ...array_column( $kept['lines'], 'added' ) ) ) ),
+				'removed' => array_values( array_unique( array_merge( [], ...array_column( $kept['lines'], 'removed' ) ) ) ),
+			],
+		];
 	}
 
 	/**
@@ -271,23 +330,14 @@ final class ElementorChange {
 	 * @return array{kept: array<string, mixed>, credits: int}|\WP_Error
 	 */
 	private static function work( \WP_Post $post, array $choice, string $request, array $history, array $metadata ): array|\WP_Error {
-		if ( ! ElementorPage::may_save( $post ) ) {
-			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
-		}
-		$blocked = ElementorCopy::blocking( $post );
-		if ( null !== $blocked ) {
-			return $blocked;
-		}
 		$elements    = ElementorPage::elements( $post->ID );
 		$fingerprint = ElementorPage::fingerprint( $post->ID );
-		// A rehearsal with the page as it is: what Elementor would lose stops here, before anything is paid for.
-		$rehearsed = ElementorCopy::write( $post, $elements );
-		if ( \is_wp_error( $rehearsed ) ) {
-			return $rehearsed;
+		$refusal     = self::unwritable( $post, $elements );
+		if ( null !== $refusal ) {
+			return $refusal;
 		}
-		ElementorCopy::remove( $post->ID );
 
-		$parts = ElementorStructure::with_boxes( ElementorFields::parts( $elements ), ElementorStructure::map( $elements ) );
+		$parts = self::parts( $elements );
 		if ( [] === array_filter( array_column( $parts, 'fields' ) ) ) {
 			return ElementorPage::refuse( 'plume_elementor_nothing', \__( 'Nothing on this page is something Plume can change. Change it in Elementor.', 'plume' ) );
 		}
@@ -311,7 +361,7 @@ final class ElementorChange {
 				'system'     => self::instructions(),
 				'message'    => "<page_data>\n{$json}\n</page_data>\n\n{$request}",
 				'tools'      => array_merge( [ self::tool() ], $may_look ? [ PageChangeRequest::picture_tool() ] : [] ),
-				'answer'     => self::PROPOSE,
+				'answer'     => PageChangeTools::PROPOSE,
 				'lookups'    => $may_look ? [ PageChangeRequest::PICTURES => [ PageChangeRequest::class, 'pictures' ] ] : [],
 				'max_tokens' => self::MAX_TOKENS,
 				'metadata'   => $metadata + [ 'post_id' => $post->ID ],
@@ -327,14 +377,61 @@ final class ElementorChange {
 		];
 
 		return [
-			'kept'    => [
-				'fingerprint' => $fingerprint,
-				'lines'       => $result['lines'],
-				// Whether the page holds anything that was not offered for change, for the usage count.
-				'left_alone'  => [] !== array_filter( $parts, static fn( array $part ): bool => ! isset( $part['holds'] ) && ( [] === $part['fields'] || [] !== $part['left'] ) ),
-				'answer'      => \mb_substr( trim( $result['answer'] ), 0, PageChangeRestController::MAX_REQUEST_LENGTH ),
-			],
+			'kept'    => self::kept( $result, $parts, $fingerprint ),
 			'credits' => $sent['credits'],
+		];
+	}
+
+	/**
+	 * Why a change to this page could not be published, found before anything is asked of anyone.
+	 *
+	 * @param \WP_Post $post     Page.
+	 * @param array    $elements The page's elements.
+	 * @return \WP_Error|null
+	 */
+	private static function unwritable( \WP_Post $post, array $elements ): ?\WP_Error {
+		if ( ! ElementorPage::may_save( $post ) ) {
+			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
+		}
+		$blocked = ElementorCopy::blocking( $post );
+		if ( null !== $blocked ) {
+			return $blocked;
+		}
+		// A rehearsal with the page as it is: what Elementor would lose stops here, before anything is paid for.
+		$rehearsed = ElementorCopy::write( $post, $elements );
+		if ( \is_wp_error( $rehearsed ) ) {
+			return $rehearsed;
+		}
+		ElementorCopy::remove( $post->ID );
+
+		return null;
+	}
+
+	/**
+	 * The page's parts and boxes, numbered as a change names them.
+	 *
+	 * @param array $elements The page's elements.
+	 * @return array
+	 */
+	private static function parts( array $elements ): array {
+		return ElementorStructure::with_boxes( ElementorFields::parts( $elements ), ElementorStructure::map( $elements ) );
+	}
+
+	/**
+	 * A checked change as it is kept.
+	 *
+	 * @param array  $result      `lines` and `answer`.
+	 * @param array  $parts       Parts it was checked against.
+	 * @param string $fingerprint Of the page it was worked out on.
+	 * @return array<string, mixed>
+	 */
+	private static function kept( array $result, array $parts, string $fingerprint ): array {
+		return [
+			'fingerprint' => $fingerprint,
+			'lines'       => $result['lines'],
+			// Whether the page holds anything that was not offered for change, for the usage count.
+			'left_alone'  => [] !== array_filter( $parts, static fn( array $part ): bool => ! isset( $part['holds'] ) && ( [] === $part['fields'] || [] !== $part['left'] ) ),
+			'answer'      => \mb_substr( trim( $result['answer'] ), 0, PageChangeRestController::MAX_REQUEST_LENGTH ),
 		];
 	}
 
@@ -793,7 +890,7 @@ final class ElementorChange {
 		];
 
 		return [
-			'name'        => self::PROPOSE,
+			'name'        => PageChangeTools::PROPOSE,
 			'description' => 'Propose the changes to the page. The person sees them on their page and decides whether to publish.',
 			'parameters'  => [
 				'type'                 => 'object',
@@ -858,7 +955,7 @@ final class ElementorChange {
 				'- Change only what the person asked for. Where the request is broad, such as to update the page, propose real improvements from what the page already says.',
 				SectionList::no_inventing(),
 				'- Where a fact is missing, ask one short question instead of guessing.',
-				'- Answer by calling ' . self::PROPOSE . ' once, with all the changes and a short reply to the person in the language they wrote in. If nothing should change, send no changes and say why.',
+				'- Answer by calling ' . PageChangeTools::PROPOSE . ' once, with all the changes and a short reply to the person in the language they wrote in. If nothing should change, send no changes and say why.',
 				'- Nothing is changed yet. The person sees your changes on their page and decides whether to publish them. So say what they will see, and never say that the page is live or has been changed.',
 				'- Name each change by its part number and field name as given.',
 				'- Write in the language of the page unless the person asks for another.',

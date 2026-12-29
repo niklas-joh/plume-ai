@@ -343,7 +343,7 @@ class ToolExecutor {
 
 		// Said on reading, so the model does not spend credits writing a body that would be refused or not used.
 		$refusal = \user_can( $user_id, 'edit_post', $post->ID ) ? LayoutGuard::refusal( $post ) : null;
-		if ( ( null !== $refusal || self::from_chat() ) && $this->opens_in_editor( $post, $user_id ) ) {
+		if ( $this->handled_in_editor( $post, $user_id, $refusal ) ) {
 			$result['editing_note'] = $this->page_note( $post, $user_id );
 		} elseif ( null !== $refusal ) {
 			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
@@ -377,6 +377,21 @@ class ToolExecutor {
 	 */
 	private function opens_in_editor( \WP_Post $post, int $user_id ): bool {
 		return \get_current_user_id() === $user_id && ( PageEditing::offers( $post->ID ) || ElementorPage::offers( $post->ID ) );
+	}
+
+	/**
+	 * Whether a page is handled in its own editor rather than staged or rewritten from chat.
+	 *
+	 * Shared by get_post_content() and build_update_plan() so the routing rule cannot drift.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post    $post    The post.
+	 * @param int         $user_id WordPress user ID performing the call.
+	 * @param string|null $refusal Result of LayoutGuard::refusal(), or null when the user cannot edit.
+	 * @return bool
+	 */
+	private function handled_in_editor( \WP_Post $post, int $user_id, ?string $refusal ): bool {
+		return ( null !== $refusal || self::from_chat() ) && $this->opens_in_editor( $post, $user_id );
 	}
 
 	/**
@@ -754,7 +769,7 @@ class ToolExecutor {
 		// The new body would replace a designed one. No card appears, so nothing can be approved.
 		$layout_refusal = LayoutGuard::refusal( $post );
 		// A page with its own place to be changed is never rewritten from chat, whatever the model sends.
-		$opens = ( null !== $layout_refusal || self::from_chat() ) && $this->opens_in_editor( $post, $user_id );
+		$opens = $this->handled_in_editor( $post, $user_id, $layout_refusal );
 		if ( null !== $layout_refusal || $opens ) {
 			// Still a refusal for any other caller. Chat reads the status and offers the page's own box.
 			return [ 'error' => $layout_refusal ?? 'This page is changed as a page, not with this tool.' ] + ( $opens

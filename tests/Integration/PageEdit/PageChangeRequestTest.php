@@ -1003,6 +1003,44 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertCount( 2, $second['edit_card']['preview']['changes'] );
 	}
 
+	public function test_a_malformed_addition_beside_a_waiting_change_is_sent_back(): void {
+		$id            = $this->two_lines();
+		$first_change  = $this->words( 3, 'Every day.' );
+		$broken        = [
+			'op'      => 'add_section',
+			'after'   => 1,
+			'section' => 'text',
+		];
+		$this->replies = [
+			$this->revises( $id ),
+			$this->proposes( [ $first_change ] ),
+			$this->revises( $id ),
+			$this->proposes( [ $first_change, $broken ] ),
+			$this->proposes( [ $first_change, $this->words( 4, 'From nine.' ) ] ),
+		];
+		$conversation  = $this->chat();
+
+		$this->say( $conversation, 'On Visit, say we open every day.' );
+		$second = $this->say( $conversation, 'And say we open from nine.' );
+
+		$this->assertCount( 5, $this->calls );
+		$this->assertCount( 2, $second['edit_card']['preview']['changes'] );
+	}
+
+	public function test_a_failed_second_change_says_to_apply_the_waiting_one_first(): void {
+		$id            = $this->two_lines();
+		$first_change  = $this->words( 3, 'Every day.' );
+		$left_out      = $this->proposes( [ $this->words( 4, 'From nine.' ) ] );
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $first_change ] ), $this->revises( $id ), $left_out, $left_out, $left_out ];
+		$conversation  = $this->chat();
+
+		$first  = $this->say( $conversation, 'On Visit, say we open every day.' );
+		$second = $this->say( $conversation, 'And say we open from nine.' );
+
+		$this->assertStringContainsString( 'Apply it first', $second['content'] );
+		$this->assertSame( 200, $this->apply( $id, $first['edit_card']['change'] )->get_status() );
+	}
+
 	public function test_a_waiting_change_taken_back_is_dropped(): void {
 		$id            = $this->two_lines();
 		$drop          = $this->proposes( [] );

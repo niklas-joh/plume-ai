@@ -64,14 +64,15 @@ final class ChatChange {
 		$result   = [] === $words ? null : $requests->propose_words( $post_id, $words, $waiting );
 		$result ??= $requests->propose_saved( $post_id, $request, $history, $metadata, $waiting );
 		if ( \is_wp_error( $result ) ) {
-			$data = $result->get_error_data();
+			$data  = $result->get_error_data();
+			$first = WaitingChange::apply_first( $result, $waiting );
 
 			return [
 				'change'   => '',
 				'ready'    => false,
 				'credits'  => (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 ),
 				'replaces' => false,
-			];
+			] + ( '' === $first ? [] : [ 'reply' => \__( 'That change could not be prepared, and nothing has been changed.', 'plume' ) . ' ' . $first ] );
 		}
 		$replaces = ! empty( $result['replaces'] );
 		if ( $replaces ) {

@@ -136,6 +136,25 @@ class ElementorChangeTest extends IntegrationTestCase {
 		$this->assertTrue( $both['replaces'] );
 	}
 
+	public function test_a_line_nobody_has_ticked_yet_is_carried_and_stays_off(): void {
+		$link  = [
+			'part'  => 1,
+			'field' => 'link',
+			'value' => 'https://unknown.test/',
+		];
+		$title = [
+			'part'  => 0,
+			'field' => 'title',
+			'value' => 'Say hello',
+		];
+		$first = $this->link_to( 'https://unknown.test/' );
+
+		$both = $this->then( [ 'changes' => [ $link, $title ] ], $first );
+
+		$this->assertSame( [ true, false ], array_column( $both['lines'], 'off' ) );
+		$this->assertSame( [ true, false ], array_column( $both['lines'], 'unasked' ) );
+	}
+
 	public function test_a_waiting_change_is_dropped_only_when_taken_back(): void {
 		$first = $this->link_to( '/contact/' );
 

@@ -89,9 +89,11 @@ final class ElementorChange {
 				? \__( 'That change could not be prepared, and nothing has been changed.', 'plume' )
 				: $result->get_error_message();
 
+			$first = WaitingChange::apply_first( $result, $waiting );
+
 			return [
 				/* translators: %s: why a change could not be prepared. */
-				'notice'  => 0 === $credits ? $message : \sprintf( \__( '%s Asking again uses credits.', 'plume' ), $message ),
+				'notice'  => ( 0 === $credits ? $message : \sprintf( \__( '%s Asking again uses credits.', 'plume' ), $message ) ) . ( '' === $first ? '' : ' ' . $first ),
 				'credits' => $credits,
 			] + $none;
 		}
@@ -302,9 +304,9 @@ final class ElementorChange {
 			return ElementorPage::refuse( 'plume_elementor_nothing', \__( 'Nothing on this page is something Plume can change. Change it in Elementor.', 'plume' ) );
 		}
 		// Only one worked out on the page as it is still means the same parts. What the person
-		// switched off is left behind.
+		// switched off is left behind. A line that was off from the start was not their choice.
 		$earlier = null !== $waiting && ( $waiting['fingerprint'] ?? '' ) === $fingerprint
-			? array_values( array_filter( $waiting['lines'] ?? [], static fn( array $line ): bool => ! $line['off'] && isset( $line['asked'] ) ) )
+			? array_values( array_filter( $waiting['lines'] ?? [], static fn( array $line ): bool => isset( $line['asked'] ) && ( ! $line['off'] || ! empty( $line['unasked'] ) ) ) )
 			: [];
 		$entries = array_column( $earlier, 'asked' );
 		$all     = $parts;
@@ -524,8 +526,10 @@ final class ElementorChange {
 
 		// What the person had ticked stays ticked, such as an address they did not type this time.
 		$same  = static fn( array $line ): string => (string) \wp_json_encode( [ $line['id'], $line['op'] ?? '', $line['field'], $line['list'] ?? '', $line['line'] ?? '', $line['new'], $line['added'] ] );
-		$ticks = array_map( $same, $waiting );
+		$ticks = array_map( $same, array_filter( $waiting, static fn( array $line ): bool => ! $line['off'] ) );
 		foreach ( $lines as $key => $line ) {
+			// Off before the person has seen it, so the next change still holds it.
+			$lines[ $key ]['unasked'] = $line['off'];
 			if ( \in_array( $same( $line ), $ticks, true ) ) {
 				$lines[ $key ]['off'] = false;
 			}

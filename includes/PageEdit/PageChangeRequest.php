@@ -600,7 +600,10 @@ final class PageChangeRequest {
 		$op     = (string) ( $change['op'] ?? '' );
 		if ( 'add_section' === $op || 'add_text' === $op ) {
 			// A named layout is dropped before anything is built (see PageChanges::apply()).
-			unset( $change['section']['variant'] );
+			// The model's arguments are not checked yet, so a section may be anything.
+			if ( \is_array( $change['section'] ?? null ) ) {
+				unset( $change['section']['variant'] );
+			}
 
 			return WaitingChange::of_addition( $change );
 		}

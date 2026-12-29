@@ -65,6 +65,21 @@ final class WaitingChange {
 	}
 
 	/**
+	 * What to add to the reply when a change could not be prepared beside one still waiting:
+	 * the two may be more than one go takes, so asking again would fail the same way.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Error  $error   Why it could not be prepared.
+	 * @param array|null $waiting The change still waiting, as kept.
+	 * @return string Empty when the waiting change has nothing to do with it.
+	 */
+	public static function apply_first( \WP_Error $error, ?array $waiting ): string {
+		return null !== $waiting && \in_array( $error->get_error_code(), [ 'plume_page_bad_change', 'plume_page_cut_off' ], true )
+			? __( 'You have a change you have not applied yet. Apply it first, then ask again.', 'plume' )
+			: '';
+	}
+
+	/**
 	 * The waiting entries as the model is shown them.
 	 *
 	 * @since NEXT_VERSION

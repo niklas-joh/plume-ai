@@ -80,6 +80,7 @@ final class PageChangeTools {
 	/**
 	 * Whether the post is a page made with Elementor.
 	 *
+	 * @since NEXT_VERSION
 	 * @param int $post_id Post.
 	 * @return bool
 	 */
@@ -92,6 +93,7 @@ final class PageChangeTools {
 	/**
 	 * A result as a tool gives it.
 	 *
+	 * @since NEXT_VERSION
 	 * @param int             $post_id Post.
 	 * @param array|\WP_Error $result  What was read or held, or why not.
 	 * @return array<string, mixed>

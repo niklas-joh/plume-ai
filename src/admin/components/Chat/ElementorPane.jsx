@@ -139,8 +139,9 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 		setIsSaving( true );
 		try {
 			const answer = await page.call( action, data );
-			page.done( answer );
+			// First: taking the pane away is what hands the focus to the message box.
 			onDone();
+			page.done( answer );
 		} catch ( err ) {
 			setRefusal( err.message );
 			setIsSaving( false );

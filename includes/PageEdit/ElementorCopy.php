@@ -362,6 +362,11 @@ final class ElementorCopy {
 		$page = \get_post( (int) $file->get_post_id() );
 		if ( $page && 'ours' === self::state( $page, \get_current_user_id() )[0] ) {
 			\add_filter( 'pre_option_elementor_css_print_method', [ self::class, 'internal' ] );
+			// Styles in the page hang on this handle. A block theme draws the content before
+			// Elementor registers it, and a part with no style of its own yet would draw bare.
+			if ( ! \wp_style_is( 'elementor-frontend', 'registered' ) ) {
+				\Elementor\Plugin::$instance->frontend->register_styles();
+			}
 		}
 	}
 
@@ -489,7 +494,8 @@ final class ElementorCopy {
 		$stored = array_values( $stored );
 		foreach ( array_values( $sent ) as $index => $element ) {
 			$saved = $stored[ $index ] ?? [];
-			foreach ( [ 'id', 'elType', 'widgetType', 'settings' ] as $key ) {
+			// `styles` holds a newer element's own looks.
+			foreach ( [ 'id', 'elType', 'widgetType', 'settings', 'styles' ] as $key ) {
 				if ( self::sorted( $element[ $key ] ?? [] ) !== self::sorted( $saved[ $key ] ?? [] ) ) {
 					return (string) ( $element['widgetType'] ?? $element['elType'] ?? 'element' );
 				}

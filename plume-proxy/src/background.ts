@@ -88,7 +88,7 @@ export function isValidRunId( value: unknown ): value is string {
  * unparseable JSON, a value that is not an object, or either set to anything
  * else switches off. Never throws.
  *
- * Only submitting is switched off: a job already submitted keeps being
+ * The batch switch only stops submitting: a job already submitted keeps being
  * collected and charged, so a kill switch can never strand paid work.
  *
  * @since NEXT_VERSION

@@ -144,6 +144,19 @@ describe( 'ImagesApp', () => {
 			expect( warning().textContent ).toContain( 'OpenRouter, Mistral' );
 		} );
 
+		it( 'offers Plume credits beside Google Gemini where they make pictures', async () => {
+			await renderWith( {
+				...GEMINI,
+				label: '',
+				recommended: false,
+				plumeOffered: true,
+			} );
+
+			expect( warning().textContent ).toContain(
+				'No AI is chosen for pictures yet. Choose Plume credits or Google Gemini.'
+			);
+		} );
+
 		it( 'says a connection that cannot make pictures is the problem', async () => {
 			await renderWith( {
 				...GEMINI,

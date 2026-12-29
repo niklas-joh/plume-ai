@@ -14,7 +14,7 @@ AI writer for WordPress: ask for a page in your theme's look or a blog post, rev
 
 Write posts and pages, sort out SEO and create images without leaving WordPress. Ask in plain words, check the result, then save it. Plume writes in your site's language.
 
-Start free with Plume credits: chat, post drafts and SEO need no API key. On WordPress 7.0 and later, you can use your own Claude API account instead.
+Start free with Plume credits: chat, post drafts, SEO and images need no API key. On WordPress 7.0 and later, you can use your own Claude API account for writing instead.
 
 = What you can do =
 
@@ -24,7 +24,7 @@ Start free with Plume credits: chat, post drafts and SEO need no API key. On Wor
 * **Change a page by asking**: new wording, opening hours, a button or a new order, with Undo. For the WordPress editor, plus smaller changes to Elementor 3.31+ pages from Plume's chat. Not for Divi or other page builders.
 * **Edit beside your post**: rewrite, shorten or expand any part.
 * **SEO**: titles, descriptions, excerpts and image alt text, from one overview of your posts.
-* **Images**: create a featured image with your own OpenAI or Gemini key, or an AI connected in WordPress 7.0 and later.
+* **Images**: create a featured image with Plume credits, your own OpenAI or Gemini key, or an AI connected in WordPress 7.0 and later.
 
 = Free and Pro =
 
@@ -48,7 +48,7 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 
 = Do I need an API key? =
 
-Not for chat, post drafts or SEO: choose Plume credits or, on WordPress 7.0 and later, your Claude API account under Settings → Connectors. Images need an OpenAI or Gemini key, or an image AI connected in WordPress 7.0 and later.
+Not with Plume credits: they cover chat, post drafts, SEO and images, with a daily limit on images. On WordPress 7.0 and later, you can write with your Claude API account instead, under Settings → Connectors. Images then need an OpenAI or Gemini key, or an image AI connected in WordPress 7.0 and later.
 
 = What is a credit? =
 

@@ -105,6 +105,8 @@ final class TurnRunner {
 		// A new page, or a change made on the page itself, waiting behind its card. Nothing is saved yet.
 		$page_card = null;
 		$edit_card = null;
+		// The old and new words the model sent with that page, when only words change.
+		$edit_words = [];
 		// A card that leads to a Plume screen. The tool that answered with it changed nothing.
 		$link_card                = null;
 		$pictures_read            = false;
@@ -332,7 +334,8 @@ final class TurnRunner {
 				if ( null !== $card ) {
 					$link_card = $card;
 				} elseif ( 'open_page' === $status ) {
-					$edit_card = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
+					$edit_card  = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
+					$edit_words = \is_array( $tu['input']['word_changes'] ?? null ) ? $tu['input']['word_changes'] : [];
 				} elseif ( 'page_ready' === $status ) {
 					$page_card = [
 						'id'       => (string) $result['id'],
@@ -380,7 +383,7 @@ final class TurnRunner {
 				if ( ! $observer->should_stop() ) {
 					$subject = ChatSteps::entry( 'page_change', [], [ 'title' => $edit_card['title'] ] )['subject'];
 					$observer->on_step_start( $iteration, 'page_change' );
-					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface );
+					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface, $edit_words );
 					$credits_accumulated += $prepared['credits'];
 					$observer->on_step_end( $iteration, 'page_change', $prepared['ready'], ChatSteps::label( 'page_change', $subject ) );
 					$steps[] = [

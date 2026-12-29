@@ -141,6 +141,24 @@ final class NewVersion {
 	}
 
 	/**
+	 * Whether a new version of this page can be written in one answer and would keep what is on it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Page.
+	 * @return bool
+	 */
+	public static function suits( \WP_Post $post ): bool {
+		$content = (string) $post->post_content;
+		// The section kit draws no sound, video, file or embed, so a new version would drop them.
+		if ( self::too_large( $content ) || preg_match( '#<!--\s+wp:(?:(?:audio|embed|file|video)\s|core-embed/)#', $content ) ) {
+			return false;
+		}
+		$words = self::read( $content, true )['words'];
+
+		return '' !== $words && ! self::too_long( $words, $content );
+	}
+
+	/**
 	 * The page's words, with its headings, lists, links and picture numbers.
 	 *
 	 * @since NEXT_VERSION

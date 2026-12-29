@@ -251,6 +251,36 @@ final class PageChangeRequest {
 	}
 
 	/**
+	 * A change of words only, made without asking a model: each piece of text is swapped on
+	 * the saved page. It is applied later, in the editor, by apply_kept().
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id Page.
+	 * @param array $words   Pairs of `find` and `replace`.
+	 * @return array<string, mixed>|null As propose_saved(), with no credits. Null when the words cannot be swapped safely.
+	 */
+	public function propose_words( int $post_id, array $words ): ?array {
+		$post     = $this->open( $post_id );
+		$input    = \is_wp_error( $post ) ? $post : self::saved_input( $post );
+		$prepared = \is_wp_error( $input ) ? $input : $this->prepare( $post, $input );
+		if ( \is_wp_error( $prepared ) ) {
+			return null;
+		}
+		$operations = WordSwap::operations( $prepared['page']['content'], $words, $prepared['page']['template'] );
+		if ( null === $operations ) {
+			return null;
+		}
+		$result = self::checked( [ 'changes' => $operations ], $prepared['page'], 0 );
+		// Links and pictures stay as they are: a swap never changes where one goes.
+		if ( \is_wp_error( $result ) || null === $result['sections'] || [] !== $result['addresses']['added'] || [] !== $result['addresses']['removed'] ) {
+			return null;
+		}
+		unset( $result['drawn'] );
+
+		return $result + [ 'shape' => self::shape( $prepared ) ];
+	}
+
+	/**
 	 * Apply a change worked out earlier to the page as it is open in the editor.
 	 *
 	 * Only when both the saved page and the editor still hold exactly the parts the change

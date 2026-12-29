@@ -248,6 +248,10 @@ class RealTasksTest extends RealIntegrationTestCase {
 		update_option( SiteRegistration::OPTION_TOKEN, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) );
 		update_option( 'plume_proxy_url', rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' ) );
 		$this->set_up_site();
+		// The run's own key was in the environment when WordPress loaded, so the site waits for a
+		// choice and hands out no token until Plume credits are chosen.
+		Connection::stop_own_route();
+		Connection::set( Connection::MANAGED );
 		// The plugin ignores the Worker's catalogue (and so streaming) unless its plan matches the
 		// Worker's plan for the token. The test site holds no tier sync secret, so no signature is needed.
 		update_option( TierManager::SITE_OPTION, self::$tier, false );

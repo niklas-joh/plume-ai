@@ -415,12 +415,12 @@ final class PageChangeRequest {
 	 * The page, when it may be changed by asking.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int  $post_id Page.
-	 * @param bool $posts   Whether a post is taken too.
+	 * @param int  $post_id     Page.
+	 * @param bool $allow_posts Whether a post is taken too.
 	 * @return \WP_Post|\WP_Error
 	 */
-	private function open( int $post_id, bool $posts = false ): \WP_Post|\WP_Error {
-		return PageEditing::is_on() ? $this->editor->access( $post_id, $posts ) : self::switched_off();
+	private function open( int $post_id, bool $allow_posts = false ): \WP_Post|\WP_Error {
+		return PageEditing::is_on() ? $this->editor->access( $post_id, $allow_posts ) : self::switched_off();
 	}
 
 	/**

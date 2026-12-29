@@ -50,12 +50,12 @@ final class PageEditor {
 	 * open, which the caller checks.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int  $post_id Page.
-	 * @param bool $posts   Whether a post is taken too: only the change asked for in the editor is.
+	 * @param int  $post_id     Page.
+	 * @param bool $allow_posts Whether a post is taken too: only the change asked for in the editor is.
 	 * @return \WP_Post|\WP_Error
 	 */
-	public function access( int $post_id, bool $posts = false ): \WP_Post|\WP_Error {
-		$post = $this->readable( $post_id, $posts );
+	public function access( int $post_id, bool $allow_posts = false ): \WP_Post|\WP_Error {
+		$post = $this->readable( $post_id, $allow_posts );
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
@@ -92,11 +92,11 @@ final class PageEditor {
 	 * classic editor.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int  $post_id Page.
-	 * @param bool $posts   Whether a post is taken too.
+	 * @param int  $post_id     Page.
+	 * @param bool $allow_posts Whether a post is taken too.
 	 * @return \WP_Post|\WP_Error
 	 */
-	public function readable( int $post_id, bool $posts = false ): \WP_Post|\WP_Error {
+	public function readable( int $post_id, bool $allow_posts = false ): \WP_Post|\WP_Error {
 		if ( ! \current_user_can( 'edit_post', $post_id ) ) {
 			return $this->forbidden();
 		}
@@ -106,7 +106,7 @@ final class PageEditor {
 			return $this->refuse( 'plume_page_not_found', \__( 'That page no longer exists.', 'plume' ) );
 		}
 		// Posts are changed from the chat beside them, and nowhere else.
-		if ( 'page' !== $post->post_type && ! ( $posts && 'post' === $post->post_type ) ) {
+		if ( 'page' !== $post->post_type && ! ( $allow_posts && 'post' === $post->post_type ) ) {
 			return $this->refuse( 'plume_page_type', \__( 'Only pages can be changed this way.', 'plume' ) );
 		}
 		if ( ! \in_array( $post->post_type, $this->registry->allowed_post_types(), true ) ) {

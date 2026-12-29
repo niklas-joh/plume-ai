@@ -16,8 +16,8 @@
 			"route": { "type": "enum", "values": [ "managed", "connected", "own_key", "skipped", "upgrade" ] }
 		},
 		"ai_request": {
-			"feature": { "type": "enum", "values": [ "chat", "generator", "seo", "images", "other" ] },
-			"provider": { "type": "enum", "values": [ "claude", "openai", "gemini", "ollama", "wp_ai" ] },
+			"feature": { "type": "enum", "values": [ "chat", "generator", "seo", "images", "picture", "other" ] },
+			"provider": { "type": "enum", "values": [ "claude", "openai", "gemini", "ollama", "wp_ai", "plume" ] },
 			"model": { "type": "pattern", "regex": "^[A-Za-z0-9._:/-]{1,64}$", "max_bytes": 64 },
 			"route": { "type": "enum", "values": [ "proxy", "byok", "ollama", "wp_ai" ] },
 			"outcome": { "type": "enum", "values": [ "ok", "error" ] },
@@ -33,7 +33,7 @@
 			"surface": { "type": "enum", "values": [ "admin_chat", "admin_generator", "admin_seo", "admin_images", "editor_chat", "editor_block" ] }
 		},
 		"upgrade_click": {
-			"placement": { "type": "enum", "values": [ "onboarding", "dashboard_banner", "out_of_credits", "upgrade_page", "low_credits", "chat_pages", "chat_contact" ] },
+			"placement": { "type": "enum", "values": [ "onboarding", "dashboard_banner", "out_of_credits", "upgrade_page", "low_credits", "chat_pages", "chat_contact", "seo_site_check" ] },
 			"screen": { "type": "enum", "values": [ "dashboard", "chat", "editor", "images", "generator", "seo", "upgrade", "usage" ] },
 			"plan": { "type": "enum", "values": [ "pricing", "monthly", "annual" ] }
 		},

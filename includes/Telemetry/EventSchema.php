@@ -83,7 +83,7 @@ final class EventSchema {
 			],
 			'provider'         => [
 				'type'   => 'enum',
-				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ],
+				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai', 'plume' ],
 			],
 			'model'            => [
 				'type'      => 'pattern',
@@ -147,7 +147,7 @@ final class EventSchema {
 		'upgrade_click'   => [
 			'placement' => [
 				'type'   => 'enum',
-				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits', 'chat_pages', 'chat_contact' ],
+				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits', 'chat_pages', 'chat_contact', 'seo_site_check' ],
 			],
 			'screen'    => [
 				'type'   => 'enum',

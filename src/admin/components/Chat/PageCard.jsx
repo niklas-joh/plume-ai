@@ -8,7 +8,8 @@ import DesignButton from '../Design/DesignButton';
 import DesignerModal from '../Design/DesignerModal';
 import { designs } from '../Design/designs';
 import PageDesignContext from '../Design/PageDesignContext';
-import ProHint from './ProHint';
+import ProHint from '../../../shared/ProHint';
+import { useChatHost } from './ChatHost';
 import './page-card.css';
 
 // The width the preview is laid out at before it is scaled to the card.
@@ -120,6 +121,7 @@ function closedNote( { state, message, usesCredits } ) {
  * @return {ReactElement}
  */
 export default function PageCard( { card, inEditor = false } ) {
+	const { screen } = useChatHost();
 	const [ info, setInfo ] = useState( card.state ? card : null );
 	const [ error, setError ] = useState( '' );
 	const [ hintUrl, setHintUrl ] = useState( '' );
@@ -402,6 +404,7 @@ export default function PageCard( { card, inEditor = false } ) {
 					) }
 					placement="chat_pages"
 					closePath="/plume/v1/pages/hint"
+					screen={ screen }
 				/>
 			) }
 		</>

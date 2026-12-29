@@ -327,12 +327,18 @@ final class ImageLook {
 	 * of whether a Look preset is active.
 	 *
 	 * @since 2.4.0
-	 * @param bool $can_change Whether the current user may change the site Look.
+	 * @param bool $can_change      Whether the current user may change the site Look.
+	 * @param bool $plume_pictures  Whether pictures are made with Plume credits, whose AI cannot draw Duotone.
 	 * @return array{look: array{preset: string, use_palette: bool}, presets: list<array{slug: string, label: string}>, palette: list<array{name: string, hex: string}>, canChange: bool}
 	 */
-	public static function for_screen( bool $can_change ): array {
+	public static function for_screen( bool $can_change, bool $plume_pictures = false ): array {
+		$look    = self::get();
 		$presets = [];
 		foreach ( self::presets() as $slug => $preset ) {
+			// A saved Look stays in the list, or the screen could not name it.
+			if ( $plume_pictures && 'duotone' === $slug && $slug !== $look['preset'] ) {
+				continue;
+			}
 			$presets[] = [
 				'slug'  => $slug,
 				'label' => $preset['label'],
@@ -340,7 +346,7 @@ final class ImageLook {
 		}
 
 		return [
-			'look'      => self::get(),
+			'look'      => $look,
 			'presets'   => $presets,
 			'palette'   => self::palette(),
 			'canChange' => $can_change,

@@ -61,6 +61,16 @@ class EventSchemaTest extends TestCase {
 		);
 	}
 
+	public function test_upgrade_click_accepts_the_line_about_the_site_check(): void {
+		$this->assertSame(
+			[
+				'placement' => 'seo_site_check',
+				'screen'    => 'seo',
+			],
+			EventSchema::sanitise( 'upgrade_click', [ 'placement' => 'seo_site_check', 'screen' => 'seo' ] )
+		);
+	}
+
 	public function test_upgrade_click_accepts_the_line_under_a_page_in_chat(): void {
 		$this->assertSame(
 			[

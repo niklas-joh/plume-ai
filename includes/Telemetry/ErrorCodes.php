@@ -67,6 +67,12 @@ final class ErrorCodes {
 		// as 'other', which hides the one fix: an own key.
 		'region_unsupported'        => 'unsupported',
 		'provider_unavailable'      => 'provider_unavailable',
+		// The answers to a picture on Plume credits.
+		'pictures_off'              => 'provider_unavailable',
+		'picture_daily_limit'       => 'quota_exceeded',
+		'picture_refused'           => 'content_policy',
+		'picture_lost'              => 'server_error',
+		'requests_busy'             => 'rate_limited',
 		// The WordPress AI Client cannot serve the request. Without this line its 422 reads as
 		// 'bad_request', which says the prompt was wrong.
 		'ai_client_unavailable'     => 'provider_unavailable',

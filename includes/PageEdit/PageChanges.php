@@ -967,12 +967,13 @@ final class PageChanges {
 	 * list item, table row and button is on its own line, the heading first.
 	 *
 	 * @since 2.7.0
+	 * @since NEXT_VERSION Public, so that WordSwap counts words the same way.
 	 * @param string $content Page content.
 	 * @param array  $node    Block.
 	 * @param int    $limit   Most characters, or 0 for all of them.
 	 * @return string
 	 */
-	private static function words( string $content, array $node, int $limit = self::WORDS_MAX_LENGTH ): string {
+	public static function words( string $content, array $node, int $limit = self::WORDS_MAX_LENGTH ): string {
 		$html = substr( $content, $node['start'], $node['end'] - $node['start'] );
 		// Only the breaks added here are kept, not those of the saved markup.
 		$html = (string) preg_replace( '/\s+/', ' ', $html );

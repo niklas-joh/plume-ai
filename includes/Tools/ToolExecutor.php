@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Chat\DraftPage;
+use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;
@@ -340,14 +341,13 @@ class ToolExecutor {
 			'permalink' => \get_permalink( $post->ID ),
 		];
 
-		// Said on reading, so the model does not spend credits writing a body that would be refused.
+		// Said on reading, so the model does not spend credits writing a body that would be refused or not used.
 		$refusal = \user_can( $user_id, 'edit_post', $post->ID ) ? LayoutGuard::refusal( $post ) : null;
-		if ( null !== $refusal ) {
+		if ( self::leaves_to_editor( $refusal ) && $this->opens_in_editor( $post, $user_id ) ) {
+			$result['editing_note'] = $this->page_note( $post, $user_id );
+		} elseif ( null !== $refusal ) {
 			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
-			$result['editing_note'] = $this->opens_in_editor( $post, $user_id )
-				// Empty content, so no page is written only to be thrown away.
-				? 'This page is not changed with this tool. If the user asks for a change to it, call plan_update for it with a short description in changes and content set to an empty string: they are then offered the change to check, or a way to make it in the page\'s own editor. Do not write out a new version.'
-				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
+			$result['editing_note'] = 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 
 		return $result;
@@ -377,6 +377,52 @@ class ToolExecutor {
 	 */
 	private function opens_in_editor( \WP_Post $post, int $user_id ): bool {
 		return \get_current_user_id() === $user_id && ( PageEditing::offers( $post->ID ) || ElementorPage::offers( $post->ID ) );
+	}
+
+	/**
+	 * Whether this call may not write a new body for a page that has its own editor: the body
+	 * would replace a design, or a person asked in chat. Used on reading and on planning, so the two agree.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string|null $refusal Result of LayoutGuard::refusal(), or null when the user cannot edit.
+	 * @return bool
+	 */
+	private static function leaves_to_editor( ?string $refusal ): bool {
+		return null !== $refusal || self::from_chat();
+	}
+
+	/**
+	 * Whether the call carries what a person typed in the chat. Background runs and other software do not.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	private static function from_chat(): bool {
+		return '' !== ToolCall::request();
+	}
+
+	/**
+	 * What the model is told on reading a page that is changed as a page. In English, as all it is told.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post    Page.
+	 * @param int      $user_id WordPress user ID performing the call.
+	 * @return string
+	 */
+	private function page_note( \WP_Post $post, int $user_id ): string {
+		// Empty content, so no page is written only to be thrown away.
+		$note = 'This page is not changed with this tool. If the user asks for a change to it, call plan_update for it with a short description in changes and content set to an empty string: they are then offered the change to check, or a way to make it in the page\'s own editor. Do not write out a new version.';
+		if ( ! self::from_chat() || ! PageEditing::offers( $post->ID ) ) {
+			return $note;
+		}
+		$note .= ' When only words change, also send word_changes in that call: each old piece of text, copied exactly from the page, and its new text.';
+		// Said here, so no request is spent on a change that the page's own box cannot make.
+		$note .= ' Its title, status and custom fields cannot be changed from chat: for those, do not call plan_update, and tell the person to change them in the page editor.';
+		if ( null === PageCreation::refusal( $user_id ) && NewVersion::suits( $post ) ) {
+			$note .= \sprintf( ' Only if they ask for a whole new layout or redesign, call plan_page instead, with from_page set to %d and no sections: it writes a separate draft and leaves this page as it is.', $post->ID );
+		}
+
+		return $note;
 	}
 
 	/**
@@ -719,9 +765,11 @@ class ToolExecutor {
 
 		// The new body would replace a designed one. No card appears, so nothing can be approved.
 		$layout_refusal = LayoutGuard::refusal( $post );
-		if ( null !== $layout_refusal ) {
+		// A page with its own place to be changed is never rewritten from chat, whatever the model sends.
+		$opens = self::leaves_to_editor( $layout_refusal ) && $this->opens_in_editor( $post, $user_id );
+		if ( null !== $layout_refusal || $opens ) {
 			// Still a refusal for any other caller. Chat reads the status and offers the page's own box.
-			return [ 'error' => $layout_refusal ] + ( $this->opens_in_editor( $post, $user_id )
+			return [ 'error' => $layout_refusal ?? 'This page is changed as a page, not with this tool.' ] + ( $opens
 				? [
 					'status'  => 'open_page',
 					'post_id' => $post->ID,

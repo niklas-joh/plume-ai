@@ -39,6 +39,15 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 * Your content goes to the AI you choose. Chat history stays in your WordPress database, and your own API keys are stored encrypted.
 * Plume adds suggested wording for your privacy policy under Settings → Privacy.
 
+== Screenshots ==
+
+1. Chat: ask in plain words. Plume shows you a post or page before saving it.
+2. SEO, written for you: see which posts are missing titles and descriptions, then write them on the same screen.
+3. AI that knows your site: Plume reads your site's topics and latest posts and pages before it answers.
+4. Create a page: ask for a page and preview it in your theme's look before it is saved.
+5. Your choice of AI: choose Claude, OpenAI or Google Gemini.
+6. Edit right in WordPress: ask Plume to rewrite a paragraph and compare before and after in the editor.
+
 == Installation ==
 
 1. Go to **Plugins → Add New Plugin**, search for **Plume AI**, then install and activate it.
@@ -69,15 +78,6 @@ Anyone who can edit posts (images also need permission to upload files). Adminis
 = Where is the source code? =
 
 At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To build the assets, run `npm install && npm run build` (Node.js 18+).
-
-== Screenshots ==
-
-1. Chat: ask in plain words. Plume shows you a post or page before saving it.
-2. SEO, written for you: see which posts are missing titles and descriptions, then write them on the same screen.
-3. AI that knows your site: Plume reads your site's topics and latest posts and pages before it answers.
-4. Create a page: ask for a page and preview it in your theme's look before it is saved.
-5. Your choice of AI: choose Claude, OpenAI or Google Gemini.
-6. Edit right in WordPress: ask Plume to rewrite a paragraph and compare before and after in the editor.
 
 == Changelog ==
 
@@ -148,40 +148,14 @@ Earlier development history: [CHANGELOG.md on GitHub](https://github.com/niklas-
 
 == External services ==
 
-Plume AI connects to these services only when you use an AI feature, choose Plume credits or turn on usage sharing. More detail is in the [Plume privacy policy](https://wpaimind.com/privacy-policy.html).
+Plume AI contacts these services only when you use an AI feature, choose Plume credits, turn on usage sharing or follow a Plume Pro link.
 
-= Plume managed service =
-
-Runs AI requests when you choose Plume credits (`plume-proxy.plumewp.workers.dev`).
-
-* **Sent:** your site address when you register. With each request, your prompt and the content it needs, such as the post or page you are working on (including unsaved changes), your site's name, tagline and address, recent post and page titles, contact form names, and images or their details. Plume Pro tools also send text from your posts and pages, which can include drafts and private ones. Content is passed to the AI provider and not stored by the service.
-* **Recorded:** your domain (and any folder in your site address), country, plan, feature, screen, AI model, token and credit counts, timings and outcome, never prompts or replies. Kept by Cloudflare for up to 90 days, then in Google Cloud (EU) for up to 2 years. Cloudflare also processes your IP address to deliver requests and limit abuse. You can turn the statistics off under Plume AI → Settings → Features.
-* [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
-
-= Usage statistics (optional) =
-
-Sent about once an hour to the same service, only if you agree when first opening Plume or in Settings: a random install ID, versions, language, plan, types of AI set up, features and setup steps used, upgrade link clicks, deactivation, and the model, outcome, timing and token counts of AI requests. Never your site address, content, keys, names or email addresses. Kept as above. Turning it off stops sending at once. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
-
-= Anthropic, OpenAI and Google Gemini =
-
-Claude writes through your key, WordPress or Plume. OpenAI and Gemini write with your key, and make images with your key or through WordPress. Each receives your prompt and the content listed above, including a small copy of the image when alt text is written.
-
-* Anthropic: [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy)
-* OpenAI: [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy)
-* Google Gemini: [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy)
-
-= Cloudflare Workers AI =
-
-Where Plume offers pictures with Plume credits, your description, chosen look and shape go to Cloudflare, which checks and makes the picture. Neither Plume nor Cloudflare keeps them afterwards, unless the law requires it. [Terms](https://www.cloudflare.com/terms/), [Privacy policy](https://www.cloudflare.com/privacypolicy/), [data handling](https://developers.cloudflare.com/workers-ai/platform/data-usage/)
-
-= AI connected in WordPress =
-
-If you choose Claude through WordPress, or an image AI connected there, WordPress sends the content above to that provider under its terms and privacy policy. Plume never copies your credentials.
-
-= Freemius =
-
-Handles Plume Pro checkout and accounts, only if you follow those links in Settings. Plume sends nothing about your site with them. [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/)
-
-= Ollama =
-
-Runs on your own server, so nothing leaves your network unless you point it elsewhere.
+* **Plume managed service** (`plume-proxy.plumewp.workers.dev`): when you choose Plume credits, it receives your site address and the content each request needs, which can include unsaved, draft or private text, to run the AI, and it records usage statistics including your domain, never prompts or replies. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
+* **Usage sharing** (optional, same service): if you agree, it receives details of your setup, feature use and AI request results under a random ID, never your site address or content, so that Plume can be fixed and improved. [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
+* **Anthropic**: receives your prompt and the content it needs when you write with Claude through your key, WordPress or Plume. [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy)
+* **OpenAI**: receives your prompt and the content it needs when you write with your own key, or make images with your key or through WordPress. [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy)
+* **Google Gemini**: receives your prompt and the content it needs when you write with your own key, or make images with your key or through WordPress. [Terms](https://ai.google.dev/gemini-api/terms), [Privacy policy](https://policies.google.com/privacy)
+* **Cloudflare Workers AI**: when you make an image with Plume credits, it receives the description, look and shape to check and make the image, and neither Plume nor Cloudflare keeps them afterwards unless the law requires it. [Terms](https://www.cloudflare.com/terms/), [Privacy policy](https://www.cloudflare.com/privacypolicy/)
+* **Other AI connected in WordPress**: if you choose it for images, WordPress sends it your image description under that provider's own terms and privacy policy.
+* **Freemius**: handles Plume Pro checkout and accounts when you follow those links, and Plume sends it nothing about your site with them. [Terms](https://freemius.com/terms/), [Privacy policy](https://freemius.com/privacy/)
+* **Ollama**: runs on your own server, so nothing leaves your network unless you point it elsewhere.

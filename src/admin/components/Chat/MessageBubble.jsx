@@ -39,13 +39,16 @@ function HostedSeoCard( props ) {
 /**
  * What came of a change asked for in the post open beside the chat.
  *
- * @param {Object} props
- * @param {Object} props.card The reply's `edit_card`.
+ * @param {Object}  props
+ * @param {Object}  props.card     The reply's `edit_card`.
+ * @param {boolean} props.isNewest The last message, with no reply on its way.
  * @return {?ReactElement} Nothing away from the editor.
  */
-function HostedPostChange( { card } ) {
+function HostedPostChange( { card, isNewest } ) {
 	const { PostChangeCard } = useChatHost();
-	return PostChangeCard ? <PostChangeCard card={ card } /> : null;
+	return PostChangeCard ? (
+		<PostChangeCard card={ card } isNewest={ isNewest } />
+	) : null;
 }
 
 /**
@@ -329,7 +332,10 @@ function MessageBubble( {
 				/>
 			) }
 			{ isAI && message.edit_card?.post && (
-				<HostedPostChange card={ message.edit_card } />
+				<HostedPostChange
+					card={ message.edit_card }
+					isNewest={ isNewest }
+				/>
 			) }
 			{ isAI && message.link_card && (
 				<LinkCard card={ message.link_card } />

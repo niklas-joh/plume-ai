@@ -684,6 +684,7 @@ describe( 'the chat beside the post', () => {
 				postId: 12,
 				request: 'Shorten it',
 				blockId: 'block-b',
+				onCost: expect.any( Function ),
 				history: [],
 				tag: run,
 			} );

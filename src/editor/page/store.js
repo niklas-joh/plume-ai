@@ -108,6 +108,8 @@ export function reducer( state = DEFAULT_STATE, action ) {
 			return {
 				...state,
 				controller: null,
+				// A stopped earlier request says nothing about this one.
+				cancelled: false,
 				error: action.error,
 				spent: action.spent,
 				outOfCredits: action.outOfCredits,

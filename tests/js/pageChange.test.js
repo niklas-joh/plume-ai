@@ -286,6 +286,13 @@ describe( 'the change store', () => {
 		} );
 	} );
 
+	it( 'does not call a later refusal stopped', () => {
+		dispatch( { type: 'CANCEL' } );
+		dispatch( actions.refuse( 'run-2', 'The part has gone.' ) );
+
+		expect( state.cancelled ).toBe( false );
+	} );
+
 	it( 'changes nothing and keeps the request when another page is open by then', async () => {
 		apiFetch.mockImplementation( () => {
 			postId = 8;

@@ -102,7 +102,7 @@ final class PageChanges {
 	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear', array $design = [], bool $post = false ): array|\WP_Error {
 		$tree = BlockTree::parse( $content );
 		if ( null === $tree ) {
-			return new \WP_Error( 'plume_page_broken', \__( 'This page\'s blocks are not complete, so it cannot be changed safely. Open it in the block editor first.', 'plume' ) );
+			return new \WP_Error( 'plume_page_broken', \__( 'Some blocks here are not complete, so they cannot be changed safely. Open this in the block editor first.', 'plume' ) );
 		}
 		if ( [] === $changes ) {
 			return self::nothing();
@@ -151,7 +151,7 @@ final class PageChanges {
 				continue;
 			}
 			if ( null === $part || ! \in_array( $op, [ 'text', 'link', 'picture', 'table', 'move', 'remove' ], true ) ) {
-				return self::refuse( \__( 'A change does not name a part of this page and something that can be done to it.', 'plume' ) );
+				return self::refuse( \__( 'A change does not name a part and something that can be done to it.', 'plume' ) );
 			}
 
 			if ( 'move' === $op || 'remove' === $op ) {
@@ -200,7 +200,7 @@ final class PageChanges {
 		// A change to a block's own HTML or settings never adds or takes away a section.
 		$edited = BlockTree::parse( $result );
 		if ( null === $edited || \count( $edited ) !== \count( $tree ) ) {
-			return self::refuse( \__( 'The changes would leave the page broken.', 'plume' ) );
+			return self::refuse( \__( 'The changes would leave the blocks broken.', 'plume' ) );
 		}
 		$order  = array_keys( $tree );
 		$bytes  = static fn( string $from, array $node ): string => substr( $from, $node['start'], $node['end'] - $node['start'] );
@@ -344,6 +344,11 @@ final class PageChanges {
 		}
 		$markup = ( new ContentNormaliser() )->normalise( $text );
 		$seen   = html_entity_decode( $markup, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		// Looked for again in what comes out, as WordPress looks for an embed, since the writing
+		// can spell an address in ways the line above does not read.
+		if ( preg_match( '#^\s*https?://[^\s<>"]+\s*$#im', $markup ) || preg_match( '#<p(?: [^>]*)?>\s*https?://[^\s<>"]+\s*</p>#i', $markup ) ) {
+			return $refused;
+		}
 		if ( ! PlainWriting::accepts( $markup ) || false !== stripos( $markup, '<img' )
 			|| InlineText::opens_shortcode( $seen ) || InlineText::opens_shortcode( \wp_strip_all_tags( $seen ) ) ) {
 			return $refused;
@@ -893,7 +898,7 @@ final class PageChanges {
 		}
 
 		if ( [] === $order ) {
-			return self::refuse( \__( 'That would leave the page empty.', 'plume' ) );
+			return self::refuse( \__( 'That would leave nothing there.', 'plume' ) );
 		}
 
 		// A change inside a section that goes away would be shown and then lost.

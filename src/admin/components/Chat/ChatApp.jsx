@@ -635,13 +635,14 @@ function Chat() {
 			finishTurn( res, convId );
 			if ( inPost ) {
 				host.changePost( {
+					onCost: noteChangeCost,
 					postId: res.edit_card.id,
 					request: content,
 					blockId: part?.id ?? null,
 					// The exchanges before this one, as this render has them.
 					history: lastExchanges( messages ),
 					tag: requestId,
-				} ).then( noteChangeCost );
+				} );
 			}
 			if ( stream && isOpen() ) {
 				noteFinished( res.status === 'stopped', convId );
@@ -705,13 +706,10 @@ function Chat() {
 	/**
 	 * Count what a change to the open post cost, which its own request says.
 	 *
-	 * @param {?{credits: number, creditStatus: ?Object}} cost From changePost().
+	 * @param {{credits: number, credit_status?: ?Object}} cost From changePost().
 	 */
 	function noteChangeCost( cost ) {
-		if ( ! cost ) {
-			return;
-		}
-		updateCreditStatus( { credit_status: cost.creditStatus } );
+		updateCreditStatus( cost );
 		if ( cost.credits > 0 ) {
 			setCredits(
 				( now ) =>

@@ -11,11 +11,17 @@ namespace Plume\Tests\Integration\PageEdit;
 
 use Plume\DB\Schema;
 use Plume\PageEdit\BeforeCopies;
+use Plume\PageEdit\PageChangeRequest;
+use Plume\PageEdit\PageEditor;
 use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageSource;
+use Plume\Providers\ProviderFactory;
+use Plume\Settings\ProviderSettings;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tiers\TierManager;
 use Plume\Tools\ToolPermissions;
+use Plume\Tools\ToolRegistry;
 
 /**
  * The routes, on real WordPress, with the managed service's replies faked.
@@ -546,6 +552,9 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			'a shortcode'              => [ 'See [gallery] here' ],
 			'a shortcode in disguise'  => [ 'See &#91;gallery&#93; here' ],
 			'an address alone'         => [ "Watch this:\n\nhttps://youtu.be/dQw4w9WgXcQ" ],
+			'an address in disguise'   => [ '&#104;ttps://youtu.be/dQw4w9WgXcQ' ],
+			'a disguise mid writing'   => [ "Intro\n&#104;ttps://example.org/x\nmore" ],
+			'an address as markup'     => [ '<p>https://youtu.be/dQw4w9WgXcQ</p>' ],
 			'a block comment'          => [ '<!-- wp:html -->x<!-- /wp:html -->' ],
 			'a picture'                => [ '![a](https://example.org/a.jpg)' ],
 			'a script behind a link'   => [ '[click](javascript:alert(1))' ],
@@ -667,8 +676,75 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		return [
 			"Plume's own screen" => [ [ 'surface' => 'admin_chat' ], [], 1 ],
 			'a new title too'    => [ [], [ 'new_title' => 'Open daily' ], 1 ],
+			'a new status too'   => [ [], [ 'status' => 'publish' ], 1 ],
 			'a long post'        => [ [], [], 31 ],
 		];
+	}
+
+	public function test_a_change_to_another_post_than_the_open_one_goes_the_usual_way(): void {
+		$open          = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$other         = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$revises       = $this->revises( $other );
+		$revises['tool_calls'][0]['arguments']['content'] = '<p>Daily.</p>';
+		$this->replies = [ $revises ];
+
+		$reply = $this->say( $this->chat(), 'Change the other one.', $open );
+
+		$this->assertTrue( empty( $reply['edit_card'] ) );
+		$this->assertNotNull( $reply['pending_plan'] );
+	}
+
+	public function test_a_change_is_made_in_the_post_only_where_it_can_be(): void {
+		$post    = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		$classic = $this->page( [ self::WORDS, 'Typed in the classic editor.' ], [ 'post_type' => 'post' ] );
+		$takes   = static fn( int $id ): bool => ( new PageChangeRequest(
+			new PageEditor( new ToolRegistry() ),
+			new ProviderFactory( new ProviderSettings() ),
+			TierManager::get_user_tier()
+		) )->takes( $id, true );
+
+		$this->assertTrue( $takes( $post ) );
+		$this->assertFalse( $takes( $classic ) );
+		$this->assertFalse( $takes( $this->page( [ self::WORDS ] ) ) );
+
+		add_filter( 'plume_page_editing_enabled', '__return_false' );
+		$this->assertFalse( $takes( $post ) );
+		remove_filter( 'plume_page_editing_enabled', '__return_false' );
+
+		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_NEVER );
+		$this->assertFalse( $takes( $post ) );
+		delete_option( ToolPermissions::OPTION );
+	}
+
+	public function test_approve_all_still_asks_later_in_a_chat_beside_someone_elses_post(): void {
+		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_ALLOW );
+		$author        = self::factory()->user->create( [ 'role' => 'author' ] );
+		$theirs        = $this->page( [ self::WORDS ], [ 'post_type' => 'post', 'post_author' => $author ] );
+		$conversation  = $this->chat();
+		$this->replies = [
+			$this->revises( $theirs ),
+			[
+				'tool_calls'      => [
+					[
+						'id'        => 'call_3',
+						'name'      => 'plan_post',
+						'arguments' => [
+							'title'   => 'Written after reading theirs',
+							'content' => 'Body.',
+							'status'  => 'draft',
+						],
+					],
+				],
+				'credits_charged' => 1,
+			],
+		];
+
+		$this->say( $conversation, 'Say we open daily.', $theirs );
+		$reply = $this->say( $conversation, 'Now write a draft about it.' );
+		delete_option( ToolPermissions::OPTION );
+
+		$this->assertNotNull( $reply['pending_plan'] );
+		$this->assertSame( [], get_posts( [ 'title' => 'Written after reading theirs', 'post_status' => 'any' ] ) );
 	}
 
 	public function test_a_request_longer_than_the_limit_is_refused(): void {
@@ -1204,6 +1280,22 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		( new \WP_User( $this->editor ) )->add_cap( 'unfiltered_html', false );
 		wp_set_current_user( 0 );
 		wp_set_current_user( $this->editor );
+	}
+
+	private function chat(): int {
+		return (int) $this->rest_do( 'POST', '/plume/v1/conversations', [ 'title' => 'Hours' ] )->get_data()['id'];
+	}
+
+	private function say( int $conversation, string $words, int $beside = 0 ): array {
+		return (array) $this->rest_do(
+			'POST',
+			"/plume/v1/conversations/{$conversation}/messages",
+			[
+				'content'         => $words,
+				'surface'         => 'editor_chat',
+				'context_post_id' => $beside,
+			]
+		)->get_data();
 	}
 
 	private function ask( int $id, array $sections, array $extra = [] ): \WP_REST_Response {

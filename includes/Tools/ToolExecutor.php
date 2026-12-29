@@ -387,6 +387,7 @@ class ToolExecutor {
 	 *
 	 * A new title, status or other field is left to the plan and its card, as before.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array $args    Arguments of the call.
 	 * @param int   $user_id WordPress user ID performing the call.
 	 * @return bool

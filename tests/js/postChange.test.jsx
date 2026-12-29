@@ -93,6 +93,7 @@ let container;
 mountRoot( ( view ) => ( { root, container } = view ) );
 
 beforeEach( () => {
+	window.plumeData = { changesPost: true };
 	mockEditor = {
 		postId: 12,
 		content: 'after',
@@ -118,14 +119,28 @@ describe( 'changePost', () => {
 	it( 'limits the change to the part that was picked', async () => {
 		mockChange.result = { credits: 3 };
 
-		const cost = await changePost( asked );
+		const onCost = jest.fn();
+
+		await changePost( { ...asked, onCost } );
 
 		expect( mockActions.setRequest ).toHaveBeenCalledWith( 'Shorten it' );
 		expect( mockActions.ask ).toHaveBeenCalledWith( 12, 1, {
 			history: [],
 			tag: 'run-1',
 		} );
-		expect( cost.credits ).toBe( 3 );
+		expect( onCost ).toHaveBeenCalledWith( {
+			credits: 3,
+			credit_status: null,
+		} );
+	} );
+
+	it( 'says nothing of the credits left where the answer did not', async () => {
+		const onCost = jest.fn();
+		mockChange.creditStatus = undefined;
+
+		await changePost( { ...asked, onCost } );
+
+		expect( onCost ).toHaveBeenCalledWith( { credits: 0 } );
 	} );
 
 	it( 'takes the whole post where nothing was picked', async () => {
@@ -147,7 +162,8 @@ describe( 'changePost', () => {
 	it( 'leaves another post alone', async () => {
 		mockEditor.postId = 13;
 
-		expect( await changePost( asked ) ).toBeNull();
+		await changePost( asked );
+
 		expect( mockActions.ask ).not.toHaveBeenCalled();
 	} );
 } );
@@ -173,6 +189,15 @@ describe( 'the picked part', () => {
 
 	it( 'is not offered for a block with no words of its own', async () => {
 		mockEditor.selected = 'c';
+
+		await render();
+
+		expect( picked ).toBeNull();
+	} );
+
+	it( 'is not offered where a change is not made in the post', async () => {
+		window.plumeData = { changesPost: false };
+		mockEditor.selected = 'b';
 
 		await render();
 
@@ -205,9 +230,11 @@ describe( 'the picked part', () => {
 } );
 
 describe( 'under the message that asked', () => {
-	const show = async ( run = 'run-1' ) => {
+	const show = async ( run = 'run-1', isNewest = true ) => {
 		await act( async () =>
-			root.render( <PostChangeCard card={ { run } } /> )
+			root.render(
+				<PostChangeCard card={ { run } } isNewest={ isNewest } />
+			)
 		);
 	};
 	const button = ( label ) =>
@@ -225,15 +252,27 @@ describe( 'under the message that asked', () => {
 		expect( mockActions.cancel ).toHaveBeenCalled();
 	} );
 
-	it( 'offers another try when nothing was changed', async () => {
-		await changePost( asked );
+	it( 'offers another try when nothing was changed, and counts its cost', async () => {
+		const onCost = jest.fn();
+		await changePost( { ...asked, onCost } );
 		mockActions.ask.mockClear();
+		onCost.mockClear();
 		mockChange.error = 'The post moved on.';
 
 		await show();
 		await act( async () => button( 'Try again' ).click() );
 
 		expect( mockActions.ask ).toHaveBeenCalledTimes( 1 );
+		expect( onCost ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'offers none once something else has been sent', async () => {
+		mockChange.error = 'The post moved on.';
+
+		await show( 'run-1', false );
+
+		expect( container.textContent ).toContain( 'The post moved on.' );
+		expect( button( 'Try again' ) ).toBeUndefined();
 	} );
 
 	it( 'offers none when asking again could not help', async () => {

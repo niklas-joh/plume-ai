@@ -1004,7 +1004,7 @@ final class PageChangeRequest {
 	 * @return \WP_Error
 	 */
 	private static function broken(): \WP_Error {
-		return self::refuse( 'plume_page_broken', \__( 'Plume could not read this page\'s blocks. Save the page, reload the editor and try again.', 'plume' ) );
+		return self::refuse( 'plume_page_broken', \__( 'Plume could not read the blocks. Save, reload the editor and try again.', 'plume' ) );
 	}
 
 	/**

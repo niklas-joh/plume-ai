@@ -48,12 +48,17 @@ function wordsOf( block ) {
 /**
  * The part of the post the person has picked: the top-level block that holds
  * the selection, which is what a change is limited to. A block with no words of
- * its own, such as a picture or a synced pattern, is not offered.
+ * its own, such as a picture or a synced pattern, is not offered, and nor is
+ * any where a change is not made in the post.
  *
  * @return {?{id: string, words: string, remove: Function}} Null when none is.
  */
 export function usePickedPart() {
+	// The words are read in here, so that typing does not redraw the chat.
 	const picked = useSelect( ( read ) => {
+		if ( ! window.plumeData?.changesPost ) {
+			return null;
+		}
 		const blocks = read( 'core/block-editor' );
 		const id = blocks?.getSelectedBlockClientId();
 		if ( ! id ) {
@@ -68,7 +73,8 @@ export function usePickedPart() {
 		const top = chain[ root ? chain.indexOf( root ) + 1 : 0 ];
 		// The selection can name a block that a change has just replaced.
 		const block = top ? blocks.getBlock( top ) : null;
-		return block ? { id: top, block } : null;
+		const words = block ? wordsOf( block ) : '';
+		return words ? { id: top, words } : null;
 	}, [] );
 	const [ removed, setRemoved ] = useState( null );
 	const id = picked?.id ?? null;
@@ -83,8 +89,7 @@ export function usePickedPart() {
 	if ( ! picked || id === removed ) {
 		return null;
 	}
-	const words = wordsOf( picked.block );
-	return words ? { id, words, remove: () => setRemoved( id ) } : null;
+	return { id, words: picked.words, remove: () => setRemoved( id ) };
 }
 
 /**
@@ -109,12 +114,13 @@ export function useIsChanging() {
  * @param {?string}  asked.blockId The part picked when it was sent, or null.
  * @param {Object[]} asked.history The chat's earlier exchanges.
  * @param {string}   asked.tag     The message that asked.
- * @return {Promise<?{credits: number, creditStatus: ?Object}>} What it cost, or null when nothing was sent.
+ * @param {Function} [asked.onCost] Told what it cost, also when asked again.
+ * @return {Promise<void>}
  */
 export async function changePost( asked ) {
 	const { postId, request, blockId, history, tag } = asked;
 	if ( select( 'core/editor' ).getCurrentPostId() !== postId ) {
-		return null;
+		return;
 	}
 	registerStore();
 	lastAsked = asked;
@@ -133,16 +139,19 @@ export async function changePost( asked ) {
 					'plume'
 				)
 			);
-			return null;
+			return;
 		}
 	}
 	dispatch( STORE_NAME ).setRequest( request );
 	await dispatch( STORE_NAME ).ask( postId, section, { history, tag } );
 	const state = select( STORE_NAME ).getState();
-	return {
+	asked.onCost?.( {
 		credits: state.result?.credits ?? state.spent,
-		creditStatus: state.creditStatus,
-	};
+		// Left out when the answer says nothing of it, so what is shown stays.
+		...( undefined !== state.creditStatus && {
+			credit_status: state.creditStatus,
+		} ),
+	} );
 }
 
 /**
@@ -150,14 +159,15 @@ export async function changePost( asked ) {
  * why nothing changed.
  *
  * @example
- * <PostChangeCard card={ message.edit_card } />
+ * <PostChangeCard card={ message.edit_card } isNewest />
  *
- * @param {Object} props
- * @param {Object} props.card     The reply's `edit_card`.
- * @param {string} [props.card.run] The message that asked.
+ * @param {Object}  props
+ * @param {Object}  props.card       The reply's `edit_card`.
+ * @param {string}  [props.card.run] The message that asked.
+ * @param {boolean} [props.isNewest] The last message, with no reply on its way.
  * @return {?ReactElement}
  */
-export function PostChangeCard( { card } ) {
+export function PostChangeCard( { card, isNewest = false } ) {
 	const state = useSelect(
 		( read ) => read( STORE_NAME )?.getState() ?? null,
 		[]
@@ -203,7 +213,8 @@ export function PostChangeCard( { card } ) {
 					<Notice status="warning" isDismissible={ false }>
 						{ problem }
 					</Notice>
-					{ ! state.outOfCredits && ! state.isFinal && (
+					{ /* Not once something else has been sent: the two would meet. */ }
+					{ isNewest && ! state.outOfCredits && ! state.isFinal && (
 						<Button
 							variant="secondary"
 							onClick={ () => changePost( lastAsked ) }

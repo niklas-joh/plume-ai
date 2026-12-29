@@ -67,10 +67,20 @@ final class PageEditor {
 			require_once ABSPATH . 'wp-admin/includes/post.php';
 		}
 		if ( ! \use_block_editor_for_post( $post ) ) {
-			return $this->refuse( 'plume_page_classic', \__( 'Only pages made in the WordPress editor can be changed here.', 'plume' ) );
+			return $this->refuse(
+				'plume_page_classic',
+				'post' === $post->post_type
+					? \__( 'Only posts made in the WordPress editor can be changed here.', 'plume' )
+					: \__( 'Only pages made in the WordPress editor can be changed here.', 'plume' )
+			);
 		}
 		if ( $this->is_listing_page( $post->ID ) || ! $this->template_shows_content( $post ) ) {
-			return $this->refuse( 'plume_page_template', \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' ) );
+			return $this->refuse(
+				'plume_page_template',
+				'post' === $post->post_type
+					? \__( 'What visitors see here comes from the theme\'s template, not from this post, so changing the post would not show. Edit it in the Site Editor.', 'plume' )
+					: \__( 'What visitors see here comes from the theme\'s template, not from this page, so changing the page would not show. Edit it in the Site Editor.', 'plume' )
+			);
 		}
 
 		return PageWrites::locked_by_someone( $post ) ?? $post;
@@ -106,8 +116,14 @@ final class PageEditor {
 		if ( null !== $builder ) {
 			return $this->refuse(
 				'plume_page_builder',
-				/* translators: %s: name of a page builder, such as Elementor. */
-				\sprintf( \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ), $builder )
+				\sprintf(
+					'post' === $post->post_type
+						/* translators: %s: name of a page builder, such as Elementor. */
+						? \__( 'Only posts made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' )
+						/* translators: %s: name of a page builder, such as Elementor. */
+						: \__( 'Only pages made in the WordPress editor can be changed here for now. This one is built with %s.', 'plume' ),
+					$builder
+				)
 			);
 		}
 

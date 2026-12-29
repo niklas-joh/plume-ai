@@ -11,7 +11,6 @@ namespace Plume\Pro\SiteCheck;
 
 use Plume\Extension\Content;
 use Plume\Pro\Core\OptionLock;
-use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\SiteWords\Changes;
 use WP_Error;
 use WP_REST_Request;
@@ -32,11 +31,6 @@ final class CheckRestController {
 	private const NAMESPACE = 'plume-pro/v1';
 
 	private const BASE = '/site-check';
-
-	/**
-	 * Seconds between two checks of one site.
-	 */
-	private const APART = 600;
 
 	private const ADDRESSES_A_MINUTE = 30;
 
@@ -68,6 +62,13 @@ final class CheckRestController {
 			]
 		);
 		$routes = [
+			'settings' => [
+				'may_set',
+				[
+					'monthly' => [ 'type' => 'boolean' ],
+					'email'   => [ 'type' => 'boolean' ],
+				],
+			],
 			'start'    => [ 'may_begin', [] ],
 			'address'  => [
 				'may_begin',
@@ -157,6 +158,35 @@ final class CheckRestController {
 	}
 
 	/**
+	 * Whether the person may change the switches: an administrator who may use the check.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public static function may_set(): bool {
+		return SiteCheck::may_use() && \current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Change Every month or Email me. Switching off is always possible.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @param WP_REST_Request $request The request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public static function settings( WP_REST_Request $request ) {
+		$monthly = isset( $request['monthly'] ) ? (bool) $request['monthly'] : null;
+		$email   = isset( $request['email'] ) ? (bool) $request['email'] : null;
+		$blocked = SiteCheck::blocked();
+		if ( null !== $blocked && false !== $monthly && ( $monthly || $email ) ) {
+			return new WP_Error( $blocked['code'], $blocked['message'], [ 'status' => 403 ] );
+		}
+		$saved = CheckSchedule::set( $monthly, $email );
+
+		return \is_wp_error( $saved ) ? $saved : self::answer();
+	}
+
+	/**
 	 * The screen as it stands.
 	 *
 	 * @since NEXT_VERSION
@@ -173,35 +203,7 @@ final class CheckRestController {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function start() {
-		$saved = CheckStore::update(
-			static function ( array $check ) {
-				if ( CheckView::running( $check ) ) {
-					return new WP_Error( 'running', \__( 'A check is already running.', 'plume-pro' ), [ 'status' => 409 ] );
-				}
-				$ready = null !== $check['result'] && (int) $check['result']['checked'] >= $check['started'];
-				if ( $ready && $check['started'] > time() - self::APART ) {
-					return new WP_Error( 'too_soon', \__( 'This site was checked a few minutes ago. Try again shortly.', 'plume-pro' ), [ 'status' => 429 ] );
-				}
-				CheckStore::save_work( null );
-				// Kept before the run exists, since its first step may start at once.
-				$last           = $check['token'];
-				$check['token'] = \wp_generate_uuid4();
-				CheckStore::write( $check );
-				$run = ( new RunEngine() )->start( CheckRun::SKILL, \get_current_user_id(), 0, 'now', $check['token'] );
-				if ( \is_wp_error( $run ) ) {
-					// What was changed from the last check is still known as its own.
-					$check['token'] = $last;
-					CheckStore::write( $check );
-					return $run;
-				}
-				$check['run']      = $run;
-				$check['started']  = time();
-				$check['user']     = \get_current_user_id();
-				$check['progress'] = [];
-
-				return $check;
-			}
-		);
+		$saved = SiteCheck::begin( \get_current_user_id(), false );
 
 		return \is_wp_error( $saved ) ? $saved : self::answer();
 	}

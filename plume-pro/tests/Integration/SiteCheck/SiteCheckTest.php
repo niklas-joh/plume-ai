@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\SiteCheck;
 
 use Plume\Core\Connection;
+use Plume\Pro\Admin\Menu;
 use Plume\Pro\Runs\LongRun;
 use Plume\Pro\Runs\RunContext;
 use Plume\Pro\Runs\RunEngine;
@@ -18,8 +19,10 @@ use Plume\Pro\Runs\StepResult;
 use Plume\Pro\SiteCheck\Address;
 use Plume\Pro\SiteCheck\AddressGuard;
 use Plume\Pro\SiteCheck\Certain;
+use Plume\Pro\SiteCheck\CheckNews;
 use Plume\Pro\SiteCheck\CheckPrivacy;
 use Plume\Pro\SiteCheck\CheckRun;
+use Plume\Pro\SiteCheck\CheckSchedule;
 use Plume\Pro\SiteCheck\CheckStore;
 use Plume\Pro\SiteCheck\DescriptionReader;
 use Plume\Pro\SiteCheck\LinkChecker;
@@ -55,6 +58,11 @@ class SiteCheckTest extends \WP_UnitTestCase {
 	 */
 	private bool $refuses = false;
 
+	/**
+	 * Whether the pages found missing have come back.
+	 */
+	private bool $mended = false;
+
 	private int $admin = 0;
 
 	public function set_up(): void {
@@ -66,6 +74,8 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		update_option( SiteRegistration::OPTION_TOKEN, 'test-site-token' );
 		$this->set_permalink_structure( '/%postname%/' );
 		SiteCheck::check_licence_with( static fn(): bool => true );
+		// A test site at localhost has no sender address PHPMailer accepts.
+		add_filter( 'wp_mail_from', static fn(): string => 'wordpress@example.org' );
 		RunEngine::reset_handlers();
 		RunEngine::add_handler( CheckRun::SKILL, new CheckRun() );
 		AddressGuard::resolve_with(
@@ -89,6 +99,8 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$this->asked   = [];
 		$this->written = 0;
 		$this->refuses = false;
+		$this->mended  = false;
+		reset_phpmailer_instance();
 		add_filter( 'pre_http_request', [ $this, 'world' ], 10, 3 );
 	}
 
@@ -125,7 +137,7 @@ class SiteCheckTest extends \WP_UnitTestCase {
 			);
 		}
 		$this->asked[] = $url;
-		if ( str_contains( $url, '/missing' ) || str_contains( $url, '/gone-page/' ) ) {
+		if ( ! $this->mended && ( str_contains( $url, '/missing' ) || str_contains( $url, '/gone-page/' ) ) ) {
 			return self::reply( 404 );
 		}
 
@@ -737,7 +749,7 @@ class SiteCheckTest extends \WP_UnitTestCase {
 
 		$export = CheckPrivacy::export( get_userdata( $this->admin )->user_email );
 
-		$this->assertCount( 1, $export['data'] );
+		$this->assertSame( [ 'Last check started', 'Every month' ], array_column( array_column( array_column( $export['data'], 'data' ), 0 ), 'name' ) );
 	}
 
 	public function test_pages_capped_is_set_when_description_visit_limit_is_reached(): void {
@@ -748,5 +760,323 @@ class SiteCheckTest extends \WP_UnitTestCase {
 		$view = $this->check();
 
 		$this->assertTrue( $view['pagesCapped'] );
+	}
+
+	/**
+	 * Run the month's action and its steps, as Action Scheduler would.
+	 */
+	private function month(): void {
+		$before = CheckStore::get()['run'];
+		do_action( CheckSchedule::HOOK );
+		$run = CheckStore::get()['run'];
+		$this->assertNotSame( $before, $run, 'The month started no run.' );
+		for ( $i = 0; $i < 30; $i++ ) {
+			( new RunEngine() )->run_step( $run );
+			if ( ! in_array( ( new RunStore() )->get( $run )['status'], [ RunStore::QUEUED, RunStore::RUNNING ], true ) ) {
+				break;
+			}
+		}
+		$this->assertSame( RunStore::DONE, ( new RunStore() )->get( $run )['status'] );
+		wp_set_current_user( $this->admin );
+	}
+
+	/**
+	 * A first check, shown to the administrator, and then a link that has died since.
+	 *
+	 * @param string $title  The new page's title.
+	 * @param int    $author Who wrote it, or 0 for the administrator.
+	 */
+	private function seen_then_broken( string $title = 'Our bread', int $author = 0 ): int {
+		$this->page( 'Old news', 'Read <a href="/gone-page/">last year</a>.' );
+		$this->check();
+
+		return $this->page(
+			$title,
+			'Closed Good Friday, and open again on Saturday morning. Order our <a href="http://' . self::OUTSIDE . '/missing-loaves">loaves at www.elsewhere.example</a> today.',
+			[ 'post_author' => $author ? $author : $this->admin ]
+		);
+	}
+
+	/**
+	 * @return object[]
+	 */
+	private static function mail(): array {
+		return array_map(
+			// As a mail program would show it.
+			static fn( array $mail ): array => [ 'body' => quoted_printable_decode( $mail['body'] ) ] + $mail,
+			tests_retrieve_phpmailer_instance()->mock_sent
+		);
+	}
+
+	public function test_a_month_tells_only_what_is_new_and_tells_it_once(): void {
+		$this->seen_then_broken();
+		$this->assertSame(
+			[
+				'monthly' => true,
+				'email'   => true,
+			],
+			CheckSchedule::view()
+		);
+		$this->assertTrue( as_has_scheduled_action( CheckSchedule::HOOK ) );
+
+		$this->month();
+
+		$this->assertTrue( as_has_scheduled_action( CheckNews::HOOK ), 'The dead link is asked again a day later.' );
+		$this->assertSame( [], self::mail() );
+		$this->assertNull( CheckNews::card() );
+
+		do_action( CheckNews::HOOK );
+		do_action( CheckNews::HOOK );
+
+		$this->assertCount( 1, self::mail() );
+		$mail = self::mail()[0];
+		$this->assertSame( get_userdata( $this->admin )->user_email, $mail['to'][0][0] );
+		// The link and the page to describe that are new, and not the ones seen before.
+		$this->assertSame( '1 dead link and 1 page to describe', $mail['subject'] );
+		$this->assertStringContainsString( 'text/html', $mail['header'] );
+		$this->assertStringContainsString( 'Our bread', $mail['body'] );
+		// The sentence before the link starts at a whole word.
+		$this->assertStringContainsString( '<br>…again on Saturday morning. Order our <span', $mail['body'] );
+		$this->assertStringContainsString( 'loaves at a link', $mail['body'] );
+		$this->assertStringNotContainsString( 'missing-loaves', $mail['body'] );
+		$this->assertStringNotContainsString( 'last year', $mail['body'] );
+		$this->assertStringContainsString( 'page=plume-site-check', $mail['body'] );
+		$this->assertSame( '1 dead link, 1 page without a description', CheckNews::card()['text'] );
+		$this->assertSame( $this->admin, get_current_user_id() );
+
+		$this->month();
+		do_action( CheckNews::HOOK );
+
+		$this->assertCount( 1, self::mail() );
+		$this->assertNull( CheckNews::card() );
+	}
+
+	public function test_a_link_that_answers_a_day_later_is_not_told(): void {
+		$this->seen_then_broken();
+		$this->month();
+		$this->mended = true;
+
+		do_action( CheckNews::HOOK );
+
+		$this->assertSame( '1 page to describe', self::mail()[0]['subject'] );
+		$this->assertSame( [], preg_grep( '/loaves/', array_column( CheckStore::get()['result']['rows'], 'url' ) ) );
+	}
+
+	public function test_what_was_left_alone_is_not_news(): void {
+		$this->planted();
+		$links = self::by_words( $this->check() );
+		$this->rest( 'POST', '/leave', [ 'key' => $links['shop']['key'] ] );
+		// As after a month in which the finding was not there.
+		CheckStore::update(
+			static function ( array $check ): array {
+				$check['result']['rows']  = [];
+				$check['result']['pages'] = [];
+
+				return $check;
+			}
+		);
+
+		$this->month();
+
+		$news = CheckStore::get()['news'];
+		$this->assertNotContains( $links['shop']['key'], $news['rows'] );
+		$this->assertContains( $links['wedding cakes']['key'], $news['rows'] );
+	}
+
+	/**
+	 * @dataProvider endings
+	 *
+	 * @param string $ending What happens before the month comes round.
+	 */
+	public function test_nothing_runs_once_it_may_not( string $ending ): void {
+		$this->seen_then_broken();
+		$run = CheckStore::get()['run'];
+		if ( 'switched off' === $ending ) {
+			$this->assertSame( 200, $this->rest( 'POST', '/settings', [ 'monthly' => false ] )->get_status() );
+		} elseif ( 'licence ended' === $ending ) {
+			SiteCheck::check_licence_with( static fn(): bool => false );
+		} else {
+			( new \WP_User( $this->admin ) )->set_role( 'editor' );
+		}
+
+		do_action( CheckSchedule::HOOK );
+
+		$this->assertSame( $run, CheckStore::get()['run'] );
+		$this->assertFalse( CheckSchedule::switches()['monthly'] );
+		$this->assertFalse( as_has_scheduled_action( CheckSchedule::HOOK ) );
+	}
+
+	/**
+	 * @return array<string,array{0:string}>
+	 */
+	public static function endings(): array {
+		return [
+			'switched off'  => [ 'switched off' ],
+			'licence ended' => [ 'licence ended' ],
+			'no longer an administrator' => [ 'demoted' ],
+		];
+	}
+
+	public function test_switching_off_stops_the_second_look_and_the_email(): void {
+		$this->seen_then_broken();
+		$this->month();
+
+		$this->rest( 'POST', '/settings', [ 'monthly' => false ] );
+		do_action( CheckNews::HOOK );
+
+		$this->assertFalse( as_has_scheduled_action( CheckNews::HOOK ) );
+		$this->assertNull( CheckStore::get()['news'] );
+		$this->assertSame( [], self::mail() );
+	}
+
+	public function test_switched_off_during_the_months_run_the_last_findings_stay(): void {
+		$this->seen_then_broken();
+		do_action( CheckSchedule::HOOK );
+		$run = CheckStore::get()['run'];
+		wp_set_current_user( $this->admin );
+		$this->rest( 'POST', '/settings', [ 'monthly' => false ] );
+
+		( new RunEngine() )->run_step( $run );
+
+		$this->assertSame( RunStore::FAILED, ( new RunStore() )->get( $run )['status'] );
+		$this->assertSame( 'ready', $this->rest( 'GET' )->get_data()['status'] );
+	}
+
+	public function test_email_off_still_leaves_the_card(): void {
+		$this->seen_then_broken();
+		$this->rest( 'POST', '/settings', [ 'email' => false ] );
+		$this->month();
+
+		do_action( CheckNews::HOOK );
+
+		$this->assertSame( [], self::mail() );
+		$this->assertNotNull( CheckNews::card() );
+		$this->assertContains( 'Site check', array_column( [ Menu::home_links( [] )['card'] ?? [] ], 'title' ) );
+	}
+
+	public function test_only_an_administrator_sees_or_changes_the_switches(): void {
+		$this->seen_then_broken();
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'editor' ] ) );
+
+		$this->assertArrayNotHasKey( 'switches', $this->rest( 'GET' )->get_data() );
+		$this->assertSame( 403, $this->rest( 'POST', '/settings', [ 'monthly' => false ] )->get_status() );
+		$this->assertTrue( CheckSchedule::switches()['monthly'] );
+
+		$other = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		wp_set_current_user( $other );
+		$view = $this->rest( 'GET' )->get_data();
+		// The email goes to somebody else, so theirs reads off.
+		$this->assertSame(
+			[
+				'monthly' => true,
+				'email'   => false,
+			],
+			$view['switches']
+		);
+		// Taking over the month does not sign them up for the email.
+		$this->rest( 'POST', '/settings', [ 'monthly' => true ] );
+		$this->assertSame( $other, CheckSchedule::switches()['user'] );
+		$this->assertFalse( CheckSchedule::switches()['email'] );
+		$this->rest( 'POST', '/settings', [ 'email' => true ] );
+		$this->assertTrue( CheckSchedule::switches()['email'] );
+	}
+
+	public function test_changing_a_switch_does_not_move_the_waiting_month(): void {
+		$this->seen_then_broken();
+		as_unschedule_all_actions( CheckSchedule::HOOK );
+		$soon = time() + HOUR_IN_SECONDS;
+		as_schedule_single_action( $soon, CheckSchedule::HOOK, [], RunEngine::GROUP );
+
+		$this->rest( 'POST', '/settings', [ 'email' => false ] );
+
+		$this->assertSame( $soon, as_next_scheduled_action( CheckSchedule::HOOK ) );
+	}
+
+	public function test_a_switch_turned_off_stays_off(): void {
+		$this->seen_then_broken();
+		$this->rest( 'POST', '/settings', [ 'monthly' => false ] );
+
+		$view = $this->rest( 'GET' )->get_data();
+
+		$this->assertFalse( $view['switches']['monthly'] );
+		$this->assertFalse( as_has_scheduled_action( CheckSchedule::HOOK ) );
+	}
+
+	public function test_without_a_licence_the_switches_cannot_be_turned_on(): void {
+		SiteCheck::check_licence_with( static fn(): bool => false );
+
+		$this->assertSame( 403, $this->rest( 'POST', '/settings', [ 'monthly' => true ] )->get_status() );
+		$this->assertSame( 200, $this->rest( 'POST', '/settings', [ 'monthly' => false ] )->get_status() );
+		$this->assertFalse( as_has_scheduled_action( CheckSchedule::HOOK ) );
+	}
+
+	public function test_link_words_and_what_follows_them_do_not_join_into_an_address(): void {
+		$this->page( 'Old news', 'Read <a href="/gone-page/">last year</a>.' );
+		$this->check();
+		$this->page( 'Our bread', 'Order our <a href="http://' . self::OUTSIDE . '/missing-loaves">evil</a>.com/offer today.', [ 'post_author' => $this->admin ] );
+		$this->month();
+
+		do_action( CheckNews::HOOK );
+
+		$this->assertStringContainsString( 'evil .com/offer', wp_strip_all_tags( self::mail()[0]['body'] ) );
+	}
+
+	public function test_a_run_that_starts_late_is_followed_by_a_full_gap(): void {
+		$this->seen_then_broken();
+		// The chosen day is two days off, as when a run for last month only starts now.
+		CheckSchedule::change( static fn( array $now ): array => [ 'day' => (int) wp_date( 'j', time() + 2 * DAY_IN_SECONDS ) ] + $now );
+
+		$this->month();
+
+		$this->assertGreaterThan( time() + 19 * DAY_IN_SECONDS, as_next_scheduled_action( CheckSchedule::HOOK ) );
+	}
+
+	public function test_a_second_look_that_cannot_run_gives_up_after_a_week(): void {
+		$this->seen_then_broken();
+		$this->month();
+		CheckStore::update(
+			static function ( array $check ): array {
+				$check['news']['at'] = time() - WEEK_IN_SECONDS - 60;
+
+				return $check;
+			}
+		);
+		add_filter( 'plume_background_runs_enabled', '__return_false' );
+
+		do_action( CheckNews::HOOK );
+
+		$this->assertNull( CheckStore::get()['news'] );
+		$this->assertFalse( as_has_scheduled_action( CheckNews::HOOK ) );
+	}
+
+	public function test_a_second_look_that_went_missing_is_put_back_by_cron(): void {
+		$this->seen_then_broken();
+		$this->month();
+		as_unschedule_all_actions( CheckNews::HOOK );
+		add_filter( 'wp_doing_cron', '__return_true' );
+
+		CheckSchedule::heal();
+
+		$this->assertTrue( as_has_scheduled_action( CheckNews::HOOK ) );
+	}
+
+	public function test_the_email_quotes_nobody_who_may_not_edit(): void {
+		$this->seen_then_broken( 'Spam at evil.example', self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+		$this->month();
+
+		do_action( CheckNews::HOOK );
+
+		$this->assertStringNotContainsString( 'Spam', self::mail()[0]['body'] );
+		$this->assertStringNotContainsString( 'loaves', self::mail()[0]['body'] );
+	}
+
+	public function test_without_the_person_it_runs_as_the_month_stops(): void {
+		$this->check();
+
+		CheckPrivacy::erase( get_userdata( $this->admin )->user_email );
+
+		$this->assertSame( 0, CheckSchedule::switches()['user'] );
+		$this->assertFalse( CheckSchedule::switches()['monthly'] );
+		$this->assertFalse( as_has_scheduled_action( CheckSchedule::HOOK ) );
 	}
 }

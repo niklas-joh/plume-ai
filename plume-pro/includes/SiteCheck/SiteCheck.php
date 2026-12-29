@@ -27,6 +27,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class SiteCheck {
 
 	/**
+	 * Seconds between two checks somebody asks for.
+	 */
+	private const APART = 600;
+
+	/**
 	 * Asked instead of the licence, for tests.
 	 *
 	 * @var callable|null
@@ -42,6 +47,51 @@ final class SiteCheck {
 		RunEngine::add_handler( CheckRun::SKILL, new CheckRun() );
 		\add_action( 'rest_api_init', [ CheckRestController::class, 'register_routes' ] );
 		SiteCheckPage::register();
+		CheckSchedule::register();
+	}
+
+	/**
+	 * Start a check, one at a time.
+	 *
+	 * @since NEXT_VERSION
+	 *
+	 * @param int  $user_id Who it runs as.
+	 * @param bool $monthly Whether it is the month's own run, which tells what is new.
+	 * @return array<string,mixed>|\WP_Error The check as saved.
+	 */
+	public static function begin( int $user_id, bool $monthly ) {
+		return CheckStore::update(
+			static function ( array $check ) use ( $user_id, $monthly ) {
+				if ( CheckView::running( $check ) ) {
+					return new \WP_Error( 'running', \__( 'A check is already running.', 'plume-pro' ), [ 'status' => 409 ] );
+				}
+				$ready = null !== $check['result'] && (int) $check['result']['checked'] >= $check['started'];
+				if ( ! $monthly && $ready && $check['started'] > time() - self::APART ) {
+					return new \WP_Error( 'too_soon', \__( 'This site was checked a few minutes ago. Try again shortly.', 'plume-pro' ), [ 'status' => 429 ] );
+				}
+				CheckStore::save_work( null );
+				$last             = $check;
+				$check['token']   = \wp_generate_uuid4();
+				$check['monthly'] = $monthly;
+				if ( $monthly ) {
+					$check['news'] = null;
+				}
+				// Kept before the run exists, since its first step may start at once.
+				CheckStore::write( $check );
+				$run = ( new RunEngine() )->start( CheckRun::SKILL, $user_id, 0, $monthly ? 'schedule' : 'now', $check['token'] );
+				if ( \is_wp_error( $run ) ) {
+					// What was changed from the last check is still known as its own.
+					CheckStore::write( $last );
+					return $run;
+				}
+				$check['run']      = $run;
+				$check['started']  = time();
+				$check['user']     = $user_id;
+				$check['progress'] = [];
+
+				return $check;
+			}
+		);
 	}
 
 	/**

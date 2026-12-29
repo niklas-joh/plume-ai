@@ -22,6 +22,8 @@ use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Runs\Schema;
 use Plume\Pro\Runs\Setup;
 use Plume\Pro\SiteCheck\CheckPrivacy;
+use Plume\Pro\SiteCheck\CheckNews;
+use Plume\Pro\SiteCheck\CheckSchedule;
 use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupPrivacy;
@@ -260,7 +262,7 @@ final class Plugin {
 		if ( ! RunPresenter::queue_available() ) {
 			return;
 		}
-		foreach ( [ RunEngine::STEP_HOOK, RunRetention::HOOK, PlanMyWeekSchedule::HOOK, PageWriter::HOOK ] as $hook ) {
+		foreach ( [ RunEngine::STEP_HOOK, RunRetention::HOOK, PlanMyWeekSchedule::HOOK, PageWriter::HOOK, CheckSchedule::HOOK, CheckNews::HOOK ] as $hook ) {
 			as_unschedule_all_actions( $hook );
 		}
 	}

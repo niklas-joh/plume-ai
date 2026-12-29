@@ -24,6 +24,23 @@ body.wp-admin[class*="_page_plume-site-check"] #wpfooter {
 	margin-inline-start: 0;
 }
 
+.plume-check .plume-words__header {
+	flex-wrap: wrap;
+	justify-content: flex-start;
+}
+
+.plume-check-switch {
+	white-space: nowrap;
+}
+
+/* On a phone the switches take a line of their own, under the title and its buttons. */
+@media (max-width: 600px) {
+
+	.plume-check-switch {
+		order: 1;
+	}
+}
+
 /* The tick's room is kept, so that rows with and without one line up. */
 .plume-check-tick {
 	flex: none;

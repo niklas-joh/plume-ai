@@ -14,7 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * A check keeps who started it and who made each change, so both are exported and erased with them.
+ * A check keeps who started it, who made each change and who switched the month on, so all three are
+ * exported and erased with them.
  *
  * @since NEXT_VERSION
  */
@@ -114,6 +115,25 @@ final class CheckPrivacy {
 			];
 		}
 
+		$switches = CheckSchedule::switches();
+		if ( $user && $switches['user'] === (int) $user->ID ) {
+			$items[] = [
+				'group_id'    => self::ID,
+				'group_label' => \__( 'Plume site check', 'plume-pro' ),
+				'item_id'     => self::ID . '-month',
+				'data'        => [
+					[
+						'name'  => \__( 'Every month', 'plume-pro' ),
+						'value' => $switches['monthly'] ? \__( 'On', 'plume-pro' ) : \__( 'Off', 'plume-pro' ),
+					],
+					[
+						'name'  => \__( 'Email me', 'plume-pro' ),
+						'value' => $switches['monthly'] && $switches['email'] ? \__( 'On', 'plume-pro' ) : \__( 'Off', 'plume-pro' ),
+					],
+				],
+			];
+		}
+
 		return [
 			'data' => $items,
 			'done' => true,
@@ -175,6 +195,19 @@ final class CheckPrivacy {
 					$check['user'] = 0;
 
 					return $check;
+				}
+			);
+			$found = true;
+		}
+		// The month runs as a person, so without them it stops.
+		if ( CheckSchedule::switches()['user'] === $user_id && $user_id > 0 ) {
+			CheckSchedule::turn_off();
+			CheckSchedule::change(
+				static function ( array $switches ): array {
+					$switches['user']  = 0;
+					$switches['email'] = false;
+
+					return $switches;
 				}
 			);
 			$found = true;

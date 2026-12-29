@@ -1037,7 +1037,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$first  = $this->say( $conversation, 'On Visit, say we open every day.' );
 		$second = $this->say( $conversation, 'And say we open from nine.' );
 
-		$this->assertStringContainsString( 'Apply it first', $second['content'] );
+		$this->assertStringContainsString( 'Apply it and save first', $second['content'] );
 		$this->assertSame( 200, $this->apply( $id, $first['edit_card']['change'] )->get_status() );
 	}
 

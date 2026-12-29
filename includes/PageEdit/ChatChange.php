@@ -65,7 +65,7 @@ final class ChatChange {
 		$result ??= $requests->propose_saved( $post_id, $request, $history, $metadata, $waiting );
 		if ( \is_wp_error( $result ) ) {
 			$data  = $result->get_error_data();
-			$first = WaitingChange::apply_first( $result, $waiting );
+			$first = WaitingChange::apply_first( $result );
 
 			return [
 				'change'   => '',

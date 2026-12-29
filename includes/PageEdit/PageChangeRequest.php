@@ -662,6 +662,10 @@ final class PageChangeRequest {
 			static fn( array $input, int $credits ): array|\WP_Error => self::checked( $input, $page, $credits )
 		);
 		if ( \is_wp_error( $sent ) ) {
+			if ( $waits ) {
+				WaitingChange::mark( $sent );
+			}
+
 			return $sent;
 		}
 

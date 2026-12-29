@@ -65,18 +65,29 @@ final class WaitingChange {
 	}
 
 	/**
-	 * What to add to the reply when a change could not be prepared beside one still waiting:
-	 * the two may be more than one go takes, so asking again would fail the same way.
+	 * Note on a failure that it was worked out beside a waiting change, where the two may
+	 * be more than one go takes, so that asking again would fail the same way.
 	 *
 	 * @since NEXT_VERSION
-	 * @param \WP_Error  $error   Why it could not be prepared.
-	 * @param array|null $waiting The change still waiting, as kept.
-	 * @return string Empty when the waiting change has nothing to do with it.
+	 * @param \WP_Error $error Why it could not be prepared.
 	 */
-	public static function apply_first( \WP_Error $error, ?array $waiting ): string {
-		return null !== $waiting && \in_array( $error->get_error_code(), [ 'plume_page_bad_change', 'plume_page_cut_off' ], true )
-			? __( 'You have a change you have not applied yet. Apply it first, then ask again.', 'plume' )
-			: '';
+	public static function mark( \WP_Error $error ): void {
+		if ( \in_array( $error->get_error_code(), [ 'plume_page_bad_change', 'plume_page_cut_off', 'plume_page_unfinished' ], true ) ) {
+			$error->add_data( (array) $error->get_error_data() + [ 'beside_waiting' => true ] );
+		}
+	}
+
+	/**
+	 * What to add to the reply for a failure that was noted so.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Error $error Why it could not be prepared.
+	 * @return string Empty when a waiting change had nothing to do with it.
+	 */
+	public static function apply_first( \WP_Error $error ): string {
+		return empty( $error->get_error_data()['beside_waiting'] )
+			? ''
+			: __( 'You have a change you have not applied yet. Apply it and save first, then ask again.', 'plume' );
 	}
 
 	/**

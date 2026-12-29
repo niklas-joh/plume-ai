@@ -3,6 +3,14 @@ import { getSettings } from '@wordpress/date';
 import Badge from '../../../src/shared/Badge';
 import PostStatusBadge from '../../../src/shared/PostStatusBadge';
 import { buildEditUrl } from '../../../src/shared/flowLinks';
+
+function buildEditUrlWithChat( postId ) {
+	const base = buildEditUrl( postId );
+	if ( ! base ) return base;
+	const url = new URL( base, window.location.href );
+	url.searchParams.set( 'plume_chat', '1' );
+	return url.href;
+}
 import { formatCivil, isMissed } from './dateMath';
 import { getDragProps, isMovable } from './moves';
 import PostActions from './PostActions';
@@ -48,10 +56,7 @@ export default function CalendarPost( {
 			<span className="plume-calendar__time">{ time }</span>
 			<a
 				className="plume-post-title-link"
-				href={
-					buildEditUrl( post.id ) +
-					( toReview ? '&plume_chat=1' : '' )
-				}
+				href={ toReview ? buildEditUrlWithChat( post.id ) : buildEditUrl( post.id ) }
 			>
 				{ post.title?.raw || __( '(no title)', 'plume-pro' ) }
 			</a>

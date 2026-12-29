@@ -107,12 +107,8 @@ final class RunRetention {
 		 * How many days Plume Pro keeps finished background runs. Treated as a whole number of at least 1.
 		 *
 		 * @since 2.5.0
-		 * @param int $days The default.
-		 */
-		/**
-		 * What the filter returned, which may be anything.
-		 *
-		 * @var mixed $days
+		 * @param int   $days The default.
+		 * @var   mixed $days What the filter returned, which may be anything.
 		 */
 		$days = \apply_filters( 'plume_background_run_retention_days', self::DEFAULT_RETENTION_DAYS ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
 		return \is_numeric( $days ) ? max( 1, (int) $days ) : self::DEFAULT_RETENTION_DAYS;

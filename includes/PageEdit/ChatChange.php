@@ -107,17 +107,10 @@ final class ChatChange {
 	 * @return bool
 	 */
 	public static function still_applies( int $post_id, array $kept ): bool {
-		static $cache = [];
-		if ( array_key_exists( $post_id, $cache ) ) {
-			return $cache[ $post_id ];
-		}
 		// Only an Elementor change has a fingerprint.
-		$result            = isset( $kept['fingerprint'] )
+		return isset( $kept['fingerprint'] )
 			? ElementorPage::fingerprint( $post_id ) === $kept['fingerprint']
 			: self::requests()->still_applies( $post_id, $kept );
-		$cache[ $post_id ] = $result;
-
-		return $result;
 	}
 
 	/**

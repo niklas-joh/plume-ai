@@ -120,7 +120,6 @@ const PLUME_DATA = {
 	// Off by default, so the JSON chat screens keep their exact requests;
 	// the streaming screens turn it on (STREAMING_ON).
 	streaming: { enabled: false, mode: 'auto', probe: false },
-	chatEnabled: true,
 	chatModel: '',
 	settingsUrl: '/wp-admin/admin.php?page=plume-settings',
 	connection: {
@@ -313,7 +312,6 @@ const SETTINGS = {
 	image_provider: 'openai',
 	site_voice: 'Warm, practical and concise. British English.',
 	enabled_modules: [
-		'chat',
 		'seo',
 		'images',
 		'usage',

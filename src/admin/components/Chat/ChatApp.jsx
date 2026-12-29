@@ -23,7 +23,6 @@ import usePageChanges, {
 } from './usePageChange';
 import DraftTabs, { TAB_IDS, useDraftTabs } from './DraftTabs';
 import apiFetch from '@wordpress/api-fetch';
-import ChatOff from '../../home/ChatOff';
 import HistoryModal from '../../home/HistoryModal';
 import HomeLaunch from '../../home/HomeLaunch';
 import DesignButton from '../Design/DesignButton';
@@ -108,15 +107,6 @@ const NOT_RETRYABLE_CODES = new Set( [
 /**
  * The chat screen: the home until there is a chat, then the chat.
  *
- * @return {ReactElement}
- */
-export default function ChatApp() {
-	// Tested for truth, not for `false`: wp_localize_script sends false as ''.
-	const { chatEnabled = true } = window.plumeData ?? {};
-	return chatEnabled ? <Chat /> : <ChatOff />;
-}
-
-/**
  * Manages the chat session: past chats, the message thread, sending, and the
  * post attached as context. The provider and model are the ones set in Settings.
  *
@@ -125,7 +115,7 @@ export default function ChatApp() {
  *
  * @return {ReactElement}
  */
-function Chat() {
+export default function ChatApp() {
 	const host = useChatHost();
 	// The post the chat stands beside; null on Plume's own screen.
 	const { post: openPost } = host;

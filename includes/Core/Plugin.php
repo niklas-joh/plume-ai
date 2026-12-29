@@ -132,7 +132,6 @@ class Plugin {
 		add_action( 'rest_api_init', [ $this, 'register_rest_routes' ] );
 		add_action( 'plume_register_menu', [ \Plume\Admin\AdminMenu::class, 'register' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\ConnectionRestController::class, 'register_routes' ] );
-		// Outside the Chat module: Settings is where Chat is turned back on.
 		add_action( 'plume_register_rest_routes', [ new \Plume\Modules\Chat\SettingsRestController(), 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\TestKeyRestController::class, 'register_routes' ] );
 		add_action( 'plume_register_rest_routes', [ \Plume\Admin\ActivationVerifyRestController::class, 'register_routes' ] );
@@ -142,7 +141,6 @@ class Plugin {
 		// Before core first reads the Abilities API registry.
 		\Plume\Tools\ToolAbilities::register_hooks();
 		\Plume\PageEdit\BeforeCopies::register_hooks();
-		// Outside the chat module, so that kept pages still expire while chat is off.
 		\Plume\PageMake\PageList::register_hooks();
 		\Plume\PageMake\PageSource::register_hooks();
 		\Plume\PageMake\SamplePage::register_hooks();
@@ -165,14 +163,11 @@ class Plugin {
 		Telemetry::register();
 		UpgradeRedirect::register();
 		PrivacyPolicy::register();
-		// Outside the chat module: chats stay personal data while chat is off.
 		\Plume\DB\ChatPrivacy::register();
-		if ( $this->modules->is_enabled( 'chat' ) ) {
-			add_action( 'plugins_loaded', [ \Plume\Modules\Chat\ChatModule::class, 'register' ], 20 );
-			\Plume\Modules\Editor\EditorModule::register();
-			\Plume\Modules\Chat\DraftPage::register_hooks();
-			\Plume\PageEdit\PageEditing::register_hooks();
-		}
+		add_action( 'plugins_loaded', [ \Plume\Modules\Chat\ChatModule::class, 'register' ], 20 );
+		\Plume\Modules\Editor\EditorModule::register();
+		\Plume\Modules\Chat\DraftPage::register_hooks();
+		\Plume\PageEdit\PageEditing::register_hooks();
 		if ( $this->modules->is_enabled( 'usage' ) ) {
 			\Plume\Modules\Usage\UsageModule::register();
 		}

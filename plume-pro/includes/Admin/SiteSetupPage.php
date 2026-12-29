@@ -126,7 +126,7 @@ final class SiteSetupPage {
 
 	/**
 	 * A way back to the screen from the Plugins screen, while there is something to finish or to
-	 * put back. It stays when chat is switched off.
+	 * put back.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<int|string, string> $links Links of a plugin's row.

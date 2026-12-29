@@ -309,7 +309,7 @@ export default function ProvidersTab( {
 			const list = await apiFetch( { path: '/plume/v1/providers' } );
 			setProviderModels( Array.isArray( list ) ? list : [] );
 		} catch {
-			// Chat is off, or the list could not be read: nothing to choose from.
+			// The list could not be read: nothing to choose from.
 			setProviderModels( [] );
 		}
 	}

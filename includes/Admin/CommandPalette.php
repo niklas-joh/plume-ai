@@ -13,7 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\Access;
-use Plume\Core\ModuleRegistry;
 
 /**
  * Enqueues the bundle that registers Plume's command palette entries.
@@ -80,22 +79,19 @@ final class CommandPalette {
 	 *         Screen URLs ('' when unavailable) and whether this is the post editor with Plume in it.
 	 */
 	public static function data( bool $post_editor = false ): array {
-		$modules  = new ModuleRegistry();
 		$can_edit = current_user_can( 'edit_posts' );
-		$chat     = $can_edit && $modules->is_enabled( 'chat' );
 		$seo      = AdminMenu::flow_urls()['seo'];
 
 		return [
 			'urls'          => [
-				'chat'       => $chat ? esc_url_raw( admin_url( 'admin.php?page=plume' ) ) : '',
+				'chat'       => $can_edit ? esc_url_raw( admin_url( 'admin.php?page=plume' ) ) : '',
 				'write'      => $can_edit ? ChatPage::write_url() : '',
 				'settings'   => AdminMenu::settings_url(),
 				'seo'        => $seo,
 				// `filter` matches SEO_FILTER_PARAM in src/seo/SeoApp.jsx.
 				'seoMissing' => '' !== $seo ? esc_url_raw( admin_url( 'admin.php?page=plume-seo&filter=missing' ) ) : '',
 			],
-			// Plume's editor script is loaded by EditorModule, which only loads with chat.
-			'editorSidebar' => $chat && $post_editor,
+			'editorSidebar' => $can_edit && $post_editor,
 		];
 	}
 }

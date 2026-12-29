@@ -1,6 +1,5 @@
 /**
- * The chat home: starters, links, the lines and notices around the box, and
- * the screen while chat is off.
+ * The chat home: starters, links, and the lines and notices around the box.
  *
  * @see src/admin/home/HomeLaunch.jsx
  * @see src/admin/components/Chat/ChatApp.jsx
@@ -443,22 +442,6 @@ describe( 'the chat home', () => {
 			'/settings'
 		);
 		expect( byText( 'button', 'Try again' ) ).toBeUndefined();
-	} );
-
-	it( 'asks for nothing while chat is off', async () => {
-		window.plumeData.chatEnabled = false;
-		window.plumeData.settingsUrl =
-			'/wp-admin/admin.php?page=plume-settings';
-		await mount();
-
-		expect( container.textContent ).toContain( 'Chat is turned off.' );
-		expect( box() ).toBeNull();
-		expect( apiFetch ).not.toHaveBeenCalled();
-		expect(
-			[ ...container.querySelectorAll( 'a' ) ].map( ( el ) =>
-				el.getAttribute( 'href' )
-			)
-		).toEqual( [ '/wp-admin/admin.php?page=plume-settings&tab=features' ] );
 	} );
 } );
 

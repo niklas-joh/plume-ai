@@ -8,8 +8,8 @@ import { __ } from '@wordpress/i18n';
  * the AI providers and sets one up, so this only links to it. The copy says
  * "set up" rather than "install" because core hides its Install buttons when
  * file changes are switched off, and the provider plugin may already be there.
- * It deliberately says nothing about Plume plans or credits: images are free on
- * every plan, with an own key or the provider connected in WordPress.
+ * It deliberately says nothing about Plume plans or credits: pictures made by a
+ * provider connected in WordPress use none.
  *
  * Renders nothing without a URL, which is how the server says not to show it.
  *

@@ -674,8 +674,8 @@ counts when it is started, whatever comes of it. A refused description gives its
 first 8 of a day, and a site is stopped for the day after 5. The counts sit in a `RegistrationQuota` object
 of their own, named `pictures`, under a short hash of the token.
 
-**On or off.** `PICTURES_ENABLED = "1"` in `wrangler.toml` serves the route, for now on the dev Worker only, and
-there only to the sites in `DEV_ENDPOINTS_SITES`. The kill switch is `pictures: false` in `config:models`
+**On or off.** `PICTURES_ENABLED = "1"` in `wrangler.toml` serves the route: to every site on Plume credits in
+production, and on the dev Worker only to the sites in `DEV_ENDPOINTS_SITES`. The kill switch is `pictures: false` in `config:models`
 (see "KV hotfix procedure"): any value that is not exactly `true` also turns them off, within about a minute.
 
 **Locally.** Workers AI has no local copy. `npm run dev` passes `--local`, which needs no Cloudflare login and

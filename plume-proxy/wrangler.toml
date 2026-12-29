@@ -177,6 +177,9 @@ FREEMIUS_LINK_ENABLED = "1"
 # New sites allowed per UTC day across all callers (RegistrationQuota). Raise it without a
 # code change. REGISTRATION_ALLOW_PRIVATE_HOSTS belongs in .dev.vars only, never here.
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
+# "1" draws pictures (POST /v1/images) for sites on Plume credits. Turning them off without a
+# deploy, and the daily limits: README.md, "Pictures".
+PICTURES_ENABLED = "1"
 
 # ── Dev environment ───────────────────────────────────────────────────────────
 # Deployed separately as "plume-proxy-dev" — exposes /dev/* endpoints.
@@ -211,7 +214,7 @@ FREEMIUS_ACCEPT_SANDBOX = "1"
 FREEMIUS_PRODUCT_ID = "47394"
 FREEMIUS_LINK_ENABLED = "1"
 REGISTRATION_DAILY_NEW_SITE_LIMIT = "200"
-# Pictures (POST /v1/images), on the dev Worker only for now: the plugin cannot ask for one yet.
+# Pictures, here only for the sites in DEV_ENDPOINTS_SITES: they draw on the same allocation as production.
 PICTURES_ENABLED = "1"
 
 [env.dev.ai]

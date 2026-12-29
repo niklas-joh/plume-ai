@@ -108,7 +108,7 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		$run_id = $this->store->create( 'drafting-probe', $this->admin, $budget, 'manual', '' );
 		$this->use_route( new BackgroundRoute( $this->text_factory, new ProviderSettings() ) );
 
-		return new RunContext( (array) $this->store->get( $run_id ), $this->store, new Drafting() );
+		return new RunContext( (array) $this->store->get( $run_id ), new Drafting() );
 	}
 
 	/**

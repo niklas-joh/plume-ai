@@ -94,7 +94,7 @@ class RunStore {
 	 *
 	 * @since 2.5.0
 	 * @param int $id Run id.
-	 * @return array{id:int,skill:string,trigger_type:string,trigger_ref:string,user_id:int,status:string,tainted:bool,budget:int,spent:int,steps:int,state:array<string,mixed>,error_code:string,summary:string}|null
+	 * @return array{id:int,skill:string,trigger_type:string,trigger_ref:string,user_id:int,status:string,budget:int,spent:int,steps:int,state:array<string,mixed>,error_code:string,summary:string}|null
 	 */
 	public function get( int $id ): ?array {
 		global $wpdb;
@@ -111,7 +111,6 @@ class RunStore {
 			'trigger_ref'  => (string) $row['trigger_ref'],
 			'user_id'      => (int) $row['user_id'],
 			'status'       => (string) $row['status'],
-			'tainted'      => 1 === (int) $row['tainted'],
 			'budget'       => (int) $row['budget'],
 			'spent'        => (int) $row['spent'],
 			'steps'        => (int) $row['steps'],

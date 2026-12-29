@@ -98,7 +98,6 @@ class RunEngineWaitTest extends TestCase {
 				'spent'   => 0,
 				'budget'  => 20,
 				'state'   => [],
-				'tainted' => 0,
 			],
 			$row
 		);

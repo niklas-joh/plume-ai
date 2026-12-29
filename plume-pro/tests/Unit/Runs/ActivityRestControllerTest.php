@@ -72,7 +72,6 @@ class ActivityRestControllerTest extends TestCase {
 			'trigger_ref'  => '',
 			'user_id'      => (string) $user_id,
 			'status'       => $status,
-			'tainted'      => '0',
 			'budget'       => '20',
 			'spent'        => '0',
 			'steps'        => '0',

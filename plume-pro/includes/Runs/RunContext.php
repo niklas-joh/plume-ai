@@ -21,7 +21,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * A step publishes and schedules nothing. It can ask for text, and it can save a new post as a draft dated
  * on a day, which waits for a person. Plume AI checks, as the run's user, that they may schedule it.
- * A run that has read text written by others is marked (taint()).
  *
  * @since 2.5.0
  */
@@ -56,13 +55,6 @@ final class RunContext {
 	private int $charged = 0;
 
 	/**
-	 * Whether the run has read outside text, now or in an earlier step.
-	 *
-	 * @var bool
-	 */
-	private bool $tainted;
-
-	/**
 	 * Drafting helpers.
 	 *
 	 * @var Drafting
@@ -74,11 +66,9 @@ final class RunContext {
 	 *
 	 * @since 2.5.0
 	 * @param array<string,mixed> $run      The run row, as RunStore::get() returns it.
-	 * @param RunStore            $store    Where the run is kept.
-	 * @param Drafting|null       $drafting Drafting helpers. Built on the same store when omitted.
+	 * @param Drafting|null       $drafting Drafting helpers. Built when omitted.
 	 */
-	public function __construct( private array $run, private RunStore $store, ?Drafting $drafting = null ) {
-		$this->tainted  = (bool) ( $run['tainted'] ?? false );
+	public function __construct( private array $run, ?Drafting $drafting = null ) {
 		$this->drafting = $drafting ?? new Drafting();
 		$this->engine   = self::read_engine_state( (array) ( $run['state'] ?? [] ) );
 	}
@@ -225,22 +215,6 @@ final class RunContext {
 	 */
 	public function charged(): int {
 		return $this->charged;
-	}
-
-	/**
-	 * Mark the run as having read outside text. Call it for anything a tool does not already
-	 * declare, such as a competitor's page or a search result. It cannot be undone.
-	 *
-	 * @since 2.5.0
-	 * @return void
-	 */
-	public function taint(): void {
-		if ( $this->tainted ) {
-			return;
-		}
-		$this->tainted = true;
-		// Saved now, so a step that dies later still leaves the run marked.
-		$this->store->update( $this->run_id(), [ 'tainted' => 1 ] );
 	}
 
 	/**

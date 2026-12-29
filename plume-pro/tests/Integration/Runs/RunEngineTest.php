@@ -559,34 +559,6 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A step that says it read outside text taints the run, and the taint stays for the next step.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_taint_stays_with_the_run_for_good(): void {
-		$seen = [];
-		$this->skill(
-			'reader',
-			function ( RunContext $context ) use ( &$seen ): StepResult {
-				if ( 0 === $context->steps() ) {
-					$seen['before'] = $this->is_tainted( $context );
-					$context->taint();
-					return StepResult::next( [] );
-				}
-				$seen['next_step'] = $this->is_tainted( $context );
-				return StepResult::done( 'x' );
-			}
-		);
-
-		$run = $this->run_to_the_end( 'reader', self::$editor_user_id, 5 );
-
-		$this->assertFalse( $seen['before'] );
-		$this->assertTrue( $seen['next_step'] );
-		$this->assertTrue( $run['tainted'] );
-	}
-
-	/**
 	 * A proposed post is saved for a person to decide and changes nothing, and one that cannot work is not saved.
 	 *
 	 * @since NEXT_VERSION
@@ -988,16 +960,6 @@ class RunEngineTest extends IntegrationTestCase {
 
 		$this->assertArrayNotHasKey( '__plume_engine', $seen['state'] );
 		$this->assertSame( 'background_job_not_found', $seen['collect']['error'] );
-	}
-
-	/**
-	 * Whether the stored run is marked as having read outside text.
-	 *
-	 * @param RunContext $context The step's context.
-	 * @return bool
-	 */
-	private function is_tainted( RunContext $context ): bool {
-		return $this->store->get( $context->run_id() )['tainted'];
 	}
 
 	/**

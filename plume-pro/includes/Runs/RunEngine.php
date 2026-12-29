@@ -334,7 +334,7 @@ final class RunEngine {
 			return;
 		}
 
-		$context  = new RunContext( $run, $this->store );
+		$context  = new RunContext( $run );
 		$previous = \get_current_user_id();
 		\wp_set_current_user( $run['user_id'] );
 		try {

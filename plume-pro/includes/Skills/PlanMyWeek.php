@@ -27,7 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Every post is saved as a draft dated on its day. Nothing is scheduled or published until a person
  * does so in the editor. The date is a fact this class computes from the calendar, never
  * something the model chooses. The run reads only the site's own categories and titles, so it never
- * reads outside text and is never tainted.
+ * reads outside text.
  *
  * Steps, with one text request at most in each, so no request runs long:
  *

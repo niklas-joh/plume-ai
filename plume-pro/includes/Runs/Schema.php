@@ -146,7 +146,6 @@ final class Schema {
             trigger_ref  VARCHAR(100)    NOT NULL DEFAULT '',
             user_id      BIGINT UNSIGNED NOT NULL,
             status       VARCHAR(20)     NOT NULL DEFAULT 'queued',
-            tainted      TINYINT(1)      NOT NULL DEFAULT 0,
             budget       INT UNSIGNED    NOT NULL DEFAULT 0,
             spent        INT UNSIGNED    NOT NULL DEFAULT 0,
             steps        INT UNSIGNED    NOT NULL DEFAULT 0,

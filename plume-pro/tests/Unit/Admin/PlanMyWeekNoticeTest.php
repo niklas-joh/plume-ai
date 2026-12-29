@@ -130,7 +130,7 @@ class PlanMyWeekNoticeTest extends TestCase {
 		$html = $this->html();
 
 		$this->assertStringContainsString( 'Proposed 3 posts for the coming week.', $html );
-		$this->assertStringContainsString( 'admin.php?page=plume-activity', $html );
+		$this->assertStringContainsString( 'admin.php?page=plume-calendar', $html );
 		$this->assertStringContainsString( 'action=' . PlanMyWeekNotice::ACTION_DISMISS, $html );
 		$this->assertStringContainsString( 't=' . $time, $html );
 		$this->assertStringContainsString( 'nonce-for-' . PlanMyWeekNotice::ACTION_DISMISS, $html );

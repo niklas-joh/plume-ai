@@ -14,13 +14,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The only code that touches `plume_runs` and `plume_proposals`.
+ * The only code that touches `plume_runs`.
  *
  * Times are stored in UTC. A run is not a chat streaming turn (Rest\RunControl).
  *
- * `state`, `summary` and proposal `args` can hold draft text and author details. RunRetention
- * expires and prunes them, deletes them with a deleted user, and RunPrivacy exports and erases
- * them; both go through the methods at the end of this class.
+ * `state` and `summary` can hold draft text and author details. RunRetention prunes them and
+ * deletes them with a deleted user, and RunPrivacy exports and erases them; both go through the methods at the end of this class.
  *
  * @since 2.5.0
  */
@@ -41,55 +40,6 @@ class RunStore {
 	public const CANCELLED = 'cancelled';
 
 	/**
-	 * Waiting for a person to decide.
-	 *
-	 * @since 2.5.0
-	 */
-	public const PROPOSAL_WAITING = 'waiting';
-
-	/**
-	 * Claimed by someone, being applied right now.
-	 *
-	 * @since 2.5.0
-	 */
-	public const PROPOSAL_APPROVED = 'approved';
-
-	/**
-	 * Approved and made.
-	 *
-	 * @since 2.5.0
-	 */
-	public const PROPOSAL_APPLIED = 'applied';
-
-	/**
-	 * Turned down by a person.
-	 *
-	 * @since 2.5.0
-	 */
-	public const PROPOSAL_REJECTED = 'rejected';
-
-	/**
-	 * Nobody decided in time.
-	 *
-	 * @since 2.5.0
-	 */
-	public const PROPOSAL_EXPIRED = 'expired';
-
-	/**
-	 * Approved, but could not be made.
-	 *
-	 * @since 2.5.0
-	 */
-	public const PROPOSAL_FAILED = 'failed';
-
-	/**
-	 * Statuses of a proposal nobody needs to decide any more.
-	 *
-	 * @since 2.5.0
-	 */
-	public const PROPOSAL_DECIDED = [ 'applied', 'rejected', 'expired', 'failed' ];
-
-	/**
 	 * Statuses of a run that has stopped for good (nothing resumes a paused one).
 	 *
 	 * @since 2.5.0
@@ -103,34 +53,6 @@ class RunStore {
 	 * @since 2.5.0
 	 */
 	public const USED_OPTION = 'plume_inbox_used';
-
-	/**
-	 * Autoloaded option holding the waiting counts for the menu badge, one entry for each scope.
-	 *
-	 * @since 2.6.0
-	 */
-	public const WAITING_OPTION = 'plume_inbox_waiting';
-
-	/**
-	 * Seconds a cached waiting count may be used.
-	 *
-	 * @since 2.6.0
-	 */
-	private const WAITING_TTL = 300;
-
-	/**
-	 * Most characters of text a proposal may carry, so the person approves what they were shown.
-	 *
-	 * @since 2.5.0
-	 */
-	public const MAX_PROPOSAL_CHARS = 200000;
-
-	/**
-	 * Most applied proposals returned for a page of runs, so the result set stays bounded.
-	 *
-	 * @since 2.5.0
-	 */
-	public const MAX_APPLIED_LINKS = 200;
 
 	/**
 	 * Add a queued run.
@@ -297,132 +219,6 @@ class RunStore {
 	}
 
 	/**
-	 * Record a change a run wants to make. It stays waiting until a person decides.
-	 *
-	 * @since 2.5.0
-	 * @param int                 $run_id  Run id.
-	 * @param string              $tool    Tool name, as the gate knows it.
-	 * @param array<string,mixed> $args    Arguments the gate has cleaned. May hold personal data and text written
-	 *                                     by other people, so whatever shows them must escape them.
-	 * @param string              $summary Plain sentence saying what would change.
-	 * @param array<string,mixed> $context What the server knew when the run proposed it (`scheduled_for`, the date a new post is proposed for). Never taken from the model.
-	 * @return int The proposal id, or 0 when it could not be saved, including when its text is longer than MAX_PROPOSAL_CHARS.
-	 */
-	public function add_proposal( int $run_id, string $tool, array $args, string $summary, array $context = [] ): int {
-		global $wpdb;
-		$json    = \wp_json_encode( $args );
-		$context = \wp_json_encode( $context );
-		if ( false === $json || false === $context || strlen( $json ) > self::MAX_PROPOSAL_CHARS ) {
-			return 0;
-		}
-		$saved = $wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			Schema::table( 'proposals' ),
-			[
-				'run_id'     => $run_id,
-				'tool'       => $tool,
-				'args'       => $json,
-				'summary'    => $summary,
-				'context'    => $context,
-				'status'     => self::PROPOSAL_WAITING,
-				'created_at' => $this->now(),
-			],
-			[ '%d', '%s', '%s', '%s', '%s', '%s', '%s' ]
-		);
-		if ( false === $saved ) {
-			return 0;
-		}
-		// Read before mark_used(): saving the option is an insert too and replaces insert_id.
-		$id = (int) $wpdb->insert_id;
-		$this->mark_used();
-		$this->forget_waiting();
-		return $id;
-	}
-
-	/**
-	 * One proposal with the facts of its run.
-	 *
-	 * @since 2.5.0
-	 * @param int $id Proposal id.
-	 * @return array<string,mixed>|null See proposal_from_row(); null when it does not exist.
-	 */
-	public function proposal( int $id ): ?array {
-		global $wpdb;
-		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT p.*, r.user_id AS run_user_id, r.skill AS run_skill, r.status AS run_status, r.tainted AS run_tainted, r.spent AS run_spent, r.summary AS run_summary, r.finished_at AS run_finished_at FROM %i p LEFT JOIN %i r ON r.id = p.run_id WHERE p.id = %d', Schema::table( 'proposals' ), Schema::table( 'runs' ), $id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return is_array( $row ) ? $this->proposal_from_row( $row ) : null;
-	}
-
-	/**
-	 * Proposals for the review screen, newest first.
-	 *
-	 * @since 2.5.0
-	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
-	 * @param bool     $waiting  True for the proposals waiting for a decision, false for the ones already decided.
-	 * @param int      $page     Page, from 1.
-	 * @param int      $per_page Rows a page.
-	 * @return array{items: array<int,array<string,mixed>>, total: int}
-	 */
-	public function proposals_for_review( ?int $owner_id, bool $waiting, int $page, int $per_page ): array {
-		global $wpdb;
-		$proposals = Schema::table( 'proposals' );
-		$runs      = Schema::table( 'runs' );
-
-		$where = $this->review_where( $waiting, $owner_id );
-
-		$total = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where}", $proposals, $runs ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls above.
-		$rows  = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare( "SELECT p.*, r.user_id AS run_user_id, r.skill AS run_skill, r.status AS run_status, r.tainted AS run_tainted, r.spent AS run_spent, r.summary AS run_summary, r.finished_at AS run_finished_at FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where} ORDER BY p.id DESC LIMIT %d OFFSET %d", $proposals, $runs, max( 1, $per_page ), max( 0, ( $page - 1 ) * $per_page ) ), // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls above.
-			ARRAY_A
-		);
-
-		return [
-			'items' => array_map( [ $this, 'proposal_from_row' ], (array) $rows ),
-			'total' => $total,
-		];
-	}
-
-	/**
-	 * How many proposals wait for a person, counted the way the review inbox counts them.
-	 *
-	 * Waiting and being applied, over the same runs as proposals_for_review(), so the menu badge and the
-	 * inbox total cannot drift apart.
-	 *
-	 * The menu badge asks on every admin page, so the answer is kept in an autoloaded option, which is
-	 * read without a query. Every change made here to what is waiting deletes it. It also lives only a
-	 * few minutes, which bounds the case where a count taken just before a change is stored just after it.
-	 *
-	 * @since 2.5.0
-	 * @since 2.6.0 The count is cached.
-	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
-	 * @return int
-	 */
-	public function count_waiting( ?int $owner_id ): int {
-		global $wpdb;
-		$key    = null === $owner_id ? 'all' : (string) $owner_id;
-		$cached = \get_option( self::WAITING_OPTION, [] );
-		$cached = \is_array( $cached ) ? $cached : [];
-		$now    = time();
-		if ( isset( $cached[ $key ]['count'], $cached[ $key ]['until'] ) && $cached[ $key ]['until'] > $now ) {
-			return (int) $cached[ $key ]['count'];
-		}
-
-		$where = $this->review_where( true, $owner_id );
-		$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i p JOIN %i r ON r.id = p.run_id WHERE {$where}", Schema::table( 'proposals' ), Schema::table( 'runs' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- $where is built from prepare() calls.
-		if ( null === $count ) {
-			// The query failed: say none, and ask again next time.
-			return 0;
-		}
-
-		$cached         = array_filter( $cached, static fn( $entry ) => isset( $entry['until'] ) && $entry['until'] > $now );
-		$cached[ $key ] = [
-			'count' => (int) $count,
-			'until' => $now + self::WAITING_TTL,
-		];
-		\update_option( self::WAITING_OPTION, $cached, true );
-
-		return (int) $count;
-	}
-
-	/**
 	 * Runs for one Activity tab, newest or soonest first as the tab reads best.
 	 *
 	 * Every run is in at most one tab, decided from this table alone (Action Scheduler is not consulted):
@@ -493,278 +289,25 @@ class RunStore {
 	}
 
 	/**
-	 * What became of the proposals of some runs: how many are in each status, and why some failed.
-	 *
-	 * @since 2.5.0
-	 * @param int[] $run_ids Run ids.
-	 * @return array<int,array{counts: array<string,int>, codes: string[]}> By run id; a run with no proposals has no entry.
-	 */
-	public function proposal_tallies( array $run_ids ): array {
-		global $wpdb;
-		$list = $this->int_list( $run_ids );
-		if ( '' === $list ) {
-			return [];
-		}
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT run_id, status, error_code, COUNT(*) AS n FROM %i WHERE run_id IN ({$list}) GROUP BY run_id, status, error_code ORDER BY run_id ASC, status ASC, error_code ASC", Schema::table( 'proposals' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
-
-		$tallies = [];
-		foreach ( $rows as $row ) {
-			$run    = (int) $row['run_id'];
-			$status = (string) $row['status'];
-			if ( ! isset( $tallies[ $run ] ) ) {
-				$tallies[ $run ] = [
-					'counts' => [],
-					'codes'  => [],
-				];
-			}
-			$tallies[ $run ]['counts'][ $status ] = ( $tallies[ $run ]['counts'][ $status ] ?? 0 ) + (int) $row['n'];
-			$code                                 = (string) $row['error_code'];
-			if ( self::PROPOSAL_FAILED === $status && '' !== $code && ! in_array( $code, $tallies[ $run ]['codes'], true ) ) {
-				$tallies[ $run ]['codes'][] = $code;
-			}
-		}
-		return $tallies;
-	}
-
-	/**
-	 * The proposals that were applied, for the links on a finished run.
-	 *
-	 * At most 200 rows in all, oldest first, so a page of runs can never read an unbounded result.
-	 *
-	 * @since 2.5.0
-	 * @param int[] $run_ids Run ids.
-	 * @return array<int,array{id:int,run_id:int,summary:string,status:string,created_at:string,result:array<string,mixed>}>
-	 */
-	public function applied_proposals( array $run_ids ): array {
-		global $wpdb;
-		$list = $this->int_list( $run_ids );
-		if ( '' === $list ) {
-			return [];
-		}
-		$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, run_id, summary, status, created_at, result FROM %i WHERE status = %s AND run_id IN ({$list}) ORDER BY id ASC LIMIT %d", Schema::table( 'proposals' ), self::PROPOSAL_APPLIED, self::MAX_APPLIED_LINKS ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
-
-		return array_map(
-			static function ( array $row ): array {
-				$result = json_decode( (string) ( $row['result'] ?? '' ), true );
-				return [
-					'id'         => (int) $row['id'],
-					'run_id'     => (int) $row['run_id'],
-					'summary'    => (string) $row['summary'],
-					'status'     => (string) ( $row['status'] ?? '' ),
-					'created_at' => (string) ( $row['created_at'] ?? '' ),
-					'result'     => is_array( $result ) ? $result : [],
-				];
-			},
-			$rows
-		);
-	}
-
-	/**
-	 * Take a waiting proposal to apply it. Only one caller can win.
-	 *
-	 * A run that was cancelled or failed keeps the proposals it made before it ended, so they can still be
-	 * approved. One saved after that, by a step that was still running, cannot.
-	 *
-	 * @since 2.5.0
-	 * @param int $id          Proposal id.
-	 * @param int $approver_id The user applying it.
-	 * @return bool Whether this caller now holds the proposal.
-	 */
-	public function claim_proposal( int $id, int $approver_id ): bool {
-		global $wpdb;
-		$proposals = Schema::table( 'proposals' );
-		$changed   = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare(
-				'UPDATE %i p SET status = %s, decided_by = %d, decided_at = %s WHERE p.id = %d AND p.status = %s AND EXISTS (SELECT 1 FROM %i r WHERE r.id = p.run_id AND (r.status NOT IN (%s, %s) OR (r.finished_at IS NOT NULL AND p.created_at < r.finished_at)))',
-				$proposals,
-				self::PROPOSAL_APPROVED,
-				$approver_id,
-				$this->now(),
-				$id,
-				self::PROPOSAL_WAITING,
-				Schema::table( 'runs' ),
-				self::CANCELLED,
-				self::FAILED,
-			)
-		);
-		return 1 === $changed;
-	}
-
-	/**
-	 * Take an applied proposal to undo it. Only one caller can win.
-	 *
-	 * The decision time starts again, so housekeeping does not read the old one as an interrupted apply.
-	 *
-	 * @since NEXT_VERSION
-	 * @param int $id      Proposal id.
-	 * @param int $user_id The user undoing it.
-	 * @return bool Whether this caller now holds the proposal.
-	 */
-	public function take_back_proposal( int $id, int $user_id ): bool {
-		$fields = [
-			'status'     => self::PROPOSAL_APPROVED,
-			'decided_by' => $user_id,
-			'decided_at' => $this->now(),
-		];
-		$taken  = 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_APPLIED );
-		if ( $taken ) {
-			$this->forget_waiting();
-		}
-		return $taken;
-	}
-
-	/**
-	 * Record the outcome of a claimed proposal.
-	 *
-	 * @since 2.5.0
-	 * @param int                 $id         Proposal id.
-	 * @param string              $status     PROPOSAL_APPLIED or PROPOSAL_FAILED.
-	 * @param string              $error_code Why it failed, or ''.
-	 * @param array<string,mixed> $result     `post_id` and `edit_url` on success, or `message`.
-	 * @return bool Whether the proposal was claimed and is now finished.
-	 */
-	public function finish_proposal( int $id, string $status, string $error_code, array $result ): bool {
-		$fields   = [
-			'status'     => $status,
-			'error_code' => $error_code,
-			'result'     => (string) \wp_json_encode( $result ),
-		];
-		$finished = 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_APPROVED );
-		if ( $finished ) {
-			$this->forget_waiting();
-		}
-		return $finished;
-	}
-
-	/**
-	 * Give a claimed proposal back, because applying it was refused before anything was written. Another
-	 * approver can then still decide it.
-	 *
-	 * @since 2.5.0
-	 * @param int                 $id         Proposal id.
-	 * @param string              $error_code Why it was refused.
-	 * @param array<string,mixed> $result     `message`.
-	 * @return bool
-	 */
-	public function release_proposal( int $id, string $error_code, array $result ): bool {
-		global $wpdb;
-		$changed = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare(
-				'UPDATE %i SET status = %s, decided_by = 0, decided_at = NULL, error_code = %s, result = %s WHERE id = %d AND status = %s',
-				Schema::table( 'proposals' ),
-				self::PROPOSAL_WAITING,
-				$error_code,
-				(string) \wp_json_encode( $result ),
-				$id,
-				self::PROPOSAL_APPROVED
-			)
-		);
-		return 1 === $changed;
-	}
-
-	/**
-	 * Replace the context of a proposal that is still waiting, for example to move its date.
-	 *
-	 * The caller reads the context and writes it back whole, so two writers at once leave the last one,
-	 * which is fine for the one key a scheduled post keeps there.
-	 *
-	 * @since 2.5.0
-	 * @param int                 $id      Proposal id.
-	 * @param array<string,mixed> $context The whole new context.
-	 * @return bool Whether the proposal was still waiting and was changed.
-	 */
-	public function set_proposal_context( int $id, array $context ): bool {
-		$json = \wp_json_encode( $context );
-		return false !== $json && 1 === $this->update_proposal( $id, [ 'context' => $json ], self::PROPOSAL_WAITING );
-	}
-
-	/**
-	 * Reject a waiting proposal.
-	 *
-	 * @since 2.5.0
-	 * @param int $id         Proposal id.
-	 * @param int $decider_id The user rejecting it.
-	 * @return bool Whether it was waiting and is now rejected.
-	 */
-	public function reject_proposal( int $id, int $decider_id ): bool {
-		$fields   = [
-			'status'     => self::PROPOSAL_REJECTED,
-			'decided_by' => $decider_id,
-			'decided_at' => $this->now(),
-		];
-		$rejected = 1 === $this->update_proposal( $id, $fields, self::PROPOSAL_WAITING );
-		if ( $rejected ) {
-			$this->forget_waiting();
-		}
-		return $rejected;
-	}
-
-	/**
-	 * Housekeeping: expire waiting proposals made before a time, and fail claims that never finished.
-	 *
-	 * A claim older than the cut-off was interrupted (a timeout, a fatal error). It becomes `failed`, never
-	 * `waiting`, because the change may already have been made and applying it twice would duplicate a post.
-	 *
-	 * @since 2.5.0
-	 * @param string $expire_before    Waiting proposals created before this UTC time expire.
-	 * @param string $interrupt_before Claims taken before this UTC time are failed.
-	 * @return int Rows changed.
-	 */
-	public function settle_proposals( string $expire_before, string $interrupt_before ): int {
-		global $wpdb;
-		$proposals = Schema::table( 'proposals' );
-		$expired   = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare( 'UPDATE %i SET status = %s, decided_at = %s WHERE status = %s AND created_at < %s', $proposals, self::PROPOSAL_EXPIRED, $this->now(), self::PROPOSAL_WAITING, $expire_before )
-		);
-		$failed    = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare( 'UPDATE %i SET status = %s, error_code = %s WHERE status = %s AND decided_at < %s', $proposals, self::PROPOSAL_FAILED, 'apply_interrupted', self::PROPOSAL_APPROVED, $interrupt_before )
-		);
-		$changed   = (int) $expired + (int) $failed;
-		if ( $changed > 0 ) {
-			$this->forget_waiting();
-		}
-		return $changed;
-	}
-
-	/**
-	 * Housekeeping: delete one batch of old rows.
-	 *
-	 * Decided proposals go once decided before the cut-off. A run goes once it has ended before the cut-off
-	 * and has no proposal that is waiting, being applied or decided since then, together with its proposals. Proposals with no
-	 * run are swept too.
+	 * Housekeeping: delete one batch of runs that ended before a time.
 	 *
 	 * @since 2.5.0
 	 * @param string $before UTC time.
-	 * @param int    $limit  Most rows of each kind in this batch.
-	 * @return int Rows deleted, so the caller can run another batch while it equals a full batch.
+	 * @param int    $limit  Most runs in this batch.
+	 * @return int Runs deleted, so the caller can run another batch while it equals a full batch.
 	 */
 	public function prune( string $before, int $limit ): int {
 		global $wpdb;
-		$proposals = Schema::table( 'proposals' );
-		$runs      = Schema::table( 'runs' );
-		$deleted   = 0;
-
-		$ids      = $this->ids( $wpdb->prepare( 'SELECT id FROM %i WHERE status IN (' . $this->placeholders( self::PROPOSAL_DECIDED, $wpdb ) . ') AND decided_at < %s ORDER BY id ASC LIMIT %d', $proposals, $before, $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-		$deleted += $this->delete_ids( $proposals, $ids );
-
-		$run_ids  = $this->ids(
-			$wpdb->prepare(
-				'SELECT id FROM %i WHERE status IN (' . $this->placeholders( self::RUN_ENDED, $wpdb ) . ') AND finished_at < %s AND id NOT IN (SELECT run_id FROM %i WHERE status IN (%s, %s) OR decided_at >= %s) ORDER BY id ASC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-				$runs,
-				$before,
-				$proposals,
-				self::PROPOSAL_WAITING,
-				self::PROPOSAL_APPROVED,
-				$before,
-				$limit
+		return $this->delete_runs(
+			$this->ids(
+				$wpdb->prepare(
+					'SELECT id FROM %i WHERE status IN (' . $this->placeholders( self::RUN_ENDED, $wpdb ) . ') AND finished_at < %s ORDER BY id ASC LIMIT %d', // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+					Schema::table( 'runs' ),
+					$before,
+					$limit
+				)
 			)
 		);
-		$deleted += $this->delete_runs( $run_ids );
-
-		$orphans  = $this->ids( $wpdb->prepare( 'SELECT id FROM %i WHERE run_id NOT IN (SELECT id FROM %i) ORDER BY id ASC LIMIT %d', $proposals, $runs, $limit ) );
-		$deleted += $this->delete_ids( $proposals, $orphans );
-
-		return $deleted;
 	}
 
 	/**
@@ -811,7 +354,7 @@ class RunStore {
 	}
 
 	/**
-	 * Delete every run a user had, with their proposals, and forget that the user decided anything.
+	 * Delete every run a user had.
 	 *
 	 * @since 2.5.0
 	 * @param int $user_id User id.
@@ -821,7 +364,6 @@ class RunStore {
 		global $wpdb;
 		$ids = $this->ids( $wpdb->prepare( 'SELECT id FROM %i WHERE user_id = %d', Schema::table( 'runs' ), $user_id ) );
 		$this->delete_runs( $ids );
-		$this->update_where( 'proposals', [ 'decided_by' => 0 ], [ 'decided_by' => $user_id ] );
 		return count( $ids );
 	}
 
@@ -846,14 +388,9 @@ class RunStore {
 		$user_id = $user_id > 0 ? $user_id : -1; // No account: match no run by user.
 		return $this->ids(
 			$wpdb->prepare(
-				'SELECT r.id FROM %i r WHERE r.user_id = %d OR r.state LIKE %s OR r.summary LIKE %s OR r.id IN (SELECT p.run_id FROM %i p WHERE p.args LIKE %s OR p.summary LIKE %s OR p.context LIKE %s OR p.result LIKE %s) ORDER BY r.id ASC LIMIT %d OFFSET %d',
+				'SELECT r.id FROM %i r WHERE r.user_id = %d OR r.state LIKE %s OR r.summary LIKE %s ORDER BY r.id ASC LIMIT %d OFFSET %d',
 				Schema::table( 'runs' ),
 				$user_id,
-				$like,
-				$like,
-				Schema::table( 'proposals' ),
-				$like,
-				$like,
 				$like,
 				$like,
 				$limit,
@@ -863,11 +400,11 @@ class RunStore {
 	}
 
 	/**
-	 * What the data export lists for some runs: no run state and no proposal text beyond the summary.
+	 * What the data export lists for some runs: no run state.
 	 *
 	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
-	 * @return array<int,array{id:int,user_id:int,skill:string,status:string,spent:int,created_at:string,summary:string,proposals:array<int,array{summary:string,status:string,created_at:string}>}>
+	 * @return array<int,array{id:int,user_id:int,skill:string,status:string,spent:int,created_at:string,summary:string}>
 	 */
 	public function export_rows( array $run_ids ): array {
 		global $wpdb;
@@ -875,18 +412,9 @@ class RunStore {
 		if ( array() === $run_ids ) {
 			return [];
 		}
-		$list  = implode( ',', $run_ids );
-		$runs  = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, user_id, skill, status, spent, created_at, summary FROM %i WHERE id IN ({$list}) ORDER BY id ASC", Schema::table( 'runs' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
-		$props = (array) $wpdb->get_results( $wpdb->prepare( "SELECT run_id, summary, status, created_at FROM %i WHERE run_id IN ({$list}) ORDER BY id ASC", Schema::table( 'proposals' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
+		$list = implode( ',', $run_ids );
+		$runs = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, user_id, skill, status, spent, created_at, summary FROM %i WHERE id IN ({$list}) ORDER BY id ASC", Schema::table( 'runs' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
 
-		$by_run = [];
-		foreach ( $props as $row ) {
-			$by_run[ (int) $row['run_id'] ][] = [
-				'summary'    => (string) $row['summary'],
-				'status'     => (string) $row['status'],
-				'created_at' => (string) $row['created_at'],
-			];
-		}
 		return array_map(
 			static fn( array $row ): array => [
 				'id'         => (int) $row['id'],
@@ -896,25 +424,13 @@ class RunStore {
 				'spent'      => (int) $row['spent'],
 				'created_at' => (string) $row['created_at'],
 				'summary'    => (string) $row['summary'],
-				'proposals'  => $by_run[ (int) $row['id'] ] ?? [],
 			],
 			$runs
 		);
 	}
 
 	/**
-	 * Forget who decided proposals, for a person who asked to be erased.
-	 *
-	 * @since 2.5.0
-	 * @param int $user_id User id.
-	 * @return void
-	 */
-	public function forget_decider( int $user_id ): void {
-		$this->update_where( 'proposals', [ 'decided_by' => 0 ], [ 'decided_by' => $user_id ] );
-	}
-
-	/**
-	 * Delete runs and their proposals, whatever state they are in.
+	 * Delete runs, whatever state they are in.
 	 *
 	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
@@ -971,119 +487,6 @@ class RunStore {
 	}
 
 	/**
-	 * Drop the cached waiting counts after a change to what is waiting.
-	 *
-	 * It deletes rather than checks first, because delete_option() looks in the database. get_option()
-	 * answers from what this request loaded when it started, so a long background run would miss a
-	 * count that an admin page stored meanwhile, and leave it in place.
-	 *
-	 * @since 2.6.0
-	 * @return void
-	 */
-	private function forget_waiting(): void {
-		\delete_option( self::WAITING_OPTION );
-	}
-
-	/**
-	 * The WHERE of the review list, already prepared, so the list and the count read the same rows.
-	 *
-	 * @since 2.5.0
-	 * @param bool     $waiting  True for the proposals waiting for a decision, false for the ones already decided.
-	 * @param int|null $owner_id Only the proposals of runs acting as this user, or null for every run.
-	 * @return string Uses the aliases `p` (proposals) and `r` (runs).
-	 */
-	private function review_where( bool $waiting, ?int $owner_id ): string {
-		global $wpdb;
-		$where = $waiting
-			? $wpdb->prepare( 'p.status IN (%s, %s)', self::PROPOSAL_WAITING, self::PROPOSAL_APPROVED )
-			: 'p.status IN (' . $this->placeholders( self::PROPOSAL_DECIDED, $wpdb ) . ')';
-		if ( null !== $owner_id ) {
-			$where .= $wpdb->prepare( ' AND r.user_id = %d', $owner_id );
-		}
-		return $where;
-	}
-
-	/**
-	 * Ids as a comma separated list that is safe in SQL, or '' for none.
-	 *
-	 * @since 2.5.0
-	 * @param int[] $ids Ids.
-	 * @return string
-	 */
-	private function int_list( array $ids ): string {
-		return implode( ',', array_values( array_unique( array_map( 'intval', $ids ) ) ) );
-	}
-
-	/**
-	 * Turn a proposal row into the shape the rest of the plugin reads.
-	 *
-	 * @since 2.5.0
-	 * @param array<string,mixed> $row Row, with the run columns when it was joined.
-	 * @return array<string,mixed>
-	 */
-	private function proposal_from_row( array $row ): array {
-		$args    = json_decode( (string) ( $row['args'] ?? '' ), true );
-		$context = json_decode( (string) ( $row['context'] ?? '' ), true );
-		$result  = json_decode( (string) ( $row['result'] ?? '' ), true );
-		return [
-			'id'              => (int) $row['id'],
-			'run_id'          => (int) $row['run_id'],
-			'tool'            => (string) $row['tool'],
-			'args'            => is_array( $args ) ? $args : [],
-			'summary'         => (string) $row['summary'],
-			'context'         => is_array( $context ) ? $context : [],
-			'status'          => (string) $row['status'],
-			'result'          => is_array( $result ) ? $result : [],
-			'error_code'      => (string) ( $row['error_code'] ?? '' ),
-			'decided_by'      => (int) ( $row['decided_by'] ?? 0 ),
-			'decided_at'      => (string) ( $row['decided_at'] ?? '' ),
-			'created_at'      => (string) ( $row['created_at'] ?? '' ),
-			'run_user_id'     => (int) ( $row['run_user_id'] ?? 0 ),
-			'run_skill'       => (string) ( $row['run_skill'] ?? '' ),
-			'run_status'      => (string) ( $row['run_status'] ?? '' ),
-			'run_tainted'     => 1 === (int) ( $row['run_tainted'] ?? 0 ),
-			'run_spent'       => (int) ( $row['run_spent'] ?? 0 ),
-			'run_summary'     => (string) ( $row['run_summary'] ?? '' ),
-			'run_finished_at' => (string) ( $row['run_finished_at'] ?? '' ),
-		];
-	}
-
-	/**
-	 * Change columns of a proposal, only while it has a status.
-	 *
-	 * @since 2.5.0
-	 * @param int                 $id          Proposal id.
-	 * @param array<string,mixed> $fields      Column values.
-	 * @param string              $only_if_now Status it must have.
-	 * @return int Rows changed.
-	 */
-	private function update_proposal( int $id, array $fields, string $only_if_now ): int {
-		global $wpdb;
-		$formats = array_map( static fn( $value ): string => is_int( $value ) ? '%d' : '%s', $fields );
-		$where   = [
-			'id'     => $id,
-			'status' => $only_if_now,
-		];
-		$changed = $wpdb->update( Schema::table( 'proposals' ), $fields, $where, array_values( $formats ), [ '%d', '%s' ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-		return false === $changed ? 0 : (int) $changed;
-	}
-
-	/**
-	 * Change columns of every row of a table that matches.
-	 *
-	 * @since 2.5.0
-	 * @param string              $table  Logical table name.
-	 * @param array<string,mixed> $fields Column values.
-	 * @param array<string,mixed> $where  Column values the row must have.
-	 * @return void
-	 */
-	private function update_where( string $table, array $fields, array $where ): void {
-		global $wpdb;
-		$format = static fn( $value ): string => is_int( $value ) ? '%d' : '%s';
-		$wpdb->update( Schema::table( $table ), $fields, $where, array_values( array_map( $format, $fields ) ), array_values( array_map( $format, $where ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-	}
-
-	/**
 	 * Read a column of ids.
 	 *
 	 * @since 2.5.0
@@ -1096,24 +499,7 @@ class RunStore {
 	}
 
 	/**
-	 * Delete rows by id.
-	 *
-	 * @since 2.5.0
-	 * @param string $table Full table name.
-	 * @param int[]  $ids   Ids.
-	 * @return int Rows deleted.
-	 */
-	private function delete_ids( string $table, array $ids ): int {
-		global $wpdb;
-		if ( array() === $ids ) {
-			return 0;
-		}
-		$list = implode( ',', array_map( 'intval', $ids ) );
-		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE id IN ({$list})", $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
-	}
-
-	/**
-	 * Delete runs with their proposals.
+	 * Delete runs by id.
 	 *
 	 * @since 2.5.0
 	 * @param int[] $run_ids Run ids.
@@ -1125,10 +511,7 @@ class RunStore {
 			return 0;
 		}
 		$list = implode( ',', array_map( 'intval', $run_ids ) );
-		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE run_id IN ({$list})", Schema::table( 'proposals' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
-		$deleted = $this->delete_ids( Schema::table( 'runs' ), $run_ids );
-		$this->forget_waiting();
-		return $deleted;
+		return (int) $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE id IN ({$list})", Schema::table( 'runs' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Integers only.
 	}
 
 	/**

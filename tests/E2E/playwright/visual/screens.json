@@ -49,8 +49,6 @@
 		{ "id": "seo-deep-link", "title": "SEO — deep link", "viewports": [ "desktop" ] },
 		{ "id": "seo-before-after", "title": "SEO — before and after", "viewports": [ "desktop" ] },
 		{ "id": "calendar", "title": "Calendar" },
-		{ "id": "calendar-proposals", "title": "Calendar: proposed posts", "viewports": [ "desktop" ] },
-		{ "id": "activity-review", "title": "Activity: needs your review" },
 		{ "id": "activity-upcoming", "title": "Activity: upcoming", "viewports": [ "desktop" ] },
 		{ "id": "activity-running", "title": "Activity: running now", "viewports": [ "desktop" ] },
 		{ "id": "activity-history", "title": "Activity: history", "viewports": [ "desktop" ] },

@@ -108,7 +108,7 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 		$run_id = $this->store->create( 'drafting-probe', $this->admin, $budget, 'manual', '' );
 		$this->use_route( new BackgroundRoute( $this->text_factory, new ProviderSettings() ) );
 
-		return new RunContext( (array) $this->store->get( $run_id ), $this->store, new Drafting( $this->store ) );
+		return new RunContext( (array) $this->store->get( $run_id ), $this->store, new Drafting() );
 	}
 
 	/**
@@ -144,12 +144,12 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Free days start two days ahead and skip a day with a calendar post and a day with a waiting dated proposal.
+	 * Free days start two days ahead and skip a day with a calendar post and a day with a planned draft.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_free_days_skip_a_calendar_post_and_a_waiting_dated_proposal(): void {
+	public function test_free_days_skip_a_calendar_post_and_a_planned_draft(): void {
 		$context = $this->context();
 		$this->assertSame( [ $this->day( 2 ), $this->day( 3 ) ], $context->free_days( 2 ) );
 
@@ -159,8 +159,16 @@ class BackgroundDraftingTest extends IntegrationTestCase {
 				'post_date'   => $this->day( 2 ) . ' 09:00:00',
 			]
 		);
-		$other = $this->store->create( 'drafting-probe', $this->admin, 0, 'manual', '' );
-		$this->store->add_proposal( $other, 'plan_post', [ 'title' => 'Waiting' ], 'Publish', [ 'scheduled_for' => $this->day( 3 ) . 'T09:00' ] );
+		$this->assertArrayHasKey(
+			'post_id',
+			$this->context()->propose_post(
+				[
+					'title'   => 'Planned',
+					'content' => 'Body',
+				],
+				$this->day( 3 ) . 'T09:00'
+			)
+		);
 
 		$this->assertSame( [ $this->day( 4 ), $this->day( 5 ) ], $this->context()->free_days( 2 ) );
 		$this->assertCount( 5, $this->context()->free_days( 99 ), 'at most the five free days left in the week' );

@@ -7,7 +7,6 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { getErrorMessage } from '../../../src/shared/errors';
 import DraftsTray from './DraftsTray';
 import ListView from './ListView';
-import ProposalDialog from './ProposalDialog';
 import MonthGrid from './MonthGrid';
 import { canDropOn, canMovePosts, targetDateTime } from './moves';
 import { usePostMoves } from './usePostMoves';
@@ -22,7 +21,6 @@ import {
 	todayIso,
 } from './dateMath';
 import { useCalendarPosts } from './useCalendarPosts';
-import { useInbox } from '../inbox/useInbox';
 import { useDraftsTray } from './useDraftsTray';
 
 const HEADING_ID = 'plume-calendar-heading';
@@ -161,7 +159,6 @@ export default function CalendarApp() {
 		userId,
 		writeUrl = '',
 		minLeadMinutes,
-		proposals = null,
 	} = window.plumeData?.calendar ?? {};
 	const canMove = canMovePosts( window.plumeData?.calendar );
 	const today = todayIso();
@@ -195,43 +192,10 @@ export default function CalendarApp() {
 		userId,
 	} );
 	const { posts, loading, error, truncated, reload } = calendarPosts;
-	// What background runs propose to schedule. Only asked for when the server says to, so a site
-	// with no such runs makes no extra request.
-	const inbox = useInbox( { enabled: null !== proposals } );
-	const [ reviewId, setReviewId ] = useState( null );
-	// Set after a decision; focus moves once the dialog has gone, or the dialog's own focus return wins.
-	const [ refocus, setRefocus ] = useState( false );
-	const [ rescheduleBusy, setRescheduleBusy ] = useState( false );
-	const [ rescheduleError, setRescheduleError ] = useState( null );
-	// A proposal is placed by the text the server sent, which is the site's own clock: never
-	// converted through the browser's zone. Ones already being applied are left out until they land as posts.
-	const proposalEntries = useMemo(
-		() =>
-			null === proposals
-				? []
-				: inbox.items
-						.filter(
-							( item ) =>
-								'waiting' === item.status &&
-								item.scheduledFor &&
-								// Not what this person could not approve anyway.
-								false !== item.canSchedule
-						)
-						.map( ( proposal ) => ( {
-							id: `proposal-${ proposal.id }`,
-							date: `${ proposal.scheduledFor }:00`,
-							proposal,
-						} ) ),
-		[ proposals, inbox.items ]
-	);
 	// An undated draft has no day: it belongs to the tray, not the grid.
 	const byDay = useMemo(
-		() =>
-			bucketByDay( [
-				...posts.filter( ( p ) => ! isUndatedDraft( p ) ),
-				...proposalEntries,
-			] ),
-		[ posts, proposalEntries ]
+		() => bucketByDay( posts.filter( ( p ) => ! isUndatedDraft( p ) ) ),
+		[ posts ]
 	);
 	const tray = useDraftsTray( { canEditOthers, userId } );
 	const applyGrid = calendarPosts.applyUpdate;
@@ -295,51 +259,6 @@ export default function CalendarApp() {
 			clearResult();
 		}
 	}, [ result, posts, tray.drafts, clearResult ] );
-
-	const rescheduleProposal = useCallback(
-		async ( id, local ) => {
-			setRescheduleBusy( true );
-			setRescheduleError( null );
-			try {
-				const saved = await inbox.reschedule(
-					id,
-					local.slice( 0, 16 )
-				);
-				if ( saved?.scheduledFor ) {
-					// The entry moves to another day, so its own controls are gone: land on the heading.
-					setRefocus( true );
-					const { formats } = getSettings();
-					speak(
-						sprintf(
-							/* translators: 1: post title, 2: date, 3: time. */
-							__( 'Moved "%1$s" to %2$s at %3$s.', 'plume-pro' ),
-							saved.title || saved.summary,
-							formatCivil( saved.scheduledFor, formats.date ),
-							formatCivil( saved.scheduledFor, formats.time )
-						)
-					);
-				}
-			} catch ( thrown ) {
-				setRescheduleError( thrown );
-			} finally {
-				setRescheduleBusy( false );
-			}
-		},
-		[ inbox ]
-	);
-	const proposalControls = {
-		busy: rescheduleBusy,
-		minLeadMinutes,
-		onReview: setReviewId,
-		onReschedule: rescheduleProposal,
-	};
-
-	useEffect( () => {
-		if ( refocus && null === reviewId ) {
-			document.getElementById( HEADING_ID )?.focus();
-			setRefocus( false );
-		}
-	}, [ refocus, reviewId ] );
 
 	const movePost = useCallback(
 		( post, action, local ) => moves.run( post, action, local ),
@@ -443,39 +362,6 @@ export default function CalendarApp() {
 						</Button>
 					</Notice>
 				) }
-				{ rescheduleError && (
-					<Notice
-						status="error"
-						onRemove={ () => setRescheduleError( null ) }
-					>
-						{ getErrorMessage(
-							rescheduleError,
-							__( 'Could not change that date.', 'plume-pro' )
-						) }
-					</Notice>
-				) }
-				{ null !== proposals && inbox.error && (
-					<Notice status="warning" isDismissible={ false }>
-						{ __(
-							'Could not load the posts waiting for your review.',
-							'plume-pro'
-						) }{ ' ' }
-						<Button variant="link" onClick={ inbox.reload }>
-							{ __( 'Try again', 'plume-pro' ) }
-						</Button>
-					</Notice>
-				) }
-				{ null !== proposals && inbox.total > inbox.items.length && (
-					<Notice status="info" isDismissible={ false }>
-						{ __(
-							'More changes are waiting for you than fit here.',
-							'plume-pro'
-						) }{ ' ' }
-						<a href={ proposals.activityUrl }>
-							{ __( 'Open Activity', 'plume-pro' ) }
-						</a>
-					</Notice>
-				) }
 				{ moves.error && (
 					<Notice status="error" onRemove={ moves.clearError }>
 						{ getErrorMessage(
@@ -542,7 +428,6 @@ export default function CalendarApp() {
 							setView( VIEW_LIST );
 						} }
 						moves={ moveControls }
-						proposals={ proposalControls }
 						canDrop={ canDrop }
 						onDrop={ onDrop }
 					/>
@@ -554,25 +439,9 @@ export default function CalendarApp() {
 						nowMs={ nowMs }
 						writeUrl={ writeUrl }
 						moves={ moveControls }
-						proposals={ proposalControls }
 					/>
 				) }
 			</section>
-			{ null !== reviewId && (
-				<ProposalDialog
-					id={ reviewId }
-					inbox={ inbox }
-					onClose={ () => setReviewId( null ) }
-					onDecided={ ( outcome ) => {
-						setReviewId( null );
-						if ( 'approved' === outcome ) {
-							// The proposal is now a scheduled post: read the month again to show it.
-							reload();
-						}
-						setRefocus( true );
-					} }
-				/>
-			) }
 			<div className="plume-calendar__below">
 				<DraftsTray
 					drafts={ tray.drafts }

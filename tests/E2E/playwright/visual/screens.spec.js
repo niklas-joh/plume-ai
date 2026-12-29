@@ -193,8 +193,7 @@ async function captureUpgrade(
 /**
  * Loads Plume Pro's Calendar and Activity screens: sets the cookie that makes the
  * visual-state mu-plugin load them from the checkout with a background skill, which is
- * what switches on Activity and the Calendar's proposals. Call after prepare(), before
- * the first navigation.
+ * what switches on Activity. Call after prepare(), before the first navigation.
  *
  * @param {import('@playwright/test').Page} page
  * @param {string}                          baseURL Site origin.
@@ -211,18 +210,6 @@ async function enableProScreens( page, baseURL ) {
 }
 
 /**
- * GET /plume-pro/v1/inbox/proposals mock, read by Activity and by the Calendar's proposals.
- *
- * @param {Object} body Response body.
- * @return {Object} Router handler for prepare().
- */
-const inboxHandler = ( body ) => ( {
-	method: 'GET',
-	route: /^\/inbox\/proposals$/,
-	reply: json( 200, body ),
-} );
-
-/**
  * Captures one Activity tab. The tab is chosen by the address, so only that tab asks for runs.
  *
  * @param {Object}                                    args
@@ -230,9 +217,8 @@ const inboxHandler = ( body ) => ( {
  * @param {string}                                    args.baseURL
  * @param {import('@playwright/test').TestInfo}       args.testInfo
  * @param {string}                                    id       Screen id.
- * @param {string}                                    tab      review, upcoming, running or history.
- * @param {Object}                                    inbox    Body for the review inbox.
- * @param {?Object}                                   runs     Body for the runs route, or null for the review tab.
+ * @param {string}                                    tab      upcoming, running or history.
+ * @param {Object}                                    runs     Body for the runs route.
  * @param {(page: import('@playwright/test').Page) => Promise<void>} ready Waits for the state.
  * @return {Promise<void>}
  */
@@ -240,18 +226,16 @@ async function captureActivity(
 	{ page, baseURL, testInfo },
 	id,
 	tab,
-	inbox,
 	runs,
 	ready
 ) {
-	const handlers = [ inboxHandler( inbox ) ];
-	if ( runs ) {
-		handlers.push( {
+	const handlers = [
+		{
 			method: 'GET',
 			route: /^\/activity\/runs$/,
 			reply: json( 200, runs ),
-		} );
-	}
+		},
+	];
 	const log = await prepare( page, { baseURL, handlers } );
 	await enableProScreens( page, baseURL );
 	await page.goto( `${ ADMIN }plume-activity&tab=${ tab }` );
@@ -262,22 +246,15 @@ async function captureActivity(
 /**
  * Captures the Calendar for January 2026 (the visual clock stands at the 15th).
  *
- * @param {Object}                                    args
- * @param {import('@playwright/test').Page}           args.page
- * @param {string}                                    args.baseURL
- * @param {import('@playwright/test').TestInfo}       args.testInfo
- * @param {string}                                    id        Screen id.
- * @param {boolean}                                   proposals Whether background runs propose posts.
- *                                                              The route is mocked either way.
+ * @param {Object}                              args
+ * @param {import('@playwright/test').Page}     args.page
+ * @param {string}                              args.baseURL
+ * @param {import('@playwright/test').TestInfo} args.testInfo
  * @return {Promise<void>}
  */
-async function captureCalendar( { page, baseURL, testInfo }, id, proposals ) {
+async function captureCalendar( { page, baseURL, testInfo } ) {
 	const log = await prepare( page, {
 		baseURL,
-		// Pro's Calendar always asks for proposals once its engine is on.
-		handlers: [
-			inboxHandler( proposals ? fx.INBOX_PROPOSALS : fx.INBOX_EMPTY ),
-		],
 		postLists: { posts: fx.CALENDAR_POSTS, pages: [] },
 	} );
 	await enableProScreens( page, baseURL );
@@ -289,12 +266,10 @@ async function captureCalendar( { page, baseURL, testInfo }, id, proposals ) {
 	await expect(
 		page.getByText( 'Twelve weeknight recipes' ).first()
 	).toBeVisible( { timeout: READY_TIMEOUT } );
-	if ( proposals ) {
-		await expect(
-			page.getByText( 'Five winter soups worth making twice' ).first()
-		).toBeVisible( { timeout: READY_TIMEOUT } );
-	}
-	await shoot( page, testInfo, log, { id } );
+	await expect( page.getByText( 'To review' ).first() ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
+	await shoot( page, testInfo, log, { id: 'calendar' } );
 }
 
 /**
@@ -2368,27 +2343,7 @@ const CAPTURE = {
 	),
 
 	async calendar( args ) {
-		await captureCalendar( args, 'calendar', false );
-	},
-
-	async 'calendar-proposals'( args ) {
-		await captureCalendar( args, 'calendar-proposals', true );
-	},
-
-	async 'activity-review'( args ) {
-		await captureActivity(
-			args,
-			'activity-review',
-			'review',
-			fx.INBOX_PROPOSALS,
-			null,
-			async ( page ) => {
-				await expect( page.locator( '.plume-inbox__card' ) ).toHaveCount(
-					2,
-					{ timeout: READY_TIMEOUT }
-				);
-			}
-		);
+		await captureCalendar( args );
 	},
 
 	async 'activity-upcoming'( args ) {
@@ -2396,7 +2351,6 @@ const CAPTURE = {
 			args,
 			'activity-upcoming',
 			'upcoming',
-			fx.INBOX_EMPTY,
 			fx.RUNS_UPCOMING,
 			async ( page ) => {
 				await expect(
@@ -2411,7 +2365,6 @@ const CAPTURE = {
 			args,
 			'activity-running',
 			'running',
-			fx.INBOX_EMPTY,
 			fx.RUNS_RUNNING,
 			async ( page ) => {
 				await expect(
@@ -2426,7 +2379,6 @@ const CAPTURE = {
 			args,
 			'activity-history',
 			'history',
-			fx.INBOX_EMPTY,
 			fx.RUNS_HISTORY,
 			async ( page ) => {
 				await expect(

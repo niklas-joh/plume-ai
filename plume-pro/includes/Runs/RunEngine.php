@@ -234,8 +234,7 @@ final class RunEngine {
 	 *
 	 * Like start(), it checks nothing about the caller: whoever offers it to a person must check
 	 * that the person owns the run or manages the site. A step already running when this is called
-	 * can still add proposals, so whatever applies a proposal must refuse those of a run that is
-	 * cancelled or failed.
+	 * can still save a draft.
 	 *
 	 * @since 2.5.0
 	 * @param int $run_id Run id.

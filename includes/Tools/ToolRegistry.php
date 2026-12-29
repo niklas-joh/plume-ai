@@ -35,9 +35,9 @@ class ToolRegistry {
 	/**
 	 * Tools the chat never offers the model, though they stay registered and runnable.
 	 *
-	 * `submit_post_content` is a WordPress ability that stored review inbox proposals and
-	 * other software use. Chat edits carry the post body in `plan_update`, so offering
-	 * a second way to write the same body would only invite two calls.
+	 * `submit_post_content` is a WordPress ability that other software uses. Chat edits
+	 * carry the post body in `plan_update`, so offering a second way to write the same
+	 * body would only invite two calls.
 	 *
 	 * @since 2.5.0
 	 * @var string[]

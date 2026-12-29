@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Hooks the run engine, the review routes, and the Calendar and Activity screens.
+ * Hooks the run engine, and the Calendar and Activity screens.
  *
  * @since 2.6.0
  */
@@ -74,7 +74,6 @@ final class Setup {
 		add_action( 'plume_connection_choice', [ OpenJobNotice::class, 'render' ] );
 		add_action( 'init', [ Schema::class, 'maybe_upgrade' ], 5 );
 		add_action( 'rest_api_init', [ Schema::class, 'maybe_upgrade' ], 5 );
-		add_action( 'rest_api_init', [ InboxRestController::class, 'register_routes' ] );
 		add_action( 'rest_api_init', [ ActivityRestController::class, 'register_routes' ] );
 		add_action( 'init', [ self::class, 'first_start' ], 20 );
 	}

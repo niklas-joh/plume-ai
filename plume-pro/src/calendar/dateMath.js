@@ -312,6 +312,10 @@ export function bucketByDay( posts ) {
 	return days;
 }
 
+/** Fields read for a post. `plume_planned` marks a draft a background run saved for its day. */
+export const POST_FIELDS =
+	'id,title,status,date,date_gmt,modified,link,plume_planned';
+
 /**
  * REST path for the posts shown between two civil dates.
  *
@@ -341,7 +345,7 @@ export function rangePath(
 		order: 'asc',
 		per_page: '100',
 		page: String( page ),
-		_fields: 'id,title,status,date,date_gmt,modified,link',
+		_fields: POST_FIELDS,
 	} );
 	// The collection route does not filter by edit permission per item.
 	if ( ! canEditOthers && userId ) {
@@ -377,7 +381,7 @@ export function trayPath( {
 		order: 'desc',
 		per_page: '100',
 		page: String( page ),
-		_fields: 'id,title,status,date,date_gmt,modified,link',
+		_fields: POST_FIELDS,
 	} );
 	if ( ! canEditOthers && userId ) {
 		params.set( 'author', String( userId ) );

@@ -110,7 +110,7 @@ class RunContextBatchTest extends TestCase {
 
 		$store = Mockery::mock( RunStore::class );
 
-		return new RunContext( $run, $store, new Drafting( $store ) );
+		return new RunContext( $run, $store, new Drafting() );
 	}
 
 	/**

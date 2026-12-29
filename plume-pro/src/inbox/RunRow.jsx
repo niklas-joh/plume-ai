@@ -1,7 +1,6 @@
 import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import Badge from '../../../src/shared/Badge';
-import { isSafeHref } from '../../../src/shared/safeHref';
 import {
 	creditsText,
 	dateTimeText,
@@ -136,20 +135,17 @@ function facts( { view, run } ) {
  * One run in a tab of Activity.
  *
  * Everything shown is text: the label, the summary and the sentences were cut to plain text on the
- * server, and React prints them as text, so nothing a run read can become markup here. A link is
- * drawn only when the server sent a URL, which it does only to someone who may edit that post.
+ * server, and React prints them as text, so nothing a run read can become markup here.
  * Stop (Cancel, for a run that has not started) is drawn only when the server says the person may.
  *
  * @param {Object}   props
- * @param {string}   props.view    upcoming, running or history.
- * @param {Object}   props.run     A run from the activity route.
- * @param {boolean}  props.busy    Whether Stop is being sent.
- * @param {Function} props.onStop  Called with the run.
- * @param {number}   props.undoing The proposal being undone, or 0.
- * @param {Function} props.onUndo  Called with an applied change.
+ * @param {string}   props.view   upcoming, running or history.
+ * @param {Object}   props.run    A run from the activity route.
+ * @param {boolean}  props.busy   Whether Stop is being sent.
+ * @param {Function} props.onStop Called with the run.
  * @return {ReactElement} The row.
  */
-export default function RunRow( { view, run, busy, onStop, undoing, onUndo } ) {
+export default function RunRow( { view, run, busy, onStop } ) {
 	const history = 'history' === view;
 	const name = run.label;
 	const shown = facts( { view, run } );
@@ -193,75 +189,6 @@ export default function RunRow( { view, run, busy, onStop, undoing, onUndo } ) {
 							{ error.message } { error.next }
 						</p>
 					) ) }
-				{ history && ( run.links.length > 0 || run.moreLinks > 0 ) && (
-					<div className="plume-activity__applied">
-						<p className="plume-activity__applied-title">
-							{ __( 'Applied changes', 'plume-pro' ) }
-						</p>
-						<ul>
-							{ run.links.map( ( link ) => (
-								<li key={ link.proposalId }>
-									{ link.summary }
-									{ isSafeHref( link.url ) && (
-										<>
-											{ ' ' }
-											<a
-												href={ link.url }
-												aria-label={ sprintf(
-													/* translators: %s: what the change was. */
-													__(
-														'Open the post: %s',
-														'plume-pro'
-													),
-													link.summary
-												) }
-											>
-												{ __(
-													'Open the post',
-													'plume-pro'
-												) }
-											</a>
-										</>
-									) }
-									{ link.canUndo && (
-										<>
-											{ ' ' }
-											<Button
-												variant="link"
-												isDestructive
-												isBusy={
-													undoing === link.proposalId
-												}
-												disabled={ Boolean( undoing ) }
-												accessibleWhenDisabled
-												aria-label={ sprintf(
-													/* translators: %s: what the change was. */
-													__(
-														'Undo: %s',
-														'plume-pro'
-													),
-													link.summary
-												) }
-												onClick={ () => onUndo( link ) }
-											>
-												{ __( 'Undo', 'plume-pro' ) }
-											</Button>
-										</>
-									) }
-								</li>
-							) ) }
-							{ run.moreLinks > 0 && (
-								<li>
-									{ sprintf(
-										/* translators: %d: number of further applied changes not listed. */
-										__( 'and %d more', 'plume-pro' ),
-										run.moreLinks
-									) }
-								</li>
-							) }
-						</ul>
-					</div>
-				) }
 			</div>
 			{ run.canStop && (
 				<div className="plume-activity__actions">

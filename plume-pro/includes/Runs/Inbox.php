@@ -1,6 +1,6 @@
 <?php
 /**
- * Switches and visibility rules of the review inbox.
+ * Switches and visibility rules of the Activity screen.
  *
  * @package Plume\Pro
  */
@@ -14,27 +14,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Who may see a proposal, and whether the inbox is on or worth listing.
+ * Who may see a run, and whether Activity is on or worth listing.
  *
  * @since 2.5.0
  */
 final class Inbox {
 
 	/**
-	 * Whether the review inbox is on. It is on by default; returning false is the kill switch.
+	 * Whether the Activity screen is on. It is on by default; returning false is the kill switch.
 	 *
 	 * With it off there is no menu entry and no route answers. Retention and the privacy tools stay
-	 * on, because they protect data, and so do the proposals already stored.
+	 * on, because they protect data.
 	 *
 	 * @since 2.5.0
 	 * @return bool
 	 */
 	public static function enabled(): bool {
 		/**
-		 * Switch the review inbox off. It is on by default and nothing needs to turn it on.
+		 * Switch the Activity screen off. It is on by default and nothing needs to turn it on.
 		 *
 		 * @since 2.5.0
-		 * @param bool $enabled Whether the inbox is on. Default true.
+		 * @param bool $enabled Whether Activity is on. Default true.
 		 */
 		return false !== \apply_filters( 'plume_review_inbox_enabled', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- A filter Plume has had since 2.5.0.
 	}
@@ -42,7 +42,7 @@ final class Inbox {
 	/**
 	 * Whether the Activity menu entry is worth listing: a run has been stored, or the person can switch a skill on.
 	 *
-	 * A stored run keeps the entry listed after a skill's plugin is deactivated, so waiting proposals stay
+	 * A stored run keeps the entry listed after a skill's plugin is deactivated, so its history stays
 	 * reachable. A skill that can run but has not run yet is listed for an administrator only, who is the one
 	 * who can switch it on, so an editor does not get an empty screen on a site that never opts in.
 	 *
@@ -55,19 +55,6 @@ final class Inbox {
 		}
 
 		return ( new RunStore() )->in_use() || ( \current_user_can( 'manage_options' ) && RunEngine::has_handlers() );
-	}
-
-	/**
-	 * Whether a person may see, approve or reject a proposal: it is one of their runs, or they manage the site.
-	 *
-	 * @since 2.5.0
-	 * @param array<string,mixed> $proposal A proposal as RunStore::proposal() returns it.
-	 * @param int                 $user_id  The person.
-	 * @return bool
-	 */
-	public static function can_see( array $proposal, int $user_id ): bool {
-		return \user_can( $user_id, 'edit_posts' )
-			&& ( (int) $proposal['run_user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
 	}
 
 	/**
@@ -85,19 +72,6 @@ final class Inbox {
 	public static function can_see_run( array $run, int $user_id ): bool {
 		return \user_can( $user_id, 'edit_posts' )
 			&& ( (int) $run['user_id'] === $user_id || \user_can( $user_id, 'manage_options' ) );
-	}
-
-	/**
-	 * How many changes wait for a person to decide, for the badge on the menu.
-	 *
-	 * Cached by RunStore, so it can be a few minutes old if a change lands while it is being counted.
-	 *
-	 * @since 2.5.0
-	 * @param int $user_id The person.
-	 * @return int
-	 */
-	public static function waiting_count( int $user_id ): int {
-		return ( new RunStore() )->count_waiting( self::owner_filter( $user_id ) );
 	}
 
 	/**

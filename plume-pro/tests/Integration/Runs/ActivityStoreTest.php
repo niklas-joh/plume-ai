@@ -13,7 +13,6 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\Runs;
 
 use Plume\Pro\Runs\Schema;
-use Plume\Pro\Runs\Inbox;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Runs\RunStore;
@@ -43,7 +42,6 @@ class ActivityStoreTest extends IntegrationTestCase {
 		parent::set_up();
 		global $wpdb;
 		$wpdb->query( 'DELETE FROM ' . Schema::table( 'runs' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		$wpdb->query( 'DELETE FROM ' . Schema::table( 'proposals' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		$this->store    = new RunStore();
 		RunEngine::reset_handlers();
 	}
@@ -227,181 +225,41 @@ class ActivityStoreTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * The proposals of a run are counted by status, with the codes of the failed ones, and the applied ones are listed.
+	 * A history item carries plain, cut text, and a finished run is described by its summary alone.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_tallies_and_applied_proposals(): void {
-		global $wpdb;
+	public function test_history_items_carry_plain_text(): void {
 		$run = $this->make_run( self::$editor_user_id, 'done', 'now', 2, '2026-12-16 08:00:00' );
-		foreach ( [ 'applied', 'applied', 'rejected', 'failed', 'failed', 'waiting', 'approved' ] as $index => $status ) {
-			$id = $this->store->add_proposal( $run, 'plan_post', [ 'title' => "t{$index}" ], "Change {$index}", [] );
-			$wpdb->update( Schema::table( 'proposals' ), [ 'status' => $status, 'error_code' => 'failed' === $status ? ( 3 === $index ? 'apply_exception' : 'apply_interrupted' ) : '', 'result' => wp_json_encode( [ 'post_id' => 0 ] ) ], [ 'id' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		}
-
-		$tallies = $this->store->proposal_tallies( [ $run, 999999 ] );
-		$counts  = $tallies[ $run ]['counts'];
-		ksort( $counts );
-		$this->assertSame(
-			[
-				'applied'  => 2,
-				'approved' => 1,
-				'failed'   => 2,
-				'rejected' => 1,
-				'waiting'  => 1,
-			],
-			$counts
-		);
-		$this->assertSame( [ 'apply_exception', 'apply_interrupted' ], $tallies[ $run ]['codes'] );
-		$this->assertArrayNotHasKey( 999999, $tallies );
-		$this->assertSame( [], $this->store->proposal_tallies( [] ) );
-		$this->assertCount( 2, $this->store->applied_proposals( [ $run ] ) );
-		$this->assertSame( [], $this->store->applied_proposals( [] ) );
-	}
-
-	/**
-	 * The route reports the outcome, the errors and the applied changes, and says how many more there are.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_history_items_carry_the_outcome_errors_and_links(): void {
-		global $wpdb;
-		$author = self::factory()->user->create( [ 'role' => 'editor' ] );
-		$post   = self::factory()->post->create( [ 'post_author' => $author, 'post_status' => 'draft' ] );
-		$run    = $this->make_run( self::$editor_user_id, 'done', 'now', 2, '2026-12-16 08:00:00' );
 		$this->store->update( $run, [ 'summary' => '<script>alert(1)</script>Reviewed ' . str_repeat( 'y', 300 ) ] );
-		for ( $i = 0; $i < 7; $i++ ) {
-			$id = $this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], "Draft {$i} <b>bold</b>", [] );
-			$wpdb->update( Schema::table( 'proposals' ), [ 'status' => 'applied', 'result' => wp_json_encode( [ 'post_id' => 0 === $i ? $post : 0 ] ) ], [ 'id' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		}
 
 		$item = $this->list_as( self::$editor_user_id, [ 'view' => 'history' ] )->get_data()['items'][0];
 
-		$this->assertSame( 'Proposed 7 changes: 7 approved.', $item['outcome'] );
-		$this->assertSame( RunPresenter::MAX_LINKS, count( $item['links'] ) );
-		$this->assertSame( 7 - RunPresenter::MAX_LINKS, $item['moreLinks'] );
-		$this->assertSame( get_edit_post_link( $post, 'raw' ), $item['links'][0]['url'], 'An editor may open a post by another editor.' );
-		$this->assertSame( '', $item['links'][1]['url'], 'A change that made no post has no link.' );
-		$this->assertStringNotContainsString( '<', $item['links'][0]['summary'] );
+		$this->assertSame( '', $item['outcome'] );
 		$this->assertStringNotContainsString( '<', $item['summary'] );
 		$this->assertStringEndsWith( '…', $item['summary'] );
 		$this->assertSame( '', $item['ownerName'] );
 	}
 
 	/**
-	 * A contributor gets no link to a post they may not edit, and an administrator sees whose run it is.
+	 * An administrator sees whose run it is.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_a_link_needs_the_right_to_edit_that_post_and_an_administrator_sees_the_owner(): void {
-		global $wpdb;
+	public function test_an_administrator_sees_the_owner(): void {
 		$contributor = self::factory()->user->create( [ 'role' => 'contributor', 'display_name' => 'Casey Contributor' ] );
 		$admin       = self::factory()->user->create( [ 'role' => 'administrator' ] );
-		$post        = self::factory()->post->create( [ 'post_author' => self::$editor_user_id, 'post_status' => 'draft' ] );
-		$run         = $this->make_run( $contributor, 'done', 'now', 1, '2026-12-16 09:00:00' );
-		$id          = $this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'Made a draft', [] );
-		$wpdb->update( Schema::table( 'proposals' ), [ 'status' => 'applied', 'result' => wp_json_encode( [ 'post_id' => $post ] ) ], [ 'id' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$this->make_run( $contributor, 'done', 'now', 1, '2026-12-16 09:00:00' );
 
-		$own   = $this->list_as( $contributor, [ 'view' => 'history' ] )->get_data()['items'][0];
-		$admin_view = $this->list_as( $admin, [ 'view' => 'history' ] )->get_data()['items'][0];
+		$item = $this->list_as( $admin, [ 'view' => 'history' ] )->get_data()['items'][0];
 
-		$this->assertSame( '', $own['links'][0]['url'] );
-		$this->assertSame( get_edit_post_link( $post, 'raw' ), $admin_view['links'][0]['url'] );
-		$this->assertSame( 'Casey Contributor', $admin_view['ownerName'] );
+		$this->assertSame( 'Casey Contributor', $item['ownerName'] );
 	}
 
 	/**
-	 * The badge count is the inbox total for the same person.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_badge_count_equals_the_inbox_total(): void {
-		global $wpdb;
-		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
-		$admin = self::factory()->user->create( [ 'role' => 'administrator' ] );
-		$mine  = $this->make_run( self::$editor_user_id, 'done', 'now', 1, gmdate( 'Y-m-d H:i:s' ) );
-		$theirs = $this->make_run( $other, 'done', 'now', 1, gmdate( 'Y-m-d H:i:s' ) );
-		foreach ( [ [ $mine, 'waiting' ], [ $mine, 'approved' ], [ $mine, 'applied' ], [ $theirs, 'waiting' ] ] as [ $run, $status ] ) {
-			$id = $this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
-			$wpdb->update( Schema::table( 'proposals' ), [ 'status' => $status ], [ 'id' => $id ] ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		}
-
-		foreach ( [ self::$editor_user_id, $admin ] as $user ) {
-			wp_set_current_user( $user );
-			$request = new \WP_REST_Request( 'GET', '/plume-pro/v1/inbox/proposals' );
-			$request->set_param( 'status', 'waiting' );
-			$total = rest_do_request( $request )->get_data()['total'];
-			$this->assertSame( $total, Inbox::waiting_count( $user ) );
-		}
-		$this->assertSame( 2, Inbox::waiting_count( self::$editor_user_id ) );
-		$this->assertSame( 3, Inbox::waiting_count( $admin ) );
-	}
-
-	/**
-	 * The badge count is cached, so a second look costs no query, and it follows every change to what is waiting.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_the_cached_badge_count_follows_every_change(): void {
-		$user = self::$editor_user_id;
-		$run  = $this->make_run( $user, 'done', 'now', 1, gmdate( 'Y-m-d H:i:s' ) );
-		$ids  = [];
-		for ( $i = 0; $i < 3; $i++ ) {
-			$ids[] = $this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
-		}
-		$this->assertSame( 3, $this->store->count_waiting( $user ) );
-
-		$queries = get_num_queries();
-		$this->assertSame( 3, $this->store->count_waiting( $user ) );
-		$this->assertSame( $queries, get_num_queries(), 'A second look costs no query.' );
-
-		$this->assertTrue( $this->store->reject_proposal( $ids[0], $user ) );
-		$this->assertSame( 2, $this->store->count_waiting( $user ), 'After a rejection.' );
-
-		$this->assertTrue( $this->store->claim_proposal( $ids[1], $user ) );
-		$this->assertTrue( $this->store->finish_proposal( $ids[1], 'applied', '', [] ) );
-		$this->assertSame( 1, $this->store->count_waiting( $user ), 'After an approval.' );
-
-		$this->store->settle_proposals( gmdate( 'Y-m-d H:i:s', time() + MINUTE_IN_SECONDS ), gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ) );
-		$this->assertSame( 0, $this->store->count_waiting( $user ), 'After expiry.' );
-
-		$this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
-		$this->assertSame( 1, $this->store->count_waiting( $user ), 'After a new proposal.' );
-
-		$this->store->delete_for_user( $user );
-		$this->assertSame( 0, $this->store->count_waiting( $user ), 'After the runs are deleted.' );
-	}
-
-	/**
-	 * A background run holds the options it loaded when it started. A count an admin page stores while the run is
-	 * still working has to go all the same when the run adds a proposal.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_a_long_running_request_still_drops_a_count_stored_meanwhile(): void {
-		$user = self::$editor_user_id;
-		$run  = $this->make_run( $user, 'done', 'now', 1, gmdate( 'Y-m-d H:i:s' ) );
-		update_option( RunStore::WAITING_OPTION, [], true );
-		$loaded_at_start = wp_load_alloptions();
-
-		// Another request: an admin page stores a count.
-		$this->assertSame( 0, $this->store->count_waiting( $user ) );
-		wp_cache_set( 'alloptions', $loaded_at_start, 'options' );
-
-		$this->store->add_proposal( $run, 'plan_post', [ 'title' => 't' ], 'w', [] );
-
-		wp_cache_flush();
-		$this->assertSame( 1, $this->store->count_waiting( $user ) );
-	}
-
-	/**
-	 * The route needs the inbox switched on and edit_posts, and rejects bad arguments.
+	 * The route needs Activity switched on and edit_posts, and rejects bad arguments.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void

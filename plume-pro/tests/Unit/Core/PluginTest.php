@@ -16,6 +16,7 @@ use Plume\Pro\Core\Compat;
 use Plume\Pro\Core\Plugin;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Licensing\PrivacyPolicy;
+use Plume\Pro\Runs\PlannedPosts;
 use Plume\Pro\Runs\RunPrivacy;
 use Plume\Pro\SiteSetup\SetupPrivacy;
 use Plume\Pro\Skills\PlanMyWeekSchedule;
@@ -85,6 +86,7 @@ class PluginTest extends TestCase {
 		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_exporters', [ RunPrivacy::class, 'add_exporter' ] ) );
 		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_erasers', [ RunPrivacy::class, 'add_eraser' ] ) );
 		$this->assertNotFalse( has_action( 'delete_user', [ Plugin::class, 'on_delete_user' ] ) );
+		$this->assertNotFalse( has_filter( 'wp_insert_post_data', [ PlannedPosts::class, 'date_on_publish' ] ) );
 		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_exporters', [ SetupPrivacy::class, 'add_exporter' ] ) );
 		$this->assertNotFalse( has_filter( 'wp_privacy_personal_data_erasers', [ SetupPrivacy::class, 'add_eraser' ] ) );
 		$this->assertNotFalse( has_action( 'delete_user', [ SetupPrivacy::class, 'on_delete_user' ] ) );
@@ -121,6 +123,25 @@ class PluginTest extends TestCase {
 		$this->assertNotFalse( has_action( 'admin_notices', [ Compat::class, 'render_engine_notice' ] ) );
 		$this->assertNotFalse( has_action( 'admin_init', [ PrivacyPolicy::class, 'add_content' ] ) );
 		$this->assertFalse( has_action( 'admin_menu', [ \Plume\Pro\Admin\Menu::class, 'add_pages' ] ) );
+		$this->assertFalse( has_action( PlanMyWeekSchedule::HOOK, [ PlanMyWeekSchedule::class, 'fire' ] ) );
+	}
+
+	/**
+	 * A Plume AI without dated drafts keeps the Calendar and leaves only Plan my week out.
+	 */
+	public function test_a_plume_ai_without_dated_drafts_keeps_the_screens_and_asks_for_an_update(): void {
+		if ( ! Compat::check() || ! \Plume\Pro\Runs\Setup::available() ) {
+			$this->markTestSkipped( 'This copy of Plume AI has no background features to start.' );
+		}
+		\Patchwork\redefine(
+			\Plume\Extension\Api::class . '::supports',
+			static fn( string $capability ) => in_array( $capability, array_merge( Compat::REQUIRED_CAPABILITIES, \Plume\Pro\Runs\Setup::REQUIRED_CAPABILITIES ), true )
+		);
+
+		Plugin::on_plume_loaded();
+
+		$this->assertNotFalse( has_action( 'admin_notices', [ Compat::class, 'render_plan_notice' ] ) );
+		$this->assertNotFalse( has_action( 'admin_menu', [ \Plume\Pro\Admin\Menu::class, 'add_pages' ] ) );
 		$this->assertFalse( has_action( PlanMyWeekSchedule::HOOK, [ PlanMyWeekSchedule::class, 'fire' ] ) );
 	}
 
@@ -194,6 +215,7 @@ class PluginTest extends TestCase {
 		Functions\expect( 'switch_to_blog' )->never();
 		Functions\expect( 'get_posts' )->once()->andReturn( [ 11, 12 ] );
 		Functions\expect( 'wp_delete_post' )->twice();
+		Functions\expect( 'delete_post_meta_by_key' )->once()->with( PlannedPosts::META );
 		Functions\when( '_get_cron_array' )->justReturn(
 			[
 				1700000000 => [
@@ -251,6 +273,7 @@ class PluginTest extends TestCase {
 		);
 		Functions\expect( 'restore_current_blog' )->twice();
 		Functions\when( 'get_posts' )->justReturn( [] );
+		Functions\when( 'delete_post_meta_by_key' )->justReturn( true );
 		Functions\when( '_get_cron_array' )->justReturn( [] );
 		Functions\when( 'delete_option' )->justReturn( true );
 
@@ -294,6 +317,7 @@ class PluginTest extends TestCase {
 		};
 		Functions\when( 'is_multisite' )->justReturn( false );
 		Functions\when( 'get_posts' )->justReturn( [] );
+		Functions\when( 'delete_post_meta_by_key' )->justReturn( true );
 		Functions\when( '_get_cron_array' )->justReturn( [] );
 		Functions\when( 'delete_option' )->justReturn( true );
 		Functions\when( 'get_option' )->justReturn( $free_db_version );

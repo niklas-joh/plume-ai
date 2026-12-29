@@ -15,6 +15,7 @@ use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
 use Plume\Pro\Licensing\UpdateGuard;
 use Plume\Pro\Pages\PageLayouts;
+use Plume\Pro\Runs\PlannedPosts;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunPrivacy;
 use Plume\Pro\Runs\RunRetention;
@@ -86,6 +87,8 @@ final class Plugin {
 		CheckPrivacy::register();
 		add_action( WordsStore::PRUNE_HOOK, [ WordsStore::class, 'prune' ] );
 		add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
+		// Planned drafts outlive the run engine, so publishing one is dated correctly whatever Plume AI is doing.
+		PlannedPosts::register();
 	}
 
 	/**
@@ -102,7 +105,7 @@ final class Plugin {
 	}
 
 	/**
-	 * Delete a user's runs and proposals with them.
+	 * Delete a user's runs with them.
 	 *
 	 * @since 2.6.0
 	 * @param int|string $user_id The user being deleted.
@@ -157,6 +160,9 @@ final class Plugin {
 		if ( Setup::available() ) {
 			Setup::register();
 			Skills::register();
+			if ( ! Skills::plan_my_week_available() ) {
+				add_action( 'admin_notices', [ Compat::class, 'render_plan_notice' ] );
+			}
 			// Runs in the background, so it needs the run engine.
 			if ( Api::supports( 'content.words' ) && Api::supports( 'content.descriptions' ) ) {
 				SiteCheck::register();
@@ -230,6 +236,8 @@ final class Plugin {
 
 		self::unschedule_engine_actions();
 		self::delete_run_data();
+		// The planned drafts are the site's own posts and stay.
+		delete_post_meta_by_key( PlannedPosts::META );
 
 		foreach ( (array) _get_cron_array() as $events ) {
 			foreach ( array_keys( (array) $events ) as $hook ) {

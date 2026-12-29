@@ -1,11 +1,9 @@
 import { useState } from '@wordpress/element';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 import { TabPanel } from '@wordpress/components';
-import InboxApp from './InboxApp';
 import RunsTab from './RunsTab';
-import { useInbox } from './useInbox';
 
-const TAB_NAMES = [ 'review', 'upcoming', 'running', 'history' ];
+const TAB_NAMES = [ 'upcoming', 'running', 'history' ];
 
 /**
  * The tab named in the address (`?tab=history`), when it is one of ours.
@@ -17,38 +15,25 @@ const TAB_NAMES = [ 'review', 'upcoming', 'running', 'history' ];
 function tabFromUrl() {
 	try {
 		const name = new URL( window.location.href ).searchParams.get( 'tab' );
-		return TAB_NAMES.includes( name ) ? name : 'review';
+		return TAB_NAMES.includes( name ) ? name : TAB_NAMES[ 0 ];
 	} catch {
-		return 'review';
+		return TAB_NAMES[ 0 ];
 	}
 }
 
 /**
- * The Activity tab of the Calendar: what Plume has for you to review, what is coming up, what is running and what it has finished.
+ * The Activity tab of the Calendar: what is coming up, what is running and what has finished.
  *
- * Owns the review inbox's state so the first tab's title can carry the number waiting. The run tabs
- * ask for their own data, and only the tab on screen does: a tab that is not selected is told it is
- * not active, so it sends nothing and polls nothing.
+ * Each tab asks for its own data, and only the tab on screen does: a tab that is not selected is told
+ * it is not active, so it sends nothing and polls nothing.
  *
  * @return {ReactElement} The tab's body.
  */
 export default function ActivityApp() {
-	const inbox = useInbox();
 	const [ initial ] = useState( tabFromUrl );
 	const [ current, setCurrent ] = useState( initial );
 
 	const tabs = [
-		{
-			name: 'review',
-			title:
-				inbox.total > 0
-					? sprintf(
-							/* translators: %d: number of changes waiting for review. */
-							__( 'Needs your review (%d)', 'plume-pro' ),
-							inbox.total
-						)
-					: __( 'Needs your review', 'plume-pro' ),
-		},
 		{ name: 'upcoming', title: __( 'Upcoming', 'plume-pro' ) },
 		{ name: 'running', title: __( 'Running now', 'plume-pro' ) },
 		{ name: 'history', title: __( 'History', 'plume-pro' ) },
@@ -61,18 +46,13 @@ export default function ActivityApp() {
 			initialTabName={ initial }
 			onSelect={ setCurrent }
 		>
-			{ ( tab ) =>
-				'review' === tab.name ? (
-					<InboxApp inbox={ inbox } />
-				) : (
-					<RunsTab
-						key={ tab.name }
-						view={ tab.name }
-						active={ current === tab.name }
-						onUndo={ inbox.reload }
-					/>
-				)
-			}
+			{ ( tab ) => (
+				<RunsTab
+					key={ tab.name }
+					view={ tab.name }
+					active={ current === tab.name }
+				/>
+			) }
 		</TabPanel>
 	);
 }

@@ -19,10 +19,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * A step's only way to read or change the site, so the safety rules live in one place.
  *
- * A step changes nothing on the site. It can ask for text, and it can propose a new post with a date,
- * which waits for a person to decide. Plume AI checks a proposal as the run's user before it is stored.
- * A run that has read text written by others is marked (taint()), and what it proposes must be read one
- * by one.
+ * A step publishes and schedules nothing. It can ask for text, and it can save a new post as a draft dated
+ * on a day, which waits for a person. Plume AI checks, as the run's user, that they may schedule it.
+ * A run that has read text written by others is marked (taint()).
  *
  * @since 2.5.0
  */
@@ -75,12 +74,12 @@ final class RunContext {
 	 *
 	 * @since 2.5.0
 	 * @param array<string,mixed> $run      The run row, as RunStore::get() returns it.
-	 * @param RunStore            $store    Where the run and its proposals are kept.
+	 * @param RunStore            $store    Where the run is kept.
 	 * @param Drafting|null       $drafting Drafting helpers. Built on the same store when omitted.
 	 */
 	public function __construct( private array $run, private RunStore $store, ?Drafting $drafting = null ) {
 		$this->tainted  = (bool) ( $run['tainted'] ?? false );
-		$this->drafting = $drafting ?? new Drafting( $store );
+		$this->drafting = $drafting ?? new Drafting();
 		$this->engine   = self::read_engine_state( (array) ( $run['state'] ?? [] ) );
 	}
 
@@ -247,8 +246,7 @@ final class RunContext {
 	/**
 	 * Free civil days in the next week, starting two days ahead.
 	 *
-	 * A day is taken when a post is on the calendar for it or a dated
-	 * proposal is waiting for a decision.
+	 * A day is taken when a post is on the calendar for it, planned drafts included.
 	 *
 	 * @since 2.5.0
 	 * @param int $max Most days to return, 1 to 7.
@@ -456,35 +454,26 @@ final class RunContext {
 	}
 
 	/**
-	 * Propose a new post for a day, for a person to approve.
+	 * Propose a new post for a day: a draft with that date, for a person to review and schedule.
 	 *
-	 * Nothing is scheduled until someone approves it. Plume AI checks, as the run's user, that they may
-	 * schedule that kind of post, that publishing is on and that the date can be used.
+	 * Plume AI checks, as the run's user, that they may schedule that kind of post, that publishing is on
+	 * and that the date can be used.
 	 *
 	 * @since 2.6.0
 	 * @param array<string,mixed> $post          `title`, `content`, and optionally `post_type`, `meta_fields`, `analysis` and `outline`.
-	 * @param string              $summary       One plain sentence saying what would change.
 	 * @param string              $scheduled_for Local date and time in the site's zone, such as `2026-12-24T09:30`.
-	 * @return array{proposed?: bool, proposal_id?: int, error?: string} The proposal, or a sentence saying why not.
+	 * @return array{proposed?: bool, post_id?: int, error?: string} The draft, or a sentence saying why not.
 	 */
-	public function propose_post( array $post, string $summary, string $scheduled_for ): array {
-		$checked = ScheduledPosts::check( $post, $scheduled_for, $this->user_id() );
-		if ( isset( $checked['code'] ) ) {
-			return [ 'error' => $checked['message'] ];
+	public function propose_post( array $post, string $scheduled_for ): array {
+		$draft = ScheduledPosts::create_draft( $post, $scheduled_for, $this->user_id() );
+		if ( isset( $draft['code'] ) ) {
+			return [ 'error' => $draft['message'] ];
 		}
-		$date = ScheduledPosts::date( $checked['date'] );
-		if ( (int) ( $date['timestamp'] ?? 0 ) > time() + RunRetention::proposal_expiry_seconds() ) {
-			return [ 'error' => \__( 'That date is further ahead than a proposal is kept for waiting. Choose an earlier date.', 'plume-pro' ) ];
-		}
-
-		$id = $this->store->add_proposal( $this->run_id(), 'plan_post', $checked['post'], $summary, [ 'scheduled_for' => $checked['date'] ] );
-		if ( 0 === $id ) {
-			return [ 'error' => \__( 'The change could not be saved for review. It may be too long.', 'plume-pro' ) ];
-		}
+		PlannedPosts::mark( $draft['post_id'] );
 
 		return [
-			'proposed'    => true,
-			'proposal_id' => $id,
+			'proposed' => true,
+			'post_id'  => $draft['post_id'],
 		];
 	}
 }

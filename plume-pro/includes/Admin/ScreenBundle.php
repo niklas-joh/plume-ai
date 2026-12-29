@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The one place a screen's bundle under `assets/build/` is enqueued from.
+ * Enqueues the script and style a screen has built under `assets/build/`.
  *
  * @since NEXT_VERSION
  */

@@ -189,7 +189,8 @@ class ChatRestController {
 	 *                     a dropped connection is not run or charged twice.
 	 * @since NEXT_VERSION A new post draft, or a change to a saved post, waiting for review is sent
 	 *                     to the AI with the message (see WaitingDraft), unless `has_own_draft` says
-	 *                     the message holds it. So is a note of the page changes not yet applied.
+	 *                     the message holds it. Without `has_own_draft`, a note of the page
+	 *                     changes not yet applied goes with it.
 	 * @throws \Throwable Rethrown after the unanswered message is removed. A ProviderException is
 	 *                    caught and mapped to a response instead (see fail_turn()).
 	 */

@@ -226,6 +226,11 @@ class ElementorChangeTest extends IntegrationTestCase {
 		$this->assertSame( 'waiting', ElementorChange::state( get_post( $this->page ), $change )['state'] );
 		$this->assertSame( [ $this->page ], EditCard::waiting_pages( $chat ) );
 
+		// A page in the bin cannot take the change, though its data is unchanged.
+		wp_trash_post( $this->page );
+		$this->assertSame( [], EditCard::waiting_pages( $chat ) );
+		wp_untrash_post( $this->page );
+
 		update_post_meta( $this->page, '_elementor_data', wp_slash( '[]' ) );
 
 		$this->assertSame( 'gone', ElementorChange::state( get_post( $this->page ), $change )['state'] );

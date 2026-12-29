@@ -45,7 +45,7 @@ final class WaitingDraft {
 	 * @return string '' when nothing waits that the AI should know of, or the sending is switched off.
 	 *                Otherwise it ends where the person's own message begins.
 	 */
-	public static function of( int $user_id, int $conv_id, array $messages = [] ): string {
+	public static function of( int $user_id, int $conv_id, array $messages ): string {
 		/**
 		 * Filters whether chat tells the AI what waits for the person: an unsaved draft, a
 		 * proposed change to a saved post, or a change to be applied on a page.

@@ -108,13 +108,21 @@ final class ChatChange {
 	 */
 	public static function still_applies( int $post_id, array $kept ): bool {
 		// Only an Elementor change has a fingerprint.
-		return isset( $kept['fingerprint'] )
-			? ElementorPage::fingerprint( $post_id ) === $kept['fingerprint']
-			: self::requests()->still_applies( $post_id, $kept );
+		if ( ! isset( $kept['fingerprint'] ) ) {
+			return self::requests()->still_applies( $post_id, $kept );
+		}
+
+		// Binning a page or losing the right to edit it leaves its fingerprint as it was.
+		return 'trash' !== \get_post_status( $post_id )
+			&& \current_user_can( 'edit_post', $post_id )
+			&& ElementorPage::fingerprint( $post_id ) === $kept['fingerprint'];
 	}
 
 	/**
 	 * What works out and checks changes of block pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return PageChangeRequest
 	 */
 	private static function requests(): PageChangeRequest {
 		return new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );

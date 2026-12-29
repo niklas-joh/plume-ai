@@ -15,8 +15,9 @@
  * Upgrade shots alone and is safe with parallel workers. It also pins the cached
  * usage breakdown (#1134), so the "This month on this site: …" line renders.
  *
- * Inert unless all of these hold: a `local` environment, an admin request, and
- * a cookie naming one of the known states.
+ * Inert outside a `local` environment. The pinned states also need an admin
+ * request and a cookie naming one, the other fixtures a cookie or a query
+ * argument of their own.
  *
  * @package Plume
  */

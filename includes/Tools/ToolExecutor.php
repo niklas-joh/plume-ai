@@ -404,6 +404,8 @@ class ToolExecutor {
 			return $note;
 		}
 		$note .= ' When only words change, also send word_changes in that call: each old piece of text, copied exactly from the page, and its new text.';
+		// Said here, so no request is spent on a change that the page's own box cannot make.
+		$note .= ' Its title, status and custom fields cannot be changed from chat: for those, do not call plan_update, and tell the person to change them in the page editor.';
 		if ( null === PageCreation::refusal( $user_id ) && NewVersion::suits( $post ) ) {
 			$note .= \sprintf( ' Only if they ask for a whole new layout or redesign, call plan_page instead, with from_page set to %d and no sections: it writes a separate draft and leaves this page as it is.', $post->ID );
 		}

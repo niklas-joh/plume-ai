@@ -300,6 +300,7 @@ class LayoutGuardTest extends IntegrationTestCase {
 		foreach ( [ $plain, $this->make_post( self::DESIGNED ) ] as $post_id ) {
 			$this->assertStringContainsString( 'plan_update', $read( $post_id ) );
 			$this->assertStringContainsString( 'from_page set to ' . $post_id, $read( $post_id ) );
+			$this->assertStringContainsString( 'custom fields cannot be changed from chat', $read( $post_id ) );
 		}
 		foreach ( [ $video, $empty ] as $post_id ) {
 			$this->assertStringContainsString( 'plan_update', $read( $post_id ) );

@@ -271,7 +271,7 @@ final class PageChangeRequest {
 			return null;
 		}
 		$result = self::checked( [ 'changes' => $operations ], $prepared['page'], 0 );
-		// New words never bring an address with them or take one away.
+		// Links and pictures stay as they are: a swap never changes where one goes.
 		if ( \is_wp_error( $result ) || null === $result['sections'] || [] !== $result['addresses']['added'] || [] !== $result['addresses']['removed'] ) {
 			return null;
 		}

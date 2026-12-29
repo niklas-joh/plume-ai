@@ -126,6 +126,7 @@ class WordSwapTest extends IntegrationTestCase {
 			'only in a link address'           => [ self::paragraph( 'Visit <a href="/shop">us</a> today.' ), $one( 'shop', 'store' ) ],
 			'a new link'                       => [ $page, $one( 'ten', '[ten](https://example.org)' ) ],
 			'a new line'                       => [ $page, $one( 'ten', "nine\nsharp" ) ],
+			'a character nobody can see'       => [ $page, $one( 'ten', "ni\u{200B}ne" ) ],
 			'nothing to find'                  => [ $page, $one( ' ' ) ],
 			'not a list of pairs'              => [ $page, [ 'ten' ] ],
 			'a pair without words'             => [ $page, [ [ 'find' => 'ten' ] ] ],

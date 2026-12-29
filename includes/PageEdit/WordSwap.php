@@ -51,8 +51,9 @@ final class WordSwap {
 	/**
 	 * The text changes that swap each piece of text.
 	 *
-	 * Neither side may hold a new line or a mark character, so no link, shortcode or formatting
-	 * can be added or cut. The result still has to pass the checks every change passes.
+	 * Neither side may hold a new line, a mark character or an invisible one, so no link,
+	 * shortcode or formatting can be added or cut, and nothing goes in that cannot be seen.
+	 * The result still has to pass the checks every change passes.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $content Block content of a page or post.
@@ -142,7 +143,8 @@ final class WordSwap {
 		// A page read for the model keeps entities such as &#8217;.
 		$text = html_entity_decode( $pair[ $side ], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 
-		return false === strpbrk( $text, "\r\n\\*[]`" ) ? $text : null;
+		// \p{C} covers new lines, zero-width and direction characters. Text that is not UTF-8 fails too.
+		return false === strpbrk( $text, '\\*[]`' ) && 0 === preg_match( '/\p{C}/u', $text ) ? $text : null;
 	}
 
 	/**

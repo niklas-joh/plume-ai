@@ -16,6 +16,7 @@ use Plume\Extension\Content;
 use Plume\PageEdit\ChatChange;
 use Plume\PageEdit\EditCard;
 use Plume\PageEdit\ElementorPage;
+use Plume\PageEdit\WaitingChange;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
@@ -391,7 +392,8 @@ final class TurnRunner {
 				if ( ! $is_open && ! $observer->should_stop() ) {
 					$subject = ChatSteps::entry( 'page_change', [], [ 'title' => $edit_card['title'] ] )['subject'];
 					$observer->on_step_start( $iteration, 'page_change' );
-					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface, $edit_words );
+					$earlier              = EditCard::changes( $context->store->get_messages( $context->conv_id ), $edit_card['id'] );
+					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface, $edit_words, $earlier );
 					$credits_accumulated += $prepared['credits'];
 					$observer->on_step_end( $iteration, 'page_change', $prepared['ready'], ChatSteps::label( 'page_change', $subject ) );
 					$steps[] = [
@@ -405,7 +407,11 @@ final class TurnRunner {
 					if ( isset( $prepared['reply'] ) ) {
 						$message = $prepared['reply'];
 					} elseif ( $prepared['ready'] ) {
-						$message = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
+						$message = $prepared['replaces']
+							? __( 'Here is the change for that page, together with the one you had not applied yet. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' )
+							: __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
+					} elseif ( $prepared['replaces'] ) {
+						$message = WaitingChange::dropped_message();
 					} elseif ( '' !== $prepared['change'] ) {
 						// The model's own words stay on the card: they never become part of the chat.
 						$message = __( 'That page is changed in the page editor, and nothing has been changed yet. Open the page below to ask again, which uses credits.', 'plume' );

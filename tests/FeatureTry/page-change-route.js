@@ -1,8 +1,9 @@
 /**
- * Ask from Plume home to change the words of a plain published page, then to redesign it,
- * naming it by its title only. The real model picks the tools. Neither request may open the
- * post drawer: the wording change is made and saved as a page, and the redesign is a separate
- * draft that leaves the page as it is.
+ * Ask from Plume home to change the words of a plain published page, ask for one more change
+ * before applying the first, then to redesign it, naming it by its title only. The real model
+ * picks the tools. No request may open the post drawer: both wording changes are applied from
+ * the one newest card and saved as a page, and the redesign is a separate draft that leaves
+ * the page as it is.
  */
 'use strict';
 
@@ -42,7 +43,12 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await ask(
 		'On my Visiting the bakery page, change the Sunday opening time from ten to nine.'
 	);
-	const open = page.getByRole( 'link', { name: /^Open the page/ } );
+	await page.getByRole( 'link', { name: /^Open the page/ } ).waitFor();
+	// The second change is asked for while the first is still waiting.
+	await ask(
+		'On that page, also say we open from Wednesday to Saturday, not Tuesday.'
+	);
+	const open = page.getByRole( 'link', { name: /^Open the page/ } ).nth( 1 );
 	await open.waitFor();
 	await noDrawer();
 	await shot( 'page-change-card' );
@@ -64,6 +70,9 @@ module.exports = async ( { page, url, ask, shot } ) => {
 
 	await home();
 	const before = await content();
+	if ( ! before.includes( 'nine' ) || ! before.includes( 'Wednesday' ) ) {
+		throw new Error( 'The saved page does not hold both changes.' );
+	}
 	await ask( 'Now give my Visiting the bakery page a whole new design.' );
 	await page.getByRole( 'button', { name: 'Open the page' } ).waitFor();
 	await noDrawer();

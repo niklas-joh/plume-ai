@@ -61,6 +61,8 @@ class SeoModule {
 
 	/**
 	 * User meta saying that this person has closed the line about Plume Pro's site check.
+	 *
+	 * @since NEXT_VERSION
 	 */
 	private const CHECK_HINT_CLOSED = 'plume_seo_site_check_hint';
 
@@ -106,7 +108,7 @@ class SeoModule {
 
 		ScreenAssets::enqueue_script( 'seo' );
 
-		\wp_localize_script( 'plume-seo', 'plumeData', ScreenData::for_lists() + [ 'siteCheckHint' => self::site_check_hint() ] );
+		\wp_localize_script( 'plume-seo', 'plumeData', array_merge( ScreenData::for_lists(), [ 'siteCheckHint' => self::site_check_hint() ] ) );
 
 		// wp-components: the list and work areas are core parts, whose styles are
 		// not loaded on every admin page.
@@ -123,7 +125,10 @@ class SeoModule {
 	public static function site_check_hint(): string {
 		$url = ProLine::url( self::CHECK_HINT_CLOSED );
 
-		return '' === $url || '0' === (string) \get_option( 'blog_public' ) || [ SeoPlugins::OTHER ] === SeoPlugins::active() ? '' : $url;
+		$hide = '' === $url
+			|| '0' === (string) \get_option( 'blog_public' )
+			|| [ SeoPlugins::OTHER ] === SeoPlugins::active();
+		return $hide ? '' : $url;
 	}
 
 	/**

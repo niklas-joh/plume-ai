@@ -28,6 +28,10 @@ class SettingsRestControllerTest extends TestCase {
         Functions\when( 'admin_url' )->alias( static fn( $path = '' ) => 'https://example.test/wp-admin/' . $path );
         // get_settings() lists the permission rows, whose labels are translated.
         Functions\when( '__' )->returnArg();
+        // get_settings() says how another AI app connects.
+        Functions\when( 'rest_url' )->alias( static fn( $path = '' ) => 'https://example.test/wp-json/' . $path );
+        Functions\when( 'wp_is_application_passwords_available_for_user' )->justReturn( false );
+        Functions\when( 'get_current_user_id' )->justReturn( 1 );
     }
     protected function tearDown(): void { Telemetry::reset(); Monkey\tearDown(); parent::tearDown(); }
 

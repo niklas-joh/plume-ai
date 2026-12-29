@@ -140,6 +140,7 @@ class Plugin {
 		\Plume\Content\ContentGaps::register();
 		// Before core first reads the Abilities API registry.
 		\Plume\Tools\ToolAbilities::register_hooks();
+		\Plume\Tools\OutsideServer::register_hooks();
 		\Plume\PageEdit\BeforeCopies::register_hooks();
 		\Plume\PageMake\PageList::register_hooks();
 		\Plume\PageMake\PageSource::register_hooks();

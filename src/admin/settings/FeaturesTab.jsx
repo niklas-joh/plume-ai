@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from '@wordpress/element';
 import {
+	Button,
+	ExternalLink,
 	ToggleControl,
 	CheckboxControl,
 	SelectControl,
@@ -104,6 +106,100 @@ function SharingToggle( { label, help, checked, disabled, onSave } ) {
 				</Notice>
 			) }
 		</div>
+	);
+}
+
+/**
+ * The switch that lets other AI apps in, through WordPress's MCP plugin, and what is needed
+ * to connect one. Without that plugin there is only the way to install it, for people who
+ * may install plugins.
+ *
+ * @param {Object}   props
+ * @param {Object}   [props.server] What the server says about connecting: `ready`, `address`,
+ *                                  `password_url` and `install_url`.
+ * @param {boolean}  props.saved    The saved value of the switch.
+ * @param {boolean}  props.checked  The value with unsaved changes.
+ * @param {Function} props.onChange Changes the draft.
+ * @param {boolean}  props.disabled True while the draft is being saved.
+ * @return {ReactElement|null}
+ */
+function OtherAiApps( { server, saved, checked, onChange, disabled } ) {
+	const [ copied, setCopied ] = useState( false );
+
+	if ( ! server?.ready && ! server?.install_url ) {
+		return null;
+	}
+
+	// Only secure sites, and local ones, have a clipboard.
+	const canCopy =
+		typeof window.navigator?.clipboard?.writeText === 'function';
+
+	async function copyAddress() {
+		try {
+			await window.navigator.clipboard.writeText( server.address );
+			setCopied( true );
+		} catch {
+			// Refused: the address is on screen to select.
+		}
+	}
+
+	return (
+		<section className="plume-settings-section plume-other-ai-apps">
+			<div className="plume-settings-section-header">
+				<h3 className="plume-settings-section-title">
+					{ __( 'Other AI apps', 'plume' ) }
+				</h3>
+			</div>
+
+			{ ! server.ready && (
+				<Button
+					variant="secondary"
+					className="thickbox open-plugin-details-modal"
+					href={ `${ server.install_url }&TB_iframe=true&width=600&height=550` }
+				>
+					{ __( 'Get WordPress’s MCP plugin', 'plume' ) }
+				</Button>
+			) }
+
+			{ server.ready && (
+				<ToggleControl
+					label={ __(
+						'Let other AI apps read this site and suggest changes',
+						'plume'
+					) }
+					checked={ checked }
+					onChange={ onChange }
+					disabled={ disabled }
+					__nextHasNoMarginBottom
+				/>
+			) }
+
+			{ server.ready && saved && checked && (
+				<>
+					<div className="plume-other-ai-apps__address">
+						<code>{ server.address }</code>
+						{ canCopy && (
+							<Button
+								variant="secondary"
+								size="small"
+								onClick={ copyAddress }
+							>
+								<span aria-live="polite">
+									{ copied
+										? __( 'Copied', 'plume' )
+										: __( 'Copy', 'plume' ) }
+								</span>
+							</Button>
+						) }
+					</div>
+					{ server.password_url && (
+						<ExternalLink href={ server.password_url }>
+							{ __( 'Create a password for the app', 'plume' ) }
+						</ExternalLink>
+					) }
+				</>
+			) }
+		</section>
 	);
 }
 
@@ -311,6 +407,14 @@ export default function FeaturesTab( {
 						) ) }
 					</section>
 				) }
+
+				<OtherAiApps
+					server={ settings?.other_ai_apps_server }
+					saved={ settings?.other_ai_apps ?? false }
+					checked={ values?.other_ai_apps ?? false }
+					onChange={ ( on ) => setDraft( { other_ai_apps: on } ) }
+					disabled={ disabled }
+				/>
 
 				<SaveBar { ...saveBar } />
 			</div>

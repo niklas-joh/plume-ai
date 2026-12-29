@@ -187,14 +187,6 @@ if ( 'local' === wp_get_environment_type() && isset( $_COOKIE['plume_visual_setu
 		add_filter( 'pre_option_blogname', static fn() => 'Marsh Lane Plants' );
 		// A header without a menu makes WordPress save one on first view; the shots write nothing.
 		add_filter( 'wp_navigation_should_create_fallback', '__return_false' );
-		// The title's dotted underline is drawn a little differently from run to run in a small picture.
-		add_action(
-			'wp_head',
-			static function () {
-				echo '<style>.wp-block-site-title a{text-decoration:none!important}</style>';
-			},
-			100
-		);
 		add_filter(
 			'block_core_navigation_render_inner_blocks',
 			static function () {
@@ -226,6 +218,21 @@ if ( 'local' === wp_get_environment_type() && isset( $_COOKIE['plume_visual_setu
 			}
 		);
 	}
+}
+
+/*
+ * A theme's dotted underline under the site name is drawn a little differently from run to run in a
+ * scaled down page, so the pages shown in frames (the designer's samples and the set-up's pages) go
+ * without it. The samples are asked for by the plugin itself, with no cookie.
+ */
+if ( 'local' === wp_get_environment_type() && ( isset( $_GET['plume_sample'] ) || isset( $_GET['plume_visual_page'] ) ) ) {
+	add_action(
+		'wp_head',
+		static function () {
+			echo '<style>.wp-block-site-title a{text-decoration:none!important}</style>';
+		},
+		100
+	);
 }
 
 /**

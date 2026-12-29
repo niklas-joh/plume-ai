@@ -64,11 +64,16 @@ const NOT_RECEIVED = __(
 	'plume'
 );
 
-// What a post's empty chat offers. Each only fills the box.
+// What the empty chat beside a post or a page offers. Each only fills the box.
 const POST_PROMPTS = [
 	__( 'Make it shorter', 'plume' ),
 	__( 'Check for mistakes', 'plume' ),
 	__( 'Write the next part', 'plume' ),
+];
+const PAGE_PROMPTS = [
+	__( 'Another layout', 'plume' ),
+	__( 'Add a section below', 'plume' ),
+	__( 'Rewrite the words', 'plume' ),
 ];
 
 // Site registration may still be completing in the background, so these get one
@@ -120,6 +125,7 @@ export default function ChatApp() {
 	// The post the chat stands beside; null on Plume's own screen.
 	const { post: openPost } = host;
 	const inEditor = Boolean( openPost );
+	const isPage = 'page' === openPost?.type;
 	const postId = openPost?.id ?? 0;
 	// The send in progress, or null. `convId` is null while its chat is being
 	// created. One send runs at a time.
@@ -410,6 +416,14 @@ export default function ChatApp() {
 			chooseStarter( { ...row, date: linked.date } );
 		}
 	}, [] ); // eslint-disable-line react-hooks/exhaustive-deps
+
+	// Words left for the page on Plume's own screen wait in the box, unsent.
+	const { startWords } = host;
+	useEffect( () => {
+		if ( startWords ) {
+			fillBox( startWords.text );
+		}
+	}, [ startWords?.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// The dialog returns focus to whatever opened it. "All chats" goes away with
 	// the last chat, so History takes the focus then.
@@ -809,13 +823,16 @@ export default function ChatApp() {
 		onPickerClose: handlePickerClose,
 		fill,
 		hasNoPosts,
-		designControl: pageDesign && (
-			<DesignButton
-				name={ pageDesign.name }
-				swatch={ pageDesign.swatch }
-				onClick={ () => setDesignerOpen( true ) }
-			/>
-		),
+		// In the editor the design is the open page's, which the editor holds.
+		designControl: inEditor
+			? host.designControl
+			: pageDesign && (
+					<DesignButton
+						name={ pageDesign.name }
+						swatch={ pageDesign.swatch }
+						onClick={ () => setDesignerOpen( true ) }
+					/>
+				),
 	};
 	const notices = (
 		<>
@@ -905,10 +922,15 @@ export default function ChatApp() {
 		postThread = (
 			<div className="plume-chat__restoring" role="alert">
 				<p>
-					{ __(
-						'Couldn’t load your earlier chat for this post.',
-						'plume'
-					) }
+					{ isPage
+						? __(
+								'Couldn’t load your earlier chat for this page.',
+								'plume'
+							)
+						: __(
+								'Couldn’t load your earlier chat for this post.',
+								'plume'
+							) }
 				</p>
 				<Button variant="secondary" onClick={ openPostChat }>
 					{ __( 'Try again', 'plume' ) }
@@ -919,15 +941,17 @@ export default function ChatApp() {
 		postThread = (
 			<div className="plume-chat__empty">
 				<div className="plume-chat__chips">
-					{ POST_PROMPTS.map( ( text ) => (
-						<Button
-							key={ text }
-							className="plume-home-chip"
-							onClick={ () => chooseStarter( { text } ) }
-						>
-							{ text }
-						</Button>
-					) ) }
+					{ ( isPage ? PAGE_PROMPTS : POST_PROMPTS ).map(
+						( text ) => (
+							<Button
+								key={ text }
+								className="plume-home-chip"
+								onClick={ () => chooseStarter( { text } ) }
+							>
+								{ text }
+							</Button>
+						)
+					) }
 				</div>
 			</div>
 		);
@@ -1001,11 +1025,21 @@ export default function ChatApp() {
 					) }
 					{ inEditor && isDirty && (
 						<p className="plume-composer-note">
-							{ __(
-								'Plume reads the last saved version of this post.',
-								'plume'
-							) }
+							{ isPage
+								? __(
+										'Plume reads the last saved version of this page.',
+										'plume'
+									)
+								: __(
+										'Plume reads the last saved version of this post.',
+										'plume'
+									) }
 						</p>
+					) }
+					{ host.aboveComposer && (
+						<div className="plume-chat__above">
+							{ host.aboveComposer }
+						</div>
 					) }
 				</div>
 				<Composer
@@ -1013,10 +1047,15 @@ export default function ChatApp() {
 					// Beside a post the editor moves the focus, not the box.
 					{ ...( inEditor && {
 						focusOnMount: false,
-						placeholder: __(
-							'Ask about this post, or say what to change…',
-							'plume'
-						),
+						placeholder: isPage
+							? __(
+									'Ask about this page, or say what to change…',
+									'plume'
+								)
+							: __(
+									'Ask about this post, or say what to change…',
+									'plume'
+								),
 					} ) }
 					isRunning={ isRunning }
 					onStop={ handleStop }

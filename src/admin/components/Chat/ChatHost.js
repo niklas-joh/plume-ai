@@ -16,15 +16,19 @@ const NO_GUARD = { isDirty: false, blockedReason: null };
  * @typedef {Object} ChatHost
  * @property {string}   surface    Screen sent with each message, for usage statistics.
  * @property {string}   screen     Name an upgrade click is counted under.
- * @property {?Object}  post       The post open beside the chat, `{ id, title }`, or null.
+ * @property {?Object}  post       The post or page open beside the chat, `{ id, title, type }`, or null.
  * @property {Function} execute    Applies a plan, `( plan, data )`.
  * @property {Function} noteReply  Told about every reply body.
  * @property {Function} isOpenPost Whether a post ID is the post open beside the chat.
  * @property {Function} useGuard   Hook: what the open post's state means for a waiting plan.
- * @property {Function} usePickedPart Hook: the part picked in the open post, `{ id, words, remove }`, or null.
+ * @property {Function} usePickedPart Hook: the part picked in the editor, `{ id, words, label, remove }`, or null.
  * @property {Function} useIsChanging Hook: whether a change to the open post is being worked out.
  * @property {?Function} changePost  Asks for a change to the open post; else null.
  * @property {?Function} PostChangeCard Shows what came of it, under the reply that asked.
+ * @property {?ReactElement} designControl The open page's design, for the message box.
+ * @property {?ReactElement} aboveComposer What no message asked for: a change sent from
+ *                                        Plume's screen, or what a change of design did.
+ * @property {?Object}  startWords `{ id, text }` to put in the message box.
  * @property {?boolean} isNarrow   True where the chat is always narrow; null lets the window decide.
  * @property {?Function} onClose   Closes the chat where it can be closed; else null.
  */
@@ -42,6 +46,9 @@ export const OWN_SCREEN = {
 	useIsChanging: () => false,
 	changePost: null,
 	PostChangeCard: null,
+	designControl: null,
+	aboveComposer: null,
+	startWords: null,
 	isNarrow: null,
 	onClose: null,
 };

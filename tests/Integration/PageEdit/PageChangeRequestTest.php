@@ -711,6 +711,48 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertNotNull( $reply['pending_plan'] );
 	}
 
+	/**
+	 * A page is never rewritten, so even a message too long to ask with is left to the editor,
+	 * which says so. Nothing more is asked of the service for it.
+	 *
+	 * @dataProvider page_asks
+	 */
+	public function test_the_chat_beside_a_page_leaves_its_change_to_the_editor( string $words ): void {
+		$id            = $this->page( [ self::WORDS ] );
+		$this->replies = [ $this->revises( $id ) ];
+
+		$reply = $this->say( $this->chat(), $words, $id );
+
+		$this->assertTrue( $reply['edit_card']['post'] );
+		$this->assertSame( $id, $reply['edit_card']['id'] );
+		$this->assertNull( $reply['pending_plan'] );
+		$this->assertStringContainsString( 'change to this page', $reply['content'] );
+		$this->assertCount( 1, $this->calls );
+		$this->assertStringContainsString( 'cannot be changed from chat', (string) wp_json_encode( $this->calls[0] ) );
+	}
+
+	public static function page_asks(): array {
+		return [
+			'a request'      => [ 'Say we open daily.' ],
+			'a long request' => [ str_repeat( 'a', 2001 ) ],
+		];
+	}
+
+	public function test_a_new_title_asked_for_the_open_page_is_refused_with_no_change_worked_out(): void {
+		$id      = $this->page( [ self::WORDS ], [ 'post_title' => 'Visit us' ] );
+		$revises = $this->revises( $id );
+		$revises['tool_calls'][0]['arguments']['new_title'] = 'Open daily';
+		$this->replies = [ $revises, [ 'content' => 'Change the title in the editor.' ] ];
+
+		$reply = $this->say( $this->chat(), 'Call it Open daily.', $id );
+
+		$this->assertTrue( empty( $reply['edit_card'] ) );
+		$this->assertTrue( empty( $reply['pending_plan'] ) );
+		$this->assertCount( 2, $this->calls );
+		$this->assertStringContainsString( 'Nothing was changed', (string) wp_json_encode( $this->calls[1] ) );
+		$this->assertSame( 'Visit us', get_post( $id )->post_title );
+	}
+
 	public function test_a_post_is_refused_wherever_only_pages_are_taken(): void {
 		$id = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
 
@@ -726,12 +768,14 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			TierManager::get_user_tier()
 		) )->takes( $id, true );
 
+		$page = $this->page( [ self::WORDS ] );
 		$this->assertTrue( $takes( $post ) );
 		$this->assertFalse( $takes( $classic ) );
-		$this->assertFalse( $takes( $this->page( [ self::WORDS ] ) ) );
+		$this->assertTrue( $takes( $page ) );
 
 		add_filter( 'plume_page_editing_enabled', '__return_false' );
 		$this->assertFalse( $takes( $post ) );
+		$this->assertFalse( $takes( $page ) );
 		remove_filter( 'plume_page_editing_enabled', '__return_false' );
 
 		ToolPermissions::set( ToolPermissions::UPDATE_POST, ToolPermissions::MODE_NEVER );

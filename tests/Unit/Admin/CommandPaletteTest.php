@@ -54,7 +54,6 @@ class CommandPaletteTest extends TestCase {
 				return true;
 			}
 		);
-		$this->stub_screen( 'dashboard', false );
 		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', static fn(): bool => true );
 		$this->stub_modules( [] );
 		$this->stub_caps( [ 'edit_posts', 'manage_options' ] );
@@ -79,17 +78,6 @@ class CommandPaletteTest extends TestCase {
 	 */
 	private function stub_caps( array $caps ): void {
 		Functions\when( 'current_user_can' )->alias( static fn( $cap ) => in_array( $cap, $caps, true ) );
-	}
-
-	private function stub_screen( string $base, bool $block_editor ): void {
-		$screen = new class( $base, $block_editor ) {
-			public function __construct( public string $base, private bool $block_editor ) {}
-
-			public function is_block_editor(): bool {
-				return $this->block_editor;
-			}
-		};
-		Functions\when( 'get_current_screen' )->justReturn( $screen );
 	}
 
 	public function test_register_hooks_admin_enqueue_scripts(): void {
@@ -123,32 +111,7 @@ class CommandPaletteTest extends TestCase {
 		self::assertContains( 'wp-commands', $this->deps );
 		self::assertSame( CommandPalette::HANDLE, $this->localised['handle'] );
 		self::assertSame( 'plumeCommands', $this->localised['name'] );
-		self::assertFalse( $this->localised['data']['editorSidebar'] );
 		self::assertSame( 'http://example.test/wp-admin/admin.php?page=plume', $this->localised['data']['urls']['chat'] );
-	}
-
-	public function test_editor_sidebar_is_true_in_the_block_post_editor_with_chat_on(): void {
-		$this->stub_screen( 'post', true );
-
-		CommandPalette::enqueue_assets();
-
-		self::assertTrue( $this->localised['data']['editorSidebar'] );
-	}
-
-	public function test_editor_sidebar_is_false_in_the_site_editor_even_with_chat_on(): void {
-		$this->stub_screen( 'site-editor', true );
-
-		CommandPalette::enqueue_assets();
-
-		self::assertFalse( $this->localised['data']['editorSidebar'] );
-	}
-
-	public function test_editor_sidebar_is_false_in_the_classic_editor(): void {
-		$this->stub_screen( 'post', false );
-
-		CommandPalette::enqueue_assets();
-
-		self::assertFalse( $this->localised['data']['editorSidebar'] );
 	}
 
 	public function test_data_offers_every_url_to_an_administrator(): void {
@@ -175,11 +138,10 @@ class CommandPaletteTest extends TestCase {
 	public function test_data_empties_every_url_without_edit_posts(): void {
 		$this->stub_caps( [] );
 
-		$data = CommandPalette::data( true );
+		$data = CommandPalette::data();
 
 		foreach ( $data['urls'] as $key => $url ) {
 			self::assertSame( '', $url, $key );
 		}
-		self::assertFalse( $data['editorSidebar'] );
 	}
 }

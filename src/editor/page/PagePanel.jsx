@@ -3,14 +3,18 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { Button, ExternalLink } from '@wordpress/components';
 import { useViewportMatch } from '@wordpress/compose';
 import { useDispatch, useSelect } from '@wordpress/data';
-import { PluginPrePublishPanel, PluginSidebar } from '@wordpress/editor';
+import {
+	PluginDocumentSettingPanel,
+	PluginPrePublishPanel,
+	PluginSidebar,
+} from '@wordpress/editor';
+import { requestOpenChat } from '../../shared/openChat';
 import openDetails from './openDetails';
 import { STORE_NAME } from './storeName';
 import './page-panel.css';
 
 const NOTICE_ID = 'plume-page-details';
 const SIDEBAR = 'plume-page/plume-page-check';
-const PLUME_SIDEBAR = 'plume/plume-sidebar';
 const NONE = [];
 
 /**
@@ -71,31 +75,6 @@ function useOpenDetails( details = NONE ) {
 		);
 		return openDetails( [ ...all.values() ], content );
 	}, [ details, added, content ] );
-}
-
-/**
- * The details to fill in, on a page that was not opened from a Plume card.
- * Nothing shows when there are none.
- *
- * @example
- * <PageDetails details={ window.plumeData.pageCheck.details } />
- *
- * @param {Object} props
- * @param {Array}  props.details `{label, text}` the page has.
- * @return {ReactElement|null}
- */
-export function PageDetails( { details } ) {
-	const open = useOpenDetails( details );
-
-	if ( ! open.length ) {
-		return null;
-	}
-	return (
-		<div className="plume-page-check">
-			<h3>{ __( 'Fill in before you publish', 'plume' ) }</h3>
-			<Details details={ open } />
-		</div>
-	);
 }
 
 /**
@@ -182,11 +161,11 @@ export function PageCheck( { check } ) {
  * <PagePanel check={ window.plumeData.pageCheck } />
  *
  * @param {Object}  props
- * @param {boolean} [props.embedded]    Whether the check sits in the Plume sidebar,
- *                                      on a page that may be changed by asking.
+ * @param {boolean} [props.canChange]   Whether the page may be changed by asking.
  * @param {Object}  props.check         What the server read when the editor opened.
  * @param {boolean} [props.check.opened] False when the page was not opened from a
- *                                      Plume card: nothing opens by itself.
+ *                                      Plume card: nothing opens by itself, and
+ *                                      the details are in the page's settings.
  * @param {Array}  props.check.details `{label, text}` the page was made with.
  * @param {Array}  props.check.links   `{words, url, found}` on the page.
  * @param {Array}  props.check.leftOut Sentences about what was left out.
@@ -194,11 +173,10 @@ export function PageCheck( { check } ) {
  * @param {string} props.check.binUrl  Moves the page to the bin, '' if not allowed.
  * @return {ReactElement}
  */
-export default function PagePanel( { check, embedded = false } ) {
+export default function PagePanel( { check, canChange = false } ) {
 	const open = useOpenDetails( check.details );
 	const count = open.length;
 	const opened = false !== check.opened;
-	const sidebarName = embedded ? PLUME_SIDEBAR : SIDEBAR;
 	// The editor puts its own sidebar up as it loads, so ours waits for that.
 	const isEditorSettled = useSelect(
 		( select ) =>
@@ -216,12 +194,12 @@ export default function PagePanel( { check, embedded = false } ) {
 	useEffect( () => {
 		if ( opened && isWide && isEditorSettled && ! hasOpened.current ) {
 			hasOpened.current = true;
-			openGeneralSidebar( sidebarName );
+			openGeneralSidebar( SIDEBAR );
 		}
-	}, [ opened, isWide, isEditorSettled, openGeneralSidebar, sidebarName ] );
+	}, [ opened, isWide, isEditorSettled, openGeneralSidebar ] );
 
 	useEffect( () => {
-		if ( ! opened || isWide || ( ! count && ! embedded ) ) {
+		if ( ! opened || isWide || ( ! count && ! canChange ) ) {
 			removeNotice( NOTICE_ID );
 			return;
 		}
@@ -240,7 +218,7 @@ export default function PagePanel( { check, embedded = false } ) {
 								'Ask Plume to change this page',
 								'plume'
 							),
-							onClick: () => openGeneralSidebar( sidebarName ),
+							onClick: () => requestOpenChat(),
 						},
 					],
 				}
@@ -266,7 +244,7 @@ export default function PagePanel( { check, embedded = false } ) {
 				actions: [
 					{
 						label: __( 'Show them', 'plume' ),
-						onClick: () => openGeneralSidebar( sidebarName ),
+						onClick: () => openGeneralSidebar( SIDEBAR ),
 					},
 				],
 			}
@@ -275,8 +253,7 @@ export default function PagePanel( { check, embedded = false } ) {
 		opened,
 		isWide,
 		count,
-		embedded,
-		sidebarName,
+		canChange,
 		createNotice,
 		removeNotice,
 		openGeneralSidebar,
@@ -286,7 +263,7 @@ export default function PagePanel( { check, embedded = false } ) {
 
 	return (
 		<>
-			{ ! embedded && (
+			{ opened && (
 				<PluginSidebar
 					name="plume-page-check"
 					title={ title }
@@ -294,6 +271,16 @@ export default function PagePanel( { check, embedded = false } ) {
 				>
 					<PageCheck check={ check } />
 				</PluginSidebar>
+			) }
+			{ ! opened && count > 0 && (
+				<PluginDocumentSettingPanel
+					name="plume-details"
+					title={ __( 'Fill in before you publish', 'plume' ) }
+				>
+					<div className="plume-page-check plume-page-check--settings">
+						<Details details={ open } />
+					</div>
+				</PluginDocumentSettingPanel>
 			) }
 			{ count > 0 && (
 				<PluginPrePublishPanel title={ title } initialOpen>

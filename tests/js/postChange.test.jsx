@@ -1,6 +1,6 @@
 /**
- * A change to the open post asked for in the chat: which part it is limited to,
- * what is sent, and what shows under the message and over the post.
+ * A change to the open post or page asked for in the chat: which part it is
+ * limited to, what is sent, and what shows under the message and over it.
  *
  * @see src/editor/chat/postChange.jsx
  */
@@ -19,7 +19,6 @@ let mockEditor;
 let mockChange;
 const mockActions = {
 	refuse: jest.fn(),
-	setRequest: jest.fn(),
 	ask: jest.fn(),
 	cancel: jest.fn(),
 };
@@ -41,16 +40,22 @@ jest.mock(
 			( {
 				'core/editor': {
 					getCurrentPostId: () => mockEditor.postId,
+					getCurrentPostType: () => mockEditor.type,
 					getEditedPostContent: () => mockEditor.content,
 					isEditedPostDirty: () => true,
 				},
 				'core/block-editor': {
 					getSelectedBlockClientId: () => mockEditor.selected,
+					getBlockSelectionStart: () =>
+						mockEditor.start ?? mockEditor.selected,
 					getBlockParents: ( id ) => mockEditor.parents[ id ] ?? [],
 					getBlock: ( id ) =>
 						mockEditor.blocks.find( ( b ) => b.clientId === id ),
 					getBlocks: () => mockEditor.blocks,
 					getBlocksByName: () => [],
+				},
+				'core/blocks': {
+					getBlockType: () => ( { title: 'Cover' } ),
 				},
 				'plume/page-changes': mockChange && {
 					getState: () => mockChange,
@@ -79,7 +84,13 @@ jest.mock( '../../src/editor/page/ChangeResult', () => ( { result } ) => (
 	<p>{ result.answer }</p>
 ) );
 
-const block = ( clientId, markup ) => ( { clientId, markup } );
+const block = ( clientId, markup ) => ( {
+	clientId,
+	markup,
+	name: 'core/group',
+	attributes: {},
+	innerBlocks: [],
+} );
 const asked = {
 	postId: 12,
 	request: 'Shorten it',
@@ -96,6 +107,7 @@ beforeEach( () => {
 	window.plumeData = { changesPost: true };
 	mockEditor = {
 		postId: 12,
+		type: 'post',
 		content: 'after',
 		selected: null,
 		parents: {},
@@ -126,8 +138,8 @@ describe( 'changePost', () => {
 
 		await changePost( { ...asked, onCost } );
 
-		expect( mockActions.setRequest ).toHaveBeenCalledWith( 'Shorten it' );
 		expect( mockActions.ask ).toHaveBeenCalledWith( 12, 1, {
+			request: 'Shorten it',
 			history: [],
 			tag: 'run-1',
 		} );
@@ -162,6 +174,16 @@ describe( 'changePost', () => {
 		);
 	} );
 
+	it( 'asks for fewer words, sending nothing, over the length a change takes', async () => {
+		await changePost( { ...asked, request: 'x'.repeat( 2001 ) } );
+
+		expect( mockActions.ask ).not.toHaveBeenCalled();
+		expect( mockActions.refuse ).toHaveBeenCalledWith(
+			'run-1',
+			expect.stringContaining( 'fewer words' )
+		);
+	} );
+
 	it( 'leaves another post alone', async () => {
 		mockEditor.postId = 13;
 
@@ -192,6 +214,51 @@ describe( 'the picked part', () => {
 
 	it( 'is not offered for a block with no words of its own', async () => {
 		mockEditor.selected = 'c';
+
+		await render();
+
+		expect( picked ).toBeNull();
+	} );
+
+	it( 'is the section where the selection starts on a page, by its name', async () => {
+		mockEditor.type = 'page';
+		mockEditor.blocks[ 1 ].innerBlocks = [
+			{
+				name: 'core/heading',
+				attributes: { content: 'What we make' },
+				innerBlocks: [],
+			},
+		];
+		// Several blocks picked: only where the selection starts is known.
+		mockEditor.selected = null;
+		mockEditor.start = 'inside';
+		mockEditor.parents = { inside: [ 'b' ] };
+
+		await render();
+
+		expect( picked ).toMatchObject( {
+			id: 'b',
+			label: 'Section: What we make',
+			words: 'Two words here',
+		} );
+	} );
+
+	it( 'is offered on a page for a section with no words of its own', async () => {
+		mockEditor.type = 'page';
+		mockEditor.selected = 'c';
+
+		await render();
+
+		expect( picked ).toMatchObject( {
+			id: 'c',
+			label: 'Section: Cover',
+			words: 'Section: Cover',
+		} );
+	} );
+
+	it( 'is not offered on a template', async () => {
+		mockEditor.type = 'wp_template';
+		mockEditor.selected = 'b';
 
 		await render();
 
@@ -269,6 +336,46 @@ describe( 'under the message that asked', () => {
 		expect( onCost ).toHaveBeenCalledTimes( 1 );
 	} );
 
+	it( 'tries again with the part it was sent with, whatever is picked now', async () => {
+		mockEditor.type = 'page';
+		await changePost( asked );
+		mockActions.ask.mockClear();
+		mockEditor.selected = 'a';
+		mockChange.error = 'The page moved on.';
+
+		await show();
+		await act( async () => button( 'Try again' ).click() );
+
+		expect( mockActions.ask.mock.calls[ 0 ][ 1 ] ).toBe( 1 );
+	} );
+
+	it( 'never tries the whole page again when the part it was sent with has gone', async () => {
+		mockEditor.type = 'page';
+		await changePost( asked );
+		mockActions.ask.mockClear();
+		mockEditor.blocks = [ block( 'a', '<p>One</p>' ) ];
+		mockChange.error = 'The page moved on.';
+
+		await show();
+		await act( async () => button( 'Try again' ).click() );
+
+		expect( mockActions.ask ).not.toHaveBeenCalled();
+		expect( mockActions.refuse ).toHaveBeenCalled();
+	} );
+
+	it( 'takes the section picked since, on a page where none was', async () => {
+		mockEditor.type = 'page';
+		await changePost( { ...asked, blockId: null } );
+		mockActions.ask.mockClear();
+		mockEditor.selected = 'a';
+		mockChange.error = 'Select a section.';
+
+		await show();
+		await act( async () => button( 'Try again' ).click() );
+
+		expect( mockActions.ask.mock.calls[ 0 ][ 1 ] ).toBe( 0 );
+	} );
+
 	it( 'offers none once something else has been sent', async () => {
 		mockChange.error = 'The post moved on.';
 
@@ -342,6 +449,19 @@ describe( 'over the post on a phone', () => {
 
 		expect( mockNotices.removeNotice ).toHaveBeenCalledWith(
 			'plume-post-changed'
+		);
+	} );
+
+	it( 'says to press Save for a page', async () => {
+		mockEditor.type = 'page';
+		mockChange.result = { after: 'after', written: [], changes: [ {} ] };
+
+		await render();
+
+		expect( mockNotices.createNotice ).toHaveBeenCalledWith(
+			'success',
+			'Changed 1 thing. Press Save to make it live.',
+			expect.anything()
 		);
 	} );
 

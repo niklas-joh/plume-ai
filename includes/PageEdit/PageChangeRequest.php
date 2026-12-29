@@ -375,20 +375,27 @@ final class PageChangeRequest {
 	}
 
 	/**
-	 * Whether a change to this post, asked for in the chat beside it, is made in the post itself.
+	 * Whether a change to this post or page, asked for in the chat beside it, is made in the editor.
 	 *
 	 * Asked before the model is told what to do, so it is never told to write nothing when the
 	 * post would then be rewritten from nothing. Writing not yet saved can still make a post
-	 * too long, which the change itself then says.
+	 * too long, which the change itself then says. A page is never rewritten, so whatever is
+	 * in the way of changing one is left to the change itself to say.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int  $post_id  Post open in the editor.
+	 * @param int  $post_id  Post or page open in the editor.
 	 * @param bool $selected Whether one part of it is picked, which is all that is then sent in full.
 	 * @return bool
 	 */
 	public function takes( int $post_id, bool $selected ): bool {
 		$post = $this->open( $post_id, true );
-		if ( \is_wp_error( $post ) || 'post' !== $post->post_type || ! PageEditing::can_ask() ) {
+		if ( \is_wp_error( $post ) ) {
+			return false;
+		}
+		if ( 'page' === $post->post_type ) {
+			return PageEditing::offers( $post_id );
+		}
+		if ( 'post' !== $post->post_type || ! PageEditing::can_ask() ) {
 			return false;
 		}
 		$input = self::saved_input( $post );

@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Chat\DraftPage;
-use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;
@@ -360,8 +359,10 @@ class ToolExecutor {
 			$result['editing_note'] = 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
 		}
 
-		if ( $post->ID === $this->changes_post ) {
-			$result['editing_note'] = 'This post is open in the editor beside this chat. If the user asks for a change to its words or blocks, call plan_update for it with a short description in changes and content set to an empty string: the change is then made in the post. Do not write out a new version.';
+		if ( $this->is_open_document( $post->ID ) ) {
+			$result['editing_note'] = 'page' === $post->post_type
+				? 'This page is open in the editor beside this chat. If the user asks for a change to its words or blocks, call plan_update for it with a short description in changes and content set to an empty string: the change is then made on the page. Do not write out a new version.' . PageEditing::chat_rules( $post, $user_id )
+				: 'This post is open in the editor beside this chat. If the user asks for a change to its words or blocks, call plan_update for it with a short description in changes and content set to an empty string: the change is then made in the post. Do not write out a new version.';
 		}
 
 		return $result;
@@ -383,9 +384,33 @@ class ToolExecutor {
 	}
 
 	/**
-	 * Whether a call asks only for a change to the words or blocks of the open post.
+	 * Whether this is the post or page open beside the chat, where changes are made in the editor.
 	 *
-	 * A new title, status or other field is left to the plan and its card, as before.
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post or page.
+	 * @return bool
+	 */
+	public function is_open_document( int $post_id ): bool {
+		return $this->changes_post > 0 && $post_id === $this->changes_post;
+	}
+
+	/**
+	 * Whether a call asks for a new title, status or other field.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args Arguments of the call.
+	 * @return bool
+	 */
+	private static function changes_fields( array $args ): bool {
+		return '' !== (string) ( $args['new_title'] ?? '' )
+			|| '' !== (string) ( $args['status'] ?? '' )
+			|| ! empty( $args['meta_fields'] );
+	}
+
+	/**
+	 * Whether a call asks only for a change to the words or blocks of the open post or page.
+	 *
+	 * For a post, a new title, status or other field is left to the plan and its card, as before.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array $args    Arguments of the call.
@@ -393,12 +418,9 @@ class ToolExecutor {
 	 * @return bool
 	 */
 	private function is_change_in_post( array $args, int $user_id ): bool {
-		return $this->changes_post > 0
-			&& \absint( $args['post_id'] ?? 0 ) === $this->changes_post
+		return $this->is_open_document( \absint( $args['post_id'] ?? 0 ) )
 			&& \get_current_user_id() === $user_id
-			&& '' === (string) ( $args['new_title'] ?? '' )
-			&& '' === (string) ( $args['status'] ?? '' )
-			&& empty( $args['meta_fields'] );
+			&& ! self::changes_fields( $args );
 	}
 
 	/**
@@ -450,13 +472,8 @@ class ToolExecutor {
 			return $note;
 		}
 		$note .= ' When only words change, also send word_changes in that call: each old piece of text, copied exactly from the page, and its new text.';
-		// Said here, so no request is spent on a change that the page's own box cannot make.
-		$note .= ' Its title, status and custom fields cannot be changed from chat: for those, do not call plan_update, and tell the person to change them in the page editor.';
-		if ( null === PageCreation::refusal( $user_id ) && NewVersion::suits( $post ) ) {
-			$note .= \sprintf( ' Only if they ask for a whole new layout or redesign, call plan_page instead, with from_page set to %d and no sections: it writes a separate draft and leaves this page as it is.', $post->ID );
-		}
 
-		return $note;
+		return $note . PageEditing::chat_rules( $post, $user_id );
 	}
 
 	/**
@@ -797,11 +814,16 @@ class ToolExecutor {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		// The open post: the editor makes the change from what is on screen, so no new body is written.
+		// The open page has no plan card, so its fields are left to the editor and nothing is paid for.
+		if ( 'page' === $post->post_type && $this->is_open_document( $post->ID ) && self::changes_fields( $args ) ) {
+			return [ 'error' => 'The title, status and custom fields of this page are changed in the editor\'s own fields, not from chat. Nothing was changed. Tell the user that. If they also asked for other changes to the page, call plan_update again for those only.' ];
+		}
+
+		// The open document: the editor makes the change from what is on screen, so no new body is written.
 		// Only plan_update asks for a description, and only it is sent there.
 		if ( $changes_required && $this->is_change_in_post( $args, $user_id ) ) {
 			return [
-				'error'   => 'This post is changed in the editor, not rewritten.',
+				'error'   => 'This is changed in the editor, not rewritten.',
 				'status'  => 'open_page',
 				'post_id' => $post->ID,
 				'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),

@@ -1,5 +1,4 @@
 import { registerPlugin } from '@wordpress/plugins';
-import ChangeWatcher from './ChangeWatcher';
 import PagePanel from './PagePanel';
 import { registerStore } from './store';
 
@@ -12,14 +11,11 @@ const edit = window.plumeData?.pageEdit;
 if ( check ) {
 	registerPlugin( 'plume-page', {
 		render: () => (
-			<PagePanel check={ check } embedded={ Boolean( edit ) } />
+			<PagePanel check={ check } canChange={ Boolean( edit ) } />
 		),
 	} );
 }
 
 if ( edit ) {
 	registerStore();
-	registerPlugin( 'plume-change', {
-		render: () => <ChangeWatcher postId={ edit.postId } />,
-	} );
 }

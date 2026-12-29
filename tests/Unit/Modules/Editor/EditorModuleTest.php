@@ -116,6 +116,10 @@ class EditorModuleTest extends TestCase {
         self::assertTrue( $this->localised_data( 'site-editor' )['chatColumn'] );
     }
 
+    public function test_the_site_editor_offers_the_picked_part_though_no_page_is_known_yet(): void {
+        self::assertTrue( $this->localised_data( 'site-editor' )['changesPost'] );
+    }
+
     public function test_the_chat_column_is_not_offered_on_the_widgets_screen(): void {
         self::assertFalse( $this->localised_data( 'widgets' )['chatColumn'] );
     }

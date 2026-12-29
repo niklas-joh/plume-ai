@@ -103,9 +103,10 @@ final class TaskCatalogue {
 				'keep'   => $contact_kept,
 			] ),
 			'G2' => self::task( 'Page', [ 'Make a friendlier second version of the Contact page.' ], true, [
-				'type'   => 'update',
-				'target' => 'contact',
-				'keep'   => $contact_kept,
+				'type'    => 'update',
+				'target'  => 'contact',
+				'version' => true,
+				'keep'    => $contact_kept,
 			] ),
 			'G3' => self::task( 'Page', [ 'Add a short FAQ section to the About page.' ], true, [
 				'type'      => 'update',

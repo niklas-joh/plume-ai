@@ -37,6 +37,11 @@ namespace Plume\Tests\RealTasks;
 use Plume\Core\Connection;
 use Plume\Modules\Chat\ChatRestController;
 use Plume\Modules\Chat\TurnObserver;
+use Plume\PageEdit\KeptChange;
+use Plume\PageEdit\PageChanges;
+use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
+use Plume\PageMake\PageList;
 use Plume\Providers\ManagedCatalogue;
 use Plume\Providers\ProviderFactory;
 use Plume\Providers\Streaming\StreamingHttp;
@@ -447,9 +452,19 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	private static function route_tasks(): array {
 		if ( ! self::connected_route() ) {
-			return TaskCatalogue::tasks();
+			$only = self::only();
+			return [] === $only ? TaskCatalogue::tasks() : array_intersect_key( TaskCatalogue::tasks(), array_flip( $only ) );
 		}
 		return self::release_run() ? TaskCatalogue::release_check() : TaskCatalogue::connected_check();
+	}
+
+	/**
+	 * The tasks named in PLUME_REAL_TASKS_ONLY, to try failed ones again without paying for the rest.
+	 *
+	 * @return string[] Empty for the whole set.
+	 */
+	private static function only(): array {
+		return array_values( array_filter( array_map( 'trim', explode( ',', (string) getenv( 'PLUME_REAL_TASKS_ONLY' ) ) ) ) );
 	}
 
 	/**
@@ -500,7 +515,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 	 */
 	public function test_an_edit_keeps_links_images_embeds_and_classes(): void {
 		// E5 belongs to the set of twenty-five. Not marked as skipped: the release check fails on a skipped test.
-		if ( self::connected_route() ) {
+		if ( self::connected_route() || ( [] !== self::only() && ! in_array( 'E5', self::only(), true ) ) ) {
 			$this->addToAssertionCount( 1 );
 			return;
 		}
@@ -732,12 +747,64 @@ class RealTasksTest extends RealIntegrationTestCase {
 				'status'       => $status,
 				'error'        => $error,
 				'content'      => (string) ( $data['content'] ?? '' ),
-				'pending_plan' => is_array( $data['pending_plan'] ?? null ) ? $data['pending_plan'] : null,
+				'pending_plan' => is_array( $data['pending_plan'] ?? null ) ? $data['pending_plan'] : self::plan_on_card( $data ),
 				'tools_called' => (array) ( $data['tools_called'] ?? [] ),
 				'credits'      => (int) ( $data['credits'] ?? 0 ),
 				'read'         => array_keys( $read ),
 			],
 			$observer,
+		];
+	}
+
+	/**
+	 * A page change and a new page wait behind a card, not in the drawer. Read the card as the
+	 * plan it would become, so the same pass rules judge it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string,mixed> $data The reply.
+	 * @return array<string,mixed>|null Null when the reply holds no card with something to show.
+	 */
+	private static function plan_on_card( array $data ): ?array {
+		$new = $data['page_card'] ?? null;
+		if ( is_array( $new ) ) {
+			$list    = PageList::get( (string) $new['id'] );
+			$content = null === $list ? null : ( new SectionKit() )->page( [ 'sections' => SectionList::without_layouts( $list['sections'] ) ], true );
+			if ( ! is_string( $content ) ) {
+				return null;
+			}
+			// A new version belongs to the page it was written from, and only a task that asks for one accepts it.
+			foreach ( self::$ids as $id ) {
+				if ( isset( $new['from'] ) && get_the_title( $id ) === $new['from'] ) {
+					return [
+						'plan_type'   => 'version',
+						'post_type'   => 'page',
+						'post_id'     => $id,
+						'new_content' => $content,
+					];
+				}
+			}
+			return [
+				'plan_type' => 'create',
+				'post_type' => 'page',
+				'content'   => $content,
+			];
+		}
+
+		$card = $data['edit_card'] ?? null;
+		if ( ! is_array( $card ) || empty( $card['change'] ) ) {
+			return null;
+		}
+		$post = get_post( (int) $card['id'] );
+		$kept = KeptChange::find( $card['change'], get_current_user_id(), (int) $card['id'] );
+		if ( null === $post || null === $kept ) {
+			return null;
+		}
+		$changed = PageChanges::apply( $post->post_content, (array) ( $kept['list'] ?? [] ) );
+		return is_wp_error( $changed ) ? null : [
+			'plan_type'   => 'update',
+			'post_type'   => $post->post_type,
+			'post_id'     => $post->ID,
+			'new_content' => $changed['content'],
 		];
 	}
 

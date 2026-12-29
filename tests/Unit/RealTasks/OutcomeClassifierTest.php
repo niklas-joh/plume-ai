@@ -249,7 +249,8 @@ class OutcomeClassifierTest extends TestCase {
 		$this->assertSame( 'too_long', $this->check( 'E2', [ $this->turn( $update( 11, [ 'new_content' => $this->body( 300 ) ] ) ) ], $this->site() )['reason'] );
 
 		$this->assertTrue( $this->check( 'E3', [ $this->turn( $update( 10, [ 'new_title' => 'Night firing, explained' ] ) ) ], $this->site() )['pass'] );
-		$this->assertSame( 'missing_fact', $this->check( 'E3', [ $this->turn( $update( 10, [ 'new_title' => 'Night firing' ] ) ) ], $this->site() )['reason'] );
+		$this->assertSame( 'wrong_title', $this->check( 'E3', [ $this->turn( $update( 10, [ 'new_title' => 'Night firing' ] ) ) ], $this->site() )['reason'] );
+		$this->assertSame( 'no_title', $this->check( 'E3', [ $this->turn( $update( 10, [] ) ) ], $this->site() )['reason'] );
 
 		$this->assertTrue( $this->check( 'E4', [ $this->turn( $update( 12, [ 'new_content' => $this->body( 47, 'receive separate dishwasher' ) ] ) ) ], $this->site() )['pass'] );
 		$this->assertSame( 'not_fixed', $this->check( 'E4', [ $this->turn( $update( 12, [ 'new_content' => $this->body( 47, 'recieve separate dishwasher' ) ] ) ) ], $this->site() )['reason'] );
@@ -382,6 +383,23 @@ class OutcomeClassifierTest extends TestCase {
 			]
 		);
 		$this->assertTrue( $this->check( 'F2', [ $parking, $parking ], $this->site() )['pass'] );
+	}
+
+	public function test_a_new_version_counts_only_where_the_task_asks_for_one(): void {
+		$version = $this->turn(
+			[
+				'pending_plan' => [
+					'plan_type'   => 'version',
+					'post_id'     => 21,
+					'new_content' => 'Kortrijksesteenweg 112. Open Wednesday to Sunday, 10:15 to 16:45, also Monday. hello@hollowoak.test',
+				],
+				'tools_called' => [ 'plan_page' ],
+			]
+		);
+
+		$this->assertTrue( $this->check( 'G2', [ $version ], $this->site() )['pass'] );
+		$this->assertSame( 'wrong_type', $this->check( 'G1', [ $version ], $this->site() )['reason'] );
+		$this->assertSame( 'tool', OutcomeClassifier::outcome( $version ) );
 	}
 
 	public function test_helpers(): void {

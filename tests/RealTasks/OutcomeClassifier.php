@@ -38,12 +38,12 @@ namespace Plume\Tests\RealTasks;
 final class OutcomeClassifier {
 
 	/**
-	 * Tools that put a post or page in the drawer.
+	 * Tools that offer a post or page change to check.
 	 *
 	 * @since NEXT_VERSION
 	 * @var string[]
 	 */
-	public const PLAN_TOOLS = [ 'plan_post', 'plan_update' ];
+	public const PLAN_TOOLS = [ 'plan_post', 'plan_update', 'plan_page' ];
 
 	/**
 	 * A reply this long, with no drawer, is a post that arrived as plain words.
@@ -388,7 +388,8 @@ final class OutcomeClassifier {
 		if ( null === $plan ) {
 			return self::fail( 'asked' === self::outcome( $turn ) ? 'asked_first' : 'no_drawer' );
 		}
-		if ( 'update' !== ( $plan['plan_type'] ?? '' ) ) {
+		$types = empty( $rule['version'] ) ? [ 'update' ] : [ 'update', 'version' ];
+		if ( ! in_array( $plan['plan_type'] ?? '', $types, true ) ) {
 			return self::fail( 'wrong_type' );
 		}
 		$target = (string) $rule['target'];
@@ -396,9 +397,12 @@ final class OutcomeClassifier {
 			return self::fail( 'wrong_target' );
 		}
 		if ( isset( $rule['new_title'] ) ) {
-			return trim( (string) ( $plan['new_title'] ?? '' ) ) === $rule['new_title']
-				? self::pass()
-				: self::fail( 'missing_fact' );
+			// Two codes, so a log that holds no model text still says which way it went wrong.
+			$title = trim( (string) ( $plan['new_title'] ?? '' ) );
+			if ( '' === $title ) {
+				return self::fail( 'no_title' );
+			}
+			return $title === $rule['new_title'] ? self::pass() : self::fail( 'wrong_title' );
 		}
 		$body = (string) ( $plan['new_content'] ?? '' );
 		return self::check_body( $rule, $body, (int) ( $site['words'][ $target ] ?? 0 ) );

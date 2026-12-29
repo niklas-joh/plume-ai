@@ -262,7 +262,7 @@ final class ElementorRestController {
 				$id   = (string) $request->get_param( 'change' );
 				$kept = KeptChange::find( $id, \get_current_user_id(), $page->ID );
 				if ( null === $kept || ! isset( $kept['fingerprint'] ) ) {
-					return ElementorPage::refuse( 'plume_page_change_gone', \__( 'That change can no longer be applied. Ask for it again.', 'plume' ), 410 );
+					return ElementorPage::refuse( 'plume_page_change_gone', \__( 'That change can no longer be applied. Use the newest card in the chat, or ask for it again.', 'plume' ), 410 );
 				}
 				$off = array_map( 'intval', (array) $request->get_param( 'off' ) );
 				foreach ( array_keys( $kept['lines'] ) as $index ) {

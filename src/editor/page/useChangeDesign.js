@@ -21,8 +21,8 @@ const pageIds = ( blockEditor ) =>
  * Gives the open page another design, and remembers each change made so that the
  * panel can name the design the page is in, also after an undo.
  *
- * Kept by the sidebar itself rather than its contents, so that closing the
- * sidebar loses nothing.
+ * Kept by the chat column, which stays mounted, so that closing the chat or the
+ * settings loses nothing.
  *
  * @param {?Object} data `plumeData.pageDesign`, where the page can have one.
  * @return {Object} `current` (the change the page still shows, or undefined),

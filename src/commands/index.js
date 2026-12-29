@@ -86,10 +86,7 @@ if ( data && commandsStore ) {
 	buildStaticCommands( data, {
 		navigate,
 		record,
-		openSidebar: ( id ) =>
-			dispatch( 'core/edit-post' ).openGeneralSidebar( id ),
 		openChat: requestOpenChat,
-		hasChangeBox: () => Boolean( window.plumeData?.pageEdit ),
 	} ).forEach( ( command ) => registerCommand( command ) );
 
 	registerCommandLoader( {

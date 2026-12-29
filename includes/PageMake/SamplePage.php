@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
-use Plume\Core\ModuleRegistry;
 use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 
@@ -34,7 +33,7 @@ final class SamplePage {
 	public const QUERY = 'plume_sample';
 
 	/**
-	 * The picture that ships with the plugin, and its size. A CC0 photo, see readme.txt.
+	 * The picture that ships with the plugin, and its size. A CC0 photo: https://wordpress.org/photos/photo/4856abf5d4/.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -235,7 +234,7 @@ final class SamplePage {
 			}
 		}
 
-		if ( ! ( new ModuleRegistry() )->is_enabled( 'chat' ) || null !== PageCreation::refusal( get_current_user_id() ) ) {
+		if ( null !== PageCreation::refusal( get_current_user_id() ) ) {
 			return false;
 		}
 

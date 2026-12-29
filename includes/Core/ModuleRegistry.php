@@ -33,7 +33,6 @@ class ModuleRegistry {
 
 	/** Modules that are on by default (no user action required). */
 	private const DEFAULTS = [
-		'chat'   => true,
 		'seo'    => true,
 		'images' => true,
 		'usage'  => true,
@@ -105,7 +104,7 @@ class ModuleRegistry {
 	 * Check whether a module is currently enabled.
 	 *
 	 * @since 1.0.0
-	 * @param string $module Module slug (e.g. 'chat', 'seo').
+	 * @param string $module Module slug (e.g. 'seo', 'images').
 	 * @return bool
 	 */
 	public function is_enabled( string $module ): bool {

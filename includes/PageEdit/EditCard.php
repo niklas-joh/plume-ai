@@ -140,6 +140,56 @@ final class EditCard {
 	}
 
 	/**
+	 * The changes a chat has worked out for one page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $messages Stored messages of the chat, oldest first.
+	 * @param int                              $post_id  Page.
+	 * @return string[] Their IDs, newest first. One may have been applied or have run out since.
+	 */
+	public static function changes( array $messages, int $post_id ): array {
+		$ids = [];
+		foreach ( array_reverse( $messages ) as $message ) {
+			$meta = \json_decode( (string) ( $message['meta'] ?? '' ), true );
+			$card = \is_array( $meta ) ? ( $meta[ self::META_KEY ] ?? null ) : null;
+			if ( \is_array( $card ) && (int) ( $card['id'] ?? 0 ) === $post_id && \is_string( $card['change'] ?? null ) ) {
+				$ids[] = $card['change'];
+			}
+		}
+
+		return $ids;
+	}
+
+	/**
+	 * The pages and posts with a change from a chat that can still be applied.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $messages Stored messages of the chat, oldest first.
+	 * @return int[] Their IDs.
+	 */
+	public static function waiting_pages( array $messages ): array {
+		$ids = [];
+		foreach ( $messages as $message ) {
+			$meta = \json_decode( (string) ( $message['meta'] ?? '' ), true );
+			$card = \is_array( $meta ) ? ( $meta[ self::META_KEY ] ?? null ) : null;
+			if ( \is_array( $card ) && (int) ( $card['id'] ?? 0 ) > 0 && ! empty( $card['change'] ) ) {
+				$ids[] = (int) $card['id'];
+			}
+		}
+
+		return array_values(
+			array_filter(
+				array_unique( $ids ),
+				static function ( int $post_id ) use ( $messages ): bool {
+					[ , $kept ] = ChatChange::waiting( $post_id, self::changes( $messages, $post_id ) );
+
+					return null !== $kept && ChatChange::still_applies( $post_id, $kept );
+				}
+			)
+		);
+	}
+
+	/**
 	 * The card a stored reply holds.
 	 *
 	 * @since NEXT_VERSION

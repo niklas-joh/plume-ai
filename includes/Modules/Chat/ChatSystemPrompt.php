@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\PageEditing;
 use Plume\Telemetry\Surface;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
@@ -82,13 +83,15 @@ final class ChatSystemPrompt {
 		if ( $context_post instanceof \WP_Post && ! in_array( $context_post->post_type, ToolRegistry::site_post_types(), true ) ) {
 			$system .= "\n\nCurrent context: The user has a post open whose type you are not allowed to read. If they ask about it, say so, and that it can be allowed in Plume Settings, under What Plume can work on.";
 		} elseif ( $context_post instanceof \WP_Post ) {
+			$kind = 'page' === $context_post->post_type ? 'page' : 'post';
 			// Plain text, so cleaned like the site brief's titles: no HTML entities, and no quote to end the title early.
-			$system .= "\n\nCurrent context: You are working on a WordPress post titled '"
+			$system .= "\n\nCurrent context: You are working on a WordPress {$kind} titled '"
 				. str_replace( "'", "\u{2019}", SiteBrief::clean( $context_post->post_title, self::CONTEXT_TITLE_MAX_LENGTH ) )
-				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
+				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this {$kind}'s body, text, or details beyond its title.";
 			if ( $changes_post ) {
 				// The change is worked out from what is on the person's screen, so the saved copy is not read first.
-				$system .= " It is open in the editor beside this chat. For a change to its words or blocks, do not read it first and do not write the new text anywhere: call plan_update with post_id={$context_post_id}, a short description in changes and content set to an empty string, and the change is made in the post.";
+				$system .= " It is open in the editor beside this chat. For a change to its words or blocks, do not read it first and do not write the new text anywhere: call plan_update with post_id={$context_post_id}, a short description in changes and content set to an empty string, and the change is made "
+					. ( 'page' === $kind ? 'on the page.' . PageEditing::chat_rules( $context_post, $user_id ) : 'in the post.' );
 			}
 		}
 

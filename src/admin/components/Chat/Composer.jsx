@@ -8,6 +8,7 @@ import {
 	FileText,
 	Square,
 	PenLine,
+	Rows2,
 	X,
 } from 'lucide-react';
 import ContextPicker from './ContextPicker';
@@ -50,7 +51,7 @@ import ContextPicker from './ContextPicker';
  * @param {Function}      [props.onRemoveDraft]  Called when that pill's remove button is pressed.
  * @param {?number}       [props.draftCredits]   Price to state under the box, or null to state none.
  * @param {?ReactElement} [props.designControl]  The design button, where the person can make pages.
- * @param {?Object}       [props.picked]         The part picked in the open post, `{ words, remove }`.
+ * @param {?Object}       [props.picked]         The part picked in the editor, `{ words, label, remove }`.
  * @return {ReactElement}
  *
  * @example
@@ -244,12 +245,20 @@ export default function Composer( {
 				{ picked && (
 					<div className="plume-composer__attachment">
 						<span className="plume-composer__attachment-pill plume-composer__picked">
+							{ picked.label && (
+								<Rows2
+									size={ 12 }
+									strokeWidth={ 2 }
+									aria-hidden="true"
+								/>
+							) }
 							<span className="plume-composer__picked-text">
-								{ sprintf(
-									/* translators: %s: the first words of the part picked in the post. */
-									__( 'Only change: %s', 'plume' ),
-									picked.words
-								) }
+								{ picked.label ??
+									sprintf(
+										/* translators: %s: the first words of the part picked in the post. */
+										__( 'Only change: %s', 'plume' ),
+										picked.words
+									) }
 							</span>
 							<button
 								className="plume-composer__attachment-dismiss"

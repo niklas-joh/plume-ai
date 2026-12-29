@@ -29,3 +29,8 @@
 	flex-wrap: wrap;
 	gap: 8px;
 }
+
+/* The page's settings have their own padding. */
+.plume-page-check--settings {
+	padding: 0;
+}

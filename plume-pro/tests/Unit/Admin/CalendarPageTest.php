@@ -44,17 +44,12 @@ class CalendarPageTest extends TestCase {
 	/**
 	 * Stub everything data() reads for one user.
 	 *
-	 * @param string[]            $caps    Capabilities the user holds.
-	 * @param array<string, bool> $modules Stored plume_modules option.
+	 * @param string[] $caps Capabilities the user holds.
 	 */
-	private function stub_user( array $caps, array $modules = [] ): void {
+	private function stub_user( array $caps ): void {
 		Functions\when( 'current_user_can' )->alias( fn( $cap ) => in_array( $cap, $caps, true ) );
 		Functions\when( 'user_can' )->alias( fn( $user, $cap ) => in_array( $cap, $caps, true ) );
-		Functions\when( 'get_option' )->alias(
-			function ( string $key, $default = false ) use ( $modules ) {
-				return 'plume_modules' === $key ? $modules : $default;
-			}
-		);
+		Functions\when( 'get_option' )->alias( static fn( string $key, $default = false ) => $default );
 		Functions\when( 'get_post_type_object' )->justReturn(
 			(object) [
 				'cap' => (object) [
@@ -122,12 +117,6 @@ class CalendarPageTest extends TestCase {
 
 	public function test_write_url_is_empty_without_edit_posts(): void {
 		$this->stub_user( [ 'publish_posts' ] );
-
-		$this->assertSame( '', CalendarPage::data()['calendar']['writeUrl'] );
-	}
-
-	public function test_write_url_is_empty_while_the_chat_module_is_off(): void {
-		$this->stub_user( [ 'edit_posts', 'publish_posts' ], [ 'chat' => false ] );
 
 		$this->assertSame( '', CalendarPage::data()['calendar']['writeUrl'] );
 	}

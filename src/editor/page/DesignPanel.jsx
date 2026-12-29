@@ -43,44 +43,56 @@ const status = ( isDirty ) =>
 			__( 'Changed to %s and saved.', 'plume' );
 
 /**
- * The design of the open page, in the Plume sidebar, and the way to another.
+ * The button naming the page's design, and the window to choose another.
  *
  * @example
- * <DesignPanel data={ window.plumeData.pageDesign } change={ change } />
+ * <DesignControl data={ window.plumeData.pageDesign } change={ change } />
  *
- * @param {Object}  props
- * @param {Object}  props.data        What the server read when the editor opened.
- * @param {boolean} props.data.kept   Whether Plume kept what the page was built from.
- * @param {string}  [props.data.design] The page's design then, '' for one that has gone.
- * @param {string}  [props.data.name] Its name.
- * @param {string}  [props.data.swatch] Its colour.
- * @param {Object}  props.change      From useChangeDesign().
+ * @param {Object} props
+ * @param {Object} props.data   What the server read when the editor opened.
+ * @param {string} [props.data.design] The page's design then, '' for one that has gone.
+ * @param {string} [props.data.name]   Its name.
+ * @param {string} [props.data.swatch] Its colour.
+ * @param {Object} props.change From useChangeDesign().
  * @return {ReactElement}
  */
-export default function DesignPanel( { data, change } ) {
+export function DesignControl( { data, change } ) {
 	const [ isOpen, setIsOpen ] = useState( false );
-
-	if ( ! data.kept ) {
-		return (
-			<p className="plume-page-design__note">
-				{ __(
-					'This page’s design cannot be changed here, because Plume did not keep what it was built from.',
-					'plume'
-				) }
-			</p>
-		);
-	}
-
-	const { current, unchanged, isDirty, canUndo } = change;
-	const shown = current ?? data;
+	const shown = change.current ?? data;
 
 	return (
-		<div className="plume-page-design">
+		<>
 			<DesignButton
 				name={ shown.name }
 				swatch={ shown.swatch }
 				onClick={ () => setIsOpen( true ) }
 			/>
+			{ isOpen && (
+				<DesignerModal
+					selected={ shown.design || undefined }
+					page={ { apply: change.apply } }
+					onClose={ () => setIsOpen( false ) }
+				/>
+			) }
+		</>
+	);
+}
+
+/**
+ * What the last choice of design did, with Undo while it can still be taken back.
+ *
+ * @example
+ * <DesignStatus change={ change } />
+ *
+ * @param {Object} props
+ * @param {Object} props.change From useChangeDesign().
+ * @return {ReactElement}
+ */
+export function DesignStatus( { change } ) {
+	const { current, unchanged, isDirty, canUndo } = change;
+
+	return (
+		<>
 			<div role="status">
 				{ unchanged && (
 					<>
@@ -108,13 +120,38 @@ export default function DesignPanel( { data, change } ) {
 					{ __( 'Undo', 'plume' ) }
 				</Button>
 			) }
-			{ isOpen && (
-				<DesignerModal
-					selected={ shown.design || undefined }
-					page={ { apply: change.apply } }
-					onClose={ () => setIsOpen( false ) }
-				/>
-			) }
+		</>
+	);
+}
+
+/**
+ * The design of the open page, in its settings, and the way to another.
+ *
+ * @example
+ * <DesignPanel data={ window.plumeData.pageDesign } change={ change } />
+ *
+ * @param {Object}  props
+ * @param {Object}  props.data      What the server read when the editor opened.
+ * @param {boolean} props.data.kept Whether Plume kept what the page was built from.
+ * @param {Object}  props.change    From useChangeDesign().
+ * @return {ReactElement}
+ */
+export default function DesignPanel( { data, change } ) {
+	if ( ! data.kept ) {
+		return (
+			<p className="plume-page-design__note">
+				{ __(
+					'This page’s design cannot be changed here, because Plume did not keep what it was built from.',
+					'plume'
+				) }
+			</p>
+		);
+	}
+
+	return (
+		<div className="plume-page-design">
+			<DesignControl data={ data } change={ change } />
+			<DesignStatus change={ change } />
 		</div>
 	);
 }

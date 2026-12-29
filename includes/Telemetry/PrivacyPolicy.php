@@ -54,8 +54,8 @@ final class PrivacyPolicy {
 	/**
 	 * The suggested text, one translatable string per paragraph.
 	 *
-	 * The IP address sentence mirrors readme.txt, External services, but speaks of the site's
-	 * server rather than "your" IP address, because this text is read by the site's visitors.
+	 * The IP address sentence speaks of the site's server rather than "your" IP address,
+	 * because this text is read by the site's visitors.
 	 *
 	 * @since 2.3.0
 	 * @since 2.4.0 Usage statistics no longer include the site address. The IP sentence also mentions the network.

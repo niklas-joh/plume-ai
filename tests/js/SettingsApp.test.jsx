@@ -121,7 +121,7 @@ describe( 'SettingsApp: saving the Voice and Features tabs', () => {
 		server = {
 			api_keys: {},
 			site_voice: 'Friendly.',
-			enabled_modules: [ 'chat', 'seo' ],
+			enabled_modules: [ 'usage', 'seo' ],
 			allowed_post_types: [ 'post' ],
 			available_post_types: [
 				{ slug: 'post', label: 'Post' },
@@ -298,7 +298,7 @@ describe( 'SettingsApp: saving the Voice and Features tabs', () => {
 		await click( saveButton() );
 
 		expect( posts ).toEqual( [
-			{ enabled_modules: [ 'chat', 'seo', 'images' ] },
+			{ enabled_modules: [ 'usage', 'seo', 'images' ] },
 		] );
 		await open( 'Voice' );
 		expect( voiceBox().value ).toBe( 'Plain and short.' );
@@ -329,7 +329,7 @@ describe( 'SettingsApp: saving the Voice and Features tabs', () => {
 		await click( saveButton() );
 
 		expect( server.site_voice ).toBe( 'Plain and short.' );
-		expect( server.enabled_modules ).toEqual( [ 'chat' ] );
+		expect( server.enabled_modules ).toEqual( [ 'usage' ] );
 		expect( failed() ).toBe( false );
 		expect( unsaved() ).toBe( false );
 	} );

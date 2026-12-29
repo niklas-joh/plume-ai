@@ -58,7 +58,8 @@ export default function usePageChanges() {
 /**
  * The change to show beside the chat: the newest one that still waits and has
  * something in it. One that came before a change published to the same page is
- * left where it is, since the page has moved on from it.
+ * left where it is, since the page has moved on from it, and so is one that a
+ * newer change took the place of.
  *
  * @param {Array}    messages Messages of the chat, oldest first.
  * @param {Function} of       From usePageChanges().
@@ -81,6 +82,9 @@ export function waitingChange( messages, of ) {
 			! movedOn.has( card.id )
 		) {
 			return page;
+		}
+		if ( card.preview?.replaces ) {
+			movedOn.add( card.id );
 		}
 	}
 	return null;

@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageEdit;
 
+use Plume\PageEdit\EditCard;
 use Plume\PageEdit\ElementorChange;
 use Plume\PageEdit\ElementorFields;
 use Plume\PageEdit\ElementorPage;
@@ -102,6 +103,70 @@ class ElementorChangeTest extends IntegrationTestCase {
 		$this->assertSame( 'plume_page_bad_change', $result->get_error_code() );
 	}
 
+	/**
+	 * A first change, then a second asked for while it waits.
+	 *
+	 * @param array $input   What the model gives the second time.
+	 * @param array $waiting Lines of the first.
+	 */
+	private function then( array $input, array $waiting ): array|\WP_Error {
+		return ElementorChange::checked( $input, ElementorFields::parts( self::ELEMENTS ), self::ELEMENTS, 'And the heading', $waiting );
+	}
+
+	public function test_a_second_change_holds_what_still_waits_and_keeps_what_was_ticked(): void {
+		$link  = [
+			'part'  => 1,
+			'field' => 'link',
+			'value' => 'https://unknown.test/',
+		];
+		$title = [
+			'part'  => 0,
+			'field' => 'title',
+			'value' => 'Say hello',
+		];
+		$first = $this->link_to( 'https://unknown.test/' );
+		// An address nobody typed, which the person has ticked since.
+		$first[0]['off'] = false;
+
+		$without = $this->then( [ 'changes' => [ $title ] ], $first );
+		$both    = $this->then( [ 'changes' => [ $link, $title ] ], $first );
+
+		$this->assertSame( 'plume_page_bad_change', $without->get_error_code() );
+		$this->assertStringContainsString( 'leaves out waiting change 0', $without->get_error_message() );
+		$this->assertSame( [ false, false ], array_column( $both['lines'], 'off' ) );
+		$this->assertTrue( $both['replaces'] );
+	}
+
+	public function test_a_line_nobody_has_ticked_yet_is_carried_and_stays_off(): void {
+		$link  = [
+			'part'  => 1,
+			'field' => 'link',
+			'value' => 'https://unknown.test/',
+		];
+		$title = [
+			'part'  => 0,
+			'field' => 'title',
+			'value' => 'Say hello',
+		];
+		$first = $this->link_to( 'https://unknown.test/' );
+
+		$both = $this->then( [ 'changes' => [ $link, $title ] ], $first );
+
+		$this->assertSame( [ true, false ], array_column( $both['lines'], 'off' ) );
+		$this->assertSame( [ true, false ], array_column( $both['lines'], 'unasked' ) );
+	}
+
+	public function test_a_waiting_change_is_dropped_only_when_taken_back(): void {
+		$first = $this->link_to( '/contact/' );
+
+		$question = $this->then( [ 'answer' => 'It goes to the order page.' ], $first );
+		$dropped  = $this->then( [ 'take_back' => [ 0 ] ], $first );
+
+		$this->assertFalse( $question['replaces'] );
+		$this->assertTrue( $dropped['replaces'] );
+		$this->assertSame( [], $dropped['lines'] );
+	}
+
 	public function test_a_link_reads_as_a_page_only_when_it_goes_to_this_site(): void {
 		$about = self::factory()->post->create(
 			[
@@ -141,16 +206,35 @@ class ElementorChangeTest extends IntegrationTestCase {
 			$this->page,
 			[
 				'fingerprint' => ElementorPage::fingerprint( $this->page ),
-				'lines'       => [],
+				'lines'       => [ [ 'part' => 0 ] ],
 				'answer'      => '',
 			]
 		);
+		$chat   = [
+			[
+				'meta' => wp_json_encode(
+					[
+						EditCard::META_KEY => [
+							'id'     => $this->page,
+							'change' => $change,
+						],
+					]
+				),
+			],
+		];
 
 		$this->assertSame( 'waiting', ElementorChange::state( get_post( $this->page ), $change )['state'] );
+		$this->assertSame( [ $this->page ], EditCard::waiting_pages( $chat ) );
+
+		// A page in the bin cannot take the change, though its data is unchanged.
+		wp_trash_post( $this->page );
+		$this->assertSame( [], EditCard::waiting_pages( $chat ) );
+		wp_untrash_post( $this->page );
 
 		update_post_meta( $this->page, '_elementor_data', wp_slash( '[]' ) );
 
 		$this->assertSame( 'gone', ElementorChange::state( get_post( $this->page ), $change )['state'] );
+		$this->assertSame( [], EditCard::waiting_pages( $chat ) );
 	}
 
 	public function test_an_address_counts_as_given_only_when_typed_whole(): void {

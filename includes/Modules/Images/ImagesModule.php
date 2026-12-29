@@ -1122,13 +1122,13 @@ class ImagesModule {
 	 * @since 2.2.0
 	 * @since 2.4.0 Adds `providerPrompt`, what the screen needs to offer a link to
 	 *                     WordPress's Connectors screen.
-	 * @since NEXT_VERSION `hasKey` became `ready`; adds `viaWordPress`, `recommended`, `others`, `credits` and `off`.
-	 * @return array{label: string, ready: bool, viaWordPress: bool, recommended: bool, credits: int, off: string, others: string[], providerPrompt: array{show: bool, url: string}}
+	 * @since NEXT_VERSION `hasKey` became `ready`; adds `viaWordPress`, `recommended`, `others`, `plumeOffered`, `credits` and `off`.
+	 * @return array{label: string, ready: bool, viaWordPress: bool, recommended: bool, credits: int, off: string, others: string[], plumeOffered: bool, providerPrompt: array{show: bool, url: string}}
 	 *         Name of the chosen AI ('' for none), whether it can make pictures now, whether it
 	 *         does so through WordPress, whether its shapes and styles are known to work, the Plume
 	 *         credits for one picture (0 for any other AI), why Plume credits cannot be used for one
-	 *         ('' for any other AI), the connected AIs that could be chosen while it cannot, and
-	 *         whether to offer setting one up.
+	 *         ('' for any other AI), the connected AIs that could be chosen while it cannot,
+	 *         whether none is chosen and Plume credits could be, and whether to offer setting one up.
 	 */
 	private static function image_provider_status(): array {
 		$factory = new ProviderFactory( new ProviderSettings() );
@@ -1154,6 +1154,7 @@ class ImagesModule {
 			'credits'        => $plume && $ready ? self::picture_price() : 0,
 			'off'            => $plume && ! $ready ? ProviderFactory::plume_pictures_off_message() : '',
 			'others'         => array_values( $others ),
+			'plumeOffered'   => '' === $choice && ProviderFactory::offers_plume_pictures(),
 			'providerPrompt' => ProviderPrompt::data( $factory ),
 		];
 	}

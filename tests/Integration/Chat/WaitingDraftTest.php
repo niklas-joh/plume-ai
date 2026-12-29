@@ -310,7 +310,7 @@ class WaitingDraftTest extends IntegrationTestCase {
 				delete_transient( $key );
 				break;
 			case 'off':
-				add_filter( 'plume_send_waiting_draft', '__return_false' );
+				add_filter( 'plume_send_waiting_context', '__return_false' );
 				break;
 		}
 
@@ -367,7 +367,7 @@ class WaitingDraftTest extends IntegrationTestCase {
 			}
 		}
 		if ( 'off' === $case ) {
-			add_filter( 'plume_send_waiting_draft', '__return_false' );
+			add_filter( 'plume_send_waiting_context', '__return_false' );
 		}
 
 		$this->rest_do( 'POST', "/plume/v1/conversations/{$conv_id}/messages", $params + [ 'content' => self::ASKED ] );

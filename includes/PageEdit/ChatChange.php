@@ -37,41 +37,104 @@ final class ChatChange {
 	 * @param string $turn_id  Telemetry ID of the chat turn.
 	 * @param string $surface  Plugin screen of the chat.
 	 * @param array  $words    Pairs of `find` and `replace` for a change of words only. Not used for Elementor.
-	 * @return array{change: string, ready: bool, credits: int, reply?: string} `change` is empty when nothing came
-	 *         back to show. `ready` says it can be applied: without that it is only a reply.
+	 * @param array  $earlier  IDs of this chat's earlier changes of the page, newest first.
+	 * @return array{change: string, ready: bool, credits: int, replaces: bool, reply?: string} `change` is empty when
+	 *         nothing came back to show. `ready` says it can be applied: without that it is only a reply.
+	 *         `replaces` says it stands for a change that was still waiting, which is forgotten.
 	 *         For an Elementor page also `reply`, what the chat says beside the card.
 	 */
-	public static function prepare( int $post_id, array $messages, string $turn_id, string $surface, array $words = [] ): array {
-		[ $request, $history ] = self::exchanges( $messages );
-		$metadata              = [
+	public static function prepare( int $post_id, array $messages, string $turn_id, string $surface, array $words = [], array $earlier = [] ): array {
+		[ $request, $history ]    = self::exchanges( $messages );
+		$metadata                 = [
 			'feature' => 'chat',
 			'turn_id' => $turn_id,
 			'surface' => $surface,
 		];
-		$post                  = \get_post( $post_id );
+		$post                     = \get_post( $post_id );
+		[ $waiting_id, $waiting ] = self::waiting( $post_id, $earlier );
 		if ( $post && ElementorPage::uses( $post ) ) {
-			$prepared = ElementorChange::prepare( $post_id, $request, $history, $metadata );
+			$prepared = ElementorChange::prepare( $post_id, $request, $history, $metadata, $waiting );
+			if ( $prepared['replaces'] ) {
+				KeptChange::forget( $waiting_id );
+			}
 
 			return $prepared + [ 'reply' => ElementorChange::reply( $prepared, \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5 ) ) ];
 		}
-		$requests = new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
-		$result   = [] === $words ? null : $requests->propose_words( $post_id, $words );
-		$result ??= $requests->propose_saved( $post_id, $request, $history, $metadata );
+		$requests = self::requests();
+		$result   = [] === $words ? null : $requests->propose_words( $post_id, $words, $waiting );
+		$result ??= $requests->propose_saved( $post_id, $request, $history, $metadata, $waiting );
 		if ( \is_wp_error( $result ) ) {
-			$data = $result->get_error_data();
+			$data  = $result->get_error_data();
+			$first = WaitingChange::apply_first( $result );
 
 			return [
-				'change'  => '',
-				'ready'   => false,
-				'credits' => (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 ),
-			];
+				'change'   => '',
+				'ready'    => false,
+				'credits'  => (int) ( \is_array( $data ) ? ( $data['credits'] ?? 0 ) : 0 ),
+				'replaces' => false,
+			] + ( '' === $first ? [] : [ 'reply' => \__( 'That change could not be prepared, and nothing has been changed.', 'plume' ) . ' ' . $first ] );
+		}
+		$replaces = ! empty( $result['replaces'] );
+		if ( $replaces ) {
+			KeptChange::forget( $waiting_id );
 		}
 
 		return [
-			'change'  => PageChangeRequest::keep( $post_id, $result ),
-			'ready'   => null !== $result['sections'],
-			'credits' => $result['credits'],
+			'change'   => PageChangeRequest::keep( $post_id, $result ),
+			'ready'    => null !== $result['sections'],
+			'credits'  => $result['credits'],
+			'replaces' => $replaces,
 		];
+	}
+
+	/**
+	 * Whether a kept change can still be applied to the page as it is saved now.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id Page.
+	 * @param array $kept    What was kept.
+	 * @return bool
+	 */
+	public static function still_applies( int $post_id, array $kept ): bool {
+		// Only an Elementor change has a fingerprint.
+		if ( ! isset( $kept['fingerprint'] ) ) {
+			return self::requests()->still_applies( $post_id, $kept );
+		}
+
+		// Binning a page or losing the right to edit it leaves its fingerprint as it was.
+		return 'trash' !== \get_post_status( $post_id )
+			&& \current_user_can( 'edit_post', $post_id )
+			&& ElementorPage::fingerprint( $post_id ) === $kept['fingerprint'];
+	}
+
+	/**
+	 * What works out and checks changes of block pages.
+	 *
+	 * @since NEXT_VERSION
+	 * @return PageChangeRequest
+	 */
+	private static function requests(): PageChangeRequest {
+		return new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+	}
+
+	/**
+	 * The newest of the chat's changes of this page that is still kept and holds
+	 * something. A reply that changed nothing is kept too, for its answer.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id Page.
+	 * @param array $earlier IDs, newest first.
+	 * @return array{0: string, 1: array<string, mixed>|null} Its ID and what was kept.
+	 */
+	public static function waiting( int $post_id, array $earlier ): array {
+		foreach ( $earlier as $id ) {
+			$kept = KeptChange::find( $id, \get_current_user_id(), $post_id );
+			if ( null !== $kept && ! empty( $kept['list'] ?? $kept['lines'] ?? [] ) ) {
+				return [ $id, $kept ];
+			}
+		}
+
+		return [ '', null ];
 	}
 
 	/**

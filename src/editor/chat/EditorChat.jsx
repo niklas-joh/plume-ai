@@ -1,9 +1,10 @@
 /**
- * The chat beside the post, on both editors.
+ * The chat beside the post or page, on both editors.
  *
  * It is Plume's own chat (see ChatApp) in a column left of the editor, next to
  * the WordPress menu. On a phone the message box sits under the post and is
- * pulled up to the whole chat.
+ * pulled up to the whole chat. A page's design is kept here too, for its
+ * settings and for the message box.
  */
 import {
 	createPortal,
@@ -14,7 +15,10 @@ import {
 	useState,
 } from '@wordpress/element';
 import { registerPlugin } from '@wordpress/plugins';
-import { PluginMoreMenuItem } from '@wordpress/editor';
+import {
+	PluginDocumentSettingPanel,
+	PluginMoreMenuItem,
+} from '@wordpress/editor';
 import { dispatch, select, useSelect } from '@wordpress/data';
 import { Button, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
@@ -34,6 +38,7 @@ import useOpenPost, {
 	isOpenPost,
 } from '../hooks/useOpenPost';
 import usePlacedNode from './usePlacedNode';
+import useKeptAsk from './useKeptAsk';
 import {
 	changePost,
 	PostChangeCard,
@@ -41,7 +46,10 @@ import {
 	useIsChanging,
 	usePickedPart,
 } from './postChange';
+import DesignPanel, { DesignControl, DesignStatus } from '../page/DesignPanel';
+import useChangeDesign from '../page/useChangeDesign';
 import { registerStore } from '../page/store';
+import { KEPT_TAG, STORE_NAME } from '../page/storeName';
 import '../../admin/admin.css';
 import './editor-chat.css';
 
@@ -182,6 +190,49 @@ function Handle( { isFull, onChange } ) {
 }
 
 /**
+ * The open page's design, where Plume made the page.
+ *
+ * @param {number} postId The open post or page.
+ * @return {{panel: ?ReactElement, control: ?ReactElement, status: ?ReactElement}}
+ *         For the page's settings, the message box and above it.
+ */
+function useDesign( postId ) {
+	const { pageDesign } = window.plumeData ?? {};
+	// What the editor opened with, not for one moved to since.
+	const data = pageDesign?.postId === postId ? pageDesign : null;
+	const change = useChangeDesign( data );
+	const { current, unchanged, isDirty, canUndo } = change;
+
+	// Kept from render to render, or the chat would be drawn again each time.
+	const beside = useMemo(
+		() =>
+			data?.kept
+				? {
+						control: (
+							<DesignControl data={ data } change={ change } />
+						),
+						status: <DesignStatus change={ change } />,
+					}
+				: {},
+		// `change` is new each render; these are what it shows.
+		[ data, current, unchanged, isDirty, canUndo ] // eslint-disable-line react-hooks/exhaustive-deps
+	);
+
+	return {
+		control: beside.control ?? null,
+		status: beside.status ?? null,
+		panel: data && (
+			<PluginDocumentSettingPanel
+				name="plume-design"
+				title={ __( 'Design', 'plume' ) }
+			>
+				<DesignPanel data={ data } change={ change } />
+			</PluginDocumentSettingPanel>
+		),
+	};
+}
+
+/**
  * The column, the button that opens it and the menu entry.
  *
  * @param {Object} props
@@ -192,6 +243,7 @@ function ChatColumn( { postId } ) {
 	const { chatReady, chatUrl } = window.plumeData ?? {};
 	const {
 		title,
+		postType,
 		openPreference,
 		dockPreference,
 		isDistractionFree,
@@ -200,6 +252,7 @@ function ChatColumn( { postId } ) {
 		const preferences = read( 'core/preferences' );
 		return {
 			title: read( 'core/editor' ).getEditedPostAttribute( 'title' ),
+			postType: read( 'core/editor' ).getCurrentPostType?.(),
 			openPreference: preferences.get( 'plume', 'chatOpen' ),
 			dockPreference: preferences.get( 'plume', 'chatDocked' ),
 			isDistractionFree: Boolean(
@@ -283,11 +336,17 @@ function ChatColumn( { postId } ) {
 		return () => window.removeEventListener( OPEN_CHAT_EVENT, onOpen );
 	}, [ open ] );
 
-	// A link with `plume_chat=1` asks for the chat beside the post. Phones already have the message box.
-	const linkAsksRef = useRef(
-		new URLSearchParams( window.location.search ).get( 'plume_chat' ) ===
-			'1'
-	);
+	// A link with `plume_chat=1` asks for the chat beside the post, and so does a
+	// page opened from its card where there is room for the page check as well.
+	// Phones already have the message box.
+	const linkAsksRef = useRef( null );
+	if ( null === linkAsksRef.current ) {
+		const query = new URLSearchParams( window.location.search );
+		linkAsksRef.current =
+			query.get( 'plume_chat' ) === '1' ||
+			( query.get( 'plume_page' ) === '1' &&
+				window.innerWidth >= WIDE_ENOUGH );
+	}
 	useEffect( () => {
 		if ( ! linkAsksRef.current || ! header.isPlaced ) {
 			return;
@@ -361,11 +420,67 @@ function ChatColumn( { postId } ) {
 
 	useRoomForThePost( isVisible && ! isPhone );
 
+	const startWords = useKeptAsk( postId, {
+		isReady: header.isPlaced,
+		open,
+	} );
+
+	// An address or link that came or went has to be read, so the chat that lists
+	// them opens. Otherwise a narrow screen makes room for the page.
+	const result = useSelect(
+		( read ) => read( STORE_NAME )?.getState().result ?? null,
+		[]
+	);
+	const isListSeen = isVisible && ! isDock;
+	useEffect( () => {
+		if ( ! result?.after ) {
+			return;
+		}
+		const { added, removed } = result.addresses;
+		if ( added.length || removed.length ) {
+			if ( ! isListSeen ) {
+				open();
+			}
+		} else if ( isPhone ) {
+			dispatch( 'core/interface' ).disableComplementaryArea( 'core' );
+		}
+	}, [ result ] ); // eslint-disable-line react-hooks/exhaustive-deps -- once for each change.
+
+	const design = useDesign( postId );
+	// A change sent from Plume's screen has no message here to show under.
+	const hasKept = useSelect(
+		( read ) => read( STORE_NAME )?.getState().tag === KEPT_TAG,
+		[]
+	);
+	const aboveComposer = useMemo(
+		() =>
+			hasKept || design.status ? (
+				<>
+					{ hasKept && (
+						<PostChangeCard
+							card={ { run: KEPT_TAG } }
+							isNewest={ false }
+						/>
+					) }
+					{ design.status && (
+						<div className="plume-page-design">
+							{ design.status }
+						</div>
+					) }
+				</>
+			) : null,
+		[ hasKept, design.status ]
+	);
+
 	const host = useMemo(
 		() => ( {
 			surface: SURFACE_EDITOR_CHAT,
 			screen: 'editor',
-			post: { id: postId, title: title || __( 'Untitled', 'plume' ) },
+			post: {
+				id: postId,
+				title: title || __( 'Untitled', 'plume' ),
+				type: postType,
+			},
 			execute,
 			noteReply,
 			isOpenPost,
@@ -374,10 +489,21 @@ function ChatColumn( { postId } ) {
 			useIsChanging,
 			changePost,
 			PostChangeCard,
+			designControl: design.control,
+			aboveComposer,
+			startWords,
 			isNarrow: true,
 			onClose: close,
 		} ),
-		[ postId, title, close ]
+		[
+			postId,
+			title,
+			postType,
+			design.control,
+			aboveComposer,
+			startWords,
+			close,
+		]
 	);
 
 	// Once opened the chat stays mounted, so typed words and a running reply
@@ -433,6 +559,7 @@ function ChatColumn( { postId } ) {
 	return (
 		<>
 			<PostChangeMarks />
+			{ design.panel }
 			{ createPortal(
 				// eslint-disable-next-line jsx-a11y/no-static-element-interactions -- Only keeps keys and focus of the controls inside.
 				<div

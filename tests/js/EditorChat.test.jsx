@@ -40,10 +40,24 @@ jest.mock( '../../src/editor/chat/postChange', () => ( {
 jest.mock( '@wordpress/plugins', () => ( { registerPlugin: jest.fn() } ), {
 	virtual: true,
 } );
-jest.mock( '@wordpress/editor', () => ( { PluginMoreMenuItem: () => null } ), {
-	virtual: true,
-} );
+jest.mock(
+	'@wordpress/editor',
+	() => ( {
+		PluginDocumentSettingPanel: ( { children } ) => (
+			<div data-testid="settings">{ children }</div>
+		),
+		PluginMoreMenuItem: () => null,
+	} ),
+	{ virtual: true }
+);
 jest.mock( '../../src/editor/navigation', () => ( { leaveFor: jest.fn() } ) );
+jest.mock( '../../src/editor/page/useChangeDesign', () => () => ( {} ) );
+jest.mock( '../../src/editor/page/DesignPanel', () => ( {
+	__esModule: true,
+	default: () => <p>Design settings</p>,
+	DesignControl: () => <button type="button">Design button</button>,
+	DesignStatus: () => null,
+} ) );
 
 const updatePlan = {
 	id: 'bbb222',
@@ -664,6 +678,147 @@ describe( 'the chat beside the post', () => {
 				.click();
 		} );
 		expect( document.activeElement ).toBe( box() );
+	} );
+
+	describe( 'beside a page', () => {
+		const PAGE = { id: 12, post: true, title: 'Widgets' };
+		const settings = () =>
+			document.querySelector( '[data-testid="settings"]' );
+
+		beforeEach( () => {
+			editor.setState( { postType: 'page', blocks: [ {} ] } );
+			mockPost.change.mockClear();
+			window.sessionStorage.clear();
+		} );
+
+		it( 'words the box and what it offers for a page', async () => {
+			await mount( { reply: { content: 'Done.', edit_card: PAGE } } );
+
+			expect( box().getAttribute( 'placeholder' ) ).toBe(
+				'Ask about this page, or say what to change…'
+			);
+			expect( find( 'Another layout', column() ) ).toBeDefined();
+		} );
+
+		it( 'names the picked section in the box', async () => {
+			mockPost.picked = {
+				id: 'block-b',
+				words: 'Our prices',
+				label: 'Section: What we make',
+			};
+			try {
+				await mount();
+
+				expect( column().textContent ).toContain(
+					'Section: What we make'
+				);
+				expect( column().textContent ).not.toContain( 'Only change' );
+			} finally {
+				mockPost.picked = null;
+			}
+		} );
+
+		it( 'shows a change sent from Plume’s screen above the box', async () => {
+			window.sessionStorage.setItem(
+				'plume_ask_12',
+				JSON.stringify( { request: 'New hours', change: 'kept-1' } )
+			);
+			await mount( { open: false } );
+
+			expect( editor.state.log ).toContain( 'apply:12:kept-1' );
+			expect( column().hidden ).toBe( false );
+
+			await act( async () =>
+				editor.setState( {
+					change: { tag: 'kept', result: null, controller: null },
+				} )
+			);
+			expect( column().textContent ).toContain( 'Change for kept' );
+		} );
+
+		it( 'puts words left on Plume’s screen in the box, sending nothing', async () => {
+			window.sessionStorage.setItem( 'plume_ask_12', 'New hours' );
+			await mount( { open: false } );
+
+			expect( box().value ).toBe( 'New hours' );
+			expect( sent( 'POST', '/messages' ) ).toHaveLength( 0 );
+			expect( mockPost.change ).not.toHaveBeenCalled();
+		} );
+
+		const changed = ( added ) =>
+			act( async () =>
+				editor.setState( {
+					change: {
+						tag: 'run',
+						controller: null,
+						result: {
+							after: 'changed',
+							addresses: { added, removed: [] },
+						},
+					},
+				} )
+			);
+
+		it( 'opens the chat when a change brought an address, so it is read', async () => {
+			await mount( { open: false } );
+
+			await changed( [ 'https://example.test/new/' ] );
+
+			expect( column().hidden ).toBe( false );
+			expect( editor.state.log ).not.toContain( 'closeSidebar' );
+		} );
+
+		it( 'makes room on a phone after a change with no address', async () => {
+			window.matchMedia = () => ( {
+				matches: true,
+				addEventListener() {},
+				removeEventListener() {},
+			} );
+			try {
+				await mount( { open: false } );
+
+				await changed( [] );
+
+				expect( editor.state.log ).toContain( 'closeSidebar' );
+			} finally {
+				delete window.matchMedia;
+			}
+		} );
+
+		it( 'puts a page’s design in the message box and in its settings', async () => {
+			window.plumeData.pageDesign = { postId: 12, kept: true };
+			await mount();
+
+			expect( find( 'Design button', column() ) ).toBeDefined();
+			expect( settings().textContent ).toContain( 'Design settings' );
+		} );
+
+		it( 'keeps the design in the settings while the chat is closed', async () => {
+			window.plumeData.pageDesign = { postId: 12, kept: false };
+			await mount( { open: false } );
+
+			expect( document.body.textContent ).not.toContain(
+				'Design button'
+			);
+			expect( settings().textContent ).toContain( 'Design settings' );
+		} );
+
+		it.each( [
+			[ 'opens on a wide screen', 1600, true ],
+			[ 'stays closed on a narrower one', 1200, false ],
+		] )( 'for a page opened from its card, %s', async ( _, width, open ) => {
+			const before = window.innerWidth;
+			window.innerWidth = width;
+			window.history.replaceState( null, '', '?post=12&plume_page=1' );
+			try {
+				await mount( { open: false } );
+
+				expect( column().hidden ).toBe( ! open );
+			} finally {
+				window.history.replaceState( null, '', '/' );
+				window.innerWidth = before;
+			}
+		} );
 	} );
 
 	describe( 'a change to the post', () => {

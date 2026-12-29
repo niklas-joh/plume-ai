@@ -137,3 +137,13 @@ body.plume-chat-docked .interface-interface-skeleton {
 		z-index: auto;
 	}
 }
+
+/* A page's own notes above the message box. Empty, they take no room. */
+.plume-chat__above {
+	max-height: 40vh;
+	overflow-y: auto;
+}
+
+.plume-chat__above:not(:has(p, button, .components-notice)) {
+	position: absolute;
+}

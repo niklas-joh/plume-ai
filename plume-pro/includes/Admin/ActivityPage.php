@@ -52,33 +52,7 @@ class ActivityPage {
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
-		$asset_file = PLUME_PRO_DIR . 'assets/build/inbox/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_PRO_VERSION,
-			];
-
-		\wp_enqueue_script(
-			'plume-inbox',
-			plugins_url( 'assets/build/inbox/index.js', PLUME_PRO_FILE ),
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n', 'wp-date' ] ),
-			$asset['version'],
-			true
-		);
-
-		\wp_set_script_translations( 'plume-inbox', 'plume-pro', PLUME_PRO_DIR . 'languages' );
-		\wp_localize_script( 'plume-inbox', 'plumeData', self::data() );
-
-		// wp-components: the screen renders core Buttons and Notices.
-		\wp_enqueue_style(
-			'plume-inbox',
-			plugins_url( 'assets/build/inbox/index.css', PLUME_PRO_FILE ),
-			[ 'wp-components' ],
-			$asset['version']
-		);
-		\wp_style_add_data( 'plume-inbox', 'rtl', 'replace' );
+		ScreenBundle::enqueue( 'plume-inbox', 'inbox', self::data(), [ 'wp-element', 'wp-api-fetch', 'wp-i18n', 'wp-date' ] );
 	}
 
 	/**

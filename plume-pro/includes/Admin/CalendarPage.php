@@ -52,33 +52,7 @@ class CalendarPage {
 	 * @return void
 	 */
 	public static function enqueue_assets(): void {
-		$asset_file = PLUME_PRO_DIR . 'assets/build/calendar/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_PRO_VERSION,
-			];
-
-		\wp_enqueue_script(
-			'plume-calendar',
-			plugins_url( 'assets/build/calendar/index.js', PLUME_PRO_FILE ),
-			array_merge( $asset['dependencies'], [ 'wp-element', 'wp-api-fetch', 'wp-i18n', 'wp-date' ] ),
-			$asset['version'],
-			true
-		);
-
-		\wp_set_script_translations( 'plume-calendar', 'plume-pro', PLUME_PRO_DIR . 'languages' );
-		\wp_localize_script( 'plume-calendar', 'plumeData', self::data() );
-
-		// wp-components: the screen renders core Buttons and Notices.
-		\wp_enqueue_style(
-			'plume-calendar',
-			plugins_url( 'assets/build/calendar/index.css', PLUME_PRO_FILE ),
-			[ 'wp-components' ],
-			$asset['version']
-		);
-		\wp_style_add_data( 'plume-calendar', 'rtl', 'replace' );
+		ScreenBundle::enqueue( 'plume-calendar', 'calendar', self::data(), [ 'wp-element', 'wp-api-fetch', 'wp-i18n', 'wp-date' ] );
 	}
 
 	/**

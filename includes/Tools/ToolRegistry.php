@@ -85,14 +85,15 @@ class ToolRegistry {
 	 * a call without it reads the plain text, as callers of the ability always have; the
 	 * model must say which it wants. `base_version` is checked by the tool itself, after it
 	 * has refused a page that chat does not rewrite, so that refusal is the one a caller
-	 * with no version gets. The abilities do not require these, and the schema the model
-	 * reads still lists them as required.
+	 * with no version gets. A model that may leave `new_title` out renames nothing while
+	 * saying it has, so it must send it, empty to keep the title. The abilities do not
+	 * require these, and the schema the model reads still lists them as required.
 	 *
 	 * @since 2.5.0 Moved from ToolGate.
-	 * @since NEXT_VERSION Adds `for_edit` and `base_version`.
+	 * @since NEXT_VERSION Adds `for_edit`, `base_version` and `new_title`.
 	 * @var string[]
 	 */
-	public const ADVISORY_ARGUMENTS = [ 'analysis', 'for_edit', 'base_version' ];
+	public const ADVISORY_ARGUMENTS = [ 'analysis', 'for_edit', 'base_version', 'new_title' ];
 
 	/**
 	 * The ability behind each tool, keyed by tool name, in the order core returns them.

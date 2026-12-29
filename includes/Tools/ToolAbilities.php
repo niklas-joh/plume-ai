@@ -480,7 +480,7 @@ final class ToolAbilities {
 			],
 			[
 				'name'            => 'plan_update',
-				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content with for_edit true, (2) call plan_update immediately: do not reply first to ask permission or share your review. In a single call provide: analysis (your conversational review of the post, which IS your message to the user), post_id, changes (a human-readable summary for the approval card), base_version (from get_post_content), and content (the new post body, with keep lines for the blocks that stay). When the title changes, also give new_title: naming the new title in analysis or content does not change it. Do not call plan_update again.',
+				'description'     => 'Propose an update to an existing WordPress post for user approval. Call this tool whenever the user asks you to edit, update, revise, improve, or change a post. Workflow: (1) call get_post_content with for_edit true, (2) call plan_update immediately: do not reply first to ask permission or share your review. In a single call provide: analysis (your conversational review of the post, which IS your message to the user), post_id, changes (a human-readable summary for the approval card), base_version (from get_post_content), and content (the new post body, with keep lines for the blocks that stay). Do not call plan_update again.',
 				'parameters'      => [
 					'type'       => 'object',
 					'properties' => [
@@ -498,7 +498,7 @@ final class ToolAbilities {
 						],
 						'new_title'   => [
 							'type'        => 'string',
-							'description' => 'The updated post title, if it is also changing. Omit if the title stays the same.',
+							'description' => 'The new post title if the person asks to change it, otherwise an empty string. The title only changes when it is given here.',
 						],
 						'status'      => [
 							'type'        => 'string',

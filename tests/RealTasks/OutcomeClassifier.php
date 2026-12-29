@@ -445,7 +445,9 @@ final class OutcomeClassifier {
 	 * @return array{pass:bool, reason:string}
 	 */
 	private static function check_update_or_question( array $rule, array $turn, array $site ): array {
-		if ( 'asked' === self::outcome( $turn ) ) {
+		$outcome = self::outcome( $turn );
+		// A question about a page can run past ASK_WORDS, as chat also says what it cannot change.
+		if ( 'asked' === $outcome || ( 'answer' === $outcome && str_contains( (string) ( $turn['content'] ?? '' ), '?' ) ) ) {
 			return self::pass();
 		}
 		return self::check_update( $rule, $turn, $site );

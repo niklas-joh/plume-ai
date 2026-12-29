@@ -430,6 +430,22 @@ class ToolExecutor {
 	}
 
 	/**
+	 * The title a call asks for, '' when it keeps the one the post has.
+	 *
+	 * The model is made to send `new_title`, so it may send the current title back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args Arguments of the call.
+	 * @return string
+	 */
+	private static function new_title( array $args ): string {
+		$title = \sanitize_text_field( (string) ( $args['new_title'] ?? '' ) );
+		$post  = '' === $title ? null : \get_post( \absint( $args['post_id'] ?? 0 ) );
+
+		return $post && \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) === $title ? '' : $title;
+	}
+
+	/**
 	 * Whether a call asks for a new title, status or other field.
 	 *
 	 * @since NEXT_VERSION
@@ -437,7 +453,7 @@ class ToolExecutor {
 	 * @return bool
 	 */
 	private static function changes_fields( array $args ): bool {
-		return '' !== (string) ( $args['new_title'] ?? '' )
+		return '' !== self::new_title( $args )
 			|| '' !== (string) ( $args['status'] ?? '' )
 			|| ! empty( $args['meta_fields'] );
 	}
@@ -933,8 +949,9 @@ class ToolExecutor {
 			'post_status' => $requested,
 		];
 
-		if ( ! empty( $args['new_title'] ) ) {
-			$plan_data['new_title'] = \sanitize_text_field( $args['new_title'] );
+		$new_title = self::new_title( $args );
+		if ( '' !== $new_title ) {
+			$plan_data['new_title'] = $new_title;
 		}
 
 		$meta_fields = ToolArguments::meta_fields( $args['meta_fields'] ?? null );

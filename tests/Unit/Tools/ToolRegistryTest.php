@@ -120,7 +120,7 @@ class ToolRegistryTest extends TestCase {
 		$tools = array_column( ( new ToolRegistry() )->get_available(), null, 'name' );
 
 		$this->assertSame( [ 'analysis', 'title', 'content' ], $tools['plan_post']['parameters']['required'] );
-		$this->assertSame( [ 'analysis', 'base_version', 'post_id', 'changes', 'content' ], $tools['plan_update']['parameters']['required'] );
+		$this->assertSame( [ 'analysis', 'base_version', 'new_title', 'post_id', 'changes', 'content' ], $tools['plan_update']['parameters']['required'] );
 	}
 
 	public function test_get_site_info_has_no_properties_and_encodes_as_an_object(): void {
@@ -246,6 +246,9 @@ class ToolRegistryTest extends TestCase {
 		// The tool refuses a missing version itself, after it has refused a designed page.
 		$this->assertContains( 'base_version', $tools['plan_update']['parameters']['required'] );
 		$this->assertNotContains( 'base_version', $registry->ability( 'plan_update' )->get_input_schema()['required'] );
+		// Left optional, the model renames nothing while saying it has.
+		$this->assertContains( 'new_title', $tools['plan_update']['parameters']['required'] );
+		$this->assertNotContains( 'new_title', $registry->ability( 'plan_update' )->get_input_schema()['required'] );
 	}
 
 	public function test_the_offered_tools_stay_within_the_strict_limit_on_optional_parameters(): void {

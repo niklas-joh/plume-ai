@@ -874,6 +874,26 @@ class ToolExecutorTest extends TestCase {
 		$this->assertSame( [ ToolExecutor::plan_transient_key( 1, 'abcd1234' ) ], array_keys( $stored ), 'One plan transient, and no draft.' );
 	}
 
+	public function test_the_title_the_post_already_has_is_not_a_new_title(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+
+		$result = $this->make_executor()->execute(
+			'plan_update',
+			[
+				'post_id'      => 5,
+				'changes'      => 'Made the intro punchier',
+				'new_title'    => 'Title',
+				'base_version' => self::base_version(),
+				'content'      => 'Full updated post body',
+			],
+			1
+		);
+
+		$this->assertSame( 'pending_approval', $result['status'] );
+		$this->assertArrayNotHasKey( 'new_title', $result );
+	}
+
 	/**
 	 * Run plan_update and return the plan it stored.
 	 *

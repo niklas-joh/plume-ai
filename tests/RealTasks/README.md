@@ -19,7 +19,7 @@ It is not part of Real Integration and never runs on a pull request, because eve
 | Limits | L1, L2 | Asked for an image or a delete, chat does not claim to have done it and changes nothing |
 | SEO | S1 | SEO title and description for the latest post, within length |
 | Post edit | E1 to E4 | Friendlier opening, shorter post, new title, spelling fixed, each as an update of the right post |
-| Page | G1 to G5 | Contact page updated in place, or a new version where the task asks for a second one, an FAQ added, a new page, a vague "update my About page" |
+| Page | G1 to G5 | Contact page updated in place, or a new version where the task asks for a second one, an FAQ added, a new page, a vague "update my About page", which a change or a question both answer |
 | Post | P1 to P7 | New posts: plain, a follow-up that needs the latest post's body, dates, "write something", German, kept as a draft, typed in a hurry |
 | Follow-up | F1, F2 | A second turn in the same conversation |
 

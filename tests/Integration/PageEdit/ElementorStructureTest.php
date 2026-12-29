@@ -187,6 +187,12 @@ class ElementorStructureTest extends IntegrationTestCase {
 				),
 				2,
 			],
+			'hidden by style'  => [
+				self::box( 'a', [], 'e-div-block' ) + [ 'styles' => [ 's' => [ 'variants' => [ [ 'props' => [ 'display' => [ 'value' => 'none' ] ] ] ] ] ] ],
+				2,
+			],
+			'noscript trick'   => [ self::widget( 'a', 'counter', [ 'prefix' => '<noscript><p title="</noscript><img src=x onerror=x()>">' ] ), 2 ],
+			'template literal' => [ self::widget( 'a', 'button', [ 'link' => [ 'url' => 'javascript: x`1`' ] ] ), 2 ],
 			'hidden on phones' => [ self::box( 'a', [], 'container', [ 'hide_mobile' => 'hidden-mobile' ] ), 0 ],
 			'a title'          => [ self::widget( 'a', 'heading', [ 'title' => 'JavaScript: the basics' ] ), 0 ],
 			'formatting only'  => [ self::widget( 'a', 'text-editor', [ 'editor' => '<p><span style="color:red">Red</span></p>' ] ), 1 ],

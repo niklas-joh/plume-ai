@@ -113,7 +113,7 @@ final class ElementorFields {
 	public const BOXES = [ 'container', 'section', 'column', 'e-flexbox', 'e-div-block', 'e-grid' ];
 
 	/** Tags that run, send, embed or change how the whole page is read. */
-	private const ACTIVE_TAGS = [ 'SCRIPT', 'IFRAME', 'FRAME', 'FORM', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'STYLE', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'LINK', 'META', 'BASE' ];
+	private const ACTIVE_TAGS = [ 'SCRIPT', 'IFRAME', 'FRAME', 'FORM', 'INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'STYLE', 'OBJECT', 'EMBED', 'SVG', 'MATH', 'LINK', 'META', 'BASE', 'NOSCRIPT' ];
 
 	/**
 	 * The only forms of tag a rich value may hold. A link has its address and nothing else.
@@ -331,10 +331,15 @@ final class ElementorFields {
 		$known    = '' === $widget
 			? \in_array( $element['elType'] ?? '', self::BOXES, true )
 			: isset( self::FIELDS[ $widget ] ) || \in_array( $widget, self::SILENT, true );
-		$styled   = array_column( array_merge( [], ...array_values( array_map( static fn( $style ): array => (array) ( $style['variants'] ?? [] ), (array) ( $element['styles'] ?? [] ) ) ) ), 'custom_css' );
+		$variants = array_merge( [], ...array_values( array_map( static fn( $style ): array => (array) ( $style['variants'] ?? [] ), (array) ( $element['styles'] ?? [] ) ) ) );
+		$styled   = array_column( $variants, 'custom_css' );
 		$settings = (array) ( $element['settings'] ?? [] );
 		// Hidden from everyone: what is taken out of it would be shown.
 		$hidden = ! empty( $settings['hide_desktop'] ) && ! empty( $settings['hide_tablet'] ) && ! empty( $settings['hide_mobile'] );
+		// A newer element is hidden by its desktop style, which the smaller screens take after.
+		foreach ( $variants as $variant ) {
+			$hidden = $hidden || ( 'desktop' === ( $variant['meta']['breakpoint'] ?? 'desktop' ) && 'none' === ( $variant['props']['display']['value'] ?? '' ) );
+		}
 		if ( ! $known || $hidden || ! empty( $element['templateID'] ) || ! empty( $element['interactions'] ) || [] !== array_filter( $styled ) || self::has_extras( $settings ) || self::runs( $settings ) ) {
 			return 2;
 		}
@@ -393,7 +398,7 @@ final class ElementorFields {
 	 */
 	private static function is_code( string $value ): bool {
 		// A whole value that is a script address. "JavaScript: the basics" is only a title.
-		if ( preg_match( '/^\s*javascript:(?:\S|.*[(=;])/is', (string) preg_replace( '/[\x00-\x1F]/', '', $value ) ) ) {
+		if ( preg_match( '/^\s*javascript:(?:\S|.*[(=;`])/is', (string) preg_replace( '/[\x00-\x1F]/', '', $value ) ) ) {
 			return true;
 		}
 		if ( ! str_contains( $value, '<' ) ) {

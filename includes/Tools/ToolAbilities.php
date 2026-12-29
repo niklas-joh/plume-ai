@@ -277,6 +277,39 @@ final class ToolAbilities {
 	}
 
 	/**
+	 * The words plan_update may send instead of a body, for a page that is changed as a page.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed> Empty while pages cannot be changed by asking.
+	 */
+	private static function word_changes(): array {
+		if ( ! PageEditing::is_on() ) {
+			return [];
+		}
+
+		return [
+			'word_changes' => [
+				'type'        => 'array',
+				'description' => 'For a page only, when the change is just different words: each piece of text to swap. Copy find exactly as it appears on the page, long enough to appear only once, and leave content empty. Leave this out to add, move, remove or restyle anything.',
+				'items'       => [
+					'type'       => 'object',
+					'properties' => [
+						'find'    => [
+							'type'        => 'string',
+							'description' => 'Text now on the page.',
+						],
+						'replace' => [
+							'type'        => 'string',
+							'description' => 'What it should say.',
+						],
+					],
+					'required'   => [ 'find', 'replace' ],
+				],
+			],
+		];
+	}
+
+	/**
 	 * The tools.
 	 *
 	 * Each entry: `name` (tool name), `label`, `category`, `description` and `parameters`
@@ -468,8 +501,9 @@ final class ToolAbilities {
 							'description' => 'New publication status, if changing.',
 						],
 						'meta_fields' => self::meta_fields_schema( 'Optional post meta to update, as a list of key and value pairs (e.g. [{"key":"_price","value":"9.99"}]). Values are text.' ),
+					] + self::word_changes() + [
 						// Last on purpose: the reply (analysis) streams to the person first, then the long body.
-						'content'     => [
+						'content' => [
 							'type'        => 'string',
 							'description' => 'The complete rewritten post body, applied when the user approves. Must be the full post, not a diff or a partial snippet. Write it in Markdown; it is converted to WordPress blocks automatically when applied. ' . self::NO_LINKS_CONTENT_HINT . ' If links already exist in the post, keep them unless asked to remove or change them.',
 						],

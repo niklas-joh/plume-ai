@@ -33,7 +33,7 @@ final class SamplePage {
 	public const QUERY = 'plume_sample';
 
 	/**
-	 * The picture that ships with the plugin, and its size. A CC0 photo, see readme.txt.
+	 * The picture that ships with the plugin, and its size. A CC0 photo: https://wordpress.org/photos/photo/4856abf5d4/.
 	 *
 	 * @since NEXT_VERSION
 	 */

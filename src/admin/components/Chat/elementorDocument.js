@@ -7,6 +7,8 @@ import { around, drawLines, still, unpin } from './draftDocument';
 
 // Changed areas closer together than this share one line.
 const NEAR = 28;
+// Taken off a whole element's box, so that its line runs closer than one round words.
+const WHOLE = 4;
 
 // Entrance animations, closed tabs and accordions, and the toolbar.
 const SHOWN = `
@@ -82,15 +84,30 @@ function extent( element ) {
  * The area of a changed element, or of one line in its list, tabs or accordion.
  *
  * @param {Document} doc The frame's document.
- * @param {string}   key Elementor's ID, with `:2` after it for the third line.
+ * @param {string}   key Elementor's ID, with `:2` after it for the third line, and `+`
+ *                       before it for one that is new or has moved.
  * @return {?Object} As extent().
  */
 function areaOf( doc, key ) {
+	const [ id ] = key.replace( /^\+/, '' ).split( ':' );
+	// Newer elements name themselves in another attribute.
 	const element = doc.querySelector(
-		`[data-id="${ key.split( ':' )[ 0 ] }"]`
+		`[data-id="${ id }"], [data-interaction-id="${ id }"]`
 	);
 	if ( ! element ) {
 		return null;
+	}
+	if ( key.startsWith( '+' ) ) {
+		// The line goes round all of it, a little outside its own edge.
+		const box = element.getBoundingClientRect();
+		return box.width && box.height
+			? {
+					left: box.left + WHOLE,
+					top: box.top + WHOLE,
+					right: box.right - WHOLE,
+					bottom: box.bottom - WHOLE,
+				}
+			: null;
 	}
 	const line = key.split( ':' )[ 1 ];
 	const rows = line

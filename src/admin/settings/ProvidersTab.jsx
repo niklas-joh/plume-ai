@@ -45,8 +45,9 @@ const MANAGED_CAPABLE = [ 'claude', 'openai', 'gemini' ];
  * The choices for the Image Provider select.
  *
  * Google Gemini and OpenAI are always there, Plume credits where they make pictures, then
- * every other AI connected in WordPress that makes pictures. The saved value stays listed by name while that list is loading or
- * after its connection has gone, so the select never shows a choice that is not saved.
+ * every other AI connected in WordPress that makes pictures. The saved value stays listed
+ * by name while that list is loading or after its connection has gone, so the select never
+ * shows a choice that is not saved.
  *
  * @param {string}                              value  The saved choice, '' for none.
  * @param {string}                              name   The server's name for the saved choice.

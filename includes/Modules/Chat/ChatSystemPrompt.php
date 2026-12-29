@@ -90,7 +90,7 @@ final class ChatSystemPrompt {
 				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this {$kind}'s body, text, or details beyond its title.";
 			if ( $changes_post ) {
 				// The change is worked out from what is on the person's screen, so the saved copy is not read first.
-				$system .= " It is open in the editor beside this chat. For a change to its words or blocks, do not read it first and do not write the new text anywhere: call plan_update with post_id={$context_post_id}, a short description in changes and content set to an empty string, and the change is made "
+				$system .= " It is open in the editor beside this chat. For a change to its words or blocks, do not read it first and do not write the new text anywhere: call plan_update with post_id={$context_post_id}, a short description in changes and content and base_version set to empty strings, and the change is made "
 					. ( 'page' === $kind ? 'on the page.' . PageEditing::chat_rules( $context_post, $user_id ) : 'in the post.' );
 			}
 		}

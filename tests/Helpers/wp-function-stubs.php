@@ -79,6 +79,18 @@ if ( ! function_exists( 'wp_slash' ) ) {
 	}
 }
 
+if ( ! function_exists( 'has_blocks' ) ) {
+	/**
+	 * Core's test for a string. An update plan asks it whether an answer holds block markup.
+	 *
+	 * @param mixed $post Content.
+	 * @return bool
+	 */
+	function has_blocks( $post = null ) {
+		return str_contains( (string) $post, '<!-- wp:' );
+	}
+}
+
 if ( ! function_exists( 'get_post_meta' ) ) {
 	/**
 	 * A post with no meta. LayoutGuard asks for page builder markers on every body write.

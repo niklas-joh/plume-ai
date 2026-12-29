@@ -234,6 +234,27 @@ class LayoutGuardTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A designed page is read as text even when asked for an edit, so no markup is paid for.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_designed_page_read_for_an_edit_gives_no_blocks(): void {
+		$result = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'get_post_content',
+			[
+				'post_id'  => $this->make_post( self::DESIGNED ),
+				'for_edit' => true,
+			],
+			self::$editor_user_id
+		);
+
+		$this->assertArrayNotHasKey( 'base_version', $result );
+		$this->assertStringNotContainsString( '<!--', $result['content'] );
+		$this->assertStringContainsString( 'plan_update', $result['editing_note'] ?? '' );
+	}
+
+	/**
 	 * Chat sends a page with blocks to the page's own box, through either update tool, and stages nothing.
 	 *
 	 * @since NEXT_VERSION
@@ -393,9 +414,11 @@ class LayoutGuardTest extends IntegrationTestCase {
 		return ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			$tool,
 			[
-				'post_id' => $post_id,
-				'changes' => 'Rewrite it.',
-				'content' => "## New heading\n\nNew text.",
+				'post_id'      => $post_id,
+				'changes'      => 'Rewrite it.',
+				// What a read for an edit would have given out.
+				'base_version' => substr( ToolExecutor::post_version( get_post( $post_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ),
+				'content'      => "## New heading\n\nNew text.",
 			],
 			self::$editor_user_id,
 			'',

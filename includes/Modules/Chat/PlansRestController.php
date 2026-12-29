@@ -27,7 +27,7 @@ use Plume\Tools\ToolExecutor;
  *
  * Route:
  *   POST   /plume/v1/plans/{id}/execute — execute an AI-proposed plan (create or update post).
- *   GET    /plume/v1/plans/{id}/preview (say what executing it would change; writes nothing).
+ *   GET    /plume/v1/plans/{id}/preview (say what executing it would change; the site is not changed).
  *   DELETE /plume/v1/plans/{id}         — discard a pending plan without executing it.
  *
  * Plans are stored as WordPress transients keyed by user ID + plan ID, ensuring
@@ -294,7 +294,10 @@ class PlansRestController {
 	}
 
 	/**
-	 * Say what executing a pending plan would change. Nothing is written and the plan is kept.
+	 * Say what executing a pending plan would change.
+	 *
+	 * Nothing on the site changes. For an update, what the person is being shown is noted on
+	 * their stored plan (which also keeps it for another hour), so a later change can be told apart.
 	 *
 	 * @since 2.6.0
 	 * @since NEXT_VERSION Takes the edited body of a new post as `content`, and says for a new post
@@ -317,6 +320,18 @@ class PlansRestController {
 		$preview = $this->applier->preview( $plan, $user_id );
 		if ( isset( $preview['error'] ) ) {
 			return $this->applier_error( $preview );
+		}
+
+		if ( isset( $preview['seen_state'] ) ) {
+			$key    = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
+			$stored = \get_transient( $key );
+			// Only the baseline is added: the draft text sent for this preview is not part of
+			// the plan. A plan cancelled while the preview was being worked out stays cancelled.
+			if ( \is_array( $stored ) ) {
+				$stored['seen_state'] = $preview['seen_state'];
+				\set_transient( $key, $stored, HOUR_IN_SECONDS );
+			}
+			unset( $preview['seen_state'] );
 		}
 
 		if ( 'create' === ( $plan['plan_type'] ?? 'create' ) && 'post' === ( $plan['post_type'] ?? 'post' ) ) {

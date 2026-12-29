@@ -194,8 +194,9 @@ class WaitingDraftTest extends IntegrationTestCase {
 			"We open at nine.\n\nOn Sundays we rest.",
 			'plan_update',
 			$args + [
-				'post_id' => $post_id,
-				'changes' => 'Opens an hour earlier',
+				'post_id'      => $post_id,
+				'changes'      => 'Opens an hour earlier',
+				'base_version' => ToolExecutor::read_version( get_post( $post_id ) ),
 			]
 		);
 
@@ -232,6 +233,54 @@ class WaitingDraftTest extends IntegrationTestCase {
 		$this->assertStringEndsWith( "Their message:\n" . self::ASKED, $sent );
 		$rows = $this->rest_do( 'GET', "/plume/v1/conversations/{$conv_id}/messages" )->get_data();
 		$this->assertSame( self::ASKED, $rows[0]['content'] );
+	}
+
+	/**
+	 * The next change is made from the proposal with the version sent beside it, without
+	 * reading the post again, and what the post already held is saved as it was.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_further_change_builds_on_the_waiting_one_without_a_read(): void {
+		$conv_id = $this->conversation();
+		$map     = "<!-- wp:paragraph -->\n<p><iframe src=\"https://example.com/map\"></iframe></p>\n<!-- /wp:paragraph -->";
+		$post_id = self::factory()->post->create(
+			[
+				'post_author'  => self::$editor_user_id,
+				'post_content' => $map . "\n\n<!-- wp:paragraph -->\n<p>We open at ten.</p>\n<!-- /wp:paragraph -->",
+			]
+		);
+		$nine    = "<!-- wp:paragraph -->\n<p>We open at nine.</p>\n<!-- /wp:paragraph -->";
+		$this->waiting_plan(
+			$conv_id,
+			"[[keep 1]]\n\n" . $nine,
+			'plan_update',
+			[
+				'post_id'      => $post_id,
+				'changes'      => 'Opens an hour earlier',
+				'base_version' => ToolExecutor::read_version( get_post( $post_id ) ),
+			]
+		);
+
+		$sent = $this->sent( $conv_id );
+		$this->assertSame( 1, preg_match( '/with base_version ([0-9a-f]+) /', $sent, $version ) );
+		$plan = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_update',
+			[
+				'post_id'      => $post_id,
+				'base_version' => $version[1],
+				'changes'      => 'Opens at nine and closed on Sundays',
+				'content'      => $map . "\n\n" . $nine . "\n\n<!-- wp:paragraph -->\n<p>Closed on Sundays.</p>\n<!-- /wp:paragraph -->",
+			],
+			self::$editor_user_id
+		);
+
+		$this->assertArrayNotHasKey( 'error', $plan );
+		$this->assertStringContainsString( $map, $plan['new_content'] );
+		$this->assertStringContainsString( 'We open at nine.', $plan['new_content'] );
+		$this->assertStringContainsString( 'Closed on Sundays.', $plan['new_content'] );
+		$this->assertStringNotContainsString( 'We open at ten.', $plan['new_content'] );
 	}
 
 	/**

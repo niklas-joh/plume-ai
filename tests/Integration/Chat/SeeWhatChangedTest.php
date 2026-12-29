@@ -61,9 +61,10 @@ class SeeWhatChangedTest extends IntegrationTestCase {
 		return ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			$args + [
-				'post_id' => $post_id,
-				'changes' => 'Tighter intro',
-				'content' => 'Rewritten body.',
+				'post_id'      => $post_id,
+				'changes'      => 'Tighter intro',
+				'base_version' => ToolExecutor::read_version( get_post( $post_id ) ),
+				'content'      => 'Rewritten body.',
 			],
 			self::$editor_user_id
 		);

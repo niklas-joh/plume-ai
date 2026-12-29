@@ -79,6 +79,27 @@ MARKDOWN;
 	}
 
 	/**
+	 * The version a read for an edit gives out, which a rewrite has to hand back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post.
+	 * @param int $user_id Person reading.
+	 * @return string
+	 */
+	private function read_version( int $post_id, int $user_id ): string {
+		$read = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'get_post_content',
+			[
+				'post_id'  => $post_id,
+				'for_edit' => true,
+			],
+			$user_id
+		);
+
+		return $read['base_version'];
+	}
+
+	/**
 	 * Propose a new post or a rewrite, then approve it as the review card does.
 	 *
 	 * @since NEXT_VERSION
@@ -93,10 +114,12 @@ MARKDOWN;
 			'content' => $content,
 		];
 		if ( 'plan_update' === $tool ) {
-			$args = [
-				'post_id' => self::factory()->post->create( [ 'post_author' => $user_id ] ),
-				'changes' => 'Rewrite it.',
-				'content' => $content,
+			$post_id = self::factory()->post->create( [ 'post_author' => $user_id ] );
+			$args    = [
+				'post_id'      => $post_id,
+				'changes'      => 'Rewrite it.',
+				'base_version' => $this->read_version( $post_id, $user_id ),
+				'content'      => $content,
 			];
 		}
 
@@ -181,9 +204,10 @@ MARKDOWN;
 		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			[
-				'post_id' => $post_id,
-				'changes' => 'Rewrite it.',
-				'content' => 'Replaced',
+				'post_id'      => $post_id,
+				'changes'      => 'Rewrite it.',
+				'base_version' => $this->read_version( $post_id, $user_id ),
+				'content'      => 'Replaced',
 			],
 			$user_id
 		);

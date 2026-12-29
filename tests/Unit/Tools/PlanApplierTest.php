@@ -145,6 +145,49 @@ class PlanApplierTest extends TestCase {
 		$this->assertSame( PlanApplier::CODE_FAILED, $result['code'] );
 	}
 
+	// -------------------------------------------------------------------------
+	// Update plan: changes made during the review
+	// -------------------------------------------------------------------------
+
+	/** A field the person may not write is left out of both fingerprints, or every approval would be refused. */
+	public function test_the_review_and_the_approval_ask_about_fields_for_the_same_person_and_post(): void {
+		Functions\when( 'get_post' )->justReturn( $this->post() );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		$writer = $this->createMock( PostWriter::class );
+		$writer->method( 'resolve_post_fields' )->willReturn( [] );
+		$writer->method( 'update' )->willReturn( [ 'post_id' => 7, 'updated' => true ] );
+		$writer->expects( $this->exactly( 2 ) )->method( 'resolve_meta' )
+			->with( $this->anything(), 'post', 5, 7 )
+			->willReturn( [ 'write' => [], 'skipped' => [] ] );
+		$applier = new PlanApplier( $writer );
+		$plan    = [ 'plan_type' => 'update', 'post_id' => 7 ];
+
+		$plan['seen_state'] = $applier->preview( $plan, 5 )['seen_state'];
+		$result             = $applier->apply( $plan, 5 );
+
+		$this->assertArrayNotHasKey( 'error', $result );
+	}
+
+	public function test_apply_refuses_when_the_status_differs_from_the_reviewed_one(): void {
+		$post = $this->post();
+		Functions\when( 'get_post' )->justReturn( $post );
+		Functions\when( 'user_can' )->justReturn( true );
+		Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
+		Functions\when( 'get_post_status_object' )->justReturn( (object) [ 'label' => 'Draft' ] );
+		$writer = $this->make_writer();
+		$writer->expects( $this->never() )->method( 'update' );
+		$applier = new PlanApplier( $writer );
+		$plan    = [ 'plan_type' => 'update', 'post_id' => 7 ];
+
+		$plan['seen_state'] = $applier->preview( $plan, 1 )['seen_state'];
+		$post->post_status  = 'draft';
+		$result             = $applier->apply( $plan, 1 );
+
+		$this->assertSame( PlanApplier::CODE_STATE_CHANGED, $result['code'] );
+		$this->assertStringContainsString( '"Draft"', $result['error'] );
+	}
+
 	public function test_apply_refuses_seo_details_for_a_post_type_that_is_no_longer_allowed(): void {
 		Functions\when( 'get_post' )->justReturn( $this->post( [ 'post_type' => 'product' ] ) );
 		Functions\when( 'user_can' )->justReturn( true );

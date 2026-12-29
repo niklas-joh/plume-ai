@@ -114,9 +114,10 @@ class ContactHintTest extends IntegrationTestCase {
 		$result = ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			[
-				'post_id' => $page,
-				'changes' => 'New number',
-				'content' => self::AFTER,
+				'post_id'      => $page,
+				'changes'      => 'New number',
+				'content'      => self::AFTER,
+				'base_version' => ToolExecutor::read_version( get_post( $page ) ),
 			],
 			$this->administrator
 		);
@@ -167,9 +168,10 @@ class ContactHintTest extends IntegrationTestCase {
 		$plan      = ( new ToolExecutor( new ToolRegistry() ) )->execute(
 			'plan_update',
 			[
-				'post_id' => $post_id,
-				'changes' => 'New number',
-				'content' => $content,
+				'post_id'      => $post_id,
+				'changes'      => 'New number',
+				'content'      => $content,
+				'base_version' => ToolExecutor::read_version( get_post( $post_id ) ),
 			],
 			$user_id
 		);

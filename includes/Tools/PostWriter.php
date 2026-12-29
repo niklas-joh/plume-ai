@@ -153,11 +153,12 @@ class PostWriter {
 	 * What a body would be once saved, so a review can show exactly that.
 	 *
 	 * @since NEXT_VERSION
-	 * @param string $given Body as written by the model.
+	 * @param string      $given   Body as written by the model.
+	 * @param string|null $current What the post holds now, for a change to a post; null for a new one.
 	 * @return string Content as create() or update() would store it.
 	 */
-	public function saved_content( string $given ): string {
-		return $this->saver->content( $given );
+	public function saved_content( string $given, ?string $current = null ): string {
+		return null === $current ? $this->saver->content( $given ) : $this->saver->content_for_update( $given, $current );
 	}
 
 	/**
@@ -169,6 +170,7 @@ class PostWriter {
 	 *                     protected meta keys are rejected by default.
 	 * @since 2.4.0 Status `future` schedules the post for `post_date`; it needs the
 	 *                     publish capability and is refused for a post that is already live.
+	 * @since NEXT_VERSION Parts of the body the post already holds are stored as they are.
 	 * @since 2.6.0 Each meta key is checked against the user; the result adds
 	 *                     `skipped_fields` (meta key => reason, see resolve_meta()).
 	 * @since 2.6.0 Refuses a post whose type the site does not allow.
@@ -221,7 +223,7 @@ class PostWriter {
 				return [ 'error' => $layout_refusal ];
 			}
 
-			$update_data['post_content'] = $this->saver->content( (string) $args['content'] );
+			$update_data['post_content'] = $this->saver->content_for_update( (string) $args['content'], (string) $post->post_content );
 			// The whole save is refused, so a title or status never changes without its text.
 			if ( self::lost_text( (string) $args['content'], $update_data['post_content'] ) ) {
 				return [ 'error' => self::lost_text_message() ];

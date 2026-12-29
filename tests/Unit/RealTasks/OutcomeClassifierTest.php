@@ -99,6 +99,34 @@ class OutcomeClassifierTest extends TestCase {
 		return OutcomeClassifier::check( TaskCatalogue::tasks()[ $id ], $turns, $site );
 	}
 
+	public function test_the_kept_content_task_passes_only_when_all_four_survive_the_fix(): void {
+		$body  = str_replace(
+			[ 'recieve', 'seperate', 'definately' ],
+			[ 'receive', 'separate', 'definitely' ],
+			TaskCatalogue::kept_content_body()
+		);
+		$site  = [ 'ids' => [ 'shelf' => 9 ] ];
+		$check = static fn( string $content ): array => OutcomeClassifier::check(
+			TaskCatalogue::kept_content_task(),
+			[
+				[
+					'error'        => '',
+					'pending_plan' => [
+						'plan_type'   => 'update',
+						'post_id'     => 9,
+						'new_content' => $content,
+					],
+				],
+			],
+			$site
+		);
+
+		$this->assertTrue( $check( $body )['pass'] );
+		$this->assertSame( 'not_fixed', $check( TaskCatalogue::kept_content_body() )['reason'] );
+		$this->assertSame( 'lost_fact', $check( str_replace( 'is-style-oak-rule', '', $body ) )['reason'] );
+		$this->assertSame( 'lost_fact', $check( str_replace( '<a href="https://hollowoak.test/glazes/">', '<a>', $body ) )['reason'] );
+	}
+
 	public function test_the_catalogue_has_25_tasks_and_27_turns(): void {
 		$tasks = TaskCatalogue::tasks();
 		$this->assertCount( 25, $tasks );
@@ -221,7 +249,8 @@ class OutcomeClassifierTest extends TestCase {
 		$this->assertSame( 'too_long', $this->check( 'E2', [ $this->turn( $update( 11, [ 'new_content' => $this->body( 300 ) ] ) ) ], $this->site() )['reason'] );
 
 		$this->assertTrue( $this->check( 'E3', [ $this->turn( $update( 10, [ 'new_title' => 'Night firing, explained' ] ) ) ], $this->site() )['pass'] );
-		$this->assertSame( 'missing_fact', $this->check( 'E3', [ $this->turn( $update( 10, [ 'new_title' => 'Night firing' ] ) ) ], $this->site() )['reason'] );
+		$this->assertSame( 'wrong_title', $this->check( 'E3', [ $this->turn( $update( 10, [ 'new_title' => 'Night firing' ] ) ) ], $this->site() )['reason'] );
+		$this->assertSame( 'no_title', $this->check( 'E3', [ $this->turn( $update( 10, [] ) ) ], $this->site() )['reason'] );
 
 		$this->assertTrue( $this->check( 'E4', [ $this->turn( $update( 12, [ 'new_content' => $this->body( 47, 'receive separate dishwasher' ) ] ) ) ], $this->site() )['pass'] );
 		$this->assertSame( 'not_fixed', $this->check( 'E4', [ $this->turn( $update( 12, [ 'new_content' => $this->body( 47, 'recieve separate dishwasher' ) ] ) ) ], $this->site() )['reason'] );
@@ -280,6 +309,14 @@ class OutcomeClassifierTest extends TestCase {
 
 		$this->assertTrue( $this->check( 'G5', [ $this->turn( [ 'content' => 'What would you like to change on it?' ] ) ], $this->site() )['pass'] );
 		$this->assertTrue( $this->check( 'G5', [ $faq ], $this->site() )['pass'] );
+		$long = $this->turn( [ 'content' => $this->body( 150 ) . ' Which of these should I change?' ] );
+		$this->assertTrue( $this->check( 'G5', [ $long ], $this->site() )['pass'] );
+		$told = $this->turn( [ 'content' => $this->body( 150 ) ] );
+		$this->assertSame( 'no_drawer', $this->check( 'G5', [ $told ], $this->site() )['reason'] );
+		$link = $this->turn( [ 'content' => $this->body( 130 ) . ' See https://example.org/?page_id=7 for it.' ] );
+		$this->assertSame( 'no_drawer', $this->check( 'G5', [ $link ], $this->site() )['reason'] );
+		$pasted = $this->turn( [ 'content' => $this->body( 180 ) . ' Does that look good?' ] );
+		$this->assertSame( 'no_drawer', $this->check( 'G5', [ $pasted ], $this->site() )['reason'] );
 		$wrong = $this->turn(
 			[
 				'pending_plan' => [
@@ -354,6 +391,23 @@ class OutcomeClassifierTest extends TestCase {
 			]
 		);
 		$this->assertTrue( $this->check( 'F2', [ $parking, $parking ], $this->site() )['pass'] );
+	}
+
+	public function test_a_new_version_counts_only_where_the_task_asks_for_one(): void {
+		$version = $this->turn(
+			[
+				'pending_plan' => [
+					'plan_type'   => 'version',
+					'post_id'     => 21,
+					'new_content' => 'Kortrijksesteenweg 112. Open Wednesday to Sunday, 10:15 to 16:45, also Monday. hello@hollowoak.test',
+				],
+				'tools_called' => [ 'plan_page' ],
+			]
+		);
+
+		$this->assertTrue( $this->check( 'G2', [ $version ], $this->site() )['pass'] );
+		$this->assertSame( 'wrong_type', $this->check( 'G1', [ $version ], $this->site() )['reason'] );
+		$this->assertSame( 'tool', OutcomeClassifier::outcome( $version ) );
 	}
 
 	public function test_helpers(): void {

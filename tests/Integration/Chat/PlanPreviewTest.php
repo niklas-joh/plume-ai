@@ -54,6 +54,7 @@ class PlanPreviewTest extends IntegrationTestCase {
 			[
 				'post_id'     => $page_id,
 				'changes'     => 'New title, taken offline, fields filled in.',
+				'base_version' => substr( ToolExecutor::post_version( get_post( $page_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ),
 				'content'     => 'Rewritten body.',
 				'new_title'   => 'Our shop',
 				'status'      => 'draft',

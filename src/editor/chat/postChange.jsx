@@ -95,7 +95,11 @@ export function usePickedPart() {
 		if ( ! window.plumeData?.changesPost ) {
 			return null;
 		}
-		const block = pickedBlock( read );
+		// A post or a page is changed in the editor, never a template around it.
+		const type = read( 'core/editor' ).getCurrentPostType?.();
+		const block = [ 'post', 'page' ].includes( type )
+			? pickedBlock( read )
+			: null;
 		if ( ! block ) {
 			return null;
 		}
@@ -161,7 +165,8 @@ export async function changePost( asked ) {
 	}
 	registerStore();
 	lastAsked = asked;
-	const longest = window.plumeData?.maxRequestLength ?? 2000;
+	// WordPress hands the number to the script as text.
+	const longest = Number( window.plumeData?.maxRequestLength ?? 2000 );
 	// A post this long goes to the rewrite instead, so only a page gets here.
 	if ( [ ...request ].length > longest ) {
 		dispatch( STORE_NAME ).refuse(
@@ -187,10 +192,15 @@ export async function changePost( asked ) {
 		if ( section < 0 ) {
 			dispatch( STORE_NAME ).refuse(
 				tag,
-				__(
-					'The part you picked is no longer in the post, so nothing was changed.',
-					'plume'
-				)
+				isPageOpen( select )
+					? __(
+							'The part you picked is no longer on the page, so nothing was changed.',
+							'plume'
+						)
+					: __(
+							'The part you picked is no longer in the post, so nothing was changed.',
+							'plume'
+						)
 			);
 			return;
 		}

@@ -89,7 +89,8 @@ class EditorModule {
 				'inlineRewrite'    => $inline_rewrite,
 				'chatColumn'       => $chat_column,
 				// Whether a change asked for there is made in the editor, so a picked part can limit it.
-				'changesPost'      => $chat_column && $post_id > 0 && self::changes_post( $post_id ),
+				// The site editor moves between pages without loading again, so there each request decides.
+				'changesPost'      => $chat_column && ( 'site-editor' === $screen->base ? PageEditing::is_on() && PageEditing::can_ask() : $post_id > 0 && self::changes_post( $post_id ) ),
 				// Plume's own chat screen, where the column cannot be shown.
 				'chatUrl'          => \admin_url( 'admin.php?page=plume' ),
 				// Set up already, so a phone may show the message box straight away.

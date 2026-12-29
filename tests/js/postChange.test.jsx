@@ -256,6 +256,15 @@ describe( 'the picked part', () => {
 		} );
 	} );
 
+	it( 'is not offered on a template', async () => {
+		mockEditor.type = 'wp_template';
+		mockEditor.selected = 'b';
+
+		await render();
+
+		expect( picked ).toBeNull();
+	} );
+
 	it( 'is not offered where a change is not made in the post', async () => {
 		window.plumeData = { changesPost: false };
 		mockEditor.selected = 'b';

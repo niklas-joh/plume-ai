@@ -14,7 +14,7 @@ AI writer for WordPress: ask for a page in your theme's look or a blog post, rev
 
 Write posts and pages, sort out SEO and create images without leaving WordPress. Ask in plain words, check the result, then save it. Plume writes in your site's language.
 
-Start free with Plume credits or, on WordPress 7.0 and later, your own Claude account. No API key is needed for chat, post drafts or SEO.
+Start free with Plume credits: chat, post drafts and SEO need no API key. On WordPress 7.0 and later, you can use your own Claude API account instead.
 
 = What you can do =
 
@@ -28,15 +28,15 @@ Start free with Plume credits or, on WordPress 7.0 and later, your own Claude ac
 
 = Free and Pro =
 
-Plume AI is free, with a monthly allowance of credits. Or use your own AI account with no credit limit, and pay your provider directly.
+Plume AI is free, with a monthly allowance of credits. Or use your own Claude, OpenAI or Gemini API key for no credit limit, and pay the provider directly.
 
 Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts posts for your free days), more page layouts, guided site set-up, updating your contact details across your site, a monthly check for dead links and missing search descriptions, and more monthly credits. Its page tools are built for the WordPress editor rather than page builders. See [wpaimind.com](https://wpaimind.com/) for details and prices.
 
 = Your privacy =
 
-* Nothing is sent to Plume until an administrator chooses Plume credits.
-* Usage sharing is off unless you say yes.
-* Chat history stays in your WordPress database, and your own API keys are stored encrypted.
+* Nothing is sent to Plume unless you choose Plume credits or turn on usage sharing.
+* With Plume credits, request statistics, including your domain, are recorded. You can turn them off in Settings.
+* Your content goes to the AI you choose. Chat history stays in your WordPress database, and your own API keys are stored encrypted.
 * Plume adds suggested wording for your privacy policy under Settings → Privacy.
 
 == Installation ==
@@ -48,7 +48,7 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 
 = Do I need an API key? =
 
-Not for chat, post drafts or SEO: choose Plume credits or, on WordPress 7.0 and later, your Claude account under Settings → Connectors. Images need an OpenAI or Gemini key, or an image AI connected in WordPress.
+Not for chat, post drafts or SEO: choose Plume credits or, on WordPress 7.0 and later, your Claude API account under Settings → Connectors. Images need an OpenAI or Gemini key, or an image AI connected in WordPress.
 
 = What is a credit? =
 
@@ -60,7 +60,7 @@ Claude, OpenAI and Google Gemini. Ollama works on sites that already use it, and
 
 = I use my own Claude key or Ollama. What changes? =
 
-Nothing in this version. Version 3.0, planned for the end of January 2027, is still to come. From then on Plume will need WordPress 7.0, and saved Claude keys and Ollama will stop working. To get ready, set up Claude under Settings → Connectors. OpenAI and Gemini keys are not affected.
+Nothing in this version. Version 3.0, planned for the end of January 2027, is still to come. From then on Plume will need WordPress 7.0, and saved Claude keys and Ollama will stop working. To get ready, set up Claude under Settings → Connectors. OpenAI and Gemini keys are not affected. Sites on WordPress 6.9 keep their current version but get no further updates.
 
 = Who can use the AI features? =
 
@@ -155,7 +155,7 @@ Plume AI connects to these services only when you use an AI feature, choose Plum
 Runs AI requests when you choose Plume credits (`plume-proxy.plumewp.workers.dev`).
 
 * **Sent:** your site address when you register. With each request, your prompt and the content it needs, such as the post or page you are working on (including unsaved changes), your site's name, tagline and address, recent post and page titles, contact form names, and images or their details. Plume Pro tools also send text from your posts and pages, which can include drafts and private ones. Content is passed to the AI provider and not stored by the service.
-* **Recorded:** your domain, country, plan, feature, screen, AI model, token and credit counts, timings and outcome, never prompts or replies. Kept by Cloudflare for up to 90 days, then in Google Cloud (EU) for up to 2 years. Cloudflare also processes your IP address to deliver requests and limit abuse. You can turn the statistics off under Plume AI → Settings → Features.
+* **Recorded:** your domain (and any folder in your site address), country, plan, feature, screen, AI model, token and credit counts, timings and outcome, never prompts or replies. Kept by Cloudflare for up to 90 days, then in Google Cloud (EU) for up to 2 years. Cloudflare also processes your IP address to deliver requests and limit abuse. You can turn the statistics off under Plume AI → Settings → Features.
 * [Terms](https://wpaimind.com/terms-of-service.html), [Privacy policy](https://wpaimind.com/privacy-policy.html)
 
 = Usage statistics (optional) =
@@ -164,7 +164,7 @@ Sent about once an hour to the same service, only if you agree when first openin
 
 = Anthropic, OpenAI and Google Gemini =
 
-Used for writing and, for OpenAI and Gemini, images, whether through your own key, WordPress or Plume. They receive your prompt and the content listed above, including a small copy of the image when alt text is written.
+Claude writes through your key, WordPress or Plume. OpenAI and Gemini write with your key, and make images with your key or through WordPress. Each receives your prompt and the content listed above, including a small copy of the image when alt text is written.
 
 * Anthropic: [Terms](https://www.anthropic.com/legal/commercial-terms), [Privacy policy](https://www.anthropic.com/legal/privacy)
 * OpenAI: [Terms](https://openai.com/policies/terms-of-use), [Privacy policy](https://openai.com/policies/privacy-policy)

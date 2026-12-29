@@ -222,15 +222,16 @@ if ( 'local' === wp_get_environment_type() && isset( $_COOKIE['plume_visual_setu
 }
 
 /*
- * A theme's dotted underline under the site name is drawn a little differently from run to run in a
- * scaled down page, so the pages shown in frames (the designer's samples and the set-up's pages) go
- * without it. The samples are asked for by the plugin itself, with no cookie.
+ * A theme's dotted underline under the site name, and the small button the default theme pins to the
+ * bottom corner, are drawn a little differently from run to run in a scaled down page, so the pages
+ * shown in frames (the designer's samples and the set-up's pages) go without them. The samples are
+ * asked for by the plugin itself, with no cookie.
  */
 if ( 'local' === wp_get_environment_type() && ( isset( $_GET['plume_sample'] ) || isset( $_GET['plume_visual_page'] ) ) ) {
 	add_action(
 		'wp_head',
 		static function () {
-			echo '<style>.wp-block-site-title a{text-decoration:none!important}</style>';
+			echo '<style>.wp-block-site-title a{text-decoration:none!important}.is-style-sticky-bottom{display:none!important}</style>';
 		},
 		100
 	);

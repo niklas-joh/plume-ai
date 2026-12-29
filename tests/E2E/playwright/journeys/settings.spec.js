@@ -151,7 +151,7 @@ test.describe( 'Settings journey', () => {
 					default_provider: 'claude',
 					image_provider: 'openai',
 					api_keys: {},
-					enabled_modules: [ 'chat', 'seo', 'images', 'usage' ],
+					enabled_modules: [ 'seo', 'images', 'usage' ],
 				} ),
 			} );
 		} );
@@ -170,7 +170,7 @@ test.describe( 'Settings journey', () => {
 			page.locator( '.plume-settings-shell' )
 		).toContainText( 'Saved successfully', { timeout: 10000 } );
 		expect( posts ).toEqual( [
-			{ enabled_modules: [ 'chat', 'images', 'usage' ] },
+			{ enabled_modules: [ 'images', 'usage' ] },
 		] );
 		await expect( save ).toBeDisabled();
 	} );

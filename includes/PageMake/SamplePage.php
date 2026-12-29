@@ -9,7 +9,6 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
-use Plume\Core\ModuleRegistry;
 use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 
@@ -235,7 +234,7 @@ final class SamplePage {
 			}
 		}
 
-		if ( ! ( new ModuleRegistry() )->is_enabled( 'chat' ) || null !== PageCreation::refusal( get_current_user_id() ) ) {
+		if ( null !== PageCreation::refusal( get_current_user_id() ) ) {
 			return false;
 		}
 

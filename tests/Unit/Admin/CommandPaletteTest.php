@@ -125,16 +125,6 @@ class CommandPaletteTest extends TestCase {
 		self::assertArrayNotHasKey( 'images', $urls );
 	}
 
-	public function test_data_empties_chat_and_write_a_post_when_the_chat_module_is_off(): void {
-		$this->stub_modules( [ 'chat' => false ] );
-
-		$data = CommandPalette::data();
-
-		self::assertSame( '', $data['urls']['chat'] );
-		self::assertSame( '', $data['urls']['write'] );
-		self::assertNotSame( '', $data['urls']['seoMissing'] );
-	}
-
 	public function test_data_empties_settings_without_manage_options(): void {
 		$this->stub_caps( [ 'edit_posts', 'use_plume' ] );
 

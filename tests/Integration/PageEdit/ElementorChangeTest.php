@@ -102,6 +102,51 @@ class ElementorChangeTest extends IntegrationTestCase {
 		$this->assertSame( 'plume_page_bad_change', $result->get_error_code() );
 	}
 
+	/**
+	 * A first change, then a second asked for while it waits.
+	 *
+	 * @param array $input   What the model gives the second time.
+	 * @param array $waiting Lines of the first.
+	 */
+	private function then( array $input, array $waiting ): array|\WP_Error {
+		return ElementorChange::checked( $input, ElementorFields::parts( self::ELEMENTS ), self::ELEMENTS, 'And the heading', $waiting );
+	}
+
+	public function test_a_second_change_holds_what_still_waits_and_keeps_what_was_ticked(): void {
+		$link  = [
+			'part'  => 1,
+			'field' => 'link',
+			'value' => 'https://unknown.test/',
+		];
+		$title = [
+			'part'  => 0,
+			'field' => 'title',
+			'value' => 'Say hello',
+		];
+		$first = $this->link_to( 'https://unknown.test/' );
+		// An address nobody typed, which the person has ticked since.
+		$first[0]['off'] = false;
+
+		$without = $this->then( [ 'changes' => [ $title ] ], $first );
+		$both    = $this->then( [ 'changes' => [ $link, $title ] ], $first );
+
+		$this->assertSame( 'plume_page_bad_change', $without->get_error_code() );
+		$this->assertStringContainsString( 'leaves out waiting change 0', $without->get_error_message() );
+		$this->assertSame( [ false, false ], array_column( $both['lines'], 'off' ) );
+		$this->assertTrue( $both['replaces'] );
+	}
+
+	public function test_a_waiting_change_is_dropped_only_when_taken_back(): void {
+		$first = $this->link_to( '/contact/' );
+
+		$question = $this->then( [ 'answer' => 'It goes to the order page.' ], $first );
+		$dropped  = $this->then( [ 'take_back' => [ 0 ] ], $first );
+
+		$this->assertFalse( $question['replaces'] );
+		$this->assertTrue( $dropped['replaces'] );
+		$this->assertSame( [], $dropped['lines'] );
+	}
+
 	public function test_a_link_reads_as_a_page_only_when_it_goes_to_this_site(): void {
 		$about = self::factory()->post->create(
 			[

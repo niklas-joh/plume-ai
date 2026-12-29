@@ -53,24 +53,26 @@ final class ElementorChange {
 	 * Work out a change and keep it.
 	 *
 	 * @since NEXT_VERSION
-	 * @param int    $post_id  Page.
-	 * @param string $request  What the person asked for.
-	 * @param array  $history  Earlier exchanges, each with `asked` and `answered`.
-	 * @param array  $metadata What the provider call is counted under.
-	 * @return array{change: string, ready: bool, count: int, notice: string, credits: int} As
+	 * @param int        $post_id  Page.
+	 * @param string     $request  What the person asked for.
+	 * @param array      $history  Earlier exchanges, each with `asked` and `answered`.
+	 * @param array      $metadata What the provider call is counted under.
+	 * @param array|null $waiting  A change of this page still waiting from the same chat, as kept.
+	 * @return array{change: string, ready: bool, count: int, notice: string, credits: int, replaces: bool} As
 	 *         ChatChange::prepare() gives, with `count` changes, and `notice` saying why nothing was asked.
 	 */
-	public static function prepare( int $post_id, string $request, array $history, array $metadata ): array {
+	public static function prepare( int $post_id, string $request, array $history, array $metadata, ?array $waiting = null ): array {
 		$none   = [
-			'change'  => '',
-			'ready'   => false,
-			'count'   => 0,
-			'notice'  => '',
-			'credits' => 0,
+			'change'   => '',
+			'ready'    => false,
+			'count'    => 0,
+			'notice'   => '',
+			'credits'  => 0,
+			'replaces' => false,
 		];
 		$post   = ElementorPage::access( $post_id );
 		$choice = \is_wp_error( $post ) ? $post : PageModelCall::choose( new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
-		$result = \is_wp_error( $choice ) ? $choice : PageChangeRequest::alone( static fn(): array|\WP_Error => self::work( $post, $choice, $request, $history, $metadata ) );
+		$result = \is_wp_error( $choice ) ? $choice : PageChangeRequest::alone( static fn(): array|\WP_Error => self::work( $post, $choice, $request, $history, $metadata, $waiting ) );
 		if ( \is_wp_error( $result ) ) {
 			Telemetry::record(
 				'page_change',
@@ -95,10 +97,11 @@ final class ElementorChange {
 		}
 
 		return [
-			'change'  => KeptChange::keep( \get_current_user_id(), $post_id, $result['kept'], self::LIFETIME ),
-			'ready'   => [] !== $result['kept']['lines'],
-			'count'   => \count( $result['kept']['lines'] ),
-			'credits' => $result['credits'],
+			'change'   => KeptChange::keep( \get_current_user_id(), $post_id, $result['kept'], self::LIFETIME ),
+			'ready'    => [] !== $result['kept']['lines'],
+			'count'    => \count( $result['kept']['lines'] ),
+			'credits'  => $result['credits'],
+			'replaces' => $result['kept']['replaces'],
 		] + $none;
 	}
 
@@ -114,6 +117,10 @@ final class ElementorChange {
 		if ( $prepared['ready'] ) {
 			/* translators: 1: page title. 2: number of changes. */
 			return \sprintf( \_n( 'Here is %1$s with %2$d change. Nothing on your site has changed yet.', 'Here is %1$s with %2$d changes. Nothing on your site has changed yet.', $prepared['count'], 'plume' ), $title, $prepared['count'] );
+		}
+
+		if ( $prepared['replaces'] ) {
+			return \__( 'The waiting change has been dropped. Nothing on your page has changed.', 'plume' );
 		}
 
 		return '' !== $prepared['notice'] ? $prepared['notice'] : \__( 'Nothing has been changed.', 'plume' );
@@ -141,8 +148,9 @@ final class ElementorChange {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array $kept The kept change.
-	 * @return array{answer: string, lines: array<int, array{part: string, label: string, after: string, opens: string, off: bool}>, removed: string[]}
-	 *         `removed` lists addresses the ticked changes take off the page.
+	 * @return array{answer: string, lines: array<int, array{part: string, label: string, after: string, opens: string, off: bool}>, removed: string[], replaces: bool}
+	 *         `removed` lists addresses the ticked changes take off the page. `replaces` says this
+	 *         stands for a change that was waiting before it.
 	 */
 	public static function preview( array $kept ): array {
 		$removed = [];
@@ -162,9 +170,10 @@ final class ElementorChange {
 		}
 
 		return [
-			'answer'  => $kept['answer'],
-			'lines'   => $lines,
-			'removed' => array_values( array_unique( $removed ) ),
+			'answer'   => $kept['answer'],
+			'lines'    => $lines,
+			'removed'  => array_values( array_unique( $removed ) ),
+			'replaces' => ! empty( $kept['replaces'] ),
 		];
 	}
 
@@ -263,14 +272,15 @@ final class ElementorChange {
 	/**
 	 * Read the page, ask the model and check what it proposes.
 	 *
-	 * @param \WP_Post $post     Page.
-	 * @param array    $choice   Provider, slug and model.
-	 * @param string   $request  What the person asked for.
-	 * @param array    $history  Earlier exchanges.
-	 * @param array    $metadata What the calls are counted under.
+	 * @param \WP_Post   $post     Page.
+	 * @param array      $choice   Provider, slug and model.
+	 * @param string     $request  What the person asked for.
+	 * @param array      $history  Earlier exchanges.
+	 * @param array      $metadata What the calls are counted under.
+	 * @param array|null $waiting A change still waiting, as kept.
 	 * @return array{kept: array<string, mixed>, credits: int}|\WP_Error
 	 */
-	private static function work( \WP_Post $post, array $choice, string $request, array $history, array $metadata ): array|\WP_Error {
+	private static function work( \WP_Post $post, array $choice, string $request, array $history, array $metadata, ?array $waiting ): array|\WP_Error {
 		if ( ! ElementorPage::may_save( $post ) ) {
 			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
 		}
@@ -291,39 +301,61 @@ final class ElementorChange {
 		if ( [] === array_filter( array_column( $parts, 'fields' ) ) ) {
 			return ElementorPage::refuse( 'plume_elementor_nothing', \__( 'Nothing on this page is something Plume can change. Change it in Elementor.', 'plume' ) );
 		}
-		$parts = self::sendable( $parts, $request );
+		// Only one worked out on the page as it is still means the same parts. What the person
+		// switched off is left behind.
+		$earlier = null !== $waiting && ( $waiting['fingerprint'] ?? '' ) === $fingerprint
+			? array_values( array_filter( $waiting['lines'] ?? [], static fn( array $line ): bool => ! $line['off'] && isset( $line['asked'] ) ) )
+			: [];
+		$entries = array_column( $earlier, 'asked' );
+		$all     = $parts;
+		$parts   = self::sendable( $parts, $request );
 		if ( \is_wp_error( $parts ) ) {
 			return $parts;
 		}
+		// A long page is cut to one section, and what waits may name parts outside it.
+		$named = [];
+		array_walk_recursive(
+			$entries,
+			static function ( mixed $value, string|int $key ) use ( &$named ): void {
+				if ( \in_array( $key, [ 'part', 'before', 'after' ], true ) ) {
+					$named[] = (int) $value;
+				}
+			}
+		);
+		$parts = array_column( $parts, null, 'number' ) + array_intersect_key( array_column( $all, null, 'number' ), array_flip( $named ) );
+		ksort( $parts );
+		$parts = array_values( $parts );
 
 		// HEX_TAG, so that words on the page cannot close the block they are in.
 		$json     = (string) \wp_json_encode(
 			[
 				'title' => \mb_substr( (string) $post->post_title, 0, 200 ),
 				'parts' => array_map( [ self::class, 'described' ], $parts ),
-			] + ( [] === $history ? [] : [ 'earlier_requests' => $history ] ),
+			] + ( [] === $history ? [] : [ 'earlier_requests' => $history ] )
+				+ ( [] === $entries ? [] : [ 'waiting_changes' => WaitingChange::numbered( $entries ) ] ),
 			JSON_HEX_TAG | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
 		);
 		$may_look = \current_user_can( 'upload_files' );
 		$sent     = PageModelCall::run(
 			$choice,
 			[
-				'system'     => self::instructions(),
+				'system'     => self::instructions() . ( [] === $entries ? '' : "\n" . WaitingChange::rule() ),
 				'message'    => "<page_data>\n{$json}\n</page_data>\n\n{$request}",
-				'tools'      => array_merge( [ self::tool() ], $may_look ? [ PageChangeRequest::picture_tool() ] : [] ),
+				'tools'      => array_merge( [ self::tool( [] !== $entries ) ], $may_look ? [ PageChangeRequest::picture_tool() ] : [] ),
 				'answer'     => self::PROPOSE,
 				'lookups'    => $may_look ? [ PageChangeRequest::PICTURES => [ PageChangeRequest::class, 'pictures' ] ] : [],
 				'max_tokens' => self::MAX_TOKENS,
 				'metadata'   => $metadata + [ 'post_id' => $post->ID ],
 			],
-			static fn( array $input ): array|\WP_Error => self::checked( $input, $parts, $elements, $request )
+			static fn( array $input ): array|\WP_Error => self::checked( $input, $parts, $elements, $request, $earlier )
 		);
 		if ( \is_wp_error( $sent ) ) {
 			return $sent;
 		}
 		$result = $sent['result'] ?? [
-			'lines'  => [],
-			'answer' => $sent['text'],
+			'lines'    => [],
+			'answer'   => $sent['text'],
+			'replaces' => false,
 		];
 
 		return [
@@ -333,6 +365,7 @@ final class ElementorChange {
 				// Whether the page holds anything that was not offered for change, for the usage count.
 				'left_alone'  => [] !== array_filter( $parts, static fn( array $part ): bool => ! isset( $part['holds'] ) && ( [] === $part['fields'] || [] !== $part['left'] ) ),
 				'answer'      => \mb_substr( trim( $result['answer'] ), 0, PageChangeRestController::MAX_REQUEST_LENGTH ),
+				'replaces'    => $result['replaces'],
 			],
 			'credits' => $sent['credits'],
 		];
@@ -414,15 +447,29 @@ final class ElementorChange {
 	 * @param array  $parts    Parts the model was given.
 	 * @param array  $elements The page's elements.
 	 * @param string $request  What the person asked for.
-	 * @return array{lines: array<int, array<string, mixed>>, answer: string}|\WP_Error
+	 * @param array  $waiting  Ticked lines of a change that is still waiting.
+	 * @return array{lines: array<int, array<string, mixed>>, answer: string, replaces: bool}|\WP_Error
 	 */
-	public static function checked( array $input, array $parts, array $elements, string $request ): array|\WP_Error {
+	public static function checked( array $input, array $parts, array $elements, string $request, array $waiting = [] ): array|\WP_Error {
 		$asked = [];
 		foreach ( [ 'changes', 'remove', 'move', 'add' ] as $kind ) {
 			$asked[ $kind ] = \is_array( $input[ $kind ] ?? null ) ? array_values( $input[ $kind ] ) : [];
 		}
 		if ( array_sum( array_map( 'count', $asked ) ) > PageChanges::MAX_CHANGES ) {
 			return self::bad( 'At most ' . PageChanges::MAX_CHANGES . ' changes in one go.' );
+		}
+		$replaces = false;
+		if ( [] !== $waiting ) {
+			$given = [];
+			foreach ( $asked as $kind => $list ) {
+				foreach ( $list as $entry ) {
+					$given[] = self::target( [ 'kind' => $kind ] + (array) $entry );
+				}
+			}
+			$replaces = WaitingChange::replaces( array_map( [ self::class, 'target' ], array_column( $waiting, 'asked' ) ), $given, $input[ WaitingChange::TAKE_BACK ] ?? [] );
+			if ( \is_wp_error( $replaces ) ) {
+				return $replaces;
+			}
 		}
 		$parts = array_column( $parts, null, 'number' );
 		// Where the page's own links already lead. An address that is only written out in its words does not count.
@@ -452,7 +499,7 @@ final class ElementorChange {
 				return $line;
 			}
 			if ( $line ) {
-				$lines[ "{$line['id']}.{$line['field']}" ] = $line;
+				$lines[ "{$line['id']}.{$line['field']}" ] = $line + [ 'asked' => [ 'kind' => 'changes' ] + (array) $change ];
 			}
 		}
 		if ( ( $asked['remove'] || $asked['move'] || $asked['add'] ) && ! ElementorStructure::distinct( $elements ) ) {
@@ -466,7 +513,7 @@ final class ElementorChange {
 					return $line;
 				}
 				// Removing or moving one thing twice is one change; every copy is its own.
-				$lines[ $kind . '.' . ( 'add' === $kind ? $number : $line['id'] . '.' . ( $line['line'] ?? '' ) ) ] = $line;
+				$lines[ $kind . '.' . ( 'add' === $kind ? $number : $line['id'] . '.' . ( $line['line'] ?? '' ) ) ] = $line + [ 'asked' => [ 'kind' => $kind ] + (array) $step ];
 			}
 		}
 
@@ -475,10 +522,34 @@ final class ElementorChange {
 			return self::bad( 'Those cannot all be done at once: one move or removal takes away something another needs. Change the list so that each still works after the others.' );
 		}
 
+		// What the person had ticked stays ticked, such as an address they did not type this time.
+		$same  = static fn( array $line ): string => (string) \wp_json_encode( [ $line['id'], $line['op'] ?? '', $line['field'], $line['list'] ?? '', $line['line'] ?? '', $line['new'], $line['added'] ] );
+		$ticks = array_map( $same, $waiting );
+		foreach ( $lines as $key => $line ) {
+			if ( \in_array( $same( $line ), $ticks, true ) ) {
+				$lines[ $key ]['off'] = false;
+			}
+		}
+
 		return [
-			'lines'  => array_values( $lines ),
-			'answer' => \is_string( $input['answer'] ?? null ) ? $input['answer'] : '',
+			'lines'    => array_values( $lines ),
+			'answer'   => \is_string( $input['answer'] ?? null ) ? $input['answer'] : '',
+			'replaces' => $replaces,
 		];
+	}
+
+	/**
+	 * What one entry of a proposal changes, to tell whether a new list still holds it.
+	 *
+	 * @param array $entry The entry, with the `kind` of list it is in.
+	 * @return string
+	 */
+	private static function target( array $entry ): string {
+		if ( 'add' === $entry['kind'] ) {
+			return WaitingChange::of_addition( $entry );
+		}
+
+		return implode( ' ', [ $entry['kind'], (int) ( $entry['part'] ?? -1 ), 'changes' === $entry['kind'] ? (string) ( $entry['field'] ?? '' ) : (string) ( $entry['line'] ?? '' ) ] );
 	}
 
 	/**
@@ -764,9 +835,10 @@ final class ElementorChange {
 	/**
 	 * The tool the model answers with.
 	 *
+	 * @param bool $waits Whether a change is waiting, so one can be taken back.
 	 * @return array<string, mixed>
 	 */
-	private static function tool(): array {
+	private static function tool( bool $waits ): array {
 		$of    = static fn( array $more, array $required = [] ): array => [
 			'type'                 => 'object',
 			'properties'           => [ 'part' => [ 'type' => 'integer' ] ] + $more,
@@ -837,7 +909,7 @@ final class ElementorChange {
 						'type'        => 'string',
 						'description' => 'A short reply to the person, in plain text.',
 					],
-				],
+				] + ( $waits ? [ WaitingChange::TAKE_BACK => WaitingChange::schema() ] : [] ),
 				'required'             => [ 'changes', 'answer' ],
 				'additionalProperties' => false,
 			],

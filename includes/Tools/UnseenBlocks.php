@@ -65,7 +65,7 @@ final class UnseenBlocks {
 	/**
 	 * Settings that only change how a block looks, which the review shows for no block.
 	 */
-	private const LOOKS = [ 'className', 'layout', 'style' ];
+	private const LOOKS = [ 'align', 'backgroundColor', 'className', 'fontSize', 'gradient', 'layout', 'style', 'textColor' ];
 
 	/**
 	 * Minimum plain-text length to omit a setting value already in the block's visible words.
@@ -172,9 +172,8 @@ final class UnseenBlocks {
 			return $value;
 		}
 
-		$plain = \trim( \wp_strip_all_tags( $value ) );
-
-		return \strlen( $plain ) >= self::MIN_ECHOED_LENGTH && \str_contains( $words, $plain ) ? null : $value;
+		// Markup can hold an address its words do not, so only plain writing is left out.
+		return \strlen( $value ) >= self::MIN_ECHOED_LENGTH && \wp_strip_all_tags( $value ) === $value && \str_contains( $words, $value ) ? null : $value;
 	}
 
 	/**

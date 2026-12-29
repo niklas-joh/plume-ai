@@ -42,11 +42,13 @@ function nameMedia( html ) {
 	const box = document.createElement( 'template' );
 	box.innerHTML = html;
 	for ( const el of box.content.querySelectorAll( 'img, video, audio' ) ) {
-		const src =
+		const said = [
+			el.getAttribute( 'alt' )?.trim(),
 			el.getAttribute( 'src' ) ??
-			el.querySelector( 'source' )?.getAttribute( 'src' ) ??
-			'';
-		const said = [ el.getAttribute( 'alt' )?.trim(), src ]
+				el.querySelector( 'source' )?.getAttribute( 'src' ),
+			el.getAttribute( 'srcset' ),
+			el.getAttribute( 'poster' ),
+		]
 			.filter( Boolean )
 			.join( ', ' );
 		const stand = document.createElement( 'em' );

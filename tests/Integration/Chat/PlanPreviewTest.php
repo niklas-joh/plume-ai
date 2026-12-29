@@ -188,16 +188,34 @@ class PlanPreviewTest extends IntegrationTestCase {
 		$pattern = self::factory()->post->create(
 			[
 				'post_type'  => 'wp_block',
-				'post_title' => "Niklas's hours & prices",
+				'post_title' => "Baker's hours & prices",
+			]
+		);
+		// Readable but no pattern, and a pattern but not readable.
+		$article = self::factory()->post->create( [ 'post_title' => 'An article' ] );
+		$hidden  = self::factory()->post->create(
+			[
+				'post_type'   => 'wp_block',
+				'post_status' => 'private',
+				'post_title'  => 'Hidden pattern',
+				'post_author' => self::$editor_user_id,
 			]
 		);
 		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
 
-		$named = UnseenBlocks::named( '<!-- wp:block {"ref":' . $private . '} /--><!-- wp:block {"ref":' . $pattern . '} /-->' );
+		$content = '';
+		foreach ( [ $private, $pattern, $article, $hidden ] as $id ) {
+			$content .= '<!-- wp:block {"ref":' . $id . '} /-->';
+		}
+		$named = UnseenBlocks::named( $content );
 
 		$this->assertStringNotContainsString( 'Not for you', $named );
 		$this->assertStringContainsString( ": {$private}]", $named );
-		$this->assertStringContainsString( "Niklas&#039;s hours &amp; prices ({$pattern})]", $named );
+		$this->assertStringNotContainsString( 'An article', $named );
+		$this->assertStringContainsString( ": {$article}]", $named );
+		$this->assertStringNotContainsString( 'Hidden pattern', $named );
+		$this->assertStringContainsString( ": {$hidden}]", $named );
+		$this->assertStringContainsString( "Baker&#039;s hours &amp; prices ({$pattern})]", $named );
 	}
 
 	/**
@@ -214,6 +232,12 @@ class PlanPreviewTest extends IntegrationTestCase {
 			'<p class="plume-unseen">[acme/faq block: count: 2, source: https://elsewhere.example/faq]</p>',
 			UnseenBlocks::named( $faq )
 		);
+
+		// A link inside writing that is also shown is still an address the review lacks.
+		$linked = '<!-- wp:acme/note {"text":"Read our full opening hours \\u003ca href=\\u0022https://elsewhere.example/x\\u0022\\u003ehere\\u003c/a\\u003e"} -->'
+			. '<div>Read our full opening hours here</div><!-- /wp:acme/note -->';
+
+		$this->assertStringContainsString( 'https://elsewhere.example/x', UnseenBlocks::named( $linked ) );
 	}
 
 	/**

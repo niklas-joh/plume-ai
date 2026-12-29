@@ -139,7 +139,7 @@ describe( 'ReviewDrawer for a new post', () => {
 		apiFetch.mockResolvedValue( {
 			...saved,
 			proposed:
-				'<figure><img src="https://elsewhere.example/a.png" alt="A van"></figure><video><source src="https://elsewhere.example/b.mp4"></video>',
+				'<figure><img src="https://elsewhere.example/a.png" alt="A van"></figure><video poster="https://elsewhere.example/c.jpg"><source src="https://elsewhere.example/b.mp4"></video>',
 		} );
 		await renderDrawer();
 
@@ -148,7 +148,7 @@ describe( 'ReviewDrawer for a new post', () => {
 			'[Picture: A van, https://elsewhere.example/a.png]'
 		);
 		expect( body.textContent ).toContain(
-			'[Video or audio: https://elsewhere.example/b.mp4]'
+			'[Video or audio: https://elsewhere.example/b.mp4, https://elsewhere.example/c.jpg]'
 		);
 		expect( body.querySelector( 'img, video' ) ).toBeNull();
 	} );

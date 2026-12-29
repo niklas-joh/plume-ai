@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Chat\AnsweringProvider;
+use Plume\PageMake\NewVersion;
+use Plume\PageMake\PageCreation;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
@@ -47,7 +49,7 @@ final class PageEditing {
 	}
 
 	/**
-	 * Whether the current user is offered the change box on this page.
+	 * Whether the current user may change this page by asking.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Page.
@@ -81,7 +83,7 @@ final class PageEditing {
 	}
 
 	/**
-	 * What the block editor needs to offer the change box, or null where it should not.
+	 * What the block editor needs to offer changing this page by asking, or null where it should not.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Page open in the editor, or 0.
@@ -96,6 +98,24 @@ final class PageEditing {
 			'postId'  => $post_id,
 			'chatUrl' => \admin_url( 'admin.php?page=plume' ),
 		];
+	}
+
+	/**
+	 * What chat cannot do to a page, and where a whole redesign goes. Said to the model.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post    Page.
+	 * @param int      $user_id User asking.
+	 * @return string Sentences, each with a space before it.
+	 */
+	public static function chat_rules( \WP_Post $post, int $user_id ): string {
+		// Said up front, so no request is spent on a change that cannot be made.
+		$rules = ' Its title, status and custom fields cannot be changed from chat: for those, do not call plan_update, and tell the person to change them in the page editor.';
+		if ( null === PageCreation::refusal( $user_id ) && NewVersion::suits( $post ) ) {
+			$rules .= \sprintf( ' Only if they ask for a whole new layout or redesign, call plan_page instead, with from_page set to %d and no sections: it writes a separate draft and leaves this page as it is.', $post->ID );
+		}
+
+		return $rules;
 	}
 
 	/**

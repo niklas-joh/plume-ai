@@ -1,11 +1,10 @@
 /**
- * A change to the open post, asked for in the chat beside it.
+ * A change to the open post or page, asked for in the chat beside it.
  *
  * The chat only says that one is wanted. It is worked out and put in by the
- * same store the page change box uses, so there is one way of changing what is
- * in the editor. Here is what is the chat's own: the part picked in the post,
- * the answer under the message, the line round what changed and, on a phone,
- * the note over the post.
+ * page change store. Here is what is the chat's own: the part picked in the
+ * editor, the answer under the message, the line round what changed and, on a
+ * phone, the note over the post or page.
  */
 import { useEffect, useRef, useState } from '@wordpress/element';
 import { serialize } from '@wordpress/blocks';
@@ -21,12 +20,15 @@ import { OPEN_CHAT_EVENT } from '../../shared/openChat';
 import scrollToEnd from '../../shared/scrollToEnd';
 import { pageRoot } from '../page/applyChange';
 import ChangeResult from '../page/ChangeResult';
+import sectionName from '../page/sectionName';
 import { registerStore, STORE_NAME } from '../page/store';
 import '../page/page-change.css';
 
 const NOTICE_ID = 'plume-post-changed';
 /** As many words of the picked part as are kept with a message. */
 const QUOTED = 200;
+/** The longest request a change takes (PageChangeRestController). */
+const LONGEST = 2000;
 
 // What the last change was asked with, to ask it again.
 let lastAsked = null;
@@ -46,12 +48,48 @@ function wordsOf( block ) {
 }
 
 /**
- * The part of the post the person has picked: the top-level block that holds
- * the selection, which is what a change is limited to. A block with no words of
- * its own, such as a picture or a synced pattern, is not offered, and nor is
- * any where a change is not made in the post.
+ * Whether a page is open, which names its sections and words things its own way.
  *
- * @return {?{id: string, words: string, remove: Function}} Null when none is.
+ * @param {Function} read The registry's `select`.
+ * @return {boolean}
+ */
+export const isPageOpen = ( read ) =>
+	'page' === read( 'core/editor' ).getCurrentPostType?.();
+
+/**
+ * The top-level block that holds the selection, which is what a change can be
+ * limited to. On a page it is the one where the selection starts, so picking
+ * several blocks counts too.
+ *
+ * @param {Function} read The registry's `select`.
+ * @return {?Object} The block, or null with nothing picked.
+ */
+function pickedBlock( read ) {
+	const blocks = read( 'core/block-editor' );
+	const id = isPageOpen( read )
+		? blocks?.getBlockSelectionStart()
+		: blocks?.getSelectedBlockClientId();
+	if ( ! id ) {
+		return null;
+	}
+	const root = pageRoot( blocks );
+	const chain = [ ...blocks.getBlockParents( id ), id ];
+	// Not the title of a template, or anything else around the post.
+	if ( root && ! chain.includes( root ) ) {
+		return null;
+	}
+	const top = chain[ root ? chain.indexOf( root ) + 1 : 0 ];
+	// The selection can name a block that a change has just replaced.
+	return top ? blocks.getBlock( top ) : null;
+}
+
+/**
+ * The part of the post or page the person has picked. In a post, a block with
+ * no words of its own, such as a picture or a synced pattern, is not offered. A
+ * page offers every section, by name. Nothing is offered where a change is not
+ * made in the editor.
+ *
+ * @return {?{id: string, words: string, label: (string|undefined), remove: Function}} Null when none is.
  */
 export function usePickedPart() {
 	// The words are read in here, so that typing does not redraw the chat.
@@ -59,22 +97,23 @@ export function usePickedPart() {
 		if ( ! window.plumeData?.changesPost ) {
 			return null;
 		}
-		const blocks = read( 'core/block-editor' );
-		const id = blocks?.getSelectedBlockClientId();
-		if ( ! id ) {
+		const block = pickedBlock( read );
+		if ( ! block ) {
 			return null;
 		}
-		const root = pageRoot( blocks );
-		const chain = [ ...blocks.getBlockParents( id ), id ];
-		// Not the title of a template, or anything else around the post.
-		if ( root && ! chain.includes( root ) ) {
-			return null;
+		const words = wordsOf( block );
+		if ( ! isPageOpen( read ) ) {
+			return words ? { id: block.clientId, words } : null;
 		}
-		const top = chain[ root ? chain.indexOf( root ) + 1 : 0 ];
-		// The selection can name a block that a change has just replaced.
-		const block = top ? blocks.getBlock( top ) : null;
-		const words = block ? wordsOf( block ) : '';
-		return words ? { id: top, words } : null;
+		const label = sprintf(
+			/* translators: %s: name of a section of the page. */
+			__( 'Section: %s', 'plume' ),
+			sectionName( block ) ||
+				block.attributes.metadata?.name ||
+				read( 'core/blocks' ).getBlockType( block.name )?.title ||
+				''
+		);
+		return { id: block.clientId, words: words || label, label };
 	}, [] );
 	const [ removed, setRemoved ] = useState( null );
 	const id = picked?.id ?? null;
@@ -89,7 +128,7 @@ export function usePickedPart() {
 	if ( ! picked || id === removed ) {
 		return null;
 	}
-	return { id, words: picked.words, remove: () => setRemoved( id ) };
+	return { ...picked, remove: () => setRemoved( id ) };
 }
 
 /**
@@ -124,6 +163,17 @@ export async function changePost( asked ) {
 	}
 	registerStore();
 	lastAsked = asked;
+	// A post this long goes to the rewrite instead, so only a page gets here.
+	if ( [ ...request ].length > LONGEST ) {
+		dispatch( STORE_NAME ).refuse(
+			tag,
+			__(
+				'Ask in fewer words: a change can be asked for in up to 2,000 characters.',
+				'plume'
+			)
+		);
+		return;
+	}
 	let section = null;
 	if ( blockId ) {
 		const blocks = select( 'core/block-editor' );
@@ -142,9 +192,12 @@ export async function changePost( asked ) {
 			return;
 		}
 	}
-	dispatch( STORE_NAME ).setRequest( request );
 	const before = select( STORE_NAME ).getState().creditStatus;
-	await dispatch( STORE_NAME ).ask( postId, section, { history, tag } );
+	await dispatch( STORE_NAME ).ask( postId, section, {
+		request,
+		history,
+		tag,
+	} );
 	const state = select( STORE_NAME ).getState();
 	asked.onCost?.( {
 		credits: state.result?.credits ?? state.spent,
@@ -154,6 +207,18 @@ export async function changePost( asked ) {
 			credit_status: state.creditStatus,
 		} ),
 	} );
+}
+
+/**
+ * Asks the last request again. On a page, one sent without a section takes the
+ * one picked now, so that "select a section" can be acted on. One sent with a
+ * section keeps it: a retry never changes more than was asked.
+ */
+function askAgain() {
+	const blockId =
+		lastAsked.blockId ??
+		( isPageOpen( select ) ? pickedBlock( select )?.clientId : null );
+	changePost( { ...lastAsked, blockId: blockId ?? null } );
 }
 
 /**
@@ -175,6 +240,7 @@ export function PostChangeCard( { card, isNewest = false } ) {
 		[]
 	);
 	const { cancel } = useDispatch( STORE_NAME ) ?? {};
+	const isPage = useSelect( isPageOpen, [] );
 	const ref = useRef( null );
 	// Only the newest change is shown: an earlier one can no longer be undone by itself.
 	const isShown = Boolean( card.run && state?.tag === card.run );
@@ -197,7 +263,9 @@ export function PostChangeCard( { card, isNewest = false } ) {
 			<div className="plume-post-change" ref={ ref }>
 				<p role="status">
 					<Spinner />
-					{ __( 'Changing your post…', 'plume' ) }
+					{ isPage
+						? __( 'Changing your page…', 'plume' )
+						: __( 'Changing your post…', 'plume' ) }
 				</p>
 				<Button variant="secondary" onClick={ () => cancel() }>
 					{ __( 'Stop', 'plume' ) }
@@ -217,10 +285,7 @@ export function PostChangeCard( { card, isNewest = false } ) {
 					</Notice>
 					{ /* Not once something else has been sent: the two would meet. */ }
 					{ isNewest && ! state.outOfCredits && ! state.isFinal && (
-						<Button
-							variant="secondary"
-							onClick={ () => changePost( lastAsked ) }
-						>
+						<Button variant="secondary" onClick={ askAgain }>
 							{ __( 'Try again', 'plume' ) }
 						</Button>
 					) }
@@ -278,6 +343,51 @@ const openChat = () =>
 	);
 
 /**
+ * What the note on a phone says about a change.
+ *
+ * @param {Object}  result The store's `result`.
+ * @param {boolean} isPage Whether a page is open.
+ * @return {string}
+ */
+function changedMessage( result, isPage ) {
+	const count = result.changes.length;
+	if ( ! isPage ) {
+		return sprintf(
+			/* translators: %d: number of changes. */
+			_n(
+				'Changed %d thing in your post.',
+				'Changed %d things in your post.',
+				count,
+				'plume'
+			),
+			count
+		);
+	}
+	if ( result.changes.some( ( { gone } ) => gone?.length ) ) {
+		return sprintf(
+			/* translators: %d: number of changes. */
+			_n(
+				'Changed %d thing and left some details out. Check them before you press Save.',
+				'Changed %d things and left some details out. Check them before you press Save.',
+				count,
+				'plume'
+			),
+			count
+		);
+	}
+	return sprintf(
+		/* translators: %d: number of changes. */
+		_n(
+			'Changed %d thing. Press Save to make it live.',
+			'Changed %d things. Press Save to make it live.',
+			count,
+			'plume'
+		),
+		count
+	);
+}
+
+/**
  * The line round what changed and, on a phone where the chat is out of sight,
  * a note with Undo. Both go once the post has moved on from the change. A
  * change the chat asked for that did not happen is noted there too.
@@ -302,6 +412,7 @@ export function PostChangeMarks() {
 		const state = read( STORE_NAME )?.getState();
 		return state?.tag && ! state.controller ? state.error : null;
 	}, [] );
+	const isPage = useSelect( isPageOpen, [] );
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const { undo } = useDispatch( 'core/editor' );
 	const { createNotice, removeNotice } = useDispatch( 'core/notices' );
@@ -342,32 +453,27 @@ export function PostChangeMarks() {
 			} );
 			return;
 		}
-		const count = result.changes.length;
-		createNotice(
-			'success',
-			sprintf(
-				/* translators: %d: number of changes. */
-				_n(
-					'Changed %d thing in your post.',
-					'Changed %d things in your post.',
-					count,
-					'plume'
-				),
-				count
-			),
-			{
-				id: NOTICE_ID,
-				isDismissible: true,
-				actions: [
-					{ label: __( 'Undo', 'plume' ), onClick: () => undo() },
-					{
-						label: __( 'See what changed', 'plume' ),
-						onClick: openChat,
-					},
-				],
-			}
-		);
-	}, [ stands, failure, isPhone, result, createNotice, removeNotice, undo ] );
+		createNotice( 'success', changedMessage( result, isPage ), {
+			id: NOTICE_ID,
+			isDismissible: true,
+			actions: [
+				{ label: __( 'Undo', 'plume' ), onClick: () => undo() },
+				{
+					label: __( 'See what changed', 'plume' ),
+					onClick: openChat,
+				},
+			],
+		} );
+	}, [
+		stands,
+		failure,
+		isPhone,
+		isPage,
+		result,
+		createNotice,
+		removeNotice,
+		undo,
+	] );
 
 	return null;
 }

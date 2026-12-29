@@ -24,6 +24,9 @@ function reset() {
 		saving: false,
 		saveable: false,
 		metaBoxes: false,
+		postType: 'post',
+		blocks: [],
+		change: { tag: null, result: null, controller: null },
 		savingLocks: new Set(),
 		autosavingLocks: new Set(),
 		notices: new Map(),
@@ -52,6 +55,7 @@ const stores = {
 	'core/editor': {
 		selectors: {
 			getCurrentPostId: () => state.postId,
+			getCurrentPostType: () => state.postType,
 			getCurrentPostAttribute: ( name ) =>
 				name === 'status' ? state.status : undefined,
 			isSavingPost: () => state.saving,
@@ -88,13 +92,27 @@ const stores = {
 	'core/block-editor': {
 		selectors: {
 			isTyping: () => state.typing,
+			getBlocks: () => state.blocks,
 			getSelectedBlockClientId: () => null,
 		},
 		actions: {},
 	},
 	'core/interface': {
 		selectors: { getActiveComplementaryArea: () => null },
-		actions: {},
+		actions: {
+			disableComplementaryArea: () => {
+				state.log.push( 'closeSidebar' );
+			},
+		},
+	},
+	// The store of changes to the open page or post.
+	'plume/page-change': {
+		selectors: { getState: () => state.change },
+		actions: {
+			applyKept: ( postId, change ) => {
+				state.log.push( `apply:${ postId }:${ change }` );
+			},
+		},
 	},
 	'core/preferences': {
 		selectors: {
@@ -147,4 +165,5 @@ module.exports = {
 	dispatch,
 	useSelect,
 	useDispatch: dispatch,
+	useRegistry: () => ( { select, dispatch } ),
 };

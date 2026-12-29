@@ -1,4 +1,4 @@
-/* The design of the open page, in the Plume sidebar. */
+/* The design of the open page: in its settings and beside the chat. */
 .plume-page-design {
 	display: flex;
 	flex-direction: column;

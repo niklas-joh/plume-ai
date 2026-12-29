@@ -20,22 +20,6 @@
 	height: var(--plume-logo-size-compact, 24px);
 }
 
-/* ── Panel section — layout via adjacent-sibling rule below ─────────── */
-.plume-editor-panel + .plume-editor-panel {
-	border-top: 1px solid var(--plume-color-border);
-	padding-top: var(--plume-space-3);
-	margin-top: var(--plume-space-3);
-}
-
-.plume-panel__heading {
-	font-size: var(--plume-text-sm);
-	font-weight: 600;
-	color: var(--plume-color-text-muted);
-	text-transform: uppercase;
-	letter-spacing: 0.05em;
-	margin: 0 0 var(--plume-space-2);
-}
-
 /* ── Review modal ───────────────────────────────────────────────────── */
 
 /* The sidebar class is on the modal for its tokens, not for its padding. */

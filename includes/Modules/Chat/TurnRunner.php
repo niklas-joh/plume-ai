@@ -375,18 +375,20 @@ final class TurnRunner {
 				// Whatever was said while asking for the change is dropped for the fixed line.
 				$observer->on_text_reset();
 				$edit_post = get_post( $edit_card['id'] );
-				$in_post   = $edit_post && 'post' === $edit_post->post_type;
+				$is_open   = $this->tool_executor->is_open_document( (int) $edit_card['id'] );
 				$message   = $edit_post && ElementorPage::uses( $edit_post )
 					// Stopped before it was prepared.
 					? __( 'Nothing has been changed.', 'plume' )
 					: __( 'That page is changed in the page editor. Open it below, where your request will be waiting in the box for you to send.', 'plume' );
-				if ( $in_post ) {
-					// The open post: the editor asks for the change itself, with what is on screen.
+				if ( $is_open ) {
+					// The open post or page: the editor asks for the change itself, with what is on screen.
 					$edit_card['post'] = true;
-					$message           = __( 'You asked for a change to this post. Plume makes it in the editor, where you can check it and undo it.', 'plume' );
+					$message           = $edit_post && 'page' === $edit_post->post_type
+						? __( 'You asked for a change to this page. Plume makes it in the editor, where you can check it and undo it.', 'plume' )
+						: __( 'You asked for a change to this post. Plume makes it in the editor, where you can check it and undo it.', 'plume' );
 				}
 				// Once, for the page the card leads to. Not run again if it fails: the card still works.
-				if ( ! $in_post && ! $observer->should_stop() ) {
+				if ( ! $is_open && ! $observer->should_stop() ) {
 					$subject = ChatSteps::entry( 'page_change', [], [ 'title' => $edit_card['title'] ] )['subject'];
 					$observer->on_step_start( $iteration, 'page_change' );
 					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface, $edit_words );

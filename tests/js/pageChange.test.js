@@ -224,7 +224,10 @@ describe( 'the change store', () => {
 		select: { getState: () => state },
 		registry,
 	};
-	const ask = ( section = null ) => actions.ask( 7, section )( thunk );
+	const ask = ( section = null ) =>
+		actions.ask( 7, section, { request: 'New hours', tag: 'run-0' } )(
+			thunk
+		);
 
 	beforeEach( () => {
 		state = reducer( undefined, {} );
@@ -233,7 +236,6 @@ describe( 'the change store', () => {
 		replaced = null;
 		dirty = false;
 		apiFetch.mockReset();
-		dispatch( actions.setRequest( 'New hours' ) );
 	} );
 
 	it( 'sends the page as it is and puts the answer into it', async () => {
@@ -253,22 +255,22 @@ describe( 'the change store', () => {
 			},
 		} );
 		expect( replaced[ 1 ].words ).toBe( 'Hours 9 to 5' );
-		expect( state.request ).toBe( '' );
 		expect( state.result ).toMatchObject( {
 			answer: 'Changed the hours.',
 			credits: 3,
 			after: 'WelcomeHours 9 to 5Contact',
 		} );
-		expect( state.history ).toEqual( [
-			{ asked: 'New hours', answered: 'Changed the hours.' },
-		] );
 	} );
 
 	it( 'carries what chat had said and marks the answer as its own', async () => {
 		apiFetch.mockResolvedValue( REPLY );
 		const history = [ { asked: 'Hello', answered: 'Hi' } ];
 
-		await actions.ask( 7, null, { history, tag: 'run-1' } )( thunk );
+		await actions.ask( 7, null, {
+			request: 'New hours',
+			history,
+			tag: 'run-1',
+		} )( thunk );
 
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data.history ).toEqual( history );
 		expect( state.tag ).toBe( 'run-1' );
@@ -293,7 +295,7 @@ describe( 'the change store', () => {
 		expect( state.cancelled ).toBe( false );
 	} );
 
-	it( 'changes nothing and keeps the request when another page is open by then', async () => {
+	it( 'changes nothing when another page is open by then', async () => {
 		apiFetch.mockImplementation( () => {
 			postId = 8;
 			return Promise.resolve( REPLY );
@@ -302,14 +304,12 @@ describe( 'the change store', () => {
 		await ask();
 
 		expect( replaced ).toBeNull();
-		expect( state.request ).toBe( 'New hours' );
 		expect( state.error ).toContain( 'uses credits' );
 		expect( state.result ).toMatchObject( {
 			answer: '',
 			changes: [],
 			after: null,
 		} );
-		expect( state.history ).toEqual( [] );
 	} );
 
 	it( 'drops an answer that arrives after Cancel', async () => {
@@ -323,7 +323,6 @@ describe( 'the change store', () => {
 		expect( replaced ).toBeNull();
 		expect( state.cancelled ).toBe( true );
 		expect( state.result ).toBeNull();
-		expect( state.request ).toBe( 'New hours' );
 	} );
 
 	it( 'keeps what a failed request had already cost', async () => {
@@ -344,8 +343,7 @@ describe( 'the change store', () => {
 		expect( serialize( replaced ) ).toBe( 'WelcomeHours as beforeContact' );
 	} );
 
-	const applyKept = () =>
-		actions.applyKept( 7, 'Say we open at 9', 'kept-1' )( thunk );
+	const applyKept = () => actions.applyKept( 7, 'kept-1' )( thunk );
 
 	it( 'applies a change chat worked out, and lists the new details', async () => {
 		apiFetch.mockResolvedValue( {
@@ -366,24 +364,24 @@ describe( 'the change store', () => {
 			},
 		} );
 		expect( replaced[ 1 ].words ).toBe( 'Hours 9 to 5' );
-		expect( state.request ).toBe( '' );
+		expect( state.tag ).toBe( 'kept' );
 		expect( state.result.credits ).toBeNull();
 		expect( state.toCheck ).toEqual( [
 			{ label: 'Price', text: '[price]' },
 		] );
 	} );
 
-	it( 'sends nothing for a page with unsaved changes, and leaves the words in the box', async () => {
+	it( 'sends nothing for a page with unsaved changes, and says so as the kept change', async () => {
 		dirty = true;
 
 		await applyKept();
 
 		expect( apiFetch ).not.toHaveBeenCalled();
-		expect( state.request ).toBe( 'Say we open at 9' );
+		expect( state ).toMatchObject( { tag: 'kept', isFinal: true } );
 		expect( state.error ).toContain( 'not saved' );
 	} );
 
-	it( 'leaves the words in the box when the server can no longer apply the change', async () => {
+	it( 'says so when the server can no longer apply the change', async () => {
 		apiFetch.mockRejectedValue( {
 			code: 'plume_page_moved_on',
 			message: 'The page has changed since this was prepared.',
@@ -393,11 +391,11 @@ describe( 'the change store', () => {
 		await applyKept();
 
 		expect( replaced ).toBeNull();
-		expect( state.request ).toBe( 'Say we open at 9' );
+		expect( state.tag ).toBe( 'kept' );
 		expect( state.error ).toContain( 'has changed' );
 	} );
 
-	it( 'keeps the request and notes running out of credits', async () => {
+	it( 'notes running out of credits', async () => {
 		apiFetch.mockRejectedValue( {
 			code: 'rate_limit_exceeded',
 			message: 'No credits left.',
@@ -407,7 +405,6 @@ describe( 'the change store', () => {
 		await ask();
 
 		expect( state ).toMatchObject( {
-			request: 'New hours',
 			error: 'No credits left.',
 			outOfCredits: true,
 			creditStatus: { remaining: 0 },

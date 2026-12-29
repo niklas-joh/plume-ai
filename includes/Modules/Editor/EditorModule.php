@@ -64,8 +64,8 @@ class EditorModule {
 		// Set on a page that may be changed by asking.
 		$page_edit = PageEditing::editor_data( isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0 );
 		$screen    = \get_current_screen();
-		// The chat beside the post, on both editors. A page with the change box keeps that instead.
-		$chat_column = null === $page_edit && null !== $screen && \in_array( $screen->base, [ 'post', 'site-editor' ], true );
+		// The chat beside the post or page, on both editors.
+		$chat_column = null !== $screen && \in_array( $screen->base, [ 'post', 'site-editor' ], true );
 		$post_id     = isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0;
 
 		wp_localize_script(
@@ -87,7 +87,7 @@ class EditorModule {
 				'ownKeyEnding'  => OwnKeyEnding::for_credit_actions(),
 				'inlineRewrite' => $inline_rewrite,
 				'chatColumn'    => $chat_column,
-				// Whether a change asked for there is made in the post, so a picked part can limit it.
+				// Whether a change asked for there is made in the editor, so a picked part can limit it.
 				'changesPost'   => $chat_column && $post_id > 0 && self::changes_post( $post_id ),
 				// Plume's own chat screen, where the column cannot be shown.
 				'chatUrl'       => \admin_url( 'admin.php?page=plume' ),
@@ -104,7 +104,7 @@ class EditorModule {
 	}
 
 	/**
-	 * Whether a change asked for beside this post is made in the post itself.
+	 * Whether a change asked for beside this post or page is made in the editor.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Post open in the editor.

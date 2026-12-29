@@ -1,6 +1,6 @@
 /**
- * What the change box knows, kept in a store so that closing the sidebar loses
- * nothing.
+ * The change to the open post or page: asked for, on its way, and what came of
+ * it. Kept in a store so that closing the chat loses nothing.
  */
 import apiFetch from '@wordpress/api-fetch';
 import { parse, serialize } from '@wordpress/blocks';
@@ -8,15 +8,11 @@ import { createReduxStore, register } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { isOutOfCreditsError } from '../../shared/credits';
 import { applySections, pageRoot, readSections } from './applyChange';
-import { STORE_NAME } from './storeName';
+import { KEPT_TAG, STORE_NAME } from './storeName';
 
 export { STORE_NAME };
 
-/** Earlier requests sent along, so that "make it shorter" is understood. */
-const HISTORY = 2;
-
 const DEFAULT_STATE = {
-	request: '',
 	// The controller of the request on its way, if one is.
 	controller: null,
 	cancelled: false,
@@ -29,7 +25,6 @@ const DEFAULT_STATE = {
 	creditStatus: undefined,
 	// What the last answer did.
 	result: null,
-	history: [],
 	// Details to fill in that changes have brought since the editor opened.
 	toCheck: [],
 	// Which message of the chat asked, so that only its card shows the answer.
@@ -74,8 +69,6 @@ function problemMessage( problem, isPost ) {
  */
 export function reducer( state = DEFAULT_STATE, action ) {
 	switch ( action.type ) {
-		case 'SET_REQUEST':
-			return { ...state, request: action.request };
 		case 'START':
 			return {
 				...state,
@@ -96,13 +89,8 @@ export function reducer( state = DEFAULT_STATE, action ) {
 				controller: null,
 				result: action.result,
 				error: action.error,
-				// A change that could not be applied stays in the box to ask again.
-				request: action.error ? state.request : '',
 				creditStatus: action.creditStatus ?? state.creditStatus,
 				toCheck: [ ...state.toCheck, ...action.toCheck ],
-				history: action.error
-					? state.history
-					: [ ...state.history, action.turn ].slice( -HISTORY ),
 			};
 		case 'FAIL':
 			return {
@@ -133,18 +121,10 @@ export function reducer( state = DEFAULT_STATE, action ) {
  * @param {number}   postId         Page open in the editor.
  * @param {string}   path           Route to send it to.
  * @param {Object}   data           What goes with the page.
- * @param {string}   asked          The person's words.
- * @param {?string}  [tag]          The chat message that asked, if one did.
+ * @param {string}   tag            The chat message that asked, or KEPT_TAG.
  * @return {Promise<void>}
  */
-async function send(
-	{ select, dispatch, registry },
-	postId,
-	path,
-	data,
-	asked,
-	tag = null
-) {
+async function send( { select, dispatch, registry }, postId, path, data, tag ) {
 	const blockEditor = registry.select( 'core/block-editor' );
 	const editor = registry.select( 'core/editor' );
 	const root = pageRoot( blockEditor );
@@ -219,7 +199,6 @@ async function send(
 		error: problem ? problemMessage( problem, isPost ) : null,
 		creditStatus: reply.credit_status,
 		toCheck: problem ? [] : ( reply.to_check ?? [] ),
-		turn: { asked, answered: reply.answer.slice( 0, 2000 ) },
 		result: {
 			// What it says it did would be untrue if nothing was applied.
 			answer: problem ? '' : reply.answer,
@@ -237,8 +216,6 @@ async function send(
 }
 
 export const actions = {
-	setRequest: ( request ) => ( { type: 'SET_REQUEST', request } ),
-
 	cancel:
 		() =>
 		( { select, dispatch } ) => {
@@ -263,23 +240,21 @@ export const actions = {
 	} ),
 
 	/**
-	 * Send what is in the box and put the answer into the page.
+	 * Send the open post or page with what was asked, and put the answer into it.
 	 *
-	 * @param {number}      postId          Page open in the editor.
+	 * @param {number}      postId          Post or page open in the editor.
 	 * @param {number|null} section         The only section to change, or null.
-	 * @param {Object}      [from]          Given where the chat beside the post asks.
-	 * @param {Object[]}    [from.history]  Its earlier exchanges, sent in place of the box's own.
-	 * @param {string}      [from.tag]      The message that asked.
+	 * @param {Object}      asked
+	 * @param {string}      asked.request   What the person typed.
+	 * @param {Object[]}    [asked.history] The chat's earlier exchanges.
+	 * @param {string}      asked.tag       The message that asked.
 	 * @return {Function} Thunk.
 	 */
 	ask:
-		( postId, section, from = {} ) =>
+		( postId, section, { request, history = [], tag } ) =>
 		async ( thunk ) => {
-			const state = thunk.select.getState();
-			const { request, controller: busy } = state;
-			const history = from.history ?? state.history;
 			const asked = request.trim();
-			if ( ! asked || busy ) {
+			if ( ! asked || thunk.select.getState().controller ) {
 				return;
 			}
 			await send(
@@ -291,36 +266,32 @@ export const actions = {
 					...( null === section ? {} : { section } ),
 					history,
 				},
-				asked,
-				from.tag
+				tag
 			);
 		},
 
 	/**
-	 * Apply a change chat has worked out. Where it cannot be, the person's words
-	 * are left in the box to ask again here.
+	 * Apply a change chat has worked out on Plume's own screen.
 	 *
-	 * @param {number} postId  Page open in the editor.
-	 * @param {string} request What the person asked in chat.
-	 * @param {string} change  The change kept by the server.
+	 * @param {number} postId Page open in the editor.
+	 * @param {string} change The change kept by the server.
 	 * @return {Function} Thunk.
 	 */
-	applyKept: ( postId, request, change ) => async ( thunk ) => {
+	applyKept: ( postId, change ) => async ( thunk ) => {
 		const { select, dispatch, registry } = thunk;
 		if ( select.getState().controller ) {
 			return;
 		}
-		dispatch( { type: 'SET_REQUEST', request } );
 		if ( registry.select( 'core/editor' ).isEditedPostDirty() ) {
-			dispatch( {
-				type: 'FAIL',
-				error: __(
-					'This page has changes that are not saved, so nothing was changed. Save them, then ask again, which uses credits.',
-					'plume'
-				),
-				spent: 0,
-				outOfCredits: false,
-			} );
+			dispatch(
+				actions.refuse(
+					KEPT_TAG,
+					__(
+						'This page has changes that are not saved, so nothing was changed. Save them, then ask again, which uses credits.',
+						'plume'
+					)
+				)
+			);
 			return;
 		}
 		await send(
@@ -328,7 +299,7 @@ export const actions = {
 			postId,
 			`/plume/v1/page-changes/${ postId }/apply`,
 			{ change },
-			request
+			KEPT_TAG
 		);
 	},
 

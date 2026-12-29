@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\PageEditing;
 use Plume\Telemetry\Surface;
 use Plume\Tools\ToolRegistry;
 use Plume\Voice\VoiceInjector;
@@ -88,7 +89,9 @@ final class ChatSystemPrompt {
 				. "' (ID: {$context_post_id}). You MUST call get_post_content with post_id={$context_post_id} to retrieve the full content before answering any question about this post's body, text, or details beyond its title.";
 			if ( $changes_post ) {
 				// The change is worked out from what is on the person's screen, so the saved copy is not read first.
-				$system .= " It is open in the editor beside this chat. For a change to its words or blocks, do not read it first and do not write the new text anywhere: call plan_update with post_id={$context_post_id}, a short description in changes and content set to an empty string, and the change is made in the post.";
+				$is_page = 'page' === $context_post->post_type;
+				$system .= " It is open in the editor beside this chat. For a change to its words or blocks, do not read it first and do not write the new text anywhere: call plan_update with post_id={$context_post_id}, a short description in changes and content set to an empty string, and the change is made "
+					. ( $is_page ? 'on the page.' . PageEditing::chat_rules( $context_post, $user_id ) : 'in the post.' );
 			}
 		}
 

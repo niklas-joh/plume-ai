@@ -373,7 +373,8 @@ class ChatRestController {
 		// An attached post that is not the open one cannot be written into.
 		$changes_post = 'editor_chat' === $surface && $context_post
 			&& absint( $request->get_param( 'open_post_id' ) ) === $context_post_id
-			&& mb_strlen( (string) $content ) <= PageChangeRestController::MAX_REQUEST_LENGTH
+			// A longer message about a post goes to the rewrite. A page has none, so the editor says it is too long.
+			&& ( 'page' === $context_post->post_type || mb_strlen( (string) $content ) <= PageChangeRestController::MAX_REQUEST_LENGTH )
 			&& StarterRunner::WRITE_POST !== $request->get_param( 'starter' )
 			&& $this->changes_in_post( $context_post_id, '' !== $quote )
 			? $context_post_id : 0;

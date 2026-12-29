@@ -40,6 +40,9 @@ jest.mock(
 	'@wordpress/editor',
 	() => ( {
 		PluginSidebar: ( { children } ) => <div>{ children }</div>,
+		PluginDocumentSettingPanel: ( { children } ) => (
+			<section>{ children }</section>
+		),
 		PluginPrePublishPanel: ( { children } ) => <aside>{ children }</aside>,
 	} ),
 	{ virtual: true }
@@ -104,16 +107,26 @@ describe( 'PagePanel', () => {
 	it( 'opens nothing by itself on a page not opened from a Plume card', () => {
 		const check = { opened: false, details: CHECK.details };
 		act( () => {
-			root.render( <PagePanel check={ check } embedded /> );
+			root.render( <PagePanel check={ check } canChange /> );
 		} );
 		mockWide = false;
 		act( () => {
-			root.render( <PagePanel check={ check } embedded /> );
+			root.render( <PagePanel check={ check } canChange /> );
 		} );
 
-		expect( container.textContent ).toContain( 'Opening hours' );
+		// The details sit in the page's settings instead, while any are left.
+		expect( container.querySelector( 'section' ).textContent ).toContain(
+			'Opening hours'
+		);
+		expect( container.querySelector( 'div > h3' ) ).toBeNull();
 		expect( mockActions.openGeneralSidebar ).not.toHaveBeenCalled();
 		expect( mockActions.createNotice ).not.toHaveBeenCalled();
+
+		mockContent = '<p>All done</p>';
+		act( () => {
+			root.render( <PagePanel check={ check } canChange /> );
+		} );
+		expect( container.querySelector( 'section' ) ).toBeNull();
 	} );
 
 	it( 'waits for the editor to show its own sidebar first', () => {
@@ -143,21 +156,22 @@ describe( 'PagePanel', () => {
 		);
 	} );
 
-	it( 'shows no sidebar of its own on a page that may be changed, and points to Plume’s', () => {
+	it( 'points to the chat once the details are filled in on a page that may be changed', () => {
 		mockWide = false;
 		mockContent = '<p>All done</p>';
+		const asked = jest.fn( ( event ) => event.preventDefault() );
+		window.addEventListener( 'plume:open-chat', asked );
 		act( () => {
-			root.render( <PagePanel check={ CHECK } embedded /> );
+			root.render( <PagePanel check={ CHECK } canChange /> );
 		} );
 
-		expect( container.querySelector( '.plume-page-check' ) ).toBeNull();
 		const [ , , options ] = mockActions.createNotice.mock.calls[ 0 ];
 		expect( options.actions[ 0 ].label ).toBe(
 			'Ask Plume to change this page'
 		);
 		options.actions[ 0 ].onClick();
-		expect( mockActions.openGeneralSidebar ).toHaveBeenCalledWith(
-			'plume/plume-sidebar'
-		);
+		window.removeEventListener( 'plume:open-chat', asked );
+
+		expect( asked ).toHaveBeenCalled();
 	} );
 } );

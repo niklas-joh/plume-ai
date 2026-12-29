@@ -12,6 +12,7 @@ namespace Plume\Tools;
 use Plume\Core\Access;
 use Plume\Core\PlainText;
 use Plume\DB\ConversationStore;
+use Plume\Modules\Chat\PlainWriting;
 use Plume\Modules\Chat\TurnPersister;
 use Plume\PageEdit\EditCard;
 use Plume\PageEdit\KeptChange;
@@ -114,14 +115,22 @@ final class OutsideServer {
 	/**
 	 * Note whether the MCP plugin is here.
 	 *
-	 * Asked while plugins load: later on, a copy of its library that another plugin carries
-	 * gives itself the same version number.
+	 * The plugin itself has to be active: others, Elementor among them, carry a copy of its
+	 * library. The version is read while plugins load, as inside `mcp_adapter_init` an older
+	 * library has given itself one too.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
 	public static function look_for_plugin(): void {
-		self::$ready = \defined( 'WP_MCP_VERSION' )
+		$active = \array_merge(
+			(array) \get_option( 'active_plugins', [] ),
+			\array_keys( (array) \get_site_option( 'active_sitewide_plugins', [] ) )
+		);
+
+		// By its file, whatever the folder is called.
+		self::$ready = [] !== \preg_grep( '#(^|/)mcp-adapter\.php$#', $active )
+			&& \defined( 'WP_MCP_VERSION' )
 			&& \version_compare( (string) \constant( 'WP_MCP_VERSION' ), self::PLUGIN_VERSION, '>=' )
 			&& \method_exists( '\WP\MCP\Domain\Tools\McpTool', 'fromArray' );
 	}
@@ -371,6 +380,8 @@ final class OutsideServer {
 	 */
 	private static function suggest( string $name, array $args, int $user_id ): array|\WP_Error {
 		$today = \wp_date( 'Y-m-d' );
+		// Signing in loaded it, perhaps before another call that has been waited for counted.
+		\wp_cache_delete( $user_id, 'user_meta' );
 		$count = (array) \get_user_meta( $user_id, self::COUNT_KEY, true );
 		$made  = ( $count['day'] ?? '' ) === $today ? (int) $count['made'] : 0;
 		if ( $made >= self::DAILY_SUGGESTIONS ) {
@@ -380,6 +391,11 @@ final class OutsideServer {
 		$result = self::run( $name, $args, $user_id );
 		if ( \is_wp_error( $result ) ) {
 			return $result;
+		}
+		if ( ! self::review_shows_it( $result ) ) {
+			\delete_transient( ToolExecutor::plan_transient_key( $user_id, (string) $result['id'] ) );
+
+			return self::refuse( 'From another app, new or changed blocks must be plain writing: paragraphs, headings, lists, quotes, tables, code, separators and pictures from the media library, with no extra styling. Keep other blocks exactly as they are.' );
 		}
 
 		$landed = self::land( $result, $user_id );
@@ -395,6 +411,33 @@ final class OutsideServer {
 		}
 
 		return $landed;
+	}
+
+	/**
+	 * Whether the person can see everything a suggested post body brings in.
+	 *
+	 * The review compares words, so a block that shows a feed or other content of its own
+	 * would pass unseen. Blocks the post already holds may stay as they are.
+	 *
+	 * @param array<string, mixed> $result The waiting plan, or the held page change.
+	 * @return bool
+	 */
+	private static function review_shows_it( array $result ): bool {
+		$given = (string) ( $result['new_content'] ?? $result['content'] ?? '' );
+		if ( '' === $given ) {
+			return true;
+		}
+
+		$old  = isset( $result['post_id'] ) ? (string) \get_post_field( 'post_content', (int) $result['post_id'], 'raw' ) : null;
+		$held = \array_map( 'serialize_block', \parse_blocks( (string) $old ) );
+		foreach ( \parse_blocks( ( new PostWriter( new ToolRegistry() ) )->saved_content( $given, $old ) ) as $block ) {
+			$markup = \serialize_block( $block );
+			if ( '' !== \trim( $markup ) && ! \in_array( $markup, $held, true ) && ! PlainWriting::accepts( $markup ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -468,7 +511,8 @@ final class OutsideServer {
 	}
 
 	/**
-	 * What the person called the password the app signed in with.
+	 * What the person called the password the app signed in with, as words only: the app can
+	 * suggest it, and the chat would draw a link or an address written there.
 	 *
 	 * @param int $user_id Who it belongs to.
 	 * @return string
@@ -476,7 +520,8 @@ final class OutsideServer {
 	private static function app_name( int $user_id ): string {
 		$password = \rest_get_authenticated_app_password();
 		$item     = $password ? \WP_Application_Passwords::get_user_application_password( $user_id, $password ) : null;
-		$name     = \mb_substr( PlainText::line( (string) ( $item['name'] ?? '' ) ), 0, 60 );
+		$name     = (string) \preg_replace( '/[^\p{L}\p{M}\p{N}\'’-]+/u', ' ', (string) ( $item['name'] ?? '' ) );
+		$name     = \trim( \mb_substr( $name, 0, 60 ), " -'" );
 
 		return '' !== $name ? $name : \__( 'Another app', 'plume' );
 	}

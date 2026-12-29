@@ -91,9 +91,173 @@ class OutsideServerTest extends IntegrationTestCase {
 		$this->assertSame( 'Another app: Autumn menu', $chat['title'] );
 		$this->assertStringStartsWith( 'Another app suggests this. Nothing is saved until you say so. It waits until ', $chat['messages'][0]['content'] );
 
+		// What makes later turns of this chat ask before they save.
+		$this->assertTrue( TurnPersister::has_read_others( $chat['messages'] ) );
+
 		$plan = $this->waiting_plan( $chat['id'] );
 		$this->assertFalse( $plan['can_always_allow'] );
 		$this->assertArrayNotHasKey( 'meta_fields', $plan );
+	}
+
+	/**
+	 * A follow-up in a suggestion's chat reaches the AI as a request that starts with the
+	 * person and carries what waits.
+	 *
+	 * @return void
+	 */
+	public function test_a_follow_up_sends_the_waiting_suggestion_with_the_message(): void {
+		$chat = $this->chat_of(
+			OutsideServer::call(
+				'plan_post',
+				[
+					'title'   => 'Autumn menu',
+					'content' => 'Soup is back.',
+				]
+			)
+		);
+		$sent = [];
+		add_filter(
+			'pre_http_request',
+			static function ( $response, $args, $url ) use ( &$sent ): array {
+				if ( str_ends_with( $url, '/v1/chat' ) ) {
+					$sent = json_decode( $args['body'], true )['messages'];
+				}
+
+				return [
+					'headers'  => [ 'content-type' => 'application/json' ],
+					'body'     => (string) wp_json_encode( [ 'content' => 'Shorter.' ] ),
+					'response' => [
+						'code'    => 200,
+						'message' => 'OK',
+					],
+					'cookies'  => [],
+				];
+			},
+			10,
+			3
+		);
+		$request = new \WP_REST_Request( 'POST', "/plume/v1/conversations/{$chat['id']}/messages" );
+		$request->set_param( 'content', 'Make it shorter' );
+
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		$this->assertSame( 'user', $sent[0]['role'] );
+		$this->assertStringContainsString( 'Soup is back.', $sent[0]['content'] );
+		$this->assertStringEndsWith( 'Make it shorter', $sent[0]['content'] );
+	}
+
+	/**
+	 * A post body can only bring in blocks the review shows. Ones it already holds may stay.
+	 *
+	 * @return void
+	 */
+	public function test_a_block_the_review_would_not_show_is_refused(): void {
+		$held = "<!-- wp:paragraph {\"align\":\"center\"} -->\n<p class=\"has-text-align-center\">Centred.</p>\n<!-- /wp:paragraph -->";
+		$post = self::factory()->post->create(
+			[
+				'post_author'  => $this->admin,
+				'post_content' => "<!-- wp:paragraph -->\n<p>Old words.</p>\n<!-- /wp:paragraph -->\n\n{$held}",
+			]
+		);
+		$send = function ( string $content ) use ( $post ) {
+			return OutsideServer::call(
+				'plan_update',
+				[
+					'post_id'      => $post,
+					'changes'      => 'New words.',
+					'content'      => $content,
+					'base_version' => OutsideServer::call(
+						'get_post_content',
+						[
+							'post_id'  => $post,
+							'for_edit' => true,
+						]
+					)['base_version'],
+				]
+			);
+		};
+
+		$added = $send( "Old words.\n\n<!-- wp:paragraph -->\n<p>New.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:rss {\"feedURL\":\"https://example.com/new\"} /-->" );
+		$this->assertStringContainsString( 'plain writing', $added->get_error_message() );
+		$this->assertSame( [], ( new ConversationStore() )->list_for_user( $this->admin ) );
+
+		$kept = $send( "<!-- wp:paragraph -->\n<p>New words.</p>\n<!-- /wp:paragraph -->\n\n{$held}" );
+		$this->assertSame( 'waiting_for_review', $kept['status'] ?? $kept->get_error_message() );
+	}
+
+	/**
+	 * Ordinary Markdown, as apps write it, is never taken for something hidden.
+	 *
+	 * @return void
+	 */
+	public function test_a_post_written_in_markdown_is_accepted(): void {
+		$result = OutsideServer::call(
+			'plan_post',
+			[
+				'title'   => 'Baking',
+				'content' => "## Bread\n\nA **good** [loaf](https://example.com).\n\n- Rye\n- Soda\n\n1. Mix\n2. Bake\n\n> Slow is best.\n\n| Day | Bread |\n|---|---|\n| Monday | Rye |\n\n```\n200 degrees\n```\n\n---\n\nThe end.",
+			]
+		);
+
+		$this->assertSame( 'waiting_for_review', is_wp_error( $result ) ? $result->get_error_message() : $result['status'] );
+	}
+
+	/**
+	 * The app is offered these tools and no others, without the arguments only chat uses, and a
+	 * subscriber may not use any.
+	 *
+	 * @return void
+	 */
+	public function test_the_app_is_offered_only_the_listed_tools(): void {
+		require_once dirname( __DIR__, 2 ) . '/stubs/mcp-adapter.php';
+		$ready = new \ReflectionProperty( OutsideServer::class, 'ready' );
+		$ready->setAccessible( true );
+		$ready->setValue( null, true );
+		OutsideServer::set( true );
+		$adapter = new class() {
+			/**
+			 * The tools of the server made.
+			 *
+			 * @var array<int, object>
+			 */
+			public array $tools = [];
+
+			/**
+			 * Note what a server is made with.
+			 *
+			 * @param mixed ...$args As the MCP plugin takes them.
+			 * @return void
+			 */
+			public function create_server( ...$args ): void {
+				$this->tools = $args[9];
+			}
+		};
+
+		OutsideServer::register( $adapter );
+		$ready->setValue( null, false );
+		$tools = array_column( array_map( 'get_object_vars', $adapter->tools ), 'inputSchema', 'name' );
+
+		$this->assertSame(
+			[
+				'plume-get-recent-posts',
+				'plume-get-post-content',
+				'plume-search-posts',
+				'plume-get-pages',
+				'plume-get-site-info',
+				'plume-plan-post',
+				'plume-plan-update',
+				'plume-get-page-parts',
+				'plume-propose-page-changes',
+			],
+			array_keys( $tools )
+		);
+		$this->assertContains( 'base_version', $tools['plume-plan-update']['required'] );
+		foreach ( $tools as $schema ) {
+			$this->assertSame( [], array_intersect( [ 'analysis', 'meta_fields', 'word_changes' ], array_keys( (array) $schema['properties'] ) ) );
+		}
+
+		$this->assertTrue( OutsideServer::allowed() );
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
+		$this->assertFalse( OutsideServer::allowed() );
 	}
 
 	/**
@@ -176,6 +340,7 @@ class OutsideServerTest extends IntegrationTestCase {
 		$this->assertSame( self::PAGE, get_post( $page )->post_content );
 		$chat = $this->chat_of( $result );
 		$this->assertSame( 'Another app: Visit', $chat['title'] );
+		$this->assertTrue( TurnPersister::has_read_others( $chat['messages'] ) );
 		$this->assertNotEmpty( json_decode( $chat['messages'][0]['meta'], true )['edit_card']['change'] );
 	}
 
@@ -270,6 +435,7 @@ class OutsideServerTest extends IntegrationTestCase {
 		OutsideServer::set( true );
 		$this->assertSame( 403, $settings()->get_status() );
 		$this->assertSame( 'plume_needs_sign_in', $settings()->get_data()['code'] );
+		$this->assertSame( 'plume_needs_sign_in', rest_do_request( new \WP_REST_Request( 'POST', '/plume/v1/plans/abc/execute' ) )->get_data()['code'] );
 
 		$this->sign_in_with_cookie();
 		$this->assertSame( 200, $settings()->get_status() );

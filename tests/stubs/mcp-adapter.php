@@ -1,6 +1,7 @@
 <?php
 /**
- * The parts of WordPress's MCP plugin that Plume calls, for static analysis only.
+ * The parts of WordPress's MCP plugin that Plume calls, for static analysis and tests, where
+ * the plugin itself is not installed.
  *
  * @package Plume
  */
@@ -19,5 +20,7 @@ class McpTool {
 	 * @param array<string, mixed> $config Name, handler and the rest.
 	 * @return self|\WP_Error
 	 */
-	public static function fromArray( array $config ) {}
+	public static function fromArray( array $config ) {
+		return (object) $config;
+	}
 }

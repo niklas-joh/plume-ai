@@ -59,11 +59,20 @@ async function mockPlume( page, postId ) {
 
 	await page.route(
 		( url ) =>
-			/plume\/v1\/(conversations|plans)/.test(
+			/plume\/v1\/(chat-screen|conversations|plans)/.test(
 				decodeURIComponent( url.href )
 			),
 		async ( route ) => {
 			const url = decodeURIComponent( route.request().url() );
+			if ( url.includes( '/chat-screen' ) ) {
+				// The test site need not be connected for this journey.
+				const response = await route.fetch();
+				const data = await response.json();
+				return json( route, {
+					...data,
+					connection: { ...data.connection, showCard: false },
+				} );
+			}
 			if ( url.includes( '/execute' ) ) {
 				await page.evaluate(
 					async ( [ id, content ] ) => {
@@ -99,7 +108,7 @@ async function mockPlume( page, postId ) {
 			if ( url.includes( '/messages' ) ) {
 				return json( route, [] );
 			}
-			return json( route, [ { id: 9 } ] );
+			return json( route, [ { id: 9, post_id: postId } ] );
 		}
 	);
 }
@@ -139,13 +148,11 @@ test.describe( 'Approving a change from the editor chat', () => {
 				?.set( 'core/edit-post', 'welcomeGuide', false );
 		} );
 
-		// Safe to call when the sidebar is already open.
-		await page.evaluate( () =>
-			// @ts-ignore -- wp is the block editor's global.
-			window.wp.data
-				.dispatch( 'core/edit-post' )
-				.openGeneralSidebar( 'plume/plume-sidebar' )
-		);
+		// The chat beside the post may already be open from an earlier run.
+		const toggle = page.getByRole( 'button', { name: 'Chat with Plume' } );
+		if ( ( await toggle.getAttribute( 'aria-expanded' ) ) !== 'true' ) {
+			await toggle.click();
+		}
 		await page
 			.getByRole( 'button', { name: 'Review', exact: true } )
 			.click();

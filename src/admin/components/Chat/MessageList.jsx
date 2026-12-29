@@ -121,6 +121,7 @@ function contactHintFor( messages ) {
  * @param {Object}   [props.followUp] Context for the newest reply's follow-ups (see followUpsForReply()).
  * @param {Function} [props.onPrompt] Fills the message box from a next step.
  * @param {Function} [props.onPostChanged] Called when an approval card saved a change.
+ * @param {number}  [props.chatId]    The chat, for a card that links to it from the editor.
  * @return {ReactElement}
  */
 export default function MessageList( {
@@ -137,6 +138,7 @@ export default function MessageList( {
 	followUp,
 	onPrompt,
 	onPostChanged,
+	chatId,
 } ) {
 	const listRef = useRef( null );
 	const atBottomRef = useRef( true );
@@ -215,6 +217,7 @@ export default function MessageList( {
 						followUp={ isNewest ? followUp : undefined }
 						onPrompt={ onPrompt }
 						onPostChanged={ onPostChanged }
+						chatId={ chatId }
 						contactHint={
 							i === contactHint.index ? contactHint.url : ''
 						}

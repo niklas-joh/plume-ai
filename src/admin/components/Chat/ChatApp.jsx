@@ -6,8 +6,11 @@ import {
 	useCallback,
 } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { Button, Notice } from '@wordpress/components';
+import { Button, Notice, Spinner } from '@wordpress/components';
 import { chatFromUrl, writeChatToUrl } from './chatAddress';
+import { useChatHost } from './ChatHost';
+import PlanReadyCard from './PlanReadyCard';
+import HistoryPanel from './HistoryPanel';
 import ChatHeader from './ChatHeader';
 import MessageList from './MessageList';
 import Composer from './Composer';
@@ -49,7 +52,6 @@ import {
 } from '../../../shared/contentGaps';
 import { getErrorMessage } from '../../../shared/errors';
 import { buildFlowUrl, FLOW_SCREENS } from '../../../shared/flowLinks';
-import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 import Screen from '../../../shared/Screen';
 
 const BUSY_ELSEWHERE = __( 'Plume is still working in another chat', 'plume' );
@@ -57,6 +59,13 @@ const NOT_RECEIVED = __(
 	'The connection dropped and no reply to this message was found.',
 	'plume'
 );
+
+// What a post's empty chat offers. Each only fills the box.
+const POST_PROMPTS = [
+	__( 'Make it shorter', 'plume' ),
+	__( 'Check for mistakes', 'plume' ),
+	__( 'Write the next part', 'plume' ),
+];
 
 // Site registration may still be completing in the background, so these get one
 // silent retry (see sendChatMessage).
@@ -106,9 +115,17 @@ export default function ChatApp() {
  * Manages the chat session: past chats, the message thread, sending, and the
  * post attached as context. The provider and model are the ones set in Settings.
  *
+ * Beside a post (see ChatHost) that post is attached by itself, its last chat is
+ * the one opened, and a change to it waits as a card until Review is pressed.
+ *
  * @return {ReactElement}
  */
 function Chat() {
+	const host = useChatHost();
+	// The post the chat stands beside; null on Plume's own screen.
+	const { post: openPost } = host;
+	const inEditor = Boolean( openPost );
+	const postId = openPost?.id ?? 0;
 	// The send in progress, or null. `convId` is null while its chat is being
 	// created. One send runs at a time.
 	const [ running, setRunning ] = useState( null );
@@ -131,10 +148,13 @@ function Chat() {
 	const canWriteSeo = Boolean( seoWritable );
 	const canWritePage = Boolean( canMakePage );
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
+	// Beside a post the chat is as narrow as on a phone.
+	const isNarrow = host.isNarrow ?? isPhone;
 	const [ historyOpen, setHistoryOpen ] = useState( false );
 	// The design of the next page; null where the person cannot choose one.
 	const [ pageDesign, setPageDesign ] = useState(
-		() => window.plumeData?.pageDesign ?? null
+		// In the editor that key is the open page's design, not the next one's.
+		() => ( inEditor ? null : ( window.plumeData?.pageDesign ?? null ) )
 	);
 	const [ designerOpen, setDesignerOpen ] = useState( false );
 	const designUsed = useCallback(
@@ -162,9 +182,14 @@ function Chat() {
 		handleAttach,
 		chooseStarter,
 		handlePickerClose,
-	} = useComposerBox();
+	} = useComposerBox( { fromUrl: ! inEditor, post: openPost } );
+	// The pill's title follows the title field.
+	const shownPost =
+		inEditor && attachedPost?.id === postId ? openPost : attachedPost;
 	// An error just leaves the plain starters in place.
-	const { data: gapsData, retry: refreshGaps } = useContentGaps();
+	const { data: gapsData, retry: refreshGaps } = useContentGaps( {
+		enabled: ! inEditor,
+	} );
 	const gapFirstPost = gapsData?.gaps?.seo_fields?.firstPost;
 	// Same gate as the chat next-step links: no SEO flow URL means the SEO
 	// module is off, or the post type is not one the SEO screen lists.
@@ -237,7 +262,9 @@ function Chat() {
 		datePlan,
 		showReply,
 		handlePlanDismiss,
-	} = useOpenConversation( ( convId ) => removeConversation( convId ) );
+	} = useOpenConversation( ( convId ) => removeConversation( convId ), {
+		remember: ! inEditor,
+	} );
 	const {
 		run,
 		startStream,
@@ -266,19 +293,24 @@ function Chat() {
 			openConversation( null );
 			setMessages( [] );
 		}
-	} );
+	}, postId );
+	// Whether the post's last chat is still being looked for.
+	const [ restore, setRestore ] = useState( inEditor ? 'loading' : 'done' );
+	const [ isReviewing, setIsReviewing ] = useState( false );
+	const { isDirty, blockedReason } = host.useGuard( drawerPlan );
 
 	// A new post waiting for review sits beside the chat; everything else, and
 	// every plan while that view is switched off, opens in the review drawer.
 	const besidePlan =
-		window.plumeData?.draftView && isPostDraft( drawerPlan )
+		! inEditor && window.plumeData?.draftView && isPostDraft( drawerPlan )
 			? drawerPlan
 			: null;
 	// A change to an Elementor page is seen there too, while it waits.
 	const pageChangeOf = usePageChanges();
-	const besidePage = besidePlan
-		? null
-		: waitingChange( shownMessages, pageChangeOf );
+	const besidePage =
+		inEditor || besidePlan
+			? null
+			: waitingChange( shownMessages, pageChangeOf );
 	const beside = besidePlan?.id ?? besidePage?.card.change ?? null;
 	const draftTabs = useDraftTabs( beside, isPhone );
 	const hasTabs = Boolean( beside ) && isPhone;
@@ -290,6 +322,13 @@ function Chat() {
 		setDraftGone( false );
 	}, [ activeConvId ] );
 
+	// Or the next plan would open over the post by itself.
+	useEffect( () => {
+		if ( ! drawerPlan ) {
+			setIsReviewing( false );
+		}
+	}, [ drawerPlan ] );
+
 	// Moving the chat aside for a draft stops a scroll in progress, so the last
 	// message is shown again.
 	const hasDraftBeside = Boolean( beside );
@@ -300,13 +339,14 @@ function Chat() {
 		}
 	}, [ hasDraftBeside ] );
 
-	// The draft's buttons went with it, so the message box takes the focus.
+	// The draft's buttons or the History panel went with it, so the message box
+	// takes the focus once the chat is showing again.
 	useEffect( () => {
-		if ( ! beside && focusBoxRef.current ) {
+		if ( ! beside && ! historyOpen && focusBoxRef.current ) {
 			focusBoxRef.current = false;
 			chatRef.current?.querySelector( '.plume-composer__input' )?.focus();
 		}
-	}, [ beside ] );
+	}, [ beside, historyOpen ] );
 
 	/**
 	 * Take a draft off the screen once it is saved, removed or gone. A newer
@@ -326,7 +366,37 @@ function Chat() {
 		refreshGaps();
 	}
 
+	// Beside a post History covers the chat, and a hidden box cannot be focused.
+	function focusBox() {
+		if ( historyOpen ) {
+			focusBoxRef.current = true;
+			return;
+		}
+		chatRef.current?.querySelector( '.plume-composer__input' )?.focus();
+	}
+
+	/**
+	 * Opens the chat last used about the post, if there is one. Leaves alone
+	 * whatever the person has opened meanwhile.
+	 */
+	async function openPostChat() {
+		setRestore( 'loading' );
+		const started = openCountRef.current;
+		const about = await loadConversations();
+		if ( openCountRef.current !== started ) {
+			return;
+		}
+		if ( about?.[ 0 ] ) {
+			openConversation( about[ 0 ].id );
+		}
+		setRestore( about ? 'done' : 'failed' );
+	}
+
 	useEffect( () => {
+		if ( inEditor ) {
+			openPostChat();
+			return;
+		}
 		loadConversations();
 		// The address names the chat to return to; the effect on activeConvId
 		// then reads it and any review that waits.
@@ -359,6 +429,10 @@ function Chat() {
 
 	function selectConversation( convId ) {
 		setHistoryOpen( false );
+		setRestore( 'done' );
+		if ( inEditor ) {
+			focusBox();
+		}
 		if ( convId === activeConvRef.current ) {
 			return;
 		}
@@ -370,7 +444,12 @@ function Chat() {
 	// A new chat is created by its first message, so this only goes home.
 	function goHome() {
 		clearBox();
-		setAttachedPost( null );
+		setAttachedPost( openPost );
+		setRestore( 'done' );
+		if ( inEditor ) {
+			setHistoryOpen( false );
+			focusBox();
+		}
 		setMessages( failedSendsRef.current.get( null ) ?? [] );
 		clearStreamNote();
 		openConversation( null );
@@ -426,6 +505,7 @@ function Chat() {
 		}
 		runningRef.current = true;
 		setDraftGone( false );
+		setRestore( 'done' );
 
 		let convId = activeConvRef.current;
 		const startedAt = openCountRef.current;
@@ -477,12 +557,17 @@ function Chat() {
 
 		try {
 			if ( ! convId ) {
+				// A chat begun beside a post is that post's from the start.
+				const about = inEditor ? ( resolvedContextPostId ?? 0 ) : 0;
 				const conv = await apiFetch( {
 					path: '/plume/v1/conversations',
 					method: 'POST',
-					data: { title: content.slice( 0, 60 ) },
+					data: {
+						title: content.slice( 0, 60 ),
+						...( about && { post_id: about } ),
+					},
 				} );
-				addConversation( conv );
+				addConversation( about ? { ...conv, post_id: about } : conv );
 				const stillHere = openCountRef.current === startedAt;
 				convId = conv.id; // capture new ID — do NOT use activeConvId (stale closure)
 				inlineCreated = true;
@@ -505,7 +590,7 @@ function Chat() {
 					model,
 					context_post_id:
 						resolvedContextPostId ?? attachedPost?.id ?? 0,
-					surface: SURFACE_ADMIN_CHAT,
+					surface: host.surface,
 					request_id: requestId,
 					...( draft && { starter: draft.name } ),
 					...( draft?.date && { schedule_at: draft.date } ),
@@ -591,6 +676,7 @@ function Chat() {
 	 * @param {number} convId Conversation the reply answers.
 	 */
 	function finishTurn( body, convId ) {
+		host.noteReply( body );
 		updateCreditStatus( body );
 		const spent = Number( body.credits ) || 0;
 		if ( spent > 0 ) {
@@ -608,6 +694,27 @@ function Chat() {
 		) {
 			refreshGaps();
 		}
+	}
+
+	/**
+	 * A revision asked for in the review opened beside a post. The card takes
+	 * the new plan at once, so it never holds the one the review dismisses.
+	 *
+	 * @param {Object} body Reply body.
+	 */
+	function handleRevisionReply( body ) {
+		const next = body.pending_plan;
+		if ( next ) {
+			setDrawerPlan( ( current ) =>
+				current &&
+				( next.plan_type ?? 'create' ) ===
+					( current.plan_type ?? 'create' )
+					? next
+					: current
+			);
+		}
+		host.noteReply( body );
+		updateCreditStatus( body );
 	}
 
 	// The send in progress is shown only in its own chat. One that is still
@@ -635,7 +742,8 @@ function Chat() {
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
 	const outOfCredits = !! credits && credits.left <= 0;
 	// Not for a zero balance: the figure is cached, so the service decides.
-	const cannotSend = busyElsewhere || Boolean( connection.problem );
+	const cannotSend =
+		busyElsewhere || restore === 'loading' || Boolean( connection.problem );
 
 	const composerProps = {
 		// The pill's starter goes with what is typed, never with a resend.
@@ -646,7 +754,7 @@ function Chat() {
 		draftCredits: connection.usesPlume ? Number( draftCredits ) : null,
 		isLoading,
 		disabled: cannotSend,
-		attachedPost,
+		attachedPost: shownPost,
 		onAttach: handleAttach,
 		onDetach: () => setAttachedPost( null ),
 		forcePickerOpen,
@@ -690,12 +798,92 @@ function Chat() {
 			credits={ credits }
 			isPaid={ isPaid }
 			usageUrl={ links.usage }
-			isPhone={ isPhone }
+			isCompact={ isNarrow }
 			historyButtonRef={ historyButtonRef }
-			onShowHistory={ () => setHistoryOpen( true ) }
+			historyIsOpen={ inEditor ? historyOpen : undefined }
+			onShowHistory={ () => {
+				// Beside a post the button also closes the list, and what was
+				// said on Plume's own screen meanwhile is read again.
+				if ( inEditor && ! historyOpen ) {
+					loadConversations();
+				}
+				setHistoryOpen( ! ( inEditor && historyOpen ) );
+			} }
 			onNewChat={ goHome }
+			onClose={ host.onClose }
 		/>
 	);
+
+	const thread = (
+		// Beside a post there is no room for an Elementor page, so its card
+		// links to Plume's screen.
+		<PageChangeContext.Provider
+			value={
+				inEditor ? null : { of: pageChangeOf, beside: besidePage?.card }
+			}
+		>
+			<PageDesignContext.Provider value={ designUsed }>
+				<MessageList
+					messages={ shownMessages }
+					chatId={ activeConvId }
+					isLoading={ isLoading }
+					stepLabel={ isRunning ? stepLabel : null }
+					streamingText={ isRunning ? run.text : '' }
+					steps={ isRunning ? run.steps : [] }
+					announcement={ announcement }
+					streamNote={ note }
+					onRetry={ retryMessage }
+					retryDisabled={ busyElsewhere }
+					onPlanDismiss={ handlePlanDismiss }
+					followUp={ followUp }
+					onPrompt={ fillPrompt }
+					onPostChanged={ refreshGaps }
+				/>
+			</PageDesignContext.Provider>
+		</PageChangeContext.Provider>
+	);
+	// What stands where the messages do, beside a post.
+	let postThread = thread;
+	if ( restore === 'loading' ) {
+		postThread = (
+			<div className="plume-chat__restoring">
+				<Spinner />
+				<span className="screen-reader-text" role="status">
+					{ __( 'Loading your earlier chat…', 'plume' ) }
+				</span>
+			</div>
+		);
+	} else if ( restore === 'failed' ) {
+		postThread = (
+			<div className="plume-chat__restoring" role="alert">
+				<p>
+					{ __(
+						'Couldn’t load your earlier chat for this post.',
+						'plume'
+					) }
+				</p>
+				<Button variant="secondary" onClick={ openPostChat }>
+					{ __( 'Try again', 'plume' ) }
+				</Button>
+			</div>
+		);
+	} else if ( showLaunch ) {
+		postThread = (
+			<div className="plume-chat__empty">
+				<div className="plume-chat__chips">
+					{ POST_PROMPTS.map( ( text ) => (
+						<Button
+							key={ text }
+							className="plume-home-chip"
+							onClick={ () => chooseStarter( { text } ) }
+						>
+							{ text }
+						</Button>
+					) ) }
+				</div>
+			</div>
+		);
+	}
 
 	let view = null;
 	if ( loadFailed ) {
@@ -715,7 +903,7 @@ function Chat() {
 				</Button>
 			</div>
 		);
-	} else if ( showLaunch ) {
+	} else if ( showLaunch && ! inEditor ) {
 		view = (
 			<HomeLaunch
 				askBox={
@@ -747,36 +935,41 @@ function Chat() {
 	} else {
 		view = (
 			<div className="plume-chat__thread">
-				{ voiceText && (
+				{ voiceText && ! inEditor && (
 					<p className="plume-chat__voice">{ voiceText }</p>
 				) }
-				<PageChangeContext.Provider
-					value={ {
-						of: pageChangeOf,
-						beside: besidePage?.card,
-					} }
-				>
-					<PageDesignContext.Provider value={ designUsed }>
-						<MessageList
-							messages={ shownMessages }
-							isLoading={ isLoading }
-							stepLabel={ isRunning ? stepLabel : null }
-							streamingText={ isRunning ? run.text : '' }
-							steps={ isRunning ? run.steps : [] }
-							announcement={ announcement }
-							streamNote={ note }
-							onRetry={ retryMessage }
-							retryDisabled={ busyElsewhere }
-							onPlanDismiss={ handlePlanDismiss }
-							followUp={ followUp }
-							onPrompt={ fillPrompt }
-							onPostChanged={ refreshGaps }
+				{ inEditor ? postThread : thread }
+				<div className="plume-chat__notices">
+					{ notices }
+					{ inEditor && (
+						<PlanReadyCard
+							plan={ drawerPlan }
+							isReviewing={ isReviewing }
+							isBusy={ isLoading }
+							blockedReason={ blockedReason }
+							onReview={ () => setIsReviewing( true ) }
+							onLeave={ focusBox }
 						/>
-					</PageDesignContext.Provider>
-				</PageChangeContext.Provider>
-				<div className="plume-chat__notices">{ notices }</div>
+					) }
+					{ inEditor && isDirty && (
+						<p className="plume-composer-note">
+							{ __(
+								'Plume reads the last saved version of this post.',
+								'plume'
+							) }
+						</p>
+					) }
+				</div>
 				<Composer
 					{ ...composerProps }
+					// Beside a post the editor moves the focus, not the box.
+					{ ...( inEditor && {
+						focusOnMount: false,
+						placeholder: __(
+							'Ask about this post, or say what to change…',
+							'plume'
+						),
+					} ) }
 					isRunning={ isRunning }
 					onStop={ handleStop }
 				/>
@@ -798,8 +991,14 @@ function Chat() {
 				}
 			: { className };
 
+	const History = inEditor ? HistoryPanel : HistoryModal;
+
 	return (
-		<Screen layout="app" className="plume-chat-screen" header={ header }>
+		<Screen
+			layout={ inEditor ? 'panel' : 'app' }
+			className="plume-chat-screen"
+			header={ header }
+		>
 			{ /* Anchor for the review drawer. */ }
 			<div
 				ref={ chatRef }
@@ -816,7 +1015,12 @@ function Chat() {
 					/>
 				) }
 				{ /* Always here, so a draft never rebuilds the chat beside it. */ }
-				<div { ...panel( 'chat', 'plume-chat__main' ) }>{ view }</div>
+				<div
+					{ ...panel( 'chat', 'plume-chat__main' ) }
+					hidden={ inEditor && historyOpen }
+				>
+					{ view }
+				</div>
 				{ besidePlan && (
 					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
 						<DraftPane
@@ -856,7 +1060,8 @@ function Chat() {
 				) }
 
 				{ historyOpen && (
-					<HistoryModal
+					<History
+						openPostId={ inEditor ? postId : undefined }
 						conversations={ conversations }
 						activeId={ activeConvId }
 						onSelect={ selectConversation }
@@ -876,28 +1081,43 @@ function Chat() {
 					/>
 				) }
 
-				{ drawerPlan && ! besidePlan && (
-					<ReviewDrawer
-						// A different plan, from a new reply or another conversation,
-						// must start from its own draft, not the one on screen.
-						key={ drawerPlan.id }
-						plan={ drawerPlan }
-						startDate={
-							planDate?.planId === drawerPlan.id
-								? planDate.date
-								: ''
-						}
-						convId={ activeConvId }
-						selectedProvider={ provider }
-						selectedModel={ model }
-						onApply={ ( applied ) => {
-							setDrawerPlan( null );
-							showApplied( applied );
-						} }
-						onClose={ () => setDrawerPlan( null ) }
-						onMessagesRefresh={ () => loadMessages( activeConvId ) }
-					/>
-				) }
+				{ drawerPlan &&
+					! besidePlan &&
+					( ! inEditor || isReviewing ) && (
+						<ReviewDrawer
+							// A different plan, from a new reply or another conversation,
+							// must start from its own draft, not the one on screen.
+							// Beside a post a revision must not restart the open review.
+							key={ inEditor ? 'post' : drawerPlan.id }
+							{ ...( inEditor && {
+								isModal: true,
+								execute: host.execute,
+								surface: host.surface,
+								onReply: handleRevisionReply,
+								onHide: () => setIsReviewing( false ),
+							} ) }
+							plan={ drawerPlan }
+							startDate={
+								planDate?.planId === drawerPlan.id
+									? planDate.date
+									: ''
+							}
+							convId={ activeConvId }
+							selectedProvider={ provider }
+							selectedModel={ model }
+							onApply={ ( applied ) => {
+								setDrawerPlan( null );
+								// The open post reloads instead, so there is nothing to link to.
+								if ( ! host.isOpenPost( applied.postId ) ) {
+									showApplied( applied );
+								}
+							} }
+							onClose={ () => setDrawerPlan( null ) }
+							onMessagesRefresh={ () =>
+								loadMessages( activeConvId )
+							}
+						/>
+					) }
 			</div>
 		</Screen>
 	);

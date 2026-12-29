@@ -75,9 +75,6 @@ class ChatPage {
 	/**
 	 * Enqueue the admin script and stylesheet, and localise runtime data.
 	 *
-	 * While the first card is due, nothing that could ask the model catalogue is
-	 * resolved, so no request leaves the site before an administrator has chosen.
-	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
@@ -88,6 +85,30 @@ class ChatPage {
 	private static function enqueue_assets(): void {
 		ScreenAssets::enqueue_script( 'admin' );
 
+		$data = self::chat_data();
+		wp_localize_script(
+			'plume-admin',
+			'plumeData',
+			[
+				'nonce'   => wp_create_nonce( 'wp_rest' ),
+				'samples' => SamplePage::urls( $data['connection'] ),
+			] + $data
+		);
+
+		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
+	}
+
+	/**
+	 * What a chat screen starts from: Plume's own, and the chat in the editor.
+	 *
+	 * Holds no nonce, so it can also be answered over REST. While the first card is due,
+	 * nothing that could ask the model catalogue is resolved, so no request leaves the
+	 * site before an administrator has chosen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	public static function chat_data(): array {
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
 		$tier     = TierManager::get_user_tier();
@@ -122,46 +143,38 @@ class ChatPage {
 			$chosen_design = [ 'current' => $chosen_id ] + PageLooks::label( $chosen_id );
 		}
 
-		wp_localize_script(
-			'plume-admin',
-			'plumeData',
-			[
-				'nonce'           => wp_create_nonce( 'wp_rest' ),
-				'restUrl'         => esc_url_raw( rest_url( 'plume/v1' ) ),
-				'currentPostId'   => 0,
-				'isPaid'          => TierManager::is_paid(),
-				'siteTitle'       => get_bloginfo( 'name' ),
-				'defaultProvider' => $default_slug,
-				'chatModel'       => $chat_model,
-				'publishCaps'     => self::publish_caps(),
-				'wordCountType'   => wp_get_word_count_type(),
-				'websiteUrl'      => PLUME_WEBSITE_URL,
-				'settingsUrl'     => AdminMenu::settings_url(),
-				'creditStatus'    => CreditStatus::for_user(),
-				// The badge on the chat home: only when chat spends Plume credits, and not behind the first card.
-				'credits'         => $connection['showCard'] || ! $connection['usesPlume'] ? null : CreditStatus::left(),
-				'flowUrls'        => AdminMenu::flow_urls(),
-				'streaming'       => StreamingCapability::for_client(),
-				'connection'      => $connection,
-				'samples'         => SamplePage::urls( $connection ),
-				'ownKeyEnding'    => OwnKeyEnding::for_credit_actions(),
-				'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
-				'voice'           => self::voice_data( get_current_user_id() ),
-				'links'           => AdminMenu::home_links(),
-				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
-				// Off means a new draft is reviewed as before, unlike a draft the theme cannot show.
-				'draftView'       => DraftPage::enabled(),
-				// Whether the draft beside the chat offers Publish and Schedule.
-				'draftPublish'    => ToolPermissions::may_publish( 'post' ) && ! ToolPermissions::is_off( ToolPermissions::PUBLISH_POST ),
-				'canWriteSeo'     => ( new ToolRegistry() )->is_available( 'generate_seo_meta' ),
-				'canMakePage'     => $can_make_page,
-				'pageDesign'      => $chosen_design,
-				// No price is stated for a draft that Claude connected in WordPress writes.
-				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
-			]
-		);
-
-		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
+		return [
+			'restUrl'         => esc_url_raw( rest_url( 'plume/v1' ) ),
+			'currentPostId'   => 0,
+			'isPaid'          => TierManager::is_paid(),
+			'siteTitle'       => get_bloginfo( 'name' ),
+			'defaultProvider' => $default_slug,
+			'chatModel'       => $chat_model,
+			'publishCaps'     => self::publish_caps(),
+			'wordCountType'   => wp_get_word_count_type(),
+			'websiteUrl'      => PLUME_WEBSITE_URL,
+			'settingsUrl'     => AdminMenu::settings_url(),
+			'creditStatus'    => CreditStatus::for_user(),
+			// The badge on the chat home: only when chat spends Plume credits, and not behind the first card.
+			'credits'         => $connection['showCard'] || ! $connection['usesPlume'] ? null : CreditStatus::left(),
+			'flowUrls'        => AdminMenu::flow_urls(),
+			'streaming'       => StreamingCapability::for_client(),
+			'connection'      => $connection,
+			'ownKeyEnding'    => OwnKeyEnding::for_credit_actions(),
+			'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
+			'voice'           => self::voice_data( get_current_user_id() ),
+			'links'           => AdminMenu::home_links(),
+			'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
+			// Off means a new draft is reviewed as before, unlike a draft the theme cannot show.
+			'draftView'       => DraftPage::enabled(),
+			// Whether the draft beside the chat offers Publish and Schedule.
+			'draftPublish'    => ToolPermissions::may_publish( 'post' ) && ! ToolPermissions::is_off( ToolPermissions::PUBLISH_POST ),
+			'canWriteSeo'     => ( new ToolRegistry() )->is_available( 'generate_seo_meta' ),
+			'canMakePage'     => $can_make_page,
+			'pageDesign'      => $chosen_design,
+			// No price is stated for a draft that Claude connected in WordPress writes.
+			'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
+		];
 	}
 
 	/**

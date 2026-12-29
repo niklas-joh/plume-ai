@@ -1,6 +1,6 @@
 <?php
 /**
- * Editor module bootstrap — enqueues the Block Editor plugin sidebar assets.
+ * Editor module bootstrap: enqueues what Plume adds to the editor.
  *
  * @package Plume
  */
@@ -16,6 +16,7 @@ use Plume\Admin\AdminMenu;
 use Plume\Admin\ChatPage;
 use Plume\Admin\ScreenAssets;
 use Plume\Core\Access;
+use Plume\Core\Connection;
 use Plume\Core\OwnKeyEnding;
 use Plume\DB\ConversationStore;
 use Plume\PageEdit\PageEditing;
@@ -57,6 +58,7 @@ class EditorModule {
 		$inline_rewrite = (bool) apply_filters( 'plume_inline_rewrite', true );
 		// Set on a page that may be changed by asking.
 		$page_edit = PageEditing::editor_data( isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : 0 );
+		$screen    = \get_current_screen();
 
 		wp_localize_script(
 			'plume-editor',
@@ -64,18 +66,24 @@ class EditorModule {
 			[
 				'nonce'         => \wp_create_nonce( 'wp_rest' ),
 				'restUrl'       => \esc_url_raw( \rest_url( 'plume/v1' ) ),
-				'currentPostId' => isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : ( isset( $_GET['post'] ) ? \absint( $_GET['post'] ) : 0 ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post ID for editor sidebar; no form processing.
+				'currentPostId' => isset( $GLOBALS['post'] ) ? (int) $GLOBALS['post']->ID : ( isset( $_GET['post'] ) ? \absint( $_GET['post'] ) : 0 ), // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post ID for the editor; no form processing.
 				'isPaid'        => TierManager::is_paid(),
-				// Which statuses the plan review in the sidebar may offer.
+				// Which statuses the plan review in the editor may offer.
 				'publishCaps'   => ChatPage::publish_caps(),
 				'wordCountType' => \wp_get_word_count_type(),
 				'siteTitle'     => \get_bloginfo( 'name' ),
-				// For the out-of-credits notice in the sidebar chat.
+				// For the out-of-credits notice in the editor chat.
 				'websiteUrl'    => PLUME_WEBSITE_URL,
 				'settingsUrl'   => AdminMenu::settings_url(),
 				'creditStatus'  => CreditStatus::for_user(),
 				'ownKeyEnding'  => OwnKeyEnding::for_credit_actions(),
 				'inlineRewrite' => $inline_rewrite,
+				// The chat beside the post, on both editors. A page with the change box keeps that instead.
+				'chatColumn'    => null === $page_edit && null !== $screen && \in_array( $screen->base, [ 'post', 'site-editor' ], true ),
+				// Plume's own chat screen, where the column cannot be shown.
+				'chatUrl'       => \admin_url( 'admin.php?page=plume' ),
+				// Set up already, so a phone may show the message box straight away.
+				'chatReady'     => ! Connection::needs_choice(),
 				'pageCheck'     => self::page_check( $page_edit['postId'] ?? 0 ),
 				'pageEdit'      => $page_edit,
 				// Offered without an AI service: changing a page's design calls none.

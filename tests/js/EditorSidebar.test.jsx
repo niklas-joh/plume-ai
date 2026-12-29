@@ -1,6 +1,7 @@
 /**
- * Unit tests for the editor sidebar shell: the Plume logo as its icon and the
- * wrapper the scoped design tokens hang on.
+ * Unit tests for Plume's place in the editor outside the chat column: SEO and
+ * design in the post's settings, and the sidebar of a page that may be changed
+ * by asking.
  *
  * The panels are stubbed so this suite does not depend on their behaviour.
  *
@@ -15,7 +16,7 @@ jest.mock( '@wordpress/element', () => ( {
 } ) );
 
 const mockPlugin = { render: null };
-const mockEditor = { postId: 1, miniChatMounts: [] };
+const mockEditor = { postId: 1 };
 
 jest.mock(
 	'@wordpress/plugins',
@@ -31,6 +32,11 @@ jest.mock(
 jest.mock(
 	'@wordpress/editor',
 	() => ( {
+		PluginDocumentSettingPanel: ( { title, children } ) => (
+			<section data-testid="post-settings" aria-label={ title }>
+				{ children }
+			</section>
+		),
 		PluginSidebar: ( { icon, title, children } ) => (
 			<section data-testid="sidebar" aria-label={ title }>
 				<span data-testid="sidebar-icon">{ icon }</span>
@@ -56,9 +62,13 @@ jest.mock(
 	{ virtual: true }
 );
 
-jest.mock( '@wordpress/components', () => ( {
-	Button: ( { href, children } ) => <a href={ href }>{ children }</a>,
-} ), { virtual: true } );
+jest.mock(
+	'@wordpress/components',
+	() => ( {
+		Button: ( { href, children } ) => <a href={ href }>{ children }</a>,
+	} ),
+	{ virtual: true }
+);
 jest.mock( '../../src/editor/page/ChangeBox', () => () => (
 	<div className="stub-change-box" />
 ) );
@@ -70,15 +80,6 @@ jest.mock( '../../src/editor/page/PagePanel', () => ( {
 	PageCheck: () => <div className="stub-page-check" />,
 	PageDetails: () => null,
 } ) );
-jest.mock( '../../src/editor/components/MiniChat', () => {
-	const { useEffect } = jest.requireActual( 'react' );
-	return function StubMiniChat( { postId } ) {
-		useEffect( () => {
-			mockEditor.miniChatMounts.push( postId );
-		}, [] ); // eslint-disable-line react-hooks/exhaustive-deps -- counts mounts only.
-		return <div className="stub-mini-chat" />;
-	};
-} );
 jest.mock( '../../src/editor/components/SeoPanel', () => () => (
 	<div className="stub-seo-panel" />
 ) );
@@ -91,16 +92,26 @@ describe( 'EditorSidebar', () => {
 
 	mountRoot( ( view ) => ( { container, root } = view ) );
 
-	beforeEach( () => {
-		const Sidebar = mockPlugin.render;
+	function render( plumeData = {}, postId = 1 ) {
+		window.plumeData = plumeData;
+		mockEditor.postId = postId;
+		const Plume = mockPlugin.render;
 		act( () => {
-			root.render( <Sidebar /> );
+			root.render( <Plume /> );
 		} );
-	} );
+	}
+
+	const settings = ( title ) =>
+		container.querySelector(
+			`[data-testid="post-settings"][aria-label="${ title }"]`
+		);
+	const sidebar = () => container.querySelector( '[data-testid="sidebar"]' );
+
+	// A page chat made that may be changed by asking.
+	const changeable = { pageEdit: { postId: 1, chatUrl: '/chat' } };
 
 	afterEach( () => {
-		mockEditor.postId = 1;
-		mockEditor.miniChatMounts = [];
+		delete window.plumeData;
 	} );
 
 	it( 'registers the plugin', () => {
@@ -108,10 +119,25 @@ describe( 'EditorSidebar', () => {
 		expect( typeof mockPlugin.render ).toBe( 'function' );
 	} );
 
+	it( 'keeps SEO in the post settings, with no sidebar of its own', () => {
+		render();
+
+		expect(
+			settings( 'SEO' ).querySelector( '.stub-seo-panel' )
+		).not.toBeNull();
+		expect( sidebar() ).toBeNull();
+		expect(
+			container.querySelector( '[data-testid="more-menu"]' )
+		).toBeNull();
+	} );
+
 	it.each( [ 'sidebar-icon', 'more-menu-icon' ] )(
 		'uses the mono Plume logo as the %s',
 		( testId ) => {
-			const slot = container.querySelector( `[data-testid="${ testId }"]` );
+			render( changeable );
+			const slot = container.querySelector(
+				`[data-testid="${ testId }"]`
+			);
 			const svg = slot.querySelector( 'svg' );
 			expect( svg ).not.toBeNull();
 			expect( svg.classList.contains( 'plume-logo' ) ).toBe( true );
@@ -126,37 +152,25 @@ describe( 'EditorSidebar', () => {
 	);
 
 	it( 'keeps the "Plume AI" title on the sidebar and its menu entry', () => {
-		expect(
-			container
-				.querySelector( '[data-testid="sidebar"]' )
-				.getAttribute( 'aria-label' )
-		).toBe( 'Plume AI' );
+		render( changeable );
+
+		expect( sidebar().getAttribute( 'aria-label' ) ).toBe( 'Plume AI' );
 		expect(
 			container.querySelector( '[data-testid="more-menu"]' ).textContent
 		).toContain( 'Plume AI' );
 	} );
 
-	it( 'wraps every panel in .plume-editor-sidebar, where the tokens are scoped', () => {
+	it( 'wraps the panels in .plume-editor-sidebar and adds no h1 or plan and model names', () => {
+		render( changeable );
+
 		const wrapper = container.querySelector(
 			'[data-testid="sidebar"] > .plume-editor-sidebar'
 		);
-		expect( wrapper ).not.toBeNull();
-		[ 'stub-mini-chat', 'stub-seo-panel' ].forEach(
-			( cls ) => {
-				expect( wrapper.querySelector( `.${ cls }` ) ).not.toBeNull();
-			}
-		);
-	} );
-
-	it( 'renders no h1 of its own (the editor owns the page heading)', () => {
+		expect( wrapper.querySelector( '.stub-change-box' ) ).not.toBeNull();
 		expect( container.querySelector( 'h1' ) ).toBeNull();
-	} );
-
-	it( 'shows no plan slug or model id', () => {
-		const text = container.textContent;
 		[ 'pro_managed', 'pro_byok', 'gpt-', 'claude-', 'gemini-' ].forEach(
 			( needle ) => {
-				expect( text ).not.toContain( needle );
+				expect( container.textContent ).not.toContain( needle );
 			}
 		);
 	} );
@@ -164,64 +178,38 @@ describe( 'EditorSidebar', () => {
 	it.each( [
 		[ 'a page that may be changed', 1, true ],
 		[ 'another post opened since', 2, false ],
-	] )(
-		'shows the change box in place of chat only on %s',
-		( _, postId, hasBox ) => {
-			window.plumeData = { pageEdit: { postId: 1, chatUrl: '/chat' } };
-			mockEditor.postId = postId;
-			const Sidebar = mockPlugin.render;
-			act( () => {
-				root.render( <Sidebar /> );
-			} );
+	] )( 'shows the change box only on %s', ( _, postId, hasBox ) => {
+		render( changeable, postId );
 
-			expect( !! container.querySelector( '.stub-change-box' ) ).toBe(
-				hasBox
-			);
-			expect( !! container.querySelector( '.stub-mini-chat' ) ).toBe(
-				! hasBox
-			);
-			expect( !! container.querySelector( 'a[href="/chat"]' ) ).toBe(
-				hasBox
-			);
-			delete window.plumeData;
-		}
-	);
+		expect( !! container.querySelector( '.stub-change-box' ) ).toBe(
+			hasBox
+		);
+		expect( !! container.querySelector( 'a[href="/chat"]' ) ).toBe(
+			hasBox
+		);
+	} );
 
 	it( 'shows the check of a page Plume made under the box', () => {
-		window.plumeData = { pageEdit: { postId: 1 }, pageCheck: {} };
-		const Sidebar = mockPlugin.render;
-		act( () => {
-			root.render( <Sidebar /> );
-		} );
+		render( { ...changeable, pageCheck: {} } );
 
 		expect( container.querySelector( '.stub-page-check' ) ).not.toBeNull();
-		delete window.plumeData;
 	} );
 
 	it.each( [
 		[ 'on the page it was read for', 1, true ],
 		[ 'on another post opened since', 2, false ],
-	] )( 'offers the design %s', ( _, postId, shown ) => {
-		window.plumeData = { pageDesign: { postId: 1, kept: true } };
-		mockEditor.postId = postId;
-		const Sidebar = mockPlugin.render;
-		act( () => {
-			root.render( <Sidebar /> );
-		} );
+	] )( 'offers the design in the post settings %s', ( _, postId, shown ) => {
+		render( { pageDesign: { postId: 1, kept: true } }, postId );
 
-		expect( !! container.querySelector( '.stub-design-panel' ) ).toBe(
-			shown
-		);
-		delete window.plumeData;
+		expect( !! settings( 'Design' ) ).toBe( shown );
 	} );
 
-	it( 'gives each post a fresh chat', () => {
-		const Sidebar = mockPlugin.render;
-		mockEditor.postId = 2;
-		act( () => {
-			root.render( <Sidebar /> );
-		} );
+	it( 'keeps the design beside the change box where there is one', () => {
+		render( { ...changeable, pageDesign: { postId: 1 } } );
 
-		expect( mockEditor.miniChatMounts ).toEqual( [ 1, 2 ] );
+		expect(
+			sidebar().querySelector( '.stub-design-panel' )
+		).not.toBeNull();
+		expect( settings( 'Design' ) ).toBeNull();
 	} );
 } );

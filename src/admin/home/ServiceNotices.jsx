@@ -6,6 +6,7 @@ import OutOfCreditsNotice from '../../shared/OutOfCreditsNotice';
 import OwnKeyNotice from './OwnKeyNotice';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { connectPlume } from './connect';
+import { useChatHost } from '../components/Chat/ChatHost';
 
 /**
  * Why Plume's service could not reach this site, with another try for an
@@ -73,6 +74,7 @@ export default function ServiceNotices( {
 	onReady = () => window.location.reload(),
 	providerGone = false,
 } ) {
+	const { screen } = useChatHost();
 	const {
 		websiteUrl = DEFAULT_WEBSITE_URL,
 		settingsUrl = '',
@@ -138,12 +140,12 @@ export default function ServiceNotices( {
 			{ outOfCredits ? (
 				<OutOfCreditsNotice
 					websiteUrl={ websiteUrl }
-					screen="chat"
+					screen={ screen }
 					settingsUrl={ settingsUrl }
 					resetAt={ localised?.reset_at ?? '' }
 				/>
 			) : (
-				<LowCreditsHint status={ creditStatus } screen="chat" />
+				<LowCreditsHint status={ creditStatus } screen={ screen } />
 			) }
 		</>
 	);

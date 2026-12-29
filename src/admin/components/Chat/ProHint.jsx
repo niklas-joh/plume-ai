@@ -3,6 +3,7 @@ import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { recordUpgradeClick } from '../../../shared/telemetry';
+import { useChatHost } from './ChatHost';
 import './pro-hint.css';
 
 // Lines closed on this screen, by where their close is saved. Kept here because
@@ -24,6 +25,7 @@ const CLOSED_EVENT = 'plume:pro-hint-closed';
  * <ProHint url={ url } text={ text } placement="chat_pages" closePath="/plume/v1/pages/hint" />
  */
 export default function ProHint( { url, text, placement, closePath } ) {
+	const { screen } = useChatHost();
 	// Only there to draw again when a line is closed elsewhere on the screen.
 	const [ , setClosings ] = useState( 0 );
 
@@ -43,7 +45,7 @@ export default function ProHint( { url, text, placement, closePath } ) {
 				{ text }{ ' ' }
 				<a
 					href={ url }
-					onClick={ () => recordUpgradeClick( placement, 'chat' ) }
+					onClick={ () => recordUpgradeClick( placement, screen ) }
 				>
 					{ __( 'See how.', 'plume' ) }
 				</a>

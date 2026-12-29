@@ -22,7 +22,7 @@ use Plume\Tools\ToolRegistry;
 /**
  * Turns changing a page by asking on, and off again.
  *
- * Off brings back the chat in the sidebar. Earlier versions of pages already changed stay.
+ * Off brings back the chat beside the page. Earlier versions of pages already changed stay.
  *
  * @since NEXT_VERSION
  */

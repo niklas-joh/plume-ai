@@ -114,6 +114,9 @@ final class TurnPersister {
 		$unfinished = TurnResult::COMPLETE === $result->turn_status ? [] : [ self::UNFINISHED_KEY => true ];
 		$read_meta  = $result->read_others ? [ self::READ_OTHERS_KEY => true ] : [];
 		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta, $link_meta, $unfinished, $read_meta ), $usage );
+		// The chat belongs to the post in context, else to the first one this turn made or changed.
+		$changed = array_values( array_filter( $post_actions, static fn( array $item ): bool => ChatPostActions::POST_READ !== $item['action'] ) );
+		$store->note_activity( $conv_id, $user_id, $context->context_post_id ? $context->context_post_id : (int) ( $changed[0]['post_id'] ?? 0 ) );
 		// The tool knows neither the chat nor the message, and the kept page is dropped with its chat.
 		if ( null !== $result->page_card && $message_id > 0 ) {
 			PageList::update(

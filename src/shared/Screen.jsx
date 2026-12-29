@@ -6,14 +6,15 @@ import './page-header.css';
  *
  * `page` (default) is a centred column capped at `--plume-screen-max`, used by
  * SEO, Images and Settings. `app` is a full-height flex
- * column for app-like screens whose body must fill the viewport.
+ * column for app-like screens whose body must fill the viewport. `panel` is the
+ * same column filling whatever holds it, for the chat beside a post.
  *
  * Uses its own `.plume-screen` class, not `.plume-page`: PHP mount points
  * already carry `.plume-page`, and a global rule on it would squeeze Chat.
  *
  * @param {Object}       props
  * @param {ReactElement} props.header       Usually a <PageHeader />.
- * @param {'page'|'app'} [props.layout]     Layout mode. Defaults to `page`.
+ * @param {'page'|'app'|'panel'} [props.layout] Layout mode. Defaults to `page`.
  * @param {string}       [props.className]  Extra class names for the wrapper.
  * @param {ReactNode}    props.children     Screen body.
  * @return {ReactElement} The screen.

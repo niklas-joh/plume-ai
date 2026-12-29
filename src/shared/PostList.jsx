@@ -47,6 +47,7 @@ const BASE_FIELDS = [
  * @param {number}   [props.initialPostId] Post whose work area opens once the list has loaded; 0 for none.
  * @param {string[]} [props.fields]        Extra REST fields this screen reads, on top of the ones the list itself needs.
  * @param {Function} [props.preparePosts]  `async ( posts ) => posts`, run on the merged list before it is shown.
+ * @param {Function} [props.notice]        `( { tab, posts } ) => element|null`, drawn between the filters and the list.
  * @param {string}   [props.initialTab]    Id of the filter to show first (e.g. from a URL arg); an unknown id falls back to the first.
  * @param {Object}   [props.afterApply]    `{ message, needsWork, related? }`: the done-panel message, a `( post ) => boolean` for "needs this work", and an optional `{ screen, label }` link for the same post. Without it, finishing a post just closes its row.
  * @return {ReactElement}
@@ -70,6 +71,7 @@ export default function PostList( {
 	afterApply,
 	fields,
 	preparePosts,
+	notice,
 } ) {
 	// REST bases to list. The server leaves out the types the person cannot
 	// edit, because WordPress refuses those requests.
@@ -407,6 +409,8 @@ export default function PostList( {
 					/>
 				</div>
 			) }
+
+			{ notice?.( { tab: activeTab, posts } ) }
 
 			{ visible.length === 0 ? (
 				<EmptyList

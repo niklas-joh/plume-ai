@@ -206,6 +206,23 @@ describe( 'PostList: what it asks WordPress for', () => {
 		expect( rowFor( 1 ).textContent ).toContain( 'Prepared 1' );
 	} );
 
+	it( 'draws the notice for the filter in view', async () => {
+		await mount( {
+			notice: ( { tab, posts } ) => (
+				<p data-testid="notice">{ `${ tab }:${ posts.length }` }</p>
+			),
+		} );
+		const notice = () =>
+			container.querySelector( '[data-testid="notice"]' ).textContent;
+		const total = POSTS.length + PAGES.length;
+
+		expect( notice() ).toBe( `all:${ total }` );
+
+		await click( button( 'To do' ) );
+
+		expect( notice() ).toBe( `todo:${ total }` );
+	} );
+
 	it( 'says it is loading until the lists arrive', async () => {
 		apiFetch.mockImplementation( () => new Promise( () => {} ) );
 		await mount();

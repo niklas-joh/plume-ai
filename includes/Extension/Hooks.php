@@ -67,11 +67,14 @@ final class Hooks {
 	public const LICENCE_ACCOUNT_URL = 'plume_licence_account_url';
 
 	/**
-	 * Filter that lets an add-on put links on the chat home.
+	 * Filter that lets an add-on put a notice, a card and starter rows on the chat home.
 	 *
-	 * Argument and return: `array{links: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null, card?: array{title: string, text: string, url: string, image?: string}|null}`.
-	 * At most four links are shown, and one notice line. Text is plain text, and an address outside the site's
+	 * Argument and return: `array{links: array, notice: array{text: string, url: string}|null, card?: array{title: string, text: string, url: string, image?: string}|null, starters?: array}`.
+	 * One notice is shown, as a row that leads to its `url`. Text is plain text, and an address outside the site's
 	 * admin is left out. Capability: 'home.links'.
+	 *
+	 * Since NEXT_VERSION, `links` is ignored: screens are reached from the Plume menu. It is still passed, empty,
+	 * so that a callback written for it keeps working.
 	 *
 	 * Since NEXT_VERSION, one `card` is shown under the starters, with capability 'pages.make'. Its `url` follows
 	 * the same rule as a link's. Its `image` is the address of a picture file inside this site's plugins folder;

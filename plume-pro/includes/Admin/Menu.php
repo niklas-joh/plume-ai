@@ -98,15 +98,14 @@ final class Menu {
 	}
 
 	/**
-	 * Add the Calendar and Activity links, say how many changes wait, and offer the set-up of a new site.
+	 * Say how many changes wait, and offer the set-up of a new site.
 	 *
 	 * @since 2.6.0
-	 * @param mixed $home `[ 'links' => [], 'notice' => null, 'card' => null ]`, as Plume AI passes it.
+	 * @param mixed $home `[ 'notice' => null, 'card' => null ]`, as Plume AI passes it.
 	 * @return array<string,mixed>
 	 */
 	public static function home_links( $home ): array {
-		$home          = is_array( $home ) ? $home : [];
-		$home['links'] = (array) ( $home['links'] ?? [] );
+		$home = is_array( $home ) ? $home : [];
 
 		$card = Api::supports( 'pages.make' ) ? SiteSetup::card() : null;
 		if ( null !== $card ) {
@@ -128,29 +127,15 @@ final class Menu {
 			$check            = $checks ? SiteCheck::starters() : [];
 			$home['starters'] = array_merge( (array) ( $home['starters'] ?? [] ), SiteWords::starters(), $check );
 		}
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			return $home;
-		}
-
-		$home['links'][] = [
-			'label' => __( 'Calendar', 'plume-pro' ),
-			'url'   => admin_url( 'admin.php?page=plume-calendar' ),
-		];
-
 		if ( ! self::activity_listed() ) {
 			return $home;
 		}
 
-		$activity        = admin_url( 'admin.php?page=plume-activity' );
-		$home['links'][] = [
-			'label' => __( 'Activity', 'plume-pro' ),
-			'url'   => $activity,
-		];
-		$waiting         = Inbox::waiting_count( get_current_user_id() );
+		$waiting = Inbox::waiting_count( get_current_user_id() );
 		if ( $waiting > 0 ) {
 			$home['notice'] = [
 				'text' => self::waiting_sentence( $waiting ),
-				'url'  => $activity,
+				'url'  => admin_url( 'admin.php?page=plume-activity' ),
 			];
 		}
 

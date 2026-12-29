@@ -469,6 +469,9 @@ final class OutsideServer {
 		$chat_id = $chats->create( $app . ': ' . \mb_substr( PlainText::line( $title ), 0, 80 ) );
 		$message = $chat_id ? $chats->add_message( $chat_id, 'assistant', self::line( $app, $until, $user_id ), '', 0, $meta ) : 0;
 		if ( ! $message ) {
+			if ( $chat_id ) {
+				$chats->delete( $chat_id );
+			}
 			return self::refuse( 'The suggestion could not be saved.' );
 		}
 		if ( '' === $change ) {

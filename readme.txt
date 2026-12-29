@@ -48,7 +48,7 @@ Plume Pro is an optional paid add-on: a post calendar, Plan my week (drafts post
 
 = Do I need an API key? =
 
-Not for chat, post drafts or SEO: choose Plume credits or, on WordPress 7.0 and later, your Claude API account under Settings → Connectors. Images need an OpenAI or Gemini key, or an image AI connected in WordPress.
+Not for chat, post drafts or SEO: choose Plume credits or, on WordPress 7.0 and later, your Claude API account under Settings → Connectors. Images need an OpenAI or Gemini key, or an image AI connected in WordPress 7.0 and later.
 
 = What is a credit? =
 

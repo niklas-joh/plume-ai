@@ -46,13 +46,11 @@ final class UsageBreakdown {
 	/**
 	 * Features reported per month, in display order.
 	 *
-	 * Mirrors the Worker's `VALID_FEATURES` (plume-proxy/src/usageBreakdown.ts), except
-	 * `picture`: the plugin cannot request pictures yet and skips feature names it does not
-	 * know, so `picture` is intentionally omitted here until the plugin gains that ability.
+	 * Mirrors the Worker's `VALID_FEATURES` (plume-proxy/src/usageBreakdown.ts).
 	 *
 	 * @since 2.3.0
 	 */
-	public const FEATURES = [ 'chat', 'generator', 'seo', 'images' ];
+	public const FEATURES = [ 'chat', 'generator', 'seo', 'images', 'picture' ];
 
 	/**
 	 * Months kept from the response: the current one plus the two before it.

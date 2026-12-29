@@ -11,7 +11,7 @@ import { __, _n, _x, sprintf } from '@wordpress/i18n';
  * features, so nothing here claims they match the headline exactly.
  *
  * Shape: `null | { months: [ { month: 'YYYY-MM', recorded: boolean,
- * features: { chat|generator|seo|images: { credits, actions } },
+ * features: { chat|generator|seo|images|picture: { credits, actions } },
  * total: { credits, actions } } ] }`, newest month first.
  */
 
@@ -21,12 +21,17 @@ import { __, _n, _x, sprintf } from '@wordpress/i18n';
  *
  * @type {string[]}
  */
-export const BREAKDOWN_FEATURES = [ 'generator', 'seo', 'images', 'chat' ];
+export const BREAKDOWN_FEATURES = [
+	'generator',
+	'picture',
+	'seo',
+	'images',
+	'chat',
+];
 
 /**
- * Features left out of the table and the produced line. Images are hidden
- * until the site uses them and the Worker counts them (#996); empty this
- * list to show them again.
+ * Features left out of the table and the produced line. `images` counts the
+ * descriptions written for pictures, not pictures, so it stays hidden.
  *
  * @type {string[]}
  */
@@ -130,6 +135,8 @@ export function featureLabel( feature ) {
 			return __( 'SEO', 'plume' );
 		case 'images':
 			return __( 'Images', 'plume' );
+		case 'picture':
+			return __( 'Pictures', 'plume' );
 		default:
 			return '';
 	}
@@ -166,6 +173,12 @@ export function formatActions( feature, count ) {
 			return sprintf(
 				/* translators: %s: number of images generated. */
 				_n( '%s image', '%s images', raw, 'plume' ),
+				formatted
+			);
+		case 'picture':
+			return sprintf(
+				/* translators: %s: number of pictures made. */
+				_n( '%s picture', '%s pictures', raw, 'plume' ),
 				formatted
 			);
 		case 'chat':

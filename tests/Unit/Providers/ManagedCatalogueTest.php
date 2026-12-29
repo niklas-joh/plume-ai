@@ -90,6 +90,7 @@ class ManagedCatalogueTest extends TestCase {
 				'streaming'         => false,
 				'background'        => false,
 				'batch'             => false,
+				'pictures'          => false,
 			],
 			ManagedCatalogue::get( 'pro_byok' )
 		);

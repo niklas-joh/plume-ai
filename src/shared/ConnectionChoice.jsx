@@ -47,12 +47,28 @@ export function offersConnectionChoice( connection ) {
 /**
  * What Plume credits give this site each month, and where its requests go.
  *
- * @param {Object}  connection             `plumeData.connection`.
- * @param {boolean} connection.paidPlan    Whether the site's plan has the larger allowance.
- * @param {number}  connection.freeCredits The free plan's monthly credits.
- * @return {string} The sentence.
+ * @param {Object}  connection               `plumeData.connection`.
+ * @param {boolean} connection.paidPlan      Whether the site's plan has the larger allowance.
+ * @param {number}  connection.freeCredits   The free plan's monthly credits.
+ * @param {boolean} connection.drawsPictures Whether Plume credits make pictures on this site.
+ * @return {string} The sentences.
  */
-export function allowanceLine( { paidPlan, freeCredits } ) {
+export function allowanceLine( { paidPlan, freeCredits, drawsPictures } ) {
+	if ( drawsPictures ) {
+		return paidPlan
+			? __(
+					'Your Plume Pro monthly allowance applies here. Your requests go to Plume’s service, which uses Claude to write and FLUX to make pictures.',
+					'plume'
+				)
+			: sprintf(
+					/* translators: %d: number of free credits a month. */
+					__(
+						'%d free credits a month. Your requests go to Plume’s service, which uses Claude to write and FLUX to make pictures.',
+						'plume'
+					),
+					freeCredits
+				);
+	}
 	return paidPlan
 		? __(
 				'Your Plume Pro monthly allowance applies here. Your requests go to Plume’s service, which uses Claude.',

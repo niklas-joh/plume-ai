@@ -70,6 +70,21 @@ describe( 'CreditActions', () => {
 		expect( container.querySelectorAll( 'a' ) ).toHaveLength( 1 );
 	} );
 
+	it( 'offers another picture AI where the credits were for pictures', () => {
+		window.plumeData = { ownKeyEnding: { useConnector: true } };
+		render( { settingsUrl: SETTINGS, pictures: true } );
+		expect(
+			container.querySelector( '.plume-credit-actions__own-key' )
+				.textContent
+		).toBe( 'Use another picture AI' );
+
+		render( { settingsUrl: '', pictures: true } );
+		expect( container.textContent ).toContain(
+			'Ask your site administrator to choose another picture AI.'
+		);
+		delete window.plumeData;
+	} );
+
 	describe( 'once own keys are ending', () => {
 		afterEach( () => {
 			delete window.plumeData;
@@ -101,7 +116,8 @@ describe( 'CreditActions', () => {
 			window.plumeData = {
 				ownKeyEnding: {
 					useConnector: false,
-					needsUpdate: 'Version 3.0, which is still to come, will need WordPress 7.0.',
+					needsUpdate:
+						'Version 3.0, which is still to come, will need WordPress 7.0.',
 				},
 			};
 			render( { settingsUrl: SETTINGS } );

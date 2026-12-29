@@ -206,6 +206,16 @@ class Connectors {
 	}
 
 	/**
+	 * Whether an AI other than Claude is ready to be asked, which might make pictures.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public function has_other_provider(): bool {
+		return [] !== array_diff( $this->ready_providers(), [ self::ROUTE_PROVIDER ] );
+	}
+
+	/**
 	 * The connector ids that are ready to be asked.
 	 *
 	 * @since 2.7.0

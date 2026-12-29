@@ -376,10 +376,11 @@ final class ElementorChange {
 	 * @return array<string, mixed>
 	 */
 	private static function described( array $part ): array {
-		$limit = [
-			1 => [ 'no_copy' => true ],
-			2 => [ 'fixed' => true ],
-		][ $part['fixed'] ?? 0 ] ?? [];
+		$limit = match ( $part['fixed'] ?? 0 ) {
+			1       => [ 'no_copy' => true ],
+			2       => [ 'fixed' => true ],
+			default => [],
+		};
 		if ( isset( $part['holds'] ) ) {
 			return [
 				'part'  => $part['number'],

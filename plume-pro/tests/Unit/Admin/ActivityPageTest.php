@@ -25,18 +25,12 @@ class ActivityPageTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_data_carries_the_nonce_and_the_bulk_limit(): void {
+	public function test_data_carries_the_nonce_and_nests_the_retention_days_as_an_int(): void {
 		$data = ActivityPage::data();
 
 		$this->assertSame( 'nonce123', $data['nonce'] );
-		$this->assertSame( [ 'bulkLimit' => \Plume\Pro\Runs\InboxRestController::BULK_LIMIT ], $data['inbox'] );
-	}
-
-	public function test_data_nests_the_retention_days_as_an_int(): void {
-		$data = ActivityPage::data();
-
 		$this->assertSame( [ 'retentionDays' => 90 ], $data['activity'] );
-		$this->assertSame( [ 'nonce', 'inbox', 'activity' ], array_keys( $data ) );
+		$this->assertSame( [ 'nonce', 'activity' ], array_keys( $data ) );
 	}
 
 	public function test_the_retention_days_follow_the_filter(): void {
@@ -53,7 +47,7 @@ class ActivityPageTest extends TestCase {
 		ActivityPage::render();
 	}
 
-	public function test_render_refuses_everyone_while_the_inbox_is_switched_off(): void {
+	public function test_render_refuses_everyone_while_activity_is_switched_off(): void {
 		Functions\when( 'current_user_can' )->justReturn( true );
 		Functions\when( 'apply_filters' )->alias( static fn( $hook, $value ) => 'plume_review_inbox_enabled' === $hook ? false : $value );
 		Functions\expect( 'wp_die' )->once()->andThrow( new \RuntimeException( 'died' ) );

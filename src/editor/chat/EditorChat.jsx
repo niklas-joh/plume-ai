@@ -275,6 +275,21 @@ function ChatColumn( { postId } ) {
 		return () => window.removeEventListener( OPEN_CHAT_EVENT, onOpen );
 	}, [ open ] );
 
+	// A link with `plume_chat=1` asks for the chat beside the post. Phones already have the message box.
+	const linkAsksRef = useRef(
+		new URLSearchParams( window.location.search ).get( 'plume_chat' ) ===
+			'1'
+	);
+	useEffect( () => {
+		if ( ! linkAsksRef.current || ! header.isPlaced ) {
+			return;
+		}
+		linkAsksRef.current = false;
+		if ( ! isPhone ) {
+			open();
+		}
+	}, [ header.isPlaced, isPhone, open ] );
+
 	useEffect( () => {
 		columnNode.id = COLUMN_ID;
 		columnNode.tabIndex = -1;

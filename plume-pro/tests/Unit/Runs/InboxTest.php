@@ -26,27 +26,12 @@ class InboxTest extends TestCase {
 		parent::tearDown();
 	}
 
-	public function test_the_inbox_is_on_unless_the_filter_says_false(): void {
+	public function test_activity_is_on_unless_the_filter_says_false(): void {
 		Filters\expectApplied( 'plume_review_inbox_enabled' )->once()->with( true )->andReturn( true );
 		$this->assertTrue( Inbox::enabled() );
 
 		Filters\expectApplied( 'plume_review_inbox_enabled' )->once()->andReturn( false );
 		$this->assertFalse( Inbox::enabled() );
-	}
-
-	public function test_a_person_sees_their_own_runs_and_a_site_manager_sees_all(): void {
-		Functions\when( 'user_can' )->alias( static fn( $user, $cap ) => 'edit_posts' === $cap || ( 'manage_options' === $cap && 9 === $user ) );
-
-		$this->assertTrue( Inbox::can_see( [ 'run_user_id' => 3 ], 3 ) );
-		$this->assertFalse( Inbox::can_see( [ 'run_user_id' => 3 ], 4 ) );
-		$this->assertTrue( Inbox::can_see( [ 'run_user_id' => 3 ], 9 ) );
-		$this->assertSame( 3, Inbox::owner_filter( 3 ) );
-		$this->assertNull( Inbox::owner_filter( 9 ) );
-	}
-
-	public function test_nobody_without_edit_posts_sees_anything(): void {
-		Functions\when( 'user_can' )->justReturn( false );
-		$this->assertFalse( Inbox::can_see( [ 'run_user_id' => 3 ], 3 ) );
 	}
 
 	public function test_a_person_may_see_and_stop_their_own_run_and_a_site_manager_any_run(): void {
@@ -55,6 +40,8 @@ class InboxTest extends TestCase {
 		$this->assertTrue( Inbox::can_see_run( [ 'user_id' => 3 ], 3 ) );
 		$this->assertFalse( Inbox::can_see_run( [ 'user_id' => 3 ], 4 ) );
 		$this->assertTrue( Inbox::can_see_run( [ 'user_id' => 3 ], 9 ) );
+		$this->assertSame( 3, Inbox::owner_filter( 3 ) );
+		$this->assertNull( Inbox::owner_filter( 9 ) );
 	}
 
 	public function test_an_owner_who_has_lost_edit_posts_may_not_see_their_run(): void {
@@ -86,17 +73,17 @@ class InboxTest extends TestCase {
 		};
 	}
 
-	public function test_the_inbox_is_not_listed_when_switched_off(): void {
+	public function test_activity_is_not_listed_when_switched_off(): void {
 		Filters\expectApplied( 'plume_review_inbox_enabled' )->once()->andReturn( false );
 		$this->assertFalse( Inbox::listed() );
 	}
 
-	public function test_the_inbox_is_listed_once_it_has_been_used(): void {
+	public function test_activity_is_listed_once_it_has_been_used(): void {
 		Functions\when( 'get_option' )->justReturn( '1' );
 		$this->assertTrue( Inbox::listed() );
 	}
 
-	public function test_an_administrator_sees_the_inbox_when_a_skill_is_registered_and_an_editor_does_not(): void {
+	public function test_an_administrator_sees_activity_when_a_skill_is_registered_and_an_editor_does_not(): void {
 		Functions\when( 'get_option' )->justReturn( '0' );
 		RunEngine::add_handler( 'x', $this->handler() );
 

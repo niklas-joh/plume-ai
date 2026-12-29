@@ -124,7 +124,7 @@ class PostState {
 		if ( \has_post_thumbnail( $post ) || ! \user_can( $this->user_id, 'upload_files' ) ) {
 			return false;
 		}
-		// Reads settings only, so no AI service is asked.
+		// Reads settings and the service's stored facts only, so no AI service is asked.
 		$this->has_image_provider ??= ( new ProviderFactory( new ProviderSettings() ) )->image_set_up();
 		return $this->has_image_provider;
 	}

@@ -21,7 +21,6 @@ use Plume\Background\BackgroundRoute;
 use Plume\Background\BackgroundScope;
 use Plume\Extension\BackgroundText;
 use Plume\Pro\Runs\RunContext;
-use Plume\Pro\Runs\RunStore;
 use Plume\Pro\Tests\Helpers\RequiresEngine;
 use Plume\Tiers\WorkerConfig;
 
@@ -68,7 +67,6 @@ class RunContextBatchTest extends TestCase {
 			'state'   => $state,
 			'budget'  => 20,
 			'spent'   => 0,
-			'tainted' => 0,
 		];
 	}
 
@@ -108,9 +106,7 @@ class RunContextBatchTest extends TestCase {
 		Functions\when( 'get_option' )->alias( static fn( $key, $fallback = false ) => $fallback );
 		Functions\when( 'get_user_meta' )->justReturn( '' );
 
-		$store = Mockery::mock( RunStore::class );
-
-		return new RunContext( $run, $store, new Drafting( $store ) );
+		return new RunContext( $run, new Drafting() );
 	}
 
 	/**

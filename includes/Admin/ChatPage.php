@@ -180,7 +180,8 @@ class ChatPage {
 	 * How the site reaches a model, for the first card, the notices on the home, Settings and
 	 * "Plan and usage".
 	 *
-	 * Reads options and core's connector list only, so nothing leaves the site.
+	 * Reads options and core's connector list, so nothing leaves the site before Plume credits are
+	 * chosen. Then `drawsPictures` can ask the service for its settings, about once an hour.
 	 *
 	 * `ownWriter` is the default provider where its own key or Ollama writes, else ''.
 	 * `keySetAside` is 'claude' or 'ollama' where a choice keeps it saved and unused.
@@ -188,7 +189,8 @@ class ChatPage {
 	 * @since 2.6.0
 	 * @since 2.7.0 Adds the provider keys, and what became of a saved key.
 	 * @since 2.7.0 Adds `ownKeyNotice`, `ownKeyLines`, `newKeys` and `newKeysClosed`.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
+	 * @since NEXT_VERSION Adds `drawsPictures`.
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, connectorsUrl: string, usesConnected: bool, drawsPictures: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
 	 */
 	public static function connection_data(): array {
 		$settings   = new ProviderSettings();
@@ -235,6 +237,8 @@ class ChatPage {
 				? admin_url( ProviderPrompt::CONNECTORS_PAGE )
 				: '',
 			'usesConnected'  => $connected,
+			// Whether Plume credits make pictures on this site.
+			'drawsPictures'  => ProviderFactory::offers_plume_pictures(),
 			'usesOllama'     => 'ollama' === $slug,
 			'isPro'          => LicencePanel::pro_is_active(),
 			// Null for anyone but an administrator, and once they dismissed it.

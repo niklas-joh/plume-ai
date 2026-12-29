@@ -14,11 +14,12 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Admin\Menu;
 use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Runs\PlannedPosts;
 use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Pro\SiteWords\SiteWords;
 
 /**
- * Covers what is listed, and how many waiting changes are reported.
+ * Covers what is listed, and how many planned drafts are reported.
  */
 class MenuTest extends TestCase {
 
@@ -57,22 +58,22 @@ class MenuTest extends TestCase {
 	}
 
 	/**
-	 * Say what the review list holds.
+	 * Say whether Activity is listed and how many planned drafts wait.
 	 *
 	 * @param bool $listed  Whether there is an Activity screen.
-	 * @param int  $waiting Changes waiting.
+	 * @param int  $waiting Drafts waiting.
 	 */
-	private function inbox( bool $listed, int $waiting ): void {
+	private function site( bool $listed, int $waiting ): void {
 		\Patchwork\redefine( Inbox::class . '::listed', static fn() => $listed );
-		\Patchwork\redefine( Inbox::class . '::waiting_count', static fn() => $waiting );
+		\Patchwork\redefine( PlannedPosts::class . '::waiting_count', static fn() => $waiting );
 	}
 
-	public function test_the_calendar_entry_counts_the_changes_waiting(): void {
-		$this->inbox( true, 3 );
+	public function test_the_calendar_entry_counts_the_drafts_waiting(): void {
+		$this->site( true, 3 );
 
 		Menu::add_pages();
 
-		$this->assertStringContainsString( '3 changes waiting for your review', $this->pages['plume-calendar'] );
+		$this->assertStringContainsString( '3 drafts to review', $this->pages['plume-calendar'] );
 		$this->assertArrayHasKey( 'plume-activity', $this->pages );
 	}
 
@@ -113,25 +114,28 @@ class MenuTest extends TestCase {
 	}
 
 	public function test_without_anything_to_review_there_is_only_a_plain_calendar_entry(): void {
-		$this->inbox( false, 0 );
+		$this->site( false, 0 );
 
 		Menu::add_pages();
 
 		$this->assertSame( [ 'plume-calendar' => 'Calendar' ], $this->pages );
 	}
 
-	public function test_the_home_page_says_how_many_changes_wait_and_leads_to_them(): void {
-		$this->inbox( true, 1 );
+	/**
+	 * The drafts are on the Calendar, so switching Activity off does not hide them.
+	 */
+	public function test_the_home_page_says_how_many_drafts_wait_and_leads_to_the_calendar(): void {
+		$this->site( false, 1 );
 
 		$home = Menu::home_links( [ 'notice' => null ] );
 
-		$this->assertSame( '1 change waiting for your review', $home['notice']['text'] );
-		$this->assertStringEndsWith( 'admin.php?page=plume-activity', $home['notice']['url'] );
+		$this->assertSame( '1 draft to review', $home['notice']['text'] );
+		$this->assertStringEndsWith( 'admin.php?page=plume-calendar', $home['notice']['url'] );
 	}
 
 	public function test_someone_who_cannot_edit_posts_hears_of_nothing_waiting(): void {
 		Functions\when( 'current_user_can' )->justReturn( false );
-		$this->inbox( true, 2 );
+		$this->site( true, 2 );
 
 		$home = Menu::home_links( [ 'notice' => null ] );
 

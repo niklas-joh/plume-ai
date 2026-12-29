@@ -1,6 +1,6 @@
 <?php
 /**
- * The tables background runs and their proposals are stored in.
+ * The table background runs are stored in.
  *
  * @package Plume\Pro
  */
@@ -14,9 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Creates `plume_runs` and `plume_proposals`.
+ * Creates `plume_runs`, and drops the `plume_proposals` table older versions kept beside it.
  *
- * The names and columns are the ones Plume AI 2.5 created, so a site keeps its history when the screens move
+ * The name and columns are the ones Plume AI 2.5 created, so a site keeps its history when the screens move
  * here. A new column needs DB_VERSION raised and the column added to the check in create_tables().
  *
  * @since 2.6.0
@@ -27,8 +27,9 @@ final class Schema {
 	 * Version of the tables. Raise it when a column or key changes.
 	 *
 	 * @since 2.6.0
+	 * @since NEXT_VERSION Version 2 drops the proposals table.
 	 */
-	public const DB_VERSION = 1;
+	public const DB_VERSION = 2;
 
 	/**
 	 * Option that records the version the tables were last brought to.
@@ -58,15 +59,14 @@ final class Schema {
 	 * @var array<string,string>
 	 */
 	private const TABLES = [
-		'runs'      => 'plume_runs',
-		'proposals' => 'plume_proposals',
+		'runs' => 'plume_runs',
 	];
 
 	/**
 	 * A table's full name on this site.
 	 *
 	 * @since 2.6.0
-	 * @param string $name `runs` or `proposals`.
+	 * @param string $name `runs`.
 	 * @return string
 	 * @throws \InvalidArgumentException For any other name.
 	 */
@@ -79,7 +79,7 @@ final class Schema {
 	}
 
 	/**
-	 * Whether both tables are there.
+	 * Whether the table is there.
 	 *
 	 * @since 2.6.0
 	 * @return bool
@@ -146,7 +146,6 @@ final class Schema {
             trigger_ref  VARCHAR(100)    NOT NULL DEFAULT '',
             user_id      BIGINT UNSIGNED NOT NULL,
             status       VARCHAR(20)     NOT NULL DEFAULT 'queued',
-            tainted      TINYINT(1)      NOT NULL DEFAULT 0,
             budget       INT UNSIGNED    NOT NULL DEFAULT 0,
             spent        INT UNSIGNED    NOT NULL DEFAULT 0,
             steps        INT UNSIGNED    NOT NULL DEFAULT 0,
@@ -163,41 +162,13 @@ final class Schema {
         ) {$charset};"
 		);
 
-		// A change a run wants to make. It waits here until a person decides; nothing in this
-		// table has been applied to the site.
-		$proposals = self::table( 'proposals' );
-		dbDelta(
-			"CREATE TABLE {$proposals} (
-            id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-            run_id     BIGINT UNSIGNED NOT NULL,
-            tool       VARCHAR(64)     NOT NULL,
-            args       LONGTEXT        NOT NULL,
-            summary    TEXT                     NULL,
-            context    LONGTEXT                 NULL,
-            status     VARCHAR(20)     NOT NULL DEFAULT 'waiting',
-            result     TEXT                     NULL,
-            error_code VARCHAR(40)     NOT NULL DEFAULT '',
-            decided_by BIGINT UNSIGNED NOT NULL DEFAULT 0,
-            decided_at DATETIME                 NULL DEFAULT NULL,
-            created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            PRIMARY KEY  (id),
-            KEY run_id (run_id),
-            KEY status_created (status, created_at),
-            KEY decided_at (decided_at)
-        ) {$charset};"
-		);
-
-		// dbDelta reports no failure (e.g. no ALTER privilege). Recording the version without the tables or
-		// the later columns would stop every retry.
+		// dbDelta reports no failure (e.g. no CREATE privilege). Recording the version without the table
+		// would stop every retry.
 		if ( ! self::exists() ) {
 			return false;
 		}
-		foreach ( [ 'context', 'result', 'error_code', 'decided_by', 'decided_at' ] as $column ) {
-			$found = $wpdb->get_var( $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', self::table( 'proposals' ), $column ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			if ( null === $found || '' === $found ) {
-				return false;
-			}
-		}
+		// Planned posts are drafts now, so the table of proposals has no use.
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}plume_proposals" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		update_option( self::VERSION_OPTION, self::DB_VERSION );
 		return true;
 	}

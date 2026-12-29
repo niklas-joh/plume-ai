@@ -44,16 +44,18 @@ const MANAGED_CAPABLE = [ 'claude', 'openai', 'gemini' ];
 /**
  * The choices for the Image Provider select.
  *
- * Google Gemini and OpenAI are always there, then every other AI connected in WordPress
- * that makes pictures. The saved value stays listed by name while that list is loading or
- * after its connection has gone, so the select never shows a choice that is not saved.
+ * Google Gemini and OpenAI are always there, Plume credits where they make pictures, then
+ * every other AI connected in WordPress that makes pictures. The saved value stays listed
+ * by name while that list is loading or after its connection has gone, so the select never
+ * shows a choice that is not saved.
  *
  * @param {string}                              value  The saved choice, '' for none.
  * @param {string}                              name   The server's name for the saved choice.
  * @param {Array<{value: string, label: string}>} others Other connected image AIs.
+ * @param {boolean}                             plume  Whether Plume credits make pictures here.
  * @return {Array<{value: string, label: string}>} The options.
  */
-const imageOptions = ( value, name, others ) => {
+const imageOptions = ( value, name, others, plume ) => {
 	const throughWordPress = ( label ) =>
 		sprintf(
 			/* translators: %s: AI provider name, e.g. "OpenRouter". */
@@ -66,6 +68,14 @@ const imageOptions = ( value, name, others ) => {
 			label: __( 'Google Gemini (recommended)', 'plume' ),
 		},
 		{ value: 'openai', label: 'OpenAI (GPT Image)' },
+		...( plume
+			? [
+					{
+						value: 'plume',
+						label: __( 'Plume credits (FLUX)', 'plume' ),
+					},
+				]
+			: [] ),
 		...others.map( ( other ) => ( {
 			value: other.value,
 			label: throughWordPress( other.label ),
@@ -181,8 +191,11 @@ export default function ProvidersTab( {
 	const imageProviderOptions = imageOptions(
 		imageProviderValue,
 		settings?.image_provider_label,
-		connectors?.image_ais ?? []
+		connectors?.image_ais ?? [],
+		!! connection.drawsPictures
 	);
+	// Nothing to say about the AI itself: none chosen, or Plume credits.
+	const plainImageChoice = [ '', 'plume' ].includes( imageProviderValue );
 	// Nothing is selected while the site waits, or where no route is stored.
 	let selected = '';
 	if ( ! waiting ) {
@@ -199,7 +212,7 @@ export default function ProvidersTab( {
 
 	// What the chosen image AI means for AI SEO's alt text.
 	function altTextHelp() {
-		if ( '' === imageProviderValue ) {
+		if ( plainImageChoice ) {
 			return '';
 		}
 		if ( ! imageProviderValue.startsWith( 'wp:' ) ) {
@@ -681,10 +694,10 @@ export default function ProvidersTab( {
 							saveSettings( { image_provider: val } )
 						}
 						help={
-							'' === imageProviderValue &&
+							plainImageChoice &&
 							! imageRoute.show ? undefined : (
 								<>
-									{ '' !== imageProviderValue &&
+									{ ! plainImageChoice &&
 										'gemini' !== imageProviderValue && (
 											<>
 												<strong>
@@ -699,9 +712,7 @@ export default function ProvidersTab( {
 									{ altTextHelp() }
 									{ imageRoute.show && (
 										<>
-											{ '' !== imageProviderValue && (
-												<br />
-											) }
+											{ ! plainImageChoice && <br /> }
 											<ProviderPluginPrompt
 												connectorsUrl={ imageRoute.url }
 											/>

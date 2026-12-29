@@ -59,7 +59,7 @@ class UsageBreakdownFormatterTest extends TestCase {
 	}
 
 	public function test_constants_are_pinned_to_the_js(): void {
-		$this->assertSame( [ 'generator', 'seo', 'images', 'chat' ], UsageBreakdownFormatter::DISPLAY_ORDER );
+		$this->assertSame( [ 'generator', 'picture', 'seo', 'images', 'chat' ], UsageBreakdownFormatter::DISPLAY_ORDER );
 		$this->assertSame( [ 'images' ], UsageBreakdownFormatter::HIDDEN_FEATURES );
 	}
 
@@ -69,6 +69,7 @@ class UsageBreakdownFormatterTest extends TestCase {
 	public static function feature_provider(): array {
 		return [
 			'generator' => [ 'generator', '1 draft', '2 drafts' ],
+			'picture'   => [ 'picture', '1 picture', '2 pictures' ],
 			'seo'       => [ 'seo', '1 SEO suggestion', '2 SEO suggestions' ],
 			'images'    => [ 'images', '1 image', '2 images' ],
 			'chat'      => [ 'chat', '1 chat message', '2 chat messages' ],
@@ -246,6 +247,8 @@ class UsageBreakdownFormatterTest extends TestCase {
 		$literals = [
 			'%s draft',
 			'%s drafts',
+			'%s picture',
+			'%s pictures',
 			'%s SEO suggestion',
 			'%s SEO suggestions',
 			'%s image',
@@ -256,6 +259,7 @@ class UsageBreakdownFormatterTest extends TestCase {
 			'list separator',
 			'This month on this site: %s.',
 			'translators: %s: number of post drafts written.',
+			'translators: %s: number of pictures made.',
 			'translators: %s: number of SEO suggestion runs.',
 			'translators: %s: number of images generated.',
 			'translators: %s: number of chat messages sent.',

@@ -144,8 +144,8 @@ final class PlanMyWeekNotice {
 			'<div class="notice notice-info"><p><strong>%1$s</strong> %2$s <a href="%3$s">%4$s</a> <a href="%5$s">%6$s</a></p></div>',
 			esc_html__( 'Plan my week:', 'plume-pro' ),
 			esc_html( $note['text'] ),
-			esc_url( admin_url( 'admin.php?page=plume-activity' ) ),
-			esc_html__( 'See Activity', 'plume-pro' ),
+			esc_url( admin_url( 'admin.php?page=plume-calendar' ) ),
+			esc_html__( 'See Calendar', 'plume-pro' ),
 			esc_url( $dismiss ),
 			esc_html__( 'Hide this note', 'plume-pro' )
 		);

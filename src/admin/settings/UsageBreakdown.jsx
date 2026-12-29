@@ -117,6 +117,10 @@ function UsageMonth( { month, isCurrent } ) {
 							month,
 							feature
 						);
+						// Only where pictures were made: not every site can make them.
+						if ( 'picture' === feature && ! actions && ! credits ) {
+							return null;
+						}
 						return (
 							<tr key={ feature }>
 								<th scope="row">{ featureLabel( feature ) }</th>

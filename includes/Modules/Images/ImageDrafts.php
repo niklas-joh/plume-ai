@@ -107,6 +107,17 @@ final class ImageDrafts {
 	}
 
 	/**
+	 * Whether a draft could be stored now, for a picture that costs something to make.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function can_store(): bool {
+		$path = self::ensure_dir()['path'];
+		return '' !== $path && \wp_is_writable( $path );
+	}
+
+	/**
 	 * Look up a draft owned by a user.
 	 *
 	 * @since 2.4.0

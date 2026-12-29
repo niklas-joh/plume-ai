@@ -110,7 +110,7 @@ final class FakeSite {
 	 *
 	 * @var array<int,array<string,mixed>>
 	 */
-	public array $writes = [ [ 'proposed' => true, 'proposal_id' => 1 ] ];
+	public array $writes = [ [ 'proposed' => true, 'post_id' => 1 ] ];
 
 	/**
 	 * The context to hand to the skill.
@@ -231,8 +231,8 @@ final class FakeSite {
 		);
 		\Patchwork\redefine(
 			RunContext::class . '::propose_post',
-			function ( array $post, string $summary, string $scheduled_for ) use ( $self ) {
-				$self->calls[] = [ 'propose_post', [ $post, $summary, $scheduled_for ] ];
+			function ( array $post, string $scheduled_for ) use ( $self ) {
+				$self->calls[] = [ 'propose_post', [ $post, $scheduled_for ] ];
 				return $self->next_answer( $self->writes, 'propose_post' );
 			}
 		);

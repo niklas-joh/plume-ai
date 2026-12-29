@@ -98,34 +98,14 @@ const run = ( id, extra = {} ) => ( {
 	summary: '',
 	outcome: '',
 	errors: [],
-	links: [],
-	moreLinks: 0,
 	canStop: true,
 	...extra,
-} );
-
-const proposal = ( id ) => ( {
-	id,
-	tool: 'plan_post',
-	kind: 'new_post',
-	summary: `Draft ${ id }`,
-	status: 'waiting',
-	createdAt: '2026-12-16T09:30:00Z',
-	decidedAt: '',
-	reason: '',
-	run: { id: 1, skill: 'Weekly briefing', status: 'done', spent: 4, tainted: false },
-	needsSingleReview: false,
-	canApply: true,
-	blockedReason: '',
-	lastError: '',
-	result: { postId: 0, editUrl: '', message: '' },
 } );
 
 describe( 'ActivityApp', () => {
 	let container;
 	let root;
 	let pages;
-	let waiting;
 	let stopError;
 	let scheduleAfter;
 	let hidden;
@@ -158,7 +138,6 @@ describe( 'ActivityApp', () => {
 	beforeEach( () => {
 		jest.useFakeTimers();
 		mockSpeak.mockClear();
-		waiting = [];
 		stopError = null;
 		scheduleAfter = null;
 		hidden = false;
@@ -171,7 +150,7 @@ describe( 'ActivityApp', () => {
 			running: { items: [], total: 0, queueAvailable: true },
 			history: { items: [], total: 0, queueAvailable: true },
 		};
-		window.plumeData = { inbox: { bulkLimit: 10 }, activity: { retentionDays: 90 } };
+		window.plumeData = { activity: { retentionDays: 90 } };
 		setSettings( { formats: { date: 'j F Y', time: 'H:i' } } );
 		apiFetch.mockReset();
 		apiFetch.mockImplementation( async ( { path, method } ) => {
@@ -183,9 +162,6 @@ describe( 'ActivityApp', () => {
 					return { schedule: scheduleAfter };
 				}
 				return { stopped: true, id: Number( path.split( '/' ).at( -2 ) ) };
-			}
-			if ( path.includes( '/inbox/proposals' ) ) {
-				return { items: waiting, total: waiting.length, totalPages: 1 };
 			}
 			const view = /view=(\w+)/.exec( path )[ 1 ];
 			return pages[ view ];
@@ -206,34 +182,24 @@ describe( 'ActivityApp', () => {
 	} );
 
 	describe( 'tabs', () => {
-		it( 'shows four tabs with roles, the review tab first', async () => {
+		it( 'shows three tabs with roles, Upcoming first', async () => {
 			await mount();
 			expect( container.querySelector( '[role="tablist"]' ) ).not.toBeNull();
 			expect(
 				[ ...container.querySelectorAll( '[role="tab"]' ) ].map(
 					( t ) => t.textContent
 				)
-			).toEqual( [ 'Needs your review', 'Upcoming', 'Running now', 'History' ] );
-			expect( tab( 'Needs your review' ).getAttribute( 'aria-selected' ) ).toBe( 'true' );
+			).toEqual( [ 'Upcoming', 'Running now', 'History' ] );
+			expect( tab( 'Upcoming' ).getAttribute( 'aria-selected' ) ).toBe( 'true' );
 			expect( container.querySelector( '[role="tabpanel"]' ) ).not.toBeNull();
-		} );
-
-		it( 'shows the number waiting in the review tab name', async () => {
-			waiting = [ proposal( 1 ), proposal( 2 ) ];
-			await mount();
-			expect( tab( 'Needs your review' ).textContent ).toBe(
-				'Needs your review (2)'
-			);
 		} );
 
 		it( 'switches panel when a tab is clicked', async () => {
 			await mount();
 			await click( tab( 'History' ) );
 			expect( container.querySelector( 'h2' ).textContent ).toBe( 'History' );
-			await click( tab( 'Needs your review' ) );
-			expect( container.querySelector( 'h2' ).textContent ).toContain(
-				'Needs your review'
-			);
+			await click( tab( 'Upcoming' ) );
+			expect( container.querySelector( 'h2' ).textContent ).toBe( 'Upcoming' );
 		} );
 
 		it( 'opens the tab named in the address', async () => {
@@ -242,14 +208,15 @@ describe( 'ActivityApp', () => {
 			expect( container.textContent ).toContain( 'No finished work yet' );
 		} );
 
-		it( 'opens the review tab for an unknown tab name', async () => {
+		it( 'opens Upcoming for an unknown tab name', async () => {
 			await mount( '?tab=nonsense' );
-			expect( tab( 'Needs your review' ).getAttribute( 'aria-selected' ) ).toBe( 'true' );
+			expect( tab( 'Upcoming' ).getAttribute( 'aria-selected' ) ).toBe( 'true' );
 		} );
 
-		it( 'asks for no runs until a run tab is opened', async () => {
+		it( 'asks only for the runs of the open tab', async () => {
 			await mount();
-			expect( apiFetch.mock.calls.some( ( [ a ] ) => a.path.includes( 'activity/runs' ) ) ).toBe( false );
+			expect( runReads( 'upcoming' ) ).toHaveLength( 1 );
+			expect( runReads( 'history' ) ).toHaveLength( 0 );
 		} );
 	} );
 
@@ -622,7 +589,7 @@ describe( 'ActivityApp', () => {
 				items: [
 					finished( 1, {
 						summary: 'Reviewed the site and left 3 suggestions.',
-						outcome: 'Proposed 3 changes: 2 approved and 1 rejected.',
+						outcome: 'Stopped early.',
 					} ),
 				],
 				total: 1,
@@ -631,7 +598,7 @@ describe( 'ActivityApp', () => {
 			await mount( '?tab=history' );
 			expect( container.textContent ).toContain( 'Finished 16 December 2026 at 09:05' );
 			expect( container.textContent ).toContain( 'Reviewed the site and left 3 suggestions.' );
-			expect( container.textContent ).toContain( 'Proposed 3 changes: 2 approved and 1 rejected.' );
+			expect( container.textContent ).toContain( 'Stopped early.' );
 			expect( container.textContent ).toContain( "Used Plume's background allowance" );
 			expect( container.textContent ).not.toContain( '7 credits' );
 			expect( container.querySelector( '.plume-badge--complete' ).textContent ).toBe( 'Finished' );
@@ -649,7 +616,7 @@ describe( 'ActivityApp', () => {
 							{
 								code: 'budget_reached',
 								message: 'It used up its credit limit and stopped.',
-								next: 'Anything it prepared is under Needs your review.',
+								next: 'Anything it prepared is a draft on your Calendar.',
 							},
 						],
 					} ),
@@ -660,64 +627,11 @@ describe( 'ActivityApp', () => {
 			await mount( '?tab=history' );
 			expect( container.querySelector( '.plume-badge--muted' ).textContent ).toBe( 'Reached its limit' );
 			expect( container.textContent ).toContain(
-				'It used up its credit limit and stopped. Anything it prepared is under Needs your review.'
+				'It used up its credit limit and stopped. Anything it prepared is a draft on your Calendar.'
 			);
 			expect( container.textContent ).toContain( 'No credits used' );
 			// The raw code is never printed.
 			expect( container.textContent ).not.toContain( 'budget_reached' );
-		} );
-
-		it( 'offers Undo only on a change the server says can be undone, sends it and says where the post went', async () => {
-			pages.history = {
-				items: [
-					finished( 1, {
-						links: [
-							{ proposalId: 5, summary: 'Draft: Spring menu', url: '', canUndo: true },
-							{ proposalId: 6, summary: 'Draft: Old', url: '', canUndo: false },
-						],
-					} ),
-				],
-				total: 1,
-				queueAvailable: true,
-			};
-			await mount( '?tab=history' );
-			const undos = container.querySelectorAll( 'button[aria-label^="Undo"]' );
-			expect( undos ).toHaveLength( 1 );
-			expect( undos[ 0 ].getAttribute( 'aria-label' ) ).toBe( 'Undo: Draft: Spring menu' );
-			await click( undos[ 0 ] );
-
-			expect(
-				apiFetch.mock.calls.filter( ( [ a ] ) => 'POST' === a.method ).map( ( [ a ] ) => a.path )
-			).toEqual( [ '/plume-pro/v1/inbox/proposals/5/undo' ] );
-			expect( container.textContent ).toContain( 'Undone. The post is in the Trash' );
-			expect( runReads( 'history' ) ).toHaveLength( 2 );
-		} );
-
-		it( 'links to a post only when the server sent a URL, and says how many more there are', async () => {
-			pages.history = {
-				items: [
-					finished( 1, {
-						links: [
-							{ proposalId: 5, summary: 'Draft: Spring menu', url: 'https://example.test/wp-admin/post.php?post=9&action=edit' },
-							{ proposalId: 6, summary: 'Draft: Gone', url: '' },
-							{ proposalId: 7, summary: 'Draft: Unsafe', url: 'javascript:alert(1)' },
-						],
-						moreLinks: 3,
-					} ),
-				],
-				total: 1,
-				queueAvailable: true,
-			};
-			await mount( '?tab=history' );
-			const links = [ ...container.querySelectorAll( '.plume-activity__applied a' ) ];
-			expect( links ).toHaveLength( 1 );
-			expect( links[ 0 ].getAttribute( 'href' ) ).toBe(
-				'https://example.test/wp-admin/post.php?post=9&action=edit'
-			);
-			expect( links[ 0 ].getAttribute( 'aria-label' ) ).toBe( 'Open the post: Draft: Spring menu' );
-			expect( container.textContent ).toContain( 'Applied changes' );
-			expect( container.textContent ).toContain( 'Draft: Gone' );
-			expect( container.textContent ).toContain( 'and 3 more' );
 		} );
 
 		it( 'shows text from a run as text, never as markup', async () => {
@@ -755,30 +669,23 @@ describe( 'ActivityApp', () => {
 		} );
 
 		it( 'shows an error with Try again, then the rows', async () => {
-			apiFetch.mockImplementation( async ( { path } ) => {
-				if ( path.includes( '/inbox/' ) ) {
-					return { items: [], total: 0, totalPages: 1 };
-				}
+			apiFetch.mockImplementation( async () => {
 				throw { message: 'The server is down.' };
 			} );
 			await mount( '?tab=history' );
 			expect( container.textContent ).toContain( 'The server is down.' );
-			apiFetch.mockImplementation( async ( { path } ) =>
-				path.includes( '/inbox/' )
-					? { items: [], total: 0, totalPages: 1 }
-					: { items: [ finished( 1 ) ], total: 1, queueAvailable: true }
-			);
+			apiFetch.mockImplementation( async () => ( {
+				items: [ finished( 1 ) ],
+				total: 1,
+				queueAvailable: true,
+			} ) );
 			await click( button( 'Try again' ) );
 			expect( container.textContent ).toContain( 'Weekly briefing' );
 			expect( container.textContent ).not.toContain( 'The server is down.' );
 		} );
 
 		it( 'shows a loading state while the first page is read', async () => {
-			apiFetch.mockImplementation( ( { path } ) =>
-				path.includes( '/inbox/' )
-					? Promise.resolve( { items: [], total: 0, totalPages: 1 } )
-					: new Promise( () => {} )
-			);
+			apiFetch.mockImplementation( () => new Promise( () => {} ) );
 			await mount( '?tab=history' );
 			expect( container.querySelector( '.spinner' ) ).not.toBeNull();
 			expect( container.textContent ).toContain( 'Loading' );

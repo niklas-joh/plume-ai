@@ -3,7 +3,6 @@
 %d link
 Back to chat
 Cancel
-Change
 Check
 Close
 Design
@@ -18,12 +17,9 @@ Page
 Phone number
 Prices
 Private
-Proposed change
 Publish now
 Put back
 Questions
-Reject
-Review
 Save
 Save changes
 Saved.

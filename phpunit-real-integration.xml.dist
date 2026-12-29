@@ -7,7 +7,7 @@
 >
     <testsuites>
         <testsuite name="RealIntegration">
-            <file>tests/RealTasks/RealTasksTest.php</file>
+            <directory>tests/RealIntegration</directory>
         </testsuite>
     </testsuites>
     <source>

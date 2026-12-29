@@ -127,6 +127,8 @@ class WordSwapTest extends IntegrationTestCase {
 			'a new link'                       => [ $page, $one( 'ten', '[ten](https://example.org)' ) ],
 			'a new line'                       => [ $page, $one( 'ten', "nine\nsharp" ) ],
 			'a character nobody can see'       => [ $page, $one( 'ten', "ni\u{200B}ne" ) ],
+			'a line separator'                 => [ $page, $one( 'ten', "ni\u{2028}ne" ) ],
+			'far too many words to find'       => [ $page, $one( str_repeat( 'a', 40000 ) ) ],
 			'nothing to find'                  => [ $page, $one( ' ' ) ],
 			'not a list of pairs'              => [ $page, [ 'ten' ] ],
 			'a pair without words'             => [ $page, [ [ 'find' => 'ten' ] ] ],

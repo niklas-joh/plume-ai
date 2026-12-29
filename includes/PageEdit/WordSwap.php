@@ -143,8 +143,13 @@ final class WordSwap {
 		// A page read for the model keeps entities such as &#8217;.
 		$text = html_entity_decode( $pair[ $side ], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 
-		// \p{C} covers new lines, zero-width and direction characters. Text that is not UTF-8 fails too.
-		return false === strpbrk( $text, '\\*[]`' ) && 0 === preg_match( '/\p{C}/u', $text ) ? $text : null;
+		// A very long pattern does not compile. \p{C}, \p{Zl} and \p{Zp} cover new lines, zero-width and
+		// direction characters. Text that is not UTF-8 fails too.
+		if ( mb_strlen( $text ) > PageChanges::MAX_TEXT_LENGTH ) {
+			return null;
+		}
+
+		return false === strpbrk( $text, '\\*[]`' ) && 0 === preg_match( '/[\p{C}\p{Zl}\p{Zp}]/u', $text ) ? $text : null;
 	}
 
 	/**

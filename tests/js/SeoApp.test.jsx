@@ -5,8 +5,15 @@
  */
 import React from 'react';
 import { act } from 'react';
+import apiFetch from '@wordpress/api-fetch';
+import { recordUpgradeClick } from '../../src/shared/telemetry';
 import SeoApp from '../../src/seo/SeoApp';
 import mountRoot from './helpers/mountRoot';
+
+jest.mock( '../../src/shared/telemetry', () => ( {
+	...jest.requireActual( '../../src/shared/telemetry' ),
+	recordUpgradeClick: jest.fn(),
+} ) );
 
 // Props of the last PostList render (`mock` prefix: allowed in jest.mock).
 let mockListProps = null;
@@ -121,6 +128,26 @@ describe( 'SeoApp', () => {
 			],
 		] )( 'is not shown with %s', async ( name, tab, item ) => {
 			expect( await lineFor( { tab, posts: [ item ] } ) ).toBeNull();
+		} );
+
+		it( 'records the click as the SEO screen, and closes for good', async () => {
+			apiFetch.mockResolvedValue( {} );
+			const line = await lineFor( { tab: 'missing', posts: [ page() ] } );
+
+			act( () => line.querySelector( 'a' ).click() );
+			expect( recordUpgradeClick ).toHaveBeenCalledWith(
+				'seo_site_check',
+				'seo'
+			);
+
+			await act( async () =>
+				line.querySelector( '[aria-label="Close"]' ).click()
+			);
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				path: '/plume/v1/seo/site-check-hint',
+				method: 'POST',
+			} );
+			expect( container.querySelector( '.plume-pro-hint' ) ).toBeNull();
 		} );
 
 		it( 'is not shown when the server gives no address', async () => {

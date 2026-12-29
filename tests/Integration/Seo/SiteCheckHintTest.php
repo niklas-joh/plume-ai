@@ -56,6 +56,17 @@ class SiteCheckHintTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Somebody who already has Plume Pro is not offered it.
+	 *
+	 * @return void
+	 */
+	public function test_a_site_with_plume_pro_is_shown_nothing(): void {
+		add_filter( 'plume_licence_account_url', static fn(): string => admin_url( 'admin.php?page=plume-pro-account' ) );
+
+		$this->assertSame( '', SeoModule::site_check_hint() );
+	}
+
+	/**
 	 * The site check lists no page of a site hidden from search engines.
 	 *
 	 * @return void

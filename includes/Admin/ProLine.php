@@ -1,6 +1,6 @@
 <?php
 /**
- * The rules every line about Plume Pro in chat shares.
+ * The rules every line about Plume Pro shares.
  *
  * @package Plume
  */

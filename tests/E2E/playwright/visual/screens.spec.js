@@ -556,35 +556,6 @@ async function openEditor( page, url = '/wp-admin/post-new.php' ) {
 }
 
 /**
- * Opens the Plume sidebar of a page that has the change box.
- *
- * @param {import('@playwright/test').Page} page Playwright page.
- * @param {string}                          url  Editor address of the page.
- * @return {Promise<import('@playwright/test').Locator>} The sidebar.
- */
-async function openEditorSidebar( page, url ) {
-	await openEditor( page, url );
-	await page.evaluate( () => {
-		// @ts-ignore -- wp is the block editor's global.
-		const { dispatch } = window.wp.data;
-		// registerPlugin( 'plume' ) + PluginSidebar name="plume-sidebar".
-		const target = 'plume/plume-sidebar';
-		const editPost = dispatch( 'core/edit-post' );
-		if ( editPost?.openGeneralSidebar ) {
-			editPost.openGeneralSidebar( target );
-		} else {
-			dispatch( 'core/interface' ).enableComplementaryArea(
-				'core',
-				target
-			);
-		}
-	} );
-	const sidebar = page.locator( '.plume-editor-sidebar' );
-	await expect( sidebar ).toBeVisible( { timeout: READY_TIMEOUT } );
-	return sidebar;
-}
-
-/**
  * Captures a saved chat in one state.
  *
  * @param {Object}                                    args
@@ -729,14 +700,14 @@ async function expectSamples( dialog ) {
 }
 
 /**
- * Opens the fixed draft page in the editor, with its design, the change box and
- * the checks in the sidebar.
+ * Opens the fixed draft page in the editor, with the chat beside it and the
+ * checks on the right.
  *
  * @param {Object}                          args
  * @param {import('@playwright/test').Page} args.page
  * @param {string}                          args.baseURL
  * @param {Array<Object>}                   [handlers] Extra prepare() handlers.
- * @return {Promise<{log: Object, sidebar: import('@playwright/test').Locator}>}
+ * @return {Promise<{log: Object, chat: import('@playwright/test').Locator}>}
  */
 async function openDraftPage( { page, baseURL }, handlers = [] ) {
 	const log = await prepare( page, {
@@ -749,26 +720,27 @@ async function openDraftPage( { page, baseURL }, handlers = [] ) {
 				reply: json( 200, { content: null } ),
 			},
 			...handlers,
+			...editorChatHandlers( { list: json( 200, [] ) } ),
 		],
 	} );
-	const sidebar = await openEditorSidebar(
+	await openEditor(
 		page,
 		`/wp-admin/post.php?post=${ fx.DRAFT_PAGE_ID }&action=edit`
 	);
+	await openChatColumn( page );
+	const chat = page.locator( '#plume-chat-column' );
+	await expect( chat.locator( '.plume-composer__input' ) ).toBeVisible( {
+		timeout: READY_TIMEOUT,
+	} );
 	await expect(
-		sidebar.getByRole( 'textbox', {
-			name: 'Ask Plume to change this page',
-		} )
-	).toBeVisible( { timeout: READY_TIMEOUT } );
-	await expect(
-		sidebar.getByRole( 'button', { name: /Change design$/ } )
+		chat.getByRole( 'button', { name: /Design/ } )
 	).toBeVisible();
 	await expect(
 		page
 			.frameLocator( 'iframe[name="editor-canvas"]' )
 			.getByText( 'Fresh bread every weekend' )
 	).toBeVisible( { timeout: READY_TIMEOUT } );
-	return { log, sidebar };
+	return { log, chat };
 }
 
 /**
@@ -802,6 +774,20 @@ const editorChatHandlers = ( { screen, list, messages = json( 200, [] ) } ) => [
 ];
 
 /**
+ * Opens the chat beside the post or page.
+ *
+ * @param {import('@playwright/test').Page} page Playwright page.
+ * @return {Promise<void>}
+ */
+const openChatColumn = ( page ) =>
+	page.evaluate( () => {
+		// @ts-ignore -- wp is the block editor's global.
+		const prefs = window.wp.data.dispatch( 'core/preferences' );
+		prefs.set( 'plume', 'chatOpen', true );
+		prefs.set( 'plume', 'chatDocked', true );
+	} );
+
+/**
  * Builds a capture of the chat beside a new post: a column on a laptop, a box
  * under the post on a phone.
  *
@@ -818,12 +804,7 @@ const editorChatCapture =
 			handlers: editorChatHandlers( replies ),
 		} );
 		await openEditor( page );
-		await page.evaluate( () => {
-			// @ts-ignore -- wp is the block editor's global.
-			const prefs = window.wp.data.dispatch( 'core/preferences' );
-			prefs.set( 'plume', 'chatOpen', true );
-			prefs.set( 'plume', 'chatDocked', true );
-		} );
+		await openChatColumn( page );
 		await ready( page.locator( '#plume-chat-column' ), page );
 		// The block editor rarely reaches network idle (autosave, heartbeat).
 		await shoot( page, testInfo, log, {
@@ -1686,27 +1667,37 @@ const CAPTURE = {
 	},
 
 	async 'editor-page-changed'( args ) {
-		const { log, sidebar } = await openDraftPage( args, [
+		const { log, chat } = await openDraftPage( args, [
+			{
+				method: 'POST',
+				route: /^\/conversations$/,
+				reply: json( 201, fx.NEW_CONVERSATION ),
+			},
+			{
+				method: 'PATCH',
+				route: /^\/conversations\/\d+$/,
+				reply: json( 200, fx.NEW_CONVERSATION ),
+			},
+			{
+				method: 'POST',
+				route: /^\/conversations\/\d+\/messages$/,
+				reply: json( 200, fx.PAGE_CHANGE_ASKED ),
+			},
 			{
 				method: 'POST',
 				route: /^\/page-changes\/\d+$/,
 				reply: json( 200, fx.PAGE_CHANGE_REPLY ),
 			},
 		] );
-		await sidebar
-			.getByRole( 'textbox', { name: 'Ask Plume to change this page' } )
-			.fill( fx.PAGE_CHANGE_REQUEST );
-		await sidebar
-			.getByRole( 'button', { name: 'Make the change' } )
-			.click();
-		const result = sidebar.locator( '.plume-page-change__result' );
+		const box = chat.locator( '.plume-composer__input' );
+		await box.fill( fx.PAGE_CHANGE_REQUEST );
+		await box.press( 'Enter' );
+		const result = chat.locator( '.plume-page-change__result' );
 		await expect( result ).toContainText( 'What changed', {
 			timeout: READY_TIMEOUT,
 		} );
 		// A change that could not be applied shows a warning instead.
-		await expect( sidebar.locator( '.components-notice' ) ).toHaveCount(
-			0
-		);
+		await expect( chat.locator( '.components-notice' ) ).toHaveCount( 0 );
 		await result.scrollIntoViewIfNeeded();
 		await shoot( args.page, args.testInfo, log, {
 			id: 'editor-page-changed',

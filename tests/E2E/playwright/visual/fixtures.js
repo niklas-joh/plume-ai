@@ -693,7 +693,7 @@ const DRAFT_PAGE_SECTIONS = [
 	`<!-- wp:paragraph --><p>Find us at ${ PAGE_DETAIL } and order ahead on ${ PAGE_DETAIL_PHONE }. <a href="/menu/">See the menu</a></p><!-- /wp:paragraph -->`,
 ];
 
-/** `plumeData` of the editor on that page: its design, the change box and the checks. */
+/** `plumeData` of the editor on that page: its design, changes from chat and the checks. */
 const EDITOR_PAGE_DATA = {
 	pageDesign: {
 		postId: DRAFT_PAGE_ID,
@@ -721,6 +721,22 @@ const EDITOR_PAGE_DATA = {
 
 /** POST /page-changes/{id}: the second section reworded, the rest kept. */
 const PAGE_CHANGE_REQUEST = 'Make the introduction warmer';
+/** POST /conversations/{id}/messages for it: chat leaves the change to the editor. */
+const PAGE_CHANGE_ASKED = {
+	content:
+		'You asked for a change to this page. Plume makes it in the editor, where you can check it and undo it.',
+	model: 'claude-sonnet-4-5',
+	model_label: 'Claude Sonnet 4.5',
+	tokens: 120,
+	credits: 2,
+	edit_card: {
+		id: DRAFT_PAGE_ID,
+		title: DRAFT_PAGE_TITLE,
+		request: PAGE_CHANGE_REQUEST,
+		edit_url: `/wp-admin/post.php?post=${ DRAFT_PAGE_ID }&action=edit`,
+		post: true,
+	},
+};
 const PAGE_CHANGE_REPLY = {
 	answer: 'I made the introduction warmer.',
 	changes: [ { op: 'text', before: PAGE_INTRO, after: PAGE_INTRO_WARMER } ],
@@ -1089,6 +1105,7 @@ module.exports = {
 	DRAFT_PAGE_SECTIONS,
 	EDITOR_PAGE_DATA,
 	PAGE_CHANGE_REQUEST,
+	PAGE_CHANGE_ASKED,
 	PAGE_CHANGE_REPLY,
 	PAGE_CARD_THREAD,
 	PAGE_CARD_STATE,

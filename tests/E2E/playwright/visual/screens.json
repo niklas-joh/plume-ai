@@ -68,7 +68,7 @@
 		{ "id": "editor-chat-error", "title": "Editor: chat failed to load", "viewports": [ "desktop" ] },
 		{ "id": "editor-chat-loading", "title": "Editor: chat loading", "viewports": [ "desktop" ] },
 		{ "id": "editor-post-settings", "title": "Editor: SEO in the post settings", "viewports": [ "desktop" ] },
-		{ "id": "editor-page", "title": "Editor: page design, change box and checks" },
+		{ "id": "editor-page", "title": "Editor: page design, chat and checks" },
 		{ "id": "editor-page-changed", "title": "Editor: page change made", "viewports": [ "desktop" ] },
 		{ "id": "editor-ask-plume", "title": "Editor: Ask Plume" },
 		{ "id": "editor-ask-plume-loading", "title": "Editor: Ask Plume, working", "viewports": [ "desktop" ] },

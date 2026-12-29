@@ -247,12 +247,26 @@ export function PostChangeCard( { card, isNewest = false } ) {
 	const isBusy = Boolean( state?.controller );
 
 	// The card grows after the chat has scrolled to the reply, which would
-	// leave Undo out of sight.
+	// leave Undo out of sight. So would a card drawn while the chat was closed.
 	useEffect( () => {
-		const list = ref.current?.closest( '.plume-messages' );
-		if ( list ) {
-			scrollToEnd( list );
+		const element = ref.current;
+		const list = element?.closest( '.plume-messages' );
+		if ( ! list ) {
+			return;
 		}
+		scrollToEnd( list );
+		if ( ! window.ResizeObserver ) {
+			return;
+		}
+		let height = element.offsetHeight;
+		const observer = new window.ResizeObserver( () => {
+			if ( ! height && element.offsetHeight ) {
+				scrollToEnd( list );
+			}
+			height = element.offsetHeight;
+		} );
+		observer.observe( element );
+		return () => observer.disconnect();
 	}, [ isShown, isBusy ] );
 
 	if ( ! isShown ) {

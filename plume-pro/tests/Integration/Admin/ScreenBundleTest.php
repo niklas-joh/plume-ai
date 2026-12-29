@@ -17,11 +17,22 @@ use WP_UnitTestCase;
  */
 class ScreenBundleTest extends WP_UnitTestCase {
 
+	/** @var string|null Path to the temporary fixture directory, set only by the asset-file test. */
+	private ?string $fixture_dir = null;
+
 	public function tear_down(): void {
 		wp_dequeue_script( 'plume-bundle-test' );
 		wp_deregister_script( 'plume-bundle-test' );
 		wp_dequeue_style( 'plume-bundle-test' );
 		wp_deregister_style( 'plume-bundle-test' );
+		if ( null !== $this->fixture_dir && is_dir( $this->fixture_dir ) ) {
+			$asset_file = $this->fixture_dir . 'index.asset.php';
+			if ( file_exists( $asset_file ) ) {
+				unlink( $asset_file );
+			}
+			rmdir( $this->fixture_dir );
+			$this->fixture_dir = null;
+		}
 		parent::tear_down();
 	}
 
@@ -47,5 +58,22 @@ class ScreenBundleTest extends WP_UnitTestCase {
 		ScreenBundle::enqueue( 'plume-bundle-test', 'never-built' );
 
 		$this->assertEmpty( wp_scripts()->get_data( 'plume-bundle-test', 'data' ) );
+	}
+
+	public function test_a_screen_reads_version_and_deps_from_the_asset_file(): void {
+		$this->fixture_dir = PLUME_PRO_DIR . 'assets/build/screen-bundle-fixture/';
+		mkdir( $this->fixture_dir, 0755, true );
+		file_put_contents(
+			$this->fixture_dir . 'index.asset.php',
+			"<?php return [ 'dependencies' => [ 'wp-data' ], 'version' => 'fixture-1.0.0' ];"
+		);
+
+		ScreenBundle::enqueue( 'plume-bundle-test', 'screen-bundle-fixture', [], [ 'extra-dep' ] );
+
+		$script = wp_scripts()->registered['plume-bundle-test'];
+
+		$this->assertSame( 'fixture-1.0.0', $script->ver );
+		$this->assertContains( 'wp-data', $script->deps );
+		$this->assertContains( 'extra-dep', $script->deps );
 	}
 }

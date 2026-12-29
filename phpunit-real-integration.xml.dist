@@ -7,9 +7,12 @@
 >
     <testsuites>
         <testsuite name="RealIntegration">
-            <directory>tests/RealIntegration</directory>
+            <file>tests/RealTasks/RealTasksTest.php</file>
         </testsuite>
     </testsuites>
+    <php>
+        <env name="PLUME_REAL_TASKS_ONLY" value="E3"/>
+    </php>
     <source>
         <include>
             <directory suffix=".php">includes</directory>

@@ -425,7 +425,12 @@ class RealTasksTest extends RealIntegrationTestCase {
 			} else {
 				$part .= ', no plan';
 			}
+			$sent = preg_replace( '/[^a-z_]/', '', array_map( 'strval', (array) ( $turn['sent'] ?? [] ) ) );
+			if ( [] !== $sent ) {
+				$part .= ', changed with ' . implode( '+', $sent );
+			}
 			$part   .= ', reply ' . OutcomeClassifier::words( OutcomeClassifier::plain( (string) $turn['content'] ) ) . ' words';
+			$part   .= str_contains( (string) $turn['content'], '?' ) ? ' with a question' : '';
 			$parts[] = $part;
 		}
 		return implode( '; ', $parts );
@@ -717,14 +722,18 @@ class RealTasksTest extends RealIntegrationTestCase {
 		);
 		$request->set_header( 'accept', 'text/event-stream' );
 
-		// Note which fixture posts the turn read, so a failed task can say which post the model
-		// looked at without printing any text.
+		// Note which fixture posts the turn read, and which fields it sent to change one, so a
+		// failed task can say so without printing any text.
 		$read    = [];
+		$sent    = [];
 		$keys    = array_flip( self::$ids );
-		$watcher = static function ( $ability, $input ) use ( &$read, $keys ) {
+		$watcher = static function ( $ability, $input ) use ( &$read, &$sent, $keys ) {
 			$id = (int) ( ( (array) $input )['post_id'] ?? 0 );
 			if ( ToolAbilities::ability_name( 'get_post_content' ) === $ability && isset( $keys[ $id ] ) ) {
 				$read[ $keys[ $id ] ] = true;
+			}
+			if ( ToolAbilities::ability_name( 'plan_update' ) === $ability ) {
+				$sent = array_keys( array_filter( (array) $input ) );
 			}
 		};
 		add_action( 'wp_before_execute_ability', $watcher, 10, 2 );
@@ -751,6 +760,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 				'tools_called' => (array) ( $data['tools_called'] ?? [] ),
 				'credits'      => (int) ( $data['credits'] ?? 0 ),
 				'read'         => array_keys( $read ),
+				'sent'         => $sent,
 			],
 			$observer,
 		];

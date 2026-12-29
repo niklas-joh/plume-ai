@@ -94,11 +94,9 @@ git push -u origin <feature-branch>
 
 # Create PR
 gh pr create --title "<title>" --body "$(cat <<'EOF'
-## Summary
-<2-3 bullets of what changed>
+Risk: T0|T1|T2
 
-## Test Plan
-- [ ] <verification steps>
+<2-3 plain sentences on what changed>
 EOF
 )"
 ```

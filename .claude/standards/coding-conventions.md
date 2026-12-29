@@ -3,7 +3,7 @@
 All coders MUST adhere to the following when writing implementations:
 
 ## Prefixing
-- Use the prefix, namespace and text domain stated in the repo's own `CLAUDE.md`. Different repos use different ones (some use a function prefix, others a PHP namespace), so never assume one from this file. If the repo states none, pick a sensible default, record it under Assumptions in the PR, and label the work `agent:blocked` only if it cannot be resolved.
+- Use the prefix, namespace and text domain stated in the repo's own `CLAUDE.md`. Different repos use different ones (some use a function prefix, others a PHP namespace), so never assume one from this file. If the repo states none, pick a sensible default, note it in the working thread, and label the work `agent:blocked` only if it cannot be resolved.
 - All custom functions, global variables, and options must use that prefix (or namespace) to prevent collisions.
 
 ## Language and i18n

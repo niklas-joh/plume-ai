@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Chat\DraftPage;
-use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 use Plume\Content\LayoutGuard;

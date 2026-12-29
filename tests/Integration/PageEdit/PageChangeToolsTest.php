@@ -108,6 +108,14 @@ class PageChangeToolsTest extends IntegrationTestCase {
 		$this->assertSame( 'The page has changed since it was read. Read it again.', $this->propose( $this->page, $read['version'] )['error'] );
 	}
 
+	public function test_a_wordpress_page_refuses_what_only_an_elementor_page_takes(): void {
+		$read = $this->read( $this->page );
+
+		$result = $this->propose( $this->page, $read['version'], [ 'remove' => [ [ 'part' => 1 ] ] ] );
+
+		$this->assertSame( 'Only an Elementor page takes parts to remove, move or add.', $result['error'] );
+	}
+
 	public function test_a_post_can_be_read_but_takes_no_list_of_changes(): void {
 		$post = $this->saved( 'post' );
 		$read = $this->read( $post );
@@ -158,11 +166,11 @@ class PageChangeToolsTest extends IntegrationTestCase {
 		return ToolCall::as_user( $this->editor, static fn() => wp_get_ability( 'plume/get-page-parts' )->execute( [ 'post_id' => $post_id ] ) );
 	}
 
-	private function propose( int $post_id, string $version ): array|\WP_Error {
+	private function propose( int $post_id, string $version, array $more = [] ): array|\WP_Error {
 		return ToolCall::as_user(
 			$this->editor,
 			static fn() => wp_get_ability( 'plume/propose-page-changes' )->execute(
-				[
+				$more + [
 					'post_id' => $post_id,
 					'version' => $version,
 					'changes' => [

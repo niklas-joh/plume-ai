@@ -332,6 +332,10 @@ final class PageChangeRequest {
 	 * @return array{change: string, changes: array, addresses: array{added: string[], removed: string[]}}|\WP_Error
 	 */
 	public function propose_list( int $post_id, string $version, array $input ): array|\WP_Error {
+		// Dropping them would answer that a change is held while part of it is gone.
+		if ( ! empty( $input['remove'] ) || ! empty( $input['move'] ) || ! empty( $input['add'] ) ) {
+			return self::refuse( 'plume_page_bad_change', \__( 'Only an Elementor page takes parts to remove, move or add.', 'plume' ) );
+		}
 		$saved = $this->saved( $post_id );
 		if ( \is_wp_error( $saved ) ) {
 			return $saved;

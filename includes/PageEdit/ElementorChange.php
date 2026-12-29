@@ -124,8 +124,8 @@ final class ElementorChange {
 
 	/**
 	 * Check a list of changes made elsewhere and keep it, without asking a model. Nothing is
-	 * published. An address the page does not already link to starts switched off, since no
-	 * request of a person's is here to have typed it.
+	 * published. An address off this site that the page does not already link to starts switched
+	 * off, since no request of a person's is here to have typed it.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int    $post_id Page.

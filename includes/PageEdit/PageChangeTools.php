@@ -60,7 +60,7 @@ final class PageChangeTools {
 	 * Check a list of changes and hold it for the person to look at.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $args `post_id`, the `version` read_saved() gave, and the changes.
+	 * @param array<string, mixed> $args `post_id`, the `version` reading the page gave, and the changes.
 	 * @return array<string, mixed>
 	 */
 	public static function propose( array $args ): array {

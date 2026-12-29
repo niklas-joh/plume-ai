@@ -124,6 +124,15 @@ class ToolAbilitiesTest extends TestCase {
 		$this->assertSame( [ 'generate_seo_meta', 'plan_page', 'plan_post', 'plan_update', 'submit_post_content' ], $writing );
 	}
 
+	public function test_only_the_tools_that_can_write_over_something_are_marked_destructive(): void {
+		$destructive = array_keys(
+			array_filter( ToolAbilities::registrations(), static fn( array $args ): bool => $args['meta']['annotations']['destructive'] )
+		);
+
+		sort( $destructive );
+		$this->assertSame( [ 'plume/generate-seo-meta', 'plume/plan-update', 'plume/submit-post-content' ], $destructive );
+	}
+
 	public function test_advisory_arguments_are_not_required_by_the_ability(): void {
 		$schema = ToolAbilities::registrations()['plume/plan-post']['input_schema'];
 

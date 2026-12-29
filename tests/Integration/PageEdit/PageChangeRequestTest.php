@@ -146,10 +146,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		// The request holds the tool as registered: its name, and the shape reading the page gives.
 		$this->assertNotNull( wp_get_ability( 'plume/' . str_replace( '_', '-', $sent['tools'][0]['name'] ) ) );
 		$read = ToolCall::as_user( $this->editor, static fn() => wp_get_ability( 'plume/get-page-parts' )->execute( [ 'post_id' => $id ] ) );
-		$this->assertSame(
-			array_keys( $read['changes_format']['properties'] ),
-			array_keys( $sent['tools'][0]['parameters']['properties'] )
-		);
+		$this->assertSame( $read['changes_format'], $sent['tools'][0]['parameters'] );
 	}
 
 	public function test_words_sent_by_the_chat_model_are_swapped_with_no_second_request(): void {

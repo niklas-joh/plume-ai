@@ -434,7 +434,7 @@ final class ToolAbilities {
 	 * Each entry: `name` (tool name), `label`, `category`, `description` and `parameters`
 	 * (what the model is sent), `capability`, the optional `action` and `module`, the four Plume flags (see the class docblock)
 	 * and `output` (the properties of the output schema, which lists only top-level keys and
-	 * requires none, so the `error` result every tool can return still fits). A page tool also has `pages`,
+	 * requires none, so the `error` result every tool can return still fits). A tool that can write over something that is there has `destructive`, a page tool `pages`,
 	 * and one whose ability checks less than the model is shown has `model_parameters`.
 	 *
 	 * @since 2.5.0 Moved from ToolRegistry::register_tools().

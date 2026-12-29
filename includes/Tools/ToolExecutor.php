@@ -442,7 +442,8 @@ class ToolExecutor {
 		$title = \sanitize_text_field( (string) ( $args['new_title'] ?? '' ) );
 		$post  = '' === $title ? null : \get_post( \absint( $args['post_id'] ?? 0 ) );
 
-		return $post && \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) === $title ? '' : $title;
+		// Both sides cleaned the same way, or a title with a double space would count as a rename.
+		return $post && \sanitize_text_field( \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) === $title ? '' : $title;
 	}
 
 	/**

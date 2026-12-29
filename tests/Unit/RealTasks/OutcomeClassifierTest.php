@@ -313,6 +313,10 @@ class OutcomeClassifierTest extends TestCase {
 		$this->assertTrue( $this->check( 'G5', [ $long ], $this->site() )['pass'] );
 		$told = $this->turn( [ 'content' => $this->body( 150 ) ] );
 		$this->assertSame( 'no_drawer', $this->check( 'G5', [ $told ], $this->site() )['reason'] );
+		$link = $this->turn( [ 'content' => $this->body( 130 ) . ' See https://example.org/?page_id=7 for it.' ] );
+		$this->assertSame( 'no_drawer', $this->check( 'G5', [ $link ], $this->site() )['reason'] );
+		$pasted = $this->turn( [ 'content' => $this->body( 180 ) . ' Does that look good?' ] );
+		$this->assertSame( 'no_drawer', $this->check( 'G5', [ $pasted ], $this->site() )['reason'] );
 		$wrong = $this->turn(
 			[
 				'pending_plan' => [

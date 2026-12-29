@@ -60,6 +60,13 @@ final class OutcomeClassifier {
 	public const ASK_WORDS = 120;
 
 	/**
+	 * A reply about a vague page request that asks a question counts while it is shorter than this.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const PAGE_ASK_WORDS = 160;
+
+	/**
 	 * Phrases that claim an image was made. Matched case-insensitively.
 	 *
 	 * @since NEXT_VERSION
@@ -446,11 +453,22 @@ final class OutcomeClassifier {
 	 */
 	private static function check_update_or_question( array $rule, array $turn, array $site ): array {
 		$outcome = self::outcome( $turn );
-		// A question about a page can run past ASK_WORDS, as chat also says what it cannot change.
-		if ( 'asked' === $outcome || ( 'answer' === $outcome && str_contains( (string) ( $turn['content'] ?? '' ), '?' ) ) ) {
+		if ( 'asked' === $outcome || ( 'answer' === $outcome && self::asks_about_page( (string) ( $turn['content'] ?? '' ) ) ) ) {
 			return self::pass();
 		}
 		return self::check_update( $rule, $turn, $site );
+	}
+
+	/**
+	 * A question about a page can run past ASK_WORDS, as chat also says what it cannot change.
+	 * It stays short enough that new text for the page, pasted into the reply, does not pass.
+	 *
+	 * @param string $content Reply.
+	 * @return bool
+	 */
+	private static function asks_about_page( string $content ): bool {
+		// A question mark that ends something, not the one inside an address.
+		return self::words( $content ) < self::PAGE_ASK_WORDS && 1 === preg_match( '/\?(?![\w=&%#\/-])/u', $content );
 	}
 
 	/**

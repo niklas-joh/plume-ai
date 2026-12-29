@@ -88,7 +88,7 @@ npx wp-env run tests-wordpress -- bash -c "
 "
 ```
 
-To try failed tasks again without paying for the rest, name them in `PLUME_REAL_TASKS_ONLY`, for example `E3,G1,E5`. Only the named tasks run, and the summary counts only those. In a GitHub run, set it for that one commit with `<php><env name="PLUME_REAL_TASKS_ONLY" value="E3,G1"/></php>` in the XML file.
+To try failed tasks again without paying for the rest, name them in `PLUME_REAL_TASKS_ONLY`, for example `E3,G1,E5`. Only the named tasks run, and the summary counts only those and reads `subset`, never `complete`. In a GitHub run, set it for that one commit with `<php><env name="PLUME_REAL_TASKS_ONLY" value="E3,G1"/></php>` in the XML file.
 
 In GitHub Actions the 25 tasks have no workflow of their own yet. Until there is, a run is a manual dispatch of `PR Quality Checks` on a branch whose `phpunit-real-integration.xml.dist` points at `tests/RealTasks` for that one commit.
 

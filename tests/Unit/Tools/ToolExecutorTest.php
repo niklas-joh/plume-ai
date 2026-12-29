@@ -894,6 +894,37 @@ class ToolExecutorTest extends TestCase {
 		$this->assertArrayNotHasKey( 'new_title', $result );
 	}
 
+	public function test_a_title_the_clean_up_changes_still_counts_as_the_same_title(): void {
+		$stored = [];
+		$this->stub_update_plan( $stored );
+		// WordPress collapses double spaces, on the given title and so on the stored one too.
+		Functions\when( 'sanitize_text_field' )->alias( static fn( $v ) => (string) preg_replace( '/ {2,}/', ' ', (string) $v ) );
+		Functions\when( 'get_post' )->justReturn(
+			(object) [
+				'ID'           => 5,
+				'post_type'    => 'post',
+				'post_status'  => 'draft',
+				'post_title'   => 'My  title',
+				'post_content' => 'Body',
+			]
+		);
+
+		$result = $this->make_executor()->execute(
+			'plan_update',
+			[
+				'post_id'      => 5,
+				'changes'      => 'Made the intro punchier',
+				'new_title'    => 'My  title',
+				'base_version' => substr( md5( "My  title\0Body" ), 0, ToolExecutor::READ_VERSION_LENGTH ),
+				'content'      => 'Full updated post body',
+			],
+			1
+		);
+
+		$this->assertSame( 'pending_approval', $result['status'] );
+		$this->assertArrayNotHasKey( 'new_title', $result );
+	}
+
 	/**
 	 * Run plan_update and return the plan it stored.
 	 *

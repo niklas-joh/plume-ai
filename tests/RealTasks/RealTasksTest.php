@@ -1010,7 +1010,7 @@ class RealTasksTest extends RealIntegrationTestCase {
 
 		return sprintf(
 			'%s | PASSED %d of %d (%d%%), %d of %d without the judged task | %s | plain words %d of %d write turns (%d rescued by the guard, %d not) | asked first %d of %d | credits %d (%s) | minutes %d | not run %d',
-			( 0 === $not_run && 0 === $missing ) ? 'complete' : 'partial (' . ( $not_run + $missing ) . ' not run)',
+			( 0 === $not_run && 0 === $missing ) ? ( self::only() ? 'subset' : 'complete' ) : 'partial (' . ( $not_run + $missing ) . ' not run)',
 			$passed,
 			count( $run ),
 			count( $run ) > 0 ? (int) round( 100 * $passed / count( $run ) ) : 0,

@@ -179,8 +179,8 @@ final class ScheduledPosts {
 	/**
 	 * Create the post as a draft that keeps its date, for a person to schedule (capability 'posts.draft').
 	 *
-	 * Runs check() first, so the person must be able to schedule it. The text is saved as create() saves it and
-	 * then filtered with wp_kses_post(), whatever the person may post.
+	 * Runs check() first, so the person must be able to schedule it. The text is saved as create() saves it,
+	 * filtered with wp_kses_post() whatever the person may post.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string,mixed> $post    As for check().

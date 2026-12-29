@@ -534,13 +534,14 @@ async function openPalette( page, search ) {
 }
 
 /**
- * Opens the block editor with the Plume sidebar showing.
+ * Opens the block editor with welcome modals off and the chat beside the post
+ * closed, whatever an earlier capture left in the preferences.
  *
  * @param {import('@playwright/test').Page} page  Playwright page.
  * @param {string}                          [url] Editor address; a new post by default.
- * @return {Promise<import('@playwright/test').Locator>} The sidebar.
+ * @return {Promise<void>}
  */
-async function openEditorSidebar( page, url = '/wp-admin/post-new.php' ) {
+async function openEditor( page, url = '/wp-admin/post-new.php' ) {
 	await page.goto( url );
 	await page.waitForFunction(
 		() =>
@@ -557,6 +558,40 @@ async function openEditorSidebar( page, url = '/wp-admin/post-new.php' ) {
 		const prefs = dispatch( 'core/preferences' );
 		prefs?.set( 'core/edit-post', 'welcomeGuide', false );
 		prefs?.set( 'core', 'enableChoosePatternModal', false );
+		prefs?.set( 'plume', 'chatOpen', false );
+		prefs?.set( 'plume', 'chatDocked', false );
+	} );
+	// Any modal still open (welcome guide, pattern chooser) is dismissed.
+	const modal = page.locator( '.components-modal__frame' );
+	if ( await modal.count() ) {
+		await page.keyboard.press( 'Escape' );
+		await expect( modal ).toHaveCount( 0 );
+	}
+	// The post canvas is an iframe with its own fonts (block themes).
+	const canvas = page.locator( 'iframe[name="editor-canvas"]' );
+	if ( await canvas.count() ) {
+		const frame = canvas.contentFrame();
+		await expect( frame.locator( '.editor-post-title' ) ).toBeVisible( {
+			timeout: READY_TIMEOUT,
+		} );
+		await frame
+			.locator( 'body' )
+			.evaluate( () => document.fonts.ready.then( () => true ) );
+	}
+}
+
+/**
+ * Opens the Plume sidebar of a page that has the change box.
+ *
+ * @param {import('@playwright/test').Page} page Playwright page.
+ * @param {string}                          url  Editor address of the page.
+ * @return {Promise<import('@playwright/test').Locator>} The sidebar.
+ */
+async function openEditorSidebar( page, url ) {
+	await openEditor( page, url );
+	await page.evaluate( () => {
+		// @ts-ignore -- wp is the block editor's global.
+		const { dispatch } = window.wp.data;
 		// registerPlugin( 'plume' ) + PluginSidebar name="plume-sidebar".
 		const target = 'plume/plume-sidebar';
 		const editPost = dispatch( 'core/edit-post' );
@@ -571,24 +606,6 @@ async function openEditorSidebar( page, url = '/wp-admin/post-new.php' ) {
 	} );
 	const sidebar = page.locator( '.plume-editor-sidebar' );
 	await expect( sidebar ).toBeVisible( { timeout: READY_TIMEOUT } );
-	// Any modal still open (welcome guide, pattern chooser) is dismissed.
-	const modal = page.locator( '.components-modal__frame' );
-	if ( await modal.count() ) {
-		await page.keyboard.press( 'Escape' );
-		await expect( modal ).toHaveCount( 0 );
-		await expect( sidebar ).toBeVisible();
-	}
-	// The post canvas is an iframe with its own fonts (block themes).
-	const canvas = page.locator( 'iframe[name="editor-canvas"]' );
-	if ( await canvas.count() ) {
-		const frame = canvas.contentFrame();
-		await expect( frame.locator( '.editor-post-title' ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
-		} );
-		await frame
-			.locator( 'body' )
-			.evaluate( () => document.fonts.ready.then( () => true ) );
-	}
 	return sidebar;
 }
 
@@ -780,14 +797,21 @@ async function openDraftPage( { page, baseURL }, handlers = [] ) {
 }
 
 /**
- * Mocks the sidebar chat's restore: the post's conversations, then a thread.
+ * Mocks what the chat beside the post asks for: the site's chat data, the
+ * post's conversations, then a thread.
  *
  * @param {Object}  replies
- * @param {?Object} replies.list     Reply for GET /conversations (null: never answers).
- * @param {?Object} replies.messages Reply for GET /conversations/{id}/messages.
+ * @param {?Object} [replies.screen]   Reply for GET /chat-screen instead of the server's own (null: never answers).
+ * @param {Object}  replies.list       Reply for GET /conversations.
+ * @param {?Object} [replies.messages] Reply for GET /conversations/{id}/messages.
  * @return {Array<Object>} prepare() handlers.
  */
-const editorChatHandlers = ( { list, messages = json( 200, [] ) } ) => [
+const editorChatHandlers = ( { screen, list, messages = json( 200, [] ) } ) => [
+	{
+		method: 'GET',
+		route: /^\/chat-screen$/,
+		...( screen === undefined ? { pass: true } : { reply: screen } ),
+	},
 	// restRoute() drops the ?post_id= query, so the bare route matches.
 	{ method: 'GET', route: /^\/conversations$/, reply: list },
 	{
@@ -803,24 +827,29 @@ const editorChatHandlers = ( { list, messages = json( 200, [] ) } ) => [
 ];
 
 /**
- * Builds an editor-sidebar capture that waits for one chat state.
+ * Builds a capture of the chat beside a new post: a column on a laptop, a box
+ * under the post on a phone.
  *
  * @param {string}   id      Screen id.
  * @param {Object}   replies editorChatHandlers() replies.
- * @param {Function} ready   ( sidebar ) => Locator that must be visible.
+ * @param {Function} ready   async ( column, page ) => brings up and waits for the state.
  * @return {Function} The capture.
  */
-const editorSidebarCapture =
+const editorChatCapture =
 	( id, replies, ready ) =>
 	async ( { page, baseURL, testInfo } ) => {
 		const log = await prepare( page, {
 			baseURL,
 			handlers: editorChatHandlers( replies ),
 		} );
-		const sidebar = await openEditorSidebar( page );
-		await expect( ready( sidebar ) ).toBeVisible( {
-			timeout: READY_TIMEOUT,
+		await openEditor( page );
+		await page.evaluate( () => {
+			// @ts-ignore -- wp is the block editor's global.
+			const prefs = window.wp.data.dispatch( 'core/preferences' );
+			prefs.set( 'plume', 'chatOpen', true );
+			prefs.set( 'plume', 'chatDocked', true );
 		} );
+		await ready( page.locator( '#plume-chat-column' ), page );
 		// The block editor rarely reaches network idle (autosave, heartbeat).
 		await shoot( page, testInfo, log, {
 			id,
@@ -830,11 +859,20 @@ const editorSidebarCapture =
 	};
 
 /**
+ * Waits for text in the chat beside the post.
+ *
+ * @param {import('@playwright/test').Locator} locator What must be visible.
+ * @return {Promise<void>}
+ */
+const shown = ( locator ) =>
+	expect( locator ).toBeVisible( { timeout: READY_TIMEOUT } );
+
+/**
  * Mocks the throwaway conversation behind an Ask Plume request.
  *
  * @param {?Object|Array<?Object>} reply Reply for POST /conversations/7/messages
  *        (null: never answers; an array is served one entry per request).
- * @return {Array<Object>} prepare() handlers, with the sidebar chat's own.
+ * @return {Array<Object>} prepare() handlers, with the post chat's own.
  */
 const askPlumeHandlers = ( reply ) => [
 	...editorChatHandlers( { list: json( 200, [] ) } ),
@@ -860,7 +898,7 @@ const askPlumeHandlers = ( reply ) => [
 /**
  * Opens a new post with one fixed block selected and its Ask Plume popover open.
  *
- * Builds on openEditorSidebar()'s post-new setup, then inserts the block with
+ * Builds on openEditor()'s post-new setup, then inserts the block with
  * fixed text so the diff is the same on every run.
  *
  * @param {import('@playwright/test').Page} page  Playwright page.
@@ -870,9 +908,9 @@ const askPlumeHandlers = ( reply ) => [
  * @return {Promise<import('@playwright/test').Locator>} The popover.
  */
 async function openInlineRewrite( page, name, attrs, inner = [] ) {
-	await openEditorSidebar( page );
-	// On a phone the open plugin sidebar fills the screen and hides the canvas
-	// and its block toolbar, so close it before selecting the block.
+	await openEditor( page );
+	// On a phone an open sidebar fills the screen and hides the canvas and its
+	// block toolbar, so close it before selecting the block.
 	await page.evaluate( () => {
 		// @ts-ignore -- wp is the block editor's global.
 		const { dispatch } = window.wp.data;
@@ -883,7 +921,6 @@ async function openInlineRewrite( page, name, attrs, inner = [] ) {
 			dispatch( 'core/interface' ).disableComplementaryArea( 'core' );
 		}
 	} );
-	await expect( page.locator( '.plume-editor-sidebar' ) ).toHaveCount( 0 );
 	await page.evaluate(
 		( [ blockName, blockAttrs, innerBlocks ] ) => {
 			// @ts-ignore -- wp is the block editor's global.
@@ -2111,39 +2148,79 @@ const CAPTURE = {
 		);
 	},
 
-	'editor-sidebar': editorSidebarCapture(
-		'editor-sidebar',
+	'editor-chat': editorChatCapture(
+		'editor-chat',
 		{ list: json( 200, [] ) },
-		( sidebar ) =>
-			sidebar.locator( '.plume-editor-mini-chat__empty', {
-				hasText: 'Ask anything about this post',
-			} )
+		( column ) => shown( column.locator( '.plume-composer__input' ) )
 	),
-	'editor-sidebar-resumed': editorSidebarCapture(
-		'editor-sidebar-resumed',
+	'editor-chat-resumed': editorChatCapture(
+		'editor-chat-resumed',
 		{
 			list: json( 200, fx.EDITOR_CONVERSATIONS ),
 			messages: json( 200, fx.EDITOR_MESSAGES ),
 		},
-		( sidebar ) =>
-			sidebar.locator( '.plume-editor-mini-chat__bubble--ai', {
-				hasText: 'Twelve weeknight recipes',
-			} )
+		async ( column, page ) => {
+			// On a phone only the box shows until it is pulled up.
+			const handle = column.locator( '.plume-chat-handle' );
+			await shown( column.locator( '.plume-composer__input' ) );
+			if ( await handle.count() ) {
+				await handle.click();
+			}
+			await shown( page.getByText( 'Twelve weeknight recipes' ) );
+		}
 	),
-	'editor-sidebar-chat-error': editorSidebarCapture(
-		'editor-sidebar-chat-error',
-		{ list: json( 500, fx.EDITOR_CHAT_ERROR ) },
-		( sidebar ) => sidebar.locator( '.plume-editor-mini-chat [role="alert"]' )
+	'editor-chat-history': editorChatCapture(
+		'editor-chat-history',
+		{
+			list: json( 200, fx.EDITOR_CONVERSATIONS ),
+			messages: json( 200, fx.EDITOR_MESSAGES ),
+		},
+		async ( column ) => {
+			await column.getByRole( 'button', { name: 'History' } ).click();
+			await shown( column.locator( '.plume-history-panel' ) );
+		}
 	),
-	// A list that never answers keeps the loading line up.
-	'editor-sidebar-chat-loading': editorSidebarCapture(
-		'editor-sidebar-chat-loading',
-		{ list: null },
-		( sidebar ) =>
-			sidebar.locator( '.plume-editor-mini-chat__empty', {
-				hasText: 'Loading your earlier chat',
-			} )
+	'editor-chat-error': editorChatCapture(
+		'editor-chat-error',
+		{
+			screen: json( 500, fx.EDITOR_CHAT_ERROR ),
+			list: json( 200, [] ),
+		},
+		( column ) => shown( column.getByRole( 'alert' ) )
 	),
+	// Chat data that never answers keeps the loading wheel up.
+	'editor-chat-loading': editorChatCapture(
+		'editor-chat-loading',
+		{ screen: null, list: json( 200, [] ) },
+		( column ) => shown( column.locator( '.components-spinner' ) )
+	),
+
+	async 'editor-post-settings'( { page, baseURL, testInfo } ) {
+		const log = await prepare( page, { baseURL } );
+		await openEditor( page );
+		await page.evaluate( () => {
+			// @ts-ignore -- wp is the block editor's global.
+			const { data } = window.wp;
+			data.dispatch( 'core/interface' ).enableComplementaryArea(
+				'core',
+				'edit-post/document'
+			);
+			const panel = 'plume/plume-seo';
+			if ( ! data.select( 'core/editor' ).isEditorPanelOpened( panel ) ) {
+				data.dispatch( 'core/editor' ).toggleEditorPanelOpened( panel );
+			}
+		} );
+		const seo = page.getByRole( 'button', { name: 'SEO', exact: true } );
+		await shown( seo );
+		await seo.evaluate( ( button ) =>
+			button.closest( '.components-panel__body' ).scrollIntoView()
+		);
+		await shoot( page, testInfo, log, {
+			id: 'editor-post-settings',
+			fullPage: false,
+			networkIdle: false,
+		} );
+	},
 
 	// Composing: the popover as it opens, before anything is asked.
 	async 'editor-ask-plume'( { page, baseURL, testInfo } ) {
@@ -2378,7 +2455,7 @@ const CAPTURE = {
 		await page.goto( '/wp-admin/index.php' );
 		await openPalette( page, 'plume' );
 		await expect(
-			page.getByRole( 'option', { name: 'Ask Plume' } )
+			page.getByRole( 'option', { name: 'Chat with Plume' } )
 		).toBeVisible( { timeout: READY_TIMEOUT } );
 		await expect(
 			page.getByRole( 'option', { name: 'Find posts with no SEO fields' } )
@@ -2390,38 +2467,21 @@ const CAPTURE = {
 	},
 
 	async 'palette-editor'( { page, baseURL, testInfo } ) {
-		// The sidebar may come back open from saved preferences; its chat fetches on mount.
+		// An earlier capture can leave the chat box docked on a phone.
 		const log = await prepare( page, {
 			baseURL,
 			handlers: editorChatHandlers( { list: json( 200, [] ) } ),
 		} );
-		await page.goto( '/wp-admin/post-new.php' );
-		await page.waitForFunction(
-			() =>
-				// @ts-ignore -- wp is the block editor's global.
-				!! window.wp?.data
-					?.select( 'core/editor' )
-					?.getCurrentPostId?.(),
-			null,
-			{ timeout: READY_TIMEOUT }
-		);
+		await openEditor( page );
 		// Post commands are only offered once the post is saved (not an auto-draft).
 		await page.evaluate( async () => {
 			// @ts-ignore -- wp is the block editor's global.
 			const { dispatch } = window.wp.data;
-			const prefs = dispatch( 'core/preferences' );
-			prefs?.set( 'core/edit-post', 'welcomeGuide', false );
-			prefs?.set( 'core', 'enableChoosePatternModal', false );
 			dispatch( 'core/editor' ).editPost( {
 				title: 'How we test every recipe',
 			} );
 			await dispatch( 'core/editor' ).savePost();
 		} );
-		const modal = page.locator( '.components-modal__frame' );
-		if ( await modal.count() ) {
-			await page.keyboard.press( 'Escape' );
-			await expect( modal ).toHaveCount( 0 );
-		}
 		await openPalette( page, 'SEO' );
 		await expect(
 			page.getByRole( 'option', {

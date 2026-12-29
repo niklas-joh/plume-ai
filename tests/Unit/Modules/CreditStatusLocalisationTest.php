@@ -71,6 +71,7 @@ class CreditStatusLocalisationTest extends TestCase {
 				'wp_get_registered_image_subsizes' => [],
 			]
 		);
+		Functions\when( 'get_current_screen' )->justReturn( null );
 		Functions\when( 'get_post_type_object' )->justReturn(
 			(object) [
 				'cap' => (object) [

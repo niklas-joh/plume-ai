@@ -1,0 +1,67 @@
+/**
+ * Where the chat is running: Plume's own screen, or beside a post in the editor.
+ *
+ * The chat is one set of components. What differs between the two places is asked
+ * here, so no component has to look at the address or the page to find out. The
+ * default is Plume's own screen, which therefore needs no provider.
+ */
+import { createContext, useContext } from '@wordpress/element';
+import { __, sprintf } from '@wordpress/i18n';
+import executePlan from './executePlan';
+import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
+
+const NO_GUARD = { isDirty: false, blockedReason: null };
+
+/**
+ * @typedef {Object} ChatHost
+ * @property {string}   surface    Screen sent with each message, for usage statistics.
+ * @property {string}   screen     Name an upgrade click is counted under.
+ * @property {?Object}  post       The post open beside the chat, `{ id, title }`, or null.
+ * @property {Function} execute    Applies a plan, `( plan, data )`.
+ * @property {Function} noteReply  Told about every reply body.
+ * @property {Function} isOpenPost Whether a post ID is the post open beside the chat.
+ * @property {Function} useGuard   Hook: what the open post's state means for a waiting plan.
+ * @property {?boolean} isNarrow   True where the chat is always narrow; null lets the window decide.
+ * @property {?Function} onClose   Closes the chat where it can be closed; else null.
+ */
+
+/** @type {ChatHost} */
+export const OWN_SCREEN = {
+	surface: SURFACE_ADMIN_CHAT,
+	screen: 'chat',
+	post: null,
+	execute: executePlan,
+	noteReply: () => {},
+	isOpenPost: () => false,
+	useGuard: () => NO_GUARD,
+	isNarrow: null,
+	onClose: null,
+};
+
+export const ChatHostContext = createContext( OWN_SCREEN );
+
+/**
+ * @return {ChatHost} Where this chat is running.
+ */
+export const useChatHost = () => useContext( ChatHostContext );
+
+/**
+ * Says so when a change waiting beside a post is for a different one.
+ *
+ * @param {ChatHost} host Where the chat runs.
+ * @param {?Object}  plan Pending plan.
+ * @return {?string} The line, or null.
+ */
+export function otherPostNote( host, plan ) {
+	if ( ! host.post || ! plan?.post_id || host.isOpenPost( plan.post_id ) ) {
+		return null;
+	}
+	return sprintf(
+		/* translators: %d: post ID. */
+		__(
+			'This change is for another post (ID %d), not the one you are editing.',
+			'plume'
+		),
+		plan.post_id
+	);
+}

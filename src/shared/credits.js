@@ -81,9 +81,9 @@ export function formatCreditsReset( resetAt ) {
  * Credit status held in component state and refreshed from REST responses.
  *
  * Starts from the localised status and follows the `credit_status` field of
- * later chat or generate responses. The state lives in the component, so the
- * editor sidebar's MiniChat (which remounts when the sidebar is closed and
- * reopened) starts again from the page-load status; the next reply corrects it.
+ * later chat or generate responses. The state lives in the component, so one
+ * that is mounted again starts from the page-load status; the next reply
+ * corrects it.
  *
  * @param {Object|null} [initial] Starting status; defaults to the localised one.
  * @return {{creditStatus: Object|null, updateFrom: Function, clear: Function}}

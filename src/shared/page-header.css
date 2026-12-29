@@ -30,7 +30,9 @@
 }
 
 /* App layout: fills what admin.css leaves of the viewport under the admin bar
-   (#wpbody-content is a flex column); the body scrolls itself. */
+   (#wpbody-content is a flex column); the body scrolls itself. Panel layout is
+   the same column filling the element that holds it. */
+.plume-screen--panel,
 .plume-screen--app {
 	flex: 1;
 	min-height: 0;
@@ -43,7 +45,12 @@
 	gap: 0;
 }
 
-.plume-screen--app .plume-screen__body {
+.plume-screen--panel {
+	height: 100%;
+}
+
+.plume-screen--app .plume-screen__body,
+.plume-screen--panel .plume-screen__body {
 	display: flex;
 	flex: 1;
 	flex-direction: column;

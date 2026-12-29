@@ -27,7 +27,7 @@ final class TurnContext {
 	 *
 	 * @since 2.4.0
 	 * @since 2.5.0 Carries the plan intent.
-	 * @since NEXT_VERSION Carries the waiting draft and the day asked for on the Calendar.
+	 * @since NEXT_VERSION Carries the waiting draft, the day asked for on the Calendar and the post in context.
 	 * @param int                                              $conv_id         Conversation ID.
 	 * @param int                                              $user_id         Current user.
 	 * @param int                                              $user_message_id Stored user message.
@@ -41,6 +41,7 @@ final class TurnContext {
 	 * @param string                                           $plan_intent     'create', 'update' or '' from PlanGuard::intent() on the latest user message.
 	 * @param string                                           $waiting_draft   The unsaved draft or proposed change as the provider is shown it (see WaitingDraft), or ''.
 	 * @param string                                           $schedule_at     Day a new post was asked for (`2026-12-24T09:30`, site time), or ''.
+	 * @param int                                              $context_post_id The post in context, already checked with read_post; 0 for none.
 	 */
 	public function __construct(
 		public readonly int $conv_id,
@@ -56,5 +57,6 @@ final class TurnContext {
 		public readonly string $plan_intent = '',
 		public readonly string $waiting_draft = '',
 		public readonly string $schedule_at = '',
+		public readonly int $context_post_id = 0,
 	) {}
 }

@@ -254,6 +254,50 @@ describe( 'ChatApp streaming', () => {
 		} );
 	} );
 
+	it.each( [
+		[ 'leaves the focus where the person has moved to', false ],
+		[ 'returns the focus to the box from the Stop button', true ],
+	] )( 'when the reply ends, %s', async ( rule, staysInChat ) => {
+		let release;
+		const held = new Promise( ( r ) => ( release = r ) );
+		messageHandler = streamOf(
+			[
+				frame( 'run.open', { run_id: RUN_ID } ),
+				frame( 'done', DONE_BODY ),
+			],
+			{ gates: [ , () => held ] }
+		);
+		await send();
+		await act( async () => {
+			jest.advanceTimersByTime( 200 );
+			await flush();
+		} );
+		const elsewhere = container.appendChild(
+			document.createElement( 'input' )
+		);
+		const target = staysInChat
+			? container.querySelector( '.plume-composer__stop' )
+			: elsewhere;
+		target.focus();
+
+		await act( async () => {
+			release();
+			await flush( 20 );
+		} );
+		await act( async () => {
+			jest.advanceTimersByTime( 200 );
+			await flush();
+		} );
+
+		expect( replies( container ) ).toHaveLength( 1 );
+		expect( document.activeElement ).toBe(
+			staysInChat
+				? container.querySelector( '.plume-composer__input' )
+				: elsewhere
+		);
+		elsewhere.remove();
+	} );
+
 	it( 'lists each step live, then folds them into the finished reply', async () => {
 		const STEPS = [
 			{ tool: 'get_post_content', label: 'Reading “Launch”', ok: true },

@@ -3,7 +3,7 @@
 
 /* The screens are white, not the admin's grey, so the grey fills read. */
 body:has(.plume-home-screen),
-body:has(.plume-chat-screen) {
+body:has(.plume-screen--app.plume-chat-screen) {
 	background: var(--plume-color-bg);
 }
 
@@ -209,6 +209,12 @@ body:has(.plume-chat-screen) {
 
 	/* An inset card: #wpcontent already pads the start side. */
 	margin: var(--plume-space-3) var(--plume-screen-gutter) 0 0;
+}
+
+.plume-chat-screen.plume-screen--panel > .plume-home-header {
+	margin: 0;
+	padding-inline: var(--plume-space-4) var(--plume-space-2);
+	border-radius: 0;
 }
 
 .plume-home-header__actions {
@@ -475,6 +481,42 @@ body:has(.plume-chat-screen) {
 	padding-inline: max(var(--plume-space-4), calc((100% - 640px) / 2));
 }
 
+/* Beside a post, History takes the place of the messages, which stay mounted. */
+.plume-chat > .plume-chat__main[hidden] {
+	display: none;
+}
+
+/* A post's empty chat: a few things to ask, just above the box. */
+.plume-chat__empty,
+.plume-chat__restoring {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--plume-space-3);
+	min-height: 0;
+	overflow-y: auto;
+}
+
+.plume-chat__empty {
+	justify-content: flex-end;
+	padding-block: var(--plume-space-3);
+}
+
+.plume-chat__restoring {
+	align-items: center;
+	justify-content: center;
+}
+
+.plume-chat__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--plume-space-2);
+}
+
+.plume-chat__notices .plume-plan-card {
+	margin: 0;
+}
+
 .plume-chat__voice {
 	margin: 0;
 	padding-block: var(--plume-space-2);
@@ -496,6 +538,30 @@ body:has(.plume-chat-screen) {
 }
 
 /* ── History ── */
+
+.plume-history-panel {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--plume-space-3);
+	min-height: 0;
+	padding: var(--plume-space-4);
+}
+
+.plume-history-panel .plume-conv-item__body {
+	min-height: var(--plume-tap-target);
+}
+
+.plume-history-panel .plume-conv-item__title,
+.plume-history-panel .plume-conv-item__date {
+	font-size: var(--plume-text-base);
+}
+
+.plume-conv-list__heading {
+	margin: var(--plume-space-3) var(--plume-space-2) var(--plume-space-1);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
+}
 
 .plume-history .plume-conv-item__body {
 	min-height: var(--plume-tap-target);

@@ -27,7 +27,7 @@ class UsageTracker {
 	/**
 	 * Usage share, in percent, at which the low-credits warning appears.
 	 *
-	 * One threshold for every screen (Chat, editor sidebar, dashboards),
+	 * One threshold for every screen (Chat, editor, dashboards),
 	 * compared with the floored percentage from CreditStatus, so they all agree at
 	 * the boundary.
 	 *

@@ -191,6 +191,15 @@ describe( 'Composer — typing and sending', () => {
 		expect( textarea().style.height ).toBe( '96px' );
 	} );
 
+	it( 'keeps its natural height where there is nothing to measure', async () => {
+		// The box of a hidden chat has no content height, as in jsdom.
+		await act( async () => {
+			root.render( <Composer onSend={ jest.fn() } isLoading={ false } /> );
+		} );
+
+		expect( textarea().style.height ).toBe( 'auto' );
+	} );
+
 	it( 'starts with the text it is given, as the home screen ask box does', async () => {
 		await act( async () => {
 			root.render(

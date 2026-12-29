@@ -73,7 +73,6 @@ class ScheduledDraftTest extends IntegrationTestCase {
 		$this->assertStringContainsString( '<!-- wp:heading', $post->post_content );
 		$this->assertStringContainsString( 'Body text with a C:\\path.', $post->post_content );
 		$this->assertStringNotContainsString( '<script', $post->post_content );
-		$this->assertNotSame( '', $result['edit_url'] );
 	}
 
 	public function test_refuses_a_person_who_may_not_schedule(): void {

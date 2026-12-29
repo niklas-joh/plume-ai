@@ -186,7 +186,8 @@ final class ScheduledPosts {
 	 * @param array<string,mixed> $post    As for check().
 	 * @param string              $date    As for check().
 	 * @param int                 $user_id The person the draft is created by.
-	 * @return array{post_id: int, edit_url: string}|array{code: string, message: string} The draft, or why not.
+	 * @return array{post_id: int}|array{code: string, message: string} The draft, or why not. No edit link: a
+	 *         background run has no current user, so WordPress gives none.
 	 */
 	public static function create_draft( array $post, string $date, int $user_id ): array {
 		$checked = self::check( $post, $date, $user_id );
@@ -217,10 +218,7 @@ final class ScheduledPosts {
 			return self::refusal( PlanApplier::CODE_FAILED, $dated->get_error_message() );
 		}
 
-		return [
-			'post_id'  => $post_id,
-			'edit_url' => (string) $result['edit_url'],
-		];
+		return [ 'post_id' => $post_id ];
 	}
 
 	/**

@@ -142,6 +142,23 @@ class PageMakeTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The chat that planned a page is the one found when that page is opened.
+	 *
+	 * @return void
+	 */
+	public function test_a_made_page_links_the_chat_that_planned_it(): void {
+		Schema::create_tables();
+		$store = new ConversationStore();
+		$chat  = $store->create( 'A page' );
+		$id    = $this->planned();
+		PageList::update( $id, [ 'conversation' => $chat ] );
+
+		$this->assertNotWPError( ( new PageMaker() )->make( $id, self::$editor_user_id ) );
+
+		$this->assertSame( (int) PageList::get( $id )['post_id'], (int) $store->get_conversation( $chat )['post_id'] );
+	}
+
+	/**
 	 * Making a page gives one draft, and asking again gives the same one.
 	 *
 	 * @return void

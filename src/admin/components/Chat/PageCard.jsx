@@ -4,66 +4,13 @@ import { Button } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { getErrorMessage } from '../../../shared/errors';
 import scrollToEnd from '../../../shared/scrollToEnd';
-import { recordUpgradeClick } from '../../../shared/telemetry';
 import DesignButton from '../Design/DesignButton';
 import DesignerModal from '../Design/DesignerModal';
 import { designs } from '../Design/designs';
 import PageDesignContext from '../Design/PageDesignContext';
+import ProHint from '../../../shared/ProHint';
+import { useChatHost } from './ChatHost';
 import './page-card.css';
-
-// Tells every card on the screen that the line about Plume Pro was closed.
-const HINT_CLOSED = 'plume:chat-pages-hint-closed';
-
-/**
- * One line about Plume Pro under a finished page, until it is closed for good.
- *
- * @param {Object} props
- * @param {string} props.url Where "See how" leads, from the server.
- * @return {?ReactElement} Nothing once closed.
- */
-function ProHint( { url } ) {
-	const [ isClosed, setIsClosed ] = useState( false );
-
-	useEffect( () => {
-		const hide = () => setIsClosed( true );
-		window.addEventListener( HINT_CLOSED, hide );
-		return () => window.removeEventListener( HINT_CLOSED, hide );
-	}, [] );
-
-	if ( isClosed ) {
-		return null;
-	}
-
-	return (
-		<div className="plume-page-card__hint">
-			<p>
-				{ __(
-					'Making more pages? Plume Pro can write your main pages together, in this design.',
-					'plume'
-				) }{ ' ' }
-				<a
-					href={ url }
-					onClick={ () => recordUpgradeClick( 'chat_pages', 'chat' ) }
-				>
-					{ __( 'See how.', 'plume' ) }
-				</a>
-			</p>
-			<Button
-				size="small"
-				icon="no-alt"
-				label={ __( 'Close', 'plume' ) }
-				onClick={ () => {
-					window.dispatchEvent( new window.Event( HINT_CLOSED ) );
-					// A request that fails only means the line comes back.
-					apiFetch( {
-						path: '/plume/v1/pages/hint',
-						method: 'POST',
-					} ).catch( () => {} );
-				} }
-			/>
-		</div>
-	);
-}
 
 // The width the preview is laid out at before it is scaled to the card.
 const PREVIEW_WIDTH = 1200;
@@ -174,6 +121,7 @@ function closedNote( { state, message, usesCredits } ) {
  * @return {ReactElement}
  */
 export default function PageCard( { card, inEditor = false } ) {
+	const { screen } = useChatHost();
 	const [ info, setInfo ] = useState( card.state ? card : null );
 	const [ error, setError ] = useState( '' );
 	const [ hintUrl, setHintUrl ] = useState( '' );
@@ -447,7 +395,18 @@ export default function PageCard( { card, inEditor = false } ) {
 					/>
 				) }
 			</div>
-			{ hintUrl && ! inEditor && <ProHint url={ hintUrl } /> }
+			{ hintUrl && ! inEditor && (
+				<ProHint
+					url={ hintUrl }
+					text={ __(
+						'Making more pages? Plume Pro can write your main pages together, in this design.',
+						'plume'
+					) }
+					placement="chat_pages"
+					closePath="/plume/v1/pages/hint"
+					screen={ screen }
+				/>
+			) }
 		</>
 	);
 }

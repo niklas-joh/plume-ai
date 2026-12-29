@@ -57,17 +57,9 @@ class Drafting {
 	private const IDEAS_PURPOSE = 'Post ideas for a publishing calendar';
 
 	/**
-	 * Build the helpers.
-	 *
-	 * @since 2.6.0
-	 * @param RunStore $store Reads the proposals waiting for a decision.
-	 */
-	public function __construct( private RunStore $store = new RunStore() ) {}
-
-	/**
 	 * Free civil days in the next week.
 	 *
-	 * A day is taken when a post is on the calendar for it or a dated proposal is waiting for a decision.
+	 * A day is taken when a post is on the calendar for it, planned drafts included.
 	 *
 	 * @since 2.6.0
 	 * @param int $user_id The person the run acts as.
@@ -77,9 +69,7 @@ class Drafting {
 	public function free_days( int $user_id, int $max ): array {
 		$max  = max( 1, min( self::WINDOW_DAYS, $max ) );
 		$from = ( new \DateTimeImmutable( 'now', \wp_timezone() ) )->modify( '+' . self::DAYS_AHEAD . ' days' )->format( 'Y-m-d' );
-		$busy = array_merge( SiteCalendar::occupied_days( $user_id, $from ), $this->waiting_days( $user_id ) );
-
-		return PostIdeas::empty_days( $busy, $from, self::WINDOW_DAYS, $max );
+		return PostIdeas::empty_days( SiteCalendar::occupied_days( $user_id, $from ), $from, self::WINDOW_DAYS, $max );
 	}
 
 	/**
@@ -347,25 +337,5 @@ class Drafting {
 	 */
 	private function clean_days( array $days ): array {
 		return array_slice( array_values( array_filter( array_map( 'strval', $days ), static fn ( string $day ): bool => 1 === preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) ) ), 0, self::MAX_DAYS );
-	}
-
-	/**
-	 * Days a waiting proposal already proposes a post for.
-	 *
-	 * @since 2.6.0
-	 * @param int $user_id The person.
-	 * @return string[]
-	 */
-	private function waiting_days( int $user_id ): array {
-		$owner = \user_can( $user_id, 'edit_others_posts' ) ? null : $user_id;
-		$days  = [];
-		foreach ( $this->store->proposals_for_review( $owner, true, 1, 100 )['items'] as $proposal ) {
-			$date = ProposalApplier::scheduled_for( $proposal );
-			if ( '' !== $date ) {
-				$days[] = substr( $date, 0, 10 );
-			}
-		}
-
-		return $days;
 	}
 }

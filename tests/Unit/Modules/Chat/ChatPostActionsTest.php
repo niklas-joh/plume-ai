@@ -152,6 +152,19 @@ class ChatPostActionsTest extends TestCase {
 		);
 	}
 
+	public function test_only_an_update_remembers_that_it_swapped_a_contact_detail(): void {
+		$result = [ 'status' => 'applied', 'post_id' => 9, 'contact_changed' => true ];
+
+		$updated = ChatPostActions::from_tool_result( 'plan_update', $result + [ 'plan_type' => 'update' ] );
+		$this->assertTrue( $updated['contact'] );
+		$this->assertSame( [ $updated ], ChatPostActions::from_meta( json_encode( ChatPostActions::to_meta( [ $updated ] ) ) ) );
+		// A later change of the same post does not put the old detail back.
+		$this->assertSame( [ $updated ], ChatPostActions::dedupe( [ $updated, [ 'action' => 'post_updated', 'post_id' => 9 ] ] ) );
+
+		$created = ChatPostActions::from_tool_result( 'plan_post', $result + [ 'plan_type' => 'create' ] );
+		$this->assertArrayNotHasKey( 'contact', $created );
+	}
+
 	public function test_the_revisions_of_a_whole_chat_are_listed_once(): void {
 		$meta = json_encode( ChatPostActions::to_meta( [ [ 'action' => 'post_updated', 'post_id' => 9, 'revisions' => [ 'before' => 11, 'after' => 12 ] ] ] ) );
 

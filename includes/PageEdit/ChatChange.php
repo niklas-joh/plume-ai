@@ -19,9 +19,10 @@ use Plume\Tiers\TierManager;
 use Plume\Tools\ToolRegistry;
 
 /**
- * Chat only says which page. The change is worked out here, by the same request the editor
- * makes, from the person's own words and the saved page. It is kept for them to apply in the
- * editor, and nothing from it goes back to the chat's model.
+ * Chat says which page. The change is worked out here, by the same request the editor makes,
+ * from the person's own words and the saved page. When only words change, the chat's model may
+ * send the old and new words instead, which are swapped in here without that request. Either
+ * way the change is kept for the person to check and apply in the editor.
  *
  * @since NEXT_VERSION
  */
@@ -35,22 +36,27 @@ final class ChatChange {
 	 * @param array  $messages The chat so far, the person's request last.
 	 * @param string $turn_id  Telemetry ID of the chat turn.
 	 * @param string $surface  Plugin screen of the chat.
-	 * @return array{change: string, ready: bool, credits: int} `change` is empty when nothing came
+	 * @param array  $words    Pairs of `find` and `replace` for a change of words only. Not used for Elementor.
+	 * @return array{change: string, ready: bool, credits: int, reply?: string} `change` is empty when nothing came
 	 *         back to show. `ready` says it can be applied: without that it is only a reply.
+	 *         For an Elementor page also `reply`, what the chat says beside the card.
 	 */
-	public static function prepare( int $post_id, array $messages, string $turn_id, string $surface ): array {
+	public static function prepare( int $post_id, array $messages, string $turn_id, string $surface, array $words = [] ): array {
 		[ $request, $history ] = self::exchanges( $messages );
-		$requests              = new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
-		$result                = $requests->propose_saved(
-			$post_id,
-			$request,
-			$history,
-			[
-				'feature' => 'chat',
-				'turn_id' => $turn_id,
-				'surface' => $surface,
-			]
-		);
+		$metadata              = [
+			'feature' => 'chat',
+			'turn_id' => $turn_id,
+			'surface' => $surface,
+		];
+		$post                  = \get_post( $post_id );
+		if ( $post && ElementorPage::uses( $post ) ) {
+			$prepared = ElementorChange::prepare( $post_id, $request, $history, $metadata );
+
+			return $prepared + [ 'reply' => ElementorChange::reply( $prepared, \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5 ) ) ];
+		}
+		$requests = new PageChangeRequest( new PageEditor( new ToolRegistry() ), new ProviderFactory( new ProviderSettings() ), TierManager::get_user_tier() );
+		$result   = [] === $words ? null : $requests->propose_words( $post_id, $words );
+		$result ??= $requests->propose_saved( $post_id, $request, $history, $metadata );
 		if ( \is_wp_error( $result ) ) {
 			$data = $result->get_error_data();
 

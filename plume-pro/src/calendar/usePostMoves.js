@@ -1,10 +1,8 @@
 import { useCallback, useRef, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 import { __ } from '@wordpress/i18n';
-import { isAheadEnough } from './dateMath';
+import { isAheadEnough, POST_FIELDS } from './dateMath';
 import { buildPatch, undoPatch, undoRecord, undoTooLate } from './moves';
-
-const FIELDS = 'id,title,status,date,date_gmt,modified,link';
 
 /** Actions that leave a post scheduled, so the five minute rule applies. */
 const NEEDS_LEAD = [ 'reschedule', 'schedule' ];
@@ -18,7 +16,7 @@ const NEEDS_LEAD = [ 'reschedule', 'schedule' ];
  */
 const write = ( id, data ) =>
 	apiFetch( {
-		path: `/wp/v2/posts/${ id }?context=edit&_fields=${ FIELDS }`,
+		path: `/wp/v2/posts/${ id }?context=edit&_fields=${ POST_FIELDS }`,
 		method: 'POST',
 		data,
 	} );

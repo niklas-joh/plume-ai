@@ -66,6 +66,10 @@ const IMAGES_AFTER_APPLY = {
  * @return {string} The sentence for the notice.
  */
 function notReadyText( ai ) {
+	if ( ai.off ) {
+		return ai.off;
+	}
+
 	if ( ! ai.label ) {
 		return __(
 			'No AI is chosen for pictures yet. We recommend Google Gemini.',
@@ -101,12 +105,12 @@ function notReadyText( ai ) {
  * ImagesWorkArea via OutOfCreditsNotice when a generation request fails,
  * not by gating the whole screen up front.
  *
- * Images are made by the AI chosen in Settings, with the site's own key or through
- * WordPress, never through the managed service. When no AI is chosen, or the chosen
+ * Images are made by the AI chosen in Settings, with the site's own key, through
+ * WordPress or with Plume credits. When no AI is chosen, or the chosen
  * one is not set up, the screen says so up front, because a first-time user would
  * otherwise only find out from a failed request. On WordPress 7.0 and later it
  * also points at the Connectors screen, where a provider can be set up. A choice
- * other than Google Gemini is warned about.
+ * other than Google Gemini or Plume credits is warned about.
  *
  * The site Look is held here and shared through ImageLookContext, so an open
  * work area names the current Look without being remounted when it changes.

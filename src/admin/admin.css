@@ -199,6 +199,19 @@ body:has(.plume-screen--app) #wpfooter {
 	border-top-right-radius: var(--plume-radius-sm);
 }
 
+/* The part of the post a message was sent with. One line, whatever its length. */
+.plume-bubble__quote {
+	margin: 0 0 var(--plume-space-0-5);
+	padding-left: var(--plume-space-2);
+	max-width: 100%;
+	border-left: 3px solid rgba(var(--wp-admin-theme-color--rgb), 0.5);
+	font-size: var(--plume-text-sm);
+	color: var(--plume-color-text-secondary);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .plume-bubble__revision-title {
 	margin: 0 0 var(--plume-space-2);
 	font-weight: 600;
@@ -265,7 +278,7 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-composer__row {
 	display: flex;
-	align-items: center;
+	align-items: flex-end;
 	justify-content: space-between;
 	gap: var(--plume-space-2);
 }
@@ -383,6 +396,12 @@ body:has(.plume-screen--app) #wpfooter {
 
 .plume-composer__attachment-dismiss:hover {
 	color: var(--plume-color-text-primary);
+}
+
+.plume-composer__picked-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .plume-composer__starter-pill {

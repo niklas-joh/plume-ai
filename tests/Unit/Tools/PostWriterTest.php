@@ -26,6 +26,7 @@ class PostWriterTest extends TestCase {
 			static fn( int $id ): object => (object) [ 'ID' => $id, 'post_type' => 'post', 'post_content' => '' ]
 		);
 		Functions\when( 'get_post_type' )->justReturn( 'post' );
+		Functions\when( 'get_post_field' )->justReturn( '' );
 		// No revisions here: finding a change again is covered with real ones in tests/Integration.
 		Functions\when( 'wp_get_post_revisions' )->justReturn( [] );
 		// Mirrors core: keys prefixed with an underscore are protected. The second

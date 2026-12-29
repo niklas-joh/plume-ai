@@ -14,7 +14,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Content\PostDrafting;
 use Plume\Core\Connection;
-use Plume\Core\ModuleRegistry;
 use Plume\Core\OwnKeyEnding;
 use Plume\Modules\Chat\AnsweringProvider;
 use Plume\Modules\Chat\DraftPage;
@@ -64,10 +63,10 @@ class ChatPage {
 	 * Every link that offers to write a post uses this, so they all appear and disappear together.
 	 *
 	 * @since 2.6.0
-	 * @return string '' unless chat is on and the current user may have a post drafted.
+	 * @return string '' unless the current user may have a post drafted.
 	 */
 	public static function write_url(): string {
-		$allowed = ( new ModuleRegistry() )->is_enabled( 'chat' ) && PostDrafting::is_allowed( new ToolRegistry() );
+		$allowed = PostDrafting::is_allowed( new ToolRegistry() );
 
 		return $allowed ? esc_url_raw( admin_url( 'admin.php?page=plume&plume_starter=' . StarterRunner::WRITE_POST ) ) : '';
 	}
@@ -75,19 +74,41 @@ class ChatPage {
 	/**
 	 * Enqueue the admin script and stylesheet, and localise runtime data.
 	 *
-	 * While the first card is due, nothing that could ask the model catalogue is
-	 * resolved, so no request leaves the site before an administrator has chosen.
-	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Localises `streaming` (see StreamingCapability::for_client()).
 	 * @since 2.6.0 Localises `connection`, `chatEnabled`, `voice`, `links`, `credits`, `canDraftPosts` and `draftCredits`.
 	 * @since NEXT_VERSION Localises `canWriteSeo` and `draftView`.
 	 * @since NEXT_VERSION Localises `canMakePage`, `samples` and `pageDesign`.
+	 * @since NEXT_VERSION Chat has no switch, so `chatEnabled` is gone.
 	 * @return void
 	 */
 	private static function enqueue_assets(): void {
 		ScreenAssets::enqueue_script( 'admin' );
 
+		$data = self::chat_data();
+		wp_localize_script(
+			'plume-admin',
+			'plumeData',
+			[
+				'nonce'   => wp_create_nonce( 'wp_rest' ),
+				'samples' => SamplePage::urls( $data['connection'] ),
+			] + $data
+		);
+
+		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
+	}
+
+	/**
+	 * What a chat screen starts from: Plume's own, and the chat in the editor.
+	 *
+	 * Holds no nonce, so it can also be answered over REST. While the first card is due,
+	 * nothing that could ask the model catalogue is resolved, so no request leaves the
+	 * site before an administrator has chosen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	public static function chat_data(): array {
 		$settings = new ProviderSettings();
 		$factory  = new ProviderFactory( $settings );
 		$tier     = TierManager::get_user_tier();
@@ -122,51 +143,45 @@ class ChatPage {
 			$chosen_design = [ 'current' => $chosen_id ] + PageLooks::label( $chosen_id );
 		}
 
-		wp_localize_script(
-			'plume-admin',
-			'plumeData',
-			[
-				'nonce'           => wp_create_nonce( 'wp_rest' ),
-				'restUrl'         => esc_url_raw( rest_url( 'plume/v1' ) ),
-				'currentPostId'   => 0,
-				'isPaid'          => TierManager::is_paid(),
-				'siteTitle'       => get_bloginfo( 'name' ),
-				'defaultProvider' => $default_slug,
-				'chatModel'       => $chat_model,
-				'publishCaps'     => self::publish_caps(),
-				'wordCountType'   => wp_get_word_count_type(),
-				'websiteUrl'      => PLUME_WEBSITE_URL,
-				'settingsUrl'     => AdminMenu::settings_url(),
-				'creditStatus'    => CreditStatus::for_user(),
-				// The badge on the chat home: only when chat spends Plume credits, and not behind the first card.
-				'credits'         => $connection['showCard'] || ! $connection['usesPlume'] ? null : CreditStatus::left(),
-				'flowUrls'        => AdminMenu::flow_urls(),
-				'streaming'       => StreamingCapability::for_client(),
-				'connection'      => $connection,
-				'samples'         => SamplePage::urls( $connection ),
-				'ownKeyEnding'    => OwnKeyEnding::for_credit_actions(),
-				'chatEnabled'     => ( new ModuleRegistry() )->is_enabled( 'chat' ),
-				'voice'           => self::voice_data( get_current_user_id() ),
-				'links'           => AdminMenu::home_links(),
-				'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
-				// Off means a new draft is reviewed as before, unlike a draft the theme cannot show.
-				'draftView'       => DraftPage::enabled(),
-				'canWriteSeo'     => ( new ToolRegistry() )->is_available( 'generate_seo_meta' ),
-				'canMakePage'     => $can_make_page,
-				'pageDesign'      => $chosen_design,
-				// No price is stated for a draft that Claude connected in WordPress writes.
-				'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
-			]
-		);
-
-		ScreenAssets::enqueue_style( 'admin', [ 'wp-components' ] );
+		return [
+			'restUrl'         => esc_url_raw( rest_url( 'plume/v1' ) ),
+			'currentPostId'   => 0,
+			'isPaid'          => TierManager::is_paid(),
+			'siteTitle'       => get_bloginfo( 'name' ),
+			'defaultProvider' => $default_slug,
+			'chatModel'       => $chat_model,
+			'publishCaps'     => self::publish_caps(),
+			'wordCountType'   => wp_get_word_count_type(),
+			'websiteUrl'      => PLUME_WEBSITE_URL,
+			'settingsUrl'     => AdminMenu::settings_url(),
+			'creditStatus'    => CreditStatus::for_user(),
+			// The badge on the chat home: only when chat spends Plume credits, and not behind the first card.
+			'credits'         => $connection['showCard'] || ! $connection['usesPlume'] ? null : CreditStatus::left(),
+			'flowUrls'        => AdminMenu::flow_urls(),
+			'streaming'       => StreamingCapability::for_client(),
+			'connection'      => $connection,
+			'ownKeyEnding'    => OwnKeyEnding::for_credit_actions(),
+			'voice'           => self::voice_data( get_current_user_id() ),
+			'links'           => AdminMenu::home_links(),
+			'canDraftPosts'   => PostDrafting::is_allowed( new ToolRegistry() ),
+			// Off means a new draft is reviewed as before, unlike a draft the theme cannot show.
+			'draftView'       => DraftPage::enabled(),
+			// Whether the draft beside the chat offers Publish and Schedule.
+			'draftPublish'    => ToolPermissions::may_publish( 'post' ) && ! ToolPermissions::is_off( ToolPermissions::PUBLISH_POST ),
+			'canWriteSeo'     => ( new ToolRegistry() )->is_available( 'generate_seo_meta' ),
+			'canMakePage'     => $can_make_page,
+			'pageDesign'      => $chosen_design,
+			// No price is stated for a draft that Claude connected in WordPress writes.
+			'draftCredits'    => 'connected' === $factory->default_text_route( $tier ) ? 0 : WorkerConfig::known( $tier )['prices']['generator'],
+		];
 	}
 
 	/**
 	 * How the site reaches a model, for the first card, the notices on the home, Settings and
 	 * "Plan and usage".
 	 *
-	 * Reads options and core's connector list only, so nothing leaves the site.
+	 * Reads options and core's connector list, so nothing leaves the site before Plume credits are
+	 * chosen. Then `drawsPictures` can ask the service for its settings, about once an hour.
 	 *
 	 * `ownWriter` is the default provider where its own key or Ollama writes, else ''.
 	 * `keySetAside` is 'claude' or 'ollama' where a choice keeps it saved and unused.
@@ -174,7 +189,8 @@ class ChatPage {
 	 * @since 2.6.0
 	 * @since 2.7.0 Adds the provider keys, and what became of a saved key.
 	 * @since 2.7.0 Adds `ownKeyNotice`, `ownKeyLines`, `newKeys` and `newKeysClosed`.
-	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, connectorsUrl: string, usesConnected: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
+	 * @since NEXT_VERSION Adds `drawsPictures`.
+	 * @return array{route: string, showCard: bool, canChoose: bool, usesPlume: bool, ownWriter: string, mustChoose: bool, keySetAside: string, creditsRefused: bool, paidPlan: bool, hasOwnKey: bool, hasAiClient: bool, askUsage: bool, freeCredits: int, problem: string, regionBlocked: bool, regionMessage: string, providerReady: bool, connectorsUrl: string, usesConnected: bool, drawsPictures: bool, usesOllama: bool, isPro: bool, ownKeyNotice: ?array{kind: string, message: string, choose: bool}, ownKeyLines: array{claude: string, ollama: string}, newKeys: array{claude: bool, ollama: bool}, newKeysClosed: bool}
 	 */
 	public static function connection_data(): array {
 		$settings   = new ProviderSettings();
@@ -221,6 +237,8 @@ class ChatPage {
 				? admin_url( ProviderPrompt::CONNECTORS_PAGE )
 				: '',
 			'usesConnected'  => $connected,
+			// Whether Plume credits make pictures on this site.
+			'drawsPictures'  => ProviderFactory::offers_plume_pictures(),
 			'usesOllama'     => 'ollama' === $slug,
 			'isPro'          => LicencePanel::pro_is_active(),
 			// Null for anyone but an administrator, and once they dismissed it.

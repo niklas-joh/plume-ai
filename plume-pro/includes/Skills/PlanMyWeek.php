@@ -24,17 +24,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Looks at the next week of the calendar, thinks of a post for each free day and writes it.
  *
- * Every post is saved as a dated proposal in the review inbox. Nothing is scheduled or published
- * until a person approves it. The date is a fact this class computes from the calendar, never
+ * Every post is saved as a draft dated on its day. Nothing is scheduled or published until a person
+ * does so in the editor. The date is a fact this class computes from the calendar, never
  * something the model chooses. The run reads only the site's own categories and titles, so it never
- * reads outside text and is never tainted.
+ * reads outside text.
  *
  * Steps, with one text request at most in each, so no request runs long:
  *
  *  1. `gather`: checks it is licensed and, for a scheduled run, on and not paused, takes a lock so two runs cannot overlap,
  *     and asks for the free days.
  *  2. `ideas`: one request for one idea per day.
- *  3. `write`: one post a step, each saved as a proposal before the next is written, so a run that
+ *  3. `write`: one post a step, each saved as a draft before the next is written, so a run that
  *     stops part way keeps what it already paid for.
  *
  * Unless a person chose "Plan now", each request goes to Plume's background service as a batch job at
@@ -91,7 +91,7 @@ final class PlanMyWeek implements StepHandler {
 	 * per cent), so a live run keeps its lock. A run the engine ends without letting this class finish (Stop, the
 	 * person removed, 26 hours without a result) frees its lock after this long. A site that WP-Cron visits more than
 	 * this late could start a second run; that is bounded by the run budget, one waiting job per run and the
-	 * service's three waiting jobs per site, and a day that already holds a proposal is not planned twice.
+	 * service's three waiting jobs per site, and a day that already holds a planned draft is not planned twice.
 	 *
 	 * @since 2.5.0
 	 */
@@ -193,7 +193,7 @@ final class PlanMyWeek implements StepHandler {
 	}
 
 	/**
-	 * A person must be able to publish posts, because each post it proposes is a scheduled one.
+	 * A person must be able to publish posts, because each draft it saves is dated for scheduling.
 	 *
 	 * @since 2.5.0
 	 * @return string
@@ -341,7 +341,7 @@ final class PlanMyWeek implements StepHandler {
 	}
 
 	/**
-	 * Step three, repeated: write the next post and save it as a proposal dated on its day. On a batch run a post
+	 * Step three, repeated: write the next post and save it as a draft dated on its day. On a batch run a post
 	 * takes two or more steps: one sends it, the next collect it, and the one that collects it also saves it.
 	 *
 	 * @since 2.5.0
@@ -398,14 +398,9 @@ final class PlanMyWeek implements StepHandler {
 				'outline'  => $angle,
 				'content'  => (string) ( $draft['content'] ?? '' ),
 			],
-			sprintf(
-				/* translators: %s: post title. */
-				__( 'Publish the new post "%s" on its day', 'plume-pro' ),
-				$title
-			),
 			$day . 'T' . self::POST_TIME
 		);
-		$charged = ! empty( $draft['unexpected_charge'] );
+		$charged  = ! empty( $draft['unexpected_charge'] );
 		if ( isset( $proposed['error'] ) ) {
 			// Refused, for example because scheduling is switched off in Plume. The post was paid for, so
 			// pause the weeks that follow instead of paying for another one every week.
@@ -416,14 +411,14 @@ final class PlanMyWeek implements StepHandler {
 				PlanMyWeekSettings::set_paused(
 					sprintf(
 						/* translators: %s: the reason Plume gave, for example that scheduling is switched off. */
-						__( 'Planning is paused. Plume could not save a post for review: %s Fix that, then press Plan now.', 'plume-pro' ),
+						__( 'Planning is paused. Plume could not save a draft: %s Fix that, then press Plan now.', 'plume-pro' ),
 						$reason
 					)
 				);
 			}
 			$text = sprintf(
 				/* translators: %s: the reason Plume gave. */
-				__( 'Plume could not save a post for review: %s', 'plume-pro' ),
+				__( 'Plume could not save a draft: %s', 'plume-pro' ),
 				$reason
 			);
 			return $this->finish( $token, $charged ? $text . ' ' . self::charge_notice() : $text );
@@ -717,14 +712,14 @@ final class PlanMyWeek implements StepHandler {
 		if ( $saved >= $planned ) {
 			return sprintf(
 				/* translators: %d: number of posts. */
-				_n( 'Proposed %d post for the coming week. It is waiting for your review.', 'Proposed %d posts for the coming week. They are waiting for your review.', $saved, 'plume-pro' ),
+				_n( 'Saved %d draft to your Calendar.', 'Saved %d drafts to your Calendar.', $saved, 'plume-pro' ),
 				$saved
 			);
 		}
 
 		return sprintf(
 			/* translators: 1: posts saved, 2: posts it set out to write. */
-			__( 'Proposed %1$d of %2$d posts for the coming week.', 'plume-pro' ),
+			__( 'Saved %1$d of %2$d drafts to your Calendar.', 'plume-pro' ),
 			$saved,
 			$planned
 		);

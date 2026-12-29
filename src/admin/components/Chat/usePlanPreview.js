@@ -14,7 +14,7 @@ import apiFetch from '@wordpress/api-fetch';
  * @param {string} plan.id          Plan ID.
  * @param {string} [plan.plan_type] 'update', otherwise a new post.
  * @param {?string} [editedText]    Body of a new post as the person changed it.
- * @return {{status: string, preview: (Object|null), error: (string|null), canRetry: boolean, retry: Function}} `status` is 'loading', 'ready' or 'error'; `error` is the server's message, when it sent one.
+ * @return {{status: string, preview: (Object|null), error: (string|null), httpStatus: (number|null), canRetry: boolean, retry: Function}} `status` is 'loading', 'ready' or 'error'; `error` is the server's message, when it sent one, and `httpStatus` the status it answered with.
  */
 export default function usePlanPreview( plan, editedText = null ) {
 	const isCreate = plan.plan_type !== 'update';
@@ -53,6 +53,7 @@ export default function usePlanPreview( plan, editedText = null ) {
 					key,
 					status: 'error',
 					error: err?.message ?? null,
+					httpStatus: httpStatus ?? null,
 					// A 4xx answer will not change on a second try.
 					canRetry: ! ( httpStatus >= 400 && httpStatus < 500 ),
 				} );
@@ -70,6 +71,7 @@ export default function usePlanPreview( plan, editedText = null ) {
 		status: current?.status ?? 'loading',
 		preview: current?.preview ?? null,
 		error: current?.error ?? null,
+		httpStatus: current?.httpStatus ?? null,
 		canRetry: current?.canRetry ?? false,
 		retry,
 	};

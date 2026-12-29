@@ -9,6 +9,7 @@
 import { store as commandsStore } from '@wordpress/commands';
 import { dispatch, useSelect } from '@wordpress/data';
 import { useMemo } from '@wordpress/element';
+import { requestOpenChat } from '../shared/openChat';
 import { SURFACE_COMMAND_PALETTE } from '../shared/surfaces';
 import { NEXT_STEP_TRIGGER, recordNextStepClick } from '../shared/telemetry';
 import { buildPostCommands, buildStaticCommands } from './commands';
@@ -85,8 +86,7 @@ if ( data && commandsStore ) {
 	buildStaticCommands( data, {
 		navigate,
 		record,
-		openSidebar: ( id ) =>
-			dispatch( 'core/edit-post' ).openGeneralSidebar( id ),
+		openChat: requestOpenChat,
 	} ).forEach( ( command ) => registerCommand( command ) );
 
 	registerCommandLoader( {

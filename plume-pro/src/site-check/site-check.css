@@ -1,0 +1,206 @@
+/* The site check: the parts it adds to the list and page layout of a change across the site. */
+
+body.wp-admin[class*="_page_plume-site-check"] #wpcontent {
+	padding-inline-start: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-check"] #wpbody-content {
+	padding-bottom: 0;
+}
+
+body.wp-admin[class*="_page_plume-site-check"] #wpfooter {
+	display: none;
+}
+
+.plume-check-screen > .wp-header-end {
+	display: none;
+}
+
+.plume-check .plume-words__header > strong {
+	margin-inline-end: auto;
+}
+
+.plume-check .plume-words__again {
+	margin-inline-start: 0;
+}
+
+.plume-check .plume-words__header {
+	flex-wrap: wrap;
+	justify-content: flex-start;
+}
+
+.plume-check-switch {
+	white-space: nowrap;
+}
+
+/* On a phone the switches take a line of their own, under the title and its buttons. */
+@media (max-width: 600px) {
+
+	.plume-check-switch {
+		order: 1;
+	}
+}
+
+/* The tick's room is kept, so that rows with and without one line up. */
+.plume-check-tick {
+	flex: none;
+	width: 20px;
+}
+
+.plume-check-dead {
+	text-decoration: underline 2px var(--plume-color-error);
+	text-underline-offset: 4px;
+}
+
+.plume-check ins {
+	padding-inline: 3px;
+	border-radius: var(--plume-radius-sm);
+	background: var(--plume-color-success-subtle);
+	font-weight: 600;
+	text-decoration: none;
+}
+
+.plume-check-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2) var(--plume-space-4);
+}
+
+.plume-check-warning {
+	color: var(--plume-color-error-text);
+}
+
+.plume-check-address {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--plume-space-2);
+	margin-block: var(--plume-space-2);
+}
+
+.plume-check-address > .components-base-control {
+	width: 100%;
+}
+
+.plume-check-found {
+	width: 100%;
+	scroll-margin-bottom: 96px;
+	margin: 0;
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-bg);
+	box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+.plume-check-found li {
+	margin: 0;
+}
+
+.plume-check .plume-check-found .components-button {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	width: 100%;
+	height: auto;
+	padding: var(--plume-space-2) var(--plume-space-3);
+}
+
+.plume-check-found span {
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-check-page {
+	scroll-margin-bottom: 96px;
+}
+
+.plume-check-page__head {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-3);
+}
+
+.plume-check-page__head .plume-words-row__title {
+	flex: 1;
+	min-width: 0;
+}
+
+/* A price stands beside its button here, not on a line of its own. */
+.plume-check .plume-words__cost {
+	flex: none;
+}
+
+.plume-check .components-textarea-control__input {
+	width: 100%;
+	font-size: var(--plume-touch-font-size);
+}
+
+.plume-check-fold,
+.plume-check-back {
+	margin-block: var(--plume-space-4);
+}
+
+.plume-check-fold > summary {
+	cursor: pointer;
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-check-fold ul {
+	overflow-wrap: anywhere;
+}
+
+/* A page's entry in search results. */
+.plume-check__search {
+	overflow-y: auto;
+}
+
+.plume-check-result {
+	padding: var(--plume-space-4) var(--plume-space-5);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-bg);
+	font-family: Arial, sans-serif;
+	overflow-wrap: anywhere;
+}
+
+.plume-check-result p {
+	margin: 0 0 var(--plume-space-2);
+}
+
+.plume-check .plume-check-result__site {
+	display: flex;
+	align-items: center;
+	gap: var(--plume-space-3);
+}
+
+.plume-check-result__site > span[aria-hidden] {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--plume-color-surface-2);
+}
+
+.plume-check-result__site small {
+	display: block;
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-check .plume-check-result__title {
+	color: #1a0dab;
+	font-size: 19px;
+}
+
+.plume-check .plume-check-result__text {
+	color: #4d5156;
+}
+
+@media (max-width: 860px) {
+
+	/* The search card needs less room than a whole page. */
+	.plume-check .plume-check__search {
+		flex: 0 1 auto;
+		max-height: 45%;
+	}
+}

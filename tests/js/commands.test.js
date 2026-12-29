@@ -8,8 +8,8 @@ import { isValidElement } from 'react';
 import {
 	buildPostCommands,
 	buildStaticCommands,
-	PLUME_SIDEBAR_ID,
 } from '../../src/commands/commands';
+import { OPEN_CHAT_EVENT, requestOpenChat } from '../../src/shared/openChat';
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -20,7 +20,6 @@ const mockStore = {
 	commandsStore: { name: 'core/commands' },
 	registerCommand: jest.fn(),
 	registerCommandLoader: jest.fn(),
-	openGeneralSidebar: jest.fn(),
 	editor: null,
 };
 
@@ -37,13 +36,10 @@ jest.mock(
 jest.mock(
 	'@wordpress/data',
 	() => ( {
-		dispatch: ( store ) =>
-			store === 'core/edit-post'
-				? { openGeneralSidebar: mockStore.openGeneralSidebar }
-				: {
-						registerCommand: mockStore.registerCommand,
-						registerCommandLoader: mockStore.registerCommandLoader,
-				  },
+		dispatch: () => ( {
+			registerCommand: mockStore.registerCommand,
+			registerCommandLoader: mockStore.registerCommandLoader,
+		} ),
 		useSelect: ( callback ) =>
 			callback( ( name ) =>
 				'core/editor' === name ? mockStore.editor : undefined
@@ -72,13 +68,10 @@ const names = ( commands ) => commands.map( ( c ) => c.name );
 const byName = ( commands, name ) => commands.find( ( c ) => c.name === name );
 
 describe( 'buildStaticCommands', () => {
-	const deps = () => ( { navigate: jest.fn(), openSidebar: jest.fn() } );
+	const deps = () => ( { navigate: jest.fn() } );
 
 	it( 'offers every command when every URL is available', () => {
-		const commands = buildStaticCommands(
-			{ urls: URLS, editorSidebar: '' },
-			deps()
-		);
+		const commands = buildStaticCommands( { urls: URLS }, deps() );
 		expect( names( commands ) ).toEqual( [
 			'plume/ask',
 			'plume/generate-post',
@@ -120,31 +113,27 @@ describe( 'buildStaticCommands', () => {
 		expect( buildStaticCommands( undefined, deps() ) ).toEqual( [] );
 	} );
 
-	it( 'opens the Plume sidebar from "Ask Plume" in the post editor', () => {
-		const d = deps();
+	it.each( [
+		[ 'the chat in the editor where there is one', true, [] ],
+		[ "Plume's own screen elsewhere", false, [ [ URLS.chat ] ] ],
+	] )( '"Chat with Plume" opens %s', ( _, took, navigations ) => {
+		const d = { ...deps(), openChat: jest.fn( () => took ) };
 		const close = jest.fn();
-		const commands = buildStaticCommands(
-			{ urls: URLS, editorSidebar: '1' },
-			d
-		);
-		byName( commands, 'plume/ask' ).callback( { close } );
+		byName(
+			buildStaticCommands( { urls: URLS }, d ),
+			'plume/ask'
+		).callback( { close } );
+
 		expect( close ).toHaveBeenCalled();
-		expect( d.openSidebar ).toHaveBeenCalledWith( 'plume/plume-sidebar' );
-		expect( PLUME_SIDEBAR_ID ).toBe( 'plume/plume-sidebar' );
-		expect( d.navigate ).not.toHaveBeenCalled();
+		expect( d.navigate.mock.calls ).toEqual( navigations );
 	} );
 
-	it( 'closes and goes to Chat when editorSidebar is empty', () => {
-		const d = deps();
-		const close = jest.fn();
-		const commands = buildStaticCommands(
-			{ urls: URLS, editorSidebar: '' },
-			d
-		);
-		byName( commands, 'plume/ask' ).callback( { close } );
-		expect( close ).toHaveBeenCalled();
-		expect( d.openSidebar ).not.toHaveBeenCalled();
-		expect( d.navigate ).toHaveBeenCalledWith( URLS.chat );
+	it( 'asks for the chat with an event the editor column can cancel', () => {
+		const take = ( event ) => event.preventDefault();
+		expect( requestOpenChat() ).toBe( false );
+		window.addEventListener( OPEN_CHAT_EVENT, take );
+		expect( requestOpenChat() ).toBe( true );
+		window.removeEventListener( OPEN_CHAT_EVENT, take );
 	} );
 
 	it.each( [
@@ -164,27 +153,27 @@ describe( 'buildStaticCommands', () => {
 
 describe( 'buildStaticCommands recording', () => {
 	it.each( [
-		[ 'plume/ask', 'chat', '' ],
-		[ 'plume/ask', 'chat', '1' ],
-		[ 'plume/generate-post', 'generator', '' ],
-		[ 'plume/seo-missing', 'seo_list', '' ],
-		[ 'plume/settings', 'settings', '' ],
-	] )( '%s records %s before it leaves (editorSidebar "%s")', ( name, step, editorSidebar ) => {
-		const order = [];
-		const d = {
-			navigate: jest.fn( () => order.push( 'navigate' ) ),
-			openSidebar: jest.fn( () => order.push( 'sidebar' ) ),
-			record: jest.fn( ( s ) => order.push( `record:${ s }` ) ),
-		};
-		byName(
-			buildStaticCommands( { urls: URLS, editorSidebar }, d ),
-			name
-		).callback( { close: () => order.push( 'close' ) } );
-		expect( d.record ).toHaveBeenCalledTimes( 1 );
-		expect( order[ 0 ] ).toBe( `record:${ step }` );
-		expect( order[ 1 ] ).toBe( 'close' );
-		expect( order ).toHaveLength( 3 );
-	} );
+		[ 'plume/ask', 'chat' ],
+		[ 'plume/generate-post', 'generator' ],
+		[ 'plume/seo-missing', 'seo_list' ],
+		[ 'plume/settings', 'settings' ],
+	] )(
+		'%s records %s before it leaves',
+		( name, step ) => {
+			const order = [];
+			const d = {
+				navigate: jest.fn( () => order.push( 'navigate' ) ),
+				record: jest.fn( ( s ) => order.push( `record:${ s }` ) ),
+			};
+			byName( buildStaticCommands( { urls: URLS }, d ), name ).callback( {
+				close: () => order.push( 'close' ),
+			} );
+			expect( d.record ).toHaveBeenCalledTimes( 1 );
+			expect( order[ 0 ] ).toBe( `record:${ step }` );
+			expect( order[ 1 ] ).toBe( 'close' );
+			expect( order ).toHaveLength( 3 );
+		}
+	);
 
 	it( 'still runs the command when recording throws', () => {
 		const navigate = jest.fn();
@@ -193,7 +182,6 @@ describe( 'buildStaticCommands recording', () => {
 				{ urls: URLS },
 				{
 					navigate,
-					openSidebar: jest.fn(),
 					record: () => {
 						throw new Error( 'telemetry down' );
 					},
@@ -281,7 +269,6 @@ describe( 'index.js registration', () => {
 		mockStore.commandsStore = { name: 'core/commands' };
 		mockStore.registerCommand.mockClear();
 		mockStore.registerCommandLoader.mockClear();
-		mockStore.openGeneralSidebar.mockClear();
 		mockStore.editor = null;
 	} );
 
@@ -296,14 +283,14 @@ describe( 'index.js registration', () => {
 	} );
 
 	it( 'registers nothing, without throwing, when the commands store is missing', () => {
-		window.plumeCommands = { urls: URLS, editorSidebar: '' };
+		window.plumeCommands = { urls: URLS };
 		mockStore.commandsStore = undefined;
 		expect( load ).not.toThrow();
 		expect( mockStore.registerCommand ).not.toHaveBeenCalled();
 	} );
 
 	it( 'registers the static commands and the current-post loader', () => {
-		window.plumeCommands = { urls: URLS, editorSidebar: '' };
+		window.plumeCommands = { urls: URLS };
 		load();
 		expect( mockStore.registerCommand ).toHaveBeenCalledTimes( 4 );
 		expect( mockStore.registerCommandLoader ).toHaveBeenCalledTimes( 1 );
@@ -313,20 +300,8 @@ describe( 'index.js registration', () => {
 		expect( typeof loader.hook ).toBe( 'function' );
 	} );
 
-	it( 'opens the sidebar through core/edit-post', () => {
-		window.plumeCommands = { urls: URLS, editorSidebar: '1' };
-		load();
-		const ask = mockStore.registerCommand.mock.calls
-			.map( ( [ c ] ) => c )
-			.find( ( c ) => c.name === 'plume/ask' );
-		ask.callback( { close: jest.fn() } );
-		expect( mockStore.openGeneralSidebar ).toHaveBeenCalledWith(
-			'plume/plume-sidebar'
-		);
-	} );
-
 	it( 'records a command use as a command_palette next_step_click', () => {
-		window.plumeCommands = { urls: URLS, editorSidebar: '1' };
+		window.plumeCommands = { urls: URLS };
 		// The isolate loads its own api-fetch stub, the one index.js posts through.
 		const { apiFetch } = load();
 		mockStore.registerCommand.mock.calls
@@ -336,7 +311,11 @@ describe( 'index.js registration', () => {
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( apiFetch.mock.calls[ 0 ][ 0 ].data ).toEqual( {
 			event: 'next_step_click',
-			props: { surface: 'command_palette', step: 'chat', trigger: 'command' },
+			props: {
+				surface: 'command_palette',
+				step: 'chat',
+				trigger: 'command',
+			},
 		} );
 	} );
 

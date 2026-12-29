@@ -258,6 +258,7 @@ class TierStatusPageTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( 'Get Plume Pro', $output );
+		$this->assertStringContainsString( 'Moved, or changed your number?', $output );
 		$this->assertStringContainsString( 'admin-post.php?action=plume_upgrade&plan=pro&_wpnonce=nonce-plume_upgrade', $output );
 		$this->assertStringNotContainsString( 'plan=monthly', $output );
 		$this->assertStringNotContainsString( 'plan=annual', $output );

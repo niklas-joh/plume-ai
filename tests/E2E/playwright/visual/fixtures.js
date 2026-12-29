@@ -120,7 +120,6 @@ const PLUME_DATA = {
 	// Off by default, so the JSON chat screens keep their exact requests;
 	// the streaming screens turn it on (STREAMING_ON).
 	streaming: { enabled: false, mode: 'auto', probe: false },
-	chatEnabled: true,
 	chatModel: '',
 	settingsUrl: '/wp-admin/admin.php?page=plume-settings',
 	connection: {
@@ -139,14 +138,11 @@ const PLUME_DATA = {
 	credits: { left: 3760, limit: 5000 },
 	links: {
 		usage: '/wp-admin/admin.php?page=plume-settings&tab=usage',
-		// What Plume Pro adds: its links, and the line for work that waits.
-		extra: [
-			{
-				label: 'Calendar',
-				url: '/wp-admin/admin.php?page=plume-calendar',
-			},
-		],
-		notice: null,
+		// What Plume Pro adds: the row for work that waits.
+		notice: {
+			text: '2 drafts to review',
+			url: '/wp-admin/admin.php?page=plume-calendar',
+		},
 	},
 	voice: { saved: false, language: '', locale: 'en_GB' },
 };
@@ -316,7 +312,6 @@ const SETTINGS = {
 	image_provider: 'openai',
 	site_voice: 'Warm, practical and concise. British English.',
 	enabled_modules: [
-		'chat',
 		'seo',
 		'images',
 		'usage',
@@ -587,61 +582,12 @@ const CALENDAR_POSTS = [
 	calendarPost( 35, 'Meet the team', 'future', '2026-01-27T09:00:00' ),
 	// Undated: date equals modified, so it is listed in the drafts tray and not on the grid.
 	calendarPost( 36, 'Notes for a winter soup post', 'draft', '2026-01-12T08:00:00', '2026-01-12T08:00:00' ),
-];
-
-/**
- * One proposal as `GET /plume-pro/v1/inbox/proposals` presents it.
- *
- * @param {Object} over Fields to change.
- * @return {Object} Proposal.
- */
-const inboxProposal = ( over ) => ( {
-	id: 1,
-	tool: 'plan_post',
-	kind: 'new_post',
-	summary: 'Write a post',
-	title: '',
-	scheduledFor: '',
-	canSchedule: true,
-	datePassed: false,
-	status: 'waiting',
-	createdAt: '2026-01-14T07:00:00Z',
-	decidedAt: '',
-	reason: '',
-	run: {
-		id: 5,
-		skill: 'Weekly Briefing',
-		status: 'done',
-		spent: 0,
-		tainted: false,
+	// A draft Plan my week saved for a day, so it is marked "To review".
+	{
+		...calendarPost( 37, 'Five winter soups worth making twice', 'draft', '2026-01-16T09:00:00' ),
+		plume_planned: true,
 	},
-	needsSingleReview: false,
-	canApply: true,
-	blockedReason: '',
-	lastError: '',
-	result: { postId: 0, editUrl: '', message: '' },
-	...over,
-} );
-
-const INBOX_PROPOSALS = {
-	items: [
-		inboxProposal( {
-			id: 41,
-			summary: 'Write a post about winter soups',
-			title: 'Five winter soups worth making twice',
-			scheduledFor: '2026-01-22T09:00',
-		} ),
-		inboxProposal( {
-			id: 42,
-			summary: 'Write a post about pantry staples',
-			title: 'The pantry staples we never run out of',
-			scheduledFor: '2026-01-29T09:00',
-		} ),
-	],
-	total: 2,
-};
-
-const INBOX_EMPTY = { items: [], total: 0 };
+];
 
 /**
  * One run as `GET /plume-pro/v1/activity/runs` presents it.
@@ -651,8 +597,8 @@ const INBOX_EMPTY = { items: [], total: 0 };
  */
 const activityRun = ( over ) => ( {
 	id: 1,
-	skill: 'weekly-briefing',
-	label: 'Weekly Briefing',
+	skill: 'plan-my-week',
+	label: 'Plan my week',
 	ownerName: '',
 	status: 'done',
 	triggerType: 'schedule',
@@ -667,22 +613,13 @@ const activityRun = ( over ) => ( {
 	summary: '',
 	outcome: '',
 	errors: [],
-	links: [],
-	moreLinks: 0,
 	canStop: false,
 	...over,
 } );
 
 const RUNS_UPCOMING = {
-	items: [
-		activityRun( {
-			id: 51,
-			status: 'queued',
-			startedAt: '',
-			nextRunAt: '2026-01-19T07:00:00Z',
-		} ),
-	],
-	total: 1,
+	items: [],
+	total: 0,
 	queueAvailable: true,
 	schedule: {
 		label: 'Plan my week',
@@ -721,16 +658,7 @@ const RUNS_HISTORY = {
 			steps: 4,
 			spent: 6,
 			budget: 20,
-			summary: 'Looked at 12 posts and found two worth a refresh.',
-			outcome: 'Proposed 2 changes: 1 approved and 1 rejected.',
-			links: [
-				{
-					proposalId: 301,
-					summary: 'New post: Spring gift ideas',
-					url: '/wp-admin/post.php?post=1&action=edit',
-					canUndo: true,
-				},
-			],
+			summary: 'Saved 2 drafts to your Calendar.',
 		} ),
 		activityRun( {
 			id: 54,
@@ -765,7 +693,7 @@ const DRAFT_PAGE_SECTIONS = [
 	`<!-- wp:paragraph --><p>Find us at ${ PAGE_DETAIL } and order ahead on ${ PAGE_DETAIL_PHONE }. <a href="/menu/">See the menu</a></p><!-- /wp:paragraph -->`,
 ];
 
-/** `plumeData` of the editor on that page: its design, the change box and the checks. */
+/** `plumeData` of the editor on that page: its design, changes from chat and the checks. */
 const EDITOR_PAGE_DATA = {
 	pageDesign: {
 		postId: DRAFT_PAGE_ID,
@@ -793,6 +721,22 @@ const EDITOR_PAGE_DATA = {
 
 /** POST /page-changes/{id}: the second section reworded, the rest kept. */
 const PAGE_CHANGE_REQUEST = 'Make the introduction warmer';
+/** POST /conversations/{id}/messages for it: chat leaves the change to the editor. */
+const PAGE_CHANGE_ASKED = {
+	content:
+		'You asked for a change to this page. Plume makes it in the editor, where you can check it and undo it.',
+	model: 'claude-sonnet-4-5',
+	model_label: 'Claude Sonnet 4.5',
+	tokens: 120,
+	credits: 2,
+	edit_card: {
+		id: DRAFT_PAGE_ID,
+		title: DRAFT_PAGE_TITLE,
+		request: PAGE_CHANGE_REQUEST,
+		edit_url: `/wp-admin/post.php?post=${ DRAFT_PAGE_ID }&action=edit`,
+		post: true,
+	},
+};
 const PAGE_CHANGE_REPLY = {
 	answer: 'I made the introduction warmer.',
 	changes: [ { op: 'text', before: PAGE_INTRO, after: PAGE_INTRO_WARMER } ],
@@ -1161,6 +1105,7 @@ module.exports = {
 	DRAFT_PAGE_SECTIONS,
 	EDITOR_PAGE_DATA,
 	PAGE_CHANGE_REQUEST,
+	PAGE_CHANGE_ASKED,
 	PAGE_CHANGE_REPLY,
 	PAGE_CARD_THREAD,
 	PAGE_CARD_STATE,
@@ -1171,8 +1116,6 @@ module.exports = {
 	PLAN_CREATE_PREVIEW,
 	FIXED_NOW,
 	CALENDAR_POSTS,
-	INBOX_PROPOSALS,
-	INBOX_EMPTY,
 	RUNS_UPCOMING,
 	RUNS_RUNNING,
 	RUNS_HISTORY,
@@ -1264,9 +1207,9 @@ Object.assign( module.exports, {
 	CONTENT_GAPS_NO_POSTS: contentGaps( 0, 0 ),
 } );
 
-// ── Editor sidebar chat ───────────────────────────────────────────────────────
+// ── Chat beside the post ───────────────────────────────────────────────────────
 // GET /plume/v1/conversations?post_id= and GET /conversations/7/messages: the
-// thread MiniChat resumes when the sidebar opens.
+// thread the chat resumes beside the post.
 Object.assign( module.exports, {
 	EDITOR_CONVERSATIONS: [
 		{ id: 7, title: 'Tighten the intro', updated_at: UPDATED },

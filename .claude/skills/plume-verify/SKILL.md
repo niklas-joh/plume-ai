@@ -6,7 +6,7 @@ description: Use before marking a Plume PR ready or saying work is done, to choo
 # Plume verify
 
 Proof comes from running the thing, not from reading the diff. This skill says which proof fits
-which change, what a cloud session can and cannot run, and how to write the evidence in the PR.
+which change, what a cloud session can and cannot run, and how to write the evidence on the PR.
 It adds to `verification-before-completion`, which still applies.
 
 ## 1. Write the finish line first
@@ -16,8 +16,8 @@ count as done. Use the Goal / Context / Validation layout in `.claude/CLAUDE.md`
 ("Thread briefs and verification evidence"). A scenario names what is done and what is seen,
 for example "Save the settings with an empty key, and the screen shows the inline error".
 If the request gives you nothing to write one from, write the most likely scenario and record
-that reading under Assumptions. Stop only when the autonomy policy's `agent:blocked` conditions
-apply.
+that reading under Assumptions (section 4). Stop only when the autonomy policy's `agent:blocked`
+conditions apply.
 
 ## 2. Pick the evidence by change type
 
@@ -45,16 +45,21 @@ A change can need more than one row. A change to a provider and its settings scr
 ## 4. Record the evidence in two steps
 
 CI-only evidence (end-to-end, screenshots, Real Integration) does not exist while the PR is a
-draft, so the record is written twice.
+draft, so the record is written twice. It lives in one comment on the PR, the verification
+comment, never in the description (`.claude/CLAUDE.md`, "What goes where on a PR").
 
-1. **Before marking ready.** Under `## Test plan`, list each scenario. Fill in the results you
-   have run yourself (PHP checks, lint, unit and script tests, proxy tests). Write
-   "pending CI" for the scenarios that only CI can run.
-2. **As soon as the CI-only checks on the ready PR finish** (step 5 of the PR flow): edit the
-   PR body and replace each "pending CI" with the result. A body edit re-runs only the title
-   check. A T0 or T1 PR can merge straight after its last check turns green, so
-   if it has already merged, post the results as a PR comment instead. A scenario that CI never
-   covers stays "not run".
+1. **As soon as the PR is open.** Post the comment, headed `## Verification`. Under
+   `### Test plan`, list each scenario. Fill in the results you have run yourself (PHP checks,
+   lint, unit and script tests, proxy tests). Write "pending CI" for the scenarios that only CI
+   can run. Under `### Assumptions`, add the technical assumptions and the simplify pass line.
+2. **As soon as the CI-only checks on the ready PR finish** (step 5 of the PR flow): edit that
+   comment and replace each "pending CI" with the result. Editing it restarts no check and works
+   after a merge too. A scenario that CI never covers stays "not run".
+
+```bash
+gh api repos/niklas-joh/plume-ai/issues/<PR number>/comments -F body=@<file> --jq .id     # post once
+gh api -X PATCH repos/niklas-joh/plume-ai/issues/comments/<comment id> -F body=@<file>    # edit it
+```
 
 Format for each line:
 
@@ -88,7 +93,7 @@ a fix pushed after the first try:
 - REST routes and saved data that a screen reads or writes
 - anything that changes what a button, tool, skill or AI request does
 
-Skip it, and say "no visible change, hands-on check skipped" under `## Test plan`, for docs and
+Skip it, and say "no visible change, hands-on check skipped" in the test plan, for docs and
 Markdown, CI and `.github/`, tests only, repo tooling under `.claude/`, dependency bumps with no
 code change, Worker-only changes (`plume-proxy/`), and comments and renames that change no
 behaviour. If unsure, run it.
@@ -105,6 +110,7 @@ $T/site.sh start --theme twentytwentyfive   # repeat on a second theme when the 
 $T/site.sh start --pro                  # with Plume Pro and a stand-in licence
 $T/site.sh start --empty                # a new site with no pages of its own
 $T/site.sh start --site                 # a small finished site: front page, menu, pictures
+$T/site.sh start --elementor            # that site with its front page made with Elementor
 $T/site.sh stop
 ```
 
@@ -204,7 +210,7 @@ and a throwaway must-use plugin that answers `api.anthropic.com`.
 
 A scenario for a Plume Pro feature, a new site or a longer feature needs its own entry in `SITES`
 in `.github/scripts/feature-try.mjs`: the `site.sh start` options it needs (`--pro`, `--empty`,
-`--theme`) and its own `--budget` for the spend guard, which refuses the first request that could go
+`--theme`, `--elementor`) and its own `--budget` for the spend guard, which refuses the first request that could go
 over it. It is tried alone. Every other scenario keeps the usual limit.
 
 The try does not cover features that run only on Plume credits, images, streaming or the Worker.
@@ -212,13 +218,13 @@ The try does not cover features that run only on Plume credits, images, streamin
 ### Paid calls
 
 The one try above is the only paid call a hands-on check makes. Never put an AI key on a try-out
-site, start a Real Integration run or add a second scenario to try a feature again. Name in the PR
-anything the change touches that neither try covers (streaming, images, batch jobs, licensed
-screens).
+site, start a Real Integration run or add a second scenario to try a feature again. Name in the
+test plan anything the change touches that neither try covers (streaming, images, batch jobs,
+licensed screens).
 
 ### What to record
 
-Add each hands-on scenario to `## Test plan`: what was done, what was seen, and what was fixed.
+Add each hands-on scenario to the test plan: what was done, what was seen, and what was fixed.
 
 ```
 - Scenario: <what is done and what is seen>

@@ -56,7 +56,7 @@ final class StepResult {
 	 * @param string              $kind  NEXT, WAIT, DONE or FAIL.
 	 * @param array<string,mixed> $state What to keep for the next step.
 	 * @param string              $text  The summary when done, the error code when failed.
-	 * @param int                 $delay Seconds the skill asked to wait. Only wait() sets it.
+	 * @param int                 $delay Seconds the skill asked to wait, from wait() or next().
 	 */
 	private function __construct(
 		public readonly string $kind,
@@ -69,11 +69,13 @@ final class StepResult {
 	 * Queue another step, keeping this state.
 	 *
 	 * @since 2.5.0
+	 * @since NEXT_VERSION Added $delay.
 	 * @param array<string,mixed> $state Plain data, stored as JSON.
+	 * @param int                 $delay Seconds to leave it before the step runs. Unlike wait(), it counts as a step.
 	 * @return self
 	 */
-	public static function next( array $state ): self {
-		return new self( self::NEXT, $state, '' );
+	public static function next( array $state, int $delay = 0 ): self {
+		return new self( self::NEXT, $state, '', max( 0, $delay ) );
 	}
 
 	/**

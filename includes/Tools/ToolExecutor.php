@@ -15,6 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Content\LayoutGuard;
 use Plume\Content\PostBlocks;
+use Plume\Modules\Chat\DraftPage;
+use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\PageEditing;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
@@ -57,6 +59,14 @@ class ToolExecutor {
 	private bool $read_others = false;
 
 	/**
+	 * The open post whose changes are made in the editor this turn, or 0.
+	 *
+	 * @since NEXT_VERSION
+	 * @var int
+	 */
+	private int $changes_post = 0;
+
+	/**
 	 * Inject the tool registry needed to validate allowed post types.
 	 *
 	 * @since 1.0.0
@@ -77,10 +87,12 @@ class ToolExecutor {
 	 * @param \WP_Post|null $open_post Post open in the editor, whose title the model is told, or null.
 	 * @param int           $user_id   WordPress user ID of the person chatting.
 	 * @param bool          $earlier   Whether an earlier message of the same chat read someone else's writing.
+	 * @param int           $changes_post The open post when a change to it is made in the editor, or 0.
 	 * @return void
 	 */
-	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false ): void {
-		$this->read_others = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
+	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false, int $changes_post = 0 ): void {
+		$this->read_others  = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
+		$this->changes_post = $changes_post;
 	}
 
 	/**
@@ -340,11 +352,14 @@ class ToolExecutor {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
-		$can_edit = \user_can( $user_id, 'edit_post', $post->ID );
-		$refusal  = $can_edit ? LayoutGuard::refusal( $post ) : null;
+		$can_edit       = \user_can( $user_id, 'edit_post', $post->ID );
+		$refusal        = $can_edit ? LayoutGuard::refusal( $post ) : null;
+		$left_to_editor = self::leaves_to_editor( $refusal ) && $this->opens_in_editor( $post, $user_id );
 
 		// A page chat will not rewrite is read as text either way, so its markup is not paid for.
-		$for_edit = null === $refusal && true === filter_var( $args['for_edit'] ?? false, FILTER_VALIDATE_BOOLEAN );
+		$for_edit = null === $refusal && ! $left_to_editor
+			&& ! ( 'page' === $post->post_type && $this->is_open_document( $post->ID ) )
+			&& true === filter_var( $args['for_edit'] ?? false, FILTER_VALIDATE_BOOLEAN );
 		if ( $for_edit ) {
 			// The stored markup holds block settings, shortcodes and comments, which the right to read does not cover.
 			if ( ! $can_edit ) {
@@ -371,16 +386,76 @@ class ToolExecutor {
 			$result['base_version'] = self::read_version( $post );
 		}
 
-		// Said on reading, so the model does not spend credits writing a body that would be refused.
-		if ( null !== $refusal ) {
+		// Said on reading, so the model does not spend credits writing a body that would be refused or not used.
+		if ( $left_to_editor ) {
+			$result['editing_note'] = $this->page_note( $post, $user_id );
+		} elseif ( null !== $refusal ) {
 			// The surrounding instructions are model-facing and must stay in English; only the refusal reason is translated.
-			$result['editing_note'] = $this->opens_in_editor( $post, $user_id )
-				// Empty content, so no page is written only to be thrown away.
-				? 'This page is changed in the page editor, not here. If the user asks for a change to it, call plan_update for it with a short description in changes, and content and base_version set to empty strings: they are then offered a way to make the change there. Do not write out a new version.'
-				: 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
+			$result['editing_note'] = 'Chat cannot change this one. ' . $refusal . ' Do not call plan_update for it. If the user asks for a change, tell them this in plain words and do not write out a new version.';
+		}
+
+		if ( $this->is_open_document( $post->ID ) ) {
+			$result['editing_note'] = 'page' === $post->post_type
+				? 'This page is open in the editor beside this chat. If the user asks for a change to its words or blocks, call plan_update for it with a short description in changes and content and base_version set to empty strings: the change is then made on the page. Do not write out a new version.' . PageEditing::chat_rules( $post, $user_id )
+				: 'This post is open in the editor beside this chat. If the user asks for a change to its words or blocks, call plan_update for it with a short description in changes and content and base_version set to empty strings: the change is then made in the post. Do not write out a new version.';
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Whether plan_update would only hand the change to an editor, and store no plan.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args    Arguments of the call.
+	 * @param int   $user_id WordPress user ID performing the call.
+	 * @return bool
+	 */
+	public function opens_page( array $args, int $user_id ): bool {
+		$post_id = \absint( $args['post_id'] ?? 0 );
+		$post    = $post_id > 0 ? \get_post( $post_id ) : null;
+
+		return null !== $post && ( $this->is_change_in_post( $args, $user_id ) || ( ElementorPage::uses( $post ) && $this->opens_in_editor( $post, $user_id ) ) );
+	}
+
+	/**
+	 * Whether this is the post or page open beside the chat, where changes are made in the editor.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id Post or page.
+	 * @return bool
+	 */
+	public function is_open_document( int $post_id ): bool {
+		return $this->changes_post > 0 && $post_id === $this->changes_post;
+	}
+
+	/**
+	 * Whether a call asks for a new title, status or other field.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args Arguments of the call.
+	 * @return bool
+	 */
+	private static function changes_fields( array $args ): bool {
+		return '' !== (string) ( $args['new_title'] ?? '' )
+			|| '' !== (string) ( $args['status'] ?? '' )
+			|| ! empty( $args['meta_fields'] );
+	}
+
+	/**
+	 * Whether a call asks only for a change to the words or blocks of the open post or page.
+	 *
+	 * For a post, a new title, status or other field is left to the plan and its card, as before.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $args    Arguments of the call.
+	 * @param int   $user_id WordPress user ID performing the call.
+	 * @return bool
+	 */
+	private function is_change_in_post( array $args, int $user_id ): bool {
+		return $this->is_open_document( \absint( $args['post_id'] ?? 0 ) )
+			&& \get_current_user_id() === $user_id
+			&& ! self::changes_fields( $args );
 	}
 
 	/**
@@ -392,7 +467,48 @@ class ToolExecutor {
 	 * @return bool
 	 */
 	private function opens_in_editor( \WP_Post $post, int $user_id ): bool {
-		return \get_current_user_id() === $user_id && PageEditing::offers( $post->ID );
+		return \get_current_user_id() === $user_id && ( PageEditing::offers( $post->ID ) || ElementorPage::offers( $post->ID ) );
+	}
+
+	/**
+	 * Whether this call may not write a new body for a page that has its own editor: the body
+	 * would replace a design, or a person asked in chat. Used on reading and on planning, so the two agree.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string|null $refusal Result of LayoutGuard::refusal(), or null when the user cannot edit.
+	 * @return bool
+	 */
+	private static function leaves_to_editor( ?string $refusal ): bool {
+		return null !== $refusal || self::from_chat();
+	}
+
+	/**
+	 * Whether the call carries what a person typed in the chat. Background runs and other software do not.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	private static function from_chat(): bool {
+		return '' !== ToolCall::request();
+	}
+
+	/**
+	 * What the model is told on reading a page that is changed as a page. In English, as all it is told.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post    Page.
+	 * @param int      $user_id WordPress user ID performing the call.
+	 * @return string
+	 */
+	private function page_note( \WP_Post $post, int $user_id ): string {
+		// Empty content, so no page is written only to be thrown away.
+		$note = 'This page is not changed with this tool. If the user asks for a change to it, call plan_update for it with a short description in changes and content and base_version set to empty strings: they are then offered the change to check, or a way to make it in the page\'s own editor. Do not write out a new version.';
+		if ( ! self::from_chat() || ! PageEditing::offers( $post->ID ) ) {
+			return $note;
+		}
+		$note .= ' When only words change, also send word_changes in that call: each old piece of text, copied exactly from the page, and its new text.';
+
+		return $note . PageEditing::chat_rules( $post, $user_id );
 	}
 
 	/**
@@ -739,11 +855,29 @@ class ToolExecutor {
 			return [ 'error' => PostWriter::ERROR_POST_TYPE_NOT_PERMITTED ];
 		}
 
+		// The open page has no plan card, so its fields are left to the editor and nothing is paid for.
+		if ( 'page' === $post->post_type && $this->is_open_document( $post->ID ) && self::changes_fields( $args ) ) {
+			return [ 'error' => 'The title, status and custom fields of this page are changed in the editor\'s own fields, not from chat. Nothing was changed. Tell the user that. If they also asked for other changes to the page, call plan_update again for those only.' ];
+		}
+
+		// The open document: the editor makes the change from what is on screen, so no new body is written.
+		// Only plan_update asks for a description, and only it is sent there.
+		if ( $from_read && $this->is_change_in_post( $args, $user_id ) ) {
+			return [
+				'error'   => 'This is changed in the editor, not rewritten.',
+				'status'  => 'open_page',
+				'post_id' => $post->ID,
+				'title'   => \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
+			];
+		}
+
 		// The new body would replace a designed one. No card appears, so nothing can be approved.
 		$layout_refusal = LayoutGuard::refusal( $post );
-		if ( null !== $layout_refusal ) {
+		// A page with its own place to be changed is never rewritten from chat, whatever the model sends.
+		$opens = self::leaves_to_editor( $layout_refusal ) && $this->opens_in_editor( $post, $user_id );
+		if ( null !== $layout_refusal || $opens ) {
 			// Still a refusal for any other caller. Chat reads the status and offers the page's own box.
-			return [ 'error' => $layout_refusal ] + ( $this->opens_in_editor( $post, $user_id )
+			return [ 'error' => $layout_refusal ?? 'This page is changed as a page, not with this tool.' ] + ( $opens
 				? [
 					'status'  => 'open_page',
 					'post_id' => $post->ID,
@@ -923,7 +1057,7 @@ class ToolExecutor {
 		if ( $this->read_others ) {
 			// The list already allows this change, so "Always allow" would change nothing.
 			$data['can_always_allow'] = false;
-			\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
+			\set_transient( self::plan_transient_key( $user_id, $id ), $data, self::plan_lifetime( $data ) );
 			return $data;
 		}
 
@@ -946,6 +1080,9 @@ class ToolExecutor {
 		];
 		if ( isset( $applied['revisions'] ) ) {
 			$result['revisions'] = $applied['revisions'];
+		}
+		if ( ! empty( $applied['contact_changed'] ) ) {
+			$result['contact_changed'] = true;
 		}
 
 		// Nobody reviewed this change and the turn ends here, so the chat adds this to the reply.
@@ -974,9 +1111,34 @@ class ToolExecutor {
 		$data['status'] = 'pending_approval';
 		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
 		$data['can_always_allow'] = ToolPermissions::may_change_list( $user_id );
-		\set_transient( self::plan_transient_key( $user_id, $id ), $data, HOUR_IN_SECONDS );
+		\set_transient( self::plan_transient_key( $user_id, $id ), $data, self::plan_lifetime( $data ) );
 
 		return $data;
+	}
+
+	/**
+	 * Whether a plan is a new post waiting to be saved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
+	 * @return bool
+	 */
+	public static function is_post_draft( array $plan ): bool {
+		return 'create' === ( $plan['plan_type'] ?? '' ) && 'post' === ( $plan['post_type'] ?? 'post' );
+	}
+
+	/**
+	 * How long a plan waits for review.
+	 *
+	 * A new post shown beside the chat looks as if it will stay, so it is kept for a week.
+	 * Every other plan, and every plan where that view is switched off, is kept for an hour.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $plan Stored plan.
+	 * @return int Seconds.
+	 */
+	public static function plan_lifetime( array $plan ): int {
+		return self::is_post_draft( $plan ) && DraftPage::enabled() ? 7 * DAY_IN_SECONDS : HOUR_IN_SECONDS;
 	}
 
 	/**

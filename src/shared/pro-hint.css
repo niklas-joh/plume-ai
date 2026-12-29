@@ -1,0 +1,39 @@
+/* The line about Plume Pro: a fill of its own, apart from what is around it, with
+   its way on and its close. */
+.plume-pro-hint {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--plume-space-2, 8px);
+	margin-top: var(--plume-space-2, 8px);
+	border-radius: var(--plume-radius-lg, 12px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+	padding: var(--plume-space-1, 4px) var(--plume-space-1, 4px) var(--plume-space-1, 4px) var(--plume-space-3, 12px);
+	color: var(--plume-color-text-primary, #1e1e1e);
+	font-size: var(--plume-text-sm, 13px);
+}
+
+/* Above a list the page is already grey, so it sits like one of the rows. */
+.plume-list-toolbar + .plume-pro-hint {
+	margin: 0 0 var(--plume-space-2, 8px);
+	border-radius: var(--plume-radius, 8px);
+	background: var(--plume-color-bg, #fff);
+}
+
+.plume-pro-hint p {
+	margin: 0;
+	padding: var(--plume-space-2, 8px) 0;
+}
+
+.plume-pro-hint a {
+	font-weight: 600;
+	white-space: nowrap;
+}
+
+/* A finger's size, without a bigger cross. */
+.plume-pro-hint .components-button {
+	flex: none;
+	justify-content: center;
+	min-width: var(--plume-tap-target, 44px);
+	min-height: var(--plume-tap-target, 44px);
+}

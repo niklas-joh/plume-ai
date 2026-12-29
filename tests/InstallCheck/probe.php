@@ -13,7 +13,7 @@
 
 defined( 'WP_CLI' ) || exit;
 
-const PLUME_IC_TABLES = array( 'conversations', 'messages', 'runs', 'proposals' );
+const PLUME_IC_TABLES = array( 'conversations', 'messages', 'runs' );
 const PLUME_IC_CRONS  = array( 'plume_runs_housekeeping', 'plume_telemetry_send', 'plume_purge_image_drafts' );
 
 /**
@@ -493,7 +493,7 @@ function plume_ic_pro_data( array $stored ): array {
 function plume_ic_arm_uninstall(): void {
 	$stored = plume_ic_stored();
 	$there  = array(
-		'the four tables'      => ! array_diff( PLUME_IC_TABLES, plume_ic_tables() ),
+		'the three tables'      => ! array_diff( PLUME_IC_TABLES, plume_ic_tables() ),
 		'options'              => (bool) $stored['option'],
 		'user meta'            => (bool) $stored['usermeta'],
 		'a Plume Pro option'   => (bool) preg_grep( '/^plume_pro_/', array_keys( $stored['option'] ) ),

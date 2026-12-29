@@ -27,12 +27,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  *     array{
  *         credit_limit: int|null,
- *         prices: array{generator: int, generator_batch: int, seo: int, images: int},
+ *         prices: array{generator: int, generator_batch: int, seo: int, images: int, picture: int},
  *         limits: array<string, array{user_bytes: int, system_bytes: int, max_tokens: int}>,
  *         enabled_providers: string[],
  *         models: array<string, string[]>,
  *         background: array{monthly_credits: int, run_credits: int, poll_seconds: int},
- *         switches: array{streaming: bool, background: bool, batch: bool},
+ *         switches: array{streaming: bool, background: bool, batch: bool, pictures: bool},
  *     }
  *
  * Facts (everything but `switches`) fall back one by one: the fresh answer, the last good one, then the
@@ -108,6 +108,7 @@ final class WorkerConfig {
 		'streaming'  => false,
 		'background' => false,
 		'batch'      => false,
+		'pictures'   => false,
 	];
 
 	/**
@@ -273,7 +274,7 @@ final class WorkerConfig {
 			$entry = [
 				'facts'    => $live ? self::facts( $body, $entry['facts'] ) : $entry['facts'],
 				'switches' => $live
-					? self::switches( $body['streaming'] ?? null, $body['background']['lane'] ?? null, $body['background']['batch'] ?? null )
+					? self::switches( $body['streaming'] ?? null, $body['background']['lane'] ?? null, $body['background']['batch'] ?? null, $body['pictures'] ?? null )
 					: self::OFF,
 				'expires'  => time() + ( $live ? self::LIVE_TTL : self::FAILURE_TTL ),
 			];
@@ -311,7 +312,7 @@ final class WorkerConfig {
 
 		return [
 			'facts'    => $facts,
-			'switches' => self::switches( $entry['switches']['streaming'] ?? null, $entry['switches']['background'] ?? null, $entry['switches']['batch'] ?? null ),
+			'switches' => self::switches( $entry['switches']['streaming'] ?? null, $entry['switches']['background'] ?? null, $entry['switches']['batch'] ?? null, $entry['switches']['pictures'] ?? null ),
 			'expires'  => $expires,
 		];
 	}
@@ -384,18 +385,20 @@ final class WorkerConfig {
 	}
 
 	/**
-	 * The three switches: only the boolean true counts, and batch only while the lane is on.
+	 * The switches: only the boolean true counts, and batch only while the lane is on.
 	 *
 	 * @param mixed $streaming Whether `/v1/chat` streams.
 	 * @param mixed $lane      Whether the background lane is on.
 	 * @param mixed $batch     Whether the lane takes batch jobs.
-	 * @return array{streaming: bool, background: bool, batch: bool}
+	 * @param mixed $pictures  Whether the service draws pictures for this site.
+	 * @return array{streaming: bool, background: bool, batch: bool, pictures: bool}
 	 */
-	private static function switches( mixed $streaming, mixed $lane, mixed $batch ): array {
+	private static function switches( mixed $streaming, mixed $lane, mixed $batch, mixed $pictures ): array {
 		return [
 			'streaming'  => true === $streaming,
 			'background' => true === $lane,
 			'batch'      => true === $lane && true === $batch,
+			'pictures'   => true === $pictures,
 		];
 	}
 

@@ -80,6 +80,9 @@ async function insertBlock( page, name, attrs, inner = [] ) {
 				'welcomeGuide',
 				false
 			);
+			// Another journey leaves the chat beside the post open, and its
+			// chips share names with the buttons pressed here.
+			data.dispatch( 'core/preferences' )?.set( 'plume', 'chatOpen', false );
 			const block = blocks.createBlock(
 				blockName,
 				blockAttrs,

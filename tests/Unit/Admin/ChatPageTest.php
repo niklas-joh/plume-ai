@@ -14,6 +14,7 @@ use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Admin\ChatPage;
+use Plume\Tools\ToolPermissions;
 
 if ( ! defined( 'PLUME_DIR' ) ) {
 	define( 'PLUME_DIR', dirname( __DIR__, 3 ) . '/' );
@@ -90,6 +91,7 @@ class ChatPageTest extends TestCase {
 		Functions\when( 'set_transient' )->justReturn( true );
 		// Whether chat can write a page, which this screen offers as a starter.
 		Functions\when( 'use_block_editor_for_post_type' )->justReturn( false );
+		Functions\when( 'get_post_type_object' )->justReturn( (object) [ 'cap' => (object) [ 'publish_posts' => 'publish_posts' ] ] );
 		// publish_caps() is irrelevant here; no post types means no capability lookups.
 		Functions\when( 'apply_filters' )->alias( static fn( string $hook, $value ) => 'plume_allowed_post_types' === $hook ? [] : $value );
 		Functions\when( 'wp_localize_script' )->alias(
@@ -242,6 +244,19 @@ class ChatPageTest extends TestCase {
 		ob_end_clean();
 
 		return $this->localised;
+	}
+
+	/**
+	 * The draft beside the chat offers Publish only while publishing is allowed here.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public function test_publishing_is_offered_only_while_the_site_allows_it(): void {
+		$this->assertTrue( $this->data_for()['draftPublish'] );
+
+		$off = $this->data_for( [ ToolPermissions::OPTION => [ ToolPermissions::PUBLISH_POST => ToolPermissions::MODE_NEVER ] ] );
+
+		$this->assertFalse( $off['draftPublish'] );
 	}
 
 	/**
@@ -440,16 +455,7 @@ class ChatPageTest extends TestCase {
 
 		$this->assertSame( 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage', $links['usage'] );
 		// Anything more comes from an add-on.
-		$this->assertSame( [], $links['extra'] );
 		$this->assertNull( $links['notice'] );
-	}
-
-	/**
-	 * @since NEXT_VERSION
-	 */
-	public function test_chat_switched_off_is_localised(): void {
-		$this->assertTrue( $this->data_for()['chatEnabled'] );
-		$this->assertFalse( $this->data_for( [ 'plume_modules' => [ 'chat' => false ] ] )['chatEnabled'] );
 	}
 
 	/**

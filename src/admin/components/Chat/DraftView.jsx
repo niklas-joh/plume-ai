@@ -1,33 +1,5 @@
 import { __ } from '@wordpress/i18n';
-import MarkdownContent from '../../../shared/MarkdownContent';
-
-const PROSE_TAGS = [
-	'h1',
-	'h2',
-	'h3',
-	'h4',
-	'h5',
-	'h6',
-	'p',
-	'br',
-	'hr',
-	'ul',
-	'ol',
-	'li',
-	'strong',
-	'em',
-	'del',
-	'a',
-	'blockquote',
-	'code',
-	'pre',
-	'table',
-	'thead',
-	'tbody',
-	'tr',
-	'th',
-	'td',
-];
+import DraftText from './DraftText';
 
 const STATUS_LABELS = {
 	draft: __( 'Draft', 'plume' ),
@@ -125,19 +97,11 @@ export default function DraftView( {
 								</span>
 							) }
 						</div>
-						<h2 className="plume-draft__title">{ title }</h2>
-						{ plan.outline && (
-							<p className="plume-draft__outline">
-								{ plan.outline }
-							</p>
-						) }
-						{ /* Prose only: no images or styles, which could load from
-						    elsewhere or hide part of what is being approved. */ }
-						<MarkdownContent
-							content={ savedContent ?? content }
-							isHtml={ savedContent !== null }
-							className="plume-draft__content"
-							allowedTags={ PROSE_TAGS }
+						<DraftText
+							title={ title }
+							outline={ plan.outline }
+							content={ content }
+							savedContent={ savedContent }
 						/>
 					</>
 				) }

@@ -21,9 +21,14 @@ import {
  *
  * @param {Function} onMissing Called with the ID of a chat that could not be read
  *                             because it is gone or not the person's own.
+ * @param {Object}   [options]
+ * @param {boolean}  [options.remember] Keep the open chat in the address.
  * @return {Object} The open conversation's state and the ways to change it.
  */
-export default function useOpenConversation( onMissing ) {
+export default function useOpenConversation(
+	onMissing,
+	{ remember = true } = {}
+) {
 	const [ activeConvId, setActiveConvId ] = useState( null );
 	const [ messages, setMessages ] = useState( [] );
 	// The open conversation, for code that resumes after a wait: a reply must
@@ -54,7 +59,9 @@ export default function useOpenConversation( onMissing ) {
 		activeConvRef.current = convId;
 		openCountRef.current++;
 		setActiveConvId( convId );
-		writeChatToUrl( convId );
+		if ( remember ) {
+			writeChatToUrl( convId );
+		}
 	}
 
 	/**

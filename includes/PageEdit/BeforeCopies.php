@@ -67,7 +67,7 @@ final class BeforeCopies {
 	 * @return mixed The keys without Plume's.
 	 */
 	public static function keep_off_translations( mixed $keys ): mixed {
-		return \is_array( $keys ) ? array_values( array_diff( $keys, [ self::META_KEY, self::REPLACED_KEY ] ) ) : $keys;
+		return \is_array( $keys ) ? array_values( array_diff( $keys, self::private_keys() ) ) : $keys;
 	}
 
 	/**
@@ -79,7 +79,16 @@ final class BeforeCopies {
 	 * @return bool
 	 */
 	public static function skip_export( $skip, string $meta_key ): bool {
-		return self::META_KEY === $meta_key || self::REPLACED_KEY === $meta_key || (bool) $skip;
+		return \in_array( $meta_key, self::private_keys(), true ) || (bool) $skip;
+	}
+
+	/**
+	 * Meta that belongs to one page and never leaves it.
+	 *
+	 * @return string[]
+	 */
+	private static function private_keys(): array {
+		return [ self::META_KEY, self::REPLACED_KEY, ElementorCopy::OWNER_META, ElementorCopy::BEFORE_META ];
 	}
 
 	/**

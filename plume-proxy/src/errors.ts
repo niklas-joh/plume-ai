@@ -1,6 +1,6 @@
 /**
  * The one shape of a refusal from the chat routes (`/v1/chat`,
- * `/v1/chat/background` and the background job poll):
+ * `/v1/chat/background` and the background job poll) and from `/v1/images`:
  * `{ error, code, ...details }`.
  *
  * The plugin reads `code` (or the status) and words the message itself, so
@@ -13,7 +13,7 @@
 
 import { jsonResponse } from './http';
 
-/** Every code a chat route refusal can carry. @since NEXT_VERSION */
+/** Every code such a refusal can carry. @since NEXT_VERSION */
 export const ERROR_CODES = [
 	'unauthorised',
 	'invalid_content_length',
@@ -43,6 +43,10 @@ export const ERROR_CODES = [
 	'background_unbilled_limit',
 	'background_batch_unavailable',
 	'background_job_not_found',
+	'invalid_picture_request',
+	'picture_refused',
+	'picture_daily_limit',
+	'pictures_off',
 ] as const;
 
 /** One of the codes above. @since NEXT_VERSION */
@@ -56,7 +60,7 @@ export type ErrorCode = ( typeof ERROR_CODES )[ number ];
 export type BackgroundCode = Extract< ErrorCode, `background_${ string }` >;
 
 /**
- * Build the reply that refuses a chat route request.
+ * Build the reply that refuses a chat or picture request.
  *
  * @since NEXT_VERSION
  * @param {number}                  status  HTTP status code.

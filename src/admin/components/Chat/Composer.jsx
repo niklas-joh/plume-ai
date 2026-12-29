@@ -8,6 +8,7 @@ import {
 	FileText,
 	Square,
 	PenLine,
+	Rows2,
 	X,
 } from 'lucide-react';
 import ContextPicker from './ContextPicker';
@@ -50,6 +51,7 @@ import ContextPicker from './ContextPicker';
  * @param {Function}      [props.onRemoveDraft]  Called when that pill's remove button is pressed.
  * @param {?number}       [props.draftCredits]   Price to state under the box, or null to state none.
  * @param {?ReactElement} [props.designControl]  The design button, where the person can make pages.
+ * @param {?Object}       [props.picked]         The part picked in the editor, `{ words, label, remove }`.
  * @return {ReactElement}
  *
  * @example
@@ -78,6 +80,7 @@ export default function Composer( {
 	onRemoveDraft,
 	draftCredits = null,
 	designControl = null,
+	picked = null,
 } ) {
 	const [ value, setValue ] = useState( initialValue );
 	const [ showPicker, setShowPicker ] = useState( false );
@@ -133,15 +136,27 @@ export default function Composer( {
 			return;
 		}
 		el.style.height = 'auto';
-		el.style.height = `${ el.scrollHeight }px`;
+		// Nothing to measure while the box is hidden; 0px would stick.
+		if ( el.scrollHeight ) {
+			el.style.height = `${ el.scrollHeight }px`;
+		}
 	}, [ value ] );
 
 	// Stop sits where Send was; when the run ends, focus goes back to the box
-	// so typing can continue without a click.
+	// so typing can continue without a click. A person who has moved on, say into
+	// the post beside the chat, keeps their place.
 	const wasRunningRef = useRef( isRunning );
 	useEffect( () => {
-		if ( wasRunningRef.current && ! isRunning ) {
-			inputRef.current?.focus();
+		const el = inputRef.current;
+		if ( el && wasRunningRef.current && ! isRunning ) {
+			const { activeElement, body } = el.ownerDocument;
+			const composer = el.closest( '.plume-composer' );
+			if (
+				activeElement === body ||
+				composer?.contains( activeElement )
+			) {
+				el.focus();
+			}
 		}
 		wasRunningRef.current = isRunning;
 	}, [ isRunning ] );
@@ -220,6 +235,39 @@ export default function Composer( {
 								onClick={ onDetach }
 								title={ __( 'Remove context', 'plume' ) }
 								aria-label={ __( 'Remove context', 'plume' ) }
+								type="button"
+							>
+								<X size={ 10 } strokeWidth={ 2 } />
+							</button>
+						</span>
+					</div>
+				) }
+				{ picked && (
+					<div className="plume-composer__attachment">
+						<span className="plume-composer__attachment-pill plume-composer__picked">
+							{ picked.label && (
+								<Rows2
+									size={ 12 }
+									strokeWidth={ 2 }
+									aria-hidden="true"
+								/>
+							) }
+							<span className="plume-composer__picked-text">
+								{ picked.label ??
+									sprintf(
+										/* translators: %s: the first words of the part picked in the post. */
+										__( 'Only change: %s', 'plume' ),
+										picked.words
+									) }
+							</span>
+							<button
+								className="plume-composer__attachment-dismiss"
+								onClick={ () => {
+									picked.remove();
+									inputRef.current?.focus();
+								} }
+								title={ __( 'Remove selection', 'plume' ) }
+								aria-label={ __( 'Remove selection', 'plume' ) }
 								type="button"
 							>
 								<X size={ 10 } strokeWidth={ 2 } />

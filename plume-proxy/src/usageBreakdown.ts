@@ -21,25 +21,41 @@ import { jsonResponse } from './http';
 import { counterFor } from './usageStore';
 
 /**
- * A billable feature, as sent in the `/v1/chat` body.
+ * A billable feature: one sent in the `/v1/chat` body, or a picture from `/v1/images`
+ * (`images` is the text helper for one).
  *
  * @since NEXT_VERSION
  */
-export type Feature = ProxyRequest[ 'feature' ];
+export type Feature = ProxyRequest[ 'feature' ] | 'picture';
 
 // `satisfies` fails `npm run typecheck` if a feature is added to the
 // ProxyRequest['feature'] union without being added here (or an unknown one is
 // added). CI does not typecheck, so the literal is also pinned by a vitest case.
-const FEATURE_SET = {
+const CHAT_FEATURE_SET = {
 	chat: true,
 	generator: true,
 	seo: true,
 	images: true,
+} as const satisfies Record< ProxyRequest[ 'feature' ], true >;
+
+const FEATURE_SET = {
+	...CHAT_FEATURE_SET,
+	picture: true,
 } as const satisfies Record< Feature, true >;
 
 /**
- * The one feature list on the Worker: accepted by `/v1/chat` and reported by
- * `/v1/usage-breakdown`. Mirrored by `Plume\Tiers\UsageBreakdown::FEATURES`.
+ * The features `/v1/chat` accepts. A picture is not one: chat would answer it with
+ * text from Claude.
+ *
+ * @since NEXT_VERSION
+ */
+export const CHAT_FEATURES = Object.keys(
+	CHAT_FEATURE_SET
+) as readonly ProxyRequest[ 'feature' ][];
+
+/**
+ * The features `/v1/usage-breakdown` reports. `Plume\Tiers\UsageBreakdown::FEATURES` mirrors
+ * them.
  *
  * @since NEXT_VERSION
  */
@@ -229,7 +245,7 @@ export function addToBreakdown(
 /**
  * Whether a billed call counts as one user-visible action.
  *
- * Generator, SEO and images make one billed call per action. Chat can make
+ * Generator, SEO, images and pictures make one billed call per action. Chat can make
  * several per user message (the agentic loop bills every iteration, #927), so
  * only a fresh user turn counts; a tool-result continuation does not. Only the
  * last message's block types are inspected; the content is never logged or

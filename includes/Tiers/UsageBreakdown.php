@@ -46,12 +46,11 @@ final class UsageBreakdown {
 	/**
 	 * Features reported per month, in display order.
 	 *
-	 * The PHP mirror of the Worker's `VALID_FEATURES` (plume-proxy/src/usageBreakdown.ts);
-	 * both sides pin this literal in their tests.
+	 * Mirrors the Worker's `VALID_FEATURES` (plume-proxy/src/usageBreakdown.ts).
 	 *
 	 * @since 2.3.0
 	 */
-	public const FEATURES = [ 'chat', 'generator', 'seo', 'images' ];
+	public const FEATURES = [ 'chat', 'generator', 'seo', 'images', 'picture' ];
 
 	/**
 	 * Months kept from the response: the current one plus the two before it.

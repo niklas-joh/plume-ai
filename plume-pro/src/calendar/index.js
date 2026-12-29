@@ -8,7 +8,6 @@ import '../../../src/shared/page-header.css';
 import '../shared/screen.css';
 // The view tabs and post title links are shared with the free list screens.
 import '../../../src/shared/shared.css';
-import '../inbox/inbox.css';
 import './calendar.css';
 
 const { nonce } = window.plumeData ?? {};

@@ -5,6 +5,7 @@
 		"background.text",
 		"connection.choice",
 		"connection.chosen",
+		"content.descriptions",
 		"content.words",
 		"home.links",
 		"licence.account",
@@ -12,6 +13,7 @@
 		"pages.layouts",
 		"pages.make",
 		"pages.replace",
+		"posts.draft",
 		"posts.schedule",
 		"registration.ensure",
 		"tier.sync"
@@ -104,6 +106,7 @@
 				],
 				"methods": {
 					"ask": "ask(array $question): array",
+					"description_status": "description_status(): array",
 					"hash": "hash(string $title, string $content, string $excerpt): string",
 					"refusal": "refusal(string|int|null $item = NULL): ?array",
 					"request": "request(): string",
@@ -111,7 +114,9 @@
 					"save_seo": "save_seo(int $post_id, array $values, array $seen): array",
 					"seo": "seo(int $post_id): array",
 					"show": "show(WP $request, array $changes): bool",
-					"state": "state(int $post_id): array"
+					"state": "state(int $post_id): array",
+					"write_description": "write_description(int $post_id): array",
+					"write_ready": "write_ready(): bool"
 				}
 			},
 			"Plume\\Extension\\Pages": {
@@ -156,6 +161,7 @@
 					"allowed": "allowed(int $user_id): bool",
 					"check": "check(array $post, string $date, int $user_id): array",
 					"create": "create(array $post, string $date, int $user_id): array",
+					"create_draft": "create_draft(array $post, string $date, int $user_id): array",
 					"date": "date(mixed $raw): array",
 					"write_url": "write_url(): string"
 				}

@@ -2,7 +2,8 @@
 
 /**
  * Durable Object that caps how many new sites can register: per client IP an
- * hour, and overall per UTC day.
+ * hour, and overall per UTC day. A second object of the class, `pictures`, counts
+ * the pictures of a day (`takePicture()`); the two share no rows.
  *
  * Every new site costs two KV writes against the account's 1,000 a day, so
  * these caps are the exact guard on that budget. Rate limiting bindings cannot
@@ -31,6 +32,35 @@ export const NEW_SITES_PER_IP_HOUR = 5;
 
 /** Default for `REGISTRATION_DAILY_NEW_SITE_LIMIT`. @since NEXT_VERSION */
 export const DEFAULT_DAILY_NEW_SITE_LIMIT = 200;
+
+/**
+ * Pictures `/v1/images` may start in a UTC day. Together with their safety checks they
+ * stay within the daily Workers AI allocation, which the whole account shares.
+ *
+ * @since NEXT_VERSION
+ */
+export const PICTURE_LIMITS = {
+	/** For all sites. */
+	all: 60,
+	/** For all Free sites together, which keeps the rest for Pro. */
+	free: 40,
+	/** For one site, by plan. */
+	freeSite: 10,
+	proSite: 30,
+	/** Refused descriptions after which a site gets no more pictures that day. */
+	refusalsPerSite: 5,
+	/** Refused descriptions, across all sites, that give their place back. */
+	refusalsReturned: 8,
+} as const;
+
+/**
+ * Whether a picture may be started. The day goes back to `pictureRefused()`.
+ *
+ * @since NEXT_VERSION
+ */
+export type PicturePlace =
+	| { ok: true; day: string }
+	| { ok: false; reason: 'picture_limit_site' | 'picture_limit_all' };
 
 /**
  * Result of one reservation.
@@ -229,6 +259,80 @@ export class RegistrationQuota extends DurableObject< Env > {
 		return { ok: true };
 	}
 
+	/**
+	 * Take a place for one picture, whatever comes of it, if every limit in
+	 * `PICTURE_LIMITS` allows it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string}  siteKey    Stands for the site; never its token.
+	 * @param {boolean} pro        Whether the site is on Pro.
+	 * @param {number}  nowSeconds Current Unix time in seconds.
+	 * @return {Promise<PicturePlace>} Whether a place was taken, and if not, why.
+	 */
+	async takePicture(
+		siteKey: string,
+		pro: boolean,
+		nowSeconds: number
+	): Promise< PicturePlace > {
+		// Synchronous from here to the end: nothing else can run in between.
+		const day = new Date( nowSeconds * 1000 ).toISOString().slice( 0, 10 );
+		if (
+			this.count( 'picture_site', day, siteKey ) >=
+				( pro ? PICTURE_LIMITS.proSite : PICTURE_LIMITS.freeSite ) ||
+			this.count( 'picture_refused_site', day, siteKey ) >=
+				PICTURE_LIMITS.refusalsPerSite
+		) {
+			return { ok: false, reason: 'picture_limit_site' };
+		}
+		if (
+			this.count( 'picture_all', day, '' ) >= PICTURE_LIMITS.all ||
+			( ! pro &&
+				this.count( 'picture_free', day, '' ) >= PICTURE_LIMITS.free )
+		) {
+			return { ok: false, reason: 'picture_limit_all' };
+		}
+		this.increment( 'picture_site', day, siteKey );
+		this.increment( 'picture_all', day, '' );
+		if ( ! pro ) {
+			this.increment( 'picture_free', day, '' );
+		}
+		this.ctx.storage.sql.exec(
+			`DELETE FROM quota WHERE kind LIKE 'picture%' AND bucket < ?`,
+			day
+		);
+		return { ok: true, day };
+	}
+
+	/**
+	 * Count a description the safety check refused. The first few of a day give their
+	 * place back to the other sites, because nothing was drawn for them; the
+	 * site itself never gets its own back.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string}  siteKey As given to `takePicture()`.
+	 * @param {boolean} pro     As given to `takePicture()`.
+	 * @param {string}  day     From `takePicture()`.
+	 * @return {Promise<void>}
+	 */
+	async pictureRefused(
+		siteKey: string,
+		pro: boolean,
+		day: string
+	): Promise< void > {
+		this.increment( 'picture_refused_site', day, siteKey );
+		if (
+			this.count( 'picture_refused_all', day, '' ) >=
+			PICTURE_LIMITS.refusalsReturned
+		) {
+			return;
+		}
+		this.increment( 'picture_refused_all', day, '' );
+		this.increment( 'picture_all', day, '', -1 );
+		if ( ! pro ) {
+			this.increment( 'picture_free', day, '', -1 );
+		}
+	}
+
 	private count( kind: string, bucket: string, key: string ): number {
 		return (
 			this.ctx.storage.sql
@@ -242,13 +346,19 @@ export class RegistrationQuota extends DurableObject< Env > {
 		);
 	}
 
-	private increment( kind: string, bucket: string, key: string ): void {
+	private increment(
+		kind: string,
+		bucket: string,
+		key: string,
+		by = 1
+	): void {
 		this.ctx.storage.sql.exec(
-			`INSERT INTO quota (kind, bucket, key, count) VALUES (?, ?, ?, 1)
-			ON CONFLICT(kind, bucket, key) DO UPDATE SET count = count + 1`,
+			`INSERT INTO quota (kind, bucket, key, count) VALUES (?, ?, ?, ?)
+			ON CONFLICT(kind, bucket, key) DO UPDATE SET count = count + excluded.count`,
 			kind,
 			bucket,
-			key
+			key,
+			by
 		);
 	}
 }

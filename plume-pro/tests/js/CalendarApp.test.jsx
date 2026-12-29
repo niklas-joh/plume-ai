@@ -672,6 +672,24 @@ describe( 'CalendarApp moving posts', () => {
 		expect( container.querySelector( '[draggable]' ) ).toBeNull();
 	} );
 
+	it( 'marks a planned draft to review, also after a move, and opens chat beside it', async () => {
+		const planned = { ...dated, plume_planned: true };
+		answerMoves( [ planned ], [], ( args ) => saved( planned, { date: args.data.date } ) );
+		await mount();
+		const row = () => container.querySelector( 'li[data-plume-post-id="11"]' );
+		expect( row().textContent ).toContain( 'To review' );
+		expect( row().querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
+			'https://example.test/wp-admin/post.php?post=11&action=edit&plume_chat=1'
+		);
+
+		await click( buttonStarting( 'Change date for Post 11' ) );
+		await typeInto( container.querySelector( 'input[aria-label="Date and time"]' ), '2026-03-26T09:00:00' );
+		await click( buttonStarting( 'Save date only' ) );
+
+		expect( lastWrite().path ).toContain( 'plume_planned' );
+		expect( row().textContent ).toContain( 'To review' );
+	} );
+
 	it( 'reschedules from the popover with the chosen time', async () => {
 		answerMoves( [ sched ], [], ( args ) => saved( sched, { date: args.data.date } ) );
 		await mount();

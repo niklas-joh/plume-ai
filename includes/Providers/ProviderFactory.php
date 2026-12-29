@@ -16,7 +16,9 @@ use Plume\Core\Connection;
 use Plume\Providers\WordPressAi\Client;
 use Plume\Providers\WordPressAi\Connectors;
 use Plume\Settings\ProviderSettings;
+use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Tiers\WorkerConfig;
 
 /**
  * Creates concrete provider instances from a slug and decrypted API keys.
@@ -56,6 +58,16 @@ class ProviderFactory {
 	 * @var string
 	 */
 	public const CONNECTOR_PREFIX = 'wp:';
+
+	/**
+	 * The image choice that means pictures on Plume credits.
+	 *
+	 * For pictures only: it is not in `NATIVE_PROVIDERS`, so `make()` refuses it and it never writes.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const PLUME_PICTURES = 'plume';
 
 	/**
 	 * Transient holding which connected AIs can make pictures: connector id => bool.
@@ -121,8 +133,9 @@ class ProviderFactory {
 	 * Whether a value may be stored as the image choice.
 	 *
 	 * `gemini` and `openai` mean that company, with the site's own key or its WordPress
-	 * connection. `wp:<id>` means another AI connected in WordPress. `claude`, `ollama` and
-	 * `auto` are values earlier versions could store. Reads memory only, never a provider.
+	 * connection. `wp:<id>` means another AI connected in WordPress. `plume` means Plume credits,
+	 * while they are offered for pictures. `claude`, `ollama` and `auto` are values earlier
+	 * versions could store. Never asks a provider.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $value Value to check.
@@ -131,6 +144,10 @@ class ProviderFactory {
 	public static function is_image_choice( string $value ): bool {
 		if ( in_array( $value, self::NATIVE_PROVIDERS, true ) || 'auto' === $value ) {
 			return true;
+		}
+
+		if ( self::PLUME_PICTURES === $value ) {
+			return self::offers_plume_pictures();
 		}
 
 		if ( ! str_starts_with( $value, self::CONNECTOR_PREFIX ) ) {
@@ -144,6 +161,21 @@ class ProviderFactory {
 		return 1 === preg_match( '/\A[a-z0-9_-]+\z/', $id )
 			&& ! in_array( $id, Connectors::PROVIDERS, true )
 			&& Client::provider_registered( $id );
+	}
+
+	/**
+	 * Whether this site can make pictures with Plume credits.
+	 *
+	 * Only where its writing uses them too: other sites hold no site token. The service is asked
+	 * last, and about once an hour.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function offers_plume_pictures(): bool {
+		return Connection::allows_managed()
+			&& CreditStatus::is_metered()
+			&& WorkerConfig::get( TierManager::get_user_tier() )['switches']['pictures'];
 	}
 
 	/**
@@ -380,13 +412,14 @@ class ProviderFactory {
 	/**
 	 * The image AI the site has chosen.
 	 *
-	 * A site that never chose keeps its own Gemini key, and otherwise has chosen nothing: a
-	 * connection in WordPress is never used without a choice. `auto`, which earlier versions
+	 * A site that never chose keeps its own Gemini key. With nothing else that could make pictures,
+	 * it uses Plume credits where they are offered. Otherwise it has chosen nothing: a connection
+	 * in WordPress is never used without a choice. `auto`, which earlier versions
 	 * stored for "whatever WordPress has connected", means Gemini where the site has a Gemini
 	 * key or a Google connection, and otherwise nothing, so the owner is asked.
 	 *
 	 * @since NEXT_VERSION
-	 * @return string `gemini`, `openai`, `wp:<id>`, an older stored value, or '' for none.
+	 * @return string `gemini`, `openai`, `plume`, `wp:<id>`, an older stored value, or '' for none.
 	 */
 	public function image_choice(): string {
 		$stored = (string) get_option( 'plume_image_provider', '' );
@@ -397,7 +430,12 @@ class ProviderFactory {
 		}
 
 		if ( empty( $stored ) ) {
-			return $this->settings->has_key( 'gemini' ) ? 'gemini' : '';
+			if ( $this->settings->has_key( 'gemini' ) ) {
+				return 'gemini';
+			}
+
+			$other_ai = $this->settings->has_key( 'openai' ) || ( new Connectors( $this ) )->has_other_provider();
+			return ! $other_ai && self::offers_plume_pictures() ? self::PLUME_PICTURES : '';
 		}
 
 		return $stored;
@@ -423,11 +461,11 @@ class ProviderFactory {
 	 * Resolve the provider slug used to *generate* an image.
 	 *
 	 * The site's own key for the chosen company wins, then its WordPress connection. Another
-	 * AI is only ever reached through WordPress. Images never go through the Plume service.
+	 * AI is only ever reached through WordPress. Only `plume` goes through the Plume service.
 	 *
 	 * @since 2.4.0
 	 * @since NEXT_VERSION Follows the chosen AI; `auto` is no longer a route of its own.
-	 * @return string A native slug, `AI_CLIENT_SLUG`, an unrecognised stored value (which
+	 * @return string A native slug, `AI_CLIENT_SLUG`, `plume`, an unrecognised stored value (which
 	 *                `make()` refuses), or '' when nothing is chosen.
 	 */
 	public function resolve_image_slug(): string {
@@ -453,7 +491,7 @@ class ProviderFactory {
 	 *                     read without building a provider.
 	 * @since NEXT_VERSION Refuses when nothing is chosen.
 	 * @return ProviderInterface
-	 * @throws ProviderException With code 'image_ai_not_chosen' or 'ai_client_unavailable'.
+	 * @throws ProviderException With code 'image_ai_not_chosen', 'ai_client_unavailable' or 'pictures_off'.
 	 * @throws \InvalidArgumentException For a stored slug make() does not recognise.
 	 *                                   Declared here as well as on make(), because a
 	 *                                   caller's catch is dead code to PHPStan unless
@@ -462,9 +500,37 @@ class ProviderFactory {
 	public function make_image_provider(): ProviderInterface {
 		$slug = $this->chosen_image_slug();
 
-		return self::AI_CLIENT_SLUG === $slug
-			? $this->make_ai_client_provider()
-			: $this->make( $slug );
+		return match ( $slug ) {
+			self::PLUME_PICTURES => $this->make_plume_picture_provider(),
+			self::AI_CLIENT_SLUG => $this->make_ai_client_provider(),
+			default              => $this->make( $slug ),
+		};
+	}
+
+	/**
+	 * The provider that draws with Plume credits, refusing while they are not offered.
+	 *
+	 * @since NEXT_VERSION
+	 * @return PlumePictureProvider
+	 * @throws ProviderException With code 'pictures_off'.
+	 */
+	private function make_plume_picture_provider(): PlumePictureProvider {
+		if ( ! self::offers_plume_pictures() ) {
+			throw new ProviderException( self::plume_pictures_off_message(), self::PLUME_PICTURES, 422, [], null, 'pictures_off' ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Translated text, surfaced through JSON.
+		}
+		return new PlumePictureProvider();
+	}
+
+	/**
+	 * What to say where Plume credits are saved for pictures but not offered.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function plume_pictures_off_message(): string {
+		return Connection::allows_managed() && CreditStatus::is_metered()
+			? __( 'Pictures can\'t be made with Plume credits right now. Try again later, or choose another AI.', 'plume' )
+			: __( 'Choose another AI for pictures.', 'plume' );
 	}
 
 	/**
@@ -494,7 +560,8 @@ class ProviderFactory {
 	}
 
 	/**
-	 * Whether the chosen image AI has a key or a WordPress connection, without asking it anything.
+	 * Whether the chosen image AI has a key or a WordPress connection, or is Plume credits on offer,
+	 * without asking it anything.
 	 *
 	 * @since NEXT_VERSION
 	 * @return bool
@@ -504,6 +571,9 @@ class ProviderFactory {
 
 		if ( self::AI_CLIENT_SLUG === $slug ) {
 			return $this->may_use_connection( $this->image_connector() );
+		}
+		if ( self::PLUME_PICTURES === $slug ) {
+			return self::offers_plume_pictures();
 		}
 
 		return '' !== $slug && $this->settings->has_key( $slug );
@@ -521,6 +591,9 @@ class ProviderFactory {
 
 		if ( self::AI_CLIENT_SLUG === $slug ) {
 			return $this->connector_can_picture( $this->image_connector() );
+		}
+		if ( self::PLUME_PICTURES === $slug ) {
+			return self::offers_plume_pictures();
 		}
 
 		return '' !== $slug && $this->settings->has_key( $slug );
@@ -763,8 +836,8 @@ class ProviderFactory {
 	 * value passed through unchanged so that `make()` keeps throwing for it exactly
 	 * as it does today.
 	 *
-	 * `'auto'` and another AI connected in WordPress (`wp:<id>`) read images through Gemini.
-	 * The adapter cannot describe an image for them, so routing vision there would make
+	 * `'auto'`, `'plume'` and another AI connected in WordPress (`wp:<id>`) read images through
+	 * Gemini. The adapter cannot describe an image for them, so routing vision there would make
 	 * `image_message()` return `null`, and `SeoModule::fallback_image_provider()` swallows
 	 * every `\Throwable` into `null`, so alt text would switch off **silently** with nothing
 	 * surfaced to the site owner. That is the whole reason this resolver is separate from
@@ -784,7 +857,7 @@ class ProviderFactory {
 		// `empty()` rather than `'' === $stored` on purpose: a stored '0' is falsy in PHP,
 		// and sending it to make() would throw, which fallback_image_provider() swallows,
 		// so alt text would switch off silently.
-		if ( empty( $stored ) || 'auto' === $stored || self::AI_CLIENT_SLUG === $stored || str_starts_with( $stored, self::CONNECTOR_PREFIX ) ) {
+		if ( empty( $stored ) || in_array( $stored, [ 'auto', self::PLUME_PICTURES, self::AI_CLIENT_SLUG ], true ) || str_starts_with( $stored, self::CONNECTOR_PREFIX ) ) {
 			return 'gemini';
 		}
 
@@ -818,21 +891,6 @@ class ProviderFactory {
 	}
 
 	/**
-	 * Return all providers that have a valid API key configured.
-	 *
-	 * @since 1.0.0
-	 * @return ProviderInterface[]
-	 */
-	public function get_available(): array {
-		return array_values(
-			array_filter(
-				array_map( fn( $s ) => $this->make( $s ), self::NATIVE_PROVIDERS ),
-				fn( $p ) => $p->is_available()
-			)
-		);
-	}
-
-	/**
 	 * Return all supported providers unconditionally, regardless of API key status.
 	 *
 	 * @since 1.0.0
@@ -860,6 +918,7 @@ class ProviderFactory {
 			// "add an API key" message in ImagesModule. Brand names are not translated,
 			// consistent with the arms above.
 			self::AI_CLIENT_SLUG => 'WordPress AI',
+			self::PLUME_PICTURES => __( 'Plume credits (FLUX)', 'plume' ),
 			default  => ucfirst( $slug ),
 		};
 	}

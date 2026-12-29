@@ -15,8 +15,9 @@
  * Upgrade shots alone and is safe with parallel workers. It also pins the cached
  * usage breakdown (#1134), so the "This month on this site: …" line renders.
  *
- * Inert unless all of these hold: a `local` environment, an admin request, and
- * a cookie naming one of the known states.
+ * Inert outside a `local` environment. The pinned states also need an admin
+ * request and a cookie naming one, the other fixtures a cookie or a query
+ * argument of their own.
  *
  * @package Plume
  */
@@ -109,7 +110,7 @@ function load_pro(): bool {
 /*
  * The Calendar and Activity screens, which Plume Pro owns. The capture runs Plume AI alone, so the
  * cookie `plume_visual_runs` loads those screens from the checkout, and registers a background skill that is never run:
- * Activity and the proposed posts only show once a skill can run, and every Plume REST call the
+ * Activity only shows once a skill can run, and every Plume REST call the
  * screens make is mocked by the browser. It is its own cookie so it can sit beside a
  * `plume_visual_state` one, and it is inert outside a `local` admin request.
  */
@@ -187,14 +188,6 @@ if ( 'local' === wp_get_environment_type() && isset( $_COOKIE['plume_visual_setu
 		add_filter( 'pre_option_blogname', static fn() => 'Marsh Lane Plants' );
 		// A header without a menu makes WordPress save one on first view; the shots write nothing.
 		add_filter( 'wp_navigation_should_create_fallback', '__return_false' );
-		// The title's dotted underline is drawn a little differently from run to run in a small picture.
-		add_action(
-			'wp_head',
-			static function () {
-				echo '<style>.wp-block-site-title a{text-decoration:none!important}</style>';
-			},
-			100
-		);
 		add_filter(
 			'block_core_navigation_render_inner_blocks',
 			static function () {
@@ -226,6 +219,22 @@ if ( 'local' === wp_get_environment_type() && isset( $_COOKIE['plume_visual_setu
 			}
 		);
 	}
+}
+
+/*
+ * A theme's dotted underline under the site name, and the small button the default theme pins to the
+ * bottom corner, are drawn a little differently from run to run in a scaled down page, so the pages
+ * shown in frames (the designer's samples and the set-up's pages) go without them. The samples are
+ * asked for by the plugin itself, with no cookie.
+ */
+if ( 'local' === wp_get_environment_type() && ( isset( $_GET['plume_sample'] ) || isset( $_GET['plume_visual_page'] ) ) ) {
+	add_action(
+		'wp_head',
+		static function () {
+			echo '<style>.wp-block-site-title a{text-decoration:none!important}.is-style-sticky-bottom{display:none!important}</style>';
+		},
+		100
+	);
 }
 
 /**

@@ -42,6 +42,8 @@ $plume_uninstall_site = static function (): void {
 	// The plume_% LIKE delete below does not match _transient_plume_* rows.
 	wp_clear_scheduled_hook( 'plume_purge_image_drafts' );
 	delete_post_meta_by_key( '_plume_image_alt_brief' );
+	// The record of descriptions Plume may take away again. The descriptions themselves are content, and stay.
+	delete_post_meta_by_key( '_plume_seo_added' );
 
 	// Kept pages made from chat (literal names: the plugin autoloader is not loaded here). Their
 	// options go with the plume_% delete below.
@@ -59,6 +61,13 @@ $plume_uninstall_site = static function (): void {
 	delete_post_meta_by_key( '_plume_page_aside' );
 	// What a page was before an add-on wrote a new version over it, as hashes.
 	delete_post_meta_by_key( '_plume_page_replaced' );
+	// Elementor pages: which unpublished copies are Plume's, and the pages from before each publish.
+	delete_post_meta_by_key( '_plume_elementor_copy' );
+	delete_post_meta_by_key( '_plume_elementor_before' );
+	wp_unschedule_hook( 'plume_elementor_copy_cleanup' );
+	// Drafts waiting for review, which can hold a whole post for a week. The plume_% delete
+	// below does not match _transient_plume_* rows.
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_plan_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_plan_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_plume_img_draft_' ) . '%', $wpdb->esc_like( '_transient_timeout_plume_img_draft_' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 	$plume_uploads = wp_upload_dir( null, false );
 	if ( empty( $plume_uploads['error'] ) ) {

@@ -83,7 +83,7 @@ final class EventSchema {
 			],
 			'provider'         => [
 				'type'   => 'enum',
-				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai' ],
+				'values' => [ 'claude', 'openai', 'gemini', 'ollama', 'wp_ai', 'plume' ],
 			],
 			'model'            => [
 				'type'      => 'pattern',
@@ -147,7 +147,7 @@ final class EventSchema {
 		'upgrade_click'   => [
 			'placement' => [
 				'type'   => 'enum',
-				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits', 'chat_pages' ],
+				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits', 'chat_pages', 'chat_contact', 'seo_site_check' ],
 			],
 			'screen'    => [
 				'type'   => 'enum',
@@ -170,6 +170,22 @@ final class EventSchema {
 			'trigger' => [
 				'type'   => 'enum',
 				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter', 'post_read', 'chat_reply' ],
+			],
+		],
+		'page_change'     => [
+			'outcome'    => [
+				'type'   => 'enum',
+				'values' => [ 'published', 'saved_draft', 'discarded', 'opened', 'refused' ],
+			],
+			// Plume's own error code when refused, never its message.
+			'reason'     => [
+				'type'      => 'pattern',
+				'regex'     => '^plume_[a-z_]{1,40}$',
+				'max_bytes' => 46,
+			],
+			'left_alone' => [
+				'type'   => 'enum',
+				'values' => [ 'yes', 'no' ],
 			],
 		],
 		'heartbeat'       => [
@@ -220,6 +236,7 @@ final class EventSchema {
 		'onboarding_step' => 'manage_options',
 		'upgrade_click'   => 'edit_posts',
 		'next_step_click' => 'edit_posts',
+		'page_change'     => 'edit_pages',
 	];
 
 	/**

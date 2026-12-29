@@ -29,6 +29,7 @@ export const STEPS = [
 	'SEO on the public page',
 	'Contact form, phone',
 	'Elementor page',
+	'Changing an Elementor page',
 	// Added by run.mjs.
 	'PHP log',
 	'setting up',
@@ -116,7 +117,49 @@ async function saveAPost( page, url ) {
 	if ( ! plume ) {
 		faults.push( [ 'sidebar', "Plume's editor panel is not there" ] );
 	}
+	if ( ! ( await chatBesideThePost( page ) ) ) {
+		faults.push( [ 'chat', 'The chat does not open beside the post' ] );
+	}
 	return faults;
+}
+
+/**
+ * Open the chat beside the post in the block editor, then close it.
+ *
+ * @param {import('@playwright/test').Page} page Page showing the block editor.
+ * @return {Promise<boolean>} Whether the column opened with the post still shown beside it.
+ */
+async function chatBesideThePost( page ) {
+	const button = page.getByRole( 'button', {
+		name: 'Chat with Plume',
+		exact: true,
+	} );
+	const column = page.locator( '#plume-chat-column' );
+	try {
+		// A welcome guide from another plugin or WordPress would cover the button.
+		await page.evaluate( () =>
+			window.wp.data
+				.dispatch( 'core/preferences' )
+				.set( 'core/edit-post', 'welcomeGuide', false )
+		);
+		// An earlier step may have left it open, and the button then closes it.
+		if ( ( await button.getAttribute( 'aria-expanded' ) ) !== 'true' ) {
+			await button.click();
+		}
+		await column.waitFor();
+		const chat = await column.boundingBox();
+		const post = await page
+			.locator( '.interface-interface-skeleton__content' )
+			.boundingBox();
+		await button.click();
+		return (
+			chat.width > 0 &&
+			post.width > 0 &&
+			post.x >= chat.x + chat.width - 1
+		);
+	} catch {
+		return false;
+	}
 }
 
 /**
@@ -451,6 +494,62 @@ export async function checkPlugins( {
 					'The Elementor page no longer shows what was built',
 				] );
 			}
+			return faults;
+		} );
+	}
+
+	if ( seeded.change ) {
+		await step( 'Changing an Elementor page', async () => {
+			const id = seeded.change_page;
+			// The routes the card in chat calls, from a signed-in admin screen.
+			const call = async ( name, data ) => {
+				await goto( page, `${ url }/wp-admin/admin.php?page=plume` );
+				return page.evaluate(
+					( [ path, body ] ) =>
+						window.wp.apiFetch( {
+							path,
+							method: 'POST',
+							data: body,
+						} ),
+					[ `/plume/v1/elementor-changes/${ id }/${ name }`, data ]
+				);
+			};
+			const words = async ( address ) => {
+				await goto( page, address );
+				return page.locator( 'body' ).innerText();
+			};
+			const publicPage = `${ url }/?page_id=${ id }`;
+			const faults = [];
+			const expect = ( holds, key, message ) => {
+				if ( ! holds ) {
+					faults.push( [ key, message ] );
+				}
+			};
+			const change = { change: seeded.change, off: [] };
+
+			const shown = await call( 'show', change );
+			expect(
+				( await words( shown.url ) ).includes( 'Words changed by Plume' ),
+				'preview',
+				'The preview of a change to an Elementor page does not show it'
+			);
+			expect(
+				( await words( publicPage ) ).includes( 'Words from Elementor' ),
+				'early',
+				'A change to an Elementor page shows to visitors before it is published'
+			);
+			await call( 'publish', change );
+			expect(
+				( await words( publicPage ) ).includes( 'Words changed by Plume' ),
+				'publish',
+				'Publishing a change to an Elementor page does not change it'
+			);
+			await call( 'put-back', { change: seeded.change } );
+			expect(
+				( await words( publicPage ) ).includes( 'Words from Elementor' ),
+				'put-back',
+				'An Elementor page cannot be put back after a change'
+			);
 			return faults;
 		} );
 	}

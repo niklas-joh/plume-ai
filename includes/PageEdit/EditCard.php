@@ -12,6 +12,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\ContactDetails;
+use Plume\Modules\Chat\ContactHint;
+
 /**
  * Kept in the reply's meta, and opened from there with the person's words waiting in the box.
  *
@@ -53,12 +56,32 @@ final class EditCard {
 	 * @return array<string, mixed>|null Null for a card that is not one: otherwise `id`, `title`,
 	 *         `request` and `edit_url`, which is empty while the change box would not be
 	 *         offered on the page. While a change worked out from chat can still be applied
-	 *         by this person, also `change`, its ID, and `preview`, what it would do.
+	 *         by this person, also `change`, its ID, and `preview`, what it would do. `pro_hint`,
+	 *         where ContactHint leads, is added when that change swaps a contact detail.
+	 *         For an Elementor page `edit_url` is empty and `elementor` says where its
+	 *         change stands, as ElementorChange::state() gives it. For the open post `post`
+	 *         is true and there is nothing to link to.
 	 */
 	public static function for_reader( array $card ): ?array {
 		$post_id = (int) ( $card['id'] ?? 0 );
 		if ( $post_id <= 0 ) {
 			return null;
+		}
+
+		// The open post: nothing is kept or linked, the editor beside the chat does the rest.
+		if ( ! empty( $card['post'] ) ) {
+			return [
+				'id'       => $post_id,
+				'title'    => (string) ( $card['title'] ?? '' ),
+				'request'  => (string) ( $card['request'] ?? '' ),
+				'edit_url' => '',
+				'post'     => true,
+			];
+		}
+
+		$post = \get_post( $post_id );
+		if ( $post && ElementorPage::uses( $post ) ) {
+			return self::for_elementor( $post, $card );
 		}
 
 		$shown  = [
@@ -77,6 +100,40 @@ final class EditCard {
 				'changes'   => $change['changes'],
 				'addresses' => $change['addresses'],
 			];
+			$hint             = self::swaps_contact( $post_id, $change['changes'] ) ? ContactHint::url() : '';
+			if ( '' !== $hint ) {
+				$shown['pro_hint'] = $hint;
+			}
+		}
+
+		return $shown;
+	}
+
+	/**
+	 * The card of an Elementor page, whose change is seen and published beside the chat.
+	 *
+	 * @param \WP_Post     $post Page.
+	 * @param array<mixed> $card As stored.
+	 * @return array<string, mixed>
+	 */
+	private static function for_elementor( \WP_Post $post, array $card ): array {
+		$shown = [
+			'id'       => $post->ID,
+			'title'    => (string) ( $card['title'] ?? '' ),
+			'request'  => (string) ( $card['request'] ?? '' ),
+			'edit_url' => '',
+		];
+		if ( \is_wp_error( ElementorPage::access( $post->ID ) ) ) {
+			return $shown;
+		}
+		$id                 = \is_string( $card['change'] ?? null ) ? $card['change'] : '';
+		$shown['elementor'] = ElementorChange::state( $post, $id );
+		if ( 'waiting' === $shown['elementor']['state'] ) {
+			$shown['change']  = $id;
+			$shown['preview'] = ElementorChange::preview( (array) KeptChange::find( $id, \get_current_user_id(), $post->ID ) );
+		} elseif ( 'published' === $shown['elementor']['state'] ) {
+			// Put back names the change it undoes.
+			$shown['change'] = $id;
 		}
 
 		return $shown;
@@ -94,5 +151,46 @@ final class EditCard {
 		$card = is_array( $meta ) ? ( $meta[ self::META_KEY ] ?? null ) : null;
 
 		return is_array( $card ) ? self::for_reader( $card ) : null;
+	}
+
+	/**
+	 * Whether the prepared change to a page or post swaps a phone number, email address or
+	 * postcode. Only the words that are rewritten are compared: a section that is moved, taken
+	 * out or added is not a swap.
+	 *
+	 * @param int          $post_id Page.
+	 * @param array<mixed> $changes What PageChanges says would change.
+	 * @return bool
+	 */
+	private static function swaps_contact( int $post_id, array $changes ): bool {
+		if ( ! \in_array( \get_post_type( $post_id ), [ 'post', 'page' ], true ) ) {
+			return false;
+		}
+		$words = [
+			'before' => '',
+			'after'  => '',
+		];
+		foreach ( $changes as $change ) {
+			if ( ! \is_array( $change ) ) {
+				continue;
+			}
+			$op = $change['op'] ?? '';
+			if ( ! \in_array( $op, [ 'text', 'table', 'swap_section', 'picture' ], true ) ) {
+				continue;
+			}
+			foreach ( array_keys( $words ) as $side ) {
+				$value = 'picture' === $op ? ( $change[ $side ]['alt'] ?? '' ) : ( $change[ $side ] ?? '' );
+				// A table is rows of cells.
+				$cells = (array) $value;
+				array_walk_recursive(
+					$cells,
+					static function ( mixed $cell ) use ( &$words, $side ): void {
+						$words[ $side ] .= (string) $cell . "\n";
+					}
+				);
+			}
+		}
+
+		return ContactDetails::swapped( $words['before'], $words['after'] );
 	}
 }

@@ -16,6 +16,8 @@ use Plume\PageEdit\EditCard;
 use Plume\PageMake\PageList;
 use Plume\Providers\ModelLabels;
 use Plume\Tiers\CreditStatus;
+use Plume\Tools\ScheduleDate;
+use Plume\Tools\ToolExecutor;
 
 /**
  * What is written once a turn has a reply, and the body returned for it.
@@ -106,12 +108,16 @@ final class TurnPersister {
 		// Capped once, in to_meta(), and the body below reads the same list, so a reload shows what was shown live.
 		$step_meta = ChatSteps::to_meta( $result->steps );
 		$page_meta = null === $result->page_card ? [] : [ 'page_card' => $result->page_card ];
-		$edit_meta = null === $result->edit_card ? [] : [ EditCard::META_KEY => $result->edit_card ];
+		// A post's change is asked for once, by the answer to this send, so its card is not kept.
+		$edit_meta = null === $result->edit_card || ! empty( $result->edit_card['post'] ) ? [] : [ EditCard::META_KEY => $result->edit_card ];
 		$link_meta = null === $result->link_card ? [] : [ ChatCard::META_KEY => $result->link_card ];
 		// A reply that stopped short is marked, so nothing is offered as if it were whole.
 		$unfinished = TurnResult::COMPLETE === $result->turn_status ? [] : [ self::UNFINISHED_KEY => true ];
 		$read_meta  = $result->read_others ? [ self::READ_OTHERS_KEY => true ] : [];
 		$message_id = $store->add_message( $conv_id, 'assistant', $final_response->content, $final_response->model, $prompt_tokens_total + $completion_tokens_total, array_merge( ChatPostActions::to_meta( $post_actions ), $step_meta, $page_meta, $edit_meta, $link_meta, $unfinished, $read_meta ), $usage );
+		// The chat belongs to the post in context, else to the first one this turn made or changed.
+		$changed = array_values( array_filter( $post_actions, static fn( array $item ): bool => ChatPostActions::POST_READ !== $item['action'] ) );
+		$store->note_activity( $conv_id, $user_id, $context->context_post_id ? $context->context_post_id : (int) ( $changed[0]['post_id'] ?? 0 ) );
 		// The tool knows neither the chat nor the message, and the kept page is dropped with its chat.
 		if ( null !== $result->page_card && $message_id > 0 ) {
 			PageList::update(
@@ -128,12 +134,14 @@ final class TurnPersister {
 		// plan transient remains the source of truth; this pointer just records
 		// its id and self-heals in get_pending_plan when the plan is gone.
 		if ( null !== $pending_plan && ! empty( $pending_plan['id'] ) ) {
+			$pending_plan = self::keep_draft( $context, $pending_plan );
+			$lifetime     = ToolExecutor::plan_lifetime( $pending_plan );
 			\set_transient(
 				self::conv_pending_plan_key( $user_id, $conv_id ),
 				$pending_plan['id'],
-				HOUR_IN_SECONDS
+				$lifetime
 			);
-			ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id );
+			ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id, $lifetime );
 		}
 
 		$body = [
@@ -167,6 +175,47 @@ final class TurnPersister {
 			$body['id'] = $message_id;
 		}
 		return $body;
+	}
+
+	/**
+	 * Carry a new post draft over from the version it replaces.
+	 *
+	 * The replaced version is deleted, or it could still be saved for as long as drafts are
+	 * kept. The day asked for on the Calendar is kept with the draft, so a reload and a later
+	 * version still have it. It is only a suggestion: the person's own button schedules.
+	 * Where drafts are not shown beside the chat, nothing changes.
+	 *
+	 * @param TurnContext $context The turn.
+	 * @param array       $plan    The plan the reply proposes.
+	 * @return array The plan as it is now stored.
+	 */
+	private static function keep_draft( TurnContext $context, array $plan ): array {
+		if ( ! ToolExecutor::is_post_draft( $plan ) || ! DraftPage::enabled() ) {
+			return $plan;
+		}
+
+		$suggested = '';
+		$previous  = \get_transient( self::conv_pending_plan_key( $context->user_id, $context->conv_id ) );
+		if ( is_string( $previous ) && '' !== $previous && $previous !== $plan['id'] ) {
+			$key = ToolExecutor::plan_transient_key( $context->user_id, $previous );
+			$old = \get_transient( $key );
+			if ( is_array( $old ) && ToolExecutor::is_post_draft( $old ) ) {
+				$suggested = (string) ( $old['suggested_date'] ?? '' );
+				\delete_transient( $key );
+				ChatPostActions::forget_plan_message( $context->user_id, $previous );
+			}
+		}
+
+		if ( '' !== $context->schedule_at && ! isset( ScheduleDate::parse( $context->schedule_at )['error'] ) ) {
+			$suggested = $context->schedule_at;
+		}
+
+		if ( '' !== $suggested ) {
+			$plan['suggested_date'] = $suggested;
+			\set_transient( ToolExecutor::plan_transient_key( $context->user_id, $plan['id'] ), $plan, ToolExecutor::plan_lifetime( $plan ) );
+		}
+
+		return $plan;
 	}
 
 	/**

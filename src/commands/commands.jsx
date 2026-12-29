@@ -17,14 +17,6 @@ import {
 import { buildFlowUrl, FLOW_SCREENS } from '../shared/flowLinks';
 import { NEXT_STEP } from '../shared/telemetry';
 
-/**
- * Complementary-area id of the Plume editor sidebar:
- * `registerPlugin( 'plume' )` + `<PluginSidebar name="plume-sidebar">` in
- * src/editor/components/EditorSidebar.jsx. Renaming either breaks "Ask Plume"
- * in the editor.
- */
-export const PLUME_SIDEBAR_ID = 'plume/plume-sidebar';
-
 const noop = () => {};
 
 /*
@@ -80,10 +72,10 @@ const goTo =
  * @param {string}   [data.urls.write]       "Write a post" in chat.
  * @param {string}   [data.urls.settings]    Settings screen (administrators only).
  * @param {string}   [data.urls.seoMissing]  SEO screen on its "Missing" tab.
- * @param {boolean}  [data.editorSidebar]    `true` in the post editor when the Plume sidebar is available.
  * @param {Object}   deps
  * @param {Function} deps.navigate           `( url ) => void`.
- * @param {Function} deps.openSidebar        `( id ) => void`, opens an editor sidebar.
+ * @param {Function} [deps.openChat]         `() => boolean`, opens the chat beside the post;
+ *                                           false where there is none. Defaults to none.
  * @param {Function} [deps.record]           `( step ) => void`, called with a NEXT_STEP value
  *                                           when a command runs. Defaults to a no-op.
  * @return {Object[]} Command objects for `registerCommand()`.
@@ -91,14 +83,13 @@ const goTo =
  * @example
  * buildStaticCommands( window.plumeCommands, {
  *     navigate: ( url ) => window.location.assign( url ),
- *     openSidebar: ( id ) => dispatch( 'core/edit-post' ).openGeneralSidebar( id ),
  *     record: ( step ) =>
  *         recordNextStepClick( SURFACE_COMMAND_PALETTE, step, NEXT_STEP_TRIGGER.COMMAND ),
  * } ).forEach( ( command ) => dispatch( commandsStore ).registerCommand( command ) );
  */
 export function buildStaticCommands(
 	data,
-	{ navigate, openSidebar, record = noop }
+	{ navigate, openChat = () => false, record = noop }
 ) {
 	const urls = data?.urls ?? {};
 	const commands = [];
@@ -106,11 +97,12 @@ export function buildStaticCommands(
 	if ( urls.chat ) {
 		commands.push( {
 			name: 'plume/ask',
-			label: __( 'Ask Plume', 'plume' ),
+			label: __( 'Chat with Plume', 'plume' ),
 			icon: <Feather style={ FILL_NONE } />,
 			category: 'action',
 			keywords: [
 				__( 'chat', 'plume' ),
+				__( 'ask', 'plume' ),
 				__( 'AI', 'plume' ),
 				__( 'assistant', 'plume' ),
 				__( 'question', 'plume' ),
@@ -119,9 +111,8 @@ export function buildStaticCommands(
 			callback: ( { close } ) => {
 				report( record, NEXT_STEP.CHAT );
 				close();
-				// In the post editor, keep the user in their post.
-				if ( data.editorSidebar ) {
-					openSidebar( PLUME_SIDEBAR_ID );
+				// In an editor, keep the person in their post.
+				if ( openChat() ) {
 					return;
 				}
 				navigate( urls.chat );

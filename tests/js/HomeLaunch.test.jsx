@@ -1,6 +1,5 @@
 /**
- * The chat home: starters, links, the lines and notices around the box, and
- * the screen while chat is off.
+ * The chat home: starters, links, and the lines and notices around the box.
  *
  * @see src/admin/home/HomeLaunch.jsx
  * @see src/admin/components/Chat/ChatApp.jsx
@@ -244,18 +243,12 @@ describe( 'the chat home', () => {
 		).toContain( 'Chat 4' );
 	} );
 
-	it( 'shows no links row and no notice when there is nothing to link', async () => {
-		window.plumeData.links = { generator: '', extra: [], notice: null };
+	it( 'shows no row when nothing waits', async () => {
+		window.plumeData.links = { notice: null };
 		await mount();
 
-		expect( container.querySelector( '.plume-home-links' ) ).toBeNull();
 		expect( container.querySelector( '.plume-home-waiting' ) ).toBeNull();
 	} );
-
-	const linkTexts = () =>
-		[ ...container.querySelectorAll( '.plume-home-links a' ) ].map(
-			( el ) => el.textContent
-		);
 
 	it( "makes an add-on's card one link under the starters, its picture decorative", async () => {
 		window.plumeData.links = {
@@ -280,9 +273,25 @@ describe( 'the chat home', () => {
 		expect( card.querySelector( 'img' ).getAttribute( 'alt' ) ).toBe( '' );
 	} );
 
+	it( "makes an add-on's row with an address a link to that screen", async () => {
+		const url = '/wp-admin/admin.php?page=plume-site-check';
+		window.plumeData.links = {
+			starters: [ { list: 'check', label: 'Find dead links', url } ],
+		};
+		await mount();
+		await click( chip( 'Check' ) );
+
+		expect( row( 'Find dead links' ).getAttribute( 'href' ) ).toBe( url );
+	} );
+
 	it( 'shows a card without a picture, and none that no add-on filled', async () => {
 		window.plumeData.links = {
-			card: { title: 'Title', text: 'Text', url: '/wp-admin/', image: '' },
+			card: {
+				title: 'Title',
+				text: 'Text',
+				url: '/wp-admin/',
+				image: '',
+			},
 		};
 		await mount();
 
@@ -306,44 +315,28 @@ describe( 'the chat home', () => {
 		).toHaveLength( 1 );
 	} );
 
-	it( "shows an add-on's links in the same row, and its notice", async () => {
+	it( "makes an add-on's notice one row that leads to it, as plain words", async () => {
 		window.plumeData.links = {
-			extra: [
-				{ label: 'One', url: '/one' },
-				{ label: '<b>Two</b>', url: 'https://example.test/two' },
-			],
 			notice: { text: '3 things <em>wait</em>', url: '/waiting' },
 		};
 		await mount();
 
-		expect( linkTexts() ).toEqual( [ 'One', '<b>Two</b>' ] );
 		const notice = container.querySelector( '.plume-home-waiting' );
 		expect( notice.textContent ).toBe( '3 things <em>wait</em>' );
 		expect( notice.getAttribute( 'href' ) ).toBe( '/waiting' );
 	} );
 
-	it( 'leaves out unsafe links and adds at most four', async () => {
-		window.plumeData.links = {
-			extra: [
-				{ label: 'Script', url: 'javascript:alert(1)' },
-				{ label: 'Elsewhere', url: '//evil.test' },
-				...[ 1, 2, 3, 4, 5 ].map( ( n ) => ( {
-					label: `Link ${ n }`,
-					url: `/link-${ n }`,
-				} ) ),
-			],
-			notice: { text: 'Look', url: 'javascript:alert(1)' },
-		};
-		await mount();
+	it.each( [ 'javascript:alert(1)', '//evil.test' ] )(
+		'leaves out a notice with an unsafe address (%s)',
+		async ( url ) => {
+			window.plumeData.links = { notice: { text: 'Look', url } };
+			await mount();
 
-		expect( linkTexts() ).toEqual( [
-			'Link 1',
-			'Link 2',
-			'Link 3',
-			'Link 4',
-		] );
-		expect( container.querySelector( '.plume-home-waiting' ) ).toBeNull();
-	} );
+			expect(
+				container.querySelector( '.plume-home-waiting' )
+			).toBeNull();
+		}
+	);
 
 	it.each( [
 		[ true, true ],
@@ -449,28 +442,6 @@ describe( 'the chat home', () => {
 			'/settings'
 		);
 		expect( byText( 'button', 'Try again' ) ).toBeUndefined();
-	} );
-
-	it( 'asks for nothing while chat is off', async () => {
-		window.plumeData.chatEnabled = false;
-		window.plumeData.settingsUrl =
-			'/wp-admin/admin.php?page=plume-settings';
-		window.plumeData.links = {
-			extra: [ { label: 'Extra', url: '/extra' } ],
-		};
-		await mount();
-
-		expect( container.textContent ).toContain( 'Chat is turned off.' );
-		expect( box() ).toBeNull();
-		expect( apiFetch ).not.toHaveBeenCalled();
-		expect(
-			[ ...container.querySelectorAll( 'a' ) ].map( ( el ) =>
-				el.getAttribute( 'href' )
-			)
-		).toEqual( [
-			'/wp-admin/admin.php?page=plume-settings&tab=features',
-			'/extra',
-		] );
 	} );
 } );
 

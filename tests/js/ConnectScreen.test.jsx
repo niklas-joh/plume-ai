@@ -87,6 +87,14 @@ describe( 'ConnectScreen', () => {
 		);
 	} );
 
+	it( 'names the picture AI where Plume credits make pictures', () => {
+		render( { drawsPictures: true } );
+
+		expect( container.textContent ).toContain(
+			'uses Claude to write and FLUX to make pictures.'
+		);
+	} );
+
 	it.each( [
 		[ 'Accept and share', true ],
 		[ 'Skip and continue', false ],

@@ -65,11 +65,11 @@ class UsesOnlyManifestTest extends TestCase {
 	];
 
 	/**
-	 * Pro's screens localise the data their own bundles read under the name the bundles expect.
+	 * Where Pro localises the data its own bundles read, under the name they expect.
 	 *
 	 * @var string[]
 	 */
-	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php', 'includes/Admin/SiteSetupPage.php', 'includes/Admin/SiteWordsPage.php' ];
+	private const OWN_SCREENS = [ 'includes/Admin/ScreenBundle.php' ];
 
 	public function test_references_only_pro_and_extension_namespaces(): void {
 		foreach ( self::sources() as $path => $source ) {
@@ -82,7 +82,10 @@ class UsesOnlyManifestTest extends TestCase {
 
 	public function test_contract_class_methods_and_constants_used_are_in_the_manifest(): void {
 		$manifest = self::manifest();
-		$later    = [ 'uses_allowance' => 'background.allowance' ];
+		$later    = [
+			'uses_allowance' => 'background.allowance',
+			'create_draft'   => 'posts.draft',
+		];
 
 		foreach ( self::CONTRACT_CLASSES as $name => $capability ) {
 			// An older Plume AI without pages is no reason to leave the other classes unchecked.
@@ -132,7 +135,10 @@ class UsesOnlyManifestTest extends TestCase {
 		}
 
 		foreach ( array_merge( \Plume\Pro\Skills\Skills::PLAN_MY_WEEK_CAPABILITIES, \Plume\Pro\Runs\Setup::REQUIRED_CAPABILITIES ) as $capability ) {
-			$this->assertContains( $capability, $manifest['capabilities'] );
+			// Dated drafts came later, and Plan my week stays off without them.
+			if ( 'posts.draft' !== $capability ) {
+				$this->assertContains( $capability, $manifest['capabilities'] );
+			}
 			// Never a reason to refuse to start the rest of Plume Pro.
 			$this->assertNotContains( $capability, Compat::REQUIRED_CAPABILITIES );
 		}

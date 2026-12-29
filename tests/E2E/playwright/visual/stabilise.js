@@ -449,13 +449,14 @@ async function assertWholePixelLayout( page, id ) {
  * @param {string}  opts.id            Screen id from screens.json (file name).
  * @param {boolean} [opts.fullPage]    Whole document (true) or the viewport only.
  * @param {boolean} [opts.networkIdle] Wait for network idle first (off for the block editor, which rarely idles).
+ * @param {boolean} [opts.keepFocus]   Leave the focus where it is, for a menu that closes without it.
  * @return {Promise<void>}
  */
 async function shoot(
 	page,
 	testInfo,
 	log,
-	{ id, fullPage = true, networkIdle = true }
+	{ id, fullPage = true, networkIdle = true, keepFocus = false }
 ) {
 	if ( networkIdle ) {
 		try {
@@ -471,7 +472,7 @@ async function shoot(
 			);
 		}
 	}
-	await page.evaluate( async () => {
+	await page.evaluate( async ( keep ) => {
 		await document.fonts.ready;
 		await Promise.all(
 			Array.from( document.images )
@@ -485,12 +486,15 @@ async function shoot(
 				)
 		);
 		// Runs in the page, where there is no node ref to read ownerDocument from.
-		// eslint-disable-next-line @wordpress/no-global-active-element
-		document.activeElement?.blur?.();
+		// A popover menu closes when it loses focus, so its own shot keeps it.
+		if ( ! keep ) {
+			// eslint-disable-next-line @wordpress/no-global-active-element
+			document.activeElement?.blur?.();
+		}
 		// Clicks and focus scroll the document; reset so every shot starts at
 		// the top (inner app scrollers, e.g. the chat thread, are left alone).
 		window.scrollTo( 0, 0 );
-	} );
+	}, keepFocus );
 
 	expect(
 		log.violations,

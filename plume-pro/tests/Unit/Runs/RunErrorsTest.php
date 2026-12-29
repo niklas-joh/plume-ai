@@ -41,8 +41,6 @@ class RunErrorsTest extends TestCase {
 				'runs_off'                    => 'runs_off',
 				'user_gone'                   => 'user_gone',
 				'capability_lost'             => 'capability_lost',
-				'apply_interrupted'           => 'apply_interrupted',
-				'apply_exception'             => 'apply_exception',
 				'connection_not_chosen'       => 'connection_not_chosen',
 				'provider_key_missing'        => 'provider_key_missing',
 				'rate_limit_exceeded'         => 'rate_limit_exceeded',
@@ -51,7 +49,6 @@ class RunErrorsTest extends TestCase {
 				'idea_unreadable'             => 'idea_unreadable',
 				'post_empty'                  => 'post_empty',
 				'unexpected_charge'           => 'unexpected_charge',
-				'proposal_refused'            => 'proposal_refused',
 				'background_budget_exhausted' => 'background_budget_exhausted',
 				'background_run_limit'        => 'background_run_limit',
 				'background_runs_limit'       => 'background_runs_limit',
@@ -140,7 +137,7 @@ class RunErrorsTest extends TestCase {
 			'job refused'         => [ 'background_job_refused', 'The AI model declined this request.', 'Try a different topic.' ],
 			'job failed'          => [ 'background_job_failed', 'The request could not be completed.', 'Try again later.' ],
 			'job expired'         => [ 'background_job_expired', 'The result did not arrive in time.', 'Try again later.' ],
-			'results timeout'     => [ 'results_timeout', 'The results did not arrive within about a day, so the run stopped.', 'Check Needs your review for anything it had already prepared.' ],
+			'results timeout'     => [ 'results_timeout', 'The results did not arrive within about a day, so the run stopped.', 'Anything it prepared is a draft on your Calendar.' ],
 		];
 	}
 

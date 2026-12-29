@@ -17,10 +17,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Exports and erases the background runs that touch a person.
  *
  * A run touches a person when it acts as their account, or when its stored text (the run's state and
- * summary, a proposal's arguments, summary and result) contains their email address. Proposal text can
- * be copied from other people's writing, so the second case is how someone who has no account is covered.
- * Erasing deletes the whole run with its proposals, even a proposal somebody else has not decided yet:
- * a privacy request wins over a pending suggestion, and the eraser says so.
+ * summary) contains their email address. That text can be copied from other people's writing, so the
+ * second case is how someone who has no account is covered. Erasing deletes the whole run. The posts a
+ * run saved are ordinary drafts, which these tools leave to WordPress.
  *
  * @since 2.5.0
  */
@@ -88,7 +87,7 @@ final class RunPrivacy {
 	/**
 	 * Export one page of the runs that touch an email address.
 	 *
-	 * Lists what a person would recognise (skill, status, dates, credits, the proposals' summaries),
+	 * Lists what a person would recognise (skill, status, dates, credits, result),
 	 * not a run's saved state, which can hold other people's text.
 	 *
 	 * @since 2.5.0
@@ -127,12 +126,6 @@ final class RunPrivacy {
 					'name'  => \__( 'Result', 'plume-pro' ),
 					'value' => $run['summary'],
 				];
-				foreach ( $run['proposals'] as $proposal ) {
-					$fields[] = [
-						'name'  => \__( 'Proposed change', 'plume-pro' ),
-						'value' => $proposal['summary'] . ' (' . $proposal['status'] . ')',
-					];
-				}
 			}
 			$data[] = [
 				'group_id'    => 'plume-background-runs',
@@ -162,16 +155,12 @@ final class RunPrivacy {
 		$store   = new RunStore();
 		$ids     = self::ids( $store, $email, 0 );
 		$removed = array() === $ids ? 0 : $store->erase_runs( $ids );
-		$own     = self::account_id( $email );
-		if ( $own > 0 && 1 === $page ) {
-			$store->forget_decider( $own );
-		}
 
 		return [
 			'items_removed'  => $removed > 0,
 			'items_retained' => false,
 			'messages'       => $removed > 0
-				? [ \__( 'Plume removed the background runs that act as this account or mention this address, together with the changes they proposed, including any not yet decided.', 'plume-pro' ) ]
+				? [ \__( 'Plume removed the background runs that act as this account or mention this address.', 'plume-pro' ) ]
 				: [],
 			// Stops when a page removes nothing, so a row that cannot be deleted does not loop for ever.
 			'done'           => 0 === $removed || count( $ids ) < self::PER_PAGE,

@@ -15,6 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Extension\Content;
 use Plume\PageEdit\ChatChange;
 use Plume\PageEdit\EditCard;
+use Plume\PageEdit\ElementorPage;
 use Plume\Providers\CompletionRequest;
 use Plume\Providers\CompletionResponse;
 use Plume\Providers\ProviderException;
@@ -88,7 +89,7 @@ final class TurnRunner {
 		$system        = $context->system;
 		$user_id       = $context->user_id;
 		// The provider's copy, extended per iteration; $context->messages stays as the person typed it.
-		$messages = WaitingDraft::ahead_of_request( $context->messages, $context->waiting_draft );
+		$messages = WaitingDraft::ahead_of_request( SelectedPart::ahead_of( $context->messages, $context->quotes ), $context->waiting_draft );
 
 		// editor_block gets no tools, so the provider's text comes
 		// back through the bare-text path below in a single call.
@@ -104,6 +105,8 @@ final class TurnRunner {
 		// A new page, or a change made on the page itself, waiting behind its card. Nothing is saved yet.
 		$page_card = null;
 		$edit_card = null;
+		// The old and new words the model sent with that page, when only words change.
+		$edit_words = [];
 		// A card that leads to a Plume screen. The tool that answered with it changed nothing.
 		$link_card                = null;
 		$pictures_read            = false;
@@ -263,11 +266,13 @@ final class TurnRunner {
 					$tools_called[]            = $tool_name;
 					continue;
 				}
-				// Picture names are other people's words: once read, they may only lead to a new page.
+				// Picture names are other people's words: once read, they may only lead to a new page, or to
+				// opening a change that is worked out from the person's own words and waits for them.
 				$refusal = null;
 				if ( 'find_pictures' === $tool_name && $pictures_read ) {
 					$refusal = [ 'error' => __( 'Pictures were already looked up for this message. Use what was found.', 'plume' ) ];
-				} elseif ( $pictures_read && 'plan_page' !== $tool_name && $this->writes( $tool_name ) ) {
+				} elseif ( $pictures_read && 'plan_page' !== $tool_name && $this->writes( $tool_name )
+					&& ! ( 'plan_update' === $tool_name && $this->tool_executor->opens_page( $tu['input'], $user_id ) ) ) {
 					$change_failed = true;
 					$refusal       = [ 'error' => __( 'Pictures are only looked up for pages, so after looking for them only a page can be written in the same message. Ask for other changes on their own.', 'plume' ) ];
 				}
@@ -329,7 +334,8 @@ final class TurnRunner {
 				if ( null !== $card ) {
 					$link_card = $card;
 				} elseif ( 'open_page' === $status ) {
-					$edit_card = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
+					$edit_card  = EditCard::make( (int) $result['post_id'], (string) $result['title'], self::latest_request( $context->messages ) );
+					$edit_words = \is_array( $tu['input']['word_changes'] ?? null ) ? $tu['input']['word_changes'] : [];
 				} elseif ( 'page_ready' === $status ) {
 					$page_card = [
 						'id'       => (string) $result['id'],
@@ -368,12 +374,24 @@ final class TurnRunner {
 			if ( null !== $edit_card ) {
 				// Whatever was said while asking for the change is dropped for the fixed line.
 				$observer->on_text_reset();
-				$message = __( 'That page is changed in the page editor. Open it below, where your request will be waiting in the box for you to send.', 'plume' );
+				$edit_post = get_post( $edit_card['id'] );
+				$is_open   = $this->tool_executor->is_open_document( (int) $edit_card['id'] );
+				$message   = $edit_post && ElementorPage::uses( $edit_post )
+					// Stopped before it was prepared.
+					? __( 'Nothing has been changed.', 'plume' )
+					: __( 'That page is changed in the page editor. Open it below, where your request will be waiting in the box for you to send.', 'plume' );
+				if ( $is_open ) {
+					// The open post or page: the editor asks for the change itself, with what is on screen.
+					$edit_card['post'] = true;
+					$message           = $edit_post && 'page' === $edit_post->post_type
+						? __( 'You asked for a change to this page. Plume makes it in the editor, where you can check it and undo it.', 'plume' )
+						: __( 'You asked for a change to this post. Plume makes it in the editor, where you can check it and undo it.', 'plume' );
+				}
 				// Once, for the page the card leads to. Not run again if it fails: the card still works.
-				if ( ! $observer->should_stop() ) {
+				if ( ! $is_open && ! $observer->should_stop() ) {
 					$subject = ChatSteps::entry( 'page_change', [], [ 'title' => $edit_card['title'] ] )['subject'];
 					$observer->on_step_start( $iteration, 'page_change' );
-					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface );
+					$prepared             = ChatChange::prepare( $edit_card['id'], $context->messages, $turn_id, $surface, $edit_words );
 					$credits_accumulated += $prepared['credits'];
 					$observer->on_step_end( $iteration, 'page_change', $prepared['ready'], ChatSteps::label( 'page_change', $subject ) );
 					$steps[] = [
@@ -384,7 +402,9 @@ final class TurnRunner {
 					if ( '' !== $prepared['change'] ) {
 						$edit_card['change'] = $prepared['change'];
 					}
-					if ( $prepared['ready'] ) {
+					if ( isset( $prepared['reply'] ) ) {
+						$message = $prepared['reply'];
+					} elseif ( $prepared['ready'] ) {
 						$message = __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
 					} elseif ( '' !== $prepared['change'] ) {
 						// The model's own words stay on the card: they never become part of the chat.

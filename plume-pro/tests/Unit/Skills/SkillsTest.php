@@ -47,8 +47,8 @@ class SkillsTest extends TestCase {
 		\Patchwork\redefine( Api::class . '::supports', static fn( string $capability ) => in_array( $capability, $offered, true ) );
 	}
 
-	public function test_everything_registers_when_plume_offers_both_capabilities(): void {
-		$this->offer( [ 'background.text', 'posts.schedule' ] );
+	public function test_everything_registers_when_plume_offers_every_capability(): void {
+		$this->offer( [ 'background.text', 'posts.schedule', 'posts.draft' ] );
 
 		Skills::register();
 
@@ -64,7 +64,7 @@ class SkillsTest extends TestCase {
 	 *
 	 * @param string[] $offered What the older Plume AI offers.
 	 */
-	public function test_nothing_registers_without_both_capabilities( array $offered ): void {
+	public function test_nothing_registers_without_every_capability( array $offered ): void {
 		$this->offer( $offered );
 
 		Skills::register();
@@ -82,7 +82,8 @@ class SkillsTest extends TestCase {
 		return [
 			'an older Plume AI'      => [ [ 'licence.link', 'tier.sync' ] ],
 			'text but no scheduling' => [ [ 'background.text' ] ],
-			'scheduling but no text' => [ [ 'posts.schedule' ] ],
+			'scheduling but no text' => [ [ 'posts.schedule', 'posts.draft' ] ],
+			'no dated drafts'        => [ [ 'background.text', 'posts.schedule' ] ],
 		];
 	}
 

@@ -13,6 +13,10 @@ use Plume\Extension\Api;
 use Plume\Extension\Hooks;
 use Plume\Pro\Licensing\Freemius;
 use Plume\Pro\Runs\Inbox;
+use Plume\Pro\Runs\PlannedPosts;
+use Plume\Pro\Runs\Setup;
+use Plume\Pro\SiteCheck\CheckNews;
+use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Pro\SiteSetup\SiteSetup;
 use Plume\Pro\SiteWords\SiteWords;
 
@@ -21,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Lists the Calendar under the Plume menu, with a count of changes waiting for review.
+ * Lists the Calendar under the Plume menu, with a count of planned drafts to review.
  *
  * Plume Pro takes one place in the menu. Plan my week and Activity are tabs of the Calendar, and the licence
  * account opens from Settings, so those pages have no menu entry.
@@ -41,6 +45,7 @@ final class Menu {
 		Freemius::ACCOUNT_PAGE => 'plume-settings',
 		SiteSetupPage::SLUG    => 'plume',
 		SiteWordsPage::SLUG    => 'plume',
+		SiteCheckPage::SLUG    => 'plume',
 	];
 
 	/**
@@ -63,13 +68,12 @@ final class Menu {
 	 * @return void
 	 */
 	public static function add_pages(): void {
-		$listed  = self::activity_listed();
-		$waiting = $listed ? Inbox::waiting_count( get_current_user_id() ) : 0;
+		$waiting = self::waiting_count();
 		$title   = __( 'Calendar', 'plume-pro' );
 
 		add_submenu_page( 'plume', $title, $waiting > 0 ? self::title_with_count( $waiting ) : $title, 'edit_posts', 'plume-calendar', [ CalendarPage::class, 'render' ], 1 );
 
-		if ( $listed ) {
+		if ( current_user_can( 'edit_posts' ) && Inbox::listed() ) {
 			add_submenu_page( 'plume', __( 'Activity', 'plume-pro' ), __( 'Activity', 'plume-pro' ), 'edit_posts', 'plume-activity', [ ActivityPage::class, 'render' ] );
 		}
 	}
@@ -94,15 +98,14 @@ final class Menu {
 	}
 
 	/**
-	 * Add the Calendar and Activity links, say how many changes wait, and offer the set-up of a new site.
+	 * Say how many planned drafts wait, and offer the set-up of a new site.
 	 *
 	 * @since 2.6.0
-	 * @param mixed $home `[ 'links' => [], 'notice' => null, 'card' => null ]`, as Plume AI passes it.
+	 * @param mixed $home `[ 'notice' => null, 'card' => null ]`, as Plume AI passes it.
 	 * @return array<string,mixed>
 	 */
 	public static function home_links( $home ): array {
-		$home          = is_array( $home ) ? $home : [];
-		$home['links'] = (array) ( $home['links'] ?? [] );
+		$home = is_array( $home ) ? $home : [];
 
 		$card = Api::supports( 'pages.make' ) ? SiteSetup::card() : null;
 		if ( null !== $card ) {
@@ -112,37 +115,23 @@ final class Menu {
 			];
 		}
 		if ( Api::supports( 'content.words' ) ) {
-			// A change half finished comes before a new site waiting to be set up.
+			// The site check runs in the background, so it also needs the run engine.
+			$checks = Setup::available() && Api::supports( 'content.descriptions' );
+			// A change half finished comes first, then a set-up under way, then what the month's check
+			// found, then the offer of a set-up.
 			$change = SiteWords::card();
-			if ( null !== $change ) {
-				$home['card'] = $change;
+			$news   = $checks && ( null === $card || ! empty( $card['offer'] ) ) ? CheckNews::card() : null;
+			if ( null !== ( $change ?? $news ) ) {
+				$home['card'] = $change ?? $news;
 			}
-			$home['starters'] = array_merge( (array) ( $home['starters'] ?? [] ), SiteWords::starters() );
+			$check            = $checks ? SiteCheck::starters() : [];
+			$home['starters'] = array_merge( (array) ( $home['starters'] ?? [] ), SiteWords::starters(), $check );
 		}
-
-		if ( ! current_user_can( 'edit_posts' ) ) {
-			return $home;
-		}
-
-		$home['links'][] = [
-			'label' => __( 'Calendar', 'plume-pro' ),
-			'url'   => admin_url( 'admin.php?page=plume-calendar' ),
-		];
-
-		if ( ! self::activity_listed() ) {
-			return $home;
-		}
-
-		$activity        = admin_url( 'admin.php?page=plume-activity' );
-		$home['links'][] = [
-			'label' => __( 'Activity', 'plume-pro' ),
-			'url'   => $activity,
-		];
-		$waiting         = Inbox::waiting_count( get_current_user_id() );
+		$waiting = self::waiting_count();
 		if ( $waiting > 0 ) {
 			$home['notice'] = [
 				'text' => self::waiting_sentence( $waiting ),
-				'url'  => $activity,
+				'url'  => admin_url( 'admin.php?page=plume-calendar' ),
 			];
 		}
 
@@ -150,29 +139,29 @@ final class Menu {
 	}
 
 	/**
-	 * Whether the current person has an Activity screen.
+	 * Planned drafts waiting for the current person.
 	 *
-	 * @return bool
+	 * @return int
 	 */
-	private static function activity_listed(): bool {
-		return current_user_can( 'edit_posts' ) && Inbox::listed();
+	private static function waiting_count(): int {
+		return current_user_can( 'edit_posts' ) ? PlannedPosts::waiting_count() : 0;
 	}
 
 	/**
-	 * "3 changes waiting for your review".
+	 * "3 drafts to review".
 	 *
 	 * @param int $waiting How many.
 	 * @return string
 	 */
 	private static function waiting_sentence( int $waiting ): string {
-		/* translators: %s: number of changes. */
-		return sprintf( _n( '%s change waiting for your review', '%s changes waiting for your review', $waiting, 'plume-pro' ), number_format_i18n( $waiting ) );
+		/* translators: %s: number of drafts. */
+		return sprintf( _n( '%s draft to review', '%s drafts to review', $waiting, 'plume-pro' ), number_format_i18n( $waiting ) );
 	}
 
 	/**
 	 * The Calendar menu title with WordPress's own count bubble.
 	 *
-	 * @param int $waiting How many changes wait.
+	 * @param int $waiting How many drafts wait.
 	 * @return string
 	 */
 	private static function title_with_count( int $waiting ): string {

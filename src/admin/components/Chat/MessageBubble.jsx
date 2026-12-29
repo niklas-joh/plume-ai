@@ -11,8 +11,45 @@ import StepList from './StepList';
 import EditPageCard from './EditPageCard';
 import LinkCard from './LinkCard';
 import PageCard from './PageCard';
+import ProHint from '../../../shared/ProHint';
 import { DEFAULT_WEBSITE_URL } from '../../../shared/constants';
 import { parseRevisionMessage } from './revisionMessage';
+import { otherPostNote, useChatHost } from './ChatHost';
+
+/**
+ * The SEO card, applied the way the place it is shown in applies things.
+ *
+ * @param {Object} props Passed to SeoPlanCard.
+ * @return {ReactElement} The card.
+ */
+function HostedSeoCard( props ) {
+	const host = useChatHost();
+	const { blockedReason } = host.useGuard( props.plan );
+	return (
+		<SeoPlanCard
+			{ ...props }
+			execute={ host.execute }
+			surface={ host.surface }
+			blockedReason={ blockedReason }
+			note={ otherPostNote( host, props.plan ) }
+		/>
+	);
+}
+
+/**
+ * What came of a change asked for in the post open beside the chat.
+ *
+ * @param {Object}  props
+ * @param {Object}  props.card     The reply's `edit_card`.
+ * @param {boolean} props.isNewest The last message, with no reply on its way.
+ * @return {?ReactElement} Nothing away from the editor.
+ */
+function HostedPostChange( { card, isNewest } ) {
+	const { PostChangeCard } = useChatHost();
+	return PostChangeCard ? (
+		<PostChangeCard card={ card } isNewest={ isNewest } />
+	) : null;
+}
 
 /**
  * Renders a single chat message bubble.
@@ -30,6 +67,7 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Object}  props.message              Message object from the conversation history.
  * @param {string}   props.message.role           Either 'user' or 'assistant'.
  * @param {string}   props.message.content        Message text (Markdown for AI, plain text for user).
+ * @param {string}   [props.message.quote]        The first words of the part picked in the post when it was sent.
  * @param {number}   [props.message.credits] Credit cost displayed in the meta line for AI messages.
  * @param {string}   [props.message.model_label]  Model name, shown beside the tokens only.
  * @param {number|string} [props.message.tokens]  Tokens used, shown in place of credits when chat runs on
@@ -49,6 +87,9 @@ import { parseRevisionMessage } from './revisionMessage';
  * @param {Object}   [props.followUp]            Context for followUpsForReply(), given to the newest message only.
  * @param {Function} [props.onPrompt]            Fills the message box, for the next steps that need it.
  * @param {Function} [props.onPostChanged]       Called when an approval card in this bubble saved a change.
+ * @param {number}   [props.chatId]              The chat, for a card that links to it from the editor.
+ * @param {string}   [props.contactHint]         Link for the line about changing a detail everywhere, when this
+ *                                              reply is the one to show it (see MessageList).
  * @return {ReactElement}
  */
 function MessageBubble( {
@@ -60,7 +101,10 @@ function MessageBubble( {
 	followUp,
 	onPrompt,
 	onPostChanged,
+	chatId,
+	contactHint = '',
 } ) {
+	const host = useChatHost();
 	// The post whose SEO details were approved on this bubble's card.
 	const [ savedSeo, setSavedSeo ] = useState( null );
 	const onSeoApplied = ( response ) => {
@@ -136,7 +180,7 @@ function MessageBubble( {
 			<div className="plume-bubble plume-bubble--ai">
 				<OutOfCreditsNotice
 					websiteUrl={ websiteUrl }
-					screen="chat"
+					screen={ host.screen }
 					settingsUrl={ settingsUrl }
 				/>
 			</div>
@@ -205,6 +249,9 @@ function MessageBubble( {
 			{ isAI && ! message.isError && (
 				<StepList steps={ message.steps } />
 			) }
+			{ ! isAI && message.quote && (
+				<p className="plume-bubble__quote">{ message.quote }</p>
+			) }
 			<div className="plume-bubble__content">{ renderContent() }</div>
 			{ message.isError && onRetry && (
 				<div className="plume-bubble__actions">
@@ -272,16 +319,29 @@ function MessageBubble( {
 				</div>
 			) }
 			{ isAI && message.page_card && (
-				<PageCard card={ message.page_card } />
+				<PageCard
+					card={ message.page_card }
+					inEditor={ !! host.post }
+				/>
 			) }
-			{ isAI && message.edit_card && (
-				<EditPageCard card={ message.edit_card } />
+			{ isAI && message.edit_card && ! message.edit_card.post && (
+				<EditPageCard
+					card={ message.edit_card }
+					chatId={ chatId }
+					onPrompt={ onPrompt }
+				/>
+			) }
+			{ isAI && message.edit_card?.post && (
+				<HostedPostChange
+					card={ message.edit_card }
+					isNewest={ isNewest }
+				/>
 			) }
 			{ isAI && message.link_card && (
 				<LinkCard card={ message.link_card } />
 			) }
 			{ isAI && plan && plan.plan_type === 'seo' && (
-				<SeoPlanCard
+				<HostedSeoCard
 					plan={ plan }
 					onDismiss={ dismissPlan }
 					onApplied={ onSeoApplied }
@@ -308,6 +368,19 @@ function MessageBubble( {
 					}
 					isNewest={ isNewest }
 					onPrompt={ onPrompt }
+					surface={ host.surface }
+				/>
+			) }
+			{ isAI && contactHint && (
+				<ProHint
+					url={ contactHint }
+					text={ __(
+						'Is the old one on other pages too? Plume Pro can find them and change them together.',
+						'plume'
+					) }
+					placement="chat_contact"
+					closePath="/plume/v1/chat/contact-hint"
+					screen={ host.screen }
 				/>
 			) }
 		</div>

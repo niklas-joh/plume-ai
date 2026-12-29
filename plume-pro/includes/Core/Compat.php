@@ -156,6 +156,16 @@ final class Compat {
 	}
 
 	/**
+	 * Notice shown when Plume AI can run the Calendar but not Plan my week.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function render_plan_notice(): void {
+		self::render( __( 'This version of Plume AI cannot run Plan my week. Update Plume AI.', 'plume-pro' ) );
+	}
+
+	/**
 	 * Print an error notice for administrators.
 	 *
 	 * @param string $message Plain-text message.

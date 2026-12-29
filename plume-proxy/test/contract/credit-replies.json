@@ -33,6 +33,10 @@
 					"images": {
 						"credits": 0,
 						"actions": 0
+					},
+					"picture": {
+						"credits": 0,
+						"actions": 0
 					}
 				},
 				"used": 40
@@ -56,6 +60,10 @@
 					"images": {
 						"credits": 0,
 						"actions": 0
+					},
+					"picture": {
+						"credits": 0,
+						"actions": 0
 					}
 				}
 			},
@@ -76,6 +84,10 @@
 						"actions": 0
 					},
 					"images": {
+						"credits": 0,
+						"actions": 0
+					},
+					"picture": {
 						"credits": 0,
 						"actions": 0
 					}

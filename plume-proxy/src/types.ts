@@ -13,6 +13,20 @@ export interface Env {
 	 * @since NEXT_VERSION
 	 */
 	USAGE_COUNTER: DurableObjectNamespace< UsageCounter >;
+	/**
+	 * Cloudflare's own AI, which draws the pictures of `/v1/images`. It has no
+	 * local copy.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	AI: Ai;
+	/**
+	 * `'1'` serves `/v1/images`. Absent or anything else: the route refuses every request
+	 * and `/v1/config` reports pictures as off.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	PICTURES_ENABLED?: string;
 	/** Workers Analytics Engine dataset for usage metrics. Optional: absent binding disables metrics. @since NEXT_VERSION */
 	PLUME_METRICS?: AnalyticsEngineDataset;
 	/**
@@ -339,6 +353,13 @@ export interface ModelConfig {
 	 * @since NEXT_VERSION
 	 */
 	keep_tools_ready?: boolean;
+	/**
+	 * Kill switch for pictures, where `PICTURES_ENABLED` serves them. On by default: absent or
+	 * exactly `true` leaves them on, and any other value turns them off.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	pictures?: boolean;
 }
 
 /**
@@ -354,6 +375,8 @@ export interface ResolvedModelConfig {
 	strictTools: boolean;
 	/** Whether the chat tool list may be kept ready at Anthropic. */
 	keepToolsReady: boolean;
+	/** Whether pictures may be drawn, as far as the kill switch goes. */
+	pictures: boolean;
 }
 
 /**

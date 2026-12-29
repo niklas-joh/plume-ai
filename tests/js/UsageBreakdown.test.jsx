@@ -102,6 +102,24 @@ describe( 'UsageBreakdown', () => {
 		expect( container.textContent ).not.toContain( 'Not counted yet' );
 	} );
 
+	it( 'counts pictures only in the months that made some', () => {
+		const january = month( '2027-01', { generator: [ 1, 8 ] } );
+		january.features.picture = { actions: 3, credits: 6 };
+		const december = month( '2026-12', { generator: [ 1, 8 ] } );
+		december.features.picture = { actions: 0, credits: 0 };
+		render( {
+			breakdown: { months: [ january, december ] },
+			isByok: false,
+		} );
+
+		const rows = [ ...container.querySelectorAll( 'tbody tr' ) ].map(
+			( tr ) => [ ...tr.children ].map( ( cell ) => cell.textContent )
+		);
+		expect( rows.filter( ( [ name ] ) => 'Pictures' === name ) ).toEqual( [
+			[ 'Pictures', '3', '6' ],
+		] );
+	} );
+
 	it( 'explains an unrecorded month instead of a table', () => {
 		render( { breakdown: BREAKDOWN, isByok: false } );
 

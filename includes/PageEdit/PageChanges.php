@@ -13,7 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\Content\ContentNormaliser;
 use Plume\Content\SaveCheck;
+use Plume\Modules\Chat\PlainWriting;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
@@ -25,6 +27,9 @@ use Plume\PageKit\ThemeColours;
  * `remove` and `swap_section` on a section, and `add_section` beside one. Only the bytes a
  * change needs are replaced, so every block nobody asked about stays exactly as it was. A new
  * section's markup is built by the section kit, never taken from the model.
+ *
+ * A post takes `add_text` in place of the section operations: plain writing in Markdown, `before`
+ * or `after` a block (0 for the start), held to PlainWriting's list before it goes in.
  *
  * A change is an array with `op`, `part` (a number from PageParts) and, by operation:
  * `text`; `url`; `image_id` and optionally `alt`; `rows`; `before` or `after` (a section number);
@@ -47,6 +52,20 @@ final class PageChanges {
 	 * @since NEXT_VERSION
 	 */
 	public const MAX_CHANGES = 10;
+
+	/**
+	 * The most changes to a post in one go: each paragraph is a part, so "make it friendlier" takes many.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const MAX_POST_CHANGES = 30;
+
+	/**
+	 * The refusal for new writing that holds what writing may not. It is not asked for again.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	public const REFUSED_WRITING = 'plume_page_refused_writing';
 
 	/**
 	 * Longest new words and longest address, in characters.
@@ -77,17 +96,18 @@ final class PageChanges {
 	 * @param bool   $locked  Whether the post type locks its whole template.
 	 * @param string $look    The look new sections are drawn in, one of SectionKit::LOOKS or SectionKit::AS_PAGE.
 	 * @param array  $design  The adjustments to that look, where the page was made in a design.
+	 * @param bool   $post    Whether the content is a post, which takes plain writing and no sections.
 	 * @return array{content: string, changes: array<int, array<string, mixed>>, addresses: array{added: string[], removed: string[]}, sections: array<int, array{from: int|null, markup: string|null}>, drawn: array<int, mixed>}|\WP_Error
 	 */
-	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear', array $design = [] ): array|\WP_Error {
+	public static function apply( string $content, array $changes, bool $locked = false, string $look = 'clear', array $design = [], bool $post = false ): array|\WP_Error {
 		$tree = BlockTree::parse( $content );
 		if ( null === $tree ) {
-			return new \WP_Error( 'plume_page_broken', \__( 'This page\'s blocks are not complete, so it cannot be changed safely. Open it in the block editor first.', 'plume' ) );
+			return new \WP_Error( 'plume_page_broken', \__( 'Some blocks here are not complete, so they cannot be changed safely. Open this in the block editor first.', 'plume' ) );
 		}
 		if ( [] === $changes ) {
 			return self::nothing();
 		}
-		$too_much = self::too_much( $changes );
+		$too_much = self::too_much( $changes, $post ? self::MAX_POST_CHANGES : self::MAX_CHANGES );
 		if ( null !== $too_much ) {
 			return $too_much;
 		}
@@ -105,6 +125,23 @@ final class PageChanges {
 		foreach ( $changes as $change ) {
 			$op   = \is_array( $change ) ? ( $change['op'] ?? '' ) : '';
 			$part = \is_array( $change ) ? ( $parts[ (int) ( $change['part'] ?? 0 ) ] ?? null ) : null;
+			// A post takes plain writing and no designed sections, a page the other way round.
+			if ( ( $post && ( 'add_section' === $op || 'swap_section' === $op ) ) || ( ! $post && 'add_text' === $op ) ) {
+				return self::refuse( \__( 'That cannot be done to this kind of content.', 'plume' ) );
+			}
+			if ( 'add_text' === $op ) {
+				// With no place named it goes at the end.
+				if ( ! isset( $change['before'] ) && ! isset( $change['after'] ) ) {
+					$whole           = array_filter( $parts, static fn( array $item ): bool => null !== $item['section'] );
+					$change['after'] = [] === $whole ? 0 : max( array_column( $whole, 'part' ) );
+				}
+				$blocks = self::new_text( $change, $parts, $locked );
+				if ( \is_wp_error( $blocks ) ) {
+					return $blocks;
+				}
+				$structural[] = [ null, [ 'blocks' => $blocks ] + $change ];
+				continue;
+			}
 			if ( 'add_section' === $op || 'swap_section' === $op ) {
 				$refusal = self::new_section_refusal( $op, $change, $part, $parts, $locked );
 				if ( null !== $refusal ) {
@@ -114,7 +151,7 @@ final class PageChanges {
 				continue;
 			}
 			if ( null === $part || ! \in_array( $op, [ 'text', 'link', 'picture', 'table', 'move', 'remove' ], true ) ) {
-				return self::refuse( \__( 'A change does not name a part of this page and something that can be done to it.', 'plume' ) );
+				return self::refuse( \__( 'A change does not name a part and something that can be done to it.', 'plume' ) );
 			}
 
 			if ( 'move' === $op || 'remove' === $op ) {
@@ -163,7 +200,7 @@ final class PageChanges {
 		// A change to a block's own HTML or settings never adds or takes away a section.
 		$edited = BlockTree::parse( $result );
 		if ( null === $edited || \count( $edited ) !== \count( $tree ) ) {
-			return self::refuse( \__( 'The changes would leave the page broken.', 'plume' ) );
+			return self::refuse( \__( 'The changes would leave the blocks broken.', 'plume' ) );
 		}
 		$order  = array_keys( $tree );
 		$bytes  = static fn( string $from, array $node ): string => substr( $from, $node['start'], $node['end'] - $node['start'] );
@@ -280,16 +317,68 @@ final class PageChanges {
 	}
 
 	/**
+	 * New plain writing as blocks, or why it may not go in.
+	 *
+	 * The words come from the model, so they are held to the list chat drafts are held to, with
+	 * no picture, comment, shortcode or address that would turn into an embed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array $change Change, with `text` in Markdown.
+	 * @param array $parts  Parts of the post.
+	 * @param bool  $locked Whether the post type locks its layout.
+	 * @return string[]|\WP_Error One block each.
+	 */
+	private static function new_text( array $change, array $parts, bool $locked ): array|\WP_Error {
+		if ( $locked ) {
+			return self::refuse( \__( 'The layout of this content is locked, so nothing can be added.', 'plume' ) );
+		}
+		$beside = (int) ( $change['before'] ?? $change['after'] ?? 0 );
+		if ( 0 !== $beside && ! isset( $parts[ $beside ]['section'] ) ) {
+			return self::refuse( \__( 'New writing can only go before or after a whole block.', 'plume' ) );
+		}
+		$text    = \is_string( $change['text'] ?? null ) ? trim( $change['text'] ) : '';
+		$refused = new \WP_Error( self::REFUSED_WRITING, \__( 'The new writing holds something that cannot be added this way. Only paragraphs, headings, lists, quotes, tables and code can.', 'plume' ) );
+		// A block comment would be taken as it is, and an address alone on a line turns into an embed.
+		if ( '' === $text || str_contains( $text, '<!--' ) || preg_match( '#^[ \t>*+-]*https?://\S+[ \t]*$#mi', $text ) ) {
+			return $refused;
+		}
+		// A bare return is a new line once the editor has read it, so it is one here too.
+		$markup = str_replace( [ "\r\n", "\r" ], "\n", ( new ContentNormaliser() )->normalise( $text ) );
+		$seen   = html_entity_decode( $markup, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		// Looked for again in what comes out, as WordPress looks for an embed, since the writing
+		// can spell an address in ways the line above does not read.
+		if ( preg_match( '#^\s*https?://[^\s<>"]+\s*$#im', $markup ) || preg_match( '#<p(?: [^>]*)?>\s*https?://[^\s<>"]+\s*</p>#i', $markup ) ) {
+			return $refused;
+		}
+		if ( ! PlainWriting::accepts( $markup ) || false !== stripos( $markup, '<img' )
+			|| InlineText::opens_shortcode( $seen ) || InlineText::opens_shortcode( \wp_strip_all_tags( $seen ) ) ) {
+			return $refused;
+		}
+		foreach ( self::addresses( $markup ) as $address ) {
+			if ( ! InlineText::is_allowed_link( $address ) ) {
+				return $refused;
+			}
+		}
+		$tree = BlockTree::parse( $markup );
+		if ( null === $tree || [] === $tree ) {
+			return $refused;
+		}
+
+		return array_map( static fn( array $node ): string => substr( $markup, $node['start'], $node['end'] - $node['start'] ), $tree );
+	}
+
+	/**
 	 * The refusal for more changes, or longer words, than one go takes.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array $changes Changes.
+	 * @param int   $most    Most changes in one go.
 	 * @return \WP_Error|null Null when they are within the limits.
 	 */
-	private static function too_much( array $changes ): ?\WP_Error {
-		if ( \count( $changes ) > self::MAX_CHANGES ) {
+	private static function too_much( array $changes, int $most ): ?\WP_Error {
+		if ( \count( $changes ) > $most ) {
 			/* translators: %d: the most changes taken in one go. */
-			return self::refuse( \sprintf( \__( 'That is more than %d changes in one go. Ask for the rest in a second change.', 'plume' ), self::MAX_CHANGES ) );
+			return self::refuse( \sprintf( \__( 'That is more than %d changes in one go. Ask for the rest in a second change.', 'plume' ), $most ) );
 		}
 
 		$limits = [
@@ -706,32 +795,38 @@ final class PageChanges {
 		$replaced = [];
 		foreach ( $wanted as [ $part, $change ] ) {
 			$op = $change['op'];
-			if ( 'add_section' === $op ) {
-				$side   = isset( $change['before'] ) ? 'before' : 'after';
-				$target = $parts[ (int) $change[ $side ] ];
-				$to     = array_search( $replaced[ $target['section'] ] ?? $target['section'], $order, true );
+			if ( 'add_section' === $op || 'add_text' === $op ) {
+				$side = isset( $change['before'] ) ? 'before' : 'after';
+				// No part is the start of the content: all there is when a post is still empty.
+				$target = $parts[ (int) ( $change[ $side ] ?? 0 ) ] ?? null;
+				$to     = null === $target ? -1 : array_search( $replaced[ $target['section'] ] ?? $target['section'], $order, true );
 				if ( false === $to ) {
 					return self::refuse( \__( 'A new section cannot go beside one that is being removed.', 'plume' ) );
 				}
-				$key = -1 - \count( $fresh );
-				$at  = 'before' === $side ? $to : $to + 1;
-				// Sections added after the same one keep the order they were asked in.
-				while ( 'after' === $side && isset( $order[ $at ] ) && ( $fresh[ $order[ $at ] ]['after'] ?? null ) === $target['section'] ) {
+				$beside = $target['section'] ?? 'start';
+				$at     = 'before' === $side && null !== $target ? $to : $to + 1;
+				// What is added after the same place keeps the order it was asked in.
+				while ( ( 'after' === $side || null === $target ) && isset( $order[ $at ] ) && ( $fresh[ $order[ $at ] ]['after'] ?? null ) === $beside ) {
 					++$at;
 				}
-				array_splice( $order, $at, 0, [ $key ] );
-				$fresh[ $key ] = [
-					'after'   => 'after' === $side ? $target['section'] : null,
-					'change'  => $change,
-					'done'    => \count( $done ),
-					'swapped' => null,
-				];
-				$done[]        = [
+				// Plain writing is one entry for each block, as the editor takes them in one by one.
+				foreach ( $change['blocks'] ?? [ null ] as $offset => $block ) {
+					$key = -1 - \count( $fresh );
+					array_splice( $order, $at + $offset, 0, [ $key ] );
+					$fresh[ $key ] = [
+						'after'   => 'after' === $side || null === $target ? $beside : null,
+						'change'  => $change,
+						'done'    => \count( $done ),
+						'swapped' => null,
+						'block'   => $block,
+					];
+				}
+				$done[] = [
 					'op'           => $op,
-					'part'         => $target['part'],
+					'part'         => $target['part'] ?? 0,
 					'side'         => $side,
-					'target'       => $target['part'],
-					'target_words' => self::words( $original, $target['node'] ),
+					'target'       => $target['part'] ?? 0,
+					'target_words' => null === $target ? '' : self::words( $original, $target['node'] ),
 				];
 				continue;
 			}
@@ -804,7 +899,7 @@ final class PageChanges {
 		}
 
 		if ( [] === $order ) {
-			return self::refuse( \__( 'That would leave the page empty.', 'plume' ) );
+			return self::refuse( \__( 'That would leave nothing there.', 'plume' ) );
 		}
 
 		// A change inside a section that goes away would be shown and then lost.
@@ -830,12 +925,12 @@ final class PageChanges {
 			}
 		}
 
-		$result = substr( $content, 0, $tree[0]['start'] );
+		$result = [] === $tree ? '' : substr( $content, 0, $tree[0]['start'] );
 		foreach ( $order as $position => $index ) {
 			// A page that grew has more spaces between sections than it had before.
 			$result .= ( 0 === $position ? '' : $gaps[ $position - 1 ] ?? "\n\n" ) . $sections[ $index ];
 		}
-		$result .= substr( $content, $tree[ count( $tree ) - 1 ]['end'] );
+		$result .= [] === $tree ? '' : substr( $content, $tree[ count( $tree ) - 1 ]['end'] );
 
 		return [
 			'content' => $result,
@@ -886,6 +981,9 @@ final class PageChanges {
 			if ( $key >= 0 ) {
 				return SectionChange::tone( $tree[ $key ], $surfaces );
 			}
+			if ( isset( $fresh[ $key ]['block'] ) ) {
+				return null;
+			}
 			$section = $fresh[ $key ]['change']['section'];
 
 			// A new section may not have been checked yet, so its tone may be anything.
@@ -897,7 +995,7 @@ final class PageChanges {
 		// Added sections get their tones first, so that each is drawn knowing its neighbours'.
 		// A swap keeps the tone asked for, as it may be what the person wanted changed.
 		foreach ( $order as $position => $key ) {
-			if ( $key >= 0 || null !== $fresh[ $key ]['swapped'] ) {
+			if ( $key >= 0 || null !== $fresh[ $key ]['swapped'] || isset( $fresh[ $key ]['block'] ) ) {
 				continue;
 			}
 			$below   = $order[ $position + 1 ] ?? null;
@@ -915,6 +1013,22 @@ final class PageChanges {
 				continue;
 			}
 			[ 'change' => $change, 'done' => $at, 'swapped' => $swapped ] = $fresh[ $key ];
+			// Plain writing is already blocks, checked when it was made.
+			$block = $fresh[ $key ]['block'] ?? null;
+			if ( null !== $block ) {
+				$markup[ $key ]       = $block;
+				$words                = self::words(
+					$block,
+					[
+						'start' => 0,
+						'end'   => \strlen( $block ),
+					],
+					0
+				);
+				$done[ $at ]['after'] = trim( ( $done[ $at ]['after'] ?? '' ) . "\n" . $words );
+				array_push( $added, ...self::addresses( $block ) );
+				continue;
+			}
 
 			$level = null !== $swapped && SectionChange::holds_main_heading( $swapped['node'] ) ? 1 : 2;
 			$built = $kit->section(
@@ -967,12 +1081,13 @@ final class PageChanges {
 	 * list item, table row and button is on its own line, the heading first.
 	 *
 	 * @since 2.7.0
+	 * @since NEXT_VERSION Public, so that WordSwap counts words the same way.
 	 * @param string $content Page content.
 	 * @param array  $node    Block.
 	 * @param int    $limit   Most characters, or 0 for all of them.
 	 * @return string
 	 */
-	private static function words( string $content, array $node, int $limit = self::WORDS_MAX_LENGTH ): string {
+	public static function words( string $content, array $node, int $limit = self::WORDS_MAX_LENGTH ): string {
 		$html = substr( $content, $node['start'], $node['end'] - $node['start'] );
 		// Only the breaks added here are kept, not those of the saved markup.
 		$html = (string) preg_replace( '/\s+/', ' ', $html );

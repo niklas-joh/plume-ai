@@ -101,7 +101,7 @@ Rules for Pro code:
 
 - Pro uses only the free plugin's Extension API (`Plume\Extension\Api`, `Plume\Extension\Hooks` and `includes/Extension/manifest.json`), never other free classes. `plume-pro/tests/Contract/UsesOnlyManifestTest.php` enforces this.
 - Changing the Extension API: an addition adds a capability to `Api::CAPABILITIES` and the manifest; changing a signature or removing a method needs a new `Api::VERSION_MAJOR`. A capability can be withdrawn without one: an add-on asks `Api::supports()` before it uses anything behind a capability, while released add-ons compare the major exactly and would switch off everything if it changed. A method that goes with a withdrawn capability stays as a stub for two releases. `tests/Unit/Extension/ManifestTest.php` compares with the manifest at the latest release tag.
-- What Pro builds on, each behind its own capability: `Plume\Extension\BackgroundText` (`background.text`) writes text outside a page view on the route the site uses, and owns the prices and limits. Its `uses_allowance()` (`background.allowance`) says whether that text would use the allowance that comes with Plume. `Plume\Extension\ScheduledPosts` (`posts.schedule`) checks and creates a scheduled post. `Plume\Extension\Pages` (`pages.make`) writes, drafts and publishes single pages, and its `publish_refusal()` says whether publishing is switched off. `Hooks::HOME_LINKS` (`home.links`) puts links on the chat home. `Plume\Extension\Content` (`content.words`) reads, changes, asks about and previews the words of posts, pages and what a theme is made of. It also lets a chat tool answer with a card that leads to a Plume screen, and `Hooks::HOME_LINKS` takes starter rows. The rules for callers are in each class's docblock. The run engine, the Calendar and the Activity screen are Pro's own code in `plume-pro/includes/Runs` and `plume-pro/src`.
+- What Pro builds on, each behind its own capability: `Plume\Extension\BackgroundText` (`background.text`) writes text outside a page view on the route the site uses, and owns the prices and limits. Its `uses_allowance()` (`background.allowance`) says whether that text would use the allowance that comes with Plume. `Plume\Extension\ScheduledPosts` (`posts.schedule`) checks and creates a scheduled post, and (`posts.draft`) a draft that keeps its date. `Plume\Extension\Pages` (`pages.make`) writes, drafts and publishes single pages, and its `publish_refusal()` says whether publishing is switched off. `Hooks::HOME_LINKS` (`home.links`) puts a notice, a card and starter rows on the chat home. `Plume\Extension\Content` (`content.words`) reads, changes, asks about and previews the words of posts, pages and what a theme is made of. It also lets a chat tool answer with a card that leads to a Plume screen, and `Hooks::HOME_LINKS` takes starter rows. The rules for callers are in each class's docblock. The run engine, the Calendar and the Activity screen are Pro's own code in `plume-pro/includes/Runs` and `plume-pro/src`.
 - Pro has its own text domain (`plume-pro`), prefixes (`plume_pro`, `Plume\Pro`, `PLUME_PRO`) and PHPCS ruleset: run `cd plume-pro && ../vendor/bin/phpcs`.
 - Freemius never goes into the free plugin. `bin/check-wporg-zip.sh` fails the WordPress.org zip if it contains Pro or Freemius code. The free plugin may only link to `checkout.freemius.com` (checkout), `customers.freemius.com` (customer portal) and `dashboard.freemius.com` (licence recovery), and the guard allows those links. Each is disclosed in `readme.txt` under External services. The free plugin finds out whether Pro is active only through the `plume_licence_account_url` filter.
 
@@ -215,6 +215,19 @@ CI runs the check from `.github/workflows/release-checks.yml` on pull requests t
 zips. `release.yml` also runs it, and a failure stops the release, including the Worker deploy. That run builds its zips before the version
 number is stamped, so they are not byte for byte the published ones. If the check itself is at fault, set
 `report-only: true` on the `install-check` job and take it out of the `release` job's `needs`.
+
+### Comparison with the last release
+
+Before a release that has something to release, and when `release-checks.yml` is started by hand, every theme and plugin in
+`tests/Compat/list.json` is tried with the release WordPress.org offers and with the built zip. Only what is
+new fails. For the first two releases after 2.7.0 it only reports, and from the third it stops the release.
+Plume 2.7.0 and earlier cannot make pages, so themes are first compared on the second release after 2.7.0.
+The report is on the run's summary page. It does not run on pull requests, and Plume Pro is not covered.
+See `tests/Compat/README.md`.
+
+A one-off failure, such as a slow download, only needs **Re-run failed jobs** on the Release run. If a
+difference it finds is intended, change the check or `list.json` in a pull request. To stop it blocking while
+it is at fault, set the `2` in its `trial` job above the count that job's log shows, and lower it again after.
 
 ### E2E tests (Playwright)
 ```bash

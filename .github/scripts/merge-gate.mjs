@@ -212,6 +212,11 @@ export const SENSITIVE = [
 		why: 'release install and upgrade check',
 	},
 	{
+		// The release stops when this fails too: these files decide pass or fail.
+		re: /^tests\/Compat\/((run|compare|theme-checks|plugin-checks|browser)\.mjs|seed\.php)$/,
+		why: 'release theme and plugin comparison',
+	},
+	{
 		re: /^\.github\/release-summary-prompt\.md$|^bin\/readme-changelog-draft\.mjs$/,
 		why: 'release summary prompt and checker',
 	},

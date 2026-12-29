@@ -67,7 +67,7 @@ class PrivacyPolicyTest extends TestCase {
 			'category names, recent post titles and writing voice settings',
 			'the text provider the site already uses',
 			'which user switched it on',
-			'waits as a proposal until a person approves it',
+			'nothing is published until a person schedules or publishes it',
 		] as $needle ) {
 			$this->assertStringContainsString( $needle, $text );
 		}
@@ -77,11 +77,11 @@ class PrivacyPolicyTest extends TestCase {
 		$text = PrivacyPolicy::text();
 
 		foreach ( [
-			'each background run and the posts it proposes',
-			'who approved or rejected each proposal and when',
-			'expires after 30 days',
+			'Planned posts are ordinary drafts',
+			'own export and erase do not cover them',
+			'each background run, including the user it acted as',
 			'deleted after 90 days',
-			'removed when the user they ran for is deleted',
+			'removed when that user is deleted',
 			'personal data export and erase tools',
 		] as $needle ) {
 			$this->assertStringContainsString( $needle, $text );

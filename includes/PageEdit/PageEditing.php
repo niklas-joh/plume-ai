@@ -14,6 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Chat\AnsweringProvider;
+use Plume\PageMake\NewVersion;
+use Plume\PageMake\PageCreation;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
@@ -22,7 +24,7 @@ use Plume\Tools\ToolRegistry;
 /**
  * Turns changing a page by asking on, and off again.
  *
- * Off brings back the chat in the sidebar. Earlier versions of pages already changed stay.
+ * Off brings back the chat beside the page. Earlier versions of pages already changed stay.
  *
  * @since NEXT_VERSION
  */
@@ -47,7 +49,7 @@ final class PageEditing {
 	}
 
 	/**
-	 * Whether the current user is offered the change box on this page.
+	 * Whether the current user may change this page by asking.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Page.
@@ -57,6 +59,17 @@ final class PageEditing {
 		if ( $post_id <= 0 || ! self::is_on() || ! ( new PageEditor( new ToolRegistry() ) )->can_change( $post_id ) || ! \has_blocks( $post_id ) ) {
 			return false;
 		}
+
+		return self::can_ask();
+	}
+
+	/**
+	 * Whether the AI service in use can be asked for a change.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function can_ask(): bool {
 		$factory = new ProviderFactory( new ProviderSettings() );
 		// Claude through WordPress takes tools, and asking whether it is ready can wait on the
 		// provider, which opening a page must not do. The request itself asks.
@@ -70,7 +83,7 @@ final class PageEditing {
 	}
 
 	/**
-	 * What the block editor needs to offer the change box, or null where it should not.
+	 * What the block editor needs to offer changing this page by asking, or null where it should not.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $post_id Page open in the editor, or 0.
@@ -88,6 +101,24 @@ final class PageEditing {
 	}
 
 	/**
+	 * What chat cannot do to a page, and where a whole redesign goes. Said to the model.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post    Page.
+	 * @param int      $user_id User asking.
+	 * @return string Sentences, each with a space before it.
+	 */
+	public static function chat_rules( \WP_Post $post, int $user_id ): string {
+		// Said up front, so no request is spent on a change that cannot be made.
+		$rules = ' Its title, status and custom fields cannot be changed from chat: for those, do not call plan_update, and tell the person to change them in the page editor.';
+		if ( null === PageCreation::refusal( $user_id ) && NewVersion::suits( $post ) ) {
+			$rules .= \sprintf( ' Only if they ask for a whole new layout or redesign, call plan_page instead, with from_page set to %d and no sections: it writes a separate draft and leaves this page as it is.', $post->ID );
+		}
+
+		return $rules;
+	}
+
+	/**
 	 * Register the routes.
 	 *
 	 * @since NEXT_VERSION
@@ -95,5 +126,7 @@ final class PageEditing {
 	 */
 	public static function register_hooks(): void {
 		\add_action( 'plume_register_rest_routes', [ PageChangeRestController::class, 'register_routes' ] );
+		\add_action( 'plume_register_rest_routes', [ ElementorRestController::class, 'register_routes' ] );
+		ElementorCopy::register_hooks();
 	}
 }

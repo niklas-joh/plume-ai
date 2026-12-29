@@ -66,6 +66,7 @@ class PluginTest extends TestCase {
      * schedule it shed the now-callback-less orphaned event.
      */
     public function test_deactivate_clears_orphaned_trial_check_cron_and_does_not_fatal(): void {
+        Functions\expect( 'get_posts' )->once()->andReturn( [] );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( 'plume_trial_check' );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( Telemetry::CRON_HOOK );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( ImageDrafts::CRON_HOOK );
@@ -102,35 +103,6 @@ class PluginTest extends TestCase {
         $this->assertContains( [ 'admin_post_plume_upgrade', [ \Plume\Telemetry\UpgradeRedirect::class, 'handle' ] ], $registered );
         $this->assertContains( [ 'plume_register_rest_routes', [ \Plume\Telemetry\EventsRestController::class, 'register_routes' ] ], $registered );
         $this->assertFalse( Telemetry::is_active() );
-    }
-
-    /**
-     * Settings must stay reachable while Chat is off, or it could not be turned on again.
-     *
-     * @since NEXT_VERSION
-     */
-    public function test_init_hooks_registers_the_settings_routes_with_chat_off(): void {
-        $registered = [];
-        Functions\when( 'add_action' )->alias(
-            static function ( $hook, $callback = null ) use ( &$registered ) {
-                $registered[] = [ $hook, $callback ];
-                return true;
-            }
-        );
-        Functions\when( 'get_option' )->alias(
-            static fn( $key, $default = false ) => 'plume_modules' === $key ? [ 'chat' => false ] : $default
-        );
-        Functions\when( 'add_filter' )->justReturn( true );
-
-        Plugin::instance();
-
-        $settings = array_filter(
-            $registered,
-            static fn( array $entry ): bool => 'plume_register_rest_routes' === $entry[0]
-                && is_array( $entry[1] )
-                && $entry[1][0] instanceof \Plume\Modules\Chat\SettingsRestController
-        );
-        $this->assertCount( 1, $settings );
     }
 
     /**
@@ -243,6 +215,17 @@ class PluginTest extends TestCase {
                 );
             }
         }
+    }
+
+    /**
+     * Chat has no switch, so a site that saved it as off under an older version gets it.
+     *
+     * @since NEXT_VERSION
+     */
+    public function test_chat_runs_on_a_site_that_had_saved_it_as_off(): void {
+        $registered = $this->boot_with_modules( [ 'chat' => false ] );
+
+        $this->assertContains( [ 'plugins_loaded', [ \Plume\Modules\Chat\ChatModule::class, 'register' ] ], $registered );
     }
 
     /**

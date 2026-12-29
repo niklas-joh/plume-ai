@@ -84,19 +84,7 @@ final class SiteSetupPage {
 			return;
 		}
 
-		$asset_file = PLUME_PRO_DIR . 'assets/build/site-setup/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_PRO_VERSION,
-			];
-
-		\wp_enqueue_script( self::SLUG, \plugins_url( 'assets/build/site-setup/index.js', PLUME_PRO_FILE ), $asset['dependencies'], $asset['version'], true );
-		\wp_set_script_translations( self::SLUG, 'plume-pro', PLUME_PRO_DIR . 'languages' );
-		\wp_localize_script( self::SLUG, 'plumeData', [ 'setup' => self::data() ] );
-		\wp_enqueue_style( self::SLUG, \plugins_url( 'assets/build/site-setup/index.css', PLUME_PRO_FILE ), [ 'wp-components' ], $asset['version'] );
-		\wp_style_add_data( self::SLUG, 'rtl', 'replace' );
+		ScreenBundle::enqueue( self::SLUG, 'site-setup', [ 'setup' => self::data() ] );
 
 		$designer = Pages::designer();
 		if ( '' !== $designer ) {
@@ -138,7 +126,7 @@ final class SiteSetupPage {
 
 	/**
 	 * A way back to the screen from the Plugins screen, while there is something to finish or to
-	 * put back. It stays when chat is switched off.
+	 * put back.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<int|string, string> $links Links of a plugin's row.

@@ -42,7 +42,7 @@ class EditorModuleTest extends TestCase {
      *
      * @return array<string, mixed>
      */
-    private function localised_data(): array {
+    private function localised_data( string $screen = 'post' ): array {
         $captured = [];
 
         // Not defined by the unit bootstrap; the missing build file makes the module fall back to no dependencies.
@@ -74,6 +74,7 @@ class EditorModuleTest extends TestCase {
         Functions\when( 'current_user_can' )->alias( static fn( string $cap ): bool => 'publish_pages' !== $cap );
         // No such page, so no change box is offered.
         Functions\when( 'get_post' )->justReturn( null );
+        Functions\when( 'get_current_screen' )->justReturn( (object) [ 'base' => $screen ] );
         Functions\when( 'get_post_type_object' )->alias(
             static fn( string $type ): object => (object) [
                 'cap' => (object) [
@@ -108,6 +109,19 @@ class EditorModuleTest extends TestCase {
         }
 
         return $captured;
+    }
+
+    public function test_the_chat_column_is_offered_on_both_editors(): void {
+        self::assertTrue( $this->localised_data( 'post' )['chatColumn'] );
+        self::assertTrue( $this->localised_data( 'site-editor' )['chatColumn'] );
+    }
+
+    public function test_the_site_editor_offers_the_picked_part_though_no_page_is_known_yet(): void {
+        self::assertTrue( $this->localised_data( 'site-editor' )['changesPost'] );
+    }
+
+    public function test_the_chat_column_is_not_offered_on_the_widgets_screen(): void {
+        self::assertFalse( $this->localised_data( 'widgets' )['chatColumn'] );
     }
 
     public function test_inline_rewrite_is_on_by_default(): void {

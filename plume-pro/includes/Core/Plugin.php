@@ -15,12 +15,17 @@ use Plume\Pro\Licensing\ManagedLink;
 use Plume\Pro\Licensing\PrivacyPolicy;
 use Plume\Pro\Licensing\UpdateGuard;
 use Plume\Pro\Pages\PageLayouts;
+use Plume\Pro\Runs\PlannedPosts;
 use Plume\Pro\Runs\RunEngine;
 use Plume\Pro\Runs\RunPrivacy;
 use Plume\Pro\Runs\RunRetention;
 use Plume\Pro\Runs\RunPresenter;
 use Plume\Pro\Runs\Schema;
 use Plume\Pro\Runs\Setup;
+use Plume\Pro\SiteCheck\CheckPrivacy;
+use Plume\Pro\SiteCheck\CheckNews;
+use Plume\Pro\SiteCheck\CheckSchedule;
+use Plume\Pro\SiteCheck\SiteCheck;
 use Plume\Pro\SiteSetup\PageWriter;
 use Plume\Pro\SiteSetup\SetupPrivacy;
 use Plume\Pro\SiteSetup\SiteSetup;
@@ -79,8 +84,11 @@ final class Plugin {
 		RunPrivacy::register();
 		SetupPrivacy::register();
 		WordsPrivacy::register();
+		CheckPrivacy::register();
 		add_action( WordsStore::PRUNE_HOOK, [ WordsStore::class, 'prune' ] );
 		add_action( 'delete_user', [ self::class, 'on_delete_user' ] );
+		// Planned drafts outlive the run engine, so publishing one is dated correctly whatever Plume AI is doing.
+		PlannedPosts::register();
 	}
 
 	/**
@@ -97,7 +105,7 @@ final class Plugin {
 	}
 
 	/**
-	 * Delete a user's runs and proposals with them.
+	 * Delete a user's runs with them.
 	 *
 	 * @since 2.6.0
 	 * @param int|string $user_id The user being deleted.
@@ -152,6 +160,13 @@ final class Plugin {
 		if ( Setup::available() ) {
 			Setup::register();
 			Skills::register();
+			if ( ! Skills::plan_my_week_available() ) {
+				add_action( 'admin_notices', [ Compat::class, 'render_plan_notice' ] );
+			}
+			// Runs in the background, so it needs the run engine.
+			if ( Api::supports( 'content.words' ) && Api::supports( 'content.descriptions' ) ) {
+				SiteCheck::register();
+			}
 		} else {
 			add_action( 'admin_notices', [ Compat::class, 'render_engine_notice' ] );
 		}
@@ -170,8 +185,8 @@ final class Plugin {
 	/**
 	 * Remove Plume Pro's own data. Runs from Freemius's `after_uninstall` action.
 	 *
-	 * Removes `plume_pro_*` data, the runs and proposals, and their options. The two run tables are
-	 * dropped only when Plume AI is no longer installed, so that they are not removed under it. On a
+	 * Removes `plume_pro_*` data, the runs and their options. The run table is dropped only when
+	 * Plume AI is no longer installed, so that it is not removed under it. On a
 	 * multisite network it cleans every site, because deleting a plugin removes its files for the
 	 * whole install.
 	 *
@@ -221,6 +236,8 @@ final class Plugin {
 
 		self::unschedule_engine_actions();
 		self::delete_run_data();
+		// The planned drafts are the site's own posts and stay.
+		delete_post_meta_by_key( PlannedPosts::META );
 
 		foreach ( (array) _get_cron_array() as $events ) {
 			foreach ( array_keys( (array) $events ) as $hook ) {
@@ -253,30 +270,31 @@ final class Plugin {
 		if ( ! RunPresenter::queue_available() ) {
 			return;
 		}
-		foreach ( [ RunEngine::STEP_HOOK, RunRetention::HOOK, PlanMyWeekSchedule::HOOK, PageWriter::HOOK ] as $hook ) {
+		foreach ( [ RunEngine::STEP_HOOK, RunRetention::HOOK, PlanMyWeekSchedule::HOOK, PageWriter::HOOK, CheckSchedule::HOOK, CheckNews::HOOK ] as $hook ) {
 			as_unschedule_all_actions( $hook );
 		}
 	}
 
 	/**
-	 * Empty the run tables, and drop them when Plume AI's own data is gone too.
+	 * Empty the run table, and drop it when Plume AI's own data is gone too.
 	 *
 	 * @return void
 	 */
 	private static function delete_run_data(): void {
 		global $wpdb;
 
+		// Left behind when Plume Pro is deleted before the upgrade that drops it has run.
+		$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}plume_proposals" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
 		if ( Schema::exists() ) {
+			$table = Schema::table( 'runs' );
+			// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- One-off uninstall; the name comes from Schema::table().
+			$wpdb->query( "DELETE FROM {$table}" );
 			// Plume AI records its database version while it is installed, and removes it when it is deleted.
-			$drop = false === get_option( 'plume_db_version' );
-			foreach ( [ Schema::table( 'proposals' ), Schema::table( 'runs' ) ] as $table ) {
-				// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- One-off uninstall; the name comes from Schema::table().
-				$wpdb->query( "DELETE FROM {$table}" );
-				if ( $drop ) {
-					$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
-				}
-				// phpcs:enable
+			if ( false === get_option( 'plume_db_version' ) ) {
+				$wpdb->query( "DROP TABLE IF EXISTS {$table}" );
 			}
+			// phpcs:enable
 		}
 		foreach ( [ 'plume_inbox_used', 'plume_inbox_waiting' ] as $option ) {
 			delete_option( $option );

@@ -13,7 +13,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\Access;
-use Plume\Core\ModuleRegistry;
 
 /**
  * Enqueues the bundle that registers Plume's command palette entries.
@@ -60,12 +59,9 @@ final class CommandPalette {
 
 		ScreenAssets::enqueue_script( 'commands', [ 'wp-commands', 'wp-data' ] );
 
-		$screen      = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		$post_editor = $screen && 'post' === $screen->base && $screen->is_block_editor();
-
 		// A separate global: Plume screens already localise `plumeData`, and a
 		// second localisation under that name would overwrite theirs.
-		wp_localize_script( self::HANDLE, 'plumeCommands', self::data( $post_editor ) );
+		wp_localize_script( self::HANDLE, 'plumeCommands', self::data() );
 	}
 
 	/**
@@ -75,27 +71,22 @@ final class CommandPalette {
 	 * scalars, so they use esc_url_raw() (see AdminMenu::flow_urls()).
 	 *
 	 * @since 2.3.0
-	 * @param bool $post_editor Whether the current screen is the block-based post editor.
-	 * @return array{urls: array{chat: string, write: string, settings: string, seo: string, seoMissing: string}, editorSidebar: bool}
-	 *         Screen URLs ('' when unavailable) and whether "Ask Plume" can open the editor sidebar.
+	 * @return array{urls: array{chat: string, write: string, settings: string, seo: string, seoMissing: string}}
+	 *         Screen URLs, '' when unavailable.
 	 */
-	public static function data( bool $post_editor = false ): array {
-		$modules  = new ModuleRegistry();
+	public static function data(): array {
 		$can_edit = current_user_can( 'edit_posts' );
-		$chat     = $can_edit && $modules->is_enabled( 'chat' );
 		$seo      = AdminMenu::flow_urls()['seo'];
 
 		return [
-			'urls'          => [
-				'chat'       => $chat ? esc_url_raw( admin_url( 'admin.php?page=plume' ) ) : '',
+			'urls' => [
+				'chat'       => $can_edit ? esc_url_raw( admin_url( 'admin.php?page=plume' ) ) : '',
 				'write'      => $can_edit ? ChatPage::write_url() : '',
 				'settings'   => AdminMenu::settings_url(),
 				'seo'        => $seo,
 				// `filter` matches SEO_FILTER_PARAM in src/seo/SeoApp.jsx.
 				'seoMissing' => '' !== $seo ? esc_url_raw( admin_url( 'admin.php?page=plume-seo&filter=missing' ) ) : '',
 			],
-			// The editor sidebar is registered by EditorModule, which only loads with chat.
-			'editorSidebar' => $chat && $post_editor,
 		];
 	}
 }

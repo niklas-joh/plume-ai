@@ -11,6 +11,17 @@
 	overflow: hidden;
 }
 
+.plume-plan-card__note {
+	margin: 0;
+	font-size: var(--plume-text-sm);
+	line-height: 1.5;
+	color: var(--plume-color-warning-text);
+}
+
+.plume-plan-card > .plume-plan-card__note {
+	padding: 0 var(--plume-space-3);
+}
+
 .plume-plan-card__header {
 	display: flex;
 	align-items: center;

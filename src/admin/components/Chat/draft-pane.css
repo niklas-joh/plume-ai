@@ -1,0 +1,275 @@
+/* A new post draft beside the chat: tabs on a phone, two columns from 783px. */
+
+.plume-chat__main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+	min-height: 0;
+}
+
+/* Both panels share the space under the tabs, so neither loses its scroll position. */
+.plume-chat.plume-chat--draft {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto minmax(0, 1fr);
+}
+
+.plume-chat__draft {
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	margin: var(--plume-space-2) var(--plume-space-3) var(--plume-space-3);
+}
+
+.plume-chat--draft > .plume-chat__main,
+.plume-chat--draft > .plume-chat__draft {
+	grid-area: 2 / 1;
+	min-width: 0;
+}
+
+.plume-chat--draft > .is-hidden {
+	visibility: hidden;
+}
+
+.plume-draft-pane {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--plume-space-2);
+	min-height: 0;
+	padding: var(--plume-space-2);
+	border-radius: var(--plume-radius-lg, 12px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+}
+
+.plume-draft-pane .components-notice {
+	margin: 0;
+}
+
+/* Within reach of a thumb on a phone. */
+.plume-draft-pane__actions {
+	display: flex;
+	flex-wrap: wrap;
+	order: 1;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--plume-space-1);
+}
+
+/* Narrow sides, so "Save as draft" stays on one line at 390px. */
+.plume-draft-pane__actions .components-button {
+	min-height: var(--plume-tap-target);
+	justify-content: center;
+	padding-inline: var(--plume-space-2);
+}
+
+.plume-draft-pane__actions .components-button svg {
+	flex: none;
+}
+
+.plume-draft-pane__actions > .plume-draft-pane__discard {
+	margin-inline-end: auto;
+}
+
+.plume-draft-pane__actions .is-secondary {
+	background: var(--plume-color-bg, #fff);
+}
+
+/* The button and its menu read as one control. On a narrow phone they take their own line. */
+.plume-draft-pane__split {
+	display: flex;
+	flex: 1 1 auto;
+	gap: 1px;
+}
+
+.plume-draft-pane__split > .components-button {
+	flex: 1;
+	white-space: normal;
+	border-start-end-radius: 0;
+	border-end-end-radius: 0;
+}
+
+.plume-draft-pane__split .components-dropdown-menu__toggle {
+	border-start-start-radius: 0;
+	border-end-start-radius: 0;
+}
+
+.plume-draft-pane__view {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-bg, #fff);
+}
+
+.plume-draft-pane__frame {
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+/* Loading underneath, at its real size, so what it holds can be measured. */
+.plume-draft-pane__frame.is-waiting {
+	visibility: hidden;
+}
+
+/* The next version loads under the one on screen. */
+.plume-draft-pane__frame:not(.is-waiting) {
+	z-index: 1;
+}
+
+.plume-draft-pane__loading {
+	display: flex;
+	height: 100%;
+	align-items: center;
+	justify-content: center;
+}
+
+.plume-draft-pane__plain {
+	height: 100%;
+	box-sizing: border-box;
+	padding: var(--plume-space-4);
+	overflow: auto;
+	overflow-wrap: anywhere;
+}
+
+.plume-draft-pane__frame:focus-visible,
+.plume-draft-pane__plain:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+	outline-offset: -2px;
+}
+
+.plume-draft-pane__extras {
+	max-height: 40%;
+	padding: var(--plume-space-2) var(--plume-space-3);
+	overflow: auto;
+	overflow-wrap: anywhere;
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-bg, #fff);
+}
+
+.plume-draft-pane__extras summary {
+	cursor: pointer;
+}
+
+.plume-draft-pane__extras h3 {
+	margin-block: var(--plume-space-3) var(--plume-space-1);
+	font-size: var(--plume-text-base);
+}
+
+.plume-draft-pane__extras ul {
+	margin: 0;
+}
+
+.plume-draft-pane__address {
+	color: var(--plume-color-text-secondary);
+	direction: ltr;
+}
+
+.plume-draft-dialog__buttons {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--plume-space-2);
+	margin-block-start: var(--plume-space-4);
+}
+
+.plume-draft-tabs {
+	display: flex;
+	gap: var(--plume-space-1);
+	margin: var(--plume-space-2) var(--plume-space-3) 0;
+	padding: var(--plume-space-1);
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-surface-2, #f0f0f1);
+}
+
+.plume-draft-tabs button {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	justify-content: center;
+	gap: var(--plume-space-2);
+	min-height: var(--plume-tap-target);
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	font: inherit;
+	font-weight: 600;
+	color: inherit;
+	cursor: pointer;
+}
+
+.plume-draft-tabs button[aria-selected="true"] {
+	background: var(--plume-color-bg, #fff);
+}
+
+.plume-draft-tabs button:focus-visible {
+	outline: 2px solid var(--wp-admin-theme-color, #3858e9);
+}
+
+.plume-draft-tabs__dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--wp-admin-theme-color, #3858e9);
+}
+
+@media (min-width: 783px) {
+
+	.plume-chat.plume-chat--draft {
+		display: flex;
+		flex-direction: row;
+	}
+
+	.plume-chat--draft > .plume-chat__main {
+		flex: 0 0 38%;
+		min-width: 300px;
+	}
+
+	.plume-chat--draft > .plume-chat__draft {
+		flex: 1;
+		margin-block: var(--plume-space-3) var(--plume-space-4);
+		margin-inline: 0 var(--plume-space-4);
+	}
+
+	.plume-draft-pane__actions {
+		order: 0;
+		justify-content: flex-end;
+		gap: var(--plume-space-2);
+	}
+
+	.plume-draft-pane__actions .components-button {
+		padding-inline: var(--plume-space-3);
+	}
+
+	.plume-draft-pane__split,
+	.plume-draft-pane__split > .components-button {
+		flex: 0 1 auto;
+	}
+}
+
+/* New and Before of an Elementor page. */
+.plume-page-pane__which {
+	display: flex;
+	padding: 2px;
+	border-radius: var(--plume-radius-md, 8px);
+	background: var(--plume-color-border, #dcdcde);
+}
+
+.plume-draft-pane__actions .plume-page-pane__which .components-button.is-pressed {
+	background: var(--plume-color-bg, #fff);
+	color: inherit;
+}
+
+/* A laptop page, shrunk to fit: ElementorPane sets the scale. */
+.plume-draft-pane__view.is-laptop .plume-draft-pane__frame {
+	width: 1100px; /* must match LAPTOP in ElementorPane.jsx */
+	height: calc(100% / var(--plume-page-scale, 1));
+	transform: scale(var(--plume-page-scale, 1));
+	transform-origin: top left;
+}

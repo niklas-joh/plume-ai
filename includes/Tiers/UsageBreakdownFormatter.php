@@ -38,11 +38,11 @@ final class UsageBreakdownFormatter {
 	 *
 	 * @since 2.4.0
 	 */
-	public const DISPLAY_ORDER = [ 'generator', 'seo', 'images', 'chat' ];
+	public const DISPLAY_ORDER = [ 'generator', 'picture', 'seo', 'images', 'chat' ];
 
 	/**
-	 * Features left out of the produced line. Images are hidden until the site uses
-	 * them and the Worker counts them (#996); empty this list to show them again.
+	 * Features left out of the produced line. `images` counts the descriptions written
+	 * for pictures, not pictures, so it stays hidden.
 	 * Keep in step with HIDDEN_FEATURES in src/shared/usageBreakdown.js (and the
 	 * visual fixture in tests/E2E/playwright/visual/mu-plugins/plume-visual-state.php).
 	 *
@@ -80,6 +80,12 @@ final class UsageBreakdownFormatter {
 				return sprintf(
 					/* translators: %s: number of images generated. */
 					_n( '%s image', '%s images', $count, 'plume' ),
+					$formatted
+				);
+			case 'picture':
+				return sprintf(
+					/* translators: %s: number of pictures made. */
+					_n( '%s picture', '%s pictures', $count, 'plume' ),
 					$formatted
 				);
 			case 'chat':

@@ -16,23 +16,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Builds the JSON the Activity screen reads for one run.
  *
- * Every text is plain, never HTML: summaries and proposal summaries came from a run that may have read
- * text written by other people, so they are stripped and cut here and the screen shows them as text.
- * Nothing in this class reads the database. The rows, the proposal counts and the applied proposals
- * are passed in, and the time of the next step comes from an injectable lookup so tests need no
- * Action Scheduler.
+ * Every text is plain, never HTML: summaries came from a run that may have read text written by other
+ * people, so they are stripped and cut here and the screen shows them as text. Nothing in this class
+ * reads the database. The rows are passed in, and the time of the next step comes from an injectable
+ * lookup so tests need no Action Scheduler.
  *
  * @since 2.5.0
  */
 final class RunPresenter {
-
-	/**
-	 * Most applied changes listed under one run. The rest is reported as a count.
-	 *
-	 * @since 2.5.0
-	 * @var int
-	 */
-	public const MAX_LINKS = 5;
 
 	/**
 	 * Most characters for a skill label or owner display name shown in the list.
@@ -47,13 +38,6 @@ final class RunPresenter {
 	 * @since 2.5.0
 	 */
 	public const MAX_RUN_SUMMARY_CHARS = 240;
-
-	/**
-	 * Most characters for an applied-proposal summary shown as a link label.
-	 *
-	 * @since 2.5.0
-	 */
-	public const MAX_LINK_SUMMARY_CHARS = 120;
 
 	/**
 	 * Looks up when a run's next step is due. Receives the run id; returns a Unix time, true or false.
@@ -105,28 +89,24 @@ final class RunPresenter {
 	 * One run as the screen reads it.
 	 *
 	 * @since 2.5.0
-	 * @param array<string,mixed>            $row      A row of RunStore::runs_for_activity().
-	 * @param string                         $view     upcoming, running or history.
-	 * @param int                            $viewer   The person looking at it.
-	 * @param array<string,mixed>            $tally    `counts` (its proposals by status) and `codes` (those of the failed ones). History only.
-	 * @param array<int,array<string,mixed>> $applied  Its applied proposals, as RunStore::applied_proposals() returns them. History only.
-	 * @param bool                           $can_stop Whether the viewer may stop it now.
+	 * @param array<string,mixed> $row      A row of RunStore::runs_for_activity().
+	 * @param string              $view     upcoming, running or history.
+	 * @param int                 $viewer   The person looking at it.
+	 * @param bool                $can_stop Whether the viewer may stop it now.
 	 * @return array<string,mixed>
 	 */
-	public function present( array $row, string $view, int $viewer, array $tally, array $applied, bool $can_stop ): array {
+	public function present( array $row, string $view, int $viewer, bool $can_stop ): array {
 		$upcoming = 'upcoming' === $view;
 		$history  = 'history' === $view;
 		$next     = $upcoming ? $this->next_run( (int) $row['id'] ) : [
 			'at'  => '',
 			'due' => false,
 		];
-		$links    = $history ? $this->links( $applied, $viewer ) : [];
-		$count_of = static fn( string $status ): int => (int) ( $tally['counts'][ $status ] ?? 0 );
 
 		return [
 			'id'          => (int) $row['id'],
 			'skill'       => (string) $row['skill'],
-			'label'       => \wp_html_excerpt( ProposalPresenter::skill_label( (string) $row['skill'] ), self::MAX_LABEL_CHARS, '…' ),
+			'label'       => \wp_html_excerpt( self::skill_label( (string) $row['skill'] ), self::MAX_LABEL_CHARS, '…' ),
 			'ownerName'   => $this->owner_name( (int) $row['user_id'], $viewer ),
 			'status'      => (string) $row['status'],
 			'triggerType' => (string) $row['trigger_type'],
@@ -140,12 +120,21 @@ final class RunPresenter {
 			'spent'       => (int) $row['spent'],
 			'budget'      => (int) $row['budget'],
 			'summary'     => $this->text( (string) $row['summary'], self::MAX_RUN_SUMMARY_CHARS ),
-			'outcome'     => $history ? self::outcome( (string) $row['status'], $tally['counts'] ?? [] ) : '',
-			'errors'      => $history ? $this->errors( $row, $tally ) : [],
-			'links'       => array_slice( $links, 0, self::MAX_LINKS ),
-			'moreLinks'   => $history ? max( 0, $count_of( RunStore::PROPOSAL_APPLIED ) - min( self::MAX_LINKS, \count( $links ) ) ) : 0,
+			'outcome'     => $history ? self::outcome( (string) $row['status'] ) : '',
+			'errors'      => $history ? $this->errors( $row ) : [],
 			'canStop'     => $can_stop && ! $history,
 		];
+	}
+
+	/**
+	 * A skill's slug as a name a person can read.
+	 *
+	 * @since 2.5.0
+	 * @param string $slug Skill slug.
+	 * @return string
+	 */
+	private static function skill_label( string $slug ): string {
+		return 'site-check' === $slug ? \__( 'Site check', 'plume-pro' ) : ucfirst( str_replace( [ '-', '_' ], ' ', $slug ) );
 	}
 
 	/**
@@ -186,7 +175,7 @@ final class RunPresenter {
 	 * @return bool
 	 */
 	private function is_waiting( array $row, string $view ): bool {
-		if ( 'running' !== $view || RunStore::QUEUED !== $row['status'] || (int) $row['steps'] < 1 ) {
+		if ( 'running' !== $view || RunStore::QUEUED !== $row['status'] || (int) $row['steps'] < 1 || RunEngine::is_long( (string) $row['skill'] ) ) {
 			return false;
 		}
 		$next = $this->next_run( (int) $row['id'] );
@@ -195,113 +184,42 @@ final class RunPresenter {
 	}
 
 	/**
-	 * One sentence on how a finished run ended and what came of its proposals.
-	 *
-	 * The wording is neutral ("approved", not "you approved"), because an administrator also sees other people's runs.
+	 * One sentence on a run that did not finish. A finished one is described by its summary.
 	 *
 	 * @since 2.5.0
-	 * @param string            $status A status of RunStore::RUN_ENDED.
-	 * @param array<string,int> $counts Proposals by status.
+	 * @param string $status A status of RunStore::RUN_ENDED.
 	 * @return string
 	 */
-	public static function outcome( string $status, array $counts ): string {
-		$total = array_sum( array_map( 'intval', $counts ) );
-
-		$lead = match ( $status ) {
-			'done'      => 0 === $total ? \__( 'Finished. Nothing needed your decision.', 'plume-pro' ) : '',
+	public static function outcome( string $status ): string {
+		return match ( $status ) {
 			'failed'    => \__( 'Stopped by an error.', 'plume-pro' ),
 			'stopped'   => \__( 'Stopped early.', 'plume-pro' ),
 			'cancelled' => \__( 'Stopped before it finished.', 'plume-pro' ),
 			'paused'    => \__( 'Paused and not resumed.', 'plume-pro' ),
 			default     => '',
 		};
-
-		$parts  = [];
-		$waited = (int) ( $counts[ RunStore::PROPOSAL_WAITING ] ?? 0 ) + (int) ( $counts[ RunStore::PROPOSAL_APPROVED ] ?? 0 );
-		$wanted = [
-			/* translators: %d: number of changes that were approved. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_APPLIED ] ?? 0 ), \__( '%d approved', 'plume-pro' ) ],
-			/* translators: %d: number of changes that were rejected. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_REJECTED ] ?? 0 ), \__( '%d rejected', 'plume-pro' ) ],
-			/* translators: %d: number of changes nobody decided in time. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_EXPIRED ] ?? 0 ), \__( '%d expired', 'plume-pro' ) ],
-			/* translators: %d: number of changes that could not be applied. */
-			[ (int) ( $counts[ RunStore::PROPOSAL_FAILED ] ?? 0 ), \__( '%d could not be applied', 'plume-pro' ) ],
-			/* translators: %d: number of changes still waiting for a decision. */
-			[ $waited, \__( '%d still waiting for review', 'plume-pro' ) ],
-		];
-		foreach ( $wanted as [ $number, $format ] ) {
-			if ( $number > 0 ) {
-				$parts[] = sprintf( $format, $number );
-			}
-		}
-
-		if ( $total > 0 && array() !== $parts ) {
-			$proposed = sprintf(
-				/* translators: 1: number of changes proposed, 2: how they were decided, e.g. "2 approved and 1 rejected". */
-				\_n( 'Proposed %1$d change: %2$s.', 'Proposed %1$d changes: %2$s.', $total, 'plume-pro' ),
-				$total,
-				\wp_sprintf( '%l', $parts )
-			);
-			return trim( $lead . ' ' . $proposed );
-		}
-		return $lead;
 	}
 
 	/**
-	 * What the run itself went wrong with, then at most two reasons proposals failed, without repeats.
+	 * What the run itself went wrong with.
 	 *
 	 * @since 2.5.0
-	 * @param array<string,mixed> $row   The run.
-	 * @param array<string,mixed> $tally Its proposal tally.
+	 * @param array<string,mixed> $row The run.
 	 * @return array<int,array{code: string, message: string, next: string}>
 	 */
-	private function errors( array $row, array $tally ): array {
-		$codes = [];
-		if ( '' !== (string) $row['error_code'] && RunStore::DONE !== $row['status'] ) {
-			$codes[] = (string) $row['error_code'];
+	private function errors( array $row ): array {
+		$code = (string) $row['error_code'];
+		if ( '' === $code || RunStore::DONE === $row['status'] ) {
+			return [];
 		}
-		foreach ( \array_slice( (array) ( $tally['codes'] ?? [] ), 0, 2 ) as $code ) {
-			$codes[] = (string) $code;
-		}
-
-		$errors = [];
-		foreach ( array_values( array_unique( $codes ) ) as $code ) {
-			$text     = RunErrors::describe( $code );
-			$errors[] = [
+		$text = RunErrors::describe( $code );
+		return [
+			[
 				'code'    => (string) preg_replace( '/[^a-z0-9_]/', '', strtolower( $code ) ), // A skill chooses its codes, so only safe characters leave the server.
 				'message' => $text['message'],
 				'next'    => $text['next'],
-			];
-		}
-		return $errors;
-	}
-
-	/**
-	 * The applied changes of a run, each with a link to its post when this viewer may open it.
-	 *
-	 * @since 2.5.0
-	 * @param array<int,array<string,mixed>> $applied Applied proposals of one run.
-	 * @param int                            $viewer  The person looking.
-	 * @return array<int,array{proposalId: int, summary: string, url: string, canUndo: bool}>
-	 */
-	private function links( array $applied, int $viewer ): array {
-		$links = [];
-		foreach ( $applied as $proposal ) {
-			$post_id = (int) ( $proposal['result']['post_id'] ?? 0 );
-			$url     = '';
-			// The link only while the post exists and this person may edit it now, whoever the run was for.
-			if ( $post_id > 0 && null !== \get_post( $post_id ) && \user_can( $viewer, 'edit_post', $post_id ) ) {
-				$url = \esc_url_raw( (string) \get_edit_post_link( $post_id, 'raw' ) );
-			}
-			$links[] = [
-				'proposalId' => (int) $proposal['id'],
-				'summary'    => $this->text( (string) $proposal['summary'], self::MAX_LINK_SUMMARY_CHARS ),
-				'url'        => $url,
-				'canUndo'    => null === ( new ProposalApplier() )->undo_blocker( $proposal, $viewer ),
-			];
-		}
-		return $links;
+			],
+		];
 	}
 
 	/**

@@ -256,19 +256,45 @@ class ConversationStore {
 	}
 
 	/**
+	 * Record that a chat was just used, and which post it is about.
+	 *
+	 * A chat belongs to the first post it was about, so a later post never moves it. The
+	 * user id is in the WHERE clause, so someone else's chat is never linked or moved.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $conversation_id The conversation record ID.
+	 * @param int $user_id         The person whose chat it is.
+	 * @param int $post_id         A post they may read, or one Plume wrote for them; 0 for none.
+	 * @return void
+	 */
+	public function note_activity( int $conversation_id, int $user_id, int $post_id = 0 ): void {
+		global $wpdb;
+		$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$wpdb->prepare(
+				'UPDATE %i SET updated_at = CURRENT_TIMESTAMP, post_id = COALESCE( post_id, NULLIF( %d, 0 ) ) WHERE id = %d AND user_id = %d',
+				Schema::table( 'conversations' ),
+				$post_id,
+				$conversation_id,
+				$user_id
+			)
+		);
+	}
+
+	/**
 	 * List conversations belonging to a user, newest first.
 	 *
 	 * @since 1.0.0
 	 * @since 2.4.0 Accepts $post_id to list only that post's conversations.
+	 * @since NEXT_VERSION Newest means last used, see note_activity().
 	 * @param int $user_id WordPress user ID.
 	 * @param int $limit   Maximum rows to return; defaults to 50.
-	 * @param int $post_id Only conversations started for this post; 0 lists all.
+	 * @param int $post_id Only conversations about this post; 0 lists all.
 	 * @return array<int, array<string, mixed>> Conversation rows; empty array if none.
 	 */
 	public function list_for_user( int $user_id, int $limit = 50, int $post_id = 0 ): array {
 		global $wpdb;
 		if ( $post_id > 0 ) {
-			// updated_at only moves on a rename, so rows created in the same second need id as a stable tie-break.
+			// Rows written in the same second need id as a stable tie-break.
 			$sql = $wpdb->prepare(
 				'SELECT * FROM %i WHERE user_id = %d AND post_id = %d ORDER BY updated_at DESC, id DESC LIMIT %d',
 				Schema::table( 'conversations' ),
@@ -278,7 +304,7 @@ class ConversationStore {
 			);
 		} else {
 			$sql = $wpdb->prepare(
-				'SELECT * FROM %i WHERE user_id = %d ORDER BY updated_at DESC LIMIT %d',
+				'SELECT * FROM %i WHERE user_id = %d ORDER BY updated_at DESC, id DESC LIMIT %d',
 				Schema::table( 'conversations' ),
 				$user_id,
 				$limit

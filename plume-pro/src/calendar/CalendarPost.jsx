@@ -11,7 +11,8 @@ import PostActions from './PostActions';
  * One post in the calendar: time, title link, status and missed mark.
  *
  * The time is read from the site-local `date`, so it matches the day the post
- * sits on. Status is always text, never colour alone.
+ * sits on. Status is always text, never colour alone. A planned draft is marked
+ * "To review", and its link also opens the chat beside it.
  *
  * @param {Object} props
  * @param {Object}    props.post      REST post (`context=edit`).
@@ -30,6 +31,7 @@ export default function CalendarPost( {
 } ) {
 	const time = formatCivil( post.date, getSettings().formats.time );
 	const missed = isMissed( post, nowMs );
+	const toReview = 'draft' === post.status && post.plume_planned;
 
 	const movable = null !== moves && isMovable( post );
 	const dragging = movable && moves.dragId === post.id;
@@ -46,12 +48,20 @@ export default function CalendarPost( {
 			<span className="plume-calendar__time">{ time }</span>
 			<a
 				className="plume-post-title-link"
-				href={ buildEditUrl( post.id ) }
+				href={
+					buildEditUrl( post.id ) +
+					( toReview ? '&plume_chat=1' : '' )
+				}
 			>
 				{ post.title?.raw || __( '(no title)', 'plume-pro' ) }
 			</a>
 			<span className="plume-calendar__marks">
 				<PostStatusBadge status={ post.status } />
+				{ toReview && (
+					<Badge variant="partial">
+						{ __( 'To review', 'plume-pro' ) }
+					</Badge>
+				) }
 				{ missed && (
 					<Badge variant="missing">
 						{ __( 'Missed its time', 'plume-pro' ) }

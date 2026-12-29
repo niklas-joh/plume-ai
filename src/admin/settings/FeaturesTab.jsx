@@ -33,11 +33,6 @@ const ACCESS_LEVELS = [
 
 const MODULES = [
 	{
-		slug: 'chat',
-		label: __( 'Chat', 'plume' ),
-		description: __( 'Also removes "Write a post".', 'plume' ),
-	},
-	{
 		slug: 'seo',
 		label: __( 'SEO', 'plume' ),
 	},
@@ -197,11 +192,10 @@ export default function FeaturesTab( {
 						</h3>
 					</div>
 
-					{ MODULES.map( ( { slug, label, description } ) => (
+					{ MODULES.map( ( { slug, label } ) => (
 						<ToggleControl
 							key={ slug }
 							label={ label }
-							help={ description }
 							checked={ enabledModules.includes( slug ) }
 							onChange={ ( on ) =>
 								setDraft( {

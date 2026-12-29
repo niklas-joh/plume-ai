@@ -83,13 +83,23 @@ export function recordClientEvent( event, props = {} ) {
  * Record a click on an upgrade or pricing link.
  *
  * @param {string} placement `'onboarding'`, `'dashboard_banner'`, `'out_of_credits'`,
- *                           `'upgrade_page'`, `'low_credits'` or `'chat_pages'`.
+ *                           `'upgrade_page'`, `'low_credits'`, `'chat_pages'`,
+ *                           `'chat_contact'` or `'seo_site_check'`.
  * @param {string} screen    Screen the link is on, for example `'chat'`.
  * @param {string} [plan]    Plan the link leads to (default `'pricing'`).
  * @return {void}
  */
 export function recordUpgradeClick( placement, screen, plan = 'pricing' ) {
 	recordClientEvent( 'upgrade_click', { placement, screen, plan } );
+}
+
+/**
+ * Record that a suggested change to an Elementor page was opened in Elementor.
+ *
+ * @return {void}
+ */
+export function recordOpenedInElementor() {
+	recordClientEvent( 'page_change', { outcome: 'opened' } );
 }
 
 /**

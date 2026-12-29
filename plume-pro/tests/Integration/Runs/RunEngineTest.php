@@ -13,6 +13,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\Runs;
 
+use Plume\Pro\Runs\PlannedPosts;
 use Plume\Pro\Runs\Schema;
 use Plume\Pro\Runs\RunContext;
 use Plume\Pro\Runs\RunEngine;
@@ -204,6 +205,26 @@ class RunEngineTest extends IntegrationTestCase {
 
 		$this->assertSame( 'at', $this->store->get( $later )['trigger_type'] );
 		$this->assertSame( 'now', $this->store->get( $now )['trigger_type'] );
+	}
+
+	/**
+	 * Upgrading drops the table of proposals that older versions kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_an_upgrade_drops_the_table_of_proposals(): void {
+		global $wpdb;
+		// The test suite would otherwise make and drop a temporary table, which SHOW TABLES does not list.
+		remove_filter( 'query', [ $this, '_create_temporary_tables' ] );
+		remove_filter( 'query', [ $this, '_drop_temporary_tables' ] );
+		$table = $wpdb->prefix . 'plume_proposals';
+		$wpdb->query( "CREATE TABLE {$table} ( id INT )" ); // phpcs:ignore WordPress.DB
+		$this->assertSame( $table, $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) );
+
+		$this->assertTrue( Schema::create_tables() );
+
+		$this->assertNull( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $table ) ) );
 	}
 
 	/**
@@ -538,34 +559,6 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A step that says it read outside text taints the run, and the taint stays for the next step.
-	 *
-	 * @since NEXT_VERSION
-	 * @return void
-	 */
-	public function test_taint_stays_with_the_run_for_good(): void {
-		$seen = [];
-		$this->skill(
-			'reader',
-			function ( RunContext $context ) use ( &$seen ): StepResult {
-				if ( 0 === $context->steps() ) {
-					$seen['before'] = $this->is_tainted( $context );
-					$context->taint();
-					return StepResult::next( [] );
-				}
-				$seen['next_step'] = $this->is_tainted( $context );
-				return StepResult::done( 'x' );
-			}
-		);
-
-		$run = $this->run_to_the_end( 'reader', self::$editor_user_id, 5 );
-
-		$this->assertFalse( $seen['before'] );
-		$this->assertTrue( $seen['next_step'] );
-		$this->assertTrue( $run['tainted'] );
-	}
-
-	/**
 	 * A proposed post is saved for a person to decide and changes nothing, and one that cannot work is not saved.
 	 *
 	 * @since NEXT_VERSION
@@ -584,28 +577,22 @@ class RunEngineTest extends IntegrationTestCase {
 						'content'  => 'Body',
 						'status'   => 'publish',
 					],
-					'Add a post called From a run',
 					$date
 				);
-				$replies['invalid'] = $context->propose_post( [ 'title' => 'No content' ], '', $date );
+				$replies['invalid'] = $context->propose_post( [ 'title' => 'No content' ], $date );
 				return StepResult::done( 'x' );
 			}
 		);
-		$posts_before = (int) wp_count_posts()->draft + (int) wp_count_posts()->publish + (int) wp_count_posts()->future;
-
 		$run_id = $this->engine->start( 'writer', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
-		$proposals = $this->proposals( $run_id );
 
 		$this->assertTrue( $replies['ok']['proposed'] );
-		$this->assertCount( 1, $proposals );
-		$this->assertSame( 'plan_post', $proposals[0]['tool'] );
-		$this->assertSame( 'From a run', $proposals[0]['args']['title'] );
-		$this->assertSame( 'future', $proposals[0]['args']['status'], 'The status asked for is ignored.' );
-		$this->assertSame( 'Add a post called From a run', $proposals[0]['summary'] );
-		$this->assertSame( RunStore::PROPOSAL_WAITING, $proposals[0]['status'] );
+		$post = get_post( $replies['ok']['post_id'] );
+		$this->assertSame( [ 'draft', 'From a run' ], [ $post->post_status, $post->post_title ], 'The status asked for is ignored.' );
+		$this->assertSame( str_replace( 'T', ' ', $date ) . ':00', $post->post_date );
+		$this->assertSame( $post->post_date, get_post_meta( $post->ID, PlannedPosts::META, true ) );
 		$this->assertArrayHasKey( 'error', $replies['invalid'] );
-		$this->assertSame( $posts_before, (int) wp_count_posts()->draft + (int) wp_count_posts()->publish + (int) wp_count_posts()->future, 'Nothing was created.' );
+		$this->assertSame( [ $post->ID ], $this->drafts(), 'Nothing else was created, and nothing published.' );
 	}
 
 	/**
@@ -620,7 +607,7 @@ class RunEngineTest extends IntegrationTestCase {
 		$this->skill(
 			'gated',
 			static function ( RunContext $context ) use ( &$replies, $date ): StepResult {
-				$replies = $context->propose_post( [ 'title' => 'T', 'content' => 'C' ], '', $date );
+				$replies = $context->propose_post( [ 'title' => 'T', 'content' => 'C' ], $date );
 				return StepResult::done( 'x' );
 			}
 		);
@@ -629,14 +616,14 @@ class RunEngineTest extends IntegrationTestCase {
 		$run_id = $this->engine->start( 'gated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies );
-		$this->assertCount( 0, $this->proposals( $run_id ) );
+		$this->assertSame( [], $this->drafts() );
 
 		update_option( 'plume_enable_write_tools', '1' );
 		ToolPermissions::set( ToolPermissions::CREATE_POST, ToolPermissions::MODE_NEVER );
 		$run_id = $this->engine->start( 'gated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies );
-		$this->assertCount( 0, $this->proposals( $run_id ) );
+		$this->assertSame( [], $this->drafts() );
 	}
 
 	/**
@@ -688,12 +675,12 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A step gives a new post a date the server keeps; the date is refused when it could never be approved.
+	 * A step gives a new draft its date; a date that could never be scheduled is refused.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_a_step_can_propose_a_dated_post_and_the_server_refuses_dates_that_cannot_work(): void {
+	public function test_a_step_can_save_a_dated_draft_and_the_server_refuses_dates_that_cannot_work(): void {
 		$replies = [];
 		$ahead   = static fn( int $days ): string => ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( "+{$days} days" )->format( 'Y-m-d\TH:i' );
 		$post    = [
@@ -704,39 +691,35 @@ class RunEngineTest extends IntegrationTestCase {
 		$this->skill(
 			'dated',
 			static function ( RunContext $context ) use ( &$replies, $post, $ahead ): StepResult {
-				$replies['ok']    = $context->propose_post( $post, 'A dated post', $ahead( 3 ) );
-				$replies['close'] = $context->propose_post( $post, '', $ahead( 0 ) );
-				$replies['far']   = $context->propose_post( $post, '', $ahead( 400 ) );
-				$replies['junk']  = $context->propose_post( $post, '', 'soon' );
+				$replies['ok']    = $context->propose_post( $post, $ahead( 3 ) );
+				$replies['close'] = $context->propose_post( $post, $ahead( 0 ) );
+				$replies['junk']  = $context->propose_post( $post, 'soon' );
 				return StepResult::done( 'x' );
 			}
 		);
 
 		$run_id = $this->engine->start( 'dated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
-		$proposals = $this->proposals( $run_id );
 
 		$this->assertTrue( $replies['ok']['proposed'] );
 		$this->assertArrayHasKey( 'error', $replies['close'] );
-		$this->assertArrayHasKey( 'error', $replies['far'] );
 		$this->assertArrayHasKey( 'error', $replies['junk'] );
-		$this->assertCount( 1, $proposals, 'Only the valid dated post was saved.' );
-		$this->assertSame( $ahead( 3 ), $proposals[0]['context']['scheduled_for'] );
+		$this->assertSame( [ $replies['ok']['post_id'] ], $this->drafts(), 'Only the valid dated post was saved.' );
 	}
 
 	/**
-	 * Scheduling switched off, or a person who cannot publish, stops a dated proposal being saved at all.
+	 * Publishing switched off, or a person who cannot publish, stops a dated draft being saved at all.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
 	 */
-	public function test_a_dated_post_is_not_saved_where_it_could_never_be_approved(): void {
+	public function test_a_dated_draft_is_not_saved_where_it_could_never_be_scheduled(): void {
 		$replies = [];
 		$date    = ( new \DateTimeImmutable( 'now', wp_timezone() ) )->modify( '+3 days' )->format( 'Y-m-d\TH:i' );
 		$this->skill(
 			'dated',
 			static function ( RunContext $context ) use ( &$replies, $date ): StepResult {
-				$replies[] = $context->propose_post( [ 'analysis' => 'A', 'title' => 'T', 'content' => 'Body' ], '', $date );
+				$replies[] = $context->propose_post( [ 'analysis' => 'A', 'title' => 'T', 'content' => 'Body' ], $date );
 				return StepResult::done( 'x' );
 			}
 		);
@@ -750,7 +733,7 @@ class RunEngineTest extends IntegrationTestCase {
 		$run_id = $this->engine->start( 'dated', self::$editor_user_id, 5 );
 		$this->engine->run_step( $run_id );
 		$this->assertArrayHasKey( 'error', $replies[1], 'Publishing is switched off.' );
-		$this->assertSame( [], $this->proposals( $run_id ) );
+		$this->assertSame( [], $this->drafts() );
 	}
 
 	/**
@@ -980,24 +963,18 @@ class RunEngineTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Whether the stored run is marked as having read outside text.
+	 * Ids of every draft on the site.
 	 *
-	 * @param RunContext $context The step's context.
-	 * @return bool
+	 * @return int[]
 	 */
-	private function is_tainted( RunContext $context ): bool {
-		return $this->store->get( $context->run_id() )['tainted'];
-	}
-
-	/**
-	 * The waiting proposals of one run, oldest first.
-	 *
-	 * @param int $run_id Run id.
-	 * @return array<int,array<string,mixed>>
-	 */
-	private function proposals( int $run_id ): array {
-		$items = $this->store->proposals_for_review( null, true, 1, 50 )['items'];
-		return array_reverse( array_values( array_filter( $items, static fn( array $item ): bool => $run_id === $item['run_id'] ) ) );
+	private function drafts(): array {
+		return get_posts(
+			[
+				'post_status' => 'draft',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+			]
+		);
 	}
 
 	/**

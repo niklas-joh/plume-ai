@@ -39,7 +39,7 @@ import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
  *
  * State machine: reviewing (default) -> commenting -> loading -> reviewing (revised).
  *
- * In the block editor sidebar it opens as a modal (`isModal`), where closing it
+ * In the block editor it opens as a modal (`isModal`), where closing it
  * keeps the plan and only Cancel discards it.
  *
  * @param {Object}   props

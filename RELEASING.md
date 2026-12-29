@@ -134,8 +134,8 @@ The squash-merge produces one clean commit on main.
 Each release also builds the Plume Pro zip with `bin/build-pro.sh`, as part of the
 semantic-release prepare step. The script stamps the Freemius product id and public key
 into the zip and fails the release if the stamp points moved, the Freemius SDK is missing
-from the zip, or a secret is present. The zip is written to `dist-pro/`, kept as the
-30 day `plume-pro-zip` workflow artifact, and never attached to the GitHub release.
+from the zip, or a secret is present. The zip is written to `dist-pro/` and never attached to the
+GitHub release.
 
 ### Uploading it to Freemius
 
@@ -170,9 +170,8 @@ no zip, and the job is skipped.
   when the next run succeeds.
 - **Rebuilding a zip.** The Release run always rebuilds the zip from the release tag before it
   uploads it. To do that by hand, for example for a version that is not on Freemius yet, run **Upload Pro zip to Freemius** from the Actions tab with `tag` set to the release
-  tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it. You can also
-  give `run_id` to take the zip from an earlier Release run.
-- **The artifact** lasts 30 days, and a release only makes a zip when it publishes a version.
+  tag (for example `v2.4.0`). It rebuilds the zip from that tag and uploads it, and keeps it as
+  the run's `plume-pro-zip-from-tag` artifact for 30 days.
 
 ---
 
@@ -415,7 +414,7 @@ All files are in `.github/workflows/`.
 | `ci.yml` | PR to `main`, or by hand | PHPCS, PHPUnit and JS/CSS lint for both plugins |
 | `pr-checks.yml` | PR to `main` (not Markdown or docs only), or by hand | PHPStan, compatibility, audit, Semgrep, Plugin Check, Lighthouse, E2E, integration and live tests |
 | `pr-title.yml` | PR to `main`, and on every title or description edit | Conventional Commit lint of the PR title, and a check of where the PR's Changelog line goes (Plume AI, Plume Pro or both) |
-| `release-checks.yml` | PR that changes shipped files, called by `release.yml`, or by hand | Installs and upgrades the built plugins |
+| `release-checks.yml` | PR that changes shipped files, called by `release.yml`, or by hand | Installs and upgrades the built plugins; before a release also compares Plume AI with the last release on popular themes and plugins |
 | `merge-gate.yml` | PR changes, finished checks, issue changes and a schedule | Sets `gate/merge` and merges what it may |
 | `pr-screenshots.yml` | Push to `main`, PR closed, or by hand | Keeps the baseline screenshots and prunes old ones |
 | `claude-code-review.yml` | PR opened, or by hand | Automated code review |
@@ -427,7 +426,7 @@ All files are in `.github/workflows/`.
 | `deploy-proxy.yml` | Push to `main` that changes the Worker, or by hand | Deploys the dev Worker |
 | `release-summary.yml` | Weekly (Thu 15:00 UTC), or by hand | Drafts the plugin page changelog as a PR for the owner |
 | `release.yml` | `workflow_dispatch` (by hand, or the Friday Claude scheduled task) | Full semantic-release pipeline (draft release, Worker deploy, Pro upload, then publish); waits while a release summary PR is open |
-| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or by hand | Uploads the Pro zip to Freemius (can rebuild it from a tag) |
+| `freemius-upload.yml` | Started by `release.yml` (a dispatch it waits for), or by hand | Builds the Pro zip from a release tag and uploads it to Freemius |
 | `wporg-deploy.yml` | Stable release published, or by hand | Deploy ZIP + `wp-org-assets/` to WordPress.org SVN |
 | `release-alert.yml` | Release, WordPress.org Deploy or Pro upload finishes | Opens or closes a `release-failure` issue; optional Slack post |
 | `analytics-export.yml` | Daily, or by hand | Copies usage statistics to the warehouse |

@@ -150,12 +150,6 @@ class SamplePageTest extends IntegrationTestCase {
 		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
 	}
 
-	public function test_the_sample_is_not_offered_while_chat_is_off(): void {
-		update_option( 'plume_modules', [ 'chat' => false ] );
-
-		$this->assertSame( [], SamplePage::urls( self::NEW_SITE ) );
-	}
-
 	public function test_a_classic_theme_without_wide_sections_gets_the_card(): void {
 		$plain = static fn(): string => 'plume-plain-theme';
 		add_filter( 'pre_option_stylesheet', $plain );

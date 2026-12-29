@@ -30,8 +30,7 @@ use Plume\Tools\ToolPermissions;
 use Plume\Voice\SiteVoice;
 
 /**
- * REST controller for plugin settings. Registered by Core\Plugin whether or not the
- * Chat module is on, because Settings is where Chat is turned back on.
+ * REST controller for plugin settings. Registered by Core\Plugin.
  *
  * Routes:
  *   GET  /plume/v1/settings — returns all plugin settings (api_keys masked).

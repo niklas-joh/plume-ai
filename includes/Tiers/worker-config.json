@@ -18,7 +18,8 @@
 			"generator": 8,
 			"generator_batch": 4,
 			"seo": 1,
-			"images": 1
+			"images": 1,
+			"picture": 2
 		},
 		"limits": {
 			"seo": {
@@ -37,6 +38,7 @@
 				"max_tokens": 4096
 			}
 		},
+		"pictures": false,
 		"streaming": true,
 		"background": {
 			"lane": false,
@@ -68,7 +70,8 @@
 			"generator": 8,
 			"generator_batch": 4,
 			"seo": 1,
-			"images": 1
+			"images": 1,
+			"picture": 2
 		},
 		"limits": {
 			"seo": {
@@ -87,6 +90,7 @@
 				"max_tokens": 4096
 			}
 		},
+		"pictures": false,
 		"streaming": true,
 		"background": {
 			"lane": true,
@@ -104,6 +108,7 @@
 		"models": null,
 		"prices": null,
 		"limits": null,
+		"pictures": null,
 		"streaming": true,
 		"background": null
 	}

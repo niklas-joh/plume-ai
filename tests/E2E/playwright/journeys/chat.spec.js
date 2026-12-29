@@ -162,7 +162,7 @@ test.describe( 'Chat journey', () => {
 		).toBeVisible( { timeout: 10000 } );
 	} );
 
-	test( 'write a post: starter, review drawer, save as draft', async ( {
+	test( 'write a post: starter, draft beside the chat, a change, save as draft', async ( {
 		page,
 	} ) => {
 		const content =
@@ -182,8 +182,15 @@ test.describe( 'Chat journey', () => {
 				contentType: 'application/json',
 				body: JSON.stringify( body ),
 			} );
+		const shorter = {
+			...plan,
+			id: 'e2edraft2',
+			content:
+				'<!-- wp:paragraph --><p>Cover the beds tonight.</p><!-- /wp:paragraph -->',
+		};
 		let sent = null;
 		let saved = null;
+		let savedPath = null;
 
 		await page.route(
 			( url ) =>
@@ -196,24 +203,36 @@ test.describe( 'Chat journey', () => {
 				const isPost = request.method() === 'POST';
 				if ( url.includes( '/execute' ) ) {
 					saved = request.postDataJSON();
+					savedPath = url;
 					return json( route, {
 						post_id: 1,
 						status: 'draft',
 						edit_url: '/wp-admin/post.php?post=1&action=edit',
 					} );
 				}
+				// With no address to draw it at, the draft is shown as plain writing.
 				if ( url.includes( '/preview' ) ) {
+					const current = url.includes( shorter.id ) ? shorter : plan;
 					return json( route, {
-						post: { type: 'post', content },
+						post: { type: 'post', content: current.content },
+						proposed: current.content,
 						changes: [],
 						skipped: [],
 					} );
 				}
 				if ( url.includes( '/messages' ) && isPost ) {
-					sent = request.postDataJSON();
+					const isChange = sent !== null;
+					sent = sent ?? request.postDataJSON();
+					if ( isChange ) {
+						return json( route, {
+							content: 'Shorter now.',
+							model: 'claude-sonnet-5-5',
+							pending_plan: shorter,
+						} );
+					}
 					return json( route, {
 						content:
-							'I have drafted “Frost in the garden”. Review it, then choose Create post to save it.',
+							'I have drafted “Frost in the garden”. Review it, then save it when you are ready.',
 						model: 'claude-sonnet-5-5',
 						pending_plan: plan,
 					} );
@@ -230,23 +249,36 @@ test.describe( 'Chat journey', () => {
 		);
 
 		await page.goto( '/wp-admin/admin.php?page=plume' );
-		await page.getByRole( 'button', { name: 'Write', exact: true } ).click();
+		await page
+			.getByRole( 'button', { name: 'Write', exact: true } )
+			.click();
 		await page
 			.getByRole( 'menuitem', { name: 'Write a post about a topic' } )
 			.click();
 		await expect(
 			page.locator( '.plume-composer__starter-pill' )
 		).toBeVisible();
-		await page.locator( '.plume-composer__input' ).pressSequentially( 'frost' );
+		await page
+			.locator( '.plume-composer__input' )
+			.pressSequentially( 'frost' );
 		await page.locator( '.plume-composer__input' ).press( 'Enter' );
 
-		const drawer = page.locator( '.plume-review-drawer' ).first();
-		await expect( drawer ).toBeVisible( { timeout: 10000 } );
+		const draft = page.getByRole( 'region', { name: 'Draft preview' } );
+		await expect( draft ).toContainText( 'Cover the beds.', {
+			timeout: 10000,
+		} );
 		expect( sent.starter ).toBe( 'write_post' );
 		expect( saved ).toBeNull();
 
-		await page.getByRole( 'button', { name: 'Create post' } ).click();
-		await expect( drawer ).toBeHidden();
+		// The chat stays usable beside the draft, and a change takes its place.
+		await page.locator( '.plume-composer__input' ).fill( 'Say when.' );
+		await page.locator( '.plume-composer__input' ).press( 'Enter' );
+		await expect( draft ).toContainText( 'Cover the beds tonight.' );
+		expect( saved ).toBeNull();
+
+		await page.getByRole( 'button', { name: 'Save as draft' } ).click();
+		await expect( draft ).toBeHidden();
+		expect( savedPath ).toContain( shorter.id );
 		expect( saved.status ).toBe( 'draft' );
 	} );
 } );

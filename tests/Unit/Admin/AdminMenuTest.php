@@ -524,7 +524,6 @@ class AdminMenuTest extends TestCase {
 		$this->assertSame(
 			[
 				'usage'  => 'https://example.test/wp-admin/admin.php?page=plume-settings&tab=usage',
-				'extra'  => [],
 				'notice'   => null,
 				'card'     => null,
 				'starters' => [],
@@ -565,25 +564,48 @@ class AdminMenuTest extends TestCase {
 		);
 	}
 
-	public function test_an_add_on_adds_at_most_four_links_and_one_notice(): void {
-		$link  = [
-			'label' => '<b>Calendar</b>',
-			'url'   => 'https://example.test/wp-admin/admin.php?page=plume-calendar',
-		];
+	public function test_a_starter_that_opens_a_screen_keeps_only_an_admin_address(): void {
+		$screen = 'https://example.test/wp-admin/admin.php?page=plume-site-check';
+
+		$starters = $this->home_links(
+			[
+				'starters' => [
+					[ 'list' => 'check', 'label' => 'Elsewhere', 'url' => 'https://evil.test/wp-admin/' ],
+					[ 'list' => 'check', 'label' => 'Find dead links', 'url' => $screen ],
+				],
+			]
+		)['starters'];
+
+		$this->assertSame(
+			[
+				[
+					'list'  => 'check',
+					'label' => 'Find dead links',
+					'url'   => $screen,
+				],
+			],
+			$starters
+		);
+	}
+
+	public function test_an_add_on_adds_one_notice_in_plain_words(): void {
+		$url   = 'https://example.test/wp-admin/admin.php?page=plume-activity&range=2026..2027';
 		$links = $this->home_links(
 			[
-				'links'  => array_fill( 0, 6, $link ),
 				'notice' => [
-					'text' => '2 changes waiting for your review',
-					'url'  => 'https://example.test/wp-admin/admin.php?page=plume-activity',
+					'text' => '<b>2 changes</b> waiting for your review',
+					'url'  => $url,
 				],
 			]
 		);
 
-		$this->assertCount( 4, $links['extra'] );
-		$this->assertSame( 'Calendar', $links['extra'][0]['label'] );
-		$this->assertSame( $link['url'], $links['extra'][0]['url'] );
-		$this->assertSame( '2 changes waiting for your review', $links['notice']['text'] );
+		$this->assertSame(
+			[
+				'text' => '2 changes waiting for your review',
+				'url'  => $url,
+			],
+			$links['notice']
+		);
 	}
 
 	/**
@@ -591,47 +613,31 @@ class AdminMenuTest extends TestCase {
 	 */
 	public static function unusable_links(): array {
 		return [
-			'another site'            => [ [ 'label' => 'Out', 'url' => 'https://evil.test/wp-admin/admin.php' ] ],
-			'a lookalike host'        => [ [ 'label' => 'Out', 'url' => 'https://example.test.evil.test/wp-admin/' ] ],
-			'outside the admin'       => [ [ 'label' => 'Front', 'url' => 'https://example.test/shop/' ] ],
-			'climbing out of admin'   => [ [ 'label' => 'Up', 'url' => 'https://example.test/wp-admin/../shop/' ] ],
-			'climbing out, encoded'   => [ [ 'label' => 'Up', 'url' => 'https://example.test/wp-admin/%2e%2e/shop/' ] ],
-			'a script address'        => [ [ 'label' => 'Run', 'url' => 'javascript:alert(1)' ] ],
-			'no label'                => [ [ 'url' => 'https://example.test/wp-admin/index.php' ] ],
-			'a label that is a list'  => [ [ 'label' => [ 'x' ], 'url' => 'https://example.test/wp-admin/index.php' ] ],
-			'not a link at all'       => [ 'Calendar' ],
+			'another site'           => [ [ 'text' => 'Out', 'url' => 'https://evil.test/wp-admin/admin.php' ] ],
+			'a lookalike host'       => [ [ 'text' => 'Out', 'url' => 'https://example.test.evil.test/wp-admin/' ] ],
+			'outside the admin'      => [ [ 'text' => 'Front', 'url' => 'https://example.test/shop/' ] ],
+			'climbing out of admin'  => [ [ 'text' => 'Up', 'url' => 'https://example.test/wp-admin/../shop/' ] ],
+			'climbing out, encoded'  => [ [ 'text' => 'Up', 'url' => 'https://example.test/wp-admin/%2e%2e/shop/' ] ],
+			'a script address'       => [ [ 'text' => 'Run', 'url' => 'javascript:alert(1)' ] ],
+			'no words'               => [ [ 'url' => 'https://example.test/wp-admin/index.php' ] ],
+			'words that are a list'  => [ [ 'text' => [ 'x' ], 'url' => 'https://example.test/wp-admin/index.php' ] ],
+			'not a link at all'      => [ 'Activity' ],
 		];
 	}
 
 	/**
 	 * @dataProvider unusable_links
-	 * @param mixed $link One offered link.
+	 * @param mixed $notice One offered notice.
 	 */
-	public function test_a_link_that_does_not_lead_into_the_admin_is_left_out( mixed $link ): void {
-		$this->assertSame( [], $this->home_links( [ 'links' => [ $link ] ] )['extra'] );
-	}
-
-	public function test_a_valid_admin_link_whose_query_contains_dots_is_accepted(): void {
-		$links = $this->home_links(
-			[
-				'links' => [
-					[
-						'label' => 'Range',
-						'url'   => 'https://example.test/wp-admin/admin.php?page=plume-x&range=2026..2027',
-					],
-				],
-			]
-		);
-
-		$this->assertCount( 1, $links['extra'] );
-		$this->assertSame( 'Range', $links['extra'][0]['label'] );
+	public function test_a_notice_that_does_not_lead_into_the_admin_is_left_out( mixed $notice ): void {
+		$this->assertNull( $this->home_links( [ 'notice' => $notice ] )['notice'] );
 	}
 
 	public function test_a_filter_that_returns_nonsense_adds_nothing(): void {
 		$links = $this->home_links( 'nonsense' );
 
-		$this->assertSame( [], $links['extra'] );
 		$this->assertNull( $links['notice'] );
+		$this->assertNull( $links['card'] );
 	}
 
 	/**

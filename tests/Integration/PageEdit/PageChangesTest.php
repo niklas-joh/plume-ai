@@ -272,4 +272,12 @@ class PageChangesTest extends IntegrationTestCase {
 			)
 		);
 	}
+
+	public function test_nothing_is_added_to_content_whose_layout_is_locked(): void {
+		$content = "<!-- wp:paragraph -->\n<p>Hello.</p>\n<!-- /wp:paragraph -->";
+
+		$result = PageChanges::apply( $content, [ [ 'op' => 'add_text', 'after' => 1, 'text' => 'More.' ] ], true, 'clear', [], true );
+
+		$this->assertStringContainsString( 'locked', $result->get_error_message() );
+	}
 }

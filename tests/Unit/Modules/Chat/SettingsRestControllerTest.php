@@ -91,7 +91,7 @@ class SettingsRestControllerTest extends TestCase {
                 'plume_default_provider' => 'claude',
                 'plume_image_provider'   => 'gemini',
                 'plume_site_voice'        => 'friendly',
-                'plume_modules'          => [ 'chat' => true, 'seo' => false, 'images' => false, 'usage' => false ],
+                'plume_modules'          => [ 'seo' => false, 'images' => false, 'usage' => false ],
                 'plume_ollama_url'        => 'http://localhost:11434',
             ];
             return $map[ $key ] ?? $default;
@@ -209,7 +209,7 @@ class SettingsRestControllerTest extends TestCase {
         $enabled = $this->enabled_modules_for( null );
 
         $this->assertEqualsCanonicalizing(
-            [ 'chat', 'seo', 'images', 'usage' ],
+            [ 'seo', 'images', 'usage' ],
             $enabled
         );
     }
@@ -220,10 +220,9 @@ class SettingsRestControllerTest extends TestCase {
      * @since NEXT_VERSION
      */
     public function test_get_settings_merges_saved_modules_with_defaults(): void {
-        $enabled = $this->enabled_modules_for( [ 'seo' => false, 'chat' => false ] );
+        $enabled = $this->enabled_modules_for( [ 'seo' => false ] );
 
         $this->assertNotContains( 'seo', $enabled );
-        $this->assertNotContains( 'chat', $enabled );
         $this->assertContains( 'images', $enabled );
     }
 
@@ -462,7 +461,7 @@ class SettingsRestControllerTest extends TestCase {
             'default_provider' => 'claude',
             'image_provider'   => 'gemini',
             'site_voice'       => 'professional',
-            'enabled_modules'  => [ 'chat', 'images' ],
+            'enabled_modules'  => [ 'images' ],
             'api_keys'         => [
                 'claude'     => 'sk-new-key',
                 'openai'     => '••••••',   // masked — must be skipped
@@ -484,7 +483,6 @@ class SettingsRestControllerTest extends TestCase {
         $this->assertSame( [ 'extra' => 'professional' ], $stored['plume_site_voice'] );
         $this->assertArrayHasKey( 'plume_modules', $stored );
         $modules_map = $stored['plume_modules'];
-        $this->assertTrue( $modules_map['chat'] );
         $this->assertTrue( $modules_map['images'] );
         $this->assertFalse( $modules_map['seo'] );
         $this->assertArrayNotHasKey( 'frontend_widget', $modules_map );

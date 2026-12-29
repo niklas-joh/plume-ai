@@ -78,6 +78,16 @@ class SiteCheckHintTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Remove the conflicting-plugin filter so it does not leak into subsequent tests.
+	 *
+	 * @return void
+	 */
+	public function tear_down(): void {
+		remove_filter( 'jetpack_seo_conflicting_plugin', '__return_true' );
+		parent::tear_down();
+	}
+
+	/**
 	 * Close the line.
 	 *
 	 * @return \WP_REST_Response

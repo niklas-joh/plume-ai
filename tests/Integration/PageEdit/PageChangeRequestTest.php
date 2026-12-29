@@ -976,6 +976,39 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertSame( 'And now?', $sent( 3 ) );
 	}
 
+	public function test_the_chat_is_told_of_both_a_waiting_page_change_and_a_pending_draft(): void {
+		$page         = $this->two_lines();
+		$this->replies = [
+			$this->revises( $page ),
+			$this->proposes( [ $this->words( 3, 'Every day.' ) ] ),
+			[
+				'tool_calls'      => [
+					[
+						'id'        => 'call_3',
+						'name'      => 'plan_post',
+						'arguments' => [
+							'title'   => 'Open daily',
+							'content' => 'We are open every day.',
+							'status'  => 'draft',
+						],
+					],
+				],
+				'credits_charged' => 1,
+			],
+			[ 'content' => 'Yes, all done.' ],
+		];
+		$conversation = $this->chat();
+		$sent         = fn( int $call ): string => end( $this->calls[ $call ]['messages'] )['content'];
+
+		$this->say( $conversation, 'On Visit, say we open every day.' );
+		$this->say( $conversation, 'Also write a new post about it.' );
+		$this->say( $conversation, 'Did it all go through?' );
+
+		$this->assertStringContainsString( "for the content with ID {$page}.", $sent( 3 ) );
+		$this->assertStringContainsString( "waiting for the person's review", $sent( 3 ) );
+		$this->assertStringEndsWith( "Their message:\nDid it all go through?", $sent( 3 ) );
+	}
+
 	public function test_a_list_that_leaves_out_the_waiting_change_is_sent_back(): void {
 		$id            = $this->two_lines();
 		$first_change  = $this->words( 3, 'Every day.' );

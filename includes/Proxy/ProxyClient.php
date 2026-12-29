@@ -576,9 +576,9 @@ class ProxyClient {
 	 * @return WP_Error
 	 */
 	private static function map_picture_failure( int $status, string $code, array $body ): WP_Error {
-		if ( 429 === $status ) {
+		if ( 429 === $status && 'rate_limit_exceeded' === $code ) {
 			UsageTracker::record_site_used( $body['used'] ?? null, $body['credits_month'] ?? null );
-			return new WP_Error( 'rate_limit_exceeded', __( 'Monthly usage limit reached.', 'plume' ), [ 'status' => 429 ] );
+			return new WP_Error( $code, __( 'Monthly usage limit reached.', 'plume' ), [ 'status' => 429 ] );
 		}
 		if ( 401 === $status ) {
 			SiteRegistration::forget_token();

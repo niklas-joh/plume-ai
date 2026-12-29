@@ -33,6 +33,9 @@ const IMAGE_AI_NOT_READY = imageProvider?.ready === false;
 // Plume credits for one picture, 0 when another AI makes them.
 const PICTURE_CREDITS = imageProvider?.credits ?? 0;
 
+// What apiFetch rejects with when no answer of the plugin's own came back.
+const NO_ANSWER = [ 'fetch_error', 'internal_server_error', 'invalid_json' ];
+
 const ASPECT_RATIOS = [ '16:9', '1:1', '4:3', '9:16' ];
 
 // Keep in step with ImagesModule::MAX_IMAGE_COUNT (server caps the request at this).
@@ -123,6 +126,8 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 	const [ setting, setSetting ] = useState( false );
 	const { error, outOfCredits, setError, handle, clear } = useActionError();
 	const [ warning, setWarning ] = useState( null );
+	// Whether the last failure was a picture's, not the prompt's: the ways out differ.
+	const [ drawing, setDrawing ] = useState( false );
 	// A note from the server about the images that did come back, such as the shape not being applied.
 	const [ notice, setNotice ] = useState( null );
 
@@ -165,6 +170,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 
 	const handleWrite = async ( source ) => {
 		setWriting( source );
+		setDrawing( false );
 		clear();
 		try {
 			const data = await postTo( '/images/prompt', {
@@ -186,6 +192,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 			return;
 		}
 		clear();
+		setDrawing( true );
 		setWarning( null );
 		setNotice( null );
 		discardDrafts( images.map( ( img ) => img.draft_id ) );
@@ -220,7 +227,14 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					await generateOne();
 				} catch ( e ) {
 					setPending( 0 );
-					const fallback = __( 'Generation failed.', 'plume' );
+					// It may have been drawn and charged all the same.
+					const fallback = __(
+						'The picture did not arrive. Check your credits before you try again.',
+						'plume'
+					);
+					if ( NO_ANSWER.includes( e?.code ) ) {
+						e = { message: fallback };
+					}
 					const creditsOut = isOutOfCreditsError( e );
 					if ( ! made || creditsOut ) {
 						showFailure( e, fallback );
@@ -513,7 +527,7 @@ export default function ImagesWorkArea( { post, onClose, onUpdate, onDone } ) {
 					websiteUrl={ websiteUrl }
 					screen="images"
 					settingsUrl={ settingsUrl }
-					pictures={ PICTURE_CREDITS > 0 }
+					pictures={ drawing && PICTURE_CREDITS > 0 }
 				/>
 			) }
 			{ error && (

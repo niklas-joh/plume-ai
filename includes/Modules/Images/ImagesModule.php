@@ -545,6 +545,13 @@ class ImagesModule {
 			);
 		}
 
+		// Nothing is spent at a price the screen did not show, 0 for an AI that uses no credits.
+		// The price is for one picture, so a request for more was not priced.
+		$price = ProviderFactory::PLUME_PICTURES === $slug ? self::picture_price() : 0;
+		if ( (int) $request->get_param( 'credits' ) !== $price || ( $price > 0 && $count > 1 ) ) {
+			return self::error_response( __( 'The price has changed. Reload this page.', 'plume' ), 'picture_price_changed', 409 );
+		}
+
 		// On the AI Client route the credentials are core's, shared with every other
 		// plugin on the site, and this module writes no usage record of its own, so
 		// nothing here meters what the route spends. Hourly ceilings, per user and for
@@ -634,7 +641,7 @@ class ImagesModule {
 	/**
 	 * Draw one picture with Plume credits and keep it as a draft.
 	 *
-	 * Nothing is asked for unless the price shown is today's price and the picture can be stored.
+	 * Nothing is asked for unless the picture can be stored.
 	 * Every failure has a sentence of its own from ProxyClient::picture(), never an AI's words.
 	 *
 	 * @since NEXT_VERSION
@@ -645,10 +652,6 @@ class ImagesModule {
 	 * @return \WP_REST_Response
 	 */
 	private static function draw_on_credits( \WP_REST_Request $request, ProviderInterface $provider, string $composed, array $options ): \WP_REST_Response {
-		// The price is for one picture, so a request for more was not priced.
-		if ( (int) $request->get_param( 'count' ) > 1 || (int) $request->get_param( 'credits' ) !== self::picture_price() ) {
-			return self::error_response( __( 'The price has changed. Reload this page.', 'plume' ), 'picture_price_changed', 409 );
-		}
 		if ( ! ImageDrafts::can_store() ) {
 			return self::error_response( __( 'WordPress can\'t save files to its uploads folder, so no picture was made.', 'plume' ), 'image_not_stored', 500 );
 		}

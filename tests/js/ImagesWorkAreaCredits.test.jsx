@@ -144,6 +144,49 @@ describe( 'ImagesWorkArea with Plume credits', () => {
 		expect( container.querySelector( '[data-status="error"]' ) ).toBeNull();
 	} );
 
+	it( 'shows the picture that was made and one credits notice when the credits end half way', async () => {
+		await generate();
+		await answer( 0, 'resolve', draft( 'a' ) );
+		await answer( 1, 'reject', { code: 'rate_limit_exceeded' } );
+
+		expect( pictures() ).toHaveLength( 1 );
+		expect(
+			container.querySelector( '[data-status="warning"]' ).textContent
+		).toContain( '1 of 2 images failed to generate.' );
+		expect(
+			container.querySelectorAll( '.plume-credit-actions__own-key' )
+		).toHaveLength( 1 );
+		expect( container.querySelector( '[data-status="error"]' ) ).toBeNull();
+	} );
+
+	it( 'asks to check the credits when the site itself gave no answer', async () => {
+		await generate();
+		await answer( 0, 'reject', {
+			code: 'invalid_json',
+			message: 'The response is not a valid JSON response.',
+		} );
+
+		expect(
+			container.querySelector( '[data-status="error"]' ).textContent
+		).toBe(
+			'The picture did not arrive. Check your credits before you try again.'
+		);
+	} );
+
+	it( 'does not offer another picture AI when the credits ran out on writing the prompt', async () => {
+		await act( async () => {
+			[ ...container.querySelectorAll( 'button' ) ]
+				.find( ( b ) => 'Write from post' === b.textContent )
+				.click();
+		} );
+		await answer( 0, 'reject', { code: 'rate_limit_exceeded' } );
+
+		expect(
+			container.querySelector( '.plume-credit-actions__own-key' )
+				.textContent
+		).not.toBe( 'Use another picture AI' );
+	} );
+
 	it( 'offers another picture AI when the credits have run out', async () => {
 		await generate();
 		await answer( 0, 'reject', { code: 'rate_limit_exceeded' } );

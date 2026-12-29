@@ -24,9 +24,11 @@ use Plume\Settings\ProviderSettings;
 use Plume\Tests\Helpers\TestImages;
 use Plume\Tests\Helpers\WorkerAnswers;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tests\Integration\Providers\Fixtures\WordsProvider;
 use Plume\Tiers\UsageBreakdown;
 use Plume\Tiers\UsageTracker;
 use Plume\Tiers\WorkerConfig;
+use WordPress\AiClient\AiClient;
 
 /**
  * Who is offered them, what is asked of the service, and what the person reads.
@@ -200,6 +202,7 @@ class PlumePicturesTest extends IntegrationTestCase {
 			'its own OpenAI key'      => [ [], 'OPENAI_API_KEY', '' ],
 			'its own Gemini key'      => [ [], 'GEMINI_API_KEY', 'gemini' ],
 			'an AI it chose'          => [ [ 'plume_image_provider' => 'openai' ], '', 'openai' ],
+			'a connected AI it chose' => [ [ 'plume_image_provider' => 'wp:google' ], '', 'wp:google' ],
 			'the former automatic AI' => [ [ 'plume_image_provider' => 'auto' ], '', '' ],
 		];
 	}
@@ -220,6 +223,34 @@ class PlumePicturesTest extends IntegrationTestCase {
 
 		$this->assertSame( $choice, $this->choice() );
 		$this->assertSame( 0, self::screen()['credits'] );
+	}
+
+	public function test_a_site_with_another_ai_in_wordpress_is_asked_to_choose(): void {
+		if ( ! class_exists( \WP_Connector_Registry::class ) ) {
+			$this->markTestSkipped( 'WordPress has no connectors.' );
+		}
+		require_once dirname( __DIR__ ) . '/Providers/fixtures/fake-image-providers.php';
+		if ( ! AiClient::defaultRegistry()->hasProvider( WordsProvider::class ) ) {
+			AiClient::defaultRegistry()->registerProvider( WordsProvider::class );
+		}
+		$connectors = \WP_Connector_Registry::get_instance();
+		$connectors->register(
+			'plume-test-words',
+			[
+				'name'           => 'Words',
+				'type'           => 'ai_provider',
+				'authentication' => [ 'method' => 'none' ],
+			]
+		);
+
+		try {
+			$this->assertSame( '', $this->choice() );
+			$this->assertSame( 0, self::screen()['credits'] );
+			update_option( 'plume_image_provider', 'plume' );
+			$this->assertSame( 2, self::screen()['credits'], 'They can still be chosen.' );
+		} finally {
+			$connectors->unregister( 'plume-test-words' );
+		}
 	}
 
 	/** @return array<string, array{0: array<string, string>, 1: string, 2: string}> */
@@ -301,6 +332,12 @@ class PlumePicturesTest extends IntegrationTestCase {
 		$this->assertSame( [], $this->asked );
 	}
 
+	public function test_another_ai_is_not_asked_by_a_page_that_showed_a_price_in_credits(): void {
+		putenv( 'GEMINI_API_KEY=not-a-real-key' );
+
+		$this->assertSame( 'picture_price_changed', $this->generate()->get_data()['code'] );
+	}
+
 	public function test_nothing_is_asked_for_when_the_picture_could_not_be_kept(): void {
 		add_filter( 'upload_dir', static fn( array $dir ): array => [ 'error' => 'read only' ] + $dir );
 
@@ -335,7 +372,8 @@ class PlumePicturesTest extends IntegrationTestCase {
 			'another 403'       => [ [ 403, $body( 'direct_key_only' ) ], 502, 'picture_lost', $lost ],
 			'a server error'    => [ [ 500, $body( 'internal' ) ], 502, 'picture_lost', $lost ],
 			'a timeout'         => [ new \WP_Error( 'http_request_failed', 'cURL error 28: Operation timed out' ), 502, 'picture_lost', $lost ],
-			'out of credits'    => [ [ 429, $body( 'x' ) ], 429, 'rate_limit_exceeded', 'Monthly usage limit reached.' ],
+			'out of credits'    => [ [ 429, $body( 'rate_limit_exceeded' ) ], 429, 'rate_limit_exceeded', 'Monthly usage limit reached.' ],
+			'a limit not ours'  => [ [ 429, 'Too many requests' ], 502, 'picture_lost', $lost ],
 			'an unknown token'  => [ [ 401, $body( 'x' ) ], 503, 'not_registered', 'Reconnecting this site to Plume AI. Please try again in a moment.' ],
 			'no picture'        => [ $answer( null ), 502, 'picture_lost', $lost ],
 			'a number'          => [ $answer( 5 ), 502, 'picture_lost', $lost ],

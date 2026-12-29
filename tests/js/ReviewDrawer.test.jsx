@@ -899,6 +899,20 @@ describe( 'ReviewDrawer for an update', () => {
 		);
 	} );
 
+	it( 'does not count the lines naming blocks the review cannot show', async () => {
+		serve(
+			previewOf( {
+				proposed: `${ paragraph(
+					'Short.'
+				) }<!-- wp:latest-posts --><p class="plume-unseen">[Latest Posts block]</p><!-- /wp:latest-posts -->`,
+			} )
+		);
+		await renderDrawer();
+
+		expect( container.textContent ).toContain( '[Latest Posts block]' );
+		expect( container.textContent ).toContain( '1 word after this change.' );
+	} );
+
 	it( 'counts a single word as one word', async () => {
 		serve( previewOf( { proposed: paragraph( 'Short.' ) } ) );
 		await renderDrawer();

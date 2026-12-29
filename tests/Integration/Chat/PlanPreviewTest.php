@@ -12,6 +12,7 @@ namespace Plume\Tests\Integration\Chat;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
+use Plume\Tools\UnseenBlocks;
 
 /**
  * Stages a real plan, previews it through the REST route, then applies it and compares.
@@ -91,6 +92,83 @@ class PlanPreviewTest extends IntegrationTestCase {
 	private function preview( array $plan, int $user_id ): \WP_REST_Response {
 		wp_set_current_user( $user_id );
 		return rest_do_request( new \WP_REST_Request( 'GET', '/plume/v1/plans/' . $plan['id'] . '/preview' ) );
+	}
+
+	/**
+	 * A block the site draws from its settings has no words for the review to compare, so the
+	 * preview names it where it sits, and approving stores the block, not the line.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_blocks_the_review_cannot_show_are_named_in_the_preview_only(): void {
+		$page_id = self::factory()->post->create(
+			[
+				'post_status'  => 'draft',
+				'post_content' => '<!-- wp:paragraph --><p>Original.</p><!-- /wp:paragraph -->',
+			]
+		);
+		$pattern = self::factory()->post->create(
+			[
+				'post_type'  => 'wp_block',
+				'post_title' => 'Opening times',
+			]
+		);
+		$added   = '<!-- wp:latest-posts /-->'
+			. '<!-- wp:block {"ref":' . $pattern . '} /-->'
+			. '<!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column">'
+			. '<!-- wp:rss {"feedURL":"https://elsewhere.example/feed"} /-->'
+			. '</div><!-- /wp:column --></div><!-- /wp:columns -->';
+		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_update',
+			[
+				'post_id'      => $page_id,
+				'changes'      => 'Added blocks.',
+				'base_version' => substr( ToolExecutor::post_version( get_post( $page_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ),
+				'content'      => "[[keep 1]]\n\n" . $added,
+			],
+			self::$editor_user_id
+		);
+		$this->assertArrayHasKey( 'id', $plan, $plan['error'] ?? 'The plan was not staged.' );
+
+		$data = $this->preview( $plan, self::$editor_user_id )->get_data();
+
+		$this->assertStringContainsString( '[Latest Posts block]', $data['proposed'] );
+		$this->assertStringContainsString( 'Opening times (' . $pattern . ')]', $data['proposed'] );
+		$this->assertStringContainsString( '[RSS block: feedURL: https://elsewhere.example/feed]', $data['proposed'] );
+		$this->assertStringNotContainsString( 'plume-unseen', $data['post']['content'] );
+
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		clean_post_cache( $page_id );
+		$saved = get_post( $page_id )->post_content;
+		$this->assertStringContainsString( '<!-- wp:latest-posts /-->', $saved );
+		$this->assertStringNotContainsString( 'plume-unseen', $saved );
+	}
+
+	/**
+	 * What a block's HTML does not say is named too: a custom field filling it, and an address
+	 * that is only in its settings. Ordinary writing, embeds and pictures are left alone.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_only_blocks_whose_html_does_not_say_it_all_are_named(): void {
+		$plain = '<!-- wp:paragraph --><p>Words.</p><!-- /wp:paragraph -->'
+			. '<!-- wp:embed {"url":"https://video.example/a?b=1&c=2"} --><figure class="wp-block-embed"><div class="wp-block-embed__wrapper">'
+			. 'https://video.example/a?b=1&amp;c=2</div></figure><!-- /wp:embed -->';
+		$this->assertSame( $plain, UnseenBlocks::named( $plain ) );
+
+		$bound = '<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"note"}}}}} --><p>Shown.</p><!-- /wp:paragraph -->';
+		$this->assertStringContainsString( '[Paragraph block: metadata:', UnseenBlocks::named( $bound ) );
+
+		$background = '<!-- wp:group {"style":{"background":{"backgroundImage":{"url":"https://elsewhere.example/a.png"}}}} -->'
+			. '<div class="wp-block-group"><!-- wp:paragraph --><p>Words.</p><!-- /wp:paragraph --></div><!-- /wp:group -->';
+		$this->assertStringContainsString( 'https://elsewhere.example/a.png', wp_strip_all_tags( UnseenBlocks::named( $background ) ) );
+
+		// An entity in a setting is shown as written, not turned into a character nobody sees.
+		$unknown = '<!-- wp:acme/widget {"id":"7\\u0026#8238;"} --><div>Loading</div><!-- /wp:acme/widget -->';
+		$this->assertStringContainsString( '[acme/widget block: id: 7&amp;#8238;]', UnseenBlocks::named( $unknown ) );
 	}
 
 	/**

@@ -68,6 +68,12 @@ final class UnseenBlocks {
 	private const LOOKS = [ 'className', 'layout', 'style' ];
 
 	/**
+	 * Minimum plain-text length to omit a setting value already in the block's visible words.
+	 * A short value can match a word by chance.
+	 */
+	private const MIN_ECHOED_LENGTH = 20;
+
+	/**
 	 * A version of a body as the review should read it.
 	 *
 	 * @since NEXT_VERSION
@@ -166,10 +172,9 @@ final class UnseenBlocks {
 			return $value;
 		}
 
-		// A short value can match a word by chance, so only long ones are left out.
 		$plain = \trim( \wp_strip_all_tags( $value ) );
 
-		return \strlen( $plain ) >= 20 && \str_contains( $words, $plain ) ? null : $value;
+		return \strlen( $plain ) >= self::MIN_ECHOED_LENGTH && \str_contains( $words, $plain ) ? null : $value;
 	}
 
 	/**
@@ -219,6 +224,7 @@ final class UnseenBlocks {
 		$text = (string) \preg_replace( '/[\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u', '', $text );
 
 		// Not esc_html(), which leaves an entity to be read as the character it names.
+		// ReviewLength.jsx strips these lines by this class name before counting words.
 		return '<p class="plume-unseen">' . \htmlspecialchars( $text, ENT_QUOTES, 'UTF-8' ) . '</p>';
 	}
 }

@@ -10,6 +10,7 @@ import { count } from '@wordpress/wordcount';
  */
 function amountText( content, type ) {
 	// The server's lines naming blocks the review cannot show are not part of the post.
+	// Class name emitted by UnseenBlocks::line() in includes/Tools/UnseenBlocks.php — keep in sync.
 	const amount = count(
 		content.replace( /<p class="plume-unseen">[^<]*<\/p>/g, '' ),
 		type

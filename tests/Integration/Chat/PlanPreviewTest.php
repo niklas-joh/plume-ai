@@ -172,6 +172,66 @@ class PlanPreviewTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A block's number can be any post's, so only a pattern the person may read gives its title.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_title_is_named_only_for_a_pattern_the_person_may_read(): void {
+		$private = self::factory()->post->create(
+			[
+				'post_status' => 'private',
+				'post_title'  => 'Not for you',
+				'post_author' => self::$editor_user_id,
+			]
+		);
+		$pattern = self::factory()->post->create(
+			[
+				'post_type'  => 'wp_block',
+				'post_title' => "Niklas's hours & prices",
+			]
+		);
+		wp_set_current_user( self::factory()->user->create( [ 'role' => 'contributor' ] ) );
+
+		$named = UnseenBlocks::named( '<!-- wp:block {"ref":' . $private . '} /--><!-- wp:block {"ref":' . $pattern . '} /-->' );
+
+		$this->assertStringNotContainsString( 'Not for you', $named );
+		$this->assertStringContainsString( ": {$private}]", $named );
+		$this->assertStringContainsString( "Niklas&#039;s hours &amp; prices ({$pattern})]", $named );
+	}
+
+	/**
+	 * A line says what the review does not show already, and no more.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_a_line_leaves_out_looks_and_long_writing_already_shown(): void {
+		$faq = '<!-- wp:acme/faq {"className":"is-wide","count":2,"items":[{"question":"Do you deliver on Sundays as well?"}],"source":"https://elsewhere.example/faq"} -->'
+			. '<div><h3>Do you deliver on Sundays as well?</h3></div><!-- /wp:acme/faq -->';
+
+		$this->assertStringContainsString(
+			'<p class="plume-unseen">[acme/faq block: count: 2, source: https://elsewhere.example/faq]</p>',
+			UnseenBlocks::named( $faq )
+		);
+	}
+
+	/**
+	 * A picture that is only a background, or the post's own, is not on the review's screen.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_pictures_the_review_does_not_draw_from_a_block_are_named(): void {
+		$parallax = '<!-- wp:cover {"url":"https://elsewhere.example/b.png","hasParallax":true} -->'
+			. '<div class="wp-block-cover has-parallax"><div style="background-image:url(https://elsewhere.example/b.png)"></div></div><!-- /wp:cover -->';
+		$featured = '<!-- wp:cover {"useFeaturedImage":true} --><div class="wp-block-cover"></div><!-- /wp:cover -->';
+
+		$this->assertStringContainsString( 'url: https://elsewhere.example/b.png', wp_strip_all_tags( UnseenBlocks::named( $parallax ) ) );
+		$this->assertStringContainsString( 'useFeaturedImage: true', UnseenBlocks::named( $featured ) );
+	}
+
+	/**
 	 * What the preview says will change is what is stored after approval.
 	 *
 	 * @since NEXT_VERSION

@@ -135,6 +135,24 @@ describe( 'ReviewDrawer for a new post', () => {
 		expect( container.textContent ).not.toContain( 'Length:' );
 	} );
 
+	it( 'names each picture and player where it would be, as the view draws none', async () => {
+		apiFetch.mockResolvedValue( {
+			...saved,
+			proposed:
+				'<figure><img src="https://elsewhere.example/a.png" alt="A van"></figure><video><source src="https://elsewhere.example/b.mp4"></video>',
+		} );
+		await renderDrawer();
+
+		const body = container.querySelector( '.plume-draft__content' );
+		expect( body.textContent ).toContain(
+			'[Picture: A van, https://elsewhere.example/a.png]'
+		);
+		expect( body.textContent ).toContain(
+			'[Video or audio: https://elsewhere.example/b.mp4]'
+		);
+		expect( body.querySelector( 'img, video' ) ).toBeNull();
+	} );
+
 	it( 'reads the post as the server would save it, also once it is edited', async () => {
 		const link = 'https://example.test/offer';
 		const answered = ( text ) => ( {
@@ -910,7 +928,9 @@ describe( 'ReviewDrawer for an update', () => {
 		await renderDrawer();
 
 		expect( container.textContent ).toContain( '[Latest Posts block]' );
-		expect( container.textContent ).toContain( '1 word after this change.' );
+		expect( container.textContent ).toContain(
+			'1 word after this change.'
+		);
 	} );
 
 	it( 'counts a single word as one word', async () => {

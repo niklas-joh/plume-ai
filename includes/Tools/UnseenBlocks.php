@@ -63,6 +63,11 @@ final class UnseenBlocks {
 	];
 
 	/**
+	 * Settings that only change how a block looks, which the review shows for no block.
+	 */
+	private const LOOKS = [ 'className', 'layout', 'style' ];
+
+	/**
 	 * A version of a body as the review should read it.
 	 *
 	 * @since NEXT_VERSION
@@ -96,29 +101,90 @@ final class UnseenBlocks {
 
 	/**
 	 * Whether a block's HTML says all that visitors get from it. It does not when a setting
-	 * fills it from a custom field, or holds an address the HTML does not, as a background can.
+	 * fills it from a custom field or the featured image, or holds an address the HTML only
+	 * styles with, if at all, as a background can.
 	 *
 	 * @param array<string, mixed> $block Parsed block.
 	 * @return bool
 	 */
 	private static function is_shown( array $block ): bool {
-		if ( ! \in_array( $block['blockName'], self::SHOWN, true ) || isset( $block['attrs']['metadata']['bindings'] ) ) {
+		$attrs = (array) $block['attrs'];
+		if ( ! \in_array( $block['blockName'], self::SHOWN, true ) || isset( $attrs['metadata']['bindings'] ) || ! empty( $attrs['useFeaturedImage'] ) ) {
 			return false;
 		}
 
-		$html  = \html_entity_decode( $block['innerHTML'], ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		$shown = true;
-		$attrs = (array) $block['attrs'];
-		\array_walk_recursive(
-			$attrs,
-			static function ( $value ) use ( $html, &$shown ): void {
-				if ( \is_string( $value ) && \preg_match( '#(?:^|url\()\s*[\'"]?(?:https?:)?//#i', $value ) && ! \str_contains( $html, $value ) ) {
-					$shown = false;
+		// The review draws no styles, so an address in one is not on screen.
+		$html = (string) \preg_replace( '/\sstyle\s*=\s*("[^"]*"|\'[^\']*\')/i', '', $block['innerHTML'] );
+		$html = \html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
+		return ! self::holds_address( $attrs, $html );
+	}
+
+	/**
+	 * Whether a setting, however deep, is an address on the web that a text does not hold.
+	 *
+	 * @param mixed  $value Setting.
+	 * @param string $text  Text to look in.
+	 * @return bool
+	 */
+	private static function holds_address( mixed $value, string $text = '' ): bool {
+		if ( \is_array( $value ) ) {
+			foreach ( $value as $item ) {
+				if ( self::holds_address( $item, $text ) ) {
+					return true;
 				}
 			}
-		);
 
-		return $shown;
+			return false;
+		}
+
+		return \is_string( $value )
+			&& \preg_match( '#(?:^|url\()\s*[\'"]?(?:https?:)?//#i', $value )
+			&& ( '' === $text || ! \str_contains( $text, $value ) );
+	}
+
+	/**
+	 * A setting without what the review already shows: long writing that is also in the block.
+	 *
+	 * @param mixed  $value Setting.
+	 * @param string $words The block's words.
+	 * @return mixed Null when nothing is left to say.
+	 */
+	private static function unsaid( mixed $value, string $words ): mixed {
+		if ( \is_array( $value ) ) {
+			$left = [];
+			foreach ( $value as $key => $item ) {
+				$item = self::unsaid( $item, $words );
+				if ( null !== $item ) {
+					$left[ $key ] = $item;
+				}
+			}
+
+			return [] === $left && [] !== $value ? null : $left;
+		}
+		if ( ! \is_string( $value ) ) {
+			return $value;
+		}
+
+		// A short value can match a word by chance, so only long ones are left out.
+		$plain = \trim( \wp_strip_all_tags( $value ) );
+
+		return \strlen( $plain ) >= 20 && \str_contains( $words, $plain ) ? null : $value;
+	}
+
+	/**
+	 * A synced pattern is known to people by its title, not its number. Only a pattern the
+	 * person may read is named, as the number can be any post's.
+	 *
+	 * @param int $id Post ID.
+	 * @return string
+	 */
+	private static function pattern( int $id ): string {
+		$post = $id > 0 ? \get_post( $id ) : null;
+
+		return $post && 'wp_block' === $post->post_type && \current_user_can( 'read_post', $id )
+			? \html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) . ' (' . $id . ')'
+			: (string) $id;
 	}
 
 	/**
@@ -131,12 +197,17 @@ final class UnseenBlocks {
 	private static function line( array $block ): string {
 		$type     = \WP_Block_Type_Registry::get_instance()->get_registered( $block['blockName'] );
 		$title    = $type && $type->title ? $type->title : $block['blockName'];
+		$words    = \html_entity_decode( \wp_strip_all_tags( $block['innerHTML'] ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		$settings = [];
 		foreach ( (array) $block['attrs'] as $name => $value ) {
-			// A synced pattern is known to people by its title, not its number.
-			$settings[] = 'ref' === $name && 'core/block' === $block['blockName']
-				? \get_the_title( (int) $value ) . ' (' . (int) $value . ')'
-				: $name . ': ' . ( \is_string( $value ) ? $value : \wp_json_encode( $value, JSON_UNESCAPED_SLASHES ) );
+			if ( 'ref' === $name && 'core/block' === $block['blockName'] ) {
+				$settings[] = self::pattern( (int) $value );
+				continue;
+			}
+			$value = \in_array( $name, self::LOOKS, true ) && ! self::holds_address( $value ) ? null : self::unsaid( $value, $words );
+			if ( null !== $value ) {
+				$settings[] = $name . ': ' . ( \is_string( $value ) ? $value : \wp_json_encode( $value, JSON_UNESCAPED_SLASHES ) );
+			}
 		}
 
 		$text = $settings

@@ -172,6 +172,22 @@ final class EventSchema {
 				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter', 'post_read', 'chat_reply' ],
 			],
 		],
+		'page_change'     => [
+			'outcome'    => [
+				'type'   => 'enum',
+				'values' => [ 'published', 'saved_draft', 'discarded', 'opened', 'refused' ],
+			],
+			// Plume's own error code when refused, never its message.
+			'reason'     => [
+				'type'      => 'pattern',
+				'regex'     => '^plume_[a-z_]{1,40}$',
+				'max_bytes' => 46,
+			],
+			'left_alone' => [
+				'type'   => 'enum',
+				'values' => [ 'yes', 'no' ],
+			],
+		],
 		'heartbeat'       => [
 			'tier'                  => [
 				'type'   => 'enum',
@@ -220,6 +236,7 @@ final class EventSchema {
 		'onboarding_step' => 'manage_options',
 		'upgrade_click'   => 'edit_posts',
 		'next_step_click' => 'edit_posts',
+		'page_change'     => 'edit_pages',
 	];
 
 	/**

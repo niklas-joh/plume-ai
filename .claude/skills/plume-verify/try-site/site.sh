@@ -5,6 +5,7 @@
 #   site.sh start [--pro] [--theme <slug>]   build the site and serve it on $TRY_URL
 #     --empty                                a new site with no pages of its own
 #     --site                                 a small finished site: front page, menu, pictures
+#     --elementor                            that site with its front page made with Elementor
 #     --budget <units>                       a real AI site with its own limit for the spend guard
 #   site.sh start --real-ai [--prepared]     the same, asking the real AI through a spend guard
 #   site.sh prepare [--real-ai]              only download and build, which needs no AI key
@@ -32,6 +33,8 @@ WP_PIN=7.2
 WP_SHA=1c2cc8b25bf47aedc0bf5efcdd3188280cadab326ef40f2f90f84940517889a7
 SQLITE_PIN=3.2.1
 SQLITE_SHA=931fb6767b8296e69eb6e681725f4b194cc7faabb9b0976150553d14277bf798
+ELEMENTOR_PIN=4.4.4
+ELEMENTOR_SHA=fe0e9f9a6354ebc72d4a0b0e5f4a9c000c42ba22d2ca916b0dc053db9a8b7942
 
 get() { # url file
 	[[ -s "$2" ]] || { curl -fsSL -m 180 -o "$2.part" "$1" && mv "$2.part" "$2"; }
@@ -109,6 +112,7 @@ start() {
 		--prepared) prepared=1 ;;
 		--empty) content=empty ;;
 		--site) content=site ;;
+		--elementor) content=elementor ;;
 		--budget)
 			budget="${2:-}"
 			[[ "$budget" =~ ^[1-9][0-9]*$ ]] || { echo "--budget takes a number of units." >&2; exit 2; }
@@ -138,6 +142,14 @@ start() {
 	sed -i "s#{SQLITE_IMPLEMENTATION_FOLDER_PATH}#$WP/wp-content/plugins/sqlite-database-integration#; s#{SQLITE_PLUGIN}#sqlite-database-integration/load.php#" "$WP/wp-content/db.php"
 
 	ln -s "$REPO" "$WP/wp-content/plugins/plume"
+
+	# Checked like WordPress itself, since it can run beside the key.
+	if [[ "$content" == elementor ]]; then
+		local zip="$DIR/cache/elementor-$ELEMENTOR_PIN.zip"
+		get "https://downloads.wordpress.org/plugin/elementor.$ELEMENTOR_PIN.zip" "$zip"
+		printf '%s  %s\n' "$ELEMENTOR_SHA" "$zip" | sha256sum --check --quiet || { rm -f "$zip"; exit 1; }
+		unzip -q "$zip" -d "$WP/wp-content/plugins"
+	fi
 
 	local pro_lines=""
 	if [[ "$edition" == pro ]]; then
@@ -269,5 +281,5 @@ reply)
 	answer "$2" 200 "$source"
 	;;
 fail) answer "$2" "$3" "" "${4:-}" ;;
-*) sed -n '2,17p' "$0"; exit 2 ;;
+*) sed -n '2,18p' "$0"; exit 2 ;;
 esac

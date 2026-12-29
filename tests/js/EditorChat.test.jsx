@@ -223,6 +223,35 @@ describe( 'the chat beside the post', () => {
 		expect( column().textContent ).toContain( 'Tighten it' );
 	} );
 
+	it( 'sends an Elementor change to Plume, with no page squeezed beside the chat', async () => {
+		await mount( {
+			list: [ { id: 9, title: 'Heading', post_id: 12 } ],
+			messages: [
+				{
+					id: 2,
+					role: 'assistant',
+					content: 'Here it is.',
+					edit_card: {
+						id: 7,
+						title: 'Home',
+						change: 'c1',
+						elementor: { state: 'waiting' },
+						preview: {
+							answer: '',
+							removed: [],
+							lines: [ { label: 'Heading', after: 'Flowers' } ],
+						},
+					},
+				},
+			],
+		} );
+
+		expect(
+			find( 'Open Plume to see it', column() ).getAttribute( 'href' )
+		).toBe( 'admin.php?page=plume&chat=9' );
+		expect( column().querySelector( '.plume-chat__draft' ) ).toBeNull();
+	} );
+
 	it( 'offers things to ask on an empty chat, and sends about this post', async () => {
 		await mount();
 

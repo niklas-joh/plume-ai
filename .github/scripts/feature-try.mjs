@@ -18,6 +18,7 @@ export const MAX_ATTEMPTS = 2;
 // Scenarios that need another site than the usual one, as `site.sh start` options. A scenario
 // with a `--budget` has its own limit for the spend guard; every other keeps the usual one.
 export const SITES = {
+	'tests/FeatureTry/elementor-change.js': [ '--elementor' ],
 	'tests/FeatureTry/site-setup.js': [
 		'--pro',
 		'--empty',

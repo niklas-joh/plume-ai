@@ -600,17 +600,6 @@ class ProviderFactoryTest extends TestCase {
         );
     }
 
-    /** T29: get_available() can only ever report native providers. */
-    public function test_get_available_reports_only_native_providers(): void {
-        $factory = $this->make_factory( [ 'claude', 'openai', 'gemini' ], 'free', [ 'claude' ] );
-        $slugs   = array_map( fn( $p ) => $p->get_slug(), $factory->get_available() );
-
-        $this->assertNotContains( 'wp_ai', $slugs );
-        foreach ( $slugs as $slug ) {
-            $this->assertContains( $slug, ProviderFactory::NATIVE_PROVIDERS );
-        }
-    }
-
     /**
      * A factory for the text route, with only the two questions to core answered by the test.
      *

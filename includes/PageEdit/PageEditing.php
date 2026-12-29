@@ -57,6 +57,17 @@ final class PageEditing {
 		if ( $post_id <= 0 || ! self::is_on() || ! ( new PageEditor( new ToolRegistry() ) )->can_change( $post_id ) || ! \has_blocks( $post_id ) ) {
 			return false;
 		}
+
+		return self::can_ask();
+	}
+
+	/**
+	 * Whether the AI service in use can be asked for a change.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function can_ask(): bool {
 		$factory = new ProviderFactory( new ProviderSettings() );
 		// Claude through WordPress takes tools, and asking whether it is ready can wait on the
 		// provider, which opening a page must not do. The request itself asks.
@@ -95,5 +106,7 @@ final class PageEditing {
 	 */
 	public static function register_hooks(): void {
 		\add_action( 'plume_register_rest_routes', [ PageChangeRestController::class, 'register_routes' ] );
+		\add_action( 'plume_register_rest_routes', [ ElementorRestController::class, 'register_routes' ] );
+		ElementorCopy::register_hooks();
 	}
 }

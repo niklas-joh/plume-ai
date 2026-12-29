@@ -54,6 +54,10 @@ const WHAT = {
 	outside: 'Form fields run off the screen',
 	changed: "Saving SEO details changed an Elementor page's content",
 	hidden: 'The Elementor page no longer shows what was built',
+	preview: 'The preview of a change to an Elementor page does not show it',
+	early: 'A change to an Elementor page shows before it is published',
+	publish: 'Publishing a change to an Elementor page does not change it',
+	'put-back': 'An Elementor page cannot be put back after a change',
 	'not-made': 'Something the check needed was not made',
 	php: 'A PHP error in the log',
 };

@@ -147,6 +147,11 @@ export const FIELD_SLOTS: Record< string, Record< string, Slot > > = {
 		step: blob( EVENT_BLOB.DETAIL ),
 		trigger: blob( EVENT_BLOB.ROUTE ),
 	},
+	page_change: {
+		outcome: blob( EVENT_BLOB.OUTCOME ),
+		reason: blob( EVENT_BLOB.ERROR_CODE ),
+		left_alone: blob( EVENT_BLOB.DETAIL ),
+	},
 	heartbeat: {
 		tier: blob( EVENT_BLOB.TIER ),
 		providers: blob( EVENT_BLOB.PROVIDERS ),

@@ -65,11 +65,11 @@ class UsesOnlyManifestTest extends TestCase {
 	];
 
 	/**
-	 * Pro's screens localise the data their own bundles read under the name the bundles expect.
+	 * Where Pro localises the data its own bundles read, under the name they expect.
 	 *
 	 * @var string[]
 	 */
-	private const OWN_SCREENS = [ 'includes/Admin/ActivityPage.php', 'includes/Admin/CalendarPage.php', 'includes/Admin/SiteSetupPage.php', 'includes/Admin/SiteWordsPage.php' ];
+	private const OWN_SCREENS = [ 'includes/Admin/ScreenBundle.php' ];
 
 	public function test_references_only_pro_and_extension_namespaces(): void {
 		foreach ( self::sources() as $path => $source ) {

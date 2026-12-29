@@ -29,6 +29,7 @@ export const STEPS = [
 	'SEO on the public page',
 	'Contact form, phone',
 	'Elementor page',
+	'Changing an Elementor page',
 	// Added by run.mjs.
 	'PHP log',
 	'setting up',
@@ -493,6 +494,62 @@ export async function checkPlugins( {
 					'The Elementor page no longer shows what was built',
 				] );
 			}
+			return faults;
+		} );
+	}
+
+	if ( seeded.change ) {
+		await step( 'Changing an Elementor page', async () => {
+			const id = seeded.change_page;
+			// The routes the card in chat calls, from a signed-in admin screen.
+			const call = async ( name, data ) => {
+				await goto( page, `${ url }/wp-admin/admin.php?page=plume` );
+				return page.evaluate(
+					( [ path, body ] ) =>
+						window.wp.apiFetch( {
+							path,
+							method: 'POST',
+							data: body,
+						} ),
+					[ `/plume/v1/elementor-changes/${ id }/${ name }`, data ]
+				);
+			};
+			const words = async ( address ) => {
+				await goto( page, address );
+				return page.locator( 'body' ).innerText();
+			};
+			const publicPage = `${ url }/?page_id=${ id }`;
+			const faults = [];
+			const expect = ( holds, key, message ) => {
+				if ( ! holds ) {
+					faults.push( [ key, message ] );
+				}
+			};
+			const change = { change: seeded.change, off: [] };
+
+			const shown = await call( 'show', change );
+			expect(
+				( await words( shown.url ) ).includes( 'Words changed by Plume' ),
+				'preview',
+				'The preview of a change to an Elementor page does not show it'
+			);
+			expect(
+				( await words( publicPage ) ).includes( 'Words from Elementor' ),
+				'early',
+				'A change to an Elementor page shows to visitors before it is published'
+			);
+			await call( 'publish', change );
+			expect(
+				( await words( publicPage ) ).includes( 'Words changed by Plume' ),
+				'publish',
+				'Publishing a change to an Elementor page does not change it'
+			);
+			await call( 'put-back', { change: seeded.change } );
+			expect(
+				( await words( publicPage ) ).includes( 'Words from Elementor' ),
+				'put-back',
+				'An Elementor page cannot be put back after a change'
+			);
 			return faults;
 		} );
 	}

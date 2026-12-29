@@ -71,6 +71,7 @@ function HostedSeoCard( props ) {
  * @param {Object}   [props.followUp]            Context for followUpsForReply(), given to the newest message only.
  * @param {Function} [props.onPrompt]            Fills the message box, for the next steps that need it.
  * @param {Function} [props.onPostChanged]       Called when an approval card in this bubble saved a change.
+ * @param {number}   [props.chatId]              The chat, for a card that links to it from the editor.
  * @param {string}   [props.contactHint]         Link for the line about changing a detail everywhere, when this
  *                                              reply is the one to show it (see MessageList).
  * @return {ReactElement}
@@ -84,6 +85,7 @@ function MessageBubble( {
 	followUp,
 	onPrompt,
 	onPostChanged,
+	chatId,
 	contactHint = '',
 } ) {
 	const host = useChatHost();
@@ -304,7 +306,11 @@ function MessageBubble( {
 				/>
 			) }
 			{ isAI && message.edit_card && (
-				<EditPageCard card={ message.edit_card } />
+				<EditPageCard
+					card={ message.edit_card }
+					chatId={ chatId }
+					onPrompt={ onPrompt }
+				/>
 			) }
 			{ isAI && message.link_card && (
 				<LinkCard card={ message.link_card } />

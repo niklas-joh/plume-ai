@@ -14,11 +14,13 @@ Home
 j F
 New
 Open
+Page
 Phone number
 Prices
 Private
 Proposed change
 Publish now
+Put back
 Questions
 Reject
 Review

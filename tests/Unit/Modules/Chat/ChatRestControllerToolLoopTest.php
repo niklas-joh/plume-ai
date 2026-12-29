@@ -1112,6 +1112,27 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
         $this->assertNull( $response->data['pending_plan'] );
     }
 
+    public function test_after_looking_up_pictures_a_pages_own_change_may_still_be_opened(): void {
+        // It is worked out from the person's words and waits for them, so picture titles cannot steer it.
+        $writing = $this->createStub( \WP_Ability::class );
+        $writing->method( 'get_meta_item' )->willReturn( [ 'writes' => true ] );
+        $this->tool_registry->method( 'ability' )->willReturnCallback( static fn( string $name ) => 'find_pictures' === $name ? null : $writing );
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'find_pictures' ], [ 'name' => 'plan_update' ] ] );
+        $this->tool_executor->method( 'opens_page' )->willReturn( true );
+        $ran = [];
+        $this->tool_executor->method( 'execute' )->willReturnCallback(
+            static function ( string $name ) use ( &$ran ): array {
+                $ran[] = $name;
+                return 'find_pictures' === $name ? [ 'pictures' => [] ] : [ 'error' => 'No.' ];
+            }
+        );
+
+        $rounds = 0;
+        $this->send_with_calls( [ [ 'find_pictures', [ 'words' => '' ] ], [ 'plan_update', [ 'post_id' => 7 ] ] ], $rounds );
+
+        $this->assertSame( [ 'find_pictures', 'plan_update' ], array_slice( $ran, 0, 2 ) );
+    }
+
     // ── offered_tools ────────────────────────────────────────────────────────
 
     /**

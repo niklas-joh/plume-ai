@@ -66,6 +66,7 @@ class PluginTest extends TestCase {
      * schedule it shed the now-callback-less orphaned event.
      */
     public function test_deactivate_clears_orphaned_trial_check_cron_and_does_not_fatal(): void {
+        Functions\expect( 'get_posts' )->once()->andReturn( [] );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( 'plume_trial_check' );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( Telemetry::CRON_HOOK );
         Functions\expect( 'wp_clear_scheduled_hook' )->once()->with( ImageDrafts::CRON_HOOK );

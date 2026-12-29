@@ -71,18 +71,7 @@ final class SiteWordsPage {
 			return;
 		}
 
-		$asset_file = PLUME_PRO_DIR . 'assets/build/site-words/index.asset.php';
-		$asset      = file_exists( $asset_file )
-			? require $asset_file
-			: [
-				'dependencies' => [],
-				'version'      => PLUME_PRO_VERSION,
-			];
-
-		\wp_enqueue_script( self::SLUG, \plugins_url( 'assets/build/site-words/index.js', PLUME_PRO_FILE ), $asset['dependencies'], $asset['version'], true );
-		\wp_set_script_translations( self::SLUG, 'plume-pro', PLUME_PRO_DIR . 'languages' );
-		\wp_enqueue_style( self::SLUG, \plugins_url( 'assets/build/site-words/index.css', PLUME_PRO_FILE ), [ 'wp-components' ], $asset['version'] );
-		\wp_style_add_data( self::SLUG, 'rtl', 'replace' );
+		ScreenBundle::enqueue( self::SLUG, 'site-words' );
 	}
 
 	/**

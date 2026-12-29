@@ -16,6 +16,11 @@ import MessageList from './MessageList';
 import Composer from './Composer';
 import ReviewDrawer from './ReviewDrawer';
 import DraftPane from './DraftPane';
+import ElementorPane from './ElementorPane';
+import usePageChanges, {
+	PageChangeContext,
+	waitingChange,
+} from './usePageChange';
 import DraftTabs, { TAB_IDS, useDraftTabs } from './DraftTabs';
 import apiFetch from '@wordpress/api-fetch';
 import ChatOff from '../../home/ChatOff';
@@ -300,8 +305,15 @@ function Chat() {
 		! inEditor && window.plumeData?.draftView && isPostDraft( drawerPlan )
 			? drawerPlan
 			: null;
-	const draftTabs = useDraftTabs( besidePlan?.id ?? null, isPhone );
-	const hasTabs = Boolean( besidePlan ) && isPhone;
+	// A change to an Elementor page is seen there too, while it waits.
+	const pageChangeOf = usePageChanges();
+	const besidePage =
+		inEditor || besidePlan
+			? null
+			: waitingChange( shownMessages, pageChangeOf );
+	const beside = besidePlan?.id ?? besidePage?.card.change ?? null;
+	const draftTabs = useDraftTabs( beside, isPhone );
+	const hasTabs = Boolean( beside ) && isPhone;
 	const [ draftGone, setDraftGone ] = useState( false );
 	const chatRef = useRef( null );
 	const focusBoxRef = useRef( false );
@@ -319,7 +331,7 @@ function Chat() {
 
 	// Moving the chat aside for a draft stops a scroll in progress, so the last
 	// message is shown again.
-	const hasDraftBeside = Boolean( besidePlan );
+	const hasDraftBeside = Boolean( beside );
 	useEffect( () => {
 		const list = chatRef.current?.querySelector( '.plume-messages' );
 		if ( hasDraftBeside && list ) {
@@ -330,11 +342,11 @@ function Chat() {
 	// The draft's buttons or the History panel went with it, so the message box
 	// takes the focus once the chat is showing again.
 	useEffect( () => {
-		if ( ! besidePlan && ! historyOpen && focusBoxRef.current ) {
+		if ( ! beside && ! historyOpen && focusBoxRef.current ) {
 			focusBoxRef.current = false;
 			chatRef.current?.querySelector( '.plume-composer__input' )?.focus();
 		}
-	}, [ besidePlan, historyOpen ] );
+	}, [ beside, historyOpen ] );
 
 	/**
 	 * Take a draft off the screen once it is saved, removed or gone. A newer
@@ -803,23 +815,32 @@ function Chat() {
 	);
 
 	const thread = (
-		<PageDesignContext.Provider value={ designUsed }>
-			<MessageList
-				messages={ shownMessages }
-				isLoading={ isLoading }
-				stepLabel={ isRunning ? stepLabel : null }
-				streamingText={ isRunning ? run.text : '' }
-				steps={ isRunning ? run.steps : [] }
-				announcement={ announcement }
-				streamNote={ note }
-				onRetry={ retryMessage }
-				retryDisabled={ busyElsewhere }
-				onPlanDismiss={ handlePlanDismiss }
-				followUp={ followUp }
-				onPrompt={ fillPrompt }
-				onPostChanged={ refreshGaps }
-			/>
-		</PageDesignContext.Provider>
+		// Beside a post there is no room for an Elementor page, so its card
+		// links to Plume's screen.
+		<PageChangeContext.Provider
+			value={
+				inEditor ? null : { of: pageChangeOf, beside: besidePage?.card }
+			}
+		>
+			<PageDesignContext.Provider value={ designUsed }>
+				<MessageList
+					messages={ shownMessages }
+					chatId={ activeConvId }
+					isLoading={ isLoading }
+					stepLabel={ isRunning ? stepLabel : null }
+					streamingText={ isRunning ? run.text : '' }
+					steps={ isRunning ? run.steps : [] }
+					announcement={ announcement }
+					streamNote={ note }
+					onRetry={ retryMessage }
+					retryDisabled={ busyElsewhere }
+					onPlanDismiss={ handlePlanDismiss }
+					followUp={ followUp }
+					onPrompt={ fillPrompt }
+					onPostChanged={ refreshGaps }
+				/>
+			</PageDesignContext.Provider>
+		</PageChangeContext.Provider>
 	);
 	// What stands where the messages do, beside a post.
 	let postThread = thread;
@@ -982,7 +1003,7 @@ function Chat() {
 			<div
 				ref={ chatRef }
 				className={
-					besidePlan ? 'plume-chat plume-chat--draft' : 'plume-chat'
+					beside ? 'plume-chat plume-chat--draft' : 'plume-chat'
 				}
 			>
 				{ hasTabs && (
@@ -990,6 +1011,7 @@ function Chat() {
 						tab={ draftTabs.tab }
 						unseen={ draftTabs.unseen }
 						onSelect={ draftTabs.select }
+						label={ besidePage ? __( 'Page', 'plume' ) : undefined }
 					/>
 				) }
 				{ /* Always here, so a draft never rebuilds the chat beside it. */ }
@@ -1017,6 +1039,21 @@ function Chat() {
 							onGone={ () => {
 								closeDraft( besidePlan.id );
 								setDraftGone( true );
+							} }
+						/>
+					</div>
+				) }
+
+				{ besidePage && (
+					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
+						<ElementorPane
+							key={ beside }
+							page={ besidePage }
+							isBusy={ isLoading }
+							isPhone={ isPhone }
+							onDone={ () => {
+								focusBoxRef.current = true;
+								refreshGaps();
 							} }
 						/>
 					</div>

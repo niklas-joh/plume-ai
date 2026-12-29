@@ -133,24 +133,6 @@ final class TelemetryHarness {
 	}
 
 	/**
-	 * Stub the URL helpers Utm::tag() and UpgradeRedirect::url() use.
-	 *
-	 * @return void
-	 */
-	public static function stub_url_functions(): void {
-		Functions\when( 'wp_parse_url' )->alias( fn( $url, $part = -1 ) => parse_url( $url, $part ) );
-		Functions\when( 'add_query_arg' )->alias(
-			function ( array $args, string $url ) {
-				$parts = parse_url( $url );
-				$query = [];
-				parse_str( $parts['query'] ?? '', $query );
-				$query = array_merge( $query, $args );
-				return $parts['scheme'] . '://' . $parts['host'] . ( $parts['path'] ?? '' ) . '?' . http_build_query( $query );
-			}
-		);
-	}
-
-	/**
 	 * Mark consent as given (with an install ID) and recompute the active flag.
 	 *
 	 * @return void

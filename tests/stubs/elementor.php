@@ -11,6 +11,11 @@
 
 namespace Elementor {
 
+	class Utils {
+
+		public static function generate_random_string(): string {}
+	}
+
 	class Plugin {
 
 		/** @var Plugin */
@@ -18,6 +23,14 @@ namespace Elementor {
 
 		/** @var Core\Documents_Manager */
 		public $documents;
+
+		/** @var Frontend */
+		public $frontend;
+	}
+
+	class Frontend {
+
+		public function register_styles(): void {}
 	}
 }
 
@@ -45,6 +58,20 @@ namespace Elementor\Core\Base {
 		public function get_wp_preview_url(): string {}
 
 		public function is_editable_by_current_user(): bool {}
+	}
+}
+
+namespace Elementor\Modules\AtomicWidgets\ImportExport\Modifiers {
+
+	class Styles_Ids_Modifier {
+
+		public static function make(): self {}
+
+		/**
+		 * @param array<string, mixed> $element
+		 * @return array<string, mixed>
+		 */
+		public function run( array $element ): array {}
 	}
 }
 

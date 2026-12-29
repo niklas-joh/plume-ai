@@ -95,9 +95,19 @@ beforeEach( () => {
 } );
 
 // As ChatApp puts them together.
-function Both( { card, isBusy = false } ) {
+function Both( { card, isBusy = false, onDone = () => {}, onState } ) {
 	const of = usePageChanges();
-	const page = of( card );
+	const known = of( card );
+	// Told when the pane's answer changes the state, which takes the pane away.
+	const page = onState
+		? {
+				...known,
+				done: ( answer ) => {
+					onState();
+					known.done( answer );
+				},
+			}
+		: known;
 	return (
 		<PageChangeContext.Provider value={ { of, beside: card } }>
 			<ElementorCard
@@ -109,7 +119,7 @@ function Both( { card, isBusy = false } ) {
 					page={ page }
 					isBusy={ isBusy }
 					isPhone={ false }
-					onDone={ () => {} }
+					onDone={ onDone }
 				/>
 			) }
 		</PageChangeContext.Provider>
@@ -205,6 +215,24 @@ it( 'keeps Publish after one that did not go through, once drawn again', async (
 	expect( container.textContent ).toContain( 'Still busy.' );
 	expect( sent.pop() ).toEqual( [ 'show', { change: 'c1', off: [] } ] );
 	expect( button( 'Publish' ) ).toBeDefined();
+} );
+
+// The message box takes the focus from this, so it must run while the pane is still there.
+it( 'says it is finished before Publish takes the pane away', async () => {
+	const order = [];
+	await act( async () => {
+		root.render(
+			<Both
+				card={ CARD }
+				onDone={ () => order.push( 'finished' ) }
+				onState={ () => order.push( 'taken away' ) }
+			/>
+		);
+	} );
+	await click( button( 'drawn' ) );
+	await click( button( 'Publish' ) );
+
+	expect( order ).toEqual( [ 'finished', 'taken away' ] );
 } );
 
 it( 'offers no publishing to a person who may not', async () => {

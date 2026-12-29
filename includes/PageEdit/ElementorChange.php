@@ -129,8 +129,11 @@ final class ElementorChange {
 	 */
 	public static function elements( int $post_id, array $kept ): array {
 		$ticked = array_filter( $kept['lines'], static fn( array $line ): bool => ! $line['off'] );
+		$steps  = array_filter( $ticked, static fn( array $line ): bool => isset( $line['op'] ) );
+		// New words first, while each list line still sits where the change was worked out.
+		$worded = ElementorFields::apply( ElementorPage::elements( $post_id ), array_diff_key( $ticked, $steps ) );
 
-		return ElementorFields::apply( ElementorPage::elements( $post_id ), $ticked );
+		return ElementorStructure::apply( $worded, $steps );
 	}
 
 	/**
@@ -144,10 +147,10 @@ final class ElementorChange {
 	public static function preview( array $kept ): array {
 		$removed = [];
 		$lines   = [];
+		$ticked  = array_filter( $kept['lines'], static fn( array $line ): bool => ! $line['off'] );
 		foreach ( $kept['lines'] as $line ) {
 			$lines[] = [
-				// The element's own ID, with the line's number in a list, to find it in the preview.
-				'part'  => $line['id'] . ( preg_match( '/\.(\d+)\./', $line['field'], $at ) ? ':' . $at[1] : '' ),
+				'part'  => self::shown_at( $line, $ticked ),
 				'label' => $line['label'],
 				'after' => $line['after'],
 				'opens' => implode( ', ', array_map( [ self::class, 'page_name' ], $line['added'] ) ),
@@ -163,6 +166,49 @@ final class ElementorChange {
 			'lines'   => $lines,
 			'removed' => array_values( array_unique( $removed ) ),
 		];
+	}
+
+	/**
+	 * Where the preview shows a change: the element's own ID, with a list line's number after
+	 * it, and `+` before it where the whole of it is new or has moved.
+	 *
+	 * @param array $line  Line of the change.
+	 * @param array $lines The ticked ones, since lines added or removed above shift those below.
+	 * @return string
+	 */
+	private static function shown_at( array $line, array $lines ): string {
+		$op = $line['op'] ?? '';
+		if ( isset( $line['list'] ) ) {
+			[ $list, $at ] = [ $line['list'], $line['line'] ];
+		} elseif ( preg_match( '/^(\w+)\.(\d+)\./', $line['field'], $found ) ) {
+			[ $list, $at ] = [ $found[1], (int) $found[2] ];
+		} else {
+			if ( 'add' === $op ) {
+				return '+' . $line['node']['id'];
+			}
+
+			return ( 'move' === $op ? '+' : '' ) . $line['id'];
+		}
+		// A line that is gone leaves only its list to outline.
+		if ( 'remove' === $op ) {
+			return $line['id'];
+		}
+		$index  = 'add' === $op ? $at + 1 : $at;
+		$passed = false;
+		foreach ( $lines as $other ) {
+			if ( ( $other['list'] ?? '' ) !== $list || $other['id'] !== $line['id'] ) {
+				continue;
+			}
+			$passed = $passed || $other === $line;
+			if ( 'add' === $other['op'] ) {
+				// Among copies of one line, those asked for first come first.
+				$index += $other['line'] < $at || ( 'add' === $op && $other['line'] === $at && ! $passed ) ? 1 : 0;
+			} elseif ( $other['line'] < $at || ( 'add' === $op && $other['line'] === $at ) ) {
+				--$index;
+			}
+		}
+
+		return "{$line['id']}:{$index}";
 	}
 
 	/**
@@ -241,7 +287,7 @@ final class ElementorChange {
 		}
 		ElementorCopy::remove( $post->ID );
 
-		$parts = ElementorFields::parts( $elements );
+		$parts = ElementorStructure::with_boxes( ElementorFields::parts( $elements ), ElementorStructure::map( $elements ) );
 		if ( [] === array_filter( array_column( $parts, 'fields' ) ) ) {
 			return ElementorPage::refuse( 'plume_elementor_nothing', \__( 'Nothing on this page is something Plume can change. Change it in Elementor.', 'plume' ) );
 		}
@@ -285,7 +331,7 @@ final class ElementorChange {
 				'fingerprint' => $fingerprint,
 				'lines'       => $result['lines'],
 				// Whether the page holds anything that was not offered for change, for the usage count.
-				'left_alone'  => [] !== array_filter( $parts, static fn( array $part ): bool => [] === $part['fields'] || [] !== $part['left'] ),
+				'left_alone'  => [] !== array_filter( $parts, static fn( array $part ): bool => ! isset( $part['holds'] ) && ( [] === $part['fields'] || [] !== $part['left'] ) ),
 				'answer'      => \mb_substr( trim( $result['answer'] ), 0, PageChangeRestController::MAX_REQUEST_LENGTH ),
 			],
 			'credits' => $sent['credits'],
@@ -326,10 +372,23 @@ final class ElementorChange {
 	/**
 	 * A part as the model is told it.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array $part Part.
 	 * @return array<string, mixed>
 	 */
-	private static function described( array $part ): array {
+	public static function described( array $part ): array {
+		$limit = match ( $part['fixed'] ?? 0 ) {
+			1       => [ 'no_copy' => true ],
+			2       => [ 'fixed' => true ],
+			default => [],
+		};
+		if ( isset( $part['holds'] ) ) {
+			return [
+				'part'  => $part['number'],
+				'type'  => 'box',
+				'holds' => $part['holds'],
+			] + $limit;
+		}
 		$fields = [];
 		foreach ( $part['fields'] as $name => $field ) {
 			// The model picks pictures by number, and is told what one shows, not its address.
@@ -342,7 +401,8 @@ final class ElementorChange {
 			'part' => $part['number'],
 			'type' => $part['widget'],
 		] + ( [] === $fields ? [ 'left_alone' => true ] : [ 'fields' => $fields ] )
-			+ ( [] === $part['left'] ? [] : [ 'left_alone_fields' => $part['left'] ] );
+			+ ( [] === $part['left'] ? [] : [ 'left_alone_fields' => $part['left'] ] )
+			+ $limit;
 	}
 
 	/**
@@ -357,9 +417,12 @@ final class ElementorChange {
 	 * @return array{lines: array<int, array<string, mixed>>, answer: string}|\WP_Error
 	 */
 	public static function checked( array $input, array $parts, array $elements, string $request ): array|\WP_Error {
-		$changes = \is_array( $input['changes'] ?? null ) ? $input['changes'] : [];
-		if ( \count( $changes ) > PageChanges::MAX_CHANGES ) {
-			return ElementorPage::refuse( 'plume_page_bad_change', 'At most ' . PageChanges::MAX_CHANGES . ' changes in one go.' );
+		$asked = [];
+		foreach ( [ 'changes', 'remove', 'move', 'add' ] as $kind ) {
+			$asked[ $kind ] = \is_array( $input[ $kind ] ?? null ) ? array_values( $input[ $kind ] ) : [];
+		}
+		if ( array_sum( array_map( 'count', $asked ) ) > PageChanges::MAX_CHANGES ) {
+			return self::bad( 'At most ' . PageChanges::MAX_CHANGES . ' changes in one go.' );
 		}
 		$parts = array_column( $parts, null, 'number' );
 		// Where the page's own links already lead. An address that is only written out in its words does not count.
@@ -369,58 +432,241 @@ final class ElementorChange {
 				array_push( $linked, ...ElementorFields::addresses( $field['type'], $field['value'] ) );
 			}
 		}
-		$home  = (string) \wp_parse_url( \home_url(), PHP_URL_HOST );
 		$first = null;
 		foreach ( $parts as $part ) {
-			if ( 'heading' === $part['widget'] ) {
+			if ( \in_array( $part['widget'], [ 'heading', 'e-heading' ], true ) ) {
 				$first = $part['number'];
 				break;
 			}
 		}
-		// Addresses the person typed, each whole, so that a shorter one inside does not count.
-		$typed = (array) preg_replace( '#^[^\p{L}\p{N}/\#?]+|[^\p{L}\p{N}/\#=&_~%+-]+$#u', '', (array) preg_split( '/\s+/u', $request ) );
+		$known = [
+			'linked' => $linked,
+			// Addresses the person typed, each whole, so that a shorter one inside does not count.
+			'typed'  => (array) preg_replace( '#^[^\p{L}\p{N}/\#?]+|[^\p{L}\p{N}/\#=&_~%+-]+$#u', '', (array) preg_split( '/\s+/u', $request ) ),
+			'first'  => $first,
+		];
 		$lines = [];
-		foreach ( $changes as $change ) {
-			$part  = $parts[ (int) ( $change['part'] ?? -1 ) ] ?? null;
-			$name  = (string) ( $change['field'] ?? '' );
-			$field = $part['fields'][ $name ] ?? null;
-			if ( null === $field ) {
-				return ElementorPage::refuse( 'plume_page_bad_change', 'There is no such part and field to change. Use only the part numbers and field names given.' );
+		foreach ( $asked['changes'] as $change ) {
+			$line = self::worded( (array) $change, $parts, $known );
+			if ( \is_wp_error( $line ) ) {
+				return $line;
 			}
-			$new = ElementorFields::clean( $field, $change['value'] ?? '', $change['image_id'] ?? 0 );
-			if ( \is_wp_error( $new ) ) {
-				return $new;
+			if ( $line ) {
+				$lines[ "{$line['id']}.{$line['field']}" ] = $line;
 			}
-			if ( $field['value'] === $new || ( 'picture' === $field['type'] && ( $field['value']['id'] ?? 0 ) === $new['id'] ) ) {
-				continue;
+		}
+		if ( ( $asked['remove'] || $asked['move'] || $asked['add'] ) && ! ElementorStructure::distinct( $elements ) ) {
+			return self::bad( 'Parts of this page share an ID, so nothing on it can be moved, removed or copied from here. Leave that out, and say so.' );
+		}
+		$map = ElementorStructure::map( $elements );
+		foreach ( [ 'remove', 'move', 'add' ] as $kind ) {
+			foreach ( $asked[ $kind ] as $number => $step ) {
+				$line = self::step( $kind, (array) $step, $parts, $map, $known );
+				if ( \is_wp_error( $line ) ) {
+					return $line;
+				}
+				// Removing or moving one thing twice is one change; every copy is its own.
+				$lines[ $kind . '.' . ( 'add' === $kind ? $number : $line['id'] . '.' . ( $line['line'] ?? '' ) ) ] = $line;
 			}
-			$before  = ElementorFields::addresses( $field['type'], $field['value'] );
-			$after   = ElementorFields::addresses( $field['type'], $new );
-			$added   = array_values( array_diff( $after, $before ) );
-			$outside = array_filter(
-				$added,
-				static fn( string $url ): bool => ! \in_array( $url[0] ?? '', [ '/', '#', '?' ], true )
-					&& (string) \wp_parse_url( $url, PHP_URL_HOST ) !== $home
-					&& ! \in_array( $url, $linked, true ) && ! \in_array( $url, $typed, true )
-			);
+		}
 
-			$lines[ "{$part['number']}.{$name}" ] = [
-				'id'      => $part['id'],
-				'field'   => $name,
-				'new'     => $new,
-				'label'   => self::label( $part['widget'], $name, $part['number'] === $first ),
-				'after'   => self::shown( $field['type'], $new ),
-				'added'   => $added,
-				'removed' => array_values( array_diff( $before, $after ) ),
-				// An address nobody gave is for the person to switch on.
-				'off'     => [] !== $outside,
-			];
+		$steps = array_values( array_filter( $lines, static fn( array $line ): bool => isset( $line['op'] ) ) );
+		if ( $steps && ! ElementorStructure::together( $elements, $steps ) ) {
+			return self::bad( 'Those cannot all be done at once: one move or removal takes away something another needs. Change the list so that each still works after the others.' );
 		}
 
 		return [
 			'lines'  => array_values( $lines ),
 			'answer' => \is_string( $input['answer'] ?? null ) ? $input['answer'] : '',
 		];
+	}
+
+	/**
+	 * The line of one new value, or why it cannot be taken.
+	 *
+	 * @param array $change Part, field and value.
+	 * @param array $parts  Parts by number.
+	 * @param array $known  Addresses already linked and typed, and the main heading's number.
+	 * @return array<string, mixed>|\WP_Error|null Null when it changes nothing.
+	 */
+	private static function worded( array $change, array $parts, array $known ): array|\WP_Error|null {
+		$part  = $parts[ (int) ( $change['part'] ?? -1 ) ] ?? null;
+		$name  = (string) ( $change['field'] ?? '' );
+		$field = $part['fields'][ $name ] ?? null;
+		if ( null === $field ) {
+			return self::bad( 'There is no such part and field to change. Use only the part numbers and field names given.' );
+		}
+		$new = ElementorFields::clean( $field, $change['value'] ?? '', $change['image_id'] ?? 0 );
+		if ( \is_wp_error( $new ) ) {
+			return $new;
+		}
+		if ( $field['value'] === $new || ( 'picture' === $field['type'] && ( $field['value']['id'] ?? 0 ) === $new['id'] ) ) {
+			return null;
+		}
+		$before  = ElementorFields::addresses( $field['type'], $field['value'] );
+		$after   = ElementorFields::addresses( $field['type'], $new );
+		$added   = array_values( array_diff( $after, $before ) );
+		$home    = (string) \wp_parse_url( \home_url(), PHP_URL_HOST );
+		$outside = array_filter(
+			$added,
+			static fn( string $url ): bool => ! \in_array( $url[0] ?? '', [ '/', '#', '?' ], true )
+				&& (string) \wp_parse_url( $url, PHP_URL_HOST ) !== $home
+				&& ! \in_array( $url, $known['linked'], true ) && ! \in_array( $url, $known['typed'], true )
+		);
+
+		return [
+			'id'      => $part['id'],
+			'field'   => $name,
+			'new'     => $new,
+			'label'   => self::label( $part['widget'], $name, $part['number'] === $known['first'] ),
+			'after'   => self::shown( $field['type'], $new ),
+			'added'   => $added,
+			'removed' => array_values( array_diff( $before, $after ) ),
+			// An address nobody gave is for the person to switch on.
+			'off'     => [] !== $outside,
+		];
+	}
+
+	/**
+	 * The line of something removed, moved or copied, or why it cannot be.
+	 *
+	 * @param string $kind  `remove`, `move` or `add`.
+	 * @param array  $step  The tool's arguments for it.
+	 * @param array  $parts Parts and boxes by number.
+	 * @param array  $map   As ElementorStructure::map() gives it.
+	 * @param array  $known As for worded().
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	private static function step( string $kind, array $step, array $parts, array $map, array $known ): array|\WP_Error {
+		$part = $parts[ (int) ( $step['part'] ?? -1 ) ] ?? null;
+		if ( null === $part ) {
+			return self::bad( 'There is no such part. Use only the part numbers given.' );
+		}
+		// What sits inside a form, tabs or the like is not in the map.
+		if ( ! isset( $map[ $part['id'] ] ) ) {
+			return self::bad( 'That part cannot be moved, removed or copied from here. Leave it, and say so.' );
+		}
+		$id      = $part['id'];
+		$element = $map[ $id ]['element'];
+		$widget  = (string) ( $element['widgetType'] ?? '' );
+		$line    = 'move' !== $kind && isset( $step['line'] ) ? (int) $step['line'] : null;
+		$list    = null === $line ? '' : ElementorFields::list_of( $widget );
+		if ( null !== $line && ! isset( $element['settings'][ $list ][ $line ] ) ) {
+			return self::bad( 'That part has no such line.' );
+		}
+		// A copy takes only what can all be worded anew: for a list line, that line alone.
+		$locked = 'add' !== $kind
+			? $map[ $id ]['fixed'] > 1
+			: ( null === $line ? $map[ $id ]['fixed'] > 0 : $map[ $id ]['fixed'] > 1 || [] !== preg_grep( "/^{$list}\.{$line}\./", $part['left'] ) );
+		if ( $locked ) {
+			return self::bad( 'That part cannot be moved, removed or copied from here. Leave it, and say so.' );
+		}
+		// A copy of the main heading is only a heading.
+		$name = self::label( isset( $part['holds'] ) ? $part['widget'] : $widget, '', 'add' !== $kind && $part['number'] === $known['first'], null !== $line );
+		// What the step works on, as an element of its own, to read its words and links from.
+		$itself = null === $line ? $element : [ 'settings' => [ $list => [ $element['settings'][ $list ][ $line ] ] ] ] + $element;
+		$taken  = [
+			'id'      => $id,
+			'field'   => '',
+			'new'     => null,
+			'after'   => self::words( $itself ),
+			'added'   => [],
+			'removed' => [],
+			'off'     => false,
+			'op'      => $kind,
+		] + ( null === $line ? [] : [
+			'list' => $list,
+			'line' => $line,
+		] );
+
+		if ( 'move' === $kind ) {
+			$next = $parts[ (int) ( $step['before'] ?? $step['after'] ?? -1 ) ] ?? null;
+			if ( null === $next || ! isset( $map[ $next['id'] ] ) || isset( $step['before'] ) === isset( $step['after'] ) || ! ElementorStructure::fits( $map, $id, $next['id'] ) ) {
+				return self::bad( 'It cannot be put there. Give the part to put it before or after, on the same level of the page.' );
+			}
+
+			return [
+				/* translators: %s: part of a page, such as Button. */
+				'label'  => \sprintf( \__( '%s moved', 'plume' ), $name ),
+				'to'     => $next['id'],
+				'before' => isset( $step['before'] ),
+			] + $taken;
+		}
+		if ( 'remove' === $kind ) {
+			foreach ( ElementorFields::parts( [ $itself ] ) as $held ) {
+				foreach ( $held['fields'] as $field ) {
+					array_push( $taken['removed'], ...ElementorFields::addresses( $field['type'], $field['value'] ) );
+				}
+			}
+
+			/* translators: %s: part of a page, such as Button. */
+			return [ 'label' => \sprintf( \__( '%s removed', 'plume' ), $name ) ] + $taken;
+		}
+
+		$changes = \is_array( $step['changes'] ?? null ) ? $step['changes'] : [];
+		if ( \count( $changes ) > PageChanges::MAX_CHANGES ) {
+			return self::bad( 'At most ' . PageChanges::MAX_CHANGES . ' changes in one copy.' );
+		}
+		$words = [];
+		foreach ( $changes as $change ) {
+			$new = self::worded( (array) $change, $parts, $known );
+			if ( \is_wp_error( $new ) ) {
+				return $new;
+			}
+			if ( null === $new ) {
+				continue;
+			}
+			// Only what is inside the copy can be worded with it.
+			for ( $above = $new['id']; '' !== $above && $above !== $id; $above = $map[ $above ]['parent'] ?? '' ) {
+				continue;
+			}
+			if ( $above !== $id || ( null !== $line && ! str_starts_with( $new['field'], "{$list}.{$line}." ) ) ) {
+				return self::bad( 'The changes of a copy name only the parts and fields inside what is copied.' );
+			}
+			$words[]        = $new;
+			$taken['off']   = $taken['off'] || $new['off'];
+			$taken['added'] = array_merge( $taken['added'], $new['added'] );
+		}
+		$copy = ElementorFields::apply( [ $element ], $words )[0];
+		if ( null === $line ) {
+			$taken['node']  = ElementorStructure::copy( $copy );
+			$taken['after'] = self::words( $taken['node'] );
+		} else {
+			$taken['node']  = [ '_id' => \Elementor\Utils::generate_random_string() ] + $copy['settings'][ $list ][ $line ];
+			$taken['after'] = self::words( [ 'settings' => [ $list => [ $taken['node'] ] ] ] + $element );
+		}
+
+		/* translators: %s: part of a page, such as Button. */
+		return [ 'label' => \sprintf( \__( '%s added', 'plume' ), $name ) ] + $taken;
+	}
+
+	/**
+	 * The words an element holds, for the list of changes.
+	 *
+	 * @param array $element Element.
+	 * @return string
+	 */
+	private static function words( array $element ): string {
+		$said = [];
+		foreach ( ElementorFields::parts( [ $element ] ) as $part ) {
+			foreach ( $part['fields'] as $field ) {
+				if ( \in_array( $field['type'], [ 'plain', 'rich', 'inline' ], true ) ) {
+					$said[] = self::shown( $field['type'], $field['value'] );
+				}
+			}
+		}
+
+		return \wp_html_excerpt( implode( ' · ', $said ), 160, '…' );
+	}
+
+	/**
+	 * A refusal the model is told.
+	 *
+	 * @param string $message Why.
+	 * @return \WP_Error
+	 */
+	private static function bad( string $message ): \WP_Error {
+		return ElementorPage::refuse( 'plume_page_bad_change', $message );
 	}
 
 	/**
@@ -467,15 +713,31 @@ final class ElementorChange {
 	}
 
 	/**
-	 * What a changed field is called in the list.
+	 * What a part is called in the list.
 	 *
-	 * @param string $widget Widget.
-	 * @param string $field  Field name.
+	 * @param string $widget Widget, or the kind of box.
+	 * @param string $field  Changed field name. Empty for the part itself.
 	 * @param bool   $main   Whether it is the page's first heading.
+	 * @param bool   $line   Whether one line of its list is meant.
 	 * @return string
 	 */
-	private static function label( string $widget, string $field, bool $main ): string {
-		$names = [
+	private static function label( string $widget, string $field, bool $main, bool $line = false ): string {
+		if ( $line && \in_array( $widget, [ 'accordion', 'tabs', 'toggle' ], true ) ) {
+			return 'tabs' === $widget ? \__( 'Tab', 'plume' ) : \__( 'Accordion line', 'plume' );
+		}
+		$widget = [
+			'e-heading'   => 'heading',
+			'e-paragraph' => 'text-editor',
+			'e-button'    => 'button',
+			'e-image'     => 'image',
+			'e-flexbox'   => 'container',
+			'e-div-block' => 'container',
+			'e-grid'      => 'container',
+		][ $widget ] ?? $widget;
+		$names  = [
+			'section'     => \__( 'Section', 'plume' ),
+			'container'   => \__( 'Block', 'plume' ),
+			'column'      => \__( 'Column', 'plume' ),
 			'heading'     => $main ? \__( 'Main heading', 'plume' ) : \__( 'Heading', 'plume' ),
 			'text-editor' => \__( 'Text', 'plume' ),
 			'button'      => \__( 'Button', 'plume' ),
@@ -490,7 +752,7 @@ final class ElementorChange {
 			'alert'       => \__( 'Alert', 'plume' ),
 			'counter'     => \__( 'Counter', 'plume' ),
 		];
-		$name  = $names[ $widget ] ?? $widget;
+		$name   = $names[ $widget ] ?? $widget;
 		if ( str_ends_with( $field, 'link' ) ) {
 			/* translators: %s: part of a page, such as Button. */
 			return \sprintf( \__( '%s link', 'plume' ), $name );
@@ -505,6 +767,31 @@ final class ElementorChange {
 	 * @return array<string, mixed>
 	 */
 	private static function tool(): array {
+		$of    = static fn( array $more, array $required = [] ): array => [
+			'type'                 => 'object',
+			'properties'           => [ 'part' => [ 'type' => 'integer' ] ] + $more,
+			'required'             => array_merge( [ 'part' ], $required ),
+			'additionalProperties' => false,
+		];
+		$value = $of(
+			[
+				'field'    => [ 'type' => 'string' ],
+				'value'    => [
+					'type'        => 'string',
+					'description' => 'New words, or the new address for a link field.',
+				],
+				'image_id' => [
+					'type'        => 'integer',
+					'description' => 'For a picture field, a number the picture look-up gave.',
+				],
+			],
+			[ 'field' ]
+		);
+		$line  = [
+			'type'        => 'integer',
+			'description' => 'For one line of a list, tabs or accordion: the number in its field names.',
+		];
+
 		return [
 			'name'        => self::PROPOSE,
 			'description' => 'Propose the changes to the page. The person sees them on their page and decides whether to publish.',
@@ -513,24 +800,38 @@ final class ElementorChange {
 				'properties'           => [
 					'changes' => [
 						'type'        => 'array',
-						'description' => 'At most ' . PageChanges::MAX_CHANGES . ' changes.',
-						'items'       => [
-							'type'                 => 'object',
-							'properties'           => [
-								'part'     => [ 'type' => 'integer' ],
-								'field'    => [ 'type' => 'string' ],
-								'value'    => [
-									'type'        => 'string',
-									'description' => 'New words, or the new address for a link field.',
-								],
-								'image_id' => [
+						'description' => 'New words, addresses and pictures. At most ' . PageChanges::MAX_CHANGES . ' changes in all.',
+						'items'       => $value,
+					],
+					'remove'  => [
+						'type'  => 'array',
+						'items' => $of( [ 'line' => $line ] ),
+					],
+					'move'    => [
+						'type'  => 'array',
+						'items' => $of(
+							[
+								'before' => [
 									'type'        => 'integer',
-									'description' => 'For a picture field, a number the picture look-up gave.',
+									'description' => 'Part to put it before. Give this or after.',
 								],
-							],
-							'required'             => [ 'part', 'field' ],
-							'additionalProperties' => false,
-						],
+								'after'  => [ 'type' => 'integer' ],
+							]
+						),
+					],
+					'add'     => [
+						'type'        => 'array',
+						'description' => 'One more like a part or box that is there. It follows the one it copies.',
+						'items'       => $of(
+							[
+								'line'    => $line,
+								'changes' => [
+									'type'        => 'array',
+									'description' => 'The new words and pictures inside the copy, named as the original\'s.',
+									'items'       => $value,
+								],
+							]
+						),
 					],
 					'answer'  => [
 						'type'        => 'string',
@@ -563,7 +864,9 @@ final class ElementorChange {
 				'- Write in the language of the page unless the person asks for another.',
 				'- A field that already holds tags may hold only p, br, strong, em, ul, ol, li, h2 to h6, blockquote and a with href. Other fields take plain words.',
 				'- Parts marked left_alone, such as forms, code and add-ons, and fields listed in left_alone_fields, cannot be changed from here. If the request touches one, say which in one line. If the main heading or most of the page cannot be changed, say that first.',
-				'- Parts cannot be added, moved or removed from here. If they ask for that, say it can be done in Elementor.',
+				'- A part of type box holds the parts listed in holds, such as one card of several. To take a part or box off the page use remove, and to put it elsewhere use move. A move stays on its level: top sections among themselves, and a column among the columns beside it.',
+				'- For one more like one that is there, such as another card or question, use add, and give the copy its own words and pictures in its changes.',
+				'- Parts marked fixed cannot be moved, removed or copied, and those marked no_copy cannot be copied. A new kind of part or section cannot be made from here; if they ask for that, say it can be done in Elementor.',
 			]
 		);
 	}

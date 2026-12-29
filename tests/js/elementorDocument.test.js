@@ -70,3 +70,17 @@ it( 'goes round the changed line of a list, not the whole list', () => {
 	expect( lines()[ 0 ].style.top ).toBe( '140px' );
 	expect( lines()[ 0 ].style.height ).toBe( '40px' );
 } );
+
+it( 'goes just outside the whole of a new part, newer elements too', () => {
+	place( 'a', 100 );
+	document
+		.querySelector( '[data-id="a"]' )
+		.setAttribute( 'data-interaction-id', 'newer' );
+	delete document.querySelector( '[data-interaction-id="newer"]' ).dataset.id;
+
+	markElements( document, [ '+newer' ] );
+
+	// 6 px outside its edge, where one round words is 10 px outside them.
+	expect( lines()[ 0 ].style.top ).toBe( '94px' );
+	expect( lines()[ 0 ].style.height ).toBe( '52px' );
+} );

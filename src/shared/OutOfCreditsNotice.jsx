@@ -37,6 +37,7 @@ import './out-of-credits.css';
  * @param {string}    props.screen        Screen showing the notice: `'chat'`, `'editor'`, `'images'` or `'seo'`.
  * @param {string}    [props.settingsUrl] Plume settings URL; when non-empty, adds the "use your own API key" link.
  * @param {string}    [props.resetAt]     ISO reset moment; defaults to the localised `plumeData.creditStatus.reset_at`.
+ * @param {boolean}   [props.pictures]    True when the credits were for pictures: the way out is another picture AI.
  * @param {ReactNode} [props.children]    Extra content shown after the message.
  * @return {ReactElement}
  *
@@ -52,6 +53,7 @@ export default function OutOfCreditsNotice( {
 	screen,
 	settingsUrl = '',
 	resetAt = getCreditStatus()?.reset_at ?? '',
+	pictures = false,
 	children = null,
 } ) {
 	const resetSentence = formatCreditsReset( resetAt );
@@ -72,6 +74,7 @@ export default function OutOfCreditsNotice( {
 				screen={ screen }
 				settingsUrl={ settingsUrl }
 				placement="out_of_credits"
+				pictures={ pictures }
 			/>
 		</div>
 	);

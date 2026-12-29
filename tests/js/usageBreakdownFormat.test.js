@@ -73,7 +73,12 @@ describe( 'usageBreakdown', () => {
 		it( 'hides images behind the single HIDDEN_FEATURES constant', () => {
 			expect( HIDDEN_FEATURES ).toEqual( [ 'images' ] );
 			expect( SHOWN_FEATURES ).not.toContain( 'images' );
-			expect( SHOWN_FEATURES ).toEqual( [ 'generator', 'seo', 'chat' ] );
+			expect( SHOWN_FEATURES ).toEqual( [
+				'generator',
+				'picture',
+				'seo',
+				'chat',
+			] );
 		} );
 
 		it( 'labels each feature', () => {

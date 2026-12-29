@@ -113,7 +113,9 @@ describe( 'ImagesApp', () => {
 		it( 'explains that images need an own key and links to Settings', async () => {
 			await renderWith( GEMINI );
 
-			expect( warning().textContent ).toContain( 'is not set up for pictures yet' );
+			expect( warning().textContent ).toContain(
+				'is not set up for pictures yet'
+			);
 			expect(
 				warning().querySelector( 'a' ).getAttribute( 'href' )
 			).toBe( SETTINGS_URL );
@@ -167,6 +169,22 @@ describe( 'ImagesApp', () => {
 			expect( container.textContent ).toContain(
 				'Pictures are made with OpenAI. Other AIs may not give you the style or picture shape you choose.'
 			);
+		} );
+
+		it( 'says why Plume credits make no pictures on this site', async () => {
+			await renderWith( {
+				label: 'Plume credits (FLUX)',
+				ready: false,
+				viaWordPress: false,
+				recommended: false,
+				others: [],
+				off: 'Choose another AI for pictures.',
+			} );
+
+			expect( warning().textContent ).toContain(
+				'Choose another AI for pictures.'
+			);
+			expect( warning().textContent ).not.toContain( 'API key' );
 		} );
 
 		it( 'says nothing when Google Gemini is ready', async () => {

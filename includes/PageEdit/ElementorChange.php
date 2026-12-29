@@ -424,6 +424,7 @@ final class ElementorChange {
 	/**
 	 * Why a change to this page could not be published, found before anything is asked of anyone.
 	 *
+	 * @since NEXT_VERSION
 	 * @param \WP_Post $post     Page.
 	 * @param array    $elements The page's elements.
 	 * @return \WP_Error|null
@@ -449,6 +450,7 @@ final class ElementorChange {
 	/**
 	 * The page's parts and boxes, numbered as a change names them.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array $elements The page's elements.
 	 * @return array
 	 */
@@ -459,6 +461,7 @@ final class ElementorChange {
 	/**
 	 * A checked change as it is kept.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array  $result      `lines`, `answer` and `replaces`.
 	 * @param array  $parts       Parts it was checked against.
 	 * @param string $fingerprint Of the page it was worked out on.

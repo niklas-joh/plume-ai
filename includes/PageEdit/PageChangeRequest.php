@@ -380,6 +380,7 @@ final class PageChangeRequest {
 	/**
 	 * The saved page, read into its parts.
 	 *
+	 * @since NEXT_VERSION
 	 * @param int  $post_id     Page.
 	 * @param bool $allow_posts Whether a post is taken too.
 	 * @return array{post: \WP_Post, input: array<string, mixed>, prepared: array<string, mixed>}|\WP_Error
@@ -399,6 +400,7 @@ final class PageChangeRequest {
 	/**
 	 * A list of changes checked against the saved page, ready to keep.
 	 *
+	 * @since NEXT_VERSION
 	 * @param array $input    The changes.
 	 * @param array $prepared From prepare().
 	 * @return array<string, mixed>|\WP_Error

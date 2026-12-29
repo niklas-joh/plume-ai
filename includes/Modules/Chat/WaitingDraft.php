@@ -1,6 +1,6 @@
 <?php
 /**
- * The unsaved draft or proposed change a chat is waiting on, as the AI is shown it.
+ * What a chat is waiting on the person for, as the AI is shown it.
  *
  * @package Plume
  */
@@ -12,6 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use Plume\PageEdit\EditCard;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ToolExecutor;
@@ -21,6 +22,10 @@ use Plume\Tools\ToolRegistry;
  * A new draft, or a change to a saved post, is in no stored message and no tool can read it
  * before it is approved. Without this, asking for a further change gets a post written from
  * scratch, or a change built on the saved text that loses the first one.
+ *
+ * A change made on the page itself is kept apart and worked out by its own request, which is
+ * given it. The chat is only told that it waits, or it reads the saved page and says that it
+ * never prepared the change.
  *
  * Proposed SEO details are left out: the chat does not write them.
  *
@@ -34,11 +39,57 @@ final class WaitingDraft {
 	 * What waits for review in a conversation, written out for the AI.
 	 *
 	 * @since NEXT_VERSION
+	 * @param int                              $user_id  WordPress user ID who owns the conversation.
+	 * @param int                              $conv_id  Conversation record ID.
+	 * @param array<int, array<string, mixed>> $messages Stored messages of the conversation, oldest first.
+	 * @return string '' when nothing waits that the AI should know of, or the sending is switched off.
+	 *                Otherwise it ends where the person's own message begins.
+	 */
+	public static function of( int $user_id, int $conv_id, array $messages ): string {
+		/**
+		 * Filters whether chat tells the AI what waits for the person: an unsaved draft, a
+		 * proposed change to a saved post, or a change to be applied on a page.
+		 *
+		 * @since NEXT_VERSION
+		 * @param bool $send Default true.
+		 */
+		if ( ! \apply_filters( 'plume_send_waiting_context', true ) ) {
+			return '';
+		}
+
+		$pages = self::page_changes( $messages );
+		$draft = self::proposal( $user_id, $conv_id );
+
+		return '' === $pages ? $draft : $pages . ( '' === $draft ? "Their message:\n" : $draft );
+	}
+
+	/**
+	 * A line about the changes still to be applied on a page. It holds no page content.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<int, array<string, mixed>> $messages Stored messages of the conversation.
+	 * @return string '' when there are none.
+	 */
+	private static function page_changes( array $messages ): string {
+		$ids = EditCard::waiting_pages( $messages );
+		if ( [] === $ids ) {
+			return '';
+		}
+
+		return 'Changes you prepared earlier in this chat are still waiting for the person to apply them, for the content with ID ' . implode( ', ', $ids ) . '. '
+			. 'Reading it shows what is saved, which need not include them, so do not conclude from that reading that they were never prepared. '
+			. "A further change to it, or dropping a waiting one, still needs plan_update.\n\n";
+	}
+
+	/**
+	 * The new draft, or the change to a saved post, that waits for review.
+	 *
+	 * @since NEXT_VERSION
 	 * @param int $user_id WordPress user ID who owns the conversation.
 	 * @param int $conv_id Conversation record ID.
-	 * @return string '' when nothing waits that the AI should build on, or the sending is switched off.
+	 * @return string '' when there is none to build on.
 	 */
-	public static function of( int $user_id, int $conv_id ): string {
+	private static function proposal( int $user_id, int $conv_id ): string {
 		$plan_id = \get_transient( TurnPersister::conv_pending_plan_key( $user_id, $conv_id ) );
 		if ( ! is_string( $plan_id ) || '' === $plan_id ) {
 			return '';
@@ -46,17 +97,6 @@ final class WaitingDraft {
 
 		$plan = \get_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
 		if ( ! is_array( $plan ) ) {
-			return '';
-		}
-
-		/**
-		 * Filters whether chat sends the AI the unsaved draft, or the proposed change to a
-		 * saved post, that it may be asked to change.
-		 *
-		 * @since NEXT_VERSION
-		 * @param bool $send Default true.
-		 */
-		if ( ! \apply_filters( 'plume_send_waiting_draft', true ) ) {
 			return '';
 		}
 

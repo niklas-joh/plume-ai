@@ -955,6 +955,60 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'From nine.', $markup );
 	}
 
+	public function test_the_chat_is_told_that_a_change_waits_until_it_is_applied(): void {
+		$id            = $this->two_lines();
+		$this->replies = [ $this->revises( $id ), $this->proposes( [ $this->words( 3, 'Every day.' ) ] ), [ 'content' => 'It is waiting.' ], [ 'content' => 'It is done.' ] ];
+		$conversation  = $this->chat();
+		$sent          = fn( int $call ): string => end( $this->calls[ $call ]['messages'] )['content'];
+
+		$first = $this->say( $conversation, 'On Visit, say we open every day.' );
+		$this->say( $conversation, 'Did you change it?' );
+
+		$this->assertSame( 'On Visit, say we open every day.', $sent( 0 ) );
+		$this->assertStringContainsString( "for the content with ID {$id}.", $sent( 2 ) );
+		$this->assertStringEndsWith( "Their message:\nDid you change it?", $sent( 2 ) );
+		$rows = (array) $this->rest_do( 'GET', "/plume/v1/conversations/{$conversation}/messages" )->get_data();
+		$this->assertSame( 'Did you change it?', $rows[2]['content'] );
+
+		$this->assertSame( 200, $this->apply( $id, $first['edit_card']['change'] )->get_status() );
+		$this->say( $conversation, 'And now?' );
+
+		$this->assertSame( 'And now?', $sent( 3 ) );
+	}
+
+	public function test_the_chat_is_told_of_both_a_waiting_page_change_and_a_pending_draft(): void {
+		$page         = $this->two_lines();
+		$this->replies = [
+			$this->revises( $page ),
+			$this->proposes( [ $this->words( 3, 'Every day.' ) ] ),
+			[
+				'tool_calls'      => [
+					[
+						'id'        => 'call_3',
+						'name'      => 'plan_post',
+						'arguments' => [
+							'title'   => 'Open daily',
+							'content' => 'We are open every day.',
+							'status'  => 'draft',
+						],
+					],
+				],
+				'credits_charged' => 1,
+			],
+			[ 'content' => 'Yes, all done.' ],
+		];
+		$conversation = $this->chat();
+		$sent         = fn( int $call ): string => end( $this->calls[ $call ]['messages'] )['content'];
+
+		$this->say( $conversation, 'On Visit, say we open every day.' );
+		$this->say( $conversation, 'Also write a new post about it.' );
+		$this->say( $conversation, 'Did it all go through?' );
+
+		$this->assertStringContainsString( "for the content with ID {$page}.", $sent( 3 ) );
+		$this->assertStringContainsString( "waiting for the person's review", $sent( 3 ) );
+		$this->assertStringEndsWith( "Their message:\nDid it all go through?", $sent( 3 ) );
+	}
+
 	public function test_a_list_that_leaves_out_the_waiting_change_is_sent_back(): void {
 		$id            = $this->two_lines();
 		$first_change  = $this->words( 3, 'Every day.' );
@@ -1092,6 +1146,8 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->say( $conversation, 'And say we open from nine.' );
 
 		$this->assertStringNotContainsString( 'waiting_changes', (string) wp_json_encode( $this->calls[3] ) );
+		// The chat is not told of a change that can no longer be applied.
+		$this->assertSame( 'And say we open from nine.', end( $this->calls[2]['messages'] )['content'] );
 	}
 
 	public function test_a_change_that_swaps_a_phone_number_says_where_plume_pro_is(): void {

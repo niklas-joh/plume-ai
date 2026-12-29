@@ -818,21 +818,6 @@ class ProviderFactory {
 	}
 
 	/**
-	 * Return all providers that have a valid API key configured.
-	 *
-	 * @since 1.0.0
-	 * @return ProviderInterface[]
-	 */
-	public function get_available(): array {
-		return array_values(
-			array_filter(
-				array_map( fn( $s ) => $this->make( $s ), self::NATIVE_PROVIDERS ),
-				fn( $p ) => $p->is_available()
-			)
-		);
-	}
-
-	/**
 	 * Return all supported providers unconditionally, regardless of API key status.
 	 *
 	 * @since 1.0.0

@@ -139,14 +139,11 @@ const PLUME_DATA = {
 	credits: { left: 3760, limit: 5000 },
 	links: {
 		usage: '/wp-admin/admin.php?page=plume-settings&tab=usage',
-		// What Plume Pro adds: its links, and the line for work that waits.
-		extra: [
-			{
-				label: 'Calendar',
-				url: '/wp-admin/admin.php?page=plume-calendar',
-			},
-		],
-		notice: null,
+		// What Plume Pro adds: the row for work that waits.
+		notice: {
+			text: '2 changes waiting for your review',
+			url: '/wp-admin/admin.php?page=plume-activity',
+		},
 	},
 	voice: { saved: false, language: '', locale: 'en_GB' },
 };

@@ -30,11 +30,6 @@ class AdminMenu {
 	private const REDIRECTS = [ 'plume-chat', 'plume-generator', 'plume-usage', 'plume-upgrade' ];
 
 	/**
-	 * Most links an add-on may put on the chat home.
-	 */
-	private const MAX_HOME_LINKS = 4;
-
-	/**
 	 * Rows an add-on may add to the chat home's lists.
 	 */
 	private const MAX_HOME_STARTERS = 3;
@@ -226,18 +221,18 @@ class AdminMenu {
 	}
 
 	/**
-	 * What the chat home links to: Plume's own screens, and the links and notice add-ons offer.
+	 * What the chat home links to: Plume's own screens, and what an add-on puts there.
 	 *
 	 * Uses esc_url_raw() for the same reason as flow_urls(). A screen the current
 	 * user cannot open maps to an empty string.
 	 *
 	 * @since 2.6.0
-	 * @since NEXT_VERSION Adds `card`.
-	 * @return array{usage: string, extra: array<int,array{label: string, url: string}>, notice: array{text: string, url: string}|null, card: array{title: string, text: string, url: string, image: string}|null}
+	 * @since NEXT_VERSION Adds `card`, and drops the row of links under recent chats: those screens are in the menu.
+	 * @return array{usage: string, notice: array{text: string, url: string}|null, card: array{title: string, text: string, url: string, image: string}|null}
 	 */
 	public static function home_links(): array {
 		/**
-		 * Links, one notice and one card an add-on puts on the chat home. See Hooks::HOME_LINKS.
+		 * One notice, one card and starter rows an add-on puts on the chat home. See Hooks::HOME_LINKS.
 		 *
 		 * @since 2.6.0
 		 * @param mixed $added `[ 'links' => [], 'notice' => null, 'card' => null, 'starters' => [] ]`: nothing, to start with.
@@ -253,17 +248,8 @@ class AdminMenu {
 		);
 		$added = is_array( $added ) ? $added : [];
 
-		$extra = [];
-		foreach ( is_array( $added['links'] ?? null ) ? $added['links'] : [] as $link ) {
-			$clean = self::home_link( $link, 'label' );
-			if ( null !== $clean && count( $extra ) < self::MAX_HOME_LINKS ) {
-				$extra[] = $clean;
-			}
-		}
-
 		return [
 			'usage'    => current_user_can( 'manage_options' ) ? esc_url_raw( self::plan_url() ) : '',
-			'extra'    => $extra,
 			'notice'   => self::home_link( $added['notice'] ?? null, 'text' ),
 			'card'     => self::home_card( $added['card'] ?? null ),
 			'starters' => self::home_starters( $added['starters'] ?? null ),
@@ -371,7 +357,7 @@ class AdminMenu {
 	 *
 	 * @since 2.6.0
 	 * @param mixed  $link What the filter returned.
-	 * @param string $key  The key of the text: `label` or `text`.
+	 * @param string $key  The key of the text: `text` or `title`.
 	 * @return array<string,string>|null The text under `$key` and the `url`, or null when either is unusable.
 	 */
 	private static function home_link( mixed $link, string $key ): ?array {

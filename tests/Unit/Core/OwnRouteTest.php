@@ -78,6 +78,34 @@ class OwnRouteTest extends TestCase {
 		$this->assertSame( 1, $this->options['plume_own_writer'] );
 	}
 
+	public function test_a_cron_request_notes_how_the_site_writes(): void {
+		Functions\when( 'is_admin' )->justReturn( false );
+		Functions\when( 'wp_doing_cron' )->justReturn( true );
+		putenv( 'CLAUDE_API_KEY=k' );
+
+		Connection::catch_up_on_init();
+
+		$this->assertSame( 1, $this->options['plume_own_writer'] );
+	}
+
+	/**
+	 * WP_CLI is a PHP constant, not a function, so Brain\Monkey cannot stub it.
+	 * Running in a separate process lets us define it safely without polluting other tests.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_a_wp_cli_request_notes_how_the_site_writes(): void {
+		define( 'WP_CLI', true );
+		Functions\when( 'is_admin' )->justReturn( false );
+		Functions\when( 'wp_doing_cron' )->justReturn( false );
+		putenv( 'CLAUDE_API_KEY=k' );
+
+		Connection::catch_up_on_init();
+
+		$this->assertSame( 1, $this->options['plume_own_writer'] );
+	}
+
 	public function test_a_site_writing_with_its_own_key_is_remembered(): void {
 		putenv( 'CLAUDE_API_KEY=k' );
 

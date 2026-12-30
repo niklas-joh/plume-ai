@@ -1,11 +1,11 @@
 {
-  "sha": "e6ad35ea147ab8bb149e0e87cc0704dbc633560e",
-  "capturedAt": "2026-12-30T07:52:07.044Z",
+  "sha": "d6f7b8cb7a2bf106c1d03e89a736a6a4cfc08579",
+  "capturedAt": "2026-12-30T09:12:44.121Z",
   "env": {
     "runnerImage": "ubuntu26-20261214.36.1",
     "fonts": "c69d8910b3d007b4",
     "playwright": "1.66.1",
-    "cpu": "ed67f17dbd29a658"
+    "cpu": "f56edd1ddb32e983"
   },
   "files": {
     "desktop/connect.png": "1da142349c6d31d7b765aece16c75f81bb1e47acd81670a292be349e6072a6b2",
@@ -61,7 +61,7 @@
     "phone/review-update.png": "7cb19bcda024129d05f4014b41fd1fa4a541c998f818223ceea1c32a8cb8eddc",
     "desktop/chat-draft.png": "3af4313967da2ac0cae1e11d168f4ebbc7bb9e039f63064623f54a01c378ddef",
     "phone/chat-draft.png": "f47af2881b5990b0e23551a1721b3da7f6037bfd9b2d691520ad460be2b63a68",
-    "desktop/chat-draft-menu.png": "6e9a86f54e823397bd0a028d1f37f1d2ed236fa33b8ef413411a2ee4a27b446c",
+    "desktop/chat-draft-menu.png": "cf1f2f14dc8654f2060d0eb64b00b0ce466ecd12dd2b1c40477a653f27495a5e",
     "phone/chat-draft-tab.png": "fd631d3ed2efdf3a1cda198d6b372194dec0dd5d05d0d078b311b413d21a417f",
     "desktop/seo.png": "9e17f98051cc40a2d23d398ce6ba860d6fbbc0d8d523c98939b136ed4e341133",
     "phone/seo.png": "19d26d430b7d1d910356c7aaa99b7f6c608c9f2361e23ba00e9ebd9452be2f26",
@@ -104,7 +104,7 @@
     "desktop/editor-page.png": "dc2f6b10cec51516b92df877c4d5ae70ba4b2f24666bfccccd286bd237573982",
     "phone/editor-page.png": "b513429276e972b8ca2fbfd2f6617afd89d968baa9ec269aaecda9afd11b3d97",
     "desktop/editor-page-changed.png": "0be6ad9035741b46e7c6875302ac2035d15a0ed0854da0d624f2f5c056afd032",
-    "desktop/editor-ask-plume.png": "8844ae316453cd0194a2a2aa97283c36b84fdce40e6d63d35af94464ee5ef2d8",
+    "desktop/editor-ask-plume.png": "240db0790b8a4ec3d19d67a0221efeafb632b7740b1de18ec81e7c85c7559b2d",
     "phone/editor-ask-plume.png": "61ec1c650a274c7356e27b2fef1a0c8a63bb5c93c00c624a9ddcb85f1208a2ee",
     "desktop/editor-ask-plume-loading.png": "422d45a3f3ab036a04292dfaab2305e39b8e82949cb11d65fc8580b8208a9989",
     "desktop/editor-ask-plume-diff.png": "422d45a3f3ab036a04292dfaab2305e39b8e82949cb11d65fc8580b8208a9989",

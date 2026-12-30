@@ -137,6 +137,35 @@ describe( 'Card', () => {
 		expect( click.defaultPrevented ).toBe( true );
 	} );
 
+	it( 'asks again when it comes back into view, and shows what was done meanwhile', async () => {
+		let state = 'visible';
+		Object.defineProperty( document, 'visibilityState', {
+			configurable: true,
+			get: () => state,
+		} );
+		callTool.mockResolvedValueOnce( WAITING ).mockResolvedValueOnce( {
+			status: 'approved',
+			post_status: 'draft',
+			url: 'https://shop.test/wp-admin/post.php?post=5&action=edit',
+		} );
+		await render();
+
+		for ( const next of [ 'hidden', 'visible' ] ) {
+			state = next;
+			await act( async () => {
+				document.dispatchEvent( new Event( 'visibilitychange' ) );
+			} );
+		}
+
+		expect( callTool ).toHaveBeenLastCalledWith(
+			'plume-check-suggestion',
+			{ suggestion: 12, version: 'a1b2' }
+		);
+		expect( container.textContent ).toContain( 'Draft saved' );
+		expect( button( 'Save draft' ) ).toBeUndefined();
+		delete document.visibilityState;
+	} );
+
 	it( 'folds away once a newer version has replaced this one', async () => {
 		callTool.mockResolvedValueOnce( {
 			status: 'replaced',

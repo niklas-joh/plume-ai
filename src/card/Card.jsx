@@ -6,9 +6,6 @@ import { setOutsideAddress } from '../shared/diff/siteAddress';
 import { statusLabel } from '../shared/PostStatusBadge';
 import { callTool, request } from './bridge';
 
-// The card's side of OutsideCard::FORMAT.
-const FORMAT = 1;
-
 const FOLDED = {
 	replaced: __( 'Replaced', 'plume' ),
 	discarded: __( 'Discarded', 'plume' ),
@@ -46,10 +43,7 @@ export default function Card( { suggestion, version, title, reviewUrl } ) {
 
 	const show = async () => {
 		try {
-			const next = await callTool( 'plume-card-show', {
-				...which,
-				card: FORMAT,
-			} );
+			const next = await callTool( 'plume-card-show', which );
 			setOutsideAddress( next.home );
 			setView( next );
 		} catch {

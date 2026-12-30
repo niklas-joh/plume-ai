@@ -15,6 +15,7 @@ use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\OutsideApps;
 use Plume\Tools\OutsideCard;
 use Plume\Tools\OutsideServer;
+use Plume\Tools\OutsideSuggestion;
 use Plume\Tools\ToolPermissions;
 
 /**
@@ -159,8 +160,51 @@ class OutsideCardTest extends IntegrationTestCase {
 		set_transient( $key, $plan, HOUR_IN_SECONDS );
 		$this->assertSame( 'refused', $this->decide( $first, $code )['status'] );
 
+		$this->show( $first );
+		$code = $this->show( $first )['code'];
+		$this->assertSame( 'refused', $this->decide( $first, $code, 'publish it' )['status'] );
+
 		$this->assertSame( [], $this->posts_titled( 'Autumn menu' ) );
 		$this->assertSame( [], $this->posts_titled( 'Winter menu' ) );
+	}
+
+	/**
+	 * An allowed app gets no code on a connection that says it draws no cards.
+	 *
+	 * @return void
+	 */
+	public function test_a_connection_that_draws_no_cards_gets_no_code(): void {
+		$this->allow();
+		$first = $this->suggest( self::POST );
+		OutsideCard::seen( null );
+
+		$shown = $this->show( $first );
+
+		$this->assertSame( 'review', $shown['status'] );
+		$this->assertArrayNotHasKey( 'code', $shown );
+	}
+
+	/**
+	 * Once the time to approve has passed, showing the card again gives no code.
+	 *
+	 * @return void
+	 */
+	public function test_no_code_after_the_time_to_approve(): void {
+		$this->allow();
+		$first = $this->suggest( self::POST );
+		$chats = new ConversationStore();
+		foreach ( $chats->get_messages( $first['suggestion'] ) as $message ) {
+			$meta = json_decode( (string) $message['meta'], true );
+			if ( isset( $meta[ OutsideSuggestion::META_KEY ] ) ) {
+				$meta[ OutsideSuggestion::META_KEY ]['until'] = time() - 1;
+				$chats->update_message_meta( $first['suggestion'], (int) $message['id'], $meta );
+			}
+		}
+
+		$shown = $this->show( $first );
+
+		$this->assertSame( 'review', $shown['status'] );
+		$this->assertArrayNotHasKey( 'code', $shown );
 	}
 
 	/**
@@ -177,7 +221,7 @@ class OutsideCardTest extends IntegrationTestCase {
 		$this->use_app( $other );
 		$this->allow();
 
-		$this->assertInstanceOf( \WP_Error::class, OutsideCard::show( $first + [ 'card' => 1 ] ) );
+		$this->assertInstanceOf( \WP_Error::class, OutsideCard::show( $first ) );
 		$this->assertInstanceOf(
 			\WP_Error::class,
 			OutsideCard::decide(
@@ -422,7 +466,7 @@ class OutsideCardTest extends IntegrationTestCase {
 	 * @return array<string, mixed>
 	 */
 	private function show( array $which ): array {
-		$shown = OutsideCard::show( $which + [ 'card' => 1 ] );
+		$shown = OutsideCard::show( $which );
 		$this->assertIsArray( $shown );
 
 		return $shown;

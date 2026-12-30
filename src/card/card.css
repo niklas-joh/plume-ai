@@ -118,27 +118,9 @@ body {
 	text-decoration: none;
 }
 
-.plume-plan-changes dl,
-.plume-plan-changes dd {
-	margin: 0;
-}
-
 .plume-card__body .plume-plan-changes__heading {
 	margin: 0 0 var(--plume-space-2);
 	font-size: var(--plume-text-base);
-}
-
-.plume-plan-changes {
-	margin-block-end: var(--plume-space-3);
-}
-
-.plume-plan-changes dt,
-.plume-plan-changes__note--warning {
-	font-weight: 600;
-}
-
-.plume-plan-changes__muted {
-	color: var(--plume-color-text-secondary);
 }
 
 .plume-card__footer {

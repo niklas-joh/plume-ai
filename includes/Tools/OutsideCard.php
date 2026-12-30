@@ -35,7 +35,7 @@ final class OutsideCard {
 
 	/**
 	 * The card's address. Apps keep the page, so a change the old one cannot follow takes a new
-	 * number here and in FORMAT.
+	 * number here.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -47,8 +47,6 @@ final class OutsideCard {
 	 * @since NEXT_VERSION
 	 */
 	public const META_KEY = 'outside_card';
-
-	private const FORMAT = 1;
 
 	private const SCRIPT = 'assets/card/index.js';
 
@@ -152,7 +150,7 @@ final class OutsideCard {
 
 		$tools = [];
 		foreach ( [
-			'show'   => [ 'What the card under a suggestion shows.', $which + [ 'card' => [ 'type' => 'integer' ] ] ],
+			'show'   => [ 'What the card under a suggestion shows.', $which ],
 			'decide' => [ 'What the person pressed on the card. Only the card calls this.', $which + $press ],
 		] as $name => [ $description, $properties ] ) {
 			$tool = \WP\MCP\Domain\Tools\McpTool::fromArray(
@@ -189,7 +187,7 @@ final class OutsideCard {
 	 * What the card shows now. An allowed app also gets a code for one press.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $args `suggestion`, `version` and `card`.
+	 * @param array<string, mixed> $args `suggestion` and `version`.
 	 * @return array<string, mixed>|\WP_Error `status` is `waiting`, `review` (it can only be
 	 *                                        approved in Plume), `approved`, `discarded`,
 	 *                                        `replaced` or `closed`.
@@ -199,7 +197,7 @@ final class OutsideCard {
 			static function ( array $found, int $user_id ) use ( $args ): array {
 				$card  = [
 					'site'       => \html_entity_decode( (string) \get_bloginfo( 'name' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ),
-					'review_url' => \admin_url( 'admin.php?page=plume&chat=' . $found['number'] ),
+					'review_url' => OutsideSuggestion::review_url( $found['number'] ),
 					// What relative addresses in the text are read against.
 					'home'       => \home_url( '/' ),
 				];
@@ -208,12 +206,13 @@ final class OutsideCard {
 					return $card + [ 'status' => 'replaced' ];
 				}
 				if ( 'approved' === $state['status'] ) {
-					return $card + self::approved( $state['post'] );
+					return $card + [ 'status' => 'approved' ] + OutsideSuggestion::saved( $state['post'] );
 				}
 				if ( 'waiting' !== $state['status'] ) {
 					return $card + [ 'status' => 'discarded' === self::pressed( $found ) ? 'discarded' : 'closed' ];
 				}
-				if ( ! self::$offered || self::FORMAT !== (int) ( $args['card'] ?? 0 ) ) {
+				// No new code once the time to approve has passed, however often the card is shown.
+				if ( ! self::$offered || (int) $found['until'] < \time() ) {
 					return $card + [ 'status' => 'review' ];
 				}
 
@@ -277,10 +276,13 @@ final class OutsideCard {
 	public static function decide( array $args ): array|\WP_Error {
 		return self::in_turn(
 			static function ( array $found, int $user_id ) use ( $args ): array {
-				$refused = [ 'status' => 'refused' ];
-				$key     = ToolExecutor::plan_transient_key( $user_id, $found['version'] );
-				$plan    = \get_transient( $key );
-				if ( ! self::$offered || ( $args['version'] ?? '' ) !== $found['version'] || ! isset( $plan['card'] )
+				$refused  = [ 'status' => 'refused' ];
+				$key      = ToolExecutor::plan_transient_key( $user_id, $found['version'] );
+				$plan     = \get_transient( $key );
+				$decision = $args['decision'] ?? '';
+				// The MCP plugin does not hold the app to the schema, so anything unclear is refused.
+				if ( ! self::$offered || ! \in_array( $decision, [ 'approve', 'discard' ], true )
+					|| ( $args['version'] ?? '' ) !== $found['version'] || ! isset( $plan['card'] )
 					|| 'waiting' !== OutsideSuggestion::state( $found, $user_id )['status'] ) {
 					return $refused;
 				}
@@ -295,7 +297,7 @@ final class OutsideCard {
 
 				$request    = self::request( $found['version'] );
 				$controller = self::controller();
-				if ( 'discard' === ( $args['decision'] ?? '' ) ) {
+				if ( 'discard' === $decision ) {
 					$controller->dismiss_plan( $request );
 					self::say( $found, $user_id, 'discarded' );
 
@@ -309,8 +311,7 @@ final class OutsideCard {
 				}
 				self::say( $found, $user_id, 'approved' );
 
-				return self::approved( (int) $done->get_data()['post_id'] )
-					+ [ 'review_url' => \admin_url( 'admin.php?page=plume&chat=' . $found['number'] ) ];
+				return [ 'status' => 'approved' ] + OutsideSuggestion::saved( (int) $done->get_data()['post_id'] );
 			},
 			$args
 		);
@@ -386,24 +387,6 @@ final class OutsideCard {
 		$seconds = \max( (int) $found['until'] - \time(), self::CODE_SECONDS );
 		\set_transient( ToolExecutor::plan_transient_key( $user_id, $found['version'] ), $plan, $seconds );
 		ChatPostActions::extend_plan_message( $user_id, $found['version'], $seconds );
-	}
-
-	/**
-	 * What the card shows once a suggestion is saved.
-	 *
-	 * @param int $post_id The saved post.
-	 * @return array{status: string, post_status: string, url: string}
-	 */
-	private static function approved( int $post_id ): array {
-		$status = (string) \get_post_status( $post_id );
-
-		return [
-			'status'      => 'approved',
-			'post_status' => $status,
-			'url'         => 'publish' === $status
-				? (string) \get_permalink( $post_id )
-				: (string) \get_edit_post_link( $post_id, 'raw' ),
-		];
 	}
 
 	/**

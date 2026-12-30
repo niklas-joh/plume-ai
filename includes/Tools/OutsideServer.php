@@ -590,7 +590,7 @@ final class OutsideServer {
 			'status'      => 'waiting_for_review',
 			'suggestion'  => $chat_id,
 			'version'     => $version,
-			'review_url'  => \admin_url( 'admin.php?page=plume&chat=' . $chat_id ),
+			'review_url'  => OutsideSuggestion::review_url( $chat_id ),
 			'waits_until' => \wp_date( DATE_ATOM, $until ),
 			'note'        => 'Give the person this link to review and approve the suggestion.',
 		];

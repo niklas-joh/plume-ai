@@ -122,10 +122,17 @@ class ReadableSectionsTest extends IntegrationTestCase {
 	 */
 	public function test_every_theme_underlines_links_in_words(): void {
 		$this->use_theme( 'twentytwentyfive' );
+		$post = $this->page( self::SECTION );
 
 		$this->assertSame(
 			':is(.has-text-color.has-link-color :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}',
-			$this->shown( $this->page( self::SECTION ) )
+			$this->shown( $post )
+		);
+
+		$styles = ThemePages::keep_readable_in_editor( [ 'styles' => [] ], new \WP_Block_Editor_Context( [ 'post' => $post ] ) )['styles'];
+		$this->assertSame(
+			':is(.has-text-color.has-link-color :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}',
+			implode( '', array_column( $styles, 'css' ) )
 		);
 	}
 

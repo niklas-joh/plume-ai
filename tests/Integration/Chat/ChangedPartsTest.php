@@ -75,6 +75,10 @@ class ChangedPartsTest extends IntegrationTestCase {
 		$this->assertSame( [ 1, 1 ], [ $swapped['moved'], $swapped['removed'] ] );
 	}
 
+	public function test_a_lost_line_break_that_joins_two_words_is_a_change(): void {
+		$this->assertSame( 1, ChangedParts::mark( self::p( "One\ntwo." ), self::p( 'Onetwo.' ) )['parts'] );
+	}
+
 	public function test_classic_text_turned_into_blocks_is_not_counted_as_removed(): void {
 		$this->assertSame( 0, ChangedParts::mark( 'A classic post.', self::p( 'A classic post, longer.' ) )['removed'] );
 		$compact = '<!-- wp:paragraph --><p>One.</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Two.</p><!-- /wp:paragraph -->';

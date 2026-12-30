@@ -1205,56 +1205,51 @@ export default function ChatApp() {
 				>
 					{ view }
 				</div>
-				{ besidePlan && (
+				{ beside && (
 					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
-						<DraftPane
-							key={ activeConvId }
-							plan={ besidePlan }
-							isBusy={ isLoading }
-							isPhone={ isPhone }
-							onSaved={ ( applied ) =>
-								paneSaved( besidePlan.id, applied )
-							}
-							onDiscarded={ () => closeDraft( besidePlan.id ) }
-							onGone={ () => paneGone( besidePlan ) }
-						/>
-					</div>
-				) }
-
-				{ besideChange && (
-					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
-						<ChangePane
-							key={ activeConvId }
-							plan={ besideChange }
-							isBusy={ isLoading }
-							isPhone={ isPhone }
-							onApplied={ ( applied ) =>
-								paneSaved( besideChange.id, applied )
-							}
-							onDiscarded={ () => closeDraft( besideChange.id ) }
-							onGone={ () => paneGone( besideChange ) }
-						/>
-					</div>
-				) }
-
-				{ besideReview && (
-					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
-						{ reviewDrawer }
-					</div>
-				) }
-
-				{ besidePage && (
-					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
-						<ElementorPane
-							key={ beside }
-							page={ besidePage }
-							isBusy={ isLoading }
-							isPhone={ isPhone }
-							onDone={ () => {
-								focusBoxRef.current = true;
-								refreshGaps();
-							} }
-						/>
+						{ besidePlan && (
+							<DraftPane
+								key={ activeConvId }
+								plan={ besidePlan }
+								isBusy={ isLoading }
+								isPhone={ isPhone }
+								onSaved={ ( applied ) =>
+									paneSaved( besidePlan.id, applied )
+								}
+								onDiscarded={ () =>
+									closeDraft( besidePlan.id )
+								}
+								onGone={ () => paneGone( besidePlan ) }
+							/>
+						) }
+						{ besideChange && (
+							<ChangePane
+								key={ activeConvId }
+								plan={ besideChange }
+								isBusy={ isLoading }
+								isPhone={ isPhone }
+								onApplied={ ( applied ) =>
+									paneSaved( besideChange.id, applied )
+								}
+								onDiscarded={ () =>
+									closeDraft( besideChange.id )
+								}
+								onGone={ () => paneGone( besideChange ) }
+							/>
+						) }
+						{ besideReview && reviewDrawer }
+						{ besidePage && (
+							<ElementorPane
+								key={ beside }
+								page={ besidePage }
+								isBusy={ isLoading }
+								isPhone={ isPhone }
+								onDone={ () => {
+									focusBoxRef.current = true;
+									refreshGaps();
+								} }
+							/>
+						) }
 					</div>
 				) }
 

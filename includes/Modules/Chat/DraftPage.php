@@ -224,7 +224,7 @@ final class DraftPage {
 			|| ! Access::allows()
 			|| ! \current_user_can( 'edit_post', $post->ID )
 			|| ! in_array( $post->post_type, ( new ToolRegistry() )->allowed_post_types(), true )
-			|| null !== PlansRestController::update_refusal( $post, $plan )
+			|| null !== PlansRestController::change_refusal( $post->post_type, $plan, (string) ( $plan['post_status'] ?? 'draft' ) )
 		) {
 			return null;
 		}

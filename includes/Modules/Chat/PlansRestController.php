@@ -452,26 +452,15 @@ class PlansRestController {
 	}
 
 	/**
-	 * Why the current user may not apply a change to a post, before edit rights are asked.
-	 *
-	 * @since NEXT_VERSION
-	 * @param \WP_Post $post Post the plan changes.
-	 * @param array    $plan Stored plan of an update.
-	 * @return \WP_Error|null A 403, or null when allowed.
-	 */
-	public static function update_refusal( \WP_Post $post, array $plan ): ?\WP_Error {
-		return self::change_refusal( $post->post_type, $plan, (string) ( $plan['post_status'] ?? 'draft' ) );
-	}
-
-	/**
 	 * What the site's settings and the user's role say about any change to content.
 	 *
+	 * @since NEXT_VERSION Public, so that nothing is drawn for a change that may not be applied.
 	 * @param string $post_type Post type.
 	 * @param array  $plan      Stored plan.
 	 * @param string $status    Status it would be saved with.
 	 * @return \WP_Error|null A 403, or null when allowed.
 	 */
-	private static function change_refusal( string $post_type, array $plan, string $status ): ?\WP_Error {
+	public static function change_refusal( string $post_type, array $plan, string $status ): ?\WP_Error {
 		// A card made before the site owner switched this kind of change off must not get around it.
 		if ( ToolPermissions::is_off( ToolPermissions::action_for_plan( $plan ) ) ) {
 			return self::forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );

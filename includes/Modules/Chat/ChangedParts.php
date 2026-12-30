@@ -99,26 +99,33 @@ final class ChangedParts {
 
 		$old_keys = array_map( [ self::class, 'key' ], $old );
 		$new_keys = array_map( [ self::class, 'key' ], $fresh );
-		$matches  = self::common( $old_keys, $new_keys );
+		$next_old = 0;
+		$next_new = 0;
+		require_once ABSPATH . WPINC . '/wp-diff.php';
 
-		// Walk the gaps between matched blocks. What is left in a gap replaces what was there.
-		$matches[] = [ count( $old ), count( $fresh ) ];
-		$next_old  = 0;
-		$next_new  = 0;
-		foreach ( $matches as [ $at_old, $at_new ] ) {
+		// Core's comparison: each step is a run both lists share, or what replaces what between two.
+		foreach ( ( new \Text_Diff( 'native', [ $old_keys, $new_keys ] ) )->getDiff() as $step ) {
+			$from      = $next_old;
+			$to        = $next_new;
+			$next_old += $step->orig ? count( $step->orig ) : 0;
+			$next_new += $step->final ? count( $step->final ) : 0;
+			if ( $step instanceof \Text_Diff_Op_copy ) {
+				continue;
+			}
+
 			// A block that turns up elsewhere was moved, which is counted where it is now.
 			$gone  = array_filter(
-				array_slice( $old, $next_old, $at_old - $next_old, true ),
+				array_slice( $old, $from, $next_old - $from, true ),
 				static fn( array $block ): bool => ! in_array( self::key( $block ), $new_keys, true )
 			);
-			$added = array_slice( $fresh, $next_new, $at_new - $next_new );
+			$added = array_slice( $fresh, $to, $next_new - $to );
 			// Classic text turned into blocks with the same words still changes how it is written.
 			$loose = array_values( array_filter( $gone, static fn( array $block ): bool => null === $block['blockName'] ) );
 			$text  = static fn( array $blocks ): string => self::words( implode( "\n", array_map( '\serialize_block', $blocks ) ) );
 			if ( $loose && $text( $loose ) === $text( $added ) ) {
 				++$this->found['formatting'];
 			}
-			for ( $index = $next_new; $index < $at_new; $index++ ) {
+			for ( $index = $to; $index < $next_new; $index++ ) {
 				$fresh[ $index ] = in_array( $new_keys[ $index ], $old_keys, true )
 					? $this->moved( $fresh[ $index ] )
 					: $this->changed( $this->take_partner( $gone, $fresh[ $index ] ), $fresh[ $index ] );
@@ -130,8 +137,6 @@ final class ChangedParts {
 					static fn( array $block ): bool => null !== $block['blockName'] || '' !== self::tags( $block['innerHTML'] )
 				)
 			);
-			$next_old                = $at_old + 1;
-			$next_new                = $at_new + 1;
 		}
 
 		return $fresh;
@@ -315,42 +320,13 @@ final class ChangedParts {
 	/**
 	 * What makes two blocks the same: the way core would write them.
 	 *
+	 * Hashed, because core's comparison ignores line breaks, which can join two words.
+	 *
 	 * @param array<string, mixed> $block Block.
 	 * @return string
 	 */
 	private static function key( array $block ): string {
-		return trim( \serialize_block( $block ) );
-	}
-
-	/**
-	 * The longest run of blocks both lists have in the same order.
-	 *
-	 * @param string[] $old Saved keys.
-	 * @param string[] $fresh Proposed keys.
-	 * @return array<int, array{int, int}> Positions in each list.
-	 */
-	private static function common( array $old, array $fresh ): array {
-		$rows = count( $old );
-		$cols = count( $fresh );
-		$best = array_fill( 0, $rows + 1, array_fill( 0, $cols + 1, 0 ) );
-		for ( $i = $rows - 1; $i >= 0; $i-- ) {
-			for ( $j = $cols - 1; $j >= 0; $j-- ) {
-				$best[ $i ][ $j ] = $old[ $i ] === $fresh[ $j ] ? $best[ $i + 1 ][ $j + 1 ] + 1 : max( $best[ $i + 1 ][ $j ], $best[ $i ][ $j + 1 ] );
-			}
-		}
-
-		$matches = [];
-		for ( $i = 0, $j = 0; $i < $rows && $j < $cols; ) {
-			if ( $old[ $i ] === $fresh[ $j ] ) {
-				$matches[] = [ $i++, $j++ ];
-			} elseif ( $best[ $i + 1 ][ $j ] >= $best[ $i ][ $j + 1 ] ) {
-				++$i;
-			} else {
-				++$j;
-			}
-		}
-
-		return $matches;
+		return md5( trim( \serialize_block( $block ) ) );
 	}
 
 	/**

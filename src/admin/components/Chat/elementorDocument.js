@@ -3,7 +3,7 @@
  * scripts, so what the page's scripts would have shown is set from here.
  */
 import { isShown } from '../Design/SampleFrame';
-import { around, drawLines, still, unpin } from './draftDocument';
+import { around, drawLines, scaleOf, still, unpin } from './draftDocument';
 
 // Changed areas closer together than this share one line.
 const NEAR = 28;
@@ -149,8 +149,5 @@ export function markElements( doc, keys, frame ) {
 				areas[ near ] = around( [ areas[ near ], area ] );
 			}
 		} );
-	const scale =
-		frame?.getBoundingClientRect().width / frame?.clientWidth || 1;
-
-	return drawLines( doc, areas, scale );
+	return drawLines( doc, areas, scaleOf( frame ) );
 }

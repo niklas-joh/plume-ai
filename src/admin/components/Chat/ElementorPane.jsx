@@ -1,7 +1,6 @@
 import {
 	useCallback,
 	useEffect,
-	useLayoutEffect,
 	useMemo,
 	useRef,
 	useState,
@@ -13,10 +12,8 @@ import { recordOpenedInElementor } from '../../../shared/telemetry';
 import DraftDialogs from './DraftDialogs';
 import DraftFrame from './DraftFrame';
 import { isGoodPage, markElements, preparePage } from './elementorDocument';
+import useLaptopScale from './useLaptopScale';
 import './draft-pane.css';
-
-// Narrower than this and Elementor draws its tablet or phone layout.
-const LAPTOP = 1100;
 
 /**
  * An Elementor page with a change in it, beside the chat, and the buttons that
@@ -82,21 +79,7 @@ export default function ElementorPane( { page, isBusy, isPhone, onDone } ) {
 		} );
 	}, [ card.change, ticks, isBusy, tries ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
-	useLayoutEffect( () => {
-		const view = viewRef.current;
-		const fit = () =>
-			view.style.setProperty(
-				'--plume-page-scale',
-				Math.min( 1, view.clientWidth / LAPTOP ) || 1
-			);
-		fit();
-		if ( ! window.ResizeObserver ) {
-			return undefined;
-		}
-		const observer = new window.ResizeObserver( fit );
-		observer.observe( view );
-		return () => observer.disconnect();
-	}, [] );
+	useLaptopScale( viewRef );
 
 	const kind = useMemo(
 		() => ( {

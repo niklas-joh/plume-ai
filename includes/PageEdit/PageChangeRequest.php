@@ -19,6 +19,7 @@ use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
+use Plume\PageMake\PageBuilder;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageRedesign;
 use Plume\PageMake\PageSource;
@@ -194,7 +195,7 @@ final class PageChangeRequest {
 					return $result;
 				}
 				self::keep_drawn( $post->ID, $prepared['page']['design'], $result['drawn'] ?? [] );
-				unset( $result['list'], $result['drawn'] );
+				unset( $result['list'], $result['drawn'], $result['content'] );
 				if ( ! $is_post ) {
 					self::note_checks( $post->ID, $result['to_check'] );
 				}
@@ -359,6 +360,17 @@ final class PageChangeRequest {
 	}
 
 	/**
+	 * The number of changed top-level sections.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array|null $sections As PageChanges gives them: each with 'from' and 'markup'.
+	 * @return int
+	 */
+	public static function count_changed_sections( ?array $sections ): int {
+		return \count( array_filter( array_column( $sections ?? [], 'markup' ) ) );
+	}
+
+	/**
 	 * Keep a checked change to a saved page, to be applied in the editor.
 	 *
 	 * @since NEXT_VERSION
@@ -377,8 +389,104 @@ final class PageChangeRequest {
 				'answer'    => $result['answer'],
 				'changes'   => $result['changes'],
 				'addresses' => $result['addresses'],
+				// Says a card shown beside the chat stands for the ones before it.
+				'replaces'  => ! empty( $result['replaces'] ),
+				// Counted now, so that reading a chat does not rebuild every change.
+				'parts'     => self::count_changed_sections( $result['sections'] ?? null ),
 			]
 		);
+	}
+
+	/**
+	 * What a kept change would make of the saved page, for showing it. Writes nothing.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id Page.
+	 * @param array $kept    As for apply_kept().
+	 * @return array<string, mixed>|\WP_Error With `content` and `sections` as PageChanges::apply() gives them.
+	 */
+	public function preview_kept( int $post_id, array $kept ): array|\WP_Error {
+		$saved = $this->saved( $post_id );
+		if ( \is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		if ( ! self::still_waits( $kept, $saved['prepared'] ) ) {
+			return self::moved_on();
+		}
+		$result = self::checked_saved( [ 'changes' => $kept['list'] ], $saved['prepared'] );
+
+		return ! \is_wp_error( $result ) && null === $result['sections'] ? self::moved_on() : $result;
+	}
+
+	/**
+	 * Apply a kept change to the saved page and save it, for a change the person has been
+	 * shown beside the chat. A revision is kept, and the status and date stay as they are.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Page.
+	 * @param string $id      The kept change.
+	 * @return array<string, mixed>|\WP_Error `state`, `draft`, `view_url`, `edit_url` and `to_check`.
+	 */
+	public function save_kept( int $post_id, string $id ): array|\WP_Error {
+		$save = function () use ( $post_id, $id ): array|\WP_Error {
+			// The page may have been saved while this request waited.
+			\clean_post_cache( $post_id );
+			// Read under the lock, so that it cannot be saved twice.
+			$kept = KeptChange::find( $id, \get_current_user_id(), $post_id );
+			if ( null === $kept ) {
+				return self::gone();
+			}
+			$post = $this->open( $post_id );
+			if ( \is_wp_error( $post ) ) {
+				return $post;
+			}
+			if ( ! PageWrites::may_publish( $post ) ) {
+				return self::refuse( 'plume_page_forbidden', \__( 'You are not allowed to publish changes to this page.', 'plume' ), 403 );
+			}
+			if ( PageBuilder::has_unsaved_work( $post ) ) {
+				return self::refuse( 'plume_page_unsaved', \__( 'This page has unsaved changes in the editor. Use "Edit in the editor" to add this change to them.', 'plume' ) );
+			}
+			$input  = self::saved_input( $post );
+			$worked = \is_wp_error( $input ) ? $input : $this->worked_out( $post, $input, $kept );
+			if ( \is_wp_error( $worked ) ) {
+				return 'plume_page_would_alter' === $worked->get_error_code() ? self::would_alter_here() : $worked;
+			}
+			$content = $worked['result']['content'];
+			if ( null !== PageWrites::would_alter( $post, $content ) ) {
+				return self::would_alter_here();
+			}
+			$saved = PageWrites::save( $post, $content );
+			if ( \is_wp_error( $saved ) ) {
+				return $saved;
+			}
+			self::record( $post->ID, $worked, $kept['to_check'] );
+			KeptChange::forget( $id );
+			if ( ! empty( $kept['outside'] ) ) {
+				Telemetry::record( 'suggestion_approved', [ 'where' => 'plume' ] );
+			}
+			$draft = ! \in_array( $post->post_status, [ 'publish', 'private' ], true );
+
+			return [
+				'state'    => 'applied',
+				'draft'    => $draft,
+				'view_url' => (string) ( $draft ? \get_preview_post_link( $post->ID ) : \get_permalink( $post->ID ) ),
+				'edit_url' => (string) \get_edit_post_link( $post->ID, 'raw' ),
+				'to_check' => $kept['to_check'],
+			];
+		};
+
+		// Another AI app may be adjusting the very change this is about.
+		return self::reviewing( static fn(): array|\WP_Error => self::alone( $save, 'page_' . $post_id ) );
+	}
+
+	/**
+	 * The refusal for a change that is no longer kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \WP_Error
+	 */
+	public static function gone(): \WP_Error {
+		return self::refuse( 'plume_page_change_gone', \__( 'That change can no longer be applied. Use the newest card in the chat, or ask for it again.', 'plume' ), 410 );
 	}
 
 	/**
@@ -450,6 +558,28 @@ final class PageChangeRequest {
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
+		$worked = $this->worked_out( $post, $input, $kept );
+		if ( \is_wp_error( $worked ) ) {
+			return $worked;
+		}
+		$result = $worked['result'];
+		// Nothing was asked of the model here, so there are no credits to report.
+		unset( $result['list'], $result['credits'], $result['drawn'], $result['content'] );
+		self::record( $post->ID, $worked, $kept['to_check'] );
+
+		return [ 'to_check' => $kept['to_check'] ] + $result + [ 'earlier' => null !== PageVersions::earlier( $post ) ];
+	}
+
+	/**
+	 * A kept change built again on the page as given, with a copy of the page kept first.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post  Page.
+	 * @param array    $input `sections`, `locked`, `title` and `excerpt`, as for run().
+	 * @param array    $kept  What was kept.
+	 * @return array{result: array<string, mixed>, design: array<string, string>}|\WP_Error
+	 */
+	private function worked_out( \WP_Post $post, array $input, array $kept ): array|\WP_Error {
 		$input  += [
 			'request' => '',
 			'section' => null,
@@ -462,7 +592,7 @@ final class PageChangeRequest {
 			return $current;
 		}
 		if ( \is_wp_error( $before ) || self::shape( $before ) !== $kept['shape'] || self::shape( $current ) !== $kept['shape'] ) {
-			return self::refuse( 'plume_page_moved_on', \__( 'The page has changed since this was prepared. Ask for the change again.', 'plume' ) );
+			return self::moved_on();
 		}
 
 		$result = self::checked( [ 'changes' => $kept['list'] ], $current['page'], 0 );
@@ -470,17 +600,50 @@ final class PageChangeRequest {
 			return $result;
 		}
 		if ( null === $result['sections'] ) {
-			return self::refuse( 'plume_page_moved_on', \__( 'The page has changed since this was prepared. Ask for the change again.', 'plume' ) );
+			return self::moved_on();
 		}
 		if ( false === PageVersions::keep( $post ) ) {
 			return self::no_copy();
 		}
-		// Nothing was asked of the model here, so there are no credits to report.
-		self::keep_drawn( $post->ID, $current['page']['design'], $result['drawn'] );
-		unset( $result['list'], $result['credits'], $result['drawn'] );
-		self::note_checks( $post->ID, $kept['to_check'] );
 
-		return [ 'to_check' => $kept['to_check'] ] + $result + [ 'earlier' => null !== PageVersions::earlier( $post ) ];
+		return [
+			'result' => $result,
+			'design' => $current['page']['design'],
+		];
+	}
+
+	/**
+	 * Note what an applied change added to the page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $post_id  Page.
+	 * @param array $worked   From worked_out().
+	 * @param array $to_check Details still to fill in.
+	 * @return void
+	 */
+	private static function record( int $post_id, array $worked, array $to_check ): void {
+		self::keep_drawn( $post_id, $worked['design'], $worked['result']['drawn'] );
+		self::note_checks( $post_id, $to_check );
+	}
+
+	/**
+	 * The refusal for a page that has changed since a change to it was worked out.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \WP_Error
+	 */
+	private static function moved_on(): \WP_Error {
+		return self::refuse( 'plume_page_moved_on', \__( 'The page has changed since this was prepared. Ask for the change again.', 'plume' ) );
+	}
+
+	/**
+	 * The refusal for a change that saving from the chat would not keep as it is.
+	 *
+	 * @since NEXT_VERSION
+	 * @return \WP_Error
+	 */
+	private static function would_alter_here(): \WP_Error {
+		return self::refuse( 'plume_page_would_alter', \__( 'Applying from here would change parts of this page that you did not ask about. Use "Edit in the editor" to check it, or ask an administrator.', 'plume' ) );
 	}
 
 	/**
@@ -899,6 +1062,7 @@ final class PageChangeRequest {
 
 		return [
 			'answer'    => self::plain( $answer ),
+			'content'   => $result['content'],
 			'changes'   => $result['changes'],
 			'sections'  => $result['sections'],
 			'drawn'     => $result['drawn'],

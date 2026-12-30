@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Content\ContactDetails;
 use Plume\Modules\Chat\ContactHint;
+use Plume\Modules\Chat\DraftPage;
 
 /**
  * Kept in the reply's meta, and opened from there with the person's words waiting in the box.
@@ -56,7 +57,8 @@ final class EditCard {
 	 * @return array<string, mixed>|null Null for a card that is not one: otherwise `id`, `title`,
 	 *         `request` and `edit_url`, which is empty while the change box would not be
 	 *         offered on the page. While a change worked out from chat can still be applied
-	 *         by this person, also `change`, its ID, and `preview`, what it would do. `pro_hint`,
+	 *         by this person, also `change`, its ID, and `preview`, what it would do, with
+	 *         `page_view`, `{url, parts}`, when it can be shown beside the chat. `pro_hint`,
 	 *         where ContactHint leads, is added when that change swaps a contact detail.
 	 *         For an Elementor page `edit_url` is empty and `elementor` says where its
 	 *         change stands, as ElementorChange::state() gives it. For the open post `post`
@@ -99,8 +101,16 @@ final class EditCard {
 				'answer'    => $change['answer'],
 				'changes'   => $change['changes'],
 				'addresses' => $change['addresses'],
+				'replaces'  => ! empty( $change['replaces'] ),
 			];
-			$hint             = self::swaps_contact( $post_id, $change['changes'] ) ? ContactHint::url() : '';
+			$view             = [] === $change['changes'] ? '' : DraftPage::page_url( $post_id, $card['change'] );
+			if ( '' !== $view ) {
+				$shown['page_view'] = [
+					'url'   => $view,
+					'parts' => (int) ( $change['parts'] ?? 0 ),
+				];
+			}
+			$hint = self::swaps_contact( $post_id, $change['changes'] ) ? ContactHint::url() : '';
 			if ( '' !== $hint ) {
 				$shown['pro_hint'] = $hint;
 			}

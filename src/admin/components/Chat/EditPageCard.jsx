@@ -1,15 +1,18 @@
+import { useContext } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import ChangeList from '../../../shared/ChangeList';
-import ElementorCard from './ElementorCard';
-import { askKey } from '../../../shared/askKey';
+import ElementorCard, { SavedPage } from './ElementorCard';
+import { PageChangeContext } from './usePageChange';
+import { keepAsk } from '../../../shared/askKey';
 import './page-card.css';
 
 /**
  * The card for a change that is made on the page itself. When chat has worked
- * the change out, it shows what will change and opens the page to apply it,
- * once, without saving. Otherwise one button opens the page in the WordPress
- * editor with the person's words waiting in the box.
+ * the change out, the page is shown with it beside the chat, and the card names
+ * it and says what was done. Where there is no room for that, the card shows what will change and
+ * opens the page to apply it, once, without saving. Otherwise one button opens
+ * the page in the WordPress editor with the person's words waiting in the box.
  *
  * @example
  * <EditPageCard card={ message.edit_card } />
@@ -47,57 +50,113 @@ function BlockPageCard( { card } ) {
 	const preview = card.edit_url && card.change ? card.preview : null;
 	// Without changes there is only the reply to show, and nothing to apply.
 	const ready = !! preview?.changes.length;
+	const shared = useContext( PageChangeContext );
+	const state = shared && card.page_view ? shared.of( card ).state : null;
+	const keepRequest = () =>
+		keepAsk( card.id, card.request, ready ? card.change : '' );
 
-	function keepRequest() {
-		try {
-			window.sessionStorage.setItem(
-				askKey( card.id ),
-				ready
-					? JSON.stringify( {
-							request: card.request,
-							change: card.change,
-						} )
-					: card.request
-			);
-		} catch {
-			// Storage is blocked: the page opens and the person types it again.
-		}
+	if ( 'applied' === state?.state ) {
+		return (
+			<div className="plume-page-card">
+				<div className="plume-page-card__body">
+					<p className="plume-page-card__title">{ card.title }</p>
+					<SavedPage
+						said={ __( 'Page updated', 'plume' ) }
+						viewUrl={ state.view_url }
+					>
+						<Button
+							__next40pxDefaultSize
+							variant="tertiary"
+							href={ state.edit_url }
+						>
+							{ __( 'Edit in the editor', 'plume' ) }
+						</Button>
+					</SavedPage>
+					{ state.to_check.length > 0 && (
+						<>
+							<h3>{ __( 'Details to fill in', 'plume' ) }</h3>
+							<ul className="plume-change-list">
+								{ state.to_check.map( ( { label, text } ) => (
+									<li key={ text }>
+										<strong>{ label }</strong>
+										<span>{ text }</span>
+									</li>
+								) ) }
+							</ul>
+						</>
+					) }
+				</div>
+			</div>
+		);
 	}
+	const isBeside = !! state && shared.beside === card;
 
 	return (
 		<div className="plume-page-card">
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
-				{ preview?.answer && <p>{ preview.answer }</p> }
-				{ ready && (
-					<ChangeList
-						changes={ preview.changes }
-						addresses={ preview.addresses }
-						proposed
-					/>
-				) }
-				{ card.edit_url ? (
-					<Button
-						__next40pxDefaultSize
-						variant="primary"
-						href={ card.edit_url }
-						onClick={ keepRequest }
-						// A new tab gets a copy of what is kept here.
-						onAuxClick={ keepRequest }
-					>
-						{ ready
-							? __( 'Open the page and apply it', 'plume' )
-							: __( 'Open the page to change it', 'plume' ) }
-					</Button>
+				{ 'discarded' === state?.state ? (
+					<p role="status">{ __( 'Discarded', 'plume' ) }</p>
 				) : (
-					<p className="plume-page-card__note">
-						{ __(
-							'This page cannot be changed from here at the moment.',
-							'plume'
+					<>
+						{ /* What was done and what was left out, wherever the page is shown. */ }
+						{ preview?.answer && <p>{ preview.answer }</p> }
+						{ ! isBeside && (
+							<Waiting
+								card={ card }
+								preview={ preview }
+								ready={ ready }
+								keepRequest={ keepRequest }
+							/>
 						) }
-					</p>
+					</>
 				) }
 			</div>
 		</div>
+	);
+}
+
+/**
+ * What a card holds while its change is not shown beside the chat.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.card        The reply's `edit_card`.
+ * @param {?Object}  props.preview     What the kept change would do.
+ * @param {boolean}  props.ready       Whether there is a change to apply.
+ * @param {Function} props.keepRequest Leaves the words for the editor.
+ * @return {ReactElement}
+ */
+function Waiting( { card, preview, ready, keepRequest } ) {
+	return (
+		<>
+			{ ready && (
+				<ChangeList
+					changes={ preview.changes }
+					addresses={ preview.addresses }
+					proposed
+				/>
+			) }
+			{ card.edit_url ? (
+				<Button
+					__next40pxDefaultSize
+					variant="primary"
+					href={ card.edit_url }
+					onClick={ keepRequest }
+					// A new tab gets a copy of what is kept here.
+					onAuxClick={ keepRequest }
+				>
+					{ ready
+						? __( 'Open the page and apply it', 'plume' )
+						: __( 'Open the page to change it', 'plume' ) }
+				</Button>
+			) : (
+				<p className="plume-page-card__note">
+					{ __(
+						'This page cannot be changed from here at the moment.',
+						'plume'
+					) }
+				</p>
+			) }
+		</>
 	);
 }

@@ -1,6 +1,6 @@
 <?php
 /**
- * Draws a new post draft, or a waiting change to a post, through the site's own front end.
+ * Draws a new post draft, or a waiting change to a post or page, through the site's own front end.
  *
  * @package Plume
  */
@@ -14,6 +14,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Core\Access;
+use Plume\PageEdit\BlockTree;
+use Plume\PageEdit\KeptChange;
+use Plume\PageEdit\PageChangeRequest;
 use Plume\PageMake\FrontFrame;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PostWriter;
@@ -39,6 +42,12 @@ final class DraftPage {
 	 * @since NEXT_VERSION
 	 */
 	public const QUERY = 'plume_draft';
+
+	/**
+	 * Query arguments that name a kept change to a page, and the page. The nonce's action is both.
+	 */
+	private const PAGE_CHANGE = 'plume_page_change';
+	private const PAGE_ID     = 'plume_page';
 
 	/**
 	 * Name of the meta tag that tells the framed draft from anything else its frame might load.
@@ -141,7 +150,14 @@ final class DraftPage {
 	 * @return void
 	 */
 	public static function serve( \WP $wp ): void {
-		if ( \is_admin() || ! isset( $_GET[ self::QUERY ] ) || ! \is_user_logged_in() ) {
+		if ( \is_admin() || ! \is_user_logged_in() ) {
+			return;
+		}
+		if ( isset( $_GET[ self::PAGE_CHANGE ] ) ) {
+			self::serve_page( $wp );
+			return;
+		}
+		if ( ! isset( $_GET[ self::QUERY ] ) ) {
 			return;
 		}
 		$plan_id = \sanitize_key( \wp_unslash( $_GET[ self::QUERY ] ) );
@@ -173,6 +189,112 @@ final class DraftPage {
 
 		self::guard_frame();
 		FrontFrame::serve( $wp, self::stand_in( $draft['title'], $draft['content'], (string) ( $plan['suggested_date'] ?? '' ) ), self::MARKER );
+	}
+
+	/**
+	 * The address of a kept change to a page, drawn in the theme.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $post_id Page.
+	 * @param string $change  The kept change.
+	 * @return string '' when it cannot be shown that way.
+	 */
+	public static function page_url( int $post_id, string $change ): string {
+		if ( ! self::enabled() || ! FrontFrame::same_origin() ) {
+			return '';
+		}
+
+		return \add_query_arg(
+			[
+				self::PAGE_CHANGE => $change,
+				self::PAGE_ID     => $post_id,
+				'_wpnonce'        => \wp_create_nonce( self::page_action( $post_id, $change ) ),
+			],
+			\home_url( '/' )
+		);
+	}
+
+	/**
+	 * Show a page with a kept change in place, for the person who asked for it. Its own
+	 * shortcodes run, so that a contact form is seen where it is.
+	 *
+	 * @param \WP $wp The request.
+	 * @return void
+	 */
+	private static function serve_page( \WP $wp ): void {
+		$post_id = isset( $_GET[ self::PAGE_ID ] ) ? \absint( $_GET[ self::PAGE_ID ] ) : 0;
+		// Not sanitize_key(), which would lower the ID's case.
+		$change = isset( $_GET[ self::PAGE_CHANGE ] ) ? \sanitize_text_field( \wp_unslash( $_GET[ self::PAGE_CHANGE ] ) ) : '';
+		$nonce  = isset( $_GET['_wpnonce'] ) ? \sanitize_key( \wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		if ( ! \wp_verify_nonce( $nonce, self::page_action( $post_id, $change ) )
+			|| ! self::enabled()
+			|| ! FrontFrame::same_origin()
+			|| ! Access::allows()
+		) {
+			return;
+		}
+
+		$kept = KeptChange::find( $change, \get_current_user_id(), $post_id );
+		// Also refuses a page this person may not change, and one that has moved on.
+		$result  = null === $kept ? null : PageChangeRequest::for_current_user()->preview_kept( $post_id, $kept );
+		$post    = \get_post( $post_id );
+		$content = null === $post || null === $result || \is_wp_error( $result ) ? null : self::marked_sections( $result['content'], $result['sections'] );
+		if ( null === $content ) {
+			return;
+		}
+
+		self::guard_frame();
+		self::serve_change(
+			$wp,
+			$post,
+			[
+				'title'   => $post->post_title,
+				'content' => $content,
+			]
+		);
+	}
+
+	/**
+	 * A page's content with each changed section numbered on its first tag.
+	 *
+	 * @param string                                         $content  Content with the change in place.
+	 * @param array<int, array{from: ?int, markup: ?string}> $sections One for each top level section, as
+	 *        PageChanges gives them. A changed one has markup.
+	 * @return string|null Null when the sections cannot be told apart.
+	 */
+	private static function marked_sections( string $content, array $sections ): ?string {
+		$tree = BlockTree::parse( $content );
+		if ( null === $tree || count( $tree ) !== count( $sections ) ) {
+			return null;
+		}
+		$number = PageChangeRequest::count_changed_sections( $sections );
+		// From the end, so that the earlier positions still hold.
+		foreach ( array_reverse( array_keys( $tree ) ) as $index ) {
+			if ( null === $sections[ $index ]['markup'] ) {
+				continue;
+			}
+			$node   = $tree[ $index ];
+			$length = $node['end'] - $node['start'];
+			$tags   = new \WP_HTML_Tag_Processor( substr( $content, $node['start'], $length ) );
+			--$number;
+			if ( $tags->next_tag() ) {
+				$tags->set_attribute( 'data-plume-part', (string) $number );
+				$content = substr_replace( $content, $tags->get_updated_html(), $node['start'], $length );
+			}
+		}
+
+		return $content;
+	}
+
+	/**
+	 * The nonce action for one kept change's address.
+	 *
+	 * @param int    $post_id Page.
+	 * @param string $change  The kept change.
+	 * @return string
+	 */
+	private static function page_action( int $post_id, string $change ): string {
+		return self::PAGE_CHANGE . '_' . $post_id . '_' . $change;
 	}
 
 	/**

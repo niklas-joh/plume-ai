@@ -457,7 +457,10 @@ export function PostChangeMarks() {
 		draw();
 		// Pictures arriving, panels opening and the window turning all move the blocks.
 		const observer = view.ResizeObserver && new view.ResizeObserver( draw );
-		observer?.observe( canvas().body );
+		// A change applied as the editor loads can come before the canvas has a body.
+		if ( canvas().body ) {
+			observer?.observe( canvas().body );
+		}
 		return () => {
 			observer?.disconnect();
 			view.cancelAnimationFrame( frame );

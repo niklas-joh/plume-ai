@@ -232,7 +232,7 @@ final class ElementorCopy {
 	 * @return bool|\WP_Error
 	 */
 	public static function publish( \WP_Post $page, string $change, string $fingerprint, array $elements ): bool|\WP_Error {
-		if ( ! ElementorPage::may_save( $page ) ) {
+		if ( ! PageWrites::may_publish( $page ) ) {
 			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
 		}
 		if ( ElementorPage::fingerprint( $page->ID ) !== $fingerprint ) {
@@ -296,7 +296,7 @@ final class ElementorCopy {
 	 * @return bool|\WP_Error
 	 */
 	public static function put_back( \WP_Post $page, string $change ): bool|\WP_Error {
-		if ( ! ElementorPage::may_save( $page ) ) {
+		if ( ! PageWrites::may_publish( $page ) ) {
 			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
 		}
 		$record = self::published( $page->ID );

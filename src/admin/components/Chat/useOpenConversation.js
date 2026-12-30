@@ -161,6 +161,36 @@ export default function useOpenConversation(
 	}
 
 	/**
+	 * Reads some of the open chat's cards again, for what may have been done with
+	 * them in another tab. A read that fails changes nothing.
+	 *
+	 * @param {number}   convId  Conversation ID.
+	 * @param {Function} isStale Whether a reply's `edit_card` may have changed.
+	 */
+	async function refreshCards( convId, isStale ) {
+		try {
+			const data = await apiFetch( {
+				path: `/plume/v1/conversations/${ convId }/messages`,
+			} );
+			// Message IDs are one series for all chats, so another chat on screen
+			// by now is left as it is.
+			const read = new Map(
+				data.map( ( m ) => [ Number( m.id ), m.edit_card ] )
+			);
+			setMessages( ( prev ) =>
+				prev.map( ( m ) => {
+					const card = read.get( Number( m.id ) );
+					return card && m.edit_card && isStale( m.edit_card )
+						? { ...m, edit_card: card }
+						: m;
+				} )
+			);
+		} catch {
+			// What is on screen stays.
+		}
+	}
+
+	/**
 	 * Adds a finished reply to the chat it answers, if that chat is on screen.
 	 *
 	 * @param {Object} body   Reply body (the JSON response, or `done` without its stream fields).
@@ -230,6 +260,7 @@ export default function useOpenConversation(
 		openCreated,
 		unload,
 		loadMessages,
+		refreshCards,
 		loadPendingPlan,
 		datePlan,
 		showReply,

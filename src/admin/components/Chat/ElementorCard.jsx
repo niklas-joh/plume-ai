@@ -5,6 +5,36 @@ import usePageChanges, { PageChangeContext } from './usePageChange';
 import './page-card.css';
 
 /**
+ * What a card says once its change is saved, with the way to the page.
+ *
+ * @example
+ * <SavedPage said="Page updated" viewUrl={ url } />
+ *
+ * @param {Object}       props
+ * @param {string}       props.said       What happened.
+ * @param {string}       props.viewUrl    Where the page is seen.
+ * @param {ReactElement} [props.children] Anything else that can be done next.
+ * @return {ReactElement}
+ */
+export function SavedPage( { said, viewUrl, children } ) {
+	return (
+		<>
+			<p role="status">{ said }</p>
+			<div className="plume-page-card__way">
+				<Button
+					__next40pxDefaultSize
+					variant="secondary"
+					href={ viewUrl }
+				>
+					{ __( 'View page', 'plume' ) }
+				</Button>
+				{ children }
+			</div>
+		</>
+	);
+}
+
+/**
  * The card of a change to an Elementor page: the changes with a tick each, and
  * what became of them. The page itself is shown beside the chat.
  *
@@ -110,29 +140,22 @@ export default function ElementorCard( { card, chatId, onPrompt } ) {
 			: /* translators: %s: a page's title. */
 				__( '“%s” is live.', 'plume' );
 		body = (
-			<>
-				<p role="status">{ sprintf( said, card.title ) }</p>
-				<div className="plume-page-card__way">
-					<Button
-						__next40pxDefaultSize
-						variant="secondary"
-						href={ state.draft ? state.before_url : state.view_url }
-					>
-						{ __( 'View page', 'plume' ) }
-					</Button>
-					<Button
-						__next40pxDefaultSize
-						variant="tertiary"
-						isBusy={ isBusy }
-						disabled={ isBusy }
-						onClick={ () =>
-							send( 'put-back', { change: card.change } )
-						}
-					>
-						{ __( 'Put back', 'plume' ) }
-					</Button>
-				</div>
-			</>
+			<SavedPage
+				said={ sprintf( said, card.title ) }
+				viewUrl={ state.draft ? state.before_url : state.view_url }
+			>
+				<Button
+					__next40pxDefaultSize
+					variant="tertiary"
+					isBusy={ isBusy }
+					disabled={ isBusy }
+					onClick={ () =>
+						send( 'put-back', { change: card.change } )
+					}
+				>
+					{ __( 'Put back', 'plume' ) }
+				</Button>
+			</SavedPage>
 		);
 	} else if ( 'restored' === state.state ) {
 		body = (

@@ -180,6 +180,11 @@
 	color: inherit;
 }
 
+/* The count above the list says what the list's first heading would. */
+.plume-page-pane__changes summary + h3 {
+	display: none;
+}
+
 .plume-draft-pane__address {
 	color: var(--plume-color-text-secondary);
 	direction: ltr;
@@ -279,9 +284,9 @@
 	color: inherit;
 }
 
-/* A laptop page, shrunk to fit: ElementorPane sets the scale. */
+/* A laptop page, shrunk to fit: useLaptopScale sets the scale. */
 .plume-draft-pane__view.is-laptop .plume-draft-pane__frame {
-	width: 1100px; /* must match LAPTOP in ElementorPane.jsx */
+	width: 1100px; /* must match LAPTOP in useLaptopScale.js */
 	height: calc(100% / var(--plume-page-scale, 1));
 	transform: scale(var(--plume-page-scale, 1));
 	transform-origin: top left;

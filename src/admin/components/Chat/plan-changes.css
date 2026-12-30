@@ -49,7 +49,7 @@
 
 .plume-plan-changes__note--warning {
 	padding: var(--plume-space-1) var(--plume-space-2);
-	border-left: 3px solid var(--plume-color-warning);
-	background: var(--diff-annotated-bg);
+	border-inline-start: 3px solid var(--plume-color-warning);
+	background: var(--diff-annotated-bg, transparent);
 	font-weight: 600;
 }

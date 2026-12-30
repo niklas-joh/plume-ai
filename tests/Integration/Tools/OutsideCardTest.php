@@ -160,7 +160,6 @@ class OutsideCardTest extends IntegrationTestCase {
 		set_transient( $key, $plan, HOUR_IN_SECONDS );
 		$this->assertSame( 'refused', $this->decide( $first, $code )['status'] );
 
-		$this->show( $first );
 		$code = $this->show( $first )['code'];
 		$this->assertSame( 'refused', $this->decide( $first, $code, 'publish it' )['status'] );
 

@@ -129,4 +129,23 @@ class PlannedPostsTest extends IntegrationTestCase {
 
 		$this->assertSame( 2, PlannedPosts::waiting_count() );
 	}
+
+	public function test_the_calendar_opens_on_the_earliest_draft_waiting_for_review(): void {
+		$this->draft( $this->day( 100 ) );
+		$this->draft( $this->day( 40 ) );
+		$this->draft( $this->day( -40 ) );
+		$this->draft( $this->day( 0 ), false );
+
+		wp_set_current_user( self::$editor_user_id );
+
+		$this->assertSame( substr( $this->day( 40 ), 0, 7 ), PlannedPosts::first_waiting_month() );
+	}
+
+	public function test_the_calendar_has_no_month_to_open_on_when_nothing_is_waiting(): void {
+		$this->draft( $this->day( -1 ) );
+
+		wp_set_current_user( self::$editor_user_id );
+
+		$this->assertSame( '', PlannedPosts::first_waiting_month() );
+	}
 }

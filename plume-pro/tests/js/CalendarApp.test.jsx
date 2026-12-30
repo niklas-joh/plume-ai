@@ -156,6 +156,14 @@ describe( 'CalendarApp', () => {
 		).toBe( '2026-03-15' );
 	} );
 
+	it( 'opens on the month of the first draft waiting for review', async () => {
+		window.plumeData.calendar.openMonth = '2026-04';
+		await mount();
+		expect( container.querySelector( 'h2' ).textContent ).toBe( 'April 2026' );
+		await click( button( 'Previous month' ) );
+		expect( container.querySelector( 'h2' ).textContent ).toBe( 'March 2026' );
+	} );
+
 	it( 'puts each post on its site-local day with title, time, status and edit link', async () => {
 		apiFetch.mockResolvedValue(
 			response( [

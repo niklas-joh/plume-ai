@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Extension\ScheduledPosts;
+use Plume\Pro\Runs\PlannedPosts;
 
 /**
  * Renders the Plume calendar admin page.
@@ -72,12 +73,14 @@ class CalendarPage {
 	 *   still checks `edit_post` and `publish_posts` on every write.
 	 * - `minLeadMinutes`, how far ahead a scheduled time must be
 	 *   (ScheduledPosts::LEAD_SECONDS), so the screen applies one number, not a copy.
+	 * - `openMonth`, the month (`Y-m`) of the earliest planned draft waiting for review, or ''. The
+	 *   screen opens there, so the "drafts to review" links lead to the drafts they count.
 	 *
 	 * `websiteUrl` and `settingsUrl` sit at the top level because the shared
 	 * out-of-credits notice reads them there.
 	 *
 	 * @since 2.5.0
-	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int}}
+	 * @return array{nonce: string, adminUrl: string, websiteUrl: string, settingsUrl: string, calendar: array{userId: int, canEditOthers: bool, writeUrl: string, canMove: bool, minLeadMinutes: int, openMonth: string}}
 	 */
 	public static function data(): array {
 		$user_id = \get_current_user_id();
@@ -94,6 +97,7 @@ class CalendarPage {
 				'writeUrl'       => $allowed ? ScheduledPosts::write_url() : '',
 				'canMove'        => ScheduledPosts::allowed( $user_id ),
 				'minLeadMinutes' => intdiv( ScheduledPosts::LEAD_SECONDS, 60 ),
+				'openMonth'      => PlannedPosts::first_waiting_month(),
 			],
 		];
 	}

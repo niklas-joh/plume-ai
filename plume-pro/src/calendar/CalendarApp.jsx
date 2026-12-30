@@ -145,8 +145,9 @@ const shift = ( { year, month0 }, step ) => {
  *
  * Posts can be moved when the server allows it (`canMove`): drag a scheduled post
  * or draft to another day, or use its "Change date" popover, which is also the
- * keyboard and touch route. The month opens on today in the site's time zone, as a table from
- * 783px and as a list below it; the user's choice wins afterwards.
+ * keyboard and touch route. It opens on the month of the earliest planned draft waiting for
+ * review (`openMonth`), else on today's in the site's time zone, as a table from 783px and as
+ * a list below it; the user's choice wins afterwards.
  *
  * @return {ReactElement} The screen.
  */
@@ -159,6 +160,7 @@ export default function CalendarApp() {
 		userId,
 		writeUrl = '',
 		minLeadMinutes,
+		openMonth,
 	} = window.plumeData?.calendar ?? {};
 	const canMove = canMovePosts( window.plumeData?.calendar );
 	const today = todayIso();
@@ -169,7 +171,7 @@ export default function CalendarApp() {
 			: VIEW_MONTH
 	);
 	const [ visibleMonth, setAnchor ] = useState( () =>
-		visibleMonthFromIso( today )
+		visibleMonthFromIso( openMonth || today )
 	);
 	const [ focusDay, setFocusDay ] = useState( '' );
 	// The post being dragged, and the one whose control should get focus back.

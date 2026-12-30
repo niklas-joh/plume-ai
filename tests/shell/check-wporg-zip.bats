@@ -19,6 +19,7 @@ setup() {
   done
   mkdir -p "$WORK/plume/assets/card"
   printf 'console.log(1);\n' > "$WORK/plume/assets/card/index.js"
+  printf '<?php return [];\n' > "$WORK/plume/assets/card/index.asset.php"
   printf '.a{}\n' > "$WORK/plume/assets/card/index.css"
   mkdir -p "$WORK/plume/assets/samples"
   printf 'x' > "$WORK/plume/assets/samples/cafe.webp"

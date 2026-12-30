@@ -25,8 +25,8 @@ const config = {
 	},
 };
 
-// The card an AI app draws runs where there is no WordPress to take React and the
-// @wordpress packages from, so it carries its own.
+// The card an AI app draws is one page with everything inside. React and the @wordpress
+// packages stay outside the build, and PHP puts WordPress's own copies into the page.
 const cardConfig = {
 	...defaultConfig,
 	entry: {
@@ -41,7 +41,6 @@ const cardConfig = {
 	plugins: defaultConfig.plugins.filter(
 		( plugin ) =>
 			! [
-				'DependencyExtractionWebpackPlugin',
 				'RtlCssPlugin',
 				'CopyPlugin',
 				'BlocksManifestPlugin',

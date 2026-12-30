@@ -477,10 +477,41 @@ final class OutsideCard {
 		$css    = (string) \file_get_contents( PLUME_DIR . 'assets/card/index.css' );
 		$script = (string) \file_get_contents( PLUME_DIR . self::SCRIPT );
 		// phpcs:enable
+		$asset  = require PLUME_DIR . 'assets/card/index.asset.php';
+		$script = self::libraries( (array) $asset['dependencies'] ) . $script;
 
 		return $open . '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'
 			. $css . '</style></head><body><div id="plume-card"></div><script>window.plumeCardWords='
 			. \str_replace( '</', '<\/', $words ? $words : 'null' ) . ';</script><script>'
 			. \str_replace( '</script', '<\/script', $script ) . '</script></body></html>';
+	}
+
+	/**
+	 * WordPress's own copies of what the card is built on, React among them, each after what it
+	 * needs, so that they can go into the page.
+	 *
+	 * @param string[] $handles Script handles the built card asks for.
+	 * @return string
+	 */
+	private static function libraries( array $handles ): string {
+		$scripts = \wp_scripts();
+		$code    = [];
+		$add     = static function ( string $handle ) use ( &$add, &$code, $scripts ): void {
+			$script = $scripts->registered[ $handle ] ?? null;
+			if ( null === $script || isset( $code[ $handle ] ) ) {
+				return;
+			}
+			\array_map( $add, $script->deps );
+			$src = (string) $script->src;
+			// WordPress's own are registered by path, one replaced by a plugin by address.
+			$path = \str_starts_with( $src, '/' )
+				? ABSPATH . \ltrim( $src, '/' )
+				: \str_replace( \plugins_url(), WP_PLUGIN_DIR, $src );
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A local script file.
+			$code[ $handle ] = \is_readable( $path ) ? (string) \file_get_contents( $path ) : '';
+		};
+		\array_map( $add, $handles );
+
+		return \implode( ";\n", $code ) . ";\n";
 	}
 }

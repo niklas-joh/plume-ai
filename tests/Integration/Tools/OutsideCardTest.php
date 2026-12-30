@@ -44,11 +44,11 @@ class OutsideCardTest extends IntegrationTestCase {
 	private string $app;
 
 	/**
-	 * A stand-in for the built card, made only where the plugin has not been built.
+	 * Stand-ins for the built card, made only where the plugin has not been built.
 	 *
-	 * @var string
+	 * @var string[]
 	 */
-	private string $stand_in = '';
+	private array $stand_ins = [];
 
 	/**
 	 * Sign in an administrator, as their browser and their app.
@@ -68,11 +68,18 @@ class OutsideCardTest extends IntegrationTestCase {
 		$this->use_app( $this->app );
 
 		// The card is only offered once it has been built, and these tests do not need the build.
-		$script = PLUME_DIR . 'assets/card/index.js';
-		if ( ! is_readable( $script ) ) {
-			wp_mkdir_p( dirname( $script ) );
-			file_put_contents( $script, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A test file.
-			$this->stand_in = $script;
+		$built = [
+			'index.js'        => '',
+			'index.css'       => '',
+			'index.asset.php' => "<?php return [ 'dependencies' => [ 'wp-i18n' ], 'version' => '1' ];",
+		];
+		foreach ( $built as $name => $content ) {
+			$file = PLUME_DIR . 'assets/card/' . $name;
+			if ( ! is_readable( $file ) ) {
+				wp_mkdir_p( dirname( $file ) );
+				file_put_contents( $file, $content ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A test file.
+				$this->stand_ins[] = $file;
+			}
 		}
 	}
 
@@ -83,9 +90,7 @@ class OutsideCardTest extends IntegrationTestCase {
 	 */
 	public function tear_down(): void {
 		unset( $_COOKIE[ LOGGED_IN_COOKIE ], $GLOBALS['wp_rest_application_password_uuid'] );
-		if ( '' !== $this->stand_in ) {
-			wp_delete_file( $this->stand_in );
-		}
+		array_map( 'wp_delete_file', $this->stand_ins );
 		parent::tear_down();
 	}
 
@@ -269,6 +274,21 @@ class OutsideCardTest extends IntegrationTestCase {
 		foreach ( $tools as $tool ) {
 			$this->assertSame( [ 'app' ], $tool['meta']['ui']['visibility'] );
 		}
+	}
+
+	/**
+	 * An app cannot load scripts from the site, so those of WordPress that the card runs on come
+	 * inside its page.
+	 *
+	 * @return void
+	 */
+	public function test_the_cards_page_carries_what_it_runs_on(): void {
+		require_once dirname( __DIR__, 2 ) . '/stubs/mcp-adapter.php';
+
+		$page = ( OutsideCard::resources()[0]->handler )()[0]['text'];
+
+		$i18n = ABSPATH . ltrim( wp_scripts()->registered['wp-i18n']->src, '/' );
+		$this->assertStringContainsString( (string) file_get_contents( $i18n ), $page ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A core file.
 	}
 
 	/**

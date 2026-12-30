@@ -3,7 +3,11 @@
  */
 
 const waiting = new Map();
-const handlers = { ping: () => {}, 'ui/resource-teardown': () => {} };
+// A Map, so that a message cannot name something every object has.
+const handlers = new Map( [
+	[ 'ping', () => {} ],
+	[ 'ui/resource-teardown', () => {} ],
+] );
 let lastId = 0;
 
 const send = ( message ) =>
@@ -41,7 +45,7 @@ export function request( method, params ) {
  * @param {Function} handler Gets what it carries.
  */
 export function on( method, handler ) {
-	handlers[ method ] = handler;
+	handlers.set( method, handler );
 }
 
 window.addEventListener( 'message', ( { source, data } ) => {
@@ -50,7 +54,7 @@ window.addEventListener( 'message', ( { source, data } ) => {
 	}
 	const { id, method, params, result, error } = data;
 	if ( method ) {
-		const handler = handlers[ method ];
+		const handler = handlers.get( method );
 		handler?.( params );
 		if ( id !== undefined ) {
 			send(

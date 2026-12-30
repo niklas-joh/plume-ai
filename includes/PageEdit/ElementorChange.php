@@ -297,7 +297,7 @@ final class ElementorChange {
 		$shown = [
 			'state'      => 'gone',
 			'draft'      => ! $live,
-			'may_save'   => ElementorPage::may_save( $page ),
+			'may_save'   => PageWrites::may_publish( $page ),
 			'edit_url'   => \add_query_arg(
 				[
 					'post'   => $page->ID,
@@ -430,7 +430,7 @@ final class ElementorChange {
 	 * @return \WP_Error|null
 	 */
 	private static function unwritable( \WP_Post $post, array $elements ): ?\WP_Error {
-		if ( ! ElementorPage::may_save( $post ) ) {
+		if ( ! PageWrites::may_publish( $post ) ) {
 			return ElementorPage::refuse( 'plume_page_forbidden', \__( 'You may edit this page but not publish it.', 'plume' ), 403 );
 		}
 		$blocked = ElementorCopy::blocking( $post );

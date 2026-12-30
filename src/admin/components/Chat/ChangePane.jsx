@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { Button, Notice } from '@wordpress/components';
+import { Notice } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
-import { Eye, Pencil, Trash2 } from 'lucide-react';
+import ChangeActions from './ChangeActions';
 import ChangeList from './ChangeList';
 import DraftDialogs from './DraftDialogs';
 import DraftFrame from './DraftFrame';
 import ReviewPreviewStatus from './ReviewPreviewStatus';
-import { isGoodChange, markChanges, still, unpin } from './draftDocument';
+import { changeKind, eachPart } from './draftDocument';
 import executePlan from './executePlan';
 import usePlanActions from './usePlanActions';
 import usePlanPreview from './usePlanPreview';
@@ -91,29 +91,10 @@ export default function ChangePane( {
 
 	const parts = version?.preview.parts ?? 0;
 	const kind = useMemo(
-		() => ( {
-			label: __( 'Changed post', 'plume' ),
-			isGood: ( doc, frame ) => {
-				// Nothing new may wait behind a folded section, so all are opened before the
-				// check. Sections that share a name would close each other.
-				doc?.querySelectorAll( 'details' ).forEach( ( section ) => {
-					section.removeAttribute( 'name' );
-					section.open = true;
-				} );
-				return isGoodChange( doc, frame.clientWidth, parts );
-			},
-			prepare: ( doc ) => {
-				still( doc );
-				unpin( doc );
-			},
-			mark: markChanges,
-		} ),
+		() => changeKind( __( 'Changed post', 'plume' ), parts ),
 		[ parts ]
 	);
-	const runs = useMemo(
-		() => Array.from( { length: parts }, ( _, i ) => [ i, i ] ),
-		[ parts ]
-	);
+	const runs = useMemo( () => eachPart( parts ), [ parts ] );
 
 	const publishes = shown?.preview.changes?.some(
 		( change ) => change.field === 'status' && change.visibility === 'live'
@@ -144,60 +125,23 @@ export default function ChangePane( {
 
 	return (
 		<div className="plume-draft-pane">
-			<div className="plume-draft-pane__actions">
-				<Button
-					className="plume-draft-pane__discard"
-					variant="tertiary"
-					icon={ isPhone ? <Trash2 size={ 20 } /> : undefined }
-					label={ isPhone ? __( 'Discard', 'plume' ) : undefined }
-					disabled={ held }
-					accessibleWhenDisabled
-					onClick={ () => setDialog( 'discard' ) }
-				>
-					{ isPhone ? null : __( 'Discard', 'plume' ) }
-				</Button>
-				{ inTheme && (
-					<Button
-						variant="tertiary"
-						href={ url }
-						target="_blank"
-						rel="noreferrer"
-						icon={ isPhone ? <Eye size={ 20 } /> : undefined }
-						label={ isPhone ? __( 'Preview', 'plume' ) : undefined }
-					>
-						{ isPhone ? null : __( 'Preview', 'plume' ) }
-					</Button>
-				) }
-				{ editUrl && (
-					<Button
-						variant={ isPhone ? 'tertiary' : 'secondary' }
-						href={ editUrl }
-						target="_blank"
-						rel="noreferrer"
-						icon={ isPhone ? <Pencil size={ 20 } /> : undefined }
-						label={
-							isPhone
-								? __( 'Edit in the editor', 'plume' )
-								: undefined
-						}
-					>
-						{ isPhone ? null : __( 'Edit in the editor', 'plume' ) }
-					</Button>
-				) }
-				<Button
-					variant="primary"
-					isBusy={ isSaving }
-					disabled={ locked }
-					accessibleWhenDisabled
-					onClick={ () =>
-						publishes ? setDialog( 'publish' ) : apply()
-					}
-				>
-					{ publishes
+			<ChangeActions
+				isPhone={ isPhone }
+				held={ held }
+				locked={ locked }
+				isSaving={ isSaving }
+				previewUrl={ inTheme ? url : '' }
+				editUrl={ editUrl }
+				applyLabel={
+					publishes
 						? __( 'Apply and publish', 'plume' )
-						: __( 'Apply update', 'plume' ) }
-				</Button>
-			</div>
+						: __( 'Apply update', 'plume' )
+				}
+				onDiscard={ () => setDialog( 'discard' ) }
+				onApply={ () =>
+					publishes ? setDialog( 'publish' ) : apply()
+				}
+			/>
 
 			{ error && status !== 'error' && (
 				<Notice status="error" onRemove={ () => setError( null ) }>

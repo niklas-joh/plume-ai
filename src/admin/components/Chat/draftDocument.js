@@ -259,11 +259,12 @@ export function around( boxes ) {
 /**
  * Draw one line round each run of changed parts of a draft.
  *
- * @param {Document}        doc  The frame's document.
- * @param {Array<number[]>} runs From changedRuns().
+ * @param {Document}          doc     The frame's document.
+ * @param {Array<number[]>}   runs    From changedRuns().
+ * @param {HTMLIFrameElement} [frame] The frame, which may be shown shrunk.
  * @return {?number} As drawLines().
  */
-export function markChanges( doc, runs ) {
+export function markChanges( doc, runs, frame ) {
 	const areas = [];
 	runs.forEach( ( [ from, to ] ) => {
 		const boxes = [];
@@ -278,7 +279,54 @@ export function markChanges( doc, runs ) {
 		}
 	} );
 
-	return drawLines( doc, areas );
+	return drawLines( doc, areas, scaleOf( frame ) );
+}
+
+/**
+ * How much a frame is shown shrunk.
+ *
+ * @param {HTMLIFrameElement} [frame] The frame.
+ * @return {number} 1 when it is shown as it is.
+ */
+export function scaleOf( frame ) {
+	return frame?.getBoundingClientRect().width / frame?.clientWidth || 1;
+}
+
+/**
+ * The parts the server marked as changed, each a run of its own.
+ *
+ * @param {number} count How many there are, numbered from 0.
+ * @return {Array<number[]>} As markChanges() takes them.
+ */
+export function eachPart( count ) {
+	return Array.from( { length: count }, ( _, i ) => [ i, i ] );
+}
+
+/**
+ * How DraftFrame checks, stills and marks a saved post or page with a change in it.
+ *
+ * @param {string} label The frame's name.
+ * @param {number} count How many parts the server marked.
+ * @return {Object} `{label, isGood, prepare, mark}`.
+ */
+export function changeKind( label, count ) {
+	return {
+		label,
+		isGood: ( doc, frame ) => {
+			// Nothing new may wait behind a folded section, so all are opened before the
+			// check. Sections that share a name would close each other.
+			doc?.querySelectorAll( 'details' ).forEach( ( section ) => {
+				section.removeAttribute( 'name' );
+				section.open = true;
+			} );
+			return isGoodChange( doc, frame.clientWidth, count );
+		},
+		prepare: ( doc ) => {
+			still( doc );
+			unpin( doc );
+		},
+		mark: markChanges,
+	};
 }
 
 /**

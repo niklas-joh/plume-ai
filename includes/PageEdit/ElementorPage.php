@@ -107,17 +107,6 @@ final class ElementorPage {
 	}
 
 	/**
-	 * Whether what visitors see can be changed by this person, not only a draft.
-	 *
-	 * @since NEXT_VERSION
-	 * @param \WP_Post $post Page.
-	 * @return bool
-	 */
-	public static function may_save( \WP_Post $post ): bool {
-		return ! \in_array( $post->post_status, [ 'publish', 'private', 'future' ], true ) || \current_user_can( 'publish_post', $post->ID );
-	}
-
-	/**
 	 * The page's elements as stored.
 	 *
 	 * @since NEXT_VERSION

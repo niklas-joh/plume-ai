@@ -17,6 +17,7 @@ import Composer from './Composer';
 import ReviewDrawer from './ReviewDrawer';
 import DraftPane from './DraftPane';
 import ElementorPane from './ElementorPane';
+import PageChangePane from './PageChangePane';
 import ChangePane from './ChangePane';
 import usePageChanges, {
 	PageChangeContext,
@@ -264,6 +265,7 @@ export default function ChatApp() {
 		openCreated,
 		unload,
 		loadMessages,
+		refreshMessages,
 		loadPendingPlan,
 		datePlan,
 		showReply,
@@ -315,7 +317,7 @@ export default function ChatApp() {
 		drawn && isPostChange( drawerPlan ) ? drawerPlan : null;
 	const besideReview =
 		! inEditor && ! besidePlan && ! besideChange ? drawerPlan : null;
-	// A change to an Elementor page is seen there too, while it waits.
+	// A change to a page is seen there too, while it waits.
 	const pageChangeOf = usePageChanges();
 	const besidePage =
 		inEditor || drawerPlan
@@ -828,6 +830,19 @@ export default function ChatApp() {
 	) : null;
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
+
+	// A change applied in the editor, in another tab, is no longer kept, so the
+	// chat is read again on the way back to it.
+	const waitsOnBlocks =
+		!! besidePage && ! besidePage.card.elementor && ! isLoading;
+	useEffect( () => {
+		if ( ! waitsOnBlocks ) {
+			return undefined;
+		}
+		const again = () => refreshMessages( activeConvId );
+		window.addEventListener( 'focus', again );
+		return () => window.removeEventListener( 'focus', again );
+	}, [ waitsOnBlocks, activeConvId ] ); // eslint-disable-line react-hooks/exhaustive-deps
 	const outOfCredits = !! credits && credits.left <= 0;
 	// Not for a zero balance: the figure is cached, so the service decides.
 	const cannotSend =
@@ -1191,13 +1206,16 @@ export default function ChatApp() {
 			: { className };
 
 	let tabLabel;
-	if ( besidePage ) {
+	if ( besidePage?.card.elementor ) {
 		tabLabel = __( 'Page', 'plume' );
-	} else if ( 'update' === drawerPlan?.plan_type ) {
+	} else if ( besidePage || 'update' === drawerPlan?.plan_type ) {
 		tabLabel = __( 'Changes', 'plume' );
 	}
 
 	const History = inEditor ? HistoryPanel : HistoryModal;
+	const PagePane = besidePage?.card.elementor
+		? ElementorPane
+		: PageChangePane;
 
 	return (
 		<Screen
@@ -1260,7 +1278,7 @@ export default function ChatApp() {
 						) }
 						{ besideReview && reviewDrawer }
 						{ besidePage && (
-							<ElementorPane
+							<PagePane
 								key={ beside }
 								page={ besidePage }
 								isBusy={ isLoading }

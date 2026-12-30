@@ -55,6 +55,17 @@ final class PageWrites {
 	}
 
 	/**
+	 * Whether what visitors see can be changed by this person, not only a draft.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Page.
+	 * @return bool
+	 */
+	public static function may_publish( \WP_Post $post ): bool {
+		return ! \in_array( $post->post_status, [ 'publish', 'private', 'future' ], true ) || \current_user_can( 'publish_post', $post->ID );
+	}
+
+	/**
 	 * Refuse while another person has the page open in the editor.
 	 *
 	 * @since NEXT_VERSION

@@ -31,6 +31,9 @@ export default function useOpenConversation(
 ) {
 	const [ activeConvId, setActiveConvId ] = useState( null );
 	const [ messages, setMessages ] = useState( [] );
+	// Read by `refreshMessages`, to tell whether the chat moved on while it read.
+	const messagesRef = useRef( messages );
+	messagesRef.current = messages;
 	// The open conversation, for code that resumes after a wait: a reply must
 	// never be added to another chat than the one it answers.
 	const activeConvRef = useRef( null );
@@ -161,6 +164,31 @@ export default function useOpenConversation(
 	}
 
 	/**
+	 * Reads the open chat again, for what may have changed in another tab. A read
+	 * that fails, or one the chat has moved on from, changes nothing.
+	 *
+	 * @param {number} convId Conversation ID.
+	 */
+	async function refreshMessages( convId ) {
+		const before = messagesRef.current;
+		try {
+			const data = await apiFetch( {
+				path: `/plume/v1/conversations/${ convId }/messages`,
+			} );
+			if (
+				activeConvRef.current === convId &&
+				messagesRef.current === before
+			) {
+				setMessages(
+					withFailedSend( data, failedSendsRef.current.get( convId ) )
+				);
+			}
+		} catch {
+			// What is on screen stays.
+		}
+	}
+
+	/**
 	 * Adds a finished reply to the chat it answers, if that chat is on screen.
 	 *
 	 * @param {Object} body   Reply body (the JSON response, or `done` without its stream fields).
@@ -230,6 +258,7 @@ export default function useOpenConversation(
 		openCreated,
 		unload,
 		loadMessages,
+		refreshMessages,
 		loadPendingPlan,
 		datePlan,
 		showReply,

@@ -441,8 +441,8 @@ final class TurnRunner {
 						$message = $prepared['reply'];
 					} elseif ( $prepared['ready'] ) {
 						$message = $prepared['replaces']
-							? __( 'Here is the change for that page, together with the one you had not applied yet. Check it below, then open the page to apply it.', 'plume' )
-							: __( 'Here is the change for that page. Check it below, then open the page to apply it.', 'plume' );
+							? __( 'Here is the change for that page, together with the one you had not applied yet.', 'plume' )
+							: __( 'Here is the change for that page.', 'plume' );
 					} elseif ( $prepared['replaces'] ) {
 						$message = WaitingChange::dropped_message();
 					} elseif ( '' !== $prepared['change'] ) {

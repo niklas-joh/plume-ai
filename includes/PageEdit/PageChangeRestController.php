@@ -21,7 +21,8 @@ use Plume\Tools\ToolRegistry;
 
 /**
  * `POST /page-changes/{id}` asks for a change, `GET /page-changes/{id}/earlier` gives back
- * the page as it was before. Neither saves the page.
+ * the page as it was before. Neither saves the page. `POST /page-changes/{id}/save` saves a
+ * change the person was shown beside the chat, and `/discard` forgets it.
  *
  * @since NEXT_VERSION
  */
@@ -131,6 +132,23 @@ final class PageChangeRestController {
 			]
 		);
 
+		foreach ( [ 'save', 'discard' ] as $name ) {
+			RestApi::register(
+				'/page-changes/(?P<post_id>\d+)/' . $name,
+				$permission,
+				[
+					'methods'  => \WP_REST_Server::CREATABLE,
+					'callback' => [ self::class, $name ],
+					'args'     => [
+						'change' => [
+							'type'     => 'string',
+							'required' => true,
+						],
+					],
+				]
+			);
+		}
+
 		RestApi::register(
 			'/page-changes/(?P<post_id>\d+)/earlier',
 			$permission,
@@ -172,7 +190,7 @@ final class PageChangeRestController {
 	public static function apply( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$post_id = (int) $request['post_id'];
 		$id      = (string) $request->get_param( 'change' );
-		$gone    = new \WP_Error( 'plume_page_change_gone', \__( 'That change can no longer be applied. Use the newest card in the chat, or ask for it again.', 'plume' ), [ 'status' => 410 ] );
+		$gone    = PageChangeRequest::gone();
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		$lock = 'plume_page_apply_' . md5( $id );
 		if ( ! \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS ) ) {
@@ -194,6 +212,49 @@ final class PageChangeRestController {
 		} finally {
 			\WP_Upgrader::release_lock( $lock );
 		}
+	}
+
+	/**
+	 * Apply a change that was worked out from chat to the saved page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function save( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$result = self::requests()->save_kept( (int) $request['post_id'], (string) $request->get_param( 'change' ) );
+
+		return \is_wp_error( $result ) ? $result : new \WP_REST_Response( $result );
+	}
+
+	/**
+	 * Forget a change the person does not want.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public static function discard( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		$post_id = (int) $request['post_id'];
+		$post    = self::editor()->access( $post_id );
+		if ( \is_wp_error( $post ) ) {
+			return $post;
+		}
+		$id     = (string) $request->get_param( 'change' );
+		$result = PageChangeRequest::alone(
+			static function () use ( $id, $post_id ): array|\WP_Error {
+				if ( null === KeptChange::find( $id, \get_current_user_id(), $post_id ) ) {
+					return PageChangeRequest::gone();
+				}
+				KeptChange::forget( $id );
+
+				return [ 'state' => 'discarded' ];
+			},
+			// The same lock as saving, so that the two cannot cross.
+			'page_' . $post_id
+		);
+
+		return \is_wp_error( $result ) ? $result : new \WP_REST_Response( $result );
 	}
 
 	/**

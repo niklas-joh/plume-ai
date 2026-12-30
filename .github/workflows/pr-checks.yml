@@ -921,9 +921,10 @@ jobs:
   # Each test class skips (not fails) when the required secret is absent.
   # Tier-gating tests need no secrets — they run unconditionally.
   #
-  # Each run spends real credits against the CI site token's monthly Worker-side
-  # quota (free tier = 100/month) and real Anthropic credits, so it only runs
-  # when it can tell us something. It skips while the PR is a draft.
+  # The proxy tests run against the test service, where they set the CI site's
+  # credits back to zero first, so no monthly limit stops them. Each run still
+  # spends real Anthropic credits, so it only runs when it can tell us
+  # something. It skips while the PR is a draft.
   #
   # It is eligible when a PR changes the hot path for what users send to the AI
   # (the `live_api` filter above), when the PR carries the `run-live-tests`
@@ -1003,7 +1004,6 @@ jobs:
           set: ${{ inputs.live_set || 'core' }}
           claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
           ci-site-token: ${{ secrets.PLUME_CI_SITE_TOKEN }}
-          proxy-url: ${{ secrets.PLUME_PROXY_URL }}
 
   # ── Cloud: PHP Integration Tests (wp-env) ─────────────────────────────────
   # Runs tests/Integration/ against a real WordPress instance provided by

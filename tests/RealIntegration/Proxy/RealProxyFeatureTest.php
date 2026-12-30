@@ -7,6 +7,8 @@
  * that require the proxy tier, not just chat. These use the CI site's credits, so only the chat
  * check runs on a pull request.
  *
+ * CI points them at the test service (the dev Worker), where the credits are reset first.
+ *
  * SKIPPED when PLUME_CI_SITE_TOKEN is absent.
  *
  * @package Plume\Tests\RealIntegration\Proxy
@@ -17,6 +19,7 @@ declare( strict_types=1 );
 namespace Plume\Tests\RealIntegration\Proxy;
 
 use Plume\Tests\RealIntegration\RealIntegrationTestCase;
+use Plume\Tests\RealTasks\WorkerAllowance;
 use Plume\Proxy\SiteRegistration;
 use Plume\Tiers\TierConfig;
 
@@ -29,6 +32,34 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 		self::skip_without_proxy_token();
+		self::reset_site_credits();
+	}
+
+	/**
+	 * Start from zero, so a run never stops because earlier runs used the month's credits.
+	 *
+	 * Only the test service can do this. Anywhere else, or if it fails, the run says so and
+	 * goes on with what is left.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private static function reset_site_credits(): void {
+		$url = self::proxy_url();
+		// set_aside() is never paired with restore() here: the count is meant to stay at zero.
+		$problem = ( new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) ) )->set_aside();
+		if ( '' !== $problem ) {
+			fwrite( STDOUT, "::warning::The test site's credits were not reset: {$problem}.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI test output.
+		}
+	}
+
+	/**
+	 * The Worker address with no trailing slash, or '' when PLUME_PROXY_URL is unset.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	private static function proxy_url(): string {
+		return rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
 	}
 
 	/**
@@ -45,9 +76,9 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 		// Inject the real CI site token so ProxyClient sends valid Bearer auth.
 		update_option( SiteRegistration::OPTION_TOKEN, getenv( 'PLUME_CI_SITE_TOKEN' ) ?: '' );
 
-		$proxy_url = getenv( 'PLUME_PROXY_URL' );
-		if ( false !== $proxy_url && '' !== $proxy_url ) {
-			update_option( 'plume_proxy_url', rtrim( $proxy_url, '/' ) );
+		$proxy_url = self::proxy_url();
+		if ( '' !== $proxy_url ) {
+			update_option( 'plume_proxy_url', $proxy_url );
 		}
 
 		// Plume credits, with no provider key of the run's in reach, so every call goes to the Worker.

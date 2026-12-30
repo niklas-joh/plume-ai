@@ -47,16 +47,27 @@ class PlansRestController {
 	private PlanApplier $applier;
 
 	/**
+	 * Where the person approves, for the count of approved suggestions.
+	 *
+	 * @var string
+	 */
+	private string $approved_on;
+
+	/**
 	 * Inject dependencies for plan execution.
 	 *
 	 * @since 1.8.0
 	 * @since 1.9.0 Replaced the ToolExecutor dependency with PostWriter.
+	 * @since NEXT_VERSION Takes where the person approves.
 	 * @param PostWriter $post_writer PostWriter service for create/update operations.
+	 * @param string     $approved_on `plume` for its own review, or `card` for the card in an AI app.
 	 */
 	public function __construct(
 		PostWriter $post_writer,
+		string $approved_on = 'plume',
 	) {
-		$this->applier = new PlanApplier( $post_writer );
+		$this->applier     = new PlanApplier( $post_writer );
+		$this->approved_on = $approved_on;
 	}
 
 	/**
@@ -275,7 +286,7 @@ class PlansRestController {
 
 		\delete_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
 		if ( ! empty( $plan['outside'] ) ) {
-			Telemetry::record( 'suggestion_approved', [ 'where' => 'plume' ] );
+			Telemetry::record( 'suggestion_approved', [ 'where' => $this->approved_on ] );
 		}
 
 		// So the reply that proposed the plan still offers next steps after a reload.

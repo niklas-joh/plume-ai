@@ -1,0 +1,210 @@
+/* The card stands alone in another app's frame, so it styles everything it shows. */
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html,
+body {
+	margin: 0;
+	background: transparent;
+}
+
+body {
+	color: var(--plume-color-text-primary);
+	font: var(--plume-text-base)/1.6 var(--plume-font-sans);
+}
+
+:root {
+	color-scheme: light;
+	--plume-card-main-bg: #0b2540;
+	--plume-card-main-text: #fff;
+}
+
+:root[data-theme="dark"] {
+	color-scheme: dark;
+	--plume-color-bg: #1e1f22;
+	--plume-color-surface: #27282c;
+	--plume-color-border: #3f4147;
+	--plume-color-text-primary: #ececee;
+	--plume-color-text-secondary: #b6b8bf;
+	--plume-color-success-text: #86efac;
+	--plume-color-warning-text: #fcd34d;
+	--plume-color-error-text: #fca5a5;
+	--plume-color-success-subtle: rgba(34, 197, 94, 0.18);
+	--plume-color-error-subtle: rgba(239, 68, 68, 0.18);
+	--plume-card-main-bg: #dbe7f7;
+	--plume-card-main-text: #0b2540;
+}
+
+.screen-reader-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.plume-card:not(:empty) {
+	overflow: hidden;
+	border: 1px solid var(--plume-color-border);
+	border-radius: var(--plume-radius-lg);
+	background: var(--plume-color-bg);
+}
+
+.plume-card__header,
+.plume-card__footer {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2);
+	padding: var(--plume-space-3) var(--plume-space-4);
+}
+
+.plume-card__header {
+	overflow-wrap: anywhere;
+}
+
+.plume-card__header strong {
+	font-size: var(--plume-text-lg);
+}
+
+.plume-card__pill {
+	padding: 0 var(--plume-space-2);
+	border-radius: 99px;
+	background: var(--plume-color-surface);
+	color: var(--plume-color-text-secondary);
+	font-size: var(--plume-text-sm);
+	font-weight: 600;
+}
+
+.plume-card__pill--live {
+	background: var(--plume-color-success-subtle);
+	color: var(--plume-color-success-text);
+}
+
+.plume-card__folded,
+.plume-card__site {
+	color: var(--plume-color-text-secondary);
+	font-size: var(--plume-text-sm);
+}
+
+/* The text scrolls by itself, so that the buttons stay in view. */
+.plume-card__body {
+	max-height: 380px;
+	overflow: auto;
+	padding: var(--plume-space-4);
+	border-block-start: 1px solid var(--plume-color-border);
+	overflow-wrap: anywhere;
+}
+
+.plume-card__body :is(h1, h2, h3) {
+	font-size: var(--plume-text-lg);
+	line-height: 1.4;
+}
+
+.plume-card__body a {
+	color: inherit;
+}
+
+/* In a new post nothing was there before, so nothing is marked as added. */
+.plume-card--new .plume-inline-diff__row--added {
+	color: inherit;
+}
+
+.plume-card--new .plume-inline-diff__row--added > div {
+	text-decoration: none;
+}
+
+.plume-plan-changes dl,
+.plume-plan-changes dd {
+	margin: 0;
+}
+
+.plume-card__body .plume-plan-changes__heading {
+	margin: 0 0 var(--plume-space-2);
+	font-size: var(--plume-text-base);
+}
+
+.plume-plan-changes {
+	margin-block-end: var(--plume-space-3);
+}
+
+.plume-plan-changes dt,
+.plume-plan-changes__note--warning {
+	font-weight: 600;
+}
+
+.plume-plan-changes__muted {
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-card__footer {
+	justify-content: flex-end;
+	border-block-start: 1px solid var(--plume-color-border);
+}
+
+.plume-card__status {
+	margin: 0;
+	margin-inline-end: auto;
+	font-weight: 600;
+}
+
+.plume-card__status--done {
+	color: var(--plume-color-success-text);
+}
+
+.plume-card__status--done::before {
+	content: "\2713\00a0" / "";
+}
+
+/* On a narrow screen the site and what happened each take a row of their own. */
+.plume-card__site,
+.plume-card__status:not(:empty) {
+	flex-basis: 100%;
+}
+
+@media (min-width: 481px) {
+
+	.plume-card__site,
+	.plume-card__status:not(:empty) {
+		flex-basis: auto;
+	}
+
+	.plume-card__site {
+		margin-inline-start: auto;
+	}
+}
+
+.plume-card button {
+	min-height: var(--plume-tap-target);
+	padding: 0 var(--plume-space-4);
+	border: 1px solid var(--plume-color-border);
+	border-radius: var(--plume-radius-md);
+	background: var(--plume-color-bg);
+	color: var(--plume-color-text-primary);
+	font: 600 var(--plume-text-base)/1 var(--plume-font-sans);
+	cursor: pointer;
+}
+
+.plume-card button.plume-card__main {
+	border-color: var(--plume-card-main-bg);
+	background: var(--plume-card-main-bg);
+	color: var(--plume-card-main-text);
+}
+
+.plume-card button.plume-card__quiet {
+	border-color: transparent;
+}
+
+.plume-card button:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
+.plume-card :focus-visible {
+	outline: 2px solid var(--plume-color-text-primary);
+	outline-offset: 2px;
+}

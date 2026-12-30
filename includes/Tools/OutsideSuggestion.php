@@ -181,6 +181,9 @@ final class OutsideSuggestion {
 
 		if ( 'approved' === $status ) {
 			$post_status = (string) \get_post_status( $state['post'] );
+			if ( 'approved' === OutsideCard::pressed( $found ) ) {
+				$told['note'] = 'The person approved it on Plume\'s card.';
+			}
 
 			return $told + [
 				'status'      => 'approved',
@@ -204,7 +207,9 @@ final class OutsideSuggestion {
 
 		return $told + [
 			'status' => 'not_waiting',
-			'note'   => 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page.',
+			'note'   => 'discarded' === OutsideCard::pressed( $found )
+				? 'The person discarded it on Plume\'s card.'
+				: 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page.',
 		];
 	}
 

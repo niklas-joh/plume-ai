@@ -108,8 +108,8 @@ final class OutsideServer {
 		'search_posts'           => 'Search posts or pages by keyword.',
 		'get_pages'              => 'List the pages of the site.',
 		'get_site_info'          => 'Get the site name, address, WordPress version and theme.',
-		'plan_post'              => 'Suggest a new post. The person approves it on the site, so give them the link this returns. To adjust one that still waits, send all of it again with replaces set to its suggestion number.',
-		'plan_update'            => 'Suggest a change to a post. Read it first with plume-get-post-content and for_edit true. Pages are changed with plume-propose-page-changes. The person approves it on the site, so give them the link this returns. To adjust one that still waits, set replaces to its suggestion number and send every change again, made to the saved post.',
+		'plan_post'              => 'Suggest a new post. Only the person approves it, so follow the note this returns. To adjust one that still waits, send all of it again with replaces set to its suggestion number.',
+		'plan_update'            => 'Suggest a change to a post. Read it first with plume-get-post-content and for_edit true. Pages are changed with plume-propose-page-changes. Only the person approves it, so follow the note this returns. To adjust one that still waits, set replaces to its suggestion number and send every change again, made to the saved post.',
 		PageChangeTools::READ    => 'Read a page or post as numbered parts, before suggesting changes to a page.',
 		PageChangeTools::PROPOSE => 'Suggest changes to the numbered parts of a page made with the WordPress editor or Elementor. Read the page first and follow its changes_format. remove, move and add are for Elementor pages only. The person approves it on the site, so give them the link this returns. To adjust one that still waits, set replaces to its suggestion number and send every change again, made to the saved page.',
 		OutsideSuggestion::CHECK => 'Ask what became of a suggestion: still waiting, replaced, approved or no longer waiting. Ask when the person wants to know, not again and again.',
@@ -131,6 +131,7 @@ final class OutsideServer {
 	public static function register_hooks(): void {
 		\add_action( 'plugins_loaded', [ self::class, 'look_for_plugin' ], 99 );
 		\add_action( 'mcp_adapter_init', [ self::class, 'register' ] );
+		OutsideApps::register_hooks();
 	}
 
 	/**
@@ -235,8 +236,8 @@ final class OutsideServer {
 			[ 'WP\\MCP\\Transport\\HttpTransport' ],
 			null,
 			null,
-			self::tools(),
-			[],
+			\array_merge( self::tools(), OutsideCard::tools() ),
+			OutsideCard::resources(),
 			[],
 			[ self::class, 'allowed' ]
 		);
@@ -275,8 +276,14 @@ final class OutsideServer {
 						'destructiveHint' => false,
 					],
 					'permission'  => [ self::class, 'allowed' ],
-					'handler'     => static fn( $args = [] ) => self::call( $name, (array) $args ),
-				]
+					'handler'     => static function ( $args = [], $context = null ) use ( $name ) {
+						OutsideCard::seen( $context );
+
+						return self::call( $name, (array) $args );
+					},
+				] + ( OutsideCard::built() && \in_array( self::KINDS[ $name ] ?? '', [ 'create', 'update' ], true )
+					? [ 'meta' => [ 'ui' => [ 'resourceUri' => OutsideCard::URI ] ] ]
+					: [] )
 			);
 			if ( ! \is_wp_error( $tool ) ) {
 				$tools[] = $tool;
@@ -593,7 +600,9 @@ final class OutsideServer {
 
 		// The words that really wait, so that the app shows those and not what it meant to send.
 		return [
-			'note'    => 'Show the person this title and text as they are, with the link to review and approve them.',
+			'note'    => OutsideCard::offered()
+				? 'Plume shows the person a card here with this change, where they can approve or discard it. Do not repeat the text. If they see no card, give them the link.'
+				: 'Show the person this title and text as they are, with the link to review and approve them.',
 			'title'   => $title,
 			'content' => (string) ( $result['new_content'] ?? $result['content'] ?? '' ),
 		] + $told;
@@ -633,9 +642,10 @@ final class OutsideServer {
 	/**
 	 * Which application password the app signed in with.
 	 *
+	 * @since NEXT_VERSION
 	 * @return string '' when it used none.
 	 */
-	private static function app_id(): string {
+	public static function app_id(): string {
 		return (string) \rest_get_authenticated_app_password();
 	}
 
@@ -643,10 +653,11 @@ final class OutsideServer {
 	 * What the person called the password the app signed in with, as words only: the app can
 	 * suggest it, and the chat would draw a link or an address written there.
 	 *
+	 * @since NEXT_VERSION
 	 * @param int $user_id Who it belongs to.
 	 * @return string
 	 */
-	private static function app_name( int $user_id ): string {
+	public static function app_name( int $user_id ): string {
 		$password = \rest_get_authenticated_app_password();
 		$item     = $password ? \WP_Application_Passwords::get_user_application_password( $user_id, $password ) : null;
 		$name     = (string) \preg_replace( '/[^\p{L}\p{M}\p{N}\'’-]+/u', ' ', (string) ( $item['name'] ?? '' ) );

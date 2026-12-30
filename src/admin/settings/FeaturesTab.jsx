@@ -7,7 +7,7 @@ import {
 	SelectControl,
 	Notice,
 } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { DEFAULT_WEBSITE_URL } from '../../shared/constants';
 import { withUtm } from '../../shared/telemetry';
 import SaveBar from './SaveBar';
@@ -120,10 +120,22 @@ function SharingToggle( { label, help, checked, disabled, onSave } ) {
  * @param {boolean}  props.saved    The saved value of the switch.
  * @param {boolean}  props.checked  The value with unsaved changes.
  * @param {Function} props.onChange Changes the draft.
+ * @param {Object[]} [props.apps]   The person's apps that draw cards: `id`, `name` and `used`.
+ * @param {string[]} [props.allowed] Those that may approve, with unsaved changes.
+ * @param {Function} props.onAllow  Changes which may.
  * @param {boolean}  props.disabled True while the draft is being saved.
  * @return {ReactElement|null}
  */
-function OtherAiApps( { server, saved, checked, onChange, disabled } ) {
+function OtherAiApps( {
+	server,
+	saved,
+	checked,
+	onChange,
+	apps = [],
+	allowed = [],
+	onAllow,
+	disabled,
+} ) {
 	const [ copied, setCopied ] = useState( false );
 
 	if ( ! server?.ready && ! server?.install_url ) {
@@ -194,6 +206,29 @@ function OtherAiApps( { server, saved, checked, onChange, disabled } ) {
 							{ __( 'Create a password for the app', 'plume' ) }
 						</ExternalLink>
 					) }
+					{ apps.map( ( app ) => (
+						<ToggleControl
+							key={ app.id }
+							label={ sprintf(
+								/* translators: %s: name of the AI app. */
+								__( 'Approve in %s', 'plume' ),
+								app.name
+							) }
+							help={ app.used }
+							checked={ allowed.includes( app.id ) }
+							onChange={ ( on ) =>
+								onAllow(
+									on
+										? [ ...allowed, app.id ]
+										: allowed.filter(
+												( id ) => id !== app.id
+											)
+								)
+							}
+							disabled={ disabled }
+							__nextHasNoMarginBottom
+						/>
+					) ) }
 				</>
 			) }
 		</section>
@@ -410,6 +445,11 @@ export default function FeaturesTab( {
 					saved={ settings?.other_ai_apps ?? false }
 					checked={ values?.other_ai_apps ?? false }
 					onChange={ ( on ) => setDraft( { other_ai_apps: on } ) }
+					apps={ settings?.other_ai_apps_list }
+					allowed={ values?.other_ai_apps_allowed }
+					onAllow={ ( ids ) =>
+						setDraft( { other_ai_apps_allowed: ids } )
+					}
 					disabled={ disabled }
 				/>
 

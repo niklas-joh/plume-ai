@@ -1130,7 +1130,8 @@ export default function ChatApp() {
 		setGone( plan.plan_type ?? 'create' );
 		if ( await loadPendingPlan( activeConvId, '', plan.id ) ) {
 			setGone( 'newer' );
-			if ( ! isLoading ) {
+			// A message sent meanwhile is not on the server's list yet.
+			if ( ! runningRef.current ) {
 				loadMessages( activeConvId );
 			}
 		}

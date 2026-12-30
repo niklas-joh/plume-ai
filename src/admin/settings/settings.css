@@ -63,7 +63,7 @@
 	gap: var(--plume-space-4);
 }
 
-/* Other AI apps: controls keep their own width, and a long address wraps. */
+/* MCP: controls keep their own width, and a long address wraps. */
 .plume-other-ai-apps > * {
 	align-self: flex-start;
 }

@@ -147,7 +147,7 @@ function OtherAiApps( { server, saved, checked, onChange, disabled } ) {
 		<section className="plume-settings-section plume-other-ai-apps">
 			<div className="plume-settings-section-header">
 				<h3 className="plume-settings-section-title">
-					{ __( 'Other AI apps', 'plume' ) }
+					{ __( 'MCP', 'plume' ) }
 				</h3>
 			</div>
 
@@ -163,10 +163,7 @@ function OtherAiApps( { server, saved, checked, onChange, disabled } ) {
 
 			{ server.ready && (
 				<ToggleControl
-					label={ __(
-						'Let other AI apps read this site and suggest changes',
-						'plume'
-					) }
+					label={ __( 'Let other AI apps reach Plume', 'plume' ) }
 					checked={ checked }
 					onChange={ onChange }
 					disabled={ disabled }

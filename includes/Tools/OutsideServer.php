@@ -89,10 +89,10 @@ final class OutsideServer {
 		'search_posts'           => 'Search posts or pages by keyword.',
 		'get_pages'              => 'List the pages of the site.',
 		'get_site_info'          => 'Get the site name, address, WordPress version and theme.',
-		'plan_post'              => 'Suggest a new post. Nothing is saved until the person approves it on the site, so give them the link this returns.',
-		'plan_update'            => 'Suggest a change to a post. Read it first with plume-get-post-content and for_edit true. Pages are changed with plume-propose-page-changes. Nothing is saved until the person approves it, so give them the link this returns.',
+		'plan_post'              => 'Suggest a new post. The person approves it on the site, so give them the link this returns.',
+		'plan_update'            => 'Suggest a change to a post. Read it first with plume-get-post-content and for_edit true. Pages are changed with plume-propose-page-changes. The person approves it on the site, so give them the link this returns.',
 		PageChangeTools::READ    => 'Read a page or post as numbered parts, before suggesting changes to a page.',
-		PageChangeTools::PROPOSE => 'Suggest changes to the numbered parts of a page made with the WordPress editor or Elementor. Read the page first and follow its changes_format. remove, move and add are for Elementor pages only. Nothing is saved until the person approves it, so give them the link this returns.',
+		PageChangeTools::PROPOSE => 'Suggest changes to the numbered parts of a page made with the WordPress editor or Elementor. Read the page first and follow its changes_format. remove, move and add are for Elementor pages only. The person approves it on the site, so give them the link this returns.',
 	];
 
 	/**
@@ -499,7 +499,7 @@ final class OutsideServer {
 			'status'      => 'waiting_for_review',
 			'review_url'  => \admin_url( 'admin.php?page=plume&chat=' . $chat_id ),
 			'waits_until' => \wp_date( DATE_ATOM, $until ),
-			'note'        => 'Nothing on the site has changed. Give the person this link, where they can look at the suggestion and approve it.',
+			'note'        => 'Give the person this link to review and approve the suggestion.',
 		];
 	}
 
@@ -519,7 +519,7 @@ final class OutsideServer {
 		}
 		$line = \sprintf(
 			/* translators: 1: name of the AI app, for example "Claude Desktop". 2: a time, or a date and time. */
-			\__( '%1$s suggests this. Nothing is saved until you say so. It waits until %2$s.', 'plume' ),
+			\__( '%1$s suggests this. Approve it by %2$s.', 'plume' ),
 			$app,
 			\wp_date( $format, $until )
 		);

@@ -89,7 +89,7 @@ class OutsideServerTest extends IntegrationTestCase {
 
 		$chat = $this->chat_of( $result );
 		$this->assertSame( 'Another app: Autumn menu', $chat['title'] );
-		$this->assertStringStartsWith( 'Another app suggests this. Nothing is saved until you say so. It waits until ', $chat['messages'][0]['content'] );
+		$this->assertStringStartsWith( 'Another app suggests this. Approve it by ', $chat['messages'][0]['content'] );
 
 		// What makes later turns of this chat ask before they save.
 		$this->assertTrue( TurnPersister::has_read_others( $chat['messages'] ) );

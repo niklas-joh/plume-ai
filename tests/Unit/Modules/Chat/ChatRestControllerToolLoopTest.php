@@ -1046,14 +1046,19 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
         $store->method( 'add_message' )->willReturn( 0 );
 
         $responses = [];
-        foreach ( $calls as $i => [ $name, $arguments ] ) {
+        foreach ( $calls as $i => $call ) {
+            // One call, or a list of calls the model makes in one response.
+            $blocks = [];
+            foreach ( is_array( $call[0] ) ? $call : [ $call ] as $j => [ $name, $arguments ] ) {
+                $blocks[] = [ 'type' => 'tool_use', 'id' => "tu_{$i}_{$j}", 'name' => $name, 'input' => $arguments ];
+            }
             $responses[] = new CompletionResponse(
                 content:           '',
                 model:             'claude-3-5-sonnet',
                 prompt_tokens:     1,
                 completion_tokens: 1,
-                raw:               [ 'content' => [ [ 'type' => 'tool_use', 'id' => "tu_{$i}", 'name' => $name, 'input' => $arguments ] ] ],
-                tool_call:         [ 'id' => "tu_{$i}", 'name' => $name, 'arguments' => $arguments ],
+                raw:               [ 'content' => $blocks ],
+                tool_call:         [ 'id' => $blocks[0]['id'], 'name' => $blocks[0]['name'], 'arguments' => $blocks[0]['input'] ],
             );
         }
         $responses[] = new CompletionResponse( 'Done', 'claude-3-5-sonnet', 1, 1 );
@@ -1135,6 +1140,60 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
 
         $this->assertSame( 6, $rounds, 'Rules fetched on the fifth step buy a sixth.' );
         $this->assertSame( $card, $response->data['page_card'] );
+    }
+
+    /** A page tool that answers a call without sections with the rules, and records what ran. */
+    private function page_tools( array &$ran ): void {
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_page' ], [ 'name' => 'plan_update' ], [ 'name' => 'generate_seo_meta' ] ] );
+        $this->tool_executor->method( 'execute' )->willReturnCallback(
+            static function ( string $name, array $input ) use ( &$ran ): array {
+                $ran[] = $name;
+                if ( 'plan_update' === $name ) {
+                    return [ 'status' => 'applied' ];
+                }
+                return empty( $input['sections'] )
+                    ? [ 'status' => 'page_rules', 'rules' => 'The rules.' ]
+                    : [ 'status' => 'page_ready', 'id' => str_repeat( 'a', 24 ), 'title' => 'Contact us', 'sections' => 1 ];
+            }
+        );
+    }
+
+    public function test_the_rules_buy_one_extra_step_however_often_they_are_asked_for(): void {
+        $ran = [];
+        $this->page_tools( $ran );
+
+        $rounds   = 0;
+        $response = $this->send_with_calls( array_fill( 0, 8, [ 'plan_page', [ 'title' => 'Contact us' ] ] ), $rounds );
+
+        $this->assertSame( 6, $rounds );
+        $this->assertNull( $response->data['page_card'] );
+        $this->assertSame( [ 'page_rules', 'plan_page' ], array_slice( array_column( $response->data['steps'], 'tool' ), 0, 2 ) );
+        $this->assertFalse( $response->data['steps'][1]['ok'] );
+    }
+
+    public function test_an_seo_proposal_asked_with_a_page_does_not_take_its_place(): void {
+        $ran = [];
+        $this->page_tools( $ran );
+        $title = [ 'title' => 'Contact us' ];
+
+        $rounds   = 0;
+        $response = $this->send_with_calls(
+            [ [ [ 'plan_page', $title ], [ 'generate_seo_meta', [ 'post_id' => 3 ] ] ], [ 'plan_page', $title + [ 'sections' => [ [] ] ] ] ],
+            $rounds
+        );
+
+        $this->assertSame( [ 'plan_page', 'plan_page' ], $ran );
+        $this->assertNotNull( $response->data['page_card'] );
+    }
+
+    public function test_a_change_applied_beside_a_page_request_says_the_page_was_not_written(): void {
+        $ran = [];
+        $this->page_tools( $ran );
+
+        $rounds   = 0;
+        $response = $this->send_with_calls( [ [ [ 'plan_update', [ 'post_id' => 3 ] ], [ 'plan_page', [ 'title' => 'Contact us' ] ] ] ], $rounds );
+
+        $this->assertStringContainsString( 'The page was not written.', $response->data['content'] );
     }
 
     public function test_after_looking_up_pictures_only_a_page_may_be_written(): void {

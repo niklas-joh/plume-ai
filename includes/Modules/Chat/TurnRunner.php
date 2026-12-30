@@ -262,7 +262,8 @@ final class TurnRunner {
 					continue;
 				}
 				// One change waits for approval at a time. Refuse another before it runs, so it costs no credits.
-				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
+				// A page whose rules were just fetched is still to come, so a paid SEO proposal does not take its place.
+				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card || ( $rules_given && 'generate_seo_meta' === $tool_name ) ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
 					$plan_held_back            = true;
 					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
 					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
@@ -286,15 +287,14 @@ final class TurnRunner {
 					$tools_called[]            = $tool_name;
 					continue;
 				}
-				$versioning = 'plan_page' === $tool_name && ! empty( $tu['input']['from_page'] );
+				$versioning = 'plan_page' === $tool_name && (int) ( $tu['input']['from_page'] ?? 0 ) > 0;
 				$input      = $tu['input'];
 				// A page is only built from sections written with the rules in front of the model.
-				$fetching_rules = 'plan_page' === $tool_name && ! $versioning && ! $page_rules_read;
-				if ( $fetching_rules ) {
+				if ( 'plan_page' === $tool_name && ! $versioning && ! $page_rules_read ) {
 					unset( $input['sections'] );
 				}
-				$step_name = $fetching_rules ? 'page_rules' : $tool_name;
-				$observer->on_step_start( $iteration, $step_name );
+				// The live list pairs a start with its end by tool name, which a streamed call announced already.
+				$observer->on_step_start( $iteration, $tool_name );
 				if ( $versioning && $version_tried ) {
 					// Each new version is a paid request of its own, so a failed one is not run again.
 					$result = [ 'error' => __( 'Only one new version can be written for each message.', 'plume' ) ];
@@ -320,7 +320,7 @@ final class TurnRunner {
 					$result = [ 'error' => __( 'The next step could not be shown. Nothing was changed.', 'plume' ) ];
 				}
 				$step = ChatSteps::entry( $tool_name, $tu['input'], $result );
-				$observer->on_step_end( $iteration, $step_name, $step['ok'], ChatSteps::label( $step['tool'], $step['subject'] ) );
+				$observer->on_step_end( $iteration, $tool_name, $step['ok'], ChatSteps::label( $step['tool'], $step['subject'] ) );
 				$steps[] = $step;
 				// Refused plans are listed too: the terminal guard must see that a plan tool was called.
 				// Fetching the rules is not an attempt at a change.
@@ -390,7 +390,7 @@ final class TurnRunner {
 				// Fetching the rules takes a step of its own, on top of the usual ones.
 				++$max_iterations;
 				// A turn that ends on another change now leaves the page unwritten, so the person is told.
-				$plan_held_back = $plan_held_back || null !== $pending_plan || null !== $edit_card || null !== $link_card || $applied_plan;
+				$plan_held_back = $plan_held_back || null !== $pending_plan || null !== $edit_card || null !== $link_card;
 			}
 
 			// The model never reads a failure from a response that ends the turn, so the person is told.
@@ -489,9 +489,12 @@ final class TurnRunner {
 			}
 
 			if ( $applied_plan ) {
-				$message        = '' !== $pending_plan_message
+				$message = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( "I've made the changes.", 'plume' );
+				if ( $rules_given ) {
+					$message .= "\n\n" . __( 'The page was not written. Ask me for it on its own.', 'plume' );
+				}
 				$final_response = $response->with_text( $message . $failed_line );
 				break;
 			}

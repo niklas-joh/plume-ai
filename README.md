@@ -1,4 +1,4 @@
-# Plume AI - AI Writing, Pages and SEO
+# Plume AI Agent - Writing, Pages and SEO
 
 [![Latest release](https://img.shields.io/github/v/release/niklas-joh/plume-ai)](https://github.com/niklas-joh/plume-ai/releases/latest)
 [![Licence: GPL v2 or later](https://img.shields.io/badge/licence-GPLv2%2B-blue.svg)](LICENSE)

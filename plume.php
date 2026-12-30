@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name:       Plume AI - AI Writing, Pages and SEO
+ * Plugin Name:       Plume AI Agent - Writing, Pages and SEO
  * Plugin URI:        https://wpaimind.com
  * Description:       AI writer for WordPress: ask for a page in your theme's look or a blog post, review it before it is saved, and write SEO titles and descriptions.
  * Version:           2.7.0

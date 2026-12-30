@@ -56,7 +56,6 @@ it( 'shows what chat worked out and hands it to the editor to apply', () => {
 
 	expect( container.textContent ).toContain( 'I have the new hours ready.' );
 	expect( container.textContent ).toContain( 'After: 10 to 5' );
-	expect( container.textContent ).toContain( 'Nothing has changed yet.' );
 	const link = container.querySelector( 'a' );
 	expect( link.textContent ).toBe( 'Open the page and apply it' );
 	act( () => link.click() );
@@ -81,7 +80,6 @@ it( 'shows a reply with no change and leaves only the request to send', () => {
 	} );
 
 	expect( container.textContent ).toContain( 'Which hours do you mean?' );
-	expect( container.textContent ).not.toContain( 'Nothing has changed yet.' );
 	const link = container.querySelector( 'a' );
 	expect( link.textContent ).toBe( 'Open the page to change it' );
 	act( () => link.click() );

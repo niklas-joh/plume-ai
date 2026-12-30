@@ -177,7 +177,7 @@ final class ElementorChange {
 	public static function reply( array $prepared, string $title ): string {
 		if ( $prepared['ready'] ) {
 			/* translators: 1: page title. 2: number of changes. */
-			return \sprintf( \_n( 'Here is %1$s with %2$d change. Nothing on your site has changed yet.', 'Here is %1$s with %2$d changes. Nothing on your site has changed yet.', $prepared['count'], 'plume' ), $title, $prepared['count'] );
+			return \sprintf( \_n( 'Here is %1$s with %2$d change.', 'Here is %1$s with %2$d changes.', $prepared['count'], 'plume' ), $title, $prepared['count'] );
 		}
 
 		if ( $prepared['replaces'] ) {

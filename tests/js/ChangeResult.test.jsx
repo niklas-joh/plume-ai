@@ -17,7 +17,6 @@ jest.mock( '@wordpress/element', () => ( {
 } ) );
 
 let mockContent;
-let mockUnsaved;
 let mockResult;
 const mockActions = { putBack: jest.fn(), undo: jest.fn() };
 
@@ -27,7 +26,6 @@ jest.mock(
 		useSelect: ( selector ) =>
 			selector( () => ( {
 				getEditedPostContent: () => mockContent,
-				isEditedPostDirty: () => mockUnsaved,
 				isSavingPost: () => false,
 				isAutosavingPost: () => false,
 			} ) ),
@@ -84,7 +82,6 @@ beforeEach( () => {
 	jest.clearAllMocks();
 	mockResult = RESULT;
 	mockContent = 'changed';
-	mockUnsaved = true;
 } );
 
 describe( 'the earlier version', () => {
@@ -192,15 +189,5 @@ describe( 'ChangeResult', () => {
 		expect( text ).toContain( 'Now: Our prices' );
 		expect( text ).toContain( 'Before: Ring 020 7946' );
 		expect( text ).toContain( 'Left out: 020 7946' );
-	} );
-
-	it( 'stops asking for Save once the page is saved', () => {
-		mockResult = RESULT;
-		show();
-		expect( container.textContent ).toContain( 'until you press Save' );
-
-		mockUnsaved = false;
-		show();
-		expect( container.textContent ).not.toContain( 'until you press Save' );
 	} );
 } );

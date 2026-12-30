@@ -68,11 +68,6 @@ function BlockPageCard( { card } ) {
 		<div className="plume-page-card">
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
-				{ ready && (
-					<p className="plume-page-card__note">
-						{ __( 'Nothing has changed yet.', 'plume' ) }
-					</p>
-				) }
 				{ preview?.answer && <p>{ preview.answer }</p> }
 				{ ready && (
 					<ChangeList

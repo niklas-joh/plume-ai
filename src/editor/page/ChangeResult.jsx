@@ -25,10 +25,6 @@ export default function ChangeResult( { result } ) {
 		( select ) => select( 'core/editor' ).getEditedPostContent(),
 		[]
 	);
-	const isUnsaved = useSelect(
-		( select ) => select( 'core/editor' ).isEditedPostDirty(),
-		[]
-	);
 	const { undo } = useDispatch( 'core/editor' );
 
 	return (
@@ -36,26 +32,16 @@ export default function ChangeResult( { result } ) {
 			{ answer && <p role="status">{ answer }</p> }
 			<ChangeList changes={ changes } addresses={ addresses } />
 			{ null !== after && (
-				<>
-					{ isUnsaved && (
-						<p>
-							{ __(
-								'Nothing is live until you press Save.',
-								'plume'
-							) }
-						</p>
-					) }
-					<Button
-						__next40pxDefaultSize
-						variant="secondary"
-						onClick={ () => undo() }
-						// Undo would take back whatever was done since, not this change.
-						disabled={ content !== after }
-						accessibleWhenDisabled
-					>
-						{ __( 'Undo', 'plume' ) }
-					</Button>
-				</>
+				<Button
+					__next40pxDefaultSize
+					variant="secondary"
+					onClick={ () => undo() }
+					// Undo would take back whatever was done since, not this change.
+					disabled={ content !== after }
+					accessibleWhenDisabled
+				>
+					{ __( 'Undo', 'plume' ) }
+				</Button>
 			) }
 			{ null !== credits && (
 				<p className="plume-page-change__credits">

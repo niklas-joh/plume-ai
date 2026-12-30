@@ -1,5 +1,3 @@
-import { chatFromUrl } from '../admin/components/Chat/chatAddress';
-
 /**
  * Where chat leaves the words for a post or page it sends the person to, so the
  * editor can pick them up.
@@ -17,17 +15,17 @@ export function askKey( postId ) {
  * editor's chat is the same one.
  *
  * @example
- * keepAsk( 7, 'New hours', { change: card.change } );
+ * keepAsk( 7, 'New hours', { change: card.change }, chatFromUrl() );
  *
- * @param {number} postId      Post or page.
- * @param {string} request     What the person asked, '' to put no words back.
- * @param {Object} [more]      A change waiting for the editor.
- * @param {string} [more.change] A change to a page made with blocks, as the server keeps it.
- * @param {string} [more.plan]   A waiting change to a post.
+ * @param {number}  postId      Post or page.
+ * @param {string}  request     What the person asked, '' to put no words back.
+ * @param {Object}  [more]      A change waiting for the editor.
+ * @param {string}  [more.change] A change to a page made with blocks, as the server keeps it.
+ * @param {string}  [more.plan]   A waiting change to a post.
+ * @param {?number} [chat]      The chat open in the address, or null if none.
  */
-export function keepAsk( postId, request, more = {} ) {
+export function keepAsk( postId, request, more = {}, chat = null ) {
 	const kept = { ...more };
-	const chat = chatFromUrl();
 	if ( chat ) {
 		kept.chat = chat;
 	}

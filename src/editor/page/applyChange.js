@@ -127,7 +127,7 @@ export function savedSections( sent, saves, { parse, serialize } ) {
 		if ( from < 0 ) {
 			return { from: null, markup };
 		}
-		unused[ from ] = null;
+		unused[ from ] = null; // prevent the same section from matching twice
 		return { from, markup: null };
 	} );
 }

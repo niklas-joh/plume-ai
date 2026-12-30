@@ -9,6 +9,7 @@ import { __ } from '@wordpress/i18n';
 import { Notice } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
 import { dropAsk, keepAsk } from '../../../shared/askKey';
+import { chatFromUrl } from './chatAddress';
 import ChangeActions from './ChangeActions';
 import ChangeList from './ChangeList';
 import DraftDialogs from './DraftDialogs';
@@ -102,7 +103,7 @@ export default function ChangePane( {
 	// The editor puts the change in, once, without saving.
 	const keep = () => {
 		wasSentToEditor.current = true;
-		keepAsk( plan.post_id, '', { plan: plan.id } );
+		keepAsk( plan.post_id, '', { plan: plan.id }, chatFromUrl() );
 	};
 
 	const fail = useCallback( ( url ) => setFailed( url ), [] );

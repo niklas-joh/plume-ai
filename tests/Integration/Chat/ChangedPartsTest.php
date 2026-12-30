@@ -77,7 +77,8 @@ class ChangedPartsTest extends IntegrationTestCase {
 
 	public function test_classic_text_turned_into_blocks_is_not_counted_as_removed(): void {
 		$this->assertSame( 0, ChangedParts::mark( 'A classic post.', self::p( 'A classic post, longer.' ) )['removed'] );
-		$this->assertSame( 1, ChangedParts::mark( "One.\n\nTwo.", self::p( 'One.' ) . self::p( 'Two.' ) )['formatting'] );
+		$compact = '<!-- wp:paragraph --><p>One.</p><!-- /wp:paragraph --><!-- wp:paragraph --><p>Two.</p><!-- /wp:paragraph -->';
+		$this->assertSame( 1, ChangedParts::mark( "One.\n\nTwo.", $compact )['formatting'] );
 		$this->assertSame( 1, ChangedParts::mark( 'A <a href="https://example.com/">classic</a> post.', self::p( 'A classic post.' ) )['removed'] );
 	}
 

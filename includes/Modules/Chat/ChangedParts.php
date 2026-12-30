@@ -114,7 +114,8 @@ final class ChangedParts {
 			$added = array_slice( $fresh, $next_new, $at_new - $next_new );
 			// Classic text turned into blocks with the same words still changes how it is written.
 			$loose = array_values( array_filter( $gone, static fn( array $block ): bool => null === $block['blockName'] ) );
-			if ( $loose && self::words( \serialize_blocks( $loose ) ) === self::words( \serialize_blocks( $added ) ) ) {
+			$text  = static fn( array $blocks ): string => self::words( implode( "\n", array_map( '\serialize_block', $blocks ) ) );
+			if ( $loose && $text( $loose ) === $text( $added ) ) {
 				++$this->found['formatting'];
 			}
 			for ( $index = $next_new; $index < $at_new; $index++ ) {

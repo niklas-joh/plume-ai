@@ -192,6 +192,7 @@ final class EventSchema {
 		'suggestion_approved' => [
 			'where' => [
 				'type'   => 'enum',
+				// 'card' is reserved for a future card-based approval path; only 'plume' is emitted today.
 				'values' => [ 'plume', 'card' ],
 			],
 		],

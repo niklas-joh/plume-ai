@@ -102,10 +102,11 @@ final class ScreenAssets {
 	/**
 	 * Dependencies and version from the build, or a fallback when there is none.
 	 *
+	 * @since NEXT_VERSION
 	 * @param string $bundle Bundle folder name.
 	 * @return array{dependencies: string[], version: string}
 	 */
-	private static function asset( string $bundle ): array {
+	public static function asset( string $bundle ): array {
 		$file = PLUME_DIR . 'assets/' . $bundle . '/index.asset.php';
 
 		// `require`, not `require_once`: it is read for the script and again for the style.

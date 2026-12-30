@@ -68,10 +68,13 @@ window.addEventListener( 'message', ( { source, data } ) => {
 	const { id, method, params, result, error } = data;
 	if ( method ) {
 		const handler = handlers.get( method );
-		handler?.( params );
+		const handled = typeof handler === 'function';
+		if ( handled ) {
+			handler( params );
+		}
 		if ( id !== undefined ) {
 			send(
-				handler
+				handled
 					? { id, result: {} }
 					: { id, error: { code: -32601, message: 'Not handled' } }
 			);

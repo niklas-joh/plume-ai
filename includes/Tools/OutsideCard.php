@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tools;
 
+use Plume\Admin\ScreenAssets;
 use Plume\DB\ConversationStore;
 use Plume\Modules\Chat\ChatPostActions;
 use Plume\Modules\Chat\PlansRestController;
@@ -477,8 +478,7 @@ final class OutsideCard {
 		$css    = (string) \file_get_contents( PLUME_DIR . 'assets/card/index.css' );
 		$script = (string) \file_get_contents( PLUME_DIR . self::SCRIPT );
 		// phpcs:enable
-		$asset  = require PLUME_DIR . 'assets/card/index.asset.php';
-		$script = self::libraries( (array) $asset['dependencies'] ) . $script;
+		$script = self::libraries( ScreenAssets::asset( 'card' )['dependencies'] ) . $script;
 
 		return $open . '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'
 			. \str_replace( '</style', '<\/style', $css ) . '</style></head><body><div id="plume-card"></div><script>window.plumeCardWords='

@@ -68,7 +68,7 @@ Things to know:
 
 - Restoring is best effort. A cancelled or killed job can skip it. The first line of every run prints the allowance at the start, so a missed restore shows on the next run; reset the test site from the developer tools if it does.
 - The restore can be up to one credit off (the Worker rounds up), and the dev route clears this month's per feature breakdown for the test site, which cannot be brought back.
-- A per pull request run that overlaps a pass has its spend erased by the restore.
+- A per pull request run that overlaps a pass has its spend erased by the restore. It also sets the total to 0 when it starts, so the pass can report less than it spent.
 - Assumption: nothing else holds the CI test site's dev signing secret. The CI site is rebuilt on every run and never stores it.
 - The new secret and every signature are masked in the Actions log before use, and no response body from these routes is printed.
 
@@ -76,7 +76,7 @@ On any other Worker nothing is rotated or set. A budget guard then starts a task
 
 ## Running it
 
-It needs `PLUME_CI_SITE_TOKEN` and `PLUME_PROXY_URL`, the secrets Real Integration uses. Without them every task is skipped, and a skipped run proves nothing.
+It needs `PLUME_CI_SITE_TOKEN`, the secret Real Integration uses, and `PLUME_PROXY_URL`, which CI sets to the test service, `https://plume-proxy-dev.plumewp.workers.dev`. Without them every task is skipped, and a skipped run proves nothing.
 
 In a wp-env tests container:
 

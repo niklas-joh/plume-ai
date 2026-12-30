@@ -311,7 +311,8 @@ label), `full` (run once before every release) and `measure` (manual dispatch of
 The chat, SEO and browser tests run on Claude connected in WordPress, through a pinned copy of the Anthropic
 provider plugin (`.github/actions/live-tests/get-anthropic-provider.sh`), with no key saved in Plume. Before a
 release, the first three questions of the connected check also run (see `tests/RealTasks/README.md`). The other
-live tests call Anthropic or the Worker directly.
+live tests call Anthropic or the Worker directly. The Worker they call is the test service (the dev Worker),
+never production, and the proxy tests set the CI site's credits back to zero there before they start.
 
 For the real-integration job in `pr-checks.yml` to run live API calls, these must be set in the repo settings:
 
@@ -319,7 +320,6 @@ For the real-integration job in `pr-checks.yml` to run live API calls, these mus
 |---|---|
 | `CLAUDE_API_KEY` | Anthropic API key for the live tests that call Anthropic themselves, in the `real-integration` job. The tests that go through the plugin hide it, so it is never the test site's own key |
 | `PLUME_CI_SITE_TOKEN` | Token of the CI test site, which the live proxy tests use to write through the Worker on that site's credits |
-| `PLUME_PROXY_URL` | Proxy endpoint URL used by the `real-integration` job |
 
 ### Analytics export
 

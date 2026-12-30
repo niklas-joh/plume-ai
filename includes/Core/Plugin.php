@@ -121,6 +121,7 @@ class Plugin {
 		// user-initiated proxy request instead.
 		// Before any admin screen or REST callback; a visitor's page view is left alone.
 		add_action( 'init', [ Connection::class, 'catch_up_on_init' ], 1 );
+		// REST dispatched from WP-CLI fires both init (caught above) and rest_api_init; catch_up() is idempotent.
 		add_action( 'rest_api_init', [ Connection::class, 'catch_up' ], 1 );
 		// Before any admin screen or REST route reads the tables; skipped on the front end.
 		add_action( 'init', [ Schema::class, 'maybe_upgrade' ] );

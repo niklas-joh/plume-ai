@@ -194,7 +194,7 @@ final class Connection {
 	/**
 	 * Run catch_up() on the `init` of requests that can change how the site writes, or write with it.
 	 * A visitor's page view does neither, and this would cost it several database queries.
-	 * REST requests are hooked on `rest_api_init`.
+	 * Callers must register catch_up() separately on `rest_api_init` for REST requests.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void

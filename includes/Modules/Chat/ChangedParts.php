@@ -17,7 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Compares the saved blocks with the proposed ones, in order, each saved block matched once.
  *
  * A block that stays as saved is already on the site. Whatever the change adds must be plain
- * writing, as PlainWriting defines it: anything else could keep words off the screen.
+ * writing, as PlainWriting defines it: anything else could keep words off the screen. A change
+ * with anything else in it is not drawn, but is still compared, so that the list can name it.
  *
  * Internal to Plume.
  *
@@ -29,6 +30,13 @@ final class ChangedParts {
 	 * Most blocks in one list that are compared, which bounds the work.
 	 */
 	private const MAX_BLOCKS = 600;
+
+	/**
+	 * Whether everything compared so far can be shown in the theme.
+	 *
+	 * @var bool
+	 */
+	private bool $drawable = true;
 
 	/**
 	 * What has been found so far.
@@ -49,14 +57,14 @@ final class ChangedParts {
 	 * @since NEXT_VERSION
 	 * @param string $saved    The post's content as saved.
 	 * @param string $proposed The content as the change would save it.
-	 * @return array{content: string, parts: int, formatting: int, moved: int, removed: int, addresses: bool}|null
-	 *         Null when the change cannot be shown in the theme. Parts are numbered from 0 to parts - 1.
+	 * @return array{content: ?string, parts: int, formatting: int, moved: int, removed: int, addresses: bool}
+	 *         `content` is null when the change cannot be shown in the theme. Parts are numbered from 0 to parts - 1.
 	 */
-	public static function mark( string $saved, string $proposed ): ?array {
+	public static function mark( string $saved, string $proposed ): array {
 		$compare = new self();
 		$blocks  = $compare->align( self::blocks( $saved ), self::blocks( $proposed ) );
 
-		return null === $blocks ? null : [ 'content' => \serialize_blocks( $blocks ) ] + $compare->found;
+		return [ 'content' => $compare->drawable ? \serialize_blocks( $blocks ) : null ] + $compare->found;
 	}
 
 	/**
@@ -79,11 +87,14 @@ final class ChangedParts {
 	 *
 	 * @param array<int, array<string, mixed>> $old Saved blocks.
 	 * @param array<int, array<string, mixed>> $fresh Proposed blocks.
-	 * @return array<int, array<string, mixed>>|null The proposed blocks, marked, or null.
+	 * @return array<int, array<string, mixed>> The proposed blocks, marked.
 	 */
-	private function align( array $old, array $fresh ): ?array {
+	private function align( array $old, array $fresh ): array {
+		// Too many to compare: not drawn, and the list says more than words may differ.
 		if ( count( $old ) > self::MAX_BLOCKS || count( $fresh ) > self::MAX_BLOCKS ) {
-			return null;
+			$this->drawable = false;
+			++$this->found['formatting'];
+			return $fresh;
 		}
 
 		$old_keys = array_map( [ self::class, 'key' ], $old );
@@ -101,15 +112,17 @@ final class ChangedParts {
 				static fn( array $block ): bool => ! in_array( self::key( $block ), $new_keys, true )
 			);
 			for ( $index = $next_new; $index < $at_new; $index++ ) {
-				$block = in_array( $new_keys[ $index ], $old_keys, true )
+				$fresh[ $index ] = in_array( $new_keys[ $index ], $old_keys, true )
 					? $this->moved( $fresh[ $index ] )
 					: $this->changed( $this->take_partner( $gone, $fresh[ $index ] ), $fresh[ $index ] );
-				if ( null === $block ) {
-					return null;
-				}
-				$fresh[ $index ] = $block;
 			}
-			$this->found['removed'] += count( $gone );
+			// Classic editor text that is words only is rewritten, not removed: the word list shows what went.
+			$this->found['removed'] += count(
+				array_filter(
+					$gone,
+					static fn( array $block ): bool => null !== $block['blockName'] || '' !== self::tags( $block['innerHTML'] )
+				)
+			);
 			$next_old                = $at_old + 1;
 			$next_new                = $at_new + 1;
 		}
@@ -139,9 +152,9 @@ final class ChangedParts {
 	 * A saved block now in another place, or written twice.
 	 *
 	 * @param array<string, mixed> $block The block, as saved.
-	 * @return array<string, mixed>|null
+	 * @return array<string, mixed>
 	 */
-	private function moved( array $block ): ?array {
+	private function moved( array $block ): array {
 		++$this->found['moved'];
 
 		return $this->numbered( $block );
@@ -152,33 +165,36 @@ final class ChangedParts {
 	 *
 	 * @param array<string, mixed>|null $old   The block it replaces, if any.
 	 * @param array<string, mixed>      $block The proposed block.
-	 * @return array<string, mixed>|null Marked, or null when it cannot be shown.
+	 * @return array<string, mixed> Marked, when it can be shown.
 	 */
-	private function changed( ?array $old, array $block ): ?array {
-		// Loose content from the classic editor has no parts to compare.
-		if ( null === $block['blockName'] ) {
-			return null;
-		}
-
+	private function changed( ?array $old, array $block ): array {
 		// The same box around other blocks: look inside it, so only what differs is judged.
 		if ( null !== $old && $old['innerBlocks'] && $block['innerBlocks'] && self::shell( $old ) === self::shell( $block ) ) {
-			$inner = $this->align( $old['innerBlocks'], $block['innerBlocks'] );
-			return null === $inner ? null : self::with_inner( $block, $inner );
+			return self::with_inner( $block, $this->align( $old['innerBlocks'], $block['innerBlocks'] ) );
 		}
 
-		if ( ! PlainWriting::accepts( \serialize_block( $block ) )
-			&& ( null === $old || ! PlainWriting::accepts( \serialize_block( self::without_saved_styling( $old, $block ) ) ) )
-		) {
-			return null;
-		}
+		// Loose content from the classic editor has no parts to compare.
+		$is_plain = null !== $block['blockName'] && (
+			PlainWriting::accepts( \serialize_block( $block ) )
+			|| ( null !== $old && PlainWriting::accepts( \serialize_block( self::without_saved_styling( $old, $block ) ) ) )
+		);
 
 		$before = null === $old ? '' : \serialize_block( $old );
 		$after  = \serialize_block( $block );
-		if ( null !== $old && self::words( $before ) === self::words( $after ) ) {
+		// What the list of words cannot say: same words written differently, or more than words
+		// in something that is not drawn.
+		if ( ( null !== $old && self::words( $before ) === self::words( $after ) )
+			|| ( ! $is_plain && self::tags( $before ) !== self::tags( $after ) )
+		) {
 			++$this->found['formatting'];
 		}
 		if ( array_diff( self::addresses( $after ), self::addresses( $before ) ) ) {
 			$this->found['addresses'] = true;
+		}
+
+		if ( ! $is_plain ) {
+			$this->drawable = false;
+			return $block;
 		}
 
 		return $this->numbered( $block );
@@ -219,12 +235,14 @@ final class ChangedParts {
 	 * The block with the next number on its first tag, and no shortcodes.
 	 *
 	 * @param array<string, mixed> $block Changed block.
-	 * @return array<string, mixed>|null Null when it has no tag to mark.
+	 * @return array<string, mixed>
 	 */
-	private function numbered( array $block ): ?array {
+	private function numbered( array $block ): array {
 		$tags = new \WP_HTML_Tag_Processor( (string) ( $block['innerContent'][0] ?? '' ) );
+		// With no tag to mark, the change cannot be pointed at.
 		if ( ! $tags->next_tag() ) {
-			return null;
+			$this->drawable = false;
+			return $block;
 		}
 		$tags->set_attribute( 'data-plume-part', (string) $this->found['parts'] );
 		$block['innerContent'][0] = $tags->get_updated_html();
@@ -326,6 +344,18 @@ final class ChangedParts {
 		}
 
 		return $matches;
+	}
+
+	/**
+	 * The markup without the words between it, block settings included.
+	 *
+	 * @param string $html Block markup.
+	 * @return string
+	 */
+	private static function tags( string $html ): string {
+		preg_match_all( '/<[^>]*>/', $html, $found );
+
+		return implode( '', $found[0] );
 	}
 
 	/**

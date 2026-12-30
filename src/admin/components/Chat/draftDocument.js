@@ -68,8 +68,9 @@ export function isGoodChange( doc, width, count ) {
 function isUncut( element, width ) {
 	const box = element.getBoundingClientRect();
 	if (
-		box.width < 1 ||
-		box.height < 1 ||
+		// One pixel is how text kept for screen readers is hidden.
+		box.width <= 1 ||
+		box.height <= 1 ||
 		box.right <= 0 ||
 		box.left >= width
 	) {

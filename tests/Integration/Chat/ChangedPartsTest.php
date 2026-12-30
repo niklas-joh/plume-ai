@@ -75,6 +75,11 @@ class ChangedPartsTest extends IntegrationTestCase {
 		$this->assertSame( [ 1, 1 ], [ $swapped['moved'], $swapped['removed'] ] );
 	}
 
+	public function test_classic_text_turned_into_blocks_is_not_counted_as_removed(): void {
+		$this->assertSame( 0, ChangedParts::mark( 'A classic post.', self::p( 'A classic post, longer.' ) )['removed'] );
+		$this->assertSame( 1, ChangedParts::mark( 'A <a href="https://example.com/">classic</a> post.', self::p( 'A classic post.' ) )['removed'] );
+	}
+
 	public function test_formatting_and_new_addresses_are_told_apart(): void {
 		$this->assertSame( 1, ChangedParts::mark( self::p( 'Read this.' ), self::p( 'Read <strong>this</strong>.' ) )['formatting'] );
 		$this->assertTrue( ChangedParts::mark( self::p( 'Read this.' ), self::p( 'Read <a href="https://example.com/">this</a>.' ) )['addresses'] );
@@ -100,17 +105,18 @@ class ChangedPartsTest extends IntegrationTestCase {
 			'<template>Hidden.</template>',
 			'<svg><text>Hidden.</text></svg>',
 		] as $words ) {
-			$this->assertNull( ChangedParts::mark( $saved, $saved . self::p( $words ) ), $words );
+			$this->assertNull( ChangedParts::mark( $saved, $saved . self::p( $words ) )['content'], $words );
 		}
-		$this->assertNull( ChangedParts::mark( $saved, $saved . "<!-- wp:latest-posts /-->\n" ) );
-		$this->assertNull( ChangedParts::mark( 'A classic post.', 'A changed classic post.' ) );
+		$this->assertNull( ChangedParts::mark( $saved, $saved . "<!-- wp:latest-posts /-->\n" )['content'] );
+		$classic = ChangedParts::mark( 'A classic post.', 'A changed classic post.' );
+		$this->assertSame( [ null, 0 ], [ $classic['content'], $classic['formatting'] ] );
 	}
 
 	public function test_styling_the_post_already_has_does_not_stop_its_new_words_being_drawn(): void {
 		$styled = static fn( string $style, string $words ): string => "<!-- wp:paragraph {\"style\":{\"color\":{\"text\":\"#111111\"}}} -->\n<p class=\"has-text-color\" style=\"{$style}\">{$words}</p>\n<!-- /wp:paragraph -->";
 
-		$this->assertNotNull( ChangedParts::mark( $styled( 'color:#111111', 'Old.' ), $styled( 'color:#111111', 'New.' ) ) );
-		$this->assertNull( ChangedParts::mark( $styled( 'color:#111111', 'Old.' ), $styled( 'display:none', 'New.' ) ) );
+		$this->assertNotNull( ChangedParts::mark( $styled( 'color:#111111', 'Old.' ), $styled( 'color:#111111', 'New.' ) )['content'] );
+		$this->assertNull( ChangedParts::mark( $styled( 'color:#111111', 'Old.' ), $styled( 'display:none', 'New.' ) )['content'] );
 	}
 
 	public function test_a_shortcode_in_a_changed_block_does_not_run(): void {
@@ -122,6 +128,20 @@ class ChangedPartsTest extends IntegrationTestCase {
 	public function test_a_block_that_carries_the_mark_already_is_not_the_one_counted(): void {
 		$marked = ChangedParts::mark( self::p( 'Old.' ), self::p( '<span data-plume-part="0">New.</span>' ) );
 
-		$this->assertNull( $marked );
+		$this->assertNull( $marked['content'] );
+	}
+
+	public function test_formatting_that_cannot_be_drawn_is_still_named(): void {
+		$saved = self::p( 'Kept words.' );
+
+		foreach ( [
+			'centred'   => "<!-- wp:paragraph {\"align\":\"center\"} -->\n<p class=\"has-text-align-center\">Kept words.</p>\n<!-- /wp:paragraph -->",
+			'white'     => "<!-- wp:paragraph -->\n<p style=\"color:#ffffff\">Kept words.</p>\n<!-- /wp:paragraph -->",
+			'hidden'    => "<!-- wp:paragraph -->\n<p style=\"display:none\">Kept words.</p>\n<!-- /wp:paragraph -->",
+			'switched'  => "<!-- wp:paragraph {\"metadata\":{\"blockVisibility\":false}} -->\n<p>Kept words.</p>\n<!-- /wp:paragraph -->",
+			'new words' => "<!-- wp:paragraph -->\n<p style=\"display:none\">Other words.</p>\n<!-- /wp:paragraph -->",
+		] as $case => $proposed ) {
+			$this->assertSame( 1, ChangedParts::mark( $saved, $proposed )['formatting'], $case );
+		}
 	}
 }

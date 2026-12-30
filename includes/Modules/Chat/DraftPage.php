@@ -117,12 +117,19 @@ final class DraftPage {
 			'addresses'  => false,
 			'edit_url'   => null === $post ? '' : (string) \get_edit_post_link( $post->ID, 'raw' ),
 		];
-		if ( null === $drawing || ! FrontFrame::same_origin() ) {
+		if ( null === $drawing ) {
 			return $view;
 		}
+		$is_drawn = null !== $drawing['content'] && FrontFrame::same_origin();
 		unset( $drawing['content'], $drawing['title'] );
+		if ( $is_drawn ) {
+			$view['draft_url'] = self::address( $plan_id );
+		} else {
+			$drawing['parts'] = 0;
+		}
 
-		return [ 'draft_url' => self::address( $plan_id ) ] + $drawing + $view;
+		// What was counted is named beside the list, drawn or not.
+		return array_merge( $view, $drawing );
 	}
 
 	/**
@@ -152,7 +159,7 @@ final class DraftPage {
 		if ( 'update' === ( $plan['plan_type'] ?? '' ) ) {
 			$post   = \get_post( \absint( $plan['post_id'] ?? 0 ) );
 			$change = null === $post ? null : self::change( $plan, $post );
-			if ( null !== $change ) {
+			if ( null !== $change && null !== $change['content'] ) {
 				self::guard_frame();
 				self::serve_change( $wp, $post, $change );
 			}
@@ -202,12 +209,13 @@ final class DraftPage {
 	}
 
 	/**
-	 * The title and marked body to draw, if the current user's change may be drawn at all.
+	 * What a change the current user may apply does, with the title and marked body to draw.
 	 *
 	 * @param array       $plan     The stored plan of an update.
 	 * @param \WP_Post    $post     The post it changes.
 	 * @param string|null $proposed The body as it would be saved, when the caller already has it.
-	 * @return array{title: string, content: string, parts: int, formatting: int, moved: int, removed: int, addresses: bool}|null
+	 * @return array{title: string, content: ?string, parts: int, formatting: int, moved: int, removed: int, addresses: bool}|null
+	 *         Null when the change may not be applied. `content` is null when it cannot be drawn.
 	 */
 	private static function change( array $plan, \WP_Post $post, ?string $proposed = null ): ?array {
 		if ( ! self::enabled()
@@ -232,11 +240,13 @@ final class DraftPage {
 
 		$title   = '' === (string) ( $plan['new_title'] ?? '' ) ? $post->post_title : \sanitize_text_field( (string) $plan['new_title'] );
 		$changes = ChangedParts::mark( $post->post_content, $proposed );
-		if ( null === $changes || ( $title !== $post->post_title && ! PlainWriting::is_visible_text( \WP_HTML_Decoder::decode_text_node( $title ) ) ) ) {
-			return null;
+		if ( $title !== $post->post_title && ! PlainWriting::is_visible_text( \WP_HTML_Decoder::decode_text_node( $title ) ) ) {
+			$changes['content'] = null;
 		}
-		// Nothing is fetched for a look, whichever part of the post asks.
-		$changes['content'] = str_ireplace( '[embed', '&#91;embed', $changes['content'] );
+		if ( null !== $changes['content'] ) {
+			// Nothing is fetched for a look, whichever part of the post asks.
+			$changes['content'] = str_ireplace( '[embed', '&#91;embed', $changes['content'] );
+		}
 
 		return [ 'title' => $title ] + $changes;
 	}

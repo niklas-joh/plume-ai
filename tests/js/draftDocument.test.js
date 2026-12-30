@@ -165,6 +165,12 @@ describe( 'isGoodChange', () => {
 		).toBe( false );
 	} );
 
+	it( 'refuses a part shrunk to the pixel that keeps words off the screen', () => {
+		const made = doc( '<p data-plume-part="0">A</p>' );
+		shown( made.querySelector( 'p' ), { width: 1, height: 1 } );
+		expect( isGoodChange( made, 800, 1 ) ).toBe( false );
+	} );
+
 	it( 'refuses a page that is not ours, or wider than its frame', () => {
 		expect( isGoodChange( makeDoc( '<p>A</p>' ), 800, 0 ) ).toBe( false );
 		expect( isGoodChange( doc( '<p>A</p>' ), -2, 0 ) ).toBe( false );

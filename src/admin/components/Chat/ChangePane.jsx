@@ -96,6 +96,10 @@ export default function ChangePane( {
 			isGood: ( doc, frame ) =>
 				isGoodChange( doc, frame.clientWidth, parts ),
 			prepare: ( doc ) => {
+				// Nothing new may wait behind a section that is folded away.
+				doc.querySelectorAll( 'details' ).forEach( ( section ) => {
+					section.open = true;
+				} );
 				still( doc );
 				unpin( doc );
 			},

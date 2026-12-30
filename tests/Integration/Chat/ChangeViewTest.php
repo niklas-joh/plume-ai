@@ -150,6 +150,14 @@ class ChangeViewTest extends IntegrationTestCase {
 		$this->assertSame( '', $this->shown( $this->address( $plan_id ) ) );
 	}
 
+	public function test_formatting_that_cannot_be_drawn_is_still_named_beside_the_list(): void {
+		$plan_id = $this->stage( $this->saved(), [ 'content' => "<!-- wp:paragraph {\"align\":\"center\"} -->\n<p class=\"has-text-align-center\">Order early.</p>\n<!-- /wp:paragraph -->" ] );
+		$view    = $this->preview( $plan_id );
+
+		$this->assertSame( [ '', 0 ], [ $view['draft_url'], $view['parts'] ] );
+		$this->assertGreaterThan( 0, $view['formatting'] );
+	}
+
 	public function test_a_post_edited_since_the_change_was_made_is_not_drawn(): void {
 		$post_id = $this->saved();
 		$plan_id = $this->stage( $post_id );

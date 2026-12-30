@@ -11,6 +11,22 @@ jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
 } ) );
 
+// The frame as it is, with a note of what it was told to do with the page.
+let mockKind;
+jest.mock( '../../src/admin/components/Chat/DraftFrame', () => {
+	const { createElement } = jest.requireActual( 'react' );
+	const Frame = jest.requireActual(
+		'../../src/admin/components/Chat/DraftFrame'
+	).default;
+	return {
+		__esModule: true,
+		default: ( props ) => {
+			mockKind = props.kind;
+			return createElement( Frame, props );
+		},
+	};
+} );
+
 const PLAN = {
 	id: 'p1',
 	plan_type: 'update',
@@ -157,6 +173,38 @@ describe( 'ChangePane', () => {
 		expect( list().querySelector( 'summary' ).textContent ).toContain(
 			'words removed'
 		);
+	} );
+
+	it( 'names a change to formatting alone, without counting no changes', async () => {
+		preview = {
+			...PREVIEW,
+			proposed: '<p>We need three days.</p>',
+			formatting: 1,
+		};
+		await show();
+
+		const summary = list().querySelector( 'summary' ).textContent;
+		expect( summary ).toBe( 'Formatting or settings changed' );
+		expect( summary ).not.toContain( '0 changes' );
+		expect( list().open ).toBe( true );
+	} );
+
+	it( 'unfolds folded sections before looking for what is new', async () => {
+		preview = {
+			...PREVIEW,
+			draft_url: 'https://example.test/?plume_draft=p1',
+			parts: 1,
+		};
+		await show();
+
+		const doc = document.implementation.createHTMLDocument();
+		doc.body.innerHTML =
+			'<details><summary>More</summary><p>New words.</p></details>';
+		// A page made in the test has no window of its own.
+		Object.defineProperty( doc, 'defaultView', { value: window } );
+		mockKind.prepare( doc );
+
+		expect( doc.querySelector( 'details' ).open ).toBe( true );
 	} );
 
 	it( 'asks before a change that puts the post live', async () => {

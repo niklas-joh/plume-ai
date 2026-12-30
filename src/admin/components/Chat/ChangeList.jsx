@@ -39,19 +39,26 @@ export default function ChangeList( { preview, isDrawn } ) {
 		removed > 0 || edited.some( ( b ) => b.removedText && ! b.sameText );
 	const count = edited.length + changes.length;
 
-	const summary = [
-		sprintf(
-			/* translators: %d: number of proposed changes */
-			_n( '%d change', '%d changes', count, 'plume' ),
-			count
-		),
+	const notes = [
 		isShortened && __( 'words removed', 'plume' ),
 		moved > 0 && __( 'parts moved', 'plume' ),
 		formatting > 0 && __( 'formatting or settings changed', 'plume' ),
 		skipped.length > 0 && __( 'not all saved', 'plume' ),
-	]
-		.filter( Boolean )
-		.join( ', ' );
+	].filter( Boolean );
+	// A change to formatting alone is named by its note, not as "0 changes".
+	if ( count > 0 || notes.length === 0 ) {
+		notes.unshift(
+			sprintf(
+				/* translators: %d: number of proposed changes */
+				_n( '%d change', '%d changes', count, 'plume' ),
+				count
+			)
+		);
+	}
+	// The line may start with a note, which is written to follow the count.
+	const summary = notes
+		.join( ', ' )
+		.replace( /^./u, ( first ) => first.toLocaleUpperCase() );
 
 	return (
 		<details

@@ -71,6 +71,14 @@ final class ChatSteps {
 				'subject' => self::clean_subject( (string) ( $result['title'] ?? '' ) ),
 			];
 		}
+		// The first call for a page only fetches the rules for writing it.
+		if ( 'page_rules' === ( $result['status'] ?? '' ) ) {
+			return [
+				'tool'    => 'page_rules',
+				'ok'      => true,
+				'subject' => '',
+			];
+		}
 		if ( Content::CARD === ( $result['status'] ?? '' ) ) {
 			return [
 				'tool'    => ChatCard::META_KEY,
@@ -158,6 +166,8 @@ final class ChatSteps {
 				return __( 'Looking through your site', 'plume' );
 			case 'find_pictures':
 				return __( 'Looking through your pictures', 'plume' );
+			case 'page_rules':
+				return __( 'Getting ready to write the page', 'plume' );
 			case 'plan_page':
 				/* translators: %s: name of the new page. */
 				return $has ? sprintf( __( 'Writing the “%s” page', 'plume' ), $subject ) : __( 'Writing a new page', 'plume' );

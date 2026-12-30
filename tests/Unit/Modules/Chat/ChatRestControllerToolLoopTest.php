@@ -1094,6 +1094,49 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
         $this->assertSame( 1, $rounds, 'Nothing more is asked of the model once the page is written.' );
     }
 
+    public function test_a_page_is_built_only_after_its_rules_are_answered(): void {
+        $card = [ 'id' => str_repeat( 'a', 24 ), 'title' => 'Contact us', 'sections' => 1 ];
+        $sent = [];
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_page' ] ] );
+        $this->tool_executor->method( 'execute' )->willReturnCallback(
+            static function ( string $name, array $input ) use ( &$sent, $card ): array {
+                $sent[] = $input;
+                return empty( $input['sections'] ) ? [ 'status' => 'page_rules', 'rules' => 'The rules.' ] : [ 'status' => 'page_ready' ] + $card;
+            }
+        );
+        $page = [ 'title' => 'Contact us', 'sections' => [ [ 'type' => 'text' ] ] ];
+
+        $rounds = 0;
+        // Sections sent with the first call were written without the rules, so they are not used.
+        $response = $this->send_with_calls( [ [ 'plan_page', $page ], [ 'plan_page', $page ] ], $rounds );
+
+        $this->assertSame( [ [ 'title' => 'Contact us' ], $page ], $sent );
+        $this->assertSame( $card, $response->data['page_card'] );
+        $this->assertStringNotContainsString( 'Not every change', $response->data['content'] );
+        $this->assertSame( [ 'page_rules', 'plan_page' ], array_column( $response->data['steps'], 'tool' ) );
+    }
+
+    public function test_fetching_the_page_rules_takes_a_step_of_its_own(): void {
+        $card = [ 'id' => str_repeat( 'a', 24 ), 'title' => 'Contact us', 'sections' => 1 ];
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_page' ], [ 'name' => 'get_pages' ] ] );
+        $this->tool_executor->method( 'execute' )->willReturnCallback(
+            static function ( string $name, array $input ) use ( $card ): array {
+                if ( 'get_pages' === $name ) {
+                    return [ 'pages' => [] ];
+                }
+                return empty( $input['sections'] ) ? [ 'status' => 'page_rules', 'rules' => 'The rules.' ] : [ 'status' => 'page_ready' ] + $card;
+            }
+        );
+        $read = [ 'get_pages', [] ];
+
+        $rounds   = 0;
+        // Five steps were the most before; the page arrives on the sixth.
+        $response = $this->send_with_calls( [ $read, $read, $read, $read, [ 'plan_page', [ 'title' => 'Contact us' ] ], [ 'plan_page', [ 'title' => 'Contact us', 'sections' => [ [] ] ] ] ], $rounds );
+
+        $this->assertSame( 6, $rounds, 'Rules fetched on the fifth step buy a sixth.' );
+        $this->assertSame( $card, $response->data['page_card'] );
+    }
+
     public function test_after_looking_up_pictures_only_a_page_may_be_written(): void {
         // Picture titles are other people's words, so they cannot lead to any other change.
         $writing = $this->createStub( \WP_Ability::class );

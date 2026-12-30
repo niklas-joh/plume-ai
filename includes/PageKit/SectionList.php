@@ -285,6 +285,16 @@ GUIDE;
 	}
 
 	/**
+	 * What each field that is not plain words holds, for a model that is not shown the schema.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function field_shapes(): string {
+		return 'Field shapes: items and buttons are lists of objects. A button is {"label","link"}. points is a list of strings. picture is {"id","alt"}. layout is one of ' . implode( ', ', self::LAYOUTS ) . '. columns is one of ' . implode( ', ', self::COLUMNS ) . '. form is a whole number. featured is true or false.';
+	}
+
+	/**
 	 * The types of section, the fields each uses and the tones.
 	 *
 	 * @since NEXT_VERSION

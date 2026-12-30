@@ -804,8 +804,10 @@ final class ToolAbilities {
 	/**
 	 * The tool that writes a new page.
 	 *
-	 * The ability checks only the outline of the list, so that SectionList, which can say what to
-	 * correct, checks the rest. The model is shown the full schema.
+	 * The rules for writing a page are long and only matter when one is being made, so they are not
+	 * part of this definition, which goes with every chat message: a first call without sections is
+	 * answered with them (PageTools::plan()). The ability checks only the outline of the list, so that
+	 * SectionList, which can say what to correct, checks the rest.
 	 *
 	 * @since NEXT_VERSION
 	 * @return array<string, mixed>
@@ -829,6 +831,8 @@ final class ToolAbilities {
 			'items' => [ 'type' => 'object' ],
 		];
 
+		$section = SectionList::schema()['properties']['sections']['items']['properties'];
+
 		// A new version of a page that exists is written from that page, not from sections sent here.
 		$versions = PageEditing::is_on();
 		$from     = $versions ? [
@@ -837,13 +841,11 @@ final class ToolAbilities {
 				'description' => 'ID of an existing page to write a new version of.',
 			],
 		] : [];
-		$required = $versions ? [ 'analysis', 'title' ] : [ 'analysis', 'title', 'sections' ];
 
 		return [
 			'name'             => 'plan_page',
-			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next. Link only to addresses from the request or the site. Look everything up, such as pictures, in one go before calling it. If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.'
-				. ( $versions ? ' To make a new version of an existing page, send its ID in from_page and no sections: Plume reads that page and writes the new sections as a separate draft, and the page stays as it is.' : '' )
-				. "\n\n" . SectionList::guide(),
+			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. First call it with only a title, along with any lookups such as pictures: it answers with the rules for writing the page. Then call it again with analysis, sections and to_check. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next.'
+				. ( $versions ? ' To make a new version of an existing page, call it once with its ID in from_page and no sections: Plume reads that page and writes the new sections as a separate draft, and the page stays as it is.' : '' ),
 			'parameters'       => [
 				'properties' => [
 					'analysis' => $analysis,
@@ -851,19 +853,29 @@ final class ToolAbilities {
 					'sections' => $outline,
 					'to_check' => $outline,
 				] + $from,
-				'required'   => $required,
+				'required'   => [ 'title' ],
 			],
 			'model_parameters' => [
 				'properties' => [
 					'analysis' => $analysis,
 					'title'    => $title,
-					// `title` takes this tool out of strict mode, here and on any Worker version (StrictSchema
-					// sends a schema with a keyword it does not know as it is). Do not remove it: with this
-					// schema strict, Claude refuses the whole request as too complex to compile, so no chat works.
-					'sections' => SectionList::schema()['properties']['sections'] + [ 'title' => 'Sections' ],
+					// The other fields come with the rules. `title` takes this tool out of strict mode, here
+					// and on any Worker version (StrictSchema sends a schema with a keyword it does not know
+					// as it is). Do not remove it: strict, these objects could hold nothing but type and tone.
+					'sections' => [
+						'type'  => 'array',
+						'title' => 'Sections',
+						'items' => [
+							'type'       => 'object',
+							'properties' => [
+								'type' => $section['type'],
+								'tone' => $section['tone'],
+							],
+						],
+					],
 					'to_check' => $check,
 				] + $from,
-				'required'   => $required,
+				'required'   => [ 'title' ],
 			],
 			'capability'       => 'edit_pages',
 			'label'            => \__( 'Write a new page', 'plume' ),
@@ -876,6 +888,7 @@ final class ToolAbilities {
 			'untrusted_input'  => false,
 			'output'           => [
 				'status'       => [ 'type' => 'string' ],
+				'rules'        => [ 'type' => 'string' ],
 				'id'           => [ 'type' => 'string' ],
 				'title'        => [ 'type' => 'string' ],
 				'sections'     => [ 'type' => 'integer' ],

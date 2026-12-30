@@ -63,12 +63,31 @@ final class PageTools {
 	}
 
 	/**
+	 * How to write the page, given to the model once it is making one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	private static function rules(): string {
+		return implode(
+			"\n\n",
+			[
+				'Nothing is written yet. Call plan_page again with title, analysis, sections and to_check, following these rules.',
+				SectionList::guide(),
+				SectionList::field_shapes(),
+				'If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.',
+			]
+		);
+	}
+
+	/**
 	 * Check a page the model wrote, and keep it for the card.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $args    Tool arguments.
 	 * @param int                  $user_id The person chatting.
-	 * @return array<string, mixed> `status` page_ready with `id`, `title` and `sections`, or `error`.
+	 * @return array<string, mixed> `status` page_ready with `id`, `title` and `sections`; `status`
+	 *                              page_rules with `rules` for a call without sections; or `error`.
 	 */
 	public function plan( array $args, int $user_id ): array {
 		$refusal = PageCreation::refusal( $user_id );
@@ -79,6 +98,12 @@ final class PageTools {
 		$title   = is_string( $args['title'] ?? null ) ? trim( $args['title'] ) : '';
 		$from    = (int) ( $args['from_page'] ?? 0 );
 		$version = null;
+		if ( $from <= 0 && empty( $args['sections'] ) ) {
+			return [
+				'status' => 'page_rules',
+				'rules'  => self::rules(),
+			];
+		}
 		// A new version is named after its page when the model gives no usable name.
 		if ( $from <= 0 && ! PageMaker::title_is_usable( $title ) ) {
 			return [

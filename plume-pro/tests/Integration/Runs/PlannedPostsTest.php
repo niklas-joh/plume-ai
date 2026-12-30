@@ -131,7 +131,7 @@ class PlannedPostsTest extends IntegrationTestCase {
 	}
 
 	public function test_the_calendar_opens_on_the_earliest_draft_waiting_for_review(): void {
-		$this->draft( $this->day( 70 ) );
+		$this->draft( $this->day( 100 ) );
 		$this->draft( $this->day( 40 ) );
 		$this->draft( $this->day( -40 ) );
 		$this->draft( $this->day( 0 ), false );

@@ -491,6 +491,25 @@ describe( 'the change store', () => {
 			} );
 		} );
 
+		it( 'lists every address that was removed', async () => {
+			page = [
+				block( 'a', '<a href="/old">Old</a>' ),
+				block( 'b', 'Hours' ),
+				block( 'c', 'Contact' ),
+			];
+			apiFetch.mockResolvedValue( {
+				...PREVIEW,
+				saves: 'Welcome|Hours|Contact',
+			} );
+
+			await applyPlan();
+
+			expect( state.result.addresses ).toEqual( {
+				added: [],
+				removed: [ '/old' ],
+			} );
+		} );
+
 		it( 'goes into an empty post', async () => {
 			page = [];
 			apiFetch.mockResolvedValue( PREVIEW );

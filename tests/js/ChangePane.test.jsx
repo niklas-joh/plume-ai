@@ -133,7 +133,7 @@ describe( 'ChangePane', () => {
 	it( 'opens the saved post in the editor in a new tab', async () => {
 		await show();
 
-		const link = button( 'Edit in the editor' );
+		const link = button( 'Open in editor' );
 		expect( link.getAttribute( 'href' ) ).toBe(
 			'https://example.test/edit/9'
 		);
@@ -320,7 +320,7 @@ describe( 'ChangePane', () => {
 		afterEach( () => window.history.replaceState( null, '', '/' ) );
 
 		const openEditor = async () => {
-			const link = button( 'Edit in the editor' );
+			const link = button( 'Open in editor' );
 			// The new tab is the browser's business.
 			link.addEventListener( 'click', ( e ) => e.preventDefault() );
 			await act( async () => link.click() );
@@ -346,7 +346,7 @@ describe( 'ChangePane', () => {
 				chat: 4,
 			} );
 			expect(
-				button( 'Edit in the editor' ).getAttribute( 'rel' )
+				button( 'Open in editor' ).getAttribute( 'rel' )
 			).toBe( 'opener' );
 		} );
 

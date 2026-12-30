@@ -444,7 +444,7 @@ final class PageChangeRequest {
 				return self::refuse( 'plume_page_forbidden', \__( 'You are not allowed to publish changes to this page.', 'plume' ), 403 );
 			}
 			if ( PageBuilder::has_unsaved_work( $post ) ) {
-				return self::refuse( 'plume_page_unsaved', \__( 'This page has unsaved changes in the editor. Use "Edit in the editor" to add this change to them.', 'plume' ) );
+				return self::refuse( 'plume_page_unsaved', \__( 'This page has unsaved changes in the editor. Use "Open in editor" to add this change to them.', 'plume' ) );
 			}
 			$input  = self::saved_input( $post );
 			$worked = \is_wp_error( $input ) ? $input : $this->worked_out( $post, $input, $kept );
@@ -643,7 +643,7 @@ final class PageChangeRequest {
 	 * @return \WP_Error
 	 */
 	private static function would_alter_here(): \WP_Error {
-		return self::refuse( 'plume_page_would_alter', \__( 'Applying from here would change parts of this page that you did not ask about. Use "Edit in the editor" to check it, or ask an administrator.', 'plume' ) );
+		return self::refuse( 'plume_page_would_alter', \__( 'Applying from here would change parts of this page that you did not ask about. Use "Open in editor" to check it, or ask an administrator.', 'plume' ) );
 	}
 
 	/**

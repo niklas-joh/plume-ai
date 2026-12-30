@@ -69,7 +69,7 @@ function BlockPageCard( { card } ) {
 							variant="tertiary"
 							href={ state.edit_url }
 						>
-							{ __( 'Edit in the editor', 'plume' ) }
+							{ __( 'Open in editor', 'plume' ) }
 						</Button>
 					</SavedPage>
 					{ state.to_check.length > 0 && (

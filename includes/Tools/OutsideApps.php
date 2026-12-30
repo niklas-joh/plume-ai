@@ -134,6 +134,7 @@ final class OutsideApps {
 			unset( $apps[ $item['uuid'] ?? '' ] );
 		}
 		unset( $apps );
+		$stored = \array_filter( $stored );
 		if ( $stored ) {
 			\update_user_meta( $user_id, self::KEY, $stored );
 		}

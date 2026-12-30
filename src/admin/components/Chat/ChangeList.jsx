@@ -41,7 +41,7 @@ export default function ChangeList( { preview, isDrawn } ) {
 
 	const summary = [
 		sprintf(
-			/* translators: %d: number of changes. */
+			/* translators: %d: number of proposed changes */
 			_n( '%d change', '%d changes', count, 'plume' ),
 			count
 		),

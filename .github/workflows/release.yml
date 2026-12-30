@@ -97,7 +97,6 @@ jobs:
           set: full
           claude-api-key: ${{ secrets.CLAUDE_API_KEY }}
           ci-site-token: ${{ secrets.PLUME_CI_SITE_TOKEN }}
-          proxy-url: ${{ secrets.PLUME_PROXY_URL }}
 
   release:
     name: Semantic release

@@ -13,6 +13,7 @@ use Brain\Monkey;
 use Brain\Monkey\Functions;
 use PHPUnit\Framework\TestCase;
 use Plume\Pro\Admin\CalendarPage;
+use Plume\Pro\Runs\PlannedPosts;
 use Plume\Pro\Tests\Helpers\RequiresEngine;
 
 /**
@@ -34,6 +35,8 @@ class CalendarPageTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 7 );
 		Functions\when( 'plugins_url' )->alias( static fn( string $path ): string => 'http://example.test/wp-content/plugins/plume-pro/' . $path );
 		\Patchwork\redefine( 'Plume\Content\PostDrafting::is_allowed', static fn(): bool => \current_user_can( 'edit_posts' ) );
+		// The query needs a real WordPress; PlannedPostsTest covers it.
+		\Patchwork\redefine( PlannedPosts::class . '::first_waiting_month', static fn(): string => '2027-01' );
 	}
 
 	protected function tearDown(): void {
@@ -75,6 +78,7 @@ class CalendarPageTest extends TestCase {
 					'writeUrl'       => 'http://example.test/wp-admin/admin.php?page=plume&plume_starter=write_post',
 					'canMove'        => true,
 					'minLeadMinutes' => 5,
+					'openMonth'      => '2027-01',
 				],
 			],
 			CalendarPage::data()

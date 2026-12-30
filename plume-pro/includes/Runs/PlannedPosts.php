@@ -128,7 +128,28 @@ final class PlannedPosts {
 	 * @return int
 	 */
 	public static function waiting_count(): int {
-		$query = new \WP_Query(
+		return (int) self::waiting()->found_posts;
+	}
+
+	/**
+	 * The month of the earliest of those drafts, where the Calendar opens.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string `Y-m`, or an empty string when none is waiting.
+	 */
+	public static function first_waiting_month(): string {
+		$ids = self::waiting()->posts;
+
+		return $ids ? substr( (string) \get_post_field( 'post_date', (int) $ids[0], 'raw' ), 0, 7 ) : '';
+	}
+
+	/**
+	 * The planned drafts waiting for review, earliest first, one to a page.
+	 *
+	 * @return \WP_Query
+	 */
+	private static function waiting(): \WP_Query {
+		return new \WP_Query(
 			[
 				'post_type'      => 'post',
 				'post_status'    => 'draft',
@@ -140,11 +161,11 @@ final class PlannedPosts {
 						'inclusive' => true,
 					],
 				],
+				'orderby'        => 'date',
+				'order'          => 'ASC',
 				'fields'         => 'ids',
 				'posts_per_page' => 1,
 			]
 		);
-
-		return (int) $query->found_posts;
 	}
 }

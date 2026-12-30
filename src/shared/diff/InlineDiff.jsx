@@ -16,19 +16,22 @@ import './inline-diff.css';
  * visual diff is hidden from assistive technology. A change to links, images or
  * formatting is named in plain lines under its row.
  *
- * @param {Object} props
- * @param {string} props.before Current content (block markup or HTML).
+ * @param {Object}  props
+ * @param {boolean} [props.changedOnly] Leave out the paragraphs that stay as they are.
+ * @param {string}  props.before Current content (block markup or HTML).
  * @param {string} props.after  Proposed content (Markdown or HTML). Treated as
  *                              Markdown; raw HTML passthrough also works.
  * @return {Element} The diff.
  * @example
  * <InlineDiff before={ block.attributes.content } after={ suggestion } />
  */
-export default function InlineDiff( { before, after } ) {
-	const rows = useMemo(
-		() => toDiffRows( computeDiff( before ?? '', after ?? '' ) ),
-		[ before, after ]
-	);
+export default function InlineDiff( { before, after, changedOnly = false } ) {
+	const rows = useMemo( () => {
+		const all = toDiffRows( computeDiff( before ?? '', after ?? '' ) );
+		return changedOnly
+			? all.filter( ( row ) => row.kind !== ROW_KINDS.UNCHANGED )
+			: all;
+	}, [ before, after, changedOnly ] );
 
 	return (
 		<div

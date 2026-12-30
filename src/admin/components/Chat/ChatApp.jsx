@@ -17,6 +17,7 @@ import Composer from './Composer';
 import ReviewDrawer from './ReviewDrawer';
 import DraftPane from './DraftPane';
 import ElementorPane from './ElementorPane';
+import ChangePane from './ChangePane';
 import usePageChanges, {
 	PageChangeContext,
 	waitingChange,
@@ -43,6 +44,7 @@ import useConversations from './useConversations';
 import useOpenConversation from './useOpenConversation';
 import useReplyStream from './useReplyStream';
 import {
+	isPostChange,
 	isPostDraft,
 	lastExchanges,
 	newRequestId,
@@ -117,6 +119,9 @@ const NOT_RETRYABLE_CODES = new Set( [
  *
  * Beside a post (see ChatHost) that post is attached by itself, its last chat is
  * the one opened, and a change to it waits as a card until Review is pressed.
+ *
+ * On Plume's own screen whatever waits for review stands beside the chat, so
+ * that the message box stays in reach.
  *
  * @return {ReactElement}
  */
@@ -302,27 +307,33 @@ export default function ChatApp() {
 	const picked = host.usePickedPart();
 	const isChanging = host.useIsChanging();
 
-	// A new post waiting for review sits beside the chat; everything else, and
-	// every plan while that view is switched off, opens in the review drawer.
-	const besidePlan =
-		! inEditor && window.plumeData?.draftView && isPostDraft( drawerPlan )
-			? drawerPlan
-			: null;
+	// Whatever waits for review sits beside the chat: a new post or a change to
+	// one as the theme draws it, and everything else as the review drawer.
+	const drawn = ! inEditor && window.plumeData?.draftView;
+	const besidePlan = drawn && isPostDraft( drawerPlan ) ? drawerPlan : null;
+	const besideChange =
+		drawn && isPostChange( drawerPlan ) ? drawerPlan : null;
+	const besideReview =
+		! inEditor && ! besidePlan && ! besideChange ? drawerPlan : null;
 	// A change to an Elementor page is seen there too, while it waits.
 	const pageChangeOf = usePageChanges();
 	const besidePage =
-		inEditor || besidePlan
+		inEditor || drawerPlan
 			? null
 			: waitingChange( shownMessages, pageChangeOf );
-	const beside = besidePlan?.id ?? besidePage?.card.change ?? null;
+	const beside =
+		( inEditor ? null : drawerPlan?.id ) ?? besidePage?.card.change ?? null;
+	// What the review drawer holds that a new message could replace.
+	const [ review, setReview ] = useState( null );
 	const draftTabs = useDraftTabs( beside, isPhone );
 	const hasTabs = Boolean( beside ) && isPhone;
-	const [ draftGone, setDraftGone ] = useState( false );
+	// Says which kind of plan stopped being kept, while it was on screen.
+	const [ gone, setGone ] = useState( '' );
 	const chatRef = useRef( null );
 	const focusBoxRef = useRef( false );
 
 	useEffect( () => {
-		setDraftGone( false );
+		setGone( '' );
 	}, [ activeConvId ] );
 
 	// Or the next plan would open over the post by itself.
@@ -475,6 +486,9 @@ export default function ChatApp() {
 	 * @param {Object} failed Error message carrying `retry: { content, contextPostId, starter, requestId, part }`.
 	 */
 	function retryMessage( failed ) {
+		if ( ! mayReplaceReview() ) {
+			return;
+		}
 		setMessages( ( prev ) => {
 			const at = prev.indexOf( failed );
 			if ( at < 0 ) {
@@ -489,6 +503,20 @@ export default function ChatApp() {
 			failed.retry.starter,
 			failed.retry.requestId,
 			failed.retry.part
+		);
+	}
+
+	// A reply can bring a new version, which starts the review again.
+	function mayReplaceReview() {
+		return (
+			! review?.hasWork ||
+			// eslint-disable-next-line no-alert
+			window.confirm(
+				__(
+					'If the reply brings a new version, your comments and edits here are lost. Send anyway?',
+					'plume'
+				)
+			)
 		);
 	}
 
@@ -518,7 +546,7 @@ export default function ChatApp() {
 			return;
 		}
 		runningRef.current = true;
-		setDraftGone( false );
+		setGone( '' );
 		setRestore( 'done' );
 
 		let convId = activeConvRef.current;
@@ -803,12 +831,19 @@ export default function ChatApp() {
 	const cannotSend =
 		busyElsewhere ||
 		isChanging ||
+		Boolean( review?.isRevising ) ||
 		restore === 'loading' ||
 		Boolean( connection.problem );
 
 	const composerProps = {
 		// The pill's starter goes with what is typed, never with a resend.
-		onSend: ( text ) => sendMessage( text, null, starter ),
+		// False keeps the words in the box.
+		onSend: ( text ) => {
+			if ( ! mayReplaceReview() ) {
+				return false;
+			}
+			sendMessage( text, null, starter );
+		},
 		draftsPost: Boolean( starter ),
 		onRemoveDraft: () => setStarter( null ),
 		// Only Plume credits have a price to state.
@@ -846,12 +881,11 @@ export default function ChatApp() {
 				}
 				creditStatus={ creditStatus }
 			/>
-			{ draftGone && (
-				<Notice
-					status="warning"
-					onRemove={ () => setDraftGone( false ) }
-				>
-					{ __( 'This draft is no longer available.', 'plume' ) }
+			{ gone && (
+				<Notice status="warning" onRemove={ () => setGone( '' ) }>
+					{ 'update' === gone
+						? __( 'This change is no longer available.', 'plume' )
+						: __( 'This draft is no longer available.', 'plume' ) }
 				</Notice>
 			) }
 		</>
@@ -1064,7 +1098,64 @@ export default function ChatApp() {
 		);
 	}
 
-	// On a phone the chat and the draft are tab panels, and one is hidden.
+	/**
+	 * A pane saved its plan. The person may have opened another chat meanwhile.
+	 *
+	 * @param {string} planId  Plan the pane held.
+	 * @param {Object} applied What toAppliedPlanMessage() takes.
+	 */
+	function paneSaved( planId, applied ) {
+		if ( activeConvRef.current === activeConvId ) {
+			closeDraft( planId );
+			showApplied( applied );
+		}
+	}
+
+	function paneGone( plan ) {
+		closeDraft( plan.id );
+		setGone( plan.plan_type ?? 'create' );
+	}
+
+	const reviewDrawer = drawerPlan && ( besideReview || isReviewing ) && (
+		<ReviewDrawer
+			// A different plan, from a new reply or another conversation,
+			// must start from its own draft, not the one on screen.
+			// Beside a post a revision must not restart the open review.
+			key={ inEditor ? 'post' : drawerPlan.id }
+			{ ...( inEditor
+				? {
+						isModal: true,
+						execute: host.execute,
+						surface: host.surface,
+						onReply: handleRevisionReply,
+						onHide: () => setIsReviewing( false ),
+					}
+				: { isBusy: isLoading, onWork: setReview } ) }
+			plan={ drawerPlan }
+			startDate={
+				planDate?.planId === drawerPlan.id ? planDate.date : ''
+			}
+			convId={ activeConvId }
+			selectedProvider={ provider }
+			selectedModel={ model }
+			onApply={ ( applied ) => {
+				focusBoxRef.current = ! inEditor;
+				setDrawerPlan( null );
+				// The open post reloads instead, so there is nothing to link to.
+				if ( ! host.isOpenPost( applied.postId ) ) {
+					showApplied( applied );
+				}
+			} }
+			onClose={ () => {
+				focusBoxRef.current = ! inEditor;
+				setDrawerPlan( null );
+			} }
+			onMessagesRefresh={ () => loadMessages( activeConvId ) }
+		/>
+	);
+
+	// On a phone the chat and what waits beside it are tab panels, and one is
+	// hidden.
 	const panel = ( name, className ) =>
 		hasTabs
 			? {
@@ -1078,6 +1169,13 @@ export default function ChatApp() {
 				}
 			: { className };
 
+	let tabLabel;
+	if ( besidePage ) {
+		tabLabel = __( 'Page', 'plume' );
+	} else if ( 'update' === drawerPlan?.plan_type ) {
+		tabLabel = __( 'Changes', 'plume' );
+	}
+
 	const History = inEditor ? HistoryPanel : HistoryModal;
 
 	return (
@@ -1086,7 +1184,6 @@ export default function ChatApp() {
 			className="plume-chat-screen"
 			header={ header }
 		>
-			{ /* Anchor for the review drawer. */ }
 			<div
 				ref={ chatRef }
 				className={
@@ -1098,7 +1195,7 @@ export default function ChatApp() {
 						tab={ draftTabs.tab }
 						unseen={ draftTabs.unseen }
 						onSelect={ draftTabs.select }
-						label={ besidePage ? __( 'Page', 'plume' ) : undefined }
+						label={ tabLabel }
 					/>
 				) }
 				{ /* Always here, so a draft never rebuilds the chat beside it. */ }
@@ -1115,19 +1212,34 @@ export default function ChatApp() {
 							plan={ besidePlan }
 							isBusy={ isLoading }
 							isPhone={ isPhone }
-							onSaved={ ( applied ) => {
-								// The person may have opened another chat while it saved.
-								if ( activeConvRef.current === activeConvId ) {
-									closeDraft( besidePlan.id );
-									showApplied( applied );
-								}
-							} }
+							onSaved={ ( applied ) =>
+								paneSaved( besidePlan.id, applied )
+							}
 							onDiscarded={ () => closeDraft( besidePlan.id ) }
-							onGone={ () => {
-								closeDraft( besidePlan.id );
-								setDraftGone( true );
-							} }
+							onGone={ () => paneGone( besidePlan ) }
 						/>
+					</div>
+				) }
+
+				{ besideChange && (
+					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
+						<ChangePane
+							key={ activeConvId }
+							plan={ besideChange }
+							isBusy={ isLoading }
+							isPhone={ isPhone }
+							onApplied={ ( applied ) =>
+								paneSaved( besideChange.id, applied )
+							}
+							onDiscarded={ () => closeDraft( besideChange.id ) }
+							onGone={ () => paneGone( besideChange ) }
+						/>
+					</div>
+				) }
+
+				{ besideReview && (
+					<div { ...panel( 'draft', 'plume-chat__draft' ) }>
+						{ reviewDrawer }
 					</div>
 				) }
 
@@ -1168,43 +1280,7 @@ export default function ChatApp() {
 					/>
 				) }
 
-				{ drawerPlan &&
-					! besidePlan &&
-					( ! inEditor || isReviewing ) && (
-						<ReviewDrawer
-							// A different plan, from a new reply or another conversation,
-							// must start from its own draft, not the one on screen.
-							// Beside a post a revision must not restart the open review.
-							key={ inEditor ? 'post' : drawerPlan.id }
-							{ ...( inEditor && {
-								isModal: true,
-								execute: host.execute,
-								surface: host.surface,
-								onReply: handleRevisionReply,
-								onHide: () => setIsReviewing( false ),
-							} ) }
-							plan={ drawerPlan }
-							startDate={
-								planDate?.planId === drawerPlan.id
-									? planDate.date
-									: ''
-							}
-							convId={ activeConvId }
-							selectedProvider={ provider }
-							selectedModel={ model }
-							onApply={ ( applied ) => {
-								setDrawerPlan( null );
-								// The open post reloads instead, so there is nothing to link to.
-								if ( ! host.isOpenPost( applied.postId ) ) {
-									showApplied( applied );
-								}
-							} }
-							onClose={ () => setDrawerPlan( null ) }
-							onMessagesRefresh={ () =>
-								loadMessages( activeConvId )
-							}
-						/>
-					) }
+				{ inEditor && reviewDrawer }
 			</div>
 		</Screen>
 	);

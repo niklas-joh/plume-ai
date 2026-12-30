@@ -1,6 +1,6 @@
 <?php
 /**
- * Draws a new post draft, not saved yet, through the site's own front end.
+ * Draws a new post draft, or a waiting change to a post, through the site's own front end.
  *
  * @package Plume
  */
@@ -22,10 +22,10 @@ use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 
 /**
- * Lets the person see a waiting draft as their visitors would, with the theme's header, fonts and
- * date line. The post exists for that one request only and Plume writes nothing.
+ * Lets the person see a waiting draft or change as their visitors would, with the theme's header,
+ * fonts and date line. What is drawn exists for that one request only and Plume writes nothing.
  *
- * Only the person whose plan it is can see it, and only while it is plain writing.
+ * Only the person whose plan it is can see it, and only while what the plan adds is plain writing.
  *
  * Internal to Plume.
  *
@@ -95,6 +95,37 @@ final class DraftPage {
 	}
 
 	/**
+	 * What a review of a change to a post shows beside its list of changes.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $plan_id  The waiting plan.
+	 * @param array  $plan     The stored plan of an update.
+	 * @param string $proposed The body as it would be saved.
+	 * @return array{draft_url: string, parts: int, formatting: int, moved: int, removed: int, addresses: bool, edit_url: string}
+	 *               `draft_url` is '' when the change cannot be shown in the theme. The changed parts are
+	 *               the elements marked `data-plume-part`, numbered from 0 to `parts` - 1.
+	 */
+	public static function change_view( string $plan_id, array $plan, string $proposed ): array {
+		$post    = \get_post( \absint( $plan['post_id'] ?? 0 ) );
+		$drawing = null === $post ? null : self::change( $plan, $post, $proposed );
+		$view    = [
+			'draft_url'  => '',
+			'parts'      => 0,
+			'formatting' => 0,
+			'moved'      => 0,
+			'removed'    => 0,
+			'addresses'  => false,
+			'edit_url'   => null === $post ? '' : (string) \get_edit_post_link( $post->ID, 'raw' ),
+		];
+		if ( null === $drawing || ! FrontFrame::same_origin() ) {
+			return $view;
+		}
+		unset( $drawing['content'], $drawing['title'] );
+
+		return [ 'draft_url' => self::address( $plan_id ) ] + $drawing + $view;
+	}
+
+	/**
 	 * Turn this request into the draft, for the person whose draft it is. Any other request is
 	 * left alone, so it gets the site's ordinary page.
 	 *
@@ -113,17 +144,101 @@ final class DraftPage {
 		}
 
 		// Looked up under this person's own ID, so another person's plan is simply not there.
-		$plan  = \get_transient( ToolExecutor::plan_transient_key( \get_current_user_id(), $plan_id ) );
-		$draft = is_array( $plan ) ? self::drawable( $plan ) : null;
+		$plan = \get_transient( ToolExecutor::plan_transient_key( \get_current_user_id(), $plan_id ) );
+		if ( ! is_array( $plan ) ) {
+			return;
+		}
+
+		if ( 'update' === ( $plan['plan_type'] ?? '' ) ) {
+			$post   = \get_post( \absint( $plan['post_id'] ?? 0 ) );
+			$change = null === $post ? null : self::change( $plan, $post );
+			if ( null !== $change ) {
+				self::guard_frame();
+				self::serve_change( $wp, $post, $change );
+			}
+			return;
+		}
+
+		$draft = self::drawable( $plan );
 		if ( null === $draft ) {
 			return;
 		}
 
+		self::guard_frame();
+		FrontFrame::serve( $wp, self::stand_in( $draft['title'], $draft['content'], (string) ( $plan['suggested_date'] ?? '' ) ), self::MARKER );
+	}
+
+	/**
+	 * Keep what is drawn from fetching or running anything.
+	 *
+	 * @return void
+	 */
+	private static function guard_frame(): void {
 		\remove_filter( 'the_content', [ $GLOBALS['wp_embed'], 'autoembed' ], 8 );
 		// Run last, so that another plugin has sent its own headers and cannot replace these.
 		\add_filter( 'template_include', [ self::class, 'send_headers' ], PHP_INT_MAX );
+	}
 
-		FrontFrame::serve( $wp, self::stand_in( $draft['title'], $draft['content'], (string) ( $plan['suggested_date'] ?? '' ) ), self::MARKER );
+	/**
+	 * Show the post with the change in place, for this request only.
+	 *
+	 * @param \WP                                   $wp     The request.
+	 * @param \WP_Post                              $post   The saved post.
+	 * @param array{title: string, content: string} $change From change().
+	 * @return void
+	 */
+	private static function serve_change( \WP $wp, \WP_Post $post, array $change ): void {
+		// Neither the copy nor anything read for it may reach a visitor through a cache.
+		\wp_suspend_cache_addition( true );
+
+		$copy               = clone $post;
+		$copy->post_title   = $change['title'];
+		$copy->post_content = $change['content'];
+		// Shown as visitors will see it, without "Private" before the title or a password form.
+		$copy->post_status   = 'publish';
+		$copy->post_password = '';
+
+		FrontFrame::serve( $wp, $copy, self::MARKER );
+	}
+
+	/**
+	 * The title and marked body to draw, if the current user's change may be drawn at all.
+	 *
+	 * @param array       $plan     The stored plan of an update.
+	 * @param \WP_Post    $post     The post it changes.
+	 * @param string|null $proposed The body as it would be saved, when the caller already has it.
+	 * @return array{title: string, content: string, parts: int, formatting: int, moved: int, removed: int, addresses: bool}|null
+	 */
+	private static function change( array $plan, \WP_Post $post, ?string $proposed = null ): ?array {
+		if ( ! self::enabled()
+			|| 'post' !== $post->post_type
+			|| 'trash' === $post->post_status
+			|| ! Access::allows()
+			|| ! \current_user_can( 'edit_post', $post->ID )
+			|| ! in_array( $post->post_type, ( new ToolRegistry() )->allowed_post_types(), true )
+			|| null !== PlansRestController::update_refusal( $post, $plan )
+		) {
+			return null;
+		}
+
+		if ( null === $proposed ) {
+			// Also refuses a plan made for an older version of the post.
+			$preview = ( new PlanApplier( new PostWriter( new ToolRegistry() ) ) )->preview( $plan, \get_current_user_id() );
+			if ( isset( $preview['error'] ) ) {
+				return null;
+			}
+			$proposed = (string) $preview['proposed'];
+		}
+
+		$title   = '' === (string) ( $plan['new_title'] ?? '' ) ? $post->post_title : \sanitize_text_field( (string) $plan['new_title'] );
+		$changes = ChangedParts::mark( $post->post_content, $proposed );
+		if ( null === $changes || ( $title !== $post->post_title && ! PlainWriting::is_visible_text( \WP_HTML_Decoder::decode_text_node( $title ) ) ) ) {
+			return null;
+		}
+		// Nothing is fetched for a look, whichever part of the post asks.
+		$changes['content'] = str_ireplace( '[embed', '&#91;embed', $changes['content'] );
+
+		return [ 'title' => $title ] + $changes;
 	}
 
 	/**
@@ -156,6 +271,16 @@ final class DraftPage {
 			return '';
 		}
 
+		return self::address( $plan_id );
+	}
+
+	/**
+	 * The signed address of one plan's drawing.
+	 *
+	 * @param string $plan_id The waiting plan.
+	 * @return string
+	 */
+	private static function address( string $plan_id ): string {
 		return \add_query_arg(
 			[
 				self::QUERY => $plan_id,

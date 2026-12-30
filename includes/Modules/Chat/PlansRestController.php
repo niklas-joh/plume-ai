@@ -343,6 +343,10 @@ class PlansRestController {
 			}
 		}
 
+		if ( 'update' === ( $plan['plan_type'] ?? '' ) && 'post' === ( $preview['post']['type'] ?? '' ) && DraftPage::enabled() ) {
+			$preview += DraftPage::change_view( (string) $request->get_param( 'id' ), $plan, (string) $preview['proposed'] );
+		}
+
 		// Last, because it is what the person reads, not what saving would store.
 		$preview['proposed'] = UnseenBlocks::named( (string) $preview['proposed'] );
 		if ( isset( $preview['post'] ) ) {
@@ -445,6 +449,18 @@ class PlansRestController {
 		}
 
 		return self::change_refusal( $post_type, $plan, $status );
+	}
+
+	/**
+	 * Why the current user may not apply a change to a post, before edit rights are asked.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Post the plan changes.
+	 * @param array    $plan Stored plan of an update.
+	 * @return \WP_Error|null A 403, or null when allowed.
+	 */
+	public static function update_refusal( \WP_Post $post, array $plan ): ?\WP_Error {
+		return self::change_refusal( $post->post_type, $plan, (string) ( $plan['post_status'] ?? 'draft' ) );
 	}
 
 	/**

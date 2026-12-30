@@ -50,6 +50,19 @@ export function isPostDraft( plan ) {
 }
 
 /**
+ * Whether a plan is a change to a post waiting for review, which the chat screen
+ * draws in the theme beside the chat.
+ *
+ * @param {Object|null|undefined} plan Pending plan from the REST response.
+ * @return {boolean} True for an update to a post.
+ */
+export function isPostChange( plan ) {
+	return (
+		plan?.plan_type === 'update' && ( plan.post_type ?? 'post' ) === 'post'
+	);
+}
+
+/**
  * Attach a restored pending plan to the conversation's latest reply.
  *
  * Messages loaded from the server carry no plan, so after a reload the

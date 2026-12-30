@@ -34,6 +34,73 @@ export function isGoodDraft( doc, width ) {
 	);
 }
 
+/**
+ * Whether the frame shows a changed post as it has to: no wider than its frame,
+ * with each changed part there once, where it can be seen.
+ *
+ * @param {?Document} doc   The frame's document, null when it cannot be read.
+ * @param {number}    width Width of the frame.
+ * @param {number}    count How many parts the server marked, numbered from 0.
+ * @return {boolean} False to show the changes as a list only.
+ */
+export function isGoodChange( doc, width, count ) {
+	if (
+		! doc?.querySelector( 'meta[name="plume-draft"]' ) ||
+		doc.documentElement.scrollWidth > width + 1
+	) {
+		return false;
+	}
+	for ( let number = 0; number < count; number++ ) {
+		// The post's own content may carry the same attribute.
+		const found = doc.querySelectorAll( `[${ PART }="${ number }"]` );
+		if (
+			found.length !== 1 ||
+			! isShown( found[ 0 ] ) ||
+			! isUncut( found[ 0 ], width )
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Whether an element takes up room on the page that nothing around it cuts off.
+function isUncut( element, width ) {
+	const box = element.getBoundingClientRect();
+	if (
+		box.width < 1 ||
+		box.height < 1 ||
+		box.right <= 0 ||
+		box.left >= width
+	) {
+		return false;
+	}
+	const doc = element.ownerDocument;
+	for (
+		let node = element.parentElement;
+		node && node !== doc.body;
+		node = node.parentElement
+	) {
+		const { overflowX, overflowY } =
+			doc.defaultView.getComputedStyle( node );
+		if (
+			[ overflowX, overflowY ].every( ( v ) => ! v || v === 'visible' )
+		) {
+			continue;
+		}
+		const frame = node.getBoundingClientRect();
+		if (
+			box.top < frame.top - 1 ||
+			box.bottom > frame.bottom + 1 ||
+			box.left < frame.left - 1 ||
+			box.right > frame.right + 1
+		) {
+			return false;
+		}
+	}
+	return true;
+}
+
 // Themes turn quotes and dashes into their typeset forms, so only letters and figures are compared.
 const bare = ( text ) =>
 	text.replace( /[^\p{L}\p{N}]/gu, '' ).toLowerCase() || text.trim();

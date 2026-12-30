@@ -126,7 +126,7 @@ class DraftKeptTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Only new posts are shown beside the chat, so a change to a saved one waits as before.
+	 * A change was made for the post as it was, so it does not wait as long as a new draft.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void

@@ -44,11 +44,17 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 	 * @since NEXT_VERSION
 	 */
 	private static function reset_site_credits(): void {
-		$url     = rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
+		$url = self::proxy_url();
+		// set_aside() sets its flag without a paired restore(); that is intentional here — the object is discarded immediately after.
 		$problem = ( new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) ) )->set_aside();
 		if ( '' !== $problem ) {
 			fwrite( STDOUT, "::warning::The test site's credits were not reset: {$problem}.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI test output.
 		}
+	}
+
+	/** Proxy base URL with no trailing slash, or empty string when PLUME_PROXY_URL is unset. */
+	private static function proxy_url(): string {
+		return rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
 	}
 
 	/**
@@ -65,9 +71,9 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 		// Inject the real CI site token so ProxyClient sends valid Bearer auth.
 		update_option( SiteRegistration::OPTION_TOKEN, getenv( 'PLUME_CI_SITE_TOKEN' ) ?: '' );
 
-		$proxy_url = getenv( 'PLUME_PROXY_URL' );
-		if ( false !== $proxy_url && '' !== $proxy_url ) {
-			update_option( 'plume_proxy_url', rtrim( $proxy_url, '/' ) );
+		$proxy_url = self::proxy_url();
+		if ( '' !== $proxy_url ) {
+			update_option( 'plume_proxy_url', $proxy_url );
 		}
 
 		// Plume credits, with no provider key of the run's in reach, so every call goes to the Worker.

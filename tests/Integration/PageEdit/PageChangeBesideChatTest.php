@@ -12,7 +12,10 @@ namespace Plume\Tests\Integration\PageEdit;
 use Plume\DB\Schema;
 use Plume\Modules\Chat\DraftPage;
 use Plume\PageEdit\EditCard;
+use Plume\PageEdit\KeptChange;
 use Plume\PageEdit\PageChangeRequest;
+use Plume\Telemetry\Consent;
+use Plume\Telemetry\Telemetry;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolPermissions;
@@ -265,6 +268,31 @@ class PageChangeBesideChatTest extends IntegrationTestCase {
 		$this->assertSame( 'discarded', $response->get_data()['state'] );
 		$this->assertSame( 410, $this->rest_do( 'POST', "/plume/v1/page-changes/{$id}/save", [ 'change' => $change ] )->get_status() );
 		$this->assertStringContainsString( 'Two days notice.', get_post( $id )->post_content );
+	}
+
+	public function test_saving_another_apps_suggestion_counts_it_as_approved(): void {
+		add_filter( 'plume_telemetry_enabled', '__return_true' );
+		update_option( Telemetry::OPTION_CONSENT, Consent::YES );
+		delete_option( Telemetry::OPTION_STATE );
+		Telemetry::refresh();
+		$id     = $this->page();
+		$change = $this->keep( $id );
+		KeptChange::update( $change, [ 'outside' => true ] + KeptChange::find( $change, $this->editor, $id ) );
+
+		$this->rest_do( 'POST', "/plume/v1/page-changes/{$id}/save", [ 'change' => $change ] );
+		Telemetry::persist();
+		$counted = array_values(
+			array_filter(
+				get_option( Telemetry::OPTION_STATE )['queue'],
+				static fn( array $event ): bool => 'suggestion_approved' === $event['name']
+			)
+		);
+
+		remove_filter( 'plume_telemetry_enabled', '__return_true' );
+		delete_option( Telemetry::OPTION_CONSENT );
+		Telemetry::refresh();
+		$this->assertCount( 1, $counted );
+		$this->assertSame( 'plume', $counted[0]['where'] );
 	}
 
 	/**

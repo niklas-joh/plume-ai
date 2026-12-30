@@ -5,12 +5,14 @@
  */
 import React, { act } from 'react';
 import apiFetch from '@wordpress/api-fetch';
+import ChatApp from '../../src/admin/components/Chat/ChatApp';
 import EditPageCard from '../../src/admin/components/Chat/EditPageCard';
 import PageChangePane from '../../src/admin/components/Chat/PageChangePane';
 import usePageChanges, {
 	PageChangeContext,
 	waitingChange,
 } from '../../src/admin/components/Chat/usePageChange';
+import { resetContentGapsCache } from '../../src/shared/contentGaps';
 import mountRoot from './helpers/mountRoot';
 
 jest.mock( '@wordpress/element', () => ( {
@@ -110,11 +112,11 @@ const click = ( el ) =>
 
 const off = ( el ) => el.getAttribute( 'aria-disabled' ) === 'true';
 
-it( 'names the page in the card while the change is shown beside it', async () => {
+it( 'names the page and says what was done while the change is beside it', async () => {
 	await show();
 
 	const card = container.querySelector( '.plume-page-card' );
-	expect( card.textContent ).toBe( 'Cakes' );
+	expect( card.textContent ).toBe( 'CakesDone.' );
 	expect( container.textContent ).toContain( '1 change' );
 	expect( button( 'Preview' ).getAttribute( 'href' ) ).toBe(
 		CARD.page_view.url
@@ -173,6 +175,93 @@ it( 'keeps the change and says why when it could not be applied', async () => {
 
 	expect( container.textContent ).toContain( 'The page has moved on.' );
 	expect( off( button( 'Apply update' ) ) ).toBe( false );
+} );
+
+describe( 'back on the chat from the editor', () => {
+	let cards;
+	let read;
+
+	const reply = ( id, card ) => ( {
+		id,
+		role: 'assistant',
+		content: 'Here is the change for that page.',
+		edit_card: card,
+	} );
+
+	beforeEach( () => {
+		resetContentGapsCache();
+		window.history.replaceState(
+			{},
+			'',
+			'/wp-admin/admin.php?page=plume&chat=5'
+		);
+		window.HTMLElement.prototype.scrollIntoView = jest.fn();
+		window.plumeData = { defaultProvider: 'claude' };
+		cards = [ reply( 2, CARD ) ];
+		read = () => Promise.resolve( cards );
+		apiFetch.mockImplementation( ( { path } ) => {
+			if ( path === '/plume/v1/conversations/5/messages' ) {
+				return read();
+			}
+			if ( path.endsWith( '/save' ) ) {
+				return Promise.resolve( APPLIED );
+			}
+			return Promise.resolve( [] );
+		} );
+	} );
+
+	afterEach( () => delete window.plumeData );
+
+	const open = () =>
+		act( async () => {
+			root.render( <ChatApp /> );
+		} );
+	const comeBack = () =>
+		act( async () => {
+			window.dispatchEvent( new window.Event( 'focus' ) );
+		} );
+	const pane = () => button( 'Apply update' );
+	// What the server says once the change is no longer kept.
+	const taken = () => {
+		const { change, page_view: view, ...card } = CARD;
+		cards = [ reply( 2, card ) ];
+	};
+
+	it( 'closes a change that was applied elsewhere', async () => {
+		await open();
+		expect( pane() ).toBeDefined();
+
+		taken();
+		await comeBack();
+
+		expect( pane() ).toBeUndefined();
+		expect( container.textContent ).toContain( 'Open the page' );
+	} );
+
+	it( 'leaves a change applied here saying so', async () => {
+		cards = [
+			reply( 1, { ...CARD, id: 8, title: 'Shop', change: 'c0' } ),
+			reply( 2, CARD ),
+		];
+		await open();
+		await click( button( 'drawn' ) );
+		await click( button( 'Apply update' ) );
+
+		taken();
+		await comeBack();
+
+		expect( container.textContent ).toContain( 'Page updated' );
+	} );
+
+	it( 'changes nothing when the chat cannot be read', async () => {
+		await open();
+
+		read = () => Promise.reject( new Error( 'Offline' ) );
+		await comeBack();
+
+		expect( pane() ).toBeDefined();
+		expect( container.textContent ).not.toContain( 'Offline' );
+	} );
 } );
 
 describe( 'which change is shown', () => {

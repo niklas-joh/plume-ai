@@ -452,6 +452,29 @@ describe( 'over the post on a phone', () => {
 		);
 	} );
 
+	it( 'does not fail on a canvas that has no body yet', async () => {
+		const iframe = document.createElement( 'iframe' );
+		iframe.name = 'editor-canvas';
+		document.body.appendChild( iframe );
+		iframe.contentDocument.body.remove();
+		// As a browser does when there is nothing to watch.
+		iframe.contentWindow.ResizeObserver = class {
+			observe( element ) {
+				if ( ! element ) {
+					throw new TypeError( 'parameter 1 is not of type Element' );
+				}
+			}
+			disconnect() {}
+		};
+		mockChange.result = { after: 'after', written: [], changes: [ {} ] };
+
+		await render();
+
+		expect( mockNotices.createNotice ).toHaveBeenCalled();
+		await act( async () => root.render( null ) );
+		iframe.remove();
+	} );
+
 	it( 'says to press Save for a page', async () => {
 		mockEditor.type = 'page';
 		mockChange.result = { after: 'after', written: [], changes: [ {} ] };

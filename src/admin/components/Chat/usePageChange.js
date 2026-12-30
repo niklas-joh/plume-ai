@@ -1,4 +1,4 @@
-import { createContext, useState } from '@wordpress/element';
+import { createContext, useEffect, useState } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 
 /**
@@ -57,6 +57,35 @@ export default function usePageChanges() {
 				} ),
 		};
 	};
+}
+
+/**
+ * A change applied in the editor, in another tab, is no longer kept, so the
+ * cards that still wait are read again on the way back to the chat. A card this
+ * visit has applied or discarded keeps saying so.
+ *
+ * @example
+ * useReadOnReturn( waitsOnBlocks, pageChangeOf, refreshCards, activeConvId );
+ *
+ * @param {boolean}  waits        Whether a change to a page made with blocks waits.
+ * @param {Function} of           From usePageChanges().
+ * @param {Function} refreshCards From useOpenConversation().
+ * @param {number}   convId       The open chat.
+ */
+export function useReadOnReturn( waits, of, refreshCards, convId ) {
+	useEffect( () => {
+		if ( ! waits ) {
+			return undefined;
+		}
+		const again = () =>
+			refreshCards(
+				convId,
+				( card ) =>
+					!! card.page_view && 'waiting' === of( card ).state.state
+			);
+		window.addEventListener( 'focus', again );
+		return () => window.removeEventListener( 'focus', again );
+	} );
 }
 
 /**

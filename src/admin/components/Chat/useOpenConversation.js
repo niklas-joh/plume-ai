@@ -31,9 +31,6 @@ export default function useOpenConversation(
 ) {
 	const [ activeConvId, setActiveConvId ] = useState( null );
 	const [ messages, setMessages ] = useState( [] );
-	// Read by `refreshMessages`, to tell whether the chat moved on while it read.
-	const messagesRef = useRef( messages );
-	messagesRef.current = messages;
 	// The open conversation, for code that resumes after a wait: a reply must
 	// never be added to another chat than the one it answers.
 	const activeConvRef = useRef( null );
@@ -164,25 +161,30 @@ export default function useOpenConversation(
 	}
 
 	/**
-	 * Reads the open chat again, for what may have changed in another tab. A read
-	 * that fails, or one the chat has moved on from, changes nothing.
+	 * Reads some of the open chat's cards again, for what may have been done with
+	 * them in another tab. A read that fails changes nothing.
 	 *
-	 * @param {number} convId Conversation ID.
+	 * @param {number}   convId  Conversation ID.
+	 * @param {Function} isStale Whether a reply's `edit_card` may have changed.
 	 */
-	async function refreshMessages( convId ) {
-		const before = messagesRef.current;
+	async function refreshCards( convId, isStale ) {
 		try {
 			const data = await apiFetch( {
 				path: `/plume/v1/conversations/${ convId }/messages`,
 			} );
-			if (
-				activeConvRef.current === convId &&
-				messagesRef.current === before
-			) {
-				setMessages(
-					withFailedSend( data, failedSendsRef.current.get( convId ) )
-				);
-			}
+			// Message IDs are one series for all chats, so another chat on screen
+			// by now is left as it is.
+			const read = new Map(
+				data.map( ( m ) => [ Number( m.id ), m.edit_card ] )
+			);
+			setMessages( ( prev ) =>
+				prev.map( ( m ) => {
+					const card = read.get( Number( m.id ) );
+					return card && m.edit_card && isStale( m.edit_card )
+						? { ...m, edit_card: card }
+						: m;
+				} )
+			);
 		} catch {
 			// What is on screen stays.
 		}
@@ -258,7 +260,7 @@ export default function useOpenConversation(
 		openCreated,
 		unload,
 		loadMessages,
-		refreshMessages,
+		refreshCards,
 		loadPendingPlan,
 		datePlan,
 		showReply,

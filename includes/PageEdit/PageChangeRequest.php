@@ -428,53 +428,55 @@ final class PageChangeRequest {
 	 * @return array<string, mixed>|\WP_Error `state`, `draft`, `view_url`, `edit_url` and `to_check`.
 	 */
 	public function save_kept( int $post_id, string $id ): array|\WP_Error {
-		return self::alone(
-			function () use ( $post_id, $id ): array|\WP_Error {
-				// The page may have been saved while this request waited.
-				self::read_afresh();
-				\clean_post_cache( $post_id );
-				// Read under the lock, so that it cannot be saved twice.
-				$kept = KeptChange::find( $id, \get_current_user_id(), $post_id );
-				if ( null === $kept ) {
-					return self::gone();
-				}
-				$post = $this->open( $post_id );
-				if ( \is_wp_error( $post ) ) {
-					return $post;
-				}
-				if ( ! PageWrites::may_publish( $post ) ) {
-					return self::refuse( 'plume_page_forbidden', \__( 'You are not allowed to publish changes to this page.', 'plume' ), 403 );
-				}
-				if ( PageBuilder::has_unsaved_work( $post ) ) {
-					return self::refuse( 'plume_page_unsaved', \__( 'This page has unsaved changes in the editor. Use "Edit in the editor" to add this change to them.', 'plume' ) );
-				}
-				$input  = self::saved_input( $post );
-				$worked = \is_wp_error( $input ) ? $input : $this->worked_out( $post, $input, $kept );
-				if ( \is_wp_error( $worked ) ) {
-					return 'plume_page_would_alter' === $worked->get_error_code() ? self::would_alter_here() : $worked;
-				}
-				$content = $worked['result']['content'];
-				if ( null !== PageWrites::would_alter( $post, $content ) ) {
-					return self::would_alter_here();
-				}
-				$saved = PageWrites::save( $post, $content );
-				if ( \is_wp_error( $saved ) ) {
-					return $saved;
-				}
-				self::record( $post->ID, $worked, $kept['to_check'] );
-				KeptChange::forget( $id );
-				$draft = ! \in_array( $post->post_status, [ 'publish', 'private' ], true );
+		$save = function () use ( $post_id, $id ): array|\WP_Error {
+			// The page may have been saved while this request waited.
+			\clean_post_cache( $post_id );
+			// Read under the lock, so that it cannot be saved twice.
+			$kept = KeptChange::find( $id, \get_current_user_id(), $post_id );
+			if ( null === $kept ) {
+				return self::gone();
+			}
+			$post = $this->open( $post_id );
+			if ( \is_wp_error( $post ) ) {
+				return $post;
+			}
+			if ( ! PageWrites::may_publish( $post ) ) {
+				return self::refuse( 'plume_page_forbidden', \__( 'You are not allowed to publish changes to this page.', 'plume' ), 403 );
+			}
+			if ( PageBuilder::has_unsaved_work( $post ) ) {
+				return self::refuse( 'plume_page_unsaved', \__( 'This page has unsaved changes in the editor. Use "Edit in the editor" to add this change to them.', 'plume' ) );
+			}
+			$input  = self::saved_input( $post );
+			$worked = \is_wp_error( $input ) ? $input : $this->worked_out( $post, $input, $kept );
+			if ( \is_wp_error( $worked ) ) {
+				return 'plume_page_would_alter' === $worked->get_error_code() ? self::would_alter_here() : $worked;
+			}
+			$content = $worked['result']['content'];
+			if ( null !== PageWrites::would_alter( $post, $content ) ) {
+				return self::would_alter_here();
+			}
+			$saved = PageWrites::save( $post, $content );
+			if ( \is_wp_error( $saved ) ) {
+				return $saved;
+			}
+			self::record( $post->ID, $worked, $kept['to_check'] );
+			KeptChange::forget( $id );
+			if ( ! empty( $kept['outside'] ) ) {
+				Telemetry::record( 'suggestion_approved', [ 'where' => 'plume' ] );
+			}
+			$draft = ! \in_array( $post->post_status, [ 'publish', 'private' ], true );
 
-				return [
-					'state'    => 'applied',
-					'draft'    => $draft,
-					'view_url' => (string) ( $draft ? \get_preview_post_link( $post->ID ) : \get_permalink( $post->ID ) ),
-					'edit_url' => (string) \get_edit_post_link( $post->ID, 'raw' ),
-					'to_check' => $kept['to_check'],
-				];
-			},
-			'page_' . $post_id
-		);
+			return [
+				'state'    => 'applied',
+				'draft'    => $draft,
+				'view_url' => (string) ( $draft ? \get_preview_post_link( $post->ID ) : \get_permalink( $post->ID ) ),
+				'edit_url' => (string) \get_edit_post_link( $post->ID, 'raw' ),
+				'to_check' => $kept['to_check'],
+			];
+		};
+
+		// Another AI app may be adjusting the very change this is about.
+		return self::reviewing( static fn(): array|\WP_Error => self::alone( $save, 'page_' . $post_id ) );
 	}
 
 	/**

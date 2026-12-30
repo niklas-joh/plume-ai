@@ -190,28 +190,25 @@ final class PageChangeRestController {
 	public static function apply( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 		$post_id = (int) $request['post_id'];
 		$id      = (string) $request->get_param( 'change' );
-		$gone    = PageChangeRequest::gone();
-		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
-		$lock = 'plume_page_apply_' . md5( $id );
-		if ( ! \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS ) ) {
-			return $gone;
-		}
-		try {
-			// Read under the lock, so that it cannot be applied twice at once.
-			$kept = KeptChange::find( $id, \get_current_user_id(), $post_id );
-			if ( null === $kept ) {
-				return $gone;
-			}
-			$result = self::requests()->apply_kept( $post_id, self::editor_input( $request ), $kept );
-			if ( \is_wp_error( $result ) ) {
-				return $result;
-			}
-			KeptChange::forget( $id );
+		$result  = PageChangeRequest::alone(
+			static function () use ( $request, $id, $post_id ): array|\WP_Error {
+				// Read under the lock, so that it cannot be applied twice at once.
+				$kept = KeptChange::find( $id, \get_current_user_id(), $post_id );
+				if ( null === $kept ) {
+					return PageChangeRequest::gone();
+				}
+				$result = self::requests()->apply_kept( $post_id, self::editor_input( $request ), $kept );
+				if ( ! \is_wp_error( $result ) ) {
+					KeptChange::forget( $id );
+				}
 
-			return new \WP_REST_Response( $result );
-		} finally {
-			\WP_Upgrader::release_lock( $lock );
-		}
+				return $result;
+			},
+			// The same lock as saving from the chat, so that one change is not taken twice.
+			'page_' . $post_id
+		);
+
+		return \is_wp_error( $result ) ? $result : new \WP_REST_Response( $result );
 	}
 
 	/**
@@ -240,19 +237,17 @@ final class PageChangeRestController {
 		if ( \is_wp_error( $post ) ) {
 			return $post;
 		}
-		$id     = (string) $request->get_param( 'change' );
-		$result = PageChangeRequest::alone(
-			static function () use ( $id, $post_id ): array|\WP_Error {
-				if ( null === KeptChange::find( $id, \get_current_user_id(), $post_id ) ) {
-					return PageChangeRequest::gone();
-				}
-				KeptChange::forget( $id );
+		$id      = (string) $request->get_param( 'change' );
+		$discard = static function () use ( $id, $post_id ): array|\WP_Error {
+			if ( null === KeptChange::find( $id, \get_current_user_id(), $post_id ) ) {
+				return PageChangeRequest::gone();
+			}
+			KeptChange::forget( $id );
 
-				return [ 'state' => 'discarded' ];
-			},
-			// The same lock as saving, so that the two cannot cross.
-			'page_' . $post_id
-		);
+			return [ 'state' => 'discarded' ];
+		};
+		// The same locks as saving, so that the two cannot cross.
+		$result = PageChangeRequest::reviewing( static fn(): array|\WP_Error => PageChangeRequest::alone( $discard, 'page_' . $post_id ) );
 
 		return \is_wp_error( $result ) ? $result : new \WP_REST_Response( $result );
 	}

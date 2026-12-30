@@ -9,8 +9,8 @@ import './page-card.css';
 
 /**
  * The card for a change that is made on the page itself. When chat has worked
- * the change out, the page is shown with it beside the chat, and the card only
- * names it. Where there is no room for that, the card shows what will change and
+ * the change out, the page is shown with it beside the chat, and the card names
+ * it and says what was done. Where there is no room for that, the card shows what will change and
  * opens the page to apply it, once, without saving. Otherwise one button opens
  * the page in the WordPress editor with the person's words waiting in the box.
  *
@@ -95,16 +95,21 @@ function BlockPageCard( { card } ) {
 		<div className="plume-page-card">
 			<div className="plume-page-card__body">
 				<p className="plume-page-card__title">{ card.title }</p>
-				{ 'discarded' === state?.state && (
+				{ 'discarded' === state?.state ? (
 					<p role="status">{ __( 'Discarded', 'plume' ) }</p>
-				) }
-				{ ! isBeside && 'discarded' !== state?.state && (
-					<Waiting
-						card={ card }
-						preview={ preview }
-						ready={ ready }
-						keepRequest={ keepRequest }
-					/>
+				) : (
+					<>
+						{ /* What was done and what was left out, wherever the page is shown. */ }
+						{ preview?.answer && <p>{ preview.answer }</p> }
+						{ ! isBeside && (
+							<Waiting
+								card={ card }
+								preview={ preview }
+								ready={ ready }
+								keepRequest={ keepRequest }
+							/>
+						) }
+					</>
 				) }
 			</div>
 		</div>
@@ -124,7 +129,6 @@ function BlockPageCard( { card } ) {
 function Waiting( { card, preview, ready, keepRequest } ) {
 	return (
 		<>
-			{ preview?.answer && <p>{ preview.answer }</p> }
 			{ ready && (
 				<ChangeList
 					changes={ preview.changes }

@@ -87,8 +87,8 @@ final class OutsideSuggestion {
 	 * @param int                  $user_id Who asks, signed in.
 	 * @return array{status: string, post: int} `status` is `waiting`, `approved` with the saved
 	 *         post's ID, `changed` when the person has since changed it in Plume's chat, or `gone`.
-	 *         A change to a page made with the WordPress editor is saved there by hand, so it is
-	 *         never seen as approved.
+	 *         Saving a change to a page made with the WordPress editor leaves no record on the
+	 *         page, so it is never seen as approved.
 	 */
 	public static function state( array $found, int $user_id ): array {
 		$post_id = (int) $found['post'];

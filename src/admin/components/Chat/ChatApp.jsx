@@ -21,6 +21,7 @@ import PageChangePane from './PageChangePane';
 import ChangePane from './ChangePane';
 import usePageChanges, {
 	PageChangeContext,
+	useReadOnReturn,
 	waitingChange,
 } from './usePageChange';
 import DraftTabs, { TAB_IDS, useDraftTabs } from './DraftTabs';
@@ -265,7 +266,7 @@ export default function ChatApp() {
 		openCreated,
 		unload,
 		loadMessages,
-		refreshMessages,
+		refreshCards,
 		loadPendingPlan,
 		datePlan,
 		showReply,
@@ -831,18 +832,12 @@ export default function ChatApp() {
 	// Null until `run.open`: MessageList then keeps its timed waiting text.
 	const stepLabel = run.phase === 'open' ? null : run.stepLabel;
 
-	// A change applied in the editor, in another tab, is no longer kept, so the
-	// chat is read again on the way back to it.
-	const waitsOnBlocks =
-		!! besidePage && ! besidePage.card.elementor && ! isLoading;
-	useEffect( () => {
-		if ( ! waitsOnBlocks ) {
-			return undefined;
-		}
-		const again = () => refreshMessages( activeConvId );
-		window.addEventListener( 'focus', again );
-		return () => window.removeEventListener( 'focus', again );
-	}, [ waitsOnBlocks, activeConvId ] ); // eslint-disable-line react-hooks/exhaustive-deps
+	useReadOnReturn(
+		!! besidePage && ! besidePage.card.elementor,
+		pageChangeOf,
+		refreshCards,
+		activeConvId
+	);
 	const outOfCredits = !! credits && credits.left <= 0;
 	// Not for a zero balance: the figure is cached, so the service decides.
 	const cannotSend =

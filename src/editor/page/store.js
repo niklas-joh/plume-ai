@@ -279,8 +279,10 @@ function planReply( preview, sent ) {
 	if ( ! saves.trim() ) {
 		throw new Error( notPut );
 	}
-	const title = preview.changes.find( ( { field } ) => 'title' === field );
-	const rest = preview.changes.filter( ( { field } ) => 'title' !== field );
+	const changes = preview.changes ?? [];
+	const skipped = preview.skipped ?? [];
+	const title = changes.find( ( { field } ) => 'title' === field );
+	const rest = changes.filter( ( { field } ) => 'title' !== field );
 	return {
 		sections: savedSections( sent, saves, { parse, serialize } ),
 		title: title?.proposed,
@@ -289,14 +291,14 @@ function planReply( preview, sent ) {
 		changes: [],
 		addresses: changedAddresses( sent.sections.join( '' ), saves ),
 		fields:
-			rest.length || preview.skipped.length
+			rest.length || skipped.length
 				? {
 						// The notes on a status speak of applying, which is not what happens here.
 						changes: rest.map( ( field ) => ( {
 							...field,
 							visibility: '',
 						} ) ),
-						skipped: preview.skipped,
+						skipped,
 					}
 				: undefined,
 		notPut,

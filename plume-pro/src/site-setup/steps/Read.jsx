@@ -77,9 +77,6 @@ export function ReadStart( { state, busy, send, onLost, onTell, children } ) {
 			<div className="plume-setup__foot">
 				{ children }
 				<p className="plume-setup__cost">
-					{ __( 'Nothing changes until you publish.', 'plume-pro' ) }
-				</p>
-				<p className="plume-setup__cost">
 					{ __(
 						'The words on these pages go to the AI you chose.',
 						'plume-pro'

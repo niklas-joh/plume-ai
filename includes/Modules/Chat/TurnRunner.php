@@ -418,8 +418,8 @@ final class TurnRunner {
 					// The open post or page: the editor asks for the change itself, with what is on screen.
 					$edit_card['post'] = true;
 					$message           = $edit_post && 'page' === $edit_post->post_type
-						? __( 'You asked for a change to this page. Plume makes it in the editor, where you can check it and undo it.', 'plume' )
-						: __( 'You asked for a change to this post. Plume makes it in the editor, where you can check it and undo it.', 'plume' );
+						? __( 'You asked for a change to this page. Plume makes it in the editor.', 'plume' )
+						: __( 'You asked for a change to this post. Plume makes it in the editor.', 'plume' );
 				}
 				// Once, for the page the card leads to. Not run again if it fails: the card still works.
 				if ( ! $is_open && ! $observer->should_stop() ) {
@@ -441,8 +441,8 @@ final class TurnRunner {
 						$message = $prepared['reply'];
 					} elseif ( $prepared['ready'] ) {
 						$message = $prepared['replaces']
-							? __( 'Here is the change for that page, together with the one you had not applied yet. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' )
-							: __( 'Here is the change for that page. Check it below, then open the page to apply it. Nothing is saved until you press Save.', 'plume' );
+							? __( 'Here is the change for that page, together with the one you had not applied yet. Check it below, then open the page to apply it.', 'plume' )
+							: __( 'Here is the change for that page. Check it below, then open the page to apply it.', 'plume' );
 					} elseif ( $prepared['replaces'] ) {
 						$message = WaitingChange::dropped_message();
 					} elseif ( '' !== $prepared['change'] ) {

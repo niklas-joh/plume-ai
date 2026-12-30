@@ -167,6 +167,19 @@
 	margin: 0;
 }
 
+/* The list is the whole review where the theme cannot show the change. */
+.plume-draft-pane__changes.is-alone {
+	flex: 1;
+	max-height: none;
+}
+
+/* New words are underlined, not green: nothing here is added to the post's look. */
+.plume-draft-pane__changes .plume-inline-diff__row--added,
+.plume-draft-pane__changes .plume-inline-diff .plume-diff-ins {
+	background: none;
+	color: inherit;
+}
+
 .plume-draft-pane__address {
 	color: var(--plume-color-text-secondary);
 	direction: ltr;

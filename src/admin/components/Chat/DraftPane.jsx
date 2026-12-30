@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from '@wordpress/element';
+import { useCallback, useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import {
 	Button,
@@ -8,7 +8,6 @@ import {
 	Notice,
 } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
-import apiFetch from '@wordpress/api-fetch';
 import { ChevronDown, Trash2 } from 'lucide-react';
 import DraftDialogs from './DraftDialogs';
 import DraftExtras from './DraftExtras';
@@ -18,6 +17,7 @@ import ReviewPreviewStatus from './ReviewPreviewStatus';
 import draftChoices, { STATUSES } from './draftChoices';
 import { changedRuns } from './draftOutline';
 import executePlan from './executePlan';
+import usePlanActions from './usePlanActions';
 import usePlanPreview from './usePlanPreview';
 import './draft-pane.css';
 
@@ -63,10 +63,8 @@ export default function DraftPane( {
 	const [ version, setVersion ] = useState( null );
 	const [ drawn, setDrawn ] = useState( '' );
 	const [ failed, setFailed ] = useState( '' );
-	const [ isSaving, setIsSaving ] = useState( false );
-	const [ error, setError ] = useState( null );
-	const [ dialog, setDialog ] = useState( null );
-
+	const { isSaving, error, setError, dialog, setDialog, run, discard } =
+		usePlanActions( plan, onGone );
 	useEffect( () => {
 		if ( ! preview ) {
 			return;
@@ -87,16 +85,6 @@ export default function DraftPane( {
 		} );
 	}, [ preview ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
-	// The plan on screen now, for answers that arrive after it was replaced.
-	const planId = useRef( plan.id );
-	useEffect( () => {
-		planId.current = plan.id;
-		setError( null );
-		setDialog( null );
-		// A newer version starts with its buttons free, whatever the last one was doing.
-		setIsSaving( false );
-	}, [ plan.id ] );
-
 	useEffect( () => {
 		if ( httpStatus === 404 ) {
 			onGone();
@@ -116,71 +104,39 @@ export default function DraftPane( {
 		Boolean( window.plumeData?.draftPublish )
 	);
 
-	function report( err ) {
-		// Nothing about a version that was replaced belongs on the newer one.
-		if ( planId.current !== plan.id ) {
-			return;
-		}
-		if ( err?.data?.status === 404 ) {
-			onGone();
-			return;
-		}
-		setError(
-			err?.message ??
-				__( 'Something went wrong. Please try again.', 'plume' )
-		);
-		setIsSaving( false );
-	}
-
 	/**
 	 * Save the draft the person is looking at.
 	 *
 	 * @param {string}  way      One of the keys of STATUSES.
 	 * @param {string}  [date]   When to publish, for a schedule.
 	 * @param {boolean} [toEdit] Open the saved draft in the editor.
+	 * @return {Promise<void>} Settled once the answer is in.
 	 */
-	async function save( way, date = '', toEdit = false ) {
-		setDialog( null );
-		setError( null );
-		setIsSaving( true );
-		try {
-			const res = await executePlan( plan, {
-				status: STATUSES[ way ],
-				...( date && { post_date: date } ),
-			} );
-			if ( toEdit && res.edit_url ) {
-				navigate( res.edit_url );
-				return;
+	function save( way, date = '', toEdit = false ) {
+		return run(
+			() =>
+				executePlan( plan, {
+					status: STATUSES[ way ],
+					...( date && { post_date: date } ),
+				} ),
+			( res ) => {
+				if ( toEdit && res.edit_url ) {
+					navigate( res.edit_url );
+					return;
+				}
+				onSaved( {
+					changes: plan.outline ?? plan.title,
+					editUrl: res.edit_url,
+					postId: res.post_id,
+					planType: 'create',
+					postType: 'post',
+					scheduledFor:
+						res.status === 'future' ? date.slice( 0, 16 ) : '',
+					notSaved: res.not_saved ?? '',
+					postAction: res.post_action,
+				} );
 			}
-			onSaved( {
-				changes: plan.outline ?? plan.title,
-				editUrl: res.edit_url,
-				postId: res.post_id,
-				planType: 'create',
-				postType: 'post',
-				scheduledFor:
-					res.status === 'future' ? date.slice( 0, 16 ) : '',
-				notSaved: res.not_saved ?? '',
-				postAction: res.post_action,
-			} );
-		} catch ( err ) {
-			report( err );
-		}
-	}
-
-	async function discard() {
-		setDialog( null );
-		setError( null );
-		setIsSaving( true );
-		try {
-			await apiFetch( {
-				path: `/plume/v1/plans/${ plan.id }`,
-				method: 'DELETE',
-			} );
-			onDiscarded();
-		} catch ( err ) {
-			report( err );
-		}
+		);
 	}
 
 	function choose( way, date = '' ) {
@@ -318,7 +274,7 @@ export default function DraftPane( {
 				onClose={ () => setDialog( null ) }
 				onPublish={ () => save( 'publish' ) }
 				onSchedule={ ( date ) => save( 'schedule', date ) }
-				onDiscard={ discard }
+				onDiscard={ () => discard( onDiscarded ) }
 			/>
 		</div>
 	);

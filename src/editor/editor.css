@@ -38,13 +38,9 @@
 	padding-bottom: 0;
 }
 
-/* In the modal the review is the body, not a panel over the page. */
+/* In the modal the review is the body, which the modal scrolls. */
 .plume-review-modal .plume-review-drawer {
-	position: static;
-	width: 100%;
-	border: 0;
-	box-shadow: none;
-	animation: none;
+	border-radius: 0;
 	overflow: visible;
 }
 

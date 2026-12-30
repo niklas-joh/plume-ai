@@ -188,6 +188,29 @@ final class TurnPersister {
 	}
 
 	/**
+	 * Delete the waiting change to the same post that a newer one replaces.
+	 *
+	 * Or the older one could still be applied after the person asked for something else.
+	 *
+	 * @param TurnContext $context The turn.
+	 * @param array       $plan    The change the reply proposes.
+	 * @return void
+	 */
+	private static function drop_replaced_change( TurnContext $context, array $plan ): void {
+		$previous = \get_transient( self::conv_pending_plan_key( $context->user_id, $context->conv_id ) );
+		if ( ! is_string( $previous ) || '' === $previous || $previous === $plan['id'] ) {
+			return;
+		}
+
+		$key = ToolExecutor::plan_transient_key( $context->user_id, $previous );
+		$old = \get_transient( $key );
+		if ( is_array( $old ) && 'update' === ( $old['plan_type'] ?? '' ) && (int) ( $old['post_id'] ?? 0 ) === (int) ( $plan['post_id'] ?? 0 ) ) {
+			\delete_transient( $key );
+			ChatPostActions::forget_plan_message( $context->user_id, $previous );
+		}
+	}
+
+	/**
 	 * Carry a new post draft over from the version it replaces.
 	 *
 	 * The replaced version is deleted, or it could still be saved for as long as drafts are
@@ -200,7 +223,14 @@ final class TurnPersister {
 	 * @return array The plan as it is now stored.
 	 */
 	private static function keep_draft( TurnContext $context, array $plan ): array {
-		if ( ! ToolExecutor::is_post_draft( $plan ) || ! DraftPage::enabled() ) {
+		if ( ! DraftPage::enabled() ) {
+			return $plan;
+		}
+		if ( 'update' === ( $plan['plan_type'] ?? '' ) ) {
+			self::drop_replaced_change( $context, $plan );
+			return $plan;
+		}
+		if ( ! ToolExecutor::is_post_draft( $plan ) ) {
 			return $plan;
 		}
 

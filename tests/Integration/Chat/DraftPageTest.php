@@ -239,23 +239,6 @@ class DraftPageTest extends IntegrationTestCase {
 		$this->assertNotDrawn( $this->address( $plan_id ) );
 	}
 
-	public function test_a_change_to_a_saved_post_is_never_drawn(): void {
-		$post_id = self::factory()->post->create( [ 'post_author' => self::$editor_user_id ] );
-		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
-			'plan_update',
-			[
-				'post_id'      => $post_id,
-				'changes'      => 'Rewritten.',
-				'base_version' => ToolExecutor::read_version( get_post( $post_id ) ),
-				'content'      => 'New body.',
-			],
-			self::$editor_user_id
-		);
-
-		$this->assertArrayNotHasKey( 'draft_url', $this->preview( $plan['id'] ) );
-		$this->assertNotDrawn( $this->address( $plan['id'] ) );
-	}
-
 	public function test_an_edited_text_has_no_theme_address(): void {
 		$view = $this->preview( $this->stage(), [ 'content' => 'My own words.' ] );
 

@@ -8,6 +8,7 @@ jest.mock( '../../src/admin/components/Design/SampleFrame', () => ( {
 } ) );
 
 import {
+	isGoodChange,
 	isGoodDraft,
 	prepareDraft,
 	markChanges,
@@ -97,7 +98,81 @@ describe( 'markChanges', () => {
 
 		const result = markChanges( doc, [] );
 
-		expect( doc.querySelectorAll( '.plume-draft-outline' ) ).toHaveLength( 0 );
+		expect( doc.querySelectorAll( '.plume-draft-outline' ) ).toHaveLength(
+			0
+		);
 		expect( result ).toBeNull();
+	} );
+} );
+
+describe( 'isGoodChange', () => {
+	const shown = ( element, box = {} ) =>
+		( element.getBoundingClientRect = () => ( {
+			top: 0,
+			left: 0,
+			right: 100,
+			bottom: 20,
+			width: 100,
+			height: 20,
+			...box,
+		} ) );
+	const doc = ( html ) => {
+		const made = makeDoc( `<meta name="plume-draft" />${ html }` );
+		made.querySelectorAll( '[data-plume-part]' ).forEach( ( part ) =>
+			shown( part )
+		);
+		return made;
+	};
+
+	beforeEach( () => isShown.mockReturnValue( true ) );
+
+	it( 'accepts a page with every changed part on it once', () => {
+		const made = doc(
+			'<p data-plume-part="0">A</p><p data-plume-part="1">B</p>'
+		);
+		expect( isGoodChange( made, 800, 2 ) ).toBe( true );
+		// A change that only removes something has no part to mark.
+		expect( isGoodChange( doc( '<p>A</p>' ), 800, 0 ) ).toBe( true );
+	} );
+
+	it( 'refuses a missing part, or one the post carries twice', () => {
+		expect(
+			isGoodChange( doc( '<p data-plume-part="0">A</p>' ), 800, 2 )
+		).toBe( false );
+		expect(
+			isGoodChange(
+				doc(
+					'<p data-plume-part="0">A</p><p data-plume-part="0">B</p>'
+				),
+				800,
+				1
+			)
+		).toBe( false );
+	} );
+
+	it( 'refuses a part that cannot be seen or is cut off', () => {
+		const made = doc(
+			'<div style="overflow-x:hidden;overflow-y:hidden"><p data-plume-part="0">A</p></div>'
+		);
+		shown( made.querySelector( 'div' ), { bottom: 5, height: 5 } );
+		made.defaultView ??
+			Object.defineProperty( made, 'defaultView', { value: window } );
+		expect( isGoodChange( made, 800, 1 ) ).toBe( false );
+
+		isShown.mockReturnValue( false );
+		expect(
+			isGoodChange( doc( '<p data-plume-part="0">A</p>' ), 800, 1 )
+		).toBe( false );
+	} );
+
+	it( 'refuses a part shrunk to the pixel that keeps words off the screen', () => {
+		const made = doc( '<p data-plume-part="0">A</p>' );
+		shown( made.querySelector( 'p' ), { width: 1, height: 1 } );
+		expect( isGoodChange( made, 800, 1 ) ).toBe( false );
+	} );
+
+	it( 'refuses a page that is not ours, or wider than its frame', () => {
+		expect( isGoodChange( makeDoc( '<p>A</p>' ), 800, 0 ) ).toBe( false );
+		expect( isGoodChange( doc( '<p>A</p>' ), -2, 0 ) ).toBe( false );
 	} );
 } );

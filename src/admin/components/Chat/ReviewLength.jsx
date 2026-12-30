@@ -9,7 +9,12 @@ import { count } from '@wordpress/wordcount';
  * @return {string} The length with its unit.
  */
 function amountText( content, type ) {
-	const amount = count( content, type );
+	// The server's lines naming blocks the review cannot show are not part of the post.
+	// Class name emitted by UnseenBlocks::line() in includes/Tools/UnseenBlocks.php — keep in sync.
+	const amount = count(
+		content.replace( /<p class="plume-unseen">[^<]*<\/p>/g, '' ),
+		type
+	);
 	const format =
 		type === 'words'
 			? /* translators: %s: number of words. */

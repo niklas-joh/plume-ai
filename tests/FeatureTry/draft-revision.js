@@ -1,7 +1,7 @@
 /**
  * Ask from Plume home for a post, then ask in the chat for a shorter opening while the draft
  * still waits. The real model is given the waiting draft, and should change only the opening.
- * The scenario shows both versions on their card and creates the second one.
+ * The scenario shows both versions beside the chat and saves the second one.
  */
 'use strict';
 
@@ -38,9 +38,9 @@ module.exports = async ( { page, url, ask, shot } ) => {
 		throw new Error( 'Asking for a change did not give a new draft.' );
 	}
 
-	const create = page.getByRole( 'button', { name: 'Create post' } );
-	await create.click();
-	await create.waitFor( { state: 'detached' } );
+	const save = page.getByRole( 'button', { name: 'Save as draft', exact: true } );
+	await save.click();
+	await save.waitFor( { state: 'detached' } );
 
 	const [ post ] = await page.evaluate( () =>
 		window.wp.apiFetch( {

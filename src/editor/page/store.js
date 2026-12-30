@@ -438,6 +438,9 @@ export const actions = {
 			planReply(
 				await apiFetch( {
 					path: `/plume/v1/plans/${ encodeURIComponent( plan ) }/preview`,
+					// The post as it is now is kept as a revision first.
+					method: 'POST',
+					data: { keep: true },
 					signal,
 				} ),
 				sent

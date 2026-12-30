@@ -85,6 +85,7 @@ final class PlanApplier {
 	 * fields, because its title, body and status are on screen and editable already.
 	 *
 	 * @since 2.6.0
+	 * @since NEXT_VERSION Adds 'saves_title'.
 	 * @param array $plan    Stored plan.
 	 * @param int   $user_id WordPress user ID who is reviewing it.
 	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], plus 'seen_state' for an update

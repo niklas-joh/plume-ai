@@ -775,7 +775,7 @@ describe( 'the chat beside the post', () => {
 			expect( mockPost.change ).not.toHaveBeenCalled();
 		} );
 
-		const changed = ( added ) =>
+		const changed = ( added, fields ) =>
 			act( async () =>
 				editor.setState( {
 					change: {
@@ -784,6 +784,7 @@ describe( 'the chat beside the post', () => {
 						result: {
 							after: 'changed',
 							addresses: { added, removed: [] },
+							fields,
 						},
 					},
 				} )
@@ -810,6 +811,23 @@ describe( 'the chat beside the post', () => {
 				await changed( [] );
 
 				expect( editor.state.log ).toContain( 'closeSidebar' );
+			} finally {
+				delete window.matchMedia;
+			}
+		} );
+
+		it( 'opens the chat on a phone when fields are left to set', async () => {
+			window.matchMedia = () => ( {
+				matches: true,
+				addEventListener() {},
+				removeEventListener() {},
+			} );
+			try {
+				await mount( { open: false } );
+
+				await changed( [], { changes: [], skipped: [] } );
+
+				expect( column().hidden ).toBe( false );
 			} finally {
 				delete window.matchMedia;
 			}

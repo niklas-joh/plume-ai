@@ -484,9 +484,11 @@ describe( 'the change store', () => {
 
 			await applyPlan();
 
-			expect( apiFetch.mock.calls[ 0 ][ 0 ].path ).toBe(
-				'/plume/v1/plans/p1/preview'
-			);
+			expect( apiFetch.mock.calls[ 0 ][ 0 ] ).toMatchObject( {
+				path: '/plume/v1/plans/p1/preview',
+				method: 'POST',
+				data: { keep: true },
+			} );
 			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 			expect( serialize( replaced ) ).toBe( 'WelcomeHours 9 to 5Contact' );
 			expect( replaced[ 0 ] ).toBe( before[ 0 ] );

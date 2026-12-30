@@ -159,6 +159,10 @@ class PlansRestController {
 						'type' => 'string',
 						'enum' => [ 'draft', 'publish', 'pending', 'future' ],
 					],
+					// Sent by the editor, which is about to take the body.
+					'keep'    => [
+						'type' => 'boolean',
+					],
 				],
 			]
 		);
@@ -395,6 +399,10 @@ class PlansRestController {
 		// before the lines below are added, which only the person reads.
 		if ( 'update' === ( $plan['plan_type'] ?? '' ) && 'post' === ( $preview['post']['type'] ?? '' ) ) {
 			$preview['saves'] = (string) $preview['proposed'];
+			// Autosave writes a draft in place, and core keeps no copy of a post never saved twice.
+			if ( $request->get_param( 'keep' ) ) {
+				\wp_save_post_revision( (int) $plan['post_id'] );
+			}
 		}
 
 		// Last, because it is what the person reads, not what saving would store.

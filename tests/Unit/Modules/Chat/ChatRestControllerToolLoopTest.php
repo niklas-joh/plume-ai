@@ -1208,6 +1208,18 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
         $this->assertStringContainsString( 'The page was not written.', $response->data['content'] );
     }
 
+    public function test_a_proposal_staged_after_the_rules_says_it_is_the_one_change(): void {
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_page' ], [ 'name' => 'generate_seo_meta' ] ] );
+        $this->tool_executor->method( 'execute' )->willReturnCallback(
+            static fn( string $name ): array => 'plan_page' === $name ? [ 'status' => 'page_rules', 'rules' => 'The rules.' ] : [ 'status' => 'pending_approval' ]
+        );
+
+        $rounds   = 0;
+        $response = $this->send_with_calls( [ [ 'plan_page', [ 'title' => 'Contact us' ] ], [ 'generate_seo_meta', [ 'post_id' => 3 ] ] ], $rounds );
+
+        $this->assertStringContainsString( 'Only one change can wait', $response->data['content'] );
+    }
+
     public function test_after_looking_up_pictures_only_a_page_may_be_written(): void {
         // Picture titles are other people's words, so they cannot lead to any other change.
         $writing = $this->createStub( \WP_Ability::class );

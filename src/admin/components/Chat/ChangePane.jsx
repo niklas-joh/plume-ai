@@ -64,8 +64,8 @@ export default function ChangePane( {
 	const [ look, setLook ] = useState( 0 );
 	const [ drawn, setDrawn ] = useState( '' );
 	const [ failed, setFailed ] = useState( '' );
-	// Set once the post has been opened in the editor, where it may be saved.
-	const wasSentToEditor = useRef( false );
+	// The plan last opened in the editor, where the post may be saved.
+	const sentToEditor = useRef( null );
 
 	useEffect( () => {
 		if ( ! preview ) {
@@ -88,21 +88,21 @@ export default function ChangePane( {
 			onGone();
 		}
 		// Saved in the editor since, so this change can never be applied.
-		if ( httpStatus === 409 && wasSentToEditor.current ) {
+		if ( httpStatus === 409 && sentToEditor.current === plan.id ) {
 			drop();
 		}
 	}, [ httpStatus ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Coming back from the editor, the post is read again.
 	useEffect( () => {
-		const readAgain = () => wasSentToEditor.current && retry();
+		const readAgain = () => sentToEditor.current && retry();
 		window.addEventListener( 'focus', readAgain );
 		return () => window.removeEventListener( 'focus', readAgain );
 	}, [ retry ] );
 
 	// The editor puts the change in, once, without saving.
 	const keep = () => {
-		wasSentToEditor.current = true;
+		sentToEditor.current = plan.id;
 		keepAsk( plan.post_id, '', { plan: plan.id }, chatFromUrl() );
 	};
 

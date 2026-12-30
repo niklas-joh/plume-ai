@@ -87,7 +87,8 @@ final class PlanApplier {
 	 * @since 2.6.0
 	 * @param array $plan    Stored plan.
 	 * @param int   $user_id WordPress user ID who is reviewing it.
-	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], plus 'seen_state' for an update,
+	 * @return array ['post' => array|null, 'changes' => array, 'skipped' => array], plus 'seen_state' for an update
+	 *               and 'saves_title' for an update of a post's title,
 	 *               or ['error' => string, 'code' => string]. The caller keeps 'seen_state' on the plan for apply().
 	 */
 	public function preview( array $plan, int $user_id ): array {
@@ -143,6 +144,10 @@ final class PlanApplier {
 			'changes'  => PlanChanges::describe( $post, $fields, $meta['write'] ),
 			'skipped'  => PlanChanges::skipped( $meta['skipped'] ),
 		];
+		if ( 'post' === $post_type && isset( $fields['post_title'] ) ) {
+			// For the editor, as saving would store it. The title in `changes` is decoded, for reading only.
+			$preview['saves_title'] = $fields['post_title'];
+		}
 		if ( $is_update ) {
 			$preview['seen_state'] = self::fingerprint( (int) $post->ID, (string) $post->post_status, array_keys( $meta['write'] ) );
 		}

@@ -149,6 +149,42 @@ class PlanPreviewTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The title is listed decoded, for reading. The editor is given the one approving stores, so
+	 * words written as entities never become markup there.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function test_the_editor_gets_the_title_as_approving_stores_it(): void {
+		$page_id = self::factory()->post->create(
+			[
+				'post_status'  => 'draft',
+				'post_content' => '<!-- wp:paragraph --><p>Original.</p><!-- /wp:paragraph -->',
+			]
+		);
+		$plan    = ( new ToolExecutor( new ToolRegistry() ) )->execute(
+			'plan_update',
+			[
+				'post_id'      => $page_id,
+				'changes'      => 'New title.',
+				'base_version' => substr( ToolExecutor::post_version( get_post( $page_id ) ), 0, ToolExecutor::READ_VERSION_LENGTH ),
+				'content'      => '[[keep 1]]',
+				'new_title'    => 'Come by &lt;img src=x&gt;',
+			],
+			self::$editor_user_id
+		);
+		$this->assertArrayHasKey( 'id', $plan, $plan['error'] ?? 'The plan was not staged.' );
+
+		$data = $this->preview( $plan, self::$editor_user_id )->get_data();
+
+		$this->assertSame( 'Come by &lt;img src=x&gt;', $data['saves_title'] );
+		$request = new \WP_REST_Request( 'POST', '/plume/v1/plans/' . $plan['id'] . '/execute' );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
+		clean_post_cache( $page_id );
+		$this->assertSame( get_post( $page_id )->post_title, $data['saves_title'] );
+	}
+
+	/**
 	 * What a block's HTML does not say is named too: a custom field filling it, and an address
 	 * that is only in its settings. Ordinary writing, embeds and pictures are left alone.
 	 *

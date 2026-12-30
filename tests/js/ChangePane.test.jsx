@@ -362,6 +362,16 @@ describe( 'ChangePane', () => {
 			expect( window.sessionStorage.getItem( 'plume_ask_9' ) ).toBeNull();
 		} );
 
+		it( 'keeps a later change that was never opened there', async () => {
+			await show();
+			await openEditor();
+			read = stale;
+			await show( { plan: { ...PLAN, id: 'p2' } } );
+			await comeBack();
+
+			expect( sent ).toEqual( [] );
+		} );
+
 		it( 'closes once the post has been saved there', async () => {
 			await show();
 			await openEditor();

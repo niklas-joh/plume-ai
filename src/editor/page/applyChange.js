@@ -133,6 +133,26 @@ export function savedSections( sent, saves, { parse, serialize } ) {
 }
 
 /**
+ * @param {Element} element One element of a body.
+ * @return {string[]} Every address it links to or loads.
+ */
+const addressesOf = ( element ) =>
+	[
+		element.getAttribute( 'href' ),
+		element.getAttribute( 'src' ),
+		element.getAttribute( 'poster' ),
+		...( element.getAttribute( 'srcset' )?.split( ',' ) ?? [] ).map(
+			( one ) => one.trim().split( /\s+/ )[ 0 ]
+		),
+		...Array.from(
+			( element.getAttribute( 'style' ) ?? '' ).matchAll(
+				/url\(\s*['"]?([^'")]+)/g
+			),
+			( match ) => match[ 1 ]
+		),
+	].filter( Boolean );
+
+/**
  * Every link and media address that came or went between two bodies.
  *
  * @param {string} before The post as it was.
@@ -145,12 +165,8 @@ export function changedAddresses( before, after ) {
 			[
 				...new window.DOMParser()
 					.parseFromString( html, 'text/html' )
-					.querySelectorAll( '[href], [src]' ),
-			].map(
-				( element ) =>
-					element.getAttribute( 'href' ) ??
-					element.getAttribute( 'src' )
-			)
+					.querySelectorAll( '*' ),
+			].flatMap( addressesOf )
 		);
 	const was = read( before );
 	const will = read( after );

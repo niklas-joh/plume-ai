@@ -281,13 +281,29 @@ function planReply( preview, sent ) {
 	}
 	const changes = preview.changes ?? [];
 	const skipped = preview.skipped ?? [];
-	const title = changes.find( ( { field } ) => 'title' === field );
 	const rest = changes.filter( ( { field } ) => 'title' !== field );
+	// The listed title is decoded for reading, so the post takes the one saving would store.
+	const title =
+		rest.length < changes.length ? preview.saves_title : undefined;
+	const sections = savedSections( sent, saves, { parse, serialize } );
+	// Only the status or a field changes, which the editor is not handed.
+	if (
+		undefined === title &&
+		sections.length === sent.sections.length &&
+		sections.every( ( { from }, i ) => from === i )
+	) {
+		throw new Error(
+			__(
+				'This change does not touch the text or the title, so there is nothing to put into the editor. It is still waiting in the chat on Plume’s own screen.',
+				'plume'
+			)
+		);
+	}
 	return {
-		sections: savedSections( sent, saves, { parse, serialize } ),
-		title: title?.proposed,
+		sections,
+		title,
 		// Not the model's description of the plan, which may speak of publishing.
-		answer: __( 'The change is in your post, not saved yet.', 'plume' ),
+		answer: __( 'The change is in your post.', 'plume' ),
 		changes: [],
 		addresses: changedAddresses( sent.sections.join( '' ), saves ),
 		fields:
@@ -394,8 +410,8 @@ export const actions = {
 	},
 
 	/**
-	 * Put a waiting change to the open post into the editor, unsaved. Nothing is
-	 * removed on the server, so it can still be applied from Plume's screen.
+	 * Put a waiting change to the open post into the editor without saving it
+	 * (WordPress may autosave a draft). Nothing is removed on the server.
 	 *
 	 * @param {number} postId Post open in the editor.
 	 * @param {string} plan   The waiting plan.
@@ -421,7 +437,7 @@ export const actions = {
 		await putIn( thunk, postId, KEPT_TAG, async ( sent, signal ) =>
 			planReply(
 				await apiFetch( {
-					path: `/plume/v1/plans/${ plan }/preview`,
+					path: `/plume/v1/plans/${ encodeURIComponent( plan ) }/preview`,
 					signal,
 				} ),
 				sent

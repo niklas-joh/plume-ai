@@ -75,8 +75,10 @@ export default function ChangePane( {
 
 	const fail = useCallback( ( url ) => setFailed( url ), [] );
 
-	const url = version?.preview.draft_url
-		? `${ version.preview.draft_url }&plume_look=${ version.look }`
+	// A version the server no longer answers for is not left on screen.
+	const shown = status === 'error' ? null : version;
+	const url = shown?.preview.draft_url
+		? `${ shown.preview.draft_url }&plume_look=${ shown.look }`
 		: '';
 	const inTheme = Boolean( url ) && failed !== url;
 	// Nothing is saved before the person has been shown it.
@@ -106,7 +108,7 @@ export default function ChangePane( {
 		[ parts ]
 	);
 
-	const publishes = version?.preview.changes?.some(
+	const publishes = shown?.preview.changes?.some(
 		( change ) => change.field === 'status' && change.visibility === 'live'
 	);
 	const editUrl = version?.preview.edit_url;
@@ -190,7 +192,7 @@ export default function ChangePane( {
 				</Button>
 			</div>
 
-			{ error && (
+			{ error && status !== 'error' && (
 				<Notice status="error" onRemove={ () => setError( null ) }>
 					{ error }
 				</Notice>
@@ -208,7 +210,7 @@ export default function ChangePane( {
 				<div className="plume-draft-pane__view">
 					<DraftFrame
 						src={ url }
-						title={ version.plan.new_title ?? '' }
+						title={ shown.plan.new_title ?? '' }
 						changed={ runs }
 						kind={ kind }
 						onDrawn={ setDrawn }
@@ -222,10 +224,10 @@ export default function ChangePane( {
 				</div>
 			) }
 
-			{ version && (
+			{ shown && (
 				<ChangeList
-					key={ version.plan.id }
-					preview={ version.preview }
+					key={ shown.plan.id }
+					preview={ shown.preview }
 					isDrawn={ inTheme }
 				/>
 			) }

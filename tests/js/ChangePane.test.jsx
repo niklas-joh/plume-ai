@@ -228,4 +228,21 @@ describe( 'ChangePane', () => {
 		expect( container.textContent ).toContain( 'The post changed.' );
 		expect( handlers.onApplied ).not.toHaveBeenCalled();
 	} );
+
+	it( 'says once why a change can no longer be applied', async () => {
+		await show();
+		const gone = {
+			code: 'plan_state_changed',
+			message: 'The post changed.',
+			data: { status: 409 },
+		};
+		apiFetch.mockImplementation( () => Promise.reject( gone ) );
+
+		await press( 'Apply update' );
+
+		expect(
+			container.textContent.split( 'The post changed.' )
+		).toHaveLength( 2 );
+		expect( list() ).toBeNull();
+	} );
 } );

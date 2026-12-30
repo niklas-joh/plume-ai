@@ -594,16 +594,15 @@ async function captureThread(
 }
 
 /**
- * Captures the review drawer of a saved chat with a plan waiting.
+ * Captures a saved chat with a change to a post waiting beside it.
  *
- * @param {Object}                                    args    As captureThread().
- * @param {string}                                    id      Screen id.
- * @param {Object}                                    plan    The pending plan.
- * @param {Object}                                    preview What applying it would save.
- * @param {(drawer: import('@playwright/test').Locator) => Promise<void>} ready Waits for the state.
+ * @param {Object} args    As captureThread().
+ * @param {string} id      Screen id.
+ * @param {Object} plan    The pending plan.
+ * @param {Object} preview What applying it would save.
  * @return {Promise<void>}
  */
-async function captureReview( args, id, plan, preview, ready ) {
+async function captureChange( args, id, plan, preview ) {
 	await captureThread(
 		args,
 		id,
@@ -616,11 +615,14 @@ async function captureReview( args, id, plan, preview, ready ) {
 			},
 			{
 				method: 'GET',
-				route: new RegExp( `^/plans/${ plan.id.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) }/preview$` ),
+				route: new RegExp( `^/plans/${ plan.id }/preview$` ),
 				reply: json( 200, preview ),
 			},
 		],
-		( page ) => ready( page.locator( '.plume-review-drawer' ) )
+		( page ) =>
+			expect(
+				page.locator( '.plume-draft-pane__changes' )
+			).toContainText( 'after this change', { timeout: READY_TIMEOUT } )
 	);
 }
 
@@ -1613,17 +1615,11 @@ const CAPTURE = {
 	},
 
 	async 'review-update'( args ) {
-		await captureReview(
+		await captureChange(
 			args,
 			'review-update',
 			fx.PLAN_UPDATE,
-			fx.PLAN_UPDATE_PREVIEW,
-			( drawer ) =>
-				expect(
-					drawer.locator( '.plume-review-drawer__length' )
-				).toContainText( 'after this change', {
-					timeout: READY_TIMEOUT,
-				} )
+			fx.PLAN_UPDATE_PREVIEW
 		);
 	},
 

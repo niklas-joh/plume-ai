@@ -67,6 +67,10 @@ class ChangedPartsTest extends IntegrationTestCase {
 		$moved = ChangedParts::mark( $a . $b . $c, $c . $a . $b );
 		$this->assertSame( [ 1, 1, 0 ], [ $moved['parts'], $moved['moved'], $moved['removed'] ] );
 
+		// The other way round, only the block sent to the end has moved.
+		$last = ChangedParts::mark( $a . $b . $c, $b . $c . $a );
+		$this->assertSame( [ 1, 1, 0 ], [ $last['parts'], $last['moved'], $last['removed'] ] );
+
 		$twice = ChangedParts::mark( $a . $b, $a . $b . $b );
 		$this->assertSame( [ 1, 1 ], [ $twice['parts'], $twice['moved'] ] );
 

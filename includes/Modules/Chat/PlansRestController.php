@@ -21,6 +21,7 @@ use Plume\Tools\PostSaver;
 use Plume\Tools\PostWriter;
 use Plume\Tools\ToolPermissions;
 use Plume\Tools\ToolExecutor;
+use Plume\Tools\UnseenBlocks;
 
 /**
  * REST controller for pending plan execution.
@@ -340,6 +341,12 @@ class PlansRestController {
 			if ( null !== $content ) {
 				$preview['draft_url'] = '';
 			}
+		}
+
+		// Last, because it is what the person reads, not what saving would store.
+		$preview['proposed'] = UnseenBlocks::named( (string) $preview['proposed'] );
+		if ( isset( $preview['post'] ) ) {
+			$preview['post']['content'] = UnseenBlocks::named( (string) $preview['post']['content'] );
 		}
 
 		return new \WP_REST_Response( $preview, 200 );

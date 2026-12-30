@@ -363,7 +363,9 @@ class PlansRestController {
 		}
 
 		if ( isset( $preview['seen_state'] ) ) {
-			$key    = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
+			$key = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
+			// The plan may have been discarded or replaced since this request first read it.
+			PageChangeRequest::read_afresh();
 			$stored = \get_transient( $key );
 			// Only the baseline is added: the draft text sent for this preview is not part of
 			// the plan. A plan cancelled while the preview was being worked out stays cancelled.

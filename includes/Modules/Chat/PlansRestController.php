@@ -386,6 +386,10 @@ class PlansRestController {
 			}
 		}
 
+		if ( 'update' === ( $plan['plan_type'] ?? '' ) && 'post' === ( $preview['post']['type'] ?? '' ) && DraftPage::enabled() ) {
+			$preview += DraftPage::change_view( (string) $request->get_param( 'id' ), $plan, (string) $preview['proposed'] );
+		}
+
 		// Last, because it is what the person reads, not what saving would store.
 		$preview['proposed'] = UnseenBlocks::named( (string) $preview['proposed'] );
 		if ( isset( $preview['post'] ) ) {
@@ -493,12 +497,13 @@ class PlansRestController {
 	/**
 	 * What the site's settings and the user's role say about any change to content.
 	 *
+	 * @since NEXT_VERSION Public, so that nothing is drawn for a change that may not be applied.
 	 * @param string $post_type Post type.
 	 * @param array  $plan      Stored plan.
 	 * @param string $status    Status it would be saved with.
 	 * @return \WP_Error|null A 403, or null when allowed.
 	 */
-	private static function change_refusal( string $post_type, array $plan, string $status ): ?\WP_Error {
+	public static function change_refusal( string $post_type, array $plan, string $status ): ?\WP_Error {
 		// A card made before the site owner switched this kind of change off must not get around it.
 		if ( ToolPermissions::is_off( ToolPermissions::action_for_plan( $plan ) ) ) {
 			return self::forbidden( 'rest_action_switched_off', \__( 'This kind of change is switched off in the Plume settings.', 'plume' ) );

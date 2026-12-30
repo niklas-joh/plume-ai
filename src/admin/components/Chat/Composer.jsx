@@ -32,6 +32,7 @@ import ContextPicker from './ContextPicker';
  *
  * @param {Object}        props
  * @param {Function}      props.onSend           Called with the trimmed message string when submitted.
+ *                                                Returning false keeps it in the box.
  * @param {boolean}       props.isLoading        Blocks sending and shows a spinner while true.
  * @param {boolean}       [props.disabled]       Blocks sending; the box stays editable.
  * @param {boolean}       [props.isRunning]      A streamed reply is running: shows Stop instead of Send.
@@ -186,8 +187,9 @@ export default function Composer( {
 		if ( ! text || isLoading || isRunning || disabled ) {
 			return;
 		}
-		setValue( '' );
-		onSend( text );
+		if ( onSend( text ) !== false ) {
+			setValue( '' );
+		}
 		inputRef.current?.focus();
 	}
 

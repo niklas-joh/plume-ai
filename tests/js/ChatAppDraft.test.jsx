@@ -28,6 +28,7 @@ describe( 'ChatApp with a new post waiting', () => {
 	let container;
 	let root;
 	let preview;
+	let pending;
 
 	mountRoot( ( view ) => ( { container, root } = view ) );
 
@@ -40,10 +41,12 @@ describe( 'ChatApp with a new post waiting', () => {
 		);
 		window.HTMLElement.prototype.scrollIntoView = jest.fn();
 		window.plumeData = { defaultProvider: 'claude', draftView: '1' };
+		pending = PLAN;
 		preview = () =>
 			Promise.resolve( {
 				draft_url: '',
 				parts: [],
+				post: { type: 'post', content: '' },
 				proposed: PLAN.content,
 				changes: [],
 				skipped: [],
@@ -51,7 +54,7 @@ describe( 'ChatApp with a new post waiting', () => {
 		apiFetch.mockReset();
 		apiFetch.mockImplementation( ( { path } ) => {
 			if ( path === '/plume/v1/conversations/5/pending-plan' ) {
-				return Promise.resolve( { pending_plan: PLAN } );
+				return Promise.resolve( { pending_plan: pending } );
 			}
 			if ( path === '/plume/v1/conversations/5/messages' ) {
 				return Promise.resolve( [
@@ -144,5 +147,68 @@ describe( 'ChatApp with a new post waiting', () => {
 		expect( container.textContent ).toContain(
 			'This draft is no longer available.'
 		);
+	} );
+
+	it( 'shows a change to a post beside the chat, not over it', async () => {
+		pending = { ...PLAN, id: 'p2', plan_type: 'update', post_id: 9 };
+
+		await mount();
+
+		expect( pane().textContent ).toContain( 'Apply update' );
+		expect( drawer() ).toBeNull();
+		expect( composer() ).not.toBeNull();
+	} );
+
+	it( 'puts any other review beside the chat, and leaves the typing where it was', async () => {
+		pending = {
+			...PLAN,
+			id: 'p3',
+			plan_type: 'update',
+			post_type: 'page',
+			post_id: 9,
+		};
+
+		await mount();
+
+		expect(
+			drawer().closest( '.plume-chat__draft' ).textContent
+		).toContain( 'Review Update' );
+		expect( container.ownerDocument.activeElement ).not.toBe(
+			drawer().querySelector( '.plume-review-drawer__close' )
+		);
+	} );
+
+	it( 'asks before a message that could replace a note typed in the review', async () => {
+		window.plumeData.draftView = '';
+		const confirm = jest
+			.spyOn( window, 'confirm' )
+			.mockReturnValue( false );
+		await mount();
+		const type = ( box, words ) =>
+			act( async () => {
+				Object.getOwnPropertyDescriptor(
+					window.HTMLTextAreaElement.prototype,
+					'value'
+				).set.call( box, words );
+				box.dispatchEvent(
+					new window.Event( 'input', { bubbles: true } )
+				);
+			} );
+		await type( drawer().querySelector( 'textarea' ), 'Warmer, please.' );
+		await type( composer(), 'And another thing' );
+
+		await act( async () =>
+			composer().dispatchEvent(
+				new window.KeyboardEvent( 'keydown', {
+					key: 'Enter',
+					bubbles: true,
+				} )
+			)
+		);
+
+		expect( confirm ).toHaveBeenCalled();
+		// The words stay in the box.
+		expect( composer().value ).toBe( 'And another thing' );
+		confirm.mockRestore();
 	} );
 } );

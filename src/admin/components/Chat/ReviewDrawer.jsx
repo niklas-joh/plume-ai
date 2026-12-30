@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { GripVertical, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { Modal } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
 import { computeDiff } from '../../../shared/diff/computeDiff';
@@ -16,12 +16,11 @@ import ReviewHeader from './ReviewHeader';
 import ReviewLength from './ReviewLength';
 import ReviewPreviewStatus from './ReviewPreviewStatus';
 import ReviewSummary from './ReviewSummary';
-import useDrawerResize, { MIN_WIDTH, MAX_WIDTH } from './useDrawerResize';
 import useReviewComments from './useReviewComments';
 import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
 
 /**
- * Slide-in review drawer for AI-proposed post plans, new posts and updates.
+ * The review of an AI-proposed plan, new posts and updates.
  *
  * Before anything is applied it asks the server what the plan would change (see
  * usePlanPreview), so title, status and extra fields are listed too, and approval
@@ -39,8 +38,8 @@ import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
  *
  * State machine: reviewing (default) -> commenting -> loading -> reviewing (revised).
  *
- * In the block editor it opens as a modal (`isModal`), where closing it
- * keeps the plan and only Cancel discards it.
+ * It stands beside the chat. In the block editor it opens as a modal
+ * (`isModal`), where closing it keeps the plan and only Cancel discards it.
  *
  * @param {Object}   props
  * @param {Object}   props.plan               Pending plan object (`plan_type` is 'update' or 'create').
@@ -66,6 +65,8 @@ import { SURFACE_ADMIN_CHAT } from '../../../shared/surfaces';
  * @param {Function} [props.execute]          Applies the plan, `( plan, data )`; resolves with the server's answer.
  * @param {string}   [props.surface]          Screen reported with a revision request.
  * @param {Function} [props.onReply]          Called with the body of each revision reply.
+ * @param {boolean}  [props.isBusy]           A chat reply is being written, so nothing may be saved yet.
+ * @param {Function} [props.onWork]           Called with `{ hasWork, isRevising }`, and null on closing.
  * @param {string}   [props.startDate]        Date and time a new post should start out scheduled for
  *                                            (`YYYY-MM-DDTHH:mm`), also after a revision. Ignored
  *                                            when the person may not publish.
@@ -85,6 +86,8 @@ export default function ReviewDrawer( {
 	surface = SURFACE_ADMIN_CHAT,
 	onReply,
 	startDate = '',
+	isBusy = false,
+	onWork,
 } ) {
 	const [ drawerState, setDrawerState ] = useState( 'reviewing' );
 	const [ currentPlan, setCurrentPlan ] = useState( plan );
@@ -103,9 +106,6 @@ export default function ReviewDrawer( {
 	const [ error, setError ] = useState( null );
 	const [ aiResponseOpen, setAiResponseOpen ] = useState( true );
 	const [ summaryOpen, setSummaryOpen ] = useState( true );
-	const { drawerWidth, handleResizePointerDown, handleResizeKeyDown } =
-		useDrawerResize();
-
 	// A new post is reviewed as a whole draft; an update as a diff.
 	const isCreate = currentPlan.plan_type !== 'update';
 
@@ -149,7 +149,6 @@ export default function ReviewDrawer( {
 	);
 
 	const closeButtonRef = useRef( null );
-	const drawerRef = useRef( null );
 
 	// A revised plan replaces the draft the person was looking at.
 	useEffect( () => {
@@ -161,10 +160,12 @@ export default function ReviewDrawer( {
 		setEditedText( null );
 	}, [ currentPlan.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
-	// Focus close button on mount for accessibility.
+	// A modal takes the focus. Beside the chat it stays where the person is typing.
 	useEffect( () => {
-		closeButtonRef.current?.focus();
-	}, [] );
+		if ( isModal ) {
+			closeButtonRef.current?.focus();
+		}
+	}, [] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// Transition state based on comments and feedback.
 	// drawerState is intentionally excluded — we only want to react to content changes.
@@ -223,13 +224,6 @@ export default function ReviewDrawer( {
 		if ( busy ) {
 			return;
 		}
-		const hasWork =
-			comments.some( ( c ) => c.saved ) ||
-			unsavedBlockIds.size > 0 ||
-			generalNote.trim().length > 0 ||
-			draftEdited ||
-			!! scheduledFor ||
-			draftStatus !== ( currentPlan.post_status || 'draft' );
 		if (
 			hasWork &&
 			// eslint-disable-next-line no-alert
@@ -264,6 +258,9 @@ export default function ReviewDrawer( {
 	 */
 	async function handleApply( alwaysAllow = false ) {
 		if ( previewBlocked ) {
+			return;
+		}
+		if ( isBusy ) {
 			return;
 		}
 		setError( null );
@@ -400,7 +397,10 @@ export default function ReviewDrawer( {
 	// A schedule needs a date, a double click must not approve twice, and the
 	// preview must be on screen.
 	const applyBlocked =
-		isApplying || previewBlocked || ( scheduling && ! scheduledFor );
+		isApplying ||
+		isBusy ||
+		previewBlocked ||
+		( scheduling && ! scheduledFor );
 	// Cancelling while a request is in flight could discard a plan that is
 	// being applied, or the revised plan on its way.
 	const busy = isApplying || drawerState === 'loading';
@@ -410,8 +410,23 @@ export default function ReviewDrawer( {
 			draftContent !==
 				( currentPlan.content ?? currentPlan.outline ?? '' ) );
 	const canRevise =
+		! isBusy &&
 		( savedCommentCount > 0 || generalNote.trim().length > 0 ) &&
 		unsavedBlockIds.size === 0;
+	// What closing the review, or replacing it, would lose.
+	const hasWork =
+		savedCommentCount > 0 ||
+		unsavedBlockIds.size > 0 ||
+		generalNote.trim().length > 0 ||
+		draftEdited ||
+		!! scheduledFor ||
+		draftStatus !== ( currentPlan.post_status || 'draft' );
+	const isRevising = drawerState === 'loading';
+
+	useEffect( () => {
+		onWork?.( { hasWork, isRevising } );
+	}, [ hasWork, isRevising ] ); // eslint-disable-line react-hooks/exhaustive-deps
+	useEffect( () => () => onWork?.( null ), [] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	const previewIndicator = previewBlocked && (
 		<ReviewPreviewStatus
@@ -623,9 +638,7 @@ export default function ReviewDrawer( {
 
 	return (
 		<div
-			ref={ drawerRef }
 			className="plume-review-drawer"
-			style={ { width: drawerWidth } }
 			role="complementary"
 			aria-label={
 				isCreate
@@ -633,24 +646,6 @@ export default function ReviewDrawer( {
 					: __( 'Review Update Drawer', 'plume' )
 			}
 		>
-			{ /* Resize handle: a focusable separator follows the WAI-ARIA window
-			   splitter pattern, which is keyboard-operable via onKeyDown. */ }
-			{ /* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */ }
-			<div
-				className="plume-review-drawer__resize"
-				onPointerDown={ handleResizePointerDown }
-				onKeyDown={ handleResizeKeyDown }
-				role="separator"
-				aria-orientation="vertical"
-				aria-valuenow={ drawerWidth }
-				aria-valuemin={ MIN_WIDTH }
-				aria-valuemax={ MAX_WIDTH }
-				tabIndex={ 0 }
-				title={ __( 'Drag to resize', 'plume' ) }
-			>
-				<GripVertical size={ 12 } />
-			</div>
-
 			{ review }
 		</div>
 	);

@@ -45,14 +45,19 @@ class RealProxyFeatureTest extends RealIntegrationTestCase {
 	 */
 	private static function reset_site_credits(): void {
 		$url = self::proxy_url();
-		// set_aside() sets its flag without a paired restore(); that is intentional here — the object is discarded immediately after.
+		// set_aside() is never paired with restore() here: the count is meant to stay at zero.
 		$problem = ( new WorkerAllowance( $url, (string) getenv( 'PLUME_CI_SITE_TOKEN' ) ) )->set_aside();
 		if ( '' !== $problem ) {
 			fwrite( STDOUT, "::warning::The test site's credits were not reset: {$problem}.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI test output.
 		}
 	}
 
-	/** Proxy base URL with no trailing slash, or empty string when PLUME_PROXY_URL is unset. */
+	/**
+	 * The Worker address with no trailing slash, or '' when PLUME_PROXY_URL is unset.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
 	private static function proxy_url(): string {
 		return rtrim( (string) getenv( 'PLUME_PROXY_URL' ), '/' );
 	}

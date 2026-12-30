@@ -303,7 +303,8 @@ final class WorkerAllowance {
 	 */
 	private static function mask( string $value ): void {
 		if ( '' !== $value && false !== getenv( 'GITHUB_ACTIONS' ) ) {
-			fwrite( STDOUT, '::add-mask::' . str_replace( [ "\n", "\r" ], '', $value ) . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI test output.
+			// The newline puts the command at the start of a line, the only place the runner reads it.
+			fwrite( STDOUT, "\n::add-mask::" . str_replace( [ "\n", "\r" ], '', $value ) . "\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- CLI test output.
 		}
 	}
 }

@@ -122,6 +122,7 @@ runs:
         [[ "$PLUME_LIVE_SET" =~ ^(core|full|measure)$ ]] || { echo "::error::Unknown live test set."; exit 1; }
         npx wp-env run tests-wordpress -- bash -c "
           cd /var/www/html/wp-content/plugins/plume-ai
+          GITHUB_ACTIONS='${GITHUB_ACTIONS}' \
           CLAUDE_API_KEY='${CLAUDE_API_KEY}' \
           ANTHROPIC_API_KEY='${ANTHROPIC_API_KEY}' \
           PLUME_REAL_TASKS_PLUGIN=/var/www/html/wp-content/plugins/plume-ai/.artifacts/connected-provider/ai-provider-for-anthropic/plugin.php \

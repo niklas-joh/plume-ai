@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from '@wordpress/element';
+import {
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Notice } from '@wordpress/components';
 import { speak } from '@wordpress/a11y';
+import { dropAsk, keepAsk } from '../../../shared/askKey';
 import ChangeActions from './ChangeActions';
 import ChangeList from './ChangeList';
 import DraftDialogs from './DraftDialogs';
@@ -56,6 +63,8 @@ export default function ChangePane( {
 	const [ look, setLook ] = useState( 0 );
 	const [ drawn, setDrawn ] = useState( '' );
 	const [ failed, setFailed ] = useState( '' );
+	// Set once the post has been opened in the editor, where it may be saved.
+	const wasSentToEditor = useRef( false );
 
 	useEffect( () => {
 		if ( ! preview ) {
@@ -67,11 +76,34 @@ export default function ChangePane( {
 		setVersion( { plan, preview, look } );
 	}, [ preview ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
+	const drop = () =>
+		discard( () => {
+			dropAsk( plan.post_id );
+			onDiscarded();
+		} );
+
 	useEffect( () => {
 		if ( httpStatus === 404 ) {
 			onGone();
 		}
+		// Saved in the editor since, so this change can never be applied.
+		if ( httpStatus === 409 && wasSentToEditor.current ) {
+			drop();
+		}
 	}, [ httpStatus ] ); // eslint-disable-line react-hooks/exhaustive-deps
+
+	// Coming back from the editor, the post is read again.
+	useEffect( () => {
+		const readAgain = () => wasSentToEditor.current && retry();
+		window.addEventListener( 'focus', readAgain );
+		return () => window.removeEventListener( 'focus', readAgain );
+	}, [ retry ] );
+
+	// The editor puts the change in, once, without saving.
+	const keep = () => {
+		wasSentToEditor.current = true;
+		keepAsk( plan.post_id, '', { plan: plan.id } );
+	};
 
 	const fail = useCallback( ( url ) => setFailed( url ), [] );
 
@@ -104,7 +136,8 @@ export default function ChangePane( {
 	function apply() {
 		run(
 			() => executePlan( plan ),
-			( res ) =>
+			( res ) => {
+				dropAsk( plan.post_id );
 				onApplied( {
 					changes: plan.changes,
 					editUrl: res.edit_url,
@@ -114,7 +147,8 @@ export default function ChangePane( {
 					scheduledFor: '',
 					notSaved: res.not_saved ?? '',
 					postAction: res.post_action,
-				} ),
+				} );
+			},
 			// The post may have changed meanwhile, so it is read and drawn again.
 			() => {
 				setLook( ( n ) => n + 1 );
@@ -132,6 +166,7 @@ export default function ChangePane( {
 				isSaving={ isSaving }
 				previewUrl={ inTheme ? url : '' }
 				editUrl={ editUrl }
+				editProps={ { rel: 'opener', onClick: keep, onAuxClick: keep } }
 				applyLabel={
 					publishes
 						? __( 'Apply and publish', 'plume' )
@@ -188,7 +223,7 @@ export default function ChangePane( {
 				open={ dialog }
 				onClose={ () => setDialog( null ) }
 				onPublish={ apply }
-				onDiscard={ () => discard( onDiscarded ) }
+				onDiscard={ drop }
 				discard={ {
 					title: __( 'Discard this change?', 'plume' ),
 					keep: __( 'Keep change', 'plume' ),

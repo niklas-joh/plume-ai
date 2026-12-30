@@ -49,7 +49,8 @@ export default function PageChangePane( { page, isBusy, isPhone, onDone } ) {
 	const fail = useCallback( ( address ) => setFailed( address ), [] );
 
 	// The editor applies the change that is kept here, once, without saving.
-	const keep = () => keepAsk( card.id, card.request, card.change );
+	const keep = () =>
+		keepAsk( card.id, card.request, { change: card.change } );
 
 	async function act( action ) {
 		setDialog( null );

@@ -53,7 +53,7 @@ function BlockPageCard( { card } ) {
 	const shared = useContext( PageChangeContext );
 	const state = shared && card.page_view ? shared.of( card ).state : null;
 	const keepRequest = () =>
-		keepAsk( card.id, card.request, ready ? card.change : '' );
+		keepAsk( card.id, card.request, ready ? { change: card.change } : {} );
 
 	if ( 'applied' === state?.state ) {
 		return (

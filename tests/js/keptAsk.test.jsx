@@ -12,7 +12,12 @@ import mountRoot from './helpers/mountRoot';
 let mockState;
 let mockBlocks;
 let mockPhone;
-const mockActions = { applyKept: jest.fn(), ask: jest.fn() };
+let mockReady;
+const mockActions = {
+	applyKept: jest.fn(),
+	applyPlan: jest.fn(),
+	ask: jest.fn(),
+};
 
 jest.mock( '@wordpress/element', () => ( {
 	...jest.requireActual( 'react' ),
@@ -29,6 +34,8 @@ jest.mock(
 			selector( () => ( {
 				getState: () => mockState,
 				getBlocks: () => mockBlocks,
+				__unstableIsEditorReady: () => mockReady,
+				getEditedPostContent: () => '',
 			} ) ),
 		useDispatch: () => mockActions,
 	} ),
@@ -39,9 +46,11 @@ let root;
 mountRoot( ( view ) => ( { root } = view ) );
 
 let words;
+let chat;
+let plan;
 let open;
 const Probe = ( { isReady = true } ) => {
-	words = useKeptAsk( 7, { isReady, open } );
+	( { words, chat, plan } = useKeptAsk( 7, { isReady, open } ) );
 	return null;
 };
 const render = ( props ) =>
@@ -58,6 +67,7 @@ beforeEach( () => {
 	mockState = { tag: null, controller: null, error: null };
 	mockBlocks = [ {} ];
 	mockPhone = false;
+	mockReady = false;
 	window.matchMedia = () => ( { matches: mockPhone } );
 	window.sessionStorage.clear();
 } );
@@ -123,4 +133,50 @@ it.each( [
 
 	expect( mockActions.applyKept ).not.toHaveBeenCalled();
 	expect( window.sessionStorage.getItem( 'plume_ask_7' ) ).not.toBeNull();
+} );
+
+const waiting = () =>
+	keep(
+		JSON.stringify( {
+			request: '',
+			plan: 'p1',
+			chat: 4,
+		} )
+	);
+
+it( 'puts a waiting change to a post in once, from the chat it came from', () => {
+	waiting();
+
+	render();
+	render();
+
+	expect( mockActions.applyPlan.mock.calls ).toEqual( [
+		[ 7, 'p1' ],
+	] );
+	expect( mockActions.applyKept ).not.toHaveBeenCalled();
+	expect( open ).toHaveBeenCalledTimes( 1 );
+	expect( chat ).toBe( 4 );
+	expect( plan ).toBe( 'p1' );
+} );
+
+it( 'puts no words in the box when a waiting change does not go in', () => {
+	waiting();
+	render();
+
+	mockState = { tag: 'kept', controller: null, error: 'Not saved.' };
+	render();
+
+	expect( plan ).toBe( 'p1' );
+	expect( chat ).toBe( 4 );
+	expect( words ).toBeNull();
+} );
+
+it( 'puts a waiting change in a post that has nothing in it yet', () => {
+	mockBlocks = [];
+	mockReady = true;
+	waiting();
+
+	render();
+
+	expect( mockActions.applyPlan ).toHaveBeenCalled();
 } );

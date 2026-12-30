@@ -2,6 +2,7 @@ import { __, sprintf } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import { useDispatch, useSelect } from '@wordpress/data';
 import ChangeList from '../../shared/ChangeList';
+import PlanChanges from '../../admin/components/Chat/PlanChanges';
 
 /**
  * The answer to the last request: what was said, what changed, every address
@@ -17,10 +18,11 @@ import ChangeList from '../../shared/ChangeList';
  * @param {Object}      props.result.addresses `{added, removed}`.
  * @param {number|null} props.result.credits   Credits used, null when none were asked for.
  * @param {string|null} props.result.after     The page as the change left it.
+ * @param {Object}      [props.result.fields]  `{changes, skipped}` of the fields left for the person.
  * @return {ReactElement}
  */
 export default function ChangeResult( { result } ) {
-	const { answer, changes, addresses, credits, after } = result;
+	const { answer, changes, addresses, credits, after, fields } = result;
 	const content = useSelect(
 		( select ) => select( 'core/editor' ).getEditedPostContent(),
 		[]
@@ -31,6 +33,13 @@ export default function ChangeResult( { result } ) {
 		<div className="plume-page-change__result">
 			{ answer && <p role="status">{ answer }</p> }
 			<ChangeList changes={ changes } addresses={ addresses } />
+			{ fields && (
+				<PlanChanges
+					heading={ __( 'Set these yourself', 'plume' ) }
+					changes={ fields.changes }
+					skipped={ fields.skipped }
+				/>
+			) }
 			{ null !== after && (
 				<Button
 					__next40pxDefaultSize

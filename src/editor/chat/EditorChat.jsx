@@ -420,7 +420,7 @@ function ChatColumn( { postId } ) {
 
 	useRoomForThePost( isVisible && ! isPhone );
 
-	const startWords = useKeptAsk( postId, {
+	const kept = useKeptAsk( postId, {
 		isReady: header.isPlaced,
 		open,
 	} );
@@ -491,7 +491,9 @@ function ChatColumn( { postId } ) {
 			PostChangeCard,
 			designControl: design.control,
 			aboveComposer,
-			startWords,
+			startWords: kept.words,
+			startChat: kept.chat,
+			takenPlan: kept.plan,
 			isNarrow: true,
 			onClose: close,
 		} ),
@@ -501,7 +503,9 @@ function ChatColumn( { postId } ) {
 			postType,
 			design.control,
 			aboveComposer,
-			startWords,
+			kept.words,
+			kept.chat,
+			kept.plan,
 			close,
 		]
 	);

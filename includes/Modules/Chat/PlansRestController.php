@@ -342,6 +342,7 @@ class PlansRestController {
 	 * @since 2.6.0
 	 * @since NEXT_VERSION Takes the edited body of a new post as `content`, and says for a new post
 	 *                     where to see it in the theme and what it links to (see DraftPage::view()).
+	 *                     For a change to a post, `saves` is the body applying would store.
 	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
 	 * @return \WP_REST_Response|\WP_Error
 	 */
@@ -388,6 +389,12 @@ class PlansRestController {
 
 		if ( 'update' === ( $plan['plan_type'] ?? '' ) && 'post' === ( $preview['post']['type'] ?? '' ) && DraftPage::enabled() ) {
 			$preview += DraftPage::change_view( (string) $request->get_param( 'id' ), $plan, (string) $preview['proposed'] );
+		}
+
+		// The body as saving would store it, for the editor to put in place unsaved. It is taken
+		// before the lines below are added, which only the person reads.
+		if ( 'update' === ( $plan['plan_type'] ?? '' ) && 'post' === ( $preview['post']['type'] ?? '' ) ) {
+			$preview['saves'] = (string) $preview['proposed'];
 		}
 
 		// Last, because it is what the person reads, not what saving would store.

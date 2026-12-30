@@ -112,6 +112,9 @@ const stores = {
 			applyKept: ( postId, change ) => {
 				state.log.push( `apply:${ postId }:${ change }` );
 			},
+			applyPlan: ( postId, plan ) => {
+				state.log.push( `applyPlan:${ postId }:${ plan }` );
+			},
 		},
 	},
 	'core/preferences': {

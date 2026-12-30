@@ -144,6 +144,8 @@ class PlanPreviewTest extends IntegrationTestCase {
 		$saved = get_post( $page_id )->post_content;
 		$this->assertStringContainsString( '<!-- wp:latest-posts /-->', $saved );
 		$this->assertStringNotContainsString( 'plume-unseen', $saved );
+		// What the editor is given to put in place is what approving stores.
+		$this->assertSame( $saved, $data['saves'] );
 	}
 
 	/**

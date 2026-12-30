@@ -29,6 +29,8 @@ const NO_GUARD = { isDirty: false, blockedReason: null };
  * @property {?ReactElement} aboveComposer What no message asked for: a change sent from
  *                                        Plume's screen, or what a change of design did.
  * @property {?Object}  startWords `{ id, text }` to put in the message box.
+ * @property {?number}  startChat The chat to open instead of the post's latest.
+ * @property {?string}  takenPlan A waiting plan handed to the editor, so not offered for review too.
  * @property {?boolean} isNarrow   True where the chat is always narrow; null lets the window decide.
  * @property {?Function} onClose   Closes the chat where it can be closed; else null.
  */
@@ -49,6 +51,8 @@ export const OWN_SCREEN = {
 	designControl: null,
 	aboveComposer: null,
 	startWords: null,
+	startChat: null,
+	takenPlan: null,
 	isNarrow: null,
 	onClose: null,
 };

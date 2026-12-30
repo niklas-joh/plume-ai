@@ -295,4 +295,94 @@ describe( 'ChangePane', () => {
 		).toHaveLength( 2 );
 		expect( list() ).toBeNull();
 	} );
+
+	describe( 'the link to the editor', () => {
+		const stale = () =>
+			Promise.reject( {
+				message: 'This post changed after the plan was made.',
+				data: { status: 409 },
+			} );
+		let read;
+
+		beforeEach( () => {
+			window.sessionStorage.clear();
+			window.history.replaceState( null, '', '/?chat=4' );
+			read = () => Promise.resolve( preview );
+			apiFetch.mockImplementation( ( options ) => {
+				if ( options.path.includes( '/preview' ) ) {
+					return read();
+				}
+				sent.push( options );
+				return answer();
+			} );
+		} );
+
+		afterEach( () => window.history.replaceState( null, '', '/' ) );
+
+		const openEditor = async () => {
+			const link = button( 'Edit in the editor' );
+			// The new tab is the browser's business.
+			link.addEventListener( 'click', ( e ) => e.preventDefault() );
+			await act( async () => link.click() );
+		};
+		const comeBack = () =>
+			act( async () => {
+				window.dispatchEvent( new window.Event( 'focus' ) );
+			} );
+		const reads = () =>
+			apiFetch.mock.calls.filter( ( [ options ] ) =>
+				options.path.includes( '/preview' )
+			).length;
+
+		it( 'leaves the change and its chat for the editor', async () => {
+			await show();
+			await openEditor();
+
+			expect(
+				JSON.parse( window.sessionStorage.getItem( 'plume_ask_9' ) )
+			).toEqual( {
+				request: '',
+				plan: 'p1',
+				chat: 4,
+			} );
+			expect(
+				button( 'Edit in the editor' ).getAttribute( 'rel' )
+			).toBe( 'opener' );
+		} );
+
+		it( 'keeps a change that was not saved there, ready to apply', async () => {
+			await show();
+			await openEditor();
+			await comeBack();
+
+			expect( reads() ).toBe( 2 );
+			expect( sent ).toEqual( [] );
+			await press( 'Apply update' );
+			expect( handlers.onApplied ).toHaveBeenCalled();
+			expect( window.sessionStorage.getItem( 'plume_ask_9' ) ).toBeNull();
+		} );
+
+		it( 'closes once the post has been saved there', async () => {
+			await show();
+			await openEditor();
+			read = stale;
+			await comeBack();
+
+			expect( sent ).toEqual( [
+				{ path: '/plume/v1/plans/p1', method: 'DELETE' },
+			] );
+			expect( handlers.onDiscarded ).toHaveBeenCalled();
+			expect( window.sessionStorage.getItem( 'plume_ask_9' ) ).toBeNull();
+		} );
+
+		it( 'discards nothing for a person who never opened the editor', async () => {
+			read = stale;
+			await show();
+			await comeBack();
+
+			expect( reads() ).toBe( 1 );
+			expect( sent ).toEqual( [] );
+			expect( handlers.onDiscarded ).not.toHaveBeenCalled();
+		} );
+	} );
 } );

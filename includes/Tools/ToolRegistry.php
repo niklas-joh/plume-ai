@@ -147,8 +147,9 @@ class ToolRegistry {
 			// detailed checking is left to the tool, which can say what to correct.
 			$input      = $ability->get_meta_item( 'plume' )['model_schema'] ?? $ability->get_input_schema();
 			$properties = (array) ( $input['properties'] ?? [] );
-			// The model is asked for the advisory arguments the ability does not require.
-			$advisory = array_values( array_intersect( self::ADVISORY_ARGUMENTS, array_keys( $properties ) ) );
+			// The model is asked for the advisory arguments the ability does not require. Not for a page,
+			// whose first call is only its title: the summary goes with the sections.
+			$advisory = 'plan_page' === $name ? [] : array_values( array_intersect( self::ADVISORY_ARGUMENTS, array_keys( $properties ) ) );
 
 			$tools[] = [
 				'name'        => (string) $name,

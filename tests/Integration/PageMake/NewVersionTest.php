@@ -144,6 +144,28 @@ class NewVersionTest extends IntegrationTestCase {
 		$this->assertSame( 9, $reply['credits_used'] ?? $reply['credits'] ?? null );
 	}
 
+	public function test_a_new_page_is_built_from_sections_sent_after_the_rules(): void {
+		$page          = [
+			'title'    => 'Find us',
+			'sections' => [
+				[
+					'type'  => 'text',
+					'tone'  => 'plain',
+					'title' => 'Come and see us',
+					'text'  => 'We are by the bridge.',
+				],
+			],
+		];
+		$this->replies = [ self::call( [ 'title' => 'Find us' ], 1 ), self::call( $page, 3 ) ];
+
+		$reply = $this->asked( 'Make me a page about finding us.' );
+
+		$this->assertSame( 'Find us', $reply['page_card']['title'] );
+		$this->assertCount( 2, $this->calls );
+		$this->assertStringContainsString( 'Never invent', (string) wp_json_encode( $this->calls[1]['messages'] ) );
+		$this->assertStringNotContainsString( 'Never invent', (string) wp_json_encode( $this->calls[0]['tools'] ) );
+	}
+
 	public function test_a_version_that_cannot_be_written_is_not_tried_twice(): void {
 		$ask           = [
 			'analysis'  => 'Writing it.',

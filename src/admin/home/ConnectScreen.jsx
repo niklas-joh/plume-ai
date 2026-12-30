@@ -12,13 +12,14 @@ import ConnectionChoice, {
 import { SCHEDULE_PARAM } from '../../shared/scheduleLink';
 import { PROMPT_PARAM } from '../components/Chat/promptFromUrl';
 import { STARTER_PARAM } from '../components/Chat/starterFromUrl';
+import { CHAT_PARAM } from '../components/Chat/chatAddress';
 import { connectPlume } from './connect';
 import OwnKeyNotice from './OwnKeyNotice';
 import PlumeLogo from '../../shared/PlumeLogo';
 
 /**
  * Address of the chat screen once the site is connected. Keeps what a link put in
- * the box or chose there, and drops everything else.
+ * the box, chose there or opened, and drops everything else.
  *
  * @param {string} href Current address.
  * @return {string} Address of the chat screen.
@@ -28,7 +29,9 @@ function chatUrl( href ) {
 	const next = new URL( current.pathname, current.origin );
 	next.searchParams.set( 'page', 'plume' );
 
-	[ PROMPT_PARAM, STARTER_PARAM, SCHEDULE_PARAM ].forEach( ( name ) => {
+	// The chat, too: an AI app's suggestion is a link to one.
+	const kept = [ PROMPT_PARAM, STARTER_PARAM, SCHEDULE_PARAM, CHAT_PARAM ];
+	kept.forEach( ( name ) => {
 		const value = current.searchParams.get( name );
 		if ( value ) {
 			next.searchParams.set( name, value );

@@ -74,6 +74,10 @@ Nothing in this version. Version 3.0, planned for the end of January 2027, is st
 
 Anyone who can edit posts (images also need permission to upload files). Administrators can limit this in Settings.
 
+= Can other AI apps work on my site? =
+
+Yes, once you switch it on under Plume AI, Settings, Features. It works through WordPress's own MCP plugin. An app can read your content and suggest changes, which you approve in Plume. What an app reads, including drafts you can see, goes to that app's AI company. Apps on your computer that sign in with a WordPress application password can connect, such as Claude Code, Cursor, VS Code, and Claude Desktop with a small helper program. The Claude and ChatGPT web and phone apps cannot yet. That password opens the whole WordPress account, so use an account with only the rights you want the app to have.
+
 = Where is the source code? =
 
 At [github.com/niklas-joh/plume-ai](https://github.com/niklas-joh/plume-ai). To build the assets, run `npm install && npm run build` (Node.js 18+).

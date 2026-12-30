@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\Core;
 
+use Plume\Tools\OutsideServer;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -155,6 +157,11 @@ final class Access {
 	 *
 	 * Signed out calls pass through to each route's own rule: the Plume service makes some.
 	 *
+	 * Once a site has let other AI apps in, a signed in call also has to come from someone
+	 * signed in to WordPress itself: the password an app holds must not reach these routes,
+	 * or it could approve its own suggestion. This stays after the switch is off again, as the
+	 * passwords do.
+	 *
 	 * @since NEXT_VERSION
 	 * @param mixed            $response Response so far, or an error.
 	 * @param array            $handler  Route handler.
@@ -178,6 +185,15 @@ final class Access {
 			return new \WP_Error(
 				'plume_no_access',
 				\__( 'Your role may not use Plume on this site.', 'plume' ),
+				[ 'status' => 403 ]
+			);
+		}
+
+		if ( $ours && \is_user_logged_in() && OutsideServer::has_been_on()
+			&& \get_current_user_id() !== (int) \wp_validate_auth_cookie( '', 'logged_in' ) ) {
+			return new \WP_Error(
+				'plume_needs_sign_in',
+				\__( 'Sign in to WordPress to do this.', 'plume' ),
 				[ 'status' => 403 ]
 			);
 		}

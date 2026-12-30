@@ -63,6 +63,19 @@
 	gap: var(--plume-space-4);
 }
 
+/* MCP: controls keep their own width, and a long address wraps. */
+.plume-other-ai-apps > * {
+	align-self: flex-start;
+}
+
+.plume-other-ai-apps__address {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--plume-space-2);
+	overflow-wrap: anywhere;
+}
+
 /* Field rows */
 .plume-field-row {
 	display: flex;

@@ -533,6 +533,10 @@ class PlansRestController {
 			return null;
 		}
 
+		if ( ! empty( $plan['outside'] ) ) {
+			return $this->forbidden( 'rest_forbidden', \__( 'A suggestion from another app cannot switch this on. Change it in the Plume settings.', 'plume' ) );
+		}
+
 		foreach ( ToolPermissions::actions_for_plan( $plan ) as $permission ) {
 			if ( ToolPermissions::is_off( $permission ) ) {
 				return $this->forbidden( 'rest_action_switched_off', \__( 'This is switched off in the Plume settings. Switch it on there first.', 'plume' ) );

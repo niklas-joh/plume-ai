@@ -83,7 +83,8 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 
 	/**
 	 * The Worker keeps the tool list warm only up to MAX_LIST_CHARS (plume-proxy/src/toolListKeeper.ts),
-	 * so the full list an editor is offered has to stay under it.
+	 * so the full list an editor is offered has to stay under it. The bound here is lower, so that
+	 * rules which belong in a tool's answer do not come back into the list sent with every message.
 	 *
 	 * @since NEXT_VERSION
 	 * @return void
@@ -93,7 +94,7 @@ class ToolAbilitiesTest extends IntegrationTestCase {
 
 		$sent = \Plume\Tools\ToolWireFormat::claude( ( new ToolRegistry() )->get_available() );
 
-		$this->assertLessThan( 16384, strlen( (string) wp_json_encode( $sent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) );
+		$this->assertLessThan( 14000, strlen( (string) wp_json_encode( $sent, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) ) );
 	}
 
 	/**

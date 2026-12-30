@@ -275,4 +275,68 @@ describe( 'FeaturesTab', () => {
 			}
 		);
 	} );
+
+	describe( 'other AI apps', () => {
+		const server = {
+			ready: true,
+			address: 'https://example.test/wp-json/plume-mcp/v1',
+			password_url:
+				'https://example.test/wp-admin/authorize-application.php',
+			install_url: '',
+		};
+		const appsSwitch = () =>
+			container.querySelector( '.plume-other-ai-apps input' );
+
+		it( 'adds the switch to the draft, and shows the address only once it is saved on', async () => {
+			const setDraft = jest.fn();
+			await render(
+				{ other_ai_apps: false, other_ai_apps_server: server },
+				{ setDraft }
+			);
+			expect( container.textContent ).not.toContain( server.address );
+
+			await act( async () => {
+				appsSwitch().click();
+			} );
+			expect( setDraft ).toHaveBeenCalledWith( { other_ai_apps: true } );
+
+			await render( {
+				other_ai_apps: true,
+				other_ai_apps_server: server,
+			} );
+			expect( container.textContent ).toContain( server.address );
+			expect(
+				container.querySelector( `a[href="${ server.password_url }"]` )
+			).not.toBeNull();
+		} );
+
+		it( 'offers only the MCP plugin to install while it is missing', async () => {
+			await render( {
+				other_ai_apps: false,
+				other_ai_apps_server: {
+					...server,
+					ready: false,
+					install_url:
+						'https://example.test/wp-admin/plugin-install.php?tab=plugin-information&plugin=mcp-adapter',
+				},
+			} );
+
+			const section = container.querySelector( '.plume-other-ai-apps' );
+			expect( section.querySelector( 'input' ) ).toBeNull();
+			expect( section.querySelector( 'a' ).href ).toContain(
+				'plugin=mcp-adapter&TB_iframe=true'
+			);
+		} );
+
+		it( 'is not shown to someone who cannot install the missing plugin', async () => {
+			await render( {
+				other_ai_apps_server: {
+					...server,
+					ready: false,
+					install_url: '',
+				},
+			} );
+			expect( container.querySelector( '.plume-other-ai-apps' ) ).toBeNull();
+		} );
+	} );
 } );

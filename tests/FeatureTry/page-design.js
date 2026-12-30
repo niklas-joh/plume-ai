@@ -1,7 +1,8 @@
 /**
  * Pick a design in the message box, ask for a page in the owner's words, then
  * change the design on its card. The real model writes the page. The scenario
- * opens it and shows what a visitor would see.
+ * opens it, shows what a visitor would see and says whether the price, the
+ * opening days and the address the owner gave are on it.
  */
 'use strict';
 
@@ -23,7 +24,9 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await page.locator( '.plume-composer .plume-design-button' ).click();
 	await use( 'Bold' );
 
-	await ask( 'Make me a page about ordering our cakes.' );
+	await ask(
+		'Make me a page about ordering our cakes. A sponge cake is £25, we are open Tuesday to Saturday, 9 to 5, and questions go to /contact/.'
+	);
 	const card = page.locator( '.plume-page-card' );
 	const button = card.locator( '.plume-design-button' );
 	await button.waitFor();
@@ -44,4 +47,14 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	);
 	await page.goto( `${ url }/?page_id=${ id }&preview=true` );
 	await shot( 'page-draft' );
+
+	const words = await page.locator( 'main' ).innerText();
+	const found = ( yes ) => ( yes ? 'yes' : 'no' );
+	return [
+		`price on the page: ${ found( words.includes( '£25' ) ) }`,
+		`opening days on the page: ${ found( /Tuesday/.test( words ) ) }`,
+		`link to the address given: ${ found(
+			( await page.locator( 'main a[href="/contact/"]' ).count() ) > 0
+		) }`,
+	];
 };

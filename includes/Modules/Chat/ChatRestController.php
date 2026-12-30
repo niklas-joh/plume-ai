@@ -148,7 +148,7 @@ class ChatRestController {
 	/**
 	 * Append a user message and run an AI completion turn, including tool-call loops.
 	 *
-	 * Handles multi-step tool-call agentic loops up to 5 iterations.
+	 * Handles multi-step tool-call agentic loops up to 5 iterations, and one more when a page is made.
 	 * Provider 401/403 errors are mapped to 502 so the client cannot distinguish
 	 * a plugin auth failure from a provider auth failure.
 	 *
@@ -359,6 +359,12 @@ class ChatRestController {
 			$kept    = self::claude_model_of( $history );
 			$model   = '' !== $kept ? $kept : $model;
 			$history = Conversation::recent( $history );
+		}
+
+		// A chat started by another AI app's suggestion opens with Plume's own line, and an AI
+		// may refuse a conversation that opens with an answer. WaitingDraft tells it what waits.
+		while ( 'assistant' === ( $history[0]['role'] ?? '' ) ) {
+			array_shift( $history );
 		}
 
 		$messages = array_map(

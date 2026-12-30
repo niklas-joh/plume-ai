@@ -131,6 +131,21 @@ describe( 'ConnectScreen', () => {
 		);
 	} );
 
+	it( 'keeps the chat a link opened, so a suggestion is there after connecting', async () => {
+		window.history.replaceState(
+			null,
+			'',
+			'/wp-admin/admin.php?page=plume&chat=12'
+		);
+		apiFetch.mockResolvedValue( { status: 'ready' } );
+		render();
+
+		await press( 'Skip and continue' );
+
+		const url = new URL( navigate.mock.calls[ 0 ][ 0 ] );
+		expect( url.search ).toBe( '?page=plume&chat=12' );
+	} );
+
 	it( 'asks nothing about statistics when the answer exists', async () => {
 		apiFetch.mockResolvedValue( { status: 'ready' } );
 		render( { askUsage: false } );
@@ -291,7 +306,9 @@ describe( 'ConnectScreen', () => {
 
 			await press( 'Accept and share' );
 
-			expect( container.textContent ).toContain( 'No provider answered.' );
+			expect( container.textContent ).toContain(
+				'No provider answered.'
+			);
 			apiFetch.mockResolvedValueOnce( { status: 'ready' } );
 			await press( 'Try again' );
 
@@ -316,7 +333,10 @@ describe( 'ConnectScreen', () => {
 
 		it.each( [
 			[ 'WordPress 6.9', { hasAiClient: false, providerReady: '' } ],
-			[ 'a site writing with OpenAI', { ownWriter: 'openai', usesPlume: false } ],
+			[
+				'a site writing with OpenAI',
+				{ ownWriter: 'openai', usesPlume: false },
+			],
 		] )( 'shows only Plume credits on %s', ( name, overrides ) => {
 			render( { ...READY, ...overrides } );
 

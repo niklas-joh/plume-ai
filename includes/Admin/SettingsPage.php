@@ -81,6 +81,13 @@ class SettingsPage {
 		);
 
 		ScreenAssets::enqueue_style( 'settings', [ 'wp-components' ] );
+
+		// The Features tab opens the install window of WordPress's MCP plugin.
+		if ( current_user_can( 'install_plugins' ) ) {
+			add_thickbox();
+			// Sizes that window to the screen, which the plain thickbox does not on a phone.
+			wp_enqueue_script( 'plugin-install' );
+		}
 	}
 
 	/**

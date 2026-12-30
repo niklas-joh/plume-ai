@@ -12,6 +12,7 @@ namespace Plume\Tests\Integration\PageMake;
 use Plume\DB\ConversationStore;
 use Plume\DB\Schema;
 use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageMaker;
@@ -120,6 +121,27 @@ class PageMakeTest extends IntegrationTestCase {
 				]
 			)
 		);
+	}
+
+	/**
+	 * The writing rules are not part of the tool sent with every message: a call without
+	 * sections, which the tool's ability allows, is answered with them.
+	 *
+	 * @return void
+	 */
+	public function test_a_call_without_sections_is_answered_with_the_rules(): void {
+		$ability = ( new ToolRegistry() )->ability( 'plan_page' );
+		$this->assertTrue( $ability->validate_input( [ 'title' => 'Contact us' ] ) );
+
+		$result = ( new PageTools() )->plan( [ 'title' => 'Contact us' ], get_current_user_id() );
+
+		$this->assertSame( 'page_rules', $result['status'] );
+		$this->assertArrayNotHasKey( 'id', $result );
+		$this->assertStringContainsString( SectionList::guide(), $result['rules'] );
+		$this->assertStringNotContainsString( 'Never invent', $ability->get_description() );
+
+		$offered = array_column( ( new ToolRegistry() )->get_available(), 'parameters', 'name' );
+		$this->assertSame( [ 'title' ], $offered['plan_page']['required'] );
 	}
 
 	/**

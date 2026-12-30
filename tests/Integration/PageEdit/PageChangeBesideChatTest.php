@@ -270,6 +270,24 @@ class PageChangeBesideChatTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Two days notice.', get_post( $id )->post_content );
 	}
 
+	public function test_nothing_is_saved_while_another_request_holds_the_change(): void {
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		$id     = $this->page();
+		$before = get_post( $id )->post_content;
+		$change = $this->keep( $id );
+
+		// Another approval of this person's, then another save of this page.
+		foreach ( [ "plume_page_change_review_{$this->editor}", "plume_page_change_page_{$id}" ] as $lock ) {
+			$this->assertTrue( \WP_Upgrader::create_lock( $lock, MINUTE_IN_SECONDS ) );
+			$response = $this->rest_do( 'POST', "/plume/v1/page-changes/{$id}/save", [ 'change' => $change ] );
+			\WP_Upgrader::release_lock( $lock );
+
+			$this->assertSame( 'plume_page_busy', $response->get_data()['code'] );
+		}
+		clean_post_cache( $id );
+		$this->assertSame( $before, get_post( $id )->post_content );
+	}
+
 	public function test_saving_another_apps_suggestion_counts_it_as_approved(): void {
 		add_filter( 'plume_telemetry_enabled', '__return_true' );
 		update_option( Telemetry::OPTION_CONSENT, Consent::YES );

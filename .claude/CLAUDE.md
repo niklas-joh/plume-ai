@@ -536,6 +536,19 @@ not a repo-level project.
 - Never mention the owner's local test environments or staging sites in PR descriptions or
   messages.
 
+### Write like a person, not like an AI
+
+This covers every line a site owner or a reader sees: screen text, messages Plume writes itself,
+both `readme.txt` files, and `Changelog:` and `Social:` lines.
+
+- **No reassurance tails.** Endings such as "and nothing is saved until you approve it" or "before
+  anything goes live" read as machine writing. Say what the person can do, then stop.
+  - Not: "You can now let other AI apps suggest changes to your site, and nothing is saved until you
+    approve it."
+  - Yes: "You can now let other AI apps suggest changes to your site."
+- **Where approval has to be said, name the action:** "Approve AI changes".
+- **When in doubt, drop the clause.**
+
 ### This repository is public: keep internal discussion out of GitHub
 
 Everything an agent writes to GitHub is readable by anyone and can be copied or archived. That

@@ -361,6 +361,12 @@ class ChatRestController {
 			$history = Conversation::recent( $history );
 		}
 
+		// A chat started by another AI app's suggestion opens with Plume's own line, and an AI
+		// may refuse a conversation that opens with an answer. WaitingDraft tells it what waits.
+		while ( 'assistant' === ( $history[0]['role'] ?? '' ) ) {
+			array_shift( $history );
+		}
+
 		$messages = array_map(
 			fn( $m ) => [
 				'role'    => $m['role'],

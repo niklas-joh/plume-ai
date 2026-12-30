@@ -135,13 +135,7 @@ final class TurnPersister {
 		// its id and self-heals in get_pending_plan when the plan is gone.
 		if ( null !== $pending_plan && ! empty( $pending_plan['id'] ) ) {
 			$pending_plan = self::keep_draft( $context, $pending_plan );
-			$lifetime     = ToolExecutor::plan_lifetime( $pending_plan );
-			\set_transient(
-				self::conv_pending_plan_key( $user_id, $conv_id ),
-				$pending_plan['id'],
-				$lifetime
-			);
-			ChatPostActions::remember_plan_message( $user_id, (string) $pending_plan['id'], $conv_id, $message_id, $lifetime );
+			self::remember_plan( $user_id, $conv_id, $message_id, $pending_plan );
 		}
 
 		$body = [
@@ -175,6 +169,22 @@ final class TurnPersister {
 			$body['id'] = $message_id;
 		}
 		return $body;
+	}
+
+	/**
+	 * Record which plan a chat is waiting on, and which reply carried it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int   $user_id    WordPress user ID who owns the chat.
+	 * @param int   $conv_id    Conversation record ID.
+	 * @param int   $message_id The reply that proposed the plan.
+	 * @param array $plan       The stored plan.
+	 * @return void
+	 */
+	public static function remember_plan( int $user_id, int $conv_id, int $message_id, array $plan ): void {
+		$lifetime = ToolExecutor::plan_lifetime( $plan );
+		\set_transient( self::conv_pending_plan_key( $user_id, $conv_id ), $plan['id'], $lifetime );
+		ChatPostActions::remember_plan_message( $user_id, (string) $plan['id'], $conv_id, $message_id, $lifetime );
 	}
 
 	/**

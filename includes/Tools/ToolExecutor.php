@@ -42,6 +42,14 @@ class ToolExecutor {
 	public const READ_VERSION_LENGTH = 8;
 
 	/**
+	 * What another AI app is told about a page that is not rewritten as a whole.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string
+	 */
+	public const OUTSIDE_PAGE_NOTE = 'This page is not changed with plume-plan-update. Read it with plume-get-page-parts and propose changes to its parts with plume-propose-page-changes.';
+
+	/**
 	 * Gate every call passes through before it runs.
 	 *
 	 * @since 2.4.0
@@ -66,6 +74,16 @@ class ToolExecutor {
 	 * @var int
 	 */
 	private int $changes_post = 0;
+
+	/**
+	 * Whether the calls come from another AI app, not from Plume's chat.
+	 *
+	 * Its changes always wait for a person, and are never offered "Always allow".
+	 *
+	 * @since NEXT_VERSION
+	 * @var bool
+	 */
+	private bool $outside = false;
 
 	/**
 	 * Inject the tool registry needed to validate allowed post types.
@@ -94,6 +112,21 @@ class ToolExecutor {
 	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false, int $changes_post = 0 ): void {
 		$this->read_others  = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
 		$this->changes_post = $changes_post;
+		$this->outside      = false;
+	}
+
+	/**
+	 * Begin the calls of another AI app.
+	 *
+	 * What it sends is someone else's writing, so every change waits for a person.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public function start_outside(): void {
+		$this->read_others  = true;
+		$this->changes_post = 0;
+		$this->outside      = true;
 	}
 
 	/**
@@ -360,7 +393,7 @@ class ToolExecutor {
 
 		$can_edit       = \user_can( $user_id, 'edit_post', $post->ID );
 		$refusal        = $can_edit ? LayoutGuard::refusal( $post ) : null;
-		$left_to_editor = self::leaves_to_editor( $refusal ) && $this->opens_in_editor( $post, $user_id );
+		$left_to_editor = $this->leaves_to_editor( $refusal ) && $this->opens_in_editor( $post, $user_id );
 
 		// A page chat will not rewrite is read as text either way, so its markup is not paid for.
 		$for_edit = null === $refusal && ! $left_to_editor
@@ -495,14 +528,15 @@ class ToolExecutor {
 
 	/**
 	 * Whether this call may not write a new body for a page that has its own editor: the body
-	 * would replace a design, or a person asked in chat. Used on reading and on planning, so the two agree.
+	 * would replace a design, or a person asked in chat or another AI app asks. Used on reading
+	 * and on planning, so the two agree.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string|null $refusal Result of LayoutGuard::refusal(), or null when the user cannot edit.
 	 * @return bool
 	 */
-	private static function leaves_to_editor( ?string $refusal ): bool {
-		return null !== $refusal || self::from_chat();
+	private function leaves_to_editor( ?string $refusal ): bool {
+		return null !== $refusal || $this->outside || self::from_chat();
 	}
 
 	/**
@@ -524,6 +558,10 @@ class ToolExecutor {
 	 * @return string
 	 */
 	private function page_note( \WP_Post $post, int $user_id ): string {
+		if ( $this->outside ) {
+			return self::OUTSIDE_PAGE_NOTE;
+		}
+
 		// Empty content, so no page is written only to be thrown away.
 		$note = 'This page is not changed with this tool. If the user asks for a change to it, call plan_update for it with a short description in changes and content and base_version set to empty strings: they are then offered the change to check, or a way to make it in the page\'s own editor. Do not write out a new version.';
 		if ( ! self::from_chat() || ! PageEditing::offers( $post->ID ) ) {
@@ -897,7 +935,7 @@ class ToolExecutor {
 		// The new body would replace a designed one. No card appears, so nothing can be approved.
 		$layout_refusal = LayoutGuard::refusal( $post );
 		// A page with its own place to be changed is never rewritten from chat, whatever the model sends.
-		$opens = self::leaves_to_editor( $layout_refusal ) && $this->opens_in_editor( $post, $user_id );
+		$opens = $this->leaves_to_editor( $layout_refusal ) && $this->opens_in_editor( $post, $user_id );
 		if ( null !== $layout_refusal || $opens ) {
 			// Still a refusal for any other caller. Chat reads the status and offers the page's own box.
 			return [ 'error' => $layout_refusal ?? 'This page is changed as a page, not with this tool.' ] + ( $opens
@@ -1134,7 +1172,11 @@ class ToolExecutor {
 		$data['id']     = $id;
 		$data['status'] = 'pending_approval';
 		// Lets the card offer "Always allow" only to someone who may change the site's permission list.
-		$data['can_always_allow'] = ToolPermissions::may_change_list( $user_id );
+		$data['can_always_allow'] = ! $this->outside && ToolPermissions::may_change_list( $user_id );
+		if ( $this->outside ) {
+			// Kept with the plan, so approving it can never switch "Always allow" on.
+			$data['outside'] = true;
+		}
 		\set_transient( self::plan_transient_key( $user_id, $id ), $data, self::plan_lifetime( $data ) );
 
 		return $data;

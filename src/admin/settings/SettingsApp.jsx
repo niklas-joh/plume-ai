@@ -26,6 +26,7 @@ const FEATURES_SETTINGS = [
 	'allowed_post_types',
 	'enable_write_tools',
 	'tool_permissions',
+	'other_ai_apps',
 ];
 const DRAFT_SETTINGS = [ ...VOICE_SETTINGS, ...FEATURES_SETTINGS ];
 

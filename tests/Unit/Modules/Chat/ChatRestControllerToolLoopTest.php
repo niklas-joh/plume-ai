@@ -1137,6 +1137,51 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
         $this->assertSame( $card, $response->data['page_card'] );
     }
 
+    public function test_a_repeated_sectionless_plan_page_hits_the_guard_and_does_not_extend_the_loop(): void {
+        // After the first sectionless plan_page call fetches the rules (iteration 5, extending
+        // max_iterations to 6), a second sectionless call must hit the already-read guard: its
+        // result becomes the error rather than another page_rules status, $rules_given stays false
+        // and max_iterations is not incremented a second time.  With the budget at 6 and 6 < 6
+        // false the loop exits on that sixth iteration — rounds stays 6, and the plan_page call
+        // that carries sections is never reached.
+        $this->tool_registry->method( 'get_available' )->willReturn( [ [ 'name' => 'plan_page' ], [ 'name' => 'get_pages' ] ] );
+        $this->tool_executor->method( 'execute' )->willReturnCallback(
+            static function ( string $name, array $input ): array {
+                if ( 'get_pages' === $name ) {
+                    return [ 'pages' => [] ];
+                }
+                return empty( $input['sections'] )
+                    ? [ 'status' => 'page_rules', 'rules' => 'The rules.' ]
+                    : [ 'status' => 'page_ready', 'id' => str_repeat( 'a', 24 ), 'title' => 'Contact us', 'sections' => 1 ];
+            }
+        );
+
+        $rounds   = 0;
+        $response = $this->send_with_calls(
+            [
+                [ 'get_pages', [] ],
+                [ 'get_pages', [] ],
+                [ 'get_pages', [] ],
+                [ 'get_pages', [] ],
+                [ 'plan_page', [ 'title' => 'Contact us' ] ],
+                [ 'plan_page', [ 'title' => 'Contact us' ] ],
+                [ 'plan_page', [ 'title' => 'Contact us', 'sections' => [ [] ] ] ],
+            ],
+            $rounds
+        );
+
+        $this->assertSame( 6, $rounds, 'The second sectionless call must not extend the loop beyond the first extension.' );
+        $this->assertArrayNotHasKey( 'page_card', $response->data, 'The page must not be written when the loop exits at the guard iteration.' );
+        $steps = $response->data['steps'];
+        $this->assertSame(
+            [ 'get_pages', 'get_pages', 'get_pages', 'get_pages', 'page_rules', 'plan_page' ],
+            array_column( $steps, 'tool' ),
+            'Steps must list the first sectionless as page_rules, then the refused plan_page — not a second page_rules.'
+        );
+        $last_step = $steps[ count( $steps ) - 1 ];
+        $this->assertFalse( $last_step['ok'], 'The second sectionless plan_page step must be a failure (the guard error).' );
+    }
+
     public function test_after_looking_up_pictures_only_a_page_may_be_written(): void {
         // Picture titles are other people's words, so they cannot lead to any other change.
         $writing = $this->createStub( \WP_Ability::class );

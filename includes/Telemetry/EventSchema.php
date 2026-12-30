@@ -54,13 +54,13 @@ final class EventSchema {
 	 * @var array<string, array<string, array<string, mixed>>>
 	 */
 	public const SPEC = [
-		'consent_given'   => [
+		'consent_given'       => [
 			'source' => [
 				'type'   => 'enum',
 				'values' => [ 'onboarding', 'settings', 'dashboard' ],
 			],
 		],
-		'onboarding_step' => [
+		'onboarding_step'     => [
 			'step'   => [
 				'type'   => 'enum',
 				'values' => [ 'welcome', 'providers', 'done' ],
@@ -70,13 +70,13 @@ final class EventSchema {
 				'values' => [ 'viewed', 'completed' ],
 			],
 		],
-		'onboarding_done' => [
+		'onboarding_done'     => [
 			'route' => [
 				'type'   => 'enum',
 				'values' => [ 'managed', 'connected', 'own_key', 'skipped', 'upgrade' ],
 			],
 		],
-		'ai_request'      => [
+		'ai_request'          => [
 			'feature'          => [
 				'type'   => 'enum',
 				'values' => [ ...UsageBreakdown::FEATURES, 'other' ],
@@ -144,7 +144,7 @@ final class EventSchema {
 				'values' => Surface::VALUES,
 			],
 		],
-		'upgrade_click'   => [
+		'upgrade_click'       => [
 			'placement' => [
 				'type'   => 'enum',
 				'values' => [ 'onboarding', 'dashboard_banner', 'out_of_credits', 'upgrade_page', 'low_credits', 'chat_pages', 'chat_contact', 'seo_site_check' ],
@@ -158,7 +158,7 @@ final class EventSchema {
 				'values' => [ 'pricing', 'monthly', 'annual' ],
 			],
 		],
-		'next_step_click' => [
+		'next_step_click'     => [
 			'surface' => [
 				'type'   => 'enum',
 				'values' => self::NEXT_STEP_SURFACES,
@@ -172,7 +172,7 @@ final class EventSchema {
 				'values' => [ 'seo_applied', 'post_created', 'post_updated', 'briefing', 'first_result', 'command', 'chat_starter', 'post_read', 'chat_reply' ],
 			],
 		],
-		'page_change'     => [
+		'page_change'         => [
 			'outcome'    => [
 				'type'   => 'enum',
 				'values' => [ 'published', 'saved_draft', 'discarded', 'opened', 'refused' ],
@@ -188,7 +188,15 @@ final class EventSchema {
 				'values' => [ 'yes', 'no' ],
 			],
 		],
-		'heartbeat'       => [
+		// A suggestion from another AI app that the person approved.
+		'suggestion_approved' => [
+			'where' => [
+				'type'   => 'enum',
+				// 'card' is reserved for a future card-based approval path; only 'plume' is emitted today.
+				'values' => [ 'plume', 'card' ],
+			],
+		],
+		'heartbeat'           => [
 			'tier'                  => [
 				'type'   => 'enum',
 				'values' => [ 'free', 'pro_managed', 'pro_byok' ],
@@ -222,7 +230,7 @@ final class EventSchema {
 				'default' => -1,
 			],
 		],
-		'deactivated'     => [],
+		'deactivated'         => [],
 	];
 
 	/**

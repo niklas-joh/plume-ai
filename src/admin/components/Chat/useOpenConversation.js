@@ -109,14 +109,19 @@ export default function useOpenConversation(
 
 	// Re-opens what the server still holds for review, so a reload or another
 	// device finds it again. A reply that arrives for a chat no longer open is
-	// ignored; it is read again when the person returns.
-	async function loadPendingPlan( convId, date = '' ) {
+	// ignored; it is read again when the person returns. Answers with the plan it
+	// opened, never the one the caller says is gone.
+	async function loadPendingPlan( convId, date = '', goneId = null ) {
 		try {
 			const res = await apiFetch( {
 				path: `/plume/v1/conversations/${ convId }/pending-plan`,
 			} );
 			const plan = res?.pending_plan ?? null;
-			if ( ! plan || activeConvRef.current !== convId ) {
+			if (
+				! plan ||
+				plan.id === goneId ||
+				activeConvRef.current !== convId
+			) {
 				return;
 			}
 			datePlan( plan, date );
@@ -125,6 +130,7 @@ export default function useOpenConversation(
 			} else {
 				setRestoredPlan( plan );
 			}
+			return plan;
 		} catch {
 			// Nothing to restore.
 		}

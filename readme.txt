@@ -76,7 +76,7 @@ Anyone who can edit posts (images also need permission to upload files). Adminis
 
 = Can other AI apps work on my site? =
 
-Yes, once you switch it on under Plume AI, Settings, Features. It works through WordPress's own MCP plugin. An app can read your content and suggest changes, which you approve in Plume. What an app reads, including drafts you can see, goes to that app's AI company. Apps on your computer that sign in with a WordPress application password can connect, such as Claude Code, Cursor, VS Code, and Claude Desktop with a small helper program. The Claude and ChatGPT web and phone apps cannot yet. That password opens the whole WordPress account, so use an account with only the rights you want the app to have.
+Yes, once you switch it on under Plume AI, Settings, Features. It works through WordPress's own MCP plugin. An app can read your content and suggest changes, which you approve in Plume. Ask the app to adjust a suggestion that still waits, or to check what became of it. If you share usage statistics with Plume, approved suggestions are counted. What an app reads, including drafts you can see, goes to that app's AI company. Apps on your computer that sign in with a WordPress application password can connect, such as Claude Code, Cursor, VS Code, and Claude Desktop with a small helper program. The Claude and ChatGPT web and phone apps cannot yet. That password opens the whole WordPress account, so use an account with only the rights you want the app to have.
 
 = Where is the source code? =
 

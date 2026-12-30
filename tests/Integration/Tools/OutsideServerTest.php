@@ -354,10 +354,19 @@ class OutsideServerTest extends IntegrationTestCase {
 				'plume-plan-update',
 				'plume-get-page-parts',
 				'plume-propose-page-changes',
+				'plume-check-suggestion',
 			],
 			array_keys( $tools )
 		);
 		$this->assertContains( 'base_version', $tools['plume-plan-update']['required'] );
+		// Only the tools that suggest can replace a suggestion.
+		foreach ( $tools as $name => $schema ) {
+			$this->assertSame(
+				in_array( $name, [ 'plume-plan-post', 'plume-plan-update', 'plume-propose-page-changes' ], true ),
+				array_key_exists( 'replaces', (array) $schema['properties'] ),
+				$name
+			);
+		}
 		foreach ( $tools as $schema ) {
 			$this->assertSame( [], array_intersect( [ 'analysis', 'meta_fields', 'word_changes' ], array_keys( (array) $schema['properties'] ) ) );
 		}

@@ -47,6 +47,9 @@
 			"reason": { "type": "pattern", "regex": "^plume_[a-z_]{1,40}$", "max_bytes": 46 },
 			"left_alone": { "type": "enum", "values": [ "yes", "no" ] }
 		},
+		"suggestion_approved": {
+			"where": { "type": "enum", "values": [ "plume", "card" ] }
+		},
 		"heartbeat": {
 			"tier": { "type": "enum", "values": [ "free", "pro_managed", "pro_byok" ] },
 			"providers": { "type": "providers" },

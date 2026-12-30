@@ -296,10 +296,11 @@ class ToolExecutor {
 			'plan_page'           => [ new PageTools(), 'plan' ],
 			'find_pictures'       => [ new PageTools(), 'pictures' ],
 		];
-		// Abilities only: chat is not offered these two, see ToolAbilities::page_registrations().
+		// Abilities only: chat is not offered these, see ToolAbilities::page_registrations().
 		$bodies += [
 			PageChangeTools::READ    => [ PageChangeTools::class, 'read' ],
 			PageChangeTools::PROPOSE => [ PageChangeTools::class, 'propose' ],
+			OutsideSuggestion::CHECK => [ OutsideSuggestion::class, 'check' ],
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {

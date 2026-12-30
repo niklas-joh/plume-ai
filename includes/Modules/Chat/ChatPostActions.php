@@ -381,6 +381,22 @@ final class ChatPostActions {
 	}
 
 	/**
+	 * Keep the link to a plan's message for as long as the plan itself has been kept.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int    $user_id  Owner of the plan.
+	 * @param string $plan_id  Plan id.
+	 * @param int    $lifetime Seconds from now.
+	 * @return void
+	 */
+	public static function extend_plan_message( int $user_id, string $plan_id, int $lifetime ): void {
+		$link = \get_transient( self::plan_message_key( $user_id, $plan_id ) );
+		if ( \is_array( $link ) ) {
+			\set_transient( self::plan_message_key( $user_id, $plan_id ), $link, $lifetime );
+		}
+	}
+
+	/**
 	 * Record an executed plan on the assistant message that carried it.
 	 *
 	 * Best effort: a plan from before this feature, an expired link, or a conversation

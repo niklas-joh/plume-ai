@@ -124,6 +124,7 @@ describe( 'slot layout', () => {
 			consent_given: { source: 'blob11' },
 			onboarding_step: { step: 'blob11', action: 'blob12' },
 			page_change: { outcome: 'blob7', reason: 'blob8', left_alone: 'blob12' },
+			suggestion_approved: { where: 'blob11' },
 			onboarding_done: { route: 'blob6' },
 			ai_request: {
 				feature: 'blob3',

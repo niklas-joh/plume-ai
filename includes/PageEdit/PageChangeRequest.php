@@ -774,6 +774,39 @@ final class PageChangeRequest {
 	}
 
 	/**
+	 * Run one change to what waits for this person's review at a time: saving or discarding
+	 * it in Plume, and another AI app suggesting or adjusting it. So two presses save once,
+	 * and an approval and an adjustment cannot cross.
+	 *
+	 * @since NEXT_VERSION
+	 * @param callable $work The request, giving an array or a WP_Error.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public static function reviewing( callable $work ): array|\WP_Error {
+		return self::alone(
+			static function () use ( $work ): array|\WP_Error {
+				// This request may have read what waits before it was its turn.
+				self::read_afresh();
+
+				return $work();
+			},
+			'review_' . \get_current_user_id()
+		);
+	}
+
+	/**
+	 * Make the next read see what another request has changed since this one last read it.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function read_afresh(): void {
+		if ( \wp_cache_supports( 'flush_runtime' ) ) {
+			\wp_cache_flush_runtime();
+		}
+	}
+
+	/**
 	 * Ask the model, run its picture look-up, and check what it proposes.
 	 *
 	 * @since NEXT_VERSION

@@ -56,6 +56,11 @@ final class OutsideServer {
 	private const DAILY_SUGGESTIONS = 20;
 
 	/**
+	 * Changes to waiting suggestions one person's apps can make in a day.
+	 */
+	private const DAILY_ADJUSTMENTS = 100;
+
+	/**
 	 * Characters one call may send.
 	 */
 	private const MAX_ARGUMENTS = 100000;
@@ -66,7 +71,7 @@ final class OutsideServer {
 	private const PLUGIN_VERSION = '0.7.0';
 
 	/**
-	 * User meta holding the day and the suggestions made on it.
+	 * User meta holding the day, and the suggestions made and adjusted on it.
 	 */
 	private const COUNT_KEY = 'plume_outside_today';
 
@@ -81,6 +86,20 @@ final class OutsideServer {
 	private const SUGGESTS = [ 'plan_post', 'plan_update', PageChangeTools::PROPOSE ];
 
 	/**
+	 * The kind of suggestion each of those makes.
+	 */
+	private const KINDS = [
+		'plan_post'              => 'create',
+		'plan_update'            => 'update',
+		PageChangeTools::PROPOSE => 'page',
+	];
+
+	/**
+	 * The tools chat is not offered, which run through their ability.
+	 */
+	private const ABILITY_ONLY = [ PageChangeTools::READ, PageChangeTools::PROPOSE, OutsideSuggestion::CHECK ];
+
+	/**
 	 * What each tool is, in the words the other app gets.
 	 */
 	private const TOOLS = [
@@ -89,10 +108,11 @@ final class OutsideServer {
 		'search_posts'           => 'Search posts or pages by keyword.',
 		'get_pages'              => 'List the pages of the site.',
 		'get_site_info'          => 'Get the site name, address, WordPress version and theme.',
-		'plan_post'              => 'Suggest a new post. The person approves it on the site, so give them the link this returns.',
-		'plan_update'            => 'Suggest a change to a post. Read it first with plume-get-post-content and for_edit true. Pages are changed with plume-propose-page-changes. The person approves it on the site, so give them the link this returns.',
+		'plan_post'              => 'Suggest a new post. The person approves it on the site, so give them the link this returns. To adjust one that still waits, send all of it again with replaces set to its suggestion number.',
+		'plan_update'            => 'Suggest a change to a post. Read it first with plume-get-post-content and for_edit true. Pages are changed with plume-propose-page-changes. The person approves it on the site, so give them the link this returns. To adjust one that still waits, set replaces to its suggestion number and send every change again, made to the saved post.',
 		PageChangeTools::READ    => 'Read a page or post as numbered parts, before suggesting changes to a page.',
-		PageChangeTools::PROPOSE => 'Suggest changes to the numbered parts of a page made with the WordPress editor or Elementor. Read the page first and follow its changes_format. remove, move and add are for Elementor pages only. The person approves it on the site, so give them the link this returns.',
+		PageChangeTools::PROPOSE => 'Suggest changes to the numbered parts of a page made with the WordPress editor or Elementor. Read the page first and follow its changes_format. remove, move and add are for Elementor pages only. The person approves it on the site, so give them the link this returns. To adjust one that still waits, set replaces to its suggestion number and send every change again, made to the saved page.',
+		OutsideSuggestion::CHECK => 'Ask what became of a suggestion: still waiting, replaced, approved or no longer waiting. Ask when the person wants to know, not again and again.',
 	];
 
 	/**
@@ -294,6 +314,14 @@ final class OutsideServer {
 		}
 		unset( $property );
 
+		// Only another app adjusts by number: chat already knows what waits in it.
+		if ( \in_array( $name, self::SUGGESTS, true ) ) {
+			$properties['replaces'] = [
+				'type'        => 'integer',
+				'description' => 'Only to adjust a suggestion that still waits: its suggestion number.',
+			];
+		}
+
 		$required = \array_values( \array_diff( (array) ( $schema['required'] ?? [] ), self::LEFT_OUT ) );
 		// Chat adds the version to the call itself. Another app has to send the one it read.
 		if ( 'plan_update' === $name ) {
@@ -331,11 +359,9 @@ final class OutsideServer {
 			return self::run( $name, $args, $user_id );
 		}
 
-		// One at a time for each person, so calls sent together cannot slip past the day's limit.
-		return PageChangeRequest::alone(
-			static fn(): array|\WP_Error => self::suggest( $name, $args, $user_id ),
-			'outside_' . $user_id
-		);
+		// One at a time for each person, so calls sent together cannot slip past the day's limits,
+		// and an adjustment cannot cross an approval.
+		return PageChangeRequest::reviewing( static fn(): array|\WP_Error => self::suggest( $name, $args, $user_id ) );
 	}
 
 	/**
@@ -350,7 +376,7 @@ final class OutsideServer {
 		$executor = new ToolExecutor( new ToolRegistry() );
 		$executor->start_outside();
 
-		if ( PageChangeTools::READ === $name || PageChangeTools::PROPOSE === $name ) {
+		if ( \in_array( $name, self::ABILITY_ONLY, true ) ) {
 			// Not chat tools, so chat's gate does not know them.
 			$writes = PageChangeTools::PROPOSE === $name;
 			if ( null !== ToolPermissions::tool_refusal( $writes, $writes ? ToolPermissions::UPDATE_POST : null, null ) ) {
@@ -378,7 +404,9 @@ final class OutsideServer {
 	}
 
 	/**
-	 * Make a suggestion and put it where the person can look at it.
+	 * Make a suggestion, or a newer version of one, and put it where the person can look at it.
+	 *
+	 * A version that is refused leaves the one before it waiting.
 	 *
 	 * @param string               $name    Tool.
 	 * @param array<string, mixed> $args    Arguments.
@@ -386,13 +414,23 @@ final class OutsideServer {
 	 * @return array<string, mixed>|\WP_Error
 	 */
 	private static function suggest( string $name, array $args, int $user_id ): array|\WP_Error {
+		$number = (int) ( $args['replaces'] ?? 0 );
+		unset( $args['replaces'] );
+
 		$today = \wp_date( 'Y-m-d' );
 		// Signing in loaded it, perhaps before another call that has been waited for counted.
 		\wp_cache_delete( $user_id, 'user_meta' );
 		$count = (array) \get_user_meta( $user_id, self::COUNT_KEY, true );
-		$made  = ( $count['day'] ?? '' ) === $today ? (int) $count['made'] : 0;
-		if ( $made >= self::DAILY_SUGGESTIONS ) {
-			return self::refuse( 'No more suggestions can be made today. Try again tomorrow.' );
+		$count = ( $count['day'] ?? '' ) === $today ? $count : [ 'day' => $today ];
+		$tally = $number ? 'adjusted' : 'made';
+		$made  = (int) ( $count[ $tally ] ?? 0 );
+		if ( $made >= ( $number ? self::DAILY_ADJUSTMENTS : self::DAILY_SUGGESTIONS ) ) {
+			return self::refuse( $number ? 'No more suggestions can be adjusted today. Try again tomorrow.' : 'No more suggestions can be made today. Try again tomorrow.' );
+		}
+
+		$old = $number ? self::adjustable( $number, $name, $args, $user_id ) : null;
+		if ( \is_wp_error( $old ) ) {
+			return $old;
 		}
 
 		$result = self::run( $name, $args, $user_id );
@@ -405,19 +443,45 @@ final class OutsideServer {
 			return self::refuse( 'From another app, new or changed blocks must be plain writing: paragraphs, headings, lists, quotes, tables, code, separators and pictures from the media library, with no extra styling, shortcodes or web address alone on a line. Keep other blocks exactly as they are.' );
 		}
 
-		$landed = self::land( $result, $user_id );
+		$landed = self::land( $result, self::KINDS[ $name ], $user_id, $old );
 		if ( ! \is_wp_error( $landed ) ) {
-			\update_user_meta(
-				$user_id,
-				self::COUNT_KEY,
-				[
-					'day'  => $today,
-					'made' => $made + 1,
-				]
-			);
+			\update_user_meta( $user_id, self::COUNT_KEY, [ $tally => $made + 1 ] + $count );
 		}
 
 		return $landed;
+	}
+
+	/**
+	 * The suggestion a call may replace: the person's own, made by this app, still waiting, and
+	 * of the same kind for the same post.
+	 *
+	 * @param int                  $number  The number the app gave.
+	 * @param string               $name    Tool.
+	 * @param array<string, mixed> $args    Arguments.
+	 * @param int                  $user_id Who the app is signed in as.
+	 * @return array<string, mixed>|\WP_Error As OutsideSuggestion::find() gives it, or why not.
+	 */
+	private static function adjustable( int $number, string $name, array $args, int $user_id ): array|\WP_Error {
+		$old = OutsideSuggestion::find( $number, $user_id );
+		if ( null === $old || self::app_id() !== $old['app'] ) {
+			return self::refuse( 'There is no suggestion from this app with that number to adjust. Leave out replaces to make a new one.' );
+		}
+
+		$status = OutsideSuggestion::state( $old, $user_id )['status'];
+		if ( 'approved' === $status ) {
+			return self::refuse( 'That suggestion has been approved already. Read what is saved now and suggest a new change.' );
+		}
+		if ( 'changed' === $status ) {
+			return self::refuse( 'The person has changed that suggestion in Plume since. They finish it there.' );
+		}
+		if ( 'waiting' !== $status ) {
+			return self::refuse( 'That suggestion no longer waits. Leave out replaces to make a new one.' );
+		}
+		if ( self::KINDS[ $name ] !== $old['kind'] || (int) ( $args['post_id'] ?? 0 ) !== $old['post'] ) {
+			return self::refuse( 'replaces only adjusts a suggestion for the same post or page, made with the same tool.' );
+		}
+
+		return $old;
 	}
 
 	/**
@@ -458,13 +522,16 @@ final class OutsideServer {
 	}
 
 	/**
-	 * Give a suggestion a chat of its own, with the review chat would show for it.
+	 * Give a suggestion a chat of its own, with the review chat would show for it. A newer
+	 * version goes into the same chat, and the one before it is forgotten.
 	 *
-	 * @param array<string, mixed> $result  The waiting plan, or the held page change.
-	 * @param int                  $user_id Who it is for.
+	 * @param array<string, mixed>      $result  The waiting plan, or the held page change.
+	 * @param string                    $kind    One of KINDS.
+	 * @param int                       $user_id Who it is for.
+	 * @param array<string, mixed>|null $old     The version this replaces, if any.
 	 * @return array<string, mixed>|\WP_Error What the app is told.
 	 */
-	private static function land( array $result, int $user_id ): array|\WP_Error {
+	private static function land( array $result, string $kind, int $user_id, ?array $old ): array|\WP_Error {
 		$change  = (string) ( $result['change'] ?? '' );
 		$post_id = (int) ( $result['post_id'] ?? 0 );
 		$title   = (string) ( $result['new_title'] ?? $result['title'] ?? '' );
@@ -477,16 +544,29 @@ final class OutsideServer {
 		if ( '' === $change ) {
 			$until = \time() + ToolExecutor::plan_lifetime( $result );
 		} else {
-			$kept                       = KeptChange::find( $change, $user_id, $post_id );
+			$kept = KeptChange::find( $change, $user_id, $post_id );
+			// So that publishing it can be counted as a suggestion approved.
+			if ( null !== $kept ) {
+				KeptChange::update( $change, [ 'outside' => true ] + $kept );
+			}
 			$until                      = (int) ( $kept['until'] ?? \time() );
 			$meta[ EditCard::META_KEY ] = EditCard::make( $post_id, $title, '' ) + [ 'change' => $change ];
 		}
+		$version = '' === $change ? (string) $result['id'] : $change;
+
+		$meta[ OutsideSuggestion::META_KEY ] = [
+			'version' => $version,
+			'kind'    => $kind,
+			'post'    => $post_id,
+			'until'   => $until,
+			'app'     => self::app_id(),
+		];
 
 		$chats   = new ConversationStore();
-		$chat_id = $chats->create( $app . ': ' . \mb_substr( PlainText::line( $title ), 0, 80 ) );
-		$message = $chat_id ? $chats->add_message( $chat_id, 'assistant', self::line( $app, $until, $user_id ), '', 0, $meta ) : 0;
+		$chat_id = null === $old ? $chats->create( $app . ': ' . \mb_substr( PlainText::line( $title ), 0, 80 ) ) : $old['number'];
+		$message = $chat_id ? $chats->add_message( $chat_id, 'assistant', self::line( $app, $until, $user_id, null !== $old ), '', 0, $meta ) : 0;
 		if ( ! $message ) {
-			if ( $chat_id ) {
+			if ( $chat_id && null === $old ) {
 				$chats->delete( $chat_id );
 			}
 			return self::refuse( 'The suggestion could not be saved.' );
@@ -494,32 +574,52 @@ final class OutsideServer {
 		if ( '' === $change ) {
 			TurnPersister::remember_plan( $user_id, $chat_id, (int) $message, $result );
 		}
+		if ( null !== $old ) {
+			OutsideSuggestion::forget( $old, $user_id );
+			$chats->note_activity( $chat_id, $user_id );
+		}
 
-		return [
+		$told = [
 			'status'      => 'waiting_for_review',
+			'suggestion'  => $chat_id,
+			'version'     => $version,
 			'review_url'  => \admin_url( 'admin.php?page=plume&chat=' . $chat_id ),
 			'waits_until' => \wp_date( DATE_ATOM, $until ),
 			'note'        => 'Give the person this link to review and approve the suggestion.',
 		];
+		if ( '' !== $change ) {
+			return $told;
+		}
+
+		// The words that really wait, so that the app shows those and not what it meant to send.
+		return [
+			'note'    => 'Show the person this title and text as they are, with the link to review and approve them.',
+			'title'   => $title,
+			'content' => (string) ( $result['new_content'] ?? $result['content'] ?? '' ),
+		] + $told;
 	}
 
 	/**
-	 * The fixed line the chat starts with.
+	 * The fixed line each version of a suggestion has in its chat.
 	 *
-	 * @param string $app     The app's name.
-	 * @param int    $until   When the suggestion stops waiting.
-	 * @param int    $user_id Whose language to use.
+	 * @param string $app      The app's name.
+	 * @param int    $until    When the suggestion stops waiting.
+	 * @param int    $user_id  Whose language to use.
+	 * @param bool   $adjusted Whether this version replaces one above it.
 	 * @return string
 	 */
-	private static function line( string $app, int $until, int $user_id ): string {
+	private static function line( string $app, int $until, int $user_id, bool $adjusted ): string {
 		$switched = \switch_to_user_locale( $user_id );
 		$format   = (string) \get_option( 'time_format' );
 		if ( \wp_date( 'Y-m-d', $until ) !== \wp_date( 'Y-m-d' ) ) {
 			$format = \get_option( 'date_format' ) . ' ' . $format;
 		}
 		$line = \sprintf(
-			/* translators: 1: name of the AI app, for example "Claude Desktop". 2: a time, or a date and time. */
-			\__( '%1$s suggests this. Approve it by %2$s.', 'plume' ),
+			$adjusted
+				/* translators: 1: name of the AI app, for example "Claude Desktop". 2: a time, or a date and time. */
+				? \__( '%1$s has adjusted this. Approve it by %2$s.', 'plume' )
+				/* translators: 1: name of the AI app, for example "Claude Desktop". 2: a time, or a date and time. */
+				: \__( '%1$s suggests this. Approve it by %2$s.', 'plume' ),
 			$app,
 			\wp_date( $format, $until )
 		);
@@ -528,6 +628,15 @@ final class OutsideServer {
 		}
 
 		return $line;
+	}
+
+	/**
+	 * Which application password the app signed in with.
+	 *
+	 * @return string '' when it used none.
+	 */
+	private static function app_id(): string {
+		return (string) \rest_get_authenticated_app_password();
 	}
 
 	/**

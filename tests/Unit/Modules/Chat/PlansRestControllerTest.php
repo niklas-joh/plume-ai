@@ -885,6 +885,8 @@ class PlansRestControllerTest extends TestCase {
 		Functions\when( 'get_current_user_id' )->justReturn( 4 );
 		Functions\when( 'get_transient' )->justReturn( $plan );
 		Functions\when( 'get_post' )->justReturn( $post );
+		// An update preview reads the plan afresh before noting anything on it.
+		Functions\when( 'wp_cache_supports' )->justReturn( false );
 		Functions\when( 'get_post_meta' )->justReturn( [] );
 		Functions\when( 'is_protected_meta' )->justReturn( false );
 		Functions\when( 'user_can' )->justReturn( true );
@@ -974,7 +976,10 @@ class PlansRestControllerTest extends TestCase {
 		$stored = null;
 		Functions\when( 'set_transient' )->alias(
 			static function ( $key, $value ) use ( &$stored ) {
-				$stored = $value;
+				// The link to the plan's chat message is kept as long as the plan.
+				if ( ! str_contains( $key, 'plan_message' ) ) {
+					$stored = $value;
+				}
 				return true;
 			}
 		);
@@ -987,6 +992,37 @@ class PlansRestControllerTest extends TestCase {
 		$this->assertArrayNotHasKey( 'seen_state', $response->data );
 		// Only the baseline is added to the stored plan.
 		$this->assertSame( $this->update_plan(), array_diff_key( $stored, [ 'seen_state' => true ] ) );
+	}
+
+	public function test_preview_does_not_bring_back_a_plan_replaced_while_it_was_worked_out(): void {
+		$plan = $this->update_plan();
+		$this->stub_preview( $plan, $this->live_page() );
+		// Another request replaced the plan, which shows only once this request reads afresh.
+		$afresh = false;
+		Functions\when( 'wp_cache_supports' )->justReturn( true );
+		Functions\when( 'wp_cache_flush_runtime' )->alias(
+			static function () use ( &$afresh ): bool {
+				$afresh = true;
+				return true;
+			}
+		);
+		Functions\when( 'get_transient' )->alias(
+			static function () use ( $plan, &$afresh ) {
+				return $afresh ? false : $plan;
+			}
+		);
+		$saved = [];
+		Functions\when( 'set_transient' )->alias(
+			static function ( $key ) use ( &$saved ): bool {
+				$saved[] = $key;
+				return true;
+			}
+		);
+		$this->post_writer->method( 'resolve_post_fields' )->willReturn( [] );
+		$this->post_writer->method( 'resolve_meta' )->willReturn( [ 'write' => [], 'skipped' => [] ] );
+
+		$this->assertSame( 200, $this->preview()->status );
+		$this->assertSame( [], $saved );
 	}
 
 	public function test_preview_of_a_new_post_reports_only_the_extra_fields(): void {

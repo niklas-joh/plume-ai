@@ -118,6 +118,9 @@ final class ElementorRestController {
 					return $published;
 				}
 				KeptChange::forget( $id );
+				if ( ! empty( $kept['outside'] ) ) {
+					Telemetry::record( 'suggestion_approved', [ 'where' => 'plume' ] );
+				}
 				$state = ElementorChange::state( $page, $id );
 				self::count( $state['draft'] ? 'saved_draft' : 'published', $kept );
 
@@ -209,11 +212,14 @@ final class ElementorRestController {
 	 */
 	private static function run( \WP_REST_Request $request, callable $work ): \WP_REST_Response|\WP_Error {
 		$result = PageChangeRequest::alone(
-			static function () use ( $request, $work ): array|\WP_Error {
-				$page = ElementorPage::access( (int) $request['post_id'] );
+			// Another AI app may be adjusting the very change this is about.
+			static fn(): array|\WP_Error => PageChangeRequest::reviewing(
+				static function () use ( $request, $work ): array|\WP_Error {
+					$page = ElementorPage::access( (int) $request['post_id'] );
 
-				return \is_wp_error( $page ) ? $page : $work( $page );
-			}
+					return \is_wp_error( $page ) ? $page : $work( $page );
+				}
+			)
 		);
 
 		if ( \is_wp_error( $result ) ) {

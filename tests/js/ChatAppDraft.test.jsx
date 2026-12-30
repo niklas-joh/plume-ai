@@ -137,6 +137,47 @@ describe( 'ChatApp with a new post waiting', () => {
 		expect( container.ownerDocument.activeElement ).toBe( composer() );
 	} );
 
+	it( 'shows the newer version when another app replaced the open one', async () => {
+		await mount();
+		pending = { ...PLAN, id: 'p2', title: 'Summer herbs' };
+		const answer = apiFetch.getMockImplementation();
+		apiFetch.mockImplementation( ( request ) =>
+			request.path.endsWith( '/plans/p1/execute' )
+				? Promise.reject( {
+						message: 'Not found.',
+						data: { status: 404 },
+					} )
+				: answer( request )
+		);
+
+		await act( async () =>
+			[ ...pane().querySelectorAll( 'button' ) ]
+				.find( ( el ) => el.textContent === 'Save as draft' )
+				.click()
+		);
+
+		expect( pane() ).not.toBeNull();
+		expect( apiFetch ).toHaveBeenCalledWith(
+			expect.objectContaining( {
+				path: expect.stringContaining( '/plans/p2/preview' ),
+			} )
+		);
+		expect( container.textContent ).toContain(
+			'This was changed in the meantime. Check the new version.'
+		);
+
+		await act( async () =>
+			[ ...pane().querySelectorAll( 'button' ) ]
+				.find( ( el ) => el.textContent === 'Save as draft' )
+				.click()
+		);
+
+		expect( pane() ).toBeNull();
+		expect( container.textContent ).not.toContain(
+			'This was changed in the meantime.'
+		);
+	} );
+
 	it( 'says when the draft is no longer kept', async () => {
 		preview = () =>
 			Promise.reject( { message: 'Not found.', data: { status: 404 } } );

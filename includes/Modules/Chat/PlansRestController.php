@@ -15,6 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
+use Plume\PageEdit\PageChangeRequest;
+use Plume\Telemetry\Telemetry;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PlanChanges;
 use Plume\Tools\PostSaver;
@@ -70,7 +72,7 @@ class PlansRestController {
 			[ $this, 'check_execute_permission' ],
 			[
 				'methods'  => \WP_REST_Server::CREATABLE,
-				'callback' => [ $this, 'execute_plan' ],
+				'callback' => [ $this, 'execute_in_turn' ],
 				'args'     => [
 					'id'             => [
 						'required'          => true,
@@ -166,7 +168,7 @@ class PlansRestController {
 			RestApi::require_cap( 'edit_posts' ),
 			[
 				'methods'  => \WP_REST_Server::DELETABLE,
-				'callback' => [ $this, 'dismiss_plan' ],
+				'callback' => [ $this, 'dismiss_in_turn' ],
 				'args'     => [
 					'id' => [
 						'required'          => true,
@@ -175,6 +177,40 @@ class PlansRestController {
 				],
 			]
 		);
+	}
+
+	/**
+	 * The execute route: execute_plan(), one at a time for this person.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function execute_in_turn( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		return $this->in_turn( fn() => $this->execute_plan( $request ) );
+	}
+
+	/**
+	 * The discard route: dismiss_plan(), one at a time for this person.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_REST_Request $request Incoming REST request with plan ID in path.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function dismiss_in_turn( \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
+		return $this->in_turn( fn() => $this->dismiss_plan( $request ) );
+	}
+
+	/**
+	 * Answer a request while nothing else changes what waits for this person.
+	 *
+	 * @param callable $answer Gives the response or why not.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	private function in_turn( callable $answer ): \WP_REST_Response|\WP_Error {
+		$done = PageChangeRequest::reviewing( static fn(): array => [ 'done' => $answer() ] );
+
+		return \is_wp_error( $done ) ? $done : $done['done'];
 	}
 
 	/**
@@ -238,6 +274,9 @@ class PlansRestController {
 		}
 
 		\delete_transient( ToolExecutor::plan_transient_key( $user_id, $plan_id ) );
+		if ( ! empty( $plan['outside'] ) ) {
+			Telemetry::record( 'suggestion_approved', [ 'where' => 'plume' ] );
+		}
 
 		// So the reply that proposed the plan still offers next steps after a reload.
 		$action = match ( $plan['plan_type'] ?? 'create' ) {
@@ -324,13 +363,17 @@ class PlansRestController {
 		}
 
 		if ( isset( $preview['seen_state'] ) ) {
-			$key    = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
+			$key = ToolExecutor::plan_transient_key( $user_id, (string) $request->get_param( 'id' ) );
+			// The plan may have been discarded or replaced since this request first read it.
+			PageChangeRequest::read_afresh();
 			$stored = \get_transient( $key );
 			// Only the baseline is added: the draft text sent for this preview is not part of
 			// the plan. A plan cancelled while the preview was being worked out stays cancelled.
 			if ( \is_array( $stored ) ) {
 				$stored['seen_state'] = $preview['seen_state'];
 				\set_transient( $key, $stored, HOUR_IN_SECONDS );
+				// Or a late approval is not recorded on its chat.
+				ChatPostActions::extend_plan_message( $user_id, (string) $request->get_param( 'id' ), HOUR_IN_SECONDS );
 			}
 			unset( $preview['seen_state'] );
 		}

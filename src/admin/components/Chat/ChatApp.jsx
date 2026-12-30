@@ -370,6 +370,8 @@ export default function ChatApp() {
 	 */
 	function closeDraft( planId ) {
 		focusBoxRef.current = true;
+		// A warning about an earlier version is finished with too.
+		setGone( '' );
 		setDrawerPlan( ( current ) =>
 			current?.id === planId ? null : current
 		);
@@ -883,9 +885,15 @@ export default function ChatApp() {
 			/>
 			{ gone && (
 				<Notice status="warning" onRemove={ () => setGone( '' ) }>
-					{ 'update' === gone
-						? __( 'This change is no longer available.', 'plume' )
-						: __( 'This draft is no longer available.', 'plume' ) }
+					{ 'newer' === gone &&
+						__(
+							'This was changed in the meantime. Check the new version.',
+							'plume'
+						) }
+					{ 'update' === gone &&
+						__( 'This change is no longer available.', 'plume' ) }
+					{ 'create' === gone &&
+						__( 'This draft is no longer available.', 'plume' ) }
 				</Notice>
 			) }
 		</>
@@ -1111,9 +1119,22 @@ export default function ChatApp() {
 		}
 	}
 
-	function paneGone( plan ) {
+	/**
+	 * The server no longer keeps what a pane holds. Another app may have put a
+	 * newer version in its place, so that is opened instead.
+	 *
+	 * @param {Object} plan Plan the pane held.
+	 */
+	async function paneGone( plan ) {
 		closeDraft( plan.id );
 		setGone( plan.plan_type ?? 'create' );
+		if ( await loadPendingPlan( activeConvId, '', plan.id ) ) {
+			setGone( 'newer' );
+			// A message sent meanwhile is not on the server's list yet.
+			if ( ! runningRef.current ) {
+				loadMessages( activeConvId );
+			}
+		}
 	}
 
 	const reviewDrawer = drawerPlan && ( besideReview || isReviewing ) && (

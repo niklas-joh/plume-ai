@@ -23,7 +23,7 @@
 //   blob9   first_error_code   ai_request
 //   blob10  turn_id            ai_request
 //   blob11  origin             consent_given.source, onboarding_step.step, upgrade_click.placement,
-//                              ai_request.surface, next_step_click.surface
+//                              ai_request.surface, next_step_click.surface, suggestion_approved.where
 //   blob12  detail             onboarding_step.action, upgrade_click.screen, next_step_click.step
 //           blob6, blob11 and blob12 mean something different per event: always filter
 //           on blob1.
@@ -152,6 +152,7 @@ export const FIELD_SLOTS: Record< string, Record< string, Slot > > = {
 		reason: blob( EVENT_BLOB.ERROR_CODE ),
 		left_alone: blob( EVENT_BLOB.DETAIL ),
 	},
+	suggestion_approved: { where: blob( EVENT_BLOB.ORIGIN ) },
 	heartbeat: {
 		tier: blob( EVENT_BLOB.TIER ),
 		providers: blob( EVENT_BLOB.PROVIDERS ),

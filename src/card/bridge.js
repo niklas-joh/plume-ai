@@ -33,9 +33,16 @@ export function notify( method, params ) {
 export function request( method, params ) {
 	const id = ++lastId;
 	send( { id, method, params } );
-	return new Promise( ( resolve, reject ) =>
-		waiting.set( id, { resolve, reject } )
-	);
+	return new Promise( ( resolve, reject ) => {
+		const timer = setTimeout( () => {
+			waiting.delete( id );
+			reject( new Error( 'Request timed out' ) );
+		}, 30000 );
+		waiting.set( id, {
+			resolve: ( value ) => { clearTimeout( timer ); resolve( value ); },
+			reject: ( reason ) => { clearTimeout( timer ); reject( reason ); },
+		} );
+	} );
 }
 
 /**

@@ -481,7 +481,7 @@ final class OutsideCard {
 		$script = self::libraries( (array) $asset['dependencies'] ) . $script;
 
 		return $open . '<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>'
-			. $css . '</style></head><body><div id="plume-card"></div><script>window.plumeCardWords='
+			. \str_replace( '</style', '<\/style', $css ) . '</style></head><body><div id="plume-card"></div><script>window.plumeCardWords='
 			. \str_replace( '</', '<\/', $words ? $words : 'null' ) . ';</script><script>'
 			. \str_replace( '</script', '<\/script', $script ) . '</script></body></html>';
 	}

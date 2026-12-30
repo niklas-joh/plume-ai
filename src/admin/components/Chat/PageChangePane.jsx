@@ -51,7 +51,12 @@ export default function PageChangePane( { page, isBusy, isPhone, onDone } ) {
 
 	// The editor applies the change that is kept here, once, without saving.
 	const keep = () =>
-		keepAsk( card.id, card.request, { change: card.change }, chatFromUrl() );
+		keepAsk(
+			card.id,
+			card.request,
+			{ change: card.change },
+			chatFromUrl()
+		);
 
 	async function act( action ) {
 		setDialog( null );

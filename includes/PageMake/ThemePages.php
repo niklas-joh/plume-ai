@@ -174,12 +174,11 @@ final class ThemePages {
 	 */
 	public static function keep_readable(): void {
 		$post = \is_singular() && ! \is_embed() ? \get_queried_object() : null;
-		$css  = self::readable_css();
-		if ( '' === $css || ! $post instanceof \WP_Post || \post_password_required( $post ) || ! self::has_sections( $post ) ) {
+		if ( ! $post instanceof \WP_Post || \post_password_required( $post ) || ! self::has_sections( $post ) ) {
 			return;
 		}
 
-		self::add_style( $css );
+		self::add_style( self::readable_css() );
 	}
 
 	/**
@@ -191,27 +190,30 @@ final class ThemePages {
 	 * @return array<string, mixed>
 	 */
 	public static function keep_readable_in_editor( array $settings, \WP_Block_Editor_Context $context ): array {
-		$css = self::readable_css();
-		if ( '' !== $css && $context->post instanceof \WP_Post && self::has_sections( $context->post ) ) {
-			$settings['styles'][] = [ 'css' => $css ];
+		if ( $context->post instanceof \WP_Post && self::has_sections( $context->post ) ) {
+			$settings['styles'][] = [ 'css' => self::readable_css() ];
 		}
 
 		return $settings;
 	}
 
 	/**
-	 * Rules that keep words and links on coloured sections readable, for themes whose own colours
-	 * win over the section's. They change only how a page is shown, never what is saved in it.
+	 * Rules that keep words and links on coloured sections readable: links underlined on every theme,
+	 * and the section's colours kept on themes whose own colours win. They change only how a page is
+	 * shown, never what is saved in it.
 	 *
 	 * @since NEXT_VERSION
-	 * @return string Rules, or '' for a theme that needs none.
+	 * @return string Rules.
 	 */
 	public static function readable_css(): string {
 		$themes = self::active_themes();
 		// The kit writes both classes wherever it sets colours. Buttons have their own.
 		$section = '.has-text-color.has-link-color';
 		$link    = $section . ' a:not(.wp-element-button)';
-		$css     = '';
+		// The kit gives links in its words the text colour, or an accent close to it, so an underline has
+		// to tell them apart, and some themes drop it, one of them as important. Some drop it in any table,
+		// coloured or not. Menus and icons are not words.
+		$css = ":is({$section} :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}";
 
 		if ( \array_intersect( [ 'kubio', 'twentytwentyone' ], $themes ) ) {
 			$own  = $link;

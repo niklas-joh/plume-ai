@@ -25,9 +25,6 @@ inputs:
   ci-site-token:
     description: Site token for the proxy tests. Not used by the connected set.
     required: false
-  proxy-url:
-    description: Address of the Worker the proxy tests call. Not used by the connected set.
-    required: false
 
 runs:
   using: composite
@@ -117,7 +114,9 @@ runs:
         # The same key under the name the provider plugin reads.
         ANTHROPIC_API_KEY: ${{ inputs.claude-api-key }}
         PLUME_CI_SITE_TOKEN: ${{ inputs.ci-site-token }}
-        PLUME_PROXY_URL: ${{ inputs.proxy-url }}
+        # The test service (the dev Worker), never production: only there can the test
+        # site's credits be set back to zero.
+        PLUME_PROXY_URL: https://plume-proxy-dev.plumewp.workers.dev
         PLUME_LIVE_SET: ${{ inputs.set }}
       run: |
         [[ "$PLUME_LIVE_SET" =~ ^(core|full|measure)$ ]] || { echo "::error::Unknown live test set."; exit 1; }

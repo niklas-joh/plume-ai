@@ -76,7 +76,7 @@ On any other Worker nothing is rotated or set. A budget guard then starts a task
 
 ## Running it
 
-It needs `PLUME_CI_SITE_TOKEN` and `PLUME_PROXY_URL`, the secrets Real Integration uses. Without them every task is skipped, and a skipped run proves nothing.
+It needs `PLUME_CI_SITE_TOKEN`, the secret Real Integration uses, and `PLUME_PROXY_URL`, which CI sets to the test service, `https://plume-proxy-dev.plumewp.workers.dev`. Without them every task is skipped, and a skipped run proves nothing.
 
 In a wp-env tests container:
 

@@ -2,12 +2,13 @@
 /**
  * Reads, sets aside and restores the CI test site's monthly credits on the dev Worker.
  *
- * The CI test site is on the free plan, 100 credits a month, shared with the per pull
- * request Real Integration set. One pass of the real tasks can use about as much. On the
- * dev Worker, and only there, the signed dev route `/dev/set-usage` (the same route the
- * developer tools' "Reset to zero" uses) sets the site's running total. So a run reads the
- * total, sets it to 0 for the pass and sets it back afterwards: the shared allowance ends
- * where it started, and the pass's real spend is reported in credits.
+ * The CI test site's monthly credits are shared with the Real Integration proxy tests,
+ * which set them back to zero with set_aside() and do not restore. One pass of the real
+ * tasks uses a good part of them. On the dev Worker, and only there, the signed dev route
+ * `/dev/set-usage` (the same route the developer tools' "Reset to zero" uses) sets the
+ * site's running total. So a real task run reads the total, sets it to 0 for the pass and
+ * sets it back afterwards: the shared allowance ends where it started, and the pass's real
+ * spend is reported in credits.
  *
  * Safety:
  * - Only the dev Worker host is ever touched this way, and only when an unsigned call to

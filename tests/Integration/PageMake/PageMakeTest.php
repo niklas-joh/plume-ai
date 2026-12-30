@@ -139,6 +139,9 @@ class PageMakeTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'id', $result );
 		$this->assertStringContainsString( SectionList::guide(), $result['rules'] );
 		$this->assertStringNotContainsString( 'Never invent', $ability->get_description() );
+
+		$offered = array_column( ( new ToolRegistry() )->get_available(), 'parameters', 'name' );
+		$this->assertSame( [ 'title' ], $offered['plan_page']['required'] );
 	}
 
 	/**

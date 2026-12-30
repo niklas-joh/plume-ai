@@ -57,7 +57,7 @@ final class TurnRunner {
 	) {}
 
 	/**
-	 * Run the provider and tool loop of a turn, up to MAX_TOOL_ITERATIONS calls.
+	 * Run the provider and tool loop of a turn, up to MAX_TOOL_ITERATIONS calls, and one more when a page's rules are fetched.
 	 *
 	 * Reports each tool and each loop continuation to the observer. When the observer
 	 * wants a stream and the provider can stream, each call goes through `stream()`
@@ -265,7 +265,9 @@ final class TurnRunner {
 				// A page whose rules were just fetched is still to come, so a paid SEO proposal does not take its place.
 				if ( ( null !== $pending_plan || null !== $page_card || null !== $edit_card || ( $rules_given && 'generate_seo_meta' === $tool_name ) ) && ( 'generate_seo_meta' === $tool_name || in_array( $tool_name, ToolRegistry::SINGLE_USE_TOOLS, true ) ) ) {
 					$plan_held_back            = true;
-					$refusal                   = [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ];
+					$refusal                   = null !== $pending_plan || null !== $page_card || null !== $edit_card
+						? [ 'error' => __( 'Another change is already waiting for approval, so this one was not made. Ask for it again after that one is approved or dismissed.', 'plume' ) ]
+						: [ 'error' => __( 'The page is being written first, so this was not made. Ask for it again after the page.', 'plume' ) ];
 					$steps[]                   = $this->refused_step( $observer, $iteration, $tool_name, $tu['input'], $refusal );
 					$tool_results[ $tu['id'] ] = $refusal;
 					$tools_called[]            = $tool_name;
@@ -389,9 +391,12 @@ final class TurnRunner {
 				$page_rules_read = true;
 				// Fetching the rules takes a step of its own, on top of the usual ones.
 				++$max_iterations;
-				// A turn that ends on another change now leaves the page unwritten, so the person is told.
-				$plan_held_back = $plan_held_back || null !== $pending_plan || null !== $edit_card || null !== $link_card;
 			}
+
+			// The rules were fetched and no page has come of them. A turn that ends on another change
+			// now leaves it unwritten, so the person is told.
+			$page_owed      = $page_rules_read && null === $page_card;
+			$plan_held_back = $plan_held_back || ( $page_owed && ( null !== $pending_plan || null !== $edit_card || null !== $link_card ) );
 
 			// The model never reads a failure from a response that ends the turn, so the person is told.
 			$failed_line = $change_failed
@@ -492,7 +497,7 @@ final class TurnRunner {
 				$message = '' !== $pending_plan_message
 					? $pending_plan_message
 					: __( "I've made the changes.", 'plume' );
-				if ( $rules_given ) {
+				if ( $page_owed ) {
 					$message .= "\n\n" . __( 'The page was not written. Ask me for it on its own.', 'plume' );
 				}
 				$final_response = $response->with_text( $message . $failed_line );

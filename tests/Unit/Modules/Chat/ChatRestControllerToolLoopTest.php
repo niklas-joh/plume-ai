@@ -1113,9 +1113,11 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
 
         $rounds = 0;
         // Sections sent with the first call were written without the rules, so they are not used.
-        $response = $this->send_with_calls( [ [ 'plan_page', $page ], [ 'plan_page', $page ] ], $rounds );
+        // A negative source page is not a new version, so it does not skip the rules.
+        $first    = $page + [ 'from_page' => -1 ];
+        $response = $this->send_with_calls( [ [ 'plan_page', $first ], [ 'plan_page', $page ] ], $rounds );
 
-        $this->assertSame( [ [ 'title' => 'Contact us' ], $page ], $sent );
+        $this->assertSame( [ [ 'title' => 'Contact us', 'from_page' => -1 ], $page ], $sent );
         $this->assertSame( $card, $response->data['page_card'] );
         $this->assertStringNotContainsString( 'Not every change', $response->data['content'] );
         $this->assertSame( [ 'page_rules', 'plan_page' ], array_column( $response->data['steps'], 'tool' ) );
@@ -1192,6 +1194,16 @@ class ChatRestControllerToolLoopTest extends ChatControllerTestCase {
 
         $rounds   = 0;
         $response = $this->send_with_calls( [ [ [ 'plan_update', [ 'post_id' => 3 ] ], [ 'plan_page', [ 'title' => 'Contact us' ] ] ] ], $rounds );
+
+        $this->assertStringContainsString( 'The page was not written.', $response->data['content'] );
+    }
+
+    public function test_a_change_applied_after_the_rules_says_the_page_was_not_written(): void {
+        $ran = [];
+        $this->page_tools( $ran );
+
+        $rounds   = 0;
+        $response = $this->send_with_calls( [ [ 'plan_page', [ 'title' => 'Contact us' ] ], [ 'plan_update', [ 'post_id' => 3 ] ] ], $rounds );
 
         $this->assertStringContainsString( 'The page was not written.', $response->data['content'] );
     }

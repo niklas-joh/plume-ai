@@ -148,7 +148,7 @@ class ChatRestController {
 	/**
 	 * Append a user message and run an AI completion turn, including tool-call loops.
 	 *
-	 * Handles multi-step tool-call agentic loops up to 5 iterations.
+	 * Handles multi-step tool-call agentic loops up to 5 iterations, and one more when a page is made.
 	 * Provider 401/403 errors are mapped to 502 so the client cannot distinguish
 	 * a plugin auth failure from a provider auth failure.
 	 *

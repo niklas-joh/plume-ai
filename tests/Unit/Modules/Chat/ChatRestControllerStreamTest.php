@@ -81,8 +81,13 @@ class ChatRestControllerStreamTest extends TestCase {
 		$voice = $this->createMock( VoiceInjector::class );
 		$voice->method( 'build_system_prompt' )->willReturn( '' );
 		$this->tool_executor->method( 'execute' )->willReturnCallback(
-			function ( string $name ) {
+			function ( string $name, array $input = [] ) {
 				$this->executed[] = $name;
+				if ( 'plan_page' === $name ) {
+					return empty( $input['sections'] )
+						? [ 'status' => 'page_rules', 'rules' => 'The rules.' ]
+						: [ 'status' => 'page_ready', 'id' => str_repeat( 'a', 24 ), 'title' => 'Contact us', 'sections' => 1 ];
+				}
 				if ( in_array( $name, [ 'plan_post', 'plan_update' ], true ) ) {
 					return [
 						'status'    => 'pending_approval',
@@ -313,6 +318,25 @@ class ChatRestControllerStreamTest extends TestCase {
 		$deltas = array_column( array_filter( $this->observer->events, static fn( $e ) => 'on_text_delta' === $e[0] ), 1 );
 		$this->assertSame( 'Café 😀 ok', implode( '', $deltas ) );
 		$this->assertSame( 'on_done', end( $names ) );
+	}
+
+	public function test_every_live_step_of_a_new_page_ends(): void {
+		$first  = [ 'title' => 'Contact us' ];
+		$second = $first + [ 'sections' => [ [ 'type' => 'text' ] ] ];
+		$this->send(
+			$this->controller(
+				$this->streaming_provider(
+					[
+						[ $this->tool_events( 'plan_page', $first ), $this->response( 'plan_page', $first ) ],
+						[ $this->tool_events( 'plan_page', $second ), $this->response( 'plan_page', $second ) ],
+					]
+				)
+			)
+		);
+
+		$of = fn( string $event ) => array_values( array_map( static fn( $e ) => [ $e[1], $e[2] ], array_filter( $this->observer->events, static fn( $e ) => $event === $e[0] ) ) );
+		$this->assertSame( [ [ 1, 'plan_page' ], [ 2, 'plan_page' ] ], $of( 'on_tool_announced' ) );
+		$this->assertSame( [ [ 1, 'plan_page' ], [ 2, 'plan_page' ] ], $of( 'on_step_end' ) );
 	}
 
 	public function test_a_tool_whose_name_has_not_arrived_is_announced_only_when_it_runs(): void {

@@ -169,9 +169,10 @@ final class ToolAbilities {
 	}
 
 	/**
-	 * The abilities that read a page as numbered parts and take changes to them, keyed by ability name.
+	 * The abilities chat is not offered, keyed by ability name: two read a page as numbered parts
+	 * and take changes to them, and one says what became of another AI app's suggestion.
 	 *
-	 * They are not chat tools. Chat's own request for a change answers with a tool named after the
+	 * The page ones are not chat tools. Chat's own request for a change answers with a tool named after the
 	 * second one and checked by the same code; both are here for whatever else may change a page.
 	 * For now ToolExecutor runs them only inside a Plume tool call. Their input is the outline
 	 * only: what a change may hold depends on what the page is built with, so reading a page
@@ -255,9 +256,47 @@ final class ToolAbilities {
 			],
 		];
 
+		$check = [
+			'name'            => OutsideSuggestion::CHECK,
+			'label'           => \__( 'Check what became of a suggestion', 'plume' ),
+			'description'     => 'Say whether a suggestion made by another AI app still waits for the person, was replaced by a newer version, was approved or no longer waits.',
+			'parameters'      => [
+				'properties' => [
+					'suggestion' => [
+						'type'        => 'integer',
+						'description' => 'The suggestion number that making it returned.',
+					],
+					'version'    => [
+						'type'        => 'string',
+						'description' => 'The version you are asking about. Leave out for the newest.',
+					],
+				],
+				'required'   => [ 'suggestion' ],
+			],
+			'category'        => 'plume-content',
+			'capability'      => 'edit_posts',
+			'chat'            => false,
+			'writes'          => false,
+			'reversible'      => true,
+			'personal_data'   => false,
+			'untrusted_input' => false,
+			'output'          => [
+				'suggestion'   => [ 'type' => 'integer' ],
+				'version'      => [ 'type' => 'string' ],
+				'status'       => [ 'type' => 'string' ],
+				'post_status'  => [ 'type' => 'string' ],
+				'url'          => [ 'type' => 'string' ],
+				'waits_until'  => [ 'type' => 'string' ],
+				'minutes_left' => [ 'type' => 'integer' ],
+				'note'         => [ 'type' => 'string' ],
+				'error'        => [ 'type' => 'string' ],
+			],
+		];
+
 		return [
 			self::ability_name( PageChangeTools::READ )    => self::arguments( $read + $shared ),
 			self::ability_name( PageChangeTools::PROPOSE ) => self::arguments( $propose + $shared ),
+			self::ability_name( OutsideSuggestion::CHECK ) => self::arguments( $check ),
 		];
 	}
 

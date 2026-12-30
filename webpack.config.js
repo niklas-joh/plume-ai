@@ -40,11 +40,9 @@ const cardConfig = {
 	optimization: { ...defaultConfig.optimization, splitChunks: false },
 	plugins: defaultConfig.plugins.filter(
 		( plugin ) =>
-			! [
-				'RtlCssPlugin',
-				'CopyPlugin',
-				'BlocksManifestPlugin',
-			].includes( plugin.constructor.name )
+			! [ 'RtlCssPlugin', 'CopyPlugin', 'BlocksManifestPlugin' ].includes(
+				plugin.constructor.name
+			)
 	),
 };
 

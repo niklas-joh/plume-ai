@@ -130,14 +130,15 @@ final class OutsideApps {
 	 */
 	public static function forget( int $user_id, array $item ): void {
 		$stored = \array_filter( (array) \get_user_meta( $user_id, self::KEY, true ) );
+		if ( ! $stored ) {
+			return;
+		}
 		foreach ( $stored as &$apps ) {
 			unset( $apps[ $item['uuid'] ?? '' ] );
 		}
 		unset( $apps );
-		$stored = \array_filter( $stored );
-		if ( $stored ) {
-			\update_user_meta( $user_id, self::KEY, $stored );
-		}
+		// Saved even when nothing is left, so that the deleted password is not kept.
+		\update_user_meta( $user_id, self::KEY, \array_filter( $stored ) );
 	}
 
 	/**

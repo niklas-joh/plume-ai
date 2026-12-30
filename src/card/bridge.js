@@ -39,8 +39,14 @@ export function request( method, params ) {
 			reject( new Error( 'Request timed out' ) );
 		}, 30000 );
 		waiting.set( id, {
-			resolve: ( value ) => { clearTimeout( timer ); resolve( value ); },
-			reject: ( reason ) => { clearTimeout( timer ); reject( reason ); },
+			resolve: ( value ) => {
+				clearTimeout( timer );
+				resolve( value );
+			},
+			reject: ( reason ) => {
+				clearTimeout( timer );
+				reject( reason );
+			},
 		} );
 	} );
 }

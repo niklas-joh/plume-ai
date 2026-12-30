@@ -119,10 +119,9 @@ class Plugin {
 		// home without consent). ProxyClient and ChatRestController schedule
 		// SiteRegistration::maybe_register() on shutdown of the first
 		// user-initiated proxy request instead.
-		// Before any REST callback: a site that had already registered stays connected.
-		add_action( 'init', [ Connection::class, 'adopt_existing' ], 1 );
-		// After it, so that a site just taken as on Plume credits is noted as such.
-		add_action( 'init', [ Connection::class, 'remember_own_route' ], 1 );
+		// Before any admin screen or REST callback; a visitor's page view is left alone.
+		add_action( 'init', [ Connection::class, 'catch_up_on_init' ], 1 );
+		add_action( 'rest_api_init', [ Connection::class, 'catch_up' ], 1 );
 		// Before any admin screen or REST route reads the tables; skipped on the front end.
 		add_action( 'init', [ Schema::class, 'maybe_upgrade' ] );
 		add_action( 'rest_api_init', [ Schema::class, 'maybe_upgrade' ] );

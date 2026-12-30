@@ -115,14 +115,20 @@ class ReadableSectionsTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A theme without the fault gets nothing.
+	 * Every theme underlines links in tables and in the words of a coloured section, and leaves
+	 * menus, icons, headers and footers alone. A theme without a colour fault gets nothing else.
 	 *
 	 * @return void
 	 */
-	public function test_other_themes_get_no_rules(): void {
+	public function test_every_theme_underlines_links_in_words(): void {
 		$this->use_theme( 'twentytwentyfive' );
+		$post = $this->page( self::SECTION );
+		$rule = ':is(.has-text-color.has-link-color :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}';
 
-		$this->assertSame( '', $this->shown( $this->page( self::SECTION ) ) );
+		$this->assertSame( $rule, $this->shown( $post ) );
+
+		$styles = ThemePages::keep_readable_in_editor( [ 'styles' => [] ], new \WP_Block_Editor_Context( [ 'post' => $post ] ) )['styles'];
+		$this->assertSame( $rule, implode( '', array_column( $styles, 'css' ) ) );
 	}
 
 	/**

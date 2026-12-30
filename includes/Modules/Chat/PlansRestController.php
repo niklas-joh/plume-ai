@@ -370,6 +370,8 @@ class PlansRestController {
 			if ( \is_array( $stored ) ) {
 				$stored['seen_state'] = $preview['seen_state'];
 				\set_transient( $key, $stored, HOUR_IN_SECONDS );
+				// Or a late approval is not recorded on its chat.
+				ChatPostActions::extend_plan_message( $user_id, (string) $request->get_param( 'id' ), HOUR_IN_SECONDS );
 			}
 			unset( $preview['seen_state'] );
 		}

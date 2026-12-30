@@ -974,7 +974,10 @@ class PlansRestControllerTest extends TestCase {
 		$stored = null;
 		Functions\when( 'set_transient' )->alias(
 			static function ( $key, $value ) use ( &$stored ) {
-				$stored = $value;
+				// The link to the plan's chat message is kept as long as the plan.
+				if ( ! str_contains( $key, 'plan_message' ) ) {
+					$stored = $value;
+				}
 				return true;
 			}
 		);

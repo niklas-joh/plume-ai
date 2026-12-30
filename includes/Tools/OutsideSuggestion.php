@@ -53,7 +53,7 @@ final class OutsideSuggestion {
 	 * @since NEXT_VERSION
 	 * @param int $number  The suggestion's number, which is its chat's.
 	 * @param int $user_id Who asks.
-	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, message: int, replies: array}|null
+	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array}|null
 	 *         `kind` is `create` or `update` for a post and `page` for changes to a page's parts. `replies`
 	 *         holds the chat from that version on. Null when the chat is gone, someone else's, or
 	 *         was not made by another app.
@@ -71,7 +71,6 @@ final class OutsideSuggestion {
 			if ( isset( $meta[ self::META_KEY ] ) ) {
 				return $meta[ self::META_KEY ] + [
 					'number'  => $number,
-					'message' => (int) $messages[ $index ]['id'],
 					'replies' => \array_slice( $messages, $index ),
 				];
 			}
@@ -101,10 +100,11 @@ final class OutsideSuggestion {
 
 		if ( ! $is_page ) {
 			$saved = 'create' === $found['kind'] ? ChatPostActions::POST_CREATED : ChatPostActions::POST_UPDATED;
-			foreach ( $found['replies'] as $reply ) {
+			foreach ( $found['replies'] as $index => $reply ) {
 				foreach ( ChatPostActions::from_meta( $reply['meta'] ?? null ) as $action ) {
 					if ( $saved === $action['action'] && ( 'create' === $found['kind'] || (int) $action['post_id'] === $post_id ) ) {
-						return $state( 'approved', (int) $action['post_id'] );
+						// Saved from a later reply, it was Plume's version and not the app's.
+						return 0 === $index ? $state( 'approved', (int) $action['post_id'] ) : $state( 'changed' );
 					}
 				}
 			}
@@ -204,7 +204,7 @@ final class OutsideSuggestion {
 
 		return $told + [
 			'status' => 'not_waiting',
-			'note'   => 'It was discarded, ran out of time, or the content changed. A change to a WordPress page also leaves this list once the person saves the page.',
+			'note'   => 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page.',
 		];
 	}
 

@@ -11,12 +11,17 @@ namespace Plume\Tests\Integration\Tools;
 
 use Plume\DB\ConversationStore;
 use Plume\DB\Schema;
+use Plume\Modules\Chat\ChatPostActions;
 use Plume\Modules\Chat\TurnPersister;
 use Plume\PageEdit\EditCard;
+use Plume\PageEdit\ElementorCopy;
+use Plume\PageEdit\ElementorPage;
+use Plume\PageEdit\KeptChange;
 use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\OutsideServer;
+use Plume\Tools\OutsideSuggestion;
 use Plume\Tools\ToolPermissions;
 
 /**
@@ -320,7 +325,7 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 		$second = $this->suggest( 'propose_page_changes', [ 'replaces' => $first['suggestion'] ] + $args( 'Every weekday.' ) );
 
 		$this->assertSame( $first['suggestion'], $second['suggestion'] );
-		$this->assertNull( \Plume\PageEdit\KeptChange::find( $first['version'], $this->admin, $page ) );
+		$this->assertNull( KeptChange::find( $first['version'], $this->admin, $page ) );
 		$this->assertSame( 'waiting', $this->check( $second['suggestion'] )['status'] );
 
 		$chats = new ConversationStore();
@@ -335,6 +340,115 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 			]
 		);
 		$this->assertSame( 'not_waiting', $this->check( $third['suggestion'] )['status'] );
+	}
+
+	/**
+	 * Saving what Plume's chat proposed later in the same chat is not an approval of the app's version.
+	 *
+	 * @return void
+	 */
+	public function test_a_post_saved_from_a_later_reply_is_not_the_apps_suggestion(): void {
+		$first = $this->suggest( 'plan_post', self::POST );
+		$post  = self::factory()->post->create( [ 'post_author' => $this->admin ] );
+		( new ConversationStore() )->add_message(
+			$first['suggestion'],
+			'assistant',
+			'Done.',
+			'',
+			0,
+			[ 'post_actions' => [ [ 'action' => ChatPostActions::POST_CREATED, 'post_id' => $post ] ] ]
+		);
+
+		$this->assertSame( 'replaced', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * A change to an Elementor page is followed by what Plume keeps for it and what it published.
+	 *
+	 * @return void
+	 */
+	public function test_an_elementor_change_says_waiting_then_approved_and_can_be_forgotten(): void {
+		$page = self::factory()->post->create(
+			[
+				'post_type'   => 'page',
+				'post_author' => $this->admin,
+			]
+		);
+		update_post_meta( $page, '_elementor_edit_mode', 'builder' );
+		update_post_meta( $page, '_elementor_data', wp_slash( '[{"id":"a","settings":{"title":"Saved"}}]' ) );
+		$change = KeptChange::keep( $this->admin, $page, [ 'fingerprint' => ElementorPage::fingerprint( $page ) ] );
+		$chats  = new ConversationStore();
+		$chat   = $chats->create( 'Another app: Home' );
+		$chats->add_message(
+			$chat,
+			'assistant',
+			'Suggested.',
+			'',
+			0,
+			[
+				OutsideSuggestion::META_KEY => [
+					'version' => $change,
+					'kind'    => 'page',
+					'post'    => $page,
+					'until'   => time() + HOUR_IN_SECONDS,
+					'app'     => '',
+				],
+			]
+		);
+
+		$this->assertSame( 'waiting', $this->check( $chat )['status'] );
+		OutsideSuggestion::forget( OutsideSuggestion::find( $chat, $this->admin ), $this->admin );
+		$this->assertSame( 'not_waiting', $this->check( $chat )['status'] );
+
+		// As ElementorCopy::publish() leaves it.
+		add_post_meta(
+			$page,
+			ElementorCopy::BEFORE_META,
+			[
+				'post_id' => $page,
+				'change'  => $change,
+				'data'    => '[]',
+				'hash'    => ElementorPage::fingerprint( $page ),
+			]
+		);
+		$this->assertSame( 'approved', $this->check( $chat )['status'] );
+	}
+
+	/**
+	 * A look at the review keeps the plan another hour, so a late approval is still seen.
+	 *
+	 * @return void
+	 */
+	public function test_an_approval_after_a_look_at_the_review_is_seen(): void {
+		$post = self::factory()->post->create(
+			[
+				'post_author'  => $this->admin,
+				'post_content' => 'Old words.',
+			]
+		);
+		$read = OutsideServer::call(
+			'get_post_content',
+			[
+				'post_id'  => $post,
+				'for_edit' => true,
+			]
+		);
+		$sent = $this->suggest(
+			'plan_update',
+			[
+				'post_id'      => $post,
+				'changes'      => 'New words.',
+				'content'      => 'New words.',
+				'base_version' => $read['base_version'],
+			]
+		);
+		// Nearly run out.
+		$link = "plume_plan_message_{$this->admin}_{$sent['version']}";
+		set_transient( $link, get_transient( $link ), 1 );
+
+		$this->assertSame( 200, rest_do_request( new \WP_REST_Request( 'POST', "/plume/v1/plans/{$sent['version']}/preview" ) )->get_status() );
+
+		$this->assertGreaterThan( time() + 1, (int) get_option( "_transient_timeout_{$link}" ) );
 	}
 
 	/**

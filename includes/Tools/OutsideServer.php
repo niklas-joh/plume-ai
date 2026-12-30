@@ -418,6 +418,8 @@ final class OutsideServer {
 		unset( $args['replaces'] );
 
 		$today = \wp_date( 'Y-m-d' );
+		// Signing in loaded it, perhaps before another call that has been waited for counted.
+		\wp_cache_delete( $user_id, 'user_meta' );
 		$count = (array) \get_user_meta( $user_id, self::COUNT_KEY, true );
 		$count = ( $count['day'] ?? '' ) === $today ? $count : [ 'day' => $today ];
 		$tally = $number ? 'adjusted' : 'made';

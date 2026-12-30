@@ -289,10 +289,11 @@ final class TurnRunner {
 				$versioning = 'plan_page' === $tool_name && ! empty( $tu['input']['from_page'] );
 				$input      = $tu['input'];
 				// A page is only built from sections written with the rules in front of the model.
-				if ( 'plan_page' === $tool_name && ! $versioning && ! $page_rules_read ) {
+				$fetching_rules = 'plan_page' === $tool_name && ! $versioning && ! $page_rules_read;
+				if ( $fetching_rules ) {
 					unset( $input['sections'] );
 				}
-				$step_name = 'plan_page' === $tool_name && ! $versioning && empty( $input['sections'] ) && ! $page_rules_read ? 'page_rules' : $tool_name;
+				$step_name = $fetching_rules ? 'page_rules' : $tool_name;
 				$observer->on_step_start( $iteration, $step_name );
 				if ( $versioning && $version_tried ) {
 					// Each new version is a paid request of its own, so a failed one is not run again.

@@ -123,6 +123,13 @@ final class OptionLock {
 	 */
 	public static function forget( string $option ): void {
 		\wp_cache_delete( $option, 'options' );
-		\wp_cache_delete( 'notoptions', 'options' );
+
+		// Only this one leaves the list of missing options. Dropping the list makes WordPress look
+		// each of them up again, for the whole site where the object cache is shared.
+		$missing = \wp_cache_get( 'notoptions', 'options', true );
+		if ( \is_array( $missing ) && isset( $missing[ $option ] ) ) {
+			unset( $missing[ $option ] );
+			\wp_cache_set( 'notoptions', $missing, 'options' );
+		}
 	}
 }

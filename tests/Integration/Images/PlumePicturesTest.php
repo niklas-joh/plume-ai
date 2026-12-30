@@ -196,7 +196,7 @@ class PlumePicturesTest extends IntegrationTestCase {
 	public static function other_sites(): array {
 		return [
 			'Claude in WordPress'     => [ [ Connection::OPTION => 'connected' ], '', '' ],
-			'no connection chosen'    => [ [ Connection::OPTION => '' ], '', '' ],
+			'no connection chosen'    => [ [ Connection::OPTION => '', SiteRegistration::OPTION_TOKEN => '' ], '', '' ],
 			'its own writing key'     => [ [], 'CLAUDE_API_KEY', '' ],
 			'the old own key plan'    => [ [ 'plume_site_tier' => 'pro_byok' ], '', '' ],
 			'its own OpenAI key'      => [ [], 'OPENAI_API_KEY', '' ],

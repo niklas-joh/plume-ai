@@ -179,9 +179,36 @@ final class Connection {
 	}
 
 	/**
+	 * Bring the stored connection up to date: a site that had already registered stays
+	 * connected, and then how it writes is noted.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function catch_up(): void {
+		self::adopt_existing();
+		// After it, so that a site just taken as on Plume credits is noted as such.
+		self::remember_own_route();
+	}
+
+	/**
+	 * Run catch_up() on the `init` of requests that can change how the site writes, or write with it.
+	 * A visitor's page view does neither, and this would cost it several database queries.
+	 * Callers must register catch_up() separately on `rest_api_init` for REST requests.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function catch_up_on_init(): void {
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			self::catch_up();
+		}
+	}
+
+	/**
 	 * Store the managed route for a site that had already registered.
 	 *
-	 * Runs on `init`, before any REST callback. Such a site has been using the
+	 * Runs through catch_up(), before any REST callback. Such a site has been using the
 	 * service, so nothing may change for it. The token and the secret are both
 	 * checked: ProxyClient deletes the token when the service answers 401, but the
 	 * secret survives, and that site must not be asked again.
@@ -249,7 +276,7 @@ final class Connection {
 
 	/**
 	 * Note how the site writes, so that a key that later goes is asked about and not silently
-	 * replaced. Runs on `init`, after adopt_existing(), and after the settings are saved.
+	 * replaced. Runs through catch_up(), after adopt_existing(), and after the settings are saved.
 	 *
 	 * @since 2.7.0
 	 * @return void

@@ -24,6 +24,25 @@ use Plume\Pro\SiteSetup\SiteSetup;
  */
 class ReadingTest extends ExistingSiteTestCase {
 
+	public function test_listing_the_pages_takes_no_more_queries_on_a_bigger_site(): void {
+		global $wpdb;
+		self::bakery();
+		$count = static function () use ( $wpdb ): int {
+			wp_cache_flush();
+			$before = $wpdb->num_queries;
+			SiteReader::pages();
+
+			return $wpdb->num_queries - $before;
+		};
+		$small = $count();
+
+		foreach ( range( 1, 10 ) as $number ) {
+			self::page( "Page {$number}" );
+		}
+
+		$this->assertSame( $small, $count() );
+	}
+
 	public function test_a_site_with_pages_is_read_once_and_only_the_persons_yes_makes_it_theirs(): void {
 		[ $home, $about, $contact ] = self::bakery();
 		$this->replies              = [ self::reading() ];

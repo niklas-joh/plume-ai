@@ -697,6 +697,8 @@ final class SiteReader {
 		}
 		$ids  = \array_diff( \array_unique( \array_map( 'intval', $ids ) ), $out );
 		$main = self::main_language();
+		// Else each page below is fetched with a query of its own.
+		\_prime_post_caches( $ids, false, true );
 
 		return \array_values(
 			\array_filter(

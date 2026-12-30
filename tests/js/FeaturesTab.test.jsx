@@ -336,7 +336,7 @@ describe( 'FeaturesTab', () => {
 					install_url: '',
 				},
 			} );
-			expect( container.textContent ).not.toContain( 'Let other AI apps reach Plume' );
+			expect( container.querySelector( '.plume-other-ai-apps' ) ).toBeNull();
 		} );
 	} );
 } );

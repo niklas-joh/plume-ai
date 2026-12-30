@@ -724,7 +724,7 @@ const PAGE_CHANGE_REQUEST = 'Make the introduction warmer';
 /** POST /conversations/{id}/messages for it: chat leaves the change to the editor. */
 const PAGE_CHANGE_ASKED = {
 	content:
-		'You asked for a change to this page. Plume makes it in the editor, where you can check it and undo it.',
+		'You asked for a change to this page. Plume makes it in the editor.',
 	model: 'claude-sonnet-4-5',
 	model_label: 'Claude Sonnet 4.5',
 	tokens: 120,

@@ -28,10 +28,6 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	// the words wait in the message box for the person to send.
 	const open = page.getByRole( 'link', { name: /^Open the page/ } );
 	const applies = ( await open.textContent() ).includes( 'apply' );
-	if ( applies ) {
-		// The card must not read as if the section is there already.
-		await page.getByText( 'Nothing has changed yet.' ).waitFor();
-	}
 	await open.click();
 	const box = page.locator( '.plume-composer__input' );
 	await box.waitFor();

@@ -317,7 +317,7 @@ final class PlanGuard {
 	 * @return string
 	 */
 	public static function prose_staged_line(): string {
-		return \__( 'The post came back as plain text, so I have put it in the review panel for you to check. Nothing has been saved to your site yet.', 'plume' );
+		return \__( 'The post came back as plain text, so I have put it in the review panel for you to check.', 'plume' );
 	}
 
 	/**

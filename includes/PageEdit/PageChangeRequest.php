@@ -360,6 +360,17 @@ final class PageChangeRequest {
 	}
 
 	/**
+	 * The number of changed top-level sections.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array|null $sections As PageChanges gives them: each with 'from' and 'markup'.
+	 * @return int
+	 */
+	public static function count_changed_sections( ?array $sections ): int {
+		return \count( array_filter( array_column( $sections ?? [], 'markup' ) ) );
+	}
+
+	/**
 	 * Keep a checked change to a saved page, to be applied in the editor.
 	 *
 	 * @since NEXT_VERSION
@@ -381,7 +392,7 @@ final class PageChangeRequest {
 				// Says a card shown beside the chat stands for the ones before it.
 				'replaces'  => ! empty( $result['replaces'] ),
 				// Counted now, so that reading a chat does not rebuild every change.
-				'parts'     => \count( array_filter( array_column( (array) ( $result['sections'] ?? [] ), 'markup' ) ) ),
+				'parts'     => self::count_changed_sections( $result['sections'] ?? null ),
 			]
 		);
 	}

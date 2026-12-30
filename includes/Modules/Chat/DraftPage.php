@@ -267,7 +267,7 @@ final class DraftPage {
 		if ( null === $tree || count( $tree ) !== count( $sections ) ) {
 			return null;
 		}
-		$number = count( array_filter( array_column( $sections, 'markup' ) ) );
+		$number = PageChangeRequest::count_changed_sections( $sections );
 		// From the end, so that the earlier positions still hold.
 		foreach ( array_reverse( array_keys( $tree ) ) as $index ) {
 			if ( null === $sections[ $index ]['markup'] ) {

@@ -199,12 +199,14 @@ describe( 'ChangePane', () => {
 
 		const doc = document.implementation.createHTMLDocument();
 		doc.body.innerHTML =
-			'<details><summary>More</summary><p>New words.</p></details>';
-		// A page made in the test has no window of its own.
-		Object.defineProperty( doc, 'defaultView', { value: window } );
-		mockKind.prepare( doc );
+			'<details name="faq"><summary>More</summary><p>New words.</p></details>' +
+			'<details name="faq"><summary>Hours</summary></details>';
+		mockKind.isGood( doc, { clientWidth: 800 } );
 
-		expect( doc.querySelector( 'details' ).open ).toBe( true );
+		doc.querySelectorAll( 'details' ).forEach( ( section ) => {
+			expect( section.open ).toBe( true );
+			expect( section.hasAttribute( 'name' ) ).toBe( false );
+		} );
 	} );
 
 	it( 'asks before a change that puts the post live', async () => {

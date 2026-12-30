@@ -93,13 +93,16 @@ export default function ChangePane( {
 	const kind = useMemo(
 		() => ( {
 			label: __( 'Changed post', 'plume' ),
-			isGood: ( doc, frame ) =>
-				isGoodChange( doc, frame.clientWidth, parts ),
-			prepare: ( doc ) => {
-				// Nothing new may wait behind a section that is folded away.
-				doc.querySelectorAll( 'details' ).forEach( ( section ) => {
+			isGood: ( doc, frame ) => {
+				// Nothing new may wait behind a folded section, so all are opened before the
+				// check. Sections that share a name would close each other.
+				doc?.querySelectorAll( 'details' ).forEach( ( section ) => {
+					section.removeAttribute( 'name' );
 					section.open = true;
 				} );
+				return isGoodChange( doc, frame.clientWidth, parts );
+			},
+			prepare: ( doc ) => {
 				still( doc );
 				unpin( doc );
 			},

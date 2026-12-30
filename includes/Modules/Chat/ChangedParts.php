@@ -107,10 +107,16 @@ final class ChangedParts {
 		$next_new  = 0;
 		foreach ( $matches as [ $at_old, $at_new ] ) {
 			// A block that turns up elsewhere was moved, which is counted where it is now.
-			$gone = array_filter(
+			$gone  = array_filter(
 				array_slice( $old, $next_old, $at_old - $next_old, true ),
 				static fn( array $block ): bool => ! in_array( self::key( $block ), $new_keys, true )
 			);
+			$added = array_slice( $fresh, $next_new, $at_new - $next_new );
+			// Classic text turned into blocks with the same words still changes how it is written.
+			$loose = array_values( array_filter( $gone, static fn( array $block ): bool => null === $block['blockName'] ) );
+			if ( $loose && self::words( \serialize_blocks( $loose ) ) === self::words( \serialize_blocks( $added ) ) ) {
+				++$this->found['formatting'];
+			}
 			for ( $index = $next_new; $index < $at_new; $index++ ) {
 				$fresh[ $index ] = in_array( $new_keys[ $index ], $old_keys, true )
 					? $this->moved( $fresh[ $index ] )

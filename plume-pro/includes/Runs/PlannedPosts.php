@@ -40,6 +40,14 @@ final class PlannedPosts {
 	public const FIELD = 'plume_planned';
 
 	/**
+	 * Request-level cache for the waiting query; avoids a second identical WP_Query on calendar page loads.
+	 *
+	 * @since NEXT_VERSION
+	 * @var \WP_Query|null
+	 */
+	private static ?\WP_Query $waiting_cache = null;
+
+	/**
 	 * Hook the field and what happens on publishing.
 	 *
 	 * @since NEXT_VERSION
@@ -144,28 +152,41 @@ final class PlannedPosts {
 	}
 
 	/**
+	 * Reset the request-level cache; call in tearDown to prevent cross-test pollution.
+	 *
+	 * @since NEXT_VERSION
+	 * @return void
+	 */
+	public static function reset_cache(): void {
+		self::$waiting_cache = null;
+	}
+
+	/**
 	 * The planned drafts waiting for review, earliest first, one to a page.
 	 *
 	 * @return \WP_Query
 	 */
 	private static function waiting(): \WP_Query {
-		return new \WP_Query(
-			[
-				'post_type'      => 'post',
-				'post_status'    => 'draft',
-				'perm'           => 'editable',
-				'meta_key'       => self::META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Indexed, and only drafts.
-				'date_query'     => [
-					[
-						'after'     => \current_time( 'Y-m-d' ),
-						'inclusive' => true,
+		if ( null === self::$waiting_cache ) {
+			self::$waiting_cache = new \WP_Query(
+				[
+					'post_type'      => 'post',
+					'post_status'    => 'draft',
+					'perm'           => 'editable',
+					'meta_key'       => self::META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Indexed, and only drafts.
+					'date_query'     => [
+						[
+							'after'     => \current_time( 'Y-m-d' ),
+							'inclusive' => true,
+						],
 					],
-				],
-				'orderby'        => 'date',
-				'order'          => 'ASC',
-				'fields'         => 'ids',
-				'posts_per_page' => 1,
-			]
-		);
+					'orderby'        => 'date',
+					'order'          => 'ASC',
+					'fields'         => 'ids',
+					'posts_per_page' => 1,
+				]
+			);
+		}
+		return self::$waiting_cache;
 	}
 }

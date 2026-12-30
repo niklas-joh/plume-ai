@@ -22,6 +22,11 @@ use Plume\Tests\Integration\IntegrationTestCase;
  */
 class PlannedPostsTest extends IntegrationTestCase {
 
+	protected function tearDown(): void {
+		PlannedPosts::reset_cache();
+		parent::tearDown();
+	}
+
 	/**
 	 * A date and time on the site's clock, days from now.
 	 *

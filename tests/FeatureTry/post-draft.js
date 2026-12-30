@@ -1,6 +1,6 @@
 /**
- * Ask from Plume home for a post with comparisons and a code snippet, read the draft on its
- * card and create it. The real model writes the Markdown. The scenario shows the post as a
+ * Ask from Plume home for a post with comparisons and a code snippet, read the draft beside
+ * the chat and save it. The real model writes the Markdown. The scenario shows the post as a
  * visitor and as the editor see it, so that lost words or a broken block can be spotted.
  */
 'use strict';
@@ -10,11 +10,11 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await ask(
 		'Write a short blog post for our resellers about ordering cakes: one order is > 2 cakes and < 40, and include a short JavaScript snippet that checks it.'
 	);
-	await shot( 'draft-card' );
+	await shot( 'draft-beside' );
 
-	const create = page.getByRole( 'button', { name: 'Create post' } );
-	await create.click();
-	await create.waitFor( { state: 'detached' } );
+	const save = page.getByRole( 'button', { name: 'Save as draft', exact: true } );
+	await save.click();
+	await save.waitFor( { state: 'detached' } );
 
 	const [ post ] = await page.evaluate( () =>
 		window.wp.apiFetch( {

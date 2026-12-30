@@ -2,6 +2,8 @@
  * Ask from Plume home to change one line of a published post that has a link, a picture and a
  * list, approve the change and open the post. The real model chooses what to keep and what to
  * write. The scenario fails when the change does not land or anything else in the post is lost.
+ * It then asks, in a new chat, only to make the post easier to read, and fails unless that one
+ * message brings up a change to check, without chat asking first.
  */
 'use strict';
 
@@ -25,6 +27,10 @@ module.exports = async ( { page, url, ask, shot } ) => {
 
 <!-- wp:paragraph -->
 <p>We need three days notice for any cake.</p>
+<!-- /wp:paragraph -->
+
+<!-- wp:paragraph -->
+<p>It should furthermore be noted that, in the event that a customer happens to be desirous of having a particular message piped onto the top of their cake, which is something that we are more than happy to be able to accommodate, it is of considerable importance that the precise wording in question, including the spelling of any and all names that may be involved, is communicated to us at the very same point in time at which the order itself is being placed, on account of the fact that alterations made subsequent to that point cannot in every instance be guaranteed.</p>
 <!-- /wp:paragraph -->
 
 <!-- wp:list -->
@@ -68,4 +74,14 @@ ${ kept[ 2 ] }
 	if ( ! saved.content.raw.includes( 'five days' ) ) {
 		throw new Error( 'The notice period was not changed.' );
 	}
+
+	// A new chat, so the change above cannot lead the model.
+	await page.goto( `${ url }/wp-admin/admin.php?page=plume` );
+	await ask(
+		'Make my post about ordering cakes for Christmas easier to read.'
+	);
+	await shot( 'easier-to-read' );
+	await apply.waitFor( { timeout: 15000 } ).catch( () => {
+		throw new Error( 'Chat did not offer the change to check.' );
+	} );
 };

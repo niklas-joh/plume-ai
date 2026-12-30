@@ -235,7 +235,7 @@ final class ChangedParts {
 	}
 
 	/**
-	 * Escape every bracket in the block's own HTML and in the blocks inside it.
+	 * Escape every opening bracket in the block's own HTML and in the blocks inside it.
 	 *
 	 * @param array<string, mixed> $block Block.
 	 * @return array<string, mixed>

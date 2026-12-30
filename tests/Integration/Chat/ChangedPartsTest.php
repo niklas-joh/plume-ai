@@ -37,7 +37,7 @@ class ChangedPartsTest extends IntegrationTestCase {
 	 */
 	private static function counts( array $marked ): array {
 		unset( $marked['content'] );
-		return $marked + [];
+		return $marked;
 	}
 
 	public function test_only_the_changed_block_is_marked(): void {

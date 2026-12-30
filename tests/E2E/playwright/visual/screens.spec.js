@@ -615,7 +615,7 @@ async function captureChange( args, id, plan, preview ) {
 			},
 			{
 				method: 'GET',
-				route: new RegExp( `^/plans/${ plan.id }/preview$` ),
+				route: new RegExp( `^/plans/${ plan.id.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) }/preview$` ),
 				reply: json( 200, preview ),
 			},
 		],

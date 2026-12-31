@@ -32,6 +32,8 @@ class DesignCssTest extends TestCase {
 			'states of the section itself'  => [ '& p, &:hover, &::before{padding:0}', '& p{padding:0;}&:hover{padding:0;}&::before{padding:0;}' ],
 			'room from the theme\'s scale'  => [ 'padding:0 var(--wp--preset--spacing--40)', 'padding:0 var(--wp--preset--spacing--40);' ],
 			'faded and overlapping parts'   => [ '& p{opacity:0.6;margin-top:-40px;max-width:1140px}', '& p{opacity:0.6;margin-top:-40px;max-width:1140px;}' ],
+			// With no box of its own, a section has nothing to hold its parts inside.
+			'no say in how the section shows' => [ 'display:contents;padding:1rem;&.pl-section{display:contents}&:hover{display:var(--pl-zz);padding:0}& .pl-inner{display:grid}', 'padding:1rem;&:hover{padding:0;}& .pl-inner{display:grid;}' ],
 			'counted steps'                 => [ '& .pl-items{counter-reset:step}& .pl-item{counter-increment:step}& .pl-item::before{content:counter(step)}', '& .pl-items{counter-reset:step;}& .pl-item{counter-increment:step;}& .pl-item::before{content:counter(step);}' ],
 			// Words on a part painted in one of the page's colours have to show on it.
 			'a part painted a page colour'  => [ '& .pl-item{background:var(--pl-deep)}', '& .pl-item{--pl-bg:var(--pl-deep);--pl-ink:var(--pl-deep-ink);--pl-button:var(--pl-deep-ink);--pl-button-ink:var(--pl-deep);color:var(--pl-deep-ink);background:var(--pl-deep);}' ],
@@ -63,6 +65,8 @@ class DesignCssTest extends TestCase {
 			'and from the theme\'s scale'   => [ 'margin-top:calc(0px - var(--wp--preset--spacing--80))' ],
 			'the same through a rule'      => [ '&.pl-section{margin:calc(0px - 40rem) 0}' ],
 			'and through a counted one'    => [ '&:nth-child(2n + 1){margin-top:-9rem}' ],
+			'a section with no box'        => [ 'display:contents' ],
+			'and one through a rule'       => [ '&.pl-section{display:unset}' ],
 			'an at-rule'                   => [ '@media (max-width:600px){& p{margin:0}}' ],
 			'a broken-out rule'            => [ 'margin:0}body{opacity:0' ],
 			'a closing style tag'          => [ 'margin:0</style><script>' ],

@@ -227,7 +227,31 @@ class DesignForMeTest extends IntegrationTestCase {
 	}
 
 	public function test_what_the_editor_can_change_is_set_the_way_the_editor_sets_it(): void {
-		$id            = ( new PageTools() )->plan(
+		// A classic theme, so that the accent button has to state its colours.
+		add_filter( 'pre_option_stylesheet', static fn(): string => 'twentytwentyone' );
+		add_filter( 'pre_option_template', static fn(): string => 'twentytwentyone' );
+		$content = $this->designed_order_page();
+
+		// The cards are a row, so the editor's block spacing is the space between them.
+		$this->assertMatchesRegularExpression( '/"className":"pl-items","layout":\{"type":"flex","flexWrap":"wrap"/', $content );
+		// A classic theme may paint every button in its brand colour, so on that colour the button states its own.
+		$this->assertMatchesRegularExpression( '/<!-- wp:button \{[^\n]*(backgroundColor|"background")/', $content );
+	}
+
+	public function test_a_block_theme_leaves_a_designed_buttons_colours_to_its_styling(): void {
+		if ( ! wp_is_block_theme() ) {
+			$this->markTestSkipped( 'Needs a block theme.' );
+		}
+
+		// Colours stated on the button would beat what the design says of a part it repaints.
+		$this->assertDoesNotMatchRegularExpression( '/<!-- wp:button \{[^\n]*(backgroundColor|"background")/', $this->designed_order_page() );
+	}
+
+	/**
+	 * A page of cards and an accent section with a button, designed and saved.
+	 */
+	private function designed_order_page(): string {
+		$id = ( new PageTools() )->plan(
 			[
 				'title'    => 'What we make',
 				'analysis' => 'A page.',
@@ -263,18 +287,11 @@ class DesignForMeTest extends IntegrationTestCase {
 			],
 			get_current_user_id()
 		)['id'];
-		// A classic theme, so that the accent button has to state its colours.
-		add_filter( 'pre_option_stylesheet', static fn(): string => 'twentytwentyone' );
-		add_filter( 'pre_option_template', static fn(): string => 'twentytwentyone' );
 		$this->replies = [ self::good() ];
 		$this->ask( $id );
 		( new PageMaker() )->make( $id, self::$editor_user_id );
-		$content = get_post( (int) PageList::get( $id )['post_id'] )->post_content;
 
-		// The cards are a row, so the editor's block spacing is the space between them.
-		$this->assertMatchesRegularExpression( '/"className":"pl-items","layout":\{"type":"flex","flexWrap":"wrap"/', $content );
-		// A classic theme may paint every button in its brand colour, so on that colour the button states its own.
-		$this->assertMatchesRegularExpression( '/<!-- wp:button \{[^\n]*(backgroundColor|"background")/', $content );
+		return get_post( (int) PageList::get( $id )['post_id'] )->post_content;
 	}
 
 	public function test_a_page_already_made_and_untouched_is_redrawn_in_the_design(): void {

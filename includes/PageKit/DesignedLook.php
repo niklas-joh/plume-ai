@@ -341,6 +341,6 @@ final class DesignedLook extends SectionKit {
 	private static function guard(): string {
 		// Marked important, which nothing from the design can be. Colours, sizes and spacing are left
 		// alone, so that what the person changes in the editor shows.
-		return '&.wp-block-group{position:relative!important;overflow:clip!important;isolation:isolate!important;z-index:0!important;transform:none!important;inset:auto!important;clip-path:inset(0)!important;}';
+		return '&.wp-block-group{position:relative!important;overflow:clip!important;isolation:isolate!important;z-index:0!important;transform:none!important;inset:auto!important;clip-path:inset(0)!important;contain:layout!important;}';
 	}
 }

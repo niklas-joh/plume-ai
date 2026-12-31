@@ -18,6 +18,7 @@ use Plume\PageEdit\ElementorChange;
 use Plume\PageEdit\ElementorCopy;
 use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\KeptChange;
+use Plume\PageEdit\PageParts;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -87,8 +88,6 @@ final class OutsideSuggestion {
 	 * @param int                  $user_id Who asks, signed in.
 	 * @return array{status: string, post: int} `status` is `waiting`, `approved` with the saved
 	 *         post's ID, `changed` when the person has since changed it in Plume's chat, or `gone`.
-	 *         Saving a change to a page made with the WordPress editor leaves no record on the
-	 *         page, so it is never seen as approved.
 	 */
 	public static function state( array $found, int $user_id ): array {
 		$post_id = (int) $found['post'];
@@ -110,12 +109,21 @@ final class OutsideSuggestion {
 			}
 		}
 
+		// Saved from Plume's chat, which is on record. Nothing done later undoes that.
+		if ( $is_page && ! empty( $found['approved'] ) ) {
+			return $state( 'approved', $post_id );
+		}
+
 		$post = $post_id > 0 ? \get_post( $post_id ) : null;
 		if ( $post_id > 0 && ( null === $post || 'trash' === $post->post_status ) ) {
 			return $state( 'gone' );
 		}
 
 		if ( $is_page ) {
+			// Saved in the editor, which is only seen on the page itself.
+			if ( self::page_holds( $post, $found['opened'] ?? null ) ) {
+				return $state( 'approved', $post_id );
+			}
 			// A later card of the same page is a change the person asked Plume's chat for.
 			if ( \count( EditCard::changes( \array_slice( $found['replies'], 1 ), $post_id ) ) > 0 ) {
 				return $state( 'changed' );
@@ -202,8 +210,88 @@ final class OutsideSuggestion {
 			'status' => 'not_waiting',
 			'note'   => 'discarded' === OutsideCard::pressed( $found )
 				? 'The person discarded it on Plume\'s card.'
-				: 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page.',
+				: 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page without it.',
 		];
+	}
+
+	/**
+	 * Note that the person saved a suggested page change from Plume's chat.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $kept The change as KeptChange::find() gave it.
+	 * @return void
+	 */
+	public static function note_saved( array $kept ): void {
+		self::note( $kept, [ 'approved' => true ] );
+	}
+
+	/**
+	 * Note what a suggested page change will leave on the page once saved, when it is put into
+	 * the editor. Nothing is saved yet, so this is not an approval.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $kept   The change as KeptChange::find() gave it.
+	 * @param string               $before Page content as the editor held it.
+	 * @param string               $after  The same with the change in.
+	 * @return void
+	 */
+	public static function note_opened( array $kept, string $before, string $after ): void {
+		$was = PageParts::fingerprints( $before );
+		$now = PageParts::fingerprints( $after );
+		// A change the fingerprints cannot see would read as saved before anyone saved it.
+		if ( $was === $now ) {
+			return;
+		}
+
+		self::note(
+			$kept,
+			[
+				'opened' => [
+					'page'  => $now,
+					'parts' => \array_values( \array_diff( $now, $was ) ),
+				],
+			]
+		);
+	}
+
+	/**
+	 * Keep something with the version of a suggestion that a kept change holds.
+	 *
+	 * @param array<string, mixed> $kept   The change. `outside` says where its reply is.
+	 * @param array<string, mixed> $values What to keep.
+	 * @return void
+	 */
+	private static function note( array $kept, array $values ): void {
+		$at = $kept['outside'] ?? null;
+		if ( ! \is_array( $at ) ) {
+			return;
+		}
+
+		$chats   = new ConversationStore();
+		$message = $chats->get_message( $at['chat'], $at['message'] );
+		$meta    = \json_decode( (string) ( $message['meta'] ?? '' ), true );
+		if ( isset( $meta[ self::META_KEY ] ) ) {
+			$meta[ self::META_KEY ] = $values + $meta[ self::META_KEY ];
+			$chats->update_message_meta( $at['chat'], $at['message'], $meta );
+		}
+	}
+
+	/**
+	 * Whether the saved page now holds a change that was put into the editor: the page as the
+	 * change left it, or at least everything the change wrote, whatever else was edited.
+	 *
+	 * @param \WP_Post|null $post   The page.
+	 * @param mixed         $opened As note_opened() kept it.
+	 * @return bool
+	 */
+	private static function page_holds( ?\WP_Post $post, mixed $opened ): bool {
+		if ( null === $post || ! \is_array( $opened ) ) {
+			return false;
+		}
+		$saved = PageParts::fingerprints( $post->post_content );
+
+		return $saved === $opened['page']
+			|| ( [] !== $opened['parts'] && [] === \array_diff( $opened['parts'], $saved ) );
 	}
 
 	/**

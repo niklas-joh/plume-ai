@@ -503,6 +503,124 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Saving from Plume's chat is on record, so later edits of the page do not take it back.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_change_saved_from_the_chat_is_approved(): void {
+		[ $page, $first ] = $this->suggest_hours();
+
+		$saved = $this->review( $page, 'save', [ 'change' => $first['version'] ] );
+
+		$this->assertSame( 200, $saved->get_status() );
+		$told = $this->check( $first['suggestion'] );
+		$this->assertSame( 'approved', $told['status'] );
+		$this->assertSame( 'publish', $told['post_status'] );
+
+		$this->save_page( $page, self::PAGE );
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * Opening a change in the editor saves nothing. The saved page says what happened next,
+	 * whatever else the person edited along with it.
+	 *
+	 * @return void
+	 */
+	public function test_a_page_change_opened_in_the_editor_is_approved_once_saved(): void {
+		[ $page, $first ] = $this->suggest_hours();
+
+		$applied = $this->review(
+			$page,
+			'apply',
+			[
+				'change'   => $first['version'],
+				'sections' => [
+					"<!-- wp:heading -->\n<h2 class=\"wp-block-heading\">Opening hours</h2>\n<!-- /wp:heading -->",
+					"<!-- wp:paragraph -->\n<p>Monday to Friday.</p>\n<!-- /wp:paragraph -->",
+				],
+				'title'    => 'Visit',
+			]
+		);
+
+		$this->assertSame( 200, $applied->get_status() );
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+
+		// Saved with something else changed, but not the suggested words.
+		$this->save_page( $page, str_replace( 'Opening hours', 'When we open', self::PAGE ) );
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+
+		$this->save_page( $page, str_replace( [ 'Opening hours', 'Monday to Friday.' ], [ 'When we open', 'Every day.' ], self::PAGE ) );
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * Suggest new opening days for a published page.
+	 *
+	 * @return array{0: int, 1: array<string, mixed>} The page and what the app was told.
+	 */
+	private function suggest_hours(): array {
+		$page  = self::factory()->post->create(
+			[
+				'post_type'    => 'page',
+				'post_title'   => 'Visit',
+				'post_author'  => $this->admin,
+				'post_content' => self::PAGE,
+			]
+		);
+		$parts = OutsideServer::call( 'get_page_parts', [ 'post_id' => $page ] );
+
+		return [
+			$page,
+			$this->suggest(
+				'propose_page_changes',
+				[
+					'post_id' => $page,
+					'version' => $parts['version'],
+					'changes' => [
+						[
+							'op'   => 'text',
+							'part' => 2,
+							'text' => 'Every day.',
+						],
+					],
+				]
+			),
+		];
+	}
+
+	/**
+	 * Act on a waiting page change as Plume's screens do.
+	 *
+	 * @param int                  $page Page.
+	 * @param string               $act  `save` from the chat, or `apply` in the editor.
+	 * @param array<string, mixed> $args Arguments.
+	 * @return \WP_REST_Response
+	 */
+	private function review( int $page, string $act, array $args ): \WP_REST_Response {
+		$request = new \WP_REST_Request( 'POST', "/plume/v1/page-changes/{$page}/{$act}" );
+		$request->set_body_params( $args );
+
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * Save a page as its editor would.
+	 *
+	 * @param int    $page    Page.
+	 * @param string $content Its new content.
+	 * @return void
+	 */
+	private function save_page( int $page, string $content ): void {
+		wp_update_post(
+			[
+				'ID'           => $page,
+				'post_content' => wp_slash( $content ),
+			]
+		);
+	}
+
+	/**
 	 * Make a suggestion that is expected to be accepted.
 	 *
 	 * @param string               $tool Tool.

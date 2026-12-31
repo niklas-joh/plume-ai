@@ -86,14 +86,14 @@ class DesignTest extends IntegrationTestCase {
 
 	public function test_a_persons_choice_is_theirs_alone_and_beats_the_old_site_setting(): void {
 		// Answered by a filter, as a saved option would outlast this test: the table upgrade commits it.
-		add_filter( 'pre_option_plume_page_look', static fn(): string => 'editorial' );
+		add_filter( 'pre_option_plume_page_look', static fn(): string => 'magazine' );
 		$other = self::factory()->user->create( [ 'role' => 'editor' ] );
-		$this->assertSame( 'editorial', PageLooks::choose() );
+		$this->assertSame( 'magazine', PageLooks::choose() );
 
-		$this->assertSame( 200, $this->ask( 'POST', [ 'design' => 'bold' ] )->get_status() );
+		$this->assertSame( 200, $this->ask( 'POST', [ 'design' => 'mosaic' ] )->get_status() );
 
-		$this->assertSame( 'bold', $this->ask( 'GET' )->get_data()['design'] );
-		$this->assertSame( 'editorial', PageLooks::choose( null, $other ) );
+		$this->assertSame( 'mosaic', $this->ask( 'GET' )->get_data()['design'] );
+		$this->assertSame( 'magazine', PageLooks::choose( null, $other ) );
 		$this->assertSame( 'clear', PageLooks::choose( 'clear' ) );
 	}
 
@@ -101,7 +101,7 @@ class DesignTest extends IntegrationTestCase {
 		foreach ( [ 0, self::$subscriber_user_id, self::factory()->user->create( [ 'role' => 'author' ] ) ] as $user_id ) {
 			wp_set_current_user( $user_id );
 			foreach ( [ 'GET', 'POST' ] as $method ) {
-				$status = $this->ask( $method, [ 'design' => 'bold' ] )->get_status();
+				$status = $this->ask( $method, [ 'design' => 'mosaic' ] )->get_status();
 				$this->assertContains( $status, [ 401, 403 ], "User {$user_id}, {$method}" );
 			}
 			$this->assertEmpty( get_user_meta( $user_id, PageLooks::USER_META, true ) );
@@ -127,7 +127,7 @@ class DesignTest extends IntegrationTestCase {
 		add_filter( 'plume_page_looks_enabled', '__return_false' );
 
 		$this->assertSame( 404, $this->ask( 'GET' )->get_status() );
-		$this->assertSame( 404, $this->ask( 'POST', [ 'design' => 'bold' ] )->get_status() );
+		$this->assertSame( 404, $this->ask( 'POST', [ 'design' => 'mosaic' ] )->get_status() );
 		$this->assertSame( '', get_user_meta( self::$editor_user_id, PageLooks::USER_META, true ) );
 	}
 
@@ -137,15 +137,15 @@ class DesignTest extends IntegrationTestCase {
 		$this->ask(
 			'POST',
 			[
-				'design' => 'bold',
+				'design' => 'mosaic',
 				'page'   => $mine,
 			]
 		);
-		PageLooks::remember( 'editorial' );
+		PageLooks::remember( 'magazine' );
 
-		$this->assertSame( 'bold', $this->rest_do( 'GET', "/plume/v1/pages/{$mine}" )->get_data()['look'] );
+		$this->assertSame( 'mosaic', $this->rest_do( 'GET', "/plume/v1/pages/{$mine}" )->get_data()['look'] );
 		( new PageMaker() )->make( $mine, self::$editor_user_id );
-		$this->assertSame( [ 'bold' ], $this->drawn( (int) PageList::get( $mine )['post_id'] ) );
+		$this->assertSame( [ 'mosaic' ], $this->drawn( (int) PageList::get( $mine )['post_id'] ) );
 	}
 
 	public function test_nobody_can_change_the_design_on_another_persons_card(): void {
@@ -156,7 +156,7 @@ class DesignTest extends IntegrationTestCase {
 		$this->ask(
 			'POST',
 			[
-				'design' => 'bold',
+				'design' => 'mosaic',
 				'page'   => $theirs,
 			]
 		);
@@ -166,12 +166,12 @@ class DesignTest extends IntegrationTestCase {
 
 	public function test_opening_an_older_card_leaves_the_persons_later_choice_alone(): void {
 		$id = $this->planned();
-		PageLooks::remember( 'bold' );
+		PageLooks::remember( 'mosaic' );
 
 		// The card still shows, and so sends, the design it was written in.
 		( new PageMaker() )->make( $id, self::$editor_user_id, 'clear' );
 
-		$this->assertSame( 'bold', PageLooks::choose() );
+		$this->assertSame( 'mosaic', PageLooks::choose() );
 	}
 
 	public function test_a_design_picked_late_or_with_a_padded_id_leaves_the_list_alone(): void {
@@ -180,7 +180,7 @@ class DesignTest extends IntegrationTestCase {
 		$this->ask(
 			'POST',
 			[
-				'design' => 'bold',
+				'design' => 'mosaic',
 				'page'   => $id . "\n",
 			]
 		);
@@ -191,7 +191,7 @@ class DesignTest extends IntegrationTestCase {
 		$this->ask(
 			'POST',
 			[
-				'design' => 'editorial',
+				'design' => 'magazine',
 				'page'   => $id,
 			]
 		);
@@ -208,9 +208,9 @@ class DesignTest extends IntegrationTestCase {
 		$this->assertSame( [ 'clear' ], $this->drawn( $post_id ) );
 		$this->assertSame( PLUME_VERSION, $source['kit'] );
 
-		( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'bold' );
+		( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'mosaic' );
 
-		$this->assertSame( [ 'clear', 'bold' ], $this->drawn( $post_id ) );
+		$this->assertSame( [ 'clear', 'mosaic' ], $this->drawn( $post_id ) );
 		$this->assertSame( $source['sections'], PageSource::of( $post_id )['sections'] );
 	}
 
@@ -267,7 +267,7 @@ class DesignTest extends IntegrationTestCase {
 		$id = $this->planned( [ 'background' => 'light' ] );
 		( new PageMaker() )->make( $id, self::$editor_user_id );
 		$post_id = (int) PageList::get( $id )['post_id'];
-		( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'bold' );
+		( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'mosaic' );
 
 		$this->assertTrue( PageSource::light( $post_id ) );
 		$this->assertStringNotContainsString( 'background-color:#0f172a', get_post( $post_id )->post_content );
@@ -275,7 +275,7 @@ class DesignTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'body.editor-styles-wrapper{background:#ffffff', $this->editor_css( $post_id ) );
 		$this->assertStringContainsString( 'never say you made it dark', PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id ) );
 		// The design is still the one picked, not a different one for being light.
-		$this->assertSame( 'bold', PageRedesign::label( end( PageSource::of( $post_id )['designs'] )['design'] )['design'] );
+		$this->assertSame( 'mosaic', PageRedesign::label( end( PageSource::of( $post_id )['designs'] )['design'] )['design'] );
 	}
 
 	public function test_a_page_nobody_asked_to_be_light_keeps_the_theme_s_colours(): void {

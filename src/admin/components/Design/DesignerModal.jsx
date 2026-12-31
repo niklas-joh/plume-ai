@@ -180,7 +180,7 @@ export default function DesignerModal( {
 				? design.name
 				: freeName(
 						sprintf(
-							/* translators: %s: name of a page design, such as Bold. */
+							/* translators: %s: name of a page design, such as Mosaic. */
 							__( 'My %s', 'plume' ),
 							design.name
 						),
@@ -334,7 +334,7 @@ export default function DesignerModal( {
 		action = isChanged
 			? __( 'Save and change the page', 'plume' )
 			: sprintf(
-					/* translators: %s: name of a page design, such as Bold. */
+					/* translators: %s: name of a page design, such as Mosaic. */
 					__( 'Change to %s', 'plume' ),
 					design.name
 				);
@@ -344,7 +344,7 @@ export default function DesignerModal( {
 			: __( 'Save and use', 'plume' );
 	} else if ( isPhone && design ) {
 		action = sprintf(
-			/* translators: %s: name of a page design, such as Bold. */
+			/* translators: %s: name of a page design, such as Mosaic. */
 			__( 'Use %s', 'plume' ),
 			design.name
 		);

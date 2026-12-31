@@ -317,7 +317,7 @@ test( 'a very bad week still fits in an issue', () => {
 } );
 
 test( 'one fault is one row, wherever it shows', () => {
-	const sideways = [ 'clear', 'bold' ].flatMap( ( design ) =>
+	const sideways = [ 'clear', 'mosaic' ].flatMap( ( design ) =>
 		[ 'laptop', 'phone' ].map( ( screen ) => ( {
 			key: `${ design }/${ screen }/sideways`,
 			where: `${ design } design, ${ screen }`,
@@ -327,7 +327,7 @@ test( 'one fault is one row, wherever it shows', () => {
 		run( week( { 'themes/astra': found( ...sideways ) } ) )
 	);
 	assert.match( text, /Faults: 1 \(1 new\)/ );
-	assert.match( text, /bold, clear designs \(laptop, phone\)/ );
+	assert.match( text, /clear, mosaic designs \(laptop, phone\)/ );
 } );
 
 test( 'one theme that could not be had is not a clean week', () => {

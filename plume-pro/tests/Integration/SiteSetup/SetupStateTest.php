@@ -49,12 +49,12 @@ class SetupStateTest extends SetupTestCase {
 		$this->written_setup();
 
 		$state = self::call( 'GET' )[1];
-		$this->assertSame( [ 'clear', 'editorial', 'bold' ], array_keys( $state['previews'] ) );
+		$this->assertSame( [ 'clear', 'magazine', 'mosaic' ], array_keys( $state['previews'] ) );
 		$this->assertStringContainsString( 'plume_look=', $state['designs'][0]['preview'] );
 		$this->assertStringContainsString( '?plume_pro_site_setup=p1&', $state['pages'][0]['frame_url'] );
 		$this->assertNull( $state['menu'] );
 		$this->assertStringContainsString( 'plume_sample=clear', $state['sample'] );
-		$this->assertStringContainsString( 'Words of Home', self::call( 'GET', '/preview/p1', [ 'look' => 'bold' ] )[1]['html'] );
+		$this->assertStringContainsString( 'Words of Home', self::call( 'GET', '/preview/p1', [ 'look' => 'mosaic' ] )[1]['html'] );
 
 		$state = self::call( 'POST', '/drafts', [ 'version' => 0 ] )[1];
 		$this->assertSame( 'check', $state['step'] );

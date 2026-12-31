@@ -104,7 +104,7 @@ describe( 'isGoodSample', () => {
 } );
 
 describe( 'SampleScreen', () => {
-	const LOOKS = [ 'clear', 'editorial', 'bold' ];
+	const LOOKS = [ 'clear', 'magazine', 'mosaic' ];
 	const samplesFor = ( looks ) =>
 		looks.map( ( look ) => ( {
 			look,
@@ -165,11 +165,11 @@ describe( 'SampleScreen', () => {
 		show();
 		frames().forEach( ( frame ) => load( frame ) );
 
-		expect( names() ).toEqual( [ 'Clear', 'Editorial', 'Bold' ] );
+		expect( names() ).toEqual( [ 'Clear', 'Magazine', 'Mosaic' ] );
 		expect( frames().map( ( frame ) => frame.title ) ).toEqual( [
 			'Sample page in the Clear design',
-			'Sample page in the Editorial design',
-			'Sample page in the Bold design',
+			'Sample page in the Magazine design',
+			'Sample page in the Mosaic design',
 		] );
 		frames().forEach( ( frame ) =>
 			expect( frame.getAttribute( 'sandbox' ) ).toBe(
@@ -246,7 +246,7 @@ describe( 'SampleScreen', () => {
 		show();
 		load( frames()[ 1 ], '<p>Please log in.</p>' );
 
-		expect( names() ).toEqual( [ 'Clear', 'Bold' ] );
+		expect( names() ).toEqual( [ 'Clear', 'Mosaic' ] );
 		expect( container.textContent ).not.toContain( 'connection card' );
 	} );
 

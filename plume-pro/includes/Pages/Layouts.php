@@ -17,7 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /**
  * Arranges a section's parts. Plume AI draws each part in the design the person picked, so one
- * layout works in every design.
+ * layout works in every design that has room for it: Clear for all of them, and the others for
+ * prices and quotes.
  *
  * Pages keep the name of the layout they were made with, and changing a page's design draws
  * it again to find the words in it. So what a name draws may never change: a changed layout

@@ -99,7 +99,7 @@ jest.mock(
 	'../../src/admin/components/Design/DesignerModal',
 	() =>
 		( { page } ) => (
-			<button onClick={ () => page.apply( 'bold' ) }>Choose Bold</button>
+			<button onClick={ () => page.apply( 'mosaic' ) }>Choose Mosaic</button>
 		)
 );
 
@@ -139,18 +139,18 @@ describe( 'the design of the open page', () => {
 		);
 	const change = async () => {
 		await press( 'Design:' );
-		await press( 'Choose Bold' );
+		await press( 'Choose Mosaic' );
 	};
 
 	it( 'redraws the sections, names those it left and can be undone', async () => {
 		apiFetch.mockResolvedValue( {
 			sections: [
-				{ from: 0, markup: 'bold opening' },
+				{ from: 0, markup: 'mosaic opening' },
 				{ from: 1, markup: null },
 			],
 			left: [ 1 ],
-			design: 'bold',
-			name: 'Bold',
+			design: 'mosaic',
+			name: 'Mosaic',
 			swatch: '#222',
 		} );
 		render();
@@ -159,19 +159,19 @@ describe( 'the design of the open page', () => {
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/plume/v1/page-design/7',
 			method: 'POST',
-			data: { design: 'bold', sections: [ 'opening', 'cards' ] },
+			data: { design: 'mosaic', sections: [ 'opening', 'cards' ] },
 		} );
 		expect( mockEditor.blocks.map( ( { markup } ) => markup ) ).toEqual( [
-			'bold opening',
+			'mosaic opening',
 			'cards',
 		] );
 		expect( container.textContent ).toContain(
-			'Changed to Bold. Not saved yet.'
+			'Changed to Mosaic. Not saved yet.'
 		);
 		expect( container.querySelector( 'li' ).textContent ).toBe(
 			'What we bake'
 		);
-		expect( container.textContent ).toContain( 'Design:Bold' );
+		expect( container.textContent ).toContain( 'Design:Mosaic' );
 
 		await press( 'Undo' );
 
@@ -182,12 +182,12 @@ describe( 'the design of the open page', () => {
 	it( 'still names the new design after the person adds or moves blocks', async () => {
 		apiFetch.mockResolvedValue( {
 			sections: [
-				{ from: 0, markup: 'bold opening' },
+				{ from: 0, markup: 'mosaic opening' },
 				{ from: 1, markup: null },
 			],
 			left: [],
-			design: 'bold',
-			name: 'Bold',
+			design: 'mosaic',
+			name: 'Mosaic',
 			swatch: '#222',
 		} );
 		render();
@@ -201,8 +201,8 @@ describe( 'the design of the open page', () => {
 			)
 		);
 
-		expect( container.textContent ).toContain( 'Design:Bold' );
-		expect( container.textContent ).toContain( 'Changed to Bold' );
+		expect( container.textContent ).toContain( 'Design:Mosaic' );
+		expect( container.textContent ).toContain( 'Changed to Mosaic' );
 		expect( container.textContent ).not.toContain( 'Undo' );
 	} );
 
@@ -233,12 +233,12 @@ describe( 'the design of the open page', () => {
 	it( 'says why nothing changed and leaves the page, also after a change', async () => {
 		apiFetch.mockResolvedValueOnce( {
 			sections: [
-				{ from: 0, markup: 'bold opening' },
+				{ from: 0, markup: 'mosaic opening' },
 				{ from: 1, markup: null },
 			],
 			left: [],
-			design: 'bold',
-			name: 'Bold',
+			design: 'mosaic',
+			name: 'Mosaic',
 			swatch: '#222',
 		} );
 		apiFetch.mockResolvedValue( {
@@ -253,7 +253,7 @@ describe( 'the design of the open page', () => {
 		expect( container.textContent ).toContain(
 			'The page is already in this design.'
 		);
-		expect( mockEditor.blocks[ 0 ].markup ).toBe( 'bold opening' );
+		expect( mockEditor.blocks[ 0 ].markup ).toBe( 'mosaic opening' );
 		expect( container.textContent ).toContain( 'Undo' );
 	} );
 

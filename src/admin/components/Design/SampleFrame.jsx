@@ -290,13 +290,13 @@ export default function SampleFrame( {
 		: title;
 	if ( name ) {
 		title = sprintf(
-			/* translators: %s: name of a page design, such as Bold. */
+			/* translators: %s: name of a page design, such as Mosaic. */
 			__( 'Sample page in the %s design', 'plume' ),
 			name
 		);
 		label = scrolls
 			? sprintf(
-					/* translators: %s: name of a page design, such as Bold. */
+					/* translators: %s: name of a page design, such as Mosaic. */
 					__(
 						'Sample page in the %s design, scroll to see more',
 						'plume'

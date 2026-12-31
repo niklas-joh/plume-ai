@@ -698,8 +698,8 @@ const EDITOR_PAGE_DATA = {
 	pageDesign: {
 		postId: DRAFT_PAGE_ID,
 		kept: true,
-		design: 'editorial',
-		name: 'Editorial',
+		design: 'magazine',
+		name: 'Magazine',
 		swatch: '#8a3b12',
 	},
 	pageEdit: {
@@ -797,8 +797,8 @@ const PAGE_CARD_THREAD = cardThread(
 const PAGE_CARD_STATE = {
 	...PAGE_CARD,
 	state: 'ready',
-	look: 'editorial',
-	name: 'Editorial',
+	look: 'magazine',
+	name: 'Magazine',
 	swatch: '#8a3b12',
 	preview:
 		'<!DOCTYPE html><html><body style="margin:0;font-family:Georgia,serif;color:#1e1e1e;background:#fbf7f0">' +
@@ -908,8 +908,8 @@ const setupFrame = ( name, look = 'clear' ) =>
 
 const SETUP_LOOKS = [
 	[ 'clear', 'Clear', '#1d4ed8' ],
-	[ 'editorial', 'Editorial', '#8a3b12' ],
-	[ 'bold', 'Bold', '#111827' ],
+	[ 'magazine', 'Magazine', '#8a3b12' ],
+	[ 'mosaic', 'Mosaic', '#111827' ],
 ];
 
 const SETUP_GAP = {

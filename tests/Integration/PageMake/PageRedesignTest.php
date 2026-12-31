@@ -61,11 +61,11 @@ class PageRedesignTest extends IntegrationTestCase {
 		);
 		$sections         = $this->sections( $edited );
 
-		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
+		$mosaic = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
-		$this->assertSame( [], $bold['left'] );
-		$this->assertSame( 'Bold', $bold['name'] );
-		$drawn = $this->after( $sections, $bold );
+		$this->assertSame( [], $mosaic['left'] );
+		$this->assertSame( 'Mosaic', $mosaic['name'] );
+		$drawn = $this->after( $sections, $mosaic );
 		$all   = implode( "\n", $drawn );
 		foreach ( [ 'Warm bread & buns', 'Order today', 'https://example.org/today', 'Two days, <strong>slowly</strong>.', 'We open at six every weekday morning.' ] as $typed ) {
 			$this->assertStringContainsString( $typed, $all );
@@ -76,6 +76,64 @@ class PageRedesignTest extends IntegrationTestCase {
 		$back = $this->redesign( $id, 'clear', $drawn )->get_data();
 
 		$this->assertSame( $sections, $this->after( $drawn, $back ) );
+	}
+
+	/**
+	 * Mosaic and Magazine draw their own tones, and Mosaic puts words on pictures. A page goes back
+	 * to Clear with the tones, sides and pictures it had there, also a picture picked since.
+	 */
+	public function test_tones_and_pictures_come_back_with_the_design_that_shows_them(): void {
+		$picture = static fn( int $id ): array => [
+			'picture' => [
+				'id'  => $id,
+				'alt' => 'Bread "to go"',
+			],
+		];
+		$cards   = fn( string $title, string $tone ): array => [
+			'type'  => 'cards',
+			'tone'  => $tone,
+			'title' => $title,
+			'items' => array_map(
+				fn( int $n ): array => [
+					'title' => "{$title} {$n}",
+					'text'  => 'Dark.',
+				] + $picture( $this->pictures[ $n ] ),
+				[ 0, 1 ]
+			),
+		];
+		$media   = [
+			'type'   => 'media',
+			'tone'   => 'soft',
+			'layout' => 'picture_left',
+			'title'  => 'The oven',
+			'text'   => 'Built in 1931.',
+		] + $picture( $this->pictures[0] );
+
+		[ $id, $content ] = $this->page( [ $cards( 'Loaves', 'soft' ), $media, $cards( 'Rolls', 'plain' ) ] );
+		$third            = $this->picture( 'rolls' );
+		$sections         = $this->sections( $content );
+		$sections[6]      = str_replace(
+			[ "\"id\":{$this->pictures[1]},", "wp-image-{$this->pictures[1]}", wp_get_attachment_url( $this->pictures[1] ) ],
+			[ "\"id\":{$third},", "wp-image-{$third}", wp_get_attachment_url( $third ) ],
+			$sections[6]
+		);
+
+		foreach ( [ 'mosaic', 'magazine' ] as $design ) {
+			$answer = $this->redesign( $id, $design, $sections )->get_data();
+			$this->assertSame( [], $answer['left'], $design );
+			$drawn = $this->after( $sections, $answer );
+			foreach ( parse_blocks( implode( '', $drawn ) ) as $block ) {
+				$this->assertStringContainsString( "plume-{$design}", $block['innerHTML'] );
+			}
+			$this->assertStringContainsString( wp_get_attachment_url( $third ), $drawn[6] );
+			if ( 'mosaic' === $design ) {
+				$this->assertStringContainsString( '"url":"' . wp_get_attachment_url( $third ) . '"', $drawn[6], 'The editor reads it from the settings.' );
+			}
+
+			$back = $this->redesign( $id, 'clear', $drawn )->get_data();
+
+			$this->assertSame( $sections, $this->after( $drawn, $back ), $design );
+		}
 	}
 
 	/**
@@ -105,10 +163,10 @@ class PageRedesignTest extends IntegrationTestCase {
 		);
 		$sections         = $this->sections( str_replace( 'Ann Holt, Back garden, Littleport', $line, $content ) );
 
-		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
+		$mosaic = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
-		$this->assertSame( [], $bold['left'] );
-		$drawn = $this->after( $sections, $bold );
+		$this->assertSame( [], $mosaic['left'] );
+		$drawn = $this->after( $sections, $mosaic );
 		$this->assertStringContainsString( $line . '<', end( $drawn ) );
 		$this->assertNotSame( end( $sections ), end( $drawn ) );
 		$this->assertSame( $sections, $this->after( $drawn, $this->redesign( $id, 'clear', $drawn )->get_data() ) );
@@ -133,10 +191,10 @@ class PageRedesignTest extends IntegrationTestCase {
 		$sections = $this->sections( str_replace( 'Ann Holt</mark>', 'Ann Holt</mark>, Ely', $content, $edits ) );
 		$this->assertSame( 1, $edits );
 
-		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
+		$mosaic = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
-		$this->assertSame( [], $bold['left'] );
-		$drawn = $this->after( $sections, $bold );
+		$this->assertSame( [], $mosaic['left'] );
+		$drawn = $this->after( $sections, $mosaic );
 		$this->assertStringContainsString( 'Ann Holt, Ely</mark></cite>', end( $drawn ) );
 	}
 
@@ -157,7 +215,7 @@ class PageRedesignTest extends IntegrationTestCase {
 		$own              = "<!-- wp:paragraph -->\n<p>My own note.</p>\n<!-- /wp:paragraph -->";
 		$sections         = [ $sections[0], $own, $sections[2], $sections[1], $sections[3] ];
 
-		$answer = $this->redesign( $id, 'bold', $sections )->get_data();
+		$answer = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
 		$this->assertSame( [], $answer['left'] );
 		$this->assertSame( [ 0, 1, 2, 3, 4 ], array_column( $answer['sections'], 'from' ) );
@@ -171,7 +229,7 @@ class PageRedesignTest extends IntegrationTestCase {
 		// Renamed by the person, or named in another language.
 		$sections = $this->sections( str_replace( '"name":"Text"', '"name":"Unsere Geschichte"', $content ) );
 
-		$answer = $this->redesign( $id, 'bold', $sections )->get_data();
+		$answer = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
 		$this->assertSame( [], $answer['left'] );
 		$this->assertStringContainsString( '"name":"Unsere Geschichte"', (string) $answer['sections'][1]['markup'] );
@@ -198,10 +256,10 @@ class PageRedesignTest extends IntegrationTestCase {
 		$sections         = $this->sections( $content );
 		$this->assertStringContainsString( '[contact-form-7 id="' . $form . '"', $sections[4] );
 
-		$bold = $this->redesign( $id, 'bold', $sections )->get_data();
+		$mosaic = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
-		$this->assertSame( [], $bold['left'] );
-		$drawn = $this->after( $sections, $bold );
+		$this->assertSame( [], $mosaic['left'] );
+		$drawn = $this->after( $sections, $mosaic );
 		$this->assertStringContainsString( '[contact-form-7 id="' . $form . '"', $drawn[4] );
 		$this->assertSame( $sections, $this->after( $drawn, $this->redesign( $id, 'clear', $drawn )->get_data() ) );
 	}
@@ -219,7 +277,7 @@ class PageRedesignTest extends IntegrationTestCase {
 		unset( $inner );
 		$sections[2] = serialize_block( $cards );
 
-		$answer = $this->redesign( $id, 'bold', $sections )->get_data();
+		$answer = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
 		$this->assertSame( [ 2 ], $answer['left'] );
 		$this->assertNull( $answer['sections'][2]['markup'] );
@@ -256,7 +314,7 @@ class PageRedesignTest extends IntegrationTestCase {
 		add_filter( 'wp_theme_json_data_theme', $theme );
 		wp_clean_theme_json_cache();
 
-		$answer = $this->redesign( $id, 'bold', $this->sections( $content ) )->get_data();
+		$answer = $this->redesign( $id, 'mosaic', $this->sections( $content ) )->get_data();
 		remove_filter( 'wp_theme_json_data_theme', $theme );
 		wp_clean_theme_json_cache();
 
@@ -266,7 +324,7 @@ class PageRedesignTest extends IntegrationTestCase {
 	public function test_a_change_of_design_that_was_not_saved_leaves_the_page_named_as_it_was(): void {
 		[ $id, $content ] = $this->page();
 
-		$this->redesign( $id, 'bold', $this->sections( $content ) );
+		$this->redesign( $id, 'mosaic', $this->sections( $content ) );
 
 		$this->assertCount( 2, PageSource::of( $id )['designs'] );
 		$this->assertSame( 'clear', PageRedesign::editor_data( $id )['design'] );
@@ -316,7 +374,7 @@ class PageRedesignTest extends IntegrationTestCase {
 		wp_set_current_user( self::$editor_user_id );
 		$sections = $this->sections( $content );
 
-		$answer = $this->redesign( $id, 'bold', $sections );
+		$answer = $this->redesign( $id, 'mosaic', $sections );
 
 		$this->assertSame( 200, $answer->get_status(), (string) wp_json_encode( $answer->get_data() ) );
 		$drawn = implode( "\n\n", $this->after( $sections, $answer->get_data() ) );
@@ -346,7 +404,7 @@ class PageRedesignTest extends IntegrationTestCase {
 			$content
 		);
 
-		$answer = $this->redesign( $id, 'bold', $this->sections( $edited ) )->get_data();
+		$answer = $this->redesign( $id, 'mosaic', $this->sections( $edited ) )->get_data();
 
 		$this->assertSame( [], $answer['left'] );
 		$all = implode( "\n", $this->after( $this->sections( $edited ), $answer ) );
@@ -361,7 +419,7 @@ class PageRedesignTest extends IntegrationTestCase {
 		// A colour picked by hand in the cards.
 		$sections[2] = preg_replace( '/<!-- wp:heading \{/', '<!-- wp:heading {"textColor":"contrast",', $sections[2], 1 );
 
-		$answer = $this->redesign( $id, 'bold', $sections )->get_data();
+		$answer = $this->redesign( $id, 'mosaic', $sections )->get_data();
 
 		$this->assertSame( [ 2 ], $answer['left'] );
 		$this->assertNull( $answer['sections'][2]['markup'] );
@@ -380,11 +438,11 @@ class PageRedesignTest extends IntegrationTestCase {
 
 	public function test_the_persons_design_for_new_pages_is_left_alone(): void {
 		[ $id, $content ] = $this->page();
-		PageLooks::remember( 'editorial' );
+		PageLooks::remember( 'magazine' );
 
-		$this->redesign( $id, 'bold', $this->sections( $content ) );
+		$this->redesign( $id, 'mosaic', $this->sections( $content ) );
 
-		$this->assertSame( 'editorial', PageLooks::choose() );
+		$this->assertSame( 'magazine', PageLooks::choose() );
 	}
 
 	/**
@@ -392,7 +450,7 @@ class PageRedesignTest extends IntegrationTestCase {
 	 */
 	public function test_nothing_is_worked_out( string $case, int $status ): void {
 		[ $id, $content ] = $this->page();
-		$design           = 'bold';
+		$design           = 'mosaic';
 		if ( 'a subscriber' === $case ) {
 			wp_set_current_user( self::factory()->user->create( [ 'role' => 'subscriber' ] ) );
 		} elseif ( 'switched off' === $case ) {

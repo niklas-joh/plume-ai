@@ -38,15 +38,15 @@ final class DesignSettings {
 	 * @since NEXT_VERSION
 	 */
 	public const OWN = [
-		'clear'     => [
+		'clear'    => [
 			'spacing'  => 'roomy',
 			'headings' => 'regular',
 		],
-		'editorial' => [
+		'magazine' => [
 			'spacing'  => 'compact',
 			'headings' => 'regular',
 		],
-		'bold'      => [
+		'mosaic'   => [
 			'spacing'  => 'compact',
 			'headings' => 'regular',
 		],

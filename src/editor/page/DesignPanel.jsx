@@ -37,9 +37,9 @@ function Left( { names } ) {
  */
 const status = ( isDirty ) =>
 	isDirty
-		? /* translators: %s: name of a page design, such as Bold. */
+		? /* translators: %s: name of a page design, such as Mosaic. */
 			__( 'Changed to %s. Not saved yet.', 'plume' )
-		: /* translators: %s: name of a page design, such as Bold. */
+		: /* translators: %s: name of a page design, such as Mosaic. */
 			__( 'Changed to %s and saved.', 'plume' );
 
 /**

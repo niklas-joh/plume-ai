@@ -61,7 +61,7 @@ final class PageLooks {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const ID_PATTERN = '^(clear|editorial|bold|' . PageDesigns::ID_PATTERN . ')$';
+	public const ID_PATTERN = '^(clear|magazine|mosaic|' . PageDesigns::ID_PATTERN . ')$';
 
 	/**
 	 * The designs a person can choose from.
@@ -94,9 +94,9 @@ final class PageLooks {
 	 */
 	public static function built_in_names(): array {
 		return [
-			'clear'     => \__( 'Clear', 'plume' ),
-			'editorial' => \__( 'Editorial', 'plume' ),
-			'bold'      => \__( 'Bold', 'plume' ),
+			'clear'    => \__( 'Clear', 'plume' ),
+			'magazine' => \__( 'Magazine', 'plume' ),
+			'mosaic'   => \__( 'Mosaic', 'plume' ),
 		];
 	}
 

@@ -468,7 +468,7 @@ class PageReplaceTest extends IntegrationTestCase {
 		$was       = self::snapshot( $id );
 		[ , $may ] = $this->replaced( $id );
 		// The design and page change calls note these, though the page may never be saved.
-		update_post_meta( $id, PageMaker::META, [ 'look' => 'bold' ] );
+		update_post_meta( $id, PageMaker::META, [ 'look' => 'mosaic' ] );
 		update_post_meta( $id, PageSource::META_KEY, [ 'sections' => [] ] );
 
 		$this->assertArrayNotHasKey( 'code', Pages::put_back( $id, $may['before'] ) );

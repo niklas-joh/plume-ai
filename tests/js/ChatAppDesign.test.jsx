@@ -68,7 +68,7 @@ describe( 'ChatApp, the design button', () => {
 
 		await click( designButton() );
 		await click(
-			container.querySelector( '[type="radio"][value="bold"]' )
+			container.querySelector( '[type="radio"][value="mosaic"]' )
 		);
 		await click(
 			[ ...container.querySelectorAll( 'button' ) ].find(
@@ -77,7 +77,7 @@ describe( 'ChatApp, the design button', () => {
 		);
 
 		expect( designButton().getAttribute( 'aria-label' ) ).toBe(
-			'Design: Bold. Change design'
+			'Design: Mosaic. Change design'
 		);
 		expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
 	} );

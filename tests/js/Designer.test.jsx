@@ -12,14 +12,14 @@ import { chosen, design, designChoice } from './helpers/designChoice';
 
 const PREVIEWS = {
 	clear: '/?plume_sample=clear',
-	editorial: '/?plume_sample=editorial',
-	bold: '/?plume_sample=bold',
+	magazine: '/?plume_sample=magazine',
+	mosaic: '/?plume_sample=mosaic',
 };
-const CHOICE = designChoice( { design: 'editorial', previews: PREVIEWS } );
+const CHOICE = designChoice( { design: 'magazine', previews: PREVIEWS } );
 const MINE = design( 'd0123456789', {
 	name: 'Nursery',
 	saved: true,
-	style: 'bold',
+	style: 'mosaic',
 	corners: 'square',
 } );
 // What someone who may keep designs is told, with one design already kept.
@@ -38,7 +38,7 @@ describe( 'DesignButton', () => {
 	const render = () =>
 		act( () => {
 			root.render(
-				<DesignButton name="Bold" swatch="#123456" onClick={ () => {} } />
+				<DesignButton name="Mosaic" swatch="#123456" onClick={ () => {} } />
 			);
 		} );
 
@@ -47,9 +47,9 @@ describe( 'DesignButton', () => {
 
 		const button = container.querySelector( 'button' );
 		expect( button.getAttribute( 'aria-label' ) ).toBe(
-			'Design: Bold. Change design'
+			'Design: Mosaic. Change design'
 		);
-		expect( button.textContent ).toBe( 'Design:Bold' );
+		expect( button.textContent ).toBe( 'Design:Mosaic' );
 	} );
 } );
 
@@ -88,9 +88,9 @@ describe( 'DesignerModal', () => {
 	it( 'opens on the design in use and keeps nothing until it is used', async () => {
 		apiFetch
 			.mockResolvedValueOnce( CHOICE )
-			.mockResolvedValueOnce( chosen( 'bold' ) );
+			.mockResolvedValueOnce( chosen( 'mosaic' ) );
 		await render();
-		expect( checked() ).toBe( 'editorial' );
+		expect( checked() ).toBe( 'magazine' );
 		expect( container.textContent ).toContain( 'uses no credits' );
 
 		await act( async () => radios()[ 2 ].click() );
@@ -101,11 +101,11 @@ describe( 'DesignerModal', () => {
 		expect( apiFetch ).toHaveBeenLastCalledWith( {
 			path: '/plume/v1/design-choice',
 			method: 'POST',
-			data: { design: 'bold' },
+			data: { design: 'mosaic' },
 		} );
 		expect( onUsed ).toHaveBeenCalledWith(
-			'bold',
-			{ name: 'Bold', swatch: '#111' }
+			'mosaic',
+			{ name: 'Mosaic', swatch: '#111' }
 		);
 		expect( onClose ).toHaveBeenCalled();
 	} );
@@ -116,9 +116,9 @@ describe( 'DesignerModal', () => {
 		await render( { selected: 'clear', page: { apply } } );
 
 		await act( async () => radios()[ 2 ].click() );
-		await press( 'Change to Bold' );
+		await press( 'Change to Mosaic' );
 
-		expect( apply ).toHaveBeenCalledWith( 'bold' );
+		expect( apply ).toHaveBeenCalledWith( 'mosaic' );
 		// Only the list of designs was asked for: nothing was kept.
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		expect( onUsed ).not.toHaveBeenCalled();
@@ -147,7 +147,7 @@ describe( 'DesignerModal', () => {
 			container.querySelectorAll( '.plume-designer__item' )[ 2 ].click()
 		);
 
-		expect( checked() ).toBe( 'bold' );
+		expect( checked() ).toBe( 'mosaic' );
 	} );
 
 	it( 'previews the picked design in a frame that runs no script', async () => {
@@ -162,7 +162,7 @@ describe( 'DesignerModal', () => {
 			container.querySelector( '.plume-designer__preview iframe' );
 		// A wide frame says so, for themes that pick their header by device.
 		expect( large().getAttribute( 'src' ) ).toBe(
-			`${ PREVIEWS.editorial }&plume_wide=1`
+			`${ PREVIEWS.magazine }&plume_wide=1`
 		);
 		expect( large().getAttribute( 'sandbox' ) ).toBe( 'allow-same-origin' );
 
@@ -246,7 +246,7 @@ describe( 'DesignerModal', () => {
 
 		await press( 'Try again' );
 
-		expect( checked() ).toBe( 'editorial' );
+		expect( checked() ).toBe( 'magazine' );
 	} );
 
 	it( 'stays open and says why when the choice is not kept', async () => {
@@ -309,7 +309,7 @@ describe( 'DesignerModal', () => {
 		const width = jest
 			.spyOn( window.HTMLElement.prototype, 'clientWidth', 'get' )
 			.mockReturnValue( 600 );
-		await render( { selected: 'bold' } );
+		await render( { selected: 'mosaic' } );
 		await openAdjustments();
 
 		await adjust( 'Round' );
@@ -321,7 +321,7 @@ describe( 'DesignerModal', () => {
 				.at( -1 )
 				.getAttribute( 'src' )
 		).toBe(
-			`${ PREVIEWS.bold }&plume_colour=accent-2&plume_corners=round&plume_spacing=roomy&plume_wide=1`
+			`${ PREVIEWS.mosaic }&plume_colour=accent-2&plume_corners=round&plume_spacing=roomy&plume_wide=1`
 		);
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 		width.mockRestore();
@@ -329,9 +329,9 @@ describe( 'DesignerModal', () => {
 
 	it( 'saves an adjusted design under a free name and uses it', async () => {
 		const made = design( 'dabcdefghij', {
-			name: 'My Bold',
+			name: 'My Mosaic',
 			saved: true,
-			style: 'bold',
+			style: 'mosaic',
 			corners: 'round',
 		} );
 		apiFetch
@@ -342,10 +342,10 @@ describe( 'DesignerModal', () => {
 			} )
 			.mockResolvedValueOnce( {
 				design: made.id,
-				name: 'My Bold',
+				name: 'My Mosaic',
 				swatch: '#111',
 			} );
-		await render( { selected: 'bold' } );
+		await render( { selected: 'mosaic' } );
 		await openAdjustments();
 		await adjust( 'Round' );
 		// Choosing what the look already does is no adjustment.
@@ -358,8 +358,8 @@ describe( 'DesignerModal', () => {
 			path: '/plume/v1/page-designs',
 			method: 'POST',
 			data: {
-				name: 'My Bold',
-				style: 'bold',
+				name: 'My Mosaic',
+				style: 'mosaic',
 				colour: '',
 				corners: 'round',
 				spacing: '',
@@ -369,7 +369,7 @@ describe( 'DesignerModal', () => {
 		expect( sent().data ).toEqual( { design: made.id } );
 		expect( onUsed ).toHaveBeenCalledWith(
 			made.id,
-			{ name: 'My Bold', swatch: '#111' }
+			{ name: 'My Mosaic', swatch: '#111' }
 		);
 	} );
 
@@ -377,7 +377,7 @@ describe( 'DesignerModal', () => {
 		apiFetch
 			.mockResolvedValueOnce( KEEPER )
 			.mockRejectedValueOnce( { message: 'That name is taken.' } );
-		await render( { selected: 'bold' } );
+		await render( { selected: 'mosaic' } );
 		await openAdjustments();
 		await adjust( 'Round' );
 		await typeName( 'Nursery' );
@@ -425,7 +425,7 @@ describe( 'DesignerModal', () => {
 		} );
 		// The design it was based on takes its place, and the opener is told
 		// what its own design is now.
-		expect( container.textContent ).toContain( 'Adjust Bold' );
+		expect( container.textContent ).toContain( 'Adjust Mosaic' );
 		expect( onChanged ).toHaveBeenCalledWith( 'clear', {
 			name: 'Clear',
 			swatch: '#111',
@@ -436,6 +436,6 @@ describe( 'DesignerModal', () => {
 		apiFetch.mockResolvedValueOnce( CHOICE );
 		await render( { selected: 'dgone000000' } );
 
-		expect( checked() ).toBe( 'editorial' );
+		expect( checked() ).toBe( 'magazine' );
 	} );
 } );

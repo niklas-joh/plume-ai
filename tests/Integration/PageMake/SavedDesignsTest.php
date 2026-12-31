@@ -44,7 +44,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 	/**
 	 * Save a design through the route.
 	 *
-	 * @param array<string, string> $parts What differs from a plain Bold.
+	 * @param array<string, string> $parts What differs from a plain Mosaic.
 	 * @return \WP_REST_Response
 	 */
 	private function save( array $parts = [] ): \WP_REST_Response {
@@ -53,7 +53,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 			'/plume/v1/page-designs',
 			$parts + [
 				'name'  => 'Nursery',
-				'style' => 'bold',
+				'style' => 'mosaic',
 			]
 		);
 	}
@@ -111,7 +111,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 		$id = $answer->get_data()['id'];
 
 		$data = $this->rest_do( 'GET', '/plume/v1/design-choice' )->get_data();
-		$this->assertSame( [ $id, 'clear', 'editorial', 'bold' ], array_column( $data['designs'], 'id' ) );
+		$this->assertSame( [ $id, 'clear', 'magazine', 'mosaic' ], array_column( $data['designs'], 'id' ) );
 		$this->assertSame( 'square', $data['designs'][0]['corners'] );
 		$this->assertTrue( $data['canSave'] );
 
@@ -130,7 +130,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 
 		$this->assertStringContainsString( 'border-radius:0px', $content );
 		$drawn = PageSource::designs( PageSource::of( $post_id ) )[0]['design'];
-		$this->assertSame( 'bold', $drawn['style'] );
+		$this->assertSame( 'mosaic', $drawn['style'] );
 		$this->assertSame( 'square', $drawn['corners'] );
 
 		$this->rest_do(
@@ -138,7 +138,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 			"/plume/v1/page-designs/{$id}",
 			[
 				'name'    => 'Nursery',
-				'style'   => 'bold',
+				'style'   => 'mosaic',
 				'corners' => 'round',
 			]
 		);
@@ -189,7 +189,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 	public function test_a_name_is_needed_and_no_two_designs_share_one(): void {
 		$this->save();
 
-		foreach ( [ 'nursery', 'Bold' ] as $taken ) {
+		foreach ( [ 'nursery', 'Mosaic' ] as $taken ) {
 			$this->assertSame( 409, $this->save( [ 'name' => $taken ] )->get_status(), $taken );
 		}
 		foreach ( [ '   ', str_repeat( 'a', 41 ) ] as $unusable ) {

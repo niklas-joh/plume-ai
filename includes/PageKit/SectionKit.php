@@ -32,7 +32,16 @@ class SectionKit {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const LOOKS = [ 'clear', 'editorial', 'bold' ];
+	public const LOOKS = [ 'clear', 'magazine', 'mosaic' ];
+
+	/**
+	 * Section types whose layouts from an add-on this look draws, or null for every type. In any
+	 * other the section keeps the name of its layout, and has it again in a look that draws it.
+	 *
+	 * @since NEXT_VERSION
+	 * @var string[]|null
+	 */
+	protected const LAYOUTS = null;
 
 	/**
 	 * In place of a look, for a section added to a page made by hand: drawn as the first
@@ -117,8 +126,8 @@ class SectionKit {
 		$design = [ 'style' => $look ] + $design;
 
 		return match ( $look ) {
-			'editorial'   => new EditorialLook( false, $design ),
-			'bold'        => new BoldLook( false, $design ),
+			'magazine'    => new MagazineLook( false, $design ),
+			'mosaic'      => new MosaicLook( false, $design ),
 			self::AS_PAGE => new self( true ),
 			default       => new self( false, $design ),
 		};
@@ -279,7 +288,7 @@ class SectionKit {
 	}
 
 	/**
-	 * Draw a section in this kit's look. An opening with its picture behind the words is the same in every look.
+	 * Draw a section in this kit's look.
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $s      A checked section.
@@ -289,11 +298,8 @@ class SectionKit {
 	 * @return string
 	 */
 	private function draw( array $s, int $level, ?string $before, ?string $after ): string {
-		// `self` is this class's own drawing, whichever look is asking.
-		if ( 'hero' === $s['type'] && 'picture_behind' === $s['layout'] ) {
-			return self::build( $s, $level, $before, $after );
-		}
-		if ( '' !== $s['variant'] ) {
+		$behind = 'hero' === $s['type'] && 'picture_behind' === $s['layout'];
+		if ( '' !== $s['variant'] && ! $behind && \in_array( $s['type'], static::LAYOUTS ?? [ $s['type'] ], true ) ) {
 			$canvas = new LayoutCanvas( $this, $s, $level );
 			$inner  = self::arranged( $s['variant'], $canvas );
 			if ( '' !== $inner ) {
@@ -817,7 +823,7 @@ class SectionKit {
 	 * @param array<string, mixed> $card The card's surface.
 	 * @return array<string, mixed>
 	 */
-	private function on_section( string $tone, array $card ): array {
+	protected function on_section( string $tone, array $card ): array {
 		if ( 'plain' === $tone || isset( $this->surfaces()[ $tone ]['bg']['slug'] ) ) {
 			return $card;
 		}
@@ -977,9 +983,10 @@ class SectionKit {
 	 * @param array<string, string>|null $colour Colour, or null for the theme's.
 	 * @param string                     $size   Font size.
 	 * @param string                     $align  'center', or '' for none.
+	 * @param string                     $line   Line height.
 	 * @return string
 	 */
-	public function heading( string $title, int $level, ?array $colour, string $size, string $align = '' ): string {
+	public function heading( string $title, int $level, ?array $colour, string $size, string $align = '', string $line = '1.15' ): string {
 		// On a page made by hand, only the main heading of an opening keeps a size of its own.
 		$theme_size = $this->as_page && self::MAIN_SIZE !== $size;
 
@@ -989,6 +996,7 @@ class SectionKit {
 			[
 				'align'  => $align,
 				'colour' => $colour,
+				'line'   => $line,
 				'size'   => $theme_size ? null : self::scaled( $size, 'large' === $this->design['headings'] ? 1.2 : 1.0 ),
 			]
 		);

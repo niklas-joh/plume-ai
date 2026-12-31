@@ -272,6 +272,34 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertNotSame( '#eeeeee', $palette['soft']['bg'] );
 	}
 
+	public function test_all_readable_colours_of_its_own_are_stored_for_every_tone(): void {
+		$id            = $this->planned();
+		$this->replies = [
+			self::design(
+				[
+					'palette'  => [
+						'page'  => [ 'bg' => '#FFFFFF', 'ink' => '#000000' ],
+						'soft'  => [ 'bg' => '#F5F5F5', 'ink' => '#111111' ],
+						'deep'  => [ 'bg' => '#1A1A2E', 'ink' => '#E0E0E0' ],
+						'brand' => [ 'bg' => '#0A3D62', 'ink' => '#FFFFFF' ],
+					],
+					'every'    => [ 'all' => 'letter-spacing:0' ],
+					'sections' => [],
+				]
+			),
+		];
+
+		$response = $this->ask( $id, false );
+		$this->assertSame( 200, $response->get_status() );
+
+		$palette = PageList::get( $id )['design']['palette'];
+		$this->assertSame( [ 'bg' => '#ffffff', 'text' => '#000000' ], $palette['plain'] );
+		$this->assertSame( [ 'bg' => '#f5f5f5', 'text' => '#111111' ], $palette['soft'] );
+		$this->assertSame( [ 'bg' => '#1a1a2e', 'text' => '#e0e0e0' ], $palette['strong'] );
+		$this->assertSame( [ 'bg' => '#0a3d62', 'text' => '#ffffff' ], $palette['accent'] );
+		$this->assertStringContainsString( '--pl-page:#ffffff', $response->get_data()['preview'] );
+	}
+
 	public function test_styling_that_is_all_refused_is_asked_for_again_and_then_given_up(): void {
 		$id            = $this->planned();
 		$bad           = self::design(

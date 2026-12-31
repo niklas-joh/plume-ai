@@ -210,7 +210,7 @@ function PageButton( { card, ready, keepRequest, onApplied } ) {
 			disabled={ isBusy }
 			accessibleWhenDisabled
 			onClick={ async () => {
-				if ( await applyHere( card.change ) ) {
+				if ( await applyHere?.( card.change ) ) {
 					onApplied();
 				}
 			} }

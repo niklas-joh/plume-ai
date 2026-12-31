@@ -548,14 +548,11 @@ final class OutsideServer {
 		$app = self::app_name( $user_id );
 
 		$meta = [ TurnPersister::READ_OTHERS_KEY => true ];
+		$kept = null;
 		if ( '' === $change ) {
 			$until = \time() + ToolExecutor::plan_lifetime( $result );
 		} else {
-			$kept = KeptChange::find( $change, $user_id, $post_id );
-			// So that publishing it can be counted as a suggestion approved.
-			if ( null !== $kept ) {
-				KeptChange::update( $change, [ 'outside' => true ] + $kept );
-			}
+			$kept                       = KeptChange::find( $change, $user_id, $post_id );
 			$until                      = (int) ( $kept['until'] ?? \time() );
 			$meta[ EditCard::META_KEY ] = EditCard::make( $post_id, $title, '' ) + [ 'change' => $change ];
 		}
@@ -580,6 +577,13 @@ final class OutsideServer {
 		}
 		if ( '' === $change ) {
 			TurnPersister::remember_plan( $user_id, $chat_id, (int) $message, $result );
+		} elseif ( null !== $kept ) {
+			// So that saving it can be told to the app, and counted as a suggestion approved.
+			$at = [
+				'chat'    => $chat_id,
+				'message' => (int) $message,
+			];
+			KeptChange::update( $change, [ 'outside' => $at ] + $kept );
 		}
 		if ( null !== $old ) {
 			OutsideSuggestion::forget( $old, $user_id );

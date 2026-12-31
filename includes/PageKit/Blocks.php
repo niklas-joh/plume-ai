@@ -34,6 +34,34 @@ final class Blocks {
 	public const CARD_RADIUS = '8px';
 
 	/**
+	 * Spacer height that keeps a tile picture in view on a phone.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_SPACER = '15rem';
+
+	/**
+	 * Overlay and gradient base colour for picture tiles.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_OVERLAY = '#111111';
+
+	/**
+	 * Gradient that shades the words area of a picture tile.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_GRADIENT = 'linear-gradient(180deg,#11111100 0rem,#111111a6 4rem,#111111e6 100%)';
+
+	/**
+	 * Minimum height percentage for a picture tile cover block.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_MIN_HEIGHT = 100;
+
+	/**
 	 * A block with its comment delimiters.
 	 *
 	 * @since 2.7.0
@@ -635,9 +663,9 @@ final class Blocks {
 			'id'                 => $picture['id'],
 			'alt'                => $raw_alt,
 			'dimRatio'           => 0,
-			'customOverlayColor' => '#111111',
+			'customOverlayColor' => self::TILE_OVERLAY,
 			'isUserOverlayColor' => true,
-			'minHeight'          => 100,
+			'minHeight'          => self::TILE_MIN_HEIGHT,
 			'minHeightUnit'      => '%',
 			'contentPosition'    => 'bottom center',
 			'style'              => [ 'spacing' => [ 'padding' => $none ] ],
@@ -654,7 +682,7 @@ final class Blocks {
 		$styles['min-height'] = '100%';
 
 		// Keeps the picture in view where its column stands alone, as on a phone.
-		$room  = self::wrap( 'spacer', [ 'height' => '15rem' ], '<div aria-hidden="true" class="wp-block-spacer" style="height:15rem"></div>' );
+		$room  = self::wrap( 'spacer', [ 'height' => self::TILE_SPACER ], '<div aria-hidden="true" class="wp-block-spacer" style="height:' . self::TILE_SPACER . '"></div>' );
 		$white = [ 'hex' => '#ffffff' ];
 		$shade = '' === $words ? '' : self::box(
 			$words,
@@ -663,7 +691,7 @@ final class Blocks {
 					'text' => $white,
 					'link' => $white,
 				],
-				'gradient' => 'linear-gradient(180deg,#11111100 0rem,#111111a6 4rem,#111111e6 100%)',
+				'gradient' => self::TILE_GRADIENT,
 				'padding'  => [ '4.5rem', '1.5rem', '1.5rem', '1.5rem' ],
 			]
 		);
@@ -671,7 +699,7 @@ final class Blocks {
 		$html = '<div' . self::class_and_style( [ 'wp-block-cover', 'has-custom-content-position', 'is-position-bottom-center' ], $styles ) . '>'
 			// Written as in image(), for the same reason.
 			. '<img alt="' . $picture['alt'] . '" class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" data-object-fit="cover" src="' . $picture['url'] . '">'
-			. '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-0 has-background-dim" style="background-color:#111111"></span>'
+			. '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-0 has-background-dim" style="background-color:' . self::TILE_OVERLAY . '"></span>'
 			. '<div class="wp-block-cover__inner-container">' . self::join( [ $room, $shade ] ) . '</div></div>';
 
 		return self::wrap( 'cover', $attrs, $html );

@@ -197,6 +197,8 @@ abstract class AbstractLook extends SectionKit {
 	/**
 	 * The sizes and colours a layout of an add-on uses.
 	 *
+	 * @internal
+	 * @since NEXT_VERSION
 	 * @param string $tone Tone asked for, not used.
 	 * @return array<string, mixed>
 	 */
@@ -224,6 +226,8 @@ abstract class AbstractLook extends SectionKit {
 	/**
 	 * How a layout of an add-on draws a card.
 	 *
+	 * @internal
+	 * @since NEXT_VERSION
 	 * @param string $tone     Tone asked for, not used.
 	 * @param bool   $featured Whether it stands out.
 	 * @return array<string, mixed>
@@ -245,6 +249,8 @@ abstract class AbstractLook extends SectionKit {
 	/**
 	 * The section block around a layout of an add-on.
 	 *
+	 * @internal
+	 * @since NEXT_VERSION
 	 * @param array<string, mixed> $s      Checked section.
 	 * @param string               $inner  Blocks.
 	 * @param string|null          $before Tone of the section above, not used.
@@ -259,6 +265,8 @@ abstract class AbstractLook extends SectionKit {
 	/**
 	 * One line or paragraph, or nothing when it is empty.
 	 *
+	 * @internal
+	 * @since NEXT_VERSION
 	 * @param string $html  Escaped or converted text.
 	 * @param string $size  Font size, or '' for the theme's.
 	 * @param string $align 'center', or '' for none.
@@ -283,6 +291,8 @@ abstract class AbstractLook extends SectionKit {
 	 *
 	 * Sizes that grow with the screen are for large letters, where the theme's margins would be large too.
 	 *
+	 * @internal
+	 * @since NEXT_VERSION
 	 * @param string $text  Plain text.
 	 * @param string $size  Font size.
 	 * @param string $align 'center', or '' for none.

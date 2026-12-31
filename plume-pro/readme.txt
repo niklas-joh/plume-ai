@@ -78,6 +78,48 @@ The two plugins are released together, so they carry the same version number. Pl
 
 == Changelog ==
 
+= NEXT_VERSION =
+
+Start a new site with a guided setup, give your existing site a fresh look, and check for broken links and missing search descriptions every month.
+
+**New features**
+
+* Get a richer mix of openings, picture sections and cards in the Magazine and Mosaic designs, each arranged to suit the layout.
+* Choose how Plume lays out your pages: Clear for a simple read, Magazine for a front-page feel, or Mosaic to arrange words and pictures as tiles.
+* Open a planned post in the editor, ask for changes in the chat beside it, and schedule it for the day you choose.
+* Review any post still waiting for approval before updating, as the update clears the previous review list.
+* Check your site every month and receive an email when new broken links or pages without a search description appear.
+* Find links that lead nowhere and pages without a search description, put them right together, and restore everything with one press.
+* Update your phone number or email across your whole site, check every place found, change them together and restore with one press.
+* Get a wider mix of layouts when Plume sets up your site, each chosen to suit your words and pictures.
+* Give an existing site a fresh look, compare it with your current pages before you publish, and restore everything with one press if you change your mind.
+* Decide who on your site can use Plume, from every contributor to administrators only.
+* Create more posts with your monthly credits, as each new draft now uses fewer.
+* Get a wider mix of layouts for openings, pictures, cards, prices and quotes when you ask Plume for a page in chat.
+* Start a new site by answering a few questions, see your homepage in every design, and publish all your main pages at once.
+* Plan your week straight away, skip a week or pause the plan from Activity, all in one place.
+* Find your way faster in a shorter Plume menu, with your plan, credits and licence gathered in one Settings screen.
+* Plan your coming week at any time with one press, and choose separately whether Plume runs the plan for you every week.
+* See your calendar, your weekly plan and all items waiting for review side by side in one screen.
+* See when version 3.0 is planned, at the end of January 2027, and start getting ready at your own pace.
+* Enjoy a warm, clear new look across all your Plume screens.
+
+**Bug fixes**
+
+* See everything waiting for your review at a glance on the Plume home screen.
+* Use Write from post on the Images screen for 1 credit when paying with Plume credits.
+* Move between months in the calendar using clear arrow icons.
+* Start working on Plume Pro screens straight away, while your licence is checked in the background.
+* Work in a cleaner Plume, with screens that show your controls and only the notes that matter.
+* Keep picture making in check on busy sites, with a shared limit of 100 pictures an hour for an AI connected in WordPress.
+* See a run that is waiting to retry listed under Upcoming.
+* Choose which AI writes for you: SEO details, post drafts and picture descriptions all come from the one you pick in Plume.
+* Read in the readme and suggested privacy text how often Plume Pro checks your licence.
+
+**Performance**
+
+* Open the Plume home screen smoothly, whatever the size of your site.
+
 = 2.7.0 - 2026-12-25 =
 
 Connect Claude through your WordPress AI connector, make your Pro credits go further in chat, and open your account from the Plume AI menu.

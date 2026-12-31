@@ -128,7 +128,7 @@ Make pages in new designs, create featured images with your Plume credits, and o
 * **AI services**: *Fix*: See clearly when the AI connected in WordPress cannot answer, with a pointer to where you can check it.
 * **Settings**: *New*: Find Plume straight from the Plugins screen, alongside the rest of your site's tools.
 * **Settings**: *New*: See when version 3.0 is planned, at the end of January 2027, and start getting ready at your own pace.
-* **Plume Pro**: *New*: Spot in chat when text inside shortcodes is missing from a new page version, so you can catch it before anything goes live.
+* **Plume Pro**: *New*: Spot in chat when text inside shortcodes is missing from a new page version.
 * **General**: *New*: Pick from three more page designs: Showcase, which fills the width with pictures, Sidebar, which adds a coloured rail beside your words, and Poster, which lets bold type speak for itself.
 * **General**: *New*: Choose how Plume lays out your pages: Clear for a simple read, Magazine for a front-page feel, or Mosaic to arrange words and pictures as tiles.
 * **General**: *New*: Find Plume AI under its new name, Plume AI Agent, your assistant that writes posts, builds pages and handles SEO when you ask.

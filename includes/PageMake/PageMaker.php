@@ -11,8 +11,8 @@ namespace Plume\PageMake;
 
 use Plume\DB\ConversationStore;
 use Plume\PageEdit\InlineText;
-use Plume\PageKit\DesignSettings;
 use Plume\PageKit\ContactForms;
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionList;
 
 if ( ! defined( 'ABSPATH' ) ) {

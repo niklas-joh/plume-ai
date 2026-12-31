@@ -76,7 +76,6 @@ final class PageList {
 				'title'        => $title,
 				'sections'     => $sections,
 				'to_check'     => $to_check,
-				'background'   => $light ? 'light' : '',
 				// The design the card shows until another is picked on it.
 				'look'         => PageLooks::choose( null, $user_id ),
 				'created'      => \time(),
@@ -84,7 +83,7 @@ final class PageList {
 				'message'      => 0,
 				'post_id'      => 0,
 				'made'         => false,
-			],
+			] + ( $light ? [ 'background' => 'light' ] : [] ),
 			'',
 			false
 		);

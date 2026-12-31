@@ -85,7 +85,7 @@ final class DesignSettings {
 	 * Whether a design was asked to have no dark background.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $design Settings.
+	 * @param array<string, mixed> $design Design, list entry, or tool arguments.
 	 * @return bool
 	 */
 	public static function light( array $design ): bool {

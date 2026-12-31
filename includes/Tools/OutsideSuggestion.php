@@ -54,10 +54,11 @@ final class OutsideSuggestion {
 	 * @since NEXT_VERSION
 	 * @param int $number  The suggestion's number, which is its chat's.
 	 * @param int $user_id Who asks.
-	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array}|null
+	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array, approved?: bool, opened?: array{page: string[], parts: string[]}}|null
 	 *         `kind` is `create` or `update` for a post and `page` for changes to a page's parts. `replies`
-	 *         holds the chat from that version on. Null when the chat is gone, someone else's, or
-	 *         was not made by another app.
+	 *         holds the chat from that version on. `approved` and `opened` are as note_saved() and
+	 *         note_opened() left them. Null when the chat is gone, someone else's, or was not made by
+	 *         another app.
 	 */
 	public static function find( int $number, int $user_id ): ?array {
 		$chats = new ConversationStore();
@@ -206,11 +207,16 @@ final class OutsideSuggestion {
 				: [] );
 		}
 
+		$note = 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page without it.';
+		if ( 'discarded' === OutsideCard::pressed( $found ) ) {
+			$note = 'The person discarded it on Plume\'s card.';
+		} elseif ( isset( $found['opened'] ) ) {
+			$note = 'The person opened it in the editor. It reads as approved once the saved page holds it.';
+		}
+
 		return $told + [
 			'status' => 'not_waiting',
-			'note'   => 'discarded' === OutsideCard::pressed( $found )
-				? 'The person discarded it on Plume\'s card.'
-				: 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page without it.',
+			'note'   => $note,
 		];
 	}
 

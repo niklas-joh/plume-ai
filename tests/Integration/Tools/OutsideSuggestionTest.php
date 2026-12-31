@@ -544,7 +544,9 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 		);
 
 		$this->assertSame( 200, $applied->get_status() );
-		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+		$told = $this->check( $first['suggestion'] );
+		$this->assertSame( 'not_waiting', $told['status'] );
+		$this->assertStringContainsString( 'in the editor', $told['note'] );
 
 		// Saved with something else changed, but not the suggested words.
 		$this->save_page( $page, str_replace( 'Opening hours', 'When we open', self::PAGE ) );

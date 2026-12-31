@@ -136,6 +136,50 @@ class BackgroundRemovalTest extends IntegrationTestCase {
 		return $id;
 	}
 
+	/**
+	 * A JPEG in the media library that carries an EXIF Orientation=6 tag, so BackgroundRemoval
+	 * must rotate it via upright() before stripping metadata and sending.
+	 */
+	private function sideways_photo(): int {
+		$image = imagecreatetruecolor( 40, 30 );
+		ob_start();
+		imagejpeg( $image );
+		$jpeg = (string) ob_get_clean();
+		imagedestroy( $image );
+
+		// Minimal APP1/EXIF segment: little-endian TIFF with one IFD entry, Orientation=6 (90° CW).
+		$exif_data     = "Exif\x00\x00"
+			. 'II'                   // Little-endian byte order.
+			. "\x2A\x00"             // TIFF magic: 42.
+			. "\x08\x00\x00\x00"    // IFD0 at offset 8 from TIFF start.
+			. "\x01\x00"             // One IFD entry.
+			. "\x12\x01"             // Tag 0x0112: Orientation.
+			. "\x03\x00"             // Type: SHORT.
+			. "\x01\x00\x00\x00"    // Count: 1.
+			. "\x06\x00\x00\x00"    // Value: 6 (90° clockwise).
+			. "\x00\x00\x00\x00";   // Next IFD offset: none.
+		$app1          = "\xFF\xE1" . pack( 'n', strlen( $exif_data ) + 2 ) . $exif_data;
+		$jpeg_sideways = "\xFF\xD8" . $app1 . substr( $jpeg, 2 );
+
+		$file = get_temp_dir() . 'plume-sideways-' . wp_generate_password( 6, false ) . '.jpg';
+		file_put_contents( $file, $jpeg_sideways );
+
+		$id = self::factory()->attachment->create_upload_object( $file );
+		wp_update_post(
+			[
+				'ID'          => $id,
+				'post_title'  => 'Sideways photo',
+				'post_author' => get_current_user_id(),
+			]
+		);
+
+		// Restore the orientation tag if WordPress auto-rotated during metadata generation,
+		// so the test always exercises the upright() path.
+		file_put_contents( (string) get_attached_file( $id ), $jpeg_sideways );
+
+		return $id;
+	}
+
 	/** @param array<string, mixed> $params Further parameters. */
 	private function ask( int $id, array $params = [] ): \WP_REST_Response {
 		return $this->rest_do( 'POST', '/plume/v1/images/background', [ 'attachment_id' => $id ] + $params );
@@ -179,6 +223,21 @@ class BackgroundRemovalTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( self::SECRET_NOTE, $args['body'] );
 		$this->assertSame( 'Bearer test-site-token', $args['headers']['Authorization'] );
 		$this->assertSame( 0, $args['redirection'] );
+	}
+
+	public function test_a_sideways_jpeg_is_straightened_before_sending_and_leaves_no_temp_files(): void {
+		$id      = $this->sideways_photo();
+		$tmp_dir = get_temp_dir();
+		$before  = glob( $tmp_dir . 'plume-photo*' ) ?: [];
+
+		$response = $this->ask( $id );
+
+		$this->assertSame( 200, $response->get_status() );
+		$args = $this->sent[0]['args'];
+		$this->assertStringStartsWith( "\xFF\xD8", $args['body'] );
+		$this->assertStringNotContainsString( "Exif\x00\x00", $args['body'] );
+		$after = glob( $tmp_dir . 'plume-photo*' ) ?: [];
+		$this->assertSame( $before, $after, 'Temp files from upright() must all be cleaned up.' );
 	}
 
 	public function test_only_someone_who_may_upload_and_edit_the_picture_may_use_it(): void {

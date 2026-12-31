@@ -84,10 +84,10 @@ Start a new site with a guided setup, give your existing site a fresh look, and 
 
 **New features**
 
+* Approve any post still waiting for review before you update, as the update removes those left in the old review list.
 * Get a richer mix of openings, picture sections and cards in the Magazine and Mosaic designs, each arranged to suit the layout.
-* Choose how Plume lays out your pages: Clear for a simple read, Magazine for a front-page feel, or Mosaic to arrange words and pictures as tiles.
+* Choose from six page designs, each with its own layout: Clear, Magazine, Mosaic, Showcase with pictures from edge to edge, Sidebar with a coloured rail beside your words, and Poster with very large type.
 * Open a planned post in the editor, ask for changes in the chat beside it, and schedule it for the day you choose.
-* Review any post still waiting for approval before updating, as the update clears the previous review list.
 * Check your site every month and receive an email when new broken links or pages without a search description appear.
 * Find links that lead nowhere and pages without a search description, put them right together, and restore everything with one press.
 * Update your phone number or email across your whole site, check every place found, change them together and restore with one press.

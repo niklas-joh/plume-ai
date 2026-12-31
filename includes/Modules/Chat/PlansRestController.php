@@ -415,8 +415,7 @@ class PlansRestController {
 			if ( $request->get_param( 'keep' ) ) {
 				\wp_save_post_revision( (int) $plan['post_id'] );
 				if ( ! empty( $plan['outside'] ) ) {
-					$titled = \in_array( 'title', \array_column( $preview['changes'], 'field' ), true );
-					OutsideSuggestion::note_opened( $plan, $preview['post']['content'], $preview['saves'], $titled ? $preview['saves_title'] : null );
+					OutsideSuggestion::note_opened( $plan, $preview['post']['content'], $preview['saves'], $preview['saves_title'] ?? null );
 				}
 			}
 		}

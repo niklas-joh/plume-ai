@@ -294,7 +294,11 @@ final class OutsideSuggestion {
 			} elseif ( 'BR' === $tag ) {
 				$read .= ' ';
 			} else {
-				$read .= $closer ? "</{$tag}>" : "<{$tag} {$html->get_attribute( 'href' )} {$html->get_attribute( 'src' )} {$html->get_attribute( 'alt' )}>";
+				$attrs = \implode(
+					' ',
+					\array_filter( [ $html->get_attribute( 'href' ), $html->get_attribute( 'src' ), $html->get_attribute( 'alt' ) ] )
+				);
+				$read .= $closer ? "</{$tag}>" : "<{$tag}" . ( '' !== $attrs ? " {$attrs}" : '' ) . '>';
 			}
 		}
 
@@ -334,7 +338,7 @@ final class OutsideSuggestion {
 	 * change wrote there, whatever else was edited.
 	 *
 	 * @param \WP_Post|null $post   The post or page.
-	 * @param mixed         $opened As note_opened() kept it.
+	 * @param mixed         $opened As note_opened() kept it: array{lines?: string[], new?: string[], title?: string}.
 	 * @return bool
 	 */
 	private static function saved_holds( ?\WP_Post $post, mixed $opened ): bool {

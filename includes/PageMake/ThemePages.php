@@ -594,6 +594,28 @@ final class ThemePages {
 	}
 
 	/**
+	 * What the model changing a made page is told when the theme shows its title. Without it,
+	 * asked to remove a title that shows twice, it can neither tell where the other one comes
+	 * from nor say that no change to the page removes it.
+	 *
+	 * @since NEXT_VERSION
+	 * @param \WP_Post $post Page or post being changed.
+	 * @return string The instruction, or '' unless Plume made this page on a theme whose title it
+	 *                could not turn off, and no other template was chosen since.
+	 */
+	public static function repeated_title_rule( \WP_Post $post ): string {
+		if ( 'page' !== $post->post_type ) {
+			return '';
+		}
+		$made = \get_post_meta( $post->ID, PageMaker::META, true );
+		if ( ! self::was_made( $made ) || empty( $made['shows_title'] ) || '' !== (string) \get_page_template_slug( $post ) ) {
+			return '';
+		}
+
+		return 'The theme shows the page title as a heading above the page, outside its content, so no change to the page removes it. If the first heading of the page repeats that title and the person wants one of them gone, reword that heading, and say that the title above the page comes from their theme and stays.';
+	}
+
+	/**
 	 * The settings of meta_of() as they are written over what a page holds. A theme that keeps all
 	 * of a page's choices in one value gets only its own keys changed there.
 	 *

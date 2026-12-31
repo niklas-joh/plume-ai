@@ -329,7 +329,17 @@ GUIDE;
 	public static function word_rules(): string {
 		return <<<'GUIDE'
 Words: plain text. In text, points and answers you may use **bold**, *italic* and [words](address). Links start with https://, mailto:, tel: or /. Put a web address behind words, never alone. No HTML and no [shortcodes].
-GUIDE;
+GUIDE . ' ' . self::time_rule();
+	}
+
+	/**
+	 * How times are written, for a new page and for a change to one.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function time_rule(): string {
+		return 'In the words you write, always give a time in digits, such as 8:00, never in words. A range of times or dates may use a hyphen, such as 8:00-16:00.';
 	}
 
 	/**

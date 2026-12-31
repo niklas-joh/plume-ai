@@ -12,10 +12,13 @@ namespace Plume\Tests\Integration\PageEdit;
 use Plume\DB\Schema;
 use Plume\PageEdit\BeforeCopies;
 use Plume\PageEdit\PageChangeRequest;
+use Plume\PageEdit\PageEditing;
 use Plume\PageEdit\PageEditor;
 use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageSource;
+use Plume\PageMake\ThemePages;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tests\Integration\IntegrationTestCase;
@@ -147,6 +150,46 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertNotNull( wp_get_ability( 'plume/' . str_replace( '_', '-', $sent['tools'][0]['name'] ) ) );
 		$read = ToolCall::as_user( $this->editor, static fn() => wp_get_ability( 'plume/get-page-parts' )->execute( [ 'post_id' => $id ] ) );
 		$this->assertSame( $read['changes_format'], $sent['tools'][0]['parameters'] );
+	}
+
+	public function test_a_change_to_a_made_page_under_a_theme_title_is_told_where_that_title_comes_from(): void {
+		$id = $this->page( [ self::HEADING, self::WORDS ] );
+		update_post_meta( $id, PageMaker::META, [ 'shows_title' => true ] );
+		$this->replies = [ $this->proposes( [ $this->words( 1, 'When to come' ) ] ) ];
+
+		$this->assertSame( 200, $this->ask( $id, [ self::HEADING, self::WORDS ] )->get_status() );
+
+		$rule = ThemePages::repeated_title_rule( get_post( $id ) );
+		$this->assertNotSame( '', $rule );
+		$this->assertStringContainsString( $rule, $this->calls[0]['system'] );
+		// Chat beside the page is told too, so it does not send the person to rename the page.
+		$this->assertStringContainsString( $rule, PageEditing::chat_rules( get_post( $id ), $this->editor ) );
+	}
+
+	public function test_a_swap_of_a_repeated_title_says_why_the_other_one_stays(): void {
+		$id = $this->page( [ self::HEADING, self::WORDS ], [ 'post_title' => 'Opening hours' ] );
+		update_post_meta( $id, PageMaker::META, [ 'shows_title' => true ] );
+		$requests = PageChangeRequest::for_current_user();
+		$swap     = static fn( string $find ): array => [
+			[
+				'find'    => $find,
+				'replace' => 'When to come',
+			],
+		];
+
+		$this->assertStringContainsString( 'comes from your theme', $requests->propose_words( $id, $swap( 'Opening hours' ) )['answer'] );
+		$this->assertSame( '', $requests->propose_words( $id, $swap( 'Monday to Friday' ) )['answer'] );
+		$this->assertSame( [], $this->calls );
+	}
+
+	public function test_new_pages_and_changes_to_them_are_told_to_write_times_in_digits(): void {
+		$id            = $this->page( [ self::HEADING, self::WORDS ] );
+		$this->replies = [ $this->proposes( [ $this->words( 1, 'When to come' ) ] ) ];
+
+		$this->assertSame( 200, $this->ask( $id, [ self::HEADING, self::WORDS ] )->get_status() );
+
+		$this->assertStringContainsString( SectionList::time_rule(), $this->calls[0]['system'] );
+		$this->assertStringContainsString( SectionList::time_rule(), SectionList::guide() );
 	}
 
 	public function test_words_sent_by_the_chat_model_are_swapped_with_no_second_request(): void {

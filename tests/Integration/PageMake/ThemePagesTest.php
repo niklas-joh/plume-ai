@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageMake;
 
+use Plume\PageMake\PageMaker;
 use Plume\PageMake\ThemePages;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -83,5 +84,33 @@ class ThemePagesTest extends IntegrationTestCase {
 
 		$theme = 'hello-elementor';
 		$this->assertSame( '', ThemePages::title_rule() );
+	}
+
+	/**
+	 * Only a page Plume made under a title it could not turn off is told about that title.
+	 *
+	 * @return void
+	 */
+	public function test_only_a_made_page_under_a_theme_title_gets_the_repeated_title_rule(): void {
+		$rule = static fn( int $id ): string => ThemePages::repeated_title_rule( get_post( $id ) );
+		$page = static function ( ?bool $shows_title, string $type = 'page' ): int {
+			$id = self::factory()->post->create( [ 'post_type' => $type ] );
+			if ( null !== $shows_title ) {
+				update_post_meta( $id, PageMaker::META, [ 'shows_title' => $shows_title ] );
+			}
+
+			return $id;
+		};
+
+		$made = $page( true );
+
+		$this->assertStringContainsString( 'comes from their theme', $rule( $made ) );
+		$this->assertSame( '', $rule( $page( false ) ), 'Plume turned the title off.' );
+		$this->assertSame( '', $rule( $page( null ) ), 'Not a page Plume made.' );
+		$this->assertSame( '', $rule( $page( true, 'post' ) ) );
+
+		// Another template may print no title, so nothing is claimed.
+		update_post_meta( $made, '_wp_page_template', 'page-no-title' );
+		$this->assertSame( '', $rule( $made ) );
 	}
 }

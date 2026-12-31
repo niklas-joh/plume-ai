@@ -184,6 +184,25 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertSame( [], $this->calls );
 	}
 
+	public function test_a_repeated_title_is_recognised_whichever_apostrophe_it_is_typed_with(): void {
+		$heading = str_replace( 'Opening hours', 'Anna’s studio', self::HEADING );
+		$id      = $this->page( [ $heading, self::WORDS ], [ 'post_title' => 'Anna’s studio' ] );
+		update_post_meta( $id, PageMaker::META, [ 'shows_title' => true ] );
+
+		$result = PageChangeRequest::for_current_user()->propose_words(
+			$id,
+			[
+				[
+					'find'    => "Anna's studio",
+					'replace' => 'When to come',
+				],
+			]
+		);
+
+		$this->assertNotNull( $result );
+		$this->assertStringContainsString( 'comes from your theme', $result['answer'] );
+	}
+
 	public function test_new_pages_and_changes_to_them_are_told_to_write_times_in_digits(): void {
 		$id            = $this->page( [ self::HEADING, self::WORDS ] );
 		$this->replies = [ $this->proposes( [ $this->words( 1, 'When to come' ) ] ) ];

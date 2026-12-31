@@ -320,7 +320,8 @@ final class PageChangeRequest {
 		if ( '' === ThemePages::repeated_title_rule( $post ) ) {
 			return false;
 		}
-		$plain = static fn( mixed $text ): string => \is_string( $text ) ? mb_strtolower( trim( \html_entity_decode( $text, ENT_QUOTES | ENT_HTML5 ) ) ) : '';
+		// The same characters count as the same as when the words are looked for.
+		$plain = static fn( mixed $text ): string => \is_string( $text ) ? mb_strtolower( trim( strtr( \html_entity_decode( $text, ENT_QUOTES | ENT_HTML5 ), WordSwap::PLAIN ) ) ) : '';
 
 		return \in_array( $plain( $post->post_title ), array_map( $plain, array_column( $words, 'find' ) ), true );
 	}

@@ -193,8 +193,8 @@ could not be run says "not run" and why, and is never written up as verified.
   `feat(scope):`, `fix(scope):`, `chore(scope):`, `docs(scope):`, `refactor(scope):`, `test(scope):`
   Scope is strongly recommended (CI warns if absent). A PR title that is not a valid
   conventional commit will cause the "Commit convention (PR title)" check to fail.
-- Include a short summary in the PR body. The test plan and assumptions go in the verification
-  comment (see "What goes where on a PR").
+- Include a short summary in the PR body. The test plan and assumptions go in the
+  verification record in the working thread (see "What goes where on a PR").
 - Fill in the `## Changelog` section of `.github/pull_request_template.md` for every `feat`, `fix` or `perf` PR, and for any PR that changes what Plume Pro gives,
   using the rules in "Writing the Changelog line" below. Write `Changelog: none` when site owners will not
   notice the change. The squash commit holds only the PR title, so the release summary reads these lines from

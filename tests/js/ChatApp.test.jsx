@@ -414,7 +414,7 @@ describe( 'ChatApp', () => {
 				'SEO fields saved for ‘Launch post’.'
 			);
 			expect( group.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
-				'https://example.test/wp-admin/post.php?post=7&action=edit'
+				'https://example.test/wp-admin/post.php?post=7&action=edit&plume_chat=1&plume_conversation=1'
 			);
 		} );
 	} );
@@ -712,6 +712,38 @@ describe( 'ChatApp', () => {
 			expect( container.querySelector( '.plume-home' ) ).not.toBeNull();
 			expect( container.querySelector( '.plume-load-error' ) ).toBeNull();
 		} );
+	} );
+
+	it( 'falls back to host.lastChat when the post has no conversations of its own', async () => {
+		const { ChatHostContext, OWN_SCREEN } = require(
+			'../../src/admin/components/Chat/ChatHost'
+		);
+		const apiFetch = require( '@wordpress/api-fetch' );
+		// apiFetch is already mocked to resolve with [] in beforeEach, so the
+		// conversations list returns [] and the ?? operator falls back to lastChat.
+
+		const editorHost = {
+			...OWN_SCREEN,
+			post: { id: 1, title: 'Test post', type: 'post' },
+			lastChat: 42,
+		};
+
+		await act( async () => {
+			root.render(
+				<ChatHostContext.Provider value={ editorHost }>
+					<ChatApp />
+				</ChatHostContext.Provider>
+			);
+		} );
+
+		const fetched = apiFetch.mock.calls
+			.map( ( [ args ] ) => args )
+			.filter(
+				( a ) =>
+					a.path === '/plume/v1/conversations/42/messages' &&
+					! a.method
+			);
+		expect( fetched ).toHaveLength( 1 );
 	} );
 
 	it( 'sends the default provider and the chat model, whatever the browser kept', async () => {

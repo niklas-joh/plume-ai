@@ -120,6 +120,22 @@ body.plume-chat-docked .interface-interface-skeleton {
 	display: flex;
 }
 
+/* The last reply of the chat the person came from, two lines of it. */
+.plume-chat__peek {
+	display: -webkit-box;
+	overflow: hidden;
+	margin: 0 var(--plume-space-3) var(--plume-space-2);
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
 /* While the person types in the post, only the handle stays. */
 .plume-chat-column.is-folded .plume-chat-column__inner > :not(.plume-chat-handle) {
 	display: none;

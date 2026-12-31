@@ -227,6 +227,105 @@ describe( 'the chat beside the post', () => {
 		expect( column().querySelector( 'h1' ) ).toBeNull();
 	} );
 
+	describe( 'the chat the person came from', () => {
+		const MESSAGES = [
+			{ id: 1, role: 'user', content: 'Suggest a contact page' },
+			{ id: 2, role: 'assistant', content: 'Here is **Contact**.' },
+		];
+		const peek = () => column().querySelector( '.plume-chat__peek' );
+		const read = ( id ) =>
+			asked( `/plume/v1/conversations/${ id }/messages` );
+		const arriveFrom = ( query ) =>
+			window.history.replaceState( null, '', `?post=12&${ query }` );
+		const onPhone = () => {
+			window.matchMedia = () => ( {
+				matches: true,
+				addEventListener() {},
+				removeEventListener() {},
+			} );
+		};
+
+		beforeEach( () => window.sessionStorage.clear() );
+		afterEach( () => {
+			window.sessionStorage.clear();
+			window.history.replaceState( null, '', '/' );
+			delete window.matchMedia;
+		} );
+
+		it( 'is the one the link names, though the post is not its first', async () => {
+			arriveFrom( 'plume_chat=1&plume_conversation=42' );
+
+			await mount( { messages: MESSAGES } );
+
+			expect( read( 42 ) ).toHaveLength( 1 );
+			expect( column().textContent ).toContain(
+				'Suggest a contact page'
+			);
+		} );
+
+		it( 'comes back after a reload, which drops the address', async () => {
+			window.sessionStorage.setItem( 'plume_chat_12', '42' );
+
+			await mount( { messages: MESSAGES } );
+
+			expect( read( 42 ) ).toHaveLength( 1 );
+		} );
+
+		it( 'gives way to the post’s own newer chat after a reload', async () => {
+			window.sessionStorage.setItem( 'plume_chat_12', '42' );
+
+			await mount( { list: [ { id: 9 } ], messages: MESSAGES } );
+
+			expect( read( 9 ) ).toHaveLength( 1 );
+			expect( read( 42 ) ).toHaveLength( 0 );
+		} );
+
+		it( 'shows its last reply above the box on a phone, a tap opening it all', async () => {
+			onPhone();
+			arriveFrom( 'plume_page=1&plume_conversation=42' );
+
+			await mount( { open: false, messages: MESSAGES } );
+
+			expect( peek().textContent ).toBe( 'Here is Contact.' );
+			expect( column().classList ).toContain( 'is-dock' );
+			expect( document.activeElement ).not.toBe( box() );
+
+			await act( async () => peek().click() );
+
+			expect( column().classList ).not.toContain( 'is-dock' );
+			expect( peek() ).toBeNull();
+		} );
+
+		it( 'shows the box for this visit to a person who had put it away', async () => {
+			onPhone();
+			editor.setState( { preferences: { 'plume/chatDocked': false } } );
+			arriveFrom( 'plume_chat=1&plume_conversation=42' );
+
+			await mount( { open: false, messages: MESSAGES } );
+
+			expect( column().classList ).toContain( 'is-dock' );
+			expect( editor.state.preferences[ 'plume/chatDocked' ] ).toBe(
+				false
+			);
+
+			await click( 'Close', column() );
+
+			expect( column().classList ).not.toContain( 'is-dock' );
+		} );
+
+		it( 'shows no last reply to a person who did not come from a chat', async () => {
+			onPhone();
+
+			await mount( {
+				open: false,
+				list: [ { id: 9 } ],
+				messages: MESSAGES,
+			} );
+
+			expect( peek() ).toBeNull();
+		} );
+	} );
+
 	it( "offers another try when the post's earlier chat cannot be read", async () => {
 		editor.setState( { preferences: { 'plume/chatOpen': true } } );
 		mockApi();
@@ -536,7 +635,9 @@ describe( 'the chat beside the post', () => {
 		const links = Array.from( column().querySelectorAll( 'a' ) )
 			.filter( ( a ) => a.textContent.includes( 'Open in editor' ) )
 			.map( ( a ) => a.getAttribute( 'href' ) );
-		expect( links ).toEqual( [ '/edit-99' ] );
+		expect( links ).toEqual( [
+			'http://localhost/edit-99?plume_chat=1&plume_conversation=9',
+		] );
 	} );
 
 	it( 'locks saving when a reply says the open post was already changed', async () => {
@@ -853,20 +954,29 @@ describe( 'the chat beside the post', () => {
 
 		it.each( [
 			[ 'opens on a wide screen', 1600, true ],
-			[ 'stays closed on a narrower one', 1200, false ],
-		] )( 'for a page opened from its card, %s', async ( _, width, open ) => {
-			const before = window.innerWidth;
-			window.innerWidth = width;
-			window.history.replaceState( null, '', '?post=12&plume_page=1' );
-			try {
-				await mount( { open: false } );
+			[ 'opens on a smaller computer screen', 1200, true ],
+			[ 'stays closed where the page would be squeezed', 1000, false ],
+		] )(
+			'for a page opened from its card, %s',
+			async ( _, width, open ) => {
+				const before = window.innerWidth;
+				window.innerWidth = width;
+				// The address a page card gives.
+				window.history.replaceState(
+					null,
+					'',
+					'?post=12&plume_page=1&plume_chat=1'
+				);
+				try {
+					await mount( { open: false } );
 
-				expect( column().hidden ).toBe( ! open );
-			} finally {
-				window.history.replaceState( null, '', '/' );
-				window.innerWidth = before;
+					expect( column().hidden ).toBe( ! open );
+				} finally {
+					window.history.replaceState( null, '', '/' );
+					window.innerWidth = before;
+				}
 			}
-		} );
+		);
 	} );
 
 	describe( 'a change to the post', () => {

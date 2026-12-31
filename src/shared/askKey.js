@@ -15,7 +15,7 @@ export function askKey( postId ) {
  * editor's chat is the same one.
  *
  * @example
- * keepAsk( 7, 'New hours', { change: card.change }, chatFromUrl() );
+ * keepAsk( 7, 'New hours', { change: card.change }, openChatId() );
  *
  * @param {number}  postId      Post or page.
  * @param {string}  request     What the person asked, '' to put no words back.
@@ -51,5 +51,44 @@ export function dropAsk( postId ) {
 		window.sessionStorage.removeItem( askKey( postId ) );
 	} catch {
 		// Nothing was kept.
+	}
+}
+
+/**
+ * The chat a post or page was last opened with from another screen. The editor
+ * rewrites its own address, so this is what a reload goes by.
+ *
+ * @param {number} postId Post or page.
+ * @return {?number} Chat ID, or null.
+ */
+export function notedChat( postId ) {
+	try {
+		return (
+			Number(
+				window.sessionStorage.getItem( `plume_chat_${ postId }` )
+			) || null
+		);
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Notes the chat for `notedChat`.
+ *
+ * @param {number} postId Post or page.
+ * @param {number} chat   The chat it was opened with.
+ *
+ * @example
+ * noteChat( 7, 12 );
+ */
+export function noteChat( postId, chat ) {
+	try {
+		window.sessionStorage.setItem(
+			`plume_chat_${ postId }`,
+			String( chat )
+		);
+	} catch {
+		// Storage is blocked: a reload opens the post's own chat.
 	}
 }

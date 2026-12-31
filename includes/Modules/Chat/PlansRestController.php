@@ -17,6 +17,7 @@ use Plume\Core\RestApi;
 use Plume\DB\ConversationStore;
 use Plume\PageEdit\PageChangeRequest;
 use Plume\Telemetry\Telemetry;
+use Plume\Tools\OutsideSuggestion;
 use Plume\Tools\PlanApplier;
 use Plume\Tools\PlanChanges;
 use Plume\Tools\PostSaver;
@@ -413,6 +414,11 @@ class PlansRestController {
 			// Autosave writes a draft in place, and core keeps no copy of a post never saved twice.
 			if ( $request->get_param( 'keep' ) ) {
 				\wp_save_post_revision( (int) $plan['post_id'] );
+				if ( ! empty( $plan['outside'] ) ) {
+					// Only a title the review lists as changed, or the old one would read as saved already.
+					$titled = \in_array( 'title', \array_column( $preview['changes'], 'field' ), true );
+					OutsideSuggestion::note_opened( $plan, $preview['post']['content'], $preview['saves'], $titled ? ( $preview['saves_title'] ?? null ) : null );
+				}
 			}
 		}
 

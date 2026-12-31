@@ -120,34 +120,6 @@ final class PageParts {
 	}
 
 	/**
-	 * One fingerprint per part, in page order, of what the part is and holds but not where it
-	 * sits. The same words give the same fingerprint however the block was written out.
-	 *
-	 * @since NEXT_VERSION
-	 * @param string $content Page content.
-	 * @return string[] Empty when the content cannot be read into parts.
-	 */
-	public static function fingerprints( string $content ): array {
-		$tree = BlockTree::parse( $content );
-		if ( null === $tree ) {
-			return [];
-		}
-
-		return array_values(
-			array_map(
-				static function ( array $part ): string {
-					$shown = self::describe( $part );
-					// The number is a position, and a lock's reason is in the reader's language.
-					unset( $shown['part'], $shown['locked'], $shown['text_locked'], $shown['picture_locked'], $shown['table_locked'] );
-
-					return md5( (string) \wp_json_encode( $shown + [ 'rest' => $part['rest'] ?? '' ] ) );
-				},
-				self::of( $content, $tree )
-			)
-		);
-	}
-
-	/**
 	 * Why a part is locked, for the person.
 	 *
 	 * @since 2.7.0

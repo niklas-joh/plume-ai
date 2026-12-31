@@ -557,20 +557,232 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * A change whose fingerprints are identical before and after does not read as approved once the page is saved.
+	 * A change that reads the same before and after does not read as approved once the page is saved.
 	 *
 	 * @return void
 	 */
-	public function test_a_fingerprint_invisible_change_is_not_seen_as_approved_after_a_page_save(): void {
+	public function test_a_change_nobody_can_see_is_not_approved_by_a_page_save(): void {
 		[ $page, $first ] = $this->suggest_hours();
 
 		$kept = KeptChange::find( $first['version'], $this->admin, $page );
 		$this->assertNotNull( $kept );
-		// Identical before and after: simulates a change to a locked block that PageParts cannot see.
+		// Identical before and after: there is nothing a saved page could show.
 		OutsideSuggestion::note_opened( $kept, self::PAGE, self::PAGE );
 
 		$this->save_page( $page, self::PAGE );
 		$this->assertNotSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * Opening a post change in the editor saves nothing. The saved post says what happened
+	 * next, whatever else the person edited along with it.
+	 *
+	 * @dataProvider posts_as_written
+	 * @param string $content The post before the change.
+	 * @return void
+	 */
+	public function test_a_post_change_opened_in_the_editor_is_approved_once_saved( string $content ): void {
+		[ $post, $first ] = $this->suggest_words( $content, 'New words.' );
+
+		$this->open_in_editor( $first['version'] );
+		$this->assertSame( 'waiting', $this->check( $first['suggestion'] )['status'] );
+
+		// Saved with something else changed, but not the suggested words.
+		$this->save_page( $post, "<!-- wp:paragraph -->\n<p>Typed by hand.</p>\n<!-- /wp:paragraph -->" );
+		$told = $this->check( $first['suggestion'] );
+		$this->assertSame( 'not_waiting', $told['status'] );
+		$this->assertStringContainsString( 'in the editor', $told['note'] );
+
+		$this->save_page( $post, "<!-- wp:paragraph -->\n<p>New words.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>And more.</p>\n<!-- /wp:paragraph -->" );
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * A post written with blocks, and one from the classic editor.
+	 *
+	 * @return array<string, string[]>
+	 */
+	public static function posts_as_written(): array {
+		return [
+			'blocks'  => [ "<!-- wp:paragraph -->\n<p>Old words.</p>\n<!-- /wp:paragraph -->" ],
+			'classic' => [ 'Old words.' ],
+		];
+	}
+
+	/**
+	 * The editor writes lists and quotes its own way when it saves, which still counts.
+	 *
+	 * @return void
+	 */
+	public function test_a_post_change_counts_however_the_editor_writes_its_blocks(): void {
+		[ $post, $first ] = $this->suggest_words( 'Old words.', "- Leek & thyme\n\n> Quoted words" );
+
+		$this->open_in_editor( $first['version'] );
+		$this->save_page(
+			$post,
+			"<!-- wp:list -->\n<ul class=\"wp-block-list\"><!-- wp:list-item -->\n<li>Leek &amp; thyme</li>\n<!-- /wp:list-item --></ul>\n<!-- /wp:list -->\n\n<!-- wp:quote -->\n<blockquote class=\"wp-block-quote\"><!-- wp:paragraph -->\n<p>Quoted words</p>\n<!-- /wp:paragraph --></blockquote>\n<!-- /wp:quote -->"
+		);
+
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * A link is part of what was suggested, so the same words without it are not it.
+	 *
+	 * @return void
+	 */
+	public function test_a_suggested_link_counts_as_part_of_the_change(): void {
+		[ $post, $first ] = $this->suggest_words( 'Book a table.', '[Book a table](https://example.test/book).' );
+
+		$this->open_in_editor( $first['version'] );
+		$this->save_page( $post, "<!-- wp:paragraph -->\n<p>Book a table.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Soon.</p>\n<!-- /wp:paragraph -->" );
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+
+		$this->save_page( $post, "<!-- wp:paragraph -->\n<p><a href=\"https://example.test/book\">Book a table</a>.</p>\n<!-- /wp:paragraph -->" );
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * The classic editor saves paragraphs as blank lines, without their tags.
+	 *
+	 * @return void
+	 */
+	public function test_a_post_change_saved_by_the_classic_editor_is_approved(): void {
+		[ $post, $first ] = $this->suggest_words( 'Old words.', "New words.\n\nMore words." );
+
+		$this->open_in_editor( $first['version'] );
+		$this->save_page( $post, "New words.\n\nMore words.\n\nOne of my own." );
+
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * A change to the title and the words is not approved by the title alone.
+	 *
+	 * @return void
+	 */
+	public function test_saving_only_the_new_title_does_not_approve_new_words(): void {
+		[ $post, $first ] = $this->suggest_words( 'Old words.', 'New words.', 'Fish & chips' );
+
+		$this->open_in_editor( $first['version'] );
+		wp_update_post(
+			[
+				'ID'         => $post,
+				'post_title' => 'Fish & chips',
+			]
+		);
+
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * A new title alone is approved once the post is saved with it, whatever its words became.
+	 *
+	 * @return void
+	 */
+	public function test_a_new_title_opened_in_the_editor_is_approved_once_saved(): void {
+		$content          = "<!-- wp:paragraph -->\n<p>Old words.</p>\n<!-- /wp:paragraph -->";
+		[ $post, $first ] = $this->suggest_words( $content, 'Old words.', 'Fish & chips' );
+
+		$this->open_in_editor( $first['version'] );
+		$this->assertSame( 'waiting', $this->check( $first['suggestion'] )['status'] );
+
+		wp_update_post(
+			[
+				'ID'         => $post,
+				'post_title' => 'Another title',
+			]
+		);
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+
+		wp_update_post(
+			[
+				'ID'           => $post,
+				'post_title'   => 'Fish &amp; chips',
+				'post_content' => 'Typed by hand.',
+			]
+		);
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * The current title sent back in another spelling is no change, so it says nothing
+	 * about whether anything was saved.
+	 *
+	 * @return void
+	 */
+	public function test_the_same_title_written_another_way_is_not_approved_on_opening(): void {
+		$content      = "<!-- wp:paragraph -->\n<p>Old words.</p>\n<!-- /wp:paragraph -->";
+		[ , $first ]  = $this->suggest_words( $content, 'Old words.', 'Fish &amp; chips', [ 'post_title' => 'Fish & chips' ] );
+
+		$this->open_in_editor( $first['version'] );
+
+		$this->assertSame( 'waiting', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * Looking at the review beside the chat hands nothing to the editor.
+	 *
+	 * @return void
+	 */
+	public function test_a_post_change_only_looked_at_is_not_approved_by_a_later_save(): void {
+		[ $post, $first ] = $this->suggest_words( 'Old words.', 'New words.' );
+
+		$looked = rest_do_request( new \WP_REST_Request( 'POST', "/plume/v1/plans/{$first['version']}/preview" ) );
+		$this->assertSame( 200, $looked->get_status() );
+
+		$this->save_page( $post, "<!-- wp:paragraph -->\n<p>New words.</p>\n<!-- /wp:paragraph -->" );
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * Suggest a change to a published post.
+	 *
+	 * @param string      $content The post before the change.
+	 * @param string      $words   What the change gives as the whole body.
+	 * @param string|null $title   A new title, if any.
+	 * @param array       $fields  Anything else the post starts with.
+	 * @return array{0: int, 1: array<string, mixed>} The post and what the app was told.
+	 */
+	private function suggest_words( string $content, string $words, ?string $title = null, array $fields = [] ): array {
+		$post = self::factory()->post->create(
+			$fields + [
+				'post_author'  => $this->admin,
+				'post_content' => $content,
+			]
+		);
+		$read = OutsideServer::call(
+			'get_post_content',
+			[
+				'post_id'  => $post,
+				'for_edit' => true,
+			]
+		);
+
+		return [
+			$post,
+			$this->suggest(
+				'plan_update',
+				[
+					'post_id'      => $post,
+					'changes'      => 'New words.',
+					'content'      => $words,
+					'base_version' => $read['base_version'],
+				] + ( null === $title ? [] : [ 'new_title' => $title ] )
+			),
+		];
+	}
+
+	/**
+	 * Hand a waiting post change to the editor, as "Open in editor" does.
+	 *
+	 * @param string $version The plan.
+	 * @return void
+	 */
+	private function open_in_editor( string $version ): void {
+		$request = new \WP_REST_Request( 'POST', "/plume/v1/plans/{$version}/preview" );
+		$request->set_param( 'keep', true );
+		$this->assertSame( 200, rest_do_request( $request )->get_status() );
 	}
 
 	/**

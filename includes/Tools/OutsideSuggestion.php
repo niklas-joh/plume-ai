@@ -18,7 +18,6 @@ use Plume\PageEdit\ElementorChange;
 use Plume\PageEdit\ElementorCopy;
 use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\KeptChange;
-use Plume\PageEdit\PageParts;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -49,12 +48,17 @@ final class OutsideSuggestion {
 	public const META_KEY = 'outside';
 
 	/**
+	 * Elements that start a line of their own when content is compared.
+	 */
+	private const LINE_TAGS = [ 'P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'UL', 'OL', 'LI', 'BLOCKQUOTE', 'PRE', 'FIGURE', 'FIGCAPTION', 'TABLE', 'THEAD', 'TBODY', 'TFOOT', 'TR', 'TD', 'TH', 'DIV', 'HR' ];
+
+	/**
 	 * The newest version of one of a person's suggestions.
 	 *
 	 * @since NEXT_VERSION
 	 * @param int $number  The suggestion's number, which is its chat's.
 	 * @param int $user_id Who asks.
-	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array, approved?: bool, opened?: array{page: string[], parts: string[]}}|null
+	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array, approved?: bool, opened?: array{lines?: string[], new?: string[], title?: string}}|null
 	 *         `kind` is `create` or `update` for a post and `page` for changes to a page's parts. `replies`
 	 *         holds the chat from that version on. `approved` and `opened` are as note_saved() and
 	 *         note_opened() left them. Null when the chat is gone, someone else's, or was not made by
@@ -120,11 +124,12 @@ final class OutsideSuggestion {
 			return $state( 'gone' );
 		}
 
+		// Saved in the editor, which is only seen on the post or page itself.
+		if ( self::saved_holds( $post, $found['opened'] ?? null ) ) {
+			return $state( 'approved', $post_id );
+		}
+
 		if ( $is_page ) {
-			// Saved in the editor, which is only seen on the page itself.
-			if ( self::page_holds( $post, $found['opened'] ?? null ) ) {
-				return $state( 'approved', $post_id );
-			}
 			// A later card of the same page is a change the person asked Plume's chat for.
 			if ( \count( EditCard::changes( \array_slice( $found['replies'], 1 ), $post_id ) ) > 0 ) {
 				return $state( 'changed' );
@@ -211,7 +216,7 @@ final class OutsideSuggestion {
 		if ( 'discarded' === OutsideCard::pressed( $found ) ) {
 			$note = 'The person discarded it on Plume\'s card.';
 		} elseif ( isset( $found['opened'] ) ) {
-			$note = 'The person opened it in the editor. It reads as approved once the saved page holds it.';
+			$note = 'The person opened it in the editor. It reads as approved once it is saved there as suggested.';
 		}
 
 		return $told + [
@@ -232,43 +237,88 @@ final class OutsideSuggestion {
 	}
 
 	/**
-	 * Note what a suggested page change will leave on the page once saved, when it is put into
-	 * the editor. Nothing is saved yet, so this is not an approval.
+	 * Note what a suggested change will leave on the post or page once saved, when it is put
+	 * into the editor. Nothing is saved yet, so this is not an approval.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $kept   The change as KeptChange::find() gave it.
-	 * @param string               $before Page content as the editor held it.
+	 * @param array<string, mixed> $held   The waiting plan or kept change. `outside` says where its reply is.
+	 * @param string               $before Content as the editor held it.
 	 * @param string               $after  The same with the change in.
+	 * @param string|null          $title  The new title, when the change writes one.
 	 * @return void
 	 */
-	public static function note_opened( array $kept, string $before, string $after ): void {
-		$was = PageParts::fingerprints( $before );
-		$now = PageParts::fingerprints( $after );
-		// A change the fingerprints cannot see would read as saved before anyone saved it.
-		if ( $was === $now ) {
-			return;
+	public static function note_opened( array $held, string $before, string $after, ?string $title = null ): void {
+		$was    = self::lines( $before );
+		$now    = self::lines( $after );
+		$opened = [];
+		// Content that reads the same before and after could not be told apart once saved.
+		if ( $was !== $now ) {
+			$opened = [
+				'lines' => $now,
+				'new'   => \array_values( \array_diff( $now, $was ) ),
+			];
+		}
+		if ( null !== $title ) {
+			$opened['title'] = $title;
 		}
 
-		self::update_suggestion_meta(
-			$kept,
-			[
-				'opened' => [
-					'page'  => $now,
-					'parts' => \array_values( \array_diff( $now, $was ) ),
-				],
-			]
-		);
+		if ( [] !== $opened ) {
+			self::update_suggestion_meta( $held, [ 'opened' => $opened ] );
+		}
 	}
 
 	/**
-	 * Keep something with the version of a suggestion that a kept change holds.
+	 * What a reader gets from some content, line by line: the words with their headings, list
+	 * items and cells, and where links and pictures point. Block comments, classes and paragraph
+	 * tags are left out, because the editor writes those its own way when it saves.
 	 *
-	 * @param array<string, mixed> $kept   The change. `outside` says where its reply is.
+	 * @param string $content Post or page content.
+	 * @return string[]
+	 */
+	private static function lines( string $content ): array {
+		$html = new \WP_HTML_Tag_Processor( $content );
+		$read = '';
+		while ( $html->next_token() ) {
+			if ( '#text' === $html->get_token_type() ) {
+				$read .= $html->get_modifiable_text();
+				continue;
+			}
+			if ( '#tag' !== $html->get_token_type() ) {
+				continue;
+			}
+			$tag    = (string) $html->get_tag();
+			$closer = $html->is_tag_closer();
+			if ( \in_array( $tag, self::LINE_TAGS, true ) ) {
+				// Classic text has no paragraph tags once the editor has saved it.
+				$read .= "\n\n" . ( $closer || 'P' === $tag ? '' : $tag . ' ' );
+			} elseif ( 'BR' === $tag ) {
+				$read .= ' ';
+			} else {
+				$attrs = \implode(
+					' ',
+					\array_filter( [ $html->get_attribute( 'href' ), $html->get_attribute( 'src' ), $html->get_attribute( 'alt' ) ] )
+				);
+				$read .= $closer ? "</{$tag}>" : "<{$tag}" . ( '' !== $attrs ? " {$attrs}" : '' ) . '>';
+			}
+		}
+
+		$lines = \array_map(
+			static fn( string $line ): string => \trim( (string) \preg_replace( '/\s+/u', ' ', $line ) ),
+			(array) \preg_split( '/\n\s*\n/', $read )
+		);
+
+		return \array_values( \array_filter( $lines, static fn( string $line ): bool => '' !== $line ) );
+	}
+
+	/**
+	 * Keep something with one version of a suggestion.
+	 *
+	 * @param array<string, mixed> $held   Its plan or kept change. `outside` says where its reply is.
 	 * @param array<string, mixed> $values What to keep.
 	 * @return void
 	 */
-	private static function update_suggestion_meta( array $kept, array $values ): void {
-		$at = $kept['outside'] ?? null;
+	private static function update_suggestion_meta( array $held, array $values ): void {
+		$at = $held['outside'] ?? null;
 		if ( ! \is_array( $at ) ) {
 			return;
 		}
@@ -283,21 +333,33 @@ final class OutsideSuggestion {
 	}
 
 	/**
-	 * Whether the saved page now holds a change that was put into the editor: the page as the
-	 * change left it, or at least everything the change wrote, whatever else was edited.
+	 * Whether the saved post or page now holds a change that was put into the editor: its new
+	 * title, if it wrote one, and the content as the change left it, or at least everything the
+	 * change wrote there, whatever else was edited.
 	 *
-	 * @param \WP_Post|null $post   The page.
-	 * @param mixed         $opened As note_opened() kept it.
+	 * @param \WP_Post|null $post   The post or page.
+	 * @param mixed         $opened As note_opened() kept it: array{lines?: string[], new?: string[], title?: string}.
 	 * @return bool
 	 */
-	private static function page_holds( ?\WP_Post $post, mixed $opened ): bool {
+	private static function saved_holds( ?\WP_Post $post, mixed $opened ): bool {
 		if ( null === $post || ! \is_array( $opened ) ) {
 			return false;
 		}
-		$saved = PageParts::fingerprints( $post->post_content );
+		if ( isset( $opened['title'] ) ) {
+			// Saving may encode an ampersand, depending on who saves.
+			$plain = static fn( string $title ): string => \trim( \html_entity_decode( $title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+			if ( $plain( $opened['title'] ) !== $plain( $post->post_title ) ) {
+				return false;
+			}
+		}
+		// A change of the title alone ends here. With neither noted there is nothing to judge.
+		if ( ! isset( $opened['lines'] ) ) {
+			return isset( $opened['title'] );
+		}
+		$saved = self::lines( $post->post_content );
 
-		return $saved === $opened['page']
-			|| ( [] !== $opened['parts'] && [] === \array_diff( $opened['parts'], $saved ) );
+		return $saved === $opened['lines']
+			|| ( [] !== $opened['new'] && [] === \array_diff( $opened['new'], $saved ) );
 	}
 
 	/**

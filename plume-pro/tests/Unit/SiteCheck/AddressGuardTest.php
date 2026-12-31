@@ -63,6 +63,10 @@ final class AddressGuardTest extends TestCase {
 	public function test_an_address_on_the_internet_is_public(): void {
 		$this->assertTrue( AddressGuard::is_public( '93.184.215.14' ) );
 		$this->assertTrue( AddressGuard::is_public( '2606:2800:220:1::1' ) );
+		// One step past each new provider range: a prefix-length typo would catch these.
+		$this->assertTrue( AddressGuard::is_public( '168.63.129.17' ) ); // one past Azure /32
+		$this->assertTrue( AddressGuard::is_public( '161.27.0.0' ) );    // one past IBM infrastructure /16
+		$this->assertTrue( AddressGuard::is_public( '166.12.0.0' ) );    // one past IBM services /14
 	}
 
 	public function test_a_number_dressed_as_a_host_name_is_not_asked(): void {

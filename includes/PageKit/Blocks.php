@@ -41,7 +41,7 @@ final class Blocks {
 	private const TILE_SPACER = '15rem';
 
 	/**
-	 * Overlay and gradient base colour for picture tiles.
+	 * Overlay colour of picture tiles, which TILE_GRADIENT writes out too.
 	 *
 	 * @since NEXT_VERSION
 	 */
@@ -679,7 +679,7 @@ final class Blocks {
 		foreach ( $none as $side => $space ) {
 			$styles[ 'padding-' . $side ] = $space;
 		}
-		$styles['min-height'] = '100%';
+		$styles['min-height'] = self::TILE_MIN_HEIGHT . '%';
 
 		// Keeps the picture in view where its column stands alone, as on a phone.
 		$room  = self::wrap( 'spacer', [ 'height' => self::TILE_SPACER ], '<div aria-hidden="true" class="wp-block-spacer" style="height:' . self::TILE_SPACER . '"></div>' );

@@ -889,8 +889,8 @@ final class ToolAbilities {
 
 		return [
 			'name'             => 'plan_page',
-			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. First call it with only a title, along with any lookups such as pictures: it answers with the rules for writing the page. Then call it again with analysis, sections and to_check. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next. '
-				. PageTools::WORDS_FIRST
+			'description'      => 'Write a new page for the user, who sees a preview card and opens it as a draft in the WordPress editor. Call it whenever the user asks for a page, such as a contact, about or services page, and never plan_post. First call it with only a title, along with any lookups such as pictures: it answers with the rules for writing the page. Then call it again with analysis, sections and to_check. Nothing is saved until the user opens it. One page per message: if several are asked for, make the first and offer the next.'
+				. ' ' . PageTools::WORDS_FIRST
 				. ( $versions ? ' To make a new version of an existing page, call it once with its ID in from_page and no sections: Plume reads that page and writes the new sections as a separate draft, and the page stays as it is.' : '' ),
 			'parameters'       => [
 				'properties' => [

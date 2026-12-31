@@ -706,6 +706,21 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * The current title sent back in another spelling is no change, so it says nothing
+	 * about whether anything was saved.
+	 *
+	 * @return void
+	 */
+	public function test_the_same_title_written_another_way_is_not_approved_on_opening(): void {
+		$content      = "<!-- wp:paragraph -->\n<p>Old words.</p>\n<!-- /wp:paragraph -->";
+		[ , $first ]  = $this->suggest_words( $content, 'Old words.', 'Fish &amp; chips', [ 'post_title' => 'Fish & chips' ] );
+
+		$this->open_in_editor( $first['version'] );
+
+		$this->assertSame( 'waiting', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
 	 * Looking at the review beside the chat hands nothing to the editor.
 	 *
 	 * @return void
@@ -726,11 +741,12 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	 * @param string      $content The post before the change.
 	 * @param string      $words   What the change gives as the whole body.
 	 * @param string|null $title   A new title, if any.
+	 * @param array       $fields  Anything else the post starts with.
 	 * @return array{0: int, 1: array<string, mixed>} The post and what the app was told.
 	 */
-	private function suggest_words( string $content, string $words, ?string $title = null ): array {
+	private function suggest_words( string $content, string $words, ?string $title = null, array $fields = [] ): array {
 		$post = self::factory()->post->create(
-			[
+			$fields + [
 				'post_author'  => $this->admin,
 				'post_content' => $content,
 			]

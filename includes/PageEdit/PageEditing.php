@@ -14,8 +14,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 use Plume\Modules\Chat\AnsweringProvider;
+use Plume\PageKit\ThemeColours;
 use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageCreation;
+use Plume\PageMake\PageSource;
 use Plume\Providers\ProviderFactory;
 use Plume\Settings\ProviderSettings;
 use Plume\Tiers\TierManager;
@@ -110,9 +112,17 @@ final class PageEditing {
 	 */
 	public static function chat_rules( \WP_Post $post, int $user_id ): string {
 		// Said up front, so no request is spent on a change that cannot be made.
-		$rules = ' Its title, status and custom fields cannot be changed from chat: for those, do not call plan_update, and tell the person to change them in the page editor.';
-		if ( null === PageCreation::refusal( $user_id ) && NewVersion::suits( $post ) ) {
+		$rules       = ' Its title, status and custom fields cannot be changed from chat: for those, do not call plan_update, and tell the person to change them in the page editor.';
+		$new_version = null === PageCreation::refusal( $user_id ) && NewVersion::suits( $post );
+		if ( $new_version ) {
 			$rules .= \sprintf( ' Only if they ask for a whole new layout or redesign, call plan_page instead, with from_page set to %d and no sections: it writes a separate draft and leaves this page as it is.', $post->ID );
+		}
+		// No change can turn a page's background light, so the model must not say it did.
+		if ( ThemeColours::dark() && ! PageSource::light( $post->ID ) ) {
+			$rules .= ' This theme is dark and a change to this page cannot make its background light, so never say it did.';
+			if ( $new_version ) {
+				$rules .= \sprintf( ' A light background needs a new version: if they ask for one, call plan_page with from_page set to %d and no sections.', $post->ID );
+			}
 		}
 
 		return $rules;

@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageMake;
 
+use Plume\PageEdit\PageEditing;
 use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageLooks;
@@ -270,7 +271,9 @@ class DesignTest extends IntegrationTestCase {
 
 		$this->assertTrue( PageSource::light( $post_id ) );
 		$this->assertStringNotContainsString( 'background-color:#0f172a', get_post( $post_id )->post_content );
-		$this->assertStringContainsString( '.entry-content){background:#ffffff', ThemePages::readable_css( true ) );
+		$this->assertStringContainsString( '.entry-content){background:#ffffff', $this->front_css( $post_id ) );
+		$this->assertStringContainsString( 'body.editor-styles-wrapper{background:#ffffff', $this->editor_css( $post_id ) );
+		$this->assertStringNotContainsString( 'This theme is dark', PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id ) );
 		// The design is still the one picked, not a different one for being light.
 		$this->assertSame( 'bold', PageRedesign::label( end( PageSource::of( $post_id )['designs'] )['design'] )['design'] );
 	}
@@ -286,6 +289,28 @@ class DesignTest extends IntegrationTestCase {
 
 		$this->assertStringContainsString( 'This theme is dark', $rules );
 		$this->assertFalse( PageSource::light( $post_id ) );
-		$this->assertStringNotContainsString( '.entry-content){background', ThemePages::readable_css( false ) );
+		$this->assertStringNotContainsString( '.entry-content){background', $this->front_css( $post_id ) );
+		$this->assertStringNotContainsString( 'body.editor-styles-wrapper{background', $this->editor_css( $post_id ) );
+
+		// A change to the page cannot turn it light, and the model is told so.
+		$change = PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id );
+		$this->assertStringContainsString( 'cannot make its background light', $change );
+		$this->assertStringContainsString( 'call plan_page with from_page set to ' . $post_id, $change );
+	}
+
+	private function front_css( int $post_id ): string {
+		wp_publish_post( $post_id );
+		$GLOBALS['wp_styles'] = null;
+		$this->go_to( get_permalink( $post_id ) );
+		ThemePages::keep_readable();
+		do_action( 'wp_enqueue_scripts' );
+
+		return implode( '', (array) wp_styles()->get_data( 'plume-made-page', 'after' ) );
+	}
+
+	private function editor_css( int $post_id ): string {
+		$settings = ThemePages::keep_readable_in_editor( [ 'styles' => [] ], new \WP_Block_Editor_Context( [ 'post' => get_post( $post_id ) ] ) );
+
+		return implode( '', array_column( $settings['styles'], 'css' ) );
 	}
 }

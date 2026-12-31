@@ -2,7 +2,14 @@
  * What the server says about designs, for the tests that open the designer.
  */
 
-const NAMES = { clear: 'Clear', magazine: 'Magazine', mosaic: 'Mosaic' };
+const NAMES = {
+	clear: 'Clear',
+	magazine: 'Magazine',
+	mosaic: 'Mosaic',
+	showcase: 'Showcase',
+	sidebar: 'Sidebar',
+	poster: 'Poster',
+};
 
 export const design = ( id, parts = {} ) => ( {
 	id,
@@ -21,13 +28,16 @@ export const designChoice = ( parts = {} ) => ( {
 	design: 'clear',
 	name: 'Clear',
 	swatch: '#111',
-	designs: [ 'clear', 'magazine', 'mosaic' ].map( ( id ) => design( id ) ),
+	designs: Object.keys( NAMES ).map( ( id ) => design( id ) ),
 	own: '#111111',
 	colours: [],
 	styles: {
 		clear: { spacing: 'roomy', headings: 'regular' },
 		magazine: { spacing: 'compact', headings: 'regular' },
 		mosaic: { spacing: 'compact', headings: 'regular' },
+		showcase: { spacing: 'roomy', headings: 'large' },
+		sidebar: { spacing: 'compact', headings: 'regular' },
+		poster: { spacing: 'roomy', headings: 'large' },
 	},
 	canSave: false,
 	previews: {},

@@ -32,7 +32,7 @@ class SectionKit {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const LOOKS = [ 'clear', 'magazine', 'mosaic' ];
+	public const LOOKS = [ 'clear', 'magazine', 'mosaic', 'showcase', 'sidebar', 'poster' ];
 
 	/**
 	 * Section types whose layouts from an add-on this look draws, or null for every type. In any
@@ -42,6 +42,21 @@ class SectionKit {
 	 * @var string[]|null
 	 */
 	protected const LAYOUTS = null;
+
+	/**
+	 * What this design is called, for an add-on that draws a layout by design.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	protected const NAME = 'clear';
+
+	/**
+	 * Whether the look also draws any section in a layout made for it, one whose name starts with v2-.
+	 * The looks that came after those names leave them out for good, as pages may hold them.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	protected const TAKES_V2 = false;
 
 	/**
 	 * In place of a look, for a section added to a page made by hand: drawn as the first
@@ -128,6 +143,9 @@ class SectionKit {
 		return match ( $look ) {
 			'magazine'    => new MagazineLook( false, $design ),
 			'mosaic'      => new MosaicLook( false, $design ),
+			'showcase'    => new ShowcaseLook( false, $design ),
+			'sidebar'     => new SidebarLook( false, $design ),
+			'poster'      => new PosterLook( false, $design ),
 			self::AS_PAGE => new self( true ),
 			default       => new self( false, $design ),
 		};
@@ -299,9 +317,10 @@ class SectionKit {
 	 */
 	private function draw( array $s, int $level, ?string $before, ?string $after ): string {
 		$behind = 'hero' === $s['type'] && 'picture_behind' === $s['layout'];
-		if ( '' !== $s['variant'] && ! $behind && \in_array( $s['type'], static::LAYOUTS ?? [ $s['type'] ], true ) ) {
+		$takes  = \in_array( $s['type'], static::LAYOUTS ?? [ $s['type'] ], true ) || ( static::TAKES_V2 && self::is_v2( $s ) );
+		if ( '' !== $s['variant'] && ! $behind && $takes ) {
 			$canvas = new LayoutCanvas( $this, $s, $level );
-			$inner  = self::arranged( $s['variant'], $canvas );
+			$inner  = self::arranged( $s['variant'], $canvas, static::NAME );
 			if ( '' !== $inner ) {
 				return $this->layout_shell( $s, $inner, $before, $after, $canvas->is_narrow() );
 			}
@@ -315,9 +334,10 @@ class SectionKit {
 	 *
 	 * @param string       $variant Name of the layout.
 	 * @param LayoutCanvas $canvas  The section's parts.
+	 * @param string       $design  Design it is drawn in.
 	 * @return string
 	 */
-	private static function arranged( string $variant, LayoutCanvas $canvas ): string {
+	private static function arranged( string $variant, LayoutCanvas $canvas, string $design = self::NAME ): string {
 		/**
 		 * The blocks of a section in a layout of an add-on's own.
 		 *
@@ -325,8 +345,9 @@ class SectionKit {
 		 * @param mixed         $inner   '' for Plume's own layout.
 		 * @param string        $variant Name of the layout.
 		 * @param SectionCanvas $canvas  The section's parts, drawn in the page's design.
+		 * @param string        $design  Name of that design.
 		 */
-		$inner = \apply_filters( Hooks::PAGE_LAYOUT, '', $variant, $canvas ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hooks::PAGE_LAYOUT is 'plume_page_section'.
+		$inner = \apply_filters( Hooks::PAGE_LAYOUT, '', $variant, $canvas, $design ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.DynamicHooknameFound -- Hooks::PAGE_LAYOUT is 'plume_page_section'.
 
 		return is_string( $inner ) ? $inner : '';
 	}
@@ -356,10 +377,11 @@ class SectionKit {
 	 *
 	 * @internal
 	 * @since NEXT_VERSION
-	 * @param string $tone The section's tone.
+	 * @param array<string, mixed> $s Checked section.
 	 * @return array<string, mixed>
 	 */
-	public function layout_style( string $tone ): array {
+	public function layout_style( array $s ): array {
+		$tone    = $s['tone'];
 		$surface = $this->surfaces()[ $tone ];
 
 		return [
@@ -377,7 +399,33 @@ class SectionKit {
 			'gap'            => self::CARD_GAP,
 			'intro'          => $this->width( self::INTRO ),
 			'centres'        => true,
+			'room'           => '1.5rem',
 		];
+	}
+
+	/**
+	 * Columns in a layout of an add-on.
+	 *
+	 * @internal
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $s      Checked section.
+	 * @param string[]             $cells  Blocks of each column.
+	 * @param string[]             $widths Width of each, or none for equal ones.
+	 * @param string               $valign How they sit against each other.
+	 * @return string
+	 */
+	public function layout_columns( array $s, array $cells, array $widths, string $valign ): string {
+		return Blocks::columns( $cells, $valign, '2.5rem', array_map( static fn( string $width ): array => [ 'width' => $width ], $widths ) );
+	}
+
+	/**
+	 * Whether a section has a layout made for each design.
+	 *
+	 * @param array<string, mixed> $s Checked section.
+	 * @return bool
+	 */
+	protected static function is_v2( array $s ): bool {
+		return \str_starts_with( $s['variant'], 'v2-' );
 	}
 
 	/**
@@ -385,11 +433,12 @@ class SectionKit {
 	 *
 	 * @internal
 	 * @since NEXT_VERSION
-	 * @param string $tone     The section's tone.
-	 * @param bool   $featured Whether it stands out.
+	 * @param array<string, mixed> $s        Checked section.
+	 * @param bool                 $featured Whether it stands out.
 	 * @return array{options: array<string, mixed>, surface: array<string, mixed>, ink: array<string, string>|null}
 	 */
-	public function layout_card( string $tone, bool $featured ): array {
+	public function layout_card( array $s, bool $featured ): array {
+		$tone = $s['tone'];
 		// The strong colour would not stand out on a section of the same colour.
 		$surface = $featured ? $this->on_section( $tone, $this->surfaces()[ 'strong' === $tone ? 'accent' : 'strong' ] ) : $this->card_surface( $tone );
 
@@ -684,29 +733,37 @@ class SectionKit {
 	 * @return string
 	 */
 	private function cover( array $s, int $level ): string {
-		$white = [ 'hex' => '#ffffff' ];
-		$dark  = [ 'hex' => '#111111' ];
-		// What the buttons sit on: a dimmed picture.
-		$behind = [
-			'bg'     => $dark,
-			'text'   => $white,
-			'button' => [
-				'bg'   => $white,
-				'text' => $dark,
-			],
-		];
+		$behind = self::on_picture();
 		$inner  = Blocks::group(
-			$this->wrapping( $s, $this->opening( $s, $level, $white, $behind, 'center' ) ),
+			$this->wrapping( $s, $this->opening( $s, $level, $behind['text'], $behind, 'center' ) ),
 			[
-				'surface' => [
-					'text' => $white,
-					'link' => $white,
-				],
+				'surface' => array_diff_key( $behind, [ 'bg' => true ] ),
 				'gap'     => '1.5rem',
 			]
 		);
 
 		return Blocks::cover( $this->picture( $s['picture'] ), $s['picture']['alt'], \esc_url_raw( $s['picture']['url'] ), $inner, self::name_of( $s['type'] ) );
+	}
+
+	/**
+	 * The colours of words and buttons on a dimmed picture.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	protected static function on_picture(): array {
+		$white = [ 'hex' => '#ffffff' ];
+		$dark  = [ 'hex' => '#111111' ];
+
+		return [
+			'bg'     => $dark,
+			'text'   => $white,
+			'link'   => $white,
+			'button' => [
+				'bg'   => $white,
+				'text' => $dark,
+			],
+		];
 	}
 
 	/**
@@ -734,11 +791,12 @@ class SectionKit {
 	 * @param string               $valign  Vertical alignment.
 	 * @param string               $gap     Gap between the columns.
 	 * @param int                  $share   Width of the picture column, in percent.
+	 * @param array<string, mixed> $options Other settings of the words' column, see Blocks::columns().
 	 * @return string
 	 */
-	public static function picture_beside( array $s, string $picture, string $words, string $valign, string $gap, int $share ): string {
+	public static function picture_beside( array $s, string $picture, string $words, string $valign, string $gap, int $share, array $options = [] ): string {
 		$cells = [ $picture, $words ];
-		$each  = [ [ 'width' => $share . '%' ], [ 'width' => ( 100 - $share ) . '%' ] ];
+		$each  = [ [ 'width' => $share . '%' ], [ 'width' => ( 100 - $share ) . '%' ] + $options ];
 		if ( 'picture_left' !== $s['layout'] ) {
 			$cells = array_reverse( $cells );
 			$each  = array_reverse( $each );

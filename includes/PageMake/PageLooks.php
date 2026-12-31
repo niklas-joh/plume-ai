@@ -61,7 +61,7 @@ final class PageLooks {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const ID_PATTERN = '^(clear|magazine|mosaic|' . PageDesigns::ID_PATTERN . ')$';
+	public const ID_PATTERN = '^(clear|magazine|mosaic|showcase|sidebar|poster|' . PageDesigns::ID_PATTERN . ')$';
 
 	/**
 	 * The designs a person can choose from.
@@ -97,6 +97,9 @@ final class PageLooks {
 			'clear'    => \__( 'Clear', 'plume' ),
 			'magazine' => \__( 'Magazine', 'plume' ),
 			'mosaic'   => \__( 'Mosaic', 'plume' ),
+			'showcase' => \__( 'Showcase', 'plume' ),
+			'sidebar'  => \__( 'Sidebar', 'plume' ),
+			'poster'   => \__( 'Poster', 'plume' ),
 		];
 	}
 

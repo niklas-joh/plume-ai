@@ -11,6 +11,7 @@ namespace Plume\Tests\Integration\Extension;
 
 use Plume\Core\Connection;
 use Plume\Extension\Pages;
+use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageSource;
 use Plume\Proxy\SiteRegistration;
@@ -268,7 +269,7 @@ class PagesTest extends IntegrationTestCase {
 		$designs = Pages::designs();
 
 		$this->assertSame( 'mosaic', $designs['current'] );
-		$this->assertSame( [ 'clear', 'magazine', 'mosaic' ], array_column( $designs['designs'], 'id' ) );
+		$this->assertSame( SectionKit::LOOKS, array_column( $designs['designs'], 'id' ) );
 		$this->assertSame( 'mosaic', $designs['designs'][2]['settings']['style'] );
 		$this->assertStringContainsString( 'plume_sample=mosaic', $designs['designs'][2]['sample'] );
 	}

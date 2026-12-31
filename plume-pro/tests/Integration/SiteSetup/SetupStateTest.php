@@ -10,6 +10,7 @@ declare( strict_types=1 );
 
 namespace Plume\Pro\Tests\Integration\SiteSetup;
 
+use Plume\PageKit\SectionKit;
 use Plume\Pro\SiteSetup\SetupState;
 use Plume\Pro\SiteSetup\Publisher;
 use Plume\Pro\Core\Plugin;
@@ -49,7 +50,7 @@ class SetupStateTest extends SetupTestCase {
 		$this->written_setup();
 
 		$state = self::call( 'GET' )[1];
-		$this->assertSame( [ 'clear', 'magazine', 'mosaic' ], array_keys( $state['previews'] ) );
+		$this->assertSame( SectionKit::LOOKS, array_keys( $state['previews'] ) );
 		$this->assertStringContainsString( 'plume_look=', $state['designs'][0]['preview'] );
 		$this->assertStringContainsString( '?plume_pro_site_setup=p1&', $state['pages'][0]['frame_url'] );
 		$this->assertNull( $state['menu'] );

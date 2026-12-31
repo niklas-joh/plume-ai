@@ -194,8 +194,9 @@ final class Blocks {
 	 *
 	 * @since 2.7.0
 	 * @param string               $html    Escaped or converted text.
-	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `flush` (no margin below, which
-	 *                                      some themes make large under large text).
+	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `line` (line height, used with a
+	 *                                      size), `flush` (no margin below, which some themes make large under
+	 *                                      large text).
 	 * @return string
 	 */
 	public static function paragraph( string $html, array $options = [] ): string {
@@ -212,6 +213,10 @@ final class Blocks {
 		if ( isset( $options['size'] ) ) {
 			$attrs['style']['typography']['fontSize'] = $options['size'];
 			$styles['font-size']                      = $options['size'];
+			if ( isset( $options['line'] ) ) {
+				$attrs['style']['typography']['lineHeight'] = $options['line'];
+				$styles['line-height']                      = $options['line'];
+			}
 		}
 
 		return self::wrap( 'paragraph', $attrs, '<p' . self::class_and_style( $classes, $styles ) . ">{$html}</p>" );
@@ -654,9 +659,11 @@ final class Blocks {
 	 * @param string                                   $raw_url Address before escaping, for the block's settings.
 	 * @param string                                   $words   Inner blocks in white, or '' for a picture alone.
 	 * @param string                                   $radius  Corner radius, or '' for square corners.
+	 * @param string                                   $room    Height of the picture above the words.
+	 * @param string                                   $side    Space beside and below the words.
 	 * @return string
 	 */
-	public static function picture_tile( array $picture, string $raw_alt, string $raw_url, string $words = '', string $radius = '' ): string {
+	public static function picture_tile( array $picture, string $raw_alt, string $raw_url, string $words = '', string $radius = '', string $room = self::TILE_SPACER, string $side = '1.5rem' ): string {
 		$none   = array_fill_keys( [ 'top', 'right', 'bottom', 'left' ], '0' );
 		$attrs  = [
 			'url'                => $raw_url,
@@ -676,13 +683,13 @@ final class Blocks {
 			$attrs['style']['border']['radius'] = $radius;
 			$styles['border-radius']            = $radius;
 		}
-		foreach ( $none as $side => $space ) {
-			$styles[ 'padding-' . $side ] = $space;
+		foreach ( $none as $edge => $space ) {
+			$styles[ 'padding-' . $edge ] = $space;
 		}
 		$styles['min-height'] = self::TILE_MIN_HEIGHT . '%';
 
 		// Keeps the picture in view where its column stands alone, as on a phone.
-		$room  = self::wrap( 'spacer', [ 'height' => self::TILE_SPACER ], '<div aria-hidden="true" class="wp-block-spacer" style="height:' . self::TILE_SPACER . '"></div>' );
+		$room  = self::spacer( $room );
 		$white = [ 'hex' => '#ffffff' ];
 		$shade = '' === $words ? '' : self::box(
 			$words,
@@ -692,7 +699,7 @@ final class Blocks {
 					'link' => $white,
 				],
 				'gradient' => self::TILE_GRADIENT,
-				'padding'  => [ '4.5rem', '1.5rem', '1.5rem', '1.5rem' ],
+				'padding'  => [ '4.5rem', $side, $side, $side ],
 			]
 		);
 
@@ -703,6 +710,17 @@ final class Blocks {
 			. '<div class="wp-block-cover__inner-container">' . self::join( [ $room, $shade ] ) . '</div></div>';
 
 		return self::wrap( 'cover', $attrs, $html );
+	}
+
+	/**
+	 * Empty space.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $height Height.
+	 * @return string
+	 */
+	public static function spacer( string $height ): string {
+		return self::wrap( 'spacer', [ 'height' => $height ], '<div aria-hidden="true" class="wp-block-spacer" style="height:' . $height . '"></div>' );
 	}
 
 	/**

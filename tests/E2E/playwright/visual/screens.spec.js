@@ -665,8 +665,8 @@ async function captureDraft( args, id, then, options ) {
 	);
 }
 
-/** Number of Plume designs shown as small thumbnails in the designer. */
-const DESIGN_COUNT = 3;
+/** Number of Plume designs shown as small thumbnails, in the designer and in set-up. */
+const DESIGN_COUNT = 6;
 
 /**
  * Waits until the designer's sample pages are drawn: one small one for each of
@@ -1342,7 +1342,7 @@ const CAPTURE = {
 			await expect(
 				page.getByRole( 'button', { name: 'Adjust' } )
 			).toBeVisible( { timeout: READY_TIMEOUT } );
-			await expectSite( page, 3 );
+			await expectSite( page, DESIGN_COUNT );
 		} );
 	},
 
@@ -1416,7 +1416,7 @@ const CAPTURE = {
 				await expect(
 					page.getByRole( 'button', { name: 'Today' } )
 				).toBeVisible( { timeout: READY_TIMEOUT } );
-				await expectSite( page, 3 );
+				await expectSite( page, DESIGN_COUNT );
 			}
 		);
 	},

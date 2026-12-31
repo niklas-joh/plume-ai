@@ -15,6 +15,9 @@ export const designs = () => [
 	{ value: 'clear', label: __( 'Clear', 'plume' ) },
 	{ value: 'magazine', label: __( 'Magazine', 'plume' ) },
 	{ value: 'mosaic', label: __( 'Mosaic', 'plume' ) },
+	{ value: 'showcase', label: __( 'Showcase', 'plume' ) },
+	{ value: 'sidebar', label: __( 'Sidebar', 'plume' ) },
+	{ value: 'poster', label: __( 'Poster', 'plume' ) },
 ];
 
 /**

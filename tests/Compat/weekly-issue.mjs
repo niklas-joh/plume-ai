@@ -10,7 +10,14 @@ export const MODES = [ 'themes', 'plugins' ];
 const MOST_CHARACTERS = 65536;
 /** Rows in one table, so that one bad week stays readable. */
 const MOST_ROWS = 100;
-const LOOKS = [ 'clear', 'magazine', 'mosaic' ];
+const LOOKS = [
+	'clear',
+	'magazine',
+	'mosaic',
+	'showcase',
+	'sidebar',
+	'poster',
+];
 const AXE_RULES = new Set(
 	`area-alt aria-allowed-attr aria-braille-equivalent aria-command-name aria-conditional-attr
 	aria-deprecated-role aria-hidden-body aria-hidden-focus aria-input-field-name aria-meter-name

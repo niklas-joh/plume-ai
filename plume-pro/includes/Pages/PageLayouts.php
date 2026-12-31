@@ -44,7 +44,7 @@ final class PageLayouts {
 		if ( ! Api::supports( 'pages.layouts' ) ) {
 			return;
 		}
-		add_filter( Hooks::PAGE_LAYOUT, [ Layouts::class, 'draw' ], 10, 3 );
+		add_filter( Hooks::PAGE_LAYOUT, [ Layouts::class, 'draw' ], 10, 4 );
 		add_filter( Hooks::PAGE_LAYOUT_CHOICE, [ self::class, 'choose' ], 10, 2 );
 	}
 

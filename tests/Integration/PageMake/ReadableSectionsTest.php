@@ -49,6 +49,8 @@ class ReadableSectionsTest extends IntegrationTestCase {
 			'Go outline button hover' => [ 'go', '.is-style-outline>a.wp-element-button:hover{color:inherit!important}' ],
 			'Twenty Seventeen hover'  => [ 'twentyseventeen', 'a:not(.wp-element-button):hover{color:inherit!important}' ],
 			'Storefront tables'       => [ 'storefront', '.wp-block-table td' ],
+			'Storefront columns'      => [ 'storefront', '.wp-block-column{margin-inline:0!important}' ],
+			'Heads in cropped photos' => [ 'storefront', 'img{object-position:50% 10%}' ],
 			'Storefront editor words' => [ 'storefront', '.block-editor-block-list__layout:not(.has-text-color){color:inherit}' ],
 			'ColorMag editor quotes'  => [ 'colormag', 'blockquote.has-text-color.has-link-color).block-editor-block-list__block em' ],
 			'OceanWP editor words'    => [ 'oceanwp', '.block-editor-block-list__layout:not(.has-text-color){color:inherit}' ],

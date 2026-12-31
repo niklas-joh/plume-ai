@@ -34,7 +34,7 @@ final class MagazineLayouts {
 	 */
 	public static function hero_picture_over( SectionCanvas $c ): string {
 		return $c->has( 'picture' ) ? $c->stack(
-			[ $c->picture( '21/9', 'below' ), $c->eyebrow( 'center' ), $c->title( 'center' ), $c->words( 'center' ), $c->buttons( 'center' ) ]
+			[ $c->picture( '16/9', 'below' ), $c->eyebrow( 'center' ), $c->title( 'center' ), $c->words( 'center' ), $c->buttons( 'center' ) ]
 		) : '';
 	}
 
@@ -58,7 +58,7 @@ final class MagazineLayouts {
 
 		return $c->stack(
 			[
-				$c->picture( '2/1', 'below' ),
+				$c->picture( '16/9', 'below' ),
 				$c->title( 'center' ),
 				'' === $more || ! $c->has( 'text' ) ? $c->stack( [ $c->words( 'center' ), $more ] ) : $c->columns( [ $c->words(), $more ], [ 60, 40 ] ),
 			]

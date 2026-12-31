@@ -73,7 +73,7 @@ final class PosterLook extends AbstractLook {
 					],
 					[ 25, 45, 30 ]
 				),
-				$this->wide( $s['picture'], '5/2' ),
+				$this->wide( $s['picture'], '16/9' ),
 			]
 		);
 	}

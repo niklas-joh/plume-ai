@@ -32,7 +32,7 @@ final class MosaicLayouts {
 	 * A wide picture over two tiles: the title, and the words with the buttons.
 	 */
 	public static function hero_picture_over( SectionCanvas $c ): string {
-		return $c->has( 'picture' ) ? $c->stack( [ $c->picture( '21/9', 'below' ), self::title_and_words( $c ) ] ) : '';
+		return $c->has( 'picture' ) ? $c->stack( [ $c->picture( '16/9', 'below' ), self::title_and_words( $c ) ] ) : '';
 	}
 
 	/**
@@ -52,7 +52,7 @@ final class MosaicLayouts {
 
 		return $c->stack(
 			[
-				$c->picture( '21/9', 'below' ),
+				$c->picture( '16/9', 'below' ),
 				$c->has( 'points' ) ? $c->cards(
 					[
 						static fn(): string => $c->stack( [ $c->title(), $c->words(), $c->buttons() ] ),

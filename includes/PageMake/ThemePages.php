@@ -223,6 +223,9 @@ final class ThemePages {
 		// coloured or not. Menus and icons are not words.
 		$css = ":is({$section} :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}";
 
+		// Where a picture is cropped, its top stays, because that is where people's heads are.
+		$designs = ':is(.plume-magazine,.plume-mosaic,.plume-showcase,.plume-sidebar,.plume-poster)';
+		$css    .= "{$designs} :is(.wp-block-image,.wp-block-cover) img{object-position:50% 10%}";
 		// Magazine has lines between its columns, which stand under each other on a phone.
 		$css .= '@media(max-width:781px){.plume-magazine .wp-block-column[style*="border-left"]{border-left:0!important;padding-left:0!important}}';
 		// Mosaic's tiles meet the edges of its wall and stand one gap apart, also on themes that put space
@@ -270,7 +273,7 @@ final class ThemePages {
 		// Storefront gives table cells a light background of their own. It also keeps words on a picture to
 		// half the screen, and puts a margin beside every column, which pulls joined parts apart.
 		if ( \in_array( 'storefront', $themes, true ) ) {
-			$css .= ':is(.plume-magazine,.plume-mosaic,.plume-edge,.plume-poster) .wp-block-column{margin-inline:0!important}'
+			$css .= "{$designs} .wp-block-column{margin-inline:0!important}"
 				. ':is(.plume-mosaic,.plume-edge) .wp-block-cover__inner-container{width:100%!important;max-width:none!important;padding:0!important}';
 			$css .= "{$section} .wp-block-table td,{$section} .wp-block-table th{background-color:transparent!important}";
 		}

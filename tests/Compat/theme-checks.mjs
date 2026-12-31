@@ -111,17 +111,17 @@ function measure( expected ) {
 		return box.right > window.innerWidth + 1 || box.left < -1;
 	} );
 	const opening = headings.filter( ( h ) => text( h ) === expected.hero );
-	// Sidebar keeps its headings in a narrow rail on purpose, so there the whole row is measured.
-	const row = opening[ 0 ]
+	// Sidebar keeps its headings in a narrow rail on purpose, so there the column beside it is measured.
+	const beside = opening[ 0 ]
 		?.closest( '.plume-sidebar' )
-		?.querySelector( '.wp-block-columns' );
+		?.querySelector( '.wp-block-column + .wp-block-column' );
 	return {
 		titles: headings.filter( ( h ) => text( h ) === expected.title ).length,
 		openings: opening.length,
 		openingWidth: opening.length
 			? Math.round(
-					( row || opening[ 0 ] ).getBoundingClientRect().width
-			  )
+					( beside || opening[ 0 ] ).getBoundingClientRect().width
+				)
 			: 0,
 		missing: ( expected.sections || [] ).filter(
 			( title ) => ! headings.some( ( h ) => text( h ) === title )

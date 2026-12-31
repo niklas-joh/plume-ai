@@ -47,7 +47,7 @@ final class MagazineLook extends AbstractLook {
 			[
 				self::strong( $s['detail'], '1rem', 'center' ),
 				$this->ruled( $this->heading( $s['title'], $level, null, self::HERO_SIZE, 'center', '1' ) ),
-				$this->wide( $s['picture'], '21/9' ),
+				$this->wide( $s['picture'], '16/9' ),
 				'' === $words || '' === $buttons
 					? Blocks::join( [ $this->standfirst( $s, self::LEAD_WORDS ), $this->actions( $s['buttons'], $this->surfaces()['plain'], true ) ] )
 					: $this->lined( [ $words, $buttons ], [ '66%', '34%' ] ),

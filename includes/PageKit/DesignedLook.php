@@ -46,11 +46,25 @@ final class DesignedLook extends SectionKit {
 	];
 
 	/**
-	 * Sections drawn so far, which is the number of the styling the next one takes.
+	 * Sections drawn so far, used as a positional fallback for designs stored before section_keys
+	 * was added.
 	 *
 	 * @var int
 	 */
 	private int $drawn = 0;
+
+	/**
+	 * A stable key for a section's design entry, derived from its type, tone and title so that the
+	 * correct per-section CSS is applied even when still_usable() drops an earlier section at draw
+	 * time.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $section A checked section.
+	 * @return string
+	 */
+	public static function section_key( array $section ): string {
+		return ( $section['type'] ?? '' ) . ':' . ( $section['tone'] ?? '' ) . ':' . ( $section['title'] ?? '' );
+	}
 
 	/**
 	 * Set up the kit.
@@ -129,8 +143,11 @@ final class DesignedLook extends SectionKit {
 		}
 
 		$shared  = (array) ( $this->made['every'] ?? [] );
-		$screens = (array) ( $this->made['sections'][ $this->drawn++ ] ?? [] );
-		$css     = [
+		$key     = self::section_key( $s );
+		$idx     = $this->made['section_keys'][ $key ] ?? null;
+		$screens = (array) ( ( null !== $idx ? $this->made['sections'][ $idx ] : $this->made['sections'][ $this->drawn ] ) ?? [] );
+		++$this->drawn;
+		$css = [
 			'all'    => DesignCss::join( $this->base( $s['tone'] ), $shared['all'] ?? '', $screens['all'] ?? '', self::guard() ),
 			'tablet' => DesignCss::join( $shared['tablet'] ?? '', $screens['tablet'] ?? '' ),
 			'mobile' => DesignCss::join( $shared['mobile'] ?? '', $screens['mobile'] ?? '' ),

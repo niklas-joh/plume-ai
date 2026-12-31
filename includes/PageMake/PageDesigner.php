@@ -240,7 +240,7 @@ final class PageDesigner {
 			self::instructions( $keep_colour, $light ),
 			self::message( (string) $kept['title'], $sections, $style ),
 			static function ( array $answer ) use ( $sections, $style, $keep_colour, $light ) {
-				$made = self::checked( $answer, count( $sections ), $keep_colour, $light );
+				$made = self::checked( $answer, count( $sections ), $keep_colour, $light, $sections );
 
 				return null === $made
 					? new \WP_Error( 'plume_page_no_design', 'None of that styling could be used. Write it as the instructions describe.' )
@@ -457,9 +457,12 @@ final class PageDesigner {
 	 * @param int                  $count       Sections on the page.
 	 * @param bool                 $keep_colour Whether the theme's colours stay.
 	 * @param bool                 $light       Whether no dark background is wanted.
+	 * @param array<int, mixed>    $sections    The sections the design was written for, used to key
+	 *                                          per-section CSS by content so draw-time drops do not
+	 *                                          shift the styling to a different section.
 	 * @return array<string, mixed>|null Null when no styling is left.
 	 */
-	private static function checked( array $answer, int $count, bool $keep_colour, bool $light ): ?array {
+	private static function checked( array $answer, int $count, bool $keep_colour, bool $light, array $sections = [] ): ?array {
 		$screens = static function ( mixed $sent ): array {
 			$sent = is_array( $sent ) ? $sent : [];
 
@@ -475,11 +478,14 @@ final class PageDesigner {
 
 		$sent = array_values( (array) ( $answer['sections'] ?? [] ) );
 		$made = [
-			'every'    => $screens( $answer['every'] ?? null ),
-			'sections' => [],
+			'every'        => $screens( $answer['every'] ?? null ),
+			'sections'     => [],
+			'section_keys' => [],
 		];
 		for ( $index = 0; $index < $count; $index++ ) {
-			$made['sections'][] = $screens( $sent[ $index ] ?? null );
+			$made['sections'][]           = $screens( $sent[ $index ] ?? null );
+			$key                          = DesignedLook::section_key( (array) ( $sections[ $index ] ?? [] ) );
+			$made['section_keys'][ $key ] = $index;
 		}
 		if ( [] === $made['every'] && [] === array_filter( $made['sections'] ) ) {
 			return null;

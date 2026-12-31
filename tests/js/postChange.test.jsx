@@ -7,6 +7,7 @@
 import React from 'react';
 import { act } from 'react';
 import {
+	applyHere,
 	changePost,
 	PostChangeCard,
 	PostChangeMarks,
@@ -21,6 +22,7 @@ const mockActions = {
 	refuse: jest.fn(),
 	ask: jest.fn(),
 	cancel: jest.fn(),
+	applyKept: jest.fn(),
 };
 const mockNotices = { createNotice: jest.fn(), removeNotice: jest.fn() };
 const mockUndo = jest.fn();
@@ -190,6 +192,43 @@ describe( 'changePost', () => {
 		await changePost( asked );
 
 		expect( mockActions.ask ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'applyHere', () => {
+	const applied = ( outcome ) =>
+		mockActions.applyKept.mockImplementationOnce( () => {
+			Object.assign( mockChange, { tag: 'kept', ...outcome } );
+		} );
+
+	it( 'says so when the kept change went in', async () => {
+		applied( { result: { after: '<p>New</p>' } } );
+
+		await expect( applyHere( 12, 'kept-1' ) ).resolves.toBe( true );
+		expect( mockActions.applyKept ).toHaveBeenCalledWith( 12, 'kept-1' );
+	} );
+
+	it.each( [
+		[ 'was refused for unsaved work', { error: 'Not saved.' } ],
+		[ 'was stopped', { cancelled: true, result: null } ],
+		[
+			'could not be put in the page',
+			{ error: 'Moved.', result: { after: null } },
+		],
+	] )( 'does not when the change %s', async ( _, outcome ) => {
+		applied( outcome );
+
+		await expect( applyHere( 12, 'kept-1' ) ).resolves.toBe( false );
+	} );
+
+	it( 'leaves a change already running alone', async () => {
+		Object.assign( mockChange, {
+			controller: {},
+			result: { after: '<p>Old</p>' },
+		} );
+
+		await expect( applyHere( 12, 'kept-1' ) ).resolves.toBe( false );
+		expect( mockActions.applyKept ).not.toHaveBeenCalled();
 	} );
 } );
 

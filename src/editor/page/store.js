@@ -393,7 +393,7 @@ export const actions = {
 				actions.refuse(
 					KEPT_TAG,
 					__(
-						'This page has changes that are not saved, so nothing was changed. Save them, then ask again, which uses credits.',
+						'This page has changes that are not saved, so nothing was changed. Save them, then press Apply it.',
 						'plume'
 					)
 				)

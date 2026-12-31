@@ -57,13 +57,16 @@ export default function useKeptAsk( postId, { isReady, open } ) {
 			! editor.getEditedPostContent()
 		);
 	}, [] );
-	const didNotHappen = useSelect( ( select ) => {
+	// Null until a kept change has been tried.
+	const outcome = useSelect( ( select ) => {
 		const state = select( STORE_NAME )?.getState();
-		return (
-			state?.tag === KEPT_TAG &&
-			! state.controller &&
-			Boolean( state.error || state.cancelled )
-		);
+		if ( state?.tag !== KEPT_TAG || state.controller ) {
+			return null;
+		}
+		if ( state.error || state.cancelled ) {
+			return 'failed';
+		}
+		return state.result ? 'done' : null;
 	}, [] );
 	const { applyKept, applyPlan } = useDispatch( STORE_NAME ) ?? {};
 
@@ -102,14 +105,19 @@ export default function useKeptAsk( postId, { isReady, open } ) {
 	}, [ isReady, hasBlocks, postId, applyKept, applyPlan, open ] );
 
 	useEffect( () => {
-		if ( didNotHappen && applying.current ) {
-			if ( applying.current.text ) {
+		if ( ! outcome || ! applying.current ) {
+			return;
+		}
+		// Settled once: a later try from the card never brings the words back.
+		const { text } = applying.current;
+		if ( 'failed' === outcome ) {
+			if ( text ) {
 				setWords( { id: 2, ...applying.current } );
 			}
-			applying.current = null;
 			open();
 		}
-	}, [ didNotHappen, open ] );
+		applying.current = null;
+	}, [ outcome, open ] );
 
 	const here = left?.postId === postId ? left : null;
 	return {

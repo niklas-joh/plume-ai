@@ -110,6 +110,20 @@ it.each( [
 	expect( mockActions.ask ).not.toHaveBeenCalled();
 } );
 
+it( 'does not bring the words back for a later try that fails', () => {
+	mockPhone = true;
+	change();
+	render();
+
+	mockState = { tag: 'kept', controller: null, result: {} };
+	render();
+	mockState = { tag: 'kept', controller: null, error: 'Gone.' };
+	render();
+
+	expect( words ).toBeNull();
+	expect( open ).not.toHaveBeenCalled();
+} );
+
 it( 'puts words with no change in the box, sending nothing', () => {
 	mockPhone = true;
 	keep( 'New hours' );

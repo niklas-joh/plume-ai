@@ -122,7 +122,7 @@ function closedNote( { state, message, usesCredits } ) {
  * @return {ReactElement}
  */
 export default function PageCard( { card, inEditor = false } ) {
-	const { screen } = useChatHost();
+	const { screen, isOpenPost } = useChatHost();
 	const [ info, setInfo ] = useState( card.state ? card : null );
 	const [ error, setError ] = useState( '' );
 	const [ hintUrl, setHintUrl ] = useState( '' );
@@ -258,6 +258,15 @@ export default function PageCard( { card, inEditor = false } ) {
 	}
 
 	const state = info?.state;
+	// The page already open is not offered to be opened.
+	const isHere =
+		'made' === state &&
+		!! info.edit_url &&
+		isOpenPost(
+			new URL( info.edit_url, window.location.href ).searchParams.get(
+				'post'
+			)
+		);
 	const shownDesign = picked ?? info;
 	const look = shownDesign?.look;
 	// The editor holds its own copy of the page, so a redraw is not offered beside it.
@@ -329,7 +338,7 @@ export default function PageCard( { card, inEditor = false } ) {
 						</p>
 					) }
 					{ ( 'ready' === state ||
-						( 'made' === state && info.edit_url ) ) && (
+						( 'made' === state && info.edit_url && ! isHere ) ) && (
 						<div className="plume-page-card__actions">
 							{ 'ready' === state ? (
 								<Button

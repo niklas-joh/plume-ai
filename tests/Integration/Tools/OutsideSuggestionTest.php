@@ -510,7 +510,7 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	public function test_a_page_change_saved_from_the_chat_is_approved(): void {
 		[ $page, $first ] = $this->suggest_hours();
 
-		$saved = $this->review( $page, 'save', [ 'change' => $first['version'] ] );
+		$saved = $this->act_on_change( $page, 'save', [ 'change' => $first['version'] ] );
 
 		$this->assertSame( 200, $saved->get_status() );
 		$told = $this->check( $first['suggestion'] );
@@ -530,7 +530,7 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	public function test_a_page_change_opened_in_the_editor_is_approved_once_saved(): void {
 		[ $page, $first ] = $this->suggest_hours();
 
-		$applied = $this->review(
+		$applied = $this->act_on_change(
 			$page,
 			'apply',
 			[
@@ -554,6 +554,23 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 
 		$this->save_page( $page, str_replace( [ 'Opening hours', 'Monday to Friday.' ], [ 'When we open', 'Every day.' ], self::PAGE ) );
 		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * A change whose fingerprints are identical before and after does not read as approved once the page is saved.
+	 *
+	 * @return void
+	 */
+	public function test_a_fingerprint_invisible_change_is_not_seen_as_approved_after_a_page_save(): void {
+		[ $page, $first ] = $this->suggest_hours();
+
+		$kept = KeptChange::find( $first['version'], $this->admin, $page );
+		$this->assertNotNull( $kept );
+		// Identical before and after: simulates a change to a locked block that PageParts cannot see.
+		OutsideSuggestion::note_opened( $kept, self::PAGE, self::PAGE );
+
+		$this->save_page( $page, self::PAGE );
+		$this->assertNotSame( 'approved', $this->check( $first['suggestion'] )['status'] );
 	}
 
 	/**
@@ -599,7 +616,7 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	 * @param array<string, mixed> $args Arguments.
 	 * @return \WP_REST_Response
 	 */
-	private function review( int $page, string $act, array $args ): \WP_REST_Response {
+	private function act_on_change( int $page, string $act, array $args ): \WP_REST_Response {
 		$request = new \WP_REST_Request( 'POST', "/plume/v1/page-changes/{$page}/{$act}" );
 		$request->set_body_params( $args );
 

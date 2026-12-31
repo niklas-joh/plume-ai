@@ -228,7 +228,7 @@ final class OutsideSuggestion {
 	 * @return void
 	 */
 	public static function note_saved( array $kept ): void {
-		self::note( $kept, [ 'approved' => true ] );
+		self::update_suggestion_meta( $kept, [ 'approved' => true ] );
 	}
 
 	/**
@@ -249,7 +249,7 @@ final class OutsideSuggestion {
 			return;
 		}
 
-		self::note(
+		self::update_suggestion_meta(
 			$kept,
 			[
 				'opened' => [
@@ -267,7 +267,7 @@ final class OutsideSuggestion {
 	 * @param array<string, mixed> $values What to keep.
 	 * @return void
 	 */
-	private static function note( array $kept, array $values ): void {
+	private static function update_suggestion_meta( array $kept, array $values ): void {
 		$at = $kept['outside'] ?? null;
 		if ( ! \is_array( $at ) ) {
 			return;

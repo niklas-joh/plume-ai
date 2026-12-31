@@ -599,7 +599,7 @@ class ProxyClient {
 			'cutout_limit_day'   => __( 'No more backgrounds can be removed today. Try again tomorrow.', 'plume' ),
 			'cutout_limit_month' => __( 'No more backgrounds can be removed this month. Try again from the 1st of next month.', 'plume' ),
 			'cutout_paused'      => __( 'Background removal is not working for this site just now. Try again tomorrow.', 'plume' ),
-			'request_too_large'  => __( 'This photo is too large to send.', 'plume' ),
+			'request_too_large'  => self::too_large_message(),
 		];
 		if ( isset( $messages[ $code ] ) ) {
 			return new WP_Error( $code, $messages[ $code ], [ 'status' => 'request_too_large' === $code ? 413 : 403 ] );
@@ -611,6 +611,19 @@ class ProxyClient {
 		}
 
 		return self::cutout_failed();
+	}
+
+	/**
+	 * The user-facing message when a photo is too large to send to the background-removal service.
+	 *
+	 * Shared by the proxy's server-side `request_too_large` response and the local size guard in
+	 * BackgroundRemoval so the two cannot drift.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string
+	 */
+	public static function too_large_message(): string {
+		return __( 'This photo is too large to send.', 'plume' );
 	}
 
 	/**

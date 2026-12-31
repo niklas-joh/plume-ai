@@ -313,7 +313,7 @@ final class BackgroundRemoval {
 		if ( ! in_array( $mime, self::TYPES, true ) ) {
 			return $unusable;
 		}
-		$too_large = new WP_Error( 'photo_too_large', \__( 'This photo is too large to send.', 'plume' ), [ 'status' => 413 ] );
+		$too_large = new WP_Error( 'photo_too_large', ProxyClient::too_large_message(), [ 'status' => 413 ] );
 		if ( (int) filesize( $real ) > ProxyClient::CUTOUT_MAX_BYTES ) {
 			return $too_large;
 		}

@@ -265,8 +265,9 @@ final class DesignedLook extends SectionKit {
 	}
 
 	/**
-	 * Buttons in no colours of their own, so that the design gives them. On the brand colour they
-	 * state theirs, because some themes paint every button in that colour.
+	 * Buttons in no colours of their own, so that the design gives them and they follow a part it
+	 * repaints. A classic theme may paint every button in its brand colour, so there they state
+	 * their own on that colour.
 	 *
 	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
 	 * @param string                                         $tone    Tone of the section.
@@ -274,7 +275,7 @@ final class DesignedLook extends SectionKit {
 	 */
 	private function plain_buttons( array $buttons, string $tone ): string {
 		$on      = $this->surfaces()['accent'];
-		$colours = 'accent' === $tone
+		$colours = 'accent' === $tone && ! \wp_is_block_theme()
 			? [
 				'fill'    => [
 					'bg'   => $on['text'],
@@ -328,7 +329,7 @@ final class DesignedLook extends SectionKit {
 			. '& .pl-item{display:flex;flex-direction:column;gap:.75rem;flex:1 1 0;min-width:min(100%,max(16rem,calc(100% / ' . $columns . ' - 4rem)));}'
 			. '& .pl-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 2rem;padding:.75rem 0;border-bottom:1px solid currentColor;}'
 			. '& img{display:block;max-width:100%;height:auto;}& .pl-picture img{width:100%;object-fit:cover;}'
-			. "& .wp-block-button__link{background-color:var(--pl-{$button[0]});color:var(--pl-{$button[1]});}"
+			. "& .wp-block-button__link{background-color:var(--pl-button,var(--pl-{$button[0]}));color:var(--pl-button-ink,var(--pl-{$button[1]}));}"
 			. '& .is-style-outline .wp-block-button__link{background-color:transparent;color:inherit;border:2px solid currentColor;}';
 	}
 

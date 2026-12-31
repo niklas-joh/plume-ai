@@ -91,7 +91,7 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {Object}   [props.previews]     Sample address by look, in place of the server's.
  * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
  * @param {Object}   [props.ownDesign]    `{ name }` of the design the AI has made for this card's page.
- * @param {Object}   [props.designForMe]  `{ uses_credits }` when the AI can be asked to design the page.
+ * @param {Object}   [props.designForMe]  `{ uses_credits, examples }` when the AI can be asked to design the page.
  * @param {?ReactElement} [props.ownPreview] The page in that design, where the card shows it.
  * @param {Function} [props.onDesign]     Called with the style and whether to keep the theme's colours.
  * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
@@ -129,6 +129,8 @@ export default function DesignerModal( {
 	// the designs' place.
 	const [ isAdjusting, setIsAdjusting ] = useState( false );
 	const [ keepColours, setKeepColours ] = useState( true );
+	// Whether the preview shows what the AI's design in this style looks like.
+	const [ showExample, setShowExample ] = useState( false );
 	const adjustButtonRef = useRef( null );
 	const backButtonRef = useRef( null );
 	const movedFocus = useRef( false );
@@ -206,6 +208,8 @@ export default function DesignerModal( {
 		designForMe &&
 		( selected === SURPRISE || ( design && ! design.saved && ! isChanged ) )
 	);
+
+	const example = canDesign ? designForMe.examples?.[ selected ] : undefined;
 
 	function designIt() {
 		onDesign( selected, keepColours );
@@ -485,6 +489,28 @@ export default function DesignerModal( {
 	}
 
 	function preview() {
+		if ( example && showExample ) {
+			return (
+				<div
+					className="plume-designer__example"
+					// Scrolled with the keyboard too.
+					// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+					tabIndex={ 0 }
+				>
+					<img
+						src={ example }
+						alt={ sprintf(
+							/* translators: %s: name of a page design style, such as Mosaic. */
+							__(
+								'An example page designed in the %s style',
+								'plume'
+							),
+							design.name
+						) }
+					/>
+				</div>
+			);
+		}
 		if ( unseen ) {
 			return unseen;
 		}
@@ -547,6 +573,35 @@ export default function DesignerModal( {
 					{ beside || ! isAdjusting || ! panel ? list : panel }
 					{ hasPreviews ? (
 						<div className="plume-designer__preview">
+							{ example && (
+								<div
+									className="plume-designer__views"
+									role="group"
+									aria-label={ __( 'Preview', 'plume' ) }
+								>
+									{ [
+										[ false, __( 'Ready-made', 'plume' ) ],
+										[
+											true,
+											__(
+												'Designed for you: example',
+												'plume'
+											),
+										],
+									].map( ( [ value, label ] ) => (
+										<Button
+											key={ label }
+											size="compact"
+											isPressed={ showExample === value }
+											onClick={ () =>
+												setShowExample( value )
+											}
+										>
+											{ label }
+										</Button>
+									) ) }
+								</div>
+							) }
 							{ preview() }
 						</div>
 					) : (

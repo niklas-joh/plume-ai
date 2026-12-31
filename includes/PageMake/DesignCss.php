@@ -165,9 +165,11 @@ final class DesignCss {
 			$value    = trim( $parts[1] );
 			if ( 1 === preg_match( self::PROPERTIES, $property ) && self::is_value( $property, $value ) ) {
 				$allowed .= $property . ':' . $value . ';';
-				// Words in a part painted in one of the page's colours take that colour's text colour.
+				// Words in a part painted in one of the page's colours take that colour's text colour, and
+				// its buttons one that stands out on it.
 				if ( 1 === preg_match( '/^background(?:-color)?:var\(--pl-(page|soft|deep|brand)\)$/', $property . ':' . $value, $tone ) ) {
-					$painted = "--pl-bg:var(--pl-{$tone[1]});--pl-ink:var(--pl-{$tone[1]}-ink);color:var(--pl-{$tone[1]}-ink);";
+					$button  = in_array( $tone[1], [ 'deep', 'brand' ], true ) ? [ "{$tone[1]}-ink", $tone[1] ] : [ 'brand', 'brand-ink' ];
+					$painted = "--pl-bg:var(--pl-{$tone[1]});--pl-ink:var(--pl-{$tone[1]}-ink);--pl-button:var(--pl-{$button[0]});--pl-button-ink:var(--pl-{$button[1]});color:var(--pl-{$tone[1]}-ink);";
 				}
 			}
 		}

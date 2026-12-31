@@ -218,7 +218,10 @@ final class PagesRestController {
 		$made   = PageDesigner::of( $lookup, PageDesigner::LOOK );
 		$answer = null === $made ? [] : [ 'own_design' => PageDesigner::label( $made ) ];
 		if ( PageDesigner::offered( \get_current_user_id() ) ) {
-			$answer['design_for_me'] = [ 'uses_credits' => CreditStatus::is_metered() ];
+			$answer['design_for_me'] = [
+				'uses_credits' => CreditStatus::is_metered(),
+				'examples'     => PageDesigner::examples(),
+			];
 		}
 
 		return $answer;

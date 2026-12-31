@@ -34,8 +34,8 @@ class DesignCssTest extends TestCase {
 			'faded and overlapping parts'   => [ '& p{opacity:0.6;margin-top:-40px;max-width:1140px}', '& p{opacity:0.6;margin-top:-40px;max-width:1140px;}' ],
 			'counted steps'                 => [ '& .pl-items{counter-reset:step}& .pl-item{counter-increment:step}& .pl-item::before{content:counter(step)}', '& .pl-items{counter-reset:step;}& .pl-item{counter-increment:step;}& .pl-item::before{content:counter(step);}' ],
 			// Words on a part painted in one of the page's colours have to show on it.
-			'a part painted a page colour'  => [ '& .pl-item{background:var(--pl-deep)}', '& .pl-item{--pl-bg:var(--pl-deep);--pl-ink:var(--pl-deep-ink);color:var(--pl-deep-ink);background:var(--pl-deep);}' ],
-			'a colour written for it wins'  => [ '& p::before{color:var(--pl-brand);background-color:var(--pl-soft)}', '& p::before{--pl-bg:var(--pl-soft);--pl-ink:var(--pl-soft-ink);color:var(--pl-soft-ink);color:var(--pl-brand);background-color:var(--pl-soft);}' ],
+			'a part painted a page colour'  => [ '& .pl-item{background:var(--pl-deep)}', '& .pl-item{--pl-bg:var(--pl-deep);--pl-ink:var(--pl-deep-ink);--pl-button:var(--pl-deep-ink);--pl-button-ink:var(--pl-deep);color:var(--pl-deep-ink);background:var(--pl-deep);}' ],
+			'a colour written for it wins'  => [ '& p::before{color:var(--pl-brand);background-color:var(--pl-soft)}', '& p::before{--pl-bg:var(--pl-soft);--pl-ink:var(--pl-soft-ink);--pl-button:var(--pl-brand);--pl-button-ink:var(--pl-brand-ink);color:var(--pl-soft-ink);color:var(--pl-brand);background-color:var(--pl-soft);}' ],
 		];
 	}
 

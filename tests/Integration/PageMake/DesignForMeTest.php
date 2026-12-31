@@ -263,6 +263,9 @@ class DesignForMeTest extends IntegrationTestCase {
 			],
 			get_current_user_id()
 		)['id'];
+		// A classic theme, so that the accent button has to state its colours.
+		add_filter( 'pre_option_stylesheet', static fn(): string => 'twentytwentyone' );
+		add_filter( 'pre_option_template', static fn(): string => 'twentytwentyone' );
 		$this->replies = [ self::good() ];
 		$this->ask( $id );
 		( new PageMaker() )->make( $id, self::$editor_user_id );
@@ -270,7 +273,7 @@ class DesignForMeTest extends IntegrationTestCase {
 
 		// The cards are a row, so the editor's block spacing is the space between them.
 		$this->assertMatchesRegularExpression( '/"className":"pl-items","layout":\{"type":"flex","flexWrap":"wrap"/', $content );
-		// A theme may paint every button in its brand colour, so on that colour the button states its own.
+		// A classic theme may paint every button in its brand colour, so on that colour the button states its own.
 		$this->assertMatchesRegularExpression( '/<!-- wp:button \{[^\n]*(backgroundColor|"background")/', $content );
 	}
 
@@ -380,6 +383,21 @@ class DesignForMeTest extends IntegrationTestCase {
 
 		$this->assertSame( 502, $response->get_status() );
 		$this->assertSame( 18, $response->get_data()['data']['credits'] );
+		$this->assertSame( $before, PageList::get( $id ) );
+	}
+
+	public function test_a_design_cut_off_at_the_length_limit_leaves_the_page_as_it_was(): void {
+		$id            = $this->planned();
+		$this->replies = [ self::good() + [ 'stop_reason' => 'max_tokens' ] ];
+		$before        = PageList::get( $id );
+
+		$response = $this->ask( $id );
+
+		$this->assertSame( 502, $response->get_status() );
+		$this->assertSame( 'plume_page_cut_off', $response->get_data()['code'] );
+		$this->assertSame( 'The design could not be finished. Please try again.', $response->get_data()['message'] );
+		$this->assertSame( 9, $response->get_data()['data']['credits'] );
+		$this->assertCount( 1, $this->calls );
 		$this->assertSame( $before, PageList::get( $id ) );
 	}
 

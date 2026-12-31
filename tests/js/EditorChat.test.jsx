@@ -392,6 +392,36 @@ describe( 'the chat beside the post', () => {
 		expect( find( 'Apply SEO details', column() ) ).toBeUndefined();
 	} );
 
+	it( 'opens the chat a waiting change came from, and puts that change in the post', async () => {
+		window.sessionStorage.setItem(
+			'plume_ask_12',
+			JSON.stringify( {
+				request: '',
+				plan: 'bbb222',
+				chat: 5,
+			} )
+		);
+		editor.setState( { blocks: [ {} ] } );
+		await mount( {
+			open: false,
+			list: [ { id: 9 } ],
+			messages: [ { id: 1, role: 'user', content: 'Tighten it' } ],
+			waiting: updatePlan,
+		} );
+
+		expect( editor.state.log ).toContain( 'applyPlan:12:bbb222' );
+		expect( column().hidden ).toBe( false );
+		expect( asked( '/plume/v1/conversations/5/messages' ) ).toHaveLength(
+			1
+		);
+		expect( asked( '/plume/v1/conversations/9/messages' ) ).toHaveLength(
+			0
+		);
+		expect( column().textContent ).toContain( 'Tighten it' );
+		// It is in the post already, so there is nothing left to review here.
+		expect( find( 'Review', column() ) ).toBeUndefined();
+	} );
+
 	it( 'applies an approved change to the open post with saving locked, then reloads', async () => {
 		await mount( { list: [ { id: 9 } ], waiting: updatePlan } );
 		await click( 'Review', column() );
@@ -745,7 +775,7 @@ describe( 'the chat beside the post', () => {
 			expect( mockPost.change ).not.toHaveBeenCalled();
 		} );
 
-		const changed = ( added ) =>
+		const changed = ( added, fields ) =>
 			act( async () =>
 				editor.setState( {
 					change: {
@@ -754,6 +784,7 @@ describe( 'the chat beside the post', () => {
 						result: {
 							after: 'changed',
 							addresses: { added, removed: [] },
+							fields,
 						},
 					},
 				} )
@@ -780,6 +811,23 @@ describe( 'the chat beside the post', () => {
 				await changed( [] );
 
 				expect( editor.state.log ).toContain( 'closeSidebar' );
+			} finally {
+				delete window.matchMedia;
+			}
+		} );
+
+		it( 'opens the chat on a phone when fields are left to set', async () => {
+			window.matchMedia = () => ( {
+				matches: true,
+				addEventListener() {},
+				removeEventListener() {},
+			} );
+			try {
+				await mount( { open: false } );
+
+				await changed( [], { changes: [], skipped: [] } );
+
+				expect( column().hidden ).toBe( false );
 			} finally {
 				delete window.matchMedia;
 			}

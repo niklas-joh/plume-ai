@@ -420,13 +420,14 @@ function ChatColumn( { postId } ) {
 
 	useRoomForThePost( isVisible && ! isPhone );
 
-	const startWords = useKeptAsk( postId, {
+	const kept = useKeptAsk( postId, {
 		isReady: header.isPlaced,
 		open,
 	} );
 
-	// An address or link that came or went has to be read, so the chat that lists
-	// them opens. Otherwise a narrow screen makes room for the page.
+	// An address or link that came or went has to be read, as do fields left to
+	// set, so the chat that lists them opens. Otherwise a narrow screen makes room
+	// for the page.
 	const result = useSelect(
 		( read ) => read( STORE_NAME )?.getState().result ?? null,
 		[]
@@ -437,7 +438,7 @@ function ChatColumn( { postId } ) {
 			return;
 		}
 		const { added, removed } = result.addresses;
-		if ( added.length || removed.length ) {
+		if ( added.length || removed.length || result.fields ) {
 			if ( ! isListSeen ) {
 				open();
 			}
@@ -491,7 +492,9 @@ function ChatColumn( { postId } ) {
 			PostChangeCard,
 			designControl: design.control,
 			aboveComposer,
-			startWords,
+			startWords: kept.words,
+			startChat: kept.chat,
+			takenPlan: kept.plan,
 			isNarrow: true,
 			onClose: close,
 		} ),
@@ -501,7 +504,9 @@ function ChatColumn( { postId } ) {
 			postType,
 			design.control,
 			aboveComposer,
-			startWords,
+			kept.words,
+			kept.chat,
+			kept.plan,
 			close,
 		]
 	);

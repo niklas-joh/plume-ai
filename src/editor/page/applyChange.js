@@ -107,3 +107,71 @@ export function applySections( sent, blocks, reply, { parse, serialize } ) {
 
 	return { blocks: next };
 }
+
+/**
+ * A post as a waiting change would save it, in the shape applySections() takes.
+ * A part the post already holds is kept as it is.
+ *
+ * @param {Object}   sent            What readSections() gave when it was asked for.
+ * @param {string}   saves           The post as it would be saved.
+ * @param {Object}   tools
+ * @param {Function} tools.parse     From `@wordpress/blocks`.
+ * @param {Function} tools.serialize From `@wordpress/blocks`.
+ * @return {{from: ?number, markup: ?string}[]} One entry per part, in the new order.
+ */
+export function savedSections( sent, saves, { parse, serialize } ) {
+	const unused = [ ...sent.sections ];
+	return parse( saves ).map( ( block ) => {
+		const markup = serialize( [ block ] );
+		const from = unused.indexOf( markup );
+		if ( from < 0 ) {
+			return { from: null, markup };
+		}
+		unused[ from ] = null; // prevent the same section from matching twice
+		return { from, markup: null };
+	} );
+}
+
+/**
+ * @param {Element} element One element of a body.
+ * @return {string[]} Every address it links to or loads.
+ */
+const addressesOf = ( element ) =>
+	[
+		element.getAttribute( 'href' ),
+		element.getAttribute( 'src' ),
+		element.getAttribute( 'poster' ),
+		...( element.getAttribute( 'srcset' )?.split( ',' ) ?? [] ).map(
+			( one ) => one.trim().split( /\s+/ )[ 0 ]
+		),
+		...Array.from(
+			( element.getAttribute( 'style' ) ?? '' ).matchAll(
+				/url\(\s*['"]?([^'")]+)/g
+			),
+			( match ) => match[ 1 ]
+		),
+	].filter( Boolean );
+
+/**
+ * Every link and media address that came or went between two bodies.
+ *
+ * @param {string} before The post as it was.
+ * @param {string} after  The post as it will be.
+ * @return {{added: string[], removed: string[]}}
+ */
+export function changedAddresses( before, after ) {
+	const read = ( html ) =>
+		new Set(
+			[
+				...new window.DOMParser()
+					.parseFromString( html, 'text/html' )
+					.querySelectorAll( '*' ),
+			].flatMap( addressesOf )
+		);
+	const was = read( before );
+	const will = read( after );
+	return {
+		added: [ ...will ].filter( ( address ) => ! was.has( address ) ),
+		removed: [ ...was ].filter( ( address ) => ! will.has( address ) ),
+	};
+}

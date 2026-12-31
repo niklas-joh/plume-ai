@@ -441,6 +441,14 @@ export default function ChatApp() {
 		}
 	}, [ startWords?.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
+	// The editor was opened from a chat on Plume's own screen, so that one is shown.
+	const { startChat } = host;
+	useEffect( () => {
+		if ( startChat ) {
+			selectConversation( startChat );
+		}
+	}, [ startChat ] ); // eslint-disable-line react-hooks/exhaustive-deps
+
 	// The dialog returns focus to whatever opened it. "All chats" goes away with
 	// the last chat, so History takes the focus then.
 	useEffect( () => {
@@ -1067,7 +1075,11 @@ export default function ChatApp() {
 					{ notices }
 					{ inEditor && (
 						<PlanReadyCard
-							plan={ drawerPlan }
+							plan={
+								drawerPlan?.id === host.takenPlan
+									? null
+									: drawerPlan
+							}
 							isReviewing={ isReviewing }
 							isBusy={ isLoading }
 							blockedReason={ blockedReason }

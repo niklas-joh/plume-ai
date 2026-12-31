@@ -7,7 +7,13 @@ import { parse, serialize } from '@wordpress/blocks';
 import { createReduxStore, register } from '@wordpress/data';
 import { __ } from '@wordpress/i18n';
 import { isOutOfCreditsError } from '../../shared/credits';
-import { applySections, pageRoot, readSections } from './applyChange';
+import {
+	applySections,
+	changedAddresses,
+	pageRoot,
+	readSections,
+	savedSections,
+} from './applyChange';
 import { KEPT_TAG, STORE_NAME } from './storeName';
 
 export { STORE_NAME };
@@ -112,41 +118,30 @@ export function reducer( state = DEFAULT_STATE, action ) {
 }
 
 /**
- * Send the open page to the server and put what comes back into it.
+ * Ask the server what to change and put what comes back into the open post or page.
  *
  * @param {Object}   thunk          The store's thunk arguments.
  * @param {Function} thunk.select   Selectors of this store.
  * @param {Function} thunk.dispatch Actions of this store.
  * @param {Object}   thunk.registry The data registry.
  * @param {number}   postId         Page open in the editor.
- * @param {string}   path           Route to send it to.
- * @param {Object}   data           What goes with the page.
  * @param {string}   tag            The chat message that asked, or KEPT_TAG.
+ * @param {Function} request        `( sent, signal )`, resolves to the server's reply.
  * @return {Promise<void>}
  */
-async function send( { select, dispatch, registry }, postId, path, data, tag ) {
+async function putIn( { select, dispatch, registry }, postId, tag, request ) {
 	const blockEditor = registry.select( 'core/block-editor' );
 	const editor = registry.select( 'core/editor' );
 	const root = pageRoot( blockEditor );
 	const sent = readSections( blockEditor.getBlocks( root ), serialize );
+	const title = editor.getEditedPostAttribute( 'title' ) ?? '';
 	const controller = new window.AbortController();
 	const isPost = 'post' === editor.getCurrentPostType?.();
 	dispatch( { type: 'START', controller, tag } );
 
 	let reply;
 	try {
-		reply = await apiFetch( {
-			path,
-			method: 'POST',
-			signal: controller.signal,
-			data: {
-				sections: sent.sections,
-				locked: sent.locked,
-				title: editor.getEditedPostAttribute( 'title' ) ?? '',
-				excerpt: editor.getEditedPostAttribute( 'excerpt' ) ?? '',
-				...data,
-			},
-		} );
+		reply = await request( sent, controller.signal );
 	} catch ( error ) {
 		// A cancelled request answers nobody.
 		if ( select.getState().controller === controller ) {
@@ -174,21 +169,40 @@ async function send( { select, dispatch, registry }, postId, path, data, tag ) {
 		const stillHere =
 			editor.getCurrentPostId() === postId &&
 			pageRoot( blockEditor ) === root;
-		const outcome = stillHere
-			? applySections(
-					sent,
-					blockEditor.getBlocks( root ),
-					reply.sections,
-					{ parse, serialize }
-				)
-			: { problem: 'moved' };
+		const blocks = stillHere ? blockEditor.getBlocks( root ) : [];
+		let outcome = { problem: 'moved' };
+		if ( stillHere ) {
+			// A new title is never written over one typed meanwhile.
+			outcome =
+				undefined !== reply.title &&
+				( editor.getEditedPostAttribute( 'title' ) ?? '' ) !== title
+					? { problem: 'touched' }
+					: applySections( sent, blocks, reply.sections, {
+							parse,
+							serialize,
+						} );
+		}
 		if ( outcome.blocks ) {
 			written = outcome.blocks
 				.map( ( { clientId } ) => clientId )
 				.filter( ( id ) => ! sent.ids.includes( id ) );
-			registry
-				.dispatch( 'core/block-editor' )
-				.replaceInnerBlocks( root, outcome.blocks, false );
+			const isRewritten =
+				outcome.blocks.length !== blocks.length ||
+				outcome.blocks.some( ( block, i ) => block !== blocks[ i ] );
+			if ( isRewritten ) {
+				registry
+					.dispatch( 'core/block-editor' )
+					.replaceInnerBlocks( root, outcome.blocks, false );
+			}
+			if ( undefined !== reply.title ) {
+				// Cached, it joins the step above, so one Undo takes back both.
+				registry
+					.dispatch( 'core/editor' )
+					.editPost(
+						{ title: reply.title },
+						isRewritten ? { isCached: true } : {}
+					);
+			}
 		} else {
 			problem = outcome.problem;
 		}
@@ -196,7 +210,9 @@ async function send( { select, dispatch, registry }, postId, path, data, tag ) {
 
 	dispatch( {
 		type: 'DONE',
-		error: problem ? problemMessage( problem, isPost ) : null,
+		error: problem
+			? ( reply.notPut ?? problemMessage( problem, isPost ) )
+			: null,
 		creditStatus: reply.credit_status,
 		toCheck: problem ? [] : ( reply.to_check ?? [] ),
 		result: {
@@ -211,8 +227,98 @@ async function send( { select, dispatch, registry }, postId, path, data, tag ) {
 					? editor.getEditedPostContent()
 					: null,
 			written,
+			titled: ! problem && undefined !== reply.title,
+			fields: problem ? undefined : reply.fields,
 		},
 	} );
+}
+
+/**
+ * Send the open page to the server with what was asked of it.
+ *
+ * @param {Object} thunk  The store's thunk arguments.
+ * @param {number} postId Page open in the editor.
+ * @param {string} path   Route to send it to.
+ * @param {Object} data   What goes with the page.
+ * @param {string} tag    The chat message that asked, or KEPT_TAG.
+ * @return {Promise<void>}
+ */
+function send( thunk, postId, path, data, tag ) {
+	const editor = thunk.registry.select( 'core/editor' );
+	return putIn( thunk, postId, tag, ( sent, signal ) =>
+		apiFetch( {
+			path,
+			method: 'POST',
+			signal,
+			data: {
+				sections: sent.sections,
+				locked: sent.locked,
+				title: editor.getEditedPostAttribute( 'title' ) ?? '',
+				excerpt: editor.getEditedPostAttribute( 'excerpt' ) ?? '',
+				...data,
+			},
+		} )
+	);
+}
+
+/**
+ * A waiting change to a post, as the reply putIn() takes. The title goes in with
+ * the text; the status and custom fields are left for the person to set.
+ *
+ * @param {Object} preview The plan's preview.
+ * @param {Object} sent    What readSections() gave when it was asked for.
+ * @return {Object}
+ */
+function planReply( preview, sent ) {
+	const notPut = __(
+		'The change could not be put into the editor, so your post is as it was. It is still waiting in the chat on Plume’s own screen.',
+		'plume'
+	);
+	const saves = preview.saves ?? '';
+	// Saving would refuse this too, rather than empty the post.
+	if ( ! saves.trim() ) {
+		throw new Error( notPut );
+	}
+	const changes = preview.changes ?? [];
+	const skipped = preview.skipped ?? [];
+	const rest = changes.filter( ( { field } ) => 'title' !== field );
+	// The listed title is decoded for reading, so the post takes the one saving would store.
+	const title =
+		rest.length < changes.length ? preview.saves_title : undefined;
+	const sections = savedSections( sent, saves, { parse, serialize } );
+	// Only the status or a field changes, which the editor is not handed.
+	if (
+		undefined === title &&
+		sections.length === sent.sections.length &&
+		sections.every( ( { from }, i ) => from === i )
+	) {
+		throw new Error(
+			__(
+				'This change does not touch the text or the title, so there is nothing to put into the editor. It is still waiting in the chat on Plume’s own screen.',
+				'plume'
+			)
+		);
+	}
+	return {
+		sections,
+		title,
+		// Not the model's description of the plan, which may speak of publishing.
+		answer: __( 'The change is in your post.', 'plume' ),
+		changes: [],
+		addresses: changedAddresses( sent.sections.join( '' ), saves ),
+		fields:
+			rest.length || skipped.length
+				? {
+						// The notes on a status speak of applying, which is not what happens here.
+						changes: rest.map( ( field ) => ( {
+							...field,
+							visibility: '',
+						} ) ),
+						skipped,
+					}
+				: undefined,
+		notPut,
+	};
 }
 
 export const actions = {
@@ -300,6 +406,45 @@ export const actions = {
 			`/plume/v1/page-changes/${ postId }/apply`,
 			{ change },
 			KEPT_TAG
+		);
+	},
+
+	/**
+	 * Put a waiting change to the open post into the editor without saving it
+	 * (WordPress may autosave a draft). Nothing is removed on the server.
+	 *
+	 * @param {number} postId Post open in the editor.
+	 * @param {string} plan   The waiting plan.
+	 * @return {Function} Thunk.
+	 */
+	applyPlan: ( postId, plan ) => async ( thunk ) => {
+		const { select, dispatch, registry } = thunk;
+		if ( select.getState().controller ) {
+			return;
+		}
+		if ( registry.select( 'core/editor' ).isEditedPostDirty() ) {
+			dispatch(
+				actions.refuse(
+					KEPT_TAG,
+					__(
+						'This post has changes that are not saved, so the change was not put in. It is still waiting in the chat on Plume’s own screen.',
+						'plume'
+					)
+				)
+			);
+			return;
+		}
+		await putIn( thunk, postId, KEPT_TAG, async ( sent, signal ) =>
+			planReply(
+				await apiFetch( {
+					path: `/plume/v1/plans/${ encodeURIComponent( plan ) }/preview`,
+					// The post as it is now is kept as a revision first.
+					method: 'POST',
+					data: { keep: true },
+					signal,
+				} ),
+				sent
+			)
 		);
 	},
 

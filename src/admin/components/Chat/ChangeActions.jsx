@@ -67,7 +67,7 @@ export default function ChangeActions( {
 					target="_blank"
 					rel="noreferrer"
 					{ ...editProps }
-					{ ...said( Pencil, __( 'Edit in the editor', 'plume' ) ) }
+					{ ...said( Pencil, __( 'Open in editor', 'plume' ) ) }
 				/>
 			) }
 			<Button

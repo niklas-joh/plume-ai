@@ -3,6 +3,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 import { Notice } from '@wordpress/components';
 import ChangeList from '../../../shared/ChangeList';
 import { keepAsk } from '../../../shared/askKey';
+import { chatFromUrl } from './chatAddress';
 import ChangeActions from './ChangeActions';
 import DraftDialogs from './DraftDialogs';
 import DraftFrame from './DraftFrame';
@@ -49,7 +50,13 @@ export default function PageChangePane( { page, isBusy, isPhone, onDone } ) {
 	const fail = useCallback( ( address ) => setFailed( address ), [] );
 
 	// The editor applies the change that is kept here, once, without saving.
-	const keep = () => keepAsk( card.id, card.request, card.change );
+	const keep = () =>
+		keepAsk(
+			card.id,
+			card.request,
+			{ change: card.change },
+			chatFromUrl()
+		);
 
 	async function act( action ) {
 		setDialog( null );

@@ -475,6 +475,21 @@ describe( 'over the post on a phone', () => {
 		iframe.remove();
 	} );
 
+	it( 'counts what a change kept by Plume’s screen wrote, which lists none', async () => {
+		mockChange.result = {
+			after: 'after',
+			written: [ 'a' ],
+			titled: true,
+			changes: [],
+		};
+
+		await render();
+
+		expect( mockNotices.createNotice.mock.calls[ 0 ][ 1 ] ).toBe(
+			'Changed 2 things in your post.'
+		);
+	} );
+
 	it( 'says to press Save for a page', async () => {
 		mockEditor.type = 'page';
 		mockChange.result = { after: 'after', written: [], changes: [ {} ] };

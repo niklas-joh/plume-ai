@@ -5,6 +5,7 @@ import ChangeList from '../../../shared/ChangeList';
 import ElementorCard, { SavedPage } from './ElementorCard';
 import { PageChangeContext } from './usePageChange';
 import { keepAsk } from '../../../shared/askKey';
+import { chatFromUrl } from './chatAddress';
 import './page-card.css';
 
 /**
@@ -53,7 +54,12 @@ function BlockPageCard( { card } ) {
 	const shared = useContext( PageChangeContext );
 	const state = shared && card.page_view ? shared.of( card ).state : null;
 	const keepRequest = () =>
-		keepAsk( card.id, card.request, ready ? card.change : '' );
+		keepAsk(
+			card.id,
+			card.request,
+			ready ? { change: card.change } : {},
+			chatFromUrl()
+		);
 
 	if ( 'applied' === state?.state ) {
 		return (
@@ -69,7 +75,7 @@ function BlockPageCard( { card } ) {
 							variant="tertiary"
 							href={ state.edit_url }
 						>
-							{ __( 'Edit in the editor', 'plume' ) }
+							{ __( 'Open in editor', 'plume' ) }
 						</Button>
 					</SavedPage>
 					{ state.to_check.length > 0 && (

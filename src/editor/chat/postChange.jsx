@@ -377,7 +377,11 @@ const openChat = () =>
  * @return {string}
  */
 function changedMessage( result, isPage ) {
-	const count = result.changes.length;
+	// A change kept by Plume's screen lists none, so what it wrote is counted.
+	const count =
+		result.changes.length ||
+		result.written.length + ( result.titled ? 1 : 0 ) ||
+		1;
 	if ( ! isPage ) {
 		return sprintf(
 			/* translators: %d: number of changes. */

@@ -110,6 +110,29 @@ describe( 'the earlier version', () => {
 } );
 
 describe( 'ChangeResult', () => {
+	it( 'lists what is left for the person to set, without speaking of applying', () => {
+		mockResult = {
+			...RESULT,
+			fields: {
+				changes: [
+					{
+						field: 'status',
+						current: 'draft',
+						proposed: 'publish',
+						visibility: '',
+					},
+				],
+				skipped: [],
+			},
+		};
+		show();
+
+		const text = container.textContent;
+		expect( text ).toContain( 'Set these yourself' );
+		expect( text ).toContain( 'Status' );
+		expect( text ).not.toContain( 'Applying this' );
+	} );
+
 	it( 'shows what changed, every address and the cost, with Undo', () => {
 		mockResult = RESULT;
 		show();

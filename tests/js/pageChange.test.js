@@ -29,14 +29,14 @@ jest.mock(
 	'@wordpress/blocks',
 	() => ( {
 		serialize: ( blocks ) => blocks.map( ( b ) => b.words ).join( '' ),
-		parse: ( markup ) => [
-			{
-				clientId: `new-${ markup }`,
-				words: markup,
-				isValid: 'bad' !== markup,
+		// A bar parts the blocks of a whole body.
+		parse: ( markup ) =>
+			markup.split( '|' ).map( ( words ) => ( {
+				clientId: `new-${ words }`,
+				words,
+				isValid: 'bad' !== words,
 				innerBlocks: [],
-			},
-		],
+			} ) ),
 	} ),
 	{ virtual: true }
 );
@@ -393,6 +393,223 @@ describe( 'the change store', () => {
 		expect( replaced ).toBeNull();
 		expect( state.tag ).toBe( 'kept' );
 		expect( state.error ).toContain( 'has changed' );
+	} );
+
+	describe( 'a waiting change to a post', () => {
+		const PREVIEW = {
+			saves: 'Welcome|Hours 9 to 5|Contact',
+			changes: [
+				{ field: 'title', current: 'Visit', proposed: 'Come by' },
+				{
+					field: 'status',
+					current: 'draft',
+					proposed: 'publish',
+					visibility: 'live',
+				},
+			],
+			saves_title: 'Come by',
+			skipped: [],
+		};
+		let edits;
+		const withEditor = {
+			...thunk,
+			registry: {
+				select: registry.select,
+				dispatch: () => ( {
+					...registry.dispatch(),
+					editPost: ( ...args ) => edits.push( args ),
+				} ),
+			},
+		};
+		const applyPlan = () =>
+			actions.applyPlan( 7, 'p1' )( withEditor );
+
+		beforeEach( () => {
+			edits = [];
+		} );
+
+		it( 'gives the post the title as saving would store it, not as it is read', async () => {
+			apiFetch.mockResolvedValue( {
+				...PREVIEW,
+				changes: [
+					{
+						field: 'title',
+						current: 'Visit',
+						proposed: 'Come <img>',
+					},
+				],
+				saves_title: 'Come &lt;img&gt;',
+			} );
+
+			await applyPlan();
+
+			expect( edits[ 0 ][ 0 ] ).toEqual( { title: 'Come &lt;img&gt;' } );
+		} );
+
+		it( 'puts nothing in for a change to the status alone, and says so', async () => {
+			apiFetch.mockResolvedValue( {
+				...PREVIEW,
+				changes: PREVIEW.changes.slice( 1 ),
+				saves: 'Welcome|Hours|Contact',
+			} );
+			const before = page;
+
+			await applyPlan();
+
+			expect( page ).toBe( before );
+			expect( edits ).toEqual( [] );
+			expect( state.error ).toMatch( /nothing to put into the editor/ );
+		} );
+
+		it( 'lists the addresses a picture or a style loads', async () => {
+			apiFetch.mockResolvedValue( {
+				...PREVIEW,
+				saves:
+					'<img srcset="/a.png 1x, /b.png 2x">|<video poster="/c.png"></video>|<p style="background:url(\'/d.png\')">x</p>',
+			} );
+
+			await applyPlan();
+
+			expect( state.result.addresses.added ).toEqual( [
+				'/a.png',
+				'/b.png',
+				'/c.png',
+				'/d.png',
+			] );
+		} );
+
+		it( 'goes into the post unsaved, leaving the parts it does not touch', async () => {
+			apiFetch.mockResolvedValue( PREVIEW );
+			const before = page;
+
+			await applyPlan();
+
+			expect( apiFetch.mock.calls[ 0 ][ 0 ] ).toMatchObject( {
+				path: '/plume/v1/plans/p1/preview',
+				method: 'POST',
+				data: { keep: true },
+			} );
+			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+			expect( serialize( replaced ) ).toBe( 'WelcomeHours 9 to 5Contact' );
+			expect( replaced[ 0 ] ).toBe( before[ 0 ] );
+			expect( replaced[ 2 ] ).toBe( before[ 2 ] );
+			expect( state.result ).toMatchObject( {
+				answer: 'The change is in your post.',
+				written: [ 'new-Hours 9 to 5' ],
+				credits: null,
+			} );
+		} );
+
+		it( 'takes the title into the same undo step, and leaves the status to the person', async () => {
+			apiFetch.mockResolvedValue( PREVIEW );
+
+			await applyPlan();
+
+			expect( edits ).toEqual( [
+				[ { title: 'Come by' }, { isCached: true } ],
+			] );
+			expect( state.result.fields.changes ).toEqual( [
+				{
+					field: 'status',
+					current: 'draft',
+					proposed: 'publish',
+					visibility: '',
+				},
+			] );
+		} );
+
+		it( 'makes a step of its own for a change to the title alone', async () => {
+			apiFetch.mockResolvedValue( {
+				...PREVIEW,
+				saves: 'Welcome|Hours|Contact',
+			} );
+
+			await applyPlan();
+
+			expect( replaced ).toBeNull();
+			expect( edits ).toEqual( [ [ { title: 'Come by' }, {} ] ] );
+		} );
+
+		it( 'lists every address that came or went', async () => {
+			apiFetch.mockResolvedValue( {
+				...PREVIEW,
+				saves: 'Welcome|<a href="/new">Hours</a>|Contact',
+			} );
+
+			await applyPlan();
+
+			expect( state.result.addresses ).toEqual( {
+				added: [ '/new' ],
+				removed: [],
+			} );
+		} );
+
+		it( 'lists every address that was removed', async () => {
+			page = [
+				block( 'a', '<a href="/old">Old</a>' ),
+				block( 'b', 'Hours' ),
+				block( 'c', 'Contact' ),
+			];
+			apiFetch.mockResolvedValue( {
+				...PREVIEW,
+				saves: 'Welcome|Hours|Contact',
+			} );
+
+			await applyPlan();
+
+			expect( state.result.addresses ).toEqual( {
+				added: [],
+				removed: [ '/old' ],
+			} );
+		} );
+
+		it( 'goes into an empty post', async () => {
+			page = [];
+			apiFetch.mockResolvedValue( PREVIEW );
+
+			await applyPlan();
+
+			expect( serialize( replaced ) ).toBe( 'WelcomeHours 9 to 5Contact' );
+		} );
+
+		it.each( [
+			[ 'would empty the post', { ...PREVIEW, saves: ' ' } ],
+			[
+				'the editor cannot read',
+				{ ...PREVIEW, saves: 'Welcome|bad|Contact' },
+			],
+		] )( 'puts nothing in when the change %s', async ( _, preview ) => {
+			apiFetch.mockResolvedValue( preview );
+
+			await applyPlan();
+
+			expect( replaced ).toBeNull();
+			expect( edits ).toEqual( [] );
+			expect( state.tag ).toBe( 'kept' );
+			expect( state.error ).toContain( 'still waiting' );
+		} );
+
+		it( 'says why when the post has changed since', async () => {
+			apiFetch.mockRejectedValue( {
+				code: 'plan_stale',
+				message: 'This post changed after the plan was made.',
+				data: { status: 409 },
+			} );
+
+			await applyPlan();
+
+			expect( replaced ).toBeNull();
+			expect( state.error ).toContain( 'changed after the plan' );
+		} );
+
+		it( 'asks for nothing while the post has unsaved changes', async () => {
+			dirty = true;
+
+			await applyPlan();
+
+			expect( apiFetch ).not.toHaveBeenCalled();
+			expect( state.error ).toContain( 'not saved' );
+		} );
 	} );
 
 	it( 'notes running out of credits', async () => {

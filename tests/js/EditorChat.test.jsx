@@ -307,6 +307,10 @@ describe( 'the chat beside the post', () => {
 			expect( editor.state.preferences[ 'plume/chatDocked' ] ).toBe(
 				false
 			);
+
+			await click( 'Close', column() );
+
+			expect( column().classList ).not.toContain( 'is-dock' );
 		} );
 
 		it( 'shows no last reply to a person who did not come from a chat', async () => {

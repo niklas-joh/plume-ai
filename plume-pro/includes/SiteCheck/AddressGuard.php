@@ -23,13 +23,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class AddressGuard {
 
 	/**
-	 * IPv4 ranges that are not the public internet, as address and prefix length.
+	 * IPv4 ranges that are not the public internet, as address and prefix length. Some are not reserved
+	 * ranges but are only used inside one cloud provider's network.
 	 */
 	private const PRIVATE_V4 = [
 		[ '0.0.0.0', 8 ],
 		[ '10.0.0.0', 8 ],
 		[ '100.64.0.0', 10 ],
 		[ '127.0.0.0', 8 ],
+		[ '161.26.0.0', 16 ], // IBM Cloud.
+		[ '166.8.0.0', 14 ], // IBM Cloud.
+		[ '168.63.129.16', 32 ], // Azure.
 		[ '169.254.0.0', 16 ],
 		[ '172.16.0.0', 12 ],
 		[ '192.0.0.0', 24 ],

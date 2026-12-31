@@ -510,7 +510,7 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	public function test_a_page_change_saved_from_the_chat_is_approved(): void {
 		[ $page, $first ] = $this->suggest_hours();
 
-		$saved = $this->review( $page, 'save', [ 'change' => $first['version'] ] );
+		$saved = $this->act_on_change( $page, 'save', [ 'change' => $first['version'] ] );
 
 		$this->assertSame( 200, $saved->get_status() );
 		$told = $this->check( $first['suggestion'] );
@@ -530,7 +530,7 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	public function test_a_page_change_opened_in_the_editor_is_approved_once_saved(): void {
 		[ $page, $first ] = $this->suggest_hours();
 
-		$applied = $this->review(
+		$applied = $this->act_on_change(
 			$page,
 			'apply',
 			[
@@ -597,7 +597,7 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	 * @param array<string, mixed> $args Arguments.
 	 * @return \WP_REST_Response
 	 */
-	private function review( int $page, string $act, array $args ): \WP_REST_Response {
+	private function act_on_change( int $page, string $act, array $args ): \WP_REST_Response {
 		$request = new \WP_REST_Request( 'POST', "/plume/v1/page-changes/{$page}/{$act}" );
 		$request->set_body_params( $args );
 

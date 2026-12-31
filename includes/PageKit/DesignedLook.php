@@ -280,7 +280,10 @@ final class DesignedLook extends SectionKit {
 					'bg'   => $on['text'],
 					'text' => $on['bg'],
 				],
-				'outline' => [ 'text' => $on['text'] ],
+				'outline' => [
+					'bg'   => $on['bg'],
+					'text' => $on['text'],
+				],
 			]
 			: [
 				'fill'    => [],

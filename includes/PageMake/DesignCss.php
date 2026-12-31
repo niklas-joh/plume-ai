@@ -154,6 +154,7 @@ final class DesignCss {
 	 */
 	private static function declarations( string $body ): string {
 		$allowed = '';
+		$painted = '';
 		foreach ( explode( ';', $body ) as $declaration ) {
 			$parts = explode( ':', $declaration, 2 );
 			if ( 2 !== count( $parts ) ) {
@@ -163,10 +164,15 @@ final class DesignCss {
 			$value    = trim( $parts[1] );
 			if ( 1 === preg_match( self::PROPERTIES, $property ) && self::is_value( $property, $value ) ) {
 				$allowed .= $property . ':' . $value . ';';
+				// Words in a part painted in one of the page's colours take that colour's text colour.
+				if ( 1 === preg_match( '/^background(?:-color)?:var\(--pl-(page|soft|deep|brand)\)$/', $property . ':' . $value, $tone ) ) {
+					$painted = "--pl-bg:var(--pl-{$tone[1]});--pl-ink:var(--pl-{$tone[1]}-ink);color:var(--pl-{$tone[1]}-ink);";
+				}
 			}
 		}
 
-		return $allowed;
+		// First, so that a colour written for this part still wins.
+		return $painted . $allowed;
 	}
 
 	/**
@@ -183,6 +189,10 @@ final class DesignCss {
 		// Words on the page are the person's: `content` may only hold a mark or a number.
 		if ( 'content' === $property ) {
 			return 1 === preg_match( '/^(?:(["\'])[^\p{L}\p{N}\p{C}"\'\\\\<>&{}]{0,3}\1|counter\([a-z-]+(?:,\s*decimal(?:-leading-zero)?)?\))$/Du', $value );
+		}
+		// A counter has a name of its own, which is not one of the words below.
+		if ( str_starts_with( $property, 'counter-' ) ) {
+			return 1 === preg_match( '/^[a-z][a-z-]{0,19}(?: \d{1,3})?$/D', $value );
 		}
 		// An open bracket or comment would take the rules that follow with it.
 		if ( 1 !== preg_match( '/^((?:[^()]++|\((?1)\))*)$/', $value ) || str_contains( $value, '/*' ) || str_contains( $value, '*/' ) ) {

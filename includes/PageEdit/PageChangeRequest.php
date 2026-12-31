@@ -29,6 +29,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\CreditStatus;
 use Plume\Tiers\TierManager;
+use Plume\Tools\OutsideSuggestion;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
 
@@ -467,6 +468,7 @@ final class PageChangeRequest {
 			KeptChange::forget( $id );
 			if ( ! empty( $kept['outside'] ) ) {
 				Telemetry::record( 'suggestion_approved', [ 'where' => 'plume' ] );
+				OutsideSuggestion::note_saved( $kept );
 			}
 			$draft = ! \in_array( $post->post_status, [ 'publish', 'private' ], true );
 
@@ -567,6 +569,9 @@ final class PageChangeRequest {
 			return $worked;
 		}
 		$result = $worked['result'];
+		if ( ! empty( $kept['outside'] ) ) {
+			OutsideSuggestion::note_opened( $kept, implode( "\n\n", $input['sections'] ), $result['content'] );
+		}
 		// Nothing was asked of the model here, so there are no credits to report.
 		unset( $result['list'], $result['credits'], $result['drawn'], $result['content'] );
 		self::record( $post->ID, $worked, $kept['to_check'] );

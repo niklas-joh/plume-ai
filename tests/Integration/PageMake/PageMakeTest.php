@@ -132,9 +132,8 @@ class PageMakeTest extends IntegrationTestCase {
 	 */
 	public function test_a_call_without_sections_is_answered_with_the_rules(): void {
 		// A theme that shows page titles.
-		$cb = static fn(): string => 'a-theme-with-titles';
-		add_filter( 'pre_option_stylesheet', $cb );
-		add_filter( 'pre_option_template', $cb );
+		add_filter( 'pre_option_stylesheet', static fn(): string => 'a-theme-with-titles' );
+		add_filter( 'pre_option_template', static fn(): string => 'a-theme-with-titles' );
 
 		$ability = ( new ToolRegistry() )->ability( 'plan_page' );
 		$this->assertTrue( $ability->validate_input( [ 'title' => 'Contact us' ] ) );
@@ -149,8 +148,6 @@ class PageMakeTest extends IntegrationTestCase {
 
 		$offered = array_column( ( new ToolRegistry() )->get_available(), 'parameters', 'name' );
 		$this->assertSame( [ 'title' ], $offered['plan_page']['required'] );
-		remove_filter( 'pre_option_stylesheet', $cb );
-		remove_filter( 'pre_option_template', $cb );
 	}
 
 	/**

@@ -114,7 +114,7 @@ class SetupRestTest extends SetupTestCase {
 			'/choices',
 			[
 				'version' => $state['version'],
-				'design'  => 'bold',
+				'design'  => 'mosaic',
 				'pages'   => [ 'p2' => false ],
 				'added'   => [
 					'title'   => 'Our <b>oven</b>',
@@ -124,8 +124,8 @@ class SetupRestTest extends SetupTestCase {
 			]
 		)[1];
 		$this->assertSame( 'pages', $state['step'] );
-		$this->assertSame( 'bold', $state['design'] );
-		$this->assertSame( 'bold', Pages::designs()['current'] );
+		$this->assertSame( 'mosaic', $state['design'] );
+		$this->assertSame( 'mosaic', Pages::designs()['current'] );
 		$this->assertSame( [ 'p4', 'p5', 'p3' ], $state['asked'] );
 		$this->assertSame(
 			[

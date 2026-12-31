@@ -12,6 +12,7 @@ namespace Plume\PageMake;
 use Plume\PageEdit\BlockTree;
 use Plume\PageEdit\PageEditor;
 use Plume\PageEdit\SectionChange;
+use Plume\PageKit\Blocks;
 use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
@@ -291,9 +292,15 @@ final class PageRedesign {
 		$markup   = \serialize_block( $block );
 		$parts    = self::parts( [ $block ] );
 
-		// The newest design first, as the page is most likely in it.
-		foreach ( array_reverse( $kept ) as $section ) {
-			if ( ! \is_array( $section ) || ( $section['type'] ?? '' ) !== $type ) {
+		// A design may draw several of the kept sections alike, and what it leaves out, such as their
+		// tone, is needed for the next one. So the section with these headings goes first, then the
+		// newest design, as the page is most likely in it.
+		$kept  = array_filter( array_reverse( $kept ), 'is_array' );
+		$words = html_entity_decode( \wp_strip_all_tags( $markup ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		usort( $kept, static fn( array $one, array $other ): int => self::headings_in( $other, $words ) <=> self::headings_in( $one, $words ) );
+
+		foreach ( $kept as $section ) {
+			if ( ( $section['type'] ?? '' ) !== $type ) {
 				continue;
 			}
 			$section = self::with_pictures( $section, array_column( $pictures, 'id' ) );
@@ -347,6 +354,19 @@ final class PageRedesign {
 		}
 
 		return null;
+	}
+
+	/**
+	 * How many headings of a kept section stand in some words.
+	 *
+	 * @param array<string, mixed> $section Kept section.
+	 * @param string               $words   Words on the page.
+	 * @return int
+	 */
+	private static function headings_in( array $section, string $words ): int {
+		$headings = array_merge( [ $section['title'] ?? '' ], array_column( (array) ( $section['items'] ?? [] ), 'title' ) );
+
+		return \count( array_filter( $headings, static fn( mixed $heading ): bool => \is_string( $heading ) && '' !== $heading && str_contains( $words, $heading ) ) );
 	}
 
 	/**
@@ -534,7 +554,8 @@ final class PageRedesign {
 	}
 
 	/**
-	 * Markup with each tag's attributes in one order and no slash before the closing bracket.
+	 * Markup with each tag's attributes and class names in one order and no slash before the closing
+	 * bracket. The editor writes its own order when a page is saved.
 	 *
 	 * @param string $html Markup.
 	 * @return string
@@ -544,6 +565,14 @@ final class PageRedesign {
 			'/<([a-z0-9]+)((?:\s+[a-zA-Z0-9_:-]+(?:="[^"]*")?)*)\s*\/?>/',
 			static function ( array $tag ): string {
 				preg_match_all( '/[a-zA-Z0-9_:-]+(?:="[^"]*")?/', $tag[2], $attributes );
+				foreach ( $attributes[0] as &$attribute ) {
+					if ( str_starts_with( $attribute, 'class="' ) ) {
+						$names = explode( ' ', substr( $attribute, 7, -1 ) );
+						sort( $names );
+						$attribute = 'class="' . implode( ' ', $names ) . '"';
+					}
+				}
+				unset( $attribute );
 				sort( $attributes[0] );
 
 				return '<' . $tag[1] . ( $attributes[0] ? ' ' . implode( ' ', $attributes[0] ) : '' ) . '>';
@@ -686,6 +715,7 @@ final class PageRedesign {
 			preg_match( '/\salt="([^"]*)"/', $img[0] ?? '', $alt );
 			preg_match( '/\ssize-[a-z0-9_-]+(?=[\s"])/', $html, $size );
 			$found[] = [
+				'block'    => $block['blockName'],
 				'id'       => (int) ( $attrs['id'] ?? 0 ),
 				'src'      => $src[1] ?? '',
 				'alt'      => $alt[1] ?? '',
@@ -715,8 +745,10 @@ final class PageRedesign {
 				? array_shift( $queue[ $id ] )
 				: null;
 			if ( null !== $picture ) {
-				unset( $block['attrs']['url'], $block['attrs']['alt'], $block['attrs']['sizeSlug'], $block['attrs']['linkDestination'] );
-				$block['attrs'] += $picture['settings'];
+				$picture = $picture['block'] === $name ? $picture : self::as_block( $picture, self::pictures( $block )[0] );
+				$others  = array_diff_key( $block['attrs'], array_flip( [ 'url', 'alt', 'sizeSlug', 'linkDestination' ] ) );
+				// In the order they were drawn in, so that a design changed and changed back is the same page.
+				$block['attrs'] = array_intersect_key( array_replace( $block['attrs'], $picture['settings'] ), $others + $picture['settings'] );
 				foreach ( $block['innerContent'] as &$chunk ) {
 					if ( null !== $chunk ) {
 						$chunk = self::picture_markup( $chunk, $name, $picture );
@@ -728,6 +760,36 @@ final class PageRedesign {
 		}
 
 		return $blocks;
+	}
+
+	/**
+	 * A picture that is another kind of block in the new design: the same file and description,
+	 * and the size the kit draws there.
+	 *
+	 * @param array<string, mixed> $picture From pictures().
+	 * @param array<string, mixed> $drawn   The new block's own, from pictures().
+	 * @return array<string, mixed>
+	 */
+	private static function as_block( array $picture, array $drawn ): array {
+		$decode = static fn( string $html ): string => html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$alt    = Blocks::tile_alt( $decode( $picture['alt'] ) );
+		if ( 'core/image' === $drawn['block'] ) {
+			return [
+				// The description as it was written, unless it was changed on the page.
+				'alt'      => Blocks::tile_alt( $decode( $drawn['alt'] ) ) === $alt ? $drawn['alt'] : $picture['alt'],
+				'size'     => ' size-large',
+				'settings' => [ 'sizeSlug' => 'large' ],
+			] + $picture;
+		}
+		// A picture behind words has its address and description in its settings too.
+		return [
+			'alt'      => \esc_attr( $alt ),
+			'size'     => '',
+			'settings' => [
+				'url' => $decode( $picture['src'] ),
+				'alt' => $alt,
+			],
+		] + $picture;
 	}
 
 	/**

@@ -141,7 +141,7 @@ export default function AdjustPanel( {
 		<>
 			<h2 className="plume-designer__heading">
 				{ sprintf(
-					/* translators: %s: name of a page design, such as Bold. */
+					/* translators: %s: name of a page design, such as Mosaic. */
 					__( 'Adjust %s', 'plume' ),
 					design.name
 				) }

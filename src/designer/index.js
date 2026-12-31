@@ -19,7 +19,7 @@ let isOpen = false;
  *                                      choice is kept.
  *
  * @example
- * window.plumeDesigner.open( { design: 'bold', onUsed: redraw } );
+ * window.plumeDesigner.open( { design: 'mosaic', onUsed: redraw } );
  */
 function open( { design, previews, onUsed = () => {} } = {} ) {
 	if ( isOpen ) {

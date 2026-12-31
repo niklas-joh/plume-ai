@@ -592,7 +592,7 @@ class NewVersionTest extends ExistingSiteTestCase {
 		$setup   = SetupStore::read();
 		$this->assertStringNotContainsString( 'plume-page-', (string) wp_json_encode( SetupState::build( $setup )['pages'][0]['links'], JSON_UNESCAPED_SLASHES ), 'The check lists no link to it.' );
 		// A design is previewed before the other pages are written, with their buttons.
-		$this->assertArrayHasKey( 'p4', FrameView::page( $setup, 'p1', [ 'style' => 'bold' ] )['links'] );
+		$this->assertArrayHasKey( 'p4', FrameView::page( $setup, 'p1', [ 'style' => 'mosaic' ] )['links'] );
 		$this->assertSame( [ 'refusal' => null ], Publisher::publish( $request ) );
 
 		$front = (string) get_post( $pages[0] )->post_content;

@@ -2,7 +2,7 @@
  * What the server says about designs, for the tests that open the designer.
  */
 
-const NAMES = { clear: 'Clear', editorial: 'Editorial', bold: 'Bold' };
+const NAMES = { clear: 'Clear', magazine: 'Magazine', mosaic: 'Mosaic' };
 
 export const design = ( id, parts = {} ) => ( {
 	id,
@@ -21,13 +21,13 @@ export const designChoice = ( parts = {} ) => ( {
 	design: 'clear',
 	name: 'Clear',
 	swatch: '#111',
-	designs: [ 'clear', 'editorial', 'bold' ].map( ( id ) => design( id ) ),
+	designs: [ 'clear', 'magazine', 'mosaic' ].map( ( id ) => design( id ) ),
 	own: '#111111',
 	colours: [],
 	styles: {
 		clear: { spacing: 'roomy', headings: 'regular' },
-		editorial: { spacing: 'compact', headings: 'regular' },
-		bold: { spacing: 'compact', headings: 'regular' },
+		magazine: { spacing: 'compact', headings: 'regular' },
+		mosaic: { spacing: 'compact', headings: 'regular' },
 	},
 	canSave: false,
 	previews: {},

@@ -108,7 +108,7 @@ export default function Design( { state, busy, error, writing, onUse } ) {
 							onClick={ () => onUse( design.id ) }
 						>
 							{ sprintf(
-								/* translators: %s: name of a page design, such as Bold. */
+								/* translators: %s: name of a page design, such as Mosaic. */
 								__( 'Use %s', 'plume-pro' ),
 								design.name
 							) }

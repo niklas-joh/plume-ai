@@ -1368,7 +1368,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 						'text'  => '[street]',
 					],
 				],
-				'look'     => 'bold',
+				'look'     => 'mosaic',
 			]
 		);
 		$added         = $this->proposes(
@@ -1399,7 +1399,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertSame( [ '[price]' ], array_column( $response->get_data()['to_check'], 'text' ) );
 		$kept = get_post_meta( $id, PageMaker::META, true );
 		$this->assertSame( [ '[price]', '[street]' ], array_column( $kept['to_check'], 'text' ) );
-		$this->assertSame( 'bold', $kept['look'] );
+		$this->assertSame( 'mosaic', $kept['look'] );
 	}
 
 	public function test_a_new_section_on_a_hand_made_page_is_drawn_as_the_page(): void {
@@ -1506,7 +1506,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 			'POST',
 			"/plume/v1/page-design/{$id}",
 			[
-				'design'   => 'bold',
+				'design'   => 'mosaic',
 				'sections' => [ self::WORDS, $added ],
 			]
 		);

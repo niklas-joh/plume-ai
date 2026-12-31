@@ -1034,7 +1034,7 @@ async function expectFrames( page, frames, count ) {
  * fixed page of the same kind in another look, so it reads as the old site.
  */
 const todayUrl = ( slug ) =>
-	`/?plume_visual_page=${ slug }&plume_look=editorial`;
+	`/?plume_visual_page=${ slug }&plume_look=magazine`;
 
 const { pages: NEW_SITE_PAGES } = fx.SETUP_STATES.check;
 

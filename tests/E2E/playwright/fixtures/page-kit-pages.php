@@ -50,23 +50,25 @@ array_walk_recursive(
 );
 
 $ids = [];
-foreach ( $lists as $name => $list ) {
-	$markup = ( new Plume\PageKit\SectionKit() )->page( $list, true );
-	if ( is_wp_error( $markup ) ) {
-		WP_CLI::error( "{$name}: " . $markup->get_error_message() );
+foreach ( Plume\PageKit\SectionKit::LOOKS as $look ) {
+	foreach ( $lists as $name => $list ) {
+		$markup = Plume\PageKit\SectionKit::for_look( $look )->page( $list, true );
+		if ( is_wp_error( $markup ) ) {
+			WP_CLI::error( "{$look} {$name}: " . $markup->get_error_message() );
+		}
+		$id = wp_insert_post(
+			wp_slash(
+				[
+					'post_type'    => 'page',
+					'post_status'  => 'publish',
+					'post_title'   => "Page kit {$look} {$name}",
+					'post_content' => $markup,
+				]
+			)
+		);
+		update_post_meta( $id, '_plume_page_kit_test', 1 );
+		$ids[ "{$look} {$name}" ] = $id;
 	}
-	$id = wp_insert_post(
-		wp_slash(
-			[
-				'post_type'    => 'page',
-				'post_status'  => 'publish',
-				'post_title'   => "Page kit {$name}",
-				'post_content' => $markup,
-			]
-		)
-	);
-	update_post_meta( $id, '_plume_page_kit_test', 1 );
-	$ids[ $name ] = $id;
 }
 
 echo 'PAGE_KIT_IDS=' . wp_json_encode( $ids ) . "\n";

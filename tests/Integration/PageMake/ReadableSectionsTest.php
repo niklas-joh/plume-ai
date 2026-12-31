@@ -116,7 +116,7 @@ class ReadableSectionsTest extends IntegrationTestCase {
 
 	/**
 	 * Every theme underlines links in tables and in the words of a coloured section, and leaves
-	 * menus, icons, headers and footers alone. A theme without a colour fault gets nothing else.
+	 * menus, icons, headers and footers alone. A theme without a colour fault gets no colour rule.
 	 *
 	 * @return void
 	 */
@@ -125,10 +125,12 @@ class ReadableSectionsTest extends IntegrationTestCase {
 		$post = $this->page( self::SECTION );
 		$rule = ':is(.has-text-color.has-link-color :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}';
 
-		$this->assertSame( $rule, $this->shown( $post ) );
+		$shown = $this->shown( $post );
+		$this->assertStringStartsWith( $rule, $shown );
+		$this->assertSame( 1, substr_count( $shown, 'color:inherit' ), 'Only the words on Mosaic pictures.' );
 
 		$styles = ThemePages::keep_readable_in_editor( [ 'styles' => [] ], new \WP_Block_Editor_Context( [ 'post' => $post ] ) )['styles'];
-		$this->assertSame( $rule, implode( '', array_column( $styles, 'css' ) ) );
+		$this->assertSame( $shown, implode( '', array_column( $styles, 'css' ) ) );
 	}
 
 	/**

@@ -159,7 +159,7 @@ class PagesTest extends IntegrationTestCase {
 			$this->assertSame( 'not_allowed', Pages::publish( $page )['code'] );
 			$this->assertSame( 'not_allowed', Pages::set_status( $page, 'draft' )['code'] );
 			$this->assertSame( 'not_allowed', Pages::designs()['code'] );
-			$this->assertFalse( Pages::use_design( 'bold' ) );
+			$this->assertFalse( Pages::use_design( 'mosaic' ) );
 			$this->assertSame( '', Pages::path( $page ) );
 			$this->assertFalse( Pages::show( $request, [ 'post_id' => $page ] ) );
 			$this->assertFalse(
@@ -231,7 +231,7 @@ class PagesTest extends IntegrationTestCase {
 
 		$before = get_post( $page )->post_content;
 		add_filter( 'use_block_editor_for_post', '__return_false' );
-		Pages::fill( $page, self::sections( 'Other words.' ), 'bold', [], [] );
+		Pages::fill( $page, self::sections( 'Other words.' ), 'mosaic', [], [] );
 		remove_filter( 'use_block_editor_for_post', '__return_false' );
 
 		$this->assertSame( $before, get_post( $page )->post_content );
@@ -263,14 +263,14 @@ class PagesTest extends IntegrationTestCase {
 
 	public function test_designs_and_the_one_in_use(): void {
 		switch_theme( 'twentytwentyfive' );
-		$this->assertTrue( Pages::use_design( 'bold' ) );
+		$this->assertTrue( Pages::use_design( 'mosaic' ) );
 		$this->assertFalse( Pages::use_design( 'no-such' ) );
 		$designs = Pages::designs();
 
-		$this->assertSame( 'bold', $designs['current'] );
-		$this->assertSame( [ 'clear', 'editorial', 'bold' ], array_column( $designs['designs'], 'id' ) );
-		$this->assertSame( 'bold', $designs['designs'][2]['settings']['style'] );
-		$this->assertStringContainsString( 'plume_sample=bold', $designs['designs'][2]['sample'] );
+		$this->assertSame( 'mosaic', $designs['current'] );
+		$this->assertSame( [ 'clear', 'magazine', 'mosaic' ], array_column( $designs['designs'], 'id' ) );
+		$this->assertSame( 'mosaic', $designs['designs'][2]['settings']['style'] );
+		$this->assertStringContainsString( 'plume_sample=mosaic', $designs['designs'][2]['sample'] );
 	}
 
 	public function test_a_question_is_answered_as_chat_with_the_data_marked_apart(): void {
@@ -439,13 +439,13 @@ class PagesTest extends IntegrationTestCase {
 		$again = Pages::fill(
 			$page,
 			self::sections( 'See [our services](/plume-page-p2/) or [write](mailto:a@example.org).' ),
-			'bold',
+			'mosaic',
 			[],
 			[]
 		);
 
 		$this->assertSame( md5( get_post( $page )->post_content ), $again['hash'] );
-		$this->assertSame( 'bold', get_post_meta( $page, PageMaker::META, true )['look'] );
+		$this->assertSame( 'mosaic', get_post_meta( $page, PageMaker::META, true )['look'] );
 		// The unwanted page's button and link are gone, so the section is now words.
 		$this->assertSame( 'text', PageSource::of( $page )['sections'][0]['type'] );
 		$this->assertSame( [], $again['links'] );
@@ -610,7 +610,7 @@ class PagesTest extends IntegrationTestCase {
 			'title'    => 'Home',
 			'sections' => self::sections(),
 			'links'    => [ 'p2' => '/services/' ],
-			'design'   => [ 'style' => 'bold' ],
+			'design'   => [ 'style' => 'mosaic' ],
 		];
 		$request = new \WP();
 		$this->assertTrue( Pages::show( $request, $unsaved ) );

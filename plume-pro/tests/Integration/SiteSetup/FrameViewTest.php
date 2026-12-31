@@ -62,7 +62,7 @@ class FrameViewTest extends SetupTestCase {
 		);
 
 		$this->assertSame( $post_id, $this->shown( FrameView::url( $setup['id'], 'p1' ) )->ID );
-		$drawn = $this->shown( FrameView::url( $setup['id'], 'p1', 'bold' ) . '&plume_corners=round' );
+		$drawn = $this->shown( FrameView::url( $setup['id'], 'p1', 'mosaic' ) . '&plume_corners=round' );
 		$this->assertNotSame( $post_id, $drawn->ID );
 		$this->assertStringContainsString( 'Words of Home', $drawn->post_content );
 		$this->assertStringContainsString( SetupStore::read()['pages']['p3']['path'], $drawn->post_content );
@@ -153,7 +153,7 @@ class FrameViewTest extends SetupTestCase {
 		// A design is previewed before the other pages are written, with the whole menu.
 		remove_all_filters( 'get_pages' );
 		remove_all_filters( 'posts_results' );
-		$this->shown( FrameView::url( $setup['id'], 'p1', 'bold' ) );
+		$this->shown( FrameView::url( $setup['id'], 'p1', 'mosaic' ) );
 		$this->assertContains( 'About', $this->labels( $this->header() ) );
 	}
 

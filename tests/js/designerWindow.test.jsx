@@ -10,8 +10,8 @@ import { chosen, designChoice } from './helpers/designChoice';
 
 describe( 'window.plumeDesigner', () => {
 	const CHOICE = designChoice( {
-		design: 'editorial',
-		previews: { editorial: '/?plume_sample=editorial' },
+		design: 'magazine',
+		previews: { magazine: '/?plume_sample=magazine' },
 	} );
 	let opener;
 
@@ -41,12 +41,12 @@ describe( 'window.plumeDesigner', () => {
 	it( 'opens once on the design asked for, and leaves nothing behind when closed', async () => {
 		const before = document.body.childElementCount;
 
-		await open( { design: 'bold' } );
+		await open( { design: 'mosaic' } );
 		await open();
 
 		expect( dialogs() ).toHaveLength( 1 );
 		expect( document.querySelector( '[type="radio"]:checked' ).value ).toBe(
-			'bold'
+			'mosaic'
 		);
 
 		opener.blur();
@@ -64,7 +64,7 @@ describe( 'window.plumeDesigner', () => {
 			.spyOn( window.HTMLElement.prototype, 'clientWidth', 'get' )
 			.mockReturnValue( 600 );
 		await open( {
-			previews: { editorial: '/?my_home=1' },
+			previews: { magazine: '/?my_home=1' },
 			onUsed,
 		} );
 
@@ -76,11 +76,11 @@ describe( 'window.plumeDesigner', () => {
 			sources.every( ( src ) => src.startsWith( '/?my_home=1' ) )
 		).toBe( true );
 
-		apiFetch.mockResolvedValueOnce( chosen( 'editorial' ) );
+		apiFetch.mockResolvedValueOnce( chosen( 'magazine' ) );
 		await act( async () => button( 'Use this design' ).click() );
 
-		expect( onUsed ).toHaveBeenCalledWith( 'editorial', {
-			name: 'Editorial',
+		expect( onUsed ).toHaveBeenCalledWith( 'magazine', {
+			name: 'Magazine',
 			swatch: '#111',
 		} );
 		expect( dialogs() ).toHaveLength( 0 );

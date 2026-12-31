@@ -223,6 +223,16 @@ final class ThemePages {
 		// coloured or not. Menus and icons are not words.
 		$css = ":is({$section} :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}";
 
+		// Magazine has lines between its columns, which stand under each other on a phone.
+		$css .= '@media(max-width:781px){.plume-magazine .wp-block-column[style*="border-left"]{border-left:0!important;padding-left:0!important}}';
+		// Mosaic's tiles meet the edges of its wall and stand one gap apart, also on themes that put space
+		// of their own in groups and columns. Words on its pictures are white.
+		// The gap values (1rem) match MosaicLook::GAP; update both together.
+		$css .= '.plume-mosaic>.wp-block-group__inner-container{padding:0!important;max-width:none!important}'
+			. '.plume-mosaic .wp-block-columns{gap:1rem;margin-bottom:0}'
+			. '.plume-mosaic .wp-block-columns+.wp-block-columns{margin-top:1rem}.plume-mosaic .wp-block-columns .wp-block-column.wp-block-column{margin-bottom:0}'
+			. '.plume-mosaic .wp-block-cover .has-text-color.has-link-color p{color:inherit}';
+
 		if ( \array_intersect( [ 'kubio', 'twentytwentyone' ], $themes ) ) {
 			$own  = $link;
 			$over = $link;

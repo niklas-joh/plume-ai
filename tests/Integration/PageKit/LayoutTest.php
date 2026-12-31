@@ -75,18 +75,23 @@ class LayoutTest extends IntegrationTestCase {
 	public function test_a_layout_holds_the_sections_own_parts( string $look ): void {
 		$this->draws_every_part();
 
-		$markup = (string) SectionKit::for_look( $look )->section( [ 'variant' => 'test-parts' ] + self::cards() );
+		// Prices, which take a layout in every look.
+		$plans  = [
+			'type'  => 'pricing',
+			'items' => array_map( static fn( array $item ): array => $item + [ 'detail' => '£4' ], self::cards()['items'] ),
+		] + self::cards();
+		$markup = (string) SectionKit::for_look( $look )->section( [ 'variant' => 'test-parts' ] + $plans );
 
 		$words = html_entity_decode( wp_strip_all_tags( str_replace( '<', ' <', $markup ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		foreach ( [ 'What we bake', 'Every morning.', 'Rye', 'Dark and close.', 'Wheat', 'Light and open.' ] as $given ) {
 			$this->assertStringContainsString( $given, $words );
 		}
-		$this->assertStringContainsString( '"patternName":"plume/cards"', $markup );
-		$this->assertNotSame( SectionKit::for_look( $look )->section( self::cards() ), $markup );
+		$this->assertStringContainsString( '"patternName":"plume/pricing"', $markup );
+		$this->assertStringContainsString( self::MARK, $markup );
 		$this->assertNotContains( 'core/html', self::block_names( $markup ) );
 	}
 
-	public function test_a_layout_on_a_page_is_kept_when_its_design_changes(): void {
+	public function test_a_design_with_its_own_cards_leaves_the_layout_for_the_next_design(): void {
 		$this->draws_every_part();
 		$this->chooses( 'test-parts' );
 		$id = PageList::add( self::$editor_user_id, 'Bread', [ self::cards() ], [] );
@@ -99,7 +104,9 @@ class LayoutTest extends IntegrationTestCase {
 		$this->made[] = $post_id;
 		$this->assertStringContainsString( self::MARK, get_post( $post_id )->post_content );
 
-		$this->assertTrue( ( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'bold' ) );
+		$this->assertTrue( ( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'mosaic' ) );
+		$this->assertStringNotContainsString( self::MARK, get_post( $post_id )->post_content );
+		$this->assertTrue( ( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'clear' ) );
 
 		$this->assertStringContainsString( self::MARK, get_post( $post_id )->post_content );
 	}

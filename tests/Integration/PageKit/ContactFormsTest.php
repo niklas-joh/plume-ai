@@ -139,11 +139,16 @@ class ContactFormsTest extends IntegrationTestCase {
 		];
 
 		// The two looks that tint a soft section.
-		foreach ( [ 'clear', 'bold' ] as $look ) {
+		foreach ( [ 'clear', 'mosaic' ] as $look ) {
 			$kit = SectionKit::for_look( $look );
 			preg_match( '#has-[a-z0-9-]+-background-color|background-color:\#[0-9a-f]+#i', $kit->section( $text ), $tint );
 			$this->assertNotEmpty( $tint, $look );
-			$this->assertStringNotContainsString( $tint[0], $kit->section( $form ), $look );
+			// What the form sits in: its section, and any column around it alone.
+			preg_match_all( '#<div class="wp-block-(?:group|column)[^>]*>#', strstr( (string) $kit->section( $form ), '[contact-form-7', true ), $around );
+			$this->assertNotEmpty( $around[0], $look );
+			foreach ( [ $around[0][0], end( $around[0] ) ] as $box ) {
+				$this->assertStringNotContainsString( 'has-background', $box, $look );
+			}
 		}
 	}
 

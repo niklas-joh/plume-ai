@@ -133,27 +133,27 @@ describe( 'PageCard', () => {
 			gives( READY ),
 			gives( {
 				...READY,
-				preview: '<p>Bold</p>',
-				look: 'bold',
-				name: 'Bold',
+				preview: '<p>Mosaic</p>',
+				look: 'mosaic',
+				name: 'Mosaic',
 			} ),
 			gives( { state: 'made' } )
 		);
 		await render();
 		expect( named() ).toBe( 'Design: Clear. Change design' );
 
-		await choose( 'Bold' );
+		await choose( 'Mosaic' );
 
 		expect( apiFetch ).toHaveBeenCalledWith( {
 			path: '/plume/v1/design-choice',
 			method: 'POST',
-			data: { design: 'bold', page: 'abc' },
+			data: { design: 'mosaic', page: 'abc' },
 		} );
 		expect( pageCalls().at( -1 ) ).toEqual( {
-			path: '/plume/v1/pages/abc?look=bold',
+			path: '/plume/v1/pages/abc?look=mosaic',
 		} );
-		expect( named() ).toBe( 'Design: Bold. Change design' );
-		expect( frameHtml() ).toBe( '<p>Bold</p>' );
+		expect( named() ).toBe( 'Design: Mosaic. Change design' );
+		expect( frameHtml() ).toBe( '<p>Mosaic</p>' );
 		expect( container.querySelector( '[role="dialog"]' ) ).toBeNull();
 
 		await press( 'Open the page' );
@@ -161,14 +161,14 @@ describe( 'PageCard', () => {
 		expect( pageCalls().at( -1 ) ).toEqual( {
 			path: '/plume/v1/pages/abc',
 			method: 'POST',
-			data: { look: 'bold' },
+			data: { look: 'mosaic' },
 		} );
 	} );
 
 	it( 'tells the message box which design was picked', async () => {
 		answers(
 			gives( READY ),
-			gives( { ...READY, look: 'bold', name: 'Bold' } )
+			gives( { ...READY, look: 'mosaic', name: 'Mosaic' } )
 		);
 		const used = jest.fn();
 		await act( async () => {
@@ -179,10 +179,10 @@ describe( 'PageCard', () => {
 			);
 		} );
 
-		await choose( 'Bold' );
+		await choose( 'Mosaic' );
 
-		expect( used ).toHaveBeenCalledWith( 'bold', {
-			name: 'Bold',
+		expect( used ).toHaveBeenCalledWith( 'mosaic', {
+			name: 'Mosaic',
 			swatch: '#111',
 		} );
 	} );
@@ -194,7 +194,7 @@ describe( 'PageCard', () => {
 		await act( async () => designButton().click() );
 		await act( async () =>
 			[ ...container.querySelectorAll( 'label' ) ]
-				.find( ( found ) => 'Bold' === found.textContent )
+				.find( ( found ) => 'Mosaic' === found.textContent )
 				.click()
 		);
 		await press( 'Cancel' );
@@ -220,7 +220,7 @@ describe( 'PageCard', () => {
 		const own = design( id, {
 			saved: true,
 			name: 'Nursery',
-			style: 'bold',
+			style: 'mosaic',
 		} );
 		const kept = { ...CHANGEABLE, look: id, name: 'Nursery' };
 		const queue = [ kept, kept ];
@@ -252,47 +252,47 @@ describe( 'PageCard', () => {
 			() => new Promise( ( resolve ) => ( late = resolve ) ),
 			gives( {
 				...READY,
-				preview: '<p>Editorial</p>',
-				look: 'editorial',
-				name: 'Editorial',
+				preview: '<p>Magazine</p>',
+				look: 'magazine',
+				name: 'Magazine',
 			} )
 		);
 		await render();
 
-		await choose( 'Bold' );
+		await choose( 'Mosaic' );
 		// The button waits only while a made page is being saved.
-		await choose( 'Editorial' );
+		await choose( 'Magazine' );
 		await act( async () =>
 			late( {
 				...READY,
-				preview: '<p>Bold</p>',
-				look: 'bold',
-				name: 'Bold',
+				preview: '<p>Mosaic</p>',
+				look: 'mosaic',
+				name: 'Mosaic',
 			} )
 		);
 
-		expect( named() ).toBe( 'Design: Editorial. Change design' );
-		expect( frameHtml() ).toBe( '<p>Editorial</p>' );
+		expect( named() ).toBe( 'Design: Magazine. Change design' );
+		expect( frameHtml() ).toBe( '<p>Magazine</p>' );
 	} );
 
 	it( 'gives a made page another design while it is untouched', async () => {
 		answers(
 			gives( CHANGEABLE ),
-			gives( { ...CHANGEABLE, look: 'editorial', name: 'Editorial' } )
+			gives( { ...CHANGEABLE, look: 'magazine', name: 'Magazine' } )
 		);
 		await render( MADE );
 		expect( container.textContent ).toContain(
 			'Choosing a design changes the saved draft.'
 		);
 
-		await choose( 'Editorial' );
+		await choose( 'Magazine' );
 
 		expect( pageCalls().at( -1 ) ).toEqual( {
 			path: '/plume/v1/pages/abc/look',
 			method: 'POST',
-			data: { look: 'editorial' },
+			data: { look: 'magazine' },
 		} );
-		expect( named() ).toBe( 'Design: Editorial. Change design' );
+		expect( named() ).toBe( 'Design: Magazine. Change design' );
 	} );
 
 	it( 'says why and keeps the old design when a redraw is refused', async () => {
@@ -305,7 +305,7 @@ describe( 'PageCard', () => {
 		);
 		await render( MADE );
 
-		await choose( 'Bold' );
+		await choose( 'Mosaic' );
 
 		expect( container.textContent ).toContain(
 			'This page has been changed.'
@@ -335,7 +335,7 @@ describe( 'PageCard', () => {
 		answers( gives( CHANGEABLE ), refuses( { code: 'plume_page_gone' } ) );
 		await render( MADE );
 
-		await choose( 'Bold' );
+		await choose( 'Mosaic' );
 
 		expect( container.textContent ).toContain( 'can no longer be changed' );
 		expect( container.textContent ).not.toContain( 'no longer kept' );

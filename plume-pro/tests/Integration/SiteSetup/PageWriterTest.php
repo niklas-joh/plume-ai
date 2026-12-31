@@ -115,7 +115,7 @@ class PageWriterTest extends SetupTestCase {
 		$this->assertSame( 'What our Ely baker hears', $typed['sections'][0]['title'] );
 		$this->assertSame( 'quotes-lead', $typed['sections'][0]['variant'] );
 
-		foreach ( [ 'clear', 'bold' ] as $design ) {
+		foreach ( [ 'clear', 'mosaic' ] as $design ) {
 			SetupStore::save(
 				[
 					'design' => $design,

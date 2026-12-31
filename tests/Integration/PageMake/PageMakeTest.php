@@ -351,15 +351,14 @@ class PageMakeTest extends IntegrationTestCase {
 
 		$this->assertSame( 'clear', self::ask( 'GET', $id )->get_data()['look'] );
 		$this->assertSame( 400, self::ask( 'GET', $id, [ 'look' => 'neon' ] )->get_status() );
-		$previewed = self::ask( 'GET', $id, [ 'look' => 'bold' ] )->get_data();
-		$this->assertSame( 'bold', $previewed['look'] );
+		$previewed = self::ask( 'GET', $id, [ 'look' => 'mosaic' ] )->get_data();
+		$this->assertSame( 'mosaic', $previewed['look'] );
 		$this->assertNotSame( md5( self::ask( 'GET', $id )->get_data()['preview'] ), md5( $previewed['preview'] ) );
 
-		self::ask( 'POST', $id, [ 'look' => 'bold' ] );
+		self::ask( 'POST', $id, [ 'look' => 'mosaic' ] );
 
-		// '28px' mirrors BoldLook::RADIUS; update both together if the constant changes.
-		$this->assertStringContainsString( 'border-radius:28px', get_post( (int) PageList::get( $id )['post_id'] )->post_content );
-		$this->assertSame( 'bold', self::ask( 'GET', $this->planned() )->get_data()['look'] );
+		$this->assertStringContainsString( 'plume-mosaic', get_post( (int) PageList::get( $id )['post_id'] )->post_content );
+		$this->assertSame( 'mosaic', self::ask( 'GET', $this->planned() )->get_data()['look'] );
 	}
 
 	/**
@@ -383,10 +382,10 @@ class PageMakeTest extends IntegrationTestCase {
 		);
 		$this->assertTrue( self::ask( 'GET', $id )->get_data()['can_change'] );
 
-		$response = self::ask( 'POST', "{$id}/look", [ 'look' => 'editorial' ] );
+		$response = self::ask( 'POST', "{$id}/look", [ 'look' => 'magazine' ] );
 
 		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( 'editorial', $response->get_data()['look'] );
+		$this->assertSame( 'magazine', $response->get_data()['look'] );
 		$this->assertTrue( $response->get_data()['can_change'] );
 		$after = get_post( $post_id );
 		$this->assertNotSame( md5( $before->post_content ), md5( $after->post_content ) );
@@ -395,7 +394,7 @@ class PageMakeTest extends IntegrationTestCase {
 		}
 		$now = get_post_meta( $post_id, PageMaker::META, true );
 		$this->assertSame( $check['to_check'], $now['to_check'] );
-		$this->assertSame( 'editorial', $now['look'] );
+		$this->assertSame( 'magazine', $now['look'] );
 		$this->assertContains( $before->post_content, array_column( array_values( wp_get_post_revisions( $post_id ) ), 'post_content' ) );
 		$this->assertSame( 0, $requests );
 	}
@@ -477,7 +476,7 @@ class PageMakeTest extends IntegrationTestCase {
 		$touch( $post_id );
 		$content = get_post( $post_id )->post_content;
 
-		$response = self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] );
+		$response = self::ask( 'POST', "{$id}/look", [ 'look' => 'mosaic' ] );
 
 		$this->assertSame( 409, $response->get_status() );
 		$this->assertSame( $content, get_post( $post_id )->post_content );
@@ -511,7 +510,7 @@ class PageMakeTest extends IntegrationTestCase {
 
 		wp_delete_post( $picture, true );
 
-		$this->assertSame( 409, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
+		$this->assertSame( 409, self::ask( 'POST', "{$id}/look", [ 'look' => 'mosaic' ] )->get_status() );
 		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 
@@ -521,17 +520,17 @@ class PageMakeTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_looks_can_be_switched_off(): void {
-		update_option( 'plume_page_look', 'bold' );
+		update_option( 'plume_page_look', 'mosaic' );
 		add_filter( 'plume_page_looks_enabled', '__return_false' );
 		$id = $this->planned();
 
 		$this->assertArrayNotHasKey( 'look', self::ask( 'GET', $id )->get_data() );
-		self::ask( 'POST', $id, [ 'look' => 'bold' ] );
+		self::ask( 'POST', $id, [ 'look' => 'mosaic' ] );
 
 		$content = get_post( (int) PageList::get( $id )['post_id'] )->post_content;
-		$this->assertStringNotContainsString( 'border-radius:28px', $content );
+		$this->assertStringNotContainsString( 'plume-mosaic', $content );
 		$this->assertArrayNotHasKey( 'can_change', self::ask( 'GET', $id )->get_data() );
-		$this->assertSame( 404, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
+		$this->assertSame( 404, self::ask( 'POST', "{$id}/look", [ 'look' => 'mosaic' ] )->get_status() );
 	}
 
 	/**
@@ -590,7 +589,7 @@ class PageMakeTest extends IntegrationTestCase {
 		$content = get_post( $post_id )->post_content;
 		wp_set_current_user( $other );
 
-		$this->assertSame( 404, self::ask( 'POST', "{$id}/look", [ 'look' => 'bold' ] )->get_status() );
+		$this->assertSame( 404, self::ask( 'POST', "{$id}/look", [ 'look' => 'mosaic' ] )->get_status() );
 		$this->assertSame( $content, get_post( $post_id )->post_content );
 	}
 

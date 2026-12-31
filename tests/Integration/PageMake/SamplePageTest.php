@@ -57,11 +57,11 @@ class SamplePageTest extends IntegrationTestCase {
 	}
 
 	public function test_without_a_choice_of_looks_only_the_first_is_offered_and_drawn(): void {
-		$bold = SamplePage::urls( self::NEW_SITE )[2]['url'];
+		$mosaic = SamplePage::urls( self::NEW_SITE )[2]['url'];
 		add_filter( 'plume_page_looks_enabled', '__return_false' );
 
 		$this->assertSame( [ SectionKit::LOOKS[0] ], array_column( SamplePage::urls( self::NEW_SITE ), 'look' ) );
-		$this->go_to( $bold );
+		$this->go_to( $mosaic );
 		$this->assertFalse( is_page() );
 	}
 
@@ -265,7 +265,7 @@ class SamplePageTest extends IntegrationTestCase {
 		remove_filter( 'plume_first_screen_sample_enabled', '__return_true' );
 		wp_set_current_user( self::$editor_user_id );
 
-		$this->go_to( SamplePage::addresses()['bold'] );
+		$this->go_to( SamplePage::addresses()['mosaic'] );
 
 		$this->assertTrue( is_page() );
 	}

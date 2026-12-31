@@ -34,6 +34,34 @@ final class Blocks {
 	public const CARD_RADIUS = '8px';
 
 	/**
+	 * Spacer height that keeps a tile picture in view on a phone.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_SPACER = '15rem';
+
+	/**
+	 * Overlay colour of picture tiles, which TILE_GRADIENT writes out too.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_OVERLAY = '#111111';
+
+	/**
+	 * Gradient that shades the words area of a picture tile.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_GRADIENT = 'linear-gradient(180deg,#11111100 0rem,#111111a6 4rem,#111111e6 100%)';
+
+	/**
+	 * Minimum height percentage for a picture tile cover block.
+	 *
+	 * @since NEXT_VERSION
+	 */
+	private const TILE_MIN_HEIGHT = 100;
+
+	/**
 	 * A block with its comment delimiters.
 	 *
 	 * @since 2.7.0
@@ -67,7 +95,7 @@ final class Blocks {
 	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
 	 *                                      (top, right, bottom, left, null to write none), `flush` (no outer
 	 *                                      margin), `gap`, `content_size` (empty for the theme's own width),
-	 *                                      `metadata` (`name` and `patternName`).
+	 *                                      `metadata` (`name` and `patternName`), `class`.
 	 * @return string
 	 */
 	public static function group( string $inner, array $options = [] ): string {
@@ -78,6 +106,10 @@ final class Blocks {
 		if ( ! empty( $options['full'] ) ) {
 			$attrs['align'] = 'full';
 			$classes[]      = 'alignfull';
+		}
+		if ( isset( $options['class'] ) ) {
+			$attrs['className'] = $options['class'];
+			$classes[]          = $options['class'];
 		}
 		if ( isset( $options['border'] ) ) {
 			$attrs['style']['border']['color'] = $options['border'];
@@ -133,7 +165,7 @@ final class Blocks {
 	 * @since 2.7.0
 	 * @param string               $html    Escaped text.
 	 * @param int                  $level   Heading level, 1 to 3.
-	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `colour`.
+	 * @param array<string, mixed> $options Optional `align` ('center'), `size`, `line` (line height, used with a size), `colour`.
 	 * @return string
 	 */
 	public static function heading( string $html, int $level, array $options = [] ): string {
@@ -147,10 +179,11 @@ final class Blocks {
 		self::align( 'core/heading', 'textAlign', (string) ( $options['align'] ?? '' ), $attrs, $classes );
 		self::colours( $attrs, $classes, $styles, [ 'text' => $options['colour'] ?? null ] );
 		if ( isset( $options['size'] ) ) {
+			$line                                       = $options['line'] ?? '1.15';
 			$attrs['style']['typography']['fontSize']   = $options['size'];
-			$attrs['style']['typography']['lineHeight'] = '1.15';
+			$attrs['style']['typography']['lineHeight'] = $line;
 			$styles['font-size']                        = $options['size'];
-			$styles['line-height']                      = '1.15';
+			$styles['line-height']                      = $line;
 		}
 
 		return self::wrap( 'heading', $attrs, "<h{$level}" . self::class_and_style( $classes, $styles ) . ">{$html}</h{$level}>" );
@@ -304,8 +337,8 @@ final class Blocks {
 	 *
 	 * @since NEXT_VERSION
 	 * @param string               $inner   Inner blocks.
-	 * @param array<string, mixed> $options Optional `surface`, `radius`, `padding` (one value, or top, right,
-	 *                                      bottom, left) and `rule` (hex of a line above).
+	 * @param array<string, mixed> $options Settings of the column, see columns(). `padding` is one value, or
+	 *                                      top, right, bottom, left.
 	 * @return string
 	 */
 	public static function box( string $inner, array $options = [] ): string {
@@ -321,8 +354,10 @@ final class Blocks {
 	 *                                                 'top', 'bottom', or false to leave them the same height.
 	 * @param string                           $gap    Space between columns.
 	 * @param array<int, array<string, mixed>> $each   Optional settings for each column, in the cells' order: `width`,
-	 *                                                 `surface`, `radius`, `padding`. A column with its own background
-	 *                                                 is a card that is as tall as its neighbours.
+	 *                                                 `surface`, `radius`, `padding`, `rule` and `side_rule` (hex of a
+	 *                                                 line above, or on the left), `gradient` (behind the column) and
+	 *                                                 `gap` (between its blocks). A column with its own background is
+	 *                                                 a card that is as tall as its neighbours.
 	 * @return string
 	 */
 	public static function columns( array $cells, bool|string $valign = false, string $gap = '2rem', array $each = [] ): string {
@@ -372,15 +407,28 @@ final class Blocks {
 			$attrs['style']['border']['radius'] = $options['radius'];
 			$styles['border-radius']            = $options['radius'];
 		}
-		if ( isset( $options['rule'] ) ) {
-			$attrs['style']['border']['top'] = [
-				'color' => $options['rule'],
-				'width' => '1px',
-			];
-			$styles['border-top-color']      = $options['rule'];
-			$styles['border-top-width']      = '1px';
+		foreach ( [
+			'top'  => 'rule',
+			'left' => 'side_rule',
+		] as $side => $rule ) {
+			if ( isset( $options[ $rule ] ) ) {
+				$attrs['style']['border'][ $side ] = [
+					'color' => $options[ $rule ],
+					'width' => '1px',
+				];
+				$styles[ "border-{$side}-color" ]  = $options[ $rule ];
+				$styles[ "border-{$side}-width" ]  = '1px';
+			}
 		}
 		self::colours( $attrs, $classes, $styles, $options['surface'] ?? [] );
+		if ( isset( $options['gradient'] ) ) {
+			$attrs['style']['color']['gradient'] = $options['gradient'];
+			$classes[]                           = 'has-background';
+			$styles['background']                = $options['gradient'];
+		}
+		if ( isset( $options['gap'] ) ) {
+			$attrs['style']['spacing']['blockGap'] = $options['gap'];
+		}
 		if ( isset( $options['padding'] ) ) {
 			// One value for every side, or exactly four: top, right, bottom and left.
 			$sides = array_combine( [ 'top', 'right', 'bottom', 'left' ], (array) $options['padding'] + array_fill( 0, 4, $options['padding'] ) );
@@ -592,6 +640,81 @@ final class Blocks {
 			. "<div class=\"wp-block-cover__inner-container\">{$inner}</div></div>";
 
 		return self::wrap( 'cover', $attrs, $html );
+	}
+
+	/**
+	 * A picture that fills its column, as tall as what stands beside it, with words at its foot.
+	 *
+	 * The words bring their own shade, which grows with them, so that they stay readable on any
+	 * picture and the rest of it stays clear.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{id: int, url: string, alt: string} $picture Escaped address and alt text.
+	 * @param string                                   $raw_alt Alt text before escaping, for the block's settings.
+	 * @param string                                   $raw_url Address before escaping, for the block's settings.
+	 * @param string                                   $words   Inner blocks in white, or '' for a picture alone.
+	 * @param string                                   $radius  Corner radius, or '' for square corners.
+	 * @return string
+	 */
+	public static function picture_tile( array $picture, string $raw_alt, string $raw_url, string $words = '', string $radius = '' ): string {
+		$none   = array_fill_keys( [ 'top', 'right', 'bottom', 'left' ], '0' );
+		$attrs  = [
+			'url'                => $raw_url,
+			'id'                 => $picture['id'],
+			'alt'                => $raw_alt,
+			'dimRatio'           => 0,
+			'customOverlayColor' => self::TILE_OVERLAY,
+			'isUserOverlayColor' => true,
+			'minHeight'          => self::TILE_MIN_HEIGHT,
+			'minHeightUnit'      => '%',
+			'contentPosition'    => 'bottom center',
+			'style'              => [ 'spacing' => [ 'padding' => $none ] ],
+			'layout'             => [ 'type' => 'default' ],
+		];
+		$styles = [];
+		if ( '' !== $radius ) {
+			$attrs['style']['border']['radius'] = $radius;
+			$styles['border-radius']            = $radius;
+		}
+		foreach ( $none as $side => $space ) {
+			$styles[ 'padding-' . $side ] = $space;
+		}
+		$styles['min-height'] = self::TILE_MIN_HEIGHT . '%';
+
+		// Keeps the picture in view where its column stands alone, as on a phone.
+		$room  = self::wrap( 'spacer', [ 'height' => self::TILE_SPACER ], '<div aria-hidden="true" class="wp-block-spacer" style="height:' . self::TILE_SPACER . '"></div>' );
+		$white = [ 'hex' => '#ffffff' ];
+		$shade = '' === $words ? '' : self::box(
+			$words,
+			[
+				'surface'  => [
+					'text' => $white,
+					'link' => $white,
+				],
+				'gradient' => self::TILE_GRADIENT,
+				'padding'  => [ '4.5rem', '1.5rem', '1.5rem', '1.5rem' ],
+			]
+		);
+
+		$html = '<div' . self::class_and_style( [ 'wp-block-cover', 'has-custom-content-position', 'is-position-bottom-center' ], $styles ) . '>'
+			// Written as in image(), for the same reason.
+			. '<img alt="' . $picture['alt'] . '" class="wp-block-cover__image-background wp-image-' . $picture['id'] . '" data-object-fit="cover" src="' . $picture['url'] . '">'
+			. '<span aria-hidden="true" class="wp-block-cover__background has-background-dim-0 has-background-dim" style="background-color:' . self::TILE_OVERLAY . '"></span>'
+			. '<div class="wp-block-cover__inner-container">' . self::join( [ $room, $shade ] ) . '</div></div>';
+
+		return self::wrap( 'cover', $attrs, $html );
+	}
+
+	/**
+	 * A picture's description for picture_tile(). That block keeps it in its settings, where a save
+	 * filter rewrites these characters.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $alt Plain text.
+	 * @return string
+	 */
+	public static function tile_alt( string $alt ): string {
+		return str_replace( [ '&', '<', '>' ], [ '+', '', '' ], $alt );
 	}
 
 	/**

@@ -30,7 +30,7 @@ export default function DesignButton( {
 			accessibleWhenDisabled
 			aria-haspopup="dialog"
 			aria-label={ sprintf(
-				/* translators: %s: name of a page design, such as Bold. */
+				/* translators: %s: name of a page design, such as Mosaic. */
 				__( 'Design: %s. Change design', 'plume' ),
 				name
 			) }

@@ -13,8 +13,8 @@ const ADJUSTMENTS = [ 'colour', 'corners', 'spacing', 'headings' ];
  */
 export const designs = () => [
 	{ value: 'clear', label: __( 'Clear', 'plume' ) },
-	{ value: 'editorial', label: __( 'Editorial', 'plume' ) },
-	{ value: 'bold', label: __( 'Bold', 'plume' ) },
+	{ value: 'magazine', label: __( 'Magazine', 'plume' ) },
+	{ value: 'mosaic', label: __( 'Mosaic', 'plume' ) },
 ];
 
 /**

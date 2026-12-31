@@ -627,6 +627,55 @@ class OutsideSuggestionTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * A link is part of what was suggested, so the same words without it are not it.
+	 *
+	 * @return void
+	 */
+	public function test_a_suggested_link_counts_as_part_of_the_change(): void {
+		[ $post, $first ] = $this->suggest_words( 'Book a table.', '[Book a table](https://example.test/book).' );
+
+		$this->open_in_editor( $first['version'] );
+		$this->save_page( $post, "<!-- wp:paragraph -->\n<p>Book a table.</p>\n<!-- /wp:paragraph -->\n\n<!-- wp:paragraph -->\n<p>Soon.</p>\n<!-- /wp:paragraph -->" );
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+
+		$this->save_page( $post, "<!-- wp:paragraph -->\n<p><a href=\"https://example.test/book\">Book a table</a>.</p>\n<!-- /wp:paragraph -->" );
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * The classic editor saves paragraphs as blank lines, without their tags.
+	 *
+	 * @return void
+	 */
+	public function test_a_post_change_saved_by_the_classic_editor_is_approved(): void {
+		[ $post, $first ] = $this->suggest_words( 'Old words.', "New words.\n\nMore words." );
+
+		$this->open_in_editor( $first['version'] );
+		$this->save_page( $post, "New words.\n\nMore words.\n\nOne of my own." );
+
+		$this->assertSame( 'approved', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
+	 * A change to the title and the words is not approved by the title alone.
+	 *
+	 * @return void
+	 */
+	public function test_saving_only_the_new_title_does_not_approve_new_words(): void {
+		[ $post, $first ] = $this->suggest_words( 'Old words.', 'New words.', 'Fish & chips' );
+
+		$this->open_in_editor( $first['version'] );
+		wp_update_post(
+			[
+				'ID'         => $post,
+				'post_title' => 'Fish & chips',
+			]
+		);
+
+		$this->assertSame( 'not_waiting', $this->check( $first['suggestion'] )['status'] );
+	}
+
+	/**
 	 * A new title alone is approved once the post is saved with it, whatever its words became.
 	 *
 	 * @return void

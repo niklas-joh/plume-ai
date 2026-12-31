@@ -58,7 +58,7 @@ final class OutsideSuggestion {
 	 * @since NEXT_VERSION
 	 * @param int $number  The suggestion's number, which is its chat's.
 	 * @param int $user_id Who asks.
-	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array, approved?: bool, opened?: array{page: string[], parts: string[]}}|null
+	 * @return array{number: int, version: string, kind: string, post: int, until: int, app: string, replies: array, approved?: bool, opened?: array{lines?: string[], new?: string[], title?: string}}|null
 	 *         `kind` is `create` or `update` for a post and `page` for changes to a page's parts. `replies`
 	 *         holds the chat from that version on. `approved` and `opened` are as note_saved() and
 	 *         note_opened() left them. Null when the chat is gone, someone else's, or was not made by
@@ -216,7 +216,7 @@ final class OutsideSuggestion {
 		if ( 'discarded' === OutsideCard::pressed( $found ) ) {
 			$note = 'The person discarded it on Plume\'s card.';
 		} elseif ( isset( $found['opened'] ) ) {
-			$note = 'The person opened it in the editor. It reads as approved once it is saved there.';
+			$note = 'The person opened it in the editor. It reads as approved once it is saved there as suggested.';
 		}
 
 		return $told + [
@@ -348,9 +348,9 @@ final class OutsideSuggestion {
 				return false;
 			}
 		}
-		// A change of the title alone ends here.
+		// A change of the title alone ends here. With neither noted there is nothing to judge.
 		if ( ! isset( $opened['lines'] ) ) {
-			return true;
+			return isset( $opened['title'] );
 		}
 		$saved = self::lines( $post->post_content );
 

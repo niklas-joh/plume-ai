@@ -377,7 +377,7 @@ gh pr create \
 ```
 
 Test results, including the escaping, sanitising, nonce, capability and `ABSPATH` checks, go in the
-PR's verification comment (`.claude/CLAUDE.md`, "What goes where on a PR").
+verification record in the working thread (`.claude/CLAUDE.md`, "What goes where on a PR").
 
 ### 9. Report and continue
 

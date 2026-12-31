@@ -8,7 +8,7 @@ Say what to do, where and when, and label the PR needs-owner. Leave the section 
 
 <!--
 What changes and why, in a few lines. Test results and assumptions do not go in this description:
-they go in the verification comment (.claude/CLAUDE.md, "What goes where on a PR").
+they stay in the verification record in the working thread (.claude/CLAUDE.md, "What goes where on a PR").
 This repository is public, so write only what a stranger may read:
 no quotes from chat, no project, thread, message or card ids, no internal paths or thread links,
 no persona verdicts, no account of how a decision was made, no personal data and no

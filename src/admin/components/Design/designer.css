@@ -65,7 +65,7 @@
 }
 
 .plume-designer__item {
-	flex: 0 0 30%;
+	flex: 0 0 max(30%, 8rem);
 
 	/* The picture is laid out at desktop width and scaled, so it must not set the item's width. */
 	min-width: 0;

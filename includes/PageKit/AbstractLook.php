@@ -292,6 +292,18 @@ abstract class AbstractLook extends SectionKit {
 	}
 
 	/**
+	 * A height for a picture: a share of the screen's, and less on a phone or in a preview, whose
+	 * frame is as tall as the page.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $share Percentage of the screen's height.
+	 * @return string
+	 */
+	protected static function tall( int $share ): string {
+		return sprintf( 'min(%1$dvh, %2$drem, %3$dvw)', $share, round( $share * 0.62 ), round( $share * 1.4 ) );
+	}
+
+	/**
 	 * A section's name, with its words under it unless they go elsewhere.
 	 *
 	 * @internal
@@ -376,7 +388,7 @@ abstract class AbstractLook extends SectionKit {
 	}
 
 	/**
-	 * Columns of set widths. One with nothing in it leaves its room to the others.
+	 * Columns of set widths. One with nothing in it leaves its room to the others; ' ' keeps it empty.
 	 *
 	 * @internal
 	 * @since NEXT_VERSION
@@ -391,7 +403,7 @@ abstract class AbstractLook extends SectionKit {
 		$total = array_sum( array_intersect_key( $widths, $cells ) );
 		$each  = array_map( static fn( int $width ): array => [ 'width' => round( 100 * $width / $total, 2 ) . '%' ], array_intersect_key( $widths, $cells ) );
 
-		return $cells ? Blocks::columns( array_values( $cells ), $valign, $gap, array_values( $each ) ) : '';
+		return $cells ? Blocks::columns( array_map( 'trim', array_values( $cells ) ), $valign, $gap, array_values( $each ) ) : '';
 	}
 
 	/**

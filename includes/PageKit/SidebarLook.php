@@ -58,7 +58,7 @@ final class SidebarLook extends AbstractLook {
 					$this->actions( $s['buttons'], $strong ),
 				]
 			),
-			$this->picture_with( $s['picture'], '', '', '76vh' ),
+			$this->picture_with( $s['picture'], '', '', self::tall( 76 ) ),
 			true
 		);
 	}

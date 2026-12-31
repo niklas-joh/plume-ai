@@ -55,8 +55,8 @@ final class ShowcaseLook extends AbstractLook {
 	 */
 	protected function opener( array $s, int $level ): string {
 		return $s['picture']
-			? $this->picture_with( $s['picture'], $this->announced( $s, $level, self::on_picture() ), '', '42vh', self::SIDE )
-			: Blocks::join( [ Blocks::spacer( '14vh' ), $this->announced( $s, $level, $this->surfaces()['strong'] ) ] );
+			? $this->picture_with( $s['picture'], $this->announced( $s, $level, self::on_picture() ), '', self::tall( 42 ), self::SIDE )
+			: Blocks::join( [ Blocks::spacer( self::tall( 14 ) ), $this->announced( $s, $level, $this->surfaces()['strong'] ) ] );
 	}
 
 	/**
@@ -89,7 +89,7 @@ final class ShowcaseLook extends AbstractLook {
 
 		return null === $s['picture'] ? self::across( [ $words, ' ' ], [ 64, 36 ] ) : self::picture_beside(
 			$s,
-			$this->picture_with( $s['picture'], '', '', '60vh' ),
+			$this->picture_with( $s['picture'], '', '', self::tall( 60 ) ),
 			$words,
 			'',
 			'0',
@@ -171,7 +171,7 @@ final class ShowcaseLook extends AbstractLook {
 	 * Very large words at the foot of a block of colour.
 	 */
 	protected function closing( array $s, int $level ): string {
-		return Blocks::join( [ Blocks::spacer( '14vh' ), $this->announced( $s, $level, $this->surfaces()['accent'] ) ] );
+		return Blocks::join( [ Blocks::spacer( self::tall( 14 ) ), $this->announced( $s, $level, $this->surfaces()['accent'] ) ] );
 	}
 
 	/**
@@ -229,7 +229,7 @@ final class ShowcaseLook extends AbstractLook {
 			$each  = [];
 			foreach ( $row as $at => $item ) {
 				if ( ! empty( $item['picture'] ) ) {
-					$cells[] = $this->picture_with( $item['picture'], $draw( $item, '' ), '', '38vh', 'clamp(1.25rem, 2.6vw, 2.5rem)' );
+					$cells[] = $this->picture_with( $item['picture'], $draw( $item, '' ), '', self::tall( 38 ), 'clamp(1.25rem, 2.6vw, 2.5rem)' );
 					$each[]  = [];
 					continue;
 				}

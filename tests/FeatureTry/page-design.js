@@ -22,7 +22,7 @@ module.exports = async ( { page, url, ask, shot } ) => {
 
 	await page.goto( `${ url }/wp-admin/admin.php?page=plume` );
 	await page.locator( '.plume-composer .plume-design-button' ).click();
-	await use( 'Mosaic' );
+	await use( 'Showcase' );
 
 	await ask(
 		'Make me a page about ordering our cakes. A sponge cake is £25, we are open Tuesday to Saturday, 9 to 5, and questions go to /contact/.'
@@ -33,8 +33,8 @@ module.exports = async ( { page, url, ask, shot } ) => {
 	await shot( 'page-card' );
 
 	await button.click();
-	await use( 'Magazine' );
-	await button.filter( { hasText: 'Magazine' } ).waitFor();
+	await use( 'Poster' );
+	await button.filter( { hasText: 'Poster' } ).waitFor();
 
 	await card.getByRole( 'button', { name: 'Open the page' } ).click();
 	await page.waitForURL( /post\.php/ );

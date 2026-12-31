@@ -59,4 +59,29 @@ class ThemePagesTest extends IntegrationTestCase {
 		$this->assertSame( '', $result['template'] );
 		$this->assertSame( [], $result['meta'] );
 	}
+
+	/**
+	 * The model is told not to repeat the title only where the theme shows one.
+	 *
+	 * @return void
+	 */
+	public function test_only_a_theme_that_shows_the_title_gets_the_title_rule(): void {
+		$theme = 'a-theme-with-titles';
+		add_filter(
+			'pre_option_stylesheet',
+			static function () use ( &$theme ): string {
+				return $theme;
+			}
+		);
+		add_filter(
+			'pre_option_template',
+			static function () use ( &$theme ): string {
+				return $theme;
+			}
+		);
+		$this->assertStringContainsString( 'Do not repeat the words of that title', ThemePages::title_rule() );
+
+		$theme = 'hello-elementor';
+		$this->assertSame( '', ThemePages::title_rule() );
+	}
 }

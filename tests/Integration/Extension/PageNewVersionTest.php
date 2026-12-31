@@ -13,6 +13,7 @@ use Plume\Extension\Api;
 use Plume\Extension\Hooks;
 use Plume\Extension\Pages;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\ThemePages;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\TierManager;
 
@@ -204,6 +205,9 @@ class PageNewVersionTest extends IntegrationTestCase {
 	}
 
 	public function test_a_new_version_is_written_from_the_page_itself(): void {
+		// A theme that shows page titles, so the writer has to be told.
+		add_filter( 'pre_option_stylesheet', static fn(): string => 'a-theme-with-titles' );
+		add_filter( 'pre_option_template', static fn(): string => 'a-theme-with-titles' );
 		$id            = $this->published();
 		$this->replies = [ self::text( 'Since 1998 we have planted 250 gardens. Ring 01353 000000. [See them](/plume-page-k2/) or [ask](/plume-page-k9/).' ) ];
 		$this->replies = [ $this->replies[0], $this->replies[0] ];
@@ -229,6 +233,7 @@ class PageNewVersionTest extends IntegrationTestCase {
 		$this->assertArrayNotHasKey( 'left_out', $sent['site'] );
 		$this->assertStringContainsString( 'page_today is the page as it is.', $this->calls[0]['system'] );
 		$this->assertStringContainsString( 'or that page_today does not hold.', $this->calls[0]['system'] );
+		$this->assertStringContainsString( ThemePages::title_rule(), $this->calls[0]['system'] );
 		$this->assertSame( 4000, $this->calls[0]['max_tokens'] );
 
 		$this->assertSame( md5( self::OLD ), $got['hash'] );

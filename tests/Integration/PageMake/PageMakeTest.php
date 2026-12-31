@@ -17,6 +17,7 @@ use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageTools;
+use Plume\PageMake\ThemePages;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tools\ToolExecutor;
 use Plume\Tools\ToolRegistry;
@@ -130,6 +131,10 @@ class PageMakeTest extends IntegrationTestCase {
 	 * @return void
 	 */
 	public function test_a_call_without_sections_is_answered_with_the_rules(): void {
+		// A theme that shows page titles.
+		add_filter( 'pre_option_stylesheet', static fn(): string => 'a-theme-with-titles' );
+		add_filter( 'pre_option_template', static fn(): string => 'a-theme-with-titles' );
+
 		$ability = ( new ToolRegistry() )->ability( 'plan_page' );
 		$this->assertTrue( $ability->validate_input( [ 'title' => 'Contact us' ] ) );
 
@@ -138,6 +143,7 @@ class PageMakeTest extends IntegrationTestCase {
 		$this->assertSame( 'page_rules', $result['status'] );
 		$this->assertArrayNotHasKey( 'id', $result );
 		$this->assertStringContainsString( SectionList::guide(), $result['rules'] );
+		$this->assertStringContainsString( ThemePages::title_rule(), $result['rules'] );
 		$this->assertStringNotContainsString( 'Never invent', $ability->get_description() );
 
 		$offered = array_column( ( new ToolRegistry() )->get_available(), 'parameters', 'name' );

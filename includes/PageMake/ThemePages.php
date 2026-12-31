@@ -267,8 +267,11 @@ final class ThemePages {
 		if ( \in_array( 'kubio', $themes, true ) ) {
 			$css .= "{$section} p:not(.has-text-color){color:inherit}";
 		}
-		// Storefront gives table cells a light background of their own.
+		// Storefront gives table cells a light background of their own. It also keeps words on a picture to
+		// half the screen, and puts a margin beside every column, which pulls joined parts apart.
 		if ( \in_array( 'storefront', $themes, true ) ) {
+			$css .= ':is(.plume-magazine,.plume-mosaic,.plume-edge,.plume-poster) .wp-block-column{margin-inline:0!important}'
+				. ':is(.plume-mosaic,.plume-edge) .wp-block-cover__inner-container{width:100%!important;max-width:none!important;padding:0!important}';
 			$css .= "{$section} .wp-block-table td,{$section} .wp-block-table th{background-color:transparent!important}";
 		}
 		// ColorMag's editor makes links and italics in a quote white, on any background.

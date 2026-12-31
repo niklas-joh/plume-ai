@@ -17,7 +17,8 @@ changes the plugin or these checks.
 page, on a laptop and a phone.
 
 - The page title is not printed above the page's own heading.
-- The opening heading shows once and is not squeezed into a narrow column.
+- The opening heading shows once and is not squeezed into a narrow column. Sidebar keeps its headings
+  in a rail, so there the opening's whole row is measured.
 - Every section shows.
 - The page does not scroll sideways.
 - Form fields can be seen and fit the screen.

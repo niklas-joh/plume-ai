@@ -32,7 +32,7 @@ class SectionKit {
 	 *
 	 * @since NEXT_VERSION
 	 */
-	public const LOOKS = [ 'clear', 'magazine', 'mosaic' ];
+	public const LOOKS = [ 'clear', 'magazine', 'mosaic', 'showcase', 'sidebar', 'poster' ];
 
 	/**
 	 * Section types whose layouts from an add-on this look draws, or null for every type. In any
@@ -128,6 +128,9 @@ class SectionKit {
 		return match ( $look ) {
 			'magazine'    => new MagazineLook( false, $design ),
 			'mosaic'      => new MosaicLook( false, $design ),
+			'showcase'    => new ShowcaseLook( false, $design ),
+			'sidebar'     => new SidebarLook( false, $design ),
+			'poster'      => new PosterLook( false, $design ),
 			self::AS_PAGE => new self( true ),
 			default       => new self( false, $design ),
 		};
@@ -684,29 +687,37 @@ class SectionKit {
 	 * @return string
 	 */
 	private function cover( array $s, int $level ): string {
-		$white = [ 'hex' => '#ffffff' ];
-		$dark  = [ 'hex' => '#111111' ];
-		// What the buttons sit on: a dimmed picture.
-		$behind = [
-			'bg'     => $dark,
-			'text'   => $white,
-			'button' => [
-				'bg'   => $white,
-				'text' => $dark,
-			],
-		];
+		$behind = self::on_picture();
 		$inner  = Blocks::group(
-			$this->wrapping( $s, $this->opening( $s, $level, $white, $behind, 'center' ) ),
+			$this->wrapping( $s, $this->opening( $s, $level, $behind['text'], $behind, 'center' ) ),
 			[
-				'surface' => [
-					'text' => $white,
-					'link' => $white,
-				],
+				'surface' => array_diff_key( $behind, [ 'bg' => true ] ),
 				'gap'     => '1.5rem',
 			]
 		);
 
 		return Blocks::cover( $this->picture( $s['picture'] ), $s['picture']['alt'], \esc_url_raw( $s['picture']['url'] ), $inner, self::name_of( $s['type'] ) );
+	}
+
+	/**
+	 * The colours of words and buttons on a dimmed picture.
+	 *
+	 * @since NEXT_VERSION
+	 * @return array<string, mixed>
+	 */
+	protected static function on_picture(): array {
+		$white = [ 'hex' => '#ffffff' ];
+		$dark  = [ 'hex' => '#111111' ];
+
+		return [
+			'bg'     => $dark,
+			'text'   => $white,
+			'link'   => $white,
+			'button' => [
+				'bg'   => $white,
+				'text' => $dark,
+			],
+		];
 	}
 
 	/**
@@ -734,11 +745,12 @@ class SectionKit {
 	 * @param string               $valign  Vertical alignment.
 	 * @param string               $gap     Gap between the columns.
 	 * @param int                  $share   Width of the picture column, in percent.
+	 * @param array<string, mixed> $options Other settings of the words' column, see Blocks::columns().
 	 * @return string
 	 */
-	public static function picture_beside( array $s, string $picture, string $words, string $valign, string $gap, int $share ): string {
+	public static function picture_beside( array $s, string $picture, string $words, string $valign, string $gap, int $share, array $options = [] ): string {
 		$cells = [ $picture, $words ];
-		$each  = [ [ 'width' => $share . '%' ], [ 'width' => ( 100 - $share ) . '%' ] ];
+		$each  = [ [ 'width' => $share . '%' ], [ 'width' => ( 100 - $share ) . '%' ] + $options ];
 		if ( 'picture_left' !== $s['layout'] ) {
 			$cells = array_reverse( $cells );
 			$each  = array_reverse( $each );

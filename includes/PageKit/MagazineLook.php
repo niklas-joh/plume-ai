@@ -342,16 +342,4 @@ final class MagazineLook extends AbstractLook {
 
 		return Blocks::join( $rows );
 	}
-
-	/**
-	 * A picture as wide as its column.
-	 *
-	 * @param array<string, mixed>|null $picture Checked picture.
-	 * @param string                    $ratio   Shape.
-	 * @return string '' without a picture.
-	 */
-	private function wide( ?array $picture, string $ratio ): string {
-		// Some themes put no space between blocks. In the others this one is taken up by theirs.
-		return null === $picture ? '' : Blocks::image( $this->picture( $picture ), $ratio, $this->radius( '' ), true, [ 'bottom' => '1.25rem' ] );
-	}
 }

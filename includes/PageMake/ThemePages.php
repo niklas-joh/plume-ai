@@ -231,7 +231,15 @@ final class ThemePages {
 		$css .= '.plume-mosaic>.wp-block-group__inner-container{padding:0!important;max-width:none!important}'
 			. '.plume-mosaic .wp-block-columns{gap:1rem;margin-bottom:0}'
 			. '.plume-mosaic .wp-block-columns+.wp-block-columns{margin-top:1rem}.plume-mosaic .wp-block-columns .wp-block-column.wp-block-column{margin-bottom:0}'
-			. '.plume-mosaic .wp-block-cover .has-text-color.has-link-color p{color:inherit}';
+			. ':is(.plume-mosaic,.plume-edge) .wp-block-cover .has-text-color.has-link-color p{color:inherit}';
+		// Parts that reach the edges meet, also on those themes. Sidebar's rail takes no room on a phone when
+		// nothing is in it.
+		$edge = ':is(.plume-edge,.plume-edge>.wp-block-group__inner-container)>.wp-block-columns';
+		$css .= ':is(.plume-showcase,.plume-poster,.plume-edge)>.wp-block-group__inner-container{padding:0!important}'
+			. ':is(.plume-showcase,.plume-edge)>.wp-block-group__inner-container{max-width:none!important}'
+			. "{$edge}{gap:0;margin-block:0}{$edge}>.wp-block-column.wp-block-column{box-sizing:border-box;margin-bottom:0}"
+			. '.plume-edge .wp-block-cover__inner-container>.wp-block-columns{margin-bottom:0}'
+			. "@media(max-width:781px){{$edge}>.wp-block-column:empty{padding:0!important}}";
 
 		if ( \array_intersect( [ 'kubio', 'twentytwentyone' ], $themes ) ) {
 			$own  = $link;

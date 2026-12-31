@@ -79,8 +79,8 @@ class PageRedesignTest extends IntegrationTestCase {
 	}
 
 	/**
-	 * Mosaic and Magazine draw their own tones, and Mosaic puts words on pictures. A page goes back
-	 * to Clear with the tones, sides and pictures it had there, also a picture picked since.
+	 * The other designs draw their own tones, and some put words on pictures. A page goes back to
+	 * Clear with the tones, sides and pictures it had there, also a picture picked since.
 	 */
 	public function test_tones_and_pictures_come_back_with_the_design_that_shows_them(): void {
 		$picture = static fn( int $id ): array => [
@@ -118,7 +118,7 @@ class PageRedesignTest extends IntegrationTestCase {
 			$sections[6]
 		);
 
-		foreach ( [ 'mosaic', 'magazine' ] as $design ) {
+		foreach ( array_diff( SectionKit::LOOKS, [ 'clear' ] ) as $design ) {
 			$answer = $this->redesign( $id, $design, $sections )->get_data();
 			$this->assertSame( [], $answer['left'], $design );
 			$drawn = $this->after( $sections, $answer );
@@ -126,7 +126,7 @@ class PageRedesignTest extends IntegrationTestCase {
 				$this->assertStringContainsString( "plume-{$design}", $block['innerHTML'] );
 			}
 			$this->assertStringContainsString( wp_get_attachment_url( $third ), $drawn[6] );
-			if ( 'mosaic' === $design ) {
+			if ( in_array( $design, [ 'mosaic', 'showcase' ], true ) ) {
 				$this->assertStringContainsString( '"url":"' . wp_get_attachment_url( $third ) . '"', $drawn[6], 'The editor reads it from the settings.' );
 			}
 

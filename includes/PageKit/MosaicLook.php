@@ -68,7 +68,7 @@ final class MosaicLook extends AbstractLook {
 			$tone    = 1 === $index % 3 ? 'accent' : 'soft';
 			$ink     = null === $item['picture'] ? $this->surfaces()[ $tone ]['text'] : [ 'hex' => '#ffffff' ];
 			$words   = Blocks::join( [ $this->heading( $item['title'], $below, $ink, self::TITLE_SIZE ), self::line( $item['text'] ) ] );
-			$tiles[] = null === $item['picture'] ? [ $words, $tone ] : [ $this->picture_with( $item['picture'], $words ), '' ];
+			$tiles[] = null === $item['picture'] ? [ $words, $tone ] : [ $this->picture_with( $item['picture'], $words, $this->radius( self::RADIUS ) ), '' ];
 		}
 
 		return $this->wall( $this->name( $s, $level, 'strong' ), $tiles );
@@ -301,20 +301,7 @@ final class MosaicLook extends AbstractLook {
 	 * @return string
 	 */
 	private function pictured( array $s, string $tiles, int $share ): string {
-		return self::picture_beside( $s, $this->picture_with( $s['picture'] ), $tiles, '', self::GAP, $share );
-	}
-
-	/**
-	 * A picture as a tile.
-	 *
-	 * @param array<string, mixed> $picture Checked picture.
-	 * @param string               $words   Blocks on it, in white, or '' for none.
-	 * @return string
-	 */
-	private function picture_with( array $picture, string $words = '' ): string {
-		$picture['alt'] = Blocks::tile_alt( $picture['alt'] );
-
-		return Blocks::picture_tile( $this->picture( $picture ), $picture['alt'], \esc_url_raw( $picture['url'] ), $words, $this->radius( self::RADIUS ) );
+		return self::picture_beside( $s, $this->picture_with( $s['picture'], '', $this->radius( self::RADIUS ) ), $tiles, '', self::GAP, $share );
 	}
 
 	/**

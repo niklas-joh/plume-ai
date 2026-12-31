@@ -575,14 +575,17 @@ final class OutsideServer {
 			}
 			return self::refuse( 'The suggestion could not be saved.' );
 		}
+		// Where its reply is, so that saving it can be told to the app.
+		$at = [
+			'chat'    => $chat_id,
+			'message' => (int) $message,
+		];
 		if ( '' === $change ) {
 			TurnPersister::remember_plan( $user_id, $chat_id, (int) $message, $result );
+			$key  = ToolExecutor::plan_transient_key( $user_id, $version );
+			$plan = \get_transient( $key );
+			\set_transient( $key, [ 'outside' => $at ] + $plan, ToolExecutor::plan_lifetime( $plan ) );
 		} elseif ( null !== $kept ) {
-			// So that saving it can be told to the app, and counted as a suggestion approved.
-			$at = [
-				'chat'    => $chat_id,
-				'message' => (int) $message,
-			];
 			KeptChange::update( $change, [ 'outside' => $at ] + $kept );
 		}
 		if ( null !== $old ) {

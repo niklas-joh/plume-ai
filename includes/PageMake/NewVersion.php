@@ -392,6 +392,7 @@ final class NewVersion {
 				'- Answer by calling plan_page once.',
 				'',
 				SectionList::guide(),
+				ThemePages::title_rule(),
 			]
 		);
 	}

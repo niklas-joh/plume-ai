@@ -14,6 +14,7 @@ use Plume\DB\Schema;
 use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\ThemePages;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\TierManager;
 
@@ -129,6 +130,10 @@ class NewVersionTest extends IntegrationTestCase {
 			self::call( [ 'sections' => $sections ], 7 ),
 		];
 
+		// A theme that shows page titles, so the writer has to be told.
+		add_filter( 'pre_option_stylesheet', static fn(): string => 'a-theme-with-titles' );
+		add_filter( 'pre_option_template', static fn(): string => 'a-theme-with-titles' );
+
 		$reply = $this->asked( 'Make a shorter version of my Visit page.' );
 
 		$this->assertSame( 'Visit again', $reply['page_card']['title'] );
@@ -144,6 +149,7 @@ class NewVersionTest extends IntegrationTestCase {
 		$this->assertStringContainsString( '[picture 12: Our oven]', $sent );
 		$this->assertStringContainsString( 'Make a shorter version of my Visit page.', $sent );
 		$this->assertSame( 9, $reply['credits_used'] ?? $reply['credits'] ?? null );
+		$this->assertStringContainsString( ThemePages::title_rule(), (string) $this->calls[1]['system'] );
 	}
 
 	public function test_a_new_version_asked_for_light_is_kept_light(): void {

@@ -566,6 +566,20 @@ final class ThemePages {
 	}
 
 	/**
+	 * What the model writing a whole page is told about the page title. Without it, a theme that
+	 * shows the title gets an opening heading that says the same words again.
+	 *
+	 * @since NEXT_VERSION
+	 * @return string The instruction, or '' where the theme shows no title and the first section's
+	 *                heading is the only one.
+	 */
+	public static function title_rule(): string {
+		return self::for_page()['shows_title']
+			? 'The theme shows the page title as a heading above the page. Do not repeat the words of that title in the first section\'s title, unless the person asked for those words there: say something else, such as what the page offers. If they ask you to remove the heading above the page, tell them it comes from their theme, so changing the page\'s words does not remove it.'
+			: '';
+	}
+
+	/**
 	 * The settings of meta_of() as they are written over what a page holds. A theme that keeps all
 	 * of a page's choices in one value gets only its own keys changed there.
 	 *

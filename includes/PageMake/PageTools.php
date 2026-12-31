@@ -76,13 +76,14 @@ final class PageTools {
 			SectionList::guide(),
 			SectionList::field_shapes(),
 			'If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.',
+			ThemePages::title_rule(),
 		];
 		// Without this the tones read as light or dark the other way round from what the person sees.
 		if ( ThemeColours::dark() ) {
 			$rules[] = 'This theme is dark: its pages, and the plain and soft tones, have a dark background. If the user wants a light page or no dark background, send background "light"; without it, never say the page is light. The header and footer keep the theme\'s colours either way.';
 		}
 
-		return implode( "\n\n", $rules );
+		return implode( "\n\n", array_filter( $rules ) );
 	}
 
 	/**

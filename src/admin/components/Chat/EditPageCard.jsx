@@ -207,7 +207,7 @@ function PageButton( { card, ready, keepRequest } ) {
 			variant="primary"
 			disabled={ isBusy }
 			accessibleWhenDisabled
-			onClick={ () => applyHere( card.change ) }
+			onClick={ () => applyHere?.( card.change ) }
 		>
 			{ __( 'Apply it', 'plume' ) }
 		</Button>

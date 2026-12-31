@@ -1,4 +1,4 @@
-import { useContext, useState } from '@wordpress/element';
+import { useContext } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Button } from '@wordpress/components';
 import ChangeList from '../../../shared/ChangeList';
@@ -136,9 +136,9 @@ function BlockPageCard( { card } ) {
  * @return {ReactElement}
  */
 function Waiting( { card, preview, ready, keepRequest } ) {
-	// A change applied in place is listed above the box, as done.
-	const [ isApplied, setIsApplied ] = useState( false );
-	if ( isApplied ) {
+	// A change applied here is listed above the box, as done.
+	const isUsed = useChatHost().useIsUsed( card.change );
+	if ( isUsed ) {
 		return null;
 	}
 	return (
@@ -155,7 +155,6 @@ function Waiting( { card, preview, ready, keepRequest } ) {
 					card={ card }
 					ready={ ready }
 					keepRequest={ keepRequest }
-					onApplied={ () => setIsApplied( true ) }
 				/>
 			) : (
 				<p className="plume-page-card__note">
@@ -177,10 +176,9 @@ function Waiting( { card, preview, ready, keepRequest } ) {
  * @param {Object}   props.card        The reply's `edit_card`.
  * @param {boolean}  props.ready       Whether there is a change to apply.
  * @param {Function} props.keepRequest Leaves the words for the editor.
- * @param {Function} props.onApplied   Called once the change went in.
  * @return {?ReactElement}
  */
-function PageButton( { card, ready, keepRequest, onApplied } ) {
+function PageButton( { card, ready, keepRequest } ) {
 	const { isOpenPost, applyHere, useIsChanging } = useChatHost();
 	const isBusy = useIsChanging();
 
@@ -209,11 +207,7 @@ function PageButton( { card, ready, keepRequest, onApplied } ) {
 			variant="primary"
 			disabled={ isBusy }
 			accessibleWhenDisabled
-			onClick={ async () => {
-				if ( await applyHere( card.change ) ) {
-					onApplied();
-				}
-			} }
+			onClick={ () => applyHere( card.change ) }
 		>
 			{ __( 'Apply it', 'plume' ) }
 		</Button>

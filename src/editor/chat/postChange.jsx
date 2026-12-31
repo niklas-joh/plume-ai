@@ -22,7 +22,6 @@ import { pageRoot } from '../page/applyChange';
 import ChangeResult from '../page/ChangeResult';
 import sectionName from '../page/sectionName';
 import { registerStore, STORE_NAME } from '../page/store';
-import { KEPT_TAG } from '../page/storeName';
 import '../page/page-change.css';
 
 const NOTICE_ID = 'plume-post-changed';
@@ -236,25 +235,35 @@ function askAgain() {
 }
 
 /**
- * Puts a change chat kept on Plume's own screen into the open page.
+ * Puts a change chat kept on Plume's own screen into the open page. What
+ * happens shows above the message box.
  *
  * @example
- * await applyHere( 7, card.change );
+ * applyHere( 7, card.change );
  *
  * @param {number} postId Page open in the editor.
  * @param {string} change The change kept by the server.
- * @return {Promise<boolean>} Whether it went in. What happened shows above the box.
  */
-export async function applyHere( postId, change ) {
+export function applyHere( postId, change ) {
 	registerStore();
-	// The store ignores a second change, leaving the first one's result.
-	if ( select( STORE_NAME ).getState().controller ) {
-		return false;
-	}
-	await dispatch( STORE_NAME ).applyKept( postId, change );
-	// Only a change that reached the page leaves `after`, with no error.
-	const { tag, error, result } = select( STORE_NAME ).getState();
-	return KEPT_TAG === tag && ! error && Boolean( result?.after );
+	dispatch( STORE_NAME ).applyKept( postId, change );
+}
+
+/**
+ * Whether a kept change has been applied here, so it is not offered again.
+ *
+ * @example
+ * const isUsed = useIsUsed( card.change );
+ *
+ * @param {string} [change] The change kept by the server.
+ * @return {boolean} True once the server has handed it over.
+ */
+export function useIsUsed( change ) {
+	return useSelect(
+		( read ) =>
+			Boolean( read( STORE_NAME )?.getState().used?.includes( change ) ),
+		[ change ]
+	);
 }
 
 /**

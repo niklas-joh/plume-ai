@@ -51,6 +51,7 @@ import {
 	PostChangeCard,
 	PostChangeMarks,
 	useIsChanging,
+	useIsUsed,
 	usePickedPart,
 } from './postChange';
 import DesignPanel, { DesignControl, DesignStatus } from '../page/DesignPanel';
@@ -531,6 +532,7 @@ function ChatColumn( { postId } ) {
 			changePost,
 			PostChangeCard,
 			applyHere: ( change ) => applyHere( postId, change ),
+			useIsUsed,
 			designControl: design.control,
 			aboveComposer,
 			startWords: kept.words,

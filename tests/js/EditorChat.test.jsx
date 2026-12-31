@@ -29,12 +29,14 @@ const mockPost = {
 	picked: null,
 	changing: false,
 	change: jest.fn( () => Promise.resolve( null ) ),
-	apply: jest.fn( () => Promise.resolve( true ) ),
+	apply: jest.fn(),
+	used: [],
 };
 jest.mock( '../../src/editor/chat/postChange', () => ( {
 	applyHere: ( postId, change ) => mockPost.apply( postId, change ),
 	usePickedPart: () => mockPost.picked,
 	useIsChanging: () => mockPost.changing,
+	useIsUsed: ( change ) => mockPost.used.includes( change ),
 	changePost: ( asked ) => mockPost.change( asked ),
 	PostChangeCard: ( { card } ) => <p>{ `Change for ${ card.run }` }</p>,
 	PostChangeMarks: () => null,

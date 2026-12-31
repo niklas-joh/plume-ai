@@ -190,7 +190,7 @@ describe( 'beside that page in the editor', () => {
 		},
 	};
 	const applyHere = jest.fn();
-	const beside = ( card, isBusy = false ) =>
+	const beside = ( card, { isBusy = false, used = [] } = {} ) =>
 		act( () => {
 			root.render(
 				<ChatHostContext.Provider
@@ -198,6 +198,7 @@ describe( 'beside that page in the editor', () => {
 						...OWN_SCREEN,
 						isOpenPost: ( id ) => id === 7,
 						useIsChanging: () => isBusy,
+						useIsUsed: ( change ) => used.includes( change ),
 						applyHere,
 					} }
 				>
@@ -209,31 +210,25 @@ describe( 'beside that page in the editor', () => {
 
 	beforeEach( () => applyHere.mockReset() );
 
-	it( 'applies the change where the page is, with nothing to open', async () => {
-		applyHere.mockResolvedValue( true );
+	it( 'applies the change where the page is, with nothing to open', () => {
 		beside( READY );
 
 		expect( container.querySelector( 'a' ) ).toBeNull();
 		expect( button().textContent ).toBe( 'Apply it' );
-		await act( async () => button().click() );
+		act( () => button().click() );
 
 		expect( applyHere ).toHaveBeenCalledWith( 'kept-1' );
+	} );
+
+	it( 'no longer lists or offers a change already applied here', () => {
+		beside( READY, { used: [ 'kept-1' ] } );
+
 		expect( button() ).toBeNull();
-		// Done, so no longer listed as still to come.
 		expect( container.textContent ).not.toContain( 'After: 10 to 5' );
 	} );
 
-	it( 'keeps the button when the change did not go in', async () => {
-		applyHere.mockResolvedValue( false );
-		beside( READY );
-
-		await act( async () => button().click() );
-
-		expect( button().textContent ).toBe( 'Apply it' );
-	} );
-
 	it( 'takes no press while another change is running', async () => {
-		beside( READY, true );
+		beside( READY, { isBusy: true } );
 
 		await act( async () => button().click() );
 

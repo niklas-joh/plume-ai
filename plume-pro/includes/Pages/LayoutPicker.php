@@ -88,20 +88,20 @@ final class LayoutPicker {
 
 		$fits = match ( $section['type'] ?? '' ) {
 			'hero'    => [
-				'hero-picture-over' => $picture && $title <= 90,
-				'hero-centred-over' => $picture && $title <= 70 && $text <= 240,
-				'hero-split'        => ! $picture && $title <= 60 && $text > 0,
+				'v2-hero-picture-over' => $picture && $title <= 90,
+				'v2-hero-centred-over' => $picture && $title <= 70 && $text <= 240,
+				'v2-hero-split'        => ! $picture && $title <= 60 && $text > 0,
 			],
 			'media'   => [
-				'media-picture-over' => $picture && $title <= 90,
-				'media-point-boxes'  => $picture && count( $points ) >= 2 && count( $points ) <= 6 && $longest <= 90,
-				'media-point-cards'  => ! $picture && count( $points ) >= 2 && count( $points ) <= 4 && $longest <= 120,
+				'v2-media-picture-over' => $picture && $title <= 90,
+				'v2-media-point-boxes'  => $picture && count( $points ) >= 2 && count( $points ) <= 6 && $longest <= 90,
+				'v2-media-point-cards'  => ! $picture && count( $points ) >= 2 && count( $points ) <= 4 && $longest <= 120,
 			],
 			'cards'   => [
-				'cards-rows'  => $count >= 2 && $count <= 6 && $pictured === $count,
-				'cards-side'  => 0 === $pictured && $title > 0 && in_array( $count, [ 2, 4, 6 ], true ),
-				'cards-plain' => 0 === $pictured && 3 === $count && self::longest( $items, 'text' ) <= 140,
-				'cards-lead'  => 0 === $pictured && in_array( $count, [ 3, 4, 5, 7 ], true ),
+				'v2-cards-rows'  => $count >= 2 && $count <= 6 && $pictured === $count,
+				'v2-cards-side'  => 0 === $pictured && $title > 0 && in_array( $count, [ 2, 4, 6 ], true ),
+				'v2-cards-plain' => 0 === $pictured && 3 === $count && self::longest( $items, 'text' ) <= 140,
+				'v2-cards-lead'  => 0 === $pictured && in_array( $count, [ 3, 4, 5, 7 ], true ),
 			],
 			'pricing' => [
 				'pricing-side'         => 1 === $count && $title > 0,

@@ -223,6 +223,9 @@ final class ThemePages {
 		// coloured or not. Menus and icons are not words.
 		$css = ":is({$section} :is(p,li),.wp-block-table) a:not(.wp-element-button,.wp-block-social-link-anchor,nav a,header a,footer a){text-decoration:underline!important}";
 
+		// Where a picture is cropped, its top stays, because that is where people's heads are.
+		$designs = ':is(.plume-magazine,.plume-mosaic,.plume-showcase,.plume-sidebar,.plume-poster)';
+		$css    .= "{$designs} :is(.wp-block-image,.wp-block-cover) img{object-position:50% 10%}";
 		// Magazine has lines between its columns, which stand under each other on a phone.
 		$css .= '@media(max-width:781px){.plume-magazine .wp-block-column[style*="border-left"]{border-left:0!important;padding-left:0!important}}';
 		// Mosaic's tiles meet the edges of its wall and stand one gap apart, also on themes that put space
@@ -231,7 +234,15 @@ final class ThemePages {
 		$css .= '.plume-mosaic>.wp-block-group__inner-container{padding:0!important;max-width:none!important}'
 			. '.plume-mosaic .wp-block-columns{gap:1rem;margin-bottom:0}'
 			. '.plume-mosaic .wp-block-columns+.wp-block-columns{margin-top:1rem}.plume-mosaic .wp-block-columns .wp-block-column.wp-block-column{margin-bottom:0}'
-			. '.plume-mosaic .wp-block-cover .has-text-color.has-link-color p{color:inherit}';
+			. ':is(.plume-mosaic,.plume-edge) .wp-block-cover .has-text-color.has-link-color p{color:inherit}';
+		// Parts that reach the edges meet, also on those themes. Sidebar's rail takes no room on a phone when
+		// nothing is in it.
+		$edge = ':is(.plume-edge,.plume-edge>.wp-block-group__inner-container)>.wp-block-columns';
+		$css .= ':is(.plume-showcase,.plume-poster,.plume-edge)>.wp-block-group__inner-container{padding:0!important}'
+			. ':is(.plume-showcase,.plume-edge)>.wp-block-group__inner-container{max-width:none!important}'
+			. "{$edge}{gap:0;margin-block:0}{$edge}>.wp-block-column.wp-block-column{box-sizing:border-box;margin-bottom:0}"
+			. '.plume-edge .wp-block-cover__inner-container>.wp-block-columns{margin-bottom:0}'
+			. "@media(max-width:781px){{$edge}>.wp-block-column:empty{padding:0!important}}";
 
 		if ( \array_intersect( [ 'kubio', 'twentytwentyone' ], $themes ) ) {
 			$own  = $link;
@@ -259,8 +270,11 @@ final class ThemePages {
 		if ( \in_array( 'kubio', $themes, true ) ) {
 			$css .= "{$section} p:not(.has-text-color){color:inherit}";
 		}
-		// Storefront gives table cells a light background of their own.
+		// Storefront gives table cells a light background of their own. It also keeps words on a picture to
+		// half the screen, and puts a margin beside every column, which pulls joined parts apart.
 		if ( \in_array( 'storefront', $themes, true ) ) {
+			$css .= "{$designs} .wp-block-column{margin-inline:0!important}"
+				. ':is(.plume-mosaic,.plume-edge) .wp-block-cover__inner-container{width:100%!important;max-width:none!important;padding:0!important}';
 			$css .= "{$section} .wp-block-table td,{$section} .wp-block-table th{background-color:transparent!important}";
 		}
 		// ColorMag's editor makes links and italics in a quote white, on any background.

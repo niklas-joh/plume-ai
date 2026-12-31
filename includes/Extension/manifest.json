@@ -65,7 +65,8 @@
 				"args": [
 					"string $inner",
 					"string $variant",
-					"SectionCanvas $canvas"
+					"SectionCanvas $canvas",
+					"string $design"
 				]
 			},
 			"PAGE_LAYOUT_CHOICE": {

@@ -18,7 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Arranges a section's parts. Plume AI draws each part in the design the person picked, so one
  * layout works in every design that has room for it: Clear for all of them, and the others for
- * prices and quotes.
+ * prices and quotes. A name that starts with v2- is one arrangement in Clear and another in
+ * Magazine and Mosaic, or '' there for the design's own.
  *
  * Pages keep the name of the layout they were made with, and changing a page's design draws
  * it again to find the words in it. So what a name draws may never change: a changed layout
@@ -35,22 +36,40 @@ final class Layouts {
 	 * @since NEXT_VERSION
 	 */
 	public const ALL = [
-		'hero-picture-over'    => 'hero_picture_over',
-		'hero-centred-over'    => 'hero_centred_over',
-		'hero-split'           => 'hero_split',
-		'media-picture-over'   => 'media_picture_over',
-		'media-point-boxes'    => 'media_point_boxes',
-		'media-point-cards'    => 'media_point_cards',
-		'cards-rows'           => 'cards_rows',
-		'cards-side'           => 'cards_side',
-		'cards-plain'          => 'cards_plain',
-		'cards-lead'           => 'cards_lead',
-		'pricing-side'         => 'pricing_side',
-		'pricing-stacked'      => 'pricing_stacked',
-		'pricing-featured-top' => 'pricing_featured_top',
-		'quotes-large'         => 'quotes_large',
-		'quotes-grid'          => 'quotes_grid',
-		'quotes-lead'          => 'quotes_lead',
+		'hero-picture-over'     => 'hero_picture_over',
+		'hero-centred-over'     => 'hero_centred_over',
+		'hero-split'            => 'hero_split',
+		'media-picture-over'    => 'media_picture_over',
+		'media-point-boxes'     => 'media_point_boxes',
+		'media-point-cards'     => 'media_point_cards',
+		'cards-rows'            => 'cards_rows',
+		'cards-side'            => 'cards_side',
+		'cards-plain'           => 'cards_plain',
+		'cards-lead'            => 'cards_lead',
+		'pricing-side'          => 'pricing_side',
+		'pricing-stacked'       => 'pricing_stacked',
+		'pricing-featured-top'  => 'pricing_featured_top',
+		'quotes-large'          => 'quotes_large',
+		'quotes-grid'           => 'quotes_grid',
+		'quotes-lead'           => 'quotes_lead',
+		'v2-hero-picture-over'  => 'hero_picture_over',
+		'v2-hero-centred-over'  => 'hero_centred_over',
+		'v2-hero-split'         => 'hero_split',
+		'v2-media-picture-over' => 'media_picture_over',
+		'v2-media-point-boxes'  => 'media_point_boxes',
+		'v2-media-point-cards'  => 'media_point_cards',
+		'v2-cards-rows'         => 'cards_rows',
+		'v2-cards-side'         => 'cards_side',
+		'v2-cards-plain'        => 'cards_plain',
+		'v2-cards-lead'         => 'cards_lead',
+	];
+
+	/**
+	 * What draws the v2- layouts in the designs that have arrangements of their own.
+	 */
+	private const IN_DESIGN = [
+		'magazine' => MagazineLayouts::class,
+		'mosaic'   => MosaicLayouts::class,
 	];
 
 	/**
@@ -60,12 +79,20 @@ final class Layouts {
 	 * @param mixed         $inner   What has been drawn so far.
 	 * @param string        $variant Name of the layout.
 	 * @param SectionCanvas $canvas  The section's parts.
+	 * @param string        $design  The page's design. A Plume AI that does not say only asks in Clear.
 	 * @return mixed The section's blocks, or `$inner` for a name that is not ours.
 	 */
-	public static function draw( mixed $inner, string $variant, SectionCanvas $canvas ): mixed {
+	public static function draw( mixed $inner, string $variant, SectionCanvas $canvas, string $design = 'clear' ): mixed {
 		$method = self::ALL[ $variant ] ?? null;
+		if ( null === $method ) {
+			return $inner;
+		}
+		if ( 'clear' === $design || ! str_starts_with( $variant, 'v2-' ) ) {
+			return self::$method( $canvas );
+		}
+		$own = self::IN_DESIGN[ $design ] ?? null;
 
-		return null === $method ? $inner : self::$method( $canvas );
+		return null !== $own && method_exists( $own, $method ) ? $own::$method( $canvas ) : '';
 	}
 
 	/**

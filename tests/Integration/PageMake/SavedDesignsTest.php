@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageMake;
 
+use Plume\PageKit\SectionKit;
 use Plume\PageKit\ThemeColours;
 use Plume\PageMake\PageDesigns;
 use Plume\PageMake\PageList;
@@ -111,7 +112,7 @@ class SavedDesignsTest extends IntegrationTestCase {
 		$id = $answer->get_data()['id'];
 
 		$data = $this->rest_do( 'GET', '/plume/v1/design-choice' )->get_data();
-		$this->assertSame( [ $id, 'clear', 'magazine', 'mosaic' ], array_column( $data['designs'], 'id' ) );
+		$this->assertSame( [ $id, ...SectionKit::LOOKS ], array_column( $data['designs'], 'id' ) );
 		$this->assertSame( 'square', $data['designs'][0]['corners'] );
 		$this->assertTrue( $data['canSave'] );
 

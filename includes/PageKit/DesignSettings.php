@@ -50,6 +50,18 @@ final class DesignSettings {
 			'spacing'  => 'compact',
 			'headings' => 'regular',
 		],
+		'showcase' => [
+			'spacing'  => 'roomy',
+			'headings' => 'large',
+		],
+		'sidebar'  => [
+			'spacing'  => 'compact',
+			'headings' => 'regular',
+		],
+		'poster'   => [
+			'spacing'  => 'roomy',
+			'headings' => 'large',
+		],
 	];
 
 	/**

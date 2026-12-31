@@ -61,7 +61,7 @@ final class LayoutCanvas implements SectionCanvas {
 	 * @param int                  $level   Level of the section's own heading.
 	 */
 	public function __construct( private SectionKit $kit, private array $section, private int $level ) {
-		$this->style   = $kit->layout_style( $section['tone'] );
+		$this->style   = $kit->layout_style( $section );
 		$this->surface = $this->style['surface'];
 		$this->ink     = $this->style['ink'];
 	}
@@ -168,13 +168,13 @@ final class LayoutCanvas implements SectionCanvas {
 		return $this->image(
 			$this->section['picture'],
 			$ratio,
-			null === $side ? [] : [ $side => $this->kit->space( '1.5rem' ) ]
+			null === $side ? [] : [ $side => $this->kit->space( $this->style['room'] ) ]
 		);
 	}
 
 	/** {@inheritDoc} */
 	public function item_picture( int $index, string $ratio ): string {
-		return $this->image( $this->section['items'][ $index ]['picture'] ?? null, $ratio );
+		return $this->image( $this->section['items'][ $index ]['picture'] ?? null, $ratio, $this->style['under_item'] ?? [] );
 	}
 
 	/** {@inheritDoc} */
@@ -228,7 +228,7 @@ final class LayoutCanvas implements SectionCanvas {
 		return Blocks::quote(
 			$this->item_text( $index ),
 			SectionKit::text( $item['citation'] ),
-			$large ? $this->surface : $this->kit->layout_card( $this->section['tone'], false )['surface'],
+			$large ? $this->surface : $this->kit->layout_card( $this->section, false )['surface'],
 			$this->style['quote_radius'],
 			$large ? 'clamp(1.4rem, 2.6vw, 2rem)' : '1.15rem',
 			$this->align( $align )
@@ -242,11 +242,11 @@ final class LayoutCanvas implements SectionCanvas {
 
 	/** {@inheritDoc} */
 	public function columns( array $cells, array $widths = [], string $valign = 'top' ): string {
-		return Blocks::columns(
+		return $this->kit->layout_columns(
+			$this->section,
 			array_values( $cells ),
-			\in_array( $valign, [ 'top', 'center', 'bottom' ], true ) ? $valign : 'top',
-			'2.5rem',
-			array_map( static fn( int $width ): array => [ 'width' => $width . '%' ], array_values( $widths ) )
+			array_map( static fn( int $width ): string => $width . '%', array_values( $widths ) ),
+			\in_array( $valign, [ 'top', 'center', 'bottom' ], true ) ? $valign : 'top'
 		);
 	}
 
@@ -306,7 +306,7 @@ final class LayoutCanvas implements SectionCanvas {
 	 * @return array{0: string, 1: array<string, mixed>} The blocks, and the settings of the column around them.
 	 */
 	private function on_card( callable $draw, bool $featured ): array {
-		$card                          = $this->kit->layout_card( $this->section['tone'], $featured );
+		$card                          = $this->kit->layout_card( $this->section, $featured );
 		$before                        = [ $this->surface, $this->ink ];
 		$this->surface                 = $card['surface'];
 		$this->ink                     = $card['ink'];

@@ -21,8 +21,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class MagazineLook extends AbstractLook {
 
+	// phpcs:disable Squiz.Commenting.FunctionComment.MissingParamTag -- What a look draws is documented once, on AbstractLook.
+
 	protected const NAME      = 'magazine';
 	protected const HEAD_SIZE = 'clamp(1.9rem, 3.6vw, 3rem)';
+
+	protected const TAKES_V2 = true;
 
 	private const HAIRLINE   = '#88888880';
 	private const HERO_SIZE  = 'clamp(2.7rem, 7vw, 6.4rem)';
@@ -43,7 +47,7 @@ final class MagazineLook extends AbstractLook {
 			[
 				self::strong( $s['detail'], '1rem', 'center' ),
 				$this->ruled( $this->heading( $s['title'], $level, null, self::HERO_SIZE, 'center', '1' ) ),
-				$this->wide( $s['picture'], '21/9' ),
+				$this->wide( $s['picture'], '16/9' ),
 				'' === $words || '' === $buttons
 					? Blocks::join( [ $this->standfirst( $s, self::LEAD_WORDS ), $this->actions( $s['buttons'], $this->surfaces()['plain'], true ) ] )
 					: $this->lined( [ $words, $buttons ], [ '66%', '34%' ] ),
@@ -239,6 +243,41 @@ final class MagazineLook extends AbstractLook {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 */
+	public function layout_style( array $s ): array {
+		$style = parent::layout_style( $s );
+		if ( self::is_v2( $s ) ) {
+			$style['sizes']['main'] = self::HERO_SIZE;
+		}
+
+		return $style;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function layout_columns( array $s, array $cells, array $widths, string $valign ): string {
+		return self::is_v2( $s ) ? $this->lined( $cells, $widths ) : parent::layout_columns( $s, $cells, $widths, $valign );
+	}
+
+	/**
+	 * A card is a row under a line in the layouts made for this look.
+	 *
+	 * {@inheritDoc}
+	 */
+	public function layout_card( array $s, bool $featured ): array {
+		return self::is_v2( $s ) ? [
+			'options' => [
+				'rule'    => self::HAIRLINE,
+				'padding' => [ '1.5rem', '0', '0', '0' ],
+			],
+			'surface' => $this->surfaces()['plain'],
+			'ink'     => null,
+		] : parent::layout_card( $s, $featured );
+	}
+
+	/**
 	 * The blocks of an add-on's layout, set the way the look sets its own.
 	 *
 	 * @param string $layout Blocks.
@@ -341,17 +380,5 @@ final class MagazineLook extends AbstractLook {
 		}
 
 		return Blocks::join( $rows );
-	}
-
-	/**
-	 * A picture as wide as its column.
-	 *
-	 * @param array<string, mixed>|null $picture Checked picture.
-	 * @param string                    $ratio   Shape.
-	 * @return string '' without a picture.
-	 */
-	private function wide( ?array $picture, string $ratio ): string {
-		// Some themes put no space between blocks. In the others this one is taken up by theirs.
-		return null === $picture ? '' : Blocks::image( $this->picture( $picture ), $ratio, $this->radius( '' ), true, [ 'bottom' => '1.25rem' ] );
 	}
 }

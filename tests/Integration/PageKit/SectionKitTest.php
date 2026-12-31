@@ -97,10 +97,9 @@ class SectionKitTest extends IntegrationTestCase {
 	 * What a page holds whatever it looks like: its words, the places it links to and its pictures.
 	 *
 	 * @param string $markup Block markup.
-	 * @param bool   $tiles  Whether to give the pictures the descriptions they have as a tile.
 	 * @return array{words: string[], links: string[], pictures: string[]}
 	 */
-	private static function holds( string $markup, bool $tiles = false ): array {
+	private static function holds( string $markup ): array {
 		$words = preg_split( '/\s+/u', self::words( str_replace( '<', ' <', $markup ) ), -1, PREG_SPLIT_NO_EMPTY );
 		preg_match_all( '/\shref="([^"]*)"/', $markup, $links );
 		preg_match_all( '/<img\b[^>]*?\ssrc="([^"]*)"/', $markup, $images );
@@ -108,7 +107,8 @@ class SectionKitTest extends IntegrationTestCase {
 		$lists = [
 			'words'    => $words,
 			'links'    => $links[1],
-			'pictures' => array_merge( $images[1], $tiles ? array_map( static fn( string $alt ): string => esc_attr( Blocks::tile_alt( self::words( $alt ) ) ), $alts[1] ) : $alts[1] ),
+			// As a tile describes them, which some looks draw.
+			'pictures' => array_merge( $images[1], array_map( static fn( string $alt ): string => esc_attr( Blocks::tile_alt( self::words( $alt ) ) ), $alts[1] ) ),
 		];
 		// A look may put a section's parts in another order.
 		foreach ( $lists as &$list ) {
@@ -126,10 +126,10 @@ class SectionKitTest extends IntegrationTestCase {
 	public function test_every_look_holds_the_same_words_links_and_pictures(): void {
 		foreach ( self::lists( 'every-section' ) + self::lists( 'pages' ) as $name => $list ) {
 			$clear = ( new SectionKit() )->page( $list, false );
-			foreach ( [ 'magazine', 'mosaic' ] as $look ) {
+			foreach ( array_diff( SectionKit::LOOKS, [ 'clear' ] ) as $look ) {
 				$markup = SectionKit::for_look( $look )->page( $list, false );
 				$this->assertNotSame( md5( $clear ), md5( $markup ), "{$look}: {$name}" );
-				$this->assertSame( self::holds( $clear, 'mosaic' === $look ), self::holds( $markup ), "{$look}: {$name}" );
+				$this->assertSame( self::holds( $clear ), self::holds( $markup ), "{$look}: {$name}" );
 			}
 		}
 	}
@@ -148,6 +148,7 @@ class SectionKitTest extends IntegrationTestCase {
 		foreach ( self::lists( 'every-section' ) + self::lists( 'pages' ) as $name => $list ) {
 			$markup = SectionKit::for_look( $look )->page( $list, true );
 			$this->assertIsString( $markup, $name );
+			$this->assertDoesNotMatchRegularExpression( '~<div[^>]*>\s+</div>~', $markup, 'The editor saves an empty column without a space, and the section would not be known again.' );
 
 			foreach ( self::flatten( parse_blocks( $markup ) ) as $block ) {
 				$this->assertStringStartsWith( 'core/', (string) $block['blockName'], $name );

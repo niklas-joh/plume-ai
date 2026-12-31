@@ -531,6 +531,26 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->assertStringContainsString( '"add_text"', (string) wp_json_encode( $this->calls[0]['tools'] ) );
 	}
 
+	public function test_the_words_of_a_post_saved_once_can_be_brought_back_after_a_change(): void {
+		$id = $this->page( [ self::WORDS ], [ 'post_type' => 'post' ] );
+		// Core keeps no revision of a first save.
+		$this->assertSame( [], wp_get_post_revisions( $id ) );
+		$this->replies = [ $this->proposes( [ $this->writes( 1, 'Parking is free.' ) ] ) ];
+
+		$this->ask( $id, [ self::WORDS ] );
+		// The editor's autosave writes an author's own draft in place.
+		wp_update_post(
+			wp_slash(
+				[
+					'ID'           => $id,
+					'post_content' => 'Changed.',
+				]
+			)
+		);
+
+		$this->assertContains( self::WORDS, wp_list_pluck( wp_get_post_revisions( $id ), 'post_content' ) );
+	}
+
 	public function test_an_empty_post_can_be_written_in(): void {
 		$id            = $this->page( [], [ 'post_type' => 'post' ] );
 		$this->replies = [ $this->proposes( [ $this->writes( 0, 'First words.' ) ] ) ];

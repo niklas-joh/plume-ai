@@ -162,7 +162,7 @@ describe( 'DraftPane', () => {
 
 		expect( sent[ 0 ].data ).toEqual( { status: 'draft' } );
 		expect( handlers.navigate ).toHaveBeenCalledWith(
-			'https://example.test/edit/9'
+			'https://example.test/edit/9?plume_chat=1'
 		);
 		expect( handlers.onSaved ).not.toHaveBeenCalled();
 	} );

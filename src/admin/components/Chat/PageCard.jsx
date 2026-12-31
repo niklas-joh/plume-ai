@@ -10,6 +10,7 @@ import { designs } from '../Design/designs';
 import PageDesignContext from '../Design/PageDesignContext';
 import ProHint from '../../../shared/ProHint';
 import { useChatHost } from './ChatHost';
+import { editorLink } from './chatAddress';
 import './page-card.css';
 
 // The width the preview is laid out at before it is scaled to the card.
@@ -202,7 +203,7 @@ export default function PageCard( { card, inEditor = false } ) {
 			} );
 			setInfo( made );
 			if ( made.edit_url ) {
-				window.location.assign( made.edit_url );
+				window.location.assign( editorLink( made.edit_url ) );
 			}
 		} catch ( e ) {
 			fail( e );
@@ -344,7 +345,7 @@ export default function PageCard( { card, inEditor = false } ) {
 								<Button
 									__next40pxDefaultSize
 									variant="primary"
-									href={ info.edit_url }
+									href={ editorLink( info.edit_url ) }
 								>
 									{ __( 'Open the page', 'plume' ) }
 								</Button>

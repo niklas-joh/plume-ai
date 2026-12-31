@@ -131,7 +131,12 @@ describe( 'PageCard', () => {
 	it( 'shows the design picked and makes the page in it', async () => {
 		answers(
 			gives( READY ),
-			gives( { ...READY, preview: '<p>Bold</p>', look: 'bold', name: 'Bold' } ),
+			gives( {
+				...READY,
+				preview: '<p>Bold</p>',
+				look: 'bold',
+				name: 'Bold',
+			} ),
 			gives( { state: 'made' } )
 		);
 		await render();
@@ -161,7 +166,10 @@ describe( 'PageCard', () => {
 	} );
 
 	it( 'tells the message box which design was picked', async () => {
-		answers( gives( READY ), gives( { ...READY, look: 'bold', name: 'Bold' } ) );
+		answers(
+			gives( READY ),
+			gives( { ...READY, look: 'bold', name: 'Bold' } )
+		);
 		const used = jest.fn();
 		await act( async () => {
 			root.render(
@@ -209,7 +217,11 @@ describe( 'PageCard', () => {
 
 	it( 'draws a saved design again, as it may have changed since', async () => {
 		const id = 'dabcdefghij';
-		const own = design( id, { saved: true, name: 'Nursery', style: 'bold' } );
+		const own = design( id, {
+			saved: true,
+			name: 'Nursery',
+			style: 'bold',
+		} );
 		const kept = { ...CHANGEABLE, look: id, name: 'Nursery' };
 		const queue = [ kept, kept ];
 		apiFetch.mockImplementation( ( { path, method } ) => {
@@ -251,7 +263,12 @@ describe( 'PageCard', () => {
 		// The button waits only while a made page is being saved.
 		await choose( 'Editorial' );
 		await act( async () =>
-			late( { ...READY, preview: '<p>Bold</p>', look: 'bold', name: 'Bold' } )
+			late( {
+				...READY,
+				preview: '<p>Bold</p>',
+				look: 'bold',
+				name: 'Bold',
+			} )
 		);
 
 		expect( named() ).toBe( 'Design: Editorial. Change design' );
@@ -308,17 +325,14 @@ describe( 'PageCard', () => {
 		await render( MADE );
 
 		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
-			'/edit'
+			'http://localhost/edit?plume_chat=1'
 		);
 		expect( button() ).toBeNull();
 		expect( container.textContent ).not.toContain( 'no longer kept' );
 	} );
 
 	it( 'keeps the link to a made page whose kept list has gone', async () => {
-		answers(
-			gives( CHANGEABLE ),
-			refuses( { code: 'plume_page_gone' } )
-		);
+		answers( gives( CHANGEABLE ), refuses( { code: 'plume_page_gone' } ) );
 		await render( MADE );
 
 		await choose( 'Bold' );
@@ -326,7 +340,7 @@ describe( 'PageCard', () => {
 		expect( container.textContent ).toContain( 'can no longer be changed' );
 		expect( container.textContent ).not.toContain( 'no longer kept' );
 		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
-			'/edit'
+			'http://localhost/edit?plume_chat=1'
 		);
 		expect( designButton() ).toBeNull();
 	} );
@@ -355,7 +369,7 @@ describe( 'PageCard', () => {
 		expect( designButton() ).toBeNull();
 		expect( container.querySelector( 'iframe' ) ).toBeNull();
 		expect( container.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
-			'/edit'
+			'http://localhost/edit?plume_chat=1'
 		);
 	} );
 

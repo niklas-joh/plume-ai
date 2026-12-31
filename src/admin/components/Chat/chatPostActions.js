@@ -22,6 +22,7 @@
  * nothing is sent, and nothing is charged, until the person presses Send.
  */
 import { __, sprintf } from '@wordpress/i18n';
+import { editorLink } from './chatAddress';
 import {
 	buildFlowUrl,
 	FLOW_SCREENS,
@@ -159,7 +160,7 @@ export function stepsForAction( action ) {
 	const openEditor = link(
 		'open_editor',
 		__( 'Open in editor', 'plume' ),
-		action.edit_url
+		editorLink( action.edit_url )
 	);
 	const lacking = {
 		seo: () =>

@@ -15,6 +15,8 @@ const FLOW_URLS = {
 	images: 'https://example.test/wp-admin/admin.php?page=plume-images',
 };
 const EDIT_URL = 'https://example.test/wp-admin/post.php?post=7&action=edit';
+// The editor link also asks for the chat to come along.
+const OPEN_URL = `${ EDIT_URL }&plume_chat=1`;
 
 /**
  * Steps reduced to [key, href] pairs.
@@ -51,7 +53,7 @@ describe( 'stepsForAction', () => {
 		] );
 		expect( result.steps.map( ( s ) => s.href ) ).toEqual( [
 			`${ FLOW_URLS.seo }&post=7`,
-			EDIT_URL,
+			OPEN_URL,
 		] );
 		result.steps.forEach( ( s ) => expect( s.newTab ).toBe( true ) );
 	} );

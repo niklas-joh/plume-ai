@@ -132,7 +132,9 @@ describe( 'ChatApp with a new post waiting', () => {
 		expect( pane() ).toBeNull();
 		expect( container.textContent ).toContain( 'Basil and mint.' );
 		expect(
-			container.querySelector( 'a[href="https://example.test/edit/9"]' )
+			container.querySelector(
+				'a[href="https://example.test/edit/9?plume_chat=1&plume_conversation=5"]'
+			)
 		).not.toBeNull();
 		expect( container.ownerDocument.activeElement ).toBe( composer() );
 	} );

@@ -29,6 +29,11 @@ import {
 	useMediaQuery,
 	PHONE_LAYOUT_QUERY,
 } from '../../admin/utils/useMediaQuery';
+import {
+	chatFromUrl,
+	CONVERSATION_PARAM,
+} from '../../admin/components/Chat/chatAddress';
+import { noteChat, notedChat } from '../../shared/askKey';
 import { OPEN_CHAT_EVENT } from '../../shared/openChat';
 import PlumeLogo from '../../shared/PlumeLogo';
 import { SURFACE_EDITOR_CHAT } from '../../shared/surfaces';
@@ -56,6 +61,8 @@ import './editor-chat.css';
 const COLUMN_ID = 'plume-chat-column';
 // Below this width the post has no room for two side panels and the chat.
 const WIDE_ENOUGH = 1440;
+// Below this one it has none for the chat beside a new page's check.
+const ROOM_FOR_PAGE_CHECK = 1100;
 // px moved before a pointer-up counts as a drag, not a tap.
 const DRAG_THRESHOLD = 24;
 
@@ -264,6 +271,29 @@ function ChatColumn( { postId } ) {
 	const isPhone = useMediaQuery( PHONE_LAYOUT_QUERY );
 	const [ isFull, setIsFull ] = useState( false );
 
+	// What the address that opened the editor asks of the chat, read at once
+	// because the editor then rewrites it. A link with `plume_chat=1` or a page
+	// opened from its card asks for the chat, and may name which one.
+	const [ arrival ] = useState( () => {
+		const query = new URLSearchParams( window.location.search );
+		const linked = query.get( 'plume_chat' ) === '1';
+		const made = query.get( 'plume_page' ) === '1';
+		return {
+			postId,
+			chat: chatFromUrl( CONVERSATION_PARAM ),
+			asks: linked || made,
+			// A page from a card also opens its check, so both need the room.
+			hasRoom: ! made || window.innerWidth >= ROOM_FOR_PAGE_CHECK,
+		};
+	} );
+	// On a phone: whether the person has yet to see the chat they came from.
+	const [ isUnseen, setIsUnseen ] = useState( arrival.asks );
+	useEffect( () => {
+		if ( isFull ) {
+			setIsUnseen( false );
+		}
+	}, [ isFull ] );
+
 	// On a phone the message box is there from the start, once Plume is set up.
 	const isDocked =
 		isPhone && ( dockPreference ?? Boolean( chatReady ) ) === true;
@@ -336,26 +366,20 @@ function ChatColumn( { postId } ) {
 		return () => window.removeEventListener( OPEN_CHAT_EVENT, onOpen );
 	}, [ open ] );
 
-	// A link with `plume_chat=1` asks for the chat beside the post, and so does a
-	// page opened from its card where there is room for the page check as well.
-	// Phones already have the message box.
-	const linkAsksRef = useRef( null );
-	if ( null === linkAsksRef.current ) {
-		const query = new URLSearchParams( window.location.search );
-		linkAsksRef.current =
-			query.get( 'plume_chat' ) === '1' ||
-			( query.get( 'plume_page' ) === '1' &&
-				window.innerWidth >= WIDE_ENOUGH );
-	}
+	// A phone keeps the page in view and gets the message box, even if it was
+	// put away before.
+	const linkAsksRef = useRef( arrival.asks );
 	useEffect( () => {
 		if ( ! linkAsksRef.current || ! header.isPlaced ) {
 			return;
 		}
 		linkAsksRef.current = false;
-		if ( ! isPhone ) {
+		if ( isPhone ) {
+			remember( 'chatDocked', true );
+		} else if ( arrival.hasRoom ) {
 			open();
 		}
-	}, [ header.isPlaced, isPhone, open ] );
+	}, [ header.isPlaced, isPhone, open, arrival ] );
 
 	useEffect( () => {
 		columnNode.id = COLUMN_ID;
@@ -473,6 +497,19 @@ function ChatColumn( { postId } ) {
 		[ hasKept, design.status ]
 	);
 
+	const linkedChat = arrival.postId === postId ? arrival.chat : null;
+	const startChat = kept.chat ?? linkedChat;
+	// Read before this visit's chat is noted, so a reload finds it again.
+	const lastChat = useMemo( () => notedChat( postId ), [ postId ] );
+	useEffect( () => {
+		if ( startChat ) {
+			noteChat( postId, startChat );
+		}
+	}, [ postId, startChat ] );
+	const showWhole = useCallback( () => setIsFull( true ), [] );
+	// A change just made has its own card above the box.
+	const peek = isDock && isUnseen && ! hasKept ? showWhole : null;
+
 	const host = useMemo(
 		() => ( {
 			surface: SURFACE_EDITOR_CHAT,
@@ -493,7 +530,9 @@ function ChatColumn( { postId } ) {
 			designControl: design.control,
 			aboveComposer,
 			startWords: kept.words,
-			startChat: kept.chat,
+			startChat,
+			lastChat,
+			peek,
 			takenPlan: kept.plan,
 			isNarrow: true,
 			onClose: close,
@@ -505,7 +544,9 @@ function ChatColumn( { postId } ) {
 			design.control,
 			aboveComposer,
 			kept.words,
-			kept.chat,
+			startChat,
+			lastChat,
+			peek,
 			kept.plan,
 			close,
 		]

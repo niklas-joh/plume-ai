@@ -15,6 +15,7 @@ import DraftFrame from './DraftFrame';
 import DraftText from './DraftText';
 import ReviewPreviewStatus from './ReviewPreviewStatus';
 import draftChoices, { STATUSES } from './draftChoices';
+import { editorLink } from './chatAddress';
 import { changedRuns } from './draftOutline';
 import executePlan from './executePlan';
 import usePlanActions from './usePlanActions';
@@ -121,7 +122,7 @@ export default function DraftPane( {
 				} ),
 			( res ) => {
 				if ( toEdit && res.edit_url ) {
-					navigate( res.edit_url );
+					navigate( editorLink( res.edit_url ) );
 					return;
 				}
 				onSaved( {

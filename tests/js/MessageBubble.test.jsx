@@ -541,7 +541,7 @@ describe( 'MessageBubble next steps', () => {
 		} );
 
 		expect( links() ).toEqual( [
-			[ 'Open in editor', EDIT_URL ],
+			[ 'Open in editor', `${ EDIT_URL }&plume_chat=1` ],
 			[
 				'Write SEO fields',
 				'https://example.test/wp-admin/admin.php?page=plume-seo&post=9',
@@ -743,7 +743,9 @@ describe( 'MessageBubble next steps', () => {
 		} );
 
 		expect( chips() ).toHaveLength( 0 );
-		expect( links() ).toEqual( [ [ 'Open in editor', EDIT_URL ] ] );
+		expect( links() ).toEqual( [
+			[ 'Open in editor', `${ EDIT_URL }&plume_chat=1` ],
+		] );
 	} );
 
 	it( 'shows nothing for a user message', () => {

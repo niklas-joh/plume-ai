@@ -6,7 +6,7 @@ import {
 	useCallback,
 } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
-import { writeChatToUrl } from './chatAddress';
+import { noteOpenChat, writeChatToUrl } from './chatAddress';
 import { toAssistantMessage } from './turnResult';
 import {
 	isMissingChat,
@@ -59,6 +59,7 @@ export default function useOpenConversation(
 		activeConvRef.current = convId;
 		openCountRef.current++;
 		setActiveConvId( convId );
+		noteOpenChat( convId );
 		if ( remember ) {
 			writeChatToUrl( convId );
 		}

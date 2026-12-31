@@ -26,6 +26,7 @@ import usePageChanges, {
 } from './usePageChange';
 import DraftTabs, { TAB_IDS, useDraftTabs } from './DraftTabs';
 import apiFetch from '@wordpress/api-fetch';
+import { marked } from 'marked';
 import HistoryModal from '../../home/HistoryModal';
 import HomeLaunch from '../../home/HomeLaunch';
 import DesignButton from '../Design/DesignButton';
@@ -59,6 +60,7 @@ import {
 	useContentGaps,
 } from '../../../shared/contentGaps';
 import { getErrorMessage } from '../../../shared/errors';
+import { toPlainText } from '../../../shared/toPlainText';
 import { buildFlowUrl, FLOW_SCREENS } from '../../../shared/flowLinks';
 import Screen from '../../../shared/Screen';
 
@@ -405,8 +407,9 @@ export default function ChatApp() {
 		if ( openCountRef.current !== started ) {
 			return;
 		}
-		if ( about?.[ 0 ] ) {
-			openConversation( about[ 0 ].id );
+		const last = about && ( about[ 0 ]?.id ?? host.lastChat );
+		if ( last ) {
+			openConversation( last );
 		}
 		setRestore( about ? 'done' : 'failed' );
 	}
@@ -442,10 +445,13 @@ export default function ChatApp() {
 	}, [ startWords?.id ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
 	// The editor was opened from a chat on Plume's own screen, so that one is shown.
+	// The box is not focused: on a phone that would open the chat over the page.
 	const { startChat } = host;
 	useEffect( () => {
-		if ( startChat ) {
-			selectConversation( startChat );
+		if ( startChat && startChat !== activeConvRef.current ) {
+			setRestore( 'done' );
+			unload();
+			openConversation( startChat );
 		}
 	}, [ startChat ] ); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -889,6 +895,14 @@ export default function ChatApp() {
 					/>
 				),
 	};
+	// The newest reply in plain words, for where only the message box shows.
+	const reply = host.peek
+		? shownMessages.findLast(
+				( message ) => 'assistant' === message.role && message.content
+			)?.content
+		: '';
+	const lastReply = reply ? toPlainText( marked.parse( reply ) ).trim() : '';
+
 	const notices = (
 		<>
 			{ busyNote }
@@ -1072,6 +1086,15 @@ export default function ChatApp() {
 				) }
 				{ inEditor ? postThread : thread }
 				<div className="plume-chat__notices">
+					{ host.peek && lastReply && (
+						<button
+							type="button"
+							className="plume-chat__peek"
+							onClick={ host.peek }
+						>
+							{ lastReply }
+						</button>
+					) }
 					{ notices }
 					{ inEditor && (
 						<PlanReadyCard

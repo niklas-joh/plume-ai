@@ -414,7 +414,7 @@ describe( 'ChatApp', () => {
 				'SEO fields saved for ‘Launch post’.'
 			);
 			expect( group.querySelector( 'a' ).getAttribute( 'href' ) ).toBe(
-				'https://example.test/wp-admin/post.php?post=7&action=edit'
+				'https://example.test/wp-admin/post.php?post=7&action=edit&plume_chat=1&plume_conversation=1'
 			);
 		} );
 	} );

@@ -30,6 +30,9 @@ const NO_GUARD = { isDirty: false, blockedReason: null };
  *                                        Plume's screen, or what a change of design did.
  * @property {?Object}  startWords `{ id, text }` to put in the message box.
  * @property {?number}  startChat The chat to open instead of the post's latest.
+ * @property {?number}  lastChat  The chat to open when the post has none of its own.
+ * @property {?Function} peek     Set where only the message box shows of a chat not yet seen:
+ *                                its last reply is shown above the box, and this opens it all.
  * @property {?string}  takenPlan A waiting plan handed to the editor, so not offered for review too.
  * @property {?boolean} isNarrow   True where the chat is always narrow; null lets the window decide.
  * @property {?Function} onClose   Closes the chat where it can be closed; else null.
@@ -52,6 +55,8 @@ export const OWN_SCREEN = {
 	aboveComposer: null,
 	startWords: null,
 	startChat: null,
+	lastChat: null,
+	peek: null,
 	takenPlan: null,
 	isNarrow: null,
 	onClose: null,

@@ -5,7 +5,7 @@ import ChangeList from '../../../shared/ChangeList';
 import ElementorCard, { SavedPage } from './ElementorCard';
 import { PageChangeContext } from './usePageChange';
 import { keepAsk } from '../../../shared/askKey';
-import { chatFromUrl } from './chatAddress';
+import { editorLink, openChatId } from './chatAddress';
 import './page-card.css';
 
 /**
@@ -58,7 +58,7 @@ function BlockPageCard( { card } ) {
 			card.id,
 			card.request,
 			ready ? { change: card.change } : {},
-			chatFromUrl()
+			openChatId()
 		);
 
 	if ( 'applied' === state?.state ) {
@@ -73,7 +73,7 @@ function BlockPageCard( { card } ) {
 						<Button
 							__next40pxDefaultSize
 							variant="tertiary"
-							href={ state.edit_url }
+							href={ editorLink( state.edit_url ) }
 						>
 							{ __( 'Open in editor', 'plume' ) }
 						</Button>

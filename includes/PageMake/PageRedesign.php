@@ -736,7 +736,7 @@ final class PageRedesign {
 				? array_shift( $queue[ $id ] )
 				: null;
 			if ( null !== $picture ) {
-				$picture = $picture['block'] === $name ? $picture : self::as_block( $picture, $name );
+				$picture = $picture['block'] === $name ? $picture : self::as_block( $picture, self::pictures( $block )[0] );
 				$others  = array_diff_key( $block['attrs'], array_flip( [ 'url', 'alt', 'sizeSlug', 'linkDestination' ] ) );
 				// In the order they were drawn in, so that a design changed and changed back is the same page.
 				$block['attrs'] = array_intersect_key( array_replace( $block['attrs'], $picture['settings'] ), $others + $picture['settings'] );
@@ -758,20 +758,21 @@ final class PageRedesign {
 	 * and the size the kit draws there.
 	 *
 	 * @param array<string, mixed> $picture From pictures().
-	 * @param string               $name    Name of the new block.
+	 * @param array<string, mixed> $drawn   The new block's own, from pictures().
 	 * @return array<string, mixed>
 	 */
-	private static function as_block( array $picture, string $name ): array {
-		if ( 'core/image' === $name ) {
+	private static function as_block( array $picture, array $drawn ): array {
+		$decode = static fn( string $html ): string => html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$alt    = Blocks::tile_alt( $decode( $picture['alt'] ) );
+		if ( 'core/image' === $drawn['block'] ) {
 			return [
+				// The description as it was written, unless it was changed on the page.
+				'alt'      => Blocks::tile_alt( $decode( $drawn['alt'] ) ) === $alt ? $drawn['alt'] : $picture['alt'],
 				'size'     => ' size-large',
 				'settings' => [ 'sizeSlug' => 'large' ],
 			] + $picture;
 		}
 		// A picture behind words has its address and description in its settings too.
-		$decode = static fn( string $html ): string => html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		$alt    = Blocks::tile_alt( $decode( $picture['alt'] ) );
-
 		return [
 			'alt'      => \esc_attr( $alt ),
 			'size'     => '',

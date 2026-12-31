@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageKit;
 
+use Plume\PageKit\Blocks;
 use Plume\PageKit\SectionKit;
 use Plume\Tests\Integration\IntegrationTestCase;
 
@@ -96,9 +97,10 @@ class SectionKitTest extends IntegrationTestCase {
 	 * What a page holds whatever it looks like: its words, the places it links to and its pictures.
 	 *
 	 * @param string $markup Block markup.
+	 * @param bool   $tiles  Whether to give the pictures the descriptions they have as a tile.
 	 * @return array{words: string[], links: string[], pictures: string[]}
 	 */
-	private static function holds( string $markup ): array {
+	private static function holds( string $markup, bool $tiles = false ): array {
 		$words = preg_split( '/\s+/u', self::words( str_replace( '<', ' <', $markup ) ), -1, PREG_SPLIT_NO_EMPTY );
 		preg_match_all( '/\shref="([^"]*)"/', $markup, $links );
 		preg_match_all( '/<img\b[^>]*?\ssrc="([^"]*)"/', $markup, $images );
@@ -106,8 +108,7 @@ class SectionKitTest extends IntegrationTestCase {
 		$lists = [
 			'words'    => $words,
 			'links'    => $links[1],
-			// Mosaic keeps descriptions where a save filter rewrites these characters, so it does without them.
-			'pictures' => array_merge( $images[1], (array) preg_replace( '/[ +]|&(amp|lt|gt);/', '', $alts[1] ) ),
+			'pictures' => array_merge( $images[1], $tiles ? array_map( static fn( string $alt ): string => esc_attr( Blocks::tile_alt( self::words( $alt ) ) ), $alts[1] ) : $alts[1] ),
 		];
 		// A look may put a section's parts in another order.
 		foreach ( $lists as &$list ) {
@@ -128,7 +129,7 @@ class SectionKitTest extends IntegrationTestCase {
 			foreach ( [ 'magazine', 'mosaic' ] as $look ) {
 				$markup = SectionKit::for_look( $look )->page( $list, false );
 				$this->assertNotSame( md5( $clear ), md5( $markup ), "{$look}: {$name}" );
-				$this->assertSame( self::holds( $clear ), self::holds( $markup ), "{$look}: {$name}" );
+				$this->assertSame( self::holds( $clear, 'mosaic' === $look ), self::holds( $markup ), "{$look}: {$name}" );
 			}
 		}
 	}

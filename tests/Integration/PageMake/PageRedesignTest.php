@@ -86,7 +86,7 @@ class PageRedesignTest extends IntegrationTestCase {
 		$picture = static fn( int $id ): array => [
 			'picture' => [
 				'id'  => $id,
-				'alt' => 'Bread "to go"',
+				'alt' => 'Bread & "butter"',
 			],
 		];
 		$cards   = fn( string $title, string $tone ): array => [

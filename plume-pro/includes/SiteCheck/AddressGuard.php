@@ -24,7 +24,7 @@ final class AddressGuard {
 
 	/**
 	 * IPv4 ranges that are not the public internet, as address and prefix length. Some are not reserved
-	 * ranges but are only used inside one cloud provider's network.
+	 * ranges but are only used inside a cloud provider's internal network.
 	 */
 	private const PRIVATE_V4 = [
 		[ '0.0.0.0', 8 ],

@@ -103,9 +103,12 @@ final class Hooks {
 	/**
 	 * Filter that draws a section in a layout an add-on chose.
 	 *
-	 * Arguments: `string $inner` (starts as ''), `string $variant` and `SectionCanvas $canvas`.
-	 * Return the section's blocks, made from the canvas's parts, or '' for Plume's own layout.
-	 * A variant must draw the same blocks for as long as pages use it. Capability: 'pages.layouts'.
+	 * Arguments: `string $inner` (starts as ''), `string $variant`, `SectionCanvas $canvas` and
+	 * `string $design`, the name of the page's design. Return the section's blocks, made from the
+	 * canvas's parts, or '' for Plume's own layout. A variant must draw the same blocks in a design
+	 * for as long as pages use it. Clear asks for every variant. The other designs ask for those of
+	 * prices and quotes, and Magazine and Mosaic also for any whose name starts with `v2-`.
+	 * Capability: 'pages.layouts'.
 	 *
 	 * @since NEXT_VERSION
 	 */

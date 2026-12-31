@@ -226,7 +226,7 @@ describe( 'DesignerModal', () => {
 		apiFetch.mockResolvedValueOnce( { ...CHOICE, previews: {} } );
 		await render();
 
-		expect( radios() ).toHaveLength( 3 );
+		expect( radios() ).toHaveLength( CHOICE.designs.length );
 		expect( container.querySelector( 'iframe' ) ).toBeNull();
 		expect( container.textContent ).toContain(
 			'Previews are not available on this site.'

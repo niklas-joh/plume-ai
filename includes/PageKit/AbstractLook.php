@@ -191,7 +191,7 @@ abstract class AbstractLook extends SectionKit {
 	 * @param string               $width Content width.
 	 * @return string
 	 */
-	private function shell( array $s, string $inner, string $tone, string $width = '' ): string {
+	protected function shell( array $s, string $inner, string $tone, string $width = '' ): string {
 		$options = [
 			'full'     => true,
 			'flush'    => true,
@@ -227,10 +227,10 @@ abstract class AbstractLook extends SectionKit {
 	 *
 	 * @internal
 	 * @since NEXT_VERSION
-	 * @param string $tone Tone asked for, not used.
+	 * @param array<string, mixed> $s Checked section.
 	 * @return array<string, mixed>
 	 */
-	public function layout_style( string $tone ): array {
+	public function layout_style( array $s ): array {
 		$surface = $this->surfaces()[ static::LAYOUT_TONE ];
 
 		return [
@@ -248,6 +248,7 @@ abstract class AbstractLook extends SectionKit {
 			'gap'            => static::GAP,
 			'intro'          => self::INTRO,
 			'centres'        => true,
+			'room'           => '1.5rem',
 		];
 	}
 
@@ -256,11 +257,11 @@ abstract class AbstractLook extends SectionKit {
 	 *
 	 * @internal
 	 * @since NEXT_VERSION
-	 * @param string $tone     Tone asked for, not used.
-	 * @param bool   $featured Whether it stands out.
+	 * @param array<string, mixed> $s        Checked section.
+	 * @param bool                 $featured Whether it stands out.
 	 * @return array<string, mixed>
 	 */
-	public function layout_card( string $tone, bool $featured ): array {
+	public function layout_card( array $s, bool $featured ): array {
 		$surface = $this->on_section( static::LAYOUT_TONE, $this->surfaces()[ $featured ? static::FEATURED_TONE : 'plain' ] );
 
 		return [

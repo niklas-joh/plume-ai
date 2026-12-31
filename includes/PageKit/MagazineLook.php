@@ -21,8 +21,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class MagazineLook extends AbstractLook {
 
+	// phpcs:disable Squiz.Commenting.FunctionComment.MissingParamTag -- What a look draws is documented once, on AbstractLook.
+
 	protected const NAME      = 'magazine';
 	protected const HEAD_SIZE = 'clamp(1.9rem, 3.6vw, 3rem)';
+
+	protected const TAKES_V2 = true;
 
 	private const HAIRLINE   = '#88888880';
 	private const HERO_SIZE  = 'clamp(2.7rem, 7vw, 6.4rem)';
@@ -236,6 +240,41 @@ final class MagazineLook extends AbstractLook {
 	 */
 	protected function framed( array $s, int $level, string $body ): string {
 		return $this->named( $s, $level, Blocks::group( $body, [ 'content_size' => '680px' ] ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function layout_style( array $s ): array {
+		$style = parent::layout_style( $s );
+		if ( self::is_v2( $s ) ) {
+			$style['sizes']['main'] = self::HERO_SIZE;
+		}
+
+		return $style;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function layout_columns( array $s, array $cells, array $widths, string $valign ): string {
+		return self::is_v2( $s ) ? $this->lined( $cells, $widths ) : parent::layout_columns( $s, $cells, $widths, $valign );
+	}
+
+	/**
+	 * A card is a row under a line in the layouts made for this look.
+	 *
+	 * {@inheritDoc}
+	 */
+	public function layout_card( array $s, bool $featured ): array {
+		return self::is_v2( $s ) ? [
+			'options' => [
+				'rule'    => self::HAIRLINE,
+				'padding' => [ '1.5rem', '0', '0', '0' ],
+			],
+			'surface' => $this->surfaces()['plain'],
+			'ink'     => null,
+		] : parent::layout_card( $s, $featured );
 	}
 
 	/**

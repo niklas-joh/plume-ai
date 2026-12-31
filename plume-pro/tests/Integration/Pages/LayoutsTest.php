@@ -10,7 +10,9 @@ declare( strict_types=1 );
 namespace Plume\Pro\Tests\Integration\Pages;
 
 use Plume\Extension\Hooks;
+use Plume\PageKit\LayoutCanvas;
 use Plume\PageKit\SectionKit;
+use Plume\PageKit\SectionList;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageLooks;
 use Plume\PageMake\PageMaker;
@@ -108,15 +110,26 @@ class LayoutsTest extends \WP_UnitTestCase {
 	}
 
 	/**
-	 * Clear draws every layout. The other designs open a page and arrange its cards and pictures
-	 * in a way of their own.
+	 * The layouts that Magazine and Mosaic arrange in a way of their own. They draw the other v2-
+	 * ones as they draw any section.
+	 */
+	private const ARRANGED = [
+		'magazine' => [ 'v2-hero-picture-over', 'v2-hero-centred-over', 'v2-media-picture-over', 'v2-media-point-cards', 'v2-cards-rows', 'v2-cards-side', 'v2-cards-plain' ],
+		'mosaic'   => [ 'v2-hero-picture-over', 'v2-hero-split', 'v2-media-picture-over', 'v2-media-point-cards', 'v2-cards-rows', 'v2-cards-plain', 'v2-cards-lead' ],
+	];
+
+	/**
+	 * Clear draws every layout, and every design those of prices and quotes.
 	 *
 	 * @return array<string, array{0: string, 1: string}>
 	 */
 	public static function layouts_in_each_design(): array {
 		$cases = [];
 		foreach ( array_keys( Layouts::ALL ) as $layout ) {
-			$looks = preg_match( '/^(pricing|quotes)-/', $layout ) ? SectionKit::LOOKS : [ 'clear' ];
+			$looks = preg_match( '/^(pricing|quotes)-/', $layout ) ? SectionKit::LOOKS : array_merge(
+				[ 'clear' ],
+				array_keys( array_filter( self::ARRANGED, static fn( array $names ): bool => in_array( $layout, $names, true ) ) )
+			);
 			foreach ( $looks as $look ) {
 				$cases[ "{$layout} in {$look}" ] = [ $layout, $look ];
 			}
@@ -138,7 +151,7 @@ class LayoutsTest extends \WP_UnitTestCase {
 		$built_in = (string) $kit->section( $section );
 		$markup   = (string) $kit->section( [ 'variant' => $layout ] + $section );
 
-		$this->assertContains( $layout, LayoutPicker::fitting( $section ), 'The picker offers it for this section.' );
+		$this->assertContains( preg_replace( '/^(hero|media|cards)-/', 'v2-$1-', $layout ), LayoutPicker::fitting( $section ), 'The picker offers it for this section.' );
 		$this->assertNotSame( $built_in, $markup, 'It is drawn.' );
 		$this->assertSame( self::holds( $built_in ), self::holds( $markup ) );
 		$this->assertSame( [], preg_grep( '/^(?!core\/)/', self::block_names( $markup ) ) );
@@ -177,20 +190,43 @@ class LayoutsTest extends \WP_UnitTestCase {
 		);
 	}
 
-	public function test_the_other_designs_arrange_openings_pictures_and_cards_their_own_way(): void {
-		foreach ( [ 'hero-split', 'media-point-cards', 'cards-plain' ] as $layout ) {
-			foreach ( [ 'magazine', 'mosaic' ] as $look ) {
-				$kit = SectionKit::for_look( $look );
-				$this->assertSame( $kit->section( $this->section( $layout ) ), $kit->section( [ 'variant' => $layout ] + $this->section( $layout ) ), "{$layout} {$look}" );
+	public function test_a_design_with_no_arrangement_for_a_layout_draws_its_own(): void {
+		$drawn = array_keys( self::layouts_in_each_design() );
+		foreach ( array_keys( Layouts::ALL ) as $layout ) {
+			foreach ( SectionKit::LOOKS as $look ) {
+				if ( ! in_array( "{$layout} in {$look}", $drawn, true ) ) {
+					$kit = SectionKit::for_look( $look );
+					$this->assertSame( $kit->section( $this->section( $layout ) ), $kit->section( [ 'variant' => $layout ] + $this->section( $layout ) ), "{$layout} {$look}" );
+				}
 			}
 		}
 	}
 
-	public function test_an_opening_in_a_layout_is_still_the_main_heading(): void {
-		foreach ( [ 'hero-picture-over', 'hero-centred-over', 'hero-split' ] as $layout ) {
-			$markup = (string) ( new SectionKit() )->page( [ 'sections' => [ [ 'variant' => $layout ] + $this->section( $layout ) ] ], false );
+	public function test_a_layout_and_its_second_version_are_one_in_clear(): void {
+		$kit = new SectionKit();
+		foreach ( preg_grep( '/^v2-/', array_keys( Layouts::ALL ) ) as $layout ) {
+			$section = $this->section( $layout );
+			$this->assertSame( $kit->section( [ 'variant' => substr( $layout, 3 ) ] + $section ), $kit->section( [ 'variant' => $layout ] + $section ), $layout );
+		}
+	}
 
-			$this->assertSame( 1, preg_match_all( '/<h1[\s>]/', $markup ), $layout );
+	/**
+	 * An older Plume AI gives no design and asks only in Clear, and a newer one may have more designs.
+	 */
+	public function test_a_design_is_not_needed_and_may_be_unknown(): void {
+		$section = SectionList::check_section( $this->section( 'v2-cards-plain' ) );
+		$canvas  = new LayoutCanvas( new SectionKit(), $section, 2 );
+
+		$this->assertSame( Layouts::draw( '', 'cards-plain', $canvas ), Layouts::draw( '', 'v2-cards-plain', $canvas ) );
+		$this->assertSame( '', Layouts::draw( '', 'v2-cards-plain', $canvas, 'a-later-design' ) );
+	}
+
+	public function test_an_opening_in_a_layout_is_still_the_main_heading(): void {
+		foreach ( self::layouts_in_each_design() as $name => [ $layout, $look ] ) {
+			if ( str_contains( $layout, 'hero' ) ) {
+				$markup = (string) SectionKit::for_look( $look )->page( [ 'sections' => [ [ 'variant' => $layout ] + $this->section( $layout ) ] ], false );
+				$this->assertSame( 1, preg_match_all( '/<h1[\s>]/', $markup ), $name );
+			}
 		}
 	}
 
@@ -213,21 +249,39 @@ class LayoutsTest extends \WP_UnitTestCase {
 					foreach ( LayoutPicker::fitting( $section ) as $layout ) {
 						$markup = $kit->section( [ 'variant' => $layout ] + $section );
 						$this->assertNotSame( $built_in, $markup, "{$file} {$name} section {$index}: {$layout}" );
+						foreach ( [ 'magazine', 'mosaic' ] as $look ) {
+							$own = SectionKit::for_look( $look );
+							$this->assertSame( self::holds( $own->section( $section ) )['words'], self::holds( $own->section( [ 'variant' => $layout ] + $section ) )['words'], "{$file} {$name} section {$index}: {$layout} {$look}" );
+						}
 					}
 				}
 			}
 		}
 	}
 
-	public function test_a_made_page_changes_design_and_back_with_its_layouts(): void {
+	/**
+	 * Every layout, in lists short enough for a page.
+	 *
+	 * @return array<int, array{0: string[]}>
+	 */
+	public static function a_page_of_layouts(): array {
+		return array_map( static fn( array $layouts ): array => [ $layouts ], array_chunk( array_keys( Layouts::ALL ), 9 ) );
+	}
+
+	/**
+	 * @dataProvider a_page_of_layouts
+	 *
+	 * @param string[] $layouts Layouts.
+	 */
+	public function test_a_made_page_changes_design_and_back_with_its_layouts( array $layouts ): void {
 		$sections = [];
-		foreach ( array_keys( Layouts::ALL ) as $layout ) {
+		foreach ( $layouts as $layout ) {
 			$sections[] = [ 'title' => "About {$layout}" ] + $this->section( $layout );
 		}
 		add_filter(
 			Hooks::PAGE_LAYOUT_CHOICE,
-			static function ( array $given ): array {
-				foreach ( array_keys( Layouts::ALL ) as $index => $layout ) {
+			static function ( array $given ) use ( $layouts ): array {
+				foreach ( $layouts as $index => $layout ) {
 					$given[ $index ]['variant'] = $layout;
 				}
 
@@ -238,27 +292,41 @@ class LayoutsTest extends \WP_UnitTestCase {
 		$user = get_current_user_id();
 		$id   = PageList::add( $user, 'Every layout', $sections, [] );
 		remove_all_filters( Hooks::PAGE_LAYOUT_CHOICE, 20 );
-		$this->assertSame( array_keys( Layouts::ALL ), array_column( PageList::get( $id )['sections'], 'variant' ) );
+		$this->assertSame( $layouts, array_column( PageList::get( $id )['sections'], 'variant' ) );
 
 		( new PageMaker() )->make( $id, $user );
 		$post_id      = (int) PageList::get( $id )['post_id'];
 		$this->made[] = $post_id;
 		$content      = get_post( $post_id )->post_content;
-		$now          = self::blocks( $content );
 
-		$mosaic = PageRedesign::apply( $now, PageSource::of( $post_id ), PageLooks::settings( 'mosaic' ) );
+		foreach ( array_diff( SectionKit::LOOKS, [ 'clear' ] ) as $look ) {
+			$this->changes_and_back( $post_id, $content, $look, count( $layouts ) );
+		}
+	}
 
-		$this->assertSame( [], $mosaic['left'] );
-		$this->assertSame( count( Layouts::ALL ), $mosaic['plume'] );
-		$drawn = self::after( $now, $mosaic );
-		$this->assertSame( self::holds( $content ), self::holds( implode( "\n\n", $drawn ) ) );
+	/**
+	 * Change a page's design and back.
+	 *
+	 * @param int    $post_id Page.
+	 * @param string $content Its markup in Clear.
+	 * @param string $look    Design to change to.
+	 * @param int    $count   Sections it has.
+	 */
+	private function changes_and_back( int $post_id, string $content, string $look, int $count ): void {
+		$now   = self::blocks( $content );
+		$there = PageRedesign::apply( $now, PageSource::of( $post_id ), PageLooks::settings( $look ) );
+
+		$this->assertSame( [], $there['left'], $look );
+		$this->assertSame( $count, $there['plume'], $look );
+		$drawn = self::after( $now, $there );
+		$this->assertSame( self::holds( $content )['words'], self::holds( implode( "\n\n", $drawn ) )['words'], $look );
 
 		// As the editor's route does, so that the page can be read in the design it is now in.
-		PageSource::add( $post_id, PageLooks::settings( 'mosaic' ) );
+		PageSource::add( $post_id, PageLooks::settings( $look ) );
 		$back = PageRedesign::apply( $drawn, PageSource::of( $post_id ), PageLooks::settings( 'clear' ) );
 
-		$this->assertSame( [], $back['left'] );
-		$this->assertSame( array_map( [ self::class, 'in_order' ], $now ), array_map( [ self::class, 'in_order' ], self::after( $drawn, $back ) ) );
+		$this->assertSame( [], $back['left'], $look );
+		$this->assertSame( array_map( [ self::class, 'in_order' ], $now ), array_map( [ self::class, 'in_order' ], self::after( $drawn, $back ) ), $look );
 	}
 
 	public function test_a_new_page_gets_layouts_only_with_a_licence(): void {
@@ -314,34 +382,76 @@ class LayoutsTest extends \WP_UnitTestCase {
 	 */
 	private static function fingerprints(): array {
 		return [
-			'hero-picture-over clear'       => 'eef9462aeef9a3a48fd5fdc486434f08',
-			'hero-centred-over clear'       => '8271d8afc7b8a70e70b49c3832f9343a',
-			'hero-split clear'              => '9b39108f7bd44c8c60d5b3629616f7c3',
-			'media-picture-over clear'      => '07bfb85e49c8cfed4ceecc48984191d9',
-			'media-point-boxes clear'       => '20957cc6e5fd4a1877794b287e770279',
-			'media-point-cards clear'       => 'f69887dbacb8a9df42dae0c9354395ac',
-			'cards-rows clear'              => 'dbfd35227fd9a60f8453486827e558c5',
-			'cards-side clear'              => '61289c4ad97d105bc70c4a53dba9b81d',
-			'cards-plain clear'             => '5987b85563fe4590008a724b3f357e9c',
-			'cards-lead clear'              => 'ef0765a31f75adc9501e20d3c4925194',
-			'pricing-side clear'            => '2ab19c66fd0e451d290866a5ce59e70b',
-			'pricing-side magazine'         => '048204ade8bc5c2196fef6e819c8132d',
-			'pricing-side mosaic'           => '816571720b84258a48c832478802a627',
-			'pricing-stacked clear'         => 'cb854b8c163a00d6c7b78e7979aaf8a3',
-			'pricing-stacked magazine'      => '9e479bf7345e71dcb3a9e603fcb9c25f',
-			'pricing-stacked mosaic'        => '6f4c7fa4d0165b27be8a4b7555292f77',
-			'pricing-featured-top clear'    => 'eca7e313e7aea60d36d3648d03921b16',
-			'pricing-featured-top magazine' => '1bf8f033711451aa723831d7f2a8a991',
-			'pricing-featured-top mosaic'   => '6d44ba4100fde1931faeed732a5368e4',
-			'quotes-large clear'            => '6a972406d52a5e875b3cbd20bd1a6fc2',
-			'quotes-large magazine'         => 'dc0a8e16dd610885cf8f3996e9db32b3',
-			'quotes-large mosaic'           => '798889eab91798d10cee648cada775f9',
-			'quotes-grid clear'             => '95d68b01cd0e4ae67dad51e424314e28',
-			'quotes-grid magazine'          => '57af558972bfe24771f228957a1b7569',
-			'quotes-grid mosaic'            => '70064a7b6e5ca31d2e1e245b73b41c6a',
-			'quotes-lead clear'             => 'a142e01950f65eafd18c738ef16e3415',
-			'quotes-lead magazine'          => '6d4060717ea5c2351bd75f53cfafadad',
-			'quotes-lead mosaic'            => '2cc95368cd19c90441b6af57699d437e',
+			'hero-picture-over clear'        => 'eef9462aeef9a3a48fd5fdc486434f08',
+			'hero-centred-over clear'        => '8271d8afc7b8a70e70b49c3832f9343a',
+			'hero-split clear'               => '9b39108f7bd44c8c60d5b3629616f7c3',
+			'media-picture-over clear'       => '07bfb85e49c8cfed4ceecc48984191d9',
+			'media-point-boxes clear'        => '20957cc6e5fd4a1877794b287e770279',
+			'media-point-cards clear'        => 'f69887dbacb8a9df42dae0c9354395ac',
+			'cards-rows clear'               => 'dbfd35227fd9a60f8453486827e558c5',
+			'cards-side clear'               => '61289c4ad97d105bc70c4a53dba9b81d',
+			'cards-plain clear'              => '5987b85563fe4590008a724b3f357e9c',
+			'cards-lead clear'               => 'ef0765a31f75adc9501e20d3c4925194',
+			'pricing-side clear'             => '2ab19c66fd0e451d290866a5ce59e70b',
+			'pricing-side magazine'          => '048204ade8bc5c2196fef6e819c8132d',
+			'pricing-side mosaic'            => '816571720b84258a48c832478802a627',
+			'pricing-side showcase'          => '246dbf3b4667271be0cd5b49d87e917e',
+			'pricing-side sidebar'           => '961626ededb39ba189270b1bbe30ad70',
+			'pricing-side poster'            => 'eff5b315d911b382f9bce6e4c2de8ad8',
+			'pricing-stacked clear'          => 'cb854b8c163a00d6c7b78e7979aaf8a3',
+			'pricing-stacked magazine'       => '9e479bf7345e71dcb3a9e603fcb9c25f',
+			'pricing-stacked mosaic'         => '6f4c7fa4d0165b27be8a4b7555292f77',
+			'pricing-stacked showcase'       => '72c45cf173764a17952b4bddfda699a5',
+			'pricing-stacked sidebar'        => '39627c5ee8bdcdbbc4e59cde3a92dabb',
+			'pricing-stacked poster'         => '056127e4dc3adf5fde7525e288c102dd',
+			'pricing-featured-top clear'     => 'eca7e313e7aea60d36d3648d03921b16',
+			'pricing-featured-top magazine'  => '1bf8f033711451aa723831d7f2a8a991',
+			'pricing-featured-top mosaic'    => '6d44ba4100fde1931faeed732a5368e4',
+			'pricing-featured-top showcase'  => 'af9577be679af290b53191a47b17d982',
+			'pricing-featured-top sidebar'   => 'ee046047b8fb99a6f7f7f699c31faebd',
+			'pricing-featured-top poster'    => 'c21dce1405b3c37910eb4ec74917937f',
+			'quotes-large clear'             => '6a972406d52a5e875b3cbd20bd1a6fc2',
+			'quotes-large magazine'          => 'dc0a8e16dd610885cf8f3996e9db32b3',
+			'quotes-large mosaic'            => '798889eab91798d10cee648cada775f9',
+			'quotes-large showcase'          => '76df9bff9207e124af0496b9005c2e31',
+			'quotes-large sidebar'           => 'a36b9144d85913ce9e295220ebd710e8',
+			'quotes-large poster'            => 'c18dcbe73fe04f50fdf6d545317a5107',
+			'quotes-grid clear'              => '95d68b01cd0e4ae67dad51e424314e28',
+			'quotes-grid magazine'           => '57af558972bfe24771f228957a1b7569',
+			'quotes-grid mosaic'             => '70064a7b6e5ca31d2e1e245b73b41c6a',
+			'quotes-grid showcase'           => '2a4a93edfea3519ad084ec5b6217b69d',
+			'quotes-grid sidebar'            => '8c8070535ffb3d0430782cc256c193f0',
+			'quotes-grid poster'             => '8cbe86abeda3c36600438e6833234fc5',
+			'quotes-lead clear'              => 'a142e01950f65eafd18c738ef16e3415',
+			'quotes-lead magazine'           => '6d4060717ea5c2351bd75f53cfafadad',
+			'quotes-lead mosaic'             => '2cc95368cd19c90441b6af57699d437e',
+			'quotes-lead showcase'           => '5a936ba5053f2f2b13359efd8eb86fdd',
+			'quotes-lead sidebar'            => '9bb241761dd255f091b1ac51b7a1ee03',
+			'quotes-lead poster'             => '80a0356af307c5f5ccc8e0e6cfc1a071',
+			'v2-hero-picture-over clear'     => 'eef9462aeef9a3a48fd5fdc486434f08',
+			'v2-hero-picture-over magazine'  => '7c4f9794c1e0fac933e0e36721cc780c',
+			'v2-hero-picture-over mosaic'    => '799746c24d1d76e8e02ba0f47f165573',
+			'v2-hero-centred-over clear'     => '8271d8afc7b8a70e70b49c3832f9343a',
+			'v2-hero-centred-over magazine'  => 'cbf8cedcf4b31a9648cf7fae315d430b',
+			'v2-hero-split clear'            => '9b39108f7bd44c8c60d5b3629616f7c3',
+			'v2-hero-split mosaic'           => 'cf5f06d2929db2556bbfc8b782386093',
+			'v2-media-picture-over clear'    => '07bfb85e49c8cfed4ceecc48984191d9',
+			'v2-media-picture-over magazine' => '0142456c8512b9d6172824188881d003',
+			'v2-media-picture-over mosaic'   => 'a0c1f7fa89bfd674399c63cacf62ea67',
+			'v2-media-point-boxes clear'     => '20957cc6e5fd4a1877794b287e770279',
+			'v2-media-point-cards clear'     => 'f69887dbacb8a9df42dae0c9354395ac',
+			'v2-media-point-cards magazine'  => 'ea9ff40d2ba98338cd75db37bee1b142',
+			'v2-media-point-cards mosaic'    => '5bf1f3d32969bebdfa8c2affd735be6e',
+			'v2-cards-rows clear'            => 'dbfd35227fd9a60f8453486827e558c5',
+			'v2-cards-rows magazine'         => '2ca90604fa708364145c8999ec7c98bd',
+			'v2-cards-rows mosaic'           => 'b7b086e223b61e194078b714f43a9678',
+			'v2-cards-side clear'            => '61289c4ad97d105bc70c4a53dba9b81d',
+			'v2-cards-side magazine'         => '7c9b396890c88b231d515f3a35ea2443',
+			'v2-cards-plain clear'           => '5987b85563fe4590008a724b3f357e9c',
+			'v2-cards-plain magazine'        => 'f299c91af49833d39b392d59258bee24',
+			'v2-cards-plain mosaic'          => '4688a0d181192cc8c8845428a9ee376d',
+			'v2-cards-lead clear'            => 'ef0765a31f75adc9501e20d3c4925194',
+			'v2-cards-lead mosaic'           => '4b89fcde256bd5edc51010de4994e6c7',
 		];
 	}
 
@@ -431,7 +541,7 @@ class LayoutsTest extends \WP_UnitTestCase {
 			),
 		];
 
-		return match ( $layout ) {
+		return match ( preg_replace( '/^v2-/', '', $layout ) ) {
 			'hero-picture-over', 'hero-centred-over' => $hero + [
 				'picture' => $picture,
 				'layout'  => 'picture_right',

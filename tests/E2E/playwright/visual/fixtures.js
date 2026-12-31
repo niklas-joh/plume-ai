@@ -910,6 +910,9 @@ const SETUP_LOOKS = [
 	[ 'clear', 'Clear', '#1d4ed8' ],
 	[ 'magazine', 'Magazine', '#8a3b12' ],
 	[ 'mosaic', 'Mosaic', '#111827' ],
+	[ 'showcase', 'Showcase', '#0f766e' ],
+	[ 'sidebar', 'Sidebar', '#7c2d12' ],
+	[ 'poster', 'Poster', '#9d174d' ],
 ];
 
 const SETUP_GAP = {

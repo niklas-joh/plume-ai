@@ -20,6 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class MosaicLook extends AbstractLook {
 
+	// phpcs:disable Squiz.Commenting.FunctionComment.MissingParamTag -- What a look draws is documented once, on AbstractLook.
+
 	protected const NAME          = 'mosaic';
 	protected const FRAME         = '1400px';
 	protected const ROOM          = [ '0.5rem', 'clamp(1rem, 2vw, 2rem)', '0.5rem' ];
@@ -30,6 +32,7 @@ final class MosaicLook extends AbstractLook {
 	protected const PRICE_SIZE    = 'clamp(2rem, 3.4vw, 3rem)';
 	protected const LAYOUT_TONE   = 'soft';
 	protected const FEATURED_TONE = 'accent';
+	protected const TAKES_V2      = true;
 
 	private const PAD       = 'clamp(1.5rem, 2.6vw, 2.5rem)';
 	private const LARGE_PAD = 'clamp(1.75rem, 3.4vw, 3.25rem)';
@@ -235,6 +238,45 @@ final class MosaicLook extends AbstractLook {
 		$name = $this->name( $s, $level, 'strong' );
 
 		return $name ? $this->row( [ $name, $body ], [ 34, 66 ] ) : $this->row( [ $body ] );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function layout_style( array $s ): array {
+		$style = parent::layout_style( $s );
+		if ( self::is_v2( $s ) ) {
+			$style['sizes']['main'] = self::HUGE_SIZE;
+			$style['room']          = self::GAP;
+			// Only in a tile are a card's words right under its picture.
+			$style['under_item'] = [ 'bottom' => self::GAP ];
+		}
+
+		return $style;
+	}
+
+	/**
+	 * A card is a tile of the wall in the layouts made for this look.
+	 *
+	 * {@inheritDoc}
+	 */
+	public function layout_card( array $s, bool $featured ): array {
+		$tone = $featured ? 'accent' : 'soft';
+
+		return self::is_v2( $s ) ? [
+			'options' => $this->tile_options( $tone, self::PAD ),
+			'surface' => $this->surfaces()[ $tone ],
+			'ink'     => $this->surfaces()[ $tone ]['text'],
+		] : parent::layout_card( $s, $featured );
+	}
+
+	/**
+	 * Those layouts are tiles, so they have none around them.
+	 *
+	 * {@inheritDoc}
+	 */
+	public function layout_shell( array $s, string $inner, ?string $before, ?string $after, bool $narrow ): string {
+		return self::is_v2( $s ) ? $this->shell( $s, $inner, 'plain' ) : parent::layout_shell( $s, $inner, $before, $after, $narrow );
 	}
 
 	/**

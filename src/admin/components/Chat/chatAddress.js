@@ -9,6 +9,9 @@ export const CHAT_PARAM = 'chat';
 /** Query argument that names the chat on an editor address. */
 export const CONVERSATION_PARAM = 'plume_conversation';
 
+/** Query argument that tells the editor to open the chat. */
+export const OPEN_PARAM = 'plume_chat';
+
 /**
  * The chat named in the address.
  *
@@ -95,7 +98,7 @@ export function editorLink( editUrl, chat = openChatId() ) {
 		return '';
 	}
 	const url = new URL( editUrl, window.location.href );
-	url.searchParams.set( 'plume_chat', '1' );
+	url.searchParams.set( OPEN_PARAM, '1' );
 	if ( chat ) {
 		url.searchParams.set( CONVERSATION_PARAM, String( chat ) );
 	}

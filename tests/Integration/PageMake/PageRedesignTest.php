@@ -130,9 +130,12 @@ class PageRedesignTest extends IntegrationTestCase {
 				$this->assertStringContainsString( '"url":"' . wp_get_attachment_url( $third ) . '"', $drawn[6], 'The editor reads it from the settings.' );
 			}
 
-			$back = $this->redesign( $id, 'clear', $drawn )->get_data();
+			// Saving in the editor puts class names in an order of its own.
+			$saved = str_replace( 'has-link-color has-background', 'has-background has-link-color', $drawn );
+			$back  = $this->redesign( $id, 'clear', $saved )->get_data();
 
-			$this->assertSame( $sections, $this->after( $drawn, $back ), $design );
+			$this->assertSame( [], $back['left'], $design );
+			$this->assertSame( $sections, $this->after( $saved, $back ), $design );
 		}
 	}
 

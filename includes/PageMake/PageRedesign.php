@@ -554,7 +554,8 @@ final class PageRedesign {
 	}
 
 	/**
-	 * Markup with each tag's attributes in one order and no slash before the closing bracket.
+	 * Markup with each tag's attributes and class names in one order and no slash before the closing
+	 * bracket. The editor writes its own order when a page is saved.
 	 *
 	 * @param string $html Markup.
 	 * @return string
@@ -564,6 +565,14 @@ final class PageRedesign {
 			'/<([a-z0-9]+)((?:\s+[a-zA-Z0-9_:-]+(?:="[^"]*")?)*)\s*\/?>/',
 			static function ( array $tag ): string {
 				preg_match_all( '/[a-zA-Z0-9_:-]+(?:="[^"]*")?/', $tag[2], $attributes );
+				foreach ( $attributes[0] as &$attribute ) {
+					if ( str_starts_with( $attribute, 'class="' ) ) {
+						$names = explode( ' ', substr( $attribute, 7, -1 ) );
+						sort( $names );
+						$attribute = 'class="' . implode( ' ', $names ) . '"';
+					}
+				}
+				unset( $attribute );
 				sort( $attributes[0] );
 
 				return '<' . $tag[1] . ( $attributes[0] ? ' ' . implode( ' ', $attributes[0] ) : '' ) . '>';

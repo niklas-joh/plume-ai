@@ -6,7 +6,7 @@ description: Use before marking a Plume PR ready or saying work is done, to choo
 # Plume verify
 
 Proof comes from running the thing, not from reading the diff. This skill says which proof fits
-which change, what a cloud session can and cannot run, and how to write the evidence on the PR.
+which change, what a cloud session can and cannot run, and how to record the evidence.
 It adds to `verification-before-completion`, which still applies.
 
 ## 1. Write the finish line first
@@ -45,21 +45,16 @@ A change can need more than one row. A change to a provider and its settings scr
 ## 4. Record the evidence in two steps
 
 CI-only evidence (end-to-end, screenshots, Real Integration) does not exist while the PR is a
-draft, so the record is written twice. It lives in one comment on the PR, the verification
-comment, never in the description (`.claude/CLAUDE.md`, "What goes where on a PR").
+draft, so the record is written twice. It is the verification record, kept in the working thread.
+Never post it on the PR, as a comment or in the description (`.claude/CLAUDE.md`, "What goes where
+on a PR").
 
-1. **As soon as the PR is open.** Post the comment, headed `## Verification`. Under
-   `### Test plan`, list each scenario. Fill in the results you have run yourself (PHP checks,
-   lint, unit and script tests, proxy tests). Write "pending CI" for the scenarios that only CI
-   can run. Under `### Assumptions`, add the technical assumptions and the simplify pass line.
-2. **As soon as the CI-only checks on the ready PR finish** (step 5 of the PR flow): edit that
-   comment and replace each "pending CI" with the result. Editing it restarts no check and works
-   after a merge too. A scenario that CI never covers stays "not run".
-
-```bash
-gh api repos/niklas-joh/plume-ai/issues/<PR number>/comments -F body=@<file> --jq .id     # post once
-gh api -X PATCH repos/niklas-joh/plume-ai/issues/comments/<comment id> -F body=@<file>    # edit it
-```
+1. **As soon as the PR is open.** Under `### Test plan`, list each scenario. Fill in the results you
+   have run yourself (PHP checks, lint, unit and script tests, proxy tests). Write "pending CI" for
+   the scenarios that only CI can run. Under `### Assumptions`, add the technical assumptions and the
+   simplify pass line.
+2. **As soon as the CI-only checks on the ready PR finish** (step 5 of the PR flow): replace each
+   "pending CI" with the result. A scenario that CI never covers stays "not run".
 
 Format for each line:
 
@@ -73,9 +68,7 @@ Rules for the text:
 - Name the check and its outcome, with the counts the tool prints.
 - A scenario that was not run says "not run" and why. Never write "verified" for something you
   only read.
-- The PR is public. No quotes from chat, no ids, no internal paths, no financial figures, no
-  credentials, licence keys, site addresses or personal data. Do not paste raw logs or Real
-  Integration output, only the outcome.
+- Do not paste raw logs or Real Integration output, only the outcome.
 - Screenshots come from the CI comment on the PR. Do not commit images to the repo.
 
 ## 5. Hands-on check

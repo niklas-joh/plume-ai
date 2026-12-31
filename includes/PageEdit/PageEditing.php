@@ -117,11 +117,15 @@ final class PageEditing {
 		if ( $new_version ) {
 			$rules .= \sprintf( ' Only if they ask for a whole new layout or redesign, call plan_page instead, with from_page set to %d and no sections: it writes a separate draft and leaves this page as it is.', $post->ID );
 		}
-		// No change can turn a page's background light, so the model must not say it did.
-		if ( ThemeColours::dark() && ! PageSource::light( $post->ID ) ) {
-			$rules .= ' This theme is dark and a change to this page cannot make its background light, so never say it did.';
-			if ( $new_version ) {
-				$rules .= \sprintf( ' A light background needs a new version: if they ask for one, call plan_page with from_page set to %d, background "light" and no sections.', $post->ID );
+		if ( ThemeColours::dark() ) {
+			if ( PageSource::light( $post->ID ) ) {
+				$rules .= ' This page has a light background, and so would a new version of it, so never say you made it dark.';
+			} else {
+				// No change can turn the background light, so the model must not say it did.
+				$rules .= ' This theme is dark and a change to this page cannot make its background light, so never say it did.';
+				if ( $new_version ) {
+					$rules .= \sprintf( ' A light background needs a new version: if they ask for one, call plan_page with from_page set to %d, background "light" and no sections.', $post->ID );
+				}
 			}
 		}
 

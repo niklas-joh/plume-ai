@@ -273,7 +273,7 @@ class DesignTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( 'background-color:#0f172a', get_post( $post_id )->post_content );
 		$this->assertStringContainsString( '.entry-content){background:#ffffff', $this->front_css( $post_id ) );
 		$this->assertStringContainsString( 'body.editor-styles-wrapper{background:#ffffff', $this->editor_css( $post_id ) );
-		$this->assertStringNotContainsString( 'This theme is dark', PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id ) );
+		$this->assertStringContainsString( 'never say you made it dark', PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id ) );
 		// The design is still the one picked, not a different one for being light.
 		$this->assertSame( 'bold', PageRedesign::label( end( PageSource::of( $post_id )['designs'] )['design'] )['design'] );
 	}

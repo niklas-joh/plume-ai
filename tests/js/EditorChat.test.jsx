@@ -296,6 +296,19 @@ describe( 'the chat beside the post', () => {
 			expect( peek() ).toBeNull();
 		} );
 
+		it( 'shows the box for this visit to a person who had put it away', async () => {
+			onPhone();
+			editor.setState( { preferences: { 'plume/chatDocked': false } } );
+			arriveFrom( 'plume_chat=1&plume_conversation=42' );
+
+			await mount( { open: false, messages: MESSAGES } );
+
+			expect( column().classList ).toContain( 'is-dock' );
+			expect( editor.state.preferences[ 'plume/chatDocked' ] ).toBe(
+				false
+			);
+		} );
+
 		it( 'shows no last reply to a person who did not come from a chat', async () => {
 			onPhone();
 

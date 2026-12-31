@@ -44,7 +44,10 @@ describe( 'Composer — attachment pill', () => {
 		const link = container.querySelector( '.plume-composer__attachment-link' );
 		expect( link ).not.toBeNull();
 		expect( link.tagName.toLowerCase() ).toBe( 'a' );
-		expect( link.getAttribute( 'href' ) ).toBe( attachedPost.edit_link );
+		// The link also takes the conversation into the editor.
+		expect( link.getAttribute( 'href' ) ).toBe(
+			`${ attachedPost.edit_link }&plume_chat=1`
+		);
 		// Title is rendered as pill text; the <a> is an empty cover element.
 		const pill = container.querySelector( '.plume-composer__attachment-pill' );
 		expect( pill.textContent ).toContain( 'Hello World' );

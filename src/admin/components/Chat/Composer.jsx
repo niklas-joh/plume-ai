@@ -12,6 +12,7 @@ import {
 	X,
 } from 'lucide-react';
 import ContextPicker from './ContextPicker';
+import { editorLink } from './chatAddress';
 
 /**
  * Message composer with optional post-context attachment.
@@ -216,7 +217,9 @@ export default function Composer( {
 						<span className="plume-composer__attachment-pill">
 							{ attachedPost.edit_link && (
 								<a
-									href={ attachedPost.edit_link }
+									href={ editorLink(
+										attachedPost.edit_link
+									) }
 									target="_blank"
 									rel="noopener noreferrer"
 									className="plume-composer__attachment-link"

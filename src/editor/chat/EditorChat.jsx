@@ -294,9 +294,13 @@ function ChatColumn( { postId } ) {
 		}
 	}, [ isFull ] );
 
+	// Coming from a chat shows the box for this visit, even where it was put
+	// away, without changing that choice.
+	const [ cameDocked, setCameDocked ] = useState( arrival.asks );
 	// On a phone the message box is there from the start, once Plume is set up.
 	const isDocked =
-		isPhone && ( dockPreference ?? Boolean( chatReady ) ) === true;
+		isPhone &&
+		( cameDocked || ( dockPreference ?? Boolean( chatReady ) ) === true );
 	const isShown =
 		! isDistractionFree &&
 		( isPhone ? isDocked || isFull : openPreference === true );
@@ -350,6 +354,7 @@ function ChatColumn( { postId } ) {
 				);
 			}
 			remember( 'chatDocked', false );
+			setCameDocked( false );
 			setIsFull( false );
 			return;
 		}
@@ -366,17 +371,14 @@ function ChatColumn( { postId } ) {
 		return () => window.removeEventListener( OPEN_CHAT_EVENT, onOpen );
 	}, [ open ] );
 
-	// A phone keeps the page in view and gets the message box, even if it was
-	// put away before.
+	// A phone keeps the page in view: its message box is there already.
 	const linkAsksRef = useRef( arrival.asks );
 	useEffect( () => {
 		if ( ! linkAsksRef.current || ! header.isPlaced ) {
 			return;
 		}
 		linkAsksRef.current = false;
-		if ( isPhone ) {
-			remember( 'chatDocked', true );
-		} else if ( arrival.hasRoom ) {
+		if ( ! isPhone && arrival.hasRoom ) {
 			open();
 		}
 	}, [ header.isPlaced, isPhone, open, arrival ] );

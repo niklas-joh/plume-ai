@@ -34,20 +34,34 @@ final class DesignCss {
 
 	private const PROPERTIES = '/^(?:align-(?:content|items|self)|aspect-ratio|background(?:-(?:clip|color|image|position|repeat|size))?|-webkit-background-clip|border(?:-(?:top|right|bottom|left))?(?:-(?:color|style|width))?|border(?:-(?:top|bottom)-(?:left|right))?-radius|bottom|box-shadow|color|column-(?:count|gap)|columns|content|counter-(?:increment|reset)|display|filter|flex(?:-(?:basis|direction|grow|shrink|wrap))?|font-(?:family|size|stretch|style|variant-numeric|weight)|gap|grid-(?:area|auto-flow|auto-rows|column|row|template-columns|template-rows)|height|inset|isolation|justify-(?:content|items|self)|left|letter-spacing|line-height|list-style(?:-type)?|margin(?:-(?:top|right|bottom|left|inline|block))?|-?(?:webkit-)?mask-image|max-(?:height|width)|min-(?:height|width)|mix-blend-mode|object-(?:fit|position)|opacity|order|outline(?:-offset)?|overflow(?:-[xy]|-wrap)?|padding(?:-(?:top|right|bottom|left|inline|block))?|place-(?:content|items)|position|right|row-gap|text-(?:align|decoration(?:-(?:color|line|style|thickness))?|indent|transform|underline-offset|wrap)|top|transform(?:-origin)?|transition|vertical-align|white-space|width|word-(?:break|spacing)|z-index)$/';
 
+	/**
+	 * Declarations that fix a number of columns, which a phone has no room for. Grids that fit as
+	 * many columns as there is room for stay.
+	 */
+	private const COLUMNS = '/(?<![a-z-])(?:grid-template-columns:(?![^;]*auto-fi)[^;]*|grid-(?:column|area):[^;]*|column-count:[^;]*|flex-wrap:nowrap);/';
+
 	private const FUNCTIONS = [ 'var', 'calc', 'clamp', 'min', 'max', 'minmax', 'repeat', 'fit-content', 'rotate', 'translate', 'translatex', 'translatey', 'scale', 'skew', 'linear-gradient', 'radial-gradient', 'conic-gradient', 'repeating-linear-gradient', 'color-mix', 'blur', 'brightness', 'contrast', 'grayscale', 'saturate', 'counter' ];
 
 	private const KEYWORDS = 'absolute all anywhere at auto auto-fill auto-fit back background-color balance baseline block bold bolder border-box both bottom break-all break-word capitalize center circle clip closest-corner closest-side color column column-reverse condensed contain content-box contents cover currentcolor darken dashed decimal decimal-leading-zero dense difference disc dotted double ease ease-in ease-in-out ease-out ellipse end expanded farthest-corner farthest-side fit-content flex flex-end flex-start grid hidden in inherit initial inline inline-block inline-flex inline-grid inside isolate italic left lighten lighter linear lining-nums lowercase max-content medium middle min-content monospace multiply no-repeat none normal nowrap oklab oldstyle-nums opacity outside over overlay padding-box pretty relative repeat repeat-x repeat-y right row row-reverse sans-serif screen scroll semi-condensed semi-expanded serif small-caps soft-light solid space-around space-between space-evenly span square srgb start static stretch sub super tabular-nums text thick thin to top transform transparent ultra-condensed underline unset uppercase visible white black wrap wrap-reverse';
 
-	private const SIMPLE = '(?:\*|h[1-6]|p|a|img|ul|ol|li|strong|em|figure|figcaption|blockquote|cite|details|summary|table|tbody|tr|th|td|div|span|mark)?(?:\.(?:pl|wp-block|wp-element)[a-z0-9_-]*|\[open\]|:(?:hover|focus|focus-visible|focus-within|first-child|last-child|first-of-type|last-of-type|nth-child\((?:odd|even|[0-9n+ -]{1,10})\)|nth-of-type\((?:odd|even|[0-9n+ -]{1,10})\)))*(?:::(?:before|after|marker|first-line|first-letter))?';
+	private const SIMPLE = '(?:\*|h[1-6]|p|a|img|ul|ol|li|strong|em|figure|figcaption|blockquote|cite|details|summary|table|tbody|tr|th|td|div|span|mark)?(?:\.(?:pl|wp-block|wp-element)[a-z0-9_-]*|\[open\]|:(?:hover|focus|focus-visible|focus-within|first-child|last-child|first-of-type|last-of-type|nth-child\((?:odd|even|[0-9n+ -]{1,10})\)|nth-of-type\((?:odd|even|[0-9n+ -]{1,10})\)))*';
+
+	/**
+	 * A pseudo element, which may only end a selector. WordPress moves it to the end of the rule it
+	 * writes, so anything after it would end up reaching outside the section.
+	 */
+	private const PSEUDO = '(?:(?: ?> ?| )?::(?:before|after|marker|first-line|first-letter))?';
 
 	/**
 	 * The allowed part of some CSS, or '' when none of it is.
 	 *
 	 * @since NEXT_VERSION
-	 * @param mixed $css What the AI wrote for one block and screen size.
+	 * @param mixed $css        What the AI wrote for one block and screen size.
+	 * @param bool  $every_width Whether this is all the styling every screen gets, so that nothing
+	 *                           which fixes a number of columns can be allowed.
 	 * @return string
 	 */
-	public static function clean( mixed $css ): string {
+	public static function clean( mixed $css, bool $every_width = false ): string {
 		if ( ! is_string( $css ) ) {
 			return '';
 		}
@@ -62,10 +76,11 @@ final class DesignCss {
 				continue;
 			}
 			foreach ( explode( ',', $selectors ) as $index => $selector ) {
-				$selector = $index ? (string) preg_replace( '/^\s*&/', '', $selector ) : $selector;
-				// A selector after a comma that names no `&` reaches inside the section.
-				if ( $index && ltrim( $selector ) === $selector ) {
-					$selector = ' ' . $selector;
+				// After a comma, `&` is followed as the first one is, and a selector without it
+				// reaches inside the section.
+				if ( $index ) {
+					$selector = ltrim( $selector );
+					$selector = str_starts_with( $selector, '&' ) ? substr( $selector, 1 ) : ' ' . $selector;
 				}
 				$selector = self::selector( rtrim( $selector ) );
 				if ( null !== $selector ) {
@@ -78,7 +93,9 @@ final class DesignCss {
 		$rest = (string) preg_replace( '/&[^{};]*\{[^{}]*\}/', ';', $css );
 		$rest = (string) preg_replace( '/[^;{}]*\{(?:[^{}]|\{[^{}]*\})*\}/', ';', $rest );
 
-		return self::declarations( $rest ) . implode( '', $rules );
+		$clean = self::declarations( $rest ) . implode( '', $rules );
+
+		return $every_width ? (string) preg_replace( self::COLUMNS, '', $clean ) : $clean;
 	}
 
 	/**
@@ -113,7 +130,7 @@ final class DesignCss {
 		// Every step after the first names something. The first one goes down or stays: a sibling
 		// of the section is not part of it.
 		$step    = '(?=[a-z*.:\[])' . $simple;
-		$pattern = '/^' . $simple . '(?:(?: ?> ?| )' . $step . '(?:(?: ?[>+~] ?| )' . $step . ')*)?$/D';
+		$pattern = '/^' . $simple . '(?:(?: ?> ?| )' . $step . '(?:(?: ?[>+~] ?| )' . $step . ')*)?' . self::PSEUDO . '$/D';
 
 		return strlen( $selector ) <= 200 && 1 === preg_match( $pattern, $selector ) ? $selector : null;
 	}
@@ -154,10 +171,13 @@ final class DesignCss {
 		}
 		// Words on the page are the person's: `content` may only hold a mark or a number.
 		if ( 'content' === $property ) {
-			return 1 === preg_match( '/^(?:(["\'])[^\p{L}\p{N}"\'\\\\<>&{}]{0,3}\1|counter\([a-z-]+(?:,\s*decimal(?:-leading-zero)?)?\))$/Du', $value );
+			return 1 === preg_match( '/^(?:(["\'])[^\p{L}\p{N}\p{C}"\'\\\\<>&{}]{0,3}\1|counter\([a-z-]+(?:,\s*decimal(?:-leading-zero)?)?\))$/Du', $value );
 		}
-		// The page keeps the person's words in view, and fixed or stuck parts could cover the site.
-		if ( ( 'display' === $property && 'none' === $value ) || ( 'position' === $property && ! in_array( $value, [ 'relative', 'absolute', 'static' ], true ) ) ) {
+		// An open bracket or comment would take the rules that follow with it.
+		if ( 1 !== preg_match( '/^((?:[^()]++|\((?1)\))*)$/', $value ) || str_contains( $value, '/*' ) || str_contains( $value, '*/' ) ) {
+			return false;
+		}
+		if ( self::hides( $property, strtolower( $value ) ) ) {
 			return false;
 		}
 
@@ -182,5 +202,38 @@ final class DesignCss {
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether a declaration could take the person's words out of view or cover the site.
+	 *
+	 * @param string $property Property.
+	 * @param string $value    Value, in lower case.
+	 * @return bool
+	 */
+	private static function hides( string $property, string $value ): bool {
+		if ( 'display' === $property ) {
+			return 'none' === $value;
+		}
+		// Fixed or stuck parts could cover the site.
+		if ( 'position' === $property ) {
+			return ! in_array( $value, [ 'relative', 'absolute', 'static' ], true );
+		}
+		if ( 'opacity' === $property ) {
+			$least = str_ends_with( $value, '%' ) ? 5 : 0.05;
+
+			return ! is_numeric( rtrim( $value, '%' ) ) || (float) $value < $least;
+		}
+		if ( 'color' === $property && 'transparent' === $value ) {
+			return true;
+		}
+		$none = 'font-size' === $property ? '/(?<![a-z0-9.-])0*\.?0+(?![0-9.])/' : '/scale\(\s*-?0*\.?0+\s*[,)]/';
+		if ( 1 === preg_match( $none, $value ) ) {
+			return true;
+		}
+
+		// Moved so far that it is off the page.
+		return 1 === preg_match( '/^(?:left|right|top|bottom|inset|margin|text-indent|transform)/', $property )
+			&& 1 === preg_match( '/(?<![a-z0-9.])(?:\d{4,}|-\s*\d{3,})/', $value );
 	}
 }

@@ -46,9 +46,10 @@ final class PageModelCall {
 	 * @since NEXT_VERSION
 	 * @param ProviderFactory $factory Provider factory.
 	 * @param string          $tier    Current site tier slug.
+	 * @param bool            $default_model Whether to use the usual model, not the one chat is set to.
 	 * @return array{0: ProviderInterface, 1: string, 2: string}|\WP_Error Provider, slug and model.
 	 */
-	public static function choose( ProviderFactory $factory, string $tier ): array|\WP_Error {
+	public static function choose( ProviderFactory $factory, string $tier, bool $default_model = false ): array|\WP_Error {
 		$choice = AnsweringProvider::choose( $factory, $tier, '', '' );
 		if ( \is_wp_error( $choice ) ) {
 			return $choice;
@@ -59,7 +60,7 @@ final class PageModelCall {
 		}
 		// The connected provider takes the saved model itself.
 		if ( ProviderFactory::AI_CLIENT_SLUG !== $slug ) {
-			$saved = (string) \get_option( 'plume_chat_model', '' );
+			$saved = $default_model ? '' : (string) \get_option( 'plume_chat_model', '' );
 			$model = isset( AnsweringProvider::offered_models( $slug, $factory, $tier )[ $saved ] ) ? $saved : '';
 		}
 

@@ -294,9 +294,16 @@
 	background: var(--plume-color-surface-2, #f0f0f1);
 }
 
+/* The card's own preview, at the window's height. */
+.plume-designer__preview .plume-page-card__preview {
+	flex: 1;
+	min-height: 0;
+	border-bottom: 0;
+}
+
 .plume-designer__preview .plume-designer__unseen {
 	margin: auto;
-	text-align: center;
+	opacity: 0.4;
 }
 
 .plume-designer__preview .plume-sample__card,

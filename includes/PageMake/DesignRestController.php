@@ -296,7 +296,9 @@ final class DesignRestController {
 		}
 		$design = (string) $request['design'];
 		// Going back to the design a card's page already has: nothing to remember but on the card.
-		$made = PageDesigner::LOOK === $design && null !== $request['page'] ? PageDesigner::of( (array) PageList::get( (string) $request['page'] ), $design ) : null;
+		$list = null !== $request['page'] ? PageList::get( (string) $request['page'] ) : null;
+		$own  = null !== $list && \get_current_user_id() === (int) $list['user'];
+		$made = $own && PageDesigner::LOOK === $design ? PageDesigner::of( $list, $design ) : null;
 		if ( null !== $made ) {
 			PageList::keep_look( (string) $request['page'], \get_current_user_id(), $design );
 

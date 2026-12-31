@@ -8,6 +8,7 @@ import {
 import { __, sprintf } from '@wordpress/i18n';
 import { Button, CheckboxControl, Modal, Spinner } from '@wordpress/components';
 import apiFetch from '@wordpress/api-fetch';
+import { Shuffle, Sparkles } from 'lucide-react';
 import { getErrorMessage } from '../../../shared/errors';
 import { PHONE_LAYOUT_QUERY, useMediaQuery } from '../../utils/useMediaQuery';
 import { freeName, sameSettings, sampleUrl, settingsOf } from './designs';
@@ -91,6 +92,7 @@ function DesignItem( { design, group, selected, url, onPick, onFail } ) {
  * @param {Object}   [props.page]         The open page: `apply( designId )` puts it into a design.
  * @param {Object}   [props.ownDesign]    `{ name }` of the design the AI has made for this card's page.
  * @param {Object}   [props.designForMe]  `{ uses_credits }` when the AI can be asked to design the page.
+ * @param {?ReactElement} [props.ownPreview] The page in that design, where the card shows it.
  * @param {Function} [props.onDesign]     Called with the style and whether to keep the theme's colours.
  * @param {Function} [props.onUsed]       Called once kept with the design and `{ name, swatch }`.
  * @param {Function} [props.onChanged]    Called the same way after the site's designs change, with the person's own design.
@@ -105,6 +107,7 @@ export default function DesignerModal( {
 	page,
 	ownDesign,
 	designForMe,
+	ownPreview,
 	onDesign,
 	onUsed,
 	onChanged = () => {},
@@ -458,11 +461,18 @@ export default function DesignerModal( {
 	);
 
 	const previewUrl = settings && sampleUrl( previews, settings );
-	// What stands in the preview's place for a design there is no sample of.
-	const note = {
-		[ SURPRISE ]: __( 'Plume’s AI chooses the look.', 'plume' ),
-		[ OWN ]: __( 'The design made for this page.', 'plume' ),
-	}[ selected ];
+	// What stands in the preview's place for a design there is no sample of: the
+	// page itself where the card shows it in its own design, or a mark.
+	const Mark = { [ SURPRISE ]: Shuffle, [ OWN ]: Sparkles }[ selected ];
+	const unseen =
+		( OWN === selected && ownPreview ) ||
+		( Mark && (
+			<Mark
+				className="plume-designer__unseen"
+				size={ 56 }
+				aria-hidden="true"
+			/>
+		) );
 
 	// Only one choice here costs anything, so where it is offered it is the one named.
 	function creditNote() {
@@ -475,12 +485,8 @@ export default function DesignerModal( {
 	}
 
 	function preview() {
-		if ( note ) {
-			return (
-				<p className="plume-designer__unseen" role="status">
-					{ note }
-				</p>
-			);
+		if ( unseen ) {
+			return unseen;
 		}
 		if ( previewUrl && ! noPreview.includes( selected ) ) {
 			return (
@@ -605,10 +611,22 @@ export default function DesignerModal( {
 				>
 					{ __( 'Cancel', 'plume' ) }
 				</Button>
+				{ canDesign && (
+					<Button
+						__next40pxDefaultSize
+						variant={
+							SURPRISE === selected ? 'primary' : 'secondary'
+						}
+						onClick={ designIt }
+						disabled={ isSaving }
+					>
+						{ __( 'Design it for me', 'plume' ) }
+					</Button>
+				) }
 				{ selected !== SURPRISE && (
 					<Button
 						__next40pxDefaultSize
-						variant={ canDesign ? 'secondary' : 'primary' }
+						variant="primary"
 						onClick={ apply }
 						isBusy={ isSaving }
 						disabled={
@@ -619,16 +637,6 @@ export default function DesignerModal( {
 						accessibleWhenDisabled
 					>
 						{ action }
-					</Button>
-				) }
-				{ canDesign && (
-					<Button
-						__next40pxDefaultSize
-						variant="primary"
-						onClick={ designIt }
-						disabled={ isSaving }
-					>
-						{ __( 'Design it for me', 'plume' ) }
 					</Button>
 				) }
 			</div>

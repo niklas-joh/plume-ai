@@ -21,19 +21,26 @@ const PREVIEW_HEIGHT = 280;
  * The top of the page as it will look, scaled down. It scrolls, but nothing in
  * it runs or opens.
  *
- * @param {Object} props
- * @param {string} props.html A whole HTML document from the server.
+ * @param {Object}  props
+ * @param {string}  props.html   A whole HTML document from the server.
+ * @param {boolean} [props.fill] Whether it takes the height of its place, not the card's.
  * @return {ReactElement}
  */
-function Preview( { html } ) {
+function Preview( { html, fill = false } ) {
 	const boxRef = useRef( null );
-	const [ scale, setScale ] = useState( 0.25 );
+	const [ { scale, height }, setSize ] = useState( {
+		scale: 0.25,
+		height: PREVIEW_HEIGHT,
+	} );
 
 	useEffect( () => {
 		const box = boxRef.current;
 		const measure = () => {
 			if ( box.clientWidth ) {
-				setScale( box.clientWidth / PREVIEW_WIDTH );
+				setSize( {
+					scale: box.clientWidth / PREVIEW_WIDTH,
+					height: ( fill && box.clientHeight ) || PREVIEW_HEIGHT,
+				} );
 			}
 		};
 		measure();
@@ -43,13 +50,13 @@ function Preview( { html } ) {
 		const observer = new window.ResizeObserver( measure );
 		observer.observe( box );
 		return () => observer.disconnect();
-	}, [] );
+	}, [ fill ] );
 
 	return (
 		<div
 			ref={ boxRef }
 			className="plume-page-card__preview"
-			style={ { height: PREVIEW_HEIGHT } }
+			style={ fill ? undefined : { height } }
 		>
 			{ /* Same origin so the theme's own fonts load. Never add
 			     allow-scripts: together the two undo the sandbox. */ }
@@ -59,7 +66,7 @@ function Preview( { html } ) {
 				srcDoc={ html }
 				style={ {
 					width: PREVIEW_WIDTH,
-					height: PREVIEW_HEIGHT / scale,
+					height: height / scale,
 					transform: `scale(${ scale })`,
 				} }
 			/>
@@ -284,6 +291,24 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 				);
 			} else {
 				fail( e );
+				// A design that failed after the AI answered still used credits.
+				const used = e?.data?.credits;
+				if ( used > 0 ) {
+					onCost?.( e.data );
+					setError( ( message ) =>
+						sprintf(
+							/* translators: 1: what went wrong. 2: number of credits. */
+							_n(
+								'%1$s It used %2$d credit.',
+								'%1$s It used %2$d credits.',
+								used,
+								'plume'
+							),
+							message,
+							used
+						)
+					);
+				}
 			}
 		} finally {
 			setIsDesigning( false );
@@ -421,9 +446,18 @@ export default function PageCard( { card, inEditor = false, onCost } ) {
 						changesDraft={ 'made' === state }
 						ownDesign={ info.own_design }
 						designForMe={ info.design_for_me }
+						ownPreview={
+							'ai' === info.look && info.preview ? (
+								<Preview html={ info.preview } fill />
+							) : null
+						}
 						onDesign={ designForMe }
 						onUsed={ ( next, label ) => {
-							designUsed( next, label );
+							// The page's own design is this card's alone, so
+							// the message box does not take it up.
+							if ( 'ai' !== next ) {
+								designUsed( next, label );
+							}
 							// One of Plume's own designs, kept, needs nothing. A
 							// saved one may have changed since the card was drawn.
 							const builtIn = designs().some(

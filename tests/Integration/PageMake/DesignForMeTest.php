@@ -36,6 +36,13 @@ class DesignForMeTest extends IntegrationTestCase {
 	 */
 	private array $calls = [];
 
+	/**
+	 * What happens while the fake service is thinking.
+	 *
+	 * @var (\Closure(): void)|null
+	 */
+	private ?\Closure $meanwhile = null;
+
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 		Schema::create_tables();
@@ -48,7 +55,8 @@ class DesignForMeTest extends IntegrationTestCase {
 		}
 		wp_set_current_user( self::$editor_user_id );
 		$this->replies = [];
-		$this->calls   = [];
+		$this->calls     = [];
+		$this->meanwhile = null;
 		add_filter( 'pre_http_request', [ $this, 'service' ], 10, 3 );
 	}
 
@@ -70,6 +78,7 @@ class DesignForMeTest extends IntegrationTestCase {
 		if ( str_ends_with( $url, '/v1/chat' ) ) {
 			$this->calls[] = (array) json_decode( (string) $args['body'], true );
 			$body          = array_shift( $this->replies ) ?? [ 'content' => 'Nothing to say.' ];
+			null === $this->meanwhile || ( $this->meanwhile )();
 		}
 
 		return [
@@ -191,7 +200,12 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertCount( 2, $blocks );
 		$first = $blocks[0]['attrs']['style'];
 		$this->assertStringContainsString( 'letter-spacing:-0.02em', $first['css'] );
-		$this->assertStringContainsString( 'padding:2rem 1rem', $first['@mobile']['css'] );
+		// WordPress draws a phone's styling of its own from 7.2.
+		if ( is_wp_version_compatible( '7.2' ) ) {
+			$this->assertStringContainsString( 'padding:2rem 1rem', $first['@mobile']['css'] );
+		} else {
+			$this->assertArrayNotHasKey( '@mobile', $first );
+		}
 		// WordPress reads what follows a rule as part of it, so the section's own come first.
 		$this->assertLessThan( strpos( $first['css'], '&' ), strpos( $first['css'], 'padding:6rem 1rem' ) );
 		$this->assertNull( PageSource::of( $post_id ) );
@@ -207,6 +221,21 @@ class DesignForMeTest extends IntegrationTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertStringContainsString( 'max-width:30rem', get_post( $post_id )->post_content );
+	}
+
+	public function test_a_page_made_while_it_was_being_designed_gets_the_design(): void {
+		$id              = $this->planned();
+		$this->replies   = [ self::good() ];
+		$this->meanwhile = static function () use ( $id ): void {
+			( new PageMaker() )->make( $id, self::$editor_user_id );
+		};
+
+		$response = $this->ask( $id );
+
+		$this->assertSame( 200, $response->get_status() );
+		$list = PageList::get( $id );
+		$this->assertTrue( $list['made'] );
+		$this->assertStringContainsString( 'max-width:30rem', get_post( (int) $list['post_id'] )->post_content );
 	}
 
 	public function test_colours_of_its_own_are_kept_only_where_words_can_be_read(): void {

@@ -29,6 +29,8 @@ class DesignCssTest extends TestCase {
 			'a mark before a heading'       => [ '& .pl-title::before{content:"";display:block}', '& .pl-title::before{content:"";display:block;}' ],
 			'a theme font'                  => [ 'font-family:var(--wp--preset--font-family--manrope)', 'font-family:var(--wp--preset--font-family--manrope);' ],
 			'its own rules after its own'   => [ '& p{margin:0}padding:1rem', 'padding:1rem;& p{margin:0;}' ],
+			'states of the section itself'  => [ '& p, &:hover, &::before{margin:0}', '& p{margin:0;}&:hover{margin:0;}&::before{margin:0;}' ],
+			'faded and overlapping parts'   => [ '& p{opacity:0.6;margin-top:-40px;max-width:1140px}', '& p{opacity:0.6;margin-top:-40px;max-width:1140px;}' ],
 		];
 	}
 
@@ -55,12 +57,35 @@ class DesignCssTest extends TestCase {
 			'a broken-out rule'            => [ 'margin:0}body{opacity:0' ],
 			'a closing style tag'          => [ 'margin:0</style><script>' ],
 			'a custom property'            => [ 'margin:var(--wp--custom--gap)' ],
+			'a step past a mark'           => [ '& ::after + div{margin:0}' ],
+			'a step past a first line'     => [ '& ::first-line ~ *{opacity:0.5}' ],
+			'an open bracket'              => [ 'width:calc(100%' ],
+			'an open comment'              => [ 'width:0 /*' ],
+			'a new line in a mark'         => [ "& p::before{content:\"\n\"}" ],
+			'hidden in capitals'           => [ 'display:NONE' ],
+			'faded out'                    => [ 'opacity:0' ],
+			'no size'                      => [ 'font-size:0px' ],
+			'no colour'                    => [ 'color:transparent' ],
+			'shrunk away'                  => [ 'transform:scale(0)' ],
+			'moved off the page'           => [ 'left:-9999px' ],
 		];
 	}
 
 	#[DataProvider( 'refused' )]
 	public function test_anything_else_is_dropped( string $written ): void {
 		$this->assertSame( '', DesignCss::clean( $written ) );
+	}
+
+	public function test_styling_every_screen_gets_fixes_no_number_of_columns(): void {
+		$this->assertSame(
+			'& .pl-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));}& .pl-item{margin:0;}',
+			DesignCss::clean(
+				'& .pl-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(16rem,1fr));}& .pl-item{grid-column:span 2;margin:0;column-count:3}',
+				true
+			)
+		);
+		$this->assertSame( '', DesignCss::clean( 'grid-template-columns:1fr 2fr;flex-wrap:nowrap', true ) );
+		$this->assertSame( 'grid-template-columns:1fr 2fr;', DesignCss::clean( 'grid-template-columns:1fr 2fr' ) );
 	}
 
 	public function test_nothing_that_is_not_text_is_read(): void {

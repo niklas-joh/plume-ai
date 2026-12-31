@@ -34,8 +34,11 @@ final class DesignedLook extends SectionKit {
 
 	/**
 	 * The tones of a section and what their colours are called in the styling.
+	 *
+	 * @since NEXT_VERSION
+	 * @var array<string, string>
 	 */
-	private const PALETTE = [
+	public const PALETTE = [
 		'plain'  => 'page',
 		'soft'   => 'soft',
 		'strong' => 'deep',
@@ -277,7 +280,7 @@ final class DesignedLook extends SectionKit {
 			. '& h1{margin:0;color:inherit;overflow-wrap:anywhere;}& h2{margin:0;color:inherit;overflow-wrap:anywhere;}& h3{margin:0;color:inherit;overflow-wrap:anywhere;}'
 			. '& p{margin:0;}& ul{margin:0;}& figure{margin:0;}& blockquote{margin:0;}& a{color:inherit;}'
 			. '& .wp-block-group>*{margin-block:0;}'
-			. '& .pl-inner{max-width:1140px;margin-inline:auto;display:flex;flex-direction:column;gap:2rem;}'
+			. '& .pl-inner{max-width:1140px;margin-inline:auto;display:flex;flex-direction:column;flex-wrap:wrap;gap:2rem;}'
 			. '& .pl-words{display:flex;flex-direction:column;gap:1.25rem;min-width:0;}'
 			. '& .pl-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:1.5rem;}'
 			. '& .pl-item{display:flex;flex-direction:column;gap:.75rem;min-width:0;}'
@@ -293,6 +296,7 @@ final class DesignedLook extends SectionKit {
 	 * @return string
 	 */
 	private static function guard(): string {
-		return '&.wp-block-group{position:relative;overflow:clip;isolation:isolate;}';
+		// Marked important, which nothing from the design can be.
+		return '&.wp-block-group{position:relative!important;overflow:clip!important;isolation:isolate!important;z-index:0!important;transform:none!important;inset:auto!important;margin-block:0!important;}';
 	}
 }

@@ -88,12 +88,13 @@ final class PageRedesign {
 			return null;
 		}
 		$record = PageSource::of( $post_id );
-		if ( null === $record ) {
-			$made = \get_post_meta( $post_id, PageMaker::META, true );
-			// A page in its own design is not missing anything: it just takes no other one here.
-			if ( ! \is_array( $made ) || ! isset( $made['built'] ) || PageDesigner::LOOK === ( $made['look'] ?? '' ) ) {
-				return null;
-			}
+		$made   = \get_post_meta( $post_id, PageMaker::META, true );
+		// A page in its own design takes no other one here.
+		if ( \is_array( $made ) && PageDesigner::LOOK === ( $made['look'] ?? '' ) ) {
+			return null;
+		}
+		if ( null === $record && ( ! \is_array( $made ) || ! isset( $made['built'] ) ) ) {
+			return null;
 		}
 		$post = self::access( $post_id );
 		if ( \is_wp_error( $post ) ) {

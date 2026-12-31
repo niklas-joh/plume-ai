@@ -32,6 +32,7 @@ import {
 import {
 	chatFromUrl,
 	CONVERSATION_PARAM,
+	OPEN_PARAM,
 } from '../../admin/components/Chat/chatAddress';
 import { noteChat, notedChat } from '../../shared/askKey';
 import { OPEN_CHAT_EVENT } from '../../shared/openChat';
@@ -276,7 +277,7 @@ function ChatColumn( { postId } ) {
 	// opened from its card asks for the chat, and may name which one.
 	const [ arrival ] = useState( () => {
 		const query = new URLSearchParams( window.location.search );
-		const linked = query.get( 'plume_chat' ) === '1';
+		const linked = query.get( OPEN_PARAM ) === '1';
 		const made = query.get( 'plume_page' ) === '1';
 		return {
 			postId,

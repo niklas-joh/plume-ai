@@ -287,7 +287,6 @@ function ChatColumn( { postId } ) {
 			hasRoom: ! made || window.innerWidth >= ROOM_FOR_PAGE_CHECK,
 		};
 	} );
-	// On a phone: whether the person has yet to see the chat they came from.
 	const [ isUnseen, setIsUnseen ] = useState( arrival.asks );
 	useEffect( () => {
 		if ( isFull ) {

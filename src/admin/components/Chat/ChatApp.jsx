@@ -895,7 +895,6 @@ export default function ChatApp() {
 					/>
 				),
 	};
-	// The newest reply in plain words, for where only the message box shows.
 	const reply = host.peek
 		? shownMessages.findLast(
 				( message ) => 'assistant' === message.role && message.content

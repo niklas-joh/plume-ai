@@ -178,7 +178,9 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		];
 
 		$this->assertStringContainsString( 'comes from your theme', $requests->propose_words( $id, $swap( 'Opening hours' ) )['answer'] );
-		$this->assertSame( '', $requests->propose_words( $id, $swap( 'Monday to Friday' ) )['answer'] );
+		$result = $requests->propose_words( $id, $swap( 'Monday to Friday' ) );
+		$this->assertNotNull( $result );
+		$this->assertSame( '', $result['answer'] );
 		$this->assertSame( [], $this->calls );
 	}
 

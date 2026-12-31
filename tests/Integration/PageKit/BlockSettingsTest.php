@@ -73,22 +73,48 @@ class BlockSettingsTest extends \WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'shadow', $button );
 		$this->assertArrayNotHasKey( 'top', $button['spacing']['margin'] ?? [] );
 
+		$far = self::designed( '& .wp-block-button__link{box-shadow:0 0 0 99in #000;}', self::button() );
+
+		$this->assertArrayNotHasKey( 'shadow', $far['innerBlocks'][0]['innerBlocks'][0]['attrs']['style'] ?? [] );
+
 		$close = self::designed( '& .wp-block-button__link{box-shadow:4px 4px 0 #000;}', self::button() );
 
 		$this->assertSame( '4px 4px 0 #000', $close['innerBlocks'][0]['innerBlocks'][0]['attrs']['style']['shadow'] );
 	}
 
 	public function test_a_picture_with_a_border_in_a_theme_colour_is_marked_as_the_editor_marks_it(): void {
-		$colour = wp_get_global_settings( [ 'color', 'palette', 'theme' ] )[0]['slug'] ?? '';
-		if ( '' === $colour ) {
-			$this->markTestSkipped( 'The test theme names no colours.' );
-		}
-		$id = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		add_filter(
+			'wp_theme_json_data_theme',
+			static fn( \WP_Theme_JSON_Data $data ): \WP_Theme_JSON_Data => $data->update_with(
+				[
+					'version'  => 3,
+					'settings' => [
+						'color' => [
+							'palette' => [
+								[
+									'slug'  => 'field',
+									'name'  => 'Field',
+									'color' => '#336633',
+								],
+							],
+						],
+					],
+				]
+			)
+		);
+		wp_clean_theme_json_cache();
+		$id      = self::factory()->attachment->create_upload_object( DIR_TESTDATA . '/images/canola.jpg' );
+		$picture = [
+			'id'  => $id,
+			'url' => wp_get_attachment_url( $id ),
+			'alt' => 'Field',
+		];
 
 		$markup = BlockSettings::apply(
-			Blocks::group( Blocks::image( [ 'id' => $id, 'alt' => 'Field' ], '' ), [ 'class' => 'pl-section' ] ),
-			"& img{border:2px solid var(--wp--preset--color--{$colour});}"
+			Blocks::group( Blocks::image( $picture, '', '' ), [ 'class' => 'pl-section' ] ),
+			'& img{border-color:var(--wp--preset--color--field);}'
 		);
+		wp_clean_theme_json_cache();
 
 		$this->assertMatchesRegularExpression( '/<figure class="[^"]*has-custom-border/', $markup );
 	}

@@ -257,7 +257,8 @@ final class BlockSettings {
 			$own['color'] = 'var(--pl-ink)';
 		}
 		foreach ( $own as $property => $value ) {
-			if ( str_contains( $property, 'color' ) && preg_match( $taken, $value ) ) {
+			// A background that takes its parent's would be painted in the words' colour, so it stays in the CSS.
+			if ( str_contains( $property, 'color' ) && preg_match( $taken, $value ) && ( 'background-color' !== $property || 0 === strcasecmp( 'currentcolor', $value ) ) ) {
 				$own[ $property ] = $own['color'] ?? 'var(--pl-ink)';
 			}
 		}
@@ -776,8 +777,8 @@ final class BlockSettings {
 	}
 
 	/**
-	 * Whether a shadow stays close to its box: no length of three digits, none of two in em or rem,
-	 * and none measured by the screen or worked out.
+	 * Whether a shadow stays close to its box: lengths in px, em or rem only, none of three digits,
+	 * none of two in em or rem, and none worked out.
 	 *
 	 * @param string $shadow A `box-shadow` value.
 	 * @return bool
@@ -785,7 +786,7 @@ final class BlockSettings {
 	private static function near( string $shadow ): bool {
 		$lengths = (string) preg_replace( '/(?:var|color-mix)(\((?:[^()]++|(?1))*\))|#[0-9a-f]+/i', '', $shadow );
 
-		return 1 !== preg_match( '/\d{3}|\d{2}(?:\.\d+)?r?em|\d(?:%|v|s|d)|\(/i', $lengths );
+		return 1 !== preg_match( '/\d{3}|\d{2}(?:\.\d+)?r?em|\d(?!\d|\.\d|px|r?em|[\s,]|$)|\(/i', $lengths );
 	}
 
 	/**

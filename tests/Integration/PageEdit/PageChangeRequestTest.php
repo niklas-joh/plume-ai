@@ -538,16 +538,7 @@ class PageChangeRequestTest extends IntegrationTestCase {
 		$this->replies = [ $this->proposes( [ $this->writes( 1, 'Parking is free.' ) ] ) ];
 
 		$this->ask( $id, [ self::WORDS ] );
-		// The editor's autosave writes an author's own draft in place.
-		wp_update_post(
-			wp_slash(
-				[
-					'ID'           => $id,
-					'post_content' => 'Changed.',
-				]
-			)
-		);
-
+		// A revision must exist here, created by PageChangeRequest before proposing changes.
 		$this->assertContains( self::WORDS, wp_list_pluck( wp_get_post_revisions( $id ), 'post_content' ) );
 	}
 

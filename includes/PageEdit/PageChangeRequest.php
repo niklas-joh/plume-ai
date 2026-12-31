@@ -169,11 +169,15 @@ final class PageChangeRequest {
 		return self::alone(
 			function () use ( $post, $choice, $data, $input, $prepared ): array|\WP_Error {
 				// Kept before anything is sent: once the change is saved, this is the way back.
-				// A post keeps no copy: Undo and WordPress revisions cover it.
+				// A post has Undo and WordPress revisions, not a copy of Plume's own.
 				$is_post = 'post' === $post->post_type;
 				$kept    = $is_post ? null : PageVersions::keep( $post );
 				if ( false === $kept ) {
 					return self::no_copy();
+				}
+				if ( $is_post ) {
+					// Autosave writes a draft in place, and core keeps no revision of a post saved only once.
+					\wp_save_post_revision( $post->ID );
 				}
 				$result = self::ask(
 					$choice,

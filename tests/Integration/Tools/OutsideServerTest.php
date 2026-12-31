@@ -342,6 +342,8 @@ class OutsideServerTest extends IntegrationTestCase {
 		OutsideServer::register( $adapter );
 		$ready->setValue( null, false );
 		$tools = array_column( array_map( 'get_object_vars', $adapter->tools ), 'inputSchema', 'name' );
+		// The card's own two are there once it is built, and OutsideCardTest looks after them.
+		unset( $tools['plume-card-show'], $tools['plume-card-decide'] );
 
 		$this->assertSame(
 			[

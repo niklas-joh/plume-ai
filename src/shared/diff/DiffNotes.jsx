@@ -1,4 +1,5 @@
 import { __, sprintf } from '@wordpress/i18n';
+import { siteAddress } from './siteAddress';
 
 // Direction marks, embeddings, overrides and isolates can make an address read
 // differently from what it is.
@@ -21,7 +22,7 @@ function formatAddress( url ) {
 		return __( 'embedded image', 'plume' );
 	}
 	try {
-		return plain( new URL( url, `${ window.location.origin }/` ).href );
+		return plain( new URL( url, siteAddress() ).href );
 	} catch {
 		return plain( url );
 	}

@@ -1,0 +1,55 @@
+/* What applying changes besides the text: status, title and extra fields, one
+   row each. */
+.plume-plan-changes {
+	margin-bottom: var(--plume-space-3);
+	font-size: var(--plume-text-sm);
+	line-height: 1.5;
+	color: var(--plume-color-text-primary);
+	overflow-wrap: anywhere;
+}
+
+.plume-plan-changes__heading {
+	margin: 0 0 var(--plume-space-2);
+	font-size: var(--plume-text-sm);
+	font-weight: 600;
+}
+
+.plume-plan-changes__list {
+	margin: 0;
+	padding: var(--plume-space-3);
+	border-radius: var(--plume-radius-sm);
+	background: var(--plume-color-surface);
+}
+
+.plume-plan-changes__row + .plume-plan-changes__row {
+	margin-top: var(--plume-space-3);
+}
+
+.plume-plan-changes__label {
+	font-weight: 600;
+}
+
+.plume-plan-changes__value {
+	margin: 0;
+}
+
+/* Values shown in full keep their own line breaks. */
+.plume-plan-changes .plume-diff-block__inline {
+	white-space: pre-wrap;
+}
+
+.plume-plan-changes__muted {
+	color: var(--plume-color-text-secondary);
+}
+
+.plume-plan-changes__note {
+	margin: var(--plume-space-1) 0 0;
+	font-size: var(--plume-text-sm);
+}
+
+.plume-plan-changes__note--warning {
+	padding: var(--plume-space-1) var(--plume-space-2);
+	border-inline-start: 3px solid var(--plume-color-warning);
+	background: var(--diff-annotated-bg, transparent);
+	font-weight: 600;
+}

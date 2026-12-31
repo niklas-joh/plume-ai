@@ -17,6 +17,10 @@ setup() {
     printf '.a{}\n' > "$WORK/plume/assets/$entry/index.css"
     printf '.a{}\n' > "$WORK/plume/assets/$entry/index-rtl.css"
   done
+  mkdir -p "$WORK/plume/assets/card"
+  printf 'console.log(1);\n' > "$WORK/plume/assets/card/index.js"
+  printf '<?php return [];\n' > "$WORK/plume/assets/card/index.asset.php"
+  printf '.a{}\n' > "$WORK/plume/assets/card/index.css"
   mkdir -p "$WORK/plume/assets/samples"
   printf 'x' > "$WORK/plume/assets/samples/cafe.webp"
   printf 'x' > "$WORK/plume/assets/samples/site-setup.webp"
@@ -155,6 +159,14 @@ make_zip() {
   run "$SCRIPT" "$WORK/plume.zip"
   [ "$status" -eq 1 ]
   [[ "$output" == *"assets/settings/index.js is missing"* ]]
+}
+
+@test "fails when the card for AI apps is missing" {
+  rm "$WORK/plume/assets/card/index.js"
+  make_zip
+  run "$SCRIPT" "$WORK/plume.zip"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"assets/card/index.js is missing"* ]]
 }
 
 @test "does not accept a bundle path nested deeper in the zip" {

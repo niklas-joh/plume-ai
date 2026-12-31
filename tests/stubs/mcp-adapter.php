@@ -24,3 +24,18 @@ class McpTool {
 		return (object) $config;
 	}
 }
+
+namespace WP\MCP\Domain\Resources;
+
+class McpResource {
+
+	/**
+	 * A resource from its parts.
+	 *
+	 * @param array<string, mixed> $config Address, handler and the rest.
+	 * @return self|\WP_Error
+	 */
+	public static function fromArray( array $config ) {
+		return (object) $config;
+	}
+}

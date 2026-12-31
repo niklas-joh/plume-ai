@@ -15,6 +15,7 @@
  */
 import { computeDiff } from '../../src/shared/diff/computeDiff';
 import { toDiffRows } from '../../src/shared/diff/diffRows';
+import { setOutsideAddress } from '../../src/shared/diff/siteAddress';
 
 /**
  * Count blocks that represent an actual change (a removal and/or an addition).
@@ -819,6 +820,19 @@ describe( 'computeDiff: files the view must not load or cannot show', () => {
 		);
 
 		expect( drawn( blocks ).match( /<img /g ) ).toHaveLength( 2 );
+	} );
+
+	it( 'loads no picture at all in a view outside wp-admin, and says what each one is', () => {
+		setOutsideAddress( 'https://shop.test/' );
+		const blocks = computeDiff(
+			'<p>Hello</p><p><img src="https://shop.test/old.png" alt="The old sign"></p>',
+			'<p>Hello</p><p><img src="/wp-content/uploads/new.png" alt="Our shop"></p>'
+		);
+		setOutsideAddress( '' );
+
+		expect( drawn( blocks ) ).not.toMatch( /<img\b/ );
+		expect( drawn( blocks ) ).toContain( '[Picture: The old sign]' );
+		expect( drawn( blocks ) ).toContain( '[Picture: Our shop]' );
 	} );
 
 	it( 'names an embed and a "Read more" break that the change removes', () => {

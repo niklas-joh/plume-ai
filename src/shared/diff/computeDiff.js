@@ -1,6 +1,7 @@
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
+import { loadsNothing, siteAddress } from './siteAddress';
 
 // Match MarkdownContent's marked config so the plan summary and the diff parse
 // the same Markdown identically (GFM tables). The proposed content itself is
@@ -157,7 +158,7 @@ function mediaSources( html ) {
  */
 function fullAddress( src ) {
 	try {
-		return new URL( src, `${ window.location.origin }/` ).href;
+		return new URL( src, siteAddress() ).href;
 	} catch {
 		return src;
 	}
@@ -173,13 +174,36 @@ function isElsewhere( src, known ) {
 		return false;
 	}
 	try {
-		const url = new URL( src, `${ window.location.origin }/` );
+		const url = new URL( src, siteAddress() );
 		return (
-			url.protocol !== 'data:' && url.origin !== window.location.origin
+			url.protocol !== 'data:' &&
+			url.origin !== new URL( siteAddress() ).origin
 		);
 	} catch {
 		return true;
 	}
+}
+
+/**
+ * @param {Element} whole Picture or file that is not loaded.
+ * @return {string} What to show in its place.
+ */
+function standInFor( whole ) {
+	const image =
+		whole.localName === 'img' ? whole : whole.querySelector?.( 'img' );
+	if ( ! loadsNothing() ) {
+		return image
+			? __( '[Picture from another site, not loaded]', 'plume' )
+			: __( '[File from another site, not loaded]', 'plume' );
+	}
+	if ( ! image ) {
+		return __( '[File]', 'plume' );
+	}
+	const alt = ( image.getAttribute( 'alt' ) ?? '' ).trim();
+	return alt
+		? /* translators: %s: description of a picture. */
+			sprintf( __( '[Picture: %s]', 'plume' ), alt )
+		: __( '[Picture]', 'plume' );
 }
 
 /**
@@ -199,7 +223,8 @@ function holdElsewhere( html, known ) {
 		MEDIA_ATTRIBUTES[ el.localName ].some(
 			( name ) =>
 				el.hasAttribute( name ) &&
-				isElsewhere( el.getAttribute( name ), known )
+				( loadsNothing() ||
+					isElsewhere( el.getAttribute( name ), known ) )
 		)
 	);
 	if ( ! elsewhere.length ) {
@@ -211,10 +236,7 @@ function holdElsewhere( html, known ) {
 			continue;
 		}
 		const stand = document.createElement( 'em' );
-		stand.textContent =
-			whole.localName === 'img' || whole.localName === 'picture'
-				? __( '[Picture from another site, not loaded]', 'plume' )
-				: __( '[File from another site, not loaded]', 'plume' );
+		stand.textContent = standInFor( whole );
 		whole.replaceWith( stand );
 	}
 	const box = document.createElement( 'template' );
@@ -828,7 +850,7 @@ function collapse( value ) {
 function urlKey( url ) {
 	let href;
 	try {
-		href = new URL( url, `${ window.location.origin }/` ).href;
+		href = new URL( url, siteAddress() ).href;
 	} catch {
 		return url.trim();
 	}

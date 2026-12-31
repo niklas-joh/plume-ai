@@ -1,6 +1,7 @@
 import { __, isRTL, sprintf } from '@wordpress/i18n';
 import { statusLabel } from '../../../shared/PostStatusBadge';
 import WordChange from '../../../shared/diff/WordChange';
+import './plan-changes.css';
 
 const FIELD_NAMES = {
 	status: __( 'Status', 'plume' ),

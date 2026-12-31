@@ -180,15 +180,11 @@ final class OutsideSuggestion {
 		}
 
 		if ( 'approved' === $status ) {
-			$post_status = (string) \get_post_status( $state['post'] );
+			if ( 'approved' === OutsideCard::pressed( $found ) ) {
+				$told['note'] = 'The person approved it on Plume\'s card.';
+			}
 
-			return $told + [
-				'status'      => 'approved',
-				'post_status' => $post_status,
-				'url'         => 'publish' === $post_status
-					? (string) \get_permalink( $state['post'] )
-					: (string) \get_edit_post_link( $state['post'], 'raw' ),
-			];
+			return $told + [ 'status' => 'approved' ] + self::saved( $state['post'] );
 		}
 
 		if ( 'waiting' === $status ) {
@@ -204,7 +200,38 @@ final class OutsideSuggestion {
 
 		return $told + [
 			'status' => 'not_waiting',
-			'note'   => 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page.',
+			'note'   => 'discarded' === OutsideCard::pressed( $found )
+				? 'The person discarded it on Plume\'s card.'
+				: 'It was discarded, ran out of time, or the content changed. A suggested change to a WordPress page also stops waiting once the person saves the page.',
+		];
+	}
+
+	/**
+	 * Where a suggestion is reviewed in Plume.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $chat_id Its chat.
+	 * @return string
+	 */
+	public static function review_url( int $chat_id ): string {
+		return \admin_url( 'admin.php?page=plume&chat=' . $chat_id );
+	}
+
+	/**
+	 * The status and address of a post a suggestion was saved as.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id The saved post.
+	 * @return array{post_status: string, url: string}
+	 */
+	public static function saved( int $post_id ): array {
+		$status = (string) \get_post_status( $post_id );
+
+		return [
+			'post_status' => $status,
+			'url'         => 'publish' === $status
+				? (string) \get_permalink( $post_id )
+				: (string) \get_edit_post_link( $post_id, 'raw' ),
 		];
 	}
 

@@ -192,7 +192,7 @@ final class EventSchema {
 		'suggestion_approved' => [
 			'where' => [
 				'type'   => 'enum',
-				// 'card' is reserved for a future card-based approval path; only 'plume' is emitted today.
+				// 'card' is the card an AI app draws, 'plume' is Plume's own screens.
 				'values' => [ 'plume', 'card' ],
 			],
 		],

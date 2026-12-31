@@ -26,6 +26,7 @@ use Plume\Settings\ProviderSettings;
 use Plume\Telemetry\Consent;
 use Plume\Telemetry\Telemetry;
 use Plume\Tiers\TierManager;
+use Plume\Tools\OutsideApps;
 use Plume\Tools\OutsideServer;
 use Plume\Tools\ToolPermissions;
 use Plume\Voice\SiteVoice;
@@ -64,16 +65,21 @@ class SettingsRestController {
 					'callback' => [ $this, 'save_settings' ],
 					'args'     => [
 						// No `default`, as below.
-						'other_ai_apps'    => [ 'type' => 'boolean' ],
+						'other_ai_apps'         => [ 'type' => 'boolean' ],
+						// Application passwords of the person's apps that may approve on Plume's card.
+						'other_ai_apps_allowed' => [
+							'type'  => 'array',
+							'items' => [ 'type' => 'string' ],
+						],
 						// Core refuses any other value with a 400. No `default`, as below.
-						'who_can_use'      => [
+						'who_can_use'           => [
 							'type' => 'string',
 							'enum' => Access::levels(),
 						],
 						// The choices include whichever AIs are connected in WordPress, so this is a
 						// callback and not an `enum`. No `default`: save_settings() guards on null,
 						// so a default would rewrite the option on every unrelated save.
-						'image_provider'   => [
+						'image_provider'        => [
 							'type'              => 'string',
 							'validate_callback' => static fn( $value ) => is_string( $value ) && ProviderFactory::is_image_choice( $value )
 								? true
@@ -82,7 +88,7 @@ class SettingsRestController {
 						// What the assistant may do without asking, per action. The same schema
 						// rules as above: a nested `enum` and no callbacks, so core refuses an
 						// unknown action or mode with a 400 before save_settings() runs.
-						'tool_permissions' => [
+						'tool_permissions'      => [
 							'type'                 => 'object',
 							'properties'           => array_fill_keys(
 								array_keys( ToolPermissions::actions() ),
@@ -139,7 +145,7 @@ class SettingsRestController {
 	 *                     includes modules enabled by default.
 	 * @since 2.4.0 Adds `api_key_sources` ('env', 'stored' or '' per provider).
 	 * @since 2.7.0 A key a choice of connection set aside still reads as set.
-	 * @since NEXT_VERSION Adds `who_can_use`, `other_ai_apps` and `other_ai_apps_server`.
+	 * @since NEXT_VERSION Adds `who_can_use`, `other_ai_apps`, `other_ai_apps_server`, `other_ai_apps_list` and `other_ai_apps_allowed`.
 	 * @since 2.4.0 Adds `image_route` (`automatic`, `show`, `url`), which says whether
 	 *                     to offer Automatic as the image provider and a link to WordPress's
 	 *                     Connectors screen.
@@ -164,6 +170,8 @@ class SettingsRestController {
 		}
 		$api_keys['ollama_url'] = sanitize_text_field( (string) get_option( 'plume_ollama_url', '' ) );
 
+		$other_ai_apps = OutsideServer::is_on();
+
 		$data = [
 			'default_provider'     => sanitize_text_field( (string) get_option( 'plume_default_provider', 'claude' ) ),
 			// The model chat asks the default provider for; '' is that provider's default.
@@ -187,7 +195,7 @@ class SettingsRestController {
 			// Who may use Plume: one of Access::levels().
 			'who_can_use'          => Access::level(),
 			// Whether other AI apps may read this site and suggest changes, and how one connects.
-			'other_ai_apps'        => OutsideServer::is_on(),
+			'other_ai_apps'        => $other_ai_apps,
 			'other_ai_apps_server' => OutsideServer::how_to_connect(),
 			'share_usage_stats'    => ProxyClient::shares_usage_stats(),
 			// Note: intentionally snake_case to match WP REST convention; JS reads this as `settings.is_paid`.
@@ -199,6 +207,15 @@ class SettingsRestController {
 			'telemetry_consent'    => Consent::get(),
 			'telemetry_available'  => Telemetry::is_available(),
 		];
+
+		// The person's own apps only: nobody allows an app for someone else.
+		$apps = $other_ai_apps ? OutsideApps::listed( get_current_user_id() ) : [
+			'apps'    => [],
+			'allowed' => [],
+		];
+
+		$data['other_ai_apps_list']    = $apps['apps'];
+		$data['other_ai_apps_allowed'] = $apps['allowed'];
 
 		return rest_ensure_response( $data );
 	}
@@ -322,6 +339,10 @@ class SettingsRestController {
 		$other_ai_apps = $request->get_param( 'other_ai_apps' );
 		if ( null !== $other_ai_apps ) {
 			OutsideServer::set( rest_sanitize_boolean( $other_ai_apps ) );
+		}
+		$allowed_apps = $request->get_param( 'other_ai_apps_allowed' );
+		if ( is_array( $allowed_apps ) ) {
+			OutsideApps::allow( get_current_user_id(), array_map( 'sanitize_key', $allowed_apps ) );
 		}
 
 		if ( isset( $params['share_usage_stats'] ) ) {

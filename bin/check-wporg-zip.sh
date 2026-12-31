@@ -39,6 +39,14 @@ for ENTRY in admin settings editor seo images commands designer; do
     fi
 done
 
+# The card drawn inside AI apps is put into its page by PHP, and has no right to left copy.
+for FILE in index.js index.asset.php index.css; do
+    if ! grep -qE "^[^/]+/assets/card/${FILE//./\\.}\$" <<< "$ZIP_LIST"; then
+        echo "check-wporg-zip: assets/card/${FILE} is missing. Run 'npm run build' before packaging." >&2
+        FAILED=1
+    fi
+done
+
 # Pictures that are not built but must travel with the plugin: the photo on the first screen's
 # sample page and the picture on the Plan and usage card.
 for PICTURE in cafe site-setup; do

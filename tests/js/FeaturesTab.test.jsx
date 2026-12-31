@@ -310,6 +310,38 @@ describe( 'FeaturesTab', () => {
 			).not.toBeNull();
 		} );
 
+		it( 'lets the person choose which of their apps may approve', async () => {
+			const setDraft = jest.fn();
+			const settings = {
+				other_ai_apps: true,
+				other_ai_apps_server: server,
+				other_ai_apps_list: [
+					{
+						id: 'one',
+						name: 'Claude Desktop',
+						used: 'Created today',
+					},
+					{ id: 'two', name: 'Cursor', used: 'Created today' },
+				],
+				other_ai_apps_allowed: [ 'two' ],
+			};
+			await render( settings, { setDraft } );
+			const box = ( name ) =>
+				container.querySelector(
+					`input[aria-label="Approve in ${ name }"]`
+				);
+			expect( box( 'Claude Desktop' ).checked ).toBe( false );
+			expect( box( 'Cursor' ).checked ).toBe( true );
+
+			await act( async () => {
+				box( 'Claude Desktop' ).click();
+			} );
+
+			expect( setDraft ).toHaveBeenCalledWith( {
+				other_ai_apps_allowed: [ 'two', 'one' ],
+			} );
+		} );
+
 		it( 'offers only the MCP plugin to install while it is missing', async () => {
 			await render( {
 				other_ai_apps: false,
@@ -336,7 +368,9 @@ describe( 'FeaturesTab', () => {
 					install_url: '',
 				},
 			} );
-			expect( container.querySelector( '.plume-other-ai-apps' ) ).toBeNull();
+			expect(
+				container.querySelector( '.plume-other-ai-apps' )
+			).toBeNull();
 		} );
 	} );
 } );

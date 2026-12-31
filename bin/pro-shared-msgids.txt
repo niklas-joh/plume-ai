@@ -34,5 +34,6 @@ Stop
 Try again
 Undo
 Use %s
+View post
 Write a post
 Writing…

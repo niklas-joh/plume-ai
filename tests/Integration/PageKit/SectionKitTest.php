@@ -148,6 +148,7 @@ class SectionKitTest extends IntegrationTestCase {
 		foreach ( self::lists( 'every-section' ) + self::lists( 'pages' ) as $name => $list ) {
 			$markup = SectionKit::for_look( $look )->page( $list, true );
 			$this->assertIsString( $markup, $name );
+			$this->assertDoesNotMatchRegularExpression( '~<div[^>]*>\s+</div>~', $markup, 'The editor saves an empty column without a space, and the section would not be known again.' );
 
 			foreach ( self::flatten( parse_blocks( $markup ) ) as $block ) {
 				$this->assertStringStartsWith( 'core/', (string) $block['blockName'], $name );

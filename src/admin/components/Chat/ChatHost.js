@@ -20,6 +20,9 @@ const NO_GUARD = { isDirty: false, blockedReason: null };
  * @property {Function} execute    Applies a plan, `( plan, data )`.
  * @property {Function} noteReply  Told about every reply body.
  * @property {Function} isOpenPost Whether a post ID is the post open beside the chat.
+ * @property {?Function} applyHere Puts a kept change into the open page, `( change )`;
+ *                                 else null.
+ * @property {Function} useIsUsed  Hook: whether a kept change has been applied here.
  * @property {Function} useGuard   Hook: what the open post's state means for a waiting plan.
  * @property {Function} usePickedPart Hook: the part picked in the editor, `{ id, words, label, remove }`, or null.
  * @property {Function} useIsChanging Hook: whether a change to the open post is being worked out.
@@ -46,6 +49,8 @@ export const OWN_SCREEN = {
 	execute: executePlan,
 	noteReply: () => {},
 	isOpenPost: () => false,
+	applyHere: null,
+	useIsUsed: () => false,
 	useGuard: () => NO_GUARD,
 	usePickedPart: () => null,
 	useIsChanging: () => false,

@@ -7,6 +7,7 @@
 import React from 'react';
 import { act } from 'react';
 import {
+	applyHere,
 	changePost,
 	PostChangeCard,
 	PostChangeMarks,
@@ -21,6 +22,7 @@ const mockActions = {
 	refuse: jest.fn(),
 	ask: jest.fn(),
 	cancel: jest.fn(),
+	applyKept: jest.fn(),
 };
 const mockNotices = { createNotice: jest.fn(), removeNotice: jest.fn() };
 const mockUndo = jest.fn();
@@ -191,6 +193,12 @@ describe( 'changePost', () => {
 
 		expect( mockActions.ask ).not.toHaveBeenCalled();
 	} );
+} );
+
+it( 'hands a kept change to the editor to apply', () => {
+	applyHere( 12, 'kept-1' );
+
+	expect( mockActions.applyKept ).toHaveBeenCalledWith( 12, 'kept-1' );
 } );
 
 describe( 'the picked part', () => {

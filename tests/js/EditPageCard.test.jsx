@@ -6,6 +6,10 @@
 import React from 'react';
 import { act } from 'react';
 import EditPageCard from '../../src/admin/components/Chat/EditPageCard';
+import {
+	ChatHostContext,
+	OWN_SCREEN,
+} from '../../src/admin/components/Chat/ChatHost';
 import mountRoot from './helpers/mountRoot';
 
 const CARD = {
@@ -99,7 +103,8 @@ it( 'keeps a new section’s heading off its text and names another by its headi
 				{
 					op: 'add_section',
 					side: 'after',
-					target_words: 'Order by 18 December\nPanettone and stollen.',
+					target_words:
+						'Order by 18 December\nPanettone and stollen.',
 					after: 'Gift vouchers\nLet them choose.',
 				},
 			],
@@ -126,7 +131,10 @@ it( 'shows bracketed gaps and links as words, not as marks', () => {
 					op: 'table',
 					before: [ [ 'Saturday', '\\[opening hours\\]' ] ],
 					after: [
-						[ 'Saturday', '[**Closed**](/visit/) \\* bank holidays' ],
+						[
+							'Saturday',
+							'[**Closed**](/visit/) \\* bank holidays',
+						],
 					],
 				},
 			],
@@ -169,4 +177,76 @@ it( 'offers nothing once the page cannot be changed', () => {
 
 	expect( container.querySelector( 'a, button' ) ).toBeNull();
 	expect( container.textContent ).toContain( 'cannot be changed from here' );
+} );
+
+describe( 'beside that page in the editor', () => {
+	const READY = {
+		...CARD,
+		change: 'kept-1',
+		preview: {
+			answer: 'I have the new hours ready.',
+			changes: [ { op: 'text', before: 'Open daily', after: '10 to 5' } ],
+			addresses: { added: [], removed: [] },
+		},
+	};
+	const applyHere = jest.fn();
+	const beside = ( card, { isBusy = false, used = [] } = {} ) =>
+		act( () => {
+			root.render(
+				<ChatHostContext.Provider
+					value={ {
+						...OWN_SCREEN,
+						isOpenPost: ( id ) => id === 7,
+						useIsChanging: () => isBusy,
+						useIsUsed: ( change ) => used.includes( change ),
+						applyHere,
+					} }
+				>
+					<EditPageCard card={ card } />
+				</ChatHostContext.Provider>
+			);
+		} );
+	const button = () => container.querySelector( 'button' );
+
+	beforeEach( () => applyHere.mockReset() );
+
+	it( 'applies the change where the page is, with nothing to open', () => {
+		beside( READY );
+
+		expect( container.querySelector( 'a' ) ).toBeNull();
+		expect( button().textContent ).toBe( 'Apply it' );
+		act( () => button().click() );
+
+		expect( applyHere ).toHaveBeenCalledWith( 'kept-1' );
+	} );
+
+	it( 'no longer lists or offers a change already applied here', () => {
+		beside( READY, { used: [ 'kept-1' ] } );
+
+		expect( button() ).toBeNull();
+		expect( container.textContent ).not.toContain( 'After: 10 to 5' );
+	} );
+
+	it( 'takes no press while another change is running', async () => {
+		beside( READY, { isBusy: true } );
+
+		await act( async () => button().click() );
+
+		expect( applyHere ).not.toHaveBeenCalled();
+	} );
+
+	it( 'offers nothing when there is no change to apply', () => {
+		beside( CARD );
+
+		expect( container.textContent ).toBe( 'Visit us' );
+		expect( container.querySelector( 'a, button' ) ).toBeNull();
+	} );
+
+	it( 'still links to another page', () => {
+		beside( { ...CARD, id: 9 } );
+
+		expect( container.querySelector( 'a' ).textContent ).toBe(
+			'Open the page to change it'
+		);
+	} );
 } );

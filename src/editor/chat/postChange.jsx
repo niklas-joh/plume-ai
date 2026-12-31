@@ -235,6 +235,38 @@ function askAgain() {
 }
 
 /**
+ * Puts a change chat kept on Plume's own screen into the open page. What
+ * happens shows above the message box.
+ *
+ * @example
+ * applyHere( 7, card.change );
+ *
+ * @param {number} postId Page open in the editor.
+ * @param {string} change The change kept by the server.
+ */
+export function applyHere( postId, change ) {
+	registerStore();
+	dispatch( STORE_NAME ).applyKept( postId, change );
+}
+
+/**
+ * Whether a kept change has been applied here, so it is not offered again.
+ *
+ * @example
+ * const isUsed = useIsUsed( card.change );
+ *
+ * @param {string} [change] The change kept by the server.
+ * @return {boolean} True once the server has handed it over.
+ */
+export function useIsUsed( change ) {
+	return useSelect(
+		( read ) =>
+			Boolean( read( STORE_NAME )?.getState().used?.includes( change ) ),
+		[ change ]
+	);
+}
+
+/**
  * Under the reply that asked: that the change is being made, what it did, or
  * why nothing changed.
  *

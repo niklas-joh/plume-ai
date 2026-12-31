@@ -4,6 +4,7 @@ import { Button } from '@wordpress/components';
 import ChangeList from '../../../shared/ChangeList';
 import ElementorCard, { SavedPage } from './ElementorCard';
 import { PageChangeContext } from './usePageChange';
+import { useChatHost } from './ChatHost';
 import { keepAsk } from '../../../shared/askKey';
 import { editorLink, openChatId } from './chatAddress';
 import './page-card.css';
@@ -14,6 +15,8 @@ import './page-card.css';
  * it and says what was done. Where there is no room for that, the card shows what will change and
  * opens the page to apply it, once, without saving. Otherwise one button opens
  * the page in the WordPress editor with the person's words waiting in the box.
+ * Beside that page in the editor there is nothing to open: the change is
+ * applied where it is, and a card with no change has no button.
  *
  * @example
  * <EditPageCard card={ message.edit_card } />
@@ -133,6 +136,11 @@ function BlockPageCard( { card } ) {
  * @return {ReactElement}
  */
 function Waiting( { card, preview, ready, keepRequest } ) {
+	// A change applied here is listed above the box, as done.
+	const isUsed = useChatHost().useIsUsed( card.change );
+	if ( isUsed ) {
+		return null;
+	}
 	return (
 		<>
 			{ ready && (
@@ -143,18 +151,11 @@ function Waiting( { card, preview, ready, keepRequest } ) {
 				/>
 			) }
 			{ card.edit_url ? (
-				<Button
-					__next40pxDefaultSize
-					variant="primary"
-					href={ card.edit_url }
-					onClick={ keepRequest }
-					// A new tab gets a copy of what is kept here.
-					onAuxClick={ keepRequest }
-				>
-					{ ready
-						? __( 'Open the page and apply it', 'plume' )
-						: __( 'Open the page to change it', 'plume' ) }
-				</Button>
+				<PageButton
+					card={ card }
+					ready={ ready }
+					keepRequest={ keepRequest }
+				/>
 			) : (
 				<p className="plume-page-card__note">
 					{ __(
@@ -164,5 +165,51 @@ function Waiting( { card, preview, ready, keepRequest } ) {
 				</p>
 			) }
 		</>
+	);
+}
+
+/**
+ * The way on to the page, or the change applied in place where that page is the
+ * one open beside the chat.
+ *
+ * @param {Object}   props
+ * @param {Object}   props.card        The reply's `edit_card`.
+ * @param {boolean}  props.ready       Whether there is a change to apply.
+ * @param {Function} props.keepRequest Leaves the words for the editor.
+ * @return {?ReactElement}
+ */
+function PageButton( { card, ready, keepRequest } ) {
+	const { isOpenPost, applyHere, useIsChanging } = useChatHost();
+	const isBusy = useIsChanging();
+
+	if ( ! isOpenPost( card.id ) ) {
+		return (
+			<Button
+				__next40pxDefaultSize
+				variant="primary"
+				href={ card.edit_url }
+				onClick={ keepRequest }
+				// A new tab gets a copy of what is kept here.
+				onAuxClick={ keepRequest }
+			>
+				{ ready
+					? __( 'Open the page and apply it', 'plume' )
+					: __( 'Open the page to change it', 'plume' ) }
+			</Button>
+		);
+	}
+	if ( ! ready ) {
+		return null;
+	}
+	return (
+		<Button
+			__next40pxDefaultSize
+			variant="primary"
+			disabled={ isBusy }
+			accessibleWhenDisabled
+			onClick={ () => applyHere?.( card.change ) }
+		>
+			{ __( 'Apply it', 'plume' ) }
+		</Button>
 	);
 }

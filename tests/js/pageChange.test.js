@@ -369,6 +369,8 @@ describe( 'the change store', () => {
 		expect( state.toCheck ).toEqual( [
 			{ label: 'Price', text: '[price]' },
 		] );
+		// So that no card offers it again, however it was asked for.
+		expect( state.used ).toEqual( [ 'kept-1' ] );
 	} );
 
 	it( 'sends nothing for a page with unsaved changes, and says so as the kept change', async () => {
@@ -379,6 +381,7 @@ describe( 'the change store', () => {
 		expect( apiFetch ).not.toHaveBeenCalled();
 		expect( state ).toMatchObject( { tag: 'kept', isFinal: true } );
 		expect( state.error ).toContain( 'not saved' );
+		expect( state.used ).toEqual( [] );
 	} );
 
 	it( 'says so when the server can no longer apply the change', async () => {
@@ -393,6 +396,7 @@ describe( 'the change store', () => {
 		expect( replaced ).toBeNull();
 		expect( state.tag ).toBe( 'kept' );
 		expect( state.error ).toContain( 'has changed' );
+		expect( state.used ).toEqual( [] );
 	} );
 
 	describe( 'a waiting change to a post', () => {

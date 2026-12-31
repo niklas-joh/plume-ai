@@ -46,10 +46,12 @@ import useOpenPost, {
 import usePlacedNode from './usePlacedNode';
 import useKeptAsk from './useKeptAsk';
 import {
+	applyHere,
 	changePost,
 	PostChangeCard,
 	PostChangeMarks,
 	useIsChanging,
+	useIsUsed,
 	usePickedPart,
 } from './postChange';
 import DesignPanel, { DesignControl, DesignStatus } from '../page/DesignPanel';
@@ -529,6 +531,8 @@ function ChatColumn( { postId } ) {
 			useIsChanging,
 			changePost,
 			PostChangeCard,
+			applyHere: ( change ) => applyHere( postId, change ),
+			useIsUsed,
 			designControl: design.control,
 			aboveComposer,
 			startWords: kept.words,

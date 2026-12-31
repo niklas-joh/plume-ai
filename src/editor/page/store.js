@@ -35,6 +35,8 @@ const DEFAULT_STATE = {
 	toCheck: [],
 	// Which message of the chat asked, so that only its card shows the answer.
 	tag: null,
+	// Kept changes the server has handed over, which it will not give again.
+	used: [],
 };
 
 /**
@@ -87,6 +89,8 @@ export function reducer( state = DEFAULT_STATE, action ) {
 				result: null,
 				tag: action.tag ?? null,
 			};
+		case 'USED':
+			return { ...state, used: [ ...state.used, action.change ] };
 		case 'CANCEL':
 			return { ...state, controller: null, cancelled: true };
 		case 'DONE':
@@ -393,7 +397,7 @@ export const actions = {
 				actions.refuse(
 					KEPT_TAG,
 					__(
-						'This page has changes that are not saved, so nothing was changed. Save them, then ask again, which uses credits.',
+						'This page has changes that are not saved, so nothing was changed. Save them, then press Apply it.',
 						'plume'
 					)
 				)
@@ -407,6 +411,10 @@ export const actions = {
 			{ change },
 			KEPT_TAG
 		);
+		// Only an answer from the server leaves a result.
+		if ( select.getState().result ) {
+			dispatch( { type: 'USED', change } );
+		}
 	},
 
 	/**

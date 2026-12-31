@@ -29,10 +29,14 @@ const mockPost = {
 	picked: null,
 	changing: false,
 	change: jest.fn( () => Promise.resolve( null ) ),
+	apply: jest.fn(),
+	used: [],
 };
 jest.mock( '../../src/editor/chat/postChange', () => ( {
+	applyHere: ( postId, change ) => mockPost.apply( postId, change ),
 	usePickedPart: () => mockPost.picked,
 	useIsChanging: () => mockPost.changing,
+	useIsUsed: ( change ) => mockPost.used.includes( change ),
 	changePost: ( asked ) => mockPost.change( asked ),
 	PostChangeCard: ( { card } ) => <p>{ `Change for ${ card.run }` }</p>,
 	PostChangeMarks: () => null,
@@ -638,6 +642,61 @@ describe( 'the chat beside the post', () => {
 		expect( links ).toEqual( [
 			'http://localhost/edit-99?plume_chat=1&plume_conversation=9',
 		] );
+	} );
+
+	it( 'offers no "Open the page" for the page already open', async () => {
+		await mount( {
+			list: [ { id: 9 } ],
+			messages: [ 12, 99 ].map( ( postId ) => ( {
+				id: postId,
+				role: 'assistant',
+				content: 'Made.',
+				page_card: {
+					id: `list-${ postId }`,
+					title: `Page ${ postId }`,
+					sections: 3,
+					state: 'made',
+					edit_url: `/wp-admin/post.php?post=${ postId }&action=edit`,
+				},
+			} ) ),
+		} );
+
+		const links = Array.from( column().querySelectorAll( 'a' ) )
+			.filter( ( a ) => a.textContent === 'Open the page' )
+			.map( ( a ) => a.getAttribute( 'href' ) );
+		expect( links ).toHaveLength( 1 );
+		expect( links[ 0 ] ).toContain( 'post=99' );
+	} );
+
+	it( 'applies a carried change to the page already open', async () => {
+		await mount( {
+			list: [ { id: 9 } ],
+			messages: [
+				{
+					id: 1,
+					role: 'assistant',
+					content: 'Ready.',
+					edit_card: {
+						id: 12,
+						title: 'Visit us',
+						request: 'New hours',
+						edit_url: '/wp-admin/post.php?post=12&action=edit',
+						change: 'kept-1',
+						preview: {
+							answer: '',
+							changes: [
+								{ op: 'text', before: 'Daily', after: '10' },
+							],
+							addresses: { added: [], removed: [] },
+						},
+					},
+				},
+			],
+		} );
+
+		await click( 'Apply it', column() );
+
+		expect( mockPost.apply ).toHaveBeenCalledWith( 12, 'kept-1' );
 	} );
 
 	it( 'locks saving when a reply says the open post was already changed', async () => {

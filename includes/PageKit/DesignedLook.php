@@ -16,9 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * The same sections as core blocks, with class names in place of set sizes and colours, so that
- * the styling kept on each section's block decides how it looks. That styling is WordPress's own,
- * so the page keeps its design without Plume.
+ * The same sections as core blocks, each with the design in its own settings where the editor has
+ * a control for it, and in CSS kept on the section's block where it has none. Both are WordPress's
+ * own, so the page keeps its design without Plume.
  *
  * @since NEXT_VERSION
  */
@@ -102,7 +102,7 @@ final class DesignedLook extends SectionKit {
 				self::lines( $s['text'], 'pl-text' ),
 			]
 		);
-		$actions = $this->plain_buttons( $s['buttons'], $s['tone'] );
+		$actions = $this->plain_buttons( $s['buttons'] );
 
 		// A picture sits beside the words where there is room for both.
 		$beside = in_array( $s['type'], [ 'hero', 'media' ], true ) && null !== $s['picture'] ? 'center' : null;
@@ -148,13 +148,14 @@ final class DesignedLook extends SectionKit {
 
 		$shared  = (array) ( $this->made['every'] ?? [] );
 		$screens = (array) ( $this->made['sections'][ self::section_key( $s ) ] ?? [] );
+		$all     = DesignCss::join( $this->base( $s['tone'], $s['columns'] ), $css_beside, $shared['all'] ?? '', $screens['all'] ?? '' );
 		$css     = [
-			'all'    => DesignCss::join( $this->base( $s['tone'], $s['columns'] ), $css_beside, $shared['all'] ?? '', $screens['all'] ?? '', self::guard() ),
-			'tablet' => DesignCss::join( $shared['tablet'] ?? '', $screens['tablet'] ?? '' ),
-			'mobile' => DesignCss::join( $shared['mobile'] ?? '', $screens['mobile'] ?? '' ),
+			'all'    => DesignCss::join( BlockSettings::over( $all, false ), self::guard() ),
+			'tablet' => BlockSettings::over( DesignCss::join( $shared['tablet'] ?? '', $screens['tablet'] ?? '' ), true ),
+			'mobile' => BlockSettings::over( DesignCss::join( $shared['mobile'] ?? '', $screens['mobile'] ?? '' ), true ),
 		];
 
-		return Blocks::group(
+		$section = Blocks::group(
 			self::wrapped( $inner, 'pl-inner', $beside ),
 			[
 				'full'     => true,
@@ -163,6 +164,9 @@ final class DesignedLook extends SectionKit {
 				'css'      => $css,
 			]
 		);
+
+		// Into the blocks' own settings too, where the editor shows them and a theme cannot beat them.
+		return BlockSettings::apply( $section, $all );
 	}
 
 	/**
@@ -195,7 +199,7 @@ final class DesignedLook extends SectionKit {
 					self::line( self::text( $item['detail'] ), 'pl-price' ),
 					self::line( $item['text'], 'pl-item-text' ),
 					Blocks::list_of( $item['points'] ),
-					$this->plain_buttons( $item['buttons'], $s['tone'] ),
+					$this->plain_buttons( $item['buttons'] ),
 				],
 				default   => [
 					$this->framed( $item['picture'] ),
@@ -265,33 +269,19 @@ final class DesignedLook extends SectionKit {
 	}
 
 	/**
-	 * Buttons in no colours of their own, so that the design gives them and they follow a part it
-	 * repaints. A classic theme may paint every button in its brand colour, so there they state
-	 * their own on that colour.
+	 * Buttons in no colours of their own: the design's are written into them with the rest of it.
 	 *
 	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
-	 * @param string                                         $tone    Tone of the section.
 	 * @return string
 	 */
-	private function plain_buttons( array $buttons, string $tone ): string {
-		$on      = $this->surfaces()['accent'];
-		$colours = 'accent' === $tone && ! \wp_is_block_theme()
-			? [
-				'fill'    => [
-					'bg'   => $on['text'],
-					'text' => $on['bg'],
-				],
-				'outline' => [
-					'bg'   => $on['bg'],
-					'text' => $on['text'],
-				],
-			]
-			: [
+	private function plain_buttons( array $buttons ): string {
+		return Blocks::buttons(
+			$this->escaped( $buttons ),
+			[
 				'fill'    => [],
 				'outline' => [],
-			];
-
-		return Blocks::buttons( $this->escaped( $buttons ), $colours );
+			]
+		);
 	}
 
 	/**
@@ -339,8 +329,8 @@ final class DesignedLook extends SectionKit {
 	 * @return string
 	 */
 	private static function guard(): string {
-		// Marked important, which nothing from the design can be. Colours, sizes and spacing are left
-		// alone, so that what the person changes in the editor shows.
+		// Marked important, which nothing the design says of the section itself can be. Colours, sizes
+		// and spacing are left alone, so that what the person changes in the editor shows.
 		return '&.wp-block-group{position:relative!important;overflow:clip!important;isolation:isolate!important;z-index:0!important;transform:none!important;inset:auto!important;clip-path:inset(0)!important;contain:layout!important;}';
 	}
 }

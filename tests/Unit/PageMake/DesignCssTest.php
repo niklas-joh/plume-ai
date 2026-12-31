@@ -38,6 +38,7 @@ class DesignCssTest extends TestCase {
 			// Words on a part painted in one of the page's colours have to show on it.
 			'a part painted a page colour'  => [ '& .pl-item{background:var(--pl-deep)}', '& .pl-item{--pl-bg:var(--pl-deep);--pl-ink:var(--pl-deep-ink);--pl-button:var(--pl-deep-ink);--pl-button-ink:var(--pl-deep);color:var(--pl-deep-ink);background:var(--pl-deep);}' ],
 			'a colour written for it wins'  => [ '& p::before{color:var(--pl-brand);background-color:var(--pl-soft)}', '& p::before{--pl-bg:var(--pl-soft);--pl-ink:var(--pl-soft-ink);--pl-button:var(--pl-brand);--pl-button-ink:var(--pl-brand-ink);color:var(--pl-soft-ink);color:var(--pl-brand);background-color:var(--pl-soft);}' ],
+			'a section type named with _'   => [ '&.pl-call_to_action .pl-inner{padding:1rem}', '&.pl-call-to-action .pl-inner{padding:1rem;}' ],
 		];
 	}
 

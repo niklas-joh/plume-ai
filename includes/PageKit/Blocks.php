@@ -815,7 +815,7 @@ final class Blocks {
 	 * @param string[]             $classes   Class names.
 	 * @return void
 	 */
-	private static function align( string $block, string $old_name, string $align, array &$attrs, array &$classes ): void {
+	public static function align( string $block, string $old_name, string $align, array &$attrs, array &$classes ): void {
 		if ( '' === $align ) {
 			return;
 		}

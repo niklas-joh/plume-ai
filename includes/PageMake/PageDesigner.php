@@ -131,7 +131,7 @@ final class PageDesigner {
 			'sidebar'      => 'Sidebar: a coloured rail down the left of the whole page, the same width and colour in every section so that it reads as one band. Paint it with a linear-gradient on each section. The words beside it are calm, with thin rules between items. '
 				. ( $one ? 'Make the rail clamp(0.75rem,6vw,11rem) wide and keep the words clear of it with padding-left.' : 'On a wide screen lay .pl-inner out as a grid with p.pl-detail in the rail and every other part beside it; on a phone the rail is a narrow band and there is one column.' ),
 			'poster'       => 'Poster: a gig poster, not a web page. Every section one flat block of strong colour, neighbours contrasting sharply. The headline fills the width, heavy, line height about 0.9, tight letters, capitals if it suits, and section headings nearly as large. Huge type next to small plain text, nothing medium. Items are big rows divided by thick rules. No rounded corners or shadows. The longest word must still fit 390px.',
-			self::SURPRISE => 'Surprise me: one strong idea that comes from what this page is about, carried through every section. Not quiet and plain, not a magazine, not tiles, not edge to edge pictures, not a side rail and not a type poster.',
+			self::SURPRISE => 'Surprise me: first work out from <site_data> what this business or site does. Then pick one visual idea from that trade that a visitor would recognise at once, taken from its materials, colours, shapes, tools or printed things, and carry it through every section. Suggest it with colour, shape, rules and small marks, with taste and never as a theme park. Not quiet and plain, not a magazine, not tiles, not edge to edge pictures, not a side rail and not a type poster.',
 		];
 	}
 
@@ -385,7 +385,7 @@ final class PageDesigner {
 	}
 
 	/**
-	 * The page as the AI sees it: what each section holds, with long words cut short.
+	 * The page as the AI sees it: what each section holds, with long text cut to its opening words.
 	 *
 	 * @param string            $title    Page title.
 	 * @param array<int, mixed> $sections Sections as kept.
@@ -396,20 +396,16 @@ final class PageDesigner {
 		$seen = array_map(
 			static function ( array $section ): array {
 				$items = (array) ( $section['items'] ?? [] );
+				$words = implode( ' ', array_merge( (array) ( $section['detail'] ?? [] ), (array) ( $section['text'] ?? [] ), (array) ( $section['points'] ?? [] ) ) );
 
 				return array_filter(
 					[
 						'type'    => $section['type'] ?? '',
 						'tone'    => $section['tone'] ?? '',
 						'title'   => $section['title'] ?? '',
-						'words'   => count(
-							(array) preg_split(
-								'/\s+/u',
-								implode( ' ', array_merge( (array) ( $section['text'] ?? [] ), (array) ( $section['points'] ?? [] ) ) ),
-								-1,
-								PREG_SPLIT_NO_EMPTY
-							)
-						),
+						'words'   => count( (array) preg_split( '/\s+/u', $words, -1, PREG_SPLIT_NO_EMPTY ) ),
+						// Enough to tell what the business does.
+						'opening' => \wp_trim_words( $words, 25, '' ),
 						'items'   => array_map( static fn( array $item ): string => (string) ( $item['title'] ?? '' ), $items ),
 						'buttons' => count( (array) ( $section['buttons'] ?? [] ) ),
 						'picture' => ! empty( $section['picture'] ) || array_filter( array_column( $items, 'picture' ) ),
@@ -422,6 +418,7 @@ final class PageDesigner {
 		$data = (string) \wp_json_encode(
 			[
 				'site'     => \get_bloginfo( 'name' ),
+				'tagline'  => \get_bloginfo( 'description' ),
 				'page'     => $title,
 				'sections' => $seen,
 			],

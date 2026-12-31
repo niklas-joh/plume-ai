@@ -148,6 +148,8 @@ final class DesignCss {
 	 */
 	private static function selector( string $selector ): ?string {
 		$selector = (string) preg_replace( '/\s+/', ' ', $selector );
+		// The AI is told the section types by name, and the class spells this one with hyphens.
+		$selector = str_replace( '.pl-call_to_action', '.pl-call-to-action', $selector );
 		$simple   = self::SIMPLE;
 		// Every step after the first names something. The first one goes down or stays: a sibling
 		// of the section is not part of it.

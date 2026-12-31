@@ -214,6 +214,55 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertNull( PageSource::of( $post_id ) );
 	}
 
+	public function test_the_ai_is_told_what_the_business_does(): void {
+		update_option( 'blogdescription', 'Bread and cakes on Mill Lane' );
+		$this->replies = [ self::good() ];
+
+		$this->ask( $this->planned() );
+
+		$sent = (string) wp_json_encode( $this->calls[0]['messages'] );
+		$this->assertStringContainsString( 'Bread and cakes on Mill Lane', $sent );
+		$this->assertStringContainsString( 'We are open every weekday.', $sent );
+	}
+
+	public function test_a_designs_values_show_in_the_editors_own_boxes_without_losing_a_colour(): void {
+		$id            = $this->planned();
+		$this->replies = [
+			self::design(
+				[
+					'every'    => [ 'all' => '' ],
+					'sections' => [
+						[ 'all' => 'padding:6rem 1rem;background-image:linear-gradient(90deg,transparent,white)' ],
+						[ 'all' => '' ],
+					],
+				]
+			),
+		];
+		$this->ask( $id );
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+
+		$post  = get_post( (int) PageList::get( $id )['post_id'] );
+		$style = parse_blocks( $post->post_content )[0]['attrs']['style'];
+
+		$this->assertSame( '6rem', $style['spacing']['padding']['top'] );
+		// The section has a background colour, so the gradient stays where it lies over it.
+		$this->assertArrayNotHasKey( 'gradient', $style['color'] ?? [] );
+		$this->assertStringContainsString( 'linear-gradient', $style['css'] );
+	}
+
+	public function test_centred_buttons_are_set_with_the_blocks_own_alignment(): void {
+		$design = self::design(
+			[
+				'every'    => [ 'all' => '& .wp-block-buttons{justify-content:center}' ],
+				'sections' => [ [ 'all' => '' ], [ 'all' => '' ] ],
+			]
+		);
+
+		preg_match( '/<!-- wp:buttons (\{.*?\}) -->/', $this->designed_order_page( $design ), $block );
+
+		$this->assertSame( 'center', json_decode( $block[1] ?? '{}', true )['layout']['justifyContent'] ?? '' );
+	}
+
 	public function test_styling_stays_with_its_section_when_one_above_is_left_out(): void {
 		$id            = $this->planned();
 		$this->replies = [ self::good() ];
@@ -250,7 +299,7 @@ class DesignForMeTest extends IntegrationTestCase {
 	/**
 	 * A page of cards and an accent section with a button, designed and saved.
 	 */
-	private function designed_order_page(): string {
+	private function designed_order_page( ?array $design = null ): string {
 		$id = ( new PageTools() )->plan(
 			[
 				'title'    => 'What we make',
@@ -287,7 +336,7 @@ class DesignForMeTest extends IntegrationTestCase {
 			],
 			get_current_user_id()
 		)['id'];
-		$this->replies = [ self::good() ];
+		$this->replies = [ $design ?? self::good() ];
 		$this->ask( $id );
 		( new PageMaker() )->make( $id, self::$editor_user_id );
 

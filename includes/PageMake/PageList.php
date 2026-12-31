@@ -63,9 +63,10 @@ final class PageList {
 	 * @param string                           $title    Page title.
 	 * @param array<int, mixed>                $sections Sections as the model sent them.
 	 * @param array<int, array<string,string>> $to_check Details the person has to fill in.
+	 * @param bool                             $light    Whether the page was asked to have no dark background.
 	 * @return string The list's ID.
 	 */
-	public static function add( int $user_id, string $title, array $sections, array $to_check ): string {
+	public static function add( int $user_id, string $title, array $sections, array $to_check, bool $light = false ): string {
 		$sections = self::with_layouts( $sections, $title );
 		$id       = \strtolower( \wp_generate_password( 24, false ) );
 		\add_option(
@@ -82,7 +83,7 @@ final class PageList {
 				'message'      => 0,
 				'post_id'      => 0,
 				'made'         => false,
-			],
+			] + ( $light ? [ 'background' => 'light' ] : [] ),
 			'',
 			false
 		);

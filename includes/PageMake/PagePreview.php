@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -41,10 +42,11 @@ final class PagePreview {
 	public static function document( array $lookup, string $look ): ?string {
 		[ $sections ] = PageMaker::still_usable( (array) $lookup['sections'] );
 		$theme        = ThemePages::for_page();
-		$design       = PageLooks::settings( $look );
+		$light        = DesignSettings::light( $lookup );
+		$design       = PageLooks::settings( $look ) + ( $light ? [ 'background' => 'light' ] : [] );
 		$content      = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], $theme['shows_title'] );
 
-		return \is_wp_error( $content ) ? null : self::of_content( $content, $theme['shows_title'], (string) $lookup['title'] );
+		return \is_wp_error( $content ) ? null : self::of_content( $content, $theme['shows_title'], (string) $lookup['title'], $light );
 	}
 
 	/**
@@ -54,9 +56,10 @@ final class PagePreview {
 	 * @param string $content     Block markup.
 	 * @param bool   $shows_title Whether the theme prints the page title above it.
 	 * @param string $title       Page title.
+	 * @param bool   $light       Whether the page was drawn with no dark background.
 	 * @return string
 	 */
-	public static function of_content( string $content, bool $shows_title, string $title ): string {
+	public static function of_content( string $content, bool $shows_title, string $title, bool $light = false ): string {
 		// A form plugin's markup needs its own scripts, so a box stands in for it.
 		$content = (string) preg_replace(
 			'/\[(?:contact-form-7|wpforms) id="\d+"\]/',
@@ -87,7 +90,7 @@ final class PagePreview {
 		return '<!DOCTYPE html><html><head><meta charset="utf-8"><base target="_blank"><style>' . self::escape_css_content( $css )
 			// The readability rules come after the theme's styles, which they are there to beat.
 			. '</style>' . $site['styles']
-			. '<style>' . self::escape_css_content( ThemePages::readable_css() ) . '</style>'
+			. '<style>' . self::escape_css_content( ThemePages::readable_css( $light ) ) . '</style>'
 			. '</head><body class="' . \esc_attr( implode( ' ', $site['classes'] ) ) . '">'
 			// The wrappers classic themes hang a page's background, type and spacing rules on.
 			. '<div class="wp-site-blocks site"><div class="site-main"><article class="content-bg"><div class="inside-article">'

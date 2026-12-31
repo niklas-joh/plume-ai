@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace Plume\PageMake;
 
+use Plume\PageKit\ThemeColours;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -178,7 +180,7 @@ final class ThemePages {
 			return;
 		}
 
-		self::add_style( self::readable_css() );
+		self::add_style( self::readable_css( PageSource::light( $post->ID ) ) );
 	}
 
 	/**
@@ -192,6 +194,11 @@ final class ThemePages {
 	public static function keep_readable_in_editor( array $settings, \WP_Block_Editor_Context $context ): array {
 		if ( $context->post instanceof \WP_Post && self::has_sections( $context->post ) ) {
 			$settings['styles'][] = [ 'css' => self::readable_css() ];
+			// The editor has no main element: its body is the page. The class is there so that a
+			// theme's own editor rule on body, which may load later, does not win.
+			if ( PageSource::light( $context->post->ID ) ) {
+				$settings['styles'][] = [ 'css' => self::light_css( 'body.editor-styles-wrapper', '.editor-styles-wrapper' ) ];
+			}
 		}
 
 		return $settings;
@@ -203,9 +210,10 @@ final class ThemePages {
 	 * shown, never what is saved in it.
 	 *
 	 * @since NEXT_VERSION
+	 * @param bool $light Whether the page was drawn with no dark background.
 	 * @return string Rules.
 	 */
-	public static function readable_css(): string {
+	public static function readable_css( bool $light = false ): string {
 		$themes = self::active_themes();
 		// The kit writes both classes wherever it sets colours. Buttons have their own.
 		$section = '.has-text-color.has-link-color';
@@ -256,7 +264,33 @@ final class ThemePages {
 			$css .= "{$section} .block-editor-block-list__block:not(.has-text-color),{$section} .block-editor-block-list__layout:not(.has-text-color){color:inherit}";
 		}
 
+		if ( $light ) {
+			$holds = ':root :where(main,.site-main,.entry-content)';
+			$css   = self::light_css( $holds, $holds ) . $css;
+		}
+
 		return $css;
+	}
+
+	/**
+	 * Rules that paint a light page's own part of the screen on a dark theme. The header and footer
+	 * keep the theme's colours. Each rule weighs no more than a theme's rule for headings or links,
+	 * so the colours of a section still win.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $page   What holds the page.
+	 * @param string $within What the headings and links sit in.
+	 * @return string Rules, or '' on a theme that is light already.
+	 */
+	private static function light_css( string $page, string $within ): string {
+		if ( ! ThemeColours::dark() ) {
+			return '';
+		}
+		$plain = ThemeColours::surfaces( '', true )['plain'];
+		$text  = $plain['text']['hex'];
+
+		return "{$page}{background:{$plain['bg']['hex']};color:{$text};margin-block:0}"
+			. "{$within} :where(:is(h1,h2,h3,h4,h5,h6,a:not(.wp-element-button)):not(.has-text-color)){color:inherit}";
 	}
 
 	/**

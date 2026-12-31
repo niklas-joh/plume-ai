@@ -12,6 +12,7 @@ namespace Plume\PageMake;
 use Plume\DB\ConversationStore;
 use Plume\PageEdit\InlineText;
 use Plume\PageKit\ContactForms;
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionList;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -269,7 +270,7 @@ final class PageMaker {
 		// A card sends the design it shows, which is only news when it is not the one kept with the list.
 		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
 		$look    = PageLooks::choose( $look ?? $list['look'] ?? null, $user_id );
-		$design  = PageLooks::settings( $look );
+		$design  = PageLooks::settings( $look ) + ( DesignSettings::light( $list ) ? [ 'background' => 'light' ] : [] );
 		$content = PageBuilder::draw( $sections, $design, $theme['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return new \WP_Error( $content->get_error_code(), \__( 'This page can no longer be built. Ask for it again in chat.', 'plume' ), [ 'status' => 422 ] );

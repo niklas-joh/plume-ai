@@ -97,6 +97,20 @@ final class PageSource {
 	}
 
 	/**
+	 * Whether a page was last drawn with no dark background.
+	 *
+	 * @since NEXT_VERSION
+	 * @param int $post_id The page.
+	 * @return bool
+	 */
+	public static function light( int $post_id ): bool {
+		$kept    = self::of( $post_id );
+		$designs = null === $kept ? [] : self::designs( $kept );
+
+		return [] !== $designs && DesignSettings::light( end( $designs )['design'] );
+	}
+
+	/**
 	 * The designs a page has been drawn in, the newest last.
 	 *
 	 * @since NEXT_VERSION
@@ -164,7 +178,7 @@ final class PageSource {
 
 		return [
 			'design'   => $design,
-			'surfaces' => ThemeColours::surfaces( $design['colour'] ),
+			'surfaces' => ThemeColours::surfaces( $design['colour'], DesignSettings::light( $design ) ),
 		];
 	}
 

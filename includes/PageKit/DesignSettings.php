@@ -58,7 +58,7 @@ final class DesignSettings {
 	 *
 	 * @since NEXT_VERSION
 	 * @param mixed $input Any of `style`, `colour`, `corners`, `spacing` and `headings`.
-	 * @return array{style: string, colour: string, corners: string, spacing: string, headings: string}
+	 * @return array{style: string, colour: string, corners: string, spacing: string, headings: string, background?: string}
 	 */
 	public static function clean( mixed $input ): array {
 		$input = \is_array( $input ) ? $input : [];
@@ -73,6 +73,22 @@ final class DesignSettings {
 			$out[ $key ] = \in_array( $value, $values, true ) && ( self::OWN[ $style ][ $key ] ?? '' ) !== $value ? $value : '';
 		}
 
+		// Set only when asked for, so that every other design stays as it was.
+		if ( self::light( $input ) ) {
+			$out['background'] = 'light';
+		}
+
 		return $out;
+	}
+
+	/**
+	 * Whether a design was asked to have no dark background.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed> $design Design, list entry, or tool arguments.
+	 * @return bool
+	 */
+	public static function light( array $design ): bool {
+		return 'light' === ( $design['background'] ?? '' );
 	}
 }

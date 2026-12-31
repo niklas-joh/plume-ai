@@ -1154,7 +1154,7 @@ final class PageChangeRequest {
 	private static function page_data( array $parts, array $page, array $input ): array {
 		$shown = [];
 		// Backgrounds, so that a new or swapped section can be chosen to fit.
-		$surfaces = $page['designed'] ? ThemeColours::surfaces( $page['design']['colour'] ?? '' ) : [];
+		$surfaces = $page['designed'] ? ThemeColours::surfaces( $page['design']['colour'] ?? '', DesignSettings::light( (array) $page['design'] ) ) : [];
 		foreach ( $parts as $number => $part ) {
 			$tone    = [] !== $surfaces && null !== $part['section'] ? SectionChange::tone( $part['node'], $surfaces ) : null;
 			$section = $page['section'][ $number ];

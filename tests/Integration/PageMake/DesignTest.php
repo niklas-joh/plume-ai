@@ -9,13 +9,16 @@ declare( strict_types=1 );
 
 namespace Plume\Tests\Integration\PageMake;
 
+use Plume\PageEdit\PageEditing;
 use Plume\PageKit\SectionKit;
 use Plume\PageMake\PageList;
 use Plume\PageMake\PageLooks;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageRedesign;
 use Plume\PageMake\PageRedraw;
 use Plume\PageMake\PageSource;
 use Plume\PageMake\PageTools;
+use Plume\PageMake\ThemePages;
 use Plume\Tests\Integration\IntegrationTestCase;
 
 /**
@@ -31,6 +34,8 @@ class DesignTest extends IntegrationTestCase {
 	}
 
 	public function tearDown(): void {
+		remove_filter( 'wp_theme_json_data_theme', [ self::class, 'dark_theme' ] );
+		wp_clean_theme_json_cache();
 		remove_theme_support( 'align-wide' );
 		parent::tearDown();
 	}
@@ -38,11 +43,12 @@ class DesignTest extends IntegrationTestCase {
 	/**
 	 * Keep a two section page as the chat tool does.
 	 *
+	 * @param array<string, mixed> $extra Further tool arguments.
 	 * @return string List ID.
 	 */
-	private function planned(): string {
+	private function planned( array $extra = [] ): string {
 		$result = ( new PageTools() )->plan(
-			[
+			$extra + [
 				'title'    => 'Opening hours',
 				'analysis' => 'A page.',
 				'sections' => [
@@ -232,5 +238,79 @@ class DesignTest extends IntegrationTestCase {
 			PageSource::META_KEY,
 			(array) $this->rest_do( 'GET', "/wp/v2/pages/{$post_id}" )->get_data()['meta']
 		);
+	}
+
+	/**
+	 * Give the theme a dark page.
+	 *
+	 * @param \WP_Theme_JSON_Data $data The theme's own settings.
+	 * @return \WP_Theme_JSON_Data
+	 */
+	public static function dark_theme( $data ) {
+		return $data->update_with(
+			[
+				'version' => 3,
+				'styles'  => [
+					'color' => [
+						'background' => '#0f172a',
+						'text'       => '#f1f5f9',
+					],
+				],
+			]
+		);
+	}
+
+	public function test_a_light_page_on_a_dark_theme_stays_light_when_its_design_changes(): void {
+		add_filter( 'wp_theme_json_data_theme', [ self::class, 'dark_theme' ] );
+		wp_clean_theme_json_cache();
+
+		$id = $this->planned( [ 'background' => 'light' ] );
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+		( new PageRedraw() )->redraw( $id, self::$editor_user_id, 'bold' );
+
+		$this->assertTrue( PageSource::light( $post_id ) );
+		$this->assertStringNotContainsString( 'background-color:#0f172a', get_post( $post_id )->post_content );
+		$this->assertStringContainsString( '.entry-content){background:#ffffff', $this->front_css( $post_id ) );
+		$this->assertStringContainsString( 'body.editor-styles-wrapper{background:#ffffff', $this->editor_css( $post_id ) );
+		$this->assertStringContainsString( 'never say you made it dark', PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id ) );
+		// The design is still the one picked, not a different one for being light.
+		$this->assertSame( 'bold', PageRedesign::label( end( PageSource::of( $post_id )['designs'] )['design'] )['design'] );
+	}
+
+	public function test_a_page_nobody_asked_to_be_light_keeps_the_theme_s_colours(): void {
+		add_filter( 'wp_theme_json_data_theme', [ self::class, 'dark_theme' ] );
+		wp_clean_theme_json_cache();
+
+		$rules = ( new PageTools() )->plan( [], get_current_user_id() )['rules'];
+		$id    = $this->planned();
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$post_id = (int) PageList::get( $id )['post_id'];
+
+		$this->assertStringContainsString( 'This theme is dark', $rules );
+		$this->assertFalse( PageSource::light( $post_id ) );
+		$this->assertStringNotContainsString( '.entry-content){background', $this->front_css( $post_id ) );
+		$this->assertStringNotContainsString( 'body.editor-styles-wrapper{background', $this->editor_css( $post_id ) );
+
+		// A change to the page cannot turn it light, and the model is told so.
+		$change = PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id );
+		$this->assertStringContainsString( 'cannot make its background light', $change );
+		$this->assertStringContainsString( 'call plan_page with from_page set to ' . $post_id . ', background "light"', $change );
+	}
+
+	private function front_css( int $post_id ): string {
+		wp_publish_post( $post_id );
+		$GLOBALS['wp_styles'] = null;
+		$this->go_to( get_permalink( $post_id ) );
+		ThemePages::keep_readable();
+		do_action( 'wp_enqueue_scripts' );
+
+		return implode( '', (array) wp_styles()->get_data( 'plume-made-page', 'after' ) );
+	}
+
+	private function editor_css( int $post_id ): string {
+		$settings = ThemePages::keep_readable_in_editor( [ 'styles' => [] ], new \WP_Block_Editor_Context( [ 'post' => get_post( $post_id ) ] ) );
+
+		return implode( '', array_column( $settings['styles'], 'css' ) );
 	}
 }

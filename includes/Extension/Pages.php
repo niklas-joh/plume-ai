@@ -844,7 +844,7 @@ final class Pages {
 			$drawn = self::drawn( $page );
 		}
 
-		return null === $drawn ? '' : PagePreview::of_content( $drawn['content'], $drawn['theme']['shows_title'], $drawn['title'] );
+		return null === $drawn ? '' : PagePreview::of_content( $drawn['content'], $drawn['theme']['shows_title'], $drawn['title'], isset( $page['post_id'] ) && ! isset( $page['sections'] ) && PageSource::light( (int) $page['post_id'] ) );
 	}
 
 	/**

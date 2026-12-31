@@ -266,4 +266,65 @@ class ThemeColoursTest extends IntegrationTestCase {
 			]
 		);
 	}
+
+	/**
+	 * Brand colours from very pale to deep.
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public static function brands(): array {
+		return [
+			'very pale' => [ '#fef3c7' ],
+			'pale'      => [ '#ffd166' ],
+			'mid-tone'  => [ '#06b6d4' ],
+			'deep'      => [ '#2563eb' ],
+		];
+	}
+
+	/**
+	 * A light page on a dark theme has no dark background, and its words, links and buttons still
+	 * stand out, whatever the brand colour.
+	 *
+	 * @dataProvider brands
+	 *
+	 * @param string $brand The theme's brand colour.
+	 * @return void
+	 */
+	public function test_a_light_page_on_a_dark_theme_is_light_and_readable( string $brand ): void {
+		$this->theme_has( [ 'accent' => $brand ] + self::themes()['dark'][0], self::themes()['dark'][1] );
+
+		$surfaces = ThemeColours::surfaces( '', true );
+		$page     = $surfaces['plain']['bg']['hex'];
+
+		$this->assertTrue( ThemeColours::dark() );
+		foreach ( $surfaces as $tone => $surface ) {
+			$background = $surface['bg']['hex'];
+			$fill       = $surface['button']['bg']['hex'];
+			// Light means black stands out on it more than white does.
+			$this->assertGreaterThan( ThemeColours::contrast( $background, '#ffffff' ), ThemeColours::contrast( $background, '#000000' ), "$tone background" );
+			foreach ( [ 'text', 'link' ] as $part ) {
+				$this->assertGreaterThanOrEqual( 4.5, ThemeColours::contrast( $background, $surface[ $part ]['hex'] ), "$tone $part" );
+			}
+			$this->assertGreaterThanOrEqual( 4.5, ThemeColours::contrast( $fill, $surface['button']['text']['hex'] ), "$tone button words" );
+			$this->assertGreaterThanOrEqual( 3, ThemeColours::contrast( $fill, $background ), "$tone button" );
+			$this->assertGreaterThanOrEqual( 3, ThemeColours::contrast( $fill, $page ), "$tone button on the page" );
+		}
+	}
+
+	/**
+	 * Asking for a light page on a theme that is light already keeps the theme's page.
+	 *
+	 * @return void
+	 */
+	public function test_a_light_theme_keeps_its_own_page_on_a_light_request(): void {
+		$this->theme_has( self::themes()['light'][0], self::themes()['light'][1] );
+
+		$surfaces = ThemeColours::surfaces( '', true );
+
+		$this->assertFalse( ThemeColours::dark() );
+		$this->assertSame( ThemeColours::surfaces()['plain']['bg']['hex'], $surfaces['plain']['bg']['hex'] );
+		foreach ( $surfaces as $tone => $surface ) {
+			$this->assertGreaterThan( ThemeColours::contrast( $surface['bg']['hex'], '#ffffff' ), ThemeColours::contrast( $surface['bg']['hex'], '#000000' ), $tone );
+		}
+	}
 }

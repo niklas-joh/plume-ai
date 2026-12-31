@@ -118,10 +118,21 @@ final class ThemeColours {
 	 * @since 2.7.0
 	 * @param string $colour Name of a theme colour to use as the brand colour. One the theme no longer
 	 *                       has, or that does not stand out from the page, gives the theme's own.
+	 * @param bool   $light  Whether no tone may be dark, whatever the theme's own page is.
 	 * @return array<string, array{bg: array, text: array, link: array, button: array{bg: array, text: array}}>
 	 */
-	public static function surfaces( string $colour = '' ): array {
-		return ( new self() )->build( $colour );
+	public static function surfaces( string $colour = '', bool $light = false ): array {
+		return ( new self() )->build( $colour, $light );
+	}
+
+	/**
+	 * Whether the theme draws its pages light on dark.
+	 *
+	 * @since NEXT_VERSION
+	 * @return bool
+	 */
+	public static function dark(): bool {
+		return ! self::is_light( self::surfaces()['plain']['bg']['hex'] );
 	}
 
 	/**
@@ -219,9 +230,10 @@ final class ThemeColours {
 	 *
 	 * @since 2.7.0
 	 * @param string $colour As for surfaces().
+	 * @param bool   $light  As for surfaces().
 	 * @return array<string, array<string, array>>
 	 */
-	private function build( string $colour = '' ): array {
+	private function build( string $colour = '', bool $light = false ): array {
 		$theme = $this->theme_values();
 		$this->read_palette();
 		$this->read_styles();
@@ -245,6 +257,10 @@ final class ThemeColours {
 			$chosen = $this->accent( $strong );
 		}
 		$accent = [ 'hex' => $chosen['hex'] ];
+		if ( $light ) {
+			// The brand colour is the one the theme's own page would give, so it stays the same.
+			return $this->light_tones( $accent );
+		}
 
 		$plain_button = $this->pair( $accent, $this->on( $accent['hex'] ) );
 		$toned_button = $this->pair( $this->page, $this->on( $this->page['hex'] ) );
@@ -259,6 +275,41 @@ final class ThemeColours {
 			] as $tone => [ $background, $button ]
 		) {
 			$surfaces[ $tone ] = $this->surface( $background, $accent ) + [ 'button' => $button ];
+		}
+
+		return $surfaces;
+	}
+
+	/**
+	 * The four tones with no dark background among them. A dark theme's page colour becomes the
+	 * colour of the words.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array{hex: string} $accent The brand colour.
+	 * @return array<string, array<string, array>>
+	 */
+	private function light_tones( array $accent ): array {
+		if ( ! self::is_light( $this->page['hex'] ) ) {
+			[ $this->page, $this->ink ] = [ $this->named( '#ffffff' ), $this->page ];
+		}
+		$page = $this->page['hex'];
+		$tint = $this->named( self::mix( $page, $accent['hex'], 0.15 ) );
+		// The brand colour is a background only where it is light and the dark words stand out on it.
+		$band = self::is_light( $accent['hex'] ) && self::contrast( $this->ink['hex'], $accent['hex'] ) >= self::DISTINCT ? $accent : $tint;
+
+		$surfaces = [];
+		foreach (
+			[
+				'plain'  => $this->page,
+				'soft'   => $this->soft(),
+				'strong' => $tint,
+				'accent' => $band,
+			] as $tone => $background
+		) {
+			// A pale brand colour makes a button nobody sees, so the dark colour of the words takes over.
+			$fill = min( self::contrast( $accent['hex'], $background['hex'] ), self::contrast( $accent['hex'], $page ) ) >= self::DISTINCT ? $accent : $this->ink;
+
+			$surfaces[ $tone ] = $this->surface( $background, $accent ) + [ 'button' => $this->pair( $fill, $this->on( $fill['hex'] ) ) ];
 		}
 
 		return $surfaces;

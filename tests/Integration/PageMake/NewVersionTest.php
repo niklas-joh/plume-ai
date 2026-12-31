@@ -13,6 +13,7 @@ use Plume\Core\Connection;
 use Plume\DB\Schema;
 use Plume\PageMake\NewVersion;
 use Plume\PageMake\PageList;
+use Plume\PageMake\PageMaker;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\TierManager;
 
@@ -169,6 +170,35 @@ class NewVersionTest extends IntegrationTestCase {
 		$reply = $this->asked( 'A new version of Visit without a dark background, please.' );
 
 		$this->assertSame( 'light', PageList::get( $reply['page_card']['id'] )['background'] );
+	}
+
+	public function test_a_new_version_of_a_light_page_stays_light(): void {
+		$sections = [
+			[
+				'type'  => 'text',
+				'tone'  => 'plain',
+				'title' => 'Come and see us',
+				'text'  => 'We are by the bridge.',
+			],
+		];
+		$made     = PageList::add( get_current_user_id(), 'Find us', $sections, [], true );
+		( new PageMaker() )->make( $made, get_current_user_id() );
+		$from          = (int) PageList::get( $made )['post_id'];
+		$this->replies = [
+			self::call(
+				[
+					'title'     => 'Find us again',
+					'from_page' => $from,
+				],
+				2
+			),
+			self::call( [ 'sections' => $sections ], 7 ),
+		];
+
+		$reply = $this->asked( 'A new version of Find us, please.' );
+
+		$this->assertSame( 'light', PageList::get( $reply['page_card']['id'] )['background'] );
+		wp_delete_post( $from, true );
 	}
 
 	public function test_a_new_page_is_built_from_sections_sent_after_the_rules(): void {

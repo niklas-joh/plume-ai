@@ -121,7 +121,7 @@ final class PageEditing {
 		if ( ThemeColours::dark() && ! PageSource::light( $post->ID ) ) {
 			$rules .= ' This theme is dark and a change to this page cannot make its background light, so never say it did.';
 			if ( $new_version ) {
-				$rules .= \sprintf( ' A light background needs a new version: if they ask for one, call plan_page with from_page set to %d and no sections.', $post->ID );
+				$rules .= \sprintf( ' A light background needs a new version: if they ask for one, call plan_page with from_page set to %d, background "light" and no sections.', $post->ID );
 			}
 		}
 

@@ -149,7 +149,8 @@ final class PageTools {
 			return [ 'error' => $content->get_error_message() ];
 		}
 
-		$light = DesignSettings::light( $args );
+		// A new version of a light page stays light.
+		$light = DesignSettings::light( $args ) || ( $from > 0 && PageSource::light( $from ) );
 		$id    = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ), $light );
 
 		$result = [

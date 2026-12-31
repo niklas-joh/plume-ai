@@ -295,7 +295,7 @@ class DesignTest extends IntegrationTestCase {
 		// A change to the page cannot turn it light, and the model is told so.
 		$change = PageEditing::chat_rules( get_post( $post_id ), self::$editor_user_id );
 		$this->assertStringContainsString( 'cannot make its background light', $change );
-		$this->assertStringContainsString( 'call plan_page with from_page set to ' . $post_id, $change );
+		$this->assertStringContainsString( 'call plan_page with from_page set to ' . $post_id . ', background "light"', $change );
 	}
 
 	private function front_css( int $post_id ): string {

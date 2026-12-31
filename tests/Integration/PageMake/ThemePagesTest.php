@@ -67,21 +67,16 @@ class ThemePagesTest extends IntegrationTestCase {
 	 */
 	public function test_only_a_theme_that_shows_the_title_gets_the_title_rule(): void {
 		$theme = 'a-theme-with-titles';
-		add_filter(
-			'pre_option_stylesheet',
-			static function () use ( &$theme ): string {
-				return $theme;
-			}
-		);
-		add_filter(
-			'pre_option_template',
-			static function () use ( &$theme ): string {
-				return $theme;
-			}
-		);
+		$cb    = static function () use ( &$theme ): string {
+			return $theme;
+		};
+		add_filter( 'pre_option_stylesheet', $cb );
+		add_filter( 'pre_option_template', $cb );
 		$this->assertStringContainsString( 'Do not repeat the words of that title', ThemePages::title_rule() );
 
 		$theme = 'hello-elementor';
 		$this->assertSame( '', ThemePages::title_rule() );
+		remove_filter( 'pre_option_stylesheet', $cb );
+		remove_filter( 'pre_option_template', $cb );
 	}
 }

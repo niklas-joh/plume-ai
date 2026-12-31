@@ -131,8 +131,9 @@ class NewVersionTest extends IntegrationTestCase {
 		];
 
 		// A theme that shows page titles, so the writer has to be told.
-		add_filter( 'pre_option_stylesheet', static fn(): string => 'a-theme-with-titles' );
-		add_filter( 'pre_option_template', static fn(): string => 'a-theme-with-titles' );
+		$cb = static fn(): string => 'a-theme-with-titles';
+		add_filter( 'pre_option_stylesheet', $cb );
+		add_filter( 'pre_option_template', $cb );
 
 		$reply = $this->asked( 'Make a shorter version of my Visit page.' );
 
@@ -150,6 +151,8 @@ class NewVersionTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Make a shorter version of my Visit page.', $sent );
 		$this->assertSame( 9, $reply['credits_used'] ?? $reply['credits'] ?? null );
 		$this->assertStringContainsString( ThemePages::title_rule(), (string) $this->calls[1]['system'] );
+		remove_filter( 'pre_option_stylesheet', $cb );
+		remove_filter( 'pre_option_template', $cb );
 	}
 
 	public function test_a_new_version_asked_for_light_is_kept_light(): void {

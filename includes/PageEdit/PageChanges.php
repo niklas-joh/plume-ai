@@ -16,6 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 use Plume\Content\ContentNormaliser;
 use Plume\Content\SaveCheck;
 use Plume\Modules\Chat\PlainWriting;
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
 use Plume\PageKit\ThemeColours;
@@ -972,7 +973,7 @@ final class PageChanges {
 			];
 		}
 
-		$surfaces = ThemeColours::surfaces( $design['colour'] ?? '' );
+		$surfaces = ThemeColours::surfaces( $design['colour'] ?? '', DesignSettings::light( (array) $design ) );
 		$kit      = SectionKit::for_look( $look, $design );
 		$tone     = static function ( ?int $key ) use ( &$fresh, $tree, $surfaces ): ?string {
 			if ( null === $key ) {

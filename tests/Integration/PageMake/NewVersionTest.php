@@ -12,6 +12,7 @@ namespace Plume\Tests\Integration\PageMake;
 use Plume\Core\Connection;
 use Plume\DB\Schema;
 use Plume\PageMake\NewVersion;
+use Plume\PageMake\PageList;
 use Plume\Tests\Integration\IntegrationTestCase;
 use Plume\Tiers\TierManager;
 
@@ -142,6 +143,32 @@ class NewVersionTest extends IntegrationTestCase {
 		$this->assertStringContainsString( '[picture 12: Our oven]', $sent );
 		$this->assertStringContainsString( 'Make a shorter version of my Visit page.', $sent );
 		$this->assertSame( 9, $reply['credits_used'] ?? $reply['credits'] ?? null );
+	}
+
+	public function test_a_new_version_asked_for_light_is_kept_light(): void {
+		$sections      = [
+			[
+				'type'  => 'text',
+				'tone'  => 'plain',
+				'title' => 'Come and see us',
+				'text'  => 'Ring 020 7946 0018.',
+			],
+		];
+		$this->replies = [
+			self::call(
+				[
+					'title'      => 'Visit again',
+					'from_page'  => $this->page,
+					'background' => 'light',
+				],
+				2
+			),
+			self::call( [ 'sections' => $sections ], 7 ),
+		];
+
+		$reply = $this->asked( 'A new version of Visit without a dark background, please.' );
+
+		$this->assertSame( 'light', PageList::get( $reply['page_card']['id'] )['background'] );
 	}
 
 	public function test_a_new_page_is_built_from_sections_sent_after_the_rules(): void {

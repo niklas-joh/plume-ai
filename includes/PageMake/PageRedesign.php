@@ -122,6 +122,8 @@ final class PageRedesign {
 	 */
 	public static function label( array $design ): array {
 		$design = DesignSettings::clean( $design );
+		// A light page is still the design it was drawn in.
+		unset( $design['background'] );
 		foreach ( PageLooks::ids() as $id ) {
 			if ( PageLooks::settings( $id ) === $design ) {
 				return [ 'design' => $id ] + PageLooks::label( $id );
@@ -148,7 +150,7 @@ final class PageRedesign {
 	 */
 	public static function apply( array $sections, array $record, array $design ): array {
 		$design   = DesignSettings::clean( $design );
-		$surfaces = ThemeColours::surfaces( $design['colour'] );
+		$surfaces = ThemeColours::surfaces( $design['colour'], DesignSettings::light( $design ) );
 		$drawn    = PageSource::designs( $record );
 		$matches  = [];
 		$tones    = [];

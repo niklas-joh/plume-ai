@@ -158,7 +158,7 @@ final class DesignRestController {
 			return $would_alter;
 		}
 
-		$design = PageLooks::settings( $id );
+		$design = PageLooks::settings( $id ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
 		$result = PageRedesign::apply( $sections, $record, $design );
 		$label  = PageRedesign::label( $design );
 		if ( 0 === $result['changed'] ) {

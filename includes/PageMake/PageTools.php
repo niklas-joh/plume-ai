@@ -10,8 +10,10 @@ declare( strict_types=1 );
 namespace Plume\PageMake;
 
 use Plume\Tools\ToolCall;
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 use Plume\PageKit\SectionList;
+use Plume\PageKit\ThemeColours;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -69,15 +71,18 @@ final class PageTools {
 	 * @return string
 	 */
 	private static function rules(): string {
-		return implode(
-			"\n\n",
-			[
-				'Nothing is written yet. Call plan_page again with title, analysis, sections and to_check, following these rules.',
-				SectionList::guide(),
-				SectionList::field_shapes(),
-				'If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.',
-			]
-		);
+		$rules = [
+			'Nothing is written yet. Call plan_page again with title, analysis, sections and to_check, following these rules.',
+			SectionList::guide(),
+			SectionList::field_shapes(),
+			'If the user wants a contact form and no "Contact forms" line lists one, say in analysis that Contact Form 7 or WPForms can add one.',
+		];
+		// Without this the tones read as light or dark the other way round from what the person sees.
+		if ( ThemeColours::dark() ) {
+			$rules[] = 'This theme is dark: its pages, and the plain and soft tones, have a dark background. If the user wants a light page or no dark background, send background "light"; without it, never say the page is light. The header and footer keep the theme\'s colours either way.';
+		}
+
+		return implode( "\n\n", $rules );
 	}
 
 	/**
@@ -144,7 +149,8 @@ final class PageTools {
 			return [ 'error' => $content->get_error_message() ];
 		}
 
-		$id = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ) );
+		$light = DesignSettings::light( $args );
+		$id    = PageList::add( $user_id, $title, (array) $sections, self::checks( $to_check, $content ), $light );
 
 		$result = [
 			'status'   => 'page_ready',

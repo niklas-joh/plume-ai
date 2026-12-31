@@ -145,7 +145,7 @@ class SectionKit {
 	 * @return array<string, array<string, array>>
 	 */
 	public function surfaces(): array {
-		return $this->surfaces ??= ThemeColours::surfaces( $this->design['colour'] );
+		return $this->surfaces ??= ThemeColours::surfaces( $this->design['colour'], DesignSettings::light( $this->design ) );
 	}
 
 	/**

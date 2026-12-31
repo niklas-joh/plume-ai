@@ -182,6 +182,8 @@ final class PageDesigns {
 		}
 
 		$design = DesignSettings::clean( $input );
+		// A light background is asked for one page at a time, never saved with a design.
+		unset( $design['background'] );
 		// A new colour has to be one the theme offers today. A design keeps the one it has, as a theme switched back brings it again.
 		if ( '' !== $design['colour']
 			&& ( $designs[ $id ]['colour'] ?? '' ) !== $design['colour']

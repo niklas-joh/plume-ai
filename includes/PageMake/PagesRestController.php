@@ -227,7 +227,7 @@ final class PagesRestController {
 			$card['can_change'] = true;
 			// The colour the page was drawn with, which its saved design may no longer have.
 			$card           += [ 'look' => $found['meta']['look'] ] + PageLooks::label( $found['meta']['look'], $found['meta']['design']['colour'] ?? null );
-			$card['preview'] = PagePreview::of_content( $found['post']->post_content, (bool) $found['meta']['shows_title'], $found['post']->post_title );
+			$card['preview'] = PagePreview::of_content( $found['post']->post_content, (bool) $found['meta']['shows_title'], $found['post']->post_title, PageSource::light( $found['post']->ID ) );
 		}
 
 		return new \WP_REST_Response( $card );

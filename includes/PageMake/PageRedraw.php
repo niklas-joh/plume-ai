@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace Plume\PageMake;
 
 use Plume\PageEdit\PageWrites;
+use Plume\PageKit\DesignSettings;
 use Plume\PageKit\SectionKit;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -132,7 +133,7 @@ final class PageRedraw {
 			'sections' => $sections,
 		] = $found;
 
-		$design  = PageLooks::settings( $look );
+		$design  = PageLooks::settings( $look ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
 		$content = SectionKit::for_look( $design['style'], $design )->page( [ 'sections' => $sections ], (bool) $meta['shows_title'] );
 		if ( \is_wp_error( $content ) ) {
 			return self::kept();

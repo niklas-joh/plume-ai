@@ -90,7 +90,8 @@ final class PageRedesign {
 		$record = PageSource::of( $post_id );
 		if ( null === $record ) {
 			$made = \get_post_meta( $post_id, PageMaker::META, true );
-			if ( ! \is_array( $made ) || ! isset( $made['built'] ) ) {
+			// A page in its own design is not missing anything: it just takes no other one here.
+			if ( ! \is_array( $made ) || ! isset( $made['built'] ) || PageDesigner::LOOK === ( $made['look'] ?? '' ) ) {
 				return null;
 			}
 		}

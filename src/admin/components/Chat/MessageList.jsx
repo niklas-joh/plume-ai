@@ -118,6 +118,7 @@ function contactHintFor( messages ) {
  * @param {Function} [props.onRetry] Called with a failed message to send it again; offered on the newest message only.
  * @param {boolean} [props.retryDisabled] Disables that offer while another reply is on its way.
  * @param {Function} [props.onPlanDismiss] Called with the plan id when the user dismisses a plan card.
+ * @param {Function} [props.onCost] Counts what a page card used after the reply.
  * @param {Object}   [props.followUp] Context for the newest reply's follow-ups (see followUpsForReply()).
  * @param {Function} [props.onPrompt] Fills the message box from a next step.
  * @param {Function} [props.onPostChanged] Called when an approval card saved a change.
@@ -135,6 +136,7 @@ export default function MessageList( {
 	onRetry,
 	retryDisabled = false,
 	onPlanDismiss,
+	onCost,
 	followUp,
 	onPrompt,
 	onPostChanged,
@@ -212,6 +214,7 @@ export default function MessageList( {
 						// Only the bubble offering Retry needs it, so the rest stay memoised.
 						isLoading={ canRetry && ( isLoading || retryDisabled ) }
 						onPlanDismiss={ onPlanDismiss }
+						onCost={ onCost }
 						onRetry={ canRetry ? () => onRetry( msg ) : undefined }
 						isNewest={ isNewest }
 						followUp={ isNewest ? followUp : undefined }

@@ -19,6 +19,7 @@ use Plume\Modules\Chat\DraftPage;
 use Plume\PageEdit\PageChangeTools;
 use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\PageEditing;
+use Plume\PageMake\PageDesigner;
 use Plume\PageMake\PageCreation;
 use Plume\PageMake\PageTools;
 
@@ -301,6 +302,7 @@ class ToolExecutor {
 			PageChangeTools::READ    => [ PageChangeTools::class, 'read' ],
 			PageChangeTools::PROPOSE => [ PageChangeTools::class, 'propose' ],
 			OutsideSuggestion::CHECK => [ OutsideSuggestion::class, 'check' ],
+			PageDesigner::ABILITY    => [ PageDesigner::class, 'call' ],
 		];
 
 		if ( ! isset( $bodies[ $tool_name ] ) ) {

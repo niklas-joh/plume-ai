@@ -119,9 +119,10 @@ function closedNote( { state, message, usesCredits } ) {
  * @param {boolean} [props.inEditor]     Shown beside the block editor, where
  *                                       redrawing a made page would be undone
  *                                       by the next save.
+ * @param {Function} [props.onCost]      Counts what designing the page used.
  * @return {ReactElement}
  */
-export default function PageCard( { card, inEditor = false } ) {
+export default function PageCard( { card, inEditor = false, onCost } ) {
 	const { screen, isOpenPost } = useChatHost();
 	const [ info, setInfo ] = useState( card.state ? card : null );
 	const [ error, setError ] = useState( '' );
@@ -132,6 +133,7 @@ export default function PageCard( { card, inEditor = false } ) {
 	const [ picked, setPicked ] = useState( null );
 	const [ isRedrawing, setIsRedrawing ] = useState( false );
 	const [ isChoosing, setIsChoosing ] = useState( false );
+	const [ isDesigning, setIsDesigning ] = useState( false );
 	const designUsed = useContext( PageDesignContext );
 	const asked = useRef( 0 );
 	const cardRef = useRef( null );
@@ -257,6 +259,37 @@ export default function PageCard( { card, inEditor = false } ) {
 		}
 	}
 
+	async function designForMe( style, keepColours ) {
+		++asked.current;
+		setPicked( null );
+		setIsDesigning( true );
+		setError( '' );
+		try {
+			const answer = await apiFetch( {
+				path: `${ path }/design`,
+				method: 'POST',
+				data: { style, keep_colours: keepColours },
+			} );
+			setInfo( answer );
+			onCost?.( answer );
+		} catch ( e ) {
+			// A host that stops waiting sends its own page. The design is still
+			// being made, and is there on the next look.
+			if ( 'invalid_json' === e?.code || 'fetch_error' === e?.code ) {
+				setError(
+					__(
+						'This is taking longer than your host waits. Reload in a few minutes to see the design.',
+						'plume'
+					)
+				);
+			} else {
+				fail( e );
+			}
+		} finally {
+			setIsDesigning( false );
+		}
+	}
+
 	const state = info?.state;
 	// The page already open is not offered to be opened.
 	const isHere =
@@ -277,7 +310,7 @@ export default function PageCard( { card, inEditor = false } ) {
 		<DesignButton
 			name={ shownDesign.name }
 			swatch={ shownDesign.swatch }
-			disabled={ isRedrawing || isOpening }
+			disabled={ isRedrawing || isOpening || isDesigning }
 			onClick={ () => setIsChoosing( true ) }
 		/>
 	);
@@ -337,6 +370,14 @@ export default function PageCard( { card, inEditor = false } ) {
 							) }
 						</p>
 					) }
+					{ isDesigning && (
+						<p className="plume-page-card__note" role="status">
+							{ __(
+								'Designing your page. This takes a minute or two.',
+								'plume'
+							) }
+						</p>
+					) }
 					{ ( 'ready' === state ||
 						( 'made' === state && info.edit_url && ! isHere ) ) && (
 						<div className="plume-page-card__actions">
@@ -345,7 +386,7 @@ export default function PageCard( { card, inEditor = false } ) {
 									__next40pxDefaultSize
 									variant="primary"
 									isBusy={ isOpening }
-									disabled={ isOpening }
+									disabled={ isOpening || isDesigning }
 									onClick={ open }
 								>
 									{ __( 'Open the page', 'plume' ) }
@@ -378,6 +419,9 @@ export default function PageCard( { card, inEditor = false } ) {
 						selected={ look }
 						pageId={ card.id }
 						changesDraft={ 'made' === state }
+						ownDesign={ info.own_design }
+						designForMe={ info.design_for_me }
+						onDesign={ designForMe }
 						onUsed={ ( next, label ) => {
 							designUsed( next, label );
 							// One of Plume's own designs, kept, needs nothing. A

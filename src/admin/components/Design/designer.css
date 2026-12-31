@@ -294,6 +294,11 @@
 	background: var(--plume-color-surface-2, #f0f0f1);
 }
 
+.plume-designer__preview .plume-designer__unseen {
+	margin: auto;
+	text-align: center;
+}
+
 .plume-designer__preview .plume-sample__card,
 .plume-designer__preview .plume-sample__view {
 	display: flex;
@@ -383,6 +388,11 @@
 
 	.plume-designer__item .plume-sample-thumb {
 		aspect-ratio: 4 / 5;
+	}
+
+	/* A choice with no picture takes its own line rather than a picture's room. */
+	.plume-designer__body:not(.plume-designer__body--names) .plume-designer__item.is-plain {
+		grid-column: 1 / -1;
 	}
 
 	.plume-designer__preview {

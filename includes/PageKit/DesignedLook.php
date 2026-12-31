@@ -102,7 +102,10 @@ final class DesignedLook extends SectionKit {
 				self::lines( $s['text'], 'pl-text' ),
 			]
 		);
-		$actions = $this->plain_buttons( $s['buttons'] );
+		$actions = $this->plain_buttons( $s['buttons'], $s['tone'] );
+
+		// A picture sits beside the words where there is room for both.
+		$beside = in_array( $s['type'], [ 'hero', 'media' ], true ) && null !== $s['picture'] ? 'center' : null;
 
 		switch ( $s['type'] ) {
 			case 'hero':
@@ -136,16 +139,23 @@ final class DesignedLook extends SectionKit {
 				$inner = Blocks::join( [ $words, $this->items( $s, $level ), $actions ] );
 		}
 
+		$css_beside = '';
+		if ( null !== $beside ) {
+			// A basis of nothing, so that a design which stacks them adds no height.
+			$css_beside = '& .pl-inner{flex-direction:row;}& .pl-words{flex:1 1 0;min-width:min(22rem,100%);}& .pl-picture{flex:1 1 0;min-width:min(22rem,100%);}'
+				. ( 'picture_left' === $s['layout'] ? '& .pl-picture{order:-1;}' : '' );
+		}
+
 		$shared  = (array) ( $this->made['every'] ?? [] );
 		$screens = (array) ( $this->made['sections'][ self::section_key( $s ) ] ?? [] );
 		$css     = [
-			'all'    => DesignCss::join( $this->base( $s['tone'] ), $shared['all'] ?? '', $screens['all'] ?? '', self::guard() ),
+			'all'    => DesignCss::join( $this->base( $s['tone'], $s['columns'] ), $css_beside, $shared['all'] ?? '', $screens['all'] ?? '', self::guard() ),
 			'tablet' => DesignCss::join( $shared['tablet'] ?? '', $screens['tablet'] ?? '' ),
 			'mobile' => DesignCss::join( $shared['mobile'] ?? '', $screens['mobile'] ?? '' ),
 		];
 
 		return Blocks::group(
-			self::wrapped( $inner, 'pl-inner' ),
+			self::wrapped( $inner, 'pl-inner', $beside ),
 			[
 				'full'     => true,
 				'class'    => 'pl-section pl-' . str_replace( '_', '-', $s['type'] ) . ' pl-tone-' . $s['tone'],
@@ -185,7 +195,7 @@ final class DesignedLook extends SectionKit {
 					self::line( self::text( $item['detail'] ), 'pl-price' ),
 					self::line( $item['text'], 'pl-item-text' ),
 					Blocks::list_of( $item['points'] ),
-					$this->plain_buttons( $item['buttons'] ),
+					$this->plain_buttons( $item['buttons'], $s['tone'] ),
 				],
 				default   => [
 					$this->framed( $item['picture'] ),
@@ -199,18 +209,27 @@ final class DesignedLook extends SectionKit {
 			$cells[] = self::wrapped( Blocks::join( $content ), $class );
 		}
 
-		return $cells ? self::wrapped( Blocks::join( $cells ), 'pl-items' ) : '';
+		// A row of WordPress's own, so that the editor's block spacing sets the gap between items. In
+		// any other group it would push all but the first of a row down.
+		return $cells ? self::wrapped( Blocks::join( $cells ), 'pl-items', 'stretch' ) : '';
 	}
 
 	/**
 	 * Blocks in a group that the styling can name.
 	 *
-	 * @param string $inner Blocks.
-	 * @param string $names Class names.
+	 * @param string      $inner Blocks.
+	 * @param string      $names Class names.
+	 * @param string|null $row   Vertical alignment, to make the group a row that wraps.
 	 * @return string
 	 */
-	private static function wrapped( string $inner, string $names ): string {
-		return Blocks::group( $inner, [ 'class' => $names ] );
+	private static function wrapped( string $inner, string $names, ?string $row = null ): string {
+		return Blocks::group(
+			$inner,
+			[
+				'class' => $names,
+				'row'   => $row,
+			]
+		);
 	}
 
 	/**
@@ -246,29 +265,40 @@ final class DesignedLook extends SectionKit {
 	}
 
 	/**
-	 * Buttons in no colours of their own.
+	 * Buttons in no colours of their own, so that the design gives them. On the brand colour they
+	 * state theirs, because some themes paint every button in that colour.
 	 *
 	 * @param array<int, array{label: string, link: string}> $buttons Checked buttons.
+	 * @param string                                         $tone    Tone of the section.
 	 * @return string
 	 */
-	private function plain_buttons( array $buttons ): string {
-		return Blocks::buttons(
-			$this->escaped( $buttons ),
-			[
+	private function plain_buttons( array $buttons, string $tone ): string {
+		$on      = $this->surfaces()['accent'];
+		$colours = 'accent' === $tone
+			? [
+				'fill'    => [
+					'bg'   => $on['text'],
+					'text' => $on['bg'],
+				],
+				'outline' => [ 'text' => $on['text'] ],
+			]
+			: [
 				'fill'    => [],
 				'outline' => [],
-			]
-		);
+			];
+
+		return Blocks::buttons( $this->escaped( $buttons ), $colours );
 	}
 
 	/**
 	 * What every section starts from: the page's colours by name, this tone's on the section, and
 	 * a plain layout the design then changes.
 	 *
-	 * @param string $tone The section's tone.
+	 * @param string $tone    The section's tone.
+	 * @param int    $columns Items side by side on a wide screen.
 	 * @return string
 	 */
-	private function base( string $tone ): string {
+	private function base( string $tone, int $columns ): string {
 		$surfaces = $this->surfaces();
 		$named    = static fn( array $colour ): string => isset( $colour['slug'] )
 			? 'var(--wp--preset--color--' . \_wp_to_kebab_case( $colour['slug'] ) . ')'
@@ -291,8 +321,8 @@ final class DesignedLook extends SectionKit {
 			. '& .wp-block-group>*{margin-block:0;}'
 			. '& .pl-inner{max-width:1140px;margin-inline:auto;display:flex;flex-direction:column;flex-wrap:wrap;gap:2rem;}'
 			. '& .pl-words{display:flex;flex-direction:column;gap:1.25rem;min-width:0;}'
-			. '& .pl-items{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr));gap:1.5rem;}'
-			. '& .pl-item{display:flex;flex-direction:column;gap:.75rem;min-width:0;}'
+			. '& .pl-items{gap:1.5rem;}'
+			. '& .pl-item{display:flex;flex-direction:column;gap:.75rem;flex:1 1 0;min-width:min(100%,max(16rem,calc(100% / ' . $columns . ' - 4rem)));}'
 			. '& .pl-row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 2rem;padding:.75rem 0;border-bottom:1px solid currentColor;}'
 			. '& img{display:block;max-width:100%;height:auto;}& .pl-picture img{width:100%;object-fit:cover;}'
 			. "& .wp-block-button__link{background-color:var(--pl-{$button[0]});color:var(--pl-{$button[1]});}"

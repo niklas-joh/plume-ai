@@ -94,7 +94,7 @@ final class Blocks {
 	 * @param string               $inner   Inner blocks.
 	 * @param array<string, mixed> $options Optional `full` (bool), `surface`, `border` (hex), `radius`, `padding`
 	 *                                      (top, right, bottom, left, null to write none), `flush` (no outer
-	 *                                      margin), `gap`, `content_size` (empty for the theme's own width),
+	 *                                      margin), `gap`, `row` (a row that wraps, with its vertical alignment), `content_size` (empty for the theme's own width),
 	 *                                      `metadata` (`name` and `patternName`), `class`, `css` (the block's own
 	 *                                      CSS by screen size: `all`, and `tablet` and `mobile`, already checked).
 	 * @return string
@@ -162,6 +162,13 @@ final class Blocks {
 			$classes[] = 'has-custom-css';
 		}
 		$attrs['layout'] = [ 'type' => isset( $options['content_size'] ) ? 'constrained' : 'default' ];
+		if ( isset( $options['row'] ) ) {
+			$attrs['layout'] = [
+				'type'              => 'flex',
+				'flexWrap'          => 'wrap',
+				'verticalAlignment' => $options['row'],
+			];
+		}
 		// An empty width leaves a constrained group to the theme's.
 		if ( '' !== ( $options['content_size'] ?? '' ) ) {
 			$attrs['layout']['contentSize'] = $options['content_size'];

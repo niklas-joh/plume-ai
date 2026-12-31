@@ -125,8 +125,7 @@ final class PageDesigner {
 		return [
 			'clear'        => 'Clear: simple and quiet, never faint. Generous even space, a narrow reading measure, one left edge or centre line down the whole page. The headline owns the first screen, about 4rem to 6rem on a computer, in regular weight. Mostly one background, at most one soft one. No boxes, shadows, heavy rules or capitals.',
 			'magazine'     => 'Magazine: the front page of a well made print magazine. A centred masthead opening with thin rules, a short line in small spaced capitals above a very large centred headline. Thin rules between columns and between sections, some of them double. Small spaced capitals above headings, a drop cap is welcome. A serif for headlines if the theme has one. No coloured blocks, rounded corners or shadows.',
-			'mosaic'       => 'Mosaic: tiles of clearly different sizes, like a bento box, with the same small gap everywhere, between sections too. Every tile is a picture or a flat colour with words, rounded 12px to 24px, the words in even padding. The headline has its own large tile. Use several tile colours. '
-				. ( $one ? 'Make the sizes differ with a wrapping flex row, giving tiles a different flex-basis and flex-grow.' : 'Some tiles span two columns or rows, never a row of equal boxes twice running.' ),
+			'mosaic'       => 'Mosaic: tiles of clearly different sizes, like a bento box, with the same small gap everywhere, between sections too. Every tile is a picture or a flat colour with words, rounded 12px to 24px, the words in even padding. The headline has its own large tile. Use several tile colours. Make the sizes differ with a different flex-basis and flex-grow for each tile, never a row of equal boxes twice running.',
 			'showcase'     => 'Showcase: the pictures are the page and the words are few and confident. Pictures tall and edge to edge (let .pl-inner use the full width), short passages of words beside or above them. No cards, boxes, borders or rounded corners.',
 			'sidebar'      => 'Sidebar: a coloured rail down the left of the whole page, the same width and colour in every section so that it reads as one band. Paint it with a linear-gradient on each section. The words beside it are calm, with thin rules between items. '
 				. ( $one ? 'Make the rail clamp(0.75rem,6vw,11rem) wide and keep the words clear of it with padding-left.' : 'On a wide screen lay .pl-inner out as a grid with p.pl-detail in the rail and every other part beside it; on a phone the rail is a narrow band and there is one column.' ),
@@ -349,10 +348,11 @@ final class PageDesigner {
 				'- cards, steps, stats, pricing, quotes: p.pl-detail, h2.pl-title, p.pl-text, div.pl-items > div.pl-item (.pl-featured for one plan) holding div.pl-picture, h3.pl-item-title, p.pl-item-text, p.pl-number, p.pl-price, ul, blockquote > p and cite, buttons.',
 				'- questions: div.pl-list > details > summary and p. facts: div.pl-rows > div.pl-row > p.pl-label and p.pl-value. call_to_action, text, form: p.pl-detail, h2.pl-title, p.pl-text, buttons.',
 				'',
-				'Plume already sets: section colours by tone, padding, .pl-inner 1140px wide and centred as a column, .pl-items as a grid that wraps, .pl-words and .pl-item as columns, margins of headings, paragraphs and lists to 0.',
+				'Plume already sets: section colours by tone, padding, .pl-inner 1140px wide and centred as a column, or as a wrapping row where a picture sits beside the words, .pl-items as a wrapping row (size the items with flex-basis, flex-grow or min-width, a grid on it has no effect), .pl-words and .pl-item as columns, margins of headings, paragraphs and lists to 0.',
 				'',
 				'Colours: var(--pl-bg) and var(--pl-ink) are this section\'s. var(--pl-page), --pl-soft, --pl-deep and --pl-brand are backgrounds, each with its text colour as var(--pl-page-ink) and so on. Never write any other colour, except transparent, white or black inside color-mix or a gradient. ' . $colours,
 				$light ? 'No section may have a dark background.' : '',
+				\wp_is_block_theme() ? '' : 'This theme paints buttons in its brand colour whatever the CSS says, so give no section with buttons a --pl-brand background.',
 				'Fonts: the theme\'s only. ' . ( $fonts ? 'font-family may be one of: ' . implode( ', ', array_unique( $fonts ) ) . '.' : 'Do not set font-family.' ),
 				'',
 				'How to answer: `every` holds CSS for all sections, `sections` one entry for each section in order. ' . (

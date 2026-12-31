@@ -226,6 +226,54 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertStringNotContainsString( 'padding:6rem 1rem', $content );
 	}
 
+	public function test_what_the_editor_can_change_is_set_the_way_the_editor_sets_it(): void {
+		$id            = ( new PageTools() )->plan(
+			[
+				'title'    => 'What we make',
+				'analysis' => 'A page.',
+				'sections' => [
+					[
+						'type'  => 'cards',
+						'tone'  => 'plain',
+						'title' => 'What we make',
+						'items' => [
+							[
+								'title' => 'Bread',
+								'text'  => 'Every morning.',
+							],
+							[
+								'title' => 'Cakes',
+								'text'  => 'To order.',
+							],
+						],
+					],
+					[
+						'type'    => 'call_to_action',
+						'tone'    => 'accent',
+						'title'   => 'Order a cake',
+						'buttons' => [
+							[
+								'label' => 'Order',
+								'link'  => '/order',
+							],
+						],
+					],
+				],
+				'to_check' => [],
+			],
+			get_current_user_id()
+		)['id'];
+		$this->replies = [ self::good() ];
+		$this->ask( $id );
+		( new PageMaker() )->make( $id, self::$editor_user_id );
+		$content = get_post( (int) PageList::get( $id )['post_id'] )->post_content;
+
+		// The cards are a row, so the editor's block spacing is the space between them.
+		$this->assertMatchesRegularExpression( '/"className":"pl-items","layout":\{"type":"flex","flexWrap":"wrap"/', $content );
+		// A theme may paint every button in its brand colour, so on that colour the button states its own.
+		$this->assertMatchesRegularExpression( '/<!-- wp:button \{[^\n]*(backgroundColor|"background")/', $content );
+	}
+
 	public function test_a_page_already_made_and_untouched_is_redrawn_in_the_design(): void {
 		$id = $this->planned();
 		( new PageMaker() )->make( $id, self::$editor_user_id );

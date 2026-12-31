@@ -10,9 +10,12 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\PageMake;
 
 use Plume\DB\Schema;
+use Plume\PageMake\PageBuilder;
 use Plume\PageMake\PageDesigner;
 use Plume\PageMake\PageList;
+use Plume\PageMake\PageLooks;
 use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageRedesign;
 use Plume\PageMake\PageSource;
 use Plume\PageMake\PageTools;
 use Plume\Tests\Integration\IntegrationTestCase;
@@ -125,7 +128,7 @@ class DesignForMeTest extends IntegrationTestCase {
 						'all'    => 'padding:6rem 1rem',
 						'mobile' => 'padding:2rem 1rem',
 					],
-					[ 'all' => '& .pl-text{color:red}& .pl-text{max-width:30rem}' ],
+					[ 'all' => '& .pl-text{color:#bada55}& .pl-text{max-width:30rem}' ],
 				],
 			]
 		);
@@ -191,7 +194,7 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertSame( PageDesigner::LOOK, $response->get_data()['look'] );
 		$this->assertSame( 9, $response->get_data()['credits'] );
 		$this->assertStringContainsString( 'max-width:30rem', $response->get_data()['preview'] );
-		$this->assertStringNotContainsString( 'color:red', $response->get_data()['preview'] );
+		$this->assertStringNotContainsString( 'bada55', $response->get_data()['preview'] );
 		$this->assertArrayNotHasKey( 'palette', $this->calls[0]['tools'][0]['input_schema']['properties'] ?? $this->calls[0]['tools'][0]['parameters']['properties'] );
 
 		( new PageMaker() )->make( $id, self::$editor_user_id );
@@ -211,6 +214,18 @@ class DesignForMeTest extends IntegrationTestCase {
 		$this->assertNull( PageSource::of( $post_id ) );
 	}
 
+	public function test_styling_stays_with_its_section_when_one_above_is_left_out(): void {
+		$id            = $this->planned();
+		$this->replies = [ self::good() ];
+		$this->ask( $id );
+		$list = PageList::get( $id );
+
+		$content = PageBuilder::draw( [ $list['sections'][1] ], PageLooks::settings( PageDesigner::LOOK ), true, PageDesigner::of( $list ) );
+
+		$this->assertStringContainsString( 'max-width:30rem', $content );
+		$this->assertStringNotContainsString( 'padding:6rem 1rem', $content );
+	}
+
 	public function test_a_page_already_made_and_untouched_is_redrawn_in_the_design(): void {
 		$id = $this->planned();
 		( new PageMaker() )->make( $id, self::$editor_user_id );
@@ -221,6 +236,8 @@ class DesignForMeTest extends IntegrationTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertStringContainsString( 'max-width:30rem', get_post( $post_id )->post_content );
+		// The editor offers no ready-made design for a page in its own one.
+		$this->assertNull( PageRedesign::editor_data( $post_id ) );
 	}
 
 	public function test_a_page_made_while_it_was_being_designed_gets_the_design(): void {

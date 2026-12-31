@@ -40,6 +40,11 @@ final class DesignCss {
 	 */
 	private const COLUMNS = '/(?<![a-z-])(?:grid-template-columns:(?![^;]*auto-fi)[^;]*|grid-(?:column|area):[^;]*|column-count:[^;]*|flex-wrap:nowrap);/';
 
+	/**
+	 * A negative margin, which on the section itself would pull it over its neighbours or the header.
+	 */
+	private const PULLS = '/(?<![a-z-])margin[a-z-]*:(?=[^;]*(?<!-)-\s*\.?\d)[^;]*;/';
+
 	private const FUNCTIONS = [ 'var', 'calc', 'clamp', 'min', 'max', 'minmax', 'repeat', 'fit-content', 'rotate', 'translate', 'translatex', 'translatey', 'scale', 'skew', 'linear-gradient', 'radial-gradient', 'conic-gradient', 'repeating-linear-gradient', 'color-mix', 'blur', 'brightness', 'contrast', 'grayscale', 'saturate', 'counter' ];
 
 	private const KEYWORDS = 'absolute all anywhere at auto auto-fill auto-fit back background-color balance baseline block bold bolder border-box both bottom break-all break-word capitalize center circle clip closest-corner closest-side color column column-reverse condensed contain content-box contents cover currentcolor darken dashed decimal decimal-leading-zero dense difference disc dotted double ease ease-in ease-in-out ease-out ellipse end expanded farthest-corner farthest-side fit-content flex flex-end flex-start grid hidden in inherit initial inline inline-block inline-flex inline-grid inside isolate italic left lighten lighter linear lining-nums lowercase max-content medium middle min-content monospace multiply no-repeat none normal nowrap oklab oldstyle-nums opacity outside over overlay padding-box pretty relative repeat repeat-x repeat-y right row row-reverse sans-serif screen scroll semi-condensed semi-expanded serif small-caps soft-light solid space-around space-between space-evenly span square srgb start static stretch sub super tabular-nums text thick thin to top transform transparent ultra-condensed underline unset uppercase visible white black wrap wrap-reverse';
@@ -83,8 +88,14 @@ final class DesignCss {
 					$selector = str_starts_with( $selector, '&' ) ? substr( $selector, 1 ) : ' ' . $selector;
 				}
 				$selector = self::selector( rtrim( $selector ) );
-				if ( null !== $selector ) {
-					$rules[] = '&' . $selector . '{' . $declarations . '}';
+				if ( null === $selector ) {
+					continue;
+				}
+				// A selector that goes no further down styles the section itself.
+				$itself = 1 !== preg_match( '/[ >]/', (string) preg_replace( '/\([^)]*\)/', '', $selector ) );
+				$kept   = $itself ? (string) preg_replace( self::PULLS, '', $declarations ) : $declarations;
+				if ( '' !== $kept ) {
+					$rules[] = '&' . $selector . '{' . $kept . '}';
 				}
 			}
 		}
@@ -93,7 +104,7 @@ final class DesignCss {
 		$rest = (string) preg_replace( '/&[^{};]*\{[^{}]*\}/', ';', $css );
 		$rest = (string) preg_replace( '/[^;{}]*\{(?:[^{}]|\{[^{}]*\})*\}/', ';', $rest );
 
-		$clean = self::declarations( $rest ) . implode( '', $rules );
+		$clean = preg_replace( self::PULLS, '', self::declarations( $rest ) ) . implode( '', $rules );
 
 		return $every_width ? (string) preg_replace( self::COLUMNS, '', $clean ) : $clean;
 	}

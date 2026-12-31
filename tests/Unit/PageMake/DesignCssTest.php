@@ -30,6 +30,7 @@ class DesignCssTest extends TestCase {
 			'a theme font'                  => [ 'font-family:var(--wp--preset--font-family--manrope)', 'font-family:var(--wp--preset--font-family--manrope);' ],
 			'its own rules after its own'   => [ '& p{margin:0}padding:1rem', 'padding:1rem;& p{margin:0;}' ],
 			'states of the section itself'  => [ '& p, &:hover, &::before{margin:0}', '& p{margin:0;}&:hover{margin:0;}&::before{margin:0;}' ],
+			'room from the theme\'s scale'  => [ 'margin:0 var(--wp--preset--spacing--40)', 'margin:0 var(--wp--preset--spacing--40);' ],
 			'faded and overlapping parts'   => [ '& p{opacity:0.6;margin-top:-40px;max-width:1140px}', '& p{opacity:0.6;margin-top:-40px;max-width:1140px;}' ],
 		];
 	}
@@ -53,6 +54,9 @@ class DesignCssTest extends TestCase {
 			'something over the site'      => [ 'position:fixed' ],
 			'a neighbour of the section'   => [ '& ~ .wp-block-group{opacity:0.5}' ],
 			'a parent of a part'           => [ '& body:has(.pl-title){opacity:0.5}' ],
+			'a section pulled upwards'     => [ 'margin-top:-2rem' ],
+			'the same through a rule'      => [ '&.pl-section{margin:calc(0px - 40rem) 0}' ],
+			'and through a counted one'    => [ '&:nth-child(2n + 1){margin-top:-9rem}' ],
 			'an at-rule'                   => [ '@media (max-width:600px){& p{margin:0}}' ],
 			'a broken-out rule'            => [ 'margin:0}body{opacity:0' ],
 			'a closing style tag'          => [ 'margin:0</style><script>' ],

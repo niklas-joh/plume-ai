@@ -46,24 +46,17 @@ final class DesignedLook extends SectionKit {
 	];
 
 	/**
-	 * Sections drawn so far, used as a positional fallback for designs stored before section_keys
-	 * was added.
-	 *
-	 * @var int
-	 */
-	private int $drawn = 0;
-
-	/**
-	 * A stable key for a section's design entry, derived from its type, tone and title so that the
-	 * correct per-section CSS is applied even when still_usable() drops an earlier section at draw
-	 * time.
+	 * What a section is known by in a design, so that its styling stays with it when a section above
+	 * it can no longer be drawn. Pictures are left out, since one may have gone since.
 	 *
 	 * @since NEXT_VERSION
-	 * @param array<string, mixed> $section A checked section.
+	 * @param array<string, mixed> $s A checked section.
 	 * @return string
 	 */
-	public static function section_key( array $section ): string {
-		return ( $section['type'] ?? '' ) . ':' . ( $section['tone'] ?? '' ) . ':' . ( $section['title'] ?? '' );
+	public static function section_key( array $s ): string {
+		$s['items'] = array_map( static fn( array $item ): array => array_diff_key( $item, [ 'picture' => true ] ), $s['items'] );
+
+		return md5( (string) \wp_json_encode( array_diff_key( $s, array_flip( [ 'picture', 'layout', 'variant' ] ) ) ) );
 	}
 
 	/**
@@ -71,7 +64,8 @@ final class DesignedLook extends SectionKit {
 	 *
 	 * @since NEXT_VERSION
 	 * @param array<string, mixed>  $made   The AI's design, as PageDesigner keeps it: `every` and each of
-	 *                                      `sections` hold checked CSS by screen size, and `palette` the
+	 *                                      `sections` (by section_key()) hold checked
+	 *                                      CSS by screen size, and `palette` the
 	 *                                      colours by tone, or nothing to keep the theme's.
 	 * @param array<string, string> $design A design's adjustments, as DesignSettings::clean() leaves them.
 	 */
@@ -143,11 +137,8 @@ final class DesignedLook extends SectionKit {
 		}
 
 		$shared  = (array) ( $this->made['every'] ?? [] );
-		$key     = self::section_key( $s );
-		$idx     = $this->made['section_keys'][ $key ] ?? null;
-		$screens = (array) ( ( null !== $idx ? $this->made['sections'][ $idx ] : $this->made['sections'][ $this->drawn ] ) ?? [] );
-		++$this->drawn;
-		$css = [
+		$screens = (array) ( $this->made['sections'][ self::section_key( $s ) ] ?? [] );
+		$css     = [
 			'all'    => DesignCss::join( $this->base( $s['tone'] ), $shared['all'] ?? '', $screens['all'] ?? '', self::guard() ),
 			'tablet' => DesignCss::join( $shared['tablet'] ?? '', $screens['tablet'] ?? '' ),
 			'mobile' => DesignCss::join( $shared['mobile'] ?? '', $screens['mobile'] ?? '' ),
@@ -291,9 +282,10 @@ final class DesignedLook extends SectionKit {
 		$name   = self::PALETTE[ $tone ];
 		$button = 'accent' === $tone ? [ 'ink', 'bg' ] : [ 'brand', 'brand-ink' ];
 
+		// Themes without theme.json put a wrapper inside every group, which would undo the layouts.
 		return $colours . "--pl-bg:var(--pl-{$name});--pl-ink:var(--pl-{$name}-ink);"
 			. 'margin-block:0;padding:' . $this->space( self::SPACE[0] ) . ' ' . self::SIDE . ';background-color:var(--pl-bg);color:var(--pl-ink);'
-			. '& *{box-sizing:border-box;}'
+			. '& *{box-sizing:border-box;}& .wp-block-group__inner-container{display:contents;}'
 			. '& h1{margin:0;color:inherit;overflow-wrap:anywhere;}& h2{margin:0;color:inherit;overflow-wrap:anywhere;}& h3{margin:0;color:inherit;overflow-wrap:anywhere;}'
 			. '& p{margin:0;}& ul{margin:0;}& figure{margin:0;}& blockquote{margin:0;}& a{color:inherit;}'
 			. '& .wp-block-group>*{margin-block:0;}'
@@ -313,7 +305,8 @@ final class DesignedLook extends SectionKit {
 	 * @return string
 	 */
 	private static function guard(): string {
-		// Marked important, which nothing from the design can be.
-		return '&.wp-block-group{position:relative!important;overflow:clip!important;isolation:isolate!important;z-index:0!important;transform:none!important;inset:auto!important;margin-block:0!important;}';
+		// Marked important, which nothing from the design can be. Colours, sizes and spacing are left
+		// alone, so that what the person changes in the editor shows.
+		return '&.wp-block-group{position:relative!important;overflow:clip!important;isolation:isolate!important;z-index:0!important;transform:none!important;inset:auto!important;clip-path:inset(0)!important;}';
 	}
 }

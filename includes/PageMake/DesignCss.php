@@ -41,9 +41,10 @@ final class DesignCss {
 	private const COLUMNS = '/(?<![a-z-])(?:grid-template-columns:(?![^;]*auto-fi)[^;]*|grid-(?:column|area):[^;]*|column-count:[^;]*|flex-wrap:nowrap);/';
 
 	/**
-	 * A negative margin, which on the section itself would pull it over its neighbours or the header.
+	 * A margin, which on the section itself could pull it over its neighbours or the header. All of
+	 * them go, since a negative one can be written in too many ways to pick out.
 	 */
-	private const PULLS = '/(?<![a-z-])margin[a-z-]*:(?=[^;]*(?<!-)-\s*\.?\d)[^;]*;/';
+	private const MARGINS = '/(?<![a-z-])margin[a-z-]*:[^;]*;/';
 
 	private const FUNCTIONS = [ 'var', 'calc', 'clamp', 'min', 'max', 'minmax', 'repeat', 'fit-content', 'rotate', 'translate', 'translatex', 'translatey', 'scale', 'skew', 'linear-gradient', 'radial-gradient', 'conic-gradient', 'repeating-linear-gradient', 'color-mix', 'blur', 'brightness', 'contrast', 'grayscale', 'saturate', 'counter' ];
 
@@ -93,7 +94,7 @@ final class DesignCss {
 				}
 				// A selector that goes no further down styles the section itself.
 				$itself = 1 !== preg_match( '/[ >]/', (string) preg_replace( '/\([^)]*\)/', '', $selector ) );
-				$kept   = $itself ? (string) preg_replace( self::PULLS, '', $declarations ) : $declarations;
+				$kept   = $itself ? (string) preg_replace( self::MARGINS, '', $declarations ) : $declarations;
 				if ( '' !== $kept ) {
 					$rules[] = '&' . $selector . '{' . $kept . '}';
 				}
@@ -104,7 +105,7 @@ final class DesignCss {
 		$rest = (string) preg_replace( '/&[^{};]*\{[^{}]*\}/', ';', $css );
 		$rest = (string) preg_replace( '/[^;{}]*\{(?:[^{}]|\{[^{}]*\})*\}/', ';', $rest );
 
-		$clean = preg_replace( self::PULLS, '', self::declarations( $rest ) ) . implode( '', $rules );
+		$clean = preg_replace( self::MARGINS, '', self::declarations( $rest ) ) . implode( '', $rules );
 
 		return $every_width ? (string) preg_replace( self::COLUMNS, '', $clean ) : $clean;
 	}

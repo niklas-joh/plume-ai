@@ -301,8 +301,9 @@ class SiteRegistration {
 		self::store_worker_tier_state( $body );
 
 		// The service sends the secret to a new site only, and connect_photos() may have been first.
+		// Only for the same token: the record it belongs to may have been replaced since.
 		$photo_secret = (string) get_option( self::OPTION_PHOTO_SECRET, '' );
-		if ( '' !== $photo_secret && '' === (string) get_option( self::OPTION_SECRET, '' ) ) {
+		if ( '' !== $photo_secret && hash_equals( (string) get_option( self::OPTION_PHOTO_TOKEN, '' ), $token ) && '' === (string) get_option( self::OPTION_SECRET, '' ) ) {
 			update_option( self::OPTION_SECRET, $photo_secret, false );
 		}
 

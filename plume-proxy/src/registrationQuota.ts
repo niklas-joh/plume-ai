@@ -82,7 +82,8 @@ export const CUTOUT_LIMITS = {
 } as const;
 
 /**
- * Whether a background may be removed. The day and month go back to `cutoutFailed()`.
+ * Whether a background may be removed. The day goes back to `cutoutDone()` and `cutoutFailed()`,
+ * the month to `cutoutFailed()`.
  *
  * @since NEXT_VERSION
  */
@@ -428,23 +429,17 @@ export class RegistrationQuota extends DurableObject< Env > {
 	}
 
 	/**
-	 * Nothing was made: give the places in the limits back. The attempt stays counted as
-	 * unfinished, so a photo that keeps failing is not sent again and again.
+	 * Nothing was made: the site gets its place in the month back. The attempt stays counted
+	 * as unfinished, so a photo that keeps failing is not sent again and again, and in the
+	 * limits for all sites, so failures cannot go past them.
 	 *
 	 * @since NEXT_VERSION
 	 * @param {string} siteKey As given to `takeCutout()`.
-	 * @param {string} day     From `takeCutout()`.
 	 * @param {string} month   From `takeCutout()`.
 	 * @return {Promise<void>}
 	 */
-	async cutoutFailed(
-		siteKey: string,
-		day: string,
-		month: string
-	): Promise< void > {
+	async cutoutFailed( siteKey: string, month: string ): Promise< void > {
 		this.increment( 'cutout_site', month, siteKey, -1 );
-		this.increment( 'cutout_month', month, '', -1 );
-		this.increment( 'cutout_day', day, '', -1 );
 	}
 
 	private count( kind: string, bucket: string, key: string ): number {

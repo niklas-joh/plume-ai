@@ -323,7 +323,31 @@ class BackgroundRemovalTest extends IntegrationTestCase {
 		$this->assertSame( 'test-site-token', get_option( SiteRegistration::OPTION_TOKEN ) );
 	}
 
+	public function test_a_site_waiting_for_a_choice_of_connection_contacts_nothing(): void {
+		update_option( Connection::OWN_WRITER_OPTION, 1 );
+		delete_option( Connection::OPTION );
+		$id = $this->photo();
+
+		$response = $this->ask( $id, [ 'connect' => true ] );
+
+		$this->assertSame( 'connection_not_chosen', $response->get_data()['code'] );
+		$this->assertSame( [], $this->sent );
+		$this->assertStringNotContainsString( 'plume-remove-background', $this->button( $id ) );
+	}
+
+	public function test_a_file_that_cannot_be_used_connects_nothing(): void {
+		update_option( Connection::OPTION, Connection::CONNECTED );
+		delete_option( SiteRegistration::OPTION_TOKEN );
+		$id = self::factory()->attachment->create( [ 'post_mime_type' => 'application/pdf' ] );
+
+		$response = $this->ask( $id, [ 'connect' => true ] );
+
+		$this->assertSame( 'photo_unusable', $response->get_data()['code'] );
+		$this->assertSame( [], $this->sent );
+	}
+
 	public function test_a_later_move_to_plume_credits_keeps_the_secret_the_service_sent_once(): void {
+		update_option( SiteRegistration::OPTION_PHOTO_TOKEN, 't' );
 		update_option( 'plume_photo_secret', 'photo-secret' );
 		delete_option( SiteRegistration::OPTION_TOKEN );
 		remove_filter( 'pre_http_request', [ $this, 'service' ], 10 );

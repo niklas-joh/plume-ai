@@ -118,14 +118,7 @@ final class BackgroundRemoval {
 	 * @return \WP_REST_Response `{ id, url }` of the new picture, or an error.
 	 */
 	public static function handle( \WP_REST_Request $request ): \WP_REST_Response {
-		if ( $request->get_param( 'connect' ) && '' === SiteRegistration::get_photo_token() && ! Connection::allows_managed() ) {
-			$error = SiteRegistration::connect_photos();
-			if ( null !== $error ) {
-				return self::failure( self::connection_error( $error ) );
-			}
-		}
-
-		$new_id = self::remove( (int) $request->get_param( 'attachment_id' ) );
+		$new_id = self::remove( (int) $request->get_param( 'attachment_id' ), (bool) $request->get_param( 'connect' ) );
 		if ( \is_wp_error( $new_id ) ) {
 			return self::failure( $new_id );
 		}
@@ -142,10 +135,11 @@ final class BackgroundRemoval {
 	 * Save a copy of a photo with its background made transparent. Callers check may_remove().
 	 *
 	 * @since NEXT_VERSION
-	 * @param int $attachment_id Photo.
+	 * @param int  $attachment_id Photo.
+	 * @param bool $connect       Whether to connect a site that has not been. Only an administrator asks.
 	 * @return int|WP_Error The new attachment's ID, or an error whose data holds a `status`.
 	 */
-	public static function remove( int $attachment_id ): int|WP_Error {
+	public static function remove( int $attachment_id, bool $connect = false ): int|WP_Error {
 		// A site that waits for a choice of connection contacts no service.
 		if ( Connection::must_choose() ) {
 			return new WP_Error( 'connection_not_chosen', Connection::refusal_message(), [ 'status' => 422 ] );
@@ -158,10 +152,11 @@ final class BackgroundRemoval {
 		}
 
 		if ( '' === SiteRegistration::get_photo_token() ) {
-			if ( ! Connection::allows_managed() ) {
+			$managed = Connection::allows_managed();
+			if ( ! $managed && ! $connect ) {
 				return new WP_Error( 'photos_not_connected', \__( 'Background removal runs on Plume\'s service. Connect this site first.', 'plume' ), [ 'status' => 409 ] );
 			}
-			$error = SiteRegistration::ensure_registered();
+			$error = $managed ? SiteRegistration::ensure_registered() : SiteRegistration::connect_photos();
 			if ( null !== $error ) {
 				return self::connection_error( $error );
 			}

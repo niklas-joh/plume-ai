@@ -15,7 +15,8 @@ export const showInMediaWindow = async ( id ) => {
 	const frame = window.wp?.media?.frame;
 	const state = frame?.state?.();
 	const library = state?.get?.( 'library' );
-	if ( ! library ) {
+	// Editing a gallery or a playlist, the library is the gallery itself, so it is left as it is.
+	if ( ! library || String( state.id ).endsWith( '-edit' ) ) {
 		return;
 	}
 
@@ -24,7 +25,13 @@ export const showInMediaWindow = async ( id ) => {
 	library.add( attachment, { at: 0 } );
 	// The Media Library's grid has no choice to make, and its details window keeps its own picture.
 	if ( ! frame.options?.mode?.includes?.( 'grid' ) ) {
-		state.get( 'selection' )?.reset( [ attachment ] );
+		const selection = state.get( 'selection' );
+		// Where several are being picked, the ones already picked stay.
+		if ( selection?.multiple ) {
+			selection.add( attachment );
+		} else {
+			selection?.reset( [ attachment ] );
+		}
 	}
 };
 

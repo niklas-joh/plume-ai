@@ -2239,7 +2239,7 @@ async function answerCutout(
 		if ( result.kind === 'done' ) {
 			await quota.cutoutDone( siteKey, place.day );
 		} else {
-			await quota.cutoutFailed( siteKey, place.day, place.month );
+			await quota.cutoutFailed( siteKey, place.month );
 		}
 	} catch ( error ) {
 		// The answer is the same either way; the limits stay on the cautious side.

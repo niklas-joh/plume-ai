@@ -257,6 +257,18 @@ describe( 'POST /v1/images/background', () => {
 		expect( ( await send( env ) ).status ).toBe( 502 );
 	} );
 
+	it( 'counts failed attempts in the limits for all sites', async () => {
+		const { env } = await site( { answer: failing( 9500 ) } );
+		const quota = env.REGISTRATION_QUOTA!;
+		const counter = quota.get( quota.idFromName( 'cutouts' ) );
+		for ( let n = 1; n < CUTOUT_LIMITS.allDay; n++ ) {
+			await counter.takeCutout( `filler-${ n }`, Math.floor( Date.now() / 1000 ) );
+		}
+
+		expect( ( await send( env ) ).status ).toBe( 502 );
+		expect( await codeOf( await send( env ) ) ).toBe( 'cutout_limit_day' );
+	} );
+
 	it( 'gives a failed attempt its place in the month back', async () => {
 		const { env, output } = await site();
 		output.mockImplementationOnce( failing( 9500 ) );

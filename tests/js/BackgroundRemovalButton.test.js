@@ -23,9 +23,9 @@ const draw = ( connect = 0 ) => {
 	};
 };
 
-const window_ = ( mode ) => {
+const window_ = ( mode, { id = 'library', multiple = false } = {} ) => {
 	const library = { add: jest.fn() };
-	const selection = { reset: jest.fn() };
+	const selection = { add: jest.fn(), reset: jest.fn(), multiple };
 	const attachment = { fetch: jest.fn( () => Promise.resolve() ) };
 	window.wp = {
 		media: {
@@ -33,6 +33,7 @@ const window_ = ( mode ) => {
 			frame: {
 				options: { mode },
 				state: () => ( {
+					id,
 					get: ( key ) => ( { library, selection } )[ key ],
 				} ),
 			},
@@ -74,6 +75,32 @@ it( 'leaves the selection alone in the Media Library grid', async () => {
 	await settle();
 
 	expect( library.add ).toHaveBeenCalled();
+	expect( selection.reset ).not.toHaveBeenCalled();
+} );
+
+it( 'keeps what is already picked where several can be', async () => {
+	const { selection, attachment } = window_( undefined, {
+		multiple: 'add',
+	} );
+	apiFetch.mockResolvedValue( { id: 34, url: 'https://site.test/edit/34' } );
+
+	draw().button.click();
+	await settle();
+
+	expect( selection.add ).toHaveBeenCalledWith( attachment );
+	expect( selection.reset ).not.toHaveBeenCalled();
+} );
+
+it( 'does not put the new picture into a gallery being edited', async () => {
+	const { library, selection } = window_( undefined, {
+		id: 'gallery-edit',
+	} );
+	apiFetch.mockResolvedValue( { id: 34, url: 'https://site.test/edit/34' } );
+
+	draw().button.click();
+	await settle();
+
+	expect( library.add ).not.toHaveBeenCalled();
 	expect( selection.reset ).not.toHaveBeenCalled();
 } );
 

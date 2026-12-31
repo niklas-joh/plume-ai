@@ -708,7 +708,8 @@ picture as `image/webp`. Nothing is stored, and the photo is never logged.
 
 **Limits** (`CUTOUT_LIMITS` in `src/registrationQuota.ts`, the same for every plan): 20 a site in a UTC
 calendar month, 150 a day and 4,000 a month for all sites, and 5 attempts a site in a day that have not
-succeeded. A failed attempt gives its place in the other three back. The counts sit in a `RegistrationQuota`
+succeeded. A failed attempt gives the site its place in the month back, and still counts in the two limits
+for all sites. The counts sit in a `RegistrationQuota`
 object of their own, named `cutouts`, under a short hash of the token.
 
 Cloudflare's free Images plan, the default, allows 5,000 unique transformations a month for the whole

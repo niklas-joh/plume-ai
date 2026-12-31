@@ -584,7 +584,9 @@ final class OutsideServer {
 			TurnPersister::remember_plan( $user_id, $chat_id, (int) $message, $result );
 			$key  = ToolExecutor::plan_transient_key( $user_id, $version );
 			$plan = \get_transient( $key );
-			\set_transient( $key, [ 'outside' => $at ] + $plan, ToolExecutor::plan_lifetime( $plan ) );
+			if ( \is_array( $plan ) ) {
+				\set_transient( $key, [ 'outside' => $at ] + $plan, ToolExecutor::plan_lifetime( $plan ) );
+			}
 		} elseif ( null !== $kept ) {
 			KeptChange::update( $change, [ 'outside' => $at ] + $kept );
 		}

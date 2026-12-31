@@ -686,6 +686,47 @@ answers a picture request with 503. For real pictures run `npx wrangler dev --en
 `content_refused` is a refused description, and error code `picture_limit_all` says that the limit for all
 sites was reached.
 
+## Background removal (`POST /v1/images/background`)
+
+Bearer-authenticated. Makes the background of one photo transparent with Cloudflare Images
+(`segment=foreground`). It is free on every plan, `pro_byok` included, and no credits are read or charged.
+Only `src/cutout.ts` knows which service does it.
+
+The request body is the photo itself: a JPEG, PNG or WebP of at most 10 MB. The reply is the new
+picture as `image/webp`. Nothing is stored, and the photo is never logged.
+
+| Status and `code` | When |
+|---|---|
+| 401 `unauthorised` | No known token, or a blocked site. |
+| 403 `cutouts_off` | Background removal is off for this site (see below). |
+| 413 `request_too_large`, 400 `invalid_cutout_request` | Over 10 MB, or not one of the three kinds. |
+| 403 `cutout_limit_site` | The site has used its removals for the month. |
+| 403 `cutout_limit_day`, `cutout_limit_month` | A limit for all sites is reached, or Cloudflare's own allowance is used. |
+| 403 `cutout_paused` | Too many of the site's attempts today failed or are still running. |
+| 502 `cutout_failed` | Cloudflare could not process the photo. |
+| 503 `provider_unavailable` | The limits or the Images binding cannot be reached, so no call is made. |
+
+**Limits** (`CUTOUT_LIMITS` in `src/registrationQuota.ts`, the same for every plan): 20 a site in a UTC
+calendar month, 150 a day and 4,000 a month for all sites, and 5 attempts a site in a day that have not
+succeeded. A failed attempt gives its place in the other three back. The counts sit in a `RegistrationQuota`
+object of their own, named `cutouts`, under a short hash of the token.
+
+Cloudflare's free Images plan, the default, allows 5,000 unique transformations a month for the whole
+account and then answers an error rather than billing, so nothing has to be bought or switched on. The
+overall limits stay below it, and anything else on the account that uses Images draws on the same
+allowance. Registration is open, so someone registering many sites from a script could use up the daily or
+monthly limit: removal then stops for everyone until the next day or month, with no charge.
+
+**On or off.** `CUTOUTS_ENABLED = "1"` in `wrangler.toml` serves the route: to every site in production,
+and on the dev Worker only to the sites in `DEV_ENDPOINTS_SITES`. The kill switch is `cutouts: false` in
+`config:models` (see "KV hotfix procedure"): any value that is not exactly `true` also turns it off,
+within about a minute.
+
+**Locally.** `wrangler dev` cannot do the transformation. Try it on the dev Worker.
+
+**Usage events.** `plume_metrics` rows have feature `cutout` and provider `cloudflare`. Error code
+`upstream_cutout` is a photo Cloudflare could not process.
+
 ## `GET /v1/config`
 
 Bearer-authenticated and read-only. The plugin reads its limits, prices, models and timings from

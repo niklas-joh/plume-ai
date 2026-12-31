@@ -122,6 +122,11 @@ const PICTURE_OUTCOMES: ReadonlyMap< string, ChatOutcome > = new Map( [
 	[ 'picture_limit_site', 'rate_limited' ],
 	[ 'picture_limit_all', 'rate_limited' ],
 	[ 'pictures_off', 'bad_request' ],
+	[ 'cutout_limit_site', 'rate_limited' ],
+	[ 'cutout_limit_day', 'rate_limited' ],
+	[ 'cutout_limit_month', 'rate_limited' ],
+	[ 'cutout_paused', 'rate_limited' ],
+	[ 'cutouts_off', 'bad_request' ],
 ] );
 
 /**

@@ -2,8 +2,9 @@
 
 /**
  * Durable Object that caps how many new sites can register: per client IP an
- * hour, and overall per UTC day. A second object of the class, `pictures`, counts
- * the pictures of a day (`takePicture()`); the two share no rows.
+ * hour, and overall per UTC day. Two further objects of the class, `pictures` and
+ * `cutouts`, count the pictures of a day (`takePicture()`) and the removed
+ * backgrounds (`takeCutout()`); the three share no rows.
  *
  * Every new site costs two KV writes against the account's 1,000 a day, so
  * these caps are the exact guard on that budget. Rate limiting bindings cannot
@@ -61,6 +62,40 @@ export const PICTURE_LIMITS = {
 export type PicturePlace =
 	| { ok: true; day: string }
 	| { ok: false; reason: 'picture_limit_site' | 'picture_limit_all' };
+
+/**
+ * Photo backgrounds `/v1/images/background` may remove, the same for every plan. Cloudflare's
+ * free Images plan allows 5,000 transformations a month for the whole account, so the overall
+ * limits stay below that.
+ *
+ * @since NEXT_VERSION
+ */
+export const CUTOUT_LIMITS = {
+	/** For one site, in a UTC calendar month. */
+	siteMonth: 20,
+	/** For all sites, in a UTC day. */
+	allDay: 150,
+	/** For all sites, in a UTC calendar month. */
+	allMonth: 4000,
+	/** Attempts of one site in a UTC day that have failed, or are still running. */
+	unfinishedPerSite: 5,
+} as const;
+
+/**
+ * Whether a background may be removed. The day and month go back to `cutoutFailed()`.
+ *
+ * @since NEXT_VERSION
+ */
+export type CutoutPlace =
+	| { ok: true; day: string; month: string }
+	| {
+			ok: false;
+			reason:
+				| 'cutout_limit_site'
+				| 'cutout_limit_day'
+				| 'cutout_limit_month'
+				| 'cutout_paused';
+	  };
 
 /**
  * Result of one reservation.
@@ -331,6 +366,85 @@ export class RegistrationQuota extends DurableObject< Env > {
 		if ( ! pro ) {
 			this.increment( 'picture_free', day, '', -1 );
 		}
+	}
+
+	/**
+	 * Take a place for one removed background, if every limit in `CUTOUT_LIMITS` allows it.
+	 * The attempt counts as unfinished until `cutoutDone()`, so requests sent side by side
+	 * cannot all reach the AI before one of them has failed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} siteKey    Stands for the site; never its token.
+	 * @param {number} nowSeconds Current Unix time in seconds.
+	 * @return {Promise<CutoutPlace>} Whether a place was taken, and if not, why.
+	 */
+	async takeCutout(
+		siteKey: string,
+		nowSeconds: number
+	): Promise< CutoutPlace > {
+		// Synchronous from here to the end: nothing else can run in between.
+		const iso = new Date( nowSeconds * 1000 ).toISOString();
+		const day = iso.slice( 0, 10 );
+		const month = iso.slice( 0, 7 );
+
+		if ( this.count( 'cutout_site', month, siteKey ) >= CUTOUT_LIMITS.siteMonth ) {
+			return { ok: false, reason: 'cutout_limit_site' };
+		}
+		if (
+			this.count( 'cutout_unfinished', day, siteKey ) >=
+			CUTOUT_LIMITS.unfinishedPerSite
+		) {
+			return { ok: false, reason: 'cutout_paused' };
+		}
+		if ( this.count( 'cutout_month', month, '' ) >= CUTOUT_LIMITS.allMonth ) {
+			return { ok: false, reason: 'cutout_limit_month' };
+		}
+		if ( this.count( 'cutout_day', day, '' ) >= CUTOUT_LIMITS.allDay ) {
+			return { ok: false, reason: 'cutout_limit_day' };
+		}
+		this.increment( 'cutout_site', month, siteKey );
+		this.increment( 'cutout_unfinished', day, siteKey );
+		this.increment( 'cutout_month', month, '' );
+		this.increment( 'cutout_day', day, '' );
+		this.ctx.storage.sql.exec(
+			`DELETE FROM quota WHERE (kind IN ('cutout_day', 'cutout_unfinished') AND bucket < ?)
+				OR (kind IN ('cutout_site', 'cutout_month') AND bucket < ?)`,
+			day,
+			month
+		);
+		return { ok: true, day, month };
+	}
+
+	/**
+	 * The background was removed: the attempt no longer counts towards the pause.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} siteKey As given to `takeCutout()`.
+	 * @param {string} day     From `takeCutout()`.
+	 * @return {Promise<void>}
+	 */
+	async cutoutDone( siteKey: string, day: string ): Promise< void > {
+		this.increment( 'cutout_unfinished', day, siteKey, -1 );
+	}
+
+	/**
+	 * Nothing was made: give the places in the limits back. The attempt stays counted as
+	 * unfinished, so a photo that keeps failing is not sent again and again.
+	 *
+	 * @since NEXT_VERSION
+	 * @param {string} siteKey As given to `takeCutout()`.
+	 * @param {string} day     From `takeCutout()`.
+	 * @param {string} month   From `takeCutout()`.
+	 * @return {Promise<void>}
+	 */
+	async cutoutFailed(
+		siteKey: string,
+		day: string,
+		month: string
+	): Promise< void > {
+		this.increment( 'cutout_site', month, siteKey, -1 );
+		this.increment( 'cutout_month', month, '', -1 );
+		this.increment( 'cutout_day', day, '', -1 );
 	}
 
 	private count( kind: string, bucket: string, key: string ): number {

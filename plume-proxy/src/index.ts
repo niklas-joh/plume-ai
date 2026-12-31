@@ -60,7 +60,14 @@ import {
 	PICTURE_PROVIDER,
 	type PictureRequest,
 } from './pictures';
-import type { PicturePlace } from './registrationQuota';
+import {
+	CUTOUT_MAX_BYTES,
+	CUTOUT_MODEL,
+	CUTOUT_PROVIDER,
+	isPhoto,
+	removeBackground,
+} from './cutout';
+import type { CutoutPlace, PicturePlace } from './registrationQuota';
 import { sha256Hex, verifyHmac } from './signature';
 import { isHostBlocked, readSharedConfig } from './blocklist';
 import { jsonResponse } from './http';
@@ -104,6 +111,7 @@ import {
 	BATCH_POLL_SECONDS,
 	jobReservation,
 	readBodyLimited,
+	readBytesLimited,
 	unavailable,
 } from './background';
 import {
@@ -294,6 +302,7 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 			strictTools: true,
 			keepToolsReady: true,
 			pictures: true,
+			cutouts: true,
 		};
 	}
 	const parsed = JSON.parse( raw ) as ModelConfig;
@@ -316,6 +325,7 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
 		// On by default, and off for any value but `true`, like strict_tools.
 		keepToolsReady: keepSwitchOn( parsed.keep_tools_ready ),
 		pictures: keepSwitchOn( parsed.pictures ),
+		cutouts: keepSwitchOn( parsed.cutouts ),
 	};
 }
 
@@ -328,8 +338,8 @@ function parseModelConfig( raw: string | null ): ResolvedModelConfig {
  * that the kill switches in it are then off: an entry that cannot be
  * read may be a kill switch someone mistyped, so it fails closed. An absent key
  * leaves them on.
- * `tier_models`, `model_token_weight`, `strict_tools`, `keep_tools_ready` and
- * `pictures` can each be overridden independently. Any other key is ignored.
+ * `tier_models`, `model_token_weight`, `strict_tools`, `keep_tools_ready`,
+ * `pictures` and `cutouts` can each be overridden independently. Any other key is ignored.
  *
  * @param {Env} env Worker environment bindings.
  * @return {Promise<ResolvedModelConfig>} Resolved model config.
@@ -350,6 +360,7 @@ async function getModelConfig( env: Env ): Promise< ResolvedModelConfig > {
 			strictTools: false,
 			keepToolsReady: false,
 			pictures: false,
+			cutouts: false,
 		};
 	}
 }
@@ -430,6 +441,7 @@ const ROUTES: ReadonlyMap< string, Route > = new Map< string, Route >( [
 		},
 	],
 	[ '/v1/images', { method: 'POST', handle: handlePicture } ],
+	[ '/v1/images/background', { method: 'POST', handle: handleCutout } ],
 	[ '/v1/events', { method: 'POST', handle: handleEvents } ],
 	[ '/v1/config', { method: 'GET', handle: handleConfig } ],
 	[ '/v1/usage-breakdown', { method: 'GET', handle: handleUsageBreakdown } ],
@@ -2007,11 +2019,34 @@ async function handleJobPoll(
 }
 
 /**
+ * Whether a picture service is on for a site: the Worker's var, then the kill switch.
+ *
+ * Where the dev endpoints are on (the test Worker), only for the sites listed for them: it
+ * draws on the same Cloudflare allowances as production.
+ *
+ * @since NEXT_VERSION
+ * @param {Env}              env      Worker environment.
+ * @param {string|undefined} served   The service's var.
+ * @param {boolean}          switched Its kill switch in the model config.
+ * @param {string}           siteUrl  Address in the site's record.
+ * @return {boolean} True when the site may.
+ */
+function serviceOn(
+	env: Env,
+	served: string | undefined,
+	switched: boolean,
+	siteUrl: string
+): boolean {
+	return (
+		served === '1' &&
+		switched &&
+		( ! env.DEV_ENDPOINTS_ENABLED || isDevSite( env, siteUrl ) )
+	);
+}
+
+/**
  * Whether a site may have pictures drawn. The one answer behind `/v1/images` and the
  * `pictures` field of `/v1/config`.
- *
- * Where the dev endpoints are on (the test Worker), only the sites listed for them: it
- * draws on the same daily Workers AI allocation as production.
  *
  * @since NEXT_VERSION
  * @param {Env}                 env       Worker environment.
@@ -2024,39 +2059,35 @@ function picturesOn(
 	cfg: ResolvedModelConfig,
 	siteUrl = ''
 ): boolean {
-	return (
-		env.PICTURES_ENABLED === '1' &&
-		cfg.pictures &&
-		( ! env.DEV_ENDPOINTS_ENABLED || isDevSite( env, siteUrl ) )
-	);
+	return serviceOn( env, env.PICTURES_ENABLED, cfg.pictures, siteUrl );
 }
 
 /**
- * Answer `POST /v1/images`: draw one picture and charge it.
+ * Run a picture route and record one row of statistics for it.
  *
  * All of the work is handed to `waitUntil()` before it is awaited, so a caller who hangs
- * up while the AI draws is still charged for the picture and still counted.
+ * up while the AI works is still counted, and charged where the route charges.
  *
  * @since NEXT_VERSION
- * @param {Request}          request Incoming request.
- * @param {Env}              env     Worker environment.
- * @param {ExecutionContext} ctx     Execution context.
- * @return {Promise<Response>} `{ image, model, credits_charged, credits_used, credits_month }`, or a refusal.
+ * @param {Request}           request Incoming request.
+ * @param {Env}               env     Worker environment.
+ * @param {ExecutionContext}  ctx     Execution context.
+ * @param {ChatMetric}        metric  Metric the route fills in.
+ * @param {Promise<Response>} work    The route's work.
+ * @return {Promise<Response>} Its reply, or a 500.
  */
-function handlePicture(
+function measured(
 	request: Request,
 	env: Env,
-	ctx: ExecutionContext
+	ctx: ExecutionContext,
+	metric: ChatMetric,
+	work: Promise< Response >
 ): Promise< Response > {
-	const metric = newChatMetric();
-	metric.feature = 'picture';
-	metric.provider = PICTURE_PROVIDER;
-	metric.model = PICTURE_MODEL;
-	const answer = answerPicture( request, env, metric )
+	const answer = work
 		.catch( ( error: unknown ) => {
 			metric.errorCode = 'internal';
 			// eslint-disable-next-line no-console
-			console.error( 'picture: request failed', {
+			console.error( `${ metric.feature }: request failed`, {
 				name: ( error as { name?: unknown } )?.name,
 			} );
 			return refusal( 500, 'internal_error', INTERNAL_ERROR_TEXT );
@@ -2075,6 +2106,167 @@ function handlePicture(
 		} );
 	ctx.waitUntil( answer );
 	return answer;
+}
+
+/**
+ * Answer `POST /v1/images`: draw one picture and charge it.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}          request Incoming request.
+ * @param {Env}              env     Worker environment.
+ * @param {ExecutionContext} ctx     Execution context.
+ * @return {Promise<Response>} `{ image, model, credits_charged, credits_used, credits_month }`, or a refusal.
+ */
+function handlePicture(
+	request: Request,
+	env: Env,
+	ctx: ExecutionContext
+): Promise< Response > {
+	const metric = newChatMetric();
+	metric.feature = 'picture';
+	metric.provider = PICTURE_PROVIDER;
+	metric.model = PICTURE_MODEL;
+	return measured( request, env, ctx, metric, answerPicture( request, env, metric ) );
+}
+
+/** What a refused place in the background removal limits says. */
+const CUTOUT_LIMIT_TEXT = {
+	cutout_limit_site:
+		"This month's background removals are used. More are available from the 1st of next month.",
+	cutout_limit_day:
+		'No more backgrounds can be removed today. Please try again tomorrow.',
+	cutout_limit_month:
+		'No more backgrounds can be removed this month. Please try again from the 1st of next month.',
+	cutout_paused:
+		'Background removal is not working for this site just now. Please try again tomorrow.',
+} as const;
+
+/**
+ * Answer `POST /v1/images/background`: make the background of one photo transparent. Free on
+ * every plan: no credits are read or charged.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}          request Incoming request; its body is the photo.
+ * @param {Env}              env     Worker environment.
+ * @param {ExecutionContext} ctx     Execution context.
+ * @return {Promise<Response>} The new picture as `image/webp`, or a refusal.
+ */
+function handleCutout(
+	request: Request,
+	env: Env,
+	ctx: ExecutionContext
+): Promise< Response > {
+	const metric = newChatMetric();
+	metric.feature = 'cutout';
+	metric.provider = CUTOUT_PROVIDER;
+	metric.model = CUTOUT_MODEL;
+	return measured( request, env, ctx, metric, answerCutout( request, env, metric ) );
+}
+
+/**
+ * Every check before a photo is sent on, in this order: sign-in, the switch, the photo,
+ * the limits.
+ *
+ * @since NEXT_VERSION
+ * @param {Request}    request Incoming request.
+ * @param {Env}        env     Worker environment.
+ * @param {ChatMetric} metric  Metric filled in as the checks pass.
+ * @return {Promise<Response>} The reply.
+ */
+async function answerCutout(
+	request: Request,
+	env: Env,
+	metric: ChatMetric
+): Promise< Response > {
+	const auth = await authenticateRequest( request, env );
+	if ( ! auth.authenticated || ! auth.site_token || ! auth.tier ) {
+		return refusal( 401, 'unauthorised', 'Unauthorised' );
+	}
+	metric.siteKey = siteKeyFromUrl( auth.site_url );
+	metric.tier = auth.tier;
+	metric.country = requestCountry( request );
+
+	const cfg = await getModelConfig( env );
+	if (
+		! serviceOn( env, env.CUTOUTS_ENABLED, cfg.cutouts, auth.site_url ?? '' )
+	) {
+		metric.errorCode = 'cutouts_off';
+		return refusal( 403, 'cutouts_off', 'Background removal is not available.' );
+	}
+
+	const photo = await readBytesLimited( request, CUTOUT_MAX_BYTES );
+	if ( photo === null ) {
+		return refusal( 413, 'request_too_large', 'Request too large' );
+	}
+	if ( ! isPhoto( photo ) ) {
+		return refusal(
+			400,
+			'invalid_cutout_request',
+			'Send a JPEG, PNG or WebP picture.'
+		);
+	}
+
+	const unavailable = () =>
+		refusal( 503, 'provider_unavailable', PROVIDER_UNAVAILABLE_TEXT );
+	const quotas = env.REGISTRATION_QUOTA;
+	const quota = quotas?.get( quotas.idFromName( 'cutouts' ) );
+	// No limits, no call: they are what keeps the account within its free allowance.
+	if ( ! quota || ! env.IMAGES ) {
+		metric.errorCode = 'quota_unavailable';
+		return unavailable();
+	}
+	const siteKey = ( await sha256Hex( auth.site_token ) ).slice( 0, 16 );
+	let place: CutoutPlace;
+	try {
+		place = await quota.takeCutout( siteKey, Math.floor( Date.now() / 1000 ) );
+	} catch ( error ) {
+		// eslint-disable-next-line no-console
+		console.error( 'cutout: no place', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+		metric.errorCode = 'quota_unavailable';
+		return unavailable();
+	}
+	if ( ! place.ok ) {
+		metric.errorCode = place.reason;
+		return refusal( 403, place.reason, CUTOUT_LIMIT_TEXT[ place.reason ] );
+	}
+
+	const started = Date.now();
+	const result = await removeBackground( env.IMAGES, photo );
+	metric.upstreamMs = Date.now() - started;
+	try {
+		if ( result.kind === 'done' ) {
+			await quota.cutoutDone( siteKey, place.day );
+		} else {
+			await quota.cutoutFailed( siteKey, place.day, place.month );
+		}
+	} catch ( error ) {
+		// The answer is the same either way; the limits stay on the cautious side.
+		// eslint-disable-next-line no-console
+		console.error( 'cutout: not counted', {
+			name: ( error as { name?: unknown } )?.name,
+		} );
+	}
+	if ( result.kind === 'failed' ) {
+		if ( result.monthUsedUp ) {
+			metric.errorCode = 'cutout_limit_month';
+			return refusal(
+				403,
+				'cutout_limit_month',
+				CUTOUT_LIMIT_TEXT.cutout_limit_month
+			);
+		}
+		metric.errorCode = 'upstream_cutout';
+		return refusal(
+			502,
+			'cutout_failed',
+			'The background could not be removed. Please try again later.'
+		);
+	}
+	return new Response( result.image, {
+		headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'no-store' },
+	} );
 }
 
 /**

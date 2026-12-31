@@ -1,6 +1,7 @@
 /**
  * The one shape of a refusal from the chat routes (`/v1/chat`,
- * `/v1/chat/background` and the background job poll) and from `/v1/images`:
+ * `/v1/chat/background` and the background job poll), from `/v1/images` and from
+ * `/v1/images/background`:
  * `{ error, code, ...details }`.
  *
  * The plugin reads `code` (or the status) and words the message itself, so
@@ -47,6 +48,13 @@ export const ERROR_CODES = [
 	'picture_refused',
 	'picture_daily_limit',
 	'pictures_off',
+	'invalid_cutout_request',
+	'cutouts_off',
+	'cutout_limit_site',
+	'cutout_limit_day',
+	'cutout_limit_month',
+	'cutout_paused',
+	'cutout_failed',
 ] as const;
 
 /** One of the codes above. @since NEXT_VERSION */

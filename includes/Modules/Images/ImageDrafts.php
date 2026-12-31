@@ -184,20 +184,48 @@ final class ImageDrafts {
 	 * @return int|\WP_Error Attachment ID, or the sideload error.
 	 */
 	public static function promote( array $draft, int $post_id, string $filename, string $title, string $alt_text, string $description ): int|\WP_Error {
+		$attachment_id = self::add_to_library(
+			\sanitize_file_name( $filename . '.' . $draft['ext'] ),
+			// The file is moved into the library, so it gets a copy and the draft stays intact if saving fails.
+			static fn( string $tmp ): bool => copy( $draft['path'], $tmp ),
+			$post_id,
+			$title,
+			[ 'post_content' => $description ],
+			$alt_text
+		);
+		if ( \is_wp_error( $attachment_id ) ) {
+			return $attachment_id;
+		}
+
+		\update_post_meta( $attachment_id, '_plume_prompt', \wp_slash( \sanitize_textarea_field( $draft['prompt'] ) ) );
+		self::delete( $draft );
+		return $attachment_id;
+	}
+
+	/**
+	 * Save a new picture to the media library.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string                 $name      Sanitised filename with its extension.
+	 * @param callable(string): bool $write     Writes the picture to the temporary path it is given.
+	 * @param int                    $post_id   Post the attachment belongs to, 0 for none.
+	 * @param string                 $title     Attachment title.
+	 * @param array<string, string>  $post_data Further fields, such as `post_content`; unslashed.
+	 * @param string                 $alt_text  Alt text.
+	 * @return int|\WP_Error Attachment ID, or the error.
+	 */
+	public static function add_to_library( string $name, callable $write, int $post_id, string $title, array $post_data, string $alt_text ): int|\WP_Error {
 		require_once ABSPATH . 'wp-admin/includes/media.php';
 		require_once ABSPATH . 'wp-admin/includes/file.php';
 		require_once ABSPATH . 'wp-admin/includes/image.php';
 
-		$name = \sanitize_file_name( $filename . '.' . $draft['ext'] );
-		$tmp  = \wp_tempnam( $name );
+		$tmp = \wp_tempnam( $name );
 		if ( ! $tmp ) {
 			return new \WP_Error( 'media_save_failed', \__( 'Could not create a temporary file for the image.', 'plume' ) );
 		}
 
 		try {
-			// media_handle_sideload() moves the file it is given, so it gets a copy and
-			// the draft stays intact if saving fails.
-			if ( ! copy( $draft['path'], $tmp ) ) {
+			if ( ! $write( $tmp ) ) {
 				return new \WP_Error( 'media_save_failed', \__( 'Could not copy the image for saving.', 'plume' ) );
 			}
 			$attachment_id = \media_handle_sideload(
@@ -208,7 +236,7 @@ final class ImageDrafts {
 				$post_id,
 				// Core unslashes both, and the file array above must stay as it is.
 				\wp_slash( $title ),
-				[ 'post_content' => \wp_slash( $description ) ]
+				\wp_slash( $post_data )
 			);
 		} finally {
 			if ( file_exists( $tmp ) ) {
@@ -221,8 +249,6 @@ final class ImageDrafts {
 		}
 
 		\update_post_meta( $attachment_id, '_wp_attachment_image_alt', \wp_slash( $alt_text ) );
-		\update_post_meta( $attachment_id, '_plume_prompt', \wp_slash( \sanitize_textarea_field( $draft['prompt'] ) ) );
-		self::delete( $draft );
 		return (int) $attachment_id;
 	}
 

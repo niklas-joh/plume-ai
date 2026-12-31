@@ -54,6 +54,11 @@ final class BlockSettings {
 		'font-family'      => [ 'fontFamily', 'font-family', [ 'typography', 'fontFamilies' ] ],
 	];
 
+	/**
+	 * What the `background` that a gradient setting is written as would reset.
+	 */
+	private const UNDER_GRADIENT = [ 'background-color', 'background-size', 'background-position', 'background-repeat', 'background-clip' ];
+
 	private const SIDES = [ 'top', 'right', 'bottom', 'left' ];
 
 	private const CORNERS = [ 'topLeft', 'topRight', 'bottomRight', 'bottomLeft' ];
@@ -80,7 +85,7 @@ final class BlockSettings {
 
 	/**
 	 * CSS that has to beat the block settings: what is for one screen size only, or while a part is
-	 * pointed at. WordPress marks its own such settings the same way.
+	 * pointed at or open. WordPress marks its own such settings the same way.
 	 *
 	 * @since NEXT_VERSION
 	 * @param string $css    CSS as DesignCss leaves it.
@@ -95,7 +100,7 @@ final class BlockSettings {
 		);
 
 		return $screen ? $mark( $css ) : (string) preg_replace_callback(
-			'/&[^{};]*:(?:hover|focus)[^{};]*\{[^{}]*\}/',
+			'/&[^{};]*(?::hover|:focus|\[open\])[^{};]*\{[^{}]*\}/',
 			static fn( array $rule ): string => $mark( $rule[0] ),
 			$css
 		);
@@ -204,11 +209,13 @@ final class BlockSettings {
 			$steps[ $at ] = $list;
 		}
 
+		$tried = [];
 		foreach ( $nodes as $index => $node ) {
 			$mine = null === $node['parent'] ? [] : $named[ $node['parent'] ];
 			$own  = [];
 			foreach ( $rules as $at => [ , $body ] ) {
-				if ( ! self::reaches( $nodes, $index, $steps[ $at ], count( $steps[ $at ] ) - 1 ) ) {
+				$tried[ $at ] ??= [];
+				if ( ! self::reaches( $nodes, $index, $steps[ $at ], count( $steps[ $at ] ) - 1, $tried[ $at ] ) ) {
 					continue;
 				}
 				foreach ( explode( ';', $body ) as $declaration ) {
@@ -224,11 +231,11 @@ final class BlockSettings {
 				}
 			}
 			$named[ $index ] = $mine;
+			// A theme colours buttons itself, so one that takes the section's words' colour is told which.
+			if ( 'a' === $node['tag'] ) {
+				$own = self::stated( $own );
+			}
 			foreach ( $own as $property => $value ) {
-				// A theme colours buttons itself, so one that takes its words' colour is told which.
-				if ( 'a' === $node['tag'] && preg_match( '/^(?:inherit|currentcolor)$/i', $value ) && str_contains( $property, 'color' ) ) {
-					$value = 'var(--pl-ink)';
-				}
 				$own[ $property ] = (string) self::resolve( $value, $mine );
 			}
 			$values[ $index ] = $own;
@@ -238,15 +245,51 @@ final class BlockSettings {
 	}
 
 	/**
+	 * A link's values with the colours it takes from elsewhere named: its own words' colour for
+	 * `currentColor`, and the section's where the words take that.
+	 *
+	 * @param array<string, string> $own What the link is given.
+	 * @return array<string, string>
+	 */
+	private static function stated( array $own ): array {
+		$taken = '/^(?:inherit|currentcolor)$/i';
+		if ( preg_match( $taken, $own['color'] ?? '' ) ) {
+			$own['color'] = 'var(--pl-ink)';
+		}
+		foreach ( $own as $property => $value ) {
+			if ( str_contains( $property, 'color' ) && preg_match( $taken, $value ) ) {
+				$own[ $property ] = $own['color'] ?? 'var(--pl-ink)';
+			}
+		}
+
+		return $own;
+	}
+
+	/**
 	 * Whether a selector reaches an element, read from its last step back.
 	 *
 	 * @param array<int, array<string, mixed>>        $nodes Elements.
 	 * @param int                                     $index The element.
 	 * @param array<int, array{0: string, 1: string}> $steps Combinator and compound of each step.
 	 * @param int                                     $step  The step to match.
+	 * @param array<string, bool>                     $tried Answers already found for this selector.
 	 * @return bool
 	 */
-	private static function reaches( array $nodes, int $index, array $steps, int $step ): bool {
+	private static function reaches( array $nodes, int $index, array $steps, int $step, array &$tried ): bool {
+		return $tried[ "{$index}.{$step}" ] ??= self::matches( $nodes, $index, $steps, $step, $tried );
+	}
+
+	/**
+	 * What reaches() answers the first time it is asked.
+	 *
+	 * @param array<int, array<string, mixed>>        $nodes Elements.
+	 * @param int                                     $index The element.
+	 * @param array<int, array{0: string, 1: string}> $steps Combinator and compound of each step.
+	 * @param int                                     $step  The step to match.
+	 * @param array<string, bool>                     $tried Answers already found for this selector.
+	 * @return bool
+	 */
+	private static function matches( array $nodes, int $index, array $steps, int $step, array &$tried ): bool {
 		[ $combinator, $compound ] = $steps[ $step ];
 		if ( ! self::fits( $nodes, $index, $compound ) ) {
 			return false;
@@ -274,7 +317,7 @@ final class BlockSettings {
 			}
 		}
 		foreach ( $others as $other ) {
-			if ( self::reaches( $nodes, $other, $steps, $step - 1 ) ) {
+			if ( self::reaches( $nodes, $other, $steps, $step - 1, $tried ) ) {
 				return true;
 			}
 		}
@@ -564,7 +607,7 @@ final class BlockSettings {
 			$pictured = self::picture( $values, $attrs );
 			$css      = implode( ';', array_filter( [ self::margins( $css, false ), $pictured['img'] ] ) );
 			$figure   = $pictured['figure'];
-			if ( isset( $attrs['style']['border'] ) ) {
+			if ( isset( $attrs['style']['border'] ) || isset( $attrs['borderColor'] ) ) {
 				$figure[] = 'has-custom-border';
 			}
 			$edits[] = [ $target, $classes, $css ];
@@ -609,9 +652,14 @@ final class BlockSettings {
 			if ( ! self::usable( $property, $value ) || ! self::offered( $supports, $place ) ) {
 				continue;
 			}
-			// WordPress writes a gradient as `background`, which would wipe a colour under it, so the
-			// gradient then stays in the block's CSS.
-			if ( 'background-image' === $property && '' !== ( $values['background-color'] ?? '' ) ) {
+			// WordPress writes a gradient as `background`, which would wipe a colour under it or how it is
+			// tiled, so the gradient then stays in the block's CSS.
+			if ( 'background-image' === $property && array_filter( array_intersect_key( $values, array_flip( self::UNDER_GRADIENT ) ) ) ) {
+				continue;
+			}
+			// A person without edit_css who saves the page drops its CSS and the guard with it, but keeps
+			// the settings. So a shadow that could paint far outside stays in the CSS.
+			if ( 'box-shadow' === $property && ! self::near( $value ) ) {
 				continue;
 			}
 			// A theme with fluid type shrinks a plain size set on a block, body text to 14px on a phone.
@@ -639,6 +687,10 @@ final class BlockSettings {
 		foreach ( [ 'padding', 'margin' ] as $box ) {
 			foreach ( self::SIDES as $side ) {
 				$value = $values[ "{$box}-{$side}" ] ?? '';
+				// A margin that pulls stays in the CSS for the same reason.
+				if ( 'margin' === $box && str_contains( (string) preg_replace( '/var\(--[a-z0-9-]+\)/', '', $value ), '-' ) ) {
+					continue;
+				}
 				if ( self::usable( "{$box}-{$side}", $value ) && self::offered( $supports, [ 'spacing', $box, $side ] ) ) {
 					$style['spacing'][ $box ][ $side ] = preg_replace( '/^var\(--wp--preset--spacing--([a-z0-9-]+)\)$/', 'var:preset|spacing|$1', $value );
 				}
@@ -721,6 +773,19 @@ final class BlockSettings {
 		$property = 'background-image' === $property ? 'background' : $property;
 
 		return '' !== \safecss_filter_attr( "{$property}:{$value}" );
+	}
+
+	/**
+	 * Whether a shadow stays close to its box: no length of three digits, none of two in em or rem,
+	 * and none measured by the screen or worked out.
+	 *
+	 * @param string $shadow A `box-shadow` value.
+	 * @return bool
+	 */
+	private static function near( string $shadow ): bool {
+		$lengths = (string) preg_replace( '/(?:var|color-mix)(\((?:[^()]++|(?1))*\))|#[0-9a-f]+/i', '', $shadow );
+
+		return 1 !== preg_match( '/\d{3}|\d{2}(?:\.\d+)?r?em|\d(?:%|v|s|d)|\(/i', $lengths );
 	}
 
 	/**

@@ -33,6 +33,7 @@ final class ReadmeSections {
 	 */
 	public static function from_file( string $path ): array {
 		// The Markdown library is Plume AI's, which may be missing or inactive.
+		// The class_exists() branch is a defensive guard for non-standard installs; class_exists() cannot be mocked in integration tests.
 		if ( ! is_readable( $path ) || ! class_exists( CommonMarkConverter::class ) ) {
 			return [];
 		}

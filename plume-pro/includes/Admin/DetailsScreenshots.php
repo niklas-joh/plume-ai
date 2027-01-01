@@ -67,7 +67,7 @@ final class DetailsScreenshots {
 		$sections = (array) ( $result->sections ?? [] );
 		unset( $sections['screenshots'] );
 		// With nothing newer, the SDK's whole content is this line.
-		if ( ( $sections['description'] ?? '' ) === 'Upgrade ' . ( $result->name ?? '' ) . ' to latest.' ) {
+		if ( self::is_sdk_placeholder( $sections['description'] ?? '', $result->name ?? '' ) ) {
 			$sections = array_merge( $sections, ReadmeSections::from_file( PLUME_PRO_DIR . 'readme.txt' ) );
 		}
 		$index = array_search( 'description', array_keys( $sections ), true );
@@ -79,6 +79,18 @@ final class DetailsScreenshots {
 			+ array_slice( $sections, $after, null, true );
 
 		return $result;
+	}
+
+	/**
+	 * Whether the description is the SDK's stand-in for an up-to-date plugin.
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $description The plugin's current description.
+	 * @param string $name        The plugin's name.
+	 * @return bool
+	 */
+	private static function is_sdk_placeholder( string $description, string $name ): bool {
+		return ( 'Upgrade ' . $name . ' to latest.' ) === $description;
 	}
 
 	/**

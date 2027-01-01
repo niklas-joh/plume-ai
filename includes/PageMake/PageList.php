@@ -71,6 +71,9 @@ final class PageList {
 	public static function add( int $user_id, string $title, array $sections, array $to_check, bool $light = false, string $from_site = '', string $suggested_feel = '' ): string {
 		$sections = self::with_layouts( $sections, $title );
 		$id       = \strtolower( \wp_generate_password( 24, false ) );
+		$extras   = ( $light ? [ 'background' => 'light' ] : [] )
+			+ ( '' === $from_site ? [] : [ 'from_site' => $from_site ] )
+			+ ( '' === $suggested_feel ? [] : [ 'suggested_feel' => $suggested_feel ] );
 		\add_option(
 			self::PREFIX . $id,
 			[
@@ -85,7 +88,7 @@ final class PageList {
 				'message'      => 0,
 				'post_id'      => 0,
 				'made'         => false,
-			] + ( $light ? [ 'background' => 'light' ] : [] ) + ( '' === $from_site ? [] : [ 'from_site' => $from_site ] ) + ( '' === $suggested_feel ? [] : [ 'suggested_feel' => $suggested_feel ] ),
+			] + $extras,
 			'',
 			false
 		);

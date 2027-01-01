@@ -18,8 +18,11 @@ import { __ } from '@wordpress/i18n';
 export default function FeelList( { feels, selected, suggested, onPick } ) {
 	const group = useId();
 	// The suggested look stands next to the theme's own, so that a narrow strip shows it.
-	const rank = ( { feel } ) =>
-		( 'theme' === feel && 1 ) || ( suggested === feel && 2 ) || 3;
+	const rank = ( { feel } ) => {
+		if ( 'theme' === feel ) { return 1; }
+		if ( suggested === feel ) { return 2; }
+		return 3;
+	};
 	const ordered = [ ...feels ].sort( ( a, b ) => rank( a ) - rank( b ) );
 
 	return (

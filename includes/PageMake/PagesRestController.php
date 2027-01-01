@@ -78,6 +78,9 @@ final class PagesRestController {
 						'enum'    => DesignFeels::ids(),
 						'default' => DesignFeels::THEME,
 					],
+					// The designer modal always sends an explicit keep_colours value, so this conservative default
+					// is never the deciding value in practice. The ability path derives its default from the feel
+					// (false for a look that brings its own colours), but a static REST default cannot do the same.
 					'keep_colours' => [
 						'type'    => 'boolean',
 						'default' => true,

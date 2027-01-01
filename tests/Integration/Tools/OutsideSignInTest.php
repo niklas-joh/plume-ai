@@ -501,6 +501,78 @@ class OutsideSignInTest extends IntegrationTestCase {
 	}
 
 	/**
+	 * Allow counts only with the screen's own nonce.
+	 *
+	 * @return void
+	 */
+	public function test_allow_without_the_screens_nonce_gives_no_code(): void {
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = $this->asked() + [ 'allow' => 'Allow' ];
+		$sent                      = $this->catch_redirect();
+
+		try {
+			OutsideSignIn::read_request();
+			$this->fail( 'The request should have been refused.' );
+		} catch ( \WPDieException $refused ) {
+			$this->assertSame( '', $sent->to );
+		}
+	}
+
+	/**
+	 * Allow on the screen sends the code to Claude's address.
+	 *
+	 * @return void
+	 */
+	public function test_allow_on_the_screen_sends_a_code_back(): void {
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_POST                     = $this->asked() + [
+			'allow'    => 'Allow',
+			'_wpnonce' => wp_create_nonce( OutsideSignIn::PAGE ),
+		];
+		$_REQUEST['_wpnonce']      = $_POST['_wpnonce'];
+		$sent                      = $this->catch_redirect();
+
+		try {
+			OutsideSignIn::read_request();
+		} catch ( \RuntimeException $left ) {
+			unset( $_REQUEST['_wpnonce'] );
+		}
+
+		$this->assertStringStartsWith( OutsideSignIn::REDIRECT . '?code=', $sent->to );
+	}
+
+	/**
+	 * With plain permalinks there is nothing an app could find, and the screen says why.
+	 *
+	 * @return void
+	 */
+	public function test_plain_permalinks_offer_nothing(): void {
+		$this->set_permalink_structure( '' );
+
+		$this->assertFalse( OutsideSignIn::available() );
+		$this->assertNull( OutsideSignIn::metadata_at( '/.well-known/oauth-authorization-server' ) );
+		$this->assertStringContainsString( 'HTTPS', OutsideSignIn::problem( $this->asked() ) );
+	}
+
+	/**
+	 * Hold a redirect where it would leave the request.
+	 *
+	 * @return object{to: string}
+	 */
+	private function catch_redirect(): object {
+		$sent = (object) [ 'to' => '' ];
+		add_filter(
+			'wp_redirect',
+			static function ( string $location ) use ( $sent ) {
+				$sent->to = $location;
+				throw new \RuntimeException( 'redirected' );
+			}
+		);
+
+		return $sent;
+	}
+
+	/**
 	 * Say whether WordPress's MCP plugin is there.
 	 *
 	 * @param bool $ready Whether it is.

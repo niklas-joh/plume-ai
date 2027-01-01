@@ -408,7 +408,8 @@ final class OutsideSignIn {
 				<?php
 				\wp_nonce_field( self::PAGE );
 				foreach ( self::asked() as $name => $value ) {
-					\printf( '<input type="hidden" name="%s" value="%s">', \esc_attr( $name ), \esc_attr( $value ) );
+					// esc_textarea() also encodes what looks encoded already, so `state` comes back as it went.
+					\printf( '<input type="hidden" name="%s" value="%s">', \esc_attr( $name ), \esc_textarea( $value ) );
 				}
 				\submit_button( \__( 'Allow', 'plume' ), 'primary', 'allow', false );
 				echo ' ';
@@ -430,8 +431,11 @@ final class OutsideSignIn {
 	 * @return string
 	 */
 	public static function problem( array $asked ): string {
-		if ( ! self::available() ) {
-			return \__( 'This site does not let Claude sign in. An administrator can switch it on under Plume, Settings, Features.', 'plume' );
+		if ( ! OutsideServer::is_on() ) {
+			return \__( 'This site does not let Claude sign in. An administrator can switch it on under Plume AI, Settings, Features.', 'plume' );
+		}
+		if ( ! self::supported() ) {
+			return \__( 'This site cannot let Claude sign in. It needs HTTPS, application passwords, permalinks not set to Plain and WordPress’s MCP plugin.', 'plume' );
 		}
 		if ( ! OutsideKeys::may_connect( \get_current_user_id() ) ) {
 			return \__( 'Your account may not connect apps to Plume on this site.', 'plume' );
@@ -457,7 +461,7 @@ final class OutsideSignIn {
 	 */
 	public static function answer( array $asked, bool $allow ): string {
 		$back = $allow
-			? [ 'code' => OutsideKeys::code( \get_current_user_id(), $asked['code_challenge'], self::REDIRECT ) ]
+			? [ 'code' => OutsideKeys::code( \get_current_user_id(), $asked['code_challenge'] ) ]
 			: [ 'error' => 'access_denied' ];
 		if ( '' !== $asked['state'] ) {
 			$back['state'] = $asked['state'];

@@ -209,7 +209,7 @@ function OtherAiApps( {
 					) : (
 						<p>
 							{ __(
-								'Claude on the web and your phone needs HTTPS, and permalinks not set to Plain.',
+								'Claude on the web and your phone needs HTTPS, application passwords and permalinks not set to Plain.',
 								'plume'
 							) }
 						</p>

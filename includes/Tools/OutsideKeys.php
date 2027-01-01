@@ -112,10 +112,9 @@ final class OutsideKeys {
 	 * @since NEXT_VERSION
 	 * @param int    $user_id   Who pressed Allow.
 	 * @param string $challenge The app's PKCE challenge.
-	 * @param string $redirect  Where the code is sent.
 	 * @return string
 	 */
-	public static function code( int $user_id, string $challenge, string $redirect ): string {
+	public static function code( int $user_id, string $challenge ): string {
 		$code = \wp_generate_password( 43, false );
 		\set_transient(
 			self::CODE . \hash( 'sha256', $code ),
@@ -123,7 +122,6 @@ final class OutsideKeys {
 				'user'      => $user_id,
 				'site'      => \get_current_blog_id(),
 				'challenge' => $challenge,
-				'redirect'  => $redirect,
 			],
 			self::CODE_TTL
 		);
@@ -150,7 +148,7 @@ final class OutsideKeys {
 
 		$user_id = (int) $kept['user'];
 		if ( \get_current_blog_id() !== (int) $kept['site']
-			|| $redirect !== $kept['redirect']
+			|| OutsideSignIn::REDIRECT !== $redirect
 			|| ! \preg_match( '/^[A-Za-z0-9._~-]{43,128}$/D', $verifier )
 			|| ! \hash_equals( (string) $kept['challenge'], self::encode( \hash( 'sha256', $verifier, true ) ) )
 			|| ! self::may_connect( $user_id ) ) {
@@ -242,6 +240,12 @@ final class OutsideKeys {
 			\wp_cache_delete( $user_id, 'user_meta' );
 			$row = self::row( $user_id, $uuid );
 			return $row && self::just_replaced( $row, $hash ) ? self::repeated( $row, $token, $user_id, $uuid ) : null;
+		}
+		// WordPress adds the row again if the connection was removed meanwhile.
+		\wp_cache_delete( $user_id, 'user_meta' );
+		if ( ! \WP_Application_Passwords::get_user_application_password( $user_id, $uuid ) ) {
+			\delete_user_meta( $user_id, self::ROW . $uuid );
+			return null;
 		}
 
 		return self::answer( $access, $next, self::ACCESS_TTL );

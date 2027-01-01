@@ -93,12 +93,12 @@ final class PageWords {
 			if ( 'A' === $tag ) {
 				if ( ! $closer ) {
 					if ( '' !== $contact ) {
-						$text .= str_ends_with( rtrim( $text ), $contact ) ? '' : " ({$contact})";
+						$text .= self::ends_with_contact( $text, $contact ) ? '' : " ({$contact})";
 					}
 					$contact = self::contact( (string) $tags->get_attribute( 'href' ) );
 				} elseif ( '' !== $contact ) {
 					// Not said twice where the link's words are the address itself.
-					$text   .= str_ends_with( rtrim( $text ), $contact ) ? '' : " ({$contact})";
+					$text   .= self::ends_with_contact( $text, $contact ) ? '' : " ({$contact})";
 					$contact = '';
 				}
 			} elseif ( 1 === preg_match( '/^H[1-6]$/', $tag ) ) {
@@ -114,6 +114,8 @@ final class PageWords {
 
 		$text = (string) preg_replace( '/[^\S\n]+/u', ' ', $text );
 		$text = (string) preg_replace( '/ ?\n[ \n]*/u', "\n", $text );
+		// The marks between cells, where no cell follows.
+		$text = (string) preg_replace( '/(?<=\S)(?: ?\|)+ ?$/m', '', $text );
 		// List items and headings with nothing left in them.
 		$text = (string) preg_replace( '/^(?:-|##)(?: \|)* ?(?:\n|$)/m', '', $text );
 
@@ -145,6 +147,16 @@ final class PageWords {
 			|| 'true' === $tags->get_attribute( 'aria-hidden' )
 			|| 1 === preg_match( '/display\s*:\s*none/i', (string) $tags->get_attribute( 'style' ) )
 			|| true === $tags->has_class( 'screen-reader-text' );
+	}
+
+	/**
+	 * Whether the words end in an address or number already, however they space it.
+	 *
+	 * @param string $text    The words so far.
+	 * @param string $contact From contact().
+	 */
+	private static function ends_with_contact( string $text, string $contact ): bool {
+		return str_ends_with( str_replace( ' ', '', rtrim( $text ) ), str_replace( ' ', '', $contact ) );
 	}
 
 	/**

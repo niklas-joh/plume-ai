@@ -88,7 +88,7 @@ class PageReaderTest extends IntegrationTestCase {
 		$words = PageWords::from_html( $html );
 
 		$this->assertSame(
-			"## Hill Top Bakery\nBread every day.\n- Rye\n- Spelt\nMonday | 8:00 |\nWrite to us (hello@hilltop.example)\nShown after\nLast line",
+			"## Hill Top Bakery\nBread every day.\n- Rye\n- Spelt\nMonday | 8:00\nWrite to us (hello@hilltop.example)\nShown after\nLast line",
 			$words
 		);
 	}
@@ -97,6 +97,12 @@ class PageReaderTest extends IntegrationTestCase {
 		$html  = '<html><body><main><p><a href="tel:+44%201234%20567890">Call us</a></p></main></body></html>';
 		$words = PageWords::from_html( $html );
 		$this->assertSame( 'Call us (+44 1234 567890)', $words );
+	}
+
+	public function test_a_number_is_not_said_twice_and_a_row_has_no_loose_marks(): void {
+		$html = '<main><p><a href="tel:01353000000">01353 000000</a></p><table><tr><td>Bun</td><td>2.80</td></tr></table></main>';
+
+		$this->assertSame( "01353 000000\nBun | 2.80", PageWords::from_html( $html ) );
 	}
 
 	public function test_an_unclosed_contact_link_is_flushed_when_a_new_one_opens(): void {

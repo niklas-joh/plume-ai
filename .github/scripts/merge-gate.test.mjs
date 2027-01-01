@@ -173,7 +173,8 @@ test( 'embedded agent roles and docs outside the gate rules stay T1', () => {
 		'docs/CLAUDE.md',
 		'GEMINI.md',
 	] ) {
-		assert.equal( run( { files: [ f ] } ).state, 'success', f );
+		const rows = [ { filename: f, status: 'modified', patch: '+x;' } ];
+		assert.equal( run( { files: [ f ], rows } ).state, 'success', f );
 	}
 } );
 
@@ -815,9 +816,9 @@ test( 'whatever a held script imports is held too', () => {
 
 test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
 	const labels = [ 'risk:t2', 'claude-cleared' ];
-	const credits = [ 'plume-proxy/src/credits.ts' ];
+	const database = [ 'includes/DB/Schema.php' ];
 	assert.equal(
-		run( { labels, files: credits, cleared: true } ).autoMerge,
+		run( { labels, files: database, cleared: true } ).autoMerge,
 		true
 	);
 	for ( const held of [
@@ -827,7 +828,7 @@ test( 'claude-cleared lets a T2 PR merge, unless the owner must', () => {
 	] ) {
 		const v = run( {
 			labels: [ ...labels, held ],
-			files: credits,
+			files: database,
 			cleared: true,
 		} );
 		assert.equal( v.autoMerge, false, held );
@@ -856,6 +857,110 @@ test( 'claude-cleared never unlocks rules, gates, release or secret files', () =
 		} );
 		assert.equal( v.autoMerge, false, file );
 		assert.match( v.description, /Held for the owner/ );
+	}
+} );
+
+test( 'sign-in, quotas, providers and payments wait for the owner', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	for ( const file of [
+		'plume-proxy/src/auth.ts',
+		'plume-proxy/src/signature.ts',
+		'plume-proxy/src/challenge.ts',
+		'plume-proxy/src/registration.ts',
+		'includes/Proxy/SiteRegistration.php',
+		'includes/Proxy/LicenceLink.php',
+		'plume-proxy/src/blocklist.ts',
+		'plume-proxy/src/credits.ts',
+		'plume-proxy/src/registrationQuota.ts',
+		'plume-proxy/src/flatFeatures.ts',
+		'plume-proxy/src/tierSync.ts',
+		'plume-pro/includes/Licensing/Freemius.php',
+		'plume-pro/includes/Licensing/UpdateGuard.php',
+		'plume-proxy/src/usageCounter.ts',
+		'plume-proxy/src/usageStore.ts',
+		'plume-proxy/src/rateLimit.ts',
+		'includes/Admin/ActivationVerifyRestController.php',
+		'includes/Tiers/TierSync.php',
+		'includes/Tiers/WorkerConfig.php',
+		'includes/Settings/ProviderSettings.php',
+		'plume-proxy/src/providers.ts',
+		'includes/Providers/ProviderFactory.php',
+		'includes/Payments/ProCheckout.php',
+		'plume-proxy/src/freemius/webhook.ts',
+		'plume-pro/includes/Licensing/ManagedLink.php',
+	] ) {
+		const v = run( { labels, files: [ file ], cleared: true } );
+		assert.equal( v.autoMerge, false, file );
+		assert.match( v.description, /Held for the owner/, file );
+	}
+} );
+
+test( 'busy files are held only for the lines that matter', () => {
+	const held = ( filename, patch, status = 'modified' ) =>
+		! run( {
+			labels: [ 'risk:t2', 'claude-cleared' ],
+			files: [ filename ],
+			rows: [ { filename, patch, status } ],
+			cleared: true,
+		} ).autoMerge;
+	const index = 'plume-proxy/src/index.ts';
+	const providers = 'plume-proxy/src/providers.ts';
+	const factory = 'includes/Providers/ProviderFactory.php';
+	for ( const [ file, line ] of [
+		[ index, '-	const auth = await authenticateRequest( request, env );' ],
+		[ index, '-	if ( auth instanceof Response ) {' ],
+		[ index, '+	const limit = MONTHLY_CREDIT_LIMITS[ tier ] * 2;' ],
+		[ index, "+	anthropic: 'claude-opus-5-6'," ],
+		[ index, '-	if ( ! auth.authenticated ) {' ],
+		[ index, '+	/* off */ devOnly: false,' ],
+		[ 'plume-proxy/src/pictures.ts', "+const PICTURE_MODEL = '@cf/x';" ],
+		[
+			'includes/Core/Connection.php',
+			'+		update_option( self::OPTION, $v );',
+		],
+		[ providers, "+const URL = 'https://api.openai.com/v1';" ],
+		[ factory, '+			return new GeminiProvider( $key );' ],
+		[
+			'plume-proxy/src/background.ts',
+			'-	if ( ! ( await admitRun( env ) ) ) {',
+		],
+	] ) {
+		assert.equal( held( file, `@@ -1 +1 @@\n${ line }` ), true, line );
+	}
+	for ( const file of [ index, providers, factory ] ) {
+		const patch = '@@ -1 +1 @@\n+	// A note on the reply.\n+	log( reply );';
+		assert.equal( held( file, patch ), false, file );
+		assert.equal( held( file, undefined ), true, file );
+		assert.equal( held( file, patch, 'renamed' ), true, file );
+	}
+	for ( const [ file, line ] of [
+		[
+			'plume-pro/includes/Licensing/UpdateGuard.php',
+			'-		if ( ! $fs->can_use_premium_code() ) {',
+		],
+		[ 'includes/Tiers/WorkerConfig.php', '+		wp_remote_get( $url );' ],
+		[
+			'includes/Settings/ProviderSettings.php',
+			"+		update_option( 'plume_api_key', $key );",
+		],
+	] ) {
+		assert.equal( held( file, `@@ -1 +1 @@\n${ line }` ), true, line );
+		const wording = "@@ -1 +1 @@\n+		__( 'Renew to update.' );";
+		assert.equal( held( file, wording ), false, file );
+	}
+	const adapter = 'includes/Providers/GeminiProvider.php';
+	assert.equal( held( adapter, '@@ -1 +1 @@\n+	$x = 1;' ), false );
+	assert.equal( held( adapter, '@@ -0 +1 @@\n+<?php', 'added' ), true );
+} );
+
+test( 'code that only reads a licence or tier can be cleared', () => {
+	const labels = [ 'risk:t2', 'claude-cleared' ];
+	for ( const file of [
+		'includes/Tiers/TierManager.php',
+		'plume-pro/includes/Licensing/PrivacyPolicy.php',
+	] ) {
+		const v = run( { labels, files: [ file ], cleared: true } );
+		assert.equal( v.autoMerge, true, file );
 	}
 } );
 

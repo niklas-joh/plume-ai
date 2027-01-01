@@ -231,13 +231,13 @@ final class PageDesigner {
 		if ( \is_wp_error( $designed ) ) {
 			return $designed;
 		}
-		$done = array_diff_key( $designed, [ 'made' => true ] );
+		$result = array_diff_key( $designed, [ 'made' => true ] );
 		if ( ! $designed['made'] ) {
-			return $done;
+			return $result;
 		}
 		$saved = ( new PageRedraw() )->redraw( $id, $user_id, self::LOOK );
 
-		return \is_wp_error( $saved ) ? self::spent( $saved, $designed['credits'] ) : $done;
+		return \is_wp_error( $saved ) ? self::spent( $saved, $designed['credits'] ) : $result;
 	}
 
 	/**
@@ -356,6 +356,10 @@ final class PageDesigner {
 	 * @return array<string, mixed>
 	 */
 	private static function with_fonts( array $design, array $slugs ): array {
+		if ( ! $slugs ) {
+			unset( $design['fonts'] );
+			return $design;
+		}
 		$fill = static function ( string $css ) use ( $slugs ): string {
 			foreach ( [ 'heading', 'body' ] as $role ) {
 				$place = "var(--pl-{$role}-font)";

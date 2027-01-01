@@ -99,6 +99,20 @@ final class PageDesigner {
 	}
 
 	/**
+	 * Whether a designed page should go without the theme's header and footer, checking the user's
+	 * capability and registering the template when needed.
+	 *
+	 * @since NEXT_VERSION
+	 * @param array<string, mixed>|null $made     The page's own design, from of().
+	 * @param array<int, mixed>         $sections The sections to be drawn.
+	 * @param int                       $user_id  The person making or redrawing the page.
+	 * @return bool
+	 */
+	public static function bare_for( ?array $made, array $sections, int $user_id ): bool {
+		return self::bare( $made, $sections ) && ThemePages::can_drop_header( $user_id ) && ThemePages::add_bare_template();
+	}
+
+	/**
 	 * The title of a page's first section, or ''.
 	 *
 	 * @since NEXT_VERSION

@@ -268,7 +268,7 @@ final class PageMaker {
 			return PageDesigns::gone();
 		}
 		// Without the right or the template, the page keeps the theme's header and footer.
-		$theme = ThemePages::for_page( PageDesigner::bare( $made, $sections ) && ThemePages::can_drop_header( $user_id ) && ThemePages::add_bare_template() );
+		$theme = ThemePages::for_page( PageDesigner::bare_for( $made, $sections, $user_id ) );
 		// A card sends the design it shows, which is only news when it is not the one kept with the list.
 		$picked  = null !== $look && ( $list['look'] ?? null ) !== $look;
 		$look    = null === $made ? PageLooks::choose( $look ?? $list['look'] ?? null, $user_id ) : PageDesigner::LOOK;

@@ -136,7 +136,7 @@ final class PageRedraw {
 		$design = PageLooks::settings( $look ) + ( PageSource::light( $post->ID ) ? [ 'background' => 'light' ] : [] );
 		$made   = PageDesigner::of( (array) PageList::get( $id ), $look );
 		// The template changes only to Plume's own, or back from it.
-		$bare        = PageDesigner::bare( $made, $sections ) && ThemePages::can_drop_header( $user_id ) && ThemePages::add_bare_template();
+		$bare        = PageDesigner::bare_for( $made, $sections, $user_id );
 		$theme       = $bare || ThemePages::is_bare( $post->ID ) ? ThemePages::for_page( $bare ) : null;
 		$shows_title = (bool) ( $theme['shows_title'] ?? $meta['shows_title'] );
 		$content     = PageBuilder::draw( $sections, $design, $shows_title, $made );

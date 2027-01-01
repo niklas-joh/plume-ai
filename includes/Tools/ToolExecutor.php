@@ -21,6 +21,7 @@ use Plume\PageEdit\ElementorPage;
 use Plume\PageEdit\PageEditing;
 use Plume\PageMake\PageDesigner;
 use Plume\PageMake\PageCreation;
+use Plume\PageMake\PageMaker;
 use Plume\PageMake\PageTools;
 
 /**
@@ -111,7 +112,7 @@ class ToolExecutor {
 	 * @return void
 	 */
 	public function start_turn( ?\WP_Post $open_post, int $user_id, bool $earlier = false, int $changes_post = 0 ): void {
-		$this->read_others  = $earlier || ( null !== $open_post && (int) $open_post->post_author !== $user_id );
+		$this->read_others  = $earlier || ( null !== $open_post && self::others_writing( $open_post, $user_id ) );
 		$this->changes_post = $changes_post;
 		$this->outside      = false;
 	}
@@ -234,12 +235,25 @@ class ToolExecutor {
 
 		foreach ( $ids as $id ) {
 			$post = \get_post( (int) $id );
-			if ( null !== $post && (int) $post->post_author !== $user_id ) {
+			if ( null !== $post && self::others_writing( $post, $user_id ) ) {
 				return true;
 			}
 		}
 
 		return false;
+	}
+
+	/**
+	 * Whether a post holds writing that is not the person's: another author's, or words Plume
+	 * wrote from another website.
+	 *
+	 * @since NEXT_VERSION
+	 * @param object $post    The post.
+	 * @param int    $user_id WordPress user ID of the person chatting.
+	 * @return bool
+	 */
+	private static function others_writing( object $post, int $user_id ): bool {
+		return (int) $post->post_author !== $user_id || ! empty( \get_post_meta( $post->ID, PageMaker::FROM_SITE, true ) );
 	}
 
 	/**
@@ -1330,7 +1344,7 @@ class ToolExecutor {
 		// stage them for approval instead. The generation above has been paid for either way,
 		// because the proposal needs its text.
 		$asks = ToolPermissions::MODE_ASK === ToolPermissions::mode( ToolPermissions::SEO_META );
-		if ( $asks || $this->read_others || (int) $post->post_author !== $user_id ) {
+		if ( $asks || $this->read_others || self::others_writing( $post, $user_id ) ) {
 			return $this->stage_seo_plan( $post, $seo_data, $user_id, $asks && ToolPermissions::may_change_list( $user_id ) );
 		}
 

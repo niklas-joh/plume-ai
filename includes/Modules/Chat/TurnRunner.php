@@ -116,6 +116,7 @@ final class TurnRunner {
 		$page_rules_read          = false;
 		$synced_left_out          = false;
 		$shortcodes_left_out      = false;
+		$first_part_read          = false;
 		$not_saved                = [];
 		$pending_plan_message     = '';
 		$refused_plan_rounds      = 0;
@@ -289,7 +290,9 @@ final class TurnRunner {
 					$tools_called[]            = $tool_name;
 					continue;
 				}
-				$versioning = 'plan_page' === $tool_name && (int) ( $tu['input']['from_page'] ?? 0 ) > 0;
+				// A page written from another page or a website is a paid request of its own.
+				$versioning = 'plan_page' === $tool_name
+					&& ( (int) ( $tu['input']['from_page'] ?? 0 ) > 0 || ! empty( $tu['input']['from_address'] ) );
 				$input      = $tu['input'];
 				// A page is only built from sections written with the rules in front of the model.
 				if ( 'plan_page' === $tool_name && ! $versioning && ! $page_rules_read ) {
@@ -298,8 +301,8 @@ final class TurnRunner {
 				// The live list pairs a start with its end by tool name, which a streamed call announced already.
 				$observer->on_step_start( $iteration, $tool_name );
 				if ( $versioning && $version_tried ) {
-					// Each new version is a paid request of its own, so a failed one is not run again.
-					$result = [ 'error' => __( 'Only one new version can be written for each message.', 'plume' ) ];
+					// So a failed one is not run again.
+					$result = [ 'error' => __( 'Only one page can be written from another page or website for each message.', 'plume' ) ];
 				} else {
 					$version_tried = $version_tried || $versioning;
 					$result        = $this->tool_executor->execute( $tool_name, $input, $user_id, $surface, self::latest_request( $context->messages ) );
@@ -370,6 +373,10 @@ final class TurnRunner {
 						$synced_left_out   = 'synced_left_out' === ( $result['note'] ?? '' );
 
 						$shortcodes_left_out = ! empty( $result['shortcodes_left_out'] );
+					}
+					if ( isset( $result['from_site'] ) ) {
+						$page_card['from_site'] = (string) $result['from_site'];
+						$first_part_read        = 'first_part_read' === ( $result['note'] ?? '' );
 					}
 				} elseif ( 'pending_approval' === $status ) {
 					$pending_plan = $result;
@@ -472,6 +479,14 @@ final class TurnRunner {
 					}
 					if ( $shortcodes_left_out ) {
 						$message .= ' ' . __( 'Text inside shortcodes was not copied.', 'plume' );
+					}
+				}
+				if ( isset( $page_card['from_site'] ) ) {
+					// As with a new version: the chat's model never saw the words.
+					/* translators: %s: a website's host, such as example.com. */
+					$message = sprintf( __( 'I have written a new page from the words on %s. Open it to check it in the editor. Its links and pictures were not copied.', 'plume' ), $page_card['from_site'] );
+					if ( $first_part_read ) {
+						$message .= ' ' . __( 'That page is long, so only the first part of it was read.', 'plume' );
 					}
 				}
 				if ( $plan_held_back ) {

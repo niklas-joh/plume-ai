@@ -10,8 +10,14 @@ declare( strict_types=1 );
 namespace Plume\Tests\Integration\PageMake;
 
 use Plume\DB\Schema;
+use Plume\PageMake\NewVersion;
+use Plume\PageMake\PageList;
+use Plume\PageMake\PageMaker;
+use Plume\PageMake\PageTools;
 use Plume\PageMake\SitePage;
 use Plume\Tests\Integration\IntegrationTestCase;
+use Plume\Tools\ToolExecutor;
+use Plume\Tools\ToolRegistry;
 use Plume\Web\AddressGuard;
 use Plume\Web\TiedRequest;
 
@@ -179,6 +185,70 @@ class SitePageTest extends IntegrationTestCase {
 		$this->assertStringContainsString( 'Paste the words here', $refused['error'] );
 		$this->assertSame( 0, $refused['credits'] );
 		$this->assertSame( [], $this->calls );
+	}
+
+	/** Chat's call for the page at an address, as a person who typed it. */
+	private function asked_in_chat(): array {
+		$executor = new ToolExecutor( new ToolRegistry() );
+		$executor->start_turn( null, get_current_user_id() );
+
+		return $executor->execute(
+			'plan_page',
+			[
+				'title'        => 'About us',
+				'from_address' => 'hilltop.example.com/about',
+			],
+			get_current_user_id(),
+			'',
+			self::ASKED
+		);
+	}
+
+	public function test_a_page_made_in_chat_from_an_address_is_someone_elses_writing(): void {
+		$user   = get_current_user_id();
+		$result = $this->asked_in_chat();
+
+		$this->assertSame( 'page_ready', $result['status'] ?? $result['error'] );
+		$this->assertSame( 'hilltop.example.com', $result['from_site'] );
+		$this->assertStringNotContainsString( 'bread', strtolower( (string) wp_json_encode( $result ) ), 'Nothing of the website reaches the chat.' );
+
+		$made = ( new PageMaker() )->make( $result['id'], $user );
+		$this->assertNotWPError( $made );
+		$post = get_post( PageList::get( $result['id'] )['post_id'] );
+		$this->assertSame( 'hilltop.example.com', get_post_meta( $post->ID, PageMaker::FROM_SITE, true ) );
+		$this->assertSame( $user, (int) $post->post_author );
+
+		$executor = new ToolExecutor( new ToolRegistry() );
+		$executor->start_turn( $post, $user );
+		$this->assertTrue( $executor->has_read_others(), 'Open in the editor.' );
+
+		foreach ( [
+			'get_pages'        => [],
+			'get_post_content' => [ 'post_id' => $post->ID ],
+		] as $tool => $args ) {
+			$executor->start_turn( null, $user );
+			$executor->execute( $tool, $args, $user );
+			$this->assertTrue( $executor->has_read_others(), $tool );
+		}
+
+		// The same answer without its form, which this site does not have.
+		array_pop( $this->sections );
+		$this->assertSame( 'hilltop.example.com', NewVersion::write( $post->ID, 'Make it shorter.' )['from_site'], 'A new version keeps the mark.' );
+	}
+
+	public function test_an_address_is_not_taken_outside_the_persons_chat(): void {
+		$refused = ( new PageTools() )->plan( [ 'from_address' => 'hilltop.example.com/about' ], get_current_user_id() );
+
+		$this->assertArrayHasKey( 'error', $refused );
+		$this->assertSame( [], $this->read );
+	}
+
+	public function test_where_reading_is_switched_off_chat_asks_for_the_words(): void {
+		add_filter( 'plume_read_website', '__return_false' );
+
+		$this->assertSame( PageTools::WORDS_FIRST, PageTools::words_first() );
+		$this->assertArrayHasKey( 'error', $this->asked_in_chat() );
+		$this->assertSame( [], $this->read );
 	}
 
 	public function test_one_person_may_only_have_so_many_addresses_opened_in_a_day(): void {

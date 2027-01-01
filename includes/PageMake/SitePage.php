@@ -55,6 +55,17 @@ final class SitePage {
 	}
 
 	/**
+	 * The website of an address as it was typed or named, without "www.".
+	 *
+	 * @since NEXT_VERSION
+	 * @param string $address With or without "https://".
+	 * @return string '' when it names none.
+	 */
+	public static function host_of( string $address ): string {
+		return PageReader::host( self::full( $address ) );
+	}
+
+	/**
 	 * The address the person typed that is the one asked for. What the AI names only chooses among
 	 * what was typed, and the person's own writing of it is what is opened.
 	 *
@@ -101,13 +112,12 @@ final class SitePage {
 		}
 		$read = PageReader::read( $url );
 		if ( \is_wp_error( $read ) ) {
-			return self::refuse(
-				'plume_read_no_words' === $read->get_error_code()
-					/* translators: %s: a website's host, such as example.com. */
-					? \sprintf( \__( 'Plume found too few words on %s to use. Paste the words here and I will use them.', 'plume' ), $host )
-					/* translators: %s: a website's host, such as example.com. */
-					: \sprintf( \__( '%s did not let Plume read it. Paste the words here and I will use them.', 'plume' ), $host )
-			);
+			/* translators: %s: a website's host, such as example.com. */
+			$few = \__( 'Plume found too few words on %s to use. Paste the words here and I will use them.', 'plume' );
+			/* translators: %s: a website's host, such as example.com. */
+			$shut = \__( '%s did not let Plume read it. Paste the words here and I will use them.', 'plume' );
+
+			return self::refuse( \sprintf( 'plume_read_no_words' === $read->get_error_code() ? $few : $shut, $host ) );
 		}
 		[ $words, $cut ] = self::first_part( $read['words'], NewVersion::most_bytes() );
 

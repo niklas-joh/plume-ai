@@ -44,9 +44,10 @@ final class RestApi {
 	 * @param string   $route      Route below the namespace, e.g. '/settings'.
 	 * @param callable $permission Who may call the route, as core's `permission_callback`.
 	 * @param array    $args       Route arguments, as register_rest_route() takes them.
+	 * @param string   $space      Namespace, for the sign-in routes that sit beside the MCP address.
 	 * @return void
 	 */
-	public static function register( string $route, callable $permission, array $args ): void {
+	public static function register( string $route, callable $permission, array $args, string $space = self::API_NAMESPACE ): void {
 		$endpoints = \array_filter( \array_keys( $args ), 'is_int' );
 		if ( [] === $endpoints ) {
 			$args['permission_callback'] = $permission;
@@ -55,7 +56,7 @@ final class RestApi {
 			$args[ $key ]['permission_callback'] = $permission;
 		}
 
-		\register_rest_route( self::API_NAMESPACE, $route, $args );
+		\register_rest_route( $space, $route, $args );
 	}
 
 	/**

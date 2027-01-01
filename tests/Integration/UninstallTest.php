@@ -34,6 +34,15 @@ class UninstallTest extends IntegrationTestCase {
 		}
 
 		set_transient( 'plume_plan_1_abc', [ 'content' => 'A waiting draft.' ], WEEK_IN_SECONDS );
+		set_transient( 'plume_oauth_code_abc', [ 'user' => self::$editor_user_id ], MINUTE_IN_SECONDS );
+		\WP_Application_Passwords::create_new_application_password(
+			self::$editor_user_id,
+			[
+				'name'   => 'Claude',
+				'app_id' => \Plume\Tools\OutsideKeys::APP_ID,
+			]
+		);
+		\WP_Application_Passwords::create_new_application_password( self::$editor_user_id, [ 'name' => 'Made by hand' ] );
 
 		$page_id = self::factory()->post->create( [ 'post_type' => 'page' ] );
 		update_post_meta( $page_id, '_plume_page_sections', [ 'post_id' => $page_id ] );
@@ -50,6 +59,8 @@ class UninstallTest extends IntegrationTestCase {
 		$this->assertSame( '', get_post_meta( $page_id, '_plume_page_replaced', true ) );
 		$this->assertNotNull( get_post( $page_id ), 'The page itself must stay.' );
 		$this->assertFalse( get_transient( 'plume_plan_1_abc' ), 'A waiting draft must go.' );
+		$this->assertFalse( get_transient( 'plume_oauth_code_abc' ), 'A waiting sign-in must go.' );
+		$this->assertSame( [ 'Made by hand' ], array_column( \WP_Application_Passwords::get_user_application_passwords( self::$editor_user_id ), 'name' ) );
 		foreach ( $kept as $name ) {
 			$this->assertSame( 'stored', get_option( $name ), "Option {$name} must stay." );
 			$this->assertSame( 'stored', get_user_meta( self::$editor_user_id, $name, true ), "User meta {$name} must stay." );

@@ -57,6 +57,11 @@ class UninstallTest extends TestCase {
 				return 1;
 			}
 
+			/** Nobody holds an application password here: the integration test covers those. */
+			public function get_col(): array {
+				return [];
+			}
+
 			public function use_site( int $id ): void {
 				$this->prefix  = 1 === $id ? 'wp_' : "wp_{$id}_";
 				$this->options = $this->prefix . 'options';

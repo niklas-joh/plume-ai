@@ -116,7 +116,8 @@ function SharingToggle( { label, help, checked, disabled, onSave } ) {
  *
  * @param {Object}   props
  * @param {Object}   [props.server] What the server says about connecting: `ready`, `address`,
- *                                  `password_url` and `install_url`.
+ *                                  `password_url`, `install_url` and `sign_in`, whether
+ *                                  Claude on the web and phone can sign in.
  * @param {boolean}  props.saved    The saved value of the switch.
  * @param {boolean}  props.checked  The value with unsaved changes.
  * @param {Function} props.onChange Changes the draft.
@@ -201,6 +202,18 @@ function OtherAiApps( {
 							</Button>
 						) }
 					</div>
+					{ server.sign_in ? (
+						<ExternalLink href="https://claude.ai/customize/connectors">
+							{ __( 'Add it to Claude', 'plume' ) }
+						</ExternalLink>
+					) : (
+						<p>
+							{ __(
+								'Claude on the web and your phone needs HTTPS, and permalinks not set to Plain.',
+								'plume'
+							) }
+						</p>
+					) }
 					{ server.password_url && (
 						<ExternalLink href={ server.password_url }>
 							{ __( 'Create a password for the app', 'plume' ) }
